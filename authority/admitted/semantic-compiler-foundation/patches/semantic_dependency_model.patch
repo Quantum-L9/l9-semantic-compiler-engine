@@ -1,0 +1,38 @@
+Target: semantics/semantic_dependency_model.yaml
+Base revision: e24c0c2dddb04fb924ff88f8f8962080b51b94ec
+
+Add under dependency_rules:
+
+  compiler_stage_receipt:
+    depends_on:
+      - workflow_ref_and_revision_or_digest
+      - stage_identity
+      - exact_subject_ref
+      - input_refs_and_digests
+      - profile_ref_and_digest
+      - dependency_closure_digest
+      - output_ref_and_digest
+      - predecessor_receipt_when_required
+      - compiler_identity_and_version
+      - governing_authority_revision
+    change_effect: stage_receipt_non_current_until_revalidated_or_recomputed
+    historical_receipt_is_immutable: true
+
+  target_observation:
+    depends_on:
+      - target_ref
+      - observed_subject_ref
+      - observation_profile_ref_and_digest
+      - observer_identity
+      - observed_digest_or_revision
+    change_effect: target_observation_non_current
+    observation_is_evidence: true
+
+  compiler_projection_metadata:
+    depends_on:
+      - source_refs_and_digests
+      - profile_ref_and_digest
+      - compiler_identity_and_version
+      - governing_authority_revision
+      - dependency_closure_digest_when_applicable
+    change_effect: compiler_projection_non_current

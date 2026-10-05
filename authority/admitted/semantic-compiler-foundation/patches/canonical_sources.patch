@@ -1,0 +1,42 @@
+Target: semantics/canonical_sources.yaml
+Base revision: e24c0c2dddb04fb924ff88f8f8962080b51b94ec
+Base blob: e8959d954405ad1ebd6da0e55017cd564ab0b92b
+
+Append to sources before rules:
+
+- id: l9.source/semantic-compiler-domain@1
+  path: semantics/semantic_compiler.yaml
+  format: yaml
+  canonical: true
+  projection_allowed: true
+  derivation_allowed: true
+- id: l9.source/compiler-stage-receipt-schema@1
+  path: semantics/compiler_stage_receipt.schema.yaml
+  format: yaml
+  canonical: true
+  projection_allowed: true
+  derivation_allowed: false
+- id: l9.source/target-observation-schema@1
+  path: semantics/target_observation.schema.yaml
+  format: yaml
+  canonical: true
+  projection_allowed: true
+  derivation_allowed: false
+- id: l9.source/compiler-projection-metadata-schema@1
+  path: semantics/compiler_projection_metadata.schema.yaml
+  format: yaml
+  canonical: true
+  projection_allowed: true
+  derivation_allowed: false
+- id: l9.source/workflow-calculus@1
+  path: semantics/workflow_calculus.yaml
+  format: yaml
+  canonical: true
+  projection_allowed: true
+  derivation_allowed: true
+- id: l9.source/workflow-spec-schema@1
+  path: semantics/workflow_spec.schema.yaml
+  format: yaml
+  canonical: true
+  projection_allowed: true
+  derivation_allowed: false

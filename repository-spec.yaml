@@ -1,0 +1,288 @@
+schema: l9.repository-semantics/v1
+repository:
+  id: Quantum-L9/l9-semantic-compiler
+  name: l9-semantic-compiler
+  canonical_repository: Quantum-L9/l9-semantic-compiler
+  status: candidate
+identity:
+  repo: Quantum-L9/l9-semantic-compiler
+  class: product-source-repository
+  semantic_owner: Quantum-L9/l9-semantic-compiler
+product_binding:
+  product_ref: l9.product/l9-semantic-compiler
+  topology:
+    schema_ref: l9.product-topology/v1
+    source_path: product-topology.yaml
+    revision_ref: l9.semantic-compiler.root/product-topology@0.9.3
+    digest: sha256:15984f759afdb083dac20784f5d38ea272802d21fe4a94ac881e93fc657be688
+  exact_binding_required: true
+  stale_topology_binding_policy: fail_closed
+  inherit:
+  - product_identity
+  - product_kind
+  - product_archetype
+  - product_purpose
+  - semantic_boundary
+  - capabilities
+  - product_contracts
+  - product_relationships
+  - identity_topology
+  - effects
+  - admission_semantics
+  - lifecycle
+  - conformance_requirements
+  rules:
+  - repository_spec_must_not_restate_product_semantics_as_independent_authority
+  - product_topology_remains_authoritative_for_product_meaning
+  - repository_spec_may_project_product_semantics_but_must_not_reinterpret_them
+mission:
+  summary: Serve as the canonical source repository for the L9 Semantic Compiler domain
+    semantics, contracts, reference implementation, validation fixtures, and repository
+    projections while preserving authority boundaries.
+  repository_responsibility: Maintain repository-local implementation and compiler-owned
+    semantic source without duplicating global L9 law or redefining ProductTopology.
+  statement: 'Host the deterministic Semantic Compiler core as an installable dependency:
+    root product/repository/workflow contracts, local compiler contract catalog, implementation,
+    tests, profiles, examples, and pinned authority evidence. A separate downstream
+    product owns the deployable node body.'
+ownership:
+  owns:
+  - compiler_core_contract_source
+  - workflow_spec_source
+  - semantic_algebra_implementation_source
+  - domain_calculus_implementation_source
+  - semantic_ir_implementation_source
+  - reference_interpreter_implementation_source
+  - target_binding_source_where_compiler_owned
+  - compilation_profile_source_where_compiler_owned
+  - artifact_plan_implementation_source
+  - compilation_receipt_implementation_source
+  - compiler_reference_implementation
+  - compiler_validation_tests
+  does_not_own:
+  - global_l9_semantics
+  - ProductTopology_semantics
+  - ProductKind_semantics
+  - global_identity_semantics
+  - organization_governance
+  - product_admission_authority
+  - target_owner_domain_semantics
+  - provider_truth
+  - target_behavioral_conformance
+  - repository_merge_authority
+  - deployment_authority
+  - Gate_transport_adapter
+  - constellation_runtime
+  - runtime_health_and_readiness
+  - runtime_budget_and_deadline_policy
+authority_order:
+- global_admitted_l9_semantics
+- exact_bound_product_topology
+- compiler_domain_canonical_semantics
+- repository_spec_for_repository_scoped_semantics
+- compiler_source_and_executable_contracts
+- derived_repository_projections
+authority_rules:
+  scoped_authority_required: true
+  product_semantics_resolve_from: product_binding.topology
+  repository_semantics_resolve_from: this_repository_spec
+  compiler_domain_semantics_resolve_from: bound_root_contracts_plus_local_core_contract_catalog_plus_admitted_semantic_extension
+  derived_projection_authority: none
+  conflicts:
+    product_topology_vs_repository_spec: product_topology_wins_for_product_semantics
+    repository_spec_vs_generated_projection: repository_spec_wins
+    canonical_source_vs_generated_projection: canonical_source_wins
+    unresolved_cross_scope_conflict: fail_closed
+source_surfaces:
+  authoritative:
+    product:
+    - path: product-topology.yaml
+      semantic_role: product_contract
+      authority_source: product_semantic_owner
+    compiler_domain:
+    - path: workflow-spec.yaml
+      semantic_role: compiler_workflow_contract
+    - path: contracts/compiler-core.yaml
+      semantic_role: compiler_core_contract_catalog
+    - path: src/l9_semantic_compiler/resources/bindings.yaml
+      semantic_role: compiler_local_binding_catalog
+    - path: profiles/repository-self-host.yaml
+      semantic_role: repository_self_host_profile
+    repository:
+    - path: repository-spec.yaml
+      semantic_role: repository_contract
+      authority_source: repository_owner
+  derived:
+  - README.md
+  - AGENTS.md
+  - CLAUDE.md
+  - .l9/architecture.yaml
+  - .l9/ownership.yaml
+  rules:
+  - derived_surface_must_reference_exact_source_semantic_digest
+  - derived_surface_must_not_become_semantic_authority
+repository_structure:
+  semantic_roots:
+  - contracts/
+  implementation_roots:
+  - src/
+  validation_roots:
+  - tests/
+  fixture_roots: []
+  documentation_roots: []
+  generated_roots:
+  - .l9/
+  rules:
+  - canonical_semantics_must_not_live_only_in_generated_roots
+  - implementation_must_not_become_semantic_authority
+  - generated_files_must_be_mechanically_identifiable
+  - compiler_domain_ledgers_are_generated_derived_runtime_evidence
+  - compiler_domain_ledgers_must_not_become_semantic_authority
+  - historical_ledger_objects_are_immutable_by_digest
+  compiler_domain_ledgers:
+    root: .l9/compiler/
+    stage_ledger_root: .l9/compiler/stages/
+    stage_objects: .l9/compiler/stages/objects/
+    attempt_journal: .l9/compiler/stages/attempts/
+    receipt_ledger: .l9/compiler/receipts/
+    observation_ledger: .l9/compiler/observations/
+capabilities:
+  source: product_topology
+  independently_declared_here: false
+  expected_product_capability_refs:
+  - l9.capability/semantic-compilation
+  rules:
+  - repository_spec_does_not_create_product_capabilities
+  - capability_projection_must_preserve_product_topology_coordinates
+invariants:
+- id: SC-REPO-001
+  statement: Product semantics are inherited from the exact bound ProductTopology.
+- id: SC-REPO-002
+  statement: RepositorySpec owns only repository-scoped semantics not owned upstream.
+- id: SC-REPO-003
+  statement: Generated repository views are derived and never independent authority.
+- id: SC-REPO-004
+  statement: Every compiler-owned projection binds exact source and generated digests.
+- id: SC-REPO-005
+  statement: Material semantic change invalidates exactly the affected dependent closure.
+- id: SC-REPO-006
+  statement: Unchanged effective inputs do not rewrite unchanged generated artifacts.
+- id: SC-REPO-007
+  statement: Human-authored content outside compiler-owned regions is preserved byte-for-byte.
+- id: SC-REPO-008
+  statement: Repository projection compilation does not require an LLM.
+- id: SC-REPO-009
+  statement: Compiler core remains independent of target-provider SDKs and database
+    drivers.
+- id: SC-REPO-010
+  statement: Generated agent surfaces contain no independent semantic law.
+- id: SC-REPO-011
+  statement: RepositorySpec is an input to SemanticSpec, not an alternate compiler
+    language.
+- id: SC-REPO-012
+  statement: Projection success does not imply admission, deployment, or owner conformance.
+forbidden:
+- duplicate_product_semantics_in_repository_spec
+- README_as_source_of_truth
+- AGENTS_as_source_of_truth
+- CLAUDE_as_source_of_truth
+- generated_architecture_as_source_of_truth
+- handwritten_semantic_drift_in_generated_regions
+- target_provider_semantics_in_compiler_core
+- database_driver_dependency_in_compiler_core
+- implicit_target_binding_selection
+- hidden_llm_dependency
+- generated_projection_self_admission
+commands:
+  validate: python -m pytest
+  rules:
+  - validation_command_must_be_repository_local
+  - validation_failure_blocks_repository_projection_admission
+projection_compilation:
+  calculus_ref: l9.repository-projection/v1
+  semantic_inputs:
+    required:
+    - repository_spec
+    - product_topology
+    exact_revision_binding_required: true
+    exact_digest_binding_required: true
+  outputs:
+  - id: human.readme
+    target: README.md
+    mode: authored_shell_with_compiled_regions
+    compiler_owned_regions:
+    - identity
+    - mission
+    - architecture_summary
+    - capabilities
+    - status
+    preserve_unowned_content: true
+  - id: agent.general
+    target: AGENTS.md
+    mode: fully_compiled
+  - id: agent.claude
+    target: CLAUDE.md
+    mode: fully_compiled
+  - id: architecture.machine
+    target: .l9/architecture.yaml
+    mode: fully_compiled
+  - id: ownership.machine
+    target: .l9/ownership.yaml
+    mode: fully_compiled
+  target_bindings:
+  - markdown/v1
+  - yaml/v1
+  - agent-instructions/v1
+  metadata_required_on_every_output:
+  - source_semantic_digest
+  - semantic_input_digests
+  - compiler_version
+  - projection_profile_ref
+  - projection_profile_version
+  - generated_digest
+  staleness:
+    rule: material source or profile digest change marks affected output stale
+    policy: recompile_affected_dependency_closure
+  incremental_compilation:
+    enabled: true
+    prior_receipt_may_accelerate: true
+    prior_receipt_is_authority: false
+    requirements:
+    - no_change_returns_NO_CHANGE
+    - unchanged_artifact_not_rewritten
+    - cache_not_authority
+validation:
+  repository_projection:
+    required: true
+    acceptance:
+    - exact_product_topology_binding
+    - exact_repository_spec_binding
+    - authored_regions_preserved
+    - source_change_marks_affected_outputs_stale
+    - unchanged_outputs_not_rewritten
+    - repository_spec_is_semantic_input_not_alternate_language
+    - no_llm_dependency
+    - no_provider_driver_in_compiler_core
+provenance:
+  semantic_owner: Quantum-L9/l9-semantic-compiler
+  repository: Quantum-L9/l9-semantic-compiler
+  source_repository: Quantum-L9/l9-wip
+  source_revision: 42c5ee0df293cdc6c43edf7fdcac88fb4c6b82e7
+  current_revision: l9.semantic-compiler.root/repository-spec@0.9.3
+  source_blob: 830e5635a713bf55678f10179a9c425117701d19
+  normalization:
+  - canonical src-layout realized immediately
+  - unresolved topology digest replaced by runtime-computed binding check
+  - 'SC-PRODUCT KF-004: rebind repository topology digest to repaired schema-valid
+    ProductTopology seed'
+  - 'SC-REPO v0.6: canonicalize generated compiler-domain ledger paths under .l9/compiler/'
+  - 'GAR repair v0.9: repository contract aligned to compiler-core dependency boundary
+    and actual source placement'
+unknowns:
+  material: []
+  non_material:
+  - additional future repository projection targets
+  - additional future compiler-domain ledger classes
+  policy:
+    material_unknowns_block_admission: true
+    unknowns_must_not_be_inferred: true

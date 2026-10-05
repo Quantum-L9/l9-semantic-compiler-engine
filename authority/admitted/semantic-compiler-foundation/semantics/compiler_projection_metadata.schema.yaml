@@ -1,0 +1,53 @@
+schema: l9.schema-definition/v1
+artifact_id: l9.schema/compiler-projection-metadata@1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_semantic_compiler_projection_metadata_schema
+  authority_class: canonical
+type: object
+required:
+  - schema
+  - source_refs_and_digests
+  - profile
+  - compiler
+  - operation
+  - output
+  - governing_authority_revision
+properties:
+  schema:
+    const: l9.compiler-projection-metadata/v1
+  source_refs_and_digests:
+    type: array
+    items:
+      required:
+        - ref
+        - digest
+  profile:
+    type: object
+    required:
+      - ref
+      - digest
+  compiler:
+    type: object
+    required:
+      - identity
+      - version
+  operation:
+    type: string
+  output:
+    type: object
+    required:
+      - ref
+      - digest
+  governing_authority_revision:
+    type: semantic_ref_or_string
+  dependency_closure_digest:
+    type: semantic_digest
+  generated_at:
+    type: string
+semantic_rules:
+  - metadata_is_derived
+  - metadata_does_not_create_semantic_authority
+  - output_digest_is_content_bound
+  - material_coordinate_change_invalidates_currentness

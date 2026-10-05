@@ -1,0 +1,8 @@
+schema: l9.semantic-spec/v1
+id: l9.example/hello
+revision: l9.revision/example-1
+body:
+  greeting: hello
+  count: 2
+dimensions: {}
+semantic_inputs: []

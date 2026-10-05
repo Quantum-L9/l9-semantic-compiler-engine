@@ -1,0 +1,37 @@
+schema: l9.semantic-compiler-repository-self-host-profile/v1
+id: l9.compilation/repository-self-host@1
+semantic_spec: repository-spec.yaml
+semantic_inputs:
+- product-topology.yaml
+- workflow-spec.yaml
+outputs:
+- id: human.readme
+  path: README.md
+  binding_chain:
+  - l9.binding/repository-readme-regions@1
+  target_ir_contract: l9.target-ir/markdown-regions@1
+- id: agent.general
+  path: AGENTS.md
+  binding_chain:
+  - l9.binding/repository-agent-general@1
+  target_ir_contract: l9.target-ir/markdown@1
+- id: agent.claude
+  path: CLAUDE.md
+  binding_chain:
+  - l9.binding/repository-agent-claude@1
+  target_ir_contract: l9.target-ir/markdown@1
+- id: architecture.machine
+  path: .l9/architecture.yaml
+  binding_chain:
+  - l9.binding/repository-architecture@1
+  target_ir_contract: l9.target-ir/yaml@1
+- id: ownership.machine
+  path: .l9/ownership.yaml
+  binding_chain:
+  - l9.binding/repository-ownership@1
+  target_ir_contract: l9.target-ir/yaml@1
+target_observation_profile:
+  ref: l9.semantic-compiler.target-observation/self-host-filesystem@1
+  observer: filesystem/v1
+  digest: sha256:97480f2db406a3a740e5f6c0fede7cd8d5f12ef5b472c91159f5f51c84c21e60
+revision: version:1

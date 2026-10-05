@@ -1,0 +1,21 @@
+schema: l9.semantic-compiler-assurance-binding/v1
+semantic_profile_ref: l9.semantic-compiler.conformance/compiler-core@1
+assurance_profile:
+  id: l9.semantic-compiler-core
+  version: 1.0.0
+  path: authority/admitted/l9-assurance/semantic-compiler-core.profile.yaml
+owner:
+  repository: Quantum-L9/l9-assurance
+  baseline_revision: 56b72844151a1c75cb01fc5cfd85c85690e57ae6
+  release: 2.1.1
+admission:
+  mode: assumed_admitted_for_product_closure
+  basis: explicit_user_instruction_to_complete_v0_6
+rules:
+- this_bundle_does_not_claim_remote_git_mutation
+- executable_assurance_semantics_remain_owned_by_Quantum-L9_l9-assurance
+- compiler_must_not_self_assert_conformance
+owner_schema:
+  path: schemas/v1/profile.schema.json
+  blob_sha: 30b86465d6a533a74c85479f2dec66c869f439ac
+  revision: 56b72844151a1c75cb01fc5cfd85c85690e57ae6

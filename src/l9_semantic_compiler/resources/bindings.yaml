@@ -1,0 +1,117 @@
+schema: l9.semantic-compiler-local-bindings/v1
+bindings:
+  - id: yaml/v1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/yaml@1
+    target: yaml
+  - id: markdown/v1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/markdown@1
+    target: markdown
+  - id: agent-instructions/v1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/agent-instructions@1
+    target: markdown
+  - id: json/v1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/json@1
+    target: json
+  - id: l9.binding/json-schema-2020-12@1
+    source_ir: l9.structural-requirements-ir/v1
+    target_ir: l9.json-schema-ir/v1
+    target: json-schema
+  - id: l9.binding/repository-readme-regions@1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/markdown-regions@1
+    target: markdown-regions
+    projection:
+      shape:
+        regions:
+          identity:
+            Product:
+              $select: {source: l9.semantic-compiler, selector: '$.product.id'}
+            Kind:
+              $select: {source: l9.semantic-compiler, selector: '$.product.kind'}
+            Archetype:
+              $select: {source: l9.semantic-compiler, selector: '$.product.archetype_ref'}
+          mission:
+            $select: {source: l9.semantic-compiler, selector: '$.purpose.statement'}
+          architecture_summary:
+            $select: {source: l9.semantic-compiler, selector: '$.architecture.required_pattern_refs'}
+          capabilities:
+            $select: {source: l9.semantic-compiler, selector: '$.capabilities.provides[*].capability_ref'}
+          status:
+            self_host_inputs:
+              $literal: [product-topology.yaml, repository-spec.yaml, workflow-spec.yaml]
+            material_unknowns:
+              product:
+                $select: {source: l9.semantic-compiler, selector: '$.unknowns.material'}
+              repository:
+                $select: {source: $root, selector: '$.unknowns.material'}
+              workflow:
+                $select: {source: l9.workflow/semantic-compilation, selector: '$.unknowns.material'}
+  - id: l9.binding/repository-agent-general@1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/markdown@1
+    target: markdown
+    projection:
+      shape:
+        contract: { $literal: Generated L9 Semantic Compiler Agent Contract }
+        authority_order:
+          $select: {source: $root, selector: '$.authority_order'}
+        product:
+          $select: {source: l9.semantic-compiler, selector: '$.product.id'}
+        workflow:
+          $select: {source: l9.workflow/semantic-compilation, selector: '$.workflow.id'}
+        validation:
+          $select: {source: $root, selector: '$.commands.validate'}
+        constraints:
+          $literal:
+            - preserve authority boundaries
+            - preserve Unknown rather than infer
+            - use explicit target bindings
+            - generated projections are never semantic authority
+  - id: l9.binding/repository-agent-claude@1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/markdown@1
+    target: markdown
+    projection:
+      shape:
+        contract: { $literal: Generated Claude Contract }
+        canonical_product:
+          $select: {source: l9.semantic-compiler, selector: '$.product.id'}
+        validation:
+          $select: {source: $root, selector: '$.commands.validate'}
+        forbidden:
+          $literal:
+            - architecture selection
+            - authority widening
+            - Unknown defaulting
+            - merge or deployment authority
+            - admission or promotion authority
+  - id: l9.binding/repository-architecture@1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/yaml@1
+    target: yaml
+    projection:
+      shape:
+        schema: { $literal: l9.generated-architecture-projection/v1 }
+        product:
+          $select: {source: l9.semantic-compiler, selector: '$.product'}
+        required_pattern_refs:
+          $select: {source: l9.semantic-compiler, selector: '$.architecture.required_pattern_refs'}
+        structural_constraints:
+          $select: {source: l9.semantic-compiler, selector: '$.architecture.structural_constraints'}
+  - id: l9.binding/repository-ownership@1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/yaml@1
+    target: yaml
+    projection:
+      shape:
+        schema: { $literal: l9.generated-ownership-projection/v1 }
+        semantic_owner:
+          $select: {source: l9.semantic-compiler, selector: '$.identity.semantic_owner'}
+        owns:
+          $select: {source: $root, selector: '$.ownership.owns'}
+        does_not_own:
+          $select: {source: $root, selector: '$.ownership.does_not_own'}

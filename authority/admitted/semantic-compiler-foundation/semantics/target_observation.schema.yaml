@@ -1,0 +1,60 @@
+schema: l9.schema-definition/v1
+artifact_id: l9.schema/target-observation@1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_semantic_compiler_target_observation_schema
+  authority_class: canonical
+type: object
+required:
+  - schema
+  - observation_identity
+  - target_ref
+  - observed_subject_ref
+  - observation_profile
+  - observer_identity
+  - observed_coordinates
+  - observation_result
+  - verification_basis
+  - observation_digest
+properties:
+  schema:
+    const: l9.target-observation/v1
+  observation_identity:
+    type: semantic_ref
+  target_ref:
+    type: semantic_ref_or_string
+  observed_subject_ref:
+    type: semantic_ref_or_string
+  observation_profile:
+    type: object
+    required:
+      - ref
+      - digest
+  observer_identity:
+    type: object
+  observed_coordinates:
+    type: object
+    required:
+      - observed_digest_or_revision
+  observation_result:
+    enum:
+      - observed
+      - unavailable
+      - invalid
+      - unknown
+  semantic_projection:
+    type: any
+  semantic_projection_digest:
+    type: semantic_digest
+  verification_basis:
+    type: object
+  observation_digest:
+    type: semantic_digest
+semantic_rules:
+  - observation_is_evidence
+  - observation_does_not_create_target_authority
+  - planned_state_is_not_observed_state
+  - missing_observation_remains_unknown
+  - semantic_projection_may_exist_only_when_mechanically_supported
+  - noninvertible_representation_must_not_be_claimed_semantically_equivalent_from_bytes_alone

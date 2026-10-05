@@ -1,0 +1,38 @@
+schema: l9.semantic-compiler-product-closure/v1
+release: 0.6.0
+decisions:
+  conformance_profile:
+    semantic_ref: l9.semantic-compiler.conformance/compiler-core@1
+    owner_repository: Quantum-L9/l9-assurance
+    owner_revision: 56b72844151a1c75cb01fc5cfd85c85690e57ae6
+    assurance_release: 2.1.1
+    profile_id: l9.semantic-compiler-core
+    profile_version: 1.0.0
+    path: authority/admitted/l9-assurance/semantic-compiler-core.profile.yaml
+    digest: sha256:5452f875dceeb412da82fed501735dceb17ce36b72b3e3e88c27d28703537a73
+    admission_mode: assumed_admitted_for_product_closure
+  state_boundary:
+    ref: l9.semantic-compiler.state-boundary/node-local@1
+    owner: Quantum-L9/l9-semantic-compiler
+    mode: node_local_derived_execution_state
+    external_state_required: false
+    shared_state_capability_ref: l9.capability/state
+    shared_state_adoption: optional_trigger_gated
+  repository_ledgers:
+    root: .l9/compiler/
+    stage_ledger_root: .l9/compiler/stages/
+    stage_objects: .l9/compiler/stages/objects/
+    attempt_journal: .l9/compiler/stages/attempts/
+    receipt_ledger: .l9/compiler/receipts/
+    observation_ledger: .l9/compiler/observations/
+state_evidence:
+  repository: Quantum-L9/platform-state-service
+  revision: bafb98b5d9a3aaea0c27ea9766c9488625e0d1c8
+  authority_class: candidate_evidence_only
+  observed_status: proposed
+  observed_default: node_local_runtime_state
+  use: supports_product_owned_local_first_boundary_but_does_not_grant_authority
+rules:
+- no_external_state_dependency_is_created_by_this_resolution
+- future_shared_state_adoption_requires_new_product_semantics
+- assurance_profile_binding_does_not_make_the_compiler_its_own_conformance_authority

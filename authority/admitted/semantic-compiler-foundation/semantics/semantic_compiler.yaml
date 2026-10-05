@@ -1,0 +1,197 @@
+schema: l9.semantic-compiler-domain/v1
+artifact_id: l9.semantic-compiler-domain/global@1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_shared_semantic_compiler_domain_semantics
+  authority_class: canonical
+semantic_owner: l9-semantic-compiler
+purpose: >
+  Define reusable L9 semantics introduced by the Semantic Compiler without
+  duplicating generic compiler law, product semantics, State semantics,
+  executable conformance semantics, provider semantics, or repository-local
+  implementation mechanics.
+governed_by:
+  contracts:
+    - l9.compiler/generic@1
+    - l9.contract/semantic-ownership@1
+    - l9.contract/authority-boundary@1
+    - l9.contract/provenance-and-coordinate@1
+    - l9.contract/derived-artifact@1
+    - l9.contract/evidence-and-receipt@1
+    - l9.contract/unknown-and-degradation@1
+  sources:
+    - l9.source/authority-model@1
+    - l9.source/receipt-catalog@1
+    - l9.source/error-taxonomy@1
+    - l9.source/semantic-dependency-model@1
+    - l9.source/binding-catalog@1
+    - l9.source/compilation-profiles@1
+ownership_boundary:
+  owns:
+    - semantic_compiler_domain_contract_coordinates
+    - compiler_stage_reuse_semantics
+    - compiler_stage_receipt_payload_semantics
+    - target_observation_semantics_for_compilation
+    - workflow_calculus_for_semantic_compilation
+    - compiler_projection_metadata_semantics
+    - compiler_owned_target_binding_semantics
+    - semantic_compiler_failure_coordinates
+  does_not_own:
+    - generic_compiler_operations
+    - global_l9_authority
+    - product_topology_semantics
+    - repository_domain_semantics
+    - durable_state_semantics
+    - executable_conformance_semantics
+    - provider_capability_truth
+    - product_admission
+    - deployment_authority
+    - repository_merge_authority
+contracts:
+  semantic_compiler_domain:
+    id: l9.contract/semantic-compiler-domain@1
+  resumable_stage:
+    id: l9.contract/semantic-compiler-resumable-stage@1
+    receipt_family_ref: l9.receipt/compiler-stage@1
+    receipt_schema_ref: l9.schema/compiler-stage-receipt@1
+  target_observation:
+    id: l9.contract/semantic-compiler-target-observation@1
+    observation_schema_ref: l9.schema/target-observation@1
+  compiler_projection_metadata:
+    id: l9.contract/compiler-projection-metadata@1
+    schema_ref: l9.schema/compiler-projection-metadata@1
+  workflow_calculus:
+    id: l9.contract/workflow-calculus@1
+    model_ref: l9.workflow-calculus/global@1
+  workflow_spec:
+    id: l9.contract/workflow-spec@1
+    schema_ref: l9.schema/workflow-spec@1
+resumable_stage:
+  definition: >
+    A compiler stage may be reused across compilation attempts only when an
+    immutable compiler-stage receipt proves that the exact prior stage output
+    remains current for the exact present governing coordinates.
+  stage_identity:
+    required:
+      - workflow_ref
+      - workflow_revision_or_digest
+      - stage_id
+      - operation
+      - subject_ref
+  reuse_predicate:
+    all_of:
+      - receipt_schema_valid
+      - receipt_digest_valid
+      - exact_subject_matches
+      - exact_stage_identity_matches
+      - exact_input_refs_and_digests_match
+      - exact_profile_ref_and_digest_match
+      - exact_compiler_identity_and_compatible_version_match
+      - exact_authority_revision_matches_or_compatibility_preserves_currentness
+      - exact_dependency_closure_digest_matches
+      - exact_output_digest_verifies
+      - predecessor_chain_valid_when_required
+      - receipt_result_is_pass
+      - no_material_unknown_blocks_reuse
+  result_domain:
+    - reusable
+    - stale
+    - invalid
+    - blocked
+    - unknown
+  rules:
+    - checkpoint_presence_is_not_reuse_authority
+    - checkpoint_store_is_not_semantic_authority
+    - prior_success_is_not_currentness
+    - stage_receipt_is_evidence_not_authority
+    - historical_stage_outputs_and_receipts_are_immutable
+    - changed_material_coordinate_requires_successor_evidence
+    - stale_stage_output_must_not_be_consumed
+    - reuse_must_not_skip_required_validation_without_explicit_contract
+    - interrupted_attempt_may_resume_only_from_deepest_current_receipted_frontier
+    - stage_reuse_does_not_admit_product_or_compiler_release
+target_observation:
+  definition: >
+    Evidence-bound observation of a concrete target artifact or target state
+    produced or addressed by compilation, used for mechanical comparison
+    against intended compiled semantics without transferring target authority.
+  required_coordinates:
+    - target_ref
+    - observation_profile_ref
+    - observation_profile_digest
+    - observer_identity
+    - observed_subject_ref
+    - observed_subject_digest_or_revision
+    - observation_result
+  rules:
+    - observation_reads_target_state_without_redefining_target_semantics
+    - observed_bytes_or_state_are_evidence_not_authority
+    - unobservable_target_state_remains_unknown
+    - observation_profile_change_invalidates_prior_observation_currentness
+    - planned_artifact_is_not_observed_artifact
+    - observation_may_feed_reconciliation_but_is_not_reconciliation_by_itself
+    - observer_provider_identity_does_not_become_semantic_owner
+workflow_semantics:
+  workflow_spec_schema_ref: l9.schema/workflow-spec@1
+  workflow_calculus_ref: l9.workflow-calculus/global@1
+  projection_binding_coordinates:
+    workflow_to_compiler_plan: l9.binding/workflow-spec-to-semantic-compiler-plan@1
+    workflow_to_stage_context: l9.binding/workflow-stage-context@1
+  rules:
+    - workflow_spec_declares_workflow_semantics_without_becoming_global_law
+    - workflow_calculus_is_generic_and_does_not_assume_every_workflow_is_a_compiler
+    - semantic_compiler_specializes_workflow_calculus_without_redefining_it
+projection_metadata:
+  schema_ref: l9.schema/compiler-projection-metadata@1
+  required_on_compiler_owned_projection:
+    - source_refs_and_digests
+    - profile_ref_and_digest
+    - compiler_identity_and_version
+    - operation
+    - output_ref_and_digest
+    - governing_authority_revision
+    - dependency_closure_digest_when_applicable
+  rules:
+    - projection_metadata_is_derived
+    - projection_metadata_does_not_create_authority
+    - stale_coordinates_make_projection_non_current
+target_binding_ownership:
+  compiler_owned:
+    definition: >
+      A target binding whose semantic meaning is the lowering/rendering law
+      between Semantic Compiler IR classes and a target representation.
+    owner: l9-semantic-compiler
+    registration_requirement: >
+      Shared reusable compiler target bindings must be admitted into the
+      canonical binding catalog before cross-product reliance.
+  provider_owned:
+    rule: Provider capability truth remains with the provider or applicable technology authority.
+  product_owned:
+    rule: ProductTopology may select or require bindings but does not acquire compiler binding semantic ownership.
+  cross_product_rule: >
+    Reuse across products requires a canonical catalog coordinate; local
+    compiler bindings remain compiler-owned candidates until admitted.
+failure_coordinates:
+  material_semantic_unknown: l9.error/compiler/MATERIAL_SEMANTIC_UNKNOWN
+  stage_receipt_invalid: l9.error/compiler/STAGE_RECEIPT_INVALID
+  stage_receipt_stale: l9.error/compiler/STAGE_RECEIPT_STALE
+  stage_reuse_forbidden: l9.error/compiler/STAGE_REUSE_FORBIDDEN
+  stage_output_digest_mismatch: l9.error/compiler/STAGE_OUTPUT_DIGEST_MISMATCH
+  target_observation_failed: l9.error/compiler/TARGET_OBSERVATION_FAILED
+  target_observation_unknown: l9.error/compiler/TARGET_OBSERVATION_UNKNOWN
+unresolved_external_coordinates:
+  - id: semantic_compiler_conformance_profile
+    owner: l9-conformance
+    reason: Executable conformance profile identity is owned by the conformance plane, not by this semantic extension.
+  - id: state_backed_compilation_boundary
+    owner: l9-state
+    reason: Durable State integration must be bound by the State-owned public contract and does not belong to compiler global semantics.
+repository_local_coordinates:
+  - compiler_domain_ledger_filesystem_paths
+rules:
+  - generic_compiler_law_remains_owned_by_existing_global_compiler_contract
+  - domain_extension_must_not_duplicate_generic_compiler_operations
+  - compiler_generated_artifacts_remain_derived_until_separately_admitted
+  - no_semantic_unknown_may_be_silently_defaulted
+  - node_specific_mechanics_remain_in_l9_semantic_compiler_repository

@@ -1,0 +1,25 @@
+schema: l9.semantic-compile-request/v1
+authorized: true
+semantic_inputs: []
+compilation_profile:
+  ref: l9.compilation/example@1
+  digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  revision: version:1
+outputs:
+- id: example.yaml
+  path: example.yaml
+  binding_chain:
+  - yaml/v1
+  target_ir_contract: l9.target-ir/yaml@1
+- id: example.json
+  path: example.json
+  binding_chain:
+  - json/v1
+  target_ir_contract: l9.target-ir/json@1
+equivalence_mode: STRUCTURAL
+output_root: build/example
+semantic_spec:
+  path: examples/semantic-spec.yaml
+  ref: l9.example/hello
+  revision: l9.revision/example-1
+  digest: sha256:1058b12666380a826af467b7260998cc4783bf55e8ceec1635a55dd64d200716

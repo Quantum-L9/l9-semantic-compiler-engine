@@ -1,0 +1,129 @@
+Target: semantics/contracts.yaml
+Base revision: e24c0c2dddb04fb924ff88f8f8962080b51b94ec
+Base blob: ac416e943545caeb6a624141ccca43277db90ebd
+
+Add these canonical contracts to the contracts list:
+
+- id: l9.contract/semantic-compiler-domain@1
+  purpose: Bound the reusable semantic domain owned by l9-semantic-compiler without duplicating generic compiler law or acquiring product, State, conformance, provider, or admission authority.
+  requires:
+    - generic_compiler_law_is_consumed_not_redefined
+    - compiler_domain_outputs_remain_derived_until_separately_admitted
+    - compiler_specific_semantics_preserve_global_authority_boundaries
+  guarantees:
+    - semantic_compiler_domain_extension_has_one_declared_owner
+    - node_specific_mechanics_need_not_be_globalized
+  forbidden:
+    - duplicate_generic_compiler_constitution
+    - compiler_self_admission
+    - compiler_capture_of_product_state_or_conformance_authority
+
+- id: l9.contract/semantic-compiler-resumable-stage@1
+  purpose: Govern cross-attempt reuse of a prior Semantic Compiler stage output through exact immutable current receipt evidence.
+  requires:
+    - exact_workflow_and_stage_identity
+    - exact_subject_binding
+    - exact_input_refs_and_digests
+    - exact_profile_ref_and_digest
+    - exact_dependency_closure_digest
+    - exact_output_ref_and_digest
+    - compiler_identity_and_compatible_version
+    - governing_authority_revision
+    - predecessor_chain_when_required
+    - valid_compiler_stage_receipt
+  guarantees:
+    - checkpoint_presence_alone_never_authorizes_reuse
+    - stale_stage_output_is_not_consumed
+    - historical_stage_evidence_is_immutable
+    - interrupted_work_may_resume_only_from_a_current_receipted_frontier
+  forbidden:
+    - reuse_from_unreceipted_checkpoint
+    - reuse_after_material_coordinate_change_without_compatibility
+    - stage_cache_as_semantic_authority
+    - prior_success_as_currentness
+  outcomes:
+    reusable: exact_prior_stage_output_is_current_and_may_be_consumed_under_this_contract
+    stale: prior_stage_output_or_governing_coordinates_are_non_current
+    invalid: prior_stage_evidence_fails_schema_digest_or_chain_validation
+    blocked: required_reuse_authority_or_evidence_is_missing
+    unknown: currentness_cannot_be_resolved
+
+- id: l9.contract/semantic-compiler-target-observation@1
+  purpose: Govern evidence-bound observation of a concrete compilation target for mechanical comparison against intended compiled semantics.
+  requires:
+    - exact_target_ref
+    - exact_observed_subject_ref
+    - observation_profile_ref_and_digest
+    - observer_identity
+    - observed_digest_or_revision
+    - verification_basis
+  guarantees:
+    - observation_is_evidence_not_target_authority
+    - planned_state_is_not_observed_state
+    - unobservable_target_state_remains_unknown
+    - noninvertible_representation_is_not_claimed_equivalent_from_bytes_alone
+  forbidden:
+    - target_observation_as_admission
+    - unobserved_target_as_reconciled
+    - observer_provider_as_semantic_owner
+  outcomes:
+    observed: target_state_was_observed_under_exact_profile_coordinates
+    unavailable: target_state_could_not_be_observed
+    invalid: observation_or_coordinates_failed_validation
+    unknown: observation_cannot_resolve_the_requested_target_fact
+
+- id: l9.contract/compiler-projection-metadata@1
+  purpose: Require deterministic provenance and currentness coordinates on compiler-owned derived projections.
+  requires:
+    - source_refs_and_digests
+    - profile_ref_and_digest
+    - compiler_identity_and_version
+    - operation
+    - output_ref_and_digest
+    - governing_authority_revision
+  guarantees:
+    - projection_metadata_is_derived
+    - projection_metadata_does_not_create_authority
+    - material_coordinate_change_invalidates_currentness
+  forbidden:
+    - projection_metadata_as_canonical_source
+    - missing_source_or_profile_digest_on_current_projection
+
+- id: l9.contract/workflow-calculus@1
+  purpose: Govern generic workflow composition, transitions, currentness, recovery frontiers, and immutable historical results without assuming a particular workflow implementation.
+  requires:
+    - workflow_identity
+    - declared_inputs
+    - declared_transitions
+    - terminal_result_domain
+  guarantees:
+    - workflow_definition_does_not_grant_execution_authority
+    - historical_results_are_immutable
+    - stale_predecessor_evidence_is_not_consumed_when_currentness_is_required
+  forbidden:
+    - workflow_success_as_semantic_admission
+    - implementation_defined_correctness
+    - silent_unknown_to_success_coercion
+
+- id: l9.contract/workflow-spec@1
+  purpose: Define the contract for a scoped machine-readable workflow specification governed by an admitted workflow calculus.
+  requires:
+    - workflow_identity
+    - semantic_owner
+    - calculus_ref
+    - inputs
+    - state_machine
+    - transitions
+    - failure_semantics
+    - recovery_semantics
+    - outputs
+    - provenance
+    - material_unknowns
+  guarantees:
+    - workflow_spec_remains_scoped_to_its_semantic_owner
+    - material_unknowns_remain_explicit
+    - workflow_receipts_remain_evidence
+  forbidden:
+    - workflow_spec_as_implicit_global_law
+    - blank_value_as_implicit_default
+    - receipt_as_execution_authority

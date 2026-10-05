@@ -1,0 +1,23 @@
+id: l9.semantic-compiler-core
+version: 1.0.0
+title: L9 Semantic Compiler Core Assurance
+subjectKinds:
+  - git-revision
+controls:
+  - id: L9.CI.REPOSITORY_METADATA
+    version: 1.0.0
+  - id: L9.CI.LINT
+    version: 1.0.0
+  - id: L9.CI.TESTS
+    version: 1.0.0
+  - id: L9.CI.MANDATORY_FINDINGS_ABSENT
+    version: 1.0.0
+  - id: L9.CI.EVIDENCE_REVISION_CONSISTENCY
+    version: 1.0.0
+defaultPolicy:
+  id: l9.organization-default
+  version: 1.0.0
+outputClaims: []
+compatibility:
+  minimumAssuranceVersion: 2.1.1
+  minimumSchemaVersion: 1.0.0

@@ -1,0 +1,40 @@
+Target: semantics/receipt_catalog.yaml
+Base revision: e24c0c2dddb04fb924ff88f8f8962080b51b94ec
+Base blob: 927d7da3263c6036c5e6791c30ef09a041080954
+
+Add under receipts:
+
+  compiler_stage:
+    family_id: l9.receipt/compiler-stage@1
+    semantic_owner: l9-semantic-compiler
+    purpose: >
+      Evidence that one exact Semantic Compiler workflow stage executed against
+      exact inputs and governing coordinates and produced one exact immutable
+      stage output eligible for currentness evaluation under the resumable-stage contract.
+    additional_required_semantics:
+      - workflow_ref_and_revision_or_digest
+      - stage_id_and_operation
+      - exact_subject_ref
+      - input_refs_and_digests
+      - profile_ref_and_digest
+      - dependency_closure_digest
+      - output_ref_and_digest
+      - predecessor_receipt_when_required
+      - compiler_identity_and_version
+      - governing_authority_revision
+      - result
+      - currentness_basis
+    result_semantics_source: l9.contract/semantic-compiler-resumable-stage@1
+    schema_ref: compiler_stage_receipt.schema.yaml
+    rules:
+      - compiler_stage_receipt_specializes_global_receipt_kernel
+      - compiler_stage_receipt_is_evidence_not_reuse_authority_by_itself
+      - reuse_requires_currentness_under_semantic_compiler_resumable_stage_contract
+      - changed_material_coordinate_requires_new_currentness_evaluation
+      - historical_receipt_content_is_immutable
+    forbidden:
+      - checkpoint_presence_as_receipt
+      - receipt_as_semantic_authority
+      - receipt_as_product_admission
+      - stale_receipt_as_current_stage_evidence
+      - silent_predecessor_chain_rebinding

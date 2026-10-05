@@ -1,0 +1,19 @@
+Target: semantics/error_taxonomy.yaml
+Base revision: e24c0c2dddb04fb924ff88f8f8962080b51b94ec
+
+Add under errors.compiler:
+
+    MATERIAL_SEMANTIC_UNKNOWN:
+      result: UNKNOWN
+    STAGE_RECEIPT_INVALID:
+      result: INVALID
+    STAGE_RECEIPT_STALE:
+      result: INVALID
+    STAGE_REUSE_FORBIDDEN:
+      result: INVALID
+    STAGE_OUTPUT_DIGEST_MISMATCH:
+      result: INVALID
+    TARGET_OBSERVATION_FAILED:
+      result: FAIL
+    TARGET_OBSERVATION_UNKNOWN:
+      result: UNKNOWN

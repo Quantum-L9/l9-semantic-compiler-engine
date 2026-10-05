@@ -1,0 +1,39 @@
+schema: l9.semantic-enrichment-impact/v1
+baseline:
+  repository: Quantum-L9/.github
+  revision: e24c0c2dddb04fb924ff88f8f8962080b51b94ec
+resolved_by_pack:
+  - unknown: exact_admitted_workflow_spec_schema_coordinate
+    resolution: l9.schema/workflow-spec@1
+  - unknown: exact_admitted_workflow_calculus_coordinate
+    resolution: l9.workflow-calculus/global@1
+  - unknown: exact_typed_failure_taxonomy_coordinates
+    resolution: l9.error/compiler/*
+  - unknown: exact_target_observation_contract
+    resolution: l9.contract/semantic-compiler-target-observation@1
+  - unknown: exact_resumable_stage_receipt_contract
+    resolution: l9.contract/semantic-compiler-resumable-stage@1
+  - unknown: exact_resumable_stage_receipt_family_and_schema
+    resolution:
+      family: l9.receipt/compiler-stage@1
+      schema: l9.schema/compiler-stage-receipt@1
+  - unknown: exact_workflow_projection_binding_coordinates
+    resolution:
+      - l9.binding/workflow-spec-to-semantic-compiler-plan@1
+      - l9.binding/workflow-stage-context@1
+  - unknown: exact_schema_contract_for_compiler_owned_projection_metadata
+    resolution: l9.schema/compiler-projection-metadata@1
+  - unknown: exact_ownership_location_for_cross_product_target_bindings
+    resolution: canonical_shared_bindings_in_semantics_binding_catalog_local_candidates_owned_by_l9_semantic_compiler
+  - unknown: exact_admitted_compiler_domain_contract_ids
+    resolution_root: l9.contract/semantic-compiler-domain@1
+remaining_material:
+  - unknown: exact_compiler_conformance_profile_coordinate
+    owner: l9-conformance
+  - unknown: exact_state_backed_compilation_boundary_after_bootstrap
+    owner: l9-state
+  - unknown: exact_canonical_filesystem_paths_for_future_compiler_domain_ledgers
+    owner: l9-semantic-compiler_repository_spec
+v0_5:
+  stage_reuse_authority_after_admission: available
+  required_rebind: true

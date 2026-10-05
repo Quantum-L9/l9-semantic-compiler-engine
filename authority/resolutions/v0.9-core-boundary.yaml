@@ -1,0 +1,30 @@
+schema: l9.semantic-compiler-core-boundary-resolution/v1
+release: 0.9.0
+decisions:
+  product_kind: dependency
+  archetype_ref: l9.dependency-archetype/semantic-subsystem@1
+  consumption_model: local_composition
+  deployment_model: consumer_bound_artifact
+  runtime_owner: downstream_consumer_or_node_body
+  transport_owner: downstream_consumer_or_node_body
+  state_boundary:
+    ref: l9.semantic-compiler.state-boundary/consumer-local@1
+    owner: Quantum-L9/l9-semantic-compiler
+    mode: consumer_local_derived_execution_state
+    external_state_required: false
+  local_contract_catalog:
+    path: contracts/compiler-core.yaml
+    authority_class: product_local
+  global_authority:
+    repository: Quantum-L9/.github
+    revision: 31b4f4f699becb1437b4804c308650bbad60c00e
+  conformance_profile:
+    semantic_ref: l9.semantic-compiler.conformance/compiler-core@1
+    owner_repository: Quantum-L9/l9-assurance
+    owner_revision: 56b72844151a1c75cb01fc5cfd85c85690e57ae6
+rules:
+- compiler_core_has_no_independent_constellation_identity
+- compiler_core_has_no_implicit_gate_registration
+- compiler_core_does_not_own_transport_runtime_health_or_readiness
+- downstream_node_body_may_wrap_the_core_without_transferring_semantic_ownership
+- historical_v0_6_resolution_remains_immutable_evidence_of_the_prior_boundary

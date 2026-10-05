@@ -1,0 +1,28 @@
+Target: semantics/binding_catalog.yaml
+Base revision: e24c0c2dddb04fb924ff88f8f8962080b51b94ec
+
+Add to bindings:
+
+- id: l9.binding/workflow-spec-to-semantic-compiler-plan@1
+  class: target
+  source_ir: workflow_spec
+  target_ir: semantic_compiler_workflow_plan
+  target:
+    technology: l9-semantic-compiler
+    version: 1
+  rules:
+    - workflow_spec_semantics_are_preserved
+    - compiler_specific_plan_does_not_become_workflow_authority
+    - material_unknowns_remain_explicit
+
+- id: l9.binding/workflow-stage-context@1
+  class: target
+  source_ir: workflow_stage
+  target_ir: semantic_compiler_stage_context
+  target:
+    technology: l9-semantic-compiler
+    version: 1
+  rules:
+    - only_declared_stage_dependencies_are_projected
+    - stage_context_preserves_source_provenance
+    - stale_inputs_are_not_projected_as_current

@@ -1,0 +1,468 @@
+schema: l9.product-topology/v1
+product:
+  id: l9.semantic-compiler
+  kind: dependency
+  archetype_ref: l9.dependency-archetype/semantic-subsystem@1
+  name: l9-semantic-compiler
+  versioning_family: semantic_version
+  status: candidate
+identity:
+  semantic_owner: Quantum-L9/l9-semantic-compiler
+  semantic_scope: deterministic_semantic_compilation
+  canonical_repository: Quantum-L9/l9-semantic-compiler
+  dimensions:
+    product:
+      identity_ref: l9.product/l9-semantic-compiler
+    release:
+      identity_ref: l9.release/l9-semantic-compiler
+  resolution:
+    contract_ref: l9.contract/identity-resolution@1
+    assertion_schema_ref: l9.schema/identity-assertion@1
+    unknown_policy: fail_closed
+    evidence_source_refs: []
+  identity_contract_refs:
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+  predecessor_refs:
+  - l9-codegen
+  - CodeGen
+purpose:
+  statement: Provide one deterministic installable L9 semantic-compilation core that
+    transforms approved semantic specifications and exact revision-bound semantic
+    inputs through canonical IR, explicit target bindings, deterministic lowering,
+    rendering, validation, and provenance-bound receipts inside a consuming product
+    runtime.
+  primary_responsibility: Own the deterministic semantic-compilation heart consumed
+    by a separate runtime/node body, while preserving source meaning without selecting
+    architecture, inventing semantics, widening authority, or acquiring transport/runtime
+    ownership.
+  capability_refs:
+  - l9.capability/semantic-compilation
+  objectives:
+  - deterministic compilation from pinned inputs
+  - provider-neutral Semantic IR
+  - explicit Target Binding chains
+  - reproducible heterogeneous artifact generation
+  - dependency-closure incremental recompilation
+  - exact provenance through every pass
+  - first-divergence localization
+  - no-LLM canonical compilation
+  non_goals:
+  - select product architecture
+  - perform architectural reasoning
+  - invent or infer missing semantics
+  - become semantic owner of compiled domains
+  - authorize merge, deployment, admission, or promotion
+  - require an LLM in the canonical path
+  - own Gate transport or constellation routing
+  - own an independently deployed runtime
+  - own runtime budgets, deadlines, health, readiness, or admission
+boundary:
+  owns:
+  - SemanticSpec contract
+  - semantic compilation semantics
+  - canonical compiler pass semantics
+  - compiler input binding semantics
+  - canonical normalization mechanics
+  - Semantic IR contract
+  - Target Binding composition mechanics
+  - TargetIR contract
+  - ArtifactPlan contract
+  - deterministic rendering mechanics
+  - semantic-equivalence comparison mechanics
+  - compilation staleness and incremental recompilation mechanics
+  - CompilationReceipt contract
+  - compiler-owned projection mechanics
+  does_not_own:
+  - global L9 semantic authority
+  - ProductTopology semantics
+  - product architecture
+  - architectural reasoning
+  - domain truth or policy
+  - provider truth
+  - target semantic ownership
+  - target behavioral conformance
+  - product admission
+  - semantic promotion
+  - repository merge
+  - source-control mutation
+  - deployment
+  - runtime authorization
+  authority_boundary_refs:
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/derived-artifact@1
+requirements:
+  invariant_refs:
+  - SC-001
+  - SC-002
+  - SC-003
+  - SC-004
+  - SC-005
+  - SC-006
+  - SC-007
+  - SC-008
+  - SC-009
+  - SC-010
+  - SC-011
+  - SC-012
+  - SC-013
+  - SC-014
+  - SC-015
+  - SC-016
+  - SC-017
+  - SC-018
+  - SC-019
+  - SC-020
+  - SC-021
+  - SC-022
+  - SC-023
+  - SC-024
+  - SC-025
+  - SC-026
+  - SC-027
+  - SC-028
+  contract_refs:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/derived-artifact@1
+  - l9.contract/evidence-and-receipt@1
+  - l9.contract/provenance-and-coordinate@1
+  hard_constraints:
+  - identical pinned inputs MUST produce identical canonical outputs
+  - every semantic input MUST be revision-bound and digest-bound
+  - canonical lowering MUST pass through Semantic IR
+  - target lowering MUST use an explicit ordered binding chain
+  - unresolved or ambiguous semantics MUST block compilation
+  - unknown values MUST NOT silently become defaults
+  - target bindings MUST NOT manufacture source semantics
+  - compilation success MUST NOT imply target conformance or admission
+  - canonical compilation MUST NOT require an LLM
+  - compiler core MUST remain provider-neutral
+  - compiler core MUST NOT import target provider packages
+  - compiler semantic core MUST NOT depend on Gate transport mechanics
+  - all compiler-owned outputs MUST be content digested
+  - provenance MUST survive every compiler pass
+  - incremental recompilation MUST use semantic dependency closure
+  - receipts MUST bind exact effective inputs, profile, compiler, and outputs
+  operational_requirements:
+  - independently testable
+  - deterministic canonicalization
+  - isolated rendering workspace
+  - exact source and profile digest validation
+  - NO_CHANGE detection
+  - stale artifact detection
+  - offline deterministic execution when all inputs are present
+capabilities:
+  provides:
+  - capability_ref: l9.capability/semantic-compilation
+    contract_refs:
+    - l9.semantic-compiler.contract/compile@1
+  optional:
+  - capability_ref: l9.capability/state
+    contract_refs: []
+  - capability_ref: l9.capability/evidence
+    contract_refs: []
+  forbidden:
+  - l9.semantic-compiler.capability/architecture-selection
+  - l9.semantic-compiler.capability/semantic-authoring
+  - l9.semantic-compiler.capability/admission
+  - l9.semantic-compiler.capability/promotion
+  - l9.semantic-compiler.capability/deployment
+  requires: []
+consumption:
+  model: local_composition
+  public_entry_modes:
+  - python_api
+  - cli
+  invocation_contract_refs:
+  - l9.semantic-compiler.contract/compile@1
+  consumer_requirements:
+  - exact semantic subject identity
+  - exact source revisions and digests
+  - exact compilation profile coordinates
+  - explicit requested outputs and binding chains
+  forbidden_consumption_modes:
+  - generated_artifact_as_semantic_authority
+  - mutable_live_documentation_as_compile_authority
+  - free_form_llm_generation_as_canonical_compilation
+  - remote_invocation_as_canonical_consumption
+  - implicit_gate_registration
+deployment:
+  model: consumer_bound_artifact
+  deployment_unit: python_package
+  runtime_boundary: consumer_process
+  scaling_boundary: consumer_owned
+  failure_boundary: consumer_owned
+  upgrade_boundary: exact_dependency_release_binding
+  deployment_constraints:
+  - compiler core remains independently testable
+  - canonical compilation requires no LLM credentials
+  - dependency has no independent constellation runtime identity
+architecture:
+  required_pattern_refs:
+  - l9.pattern/dependency-package@1
+  - l9.pattern/reference-model-conformance@1
+  - l9.pattern/incremental-semantic-recompilation@1
+  structural_constraints:
+  - compiler semantic core remains transport-agnostic and is wrapped by a separate
+    runtime/node body
+  - Domain Calculi extend semantics without domain-specific branching in compiler
+    core
+  - Reference Interpreters remain independent of Target Bindings
+  - Target Bindings define lowering law without acquiring semantic ownership
+  - target binding chains are explicit and ordered
+  - TargetIR exists before ArtifactPlan
+  - ArtifactPlan exists before rendering
+  - rendering introduces no new semantic decisions
+  - generated artifacts remain derived
+contracts:
+  public:
+  - l9.semantic-compiler.contract/compile@1
+  - l9.semantic-compiler.contract/semantic-spec@1
+  - l9.semantic-compiler.contract/compilation-profile@1
+  - l9.semantic-compiler.contract/compilation-receipt@1
+  - l9.semantic-compiler.contract/semantic-algebra@1
+  - l9.semantic-compiler.contract/domain-calculus-integration@1
+  - l9.semantic-compiler.contract/target-binding@1
+  consumed:
+  - l9.contract/product-topology@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/derived-artifact@1
+  produced:
+  - l9.semantic-compiler.contract/target-ir@1
+  - l9.semantic-compiler.contract/artifact-plan@1
+  - l9.semantic-compiler.contract/compiled-artifact-set@1
+  - l9.semantic-compiler.contract/semantic-equivalence-report@1
+  - l9.semantic-compiler.contract/conformance-handoff@1
+  - l9.semantic-compiler.contract/compilation-receipt@1
+interfaces:
+  actions:
+  - id: semantic.compile
+    capability_ref: l9.capability/semantic-compilation
+    contract_ref: l9.semantic-compiler.contract/compile@1
+    effect_class: derived_artifact_production
+  forbidden_actions:
+  - semantic.approve
+  - semantic.merge
+  - semantic.deploy
+  - semantic.reason
+  - semantic.promote
+  - semantic.select_architecture
+ports:
+  inbound:
+  - port_ref: l9.semantic-compiler.port/semantic-compilation
+    contract_refs:
+    - l9.semantic-compiler.contract/compile@1
+    capability_ref: l9.capability/semantic-compilation
+  outbound: []
+adapters:
+  inbound: []
+  outbound: []
+providers:
+  allowed: []
+  prohibited:
+  - provider_as_compiler_semantic_owner
+  - llm_as_canonical_compilation_engine
+  - database_provider_in_compiler_core
+  - target_provider_package_in_compiler_core
+  - live_mutable_provider_documentation_as_compile_authority
+  provider_independence_required: true
+technology:
+  hard_constraints:
+  - canonical compilation MUST NOT require an LLM
+  - canonical compilation MUST be reproducible from pinned local inputs
+  - semantic core MUST remain provider-neutral
+  - target provider SDKs MUST remain outside compiler core
+  - canonical digest representation MUST be deterministic
+  preferences:
+  - Python >=3.12
+  - canonical JSON for digest representation
+  - JSON Schema Draft 2020-12
+  - uv for dependency management
+state:
+  owns_authoritative_state: false
+  cache_authority: none
+  state_semantic_refs:
+  - compilation identity
+  - prior successful receipt identity
+  - semantic dependency closure
+  - incremental compilation coordinates
+  - l9.semantic-compiler.state-boundary/consumer-local@1
+  - l9.semantic-compiler.state/immutable-checkpoint-history@1
+  - l9.semantic-compiler.state/content-addressed-successor@1
+  persistence_ports:
+  - l9.semantic-compiler.port/local-stage-ledger
+  consistency_requirement_refs:
+  - l9.semantic-compiler.state/immutable-checkpoint-history@1
+  revision_model_ref: l9.semantic-compiler.state/content-addressed-successor@1
+  transaction_model_ref: l9.semantic-compiler.state/consumer-local-write-once@1
+  projection_refs: []
+runtime:
+  participation_model: consumer_bound_dependency
+  process_model: consumer_owned_process
+  concurrency_model: caller_owned_with_compiler_determinism
+  resource_model: consumer_owned
+communication:
+  constellation_boundary_required: false
+  transport_contract_refs: []
+  routing_authority_ref: null
+  forbidden_paths:
+  - transport_semantics_in_compiler_core
+  - implicit_gate_registration
+  - independent_constellation_identity_as_dependency
+configuration:
+  namespaces:
+  - L9_SEMANTIC_COMPILER
+  forbidden:
+  - architecture_selection_override
+  - semantic_unknown_defaulting
+  - target_binding_precedence_override
+  - llm_required_compile_mode
+  - unrestricted_output_path
+effects:
+  effect_classes:
+  - derived_artifact_production
+  consequential_operations:
+  - semantic.compile
+receipts:
+  emits:
+  - receipt_ref: l9.receipt/compilation@1
+    schema_ref: l9.schema/compiler-receipt@1
+    subject: exact_semantic_compilation
+    consequence: derived_artifact_production
+  consumes:
+  - receipt_ref: l9.receipt/compilation@1
+    schema_ref: l9.schema/compiler-receipt@1
+    purpose: deterministic_no_change_and_incremental_recompilation_basis
+  canonicalization_ref: l9.receipt-canonicalization/v1
+failure:
+  taxonomy_refs:
+  - l9.semantic-compiler.error/INVALID_REQUEST
+  - l9.semantic-compiler.error/INVALID_SPEC
+  - l9.semantic-compiler.error/INVALID_PROFILE
+  - l9.semantic-compiler.error/UNRESOLVED_REFERENCE
+  - l9.semantic-compiler.error/REVISION_MISMATCH
+  - l9.semantic-compiler.error/AMBIGUOUS_SEMANTICS
+  - l9.semantic-compiler.error/TYPE_MISMATCH
+  - l9.semantic-compiler.error/DEPENDENCY_CYCLE
+  - l9.semantic-compiler.error/TARGET_BINDING_MISSING
+  - l9.semantic-compiler.error/TARGET_CAPABILITY_INSUFFICIENT
+  - l9.semantic-compiler.error/LOWERING_UNAVAILABLE
+  - l9.semantic-compiler.error/OUTPUT_PATH_FORBIDDEN
+  - l9.semantic-compiler.error/SEMANTIC_DIVERGENCE
+  - l9.semantic-compiler.error/INTERNAL_FAILURE
+  fail_closed_conditions:
+  - unresolved or ambiguous semantics
+  - source revision or digest mismatch
+  - dependency cycle without admitted fixed-point semantics
+  - missing or incompatible target binding
+  - target capability insufficiency
+  - unavailable lowering
+  - unauthorized output path
+  - structural validation failure
+  - semantic divergence where equivalence is required
+  - unresolved material semantic Unknown
+  unknown_outcome_rules:
+  - UNKNOWN MUST NOT become ZERO FALSE EMPTY DEFAULT or PASS
+  - missing target lowering MUST NOT become best effort
+  - validation failure MUST NOT become compilation success
+recovery:
+  replay_semantics:
+  - identical effective inputs MUST produce identical semantic outputs and digests
+  - unchanged successful compilation MAY resolve as NO_CHANGE
+  - prior receipts MAY accelerate compilation but MUST NOT become semantic authority
+observability:
+  capability_metrics: []
+  audit_requirement_refs:
+  - downstream_node_body_owns_operational_metrics
+governance:
+  rules:
+  - compiler consumes admitted semantic authority and does not manufacture it
+  - compiler validation evidence does not grant operational authority
+  - compiler-generated artifacts remain derived until separately admitted
+admission:
+  subject: exact_product_revision
+  authority_ref: l9.authority/product-admission
+  requirements:
+  - valid ProductTopology
+  - exact source revision
+  - valid Dependency ProductKind
+  - valid semantic-subsystem archetype
+  - required contracts resolve
+  - canonical compilation path has no hidden LLM dependency
+  - no authority widening
+  - no unresolved material semantic Unknown
+  decision_ref: null
+lifecycle:
+  family_ref: product_topology
+  applicable_state_refs:
+  - candidate
+  - admission_evaluated
+  - awaiting_authority
+  - admitted
+  - published
+  - current
+  - superseded
+  - retired
+conformance:
+  profile_refs:
+  - l9.semantic-compiler.conformance/compiler-core@1
+  required_classes:
+  - core
+  - capability
+  - compiler
+  - projection
+  - binding
+  - provenance
+  final_conformance_required: true
+distribution:
+  artifact_forms:
+  - python_package
+build:
+  compilation_profile_ref: l9.compilation/product-build@1
+  source_owned_surfaces:
+  - ProductTopology
+  - SemanticSpec contract
+  - Semantic Algebra
+  - compiler pass contracts
+  - compiler-domain invariants
+  - Domain Calculus integration contract
+  - Semantic IR contract
+  - Target Capability Profile contract
+  - Target Binding contract
+  - TargetIR contract
+  - ArtifactPlan contract
+  - Compilation Profile contract
+  - CompilationReceipt contract
+provenance:
+  authority_ref: Quantum-L9/l9-semantic-compiler
+  source_repository: Quantum-L9/l9-wip
+  source_revision: 42c5ee0df293cdc6c43edf7fdcac88fb4c6b82e7
+  current_revision: l9.semantic-compiler.root/product-topology@0.9.3
+  source_blob: 0f6c714c0751baf977dd7e395bd15fe0b049c33a
+  normalization:
+  - canonical compiler receipt family rebound to l9.receipt/compilation@1
+  - nonessential duplicate narrative collapsed without changing owned semantic boundary
+  - 'SC-PRODUCT KF-004: materialize schema-required empty capabilities.requires and
+    relationships.products without inventing undeclared requirements or relationships'
+  - 'SC-PRODUCT v0.6: bind executable compiler conformance profile to l9.semantic-compiler.conformance/compiler-core@1
+    via l9-assurance authority supplement'
+  - 'SC-PRODUCT v0.6: resolve current execution-state boundary as node-local derived
+    runtime state; external shared State remains optional and trigger-gated'
+  - 'GAR repair v0.9: classify compiler heart as Dependency semantic-subsystem; runtime/node
+    body is downstream composition'
+unknowns:
+  material: []
+  non_material:
+  - additional future target languages
+  - additional future Domain Calculi
+  - future shared State provider/binding if cross-node state adoption is triggered
+  policy:
+    material_unknowns_block_admission: true
+    unknowns_must_not_be_inferred: true
+relationships:
+  products: []

@@ -1,0 +1,107 @@
+schema: l9.schema-definition/v1
+artifact_id: l9.schema/compiler-stage-receipt@1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_semantic_compiler_stage_receipt_schema
+  authority_class: canonical
+type: object
+required:
+  - schema
+  - receipt_identity
+  - receipt_type
+  - exact_subject_ref
+  - claim
+  - workflow
+  - stage
+  - inputs
+  - profile
+  - dependency_closure_digest
+  - output
+  - predecessor
+  - governing_coordinates
+  - result
+  - currentness_basis
+  - verification_basis
+  - producer_identity
+  - receipt_digest
+properties:
+  schema:
+    const: l9.compiler-stage-receipt/v1
+  receipt_identity:
+    type: semantic_ref
+  receipt_type:
+    const: l9.receipt/compiler-stage@1
+  exact_subject_ref:
+    type: semantic_ref
+  claim:
+    type: string
+  workflow:
+    type: object
+    required:
+      - ref
+      - revision_or_digest
+  stage:
+    type: object
+    required:
+      - id
+      - operation
+  inputs:
+    type: array
+    items:
+      required:
+        - ref
+        - digest
+  profile:
+    type: object
+    required:
+      - ref
+      - digest
+  dependency_closure_digest:
+    type: semantic_digest
+  output:
+    type: object
+    required:
+      - ref
+      - digest
+  predecessor:
+    type: object
+    required:
+      - required
+    fields:
+      required: boolean
+      receipt_ref: semantic_ref_or_null
+      receipt_digest: semantic_digest_or_null
+  governing_coordinates:
+    type: object
+    required:
+      - authority_revision
+      - compiler_identity
+      - compiler_version
+  result:
+    enum:
+      - pass
+      - fail
+      - invalid
+      - unknown
+  currentness_basis:
+    type: object
+  verification_basis:
+    type: object
+  producer_identity:
+    type: object
+    required:
+      - compiler
+      - version
+  receipt_digest:
+    type: semantic_digest
+  diagnostics:
+    type: array
+semantic_rules:
+  - receipt_is_evidence_not_authority
+  - receipt_binds_exact_stage_subject_and_coordinates
+  - pass_does_not_imply_currentness_after_material_coordinate_change
+  - predecessor_receipt_is_required_only_when_workflow_stage_dependency_requires_it
+  - output_digest_must_verify_before_reuse
+  - dependency_closure_digest_must_match_before_reuse
+  - stale_or_unknown_receipt_must_not_authorize_reuse

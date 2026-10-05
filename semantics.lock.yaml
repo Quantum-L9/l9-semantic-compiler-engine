@@ -1,0 +1,80 @@
+schema: l9.semantic-compiler-authority-lock/v3
+authority:
+  repository: Quantum-L9/.github
+  baseline_revision: 31b4f4f699becb1437b4804c308650bbad60c00e
+  mode: assumed_admitted_bundle
+  assumption_basis: explicit_user_instruction
+  effective_revision: l9-semantic-compiler-product-closure@1
+  admitted_bundle:
+    path: authority/admitted/semantic-compiler-foundation
+    source_archive_sha256: 1a15f5c20778f332ac2101679cc4d584086f72240e7c4d4ce92e7b01fb84848d
+    domain_artifact: l9.semantic-compiler-domain/global@1
+  current_global_sources:
+    canonical_sources.yaml:
+      blob_sha: cfee96bf74d4400ad406ddd39ce6fd8891da0b58
+    generic_compiler_manifest.yaml:
+      blob_sha: 406e5e9d3d896fe4a2ae99970333e034ff3e938c
+    projection_profiles.yaml:
+      blob_sha: 82965d1551ef148adcaf3ddf74a0649adf992275
+    product_topology.schema.yaml:
+      blob_sha: 4fd2856bdf84c10a55a4be7e8519848c22c2bdbf
+      path: authority/admitted/.github/product_topology.schema.yaml
+      semantic_digest: sha256:9ff0dd1d47cddfe850286fbd69fddbfc0e0377d51a01cb16e5efdd378fddb14e
+    repository_classes.yaml:
+      blob_sha: af8442702292b1cb9ce38530fc17a934b03abc8d
+    repository_registry.yaml:
+      blob_sha: 793f9de34ba690f39f0ee2d63461c046c710d97a
+seed_contracts:
+- product-topology.yaml
+- repository-spec.yaml
+- workflow-spec.yaml
+resolved_semantic_compiler_coordinates:
+  domain_contract: l9.contract/semantic-compiler-domain@1
+  resumable_stage_contract: l9.contract/semantic-compiler-resumable-stage@1
+  stage_receipt_family: l9.receipt/compiler-stage@1
+  stage_receipt_schema: l9.schema/compiler-stage-receipt@1
+  target_observation_contract: l9.contract/semantic-compiler-target-observation@1
+  target_observation_schema: l9.schema/target-observation@1
+  workflow_spec_schema: l9.schema/workflow-spec@1
+  workflow_calculus: l9.workflow-calculus/global@1
+  projection_metadata_schema: l9.schema/compiler-projection-metadata@1
+  workflow_projection_bindings:
+  - l9.binding/workflow-spec-to-semantic-compiler-plan@1
+  - l9.binding/workflow-stage-context@1
+rules:
+- authority_must_not_expand
+- admitted_bundle_is_assumed_for_this_build_not_claimed_as_remote_git_state
+- stage_reuse_requires_valid_l9_receipt_compiler_stage_v1
+- exact_stage_currentness_coordinates_must_match
+- historical_stage_outputs_and_receipts_are_immutable
+- conformance_profile_is_externally_owned_and_locally_pinned
+- consumer_local_execution_state_is_not_semantic_authority
+- shared_state_integration_requires_a_future_explicit_product_revision
+- repository_ledgers_are_generated_and_gitignored
+resolved_product_closure:
+  conformance_profile:
+    semantic_ref: l9.semantic-compiler.conformance/compiler-core@1
+    owner_repository: Quantum-L9/l9-assurance
+    owner_revision: 56b72844151a1c75cb01fc5cfd85c85690e57ae6
+    assurance_release: 2.1.1
+    profile_id: l9.semantic-compiler-core
+    profile_version: 1.0.0
+    path: authority/admitted/l9-assurance/semantic-compiler-core.profile.yaml
+    digest: sha256:5452f875dceeb412da82fed501735dceb17ce36b72b3e3e88c27d28703537a73
+    admission_mode: assumed_admitted_for_product_closure
+    owner_schema_path: schemas/v1/profile.schema.json
+    owner_schema_blob_sha: 30b86465d6a533a74c85479f2dec66c869f439ac
+  state_boundary:
+    ref: l9.semantic-compiler.state-boundary/consumer-local@1
+    owner: Quantum-L9/l9-semantic-compiler
+    mode: consumer_local_derived_execution_state
+    external_state_required: false
+    shared_state_capability_ref: l9.capability/state
+    shared_state_adoption: optional_trigger_gated
+  repository_ledgers:
+    root: .l9/compiler/
+    stage_ledger_root: .l9/compiler/stages/
+    stage_objects: .l9/compiler/stages/objects/
+    attempt_journal: .l9/compiler/stages/attempts/
+    receipt_ledger: .l9/compiler/receipts/
+    observation_ledger: .l9/compiler/observations/

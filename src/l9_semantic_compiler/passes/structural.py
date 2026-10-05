@@ -1,0 +1,19 @@
+from __future__ import annotations
+import json, yaml
+from ..engine.models import ArtifactPlan
+from ..engine.errors import StructuralValidationFailed
+
+def structurally_validate(plan: ArtifactPlan) -> None:
+    for a in plan.artifacts:
+        try:
+            text=a.content.decode('utf-8')
+            if a.target=='json': json.loads(text)
+            elif a.target=='yaml': yaml.safe_load(text)
+            elif a.target=='json-schema':
+                d=json.loads(text)
+                if d.get('$schema')!='https://json-schema.org/draft/2020-12/schema': raise ValueError('wrong schema')
+            elif a.target=='markdown' and not text.strip(): raise ValueError('empty markdown')
+            elif a.target=='markdown-regions':
+                d=yaml.safe_load(text)
+                if not isinstance(d,dict) or not isinstance(d.get('regions'),dict) or not d['regions']: raise ValueError('invalid markdown regions')
+        except Exception as exc: raise StructuralValidationFailed(f"{a.relative_path}: {exc}") from exc
