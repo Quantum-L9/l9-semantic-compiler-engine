@@ -908,7 +908,10 @@ def test_external_manifest_is_independent_of_checkout_location(tmp_path):
             for key, value in _node_fixture(tmp_path / name).items()
         }
         build = compile_product(**args)
-        assert build.product_manifest["resolved_manifest_gate"]["product_kind_resolved"] is True
+        assert (
+            build.product_manifest["resolved_manifest_gate"]["product_kind_resolved"]
+            is True
+        )
         digests.append(build.product_manifest["manifest_digest"])
     assert digests[0] == digests[1]
 
@@ -921,14 +924,19 @@ def test_topology_forbidding_its_own_kind_consumption_model_is_unresolved(tmp_pa
             "remote_invocation_as_canonical_consumption"
         ),
     )
-    assert build.product_manifest["resolved_manifest_gate"]["product_kind_resolved"] is False
+    assert (
+        build.product_manifest["resolved_manifest_gate"]["product_kind_resolved"]
+        is False
+    )
 
 
 def test_capability_contract_without_bound_catalog_is_unresolved(tmp_path):
     args = _node_fixture(tmp_path)
     build = _retopologize(
         args,
-        lambda t: t["capabilities"]["provides"][0].update(contract_refs=["l9.fixture.contract/invented@1"]),
+        lambda t: t["capabilities"]["provides"][0].update(
+            contract_refs=["l9.fixture.contract/invented@1"]
+        ),
     )
     gate = build.product_manifest["resolved_manifest_gate"]
     assert gate["capability_closure_resolved"] is False
