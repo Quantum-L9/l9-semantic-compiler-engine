@@ -483,7 +483,9 @@ def test_admitted_catalogs_are_bound_by_exact_lock_coordinates():
         binding = lock["authority"]["current_global_sources"][name]
         raw = Path(binding["path"]).read_bytes()
         assert (
-            hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest()
+            hashlib.sha1(
+                b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+            ).hexdigest()
             == binding["blob_sha"]
         )
         assert digest(yaml.safe_load(raw)) == binding["semantic_digest"]
@@ -629,7 +631,9 @@ def test_tampered_product_kind_catalog_cannot_admit_sdk_even_with_rebound_lock(
     lock_path = Path(args["authority_lock_path"])
     lock = yaml.safe_load(lock_path.read_text())
     lock["authority"]["current_global_sources"]["product_kinds.yaml"].update(
-        blob_sha=hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest(),
+        blob_sha=hashlib.sha1(
+            b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+        ).hexdigest(),
         semantic_digest=digest(catalog),
     )
     lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))

@@ -41,7 +41,9 @@ _CANONICAL_CATALOG_PINS = {
 
 
 def _git_blob_sha(raw: bytes) -> str:
-    return hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest()
+    return hashlib.sha1(
+        b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+    ).hexdigest()
 
 
 def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
