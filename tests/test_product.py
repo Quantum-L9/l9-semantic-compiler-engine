@@ -441,7 +441,26 @@ def _node_fixture(tmp_path, archetype_ref="l9.node-archetype/worker@1"):
         for dimension in kind["identity_dimensions"]
     }
     topology["consumption"]["model"] = kind["consumption_model"]
-    topology["deployment"]["model"] = kind["deployment_model"]
+    topology["consumption"]["forbidden_consumption_modes"] = [
+        mode
+        for mode in topology["consumption"]["forbidden_consumption_modes"]
+        if mode != f"{kind['consumption_model']}_as_canonical_consumption"
+    ]
+    topology["deployment"].update(
+        model=kind["deployment_model"],
+        deployment_unit="fixture_runtime",
+        runtime_boundary="fixture_node_process",
+        scaling_boundary="node_owned",
+        failure_boundary="node_owned",
+        upgrade_boundary="fixture_release_binding",
+        deployment_constraints=["fixture node owns its runtime lifecycle"],
+    )
+    topology["runtime"] = {
+        "participation_model": "fixture_node_runtime",
+        "process_model": "fixture_node_process",
+        "concurrency_model": "fixture_node_owned",
+        "resource_model": "fixture_node_owned",
+    }
     topology["communication"]["constellation_boundary_required"] = True
     topology["architecture"]["required_pattern_refs"] = patterns
     topology["conformance"]["required_classes"] = classes
@@ -513,7 +532,9 @@ def test_node_product_kind_resolves_from_canonical_catalogs(tmp_path):
     assert gate["architecture_obligations_resolved"] is True
     assert gate["dependency_identity_dimensions_resolved"] is True
     assert gate["authority_boundaries_valid"] is True
-    assert build.resolved is True, build.unresolved
+    # Without a bound contract catalog the provided capability contract cannot resolve: that gate,
+    # and only that gate, keeps this synthetic Node unresolved.
+    assert build.unresolved == ("resolved_manifest_gate:capability_closure_resolved",)
     assert not _REPOSITORY_SELF_HOST_GATES & set(gate)
     assert (
         build.product_manifest["authority"]["authority_revision"]
@@ -674,7 +695,7 @@ def test_product_build_cli_accepts_external_product_paths(tmp_path, monkeypatch)
         ]
     )
     manifest = yaml.safe_load((tmp_path / "out/product-manifest.yaml").read_text())
-    assert code == 0
+    assert code == 2
     assert manifest["product"]["id"] == "l9.fixture/generic-node"
     assert manifest["product"]["kind"] == "node"
     assert manifest["resolved_manifest_gate"]["product_kind_resolved"] is True
@@ -887,6 +908,28 @@ def test_external_manifest_is_independent_of_checkout_location(tmp_path):
             for key, value in _node_fixture(tmp_path / name).items()
         }
         build = compile_product(**args)
-        assert build.resolved is True, build.unresolved
+        assert build.product_manifest["resolved_manifest_gate"]["product_kind_resolved"] is True
         digests.append(build.product_manifest["manifest_digest"])
     assert digests[0] == digests[1]
+
+
+def test_topology_forbidding_its_own_kind_consumption_model_is_unresolved(tmp_path):
+    args = _node_fixture(tmp_path)
+    build = _retopologize(
+        args,
+        lambda t: t["consumption"]["forbidden_consumption_modes"].append(
+            "remote_invocation_as_canonical_consumption"
+        ),
+    )
+    assert build.product_manifest["resolved_manifest_gate"]["product_kind_resolved"] is False
+
+
+def test_capability_contract_without_bound_catalog_is_unresolved(tmp_path):
+    args = _node_fixture(tmp_path)
+    build = _retopologize(
+        args,
+        lambda t: t["capabilities"]["provides"][0].update(contract_refs=["l9.fixture.contract/invented@1"]),
+    )
+    gate = build.product_manifest["resolved_manifest_gate"]
+    assert gate["capability_closure_resolved"] is False
+    assert build.resolved is False

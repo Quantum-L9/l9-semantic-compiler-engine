@@ -681,7 +681,10 @@ def compile_product(
         and all(isinstance(ref, str) and bool(ref.strip()) for ref in provided_refs)
         and len(provided_refs) == len(set(provided_refs))
         and all(
-            _str_list(cap.get("contract_refs")) and bool(cap.get("contract_refs"))
+            _str_list(cap.get("contract_refs"))
+            and bool(cap.get("contract_refs"))
+            # A provided contract must resolve against a bound catalog; an unbound ref stays unresolved.
+            and set(cap["contract_refs"]) <= local_contracts
             for cap in provides
         )
         and set(t.get("purpose", {}).get("capability_refs", []) or [])
@@ -710,7 +713,10 @@ def compile_product(
         ),
         "product_kind_resolved": kind_entry is not None
         and consumption.get("model") == kind_entry["consumption_model"]
-        and deployment.get("model") == kind_entry["deployment_model"],
+        and deployment.get("model") == kind_entry["deployment_model"]
+        # The topology must not forbid its own kind's canonical consumption model.
+        and f"{kind_entry['consumption_model']}_as_canonical_consumption"
+        not in (consumption.get("forbidden_consumption_modes") or []),
         "product_archetype_resolved": archetype_closure is not None,
         "dependency_identity_dimensions_resolved": _kind_identity_dimensions_resolved(
             kind_entry, identity
