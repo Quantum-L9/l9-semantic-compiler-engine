@@ -107,26 +107,30 @@ def _resolve_archetype(kind: str, kind_entry: dict | None, archetype_ref: Any, l
             return None
         entries[item["id"]] = item
     closure: list[dict] = []
-    pending = [archetype_ref]
-    seen: set[str] = set()
-    while pending:
-        ref = pending.pop(0)
-        if ref in seen:
-            continue
-        seen.add(ref)
+    done: set[str] = set()
+
+    def visit(ref: str, path: tuple[str, ...]) -> bool:
+        if ref in path:
+            return False  # an `extends` cycle has no admitted fixed-point semantics
+        if ref in done:
+            return True
         entry = entries.get(ref)
         extends = entry.get("extends", []) if entry is not None else None
         if entry is None or not (extends == [] or _str_list(extends)):
-            return None
+            return False
         requires = entry.get("requires", {})
         if not isinstance(requires, dict):
-            return None
+            return False
         for field in ("architecture_patterns", "conformance_classes"):
             if field in requires and not _str_list(requires[field]):
-                return None
+                return False
+        if not all(visit(parent, (*path, ref)) for parent in extends):
+            return False
+        done.add(ref)
         closure.append(entry)
-        pending.extend(extends)
-    return tuple(closure)
+        return True
+
+    return tuple(closure) if visit(archetype_ref, ()) else None
 
 
 def _archetype_requirements(closure: tuple[dict, ...] | None, field: str) -> set[str]:
@@ -149,13 +153,22 @@ def _kind_identity_dimensions_resolved(kind_entry: dict | None, identity: dict) 
     )
 
 
-def _declares_contract_catalog(repository: dict) -> bool:
+def _declared_contract_catalog_paths(repository: dict) -> list[Any]:
     groups = ((repository.get("source_surfaces") or {}).get("authoritative") or {}).values()
-    return any(
-        isinstance(entry, dict) and entry.get("semantic_role") == "compiler_core_contract_catalog"
+    return [
+        entry.get("path")
         for group in groups if isinstance(group, list)
         for entry in group
-    )
+        if isinstance(entry, dict) and entry.get("semantic_role") == "compiler_core_contract_catalog"
+    ]
+
+
+def _portable_path(path: Any, root: Path) -> str:
+    """Record a supplied path relative to its owning root so manifests do not depend on checkout location."""
+    try:
+        return Path(path).resolve().relative_to(root).as_posix()
+    except ValueError:
+        return str(path)
 
 
 def _symbolic_type_valid(value: Any, type_name: str) -> bool:
@@ -426,7 +439,7 @@ def compile_product(
     workflow_path="workflow-spec.yaml",
     authority_lock_path="semantics.lock.yaml",
     contract_catalog_path="contracts/compiler-core.yaml",
-    authority_revision="l9-semantic-compiler-product-closure@1",
+    authority_revision=None,
 ) -> ProductBuild:
     tload, t = _normalized(topology_path)
     rload, r = _normalized(repository_path)
@@ -435,14 +448,30 @@ def compile_product(
     lock_root = Path(authority_lock_path).resolve().parent
     repo_root = Path(repository_path).resolve().parent
 
-    # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog.
-    contract_catalog_applicable = _declares_contract_catalog(r)
+    # The authority revision is the lock's own effective revision unless explicitly supplied; never another product's.
+    authority_revision_missing = False
+    if authority_revision is None:
+        authority_revision = (lock.get("authority", {}) or {}).get("effective_revision")
+        authority_revision_missing = not isinstance(authority_revision, str) or not authority_revision.strip()
+
+    # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
+    # and only from the exact path it declares.
+    declared_catalog_paths = _declared_contract_catalog_paths(r)
+    contract_catalog_applicable = bool(declared_catalog_paths)
+    contract_catalog_bound = (
+        len(declared_catalog_paths) == 1
+        and isinstance(declared_catalog_paths[0], str)
+        and (repo_root / declared_catalog_paths[0]).resolve() == Path(contract_catalog_path).resolve()
+    )
     local_contracts: set[str] = set()
     contract_catalog_digest = None
     contract_catalog_complete = False
     contract_boundary: dict = {}
     if contract_catalog_applicable:
-        local_contracts, contract_catalog_digest, contract_catalog_complete, contract_boundary = _local_contract_ids(contract_catalog_path)
+        try:
+            local_contracts, contract_catalog_digest, contract_catalog_complete, contract_boundary = _local_contract_ids(contract_catalog_path)
+        except Exception:
+            local_contracts, contract_catalog_complete = set(), False
 
     product_id = t["product"]["id"]
     kind = t["product"]["kind"]
@@ -451,6 +480,7 @@ def compile_product(
         _material_unknowns("product-topology", t)
         + _material_unknowns("repository-spec", r)
         + _material_unknowns("workflow-spec", w)
+        + (["authority-lock: authority.effective_revision"] if authority_revision_missing else [])
     )
 
     closure = lock.get("resolved_product_closure", {}) or {}
@@ -549,22 +579,28 @@ def compile_product(
     # Self-host / repository closure proofs apply only where the supplied repository or lock declares them.
     if contract_catalog_applicable:
         required_checks["local_contract_catalog_valid"] = (
-            bool(local_contracts) and contract_catalog_complete and declared_local_contracts.issubset(local_contracts)
+            contract_catalog_bound
+            and bool(local_contracts) and contract_catalog_complete and declared_local_contracts.issubset(local_contracts)
         )
+        # runtime_boundary has no catalog source: it is this contract catalog's declared consumer-runtime coupling.
         required_checks["local_composition_boundary_resolved"] = (
-            consumption.get("model") == contract_boundary.get("consumption_model")
-            and consumption.get("model") == "local_composition"
-            and deployment.get("model") == "consumer_bound_artifact"
+            kind_entry is not None
+            and consumption.get("model") == contract_boundary.get("consumption_model") == kind_entry["consumption_model"]
+            and deployment.get("model") == kind_entry["deployment_model"]
+            and contract_boundary.get("runtime_owner") == "consumer"
             and deployment.get("runtime_boundary") == "consumer_process"
         )
-    if "conformance_profile" in closure:
+    # A conformance profile or state boundary the topology declares must be bound by the lock: absent binding fails closed.
+    if "conformance_profile" in closure or topology_profiles:
         required_checks["conformance_profile_coordinate_bound"] = (
-            bool(conformance_binding.get("semantic_ref")) and conformance_binding.get("semantic_ref") in topology_profiles
+            bool(conformance_binding.get("semantic_ref"))
+            and conformance_binding.get("semantic_ref") in topology_profiles
+            and set(topology_profiles) <= {conformance_binding.get("semantic_ref")}
         )
         required_checks["conformance_profile_artifact_current"] = (
             conformance_profile_exists and conformance_profile_digest == conformance_binding.get("digest")
         )
-    if "state_boundary" in closure:
+    if "state_boundary" in closure or state_refs:
         required_checks["state_boundary_resolved"] = (
             bool(state_binding.get("ref"))
             and state_binding.get("ref") in state_refs
@@ -615,7 +651,7 @@ def compile_product(
         },
         "repository_runtime": {"compiler_domain_ledgers": repo_ledgers},
         "compiler_contracts": {
-            "catalog_ref": str(contract_catalog_path),
+            "catalog_ref": _portable_path(contract_catalog_path, repo_root),
             "catalog_digest": contract_catalog_digest,
             "declared_refs": sorted(declared_local_contracts),
             "resolved_refs": sorted(declared_local_contracts & local_contracts),
@@ -633,9 +669,9 @@ def compile_product(
             "repository_spec_digest": rload.digest,
             "workflow_spec_digest": wload.digest,
             "authority_revision": authority_revision,
-            "authority_lock_path": str(authority_lock_path),
-            "conformance_profile_path": str(conformance_profile_path),
-            "contract_catalog_path": str(contract_catalog_path),
+            "authority_lock_path": _portable_path(authority_lock_path, repo_root),
+            "conformance_profile_path": conformance_binding.get("path"),
+            "contract_catalog_path": _portable_path(contract_catalog_path, repo_root),
             "contract_catalog_digest": contract_catalog_digest,
         },
         "resolved_manifest_gate": required_checks,
