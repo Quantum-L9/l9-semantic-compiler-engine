@@ -18,6 +18,9 @@ def main(argv=None):
     sub.add_parser('validate-seeds')
     c=sub.add_parser('compile'); c.add_argument('request')
     pb=sub.add_parser('product-build'); pb.add_argument('--output-dir',default='build/product')
+    pb.add_argument('--topology',default='product-topology.yaml'); pb.add_argument('--repository-spec',default='repository-spec.yaml')
+    pb.add_argument('--workflow-spec',default='workflow-spec.yaml'); pb.add_argument('--authority-lock',default='semantics.lock.yaml')
+    pb.add_argument('--contract-catalog',default='contracts/compiler-core.yaml')
     sh=sub.add_parser('self-host'); sh.add_argument('--root',default='.')
     args=p.parse_args(argv)
     if args.cmd=='validate-seeds':
@@ -59,7 +62,13 @@ def main(argv=None):
             print(yaml.safe_dump(asdict(result),sort_keys=True)); return 2
         print(yaml.safe_dump({'status':result.status,'receipt':asdict(result.receipt),'provenance':result.provenance},sort_keys=True)); return 0
     if args.cmd=='product-build':
-        b=compile_product(); paths=write_product_build(b,args.output_dir); print(yaml.safe_dump({'resolved':b.resolved,'unresolved':list(b.unresolved),'files':[str(x) for x in paths]},sort_keys=True)); return 0 if b.resolved else 2
+        b=compile_product(
+            topology_path=args.topology,
+            repository_path=args.repository_spec,
+            workflow_path=args.workflow_spec,
+            authority_lock_path=args.authority_lock,
+            contract_catalog_path=args.contract_catalog,
+        ); paths=write_product_build(b,args.output_dir); print(yaml.safe_dump({'resolved':b.resolved,'unresolved':list(b.unresolved),'files':[str(x) for x in paths]},sort_keys=True)); return 0 if b.resolved else 2
     if args.cmd=='self-host':
         first=reconcile(args.root); second=reconcile(args.root)
         if second.changed: print('FAIL: fixed point not reached',second.changed,file=sys.stderr); return 2

@@ -239,3 +239,223 @@ def test_compile_contract_rejects_non_string_machine_contract_entries(tmp_path):
     build = compile_product(contract_catalog_path=broken)
     assert build.resolved is False
     assert build.product_manifest['resolved_manifest_gate']['local_contract_catalog_valid'] is False
+
+
+_ADMITTED_GITHUB = Path('authority/admitted/.github')
+_CANONICAL_CATALOGS = ('product_kinds.yaml', 'node_archetypes.yaml', 'dependency_archetypes.yaml')
+_SELF_HOST_GATES = {
+    'local_contract_catalog_valid', 'local_composition_boundary_resolved',
+    'conformance_profile_coordinate_bound', 'conformance_profile_artifact_current',
+    'state_boundary_resolved', 'repository_ledger_paths_resolved',
+}
+
+
+def _canonical_node_obligations(archetype_ref):
+    # Test material assembled from the admitted canonical catalogs; not a canonical Node definition.
+    kind = yaml.safe_load((_ADMITTED_GITHUB / 'product_kinds.yaml').read_text())['kinds']['node']
+    archetypes = {a['id']: a for a in yaml.safe_load((_ADMITTED_GITHUB / 'node_archetypes.yaml').read_text())['archetypes']}
+    patterns, classes, pending = set(kind['required_patterns']), set(), [archetype_ref]
+    while pending:
+        archetype = archetypes[pending.pop()]
+        patterns.update(archetype.get('requires', {}).get('architecture_patterns', []))
+        classes.update(archetype.get('requires', {}).get('conformance_classes', []))
+        pending.extend(archetype.get('extends', []))
+    return kind, sorted(patterns), sorted(classes)
+
+
+def _node_fixture(tmp_path, archetype_ref='l9.node-archetype/worker@1'):
+    import shutil
+    args = _product_fixture(tmp_path)
+    for name in _CANONICAL_CATALOGS:
+        shutil.copy(_ADMITTED_GITHUB / name, tmp_path / 'authority/admitted/.github' / name)
+    (tmp_path / 'src').mkdir()
+    (tmp_path / 'tests').mkdir()
+    kind, patterns, classes = _canonical_node_obligations(archetype_ref)
+    topology_path = Path(args['topology_path'])
+    topology = yaml.safe_load(topology_path.read_text())
+    topology['product'].update(id='l9.fixture/generic-node', kind='node', archetype_ref=archetype_ref)
+    topology['identity']['dimensions'] = {
+        dimension.removesuffix('_identity'): {'identity_ref': f'l9.fixture/{dimension}'}
+        for dimension in kind['identity_dimensions']
+    }
+    topology['consumption']['model'] = kind['consumption_model']
+    topology['deployment']['model'] = kind['deployment_model']
+    topology['communication']['constellation_boundary_required'] = True
+    topology['architecture']['required_pattern_refs'] = patterns
+    topology['conformance']['required_classes'] = classes
+    topology['ports']['inbound'] = []
+    topology_path.write_text(yaml.safe_dump(topology, sort_keys=False))
+    repo_path = Path(args['repository_path'])
+    repo = yaml.safe_load(repo_path.read_text())
+    repo['source_surfaces']['authoritative'].pop('compiler_domain')
+    repo['repository_structure'].pop('compiler_domain_ledgers')
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+    lock_path = Path(args['authority_lock_path'])
+    lock = yaml.safe_load(lock_path.read_text())
+    lock.pop('resolved_product_closure')
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    _rebind_topology_digest(args)
+    return args
+
+
+def _retopologize(args, mutate):
+    topology_path = Path(args['topology_path'])
+    topology = yaml.safe_load(topology_path.read_text())
+    mutate(topology)
+    topology_path.write_text(yaml.safe_dump(topology, sort_keys=False))
+    _rebind_topology_digest(args)
+    return compile_product(**args)
+
+
+def test_admitted_catalogs_are_bound_by_exact_lock_coordinates():
+    import hashlib
+
+    from l9_semantic_compiler.engine.canonical import digest
+
+    lock = yaml.safe_load(Path('semantics.lock.yaml').read_text())
+    assert lock['authority']['baseline_revision'] == '31b4f4f699becb1437b4804c308650bbad60c00e'
+    for name in _CANONICAL_CATALOGS:
+        binding = lock['authority']['current_global_sources'][name]
+        raw = Path(binding['path']).read_bytes()
+        assert hashlib.sha1(b'blob %d\0' % len(raw) + raw).hexdigest() == binding['blob_sha']
+        assert digest(yaml.safe_load(raw)) == binding['semantic_digest']
+
+
+def test_dependency_self_product_resolves_through_catalog_resolver():
+    gate = compile_product().product_manifest['resolved_manifest_gate']
+    assert gate['product_kind_resolved'] is True
+    assert gate['product_archetype_resolved'] is True
+    assert gate['architecture_obligations_resolved'] is True
+    assert gate['conformance_requirements_resolved'] is True
+    assert _SELF_HOST_GATES <= set(gate)
+
+
+def test_node_product_kind_resolves_from_canonical_catalogs(tmp_path):
+    build = compile_product(**_node_fixture(tmp_path))
+    gate = build.product_manifest['resolved_manifest_gate']
+    assert build.product_manifest['product'] == {
+        'id': 'l9.fixture/generic-node', 'kind': 'node', 'archetype_ref': 'l9.node-archetype/worker@1',
+    }
+    assert gate['product_kind_resolved'] is True
+    assert gate['product_archetype_resolved'] is True
+    assert gate['architecture_obligations_resolved'] is True
+    assert gate['dependency_identity_dimensions_resolved'] is True
+    assert gate['authority_boundaries_valid'] is True
+    assert build.resolved is True, build.unresolved
+    assert not _SELF_HOST_GATES & set(gate)
+
+
+def test_node_kind_with_dependency_catalog_archetype_is_unresolved(tmp_path):
+    args = _node_fixture(tmp_path)
+    build = _retopologize(args, lambda t: t['product'].update(archetype_ref='l9.dependency-archetype/semantic-subsystem@1'))
+    gate = build.product_manifest['resolved_manifest_gate']
+    assert gate['product_kind_resolved'] is True
+    assert gate['product_archetype_resolved'] is False
+    assert gate['architecture_obligations_resolved'] is False
+    assert build.resolved is False
+
+
+def test_unregistered_archetype_under_admitted_kind_is_unresolved(tmp_path):
+    args = _node_fixture(tmp_path)
+    build = _retopologize(args, lambda t: t['product'].update(archetype_ref='l9.node-archetype/unregistered@1'))
+    gate = build.product_manifest['resolved_manifest_gate']
+    assert gate['product_kind_resolved'] is True
+    assert gate['product_archetype_resolved'] is False
+    assert build.resolved is False
+
+
+def test_unknown_product_kind_is_unresolved(tmp_path):
+    args = _node_fixture(tmp_path)
+    build = _retopologize(args, lambda t: t['product'].update(kind='service'))
+    gate = build.product_manifest['resolved_manifest_gate']
+    assert gate['product_kind_resolved'] is False
+    assert gate['product_archetype_resolved'] is False
+    assert build.resolved is False
+    assert 'resolved_manifest_gate:product_kind_resolved' in build.unresolved
+
+
+def test_sdk_product_kind_remains_unresolved(tmp_path):
+    args = _node_fixture(tmp_path)
+    build = _retopologize(args, lambda t: t['product'].update(kind='sdk'))
+    gate = build.product_manifest['resolved_manifest_gate']
+    assert gate['product_kind_resolved'] is False
+    assert gate['product_archetype_resolved'] is False
+    assert build.resolved is False
+
+
+def test_node_missing_canonical_pattern_fails_architecture_obligations(tmp_path):
+    args = _node_fixture(tmp_path)
+    build = _retopologize(args, lambda t: t['architecture']['required_pattern_refs'].remove('l9.pattern/runnable-node@1'))
+    gate = build.product_manifest['resolved_manifest_gate']
+    assert gate['product_kind_resolved'] is True
+    assert gate['product_archetype_resolved'] is True
+    assert gate['architecture_obligations_resolved'] is False
+    assert build.resolved is False
+
+
+def test_node_missing_inherited_archetype_pattern_fails_architecture_obligations(tmp_path):
+    args = _node_fixture(tmp_path)
+    build = _retopologize(
+        args, lambda t: t['architecture']['required_pattern_refs'].remove('l9.pattern/authority-candidate-admission@1')
+    )
+    assert build.product_manifest['resolved_manifest_gate']['architecture_obligations_resolved'] is False
+
+
+def test_tampered_admitted_archetype_catalog_fails_closed(tmp_path):
+    args = _node_fixture(tmp_path)
+    catalog = tmp_path / 'authority/admitted/.github/node_archetypes.yaml'
+    catalog.write_bytes(catalog.read_bytes() + b'# tampered\n')
+    build = compile_product(**args)
+    gate = build.product_manifest['resolved_manifest_gate']
+    assert gate['product_kind_resolved'] is True
+    assert gate['product_archetype_resolved'] is False
+    assert build.resolved is False
+
+
+def test_tampered_product_kind_catalog_cannot_admit_sdk_even_with_rebound_lock(tmp_path):
+    import hashlib
+
+    from l9_semantic_compiler.engine.canonical import digest
+
+    args = _node_fixture(tmp_path)
+    catalog_path = tmp_path / 'authority/admitted/.github/product_kinds.yaml'
+    catalog = yaml.safe_load(catalog_path.read_text())
+    catalog['kinds']['sdk'] = dict(catalog['kinds']['node'])
+    catalog['catalog_status']['admitted_kinds'].append('sdk')
+    catalog['catalog_status']['unresolved_kinds'] = []
+    catalog_path.write_text(yaml.safe_dump(catalog, sort_keys=False))
+    build = _retopologize(args, lambda t: t['product'].update(kind='sdk'))
+    assert build.product_manifest['resolved_manifest_gate']['product_kind_resolved'] is False
+    raw = catalog_path.read_bytes()
+    lock_path = Path(args['authority_lock_path'])
+    lock = yaml.safe_load(lock_path.read_text())
+    lock['authority']['current_global_sources']['product_kinds.yaml'].update(
+        blob_sha=hashlib.sha1(b'blob %d\0' % len(raw) + raw).hexdigest(), semantic_digest=digest(catalog),
+    )
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    build = compile_product(**args)
+    assert build.product_manifest['resolved_manifest_gate']['product_kind_resolved'] is False
+    assert build.resolved is False
+
+
+def test_product_build_cli_accepts_external_product_paths(tmp_path, monkeypatch):
+    from l9_semantic_compiler.cli import main
+    (tmp_path / 'product').mkdir()
+    args = {key: str(Path(value).resolve()) for key, value in _node_fixture(tmp_path / 'product').items()}
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    code = main([
+        'product-build',
+        '--topology', args['topology_path'],
+        '--repository-spec', args['repository_path'],
+        '--workflow-spec', args['workflow_path'],
+        '--authority-lock', args['authority_lock_path'],
+        '--contract-catalog', args['contract_catalog_path'],
+        '--output-dir', str(tmp_path / 'out'),
+    ])
+    manifest = yaml.safe_load((tmp_path / 'out/product-manifest.yaml').read_text())
+    assert code == 0
+    assert manifest['product']['id'] == 'l9.fixture/generic-node'
+    assert manifest['product']['kind'] == 'node'
+    assert manifest['resolved_manifest_gate']['product_kind_resolved'] is True
