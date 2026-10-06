@@ -1,19 +1,22 @@
 from __future__ import annotations
+
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-import hashlib
+
 import yaml
-from ..engine.loader import load_document
+
+from ..engine.canonical import atomic_write_if_changed_text, digest
 from ..engine.compiler import SemanticCompiler
-from ..engine.canonical import digest, atomic_write_if_changed_text
+from ..engine.loader import load_document
 from ..passes.validate import validate_seed
-
-
 
 _PRODUCT_TOPOLOGY_SCHEMA_REF = "l9.schema/product-topology@1"
 _PRODUCT_TOPOLOGY_SCHEMA_BLOB = "4fd2856bdf84c10a55a4be7e8519848c22c2bdbf"
-_PRODUCT_TOPOLOGY_SCHEMA_SEMANTIC_DIGEST = "sha256:9ff0dd1d47cddfe850286fbd69fddbfc0e0377d51a01cb16e5efdd378fddb14e"
+_PRODUCT_TOPOLOGY_SCHEMA_SEMANTIC_DIGEST = (
+    "sha256:9ff0dd1d47cddfe850286fbd69fddbfc0e0377d51a01cb16e5efdd378fddb14e"
+)
 
 # Exact admitted Quantum-L9/.github@31b4f4f699becb1437b4804c308650bbad60c00e catalog coordinates:
 # lock key -> (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only.
@@ -46,9 +49,14 @@ def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
     if pin is None:
         return None
     artifact_id, blob_sha, semantic_digest = pin
-    source = (lock.get("authority", {}).get("current_global_sources", {}) or {}).get(name, {}) or {}
+    source = (lock.get("authority", {}).get("current_global_sources", {}) or {}).get(
+        name, {}
+    ) or {}
     path = source.get("path")
-    if source.get("blob_sha") != blob_sha or source.get("semantic_digest") != semantic_digest:
+    if (
+        source.get("blob_sha") != blob_sha
+        or source.get("semantic_digest") != semantic_digest
+    ):
         return None
     if not isinstance(path, str) or not path.strip():
         return None
@@ -63,13 +71,19 @@ def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
     document = loaded.document
     if _git_blob_sha(raw) != blob_sha or digest(document) != semantic_digest:
         return None
-    if not isinstance(document, dict) or document.get("artifact_id") != artifact_id or document.get("canonical") is not True:
+    if (
+        not isinstance(document, dict)
+        or document.get("artifact_id") != artifact_id
+        or document.get("canonical") is not True
+    ):
         return None
     return document
 
 
 def _str_list(value: Any) -> bool:
-    return isinstance(value, list) and all(isinstance(item, str) and bool(item.strip()) for item in value)
+    return isinstance(value, list) and all(
+        isinstance(item, str) and bool(item.strip()) for item in value
+    )
 
 
 def _resolve_product_kind(kind: Any, kinds_catalog: dict | None) -> dict | None:
@@ -77,12 +91,19 @@ def _resolve_product_kind(kind: Any, kinds_catalog: dict | None) -> dict | None:
     if not isinstance(kind, str) or kinds_catalog is None:
         return None
     status = kinds_catalog.get("catalog_status") or {}
-    if kind not in (status.get("admitted_kinds") or []) or kind in (status.get("unresolved_kinds") or []):
+    if kind not in (status.get("admitted_kinds") or []) or kind in (
+        status.get("unresolved_kinds") or []
+    ):
         return None
     entry = (kinds_catalog.get("kinds") or {}).get(kind)
     if not isinstance(entry, dict):
         return None
-    for field in ("consumption_model", "deployment_model", "archetype_catalog", "identity_contract_ref"):
+    for field in (
+        "consumption_model",
+        "deployment_model",
+        "archetype_catalog",
+        "identity_contract_ref",
+    ):
         if not isinstance(entry.get(field), str) or not entry[field].strip():
             return None
     for field in ("requires", "required_patterns", "identity_dimensions"):
@@ -91,7 +112,9 @@ def _resolve_product_kind(kind: Any, kinds_catalog: dict | None) -> dict | None:
     return entry
 
 
-def _resolve_archetype(kind: str, kind_entry: dict | None, archetype_ref: Any, lock: dict, lock_root: Path) -> tuple[dict, ...] | None:
+def _resolve_archetype(
+    kind: str, kind_entry: dict | None, archetype_ref: Any, lock: dict, lock_root: Path
+) -> tuple[dict, ...] | None:
     """Return the declared archetype plus its `extends` closure from the kind's own pinned catalog."""
     if kind_entry is None or not isinstance(archetype_ref, str):
         return None
@@ -99,11 +122,21 @@ def _resolve_archetype(kind: str, kind_entry: dict | None, archetype_ref: Any, l
     if catalog_name == _PRODUCT_KIND_CATALOG:
         return None
     catalog = _pinned_catalog(lock, lock_root, catalog_name)
-    if catalog is None or (catalog.get("global_rules") or {}).get(f"catalog_applies_only_to_product_kind_{kind}") is not True:
+    if (
+        catalog is None
+        or (catalog.get("global_rules") or {}).get(
+            f"catalog_applies_only_to_product_kind_{kind}"
+        )
+        is not True
+    ):
         return None
     entries: dict[str, dict] = {}
     for item in catalog.get("archetypes") or []:
-        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or item["id"] in entries:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("id"), str)
+            or item["id"] in entries
+        ):
             return None
         entries[item["id"]] = item
     closure: list[dict] = []
@@ -134,7 +167,11 @@ def _resolve_archetype(kind: str, kind_entry: dict | None, archetype_ref: Any, l
 
 
 def _archetype_requirements(closure: tuple[dict, ...] | None, field: str) -> set[str]:
-    return {str(item) for entry in closure or () for item in (entry.get("requires", {}) or {}).get(field, []) or []}
+    return {
+        str(item)
+        for entry in closure or ()
+        for item in (entry.get("requires", {}) or {}).get(field, []) or []
+    }
 
 
 def _kind_identity_dimensions_resolved(kind_entry: dict | None, identity: dict) -> bool:
@@ -145,21 +182,28 @@ def _kind_identity_dimensions_resolved(kind_entry: dict | None, identity: dict) 
     if not all(item.endswith(suffix) for item in kind_entry["identity_dimensions"]):
         return False
     required = {item[: -len(suffix)] for item in kind_entry["identity_dimensions"]}
-    conditional = {item.split(conditional_marker, 1)[0] for item in kind_entry["requires"] if conditional_marker in item}
+    conditional = {
+        item.split(conditional_marker, 1)[0]
+        for item in kind_entry["requires"]
+        if conditional_marker in item
+    }
     declared = set((identity.get("dimensions") or {}).keys())
-    return (
-        required <= declared <= required | conditional
-        and kind_entry["identity_contract_ref"] in (identity.get("identity_contract_refs") or [])
-    )
+    return required <= declared <= required | conditional and kind_entry[
+        "identity_contract_ref"
+    ] in (identity.get("identity_contract_refs") or [])
 
 
 def _declared_contract_catalog_paths(repository: dict) -> list[Any]:
-    groups = ((repository.get("source_surfaces") or {}).get("authoritative") or {}).values()
+    groups = (
+        (repository.get("source_surfaces") or {}).get("authoritative") or {}
+    ).values()
     return [
         entry.get("path")
-        for group in groups if isinstance(group, list)
+        for group in groups
+        if isinstance(group, list)
         for entry in group
-        if isinstance(entry, dict) and entry.get("semantic_role") == "compiler_core_contract_catalog"
+        if isinstance(entry, dict)
+        and entry.get("semantic_role") == "compiler_core_contract_catalog"
     ]
 
 
@@ -173,21 +217,33 @@ def _portable_path(path: Any, root: Path) -> str:
 
 def _symbolic_type_valid(value: Any, type_name: str) -> bool:
     scalar_strings = {
-        "string", "semantic_ref", "semantic_ref_or_explicit_unknown",
-        "semantic_ref_or_string", "semantic_ref_or_unknown",
-        "product_kind_or_explicit_unknown", "identity_unknown_policy",
-        "consumption_model", "deployment_model",
+        "string",
+        "semantic_ref",
+        "semantic_ref_or_explicit_unknown",
+        "semantic_ref_or_string",
+        "semantic_ref_or_unknown",
+        "product_kind_or_explicit_unknown",
+        "identity_unknown_policy",
+        "consumption_model",
+        "deployment_model",
     }
     string_lists = {
-        "semantic_ref_list", "string_list", "semantic_or_string_list",
+        "semantic_ref_list",
+        "string_list",
+        "semantic_or_string_list",
         "semantic_ref_or_string_list",
     }
     mapping_lists = {
-        "identity_binding_list", "capability_binding_list",
-        "capability_requirement_list", "interface_entry_list",
-        "port_binding_list", "adapter_requirement_list",
-        "product_relationship_list", "binding_requirement_list",
-        "provider_requirement_list", "receipt_requirement_list",
+        "identity_binding_list",
+        "capability_binding_list",
+        "capability_requirement_list",
+        "interface_entry_list",
+        "port_binding_list",
+        "adapter_requirement_list",
+        "product_relationship_list",
+        "binding_requirement_list",
+        "provider_requirement_list",
+        "receipt_requirement_list",
     }
     mixed_lists = {
         "semantic_ref_or_inline_constraint_list",
@@ -202,7 +258,9 @@ def _symbolic_type_valid(value: Any, type_name: str) -> bool:
     if type_name in {"semantic_ref_or_null", "authority_class_or_none"}:
         return value is None or (isinstance(value, str) and bool(value.strip()))
     if type_name in string_lists:
-        return isinstance(value, list) and all(isinstance(item, str) and bool(item.strip()) for item in value)
+        return isinstance(value, list) and all(
+            isinstance(item, str) and bool(item.strip()) for item in value
+        )
     if type_name in mapping_lists:
         return isinstance(value, list) and all(isinstance(item, dict) for item in value)
     if type_name in mixed_lists:
@@ -251,7 +309,9 @@ def _validate_schema_node(value: Any, descriptor: Any) -> bool:
 
 
 def _product_topology_schema_valid(topology: dict, lock: dict, lock_root: Path) -> bool:
-    source = (lock.get("authority", {}).get("current_global_sources", {}) or {}).get("product_topology.schema.yaml", {})
+    source = (lock.get("authority", {}).get("current_global_sources", {}) or {}).get(
+        "product_topology.schema.yaml", {}
+    )
     if source.get("blob_sha") != _PRODUCT_TOPOLOGY_SCHEMA_BLOB:
         return False
     schema_path = source.get("path")
@@ -271,28 +331,42 @@ def _product_topology_schema_valid(topology: dict, lock: dict, lock_root: Path) 
     if digest(loaded.document) != _PRODUCT_TOPOLOGY_SCHEMA_SEMANTIC_DIGEST:
         return False
     schema = loaded.document
-    if not isinstance(schema, dict) or schema.get("artifact_id") != _PRODUCT_TOPOLOGY_SCHEMA_REF:
+    if (
+        not isinstance(schema, dict)
+        or schema.get("artifact_id") != _PRODUCT_TOPOLOGY_SCHEMA_REF
+    ):
         return False
     return _validate_schema_node(topology, schema)
 
 
-def _exact_product_binding_valid(topology: dict, repository: dict, topology_digest: str, topology_path: Path, repo_root: Path) -> bool:
+def _exact_product_binding_valid(
+    topology: dict,
+    repository: dict,
+    topology_digest: str,
+    topology_path: Path,
+    repo_root: Path,
+) -> bool:
     binding = repository.get("product_binding", {}).get("topology", {}) or {}
     revision = topology.get("provenance", {}).get("current_revision")
     source_path = binding.get("source_path")
     return (
-        isinstance(revision, str) and bool(revision.strip())
+        isinstance(revision, str)
+        and bool(revision.strip())
         and repository.get("product_binding", {}).get("exact_binding_required") is True
-        and repository.get("product_binding", {}).get("stale_topology_binding_policy") == "fail_closed"
+        and repository.get("product_binding", {}).get("stale_topology_binding_policy")
+        == "fail_closed"
         and binding.get("schema_ref") == topology.get("schema")
-        and isinstance(source_path, str) and bool(source_path.strip())
+        and isinstance(source_path, str)
+        and bool(source_path.strip())
         and (repo_root / source_path).resolve() == topology_path.resolve()
         and binding.get("revision_ref") == revision
         and binding.get("digest") == topology_digest
     )
 
 
-def _current_root_revisions_valid(topology: dict, repository: dict, workflow: dict) -> bool:
+def _current_root_revisions_valid(
+    topology: dict, repository: dict, workflow: dict
+) -> bool:
     for document in (topology, repository, workflow):
         revision = document.get("provenance", {}).get("current_revision")
         if not isinstance(revision, str) or not revision.strip():
@@ -317,7 +391,10 @@ def _normalized(path):
 
 
 def _material_unknowns(source: str, document: dict) -> list[str]:
-    return [f"{source}: {item}" for item in (document.get("unknowns", {}).get("material", []) or [])]
+    return [
+        f"{source}: {item}"
+        for item in (document.get("unknowns", {}).get("material", []) or [])
+    ]
 
 
 def _load_yaml_mapping(path: str | Path, label: str) -> dict:
@@ -330,7 +407,10 @@ def _load_yaml_mapping(path: str | Path, label: str) -> dict:
 def _local_contract_ids(path: str | Path) -> tuple[set[str], str, bool, dict]:
     loaded = load_document(path)
     doc = loaded.document
-    if not isinstance(doc, dict) or doc.get("schema") != "l9.semantic-compiler-core-contracts/v2":
+    if (
+        not isinstance(doc, dict)
+        or doc.get("schema") != "l9.semantic-compiler-core-contracts/v2"
+    ):
         return set(), loaded.digest, False, {}
     boundary = doc.get("boundary") if isinstance(doc.get("boundary"), dict) else {}
     items = doc.get("contracts")
@@ -342,23 +422,40 @@ def _local_contract_ids(path: str | Path) -> tuple[set[str], str, bool, dict]:
         if not isinstance(item, dict) or not item.get("id"):
             return set(), loaded.digest, False, boundary
         ids.append(str(item["id"]))
-        complete = complete and isinstance(item.get("purpose"), str) and bool(item.get("purpose", "").strip())
+        complete = (
+            complete
+            and isinstance(item.get("purpose"), str)
+            and bool(item.get("purpose", "").strip())
+        )
         for field in ("inputs", "requires", "guarantees"):
             values = item.get(field)
-            complete = complete and isinstance(values, list) and bool(values) and all(
-                isinstance(value, str) and bool(value.strip()) for value in values
+            complete = (
+                complete
+                and isinstance(values, list)
+                and bool(values)
+                and all(
+                    isinstance(value, str) and bool(value.strip()) for value in values
+                )
             )
         if item.get("id") == "l9.semantic-compiler.contract/compile@1":
             for field in ("outputs", "errors"):
                 values = item.get(field)
-                complete = complete and isinstance(values, list) and bool(values) and all(
-                    isinstance(value, str) and bool(value.strip()) for value in values
+                complete = (
+                    complete
+                    and isinstance(values, list)
+                    and bool(values)
+                    and all(
+                        isinstance(value, str) and bool(value.strip())
+                        for value in values
+                    )
                 )
     if len(ids) != len(set(ids)):
         return set(), loaded.digest, False, boundary
     algebra = doc.get("semantic_algebra") or {}
     calculi = doc.get("domain_calculi") or []
-    primitives = algebra.get("primitive_operators") if isinstance(algebra, dict) else None
+    primitives = (
+        algebra.get("primitive_operators") if isinstance(algebra, dict) else None
+    )
     complete = complete and all(
         isinstance(algebra.get(key), str) and bool(algebra.get(key, "").strip())
         for key in ("id", "revision", "semantic_owner")
@@ -370,14 +467,21 @@ def _local_contract_ids(path: str | Path) -> tuple[set[str], str, bool, dict]:
             if not isinstance(primitive, dict):
                 continue
             complete = complete and all(
-                isinstance(primitive.get(key), str) and bool(primitive.get(key, "").strip())
+                isinstance(primitive.get(key), str)
+                and bool(primitive.get(key, "").strip())
                 for key in ("id", "implementation_ref", "effect_class")
             )
             complete = complete and isinstance(primitive.get("deterministic"), bool)
             for field in ("requires", "guarantees"):
                 values = primitive.get(field)
-                complete = complete and isinstance(values, list) and bool(values) and all(
-                    isinstance(value, str) and bool(value.strip()) for value in values
+                complete = (
+                    complete
+                    and isinstance(values, list)
+                    and bool(values)
+                    and all(
+                        isinstance(value, str) and bool(value.strip())
+                        for value in values
+                    )
                 )
     complete = complete and isinstance(calculi, list) and bool(calculi)
     if isinstance(calculi, list):
@@ -386,13 +490,20 @@ def _local_contract_ids(path: str | Path) -> tuple[set[str], str, bool, dict]:
             if not isinstance(calculus, dict):
                 continue
             complete = complete and all(
-                isinstance(calculus.get(key), str) and bool(calculus.get(key, "").strip())
+                isinstance(calculus.get(key), str)
+                and bool(calculus.get(key, "").strip())
                 for key in ("id", "revision", "semantic_owner")
             )
             for field in ("admitted_operators", "rules"):
                 values = calculus.get(field)
-                complete = complete and isinstance(values, list) and bool(values) and all(
-                    isinstance(value, str) and bool(value.strip()) for value in values
+                complete = (
+                    complete
+                    and isinstance(values, list)
+                    and bool(values)
+                    and all(
+                        isinstance(value, str) and bool(value.strip())
+                        for value in values
+                    )
                 )
     return set(ids), loaded.digest, complete, boundary
 
@@ -401,7 +512,9 @@ def _contract_namespace(ref: Any) -> str:
     return str(ref).rsplit("/", 1)[0] + "/"
 
 
-def _declared_local_contract_refs(topology: dict, local_contracts: set[str]) -> set[str]:
+def _declared_local_contract_refs(
+    topology: dict, local_contracts: set[str]
+) -> set[str]:
     namespaces = {_contract_namespace(ref) for ref in local_contracts}
 
     def local(value: Any) -> bool:
@@ -452,7 +565,9 @@ def compile_product(
     authority_revision_missing = False
     if authority_revision is None:
         authority_revision = (lock.get("authority", {}) or {}).get("effective_revision")
-        authority_revision_missing = not isinstance(authority_revision, str) or not authority_revision.strip()
+        authority_revision_missing = (
+            not isinstance(authority_revision, str) or not authority_revision.strip()
+        )
 
     # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
     # and only from the exact path it declares.
@@ -461,7 +576,8 @@ def compile_product(
     contract_catalog_bound = (
         len(declared_catalog_paths) == 1
         and isinstance(declared_catalog_paths[0], str)
-        and (repo_root / declared_catalog_paths[0]).resolve() == Path(contract_catalog_path).resolve()
+        and (repo_root / declared_catalog_paths[0]).resolve()
+        == Path(contract_catalog_path).resolve()
     )
     local_contracts: set[str] = set()
     contract_catalog_digest = None
@@ -469,7 +585,12 @@ def compile_product(
     contract_boundary: dict = {}
     if contract_catalog_applicable:
         try:
-            local_contracts, contract_catalog_digest, contract_catalog_complete, contract_boundary = _local_contract_ids(contract_catalog_path)
+            (
+                local_contracts,
+                contract_catalog_digest,
+                contract_catalog_complete,
+                contract_boundary,
+            ) = _local_contract_ids(contract_catalog_path)
         except Exception:
             local_contracts, contract_catalog_complete = set(), False
 
@@ -480,7 +601,11 @@ def compile_product(
         _material_unknowns("product-topology", t)
         + _material_unknowns("repository-spec", r)
         + _material_unknowns("workflow-spec", w)
-        + (["authority-lock: authority.effective_revision"] if authority_revision_missing else [])
+        + (
+            ["authority-lock: authority.effective_revision"]
+            if authority_revision_missing
+            else []
+        )
     )
 
     closure = lock.get("resolved_product_closure", {}) or {}
@@ -491,21 +616,32 @@ def compile_product(
     conformance_profile_path = Path(conformance_binding.get("path", ""))
     resolved_conformance_profile_path = conformance_profile_path
     if not resolved_conformance_profile_path.is_absolute():
-        resolved_conformance_profile_path = lock_root / resolved_conformance_profile_path
+        resolved_conformance_profile_path = (
+            lock_root / resolved_conformance_profile_path
+        )
     conformance_profile_digest = None
-    conformance_profile_exists = bool(conformance_binding.get("path")) and resolved_conformance_profile_path.is_file()
+    conformance_profile_exists = (
+        bool(conformance_binding.get("path"))
+        and resolved_conformance_profile_path.is_file()
+    )
     if conformance_profile_exists:
-        conformance_profile_digest = load_document(resolved_conformance_profile_path).digest
+        conformance_profile_digest = load_document(
+            resolved_conformance_profile_path
+        ).digest
 
     topology_profiles = t.get("conformance", {}).get("profile_refs", []) or []
     topology_classes = t.get("conformance", {}).get("required_classes", []) or []
     state_refs = t.get("state", {}).get("state_semantic_refs", []) or []
-    repo_ledgers = r.get("repository_structure", {}).get("compiler_domain_ledgers", {}) or {}
+    repo_ledgers = (
+        r.get("repository_structure", {}).get("compiler_domain_ledgers", {}) or {}
+    )
     declared_local_contracts = _declared_local_contract_refs(t, local_contracts)
 
     identity = t.get("identity", {}) or {}
     identity_dimensions = set((identity.get("dimensions") or {}).keys())
-    required_patterns = set(t.get("architecture", {}).get("required_pattern_refs", []) or [])
+    required_patterns = set(
+        t.get("architecture", {}).get("required_pattern_refs", []) or []
+    )
     inbound_adapters = t.get("adapters", {}).get("inbound", []) or []
     communication = t.get("communication", {}) or {}
     consumption = t.get("consumption", {}) or {}
@@ -514,65 +650,110 @@ def compile_product(
     capabilities = t.get("capabilities", {}) or {}
 
     # ProductKind and archetype resolve only from the exact pinned canonical catalogs; never inferred.
-    kind_entry = _resolve_product_kind(kind, _pinned_catalog(lock, lock_root, _PRODUCT_KIND_CATALOG))
+    kind_entry = _resolve_product_kind(
+        kind, _pinned_catalog(lock, lock_root, _PRODUCT_KIND_CATALOG)
+    )
     archetype_closure = _resolve_archetype(kind, kind_entry, archetype, lock, lock_root)
     kind_requires = set(kind_entry["requires"]) if kind_entry else set()
     pattern_obligations = (
-        set(kind_entry["required_patterns"]) | _archetype_requirements(archetype_closure, "architecture_patterns")
-        if kind_entry and archetype_closure else None
+        set(kind_entry["required_patterns"])
+        | _archetype_requirements(archetype_closure, "architecture_patterns")
+        if kind_entry and archetype_closure
+        else None
     )
-    conformance_class_obligations = _archetype_requirements(archetype_closure, "conformance_classes")
+    conformance_class_obligations = _archetype_requirements(
+        archetype_closure, "conformance_classes"
+    )
 
     provides = capabilities.get("provides")
-    provided_refs = [cap.get("capability_ref") for cap in provides] if isinstance(provides, list) and all(isinstance(cap, dict) for cap in provides) else []
-    expected_capability_refs = (r.get("capabilities", {}) or {}).get("expected_product_capability_refs")
+    provided_refs = (
+        [cap.get("capability_ref") for cap in provides]
+        if isinstance(provides, list) and all(isinstance(cap, dict) for cap in provides)
+        else []
+    )
+    expected_capability_refs = (r.get("capabilities", {}) or {}).get(
+        "expected_product_capability_refs"
+    )
     capability_closure_valid = (
         bool(provided_refs)
         and all(isinstance(ref, str) and bool(ref.strip()) for ref in provided_refs)
         and len(provided_refs) == len(set(provided_refs))
-        and all(_str_list(cap.get("contract_refs")) and bool(cap.get("contract_refs")) for cap in provides)
-        and set(t.get("purpose", {}).get("capability_refs", []) or []) <= set(provided_refs)
+        and all(
+            _str_list(cap.get("contract_refs")) and bool(cap.get("contract_refs"))
+            for cap in provides
+        )
+        and set(t.get("purpose", {}).get("capability_refs", []) or [])
+        <= set(provided_refs)
         and not set(provided_refs) & set(capabilities.get("forbidden", []) or [])
-        and (expected_capability_refs is None or (_str_list(expected_capability_refs) and set(expected_capability_refs) == set(provided_refs)))
+        and (
+            expected_capability_refs is None
+            or (
+                _str_list(expected_capability_refs)
+                and set(expected_capability_refs) == set(provided_refs)
+            )
+        )
     )
 
     topology_schema_valid = _product_topology_schema_valid(t, lock, lock_root)
-    topology_binding_valid = _exact_product_binding_valid(t, r, tload.digest, Path(topology_path), repo_root)
+    topology_binding_valid = _exact_product_binding_valid(
+        t, r, tload.digest, Path(topology_path), repo_root
+    )
     required_checks = {
-        "source_product_topology_valid": topology_schema_valid and topology_binding_valid,
+        "source_product_topology_valid": topology_schema_valid
+        and topology_binding_valid,
         "product_topology_schema_valid": topology_schema_valid,
         "product_topology_exact_binding_current": topology_binding_valid,
-        "self_host_current_root_revisions_resolved": _current_root_revisions_valid(t, r, w),
+        "self_host_current_root_revisions_resolved": _current_root_revisions_valid(
+            t, r, w
+        ),
         "product_kind_resolved": kind_entry is not None
         and consumption.get("model") == kind_entry["consumption_model"]
         and deployment.get("model") == kind_entry["deployment_model"],
         "product_archetype_resolved": archetype_closure is not None,
-        "dependency_identity_dimensions_resolved": _kind_identity_dimensions_resolved(kind_entry, identity),
-        "governance_profile_separate_from_identity": "governance" not in identity_dimensions,
-        "identity_resolution_contract_resolved": bool(identity.get("resolution", {}).get("contract_ref")),
+        "dependency_identity_dimensions_resolved": _kind_identity_dimensions_resolved(
+            kind_entry, identity
+        ),
+        "governance_profile_separate_from_identity": "governance"
+        not in identity_dimensions,
+        "identity_resolution_contract_resolved": bool(
+            identity.get("resolution", {}).get("contract_ref")
+        ),
         "identity_topology_resolved": bool(identity_dimensions),
-        "hard_requirements_resolved": bool(t.get("requirements", {}).get("hard_constraints")),
+        "hard_requirements_resolved": bool(
+            t.get("requirements", {}).get("hard_constraints")
+        ),
         "capability_closure_resolved": capability_closure_valid,
-        "architecture_obligations_resolved": pattern_obligations is not None and pattern_obligations <= required_patterns,
+        "architecture_obligations_resolved": pattern_obligations is not None
+        and pattern_obligations <= required_patterns,
         "required_ports_resolved": all(
             set(port.get("contract_refs", []) or []).issubset(local_contracts)
             for port in (t.get("ports", {}).get("inbound", []) or [])
         ),
         "required_adapters_resolved": not inbound_adapters,
-        "product_relationships_resolved": isinstance(t.get("relationships", {}).get("products"), list),
-        "provider_bindings_admissible": t.get("providers", {}).get("provider_independence_required") is True,
+        "product_relationships_resolved": isinstance(
+            t.get("relationships", {}).get("products"), list
+        ),
+        "provider_bindings_admissible": t.get("providers", {}).get(
+            "provider_independence_required"
+        )
+        is True,
         "admission_requirements_resolved": kind_entry is not None
         and isinstance(kind_entry.get("admission_model"), dict)
         and _str_list(kind_entry["admission_model"].get("product_release_admission"))
-        and all(isinstance(admission.get(key), str) and bool(admission[key].strip()) for key in ("subject", "authority_ref"))
+        and all(
+            isinstance(admission.get(key), str) and bool(admission[key].strip())
+            for key in ("subject", "authority_ref")
+        )
         and _str_list(admission.get("requirements"))
         and bool(admission.get("requirements")),
         "conformance_requirements_resolved": archetype_closure is not None
-        and _str_list(topology_profiles) and bool(topology_profiles)
+        and _str_list(topology_profiles)
+        and bool(topology_profiles)
         and conformance_class_obligations <= set(topology_classes),
         "authority_boundaries_valid": bool(t.get("boundary", {}).get("does_not_own"))
         and kind_entry is not None
-        and communication.get("constellation_boundary_required") is ("canonical_constellation_communication" in kind_requires),
+        and communication.get("constellation_boundary_required")
+        is ("canonical_constellation_communication" in kind_requires),
         "repository_structure_realized": _declared_roots_exist(r, repo_root),
         "unresolved_hard_semantic_gaps_empty": len(unresolved) == 0,
     }
@@ -580,12 +761,16 @@ def compile_product(
     if contract_catalog_applicable:
         required_checks["local_contract_catalog_valid"] = (
             contract_catalog_bound
-            and bool(local_contracts) and contract_catalog_complete and declared_local_contracts.issubset(local_contracts)
+            and bool(local_contracts)
+            and contract_catalog_complete
+            and declared_local_contracts.issubset(local_contracts)
         )
         # runtime_boundary has no catalog source: it is this contract catalog's declared consumer-runtime coupling.
         required_checks["local_composition_boundary_resolved"] = (
             kind_entry is not None
-            and consumption.get("model") == contract_boundary.get("consumption_model") == kind_entry["consumption_model"]
+            and consumption.get("model")
+            == contract_boundary.get("consumption_model")
+            == kind_entry["consumption_model"]
             and deployment.get("model") == kind_entry["deployment_model"]
             and contract_boundary.get("runtime_owner") == "consumer"
             and deployment.get("runtime_boundary") == "consumer_process"
@@ -598,7 +783,8 @@ def compile_product(
             and set(topology_profiles) <= {conformance_binding.get("semantic_ref")}
         )
         required_checks["conformance_profile_artifact_current"] = (
-            conformance_profile_exists and conformance_profile_digest == conformance_binding.get("digest")
+            conformance_profile_exists
+            and conformance_profile_digest == conformance_binding.get("digest")
         )
     if "state_boundary" in closure or state_refs:
         required_checks["state_boundary_resolved"] = (
@@ -607,23 +793,34 @@ def compile_product(
             and state_binding.get("external_state_required") is False
         )
     if "repository_ledgers" in closure or repo_ledgers:
-        required_checks["repository_ledger_paths_resolved"] = bool(ledger_binding) and ledger_binding == repo_ledgers
-    failed_checks = tuple(sorted(k for k, passed in required_checks.items() if not passed))
+        required_checks["repository_ledger_paths_resolved"] = (
+            bool(ledger_binding) and ledger_binding == repo_ledgers
+        )
+    failed_checks = tuple(
+        sorted(k for k, passed in required_checks.items() if not passed)
+    )
     resolved = not failed_checks
-    manifest_unresolved = list(unresolved) + [f"resolved_manifest_gate:{name}" for name in failed_checks]
+    manifest_unresolved = list(unresolved) + [
+        f"resolved_manifest_gate:{name}" for name in failed_checks
+    ]
 
     manifest = {
         "schema": "l9.product-manifest/v1",
         "product": {"id": product_id, "kind": kind, "archetype_ref": archetype},
         "source_topology": {
-            "ref": (r.get("product_binding", {}).get("topology", {}) or {}).get("source_path") or str(topology_path),
+            "ref": (r.get("product_binding", {}).get("topology", {}) or {}).get(
+                "source_path"
+            )
+            or str(topology_path),
             "digest": tload.digest,
         },
         "authority": {
             "semantic_owner": t["identity"]["semantic_owner"],
             "authority_revision": authority_revision,
             "authority_lock_schema": lock.get("schema"),
-            "global_baseline_revision": lock.get("authority", {}).get("baseline_revision"),
+            "global_baseline_revision": lock.get("authority", {}).get(
+                "baseline_revision"
+            ),
         },
         "identity": t.get("identity", {}),
         "requirements": t.get("requirements", {}),
@@ -657,11 +854,17 @@ def compile_product(
             "resolved_refs": sorted(declared_local_contracts & local_contracts),
         },
         "compiler": {
-            "profile_ref": t.get("build", {}).get("compilation_profile_ref", "l9.compilation/product-build@1"),
-            "profile_digest": digest({
-                "ref": t.get("build", {}).get("compilation_profile_ref", "l9.compilation/product-build@1"),
-                "authority_revision": authority_revision,
-            }),
+            "profile_ref": t.get("build", {}).get(
+                "compilation_profile_ref", "l9.compilation/product-build@1"
+            ),
+            "profile_digest": digest(
+                {
+                    "ref": t.get("build", {}).get(
+                        "compilation_profile_ref", "l9.compilation/product-build@1"
+                    ),
+                    "authority_revision": authority_revision,
+                }
+            ),
             "compiler_version": SemanticCompiler.version,
         },
         "provenance": {
@@ -679,7 +882,11 @@ def compile_product(
     }
     manifest["manifest_digest"] = digest(manifest)
     return ProductBuild(
-        {"schema": "l9.product-topology-ir/v1", "source_digest": tload.digest, "payload": t},
+        {
+            "schema": "l9.product-topology-ir/v1",
+            "source_digest": tload.digest,
+            "payload": t,
+        },
         {"schema": "l9.repository-ir/v1", "source_digest": rload.digest, "payload": r},
         {"schema": "l9.workflow-ir/v1", "source_digest": wload.digest, "payload": w},
         manifest,
@@ -700,6 +907,8 @@ def write_product_build(build: ProductBuild, output_dir="build/product"):
     paths = []
     for name, doc in files.items():
         p = out / name
-        atomic_write_if_changed_text(p, yaml.safe_dump(doc, sort_keys=True, allow_unicode=True))
+        atomic_write_if_changed_text(
+            p, yaml.safe_dump(doc, sort_keys=True, allow_unicode=True)
+        )
         paths.append(p)
     return tuple(paths)
