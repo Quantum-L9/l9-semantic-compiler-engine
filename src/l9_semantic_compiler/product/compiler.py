@@ -229,11 +229,14 @@ def _authoritative_source_paths(repository: dict) -> list[Any]:
     ]
 
 
+_DOCUMENT_SUFFIXES = frozenset({".json", ".yaml", ".yml"})
+
+
 def _confined_source_files(declared: Any, repo_root: Path) -> list[Path] | None:
     """Resolve one declared source to exact files inside the repository root; None fails closed.
 
-    A declared file is itself; a declared directory contributes only its direct regular files.
-    Nothing outside declared coordinates is ever read.
+    A declared file is itself; a declared directory contributes only its direct regular files in a
+    format the document loader handles. Nothing outside declared coordinates is ever read.
     """
     if not isinstance(declared, str) or not declared.strip() or Path(declared).is_absolute():
         return None
@@ -245,7 +248,11 @@ def _confined_source_files(declared: Any, repo_root: Path) -> list[Path] | None:
         return [resolved]
     if not resolved.is_dir():
         return None
-    files = sorted(child for child in resolved.iterdir() if child.is_file())
+    files = sorted(
+        child
+        for child in resolved.iterdir()
+        if child.is_file() and child.suffix.lower() in _DOCUMENT_SUFFIXES
+    )
     for child in files:
         if root not in child.resolve().parents:
             return None
@@ -262,12 +269,15 @@ def _document_contract_identities(document: Any, path: Path) -> dict[str, str] |
     if not isinstance(document, dict):
         return {}
     if document.get("schema") == "l9.semantic-compiler-core-contracts/v2":
-        ids, _, _, _ = _local_contract_ids(path)
-        return {
-            str(item["id"]): digest(item)
-            for item in document.get("contracts") or []
-            if isinstance(item, dict) and item.get("id") in ids
-        }
+        items = document.get("contracts")
+        if not isinstance(items, list) or not all(
+            isinstance(item, dict) and _explicit_ref(item.get("id")) for item in items
+        ):
+            return None
+        ids = [item["id"] for item in items]
+        if len(ids) != len(set(ids)):
+            return None
+        return {item["id"]: digest(item) for item in items}
     if "$id" not in document:
         return {}
     identity = document.get("$id")
@@ -359,18 +369,34 @@ def _resolved_ports(
     return all_resolved, resolved
 
 
+_ADAPTER_PORT_LINK_KEYS = ("port_ref", "realizes_port")
+_ADAPTER_PROVIDER_KEYS = ("provider_ref", "provider")
+
+
+def _allowed_provider_refs(providers: dict) -> set[str]:
+    refs: set[str] = set()
+    for entry in providers.get("allowed", []) or []:
+        ref = entry.get("provider") if isinstance(entry, dict) else entry
+        if _explicit_ref(ref):
+            refs.add(ref)
+    return refs
+
+
 def _adapters_resolved(
     adapters: dict,
     resolved_ports: set[str],
     capability_refs: set[str],
     target_contracts: set[str] | None,
-    prohibited_providers: set[str],
+    allowed_providers: set[str],
 ) -> bool:
     """Resolve every declared adapter through the semantic coordinates it actually declares.
 
-    An adapter needs an explicit identity and must realize at least one resolved port or declared
-    capability. Every coordinate it declares must resolve through its owner. A provider never
-    substitutes for a missing port, capability, or contract: ownership flows from semantics down.
+    An adapter needs an explicit identity and must realize at least one resolved port, named by
+    the port identity (never a port's display name). Every port, capability, contract, provider and
+    transport coordinate it declares must resolve through its owner; a coordinate that cannot be
+    resolved keeps the adapter unresolved. A provider never substitutes for a missing port,
+    capability, or contract: ownership flows from semantics down. Other keys are descriptive and
+    can never make an adapter resolve.
     """
     forbidden = set(adapters.get("forbidden", []) or [])
     entries = [
@@ -384,22 +410,17 @@ def _adapters_resolved(
     for entry, identity in zip(entries, identities):
         if not isinstance(entry, dict) or not _explicit_ref(identity) or identity in forbidden:
             return False
-        port_refs = [entry["port_ref"]] if "port_ref" in entry else []
-        if "port_refs" in entry:
-            if not _str_list(entry["port_refs"]):
-                return False
-            port_refs.extend(entry["port_refs"])
-        if not all(_explicit_ref(ref) and ref in resolved_ports for ref in port_refs):
+        port_links = [entry[key] for key in _ADAPTER_PORT_LINK_KEYS if key in entry]
+        if not port_links or not all(link in resolved_ports for link in port_links):
             return False
         if "capability_ref" in entry and entry.get("capability_ref") not in capability_refs:
             return False
         if "contract_refs" in entry and not _contract_refs_resolved(entry["contract_refs"], target_contracts):
             return False
-        if "provider_ref" in entry and (
-            not _explicit_ref(entry["provider_ref"]) or entry["provider_ref"] in prohibited_providers
-        ):
+        if any(entry[key] not in allowed_providers for key in _ADAPTER_PROVIDER_KEYS if key in entry):
             return False
-        if not port_refs and "capability_ref" not in entry:
+        # No transport/protocol binding authority is resolvable here: a declared transport stays unresolved.
+        if "transport" in entry:
             return False
     return True
 
@@ -850,7 +871,7 @@ def compile_product(
         resolved_port_refs,
         declared_capability_refs,
         target_contracts,
-        {str(p) for p in (t.get("providers", {}) or {}).get("prohibited", []) or []},
+        _allowed_provider_refs(t.get("providers", {}) or {}),
     )
     communication = t.get("communication", {}) or {}
     consumption = t.get("consumption", {}) or {}
