@@ -294,7 +294,11 @@ def _document_contract_identities(document: Any) -> dict[str, str] | None:
     ):
         return None
     # A declared dialect must be one the validator actually knows; an unknown $schema never falls back.
-    validator = validator_for(document, default=None) if "$schema" in document else validator_for(document)
+    validator = (
+        validator_for(document, default=None)
+        if "$schema" in document
+        else validator_for(document)
+    )
     if validator is None:
         return None
     try:
@@ -443,7 +447,9 @@ def _adapters_resolved(
     forbidden = _ref_set(adapters.get("forbidden"))
     if forbidden is None:
         return False
-    entries = _entry_groups(adapters, ("inbound", "outbound", "provider", "integration"))
+    entries = _entry_groups(
+        adapters, ("inbound", "outbound", "provider", "integration")
+    )
     if entries is None:
         return False
     identities = [
