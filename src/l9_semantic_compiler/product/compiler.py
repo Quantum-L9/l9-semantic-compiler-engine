@@ -213,7 +213,11 @@ def _declared_contract_catalog_paths(repository: dict) -> list[Any]:
 
 def _explicit_ref(value: Any) -> bool:
     """A semantic coordinate is explicit only when it is a non-empty string other than the Unknown sentinel."""
-    return isinstance(value, str) and bool(value.strip()) and value.strip().casefold() != "unknown"
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and value.strip().casefold() != "unknown"
+    )
 
 
 def _authoritative_source_paths(repository: dict) -> list[Any]:
@@ -238,7 +242,11 @@ def _confined_source_files(declared: Any, repo_root: Path) -> list[Path] | None:
     A declared file is itself; a declared directory contributes only its direct regular files in a
     format the document loader handles. Nothing outside declared coordinates is ever read.
     """
-    if not isinstance(declared, str) or not declared.strip() or Path(declared).is_absolute():
+    if (
+        not isinstance(declared, str)
+        or not declared.strip()
+        or Path(declared).is_absolute()
+    ):
         return None
     root = repo_root.resolve()
     resolved = (root / declared).resolve()
@@ -281,7 +289,9 @@ def _document_contract_identities(document: Any, path: Path) -> dict[str, str] |
     if "$id" not in document:
         return {}
     identity = document.get("$id")
-    if not _explicit_ref(identity) or ("$schema" in document and not isinstance(document["$schema"], str)):
+    if not _explicit_ref(identity) or (
+        "$schema" in document and not isinstance(document["$schema"], str)
+    ):
         return None
     try:
         validator_for(document).check_schema(document)
@@ -304,7 +314,9 @@ def _target_contract_index(repository: dict, repo_root: Path) -> set[str] | None
             return None
         for path in files:
             try:
-                identities = _document_contract_identities(load_document(path).document, path)
+                identities = _document_contract_identities(
+                    load_document(path).document, path
+                )
             except Exception:
                 return None
             if identities is None:
@@ -360,7 +372,9 @@ def _resolved_ports(
         for group in ("inbound", "outbound", "extension")
         for entry in (ports.get(group, []) or [])
     ]
-    identities = [entry.get("port_ref") if isinstance(entry, dict) else None for entry in entries]
+    identities = [
+        entry.get("port_ref") if isinstance(entry, dict) else None for entry in entries
+    ]
     all_resolved = len(identities) == len(set(map(str, identities)))
     resolved: set[str] = set()
     for entry, identity in zip(entries, identities):
@@ -371,7 +385,10 @@ def _resolved_ports(
             and _contract_refs_resolved(entry.get("contract_refs"), target_contracts)
             and (
                 "capability_ref" not in entry
-                or (_explicit_ref(entry["capability_ref"]) and entry["capability_ref"] in capability_refs)
+                or (
+                    _explicit_ref(entry["capability_ref"])
+                    and entry["capability_ref"] in capability_refs
+                )
             )
         )
         if ok:
@@ -417,20 +434,32 @@ def _adapters_resolved(
         for group in ("inbound", "outbound", "provider", "integration")
         for entry in (adapters.get(group, []) or [])
     ]
-    identities = [entry.get("adapter_ref") if isinstance(entry, dict) else None for entry in entries]
+    identities = [
+        entry.get("adapter_ref") if isinstance(entry, dict) else None
+        for entry in entries
+    ]
     if len(identities) != len(set(map(str, identities))):
         return False
     for entry, identity in zip(entries, identities):
-        if not isinstance(entry, dict) or not _explicit_ref(identity) or identity in forbidden:
-            return False
-        port_links = [entry[key] for key in _ADAPTER_PORT_LINK_KEYS if key in entry]
-        if not port_links or not all(_explicit_ref(link) and link in resolved_ports for link in port_links):
-            return False
-        if "capability_ref" in entry and not (
-            _explicit_ref(entry["capability_ref"]) and entry["capability_ref"] in capability_refs
+        if (
+            not isinstance(entry, dict)
+            or not _explicit_ref(identity)
+            or identity in forbidden
         ):
             return False
-        if "contract_refs" in entry and not _contract_refs_resolved(entry["contract_refs"], target_contracts):
+        port_links = [entry[key] for key in _ADAPTER_PORT_LINK_KEYS if key in entry]
+        if not port_links or not all(
+            _explicit_ref(link) and link in resolved_ports for link in port_links
+        ):
+            return False
+        if "capability_ref" in entry and not (
+            _explicit_ref(entry["capability_ref"])
+            and entry["capability_ref"] in capability_refs
+        ):
+            return False
+        if "contract_refs" in entry and not _contract_refs_resolved(
+            entry["contract_refs"], target_contracts
+        ):
             return False
         if any(
             not _explicit_ref(entry[key]) or entry[key] not in allowed_providers
@@ -881,7 +910,9 @@ def compile_product(
     )
     # Target-owned contract identities resolve only from the target's declared authoritative sources.
     target_contracts = _target_contract_index(r, repo_root)
-    declared_capability_refs = _declared_capability_refs(t.get("capabilities", {}) or {})
+    declared_capability_refs = _declared_capability_refs(
+        t.get("capabilities", {}) or {}
+    )
     ports_resolved, resolved_port_refs = _resolved_ports(
         t.get("ports", {}) or {}, declared_capability_refs, target_contracts
     )
