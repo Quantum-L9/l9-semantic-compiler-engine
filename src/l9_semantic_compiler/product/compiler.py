@@ -293,8 +293,12 @@ def _document_contract_identities(document: Any, path: Path) -> dict[str, str] |
         "$schema" in document and not isinstance(document["$schema"], str)
     ):
         return None
+    # A declared dialect must be one the validator actually knows; an unknown $schema never falls back.
+    validator = validator_for(document, default=None) if "$schema" in document else validator_for(document)
+    if validator is None:
+        return None
     try:
-        validator_for(document).check_schema(document)
+        validator.check_schema(document)
     except SchemaError:
         return None
     return {identity: digest(document)}
@@ -327,11 +331,25 @@ def _target_contract_index(repository: dict, repo_root: Path) -> set[str] | None
     return set(index)
 
 
+def _entry_groups(container: dict, groups: tuple[str, ...]) -> list[Any] | None:
+    """Entries of the named groups in declaration order; None when a declared group is not a list."""
+    entries: list[Any] = []
+    for group in groups:
+        value = container.get(group)
+        if value is None:
+            continue
+        if not isinstance(value, list):
+            return None
+        entries.extend(value)
+    return entries
+
+
 def _declared_capability_refs(capabilities: dict) -> set[str]:
     """Capability identities the topology declares as provided, optional, or required."""
     refs: set[str] = set()
     for group in ("provides", "optional", "requires"):
-        for cap in capabilities.get(group, []) or []:
+        entries = _entry_groups(capabilities, (group,))
+        for cap in entries or []:
             ref = cap.get("capability_ref") if isinstance(cap, dict) else cap
             if _explicit_ref(ref):
                 refs.add(ref)
@@ -367,11 +385,9 @@ def _resolved_ports(
     forbidden = _ref_set(ports.get("forbidden"))
     if forbidden is None:
         return False, set()
-    entries = [
-        entry
-        for group in ("inbound", "outbound", "extension")
-        for entry in (ports.get(group, []) or [])
-    ]
+    entries = _entry_groups(ports, ("inbound", "outbound", "extension"))
+    if entries is None:
+        return False, set()
     identities = [
         entry.get("port_ref") if isinstance(entry, dict) else None for entry in entries
     ]
@@ -403,7 +419,7 @@ _ADAPTER_PROVIDER_KEYS = ("provider_ref", "provider")
 
 def _allowed_provider_refs(providers: dict) -> set[str]:
     refs: set[str] = set()
-    for entry in providers.get("allowed", []) or []:
+    for entry in _entry_groups(providers, ("allowed",)) or []:
         ref = entry.get("provider") if isinstance(entry, dict) else entry
         if _explicit_ref(ref):
             refs.add(ref)
@@ -429,11 +445,9 @@ def _adapters_resolved(
     forbidden = _ref_set(adapters.get("forbidden"))
     if forbidden is None:
         return False
-    entries = [
-        entry
-        for group in ("inbound", "outbound", "provider", "integration")
-        for entry in (adapters.get(group, []) or [])
-    ]
+    entries = _entry_groups(adapters, ("inbound", "outbound", "provider", "integration"))
+    if entries is None:
+        return False
     identities = [
         entry.get("adapter_ref") if isinstance(entry, dict) else None
         for entry in entries

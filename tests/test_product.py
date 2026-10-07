@@ -1430,3 +1430,25 @@ def test_malformed_port_and_adapter_coordinates_are_unresolved_not_a_crash(tmp_p
             gate["required_ports_resolved"] is False
             or gate["required_adapters_resolved"] is False
         ), name
+
+
+def test_schema_with_unrecognized_declared_dialect_fails_closed(tmp_path):
+    args = _target_fixture(tmp_path)
+    _write_target_schema(tmp_path / "contracts/schemas", "Unused.schema.json", "urn:l9:fixture:Unused:1.0")
+    path = tmp_path / "contracts/schemas/Unused.schema.json"
+    path.write_text(path.read_text().replace("https://json-schema.org/draft/2020-12/schema", "https://example.invalid/dialect"))
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_non_list_port_or_adapter_group_is_unresolved_not_a_crash(tmp_path):
+    cases = {
+        "ports_outbound": ({"inbound": [_fixture_port()], "outbound": 1}, None),
+        "ports_extension": ({"inbound": [_fixture_port()], "extension": 1}, None),
+        "adapters_provider": ({"inbound": [_fixture_port()], "outbound": []}, {"provider": 1}),
+    }
+    for name, (ports, adapters) in cases.items():
+        (tmp_path / name).mkdir()
+        build, gate = _gate_of(_target_fixture(tmp_path / name, ports=ports, adapters=adapters))
+        assert build.resolved is False, name
+        assert gate["required_ports_resolved"] is False or gate["required_adapters_resolved"] is False, name
