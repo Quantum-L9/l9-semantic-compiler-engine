@@ -326,6 +326,15 @@ def _declared_capability_refs(capabilities: dict) -> set[str]:
     return refs
 
 
+def _ref_set(value: Any) -> set[str] | None:
+    """A declared reference list as a set; None when it is not a list of explicit references."""
+    if value is None:
+        return set()
+    if not isinstance(value, list) or not all(_explicit_ref(item) for item in value):
+        return None
+    return set(value)
+
+
 def _contract_refs_resolved(refs: Any, target_contracts: set[str] | None) -> bool:
     return (
         target_contracts is not None
@@ -343,7 +352,9 @@ def _resolved_ports(
     Port law: identity is explicit and semantic, contract refs are required and must resolve
     through the target's own authority, and a forbidden port never resolves as active.
     """
-    forbidden = set(ports.get("forbidden", []) or [])
+    forbidden = _ref_set(ports.get("forbidden"))
+    if forbidden is None:
+        return False, set()
     entries = [
         entry
         for group in ("inbound", "outbound", "extension")
@@ -360,7 +371,7 @@ def _resolved_ports(
             and _contract_refs_resolved(entry.get("contract_refs"), target_contracts)
             and (
                 "capability_ref" not in entry
-                or entry.get("capability_ref") in capability_refs
+                or (_explicit_ref(entry["capability_ref"]) and entry["capability_ref"] in capability_refs)
             )
         )
         if ok:
@@ -398,7 +409,9 @@ def _adapters_resolved(
     capability, or contract: ownership flows from semantics down. Other keys are descriptive and
     can never make an adapter resolve.
     """
-    forbidden = set(adapters.get("forbidden", []) or [])
+    forbidden = _ref_set(adapters.get("forbidden"))
+    if forbidden is None:
+        return False
     entries = [
         entry
         for group in ("inbound", "outbound", "provider", "integration")
@@ -411,13 +424,19 @@ def _adapters_resolved(
         if not isinstance(entry, dict) or not _explicit_ref(identity) or identity in forbidden:
             return False
         port_links = [entry[key] for key in _ADAPTER_PORT_LINK_KEYS if key in entry]
-        if not port_links or not all(link in resolved_ports for link in port_links):
+        if not port_links or not all(_explicit_ref(link) and link in resolved_ports for link in port_links):
             return False
-        if "capability_ref" in entry and entry.get("capability_ref") not in capability_refs:
+        if "capability_ref" in entry and not (
+            _explicit_ref(entry["capability_ref"]) and entry["capability_ref"] in capability_refs
+        ):
             return False
         if "contract_refs" in entry and not _contract_refs_resolved(entry["contract_refs"], target_contracts):
             return False
-        if any(entry[key] not in allowed_providers for key in _ADAPTER_PROVIDER_KEYS if key in entry):
+        if any(
+            not _explicit_ref(entry[key]) or entry[key] not in allowed_providers
+            for key in _ADAPTER_PROVIDER_KEYS
+            if key in entry
+        ):
             return False
         # No transport/protocol binding authority is resolvable here: a declared transport stays unresolved.
         if "transport" in entry:

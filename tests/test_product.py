@@ -1036,8 +1036,9 @@ def test_identical_duplicate_target_identity_is_not_ambiguous(tmp_path):
 
 
 def test_malformed_schema_claiming_identity_fails_closed(tmp_path):
+    # The malformed schema claims an identity nothing references, so only whole-index failure can catch it.
     args = _target_fixture(tmp_path)
-    _write_target_schema(tmp_path / "contracts/schemas", "ThingResult.schema.json", _TARGET_IDS[1], type=123)
+    _write_target_schema(tmp_path / "contracts/schemas", "Unused.schema.json", "urn:l9:fixture:Unused:1.0", type=123)
     _, gate = _gate_of(args)
     assert gate["capability_closure_resolved"] is False
 
@@ -1214,7 +1215,12 @@ def test_malformed_compiler_core_catalog_in_target_sources_fails_closed(tmp_path
     args = _target_fixture(tmp_path)
     catalog = {
         "schema": "l9.semantic-compiler-core-contracts/v2",
-        "contracts": [{"id": _TARGET_IDS[0]}, {"id": _TARGET_IDS[0]}],
+        # One catalog claiming an unreferenced identity twice with different content: only the
+        # in-catalog ambiguity check can catch it.
+        "contracts": [
+            {"id": "urn:l9:fixture:Solo:1.0", "purpose": "first"},
+            {"id": "urn:l9:fixture:Solo:1.0", "purpose": "second"},
+        ],
     }
     (tmp_path / "contracts/core.yaml").write_text(yaml.safe_dump(catalog))
     repo_path = Path(args["repository_path"])
@@ -1233,3 +1239,86 @@ def test_non_document_files_in_declared_directory_do_not_poison_index(tmp_path):
     (tmp_path / "contracts/schemas/.gitkeep").write_text("")
     _, gate = _gate_of(args)
     assert gate["capability_closure_resolved"] is True
+
+
+def _declare_target_source(args, path, role="fixture_extra"):
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    repo["source_surfaces"]["authoritative"]["target_domain"].append({"path": path, "semantic_role": role})
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+
+
+def test_declared_file_escaping_or_absolute_path_fails_closed(tmp_path):
+    outside = tmp_path / "outside"
+    _write_target_schema(outside, "X.schema.json", "urn:l9:fixture:Outside:1.0")
+    for name, declared in (("escape", "../outside/X.schema.json"), ("absolute", str(outside / "X.schema.json"))):
+        (tmp_path / name).mkdir()
+        args = _target_fixture(tmp_path / name)
+        _declare_target_source(args, declared)
+        _, gate = _gate_of(args)
+        assert gate["capability_closure_resolved"] is False, name
+
+
+def test_symlinked_file_escaping_declared_directory_fails_closed(tmp_path):
+    outside = tmp_path / "outside"
+    _write_target_schema(outside, "X.schema.json", "urn:l9:fixture:Outside:1.0")
+    (tmp_path / "product").mkdir()
+    args = _target_fixture(tmp_path / "product")
+    (tmp_path / "product/contracts/schemas/Linked.schema.json").symlink_to(outside / "X.schema.json")
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_identities_only_from_declared_files_never_ambient_or_synthesized(tmp_path):
+    import json
+
+    args = _target_fixture(tmp_path)
+    nested = "urn:l9:fixture:Nested:1.0"
+    undeclared = "urn:l9:fixture:Undeclared:1.0"
+    synthesized = "urn:l9:fixture:Synthesized:1.0"
+    _write_target_schema(tmp_path / "contracts/schemas/nested", "Nested.schema.json", nested)
+    _write_target_schema(tmp_path / "undeclared", "Undeclared.schema.json", undeclared)
+    (tmp_path / "contracts/schemas/Named.json").write_text(json.dumps({"id": synthesized, "title": synthesized}))
+    for missing in (nested, undeclared, synthesized):
+        build = _retopologize(
+            args, lambda t, ref=missing: t["capabilities"]["provides"][0].update(contract_refs=[*_TARGET_IDS, ref])
+        )
+        assert build.product_manifest["resolved_manifest_gate"]["capability_closure_resolved"] is False, missing
+
+
+def test_unparseable_declared_source_fails_closed(tmp_path):
+    args = _target_fixture(tmp_path)
+    (tmp_path / "contracts/schemas/Broken.schema.json").write_text("{not json")
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_port_naming_undeclared_capability_is_unresolved(tmp_path):
+    port = {**_fixture_port(), "capability_ref": "l9.capability/undeclared"}
+    _, gate = _gate_of(_target_fixture(tmp_path, ports={"inbound": [port], "outbound": []}))
+    assert gate["required_ports_resolved"] is False
+
+
+def test_malformed_port_and_adapter_coordinates_are_unresolved_not_a_crash(tmp_path):
+    good_port = _fixture_port()
+    cases = {
+        "port_capability_list": ({"inbound": [{**good_port, "capability_ref": ["x"]}], "outbound": []}, None),
+        "port_forbidden_mapping": ({"inbound": [good_port], "outbound": [], "forbidden": [{"x": 1}]}, None),
+        "adapter_capability_dict": (
+            {"inbound": [good_port], "outbound": []},
+            {"provider": [_fixture_adapter(capability_ref={"x": 1})]},
+        ),
+        "adapter_port_list": (
+            {"inbound": [good_port], "outbound": []},
+            {"provider": [_fixture_adapter(port_ref=["l9.fixture.port/thing@1"])]},
+        ),
+        "adapter_forbidden_mapping": (
+            {"inbound": [good_port], "outbound": []},
+            {"provider": [_fixture_adapter()], "forbidden": [{"x": 1}]},
+        ),
+    }
+    for name, (ports, adapters) in cases.items():
+        (tmp_path / name).mkdir()
+        build, gate = _gate_of(_target_fixture(tmp_path / name, ports=ports, adapters=adapters))
+        assert build.resolved is False, name
+        assert gate["required_ports_resolved"] is False or gate["required_adapters_resolved"] is False, name
