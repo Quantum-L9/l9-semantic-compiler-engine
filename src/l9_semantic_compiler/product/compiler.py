@@ -267,7 +267,7 @@ def _confined_source_files(declared: Any, repo_root: Path) -> list[Path] | None:
     return files
 
 
-def _document_contract_identities(document: Any, path: Path) -> dict[str, str] | None:
+def _document_contract_identities(document: Any) -> dict[str, str] | None:
     """Exact contract identities a document declares, mapped to a digest of the declaring content.
 
     Only two identity-declaring formats are recognized: the compiler-core contract catalog and a
@@ -318,9 +318,7 @@ def _target_contract_index(repository: dict, repo_root: Path) -> set[str] | None
             return None
         for path in files:
             try:
-                identities = _document_contract_identities(
-                    load_document(path).document, path
-                )
+                identities = _document_contract_identities(load_document(path).document)
             except Exception:
                 return None
             if identities is None:
