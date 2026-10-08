@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from jsonschema.exceptions import SchemaError
+from jsonschema.validators import validator_for
 
 from ..engine.canonical import atomic_write_if_changed_text, digest
 from ..engine.compiler import SemanticCompiler
@@ -207,6 +209,286 @@ def _declared_contract_catalog_paths(repository: dict) -> list[Any]:
         if isinstance(entry, dict)
         and entry.get("semantic_role") == "compiler_core_contract_catalog"
     ]
+
+
+def _explicit_ref(value: Any) -> bool:
+    """A semantic coordinate is explicit only when it is a non-empty string other than the Unknown sentinel."""
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and value.strip().casefold() != "unknown"
+    )
+
+
+def _authoritative_source_paths(repository: dict) -> list[Any]:
+    """Every path the RepositorySpec declares as an authoritative source surface, in declaration order."""
+    groups = (
+        (repository.get("source_surfaces") or {}).get("authoritative") or {}
+    ).values()
+    return [
+        entry.get("path") if isinstance(entry, dict) else None
+        for group in groups
+        if isinstance(group, list)
+        for entry in group
+    ]
+
+
+_DOCUMENT_SUFFIXES = frozenset({".json", ".yaml", ".yml"})
+
+
+def _confined_source_files(declared: Any, repo_root: Path) -> list[Path] | None:
+    """Resolve one declared source to exact files inside the repository root; None fails closed.
+
+    A declared file is itself; a declared directory contributes only its direct regular files in a
+    format the document loader handles. Nothing outside declared coordinates is ever read.
+    """
+    if (
+        not isinstance(declared, str)
+        or not declared.strip()
+        or Path(declared).is_absolute()
+    ):
+        return None
+    root = repo_root.resolve()
+    resolved = (root / declared).resolve()
+    if resolved != root and root not in resolved.parents:
+        return None
+    if resolved.is_file():
+        return [resolved]
+    if not resolved.is_dir():
+        return None
+    files = sorted(
+        child
+        for child in resolved.iterdir()
+        if child.is_file() and child.suffix.lower() in _DOCUMENT_SUFFIXES
+    )
+    for child in files:
+        if root not in child.resolve().parents:
+            return None
+    return files
+
+
+def _document_contract_identities(document: Any) -> dict[str, str] | None:
+    """Exact contract identities a document declares, mapped to a digest of the declaring content.
+
+    Only two identity-declaring formats are recognized: the compiler-core contract catalog and a
+    JSON Schema's own top-level ``$id``. Identities are never synthesized from names or paths.
+    None means the document claims an identity but is malformed.
+    """
+    if not isinstance(document, dict):
+        return {}
+    if document.get("schema") == "l9.semantic-compiler-core-contracts/v2":
+        items = document.get("contracts")
+        if not isinstance(items, list) or not all(
+            isinstance(item, dict) and _explicit_ref(item.get("id")) for item in items
+        ):
+            return None
+        ids = [item["id"] for item in items]
+        if len(ids) != len(set(ids)):
+            return None
+        return {item["id"]: digest(item) for item in items}
+    if "$id" not in document:
+        return {}
+    identity = document.get("$id")
+    if not _explicit_ref(identity) or (
+        "$schema" in document and not isinstance(document["$schema"], str)
+    ):
+        return None
+    # A declared dialect must be one the validator actually knows; an unknown $schema never falls back.
+    validator = (
+        validator_for(document, default=None)
+        if "$schema" in document
+        else validator_for(document)
+    )
+    if validator is None:
+        return None
+    try:
+        validator.check_schema(document)
+    except SchemaError:
+        return None
+    return {identity: digest(document)}
+
+
+def _target_contract_index(repository: dict, repo_root: Path) -> set[str] | None:
+    """Exact contract identities owned by the target, from its declared authoritative sources only.
+
+    Fails closed (None) when a declared source is missing or escapes the repository root, when a
+    source cannot be parsed, when a schema claiming an identity is malformed, or when two sources
+    claim one identity with different content. Path order never decides precedence.
+    """
+    index: dict[str, str] = {}
+    for declared in _authoritative_source_paths(repository):
+        files = _confined_source_files(declared, repo_root)
+        if files is None:
+            return None
+        for path in files:
+            try:
+                identities = _document_contract_identities(load_document(path).document)
+            except Exception:
+                return None
+            if identities is None:
+                return None
+            for identity, content in identities.items():
+                if index.setdefault(identity, content) != content:
+                    return None
+    return set(index)
+
+
+def _entry_groups(container: dict, groups: tuple[str, ...]) -> list[Any] | None:
+    """Entries of the named groups in declaration order; None when a declared group is not a list."""
+    entries: list[Any] = []
+    for group in groups:
+        value = container.get(group)
+        if value is None:
+            continue
+        if not isinstance(value, list):
+            return None
+        entries.extend(value)
+    return entries
+
+
+def _declared_capability_refs(capabilities: dict) -> set[str]:
+    """Capability identities the topology declares as provided, optional, or required."""
+    refs: set[str] = set()
+    for group in ("provides", "optional", "requires"):
+        entries = _entry_groups(capabilities, (group,))
+        for cap in entries or []:
+            ref = cap.get("capability_ref") if isinstance(cap, dict) else cap
+            if _explicit_ref(ref):
+                refs.add(ref)
+    return refs
+
+
+def _ref_set(value: Any) -> set[str] | None:
+    """A declared reference list as a set; None when it is not a list of explicit references."""
+    if value is None:
+        return set()
+    if not isinstance(value, list) or not all(_explicit_ref(item) for item in value):
+        return None
+    return set(value)
+
+
+def _contract_refs_resolved(refs: Any, target_contracts: set[str] | None) -> bool:
+    return (
+        target_contracts is not None
+        and _str_list(refs)
+        and bool(refs)
+        and set(refs) <= target_contracts
+    )
+
+
+def _resolved_ports(
+    ports: dict, capability_refs: set[str], target_contracts: set[str] | None
+) -> tuple[bool, set[str]]:
+    """Resolve every declared port binding; return (all resolved, identities of resolved ports).
+
+    Port law: identity is explicit and semantic, contract refs are required and must resolve
+    through the target's own authority, and a forbidden port never resolves as active.
+    """
+    forbidden = _ref_set(ports.get("forbidden"))
+    if forbidden is None:
+        return False, set()
+    entries = _entry_groups(ports, ("inbound", "outbound", "extension"))
+    if entries is None:
+        return False, set()
+    identities = [
+        entry.get("port_ref") if isinstance(entry, dict) else None for entry in entries
+    ]
+    all_resolved = len(identities) == len(set(map(str, identities)))
+    resolved: set[str] = set()
+    for entry, identity in zip(entries, identities):
+        ok = (
+            isinstance(entry, dict)
+            and _explicit_ref(identity)
+            and identity not in forbidden
+            and _contract_refs_resolved(entry.get("contract_refs"), target_contracts)
+            and (
+                "capability_ref" not in entry
+                or (
+                    _explicit_ref(entry["capability_ref"])
+                    and entry["capability_ref"] in capability_refs
+                )
+            )
+        )
+        if ok:
+            resolved.add(identity)
+        all_resolved = all_resolved and ok
+    return all_resolved, resolved
+
+
+_ADAPTER_PORT_LINK_KEYS = ("port_ref", "realizes_port")
+_ADAPTER_PROVIDER_KEYS = ("provider_ref", "provider")
+
+
+def _allowed_provider_refs(providers: dict) -> set[str]:
+    refs: set[str] = set()
+    for entry in _entry_groups(providers, ("allowed",)) or []:
+        ref = entry.get("provider") if isinstance(entry, dict) else entry
+        if _explicit_ref(ref):
+            refs.add(ref)
+    return refs
+
+
+def _adapters_resolved(
+    adapters: dict,
+    resolved_ports: set[str],
+    capability_refs: set[str],
+    target_contracts: set[str] | None,
+    allowed_providers: set[str],
+) -> bool:
+    """Resolve every declared adapter through the semantic coordinates it actually declares.
+
+    An adapter needs an explicit identity and must realize at least one resolved port, named by
+    the port identity (never a port's display name). Every port, capability, contract, provider and
+    transport coordinate it declares must resolve through its owner; a coordinate that cannot be
+    resolved keeps the adapter unresolved. A provider never substitutes for a missing port,
+    capability, or contract: ownership flows from semantics down. Other keys are descriptive and
+    can never make an adapter resolve.
+    """
+    forbidden = _ref_set(adapters.get("forbidden"))
+    if forbidden is None:
+        return False
+    entries = _entry_groups(
+        adapters, ("inbound", "outbound", "provider", "integration")
+    )
+    if entries is None:
+        return False
+    identities = [
+        entry.get("adapter_ref") if isinstance(entry, dict) else None
+        for entry in entries
+    ]
+    if len(identities) != len(set(map(str, identities))):
+        return False
+    for entry, identity in zip(entries, identities):
+        if (
+            not isinstance(entry, dict)
+            or not _explicit_ref(identity)
+            or identity in forbidden
+        ):
+            return False
+        port_links = [entry[key] for key in _ADAPTER_PORT_LINK_KEYS if key in entry]
+        if not port_links or not all(
+            _explicit_ref(link) and link in resolved_ports for link in port_links
+        ):
+            return False
+        if "capability_ref" in entry and not (
+            _explicit_ref(entry["capability_ref"])
+            and entry["capability_ref"] in capability_refs
+        ):
+            return False
+        if "contract_refs" in entry and not _contract_refs_resolved(
+            entry["contract_refs"], target_contracts
+        ):
+            return False
+        if any(
+            not _explicit_ref(entry[key]) or entry[key] not in allowed_providers
+            for key in _ADAPTER_PROVIDER_KEYS
+            if key in entry
+        ):
+            return False
+        # No transport/protocol binding authority is resolvable here: a declared transport stays unresolved.
+        if "transport" in entry:
+            return False
+    return True
 
 
 def _portable_path(path: Any, root: Path) -> str:
@@ -644,7 +926,21 @@ def compile_product(
     required_patterns = set(
         t.get("architecture", {}).get("required_pattern_refs", []) or []
     )
-    inbound_adapters = t.get("adapters", {}).get("inbound", []) or []
+    # Target-owned contract identities resolve only from the target's declared authoritative sources.
+    target_contracts = _target_contract_index(r, repo_root)
+    declared_capability_refs = _declared_capability_refs(
+        t.get("capabilities", {}) or {}
+    )
+    ports_resolved, resolved_port_refs = _resolved_ports(
+        t.get("ports", {}) or {}, declared_capability_refs, target_contracts
+    )
+    adapters_resolved = _adapters_resolved(
+        t.get("adapters", {}) or {},
+        resolved_port_refs,
+        declared_capability_refs,
+        target_contracts,
+        _allowed_provider_refs(t.get("providers", {}) or {}),
+    )
     communication = t.get("communication", {}) or {}
     consumption = t.get("consumption", {}) or {}
     deployment = t.get("deployment", {}) or {}
@@ -678,13 +974,11 @@ def compile_product(
     )
     capability_closure_valid = (
         bool(provided_refs)
-        and all(isinstance(ref, str) and bool(ref.strip()) for ref in provided_refs)
+        and all(_explicit_ref(ref) for ref in provided_refs)
         and len(provided_refs) == len(set(provided_refs))
+        # Every provided contract must resolve through the target's own authoritative sources.
         and all(
-            _str_list(cap.get("contract_refs"))
-            and bool(cap.get("contract_refs"))
-            # A provided contract must resolve against a bound catalog; an unbound ref stays unresolved.
-            and set(cap["contract_refs"]) <= local_contracts
+            _contract_refs_resolved(cap.get("contract_refs"), target_contracts)
             for cap in provides
         )
         and set(t.get("purpose", {}).get("capability_refs", []) or [])
@@ -733,11 +1027,8 @@ def compile_product(
         "capability_closure_resolved": capability_closure_valid,
         "architecture_obligations_resolved": pattern_obligations is not None
         and pattern_obligations <= required_patterns,
-        "required_ports_resolved": all(
-            set(port.get("contract_refs", []) or []).issubset(local_contracts)
-            for port in (t.get("ports", {}).get("inbound", []) or [])
-        ),
-        "required_adapters_resolved": not inbound_adapters,
+        "required_ports_resolved": ports_resolved,
+        "required_adapters_resolved": adapters_resolved,
         "product_relationships_resolved": isinstance(
             t.get("relationships", {}).get("products"), list
         ),

@@ -941,3 +941,531 @@ def test_capability_contract_without_bound_catalog_is_unresolved(tmp_path):
     gate = build.product_manifest["resolved_manifest_gate"]
     assert gate["capability_closure_resolved"] is False
     assert build.resolved is False
+
+
+_TARGET_IDS = ("urn:l9:fixture:ThingRequest:1.0", "urn:l9:fixture:ThingResult:1.0")
+
+
+def _write_target_schema(directory, name, identity, **extra):
+    import json
+
+    directory.mkdir(parents=True, exist_ok=True)
+    document = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": identity,
+        "type": "object",
+        **extra,
+    }
+    (directory / name).write_text(json.dumps(document, sort_keys=True))
+
+
+def _target_fixture(tmp_path, ports=None, adapters=None):
+    # A synthetic target whose RepositorySpec declares its own JSON Schema contract source.
+    args = _node_fixture(tmp_path)
+    schemas = tmp_path / "contracts/schemas"
+    for identity in _TARGET_IDS:
+        _write_target_schema(schemas, identity.split(":")[3] + ".schema.json", identity)
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    repo["source_surfaces"]["authoritative"]["target_domain"] = [
+        {
+            "path": "contracts/schemas/",
+            "semantic_role": "fixture_public_contract_schemas",
+        }
+    ]
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+
+    def mutate(t):
+        t["capabilities"]["provides"][0]["contract_refs"] = list(_TARGET_IDS)
+        t["ports"] = ports if ports is not None else {"inbound": [], "outbound": []}
+        t["adapters"] = (
+            adapters if adapters is not None else {"inbound": [], "outbound": []}
+        )
+        t["providers"]["allowed"] = [
+            {"provider": "fixture-provider", "semantic_authority": "none"}
+        ]
+
+    _retopologize(args, mutate)
+    return args
+
+
+def _fixture_port(port_ref="l9.fixture.port/thing@1", contract_refs=_TARGET_IDS):
+    return {
+        "port_ref": port_ref,
+        "capability_ref": "l9.capability/semantic-compilation",
+        "contract_refs": list(contract_refs),
+    }
+
+
+def _gate_of(args):
+    build = compile_product(**args)
+    return build, build.product_manifest["resolved_manifest_gate"]
+
+
+def test_target_json_schema_id_resolves_as_target_owned_contract(tmp_path):
+    build, gate = _gate_of(_target_fixture(tmp_path))
+    assert gate["capability_closure_resolved"] is True
+    assert build.resolved is True, build.unresolved
+
+
+def test_capability_referencing_absent_target_contract_is_unresolved(tmp_path):
+    args = _target_fixture(tmp_path)
+    build = _retopologize(
+        args,
+        lambda t: t["capabilities"]["provides"][0]["contract_refs"].append(
+            "urn:l9:fixture:Absent:1.0"
+        ),
+    )
+    assert (
+        build.product_manifest["resolved_manifest_gate"]["capability_closure_resolved"]
+        is False
+    )
+    assert build.resolved is False
+
+
+def test_incompatible_duplicate_target_identity_fails_closed(tmp_path):
+    args = _target_fixture(tmp_path)
+    _write_target_schema(
+        tmp_path / "contracts/schemas",
+        "Other.schema.json",
+        _TARGET_IDS[0],
+        title="different",
+    )
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_identical_duplicate_target_identity_is_not_ambiguous(tmp_path):
+    import shutil
+
+    args = _target_fixture(tmp_path)
+    copies = tmp_path / "contracts/copies"
+    copies.mkdir()
+    shutil.copy(
+        tmp_path / "contracts/schemas/ThingRequest.schema.json",
+        copies / "ThingRequest.schema.json",
+    )
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    repo["source_surfaces"]["authoritative"]["target_domain"].append(
+        {"path": "contracts/copies/", "semantic_role": "fixture_mirror"}
+    )
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is True
+
+
+def test_malformed_schema_claiming_identity_fails_closed(tmp_path):
+    # The malformed schema claims an identity nothing references, so only whole-index failure can catch it.
+    args = _target_fixture(tmp_path)
+    _write_target_schema(
+        tmp_path / "contracts/schemas",
+        "Unused.schema.json",
+        "urn:l9:fixture:Unused:1.0",
+        type=123,
+    )
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_target_source_escaping_repository_root_fails_closed(tmp_path):
+    outside = tmp_path / "outside"
+    _write_target_schema(outside, "Thing.schema.json", "urn:l9:fixture:Outside:1.0")
+    (tmp_path / "product").mkdir()
+    args = _target_fixture(tmp_path / "product")
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    repo["source_surfaces"]["authoritative"]["target_domain"].append(
+        {"path": "../outside/", "semantic_role": "fixture_escape"}
+    )
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_missing_declared_target_source_fails_closed(tmp_path):
+    args = _target_fixture(tmp_path)
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    repo["source_surfaces"]["authoritative"]["target_domain"].append(
+        {"path": "contracts/absent.yaml", "semantic_role": "fixture_absent"}
+    )
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_target_owned_port_resolves_without_global_registration(tmp_path):
+    build, gate = _gate_of(
+        _target_fixture(tmp_path, ports={"inbound": [_fixture_port()], "outbound": []})
+    )
+    assert gate["required_ports_resolved"] is True
+    assert build.resolved is True, build.unresolved
+
+
+def test_port_referencing_unknown_contract_is_unresolved(tmp_path):
+    port = _fixture_port(contract_refs=[*_TARGET_IDS, "urn:l9:fixture:Unknown:1.0"])
+    _, gate = _gate_of(
+        _target_fixture(tmp_path, ports={"inbound": [port], "outbound": []})
+    )
+    assert gate["required_ports_resolved"] is False
+
+
+def test_port_without_explicit_identity_or_contracts_is_unresolved(tmp_path):
+    for name, port in (
+        ("unknown", _fixture_port(port_ref="Unknown")),
+        ("missing", {k: v for k, v in _fixture_port().items() if k != "port_ref"}),
+        ("no_contracts", _fixture_port(contract_refs=())),
+    ):
+        (tmp_path / name).mkdir()
+        _, gate = _gate_of(
+            _target_fixture(tmp_path / name, ports={"inbound": [port], "outbound": []})
+        )
+        assert gate["required_ports_resolved"] is False, name
+
+
+def test_forbidden_port_never_resolves_as_active(tmp_path):
+    ports = {
+        "inbound": [_fixture_port()],
+        "outbound": [],
+        "forbidden": ["l9.fixture.port/thing@1"],
+    }
+    _, gate = _gate_of(_target_fixture(tmp_path, ports=ports))
+    assert gate["required_ports_resolved"] is False
+
+
+def _fixture_adapter(**overrides):
+    adapter = {
+        "adapter_ref": "l9.fixture.adapter/thing-provider@1",
+        "port_ref": "l9.fixture.port/thing@1",
+        "provider_ref": "fixture-provider",
+    }
+    adapter.update(overrides)
+    return {k: v for k, v in adapter.items() if v is not None}
+
+
+def test_non_empty_adapter_with_resolvable_bindings_resolves(tmp_path):
+    ports = {"inbound": [_fixture_port()], "outbound": []}
+    adapters = {"inbound": [], "provider": [_fixture_adapter()]}
+    build, gate = _gate_of(_target_fixture(tmp_path, ports=ports, adapters=adapters))
+    assert gate["required_adapters_resolved"] is True
+    assert build.resolved is True, build.unresolved
+
+
+def test_adapter_with_unknown_or_unresolved_binding_is_unresolved(tmp_path):
+    ports = {"inbound": [_fixture_port()], "outbound": []}
+    cases = {
+        "unknown_identity": _fixture_adapter(adapter_ref="Unknown"),
+        "unknown_port": _fixture_adapter(port_ref="l9.fixture.port/undeclared@1"),
+        "unresolved_contract": _fixture_adapter(
+            contract_refs=["urn:l9:fixture:Absent:1.0"]
+        ),
+        "undeclared_capability": _fixture_adapter(
+            capability_ref="l9.capability/undeclared"
+        ),
+    }
+    for name, adapter in cases.items():
+        (tmp_path / name).mkdir()
+        args = _target_fixture(
+            tmp_path / name, ports=ports, adapters={"provider": [adapter]}
+        )
+        _, gate = _gate_of(args)
+        assert gate["required_adapters_resolved"] is False, name
+
+
+def test_adapter_realizing_an_unresolved_port_is_unresolved(tmp_path):
+    ports = {
+        "inbound": [_fixture_port(contract_refs=["urn:l9:fixture:Absent:1.0"])],
+        "outbound": [],
+    }
+    _, gate = _gate_of(
+        _target_fixture(
+            tmp_path, ports=ports, adapters={"provider": [_fixture_adapter()]}
+        )
+    )
+    assert gate["required_adapters_resolved"] is False
+
+
+def test_provider_identity_cannot_stand_in_for_semantic_port_or_contract(tmp_path):
+    ports = {"inbound": [_fixture_port()], "outbound": []}
+    cases = {
+        "provider_only": _fixture_adapter(port_ref=None),
+        "provider_as_port": _fixture_adapter(port_ref="fixture-provider"),
+        "undeclared_provider": _fixture_adapter(provider_ref="undeclared-provider"),
+        "undeclared_provider_key": _fixture_adapter(provider="undeclared-provider"),
+    }
+    for name, adapter in cases.items():
+        (tmp_path / name).mkdir()
+        args = _target_fixture(
+            tmp_path / name, ports=ports, adapters={"provider": [adapter]}
+        )
+        _, gate = _gate_of(args)
+        assert gate["required_adapters_resolved"] is False, name
+
+
+def test_outbound_and_extension_ports_resolve_through_the_same_target_authority(
+    tmp_path,
+):
+    ports = {
+        "inbound": [],
+        "outbound": [_fixture_port(port_ref="l9.fixture.port/out@1")],
+        "extension": [
+            _fixture_port(
+                port_ref="l9.fixture.port/ext@1",
+                contract_refs=["urn:l9:fixture:Absent:1.0"],
+            )
+        ],
+    }
+    _, gate = _gate_of(_target_fixture(tmp_path, ports=ports))
+    assert gate["required_ports_resolved"] is False
+    ports["extension"] = []
+    (tmp_path / "ok").mkdir()
+    _, gate = _gate_of(_target_fixture(tmp_path / "ok", ports=ports))
+    assert gate["required_ports_resolved"] is True
+
+
+def test_duplicate_port_or_adapter_identity_is_unresolved(tmp_path):
+    ports = {"inbound": [_fixture_port(), _fixture_port()], "outbound": []}
+    _, gate = _gate_of(_target_fixture(tmp_path, ports=ports))
+    assert gate["required_ports_resolved"] is False
+    (tmp_path / "adapters").mkdir()
+    ports = {"inbound": [_fixture_port()], "outbound": []}
+    adapters = {"provider": [_fixture_adapter(), _fixture_adapter()]}
+    _, gate = _gate_of(
+        _target_fixture(tmp_path / "adapters", ports=ports, adapters=adapters)
+    )
+    assert gate["required_adapters_resolved"] is False
+
+
+def test_forbidden_adapter_never_resolves(tmp_path):
+    ports = {"inbound": [_fixture_port()], "outbound": []}
+    adapters = {
+        "provider": [_fixture_adapter()],
+        "forbidden": ["l9.fixture.adapter/thing-provider@1"],
+    }
+    _, gate = _gate_of(_target_fixture(tmp_path, ports=ports, adapters=adapters))
+    assert gate["required_adapters_resolved"] is False
+
+
+def test_adapter_needs_a_resolved_port_link_not_a_capability_alone(tmp_path):
+    ports = {"inbound": [_fixture_port()], "outbound": []}
+    adapter = _fixture_adapter(
+        port_ref=None, capability_ref="l9.capability/semantic-compilation"
+    )
+    _, gate = _gate_of(
+        _target_fixture(tmp_path, ports=ports, adapters={"provider": [adapter]})
+    )
+    assert gate["required_adapters_resolved"] is False
+
+
+def test_realizes_port_link_resolves_only_by_port_identity_never_by_name(tmp_path):
+    named_port = {**_fixture_port(), "name": "ThingPort"}
+    ports = {"inbound": [named_port], "outbound": []}
+    by_identity = _fixture_adapter(
+        port_ref=None, realizes_port="l9.fixture.port/thing@1"
+    )
+    _, gate = _gate_of(
+        _target_fixture(tmp_path, ports=ports, adapters={"provider": [by_identity]})
+    )
+    assert gate["required_adapters_resolved"] is True
+    (tmp_path / "by_name").mkdir()
+    by_name = _fixture_adapter(port_ref=None, realizes_port="ThingPort")
+    _, gate = _gate_of(
+        _target_fixture(
+            tmp_path / "by_name", ports=ports, adapters={"provider": [by_name]}
+        )
+    )
+    assert gate["required_adapters_resolved"] is False
+
+
+def test_adapter_declaring_unresolvable_transport_stays_unresolved(tmp_path):
+    ports = {"inbound": [_fixture_port()], "outbound": []}
+    adapter = _fixture_adapter(transport="fixture transport via some sdk")
+    _, gate = _gate_of(
+        _target_fixture(tmp_path, ports=ports, adapters={"inbound": [adapter]})
+    )
+    assert gate["required_adapters_resolved"] is False
+
+
+def test_malformed_compiler_core_catalog_in_target_sources_fails_closed(tmp_path):
+    args = _target_fixture(tmp_path)
+    catalog = {
+        "schema": "l9.semantic-compiler-core-contracts/v2",
+        # One catalog claiming an unreferenced identity twice with different content: only the
+        # in-catalog ambiguity check can catch it.
+        "contracts": [
+            {"id": "urn:l9:fixture:Solo:1.0", "purpose": "first"},
+            {"id": "urn:l9:fixture:Solo:1.0", "purpose": "second"},
+        ],
+    }
+    (tmp_path / "contracts/core.yaml").write_text(yaml.safe_dump(catalog))
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    repo["source_surfaces"]["authoritative"]["target_domain"].append(
+        {"path": "contracts/core.yaml", "semantic_role": "fixture_core_catalog"}
+    )
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_non_document_files_in_declared_directory_do_not_poison_index(tmp_path):
+    args = _target_fixture(tmp_path)
+    (tmp_path / "contracts/schemas/README.md").write_text("# fixture schemas\n")
+    (tmp_path / "contracts/schemas/.gitkeep").write_text("")
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is True
+
+
+def _declare_target_source(args, path, role="fixture_extra"):
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    repo["source_surfaces"]["authoritative"]["target_domain"].append(
+        {"path": path, "semantic_role": role}
+    )
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+
+
+def test_declared_file_escaping_or_absolute_path_fails_closed(tmp_path):
+    outside = tmp_path / "outside"
+    _write_target_schema(outside, "X.schema.json", "urn:l9:fixture:Outside:1.0")
+    for name, declared in (
+        ("escape", "../outside/X.schema.json"),
+        ("absolute", str(outside / "X.schema.json")),
+    ):
+        (tmp_path / name).mkdir()
+        args = _target_fixture(tmp_path / name)
+        _declare_target_source(args, declared)
+        _, gate = _gate_of(args)
+        assert gate["capability_closure_resolved"] is False, name
+
+
+def test_symlinked_file_escaping_declared_directory_fails_closed(tmp_path):
+    outside = tmp_path / "outside"
+    _write_target_schema(outside, "X.schema.json", "urn:l9:fixture:Outside:1.0")
+    (tmp_path / "product").mkdir()
+    args = _target_fixture(tmp_path / "product")
+    (tmp_path / "product/contracts/schemas/Linked.schema.json").symlink_to(
+        outside / "X.schema.json"
+    )
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_identities_only_from_declared_files_never_ambient_or_synthesized(tmp_path):
+    import json
+
+    args = _target_fixture(tmp_path)
+    nested = "urn:l9:fixture:Nested:1.0"
+    undeclared = "urn:l9:fixture:Undeclared:1.0"
+    synthesized = "urn:l9:fixture:Synthesized:1.0"
+    _write_target_schema(
+        tmp_path / "contracts/schemas/nested", "Nested.schema.json", nested
+    )
+    _write_target_schema(tmp_path / "undeclared", "Undeclared.schema.json", undeclared)
+    (tmp_path / "contracts/schemas/Named.json").write_text(
+        json.dumps({"id": synthesized, "title": synthesized})
+    )
+    for missing in (nested, undeclared, synthesized):
+        build = _retopologize(
+            args,
+            lambda t, ref=missing: t["capabilities"]["provides"][0].update(
+                contract_refs=[*_TARGET_IDS, ref]
+            ),
+        )
+        assert (
+            build.product_manifest["resolved_manifest_gate"][
+                "capability_closure_resolved"
+            ]
+            is False
+        ), missing
+
+
+def test_unparseable_declared_source_fails_closed(tmp_path):
+    args = _target_fixture(tmp_path)
+    (tmp_path / "contracts/schemas/Broken.schema.json").write_text("{not json")
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_port_naming_undeclared_capability_is_unresolved(tmp_path):
+    port = {**_fixture_port(), "capability_ref": "l9.capability/undeclared"}
+    _, gate = _gate_of(
+        _target_fixture(tmp_path, ports={"inbound": [port], "outbound": []})
+    )
+    assert gate["required_ports_resolved"] is False
+
+
+def test_malformed_port_and_adapter_coordinates_are_unresolved_not_a_crash(tmp_path):
+    good_port = _fixture_port()
+    cases = {
+        "port_capability_list": (
+            {"inbound": [{**good_port, "capability_ref": ["x"]}], "outbound": []},
+            None,
+        ),
+        "port_forbidden_mapping": (
+            {"inbound": [good_port], "outbound": [], "forbidden": [{"x": 1}]},
+            None,
+        ),
+        "adapter_capability_dict": (
+            {"inbound": [good_port], "outbound": []},
+            {"provider": [_fixture_adapter(capability_ref={"x": 1})]},
+        ),
+        "adapter_port_list": (
+            {"inbound": [good_port], "outbound": []},
+            {"provider": [_fixture_adapter(port_ref=["l9.fixture.port/thing@1"])]},
+        ),
+        "adapter_forbidden_mapping": (
+            {"inbound": [good_port], "outbound": []},
+            {"provider": [_fixture_adapter()], "forbidden": [{"x": 1}]},
+        ),
+    }
+    for name, (ports, adapters) in cases.items():
+        (tmp_path / name).mkdir()
+        build, gate = _gate_of(
+            _target_fixture(tmp_path / name, ports=ports, adapters=adapters)
+        )
+        assert build.resolved is False, name
+        assert (
+            gate["required_ports_resolved"] is False
+            or gate["required_adapters_resolved"] is False
+        ), name
+
+
+def test_schema_with_unrecognized_declared_dialect_fails_closed(tmp_path):
+    args = _target_fixture(tmp_path)
+    _write_target_schema(
+        tmp_path / "contracts/schemas",
+        "Unused.schema.json",
+        "urn:l9:fixture:Unused:1.0",
+    )
+    path = tmp_path / "contracts/schemas/Unused.schema.json"
+    path.write_text(
+        path.read_text().replace(
+            "https://json-schema.org/draft/2020-12/schema",
+            "https://example.invalid/dialect",
+        )
+    )
+    _, gate = _gate_of(args)
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_non_list_port_or_adapter_group_is_unresolved_not_a_crash(tmp_path):
+    cases = {
+        "ports_outbound": ({"inbound": [_fixture_port()], "outbound": 1}, None),
+        "ports_extension": ({"inbound": [_fixture_port()], "extension": 1}, None),
+        "adapters_provider": (
+            {"inbound": [_fixture_port()], "outbound": []},
+            {"provider": 1},
+        ),
+    }
+    for name, (ports, adapters) in cases.items():
+        (tmp_path / name).mkdir()
+        build, gate = _gate_of(
+            _target_fixture(tmp_path / name, ports=ports, adapters=adapters)
+        )
+        assert build.resolved is False, name
+        assert (
+            gate["required_ports_resolved"] is False
+            or gate["required_adapters_resolved"] is False
+        ), name
