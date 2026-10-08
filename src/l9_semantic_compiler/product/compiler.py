@@ -208,18 +208,19 @@ def _kind_identity_dimensions_resolved(kind_entry: dict | None, identity: dict) 
 def _authoritative_source_entries(repository: dict) -> list[Any] | None:
     """Every entry the RepositorySpec declares under source_surfaces.authoritative, in declaration order.
 
-    An absent surface declares nothing. A present surface that is not a mapping of named groups, or a
-    declared group that is not a list, is malformed and yields None: a source the target declared can
-    never be silently skipped, and a malformed container never raises past the manifest gate.
+    An omitted surface declares nothing. A present surface that is not a mapping of named groups
+    (an explicit null included), or a declared group that is not a list, is malformed and yields
+    None: a source the target declared can never be silently skipped, an ambiguous declaration never
+    becomes an empty one, and a malformed container never raises past the manifest gate.
     """
-    surfaces = repository.get("source_surfaces")
-    if surfaces is None:
+    if "source_surfaces" not in repository:
         return []
+    surfaces = repository["source_surfaces"]
     if not isinstance(surfaces, dict):
         return None
-    authoritative = surfaces.get("authoritative")
-    if authoritative is None:
+    if "authoritative" not in surfaces:
         return []
+    authoritative = surfaces["authoritative"]
     if not isinstance(authoritative, dict):
         return None
     entries: list[Any] = []

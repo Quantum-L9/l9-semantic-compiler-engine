@@ -1626,6 +1626,31 @@ def test_malformed_group_cannot_hide_a_conflicting_duplicate_identity(tmp_path):
     assert build.resolved is False
 
 
+def test_explicitly_null_authoritative_container_fails_closed(tmp_path):
+    # A present-but-null container is an ambiguous declaration, not an omitted one.
+    for name, mutate in (
+        (
+            "authoritative_null",
+            lambda r: r["source_surfaces"].update(authoritative=None),
+        ),
+        ("source_surfaces_null", lambda r: r.update(source_surfaces=None)),
+    ):
+        (tmp_path / name).mkdir()
+        args = _target_fixture(tmp_path / name)
+        repo_path = Path(args["repository_path"])
+        repo = yaml.safe_load(repo_path.read_text())
+        mutate(repo)
+        repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+        build, gate = _gate_of(args)
+        assert gate["repository_source_surfaces_resolved"] is False, name
+        assert gate["capability_closure_resolved"] is False, name
+        assert (
+            build.product_manifest["provenance"]["target_contract_closure_digest"]
+            is None
+        ), name
+        assert build.resolved is False, name
+
+
 def test_absent_source_surfaces_declare_nothing_without_failing_structure(tmp_path):
     args = _node_fixture(tmp_path)
     repo_path = Path(args["repository_path"])
