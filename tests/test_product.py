@@ -126,6 +126,7 @@ def _product_fixture(tmp_path):
         "product_kinds.yaml",
         "node_archetypes.yaml",
         "dependency_archetypes.yaml",
+        "authority_model.yaml",
     ):
         shutil.copy(f"authority/admitted/.github/{name}", schema_dir / name)
     return {
@@ -386,6 +387,7 @@ _CANONICAL_CATALOGS = (
     "product_kinds.yaml",
     "node_archetypes.yaml",
     "dependency_archetypes.yaml",
+    "authority_model.yaml",
 )
 _REPOSITORY_SELF_HOST_GATES = {
     "local_contract_catalog_valid",
@@ -463,7 +465,18 @@ def _node_fixture(tmp_path, archetype_ref="l9.node-archetype/worker@1"):
     }
     topology["communication"]["constellation_boundary_required"] = True
     topology["architecture"]["required_pattern_refs"] = patterns
-    topology["conformance"]["required_classes"] = classes
+    # A generic Node declares no conformance profile: archetype-required classes are its obligation.
+    topology["conformance"] = {
+        "profile_refs": [],
+        "required_classes": classes,
+        "final_conformance_required": True,
+    }
+    # Fixture-owned state semantics: nothing of the compiler's own state boundary remains.
+    topology["state"] = {
+        "owns_authoritative_state": True,
+        "state_semantic_refs": ["l9.fixture.state/revisioned@1"],
+        "cache_authority": "none",
+    }
     topology["ports"]["inbound"] = []
     topology_path.write_text(yaml.safe_dump(topology, sort_keys=False))
     repo_path = Path(args["repository_path"])
@@ -473,7 +486,8 @@ def _node_fixture(tmp_path, archetype_ref="l9.node-archetype/worker@1"):
     repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
     lock_path = Path(args["authority_lock_path"])
     lock = yaml.safe_load(lock_path.read_text())
-    lock["resolved_product_closure"].pop("repository_ledgers")
+    # The compiler's private self-host closure is not this Node's declaration.
+    lock.pop("resolved_product_closure")
     lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
     _rebind_topology_digest(args)
     return args
@@ -535,7 +549,9 @@ def test_node_product_kind_resolves_from_canonical_catalogs(tmp_path):
     # Without a bound contract catalog the provided capability contract cannot resolve: that gate,
     # and only that gate, keeps this synthetic Node unresolved.
     assert build.unresolved == ("resolved_manifest_gate:capability_closure_resolved",)
-    assert not _REPOSITORY_SELF_HOST_GATES & set(gate)
+    assert not _SELF_HOST_GATES & set(gate)
+    assert gate["conformance_requirements_resolved"] is True
+    assert build.product_manifest["conformance"]["resolved_profile_binding"] is None
     assert (
         build.product_manifest["authority"]["authority_revision"]
         == "l9-semantic-compiler-product-closure@1"
@@ -716,19 +732,21 @@ def test_self_build_gate_keeps_full_self_host_closure():
     )
 
 
-def test_dropping_lock_conformance_and_state_bindings_cannot_resolve_declared_refs(
-    tmp_path,
-):
+def test_dropping_lock_conformance_binding_cannot_resolve_declared_profile(tmp_path):
     args = _product_fixture(tmp_path)
     lock_path = Path(args["authority_lock_path"])
     lock = yaml.safe_load(lock_path.read_text())
     lock["resolved_product_closure"].pop("conformance_profile")
     lock["resolved_product_closure"].pop("state_boundary")
     lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
-    gate = compile_product(**args).product_manifest["resolved_manifest_gate"]
+    build = compile_product(**args)
+    gate = build.product_manifest["resolved_manifest_gate"]
+    # The topology still declares its profile, so the missing binding fails closed.
     assert gate["conformance_profile_coordinate_bound"] is False
     assert gate["conformance_profile_artifact_current"] is False
-    assert gate["state_boundary_resolved"] is False
+    # A state boundary is declared by the lock closure; without that declaration it is not applicable.
+    assert "state_boundary_resolved" not in gate
+    assert build.resolved is False
 
 
 def test_unbound_additional_conformance_profile_ref_is_unresolved(tmp_path):
@@ -1469,3 +1487,318 @@ def test_non_list_port_or_adapter_group_is_unresolved_not_a_crash(tmp_path):
             gate["required_ports_resolved"] is False
             or gate["required_adapters_resolved"] is False
         ), name
+
+
+def _edit_target_schema(tmp_path, name, mutate):
+    import json
+
+    path = tmp_path / "contracts/schemas" / name
+    document = json.loads(path.read_text())
+    mutate(document)
+    path.write_text(json.dumps(document, sort_keys=True))
+
+
+def test_target_contract_change_under_same_identity_changes_manifest_currentness(
+    tmp_path,
+):
+    args = _target_fixture(tmp_path)
+    before = compile_product(**args)
+    assert before.resolved is True, before.unresolved
+    _edit_target_schema(
+        tmp_path,
+        "ThingRequest.schema.json",
+        lambda d: d.update(properties={"thing_id": {"type": "string"}}),
+    )
+    after = compile_product(**args)
+    assert after.resolved is True, after.unresolved
+    assert (
+        before.product_manifest["provenance"]["target_contract_closure_digest"]
+        != after.product_manifest["provenance"]["target_contract_closure_digest"]
+    )
+    assert (
+        before.product_manifest["manifest_digest"]
+        != after.product_manifest["manifest_digest"]
+    )
+    # Nothing else that provenance binds changed: only the target-owned contract bytes did.
+    for key in (
+        "product_topology_digest",
+        "repository_spec_digest",
+        "workflow_spec_digest",
+        "authority_revision",
+    ):
+        assert (
+            before.product_manifest["provenance"][key]
+            == after.product_manifest["provenance"][key]
+        )
+
+
+def test_semantically_identical_target_contract_rewrite_keeps_manifest_current(
+    tmp_path,
+):
+    import json
+
+    args = _target_fixture(tmp_path)
+    before = compile_product(**args)
+    path = tmp_path / "contracts/schemas/ThingRequest.schema.json"
+    path.write_text(json.dumps(json.loads(path.read_text()), indent=4, sort_keys=False))
+    after = compile_product(**args)
+    assert (
+        before.product_manifest["manifest_digest"]
+        == after.product_manifest["manifest_digest"]
+    )
+
+
+def test_unresolved_target_index_records_no_closure_digest(tmp_path):
+    args = _target_fixture(tmp_path)
+    (tmp_path / "contracts/schemas/Broken.schema.json").write_text("{not json")
+    build = compile_product(**args)
+    assert (
+        build.product_manifest["provenance"]["target_contract_closure_digest"] is None
+    )
+
+
+def _rewrite_authoritative(args, mutate):
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    mutate(repo["source_surfaces"])
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+
+
+def test_malformed_authoritative_container_is_unresolved_not_a_crash(tmp_path):
+    cases = {
+        "string": "contracts/schemas/",
+        "list": [{"path": "contracts/schemas/", "semantic_role": "fixture"}],
+        "surfaces_list": None,
+    }
+    for name, container in cases.items():
+        (tmp_path / name).mkdir()
+        args = _target_fixture(tmp_path / name)
+        if name == "surfaces_list":
+            repo_path = Path(args["repository_path"])
+            repo = yaml.safe_load(repo_path.read_text())
+            repo["source_surfaces"] = ["product-topology.yaml"]
+            repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+        else:
+            _rewrite_authoritative(
+                args, lambda s, c=container: s.update(authoritative=c)
+            )
+        build, gate = _gate_of(args)
+        assert gate["repository_source_surfaces_resolved"] is False, name
+        assert gate["capability_closure_resolved"] is False, name
+        assert build.resolved is False, name
+
+
+def test_non_list_authoritative_group_is_unresolved_not_skipped(tmp_path):
+    args = _target_fixture(tmp_path)
+    _rewrite_authoritative(
+        args,
+        lambda s: s["authoritative"].update(
+            target_domain={
+                "path": "contracts/schemas/",
+                "semantic_role": "fixture_public_contract_schemas",
+            }
+        ),
+    )
+    build, gate = _gate_of(args)
+    assert gate["repository_source_surfaces_resolved"] is False
+    assert gate["capability_closure_resolved"] is False
+    assert build.resolved is False
+
+
+def test_malformed_group_cannot_hide_a_conflicting_duplicate_identity(tmp_path):
+    args = _target_fixture(tmp_path)
+    _write_target_schema(
+        tmp_path / "contracts/copies",
+        "Other.schema.json",
+        _TARGET_IDS[0],
+        title="different",
+    )
+    # The conflicting mirror is declared through a malformed (non-list) group.
+    _rewrite_authoritative(
+        args,
+        lambda s: s["authoritative"].update(
+            mirror={"path": "contracts/copies/", "semantic_role": "fixture_mirror"}
+        ),
+    )
+    build, gate = _gate_of(args)
+    assert gate["repository_source_surfaces_resolved"] is False
+    assert gate["capability_closure_resolved"] is False
+    assert build.resolved is False
+
+
+def test_absent_source_surfaces_declare_nothing_without_failing_structure(tmp_path):
+    args = _node_fixture(tmp_path)
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    repo.pop("source_surfaces")
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+    _, gate = _gate_of(args)
+    assert gate["repository_source_surfaces_resolved"] is True
+    assert gate["capability_closure_resolved"] is False
+
+
+def test_self_admission_authority_resolves_from_admitted_authority_model():
+    build = compile_product()
+    gate = build.product_manifest["resolved_manifest_gate"]
+    assert gate["admission_authority_resolved"] is True
+    assert build.product_manifest["admission"]["subject"] == "exact_product_topology"
+    assert (
+        build.product_manifest["admission"]["authority_ref"]
+        == "l9.authority/product-admission"
+    )
+
+
+def test_admission_subject_outside_declared_subjects_is_unresolved(tmp_path):
+    for name, subject in (
+        ("prose", "banana"),
+        ("retired", "exact_product_revision"),
+        ("unknown", "Unknown"),
+    ):
+        (tmp_path / name).mkdir()
+        args = _product_fixture(tmp_path / name)
+        build = _retopologize(
+            args, lambda t, s=subject: t["admission"].update(subject=s)
+        )
+        gate = build.product_manifest["resolved_manifest_gate"]
+        # The structural gate still passes: only the authority binding can reject the subject.
+        assert gate["admission_requirements_resolved"] is True, name
+        assert gate["admission_authority_resolved"] is False, name
+        assert build.resolved is False, name
+
+
+def test_admission_authority_ref_not_declared_by_authority_model_is_unresolved(
+    tmp_path,
+):
+    for name, ref in (
+        ("not_real", "l9.authority/not-real"),
+        ("unknown", "Unknown"),
+        ("fixture_admission", "l9.authority/fixture-admission"),
+    ):
+        (tmp_path / name).mkdir()
+        args = _product_fixture(tmp_path / name)
+        build = _retopologize(
+            args, lambda t, r=ref: t["admission"].update(authority_ref=r)
+        )
+        assert (
+            build.product_manifest["resolved_manifest_gate"][
+                "admission_authority_resolved"
+            ]
+            is False
+        ), name
+        assert build.resolved is False, name
+
+
+def test_tampered_or_unpinned_authority_model_cannot_resolve_admission(tmp_path):
+    (tmp_path / "tampered").mkdir()
+    args = _product_fixture(tmp_path / "tampered")
+    model = tmp_path / "tampered/authority/admitted/.github/authority_model.yaml"
+    model.write_bytes(model.read_bytes() + b"# tampered\n")
+    gate = compile_product(**args).product_manifest["resolved_manifest_gate"]
+    assert gate["admission_authority_resolved"] is False
+
+    (tmp_path / "unpinned").mkdir()
+    args = _product_fixture(tmp_path / "unpinned")
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    lock["authority"]["current_global_sources"].pop("authority_model.yaml")
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    gate = compile_product(**args).product_manifest["resolved_manifest_gate"]
+    assert gate["admission_authority_resolved"] is False
+
+
+def test_rebound_authority_model_declaring_a_new_subject_cannot_admit_it(tmp_path):
+    import hashlib
+
+    from l9_semantic_compiler.engine.canonical import digest
+
+    args = _product_fixture(tmp_path)
+    model_path = tmp_path / "authority/admitted/.github/authority_model.yaml"
+    model = yaml.safe_load(model_path.read_text())
+    model["product_admission_authority"]["subjects"].append("exact_product_revision")
+    model_path.write_text(yaml.safe_dump(model, sort_keys=False))
+    raw = model_path.read_bytes()
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    lock["authority"]["current_global_sources"]["authority_model.yaml"].update(
+        blob_sha=hashlib.sha1(
+            b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+        ).hexdigest(),
+        semantic_digest=digest(model),
+    )
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    build = _retopologize(
+        args, lambda t: t["admission"].update(subject="exact_product_revision")
+    )
+    assert (
+        build.product_manifest["resolved_manifest_gate"]["admission_authority_resolved"]
+        is False
+    )
+
+
+def test_lock_closure_without_target_declaration_is_not_applicable(tmp_path):
+    # The compiler's own closure bindings, supplied through a Node's lock, never become that
+    # Node's obligations when the Node declares no profile, no state boundary need and no ledgers.
+    args = _node_fixture(tmp_path)
+    source = yaml.safe_load(Path("semantics.lock.yaml").read_text())
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    lock["resolved_product_closure"] = {
+        "conformance_profile": source["resolved_product_closure"][
+            "conformance_profile"
+        ],
+        "repository_ledgers": source["resolved_product_closure"]["repository_ledgers"],
+    }
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    build, gate = _gate_of(args)
+    assert not _SELF_HOST_GATES & set(gate)
+    assert build.product_manifest["conformance"]["resolved_profile_binding"] is None
+    assert build.product_manifest["provenance"]["conformance_profile_path"] is None
+    assert build.unresolved == ("resolved_manifest_gate:capability_closure_resolved",)
+
+
+def test_lock_declared_state_boundary_must_bind_a_declared_state_ref(tmp_path):
+    args = _node_fixture(tmp_path)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    lock["resolved_product_closure"] = {
+        "state_boundary": {
+            "ref": "l9.semantic-compiler.state-boundary/consumer-local@1",
+            "external_state_required": False,
+        }
+    }
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    _, gate = _gate_of(args)
+    assert gate["state_boundary_resolved"] is False
+    lock["resolved_product_closure"]["state_boundary"]["ref"] = (
+        "l9.fixture.state/revisioned@1"
+    )
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    _, gate = _gate_of(args)
+    assert gate["state_boundary_resolved"] is True
+
+
+def test_repository_declared_ledgers_without_lock_binding_are_unresolved(tmp_path):
+    args = _node_fixture(tmp_path)
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    repo["repository_structure"]["compiler_domain_ledgers"] = {"root": ".l9/fixture/"}
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+    _, gate = _gate_of(args)
+    assert gate["repository_ledger_paths_resolved"] is False
+
+
+def test_node_declared_profile_without_binding_is_unresolved_while_classes_hold(
+    tmp_path,
+):
+    args = _node_fixture(tmp_path)
+    build = _retopologize(
+        args,
+        lambda t: t["conformance"].update(
+            profile_refs=["l9.fixture.conformance/node@1"]
+        ),
+    )
+    gate = build.product_manifest["resolved_manifest_gate"]
+    assert gate["conformance_requirements_resolved"] is True
+    assert gate["conformance_profile_coordinate_bound"] is False
+    assert gate["conformance_profile_artifact_current"] is False
+    assert build.resolved is False

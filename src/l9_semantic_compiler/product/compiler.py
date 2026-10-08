@@ -20,9 +20,12 @@ _PRODUCT_TOPOLOGY_SCHEMA_SEMANTIC_DIGEST = (
     "sha256:9ff0dd1d47cddfe850286fbd69fddbfc0e0377d51a01cb16e5efdd378fddb14e"
 )
 
-# Exact admitted Quantum-L9/.github@31b4f4f699becb1437b4804c308650bbad60c00e catalog coordinates:
-# lock key -> (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only.
+# Exact admitted Quantum-L9/.github catalog coordinates: lock key -> (artifact_id, git blob sha,
+# semantic digest). Semantics are read from the pinned files only. The kind/archetype catalogs are
+# byte-identical at the lock baseline 31b4f4f699becb1437b4804c308650bbad60c00e and at the current
+# canonical authority b0424175374a99f53a41716f7e079d6426967886, from which the AuthorityModel is admitted.
 _PRODUCT_KIND_CATALOG = "product_kinds.yaml"
+_AUTHORITY_MODEL_CATALOG = "authority_model.yaml"
 _CANONICAL_CATALOG_PINS = {
     _PRODUCT_KIND_CATALOG: (
         "l9.product-kinds/global@1",
@@ -38,6 +41,11 @@ _CANONICAL_CATALOG_PINS = {
         "l9.dependency-archetypes/global@1",
         "b0e4125d80c30dae38e0d6b8a36b2d394f6aa79a",
         "sha256:613da0e3c7ac65659a6e07483853519e7b63061fb990829663af974df15b6e31",
+    ),
+    _AUTHORITY_MODEL_CATALOG: (
+        "l9.authority-model/global@1",
+        "34b6767e5145203b67eefb92c869ad6a06021471",
+        "sha256:1c5b075e91c910407ed88d2f4dd83a66b1cd8018e42a08b29ec4a95017c5bb1a",
     ),
 }
 
@@ -197,15 +205,39 @@ def _kind_identity_dimensions_resolved(kind_entry: dict | None, identity: dict) 
     ] in (identity.get("identity_contract_refs") or [])
 
 
-def _declared_contract_catalog_paths(repository: dict) -> list[Any]:
-    groups = (
-        (repository.get("source_surfaces") or {}).get("authoritative") or {}
-    ).values()
+def _authoritative_source_entries(repository: dict) -> list[Any] | None:
+    """Every entry the RepositorySpec declares under source_surfaces.authoritative, in declaration order.
+
+    An absent surface declares nothing. A present surface that is not a mapping of named groups, or a
+    declared group that is not a list, is malformed and yields None: a source the target declared can
+    never be silently skipped, and a malformed container never raises past the manifest gate.
+    """
+    surfaces = repository.get("source_surfaces")
+    if surfaces is None:
+        return []
+    if not isinstance(surfaces, dict):
+        return None
+    authoritative = surfaces.get("authoritative")
+    if authoritative is None:
+        return []
+    if not isinstance(authoritative, dict):
+        return None
+    entries: list[Any] = []
+    for group in authoritative.values():
+        if not isinstance(group, list):
+            return None
+        entries.extend(group)
+    return entries
+
+
+def _declared_contract_catalog_paths(repository: dict) -> list[Any] | None:
+    """Paths declared with the compiler-core catalog role; None when the source surfaces are malformed."""
+    entries = _authoritative_source_entries(repository)
+    if entries is None:
+        return None
     return [
         entry.get("path")
-        for group in groups
-        if isinstance(group, list)
-        for entry in group
+        for entry in entries
         if isinstance(entry, dict)
         and entry.get("semantic_role") == "compiler_core_contract_catalog"
     ]
@@ -220,17 +252,16 @@ def _explicit_ref(value: Any) -> bool:
     )
 
 
-def _authoritative_source_paths(repository: dict) -> list[Any]:
-    """Every path the RepositorySpec declares as an authoritative source surface, in declaration order."""
-    groups = (
-        (repository.get("source_surfaces") or {}).get("authoritative") or {}
-    ).values()
-    return [
-        entry.get("path") if isinstance(entry, dict) else None
-        for group in groups
-        if isinstance(group, list)
-        for entry in group
-    ]
+def _authoritative_source_paths(repository: dict) -> list[Any] | None:
+    """Every path the RepositorySpec declares as an authoritative source surface, in declaration order.
+
+    None when the declaring structure is malformed; a non-mapping entry contributes None, which the
+    path confinement rejects.
+    """
+    entries = _authoritative_source_entries(repository)
+    if entries is None:
+        return None
+    return [entry.get("path") if isinstance(entry, dict) else None for entry in entries]
 
 
 _DOCUMENT_SUFFIXES = frozenset({".json", ".yaml", ".yml"})
@@ -308,15 +339,21 @@ def _document_contract_identities(document: Any) -> dict[str, str] | None:
     return {identity: digest(document)}
 
 
-def _target_contract_index(repository: dict, repo_root: Path) -> set[str] | None:
-    """Exact contract identities owned by the target, from its declared authoritative sources only.
+def _target_contract_index(repository: dict, repo_root: Path) -> dict[str, str] | None:
+    """Exact contract identities owned by the target, each mapped to the digest of its declaring content.
 
-    Fails closed (None) when a declared source is missing or escapes the repository root, when a
-    source cannot be parsed, when a schema claiming an identity is malformed, or when two sources
-    claim one identity with different content. Path order never decides precedence.
+    Identities come from the target's declared authoritative sources only. Fails closed (None) when
+    the declaring structure is malformed, when a declared source is missing or escapes the repository
+    root, when a source cannot be parsed, when a schema claiming an identity is malformed, or when
+    two sources claim one identity with different content. Path order never decides precedence.
+    The content digests make the resolved closure digest-bound: a material change to a target-owned
+    contract under an unchanged identity changes the closure, so the ProductManifest cannot stay current.
     """
+    declared_paths = _authoritative_source_paths(repository)
+    if declared_paths is None:
+        return None
     index: dict[str, str] = {}
-    for declared in _authoritative_source_paths(repository):
+    for declared in declared_paths:
         files = _confined_source_files(declared, repo_root)
         if files is None:
             return None
@@ -330,7 +367,7 @@ def _target_contract_index(repository: dict, repo_root: Path) -> set[str] | None
             for identity, content in identities.items():
                 if index.setdefault(identity, content) != content:
                     return None
-    return set(index)
+    return index
 
 
 def _entry_groups(container: dict, groups: tuple[str, ...]) -> list[Any] | None:
@@ -489,6 +526,29 @@ def _adapters_resolved(
         if "transport" in entry:
             return False
     return True
+
+
+def _resolve_admission_authority(authority_ref: Any, model: dict | None) -> dict | None:
+    """The one authority the admitted AuthorityModel declares under exactly this id.
+
+    Authorities are never inferred from names or prose: the entry must carry the exact ``id``, declare
+    the ``product_admission`` operation, and list its admissible ``subjects`` explicitly. Anything else,
+    including an Unknown ref or an unpinned model, leaves the admission authority unresolved.
+    """
+    if not _explicit_ref(authority_ref) or model is None:
+        return None
+    matches = [
+        entry
+        for entry in model.values()
+        if isinstance(entry, dict) and entry.get("id") == authority_ref
+    ]
+    if len(matches) != 1:
+        return None
+    entry = matches[0]
+    subjects = entry.get("subjects")
+    if entry.get("operation") != "product_admission" or not _str_list(subjects):
+        return None
+    return entry if subjects else None
 
 
 def _portable_path(path: Any, root: Path) -> str:
@@ -856,9 +916,11 @@ def compile_product(
     # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
     # and only from the exact path it declares.
     declared_catalog_paths = _declared_contract_catalog_paths(r)
+    source_surfaces_resolved = declared_catalog_paths is not None
     contract_catalog_applicable = bool(declared_catalog_paths)
     contract_catalog_bound = (
-        len(declared_catalog_paths) == 1
+        declared_catalog_paths is not None
+        and len(declared_catalog_paths) == 1
         and isinstance(declared_catalog_paths[0], str)
         and (repo_root / declared_catalog_paths[0]).resolve()
         == Path(contract_catalog_path).resolve()
@@ -892,10 +954,33 @@ def compile_product(
         )
     )
 
-    closure = lock.get("resolved_product_closure", {}) or {}
-    conformance_binding = closure.get("conformance_profile", {}) or {}
-    state_binding = closure.get("state_boundary", {}) or {}
-    ledger_binding = closure.get("repository_ledgers", {}) or {}
+    topology_profiles = t.get("conformance", {}).get("profile_refs", []) or []
+    topology_classes = t.get("conformance", {}).get("required_classes", []) or []
+    state_refs = t.get("state", {}).get("state_semantic_refs", []) or []
+    repo_ledgers = (
+        r.get("repository_structure", {}).get("compiler_domain_ledgers", {}) or {}
+    )
+
+    # A resolved-closure binding applies only where the target itself declares the need it resolves:
+    # a topology-declared conformance profile, a lock-declared state boundary, or RepositorySpec-declared
+    # compiler ledgers. Conformance is a semantic concept, not a mandatory repository dependency, so an
+    # undeclared profile, boundary, or ledger set is not applicable rather than unresolved, and the
+    # compiler's own self-host closure never becomes applicable to another product.
+    closure = lock.get("resolved_product_closure")
+    closure = closure if isinstance(closure, dict) else {}
+
+    def _closure_binding(name: str, applicable: bool) -> dict:
+        binding = closure.get(name) if applicable else None
+        return binding if isinstance(binding, dict) else {}
+
+    conformance_applicable = bool(topology_profiles)
+    state_boundary_applicable = "state_boundary" in closure
+    ledgers_applicable = bool(repo_ledgers)
+    conformance_binding = _closure_binding(
+        "conformance_profile", conformance_applicable
+    )
+    state_binding = _closure_binding("state_boundary", state_boundary_applicable)
+    ledger_binding = _closure_binding("repository_ledgers", ledgers_applicable)
 
     conformance_profile_path = Path(conformance_binding.get("path", ""))
     resolved_conformance_profile_path = conformance_profile_path
@@ -913,12 +998,6 @@ def compile_product(
             resolved_conformance_profile_path
         ).digest
 
-    topology_profiles = t.get("conformance", {}).get("profile_refs", []) or []
-    topology_classes = t.get("conformance", {}).get("required_classes", []) or []
-    state_refs = t.get("state", {}).get("state_semantic_refs", []) or []
-    repo_ledgers = (
-        r.get("repository_structure", {}).get("compiler_domain_ledgers", {}) or {}
-    )
     declared_local_contracts = _declared_local_contract_refs(t, local_contracts)
 
     identity = t.get("identity", {}) or {}
@@ -927,7 +1006,10 @@ def compile_product(
         t.get("architecture", {}).get("required_pattern_refs", []) or []
     )
     # Target-owned contract identities resolve only from the target's declared authoritative sources.
-    target_contracts = _target_contract_index(r, repo_root)
+    target_contract_index = _target_contract_index(r, repo_root)
+    target_contracts = (
+        set(target_contract_index) if target_contract_index is not None else None
+    )
     declared_capability_refs = _declared_capability_refs(
         t.get("capabilities", {}) or {}
     )
@@ -946,6 +1028,12 @@ def compile_product(
     deployment = t.get("deployment", {}) or {}
     admission = t.get("admission", {}) or {}
     capabilities = t.get("capabilities", {}) or {}
+    # The admission authority resolves only against the exact pinned AuthorityModel; the declared
+    # subject must be one that authority admits.
+    admission_authority = _resolve_admission_authority(
+        admission.get("authority_ref"),
+        _pinned_catalog(lock, lock_root, _AUTHORITY_MODEL_CATALOG),
+    )
 
     # ProductKind and archetype resolve only from the exact pinned canonical catalogs; never inferred.
     kind_entry = _resolve_product_kind(
@@ -1045,15 +1133,19 @@ def compile_product(
         )
         and _str_list(admission.get("requirements"))
         and bool(admission.get("requirements")),
+        "admission_authority_resolved": admission_authority is not None
+        and admission.get("subject") in admission_authority["subjects"],
+        # Archetype-required conformance classes are the obligation; a profile is required only when declared.
         "conformance_requirements_resolved": archetype_closure is not None
-        and _str_list(topology_profiles)
-        and bool(topology_profiles)
+        and _ref_set(topology_profiles) is not None
+        and _str_list(topology_classes)
         and conformance_class_obligations <= set(topology_classes),
         "authority_boundaries_valid": bool(t.get("boundary", {}).get("does_not_own"))
         and kind_entry is not None
         and communication.get("constellation_boundary_required")
         is ("canonical_constellation_communication" in kind_requires),
         "repository_structure_realized": _declared_roots_exist(r, repo_root),
+        "repository_source_surfaces_resolved": source_surfaces_resolved,
         "unresolved_hard_semantic_gaps_empty": len(unresolved) == 0,
     }
     # Self-host / repository closure proofs apply only where the supplied repository or lock declares them.
@@ -1074,10 +1166,10 @@ def compile_product(
             and contract_boundary.get("runtime_owner") == "consumer"
             and deployment.get("runtime_boundary") == "consumer_process"
         )
-    # A conformance profile or state boundary the topology declares must be bound by the lock: absent binding fails closed.
-    if "conformance_profile" in closure or topology_profiles:
+    # A conformance profile the topology declares must be bound by the lock: absent binding fails closed.
+    if conformance_applicable:
         required_checks["conformance_profile_coordinate_bound"] = (
-            bool(conformance_binding.get("semantic_ref"))
+            _explicit_ref(conformance_binding.get("semantic_ref"))
             and conformance_binding.get("semantic_ref") in topology_profiles
             and set(topology_profiles) <= {conformance_binding.get("semantic_ref")}
         )
@@ -1085,13 +1177,15 @@ def compile_product(
             conformance_profile_exists
             and conformance_profile_digest == conformance_binding.get("digest")
         )
-    if "state_boundary" in closure or state_refs:
+    # A lock-declared state boundary must bind a state semantic ref the topology itself declares.
+    if state_boundary_applicable:
         required_checks["state_boundary_resolved"] = (
-            bool(state_binding.get("ref"))
+            _explicit_ref(state_binding.get("ref"))
             and state_binding.get("ref") in state_refs
             and state_binding.get("external_state_required") is False
         )
-    if "repository_ledgers" in closure or repo_ledgers:
+    # RepositorySpec-declared compiler ledgers must be bound exactly by the lock.
+    if ledgers_applicable:
         required_checks["repository_ledger_paths_resolved"] = (
             bool(ledger_binding) and ledger_binding == repo_ledgers
         )
@@ -1136,14 +1230,19 @@ def compile_product(
         "lifecycle": t.get("lifecycle", {}),
         "conformance": {
             **t.get("conformance", {}),
-            "resolved_profile_binding": {
-                "semantic_ref": conformance_binding.get("semantic_ref"),
-                "owner_repository": conformance_binding.get("owner_repository"),
-                "owner_revision": conformance_binding.get("owner_revision"),
-                "profile_id": conformance_binding.get("profile_id"),
-                "profile_version": conformance_binding.get("profile_version"),
-                "profile_digest": conformance_profile_digest,
-            },
+            # Only a target-declared profile carries a resolved binding; an undeclared one is not applicable.
+            "resolved_profile_binding": (
+                {
+                    "semantic_ref": conformance_binding.get("semantic_ref"),
+                    "owner_repository": conformance_binding.get("owner_repository"),
+                    "owner_revision": conformance_binding.get("owner_revision"),
+                    "profile_id": conformance_binding.get("profile_id"),
+                    "profile_version": conformance_binding.get("profile_version"),
+                    "profile_digest": conformance_profile_digest,
+                }
+                if conformance_applicable
+                else None
+            ),
         },
         "repository_runtime": {"compiler_domain_ledgers": repo_ledgers},
         "compiler_contracts": {
@@ -1175,6 +1274,13 @@ def compile_product(
             "conformance_profile_path": conformance_binding.get("path"),
             "contract_catalog_path": _portable_path(contract_catalog_path, repo_root),
             "contract_catalog_digest": contract_catalog_digest,
+            # Digest of the resolved target-owned contract closure (identity -> declaring-content digest),
+            # so a material change to target contract bytes under an unchanged identity changes this manifest.
+            "target_contract_closure_digest": (
+                digest(target_contract_index)
+                if target_contract_index is not None
+                else None
+            ),
         },
         "resolved_manifest_gate": required_checks,
         "unresolved": manifest_unresolved,

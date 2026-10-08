@@ -14,7 +14,7 @@ product_binding:
     schema_ref: l9.product-topology/v1
     source_path: product-topology.yaml
     revision_ref: l9.semantic-compiler.root/product-topology@0.9.3
-    digest: sha256:15984f759afdb083dac20784f5d38ea272802d21fe4a94ac881e93fc657be688
+    digest: sha256:e13f0090fe0826c772e145f4ca33e6e9fda48addd4617b4c4f7ea6d26e75c7c8
   exact_binding_required: true
   stale_topology_binding_policy: fail_closed
   inherit:
