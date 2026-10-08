@@ -1,0 +1,148 @@
+schema: l9.repository-semantics/v1
+repository:
+  id: Quantum-L9/l9-state
+  name: l9-state
+  canonical_repository: Quantum-L9/l9-state
+  status: candidate
+identity:
+  repo: Quantum-L9/l9-state
+  class: product-source-repository
+  semantic_owner: l9-state
+product_binding:
+  product_ref: l9.state
+  topology:
+    schema_ref: l9.product-topology/v1
+    source_path: product-topology.yaml
+    revision_ref: l9.state.root/product-topology@0.1.0
+    digest: sha256:6a5ee8241c03af603e3361ca9d229836f9a0718e08340a8637cb21c88b37f815
+  exact_binding_required: true
+  stale_topology_binding_policy: fail_closed
+  inherit:
+  - product_identity
+  - product_kind
+  - product_archetype
+  - product_purpose
+  - semantic_boundary
+  - capabilities
+  - product_contracts
+  - product_relationships
+  - identity_topology
+  - effects
+  - admission_semantics
+  - lifecycle
+  - conformance_requirements
+  rules:
+  - repository_spec_must_not_restate_product_semantics_as_independent_authority
+  - product_topology_remains_authoritative_for_product_meaning
+  - repository_spec_may_project_product_semantics_but_must_not_reinterpret_them
+mission:
+  summary: Serve as the canonical source repository for the l9.state Node implementation,
+    its public State contracts, and its validation fixtures.
+  repository_responsibility: Describe where State source, contracts, and tests live without
+    redefining what State means.
+ownership:
+  owns:
+  - state_implementation_source
+  - state_public_contract_schemas
+  - state_reason_code_catalog
+  - state_invariant_catalog
+  - state_validation_tests
+  - state_semantic_fixtures
+  does_not_own:
+  - global_l9_semantics
+  - ProductTopology_semantics
+  - ProductKind_semantics
+  - global_identity_semantics
+  - Gate_transport_or_routing
+  - storage_provider_semantics
+  - product_admission_authority
+  - repository_birth_machinery
+  - repository_merge_authority
+  - deployment_authority
+authority_order:
+- global_admitted_l9_semantics
+- exact_bound_product_topology
+- state_owned_contracts_and_invariants
+- repository_spec_for_repository_scoped_semantics
+- implementation_source
+authority_rules:
+  scoped_authority_required: true
+  product_semantics_resolve_from: product_binding.topology
+  repository_semantics_resolve_from: this_repository_spec
+  conflicts:
+    product_topology_vs_repository_spec: product_topology_wins_for_product_semantics
+    unresolved_cross_scope_conflict: fail_closed
+source_surfaces:
+  authoritative:
+    product:
+    - path: product-topology.yaml
+      semantic_role: product_contract
+      authority_source: product_semantic_owner
+    state_domain:
+    - path: workflow-spec.yaml
+      semantic_role: state_invocation_workflow_contract
+    - path: contracts/schemas/
+      semantic_role: state_public_contract_schemas
+    - path: contracts/ERRORS_AND_REASON_CODES.yaml
+      semantic_role: state_reason_code_catalog
+    - path: invariants.yaml
+      semantic_role: state_invariant_catalog
+    repository:
+    - path: repository-spec.yaml
+      semantic_role: repository_contract
+      authority_source: repository_owner
+  rules:
+  - implementation_must_not_become_semantic_authority
+repository_structure:
+  semantic_roots:
+  - contracts/
+  implementation_roots:
+  - src/
+  validation_roots:
+  - tests/
+  fixture_roots:
+  - fixtures/
+  documentation_roots:
+  - docs/
+  provider_separation:
+    provider_neutral_core:
+    - src/l9_state/service.py
+    - src/l9_state/ports.py
+    gate_binding:
+    - src/l9_state/bindings/
+    provider_adapters:
+    - src/l9_state/adapters/
+    rule: the base package carries no MongoDB driver; Mongo is selected only through the server
+      extra
+  excluded_from_future_repository_runtime_content:
+  - build_state/
+  - SHA256SUMS.txt
+  - scripts/validate_*_static.py
+  excluded_rule: everything outside this source root in the l9-wip work pack (reviews,
+    validation archives, handoff packs, source archives, wheels, pack history) is provenance,
+    not product runtime content
+capabilities:
+  source: product_topology
+  independently_declared_here: false
+  expected_product_capability_refs:
+  - l9.capability/state
+  rules:
+  - repository_spec_does_not_create_product_capabilities
+commands:
+  validate: python -m pytest
+projection_compilation:
+  status: not_declared_in_this_slice
+provenance:
+  semantic_owner: l9-state
+  repository: Quantum-L9/l9-state
+  source_repository: Quantum-L9/l9-wip
+  source_branch: node-l9-state
+  source_revision: d246afe0f8af84aedac76f5515e691b678e7b26e
+  source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
+  current_revision: l9.state.root/repository-spec@0.1.0
+unknowns:
+  material: []
+  non_material: []
+  policy:
+    material_unknowns_block_admission: true
+    unknowns_must_not_be_inferred: true

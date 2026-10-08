@@ -10,6 +10,14 @@ authority:
     source_archive_sha256: 1a15f5c20778f332ac2101679cc4d584086f72240e7c4d4ce92e7b01fb84848d
     domain_artifact: l9.semantic-compiler-domain/global@1
   current_global_sources:
+    authority_model.yaml:
+      blob_sha: 34b6767e5145203b67eefb92c869ad6a06021471
+      path: authority/admitted/.github/authority_model.yaml
+      semantic_digest: sha256:1c5b075e91c910407ed88d2f4dd83a66b1cd8018e42a08b29ec4a95017c5bb1a
+      source_revision: b0424175374a99f53a41716f7e079d6426967886
+      admission_note: admitted from current canonical authority .github@b0424175; kind,
+        archetype and ProductTopology schema catalogs are byte-identical at that revision
+        and at baseline_revision
     canonical_sources.yaml:
       blob_sha: cfee96bf74d4400ad406ddd39ce6fd8891da0b58
     dependency_archetypes.yaml:
@@ -63,6 +71,8 @@ rules:
 - consumer_local_execution_state_is_not_semantic_authority
 - shared_state_integration_requires_a_future_explicit_product_revision
 - repository_ledgers_are_generated_and_gitignored
+- product_admission_authority_and_subject_resolve_only_from_the_admitted_authority_model
+- resolved_product_closure_bindings_apply_only_where_the_product_declares_the_resolved_need
 resolved_product_closure:
   conformance_profile:
     semantic_ref: l9.semantic-compiler.conformance/compiler-core@1
