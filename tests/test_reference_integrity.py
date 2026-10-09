@@ -455,8 +455,9 @@ def test_non_canonical_target_is_rejected(tmp_path):
         "strategic_cognition_model.yaml#",
         "semantics/strategic_cognition_model.yaml#concepts.strategy",
         "strategic_cognition_model.yaml#concepts..strategy",
-        # Malformed candidates must not pass as prose: whitespace inside the anchor, a
-        # trailing newline, or surrounding text all carry the `.yaml#` marker.
+        # A declared `*_ref` field carrying the `.yaml#` marker is a reference and must fully
+        # match the admitted form: whitespace inside the anchor, a trailing newline, or
+        # surrounding text are malformed declarations, not prose.
         "strategic_cognition_model.yaml#concepts. strategy",
         "strategic_cognition_model.yaml#concepts.strategy\n",
         "see strategic_cognition_model.yaml#concepts.strategy for the root",
@@ -511,6 +512,98 @@ def test_ordinary_dependency_may_hold_a_canonical_reference_without_ledger_shape
     assert len(held) == 1
     assert held[0].location == "$.strategy.concept_ref"
     assert held[0].target.ref == "l9.source/strategic-cognition-model@1"
+
+
+def test_noncanonical_holder_compiles_against_strategy_through_the_full_pipeline(
+    tmp_path,
+):
+    # Same consumer shape as above, driven through compile(): the ordinary holder is a P2
+    # input with no authority.owner, the subject declares nothing, and the result succeeds.
+    consumer = tmp_path / "consumer-spec.yaml"
+    consumer.write_text(
+        yaml.safe_dump(
+            {
+                "schema": "l9.semantic-spec/v1",
+                "id": "l9.consumer/plan-keeper",
+                "revision": "r1",
+                "identity": {"semantic_owner": "Quantum-L9/l9-consumer"},
+                "strategy": {"concept_ref": _STRATEGY_REF, "owned_here": False},
+            },
+            sort_keys=False,
+        )
+    )
+    registry = SemanticRegistry()
+    inputs = _closure(registry)
+    inputs.append(
+        _bind(
+            registry,
+            "l9.consumer/plan-keeper",
+            consumer,
+            revision="r1",
+            owner="Quantum-L9/l9-consumer",
+        )
+    )
+    spec_path, spec_digest = _spec(tmp_path, {"greeting": "hello"})
+    result = SemanticCompiler().compile(
+        _request(spec_path, spec_digest, tmp_path / "out", inputs), registry=registry
+    )
+    assert result.status == "succeeded"
+    assert "l9.consumer/plan-keeper" in {
+        c.ref for c in result.semantic_ir.source_coordinates
+    }
+
+
+def test_malformed_concept_ref_with_whitespace_fails_closed_at_p2(tmp_path):
+    registry = SemanticRegistry()
+    inputs = _closure(registry)
+    spec_path, spec_digest = _spec(
+        tmp_path, {"concept_ref": "strategic_cognition_model.yaml#concepts. strategy"}
+    )
+    outcome = SemanticCompiler().compile_outcome(
+        _request(spec_path, spec_digest, tmp_path / "out", inputs), registry=registry
+    )
+    assert isinstance(outcome, CompilationFailure)
+    assert outcome.typed_failure == "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
+    assert outcome.failing_pass_ref == "P2.exact_dependency_resolution"
+    assert outcome.diagnostic_coordinates["reason"] == "unsupported_reference_form"
+    assert outcome.diagnostic_coordinates["location"] == "$.body.concept_ref"
+    assert not (tmp_path / "out" / "a.yaml").exists()
+
+
+def test_literal_strings_resembling_references_are_not_interpreted(tmp_path):
+    # Only `*_ref` fields are declared references. Reference-shaped strings under other
+    # keys or inside lists are literal content: they are neither resolved nor rejected,
+    # even when they name a ledger that is not bound or an anchor that does not exist.
+    body = {
+        "note": "strategic_cognition_model.yaml#concepts.strategy",
+        "description": "see unbound_ledger.yaml#nowhere. at all",
+        "examples": ["other.yaml#missing", {"nested": "vocabulary.yaml#terms.nope"}],
+        "reference_text": "strategic_cognition_model.yaml#concepts. strategy",
+    }
+    registry = SemanticRegistry()
+    inputs = _closure(registry)
+    resolved = resolve_dependency_set({"semantic_inputs": inputs, **body}, registry)
+    report = verify_reference_integrity(body, resolved, registry)
+    assert [r.holder_ref for r in report.references if r.holder_ref == "$root"] == []
+    assert len(report.references) == 10
+
+    spec_path, spec_digest = _spec(tmp_path, body)
+    compiler = SemanticCompiler()
+    first = compiler.compile(
+        _request(spec_path, spec_digest, tmp_path / "out", inputs), registry=registry
+    )
+    assert first.status == "succeeded"
+    rendered = yaml.safe_load((tmp_path / "out" / "a.yaml").read_text())
+    assert rendered["body"] == body
+    receipt_path = tmp_path / "receipt.yaml"
+    receipt_path.write_text(yaml.safe_dump(asdict(first.receipt), sort_keys=True))
+    second = compiler.compile(
+        _request(
+            spec_path, spec_digest, tmp_path / "out", inputs, prior=str(receipt_path)
+        ),
+        registry=registry,
+    )
+    assert second.status == "no_change"
 
 
 def test_ledger_holder_must_agree_with_its_own_coordinate_owner(tmp_path):

@@ -38,9 +38,14 @@ class ResolvedDependencySet:
 # claim about what the referenced definition means; it proves only that the reference lands
 # on an exact, digest-bound, owner-consistent P2-resolved source.
 #
-# Any string carrying the ``.yaml#`` fragment marker is a declared reference candidate. A
-# candidate that does not fully match the admitted form fails closed as an unsupported form
-# rather than being silently treated as prose.
+# Discovery is limited to declared reference fields: a mapping key ending in ``_ref`` (the
+# only key shape the canonical ledgers use for this form: ``concept_ref``, ``authority_ref``,
+# ``resolution_ref``, ``semantics_ref``, ``compiler_boundary_ref``, ``strategy_concept_ref``)
+# whose string value carries the ``.yaml#`` fragment marker. Such a value is a declared
+# reference and must fully match the admitted form or it fails closed as an unsupported form.
+# A string under any other key, or inside a list, is ordinary literal content even when it
+# resembles a reference; it is never interpreted.
+_REFERENCE_FIELD_SUFFIX = "_ref"
 _REFERENCE_MARKER = ".yaml#"
 _LEDGER_REFERENCE = re.compile(r"(?P<ledger>[^#\s]+\.yaml)#(?P<anchor>\S*)")
 _ANCHOR_SEGMENT = re.compile(r"[A-Za-z0-9_-]+")
@@ -78,17 +83,22 @@ def _canonical_ledger_name(document: Any) -> str | None:
     return None
 
 
-def _strings(
-    node: Any, location: str, parent: dict | None
-) -> Iterator[tuple[str, str, dict | None]]:
+def _declared_references(node: Any, location: str) -> Iterator[tuple[str, str, dict]]:
+    """Yield ``(location, value, holder_mapping)`` for every declared reference field."""
     if isinstance(node, dict):
         for key, value in node.items():
-            yield from _strings(value, f"{location}.{key}", node)
+            if (
+                isinstance(key, str)
+                and key.endswith(_REFERENCE_FIELD_SUFFIX)
+                and isinstance(value, str)
+                and _REFERENCE_MARKER in value
+            ):
+                yield f"{location}.{key}", value, node
+            else:
+                yield from _declared_references(value, f"{location}.{key}")
     elif isinstance(node, list):
         for index, value in enumerate(node):
-            yield from _strings(value, f"{location}[{index}]", None)
-    elif isinstance(node, str):
-        yield location, node, parent
+            yield from _declared_references(value, f"{location}[{index}]")
 
 
 def _owner_bound(
@@ -155,9 +165,7 @@ def verify_reference_integrity(
     for holder_ref, holder in holders:
         holder_ledger = _canonical_ledger_name(holder)
         holder_owner_checked = False
-        for location, value, parent in _strings(holder, "$", None):
-            if _REFERENCE_MARKER not in value:
-                continue
+        for location, value, parent in _declared_references(holder, "$"):
             diagnostics: dict[str, Any] = {
                 "claim": REFERENCE_INTEGRITY_CLAIM,
                 "holder_ref": holder_ref,
