@@ -35,6 +35,11 @@ from .owned_regions import materialize_artifact_bytes
 
 T = TypeVar('T')
 
+# The exact semantic coordinate of a dependency. A request entry also carries `path`, which only
+# locates a source for the registry: it is transport, never semantics, and must not reach the
+# SemanticIR, the rendered artifacts, the observed semantics, or the receipt.
+_SEMANTIC_COORDINATE_FIELDS = ('ref', 'revision', 'digest', 'semantic_owner')
+
 
 @dataclass(frozen=True)
 class CompilationRequest:
@@ -391,7 +396,11 @@ class SemanticCompiler:
                     diagnostics={'requested_operator_count': len(requested_calculi)},
                 ).bind_pass('P2.exact_dependency_resolution')
         if effective_semantic_inputs:
-            spec['semantic_inputs'] = effective_semantic_inputs
+            # Only exact coordinates enter the subject; P2 still fails closed on a missing one.
+            spec['semantic_inputs'] = [
+                {key: item[key] for key in _SEMANTIC_COORDINATE_FIELDS if key in item}
+                for item in effective_semantic_inputs
+            ]
 
         resolved = self._at(
             tracker,

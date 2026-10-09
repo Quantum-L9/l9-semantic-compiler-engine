@@ -64,6 +64,10 @@ Canonical `Quantum-L9/.github` ledgers refer to one another with the form `<ledg
 
 The check is structural. It proves that a reference lands on an exact digest-bound source; it never claims that the referenced natural-language definition is complete, non-circular, or semantically correct. The carried specimen under `tests/specimens/github-semantics-1a62544e/` is digest-bound evidence from `.github@1a62544e`, not semantic authority.
 
+## Real-consumer compilation path
+
+The l9-state specimen under `tests/specimens/l9-state/` is also driven through the public `compile` command: the consumer's RepositorySpec is the subject, its ProductTopology and WorkflowSpec are exact semantic inputs, and the ProductManifest and the compilation receipt are bound to each other only through those digests. A request entry's `path` locates a source for the registry and is transport, never semantics: only the exact coordinates (ref, revision, digest, semantic owner) enter the SemanticIR, so rendered artifacts, observed semantics, and receipts are independent of checkout location. The compiler's own repository projection bindings select from `l9.semantic-compiler` and fail closed at P9 on any other product; a consumer that declares no projection receives raw target lowering only.
+
 ## Install and run
 
 From a clean checkout, install the package before invoking the module or CLI:
