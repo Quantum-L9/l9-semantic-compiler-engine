@@ -1,0 +1,37 @@
+schema: l9.semantic-compiler-acceptance-specimen/v1
+purpose: 'Canonical Quantum-L9/.github semantic ledgers carried as evidence for reference-integrity
+  validation: the exact bytes that hold and resolve the admitted Strategy concept reference
+  strategic_cognition_model.yaml#concepts.strategy, so the compiler proves that explicitly declared
+  ledger references resolve only against exact P2-resolved, digest-bound canonical sources.'
+authority_class: evidence
+semantic_owner: Quantum-L9/.github
+rules:
+- specimen_is_evidence_not_semantic_authority
+- specimen_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- compiler_tests_must_not_mutate_the_specimen_in_place
+- specimen_does_not_make_the_compiler_a_global_semantics_owner
+- structural_reference_resolution_is_not_a_claim_about_natural_language_meaning
+provenance:
+  source_repository: Quantum-L9/.github
+  source_pull_request: Quantum-L9/.github#171
+  source_revision: 1a62544ea5f3d1a1e7683dfbaa81e5d668f893e3
+  source_root: semantics
+  retrieved: '2026-10-09'
+  carried_subset: the closed reference set of the strategic semantic family at the recorded revision -
+    strategic_cognition_model.yaml, authority_model.yaml, vocabulary.yaml, strategic_plan_model.yaml and
+    lifecycle.yaml; every <ledger>.yaml#anchor reference held by a carried ledger targets a carried ledger
+  reference_interpretation_basis: scripts/validate-semantics.py at the recorded revision resolves
+    '<ledger>.yaml#a.b.c' against the parsed ledger named before '#' by descending mapping keys named
+    after '#' (RC-024, ADR-016); no other reference form is admitted here
+  git_blob_sha1:
+    semantics/strategic_cognition_model.yaml: 571c035d381cddb89e40c81a7ec752a8504988b5
+    semantics/authority_model.yaml: b0337e8912470d76ae64a7cbd0bd95752384f7b2
+    semantics/vocabulary.yaml: ca12e2c79176677f4c60d776eaab54d9d6f4ec13
+    semantics/strategic_plan_model.yaml: 5a197f8e4e6610028939db4352b47f163027336c
+    semantics/lifecycle.yaml: 57de162a63422ed5724f29670073c49692cfe4ac
+files:
+  semantics/authority_model.yaml: sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620
+  semantics/lifecycle.yaml: sha256:3a71355a40857ecaaf4458499fed40c6eb3b0f088ab80377b21d6578fa99a3bf
+  semantics/strategic_cognition_model.yaml: sha256:6d60c4426120045841fb8489456625ae0fe65136045aa039db6fd6a71ed8f14d
+  semantics/strategic_plan_model.yaml: sha256:55d4301c61d7cde5a52e2fd35ca17fcb365b86f2198046d0171310871850a11b
+  semantics/vocabulary.yaml: sha256:68c28aeef4dc02accac341743ece0a28571a65f42a91fa3e0a751456afb9abd7
