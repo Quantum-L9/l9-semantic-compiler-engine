@@ -385,7 +385,7 @@ governance:
   - compiler validation evidence does not grant operational authority
   - compiler-generated artifacts remain derived until separately admitted
 admission:
-  subject: exact_product_revision
+  subject: exact_product_topology
   authority_ref: l9.authority/product-admission
   requirements:
   - valid ProductTopology
@@ -455,6 +455,8 @@ provenance:
     runtime state; external shared State remains optional and trigger-gated'
   - 'GAR repair v0.9: classify compiler heart as Dependency semantic-subsystem; runtime/node
     body is downstream composition'
+  - 'GAR convergence v0.9.3: admission.subject rebound from exact_product_revision to exact_product_topology,
+    a subject l9.authority/product-admission declares in the admitted AuthorityModel'
 unknowns:
   material: []
   non_material:

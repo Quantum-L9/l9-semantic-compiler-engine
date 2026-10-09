@@ -1,0 +1,50 @@
+schema: l9.semantic-compiler-acceptance-specimen/v1
+purpose: 'Real cross-repository acceptance specimen for SEMANTIC-COMPILER-TARGET-BINDINGS-001: the l9-state
+  candidate product as committed in Quantum-L9/l9-wip, carried here as evidence so the compiler proves
+  it resolves another product''s target-owned contracts without any State-specific code.'
+authority_class: evidence
+semantic_owner: l9-state
+rules:
+- specimen_is_evidence_not_semantic_authority
+- specimen_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- compiler_tests_must_not_mutate_the_specimen_in_place
+- specimen_does_not_make_the_compiler_a_state_semantic_owner
+provenance:
+  source_repository: Quantum-L9/l9-wip
+  source_pull_request: Quantum-L9/l9-wip#25
+  source_revision: e40a7cb96fac353c20bbbcc9e2a1a5258bc0c060
+  source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
+  retrieved: '2026-10-08'
+  carried_subset: root contracts, state invariant catalog, reason-code catalog, public JSON Schema contracts,
+    and empty src/ and tests/ roots declared by repository_structure; implementation, docs, fixtures,
+    build_state and pack history are not carried
+files:
+  contracts/ERRORS_AND_REASON_CODES.yaml: sha256:25f107f7fa9fdba8184a9dc10f93d0945f641d37198c6fe7564752a94cc6d681
+  contracts/schemas/StateAckReceipt.schema.json: sha256:e04996d153ed99d97c1c66a657d301ea4ba462cda4ec25d01d10f07b94722449
+  contracts/schemas/StateAckRequest.schema.json: sha256:696922671673ec08416d8e45b8a77103dbf4d3ed901cec45c587d0516593711c
+  contracts/schemas/StateClaimReceipt.schema.json: sha256:addce1f258b7d94a4079dd89a4395669f244fb227d36cca24879d46ff785e878
+  contracts/schemas/StateClaimRequest.schema.json: sha256:9b1f041f916506359d5032fc34b67156eaf38e115678d374e4288017d3d905e6
+  contracts/schemas/StateCreateRequest.schema.json: sha256:b281504404b40835ca6c4c48464dbd72fa20012cd4cd7e8f77569d8a5ce64308
+  contracts/schemas/StateEventPage.schema.json: sha256:0cd49c251963c7e18d06719569f81a79388d288ab67e38b368205b8768f8efea
+  contracts/schemas/StateEventReadRequest.schema.json: sha256:9e660a9d421b0ade161d3b78f538f0197d4f5f4833f8022fbf10e3eb89e5e715
+  contracts/schemas/StateHistoryPage.schema.json: sha256:dae87ece6fd258c8283386d766d34738e3b6d40a6e2e8318386fe3707c278c04
+  contracts/schemas/StateHistoryRequest.schema.json: sha256:a1d99818a634ec3e8a6ba63cf47d28aefc79d398ee18b4abcbb028432864da6a
+  contracts/schemas/StateListPage.schema.json: sha256:f867f07f2a3c2f68d631a1883e6a6f9a51e2e371284d8a2b4fa901210a951178
+  contracts/schemas/StateListRequest.schema.json: sha256:0ad36ae3b9bfcce192baa2047655be6c0f4263b3e78c51d5c5c5b8cd11dabe89
+  contracts/schemas/StateOperationInspectRequest.schema.json: sha256:c9bd686748db67d59185dbd554c9a42f285f13a7606a8d64fc675063ca1de51d
+  contracts/schemas/StateOperationInspectResult.schema.json: sha256:c8f0bd81e57c8acff1951478b34de6fb802c741c62ea3daef506b1ee5de9a1b5
+  contracts/schemas/StateProblem.schema.json: sha256:322cab1480b935e3dd22c80fb8398527f01f65fa63ec565bb4bfd627422efe88
+  contracts/schemas/StateReadRequest.schema.json: sha256:b06e511c92d1699b02b194998c8630db8db752ad970789329402092f1ff2abf7
+  contracts/schemas/StateReadResult.schema.json: sha256:b7a1f9f630252a3a4e6722e55c27a18e87c346bb370dfe69242af59120033e2f
+  contracts/schemas/StateReceipt.schema.json: sha256:b9b3bc7a84e24400c74f8157098206e145a32f461db06664e162950d20b40fce
+  contracts/schemas/StateRef.schema.json: sha256:24f53b21e9f2dd5ba9f7e5d98278e47bd34bcc534b2798bf5273e64b83d56483
+  contracts/schemas/StateReleaseRequest.schema.json: sha256:2e1e8e8dec1fb55386d83db9e616333eac7f798faeb30ebaf9847b3a4426ce40
+  contracts/schemas/StateRenewRequest.schema.json: sha256:6e55556329d512598aa5ec59c9dc4fbabcdb4bc91e82ae6f6a16a9f73bf1cea0
+  contracts/schemas/StateRestoreRequest.schema.json: sha256:4080334f16f3843e81f0fac9465ec39f72d973768dada0f6cb63ba178acd2ae8
+  contracts/schemas/StateTombstoneRequest.schema.json: sha256:92af769f5592c9491b9029b963c3463eb40d2752af595f79a38a6889d243c7eb
+  contracts/schemas/StateTransitionEvent.schema.json: sha256:217f1bff0b626cb6c1d70bc21d9b276804ac6f720bbe47f0e4bd6e3d4bc65269
+  contracts/schemas/StateTransitionRequest.schema.json: sha256:6c84405d295064e130acd6f7f665b233c3b03d75cc6049fbbb4ec155d64aa656
+  invariants.yaml: sha256:47079ce89cc801325ef6989cc34525a041244c37bce2e5ffdb1c64682fd73479
+  product-topology.yaml: sha256:6a5ee8241c03af603e3361ca9d229836f9a0718e08340a8637cb21c88b37f815
+  repository-spec.yaml: sha256:544846b73ca3c8aa0e1b75722d27f85b3f3c2c51e70148495ba3b388e8d7464f
+  workflow-spec.yaml: sha256:0411e187040385cff11880c5110d8ef17e88f32093736c422d2e7a212b1572e8

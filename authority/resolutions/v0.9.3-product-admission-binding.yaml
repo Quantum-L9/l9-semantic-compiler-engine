@@ -1,0 +1,47 @@
+schema: l9.semantic-compiler-product-admission-resolution/v1
+release: 0.9.3
+subject: SEMANTIC-COMPILER-TARGET-BINDINGS-001 GAR convergence
+decisions:
+  admission_subject:
+    previous: exact_product_revision
+    current: exact_product_topology
+    rule: admission.subject must be a subject the resolved admission authority declares
+  admission_authority:
+    authority_ref: l9.authority/product-admission
+    resolves_from: authority/admitted/.github/authority_model.yaml
+    artifact_id: l9.authority-model/global@1
+    source_repository: Quantum-L9/.github
+    source_revision: b0424175374a99f53a41716f7e079d6426967886
+    blob_sha: 34b6767e5145203b67eefb92c869ad6a06021471
+    semantic_digest: sha256:1c5b075e91c910407ed88d2f4dd83a66b1cd8018e42a08b29ec4a95017c5bb1a
+    declared_subjects:
+    - exact_product_topology
+    - exact_product_release
+    excluded_candidates:
+    - Quantum-L9/.github#168 (open candidate, not current authority)
+  lock_baseline:
+    baseline_revision: 31b4f4f699becb1437b4804c308650bbad60c00e
+    unchanged: true
+    byte_identical_at_b0424175:
+    - product_kinds.yaml
+    - node_archetypes.yaml
+    - dependency_archetypes.yaml
+    - product_topology.schema.yaml
+    drifted_at_b0424175_not_consumed_not_adopted:
+    - canonical_sources.yaml
+    - generic_compiler_manifest.yaml
+    - projection_profiles.yaml
+  target_contract_currentness:
+    rule: ProductManifest.provenance.target_contract_closure_digest binds the digest of every
+      target-owned contract identity to its declaring content
+  authoritative_source_structure:
+    rule: a malformed source_surfaces.authoritative container or non-list group leaves the
+      target contract index unresolved and fails resolved_manifest_gate:repository_source_surfaces_resolved
+  closure_separation:
+    rule: resolved_product_closure bindings apply only where the product declares the resolved
+      need (topology conformance.profile_refs, lock state_boundary, RepositorySpec compiler_domain_ledgers);
+      archetype-required conformance classes are the obligation when no profile is declared
+rules:
+- compiler_validation_does_not_grant_product_admission
+- admission_authority_is_never_inferred_from_names_or_prose
+- historical_v0_9_core_boundary_resolution_remains_immutable_evidence

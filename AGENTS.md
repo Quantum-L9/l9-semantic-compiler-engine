@@ -15,9 +15,9 @@
 - use explicit target bindings
 - generated projections are never semantic authority
 # _l9_projection_metadata
-- **source_semantic_digest**: sha256:201661df4c6d5a36ebe3f9c450124424d479dc0ef709cfefaf712d31d7318028
+- **source_semantic_digest**: sha256:7719302e833a5ce28220bbb4692802292d056900fc967f48698f1ad116227463
 ## semantic_input_digests
-- **l9.semantic-compiler**: sha256:15984f759afdb083dac20784f5d38ea272802d21fe4a94ac881e93fc657be688
+- **l9.semantic-compiler**: sha256:e13f0090fe0826c772e145f4ca33e6e9fda48addd4617b4c4f7ea6d26e75c7c8
 - **l9.workflow/semantic-compilation**: sha256:b3b95a0a8467be34752b847bfe09cdab51d5e709e0ff625463797beb25413f2b
 - **compiler_version**: 0.9.3
 - **projection_profile_ref**: l9.binding/repository-agent-general@1
