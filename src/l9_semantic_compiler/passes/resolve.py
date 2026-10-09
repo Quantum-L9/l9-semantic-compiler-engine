@@ -37,8 +37,13 @@ class ResolvedDependencySet:
 # inside that ledger. Nothing else is interpreted here. In particular this checker makes no
 # claim about what the referenced definition means; it proves only that the reference lands
 # on an exact, digest-bound, owner-consistent P2-resolved source.
-_LEDGER_REFERENCE = re.compile(r"^(?P<ledger>[^#\s]+\.yaml)#(?P<anchor>\S*)$")
-_ANCHOR_SEGMENT = re.compile(r"^[A-Za-z0-9_-]+$")
+#
+# Any string carrying the ``.yaml#`` fragment marker is a declared reference candidate. A
+# candidate that does not fully match the admitted form fails closed as an unsupported form
+# rather than being silently treated as prose.
+_REFERENCE_MARKER = ".yaml#"
+_LEDGER_REFERENCE = re.compile(r"(?P<ledger>[^#\s]+\.yaml)#(?P<anchor>\S*)")
+_ANCHOR_SEGMENT = re.compile(r"[A-Za-z0-9_-]+")
 REFERENCE_INTEGRITY_CLAIM = "structural_reference_integrity"
 SUBJECT_HOLDER_REF = "$root"
 
@@ -151,29 +156,41 @@ def verify_reference_integrity(
         holder_ledger = _canonical_ledger_name(holder)
         holder_owner_checked = False
         for location, value, parent in _strings(holder, "$", None):
-            match = _LEDGER_REFERENCE.match(value)
-            if match is None:
+            if _REFERENCE_MARKER not in value:
                 continue
-            ledger, anchor = match["ledger"], match["anchor"]
             diagnostics: dict[str, Any] = {
                 "claim": REFERENCE_INTEGRITY_CLAIM,
                 "holder_ref": holder_ref,
                 "location": location,
                 "reference": value,
-                "ledger": ledger,
-                "anchor": anchor,
             }
+            match = _LEDGER_REFERENCE.fullmatch(value)
+            if match is None:
+                raise UnresolvedReference(
+                    f"unsupported canonical reference form: {value}",
+                    diagnostics={**diagnostics, "reason": "unsupported_reference_form"},
+                )
+            ledger, anchor = match["ledger"], match["anchor"]
+            diagnostics["ledger"] = ledger
+            diagnostics["anchor"] = anchor
             segments = anchor.split(".") if anchor else []
             if (
                 "/" in ledger
                 or not segments
-                or any(not _ANCHOR_SEGMENT.match(s) for s in segments)
+                or any(not _ANCHOR_SEGMENT.fullmatch(s) for s in segments)
             ):
                 raise UnresolvedReference(
                     f"unsupported canonical reference form: {value}",
                     diagnostics={**diagnostics, "reason": "unsupported_reference_form"},
                 )
-            if holder_ref != SUBJECT_HOLDER_REF and not holder_owner_checked:
+            # A holder that is itself a canonical ledger must agree with its own coordinate's
+            # owner. Ordinary dependencies already had their declared owner verified at P2 and
+            # are not required to carry the ledger shape.
+            if (
+                holder_ledger is not None
+                and holder_ref != SUBJECT_HOLDER_REF
+                and not holder_owner_checked
+            ):
                 _owner_bound(by_ref[holder_ref], holder, diagnostics=diagnostics)
                 holder_owner_checked = True
             candidates = ledgers.get(ledger, [])

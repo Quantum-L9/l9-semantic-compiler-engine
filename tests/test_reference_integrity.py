@@ -455,6 +455,11 @@ def test_non_canonical_target_is_rejected(tmp_path):
         "strategic_cognition_model.yaml#",
         "semantics/strategic_cognition_model.yaml#concepts.strategy",
         "strategic_cognition_model.yaml#concepts..strategy",
+        # Malformed candidates must not pass as prose: whitespace inside the anchor, a
+        # trailing newline, or surrounding text all carry the `.yaml#` marker.
+        "strategic_cognition_model.yaml#concepts. strategy",
+        "strategic_cognition_model.yaml#concepts.strategy\n",
+        "see strategic_cognition_model.yaml#concepts.strategy for the root",
     ],
 )
 def test_unsupported_reference_forms_fail_closed_instead_of_being_guessed(
@@ -467,6 +472,68 @@ def test_unsupported_reference_forms_fail_closed_instead_of_being_guessed(
             {"semantic_inputs": inputs, "concept_ref": reference}, registry
         )
     assert caught.value.diagnostics["reason"] == "unsupported_reference_form"
+
+
+def test_ordinary_dependency_may_hold_a_canonical_reference_without_ledger_shape(
+    tmp_path,
+):
+    # A downstream product's own semantic input (repository-spec shape: top-level
+    # identity.semantic_owner, no authority.owner, no canonical_source) may consume a
+    # canonical concept. Its owner was already verified by P2; the ledger shape is
+    # required only of the referenced target and of holders that are ledgers themselves.
+    consumer = tmp_path / "consumer-spec.yaml"
+    consumer.write_text(
+        yaml.safe_dump(
+            {
+                "schema": "l9.semantic-spec/v1",
+                "id": "l9.consumer/plan-keeper",
+                "revision": "r1",
+                "identity": {"semantic_owner": "Quantum-L9/l9-consumer"},
+                "strategy": {"concept_ref": _STRATEGY_REF, "owned_here": False},
+            },
+            sort_keys=False,
+        )
+    )
+    registry = SemanticRegistry()
+    inputs = _closure(registry)
+    inputs.append(
+        _bind(
+            registry,
+            "l9.consumer/plan-keeper",
+            consumer,
+            revision="r1",
+            owner="Quantum-L9/l9-consumer",
+        )
+    )
+    resolved = resolve_dependency_set({"semantic_inputs": inputs}, registry)
+    report = verify_reference_integrity({}, resolved, registry)
+    held = [r for r in report.references if r.holder_ref == "l9.consumer/plan-keeper"]
+    assert len(held) == 1
+    assert held[0].location == "$.strategy.concept_ref"
+    assert held[0].target.ref == "l9.source/strategic-cognition-model@1"
+
+
+def test_ledger_holder_must_agree_with_its_own_coordinate_owner(tmp_path):
+    # authority_model.yaml holds the Strategy reference and self-declares its owner; binding
+    # it under a different owner is refused on the holder side before the target is read.
+    registry = SemanticRegistry()
+    inputs = _closure(
+        registry,
+        only={"l9.source/strategic-cognition-model@1", "l9.source/vocabulary@1"},
+    )
+    inputs.append(
+        _bind(
+            registry,
+            "l9.source/authority-model@1",
+            _ledger_path("authority_model.yaml"),
+            owner="Quantum-L9/l9-semantic-compiler",
+        )
+    )
+    with pytest.raises(RevisionMismatch) as caught:
+        resolve_dependency_set({"semantic_inputs": inputs}, registry)
+    assert caught.value.diagnostics["reason"] == "owner_mismatch"
+    assert caught.value.diagnostics["source_ref"] == "l9.source/authority-model@1"
+    assert caught.value.diagnostics["holder_ref"] == "l9.source/authority-model@1"
 
 
 def test_dependency_cycle_detection_is_preserved(tmp_path):
