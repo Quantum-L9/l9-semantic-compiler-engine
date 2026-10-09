@@ -204,7 +204,10 @@ def _root_identity(path: Path) -> dict:
     if document["schema"] == "l9.product-topology/v1":
         ref, owner = document["product"]["id"], document["identity"]["semantic_owner"]
     elif document["schema"] == "l9.repository-semantics/v1":
-        ref, owner = document["repository"]["id"], document["identity"]["semantic_owner"]
+        ref, owner = (
+            document["repository"]["id"],
+            document["identity"]["semantic_owner"],
+        )
     else:
         ref, owner = document["workflow"]["id"], document["workflow"]["semantic_owner"]
     return {
@@ -233,7 +236,9 @@ def _write_consumer_request(
     request = {
         "schema": "l9.semantic-compile-request/v1",
         "authorized": True,
-        "semantic_spec": {key: subject[key] for key in ("path", "ref", "revision", "digest")},
+        "semantic_spec": {
+            key: subject[key] for key in ("path", "ref", "revision", "digest")
+        },
         "compilation_profile": {
             "ref": "l9.compilation/consumer-roots@1",
             "revision": "version:1",
@@ -279,32 +284,48 @@ def test_l9_state_consumer_path_is_proven_end_to_end_through_the_cli(tmp_path, c
     assert verification["semantic_equivalence"]["result"] == "PASS"
     assert verification["target_observation"]["runtime_observation_executed"] is True
     assert verification["target_observation"]["mode"] == "runtime_observation"
-    assert {a["relative_path"] for a in verification["semantic_equivalence"]["evaluated_artifacts"]} == {
-        out["path"] for out in _CONSUMER_OUTPUTS
-    }
+    assert {
+        a["relative_path"]
+        for a in verification["semantic_equivalence"]["evaluated_artifacts"]
+    } == {out["path"] for out in _CONSUMER_OUTPUTS}
     assert verification["semantic_equivalence"]["skipped_artifacts"] == []
-    assert sorted(verification["rewritten_outputs"]) == sorted(out["path"] for out in _CONSUMER_OUTPUTS)
+    assert sorted(verification["rewritten_outputs"]) == sorted(
+        out["path"] for out in _CONSUMER_OUTPUTS
+    )
 
     # The receipt binds exactly the digests the ProductManifest proved: no other coupling exists.
     receipt_inputs = {item["ref"]: item["digest"] for item in receipt["inputs"]}
-    assert receipt_inputs["l9.state"] == manifest["provenance"]["product_topology_digest"]
-    assert receipt_inputs["Quantum-L9/l9-state"] == manifest["provenance"]["repository_spec_digest"]
+    assert (
+        receipt_inputs["l9.state"] == manifest["provenance"]["product_topology_digest"]
+    )
+    assert (
+        receipt_inputs["Quantum-L9/l9-state"]
+        == manifest["provenance"]["repository_spec_digest"]
+    )
     assert (
         receipt_inputs["l9.state.workflow/gate-invocation"]
         == manifest["provenance"]["workflow_spec_digest"]
     )
     assert receipt["exact_subject_ref"] == "Quantum-L9/l9-state"
-    assert receipt_inputs["l9.semantic-compiler.target-observation/consumer-filesystem@1"] == (
-        _observation_profile()["digest"]
+    assert (
+        receipt_inputs["l9.semantic-compiler.target-observation/consumer-filesystem@1"]
+        == (_observation_profile()["digest"])
     )
 
     # Only exact coordinates enter the artifacts: the request's transport paths never do.
     compiled = yaml.safe_load((out_root / "repository-spec.compiled.yaml").read_text())
     assert compiled["semantic_inputs"] == [
-        {key: value for key, value in _root_identity(Path(args[name])).items() if key != "path"}
+        {
+            key: value
+            for key, value in _root_identity(Path(args[name])).items()
+            if key != "path"
+        }
         for name in ("topology_path", "workflow_path")
     ]
-    for path in (out_root / "repository-spec.compiled.yaml", out_root / "repository-spec.compiled.json"):
+    for path in (
+        out_root / "repository-spec.compiled.yaml",
+        out_root / "repository-spec.compiled.json",
+    ):
         assert str(tmp_path) not in path.read_text()
     assert str(tmp_path) not in yaml.safe_dump(receipt)
 
@@ -331,7 +352,10 @@ def test_l9_state_consumer_path_is_proven_end_to_end_through_the_cli(tmp_path, c
     )
     assert code == 0
     assert third["status"] == "succeeded"
-    assert third["provenance"]["incremental"]["reason"] == "compiled_output_missing_or_stale"
+    assert (
+        third["provenance"]["incremental"]["reason"]
+        == "compiled_output_missing_or_stale"
+    )
     assert third["provenance"]["incremental"]["rewritten_outputs"] == [
         "repository-spec.compiled.json"
     ]
@@ -339,7 +363,10 @@ def test_l9_state_consumer_path_is_proven_end_to_end_through_the_cli(tmp_path, c
         "repository-spec.compiled.yaml"
     ]
     assert third["receipt"]["output"]["digest"] == receipt["output"]["digest"]
-    assert _mtimes(out_root)["repository-spec.compiled.yaml"] == before["repository-spec.compiled.yaml"]
+    assert (
+        _mtimes(out_root)["repository-spec.compiled.yaml"]
+        == before["repository-spec.compiled.yaml"]
+    )
 
 
 def test_l9_state_consumer_artifacts_and_receipt_are_checkout_location_independent(
@@ -349,13 +376,18 @@ def test_l9_state_consumer_artifacts_and_receipt_are_checkout_location_independe
     for side in ("left", "right"):
         args = _specimen_args(tmp_path / side)
         out_root = tmp_path / side / "compiled"
-        code, result = _cli_compile(_write_consumer_request(args, out_root, side), capsys)
+        code, result = _cli_compile(
+            _write_consumer_request(args, out_root, side), capsys
+        )
         assert code == 0 and result["status"] == "succeeded"
         results.append(
             (
                 result["receipt"]["receipt_digest"],
                 result["receipt"]["output"]["digest"],
-                {out["path"]: (out_root / out["path"]).read_bytes() for out in _CONSUMER_OUTPUTS},
+                {
+                    out["path"]: (out_root / out["path"]).read_bytes()
+                    for out in _CONSUMER_OUTPUTS
+                },
             )
         )
     assert results[0] == results[1]
@@ -369,7 +401,9 @@ def test_l9_state_wrong_input_digest_blocks_at_p2_before_any_artifact(tmp_path, 
     out_root = tmp_path / "compiled"
     code, failure = _cli_compile(
         _write_consumer_request(
-            args, out_root, "bad-digest",
+            args,
+            out_root,
+            "bad-digest",
             inputs=[topology, _root_identity(root / "workflow-spec.yaml")],
         ),
         capsys,
@@ -382,12 +416,16 @@ def test_l9_state_wrong_input_digest_blocks_at_p2_before_any_artifact(tmp_path, 
     assert not out_root.exists()
 
 
-def test_compiler_self_projection_binding_fails_closed_on_a_foreign_consumer(tmp_path, capsys):
+def test_compiler_self_projection_binding_fails_closed_on_a_foreign_consumer(
+    tmp_path, capsys
+):
     args = _specimen_args(tmp_path)
     out_root = tmp_path / "compiled"
     code, failure = _cli_compile(
         _write_consumer_request(
-            args, out_root, "foreign-binding",
+            args,
+            out_root,
+            "foreign-binding",
             outputs=[
                 {
                     "id": "architecture.machine",
