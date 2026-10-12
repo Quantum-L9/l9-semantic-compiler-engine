@@ -35,14 +35,12 @@ from .stages import COMPILER_IDENTITY
 REGISTRY = ("semantics/canonical_sources.yaml", "l9.canonical-sources/global@1")
 PROFILE_CATALOG_REF = "l9.source/projection-profiles@1"
 PROFILE_CATALOG_ID = "l9.projection-profile-catalog/global@1"
-ARTIFACT_SCHEMA = (
-    "semantics/projection_artifact.schema.yaml",
-    "l9.schema/projection-artifact@1",
+COMPILER_MANIFEST = (
+    "semantics/generic_compiler_manifest.yaml",
+    "l9.generic-compiler/global@1",
 )
-RECEIPT_SCHEMA = (
-    "semantics/compiler_receipt.schema.yaml",
-    "l9.schema/compiler-receipt@1",
-)
+ARTIFACT_SCHEMA = ("projection_artifact.schema.yaml", "l9.schema/projection-artifact@1")
+RECEIPT_SCHEMA = ("compiler_receipt.schema.yaml", "l9.schema/compiler-receipt@1")
 PIPELINE = (
     "resolve_canonical_source",
     "verify_source_digest",
@@ -166,6 +164,19 @@ def _canonical_doc(
             diagnostics={"expected": artifact_id, "observed": doc.get("artifact_id")},
         )
     return doc, digest_bytes(raw)
+
+
+def _declared_schema(
+    root: Path, manifest: dict[str, Any], name: str, artifact_id: str
+) -> tuple[dict[str, Any], str]:
+    """Resolve an artifact schema only through the compiler manifest that declares it."""
+    declared = (manifest.get("requires") or {}).get("artifact_schemas")
+    if not isinstance(declared, list) or name not in declared:
+        raise UnresolvedReference(
+            "artifact schema not declared by the compiler manifest",
+            diagnostics={"schema": name},
+        )
+    return _canonical_doc(root, f"semantics/{name}", artifact_id)
 
 
 def _mapping(value: Any, what: str) -> dict[str, Any]:
@@ -334,8 +345,13 @@ def project_profile_source(
     )
     projection_digest = digest(payload)
 
-    artifact_schema, artifact_schema_digest = _canonical_doc(root, *ARTIFACT_SCHEMA)
-    receipt_schema, receipt_schema_digest = _canonical_doc(root, *RECEIPT_SCHEMA)
+    manifest, manifest_digest = _canonical_doc(root, *COMPILER_MANIFEST)
+    artifact_schema, artifact_schema_digest = _declared_schema(
+        root, manifest, *ARTIFACT_SCHEMA
+    )
+    receipt_schema, receipt_schema_digest = _declared_schema(
+        root, manifest, *RECEIPT_SCHEMA
+    )
     artifact = {
         "schema": "l9.projection-artifact/v1",
         "source_ref": source["id"],
@@ -381,6 +397,7 @@ def project_profile_source(
                 },
                 "reshape": "none_declared",
                 "payload_validation": "artifact_envelope_only; profile output schema not resolvable upstream",
+                "compiler_manifest_digest": manifest_digest,
                 "artifact_schema_digest": artifact_schema_digest,
                 "receipt_schema_digest": receipt_schema_digest,
                 "digest_conventions": {

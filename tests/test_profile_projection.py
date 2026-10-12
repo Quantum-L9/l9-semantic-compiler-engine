@@ -70,6 +70,16 @@ def _authority(
             ],
         },
         "invariants.yaml": invariants,
+        "generic_compiler_manifest.yaml": {
+            "artifact_id": "l9.generic-compiler/global@1",
+            "canonical": True,
+            "requires": {
+                "artifact_schemas": [
+                    "projection_artifact.schema.yaml",
+                    "compiler_receipt.schema.yaml",
+                ]
+            },
+        },
         "projection_artifact.schema.yaml": {
             "artifact_id": "l9.schema/projection-artifact@1",
             "canonical": True,
@@ -434,3 +444,13 @@ def test_cli_wrong_typed_authority_fails_typed_with_exit_2(tmp_path, capsys):
     assert rc == 2
     assert "INVALID_PROFILE" in capsys.readouterr().out
     assert not (tmp_path / "out").exists()
+
+
+def test_artifact_schema_must_be_declared_by_the_compiler_manifest(tmp_path):
+    root = _authority(tmp_path)
+    manifest = root / "semantics/generic_compiler_manifest.yaml"
+    doc = yaml.safe_load(manifest.read_text())
+    doc["requires"]["artifact_schemas"] = ["compiler_receipt.schema.yaml"]
+    manifest.write_text(yaml.safe_dump(doc))
+    with pytest.raises(UnresolvedReference):
+        project_profile_source(root, PROFILE, "invariants", compiler_version=VERSION)
