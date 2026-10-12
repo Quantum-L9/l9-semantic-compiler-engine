@@ -5,7 +5,11 @@ import pytest
 import yaml
 
 from l9_semantic_compiler.cli import main
-from l9_semantic_compiler.engine.canonical import digest, digest_bytes
+from l9_semantic_compiler.engine.canonical import (
+    atomic_write_immutable_bytes,
+    digest,
+    digest_bytes,
+)
 from l9_semantic_compiler.engine.errors import (
     InternalFailure,
     InvalidProfile,
@@ -510,6 +514,10 @@ def test_artifact_schema_must_be_declared_by_the_compiler_manifest(tmp_path):
 
 # --- immutable pair publication and independent verification ----------------
 
+_PAIR_WRITER = (
+    "l9_semantic_compiler.engine.profile_projection.atomic_write_immutable_bytes"
+)
+
 
 def _written_pair(tmp_path):
     root = _authority(tmp_path / "auth")
@@ -522,13 +530,11 @@ def test_pair_is_content_addressed_and_receipt_is_written_last(tmp_path, monkeyp
     root = _authority(tmp_path / "auth")
     out = _project(root)
     order = []
-    import l9_semantic_compiler.engine.profile_projection as module
-
-    real = module.atomic_write_immutable_bytes
     monkeypatch.setattr(
-        module,
-        "atomic_write_immutable_bytes",
-        lambda path, data: order.append(path.name) or real(path, data),
+        _PAIR_WRITER,
+        lambda path, data: (
+            order.append(path.name) or atomic_write_immutable_bytes(path, data)
+        ),
     )
     artifact_path, receipt_path = write_projection_pair(out, tmp_path / "out")
     assert order == ["projection.json", "receipt.json"]
@@ -542,21 +548,18 @@ def test_interrupted_publication_leaves_no_receipt_and_rerun_completes(
 ):
     root = _authority(tmp_path / "auth")
     out = _project(root)
-    import l9_semantic_compiler.engine.profile_projection as module
-
-    real = module.atomic_write_immutable_bytes
 
     def fail_on_receipt(path, data):
         if path.name == "receipt.json":
             raise OSError("simulated storage failure")
-        return real(path, data)
+        return atomic_write_immutable_bytes(path, data)
 
-    monkeypatch.setattr(module, "atomic_write_immutable_bytes", fail_on_receipt)
+    monkeypatch.setattr(_PAIR_WRITER, fail_on_receipt)
     with pytest.raises(OSError):
         write_projection_pair(out, tmp_path / "out")
     (pair,) = (tmp_path / "out" / "invariants").iterdir()
     assert sorted(p.name for p in pair.iterdir()) == ["projection.json"]
-    monkeypatch.setattr(module, "atomic_write_immutable_bytes", real)
+    monkeypatch.setattr(_PAIR_WRITER, atomic_write_immutable_bytes)
     artifact_path, receipt_path = write_projection_pair(out, tmp_path / "out")
     assert receipt_path.is_file() and artifact_path.parent == pair
 
