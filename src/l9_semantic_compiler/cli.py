@@ -162,11 +162,19 @@ def main(argv=None):
         # Serialize both before writing either, so a failure cannot leave a mismatched pair.
         files = {
             f"{stem}.projection.json": json.dumps(
-                out.artifact, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False
+                out.artifact,
+                indent=2,
+                sort_keys=True,
+                ensure_ascii=False,
+                allow_nan=False,
             )
             + "\n",
             f"{stem}.receipt.json": json.dumps(
-                out.receipt, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False
+                out.receipt,
+                indent=2,
+                sort_keys=True,
+                ensure_ascii=False,
+                allow_nan=False,
             )
             + "\n",
         }
