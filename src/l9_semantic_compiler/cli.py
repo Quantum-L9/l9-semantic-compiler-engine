@@ -8,12 +8,12 @@ from pathlib import Path
 
 import yaml
 
+from .engine.canonical import atomic_write_if_changed_text
 from .engine.compiler import CompilationRequest, SemanticCompiler
 from .engine.errors import SemanticCompilerError
 from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
-from .engine.canonical import atomic_write_if_changed_text
 from .engine.profile_projection import project_profile_source
 from .engine.registry import SemanticRegistry
 from .passes.validate import validate_seed
@@ -42,6 +42,8 @@ def main(argv=None):
     pj.add_argument("--source-class", required=True)
     pj.add_argument("--output-dir", required=True)
     pj.add_argument("--authority-revision", default=None)
+    pj.add_argument("--expect-source-digest", default=None)
+    pj.add_argument("--expect-profile-digest", default=None)
     args = p.parse_args(argv)
     if args.cmd == "validate-seeds":
         for name in (
@@ -140,6 +142,8 @@ def main(argv=None):
                 args.source_class,
                 compiler_version=SemanticCompiler.version,
                 authority_revision=args.authority_revision,
+                expected_source_digest=args.expect_source_digest,
+                expected_profile_digest=args.expect_profile_digest,
             )
         except SemanticCompilerError as exc:
             exc.bind_pass("P.projection")
@@ -155,14 +159,19 @@ def main(argv=None):
             return 2
         out_dir = Path(args.output_dir)
         stem = args.source_class
+        # Serialize both before writing either, so a failure cannot leave a mismatched pair.
         files = {
-            f"{stem}.projection.json": out.artifact,
-            f"{stem}.receipt.json": out.receipt,
-        }
-        for name, doc in files.items():
-            atomic_write_if_changed_text(
-                out_dir / name, json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+            f"{stem}.projection.json": json.dumps(
+                out.artifact, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False
             )
+            + "\n",
+            f"{stem}.receipt.json": json.dumps(
+                out.receipt, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False
+            )
+            + "\n",
+        }
+        for name, text in files.items():
+            atomic_write_if_changed_text(out_dir / name, text)
         print(
             yaml.safe_dump(
                 {

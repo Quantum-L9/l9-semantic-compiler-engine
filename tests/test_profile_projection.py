@@ -33,6 +33,7 @@ def _authority(tmp_path, *, invariants=INVARIANTS, projection_allowed=True, sele
     sem.mkdir(parents=True, exist_ok=True)
     docs = {
         "canonical_sources.yaml": {
+            "artifact_id": "l9.canonical-sources/global@1",
             "canonical": True,
             "authority": {"owner": "Example/authority"},
             "sources": [
@@ -41,6 +42,7 @@ def _authority(tmp_path, *, invariants=INVARIANTS, projection_allowed=True, sele
             ],
         },
         "projection_profiles.yaml": {
+            "artifact_id": "l9.projection-profile-catalog/global@1",
             "canonical": True,
             "source_classes": {"invariants": {"canonical_artifact": "invariants.yaml"}},
             "projection_profiles": [
@@ -158,6 +160,139 @@ def test_cli_project_writes_artifact_and_receipt(tmp_path, capsys):
 
 def test_cli_project_failure_is_typed_and_nonzero(tmp_path, capsys):
     rc = main(["project", "--authority-root", str(_authority(tmp_path / "auth")), "--profile", "l9.projection/missing@1",
+               "--source-class", "invariants", "--output-dir", str(tmp_path / "out")])
+    assert rc == 2
+    assert "INVALID_PROFILE" in capsys.readouterr().out
+    assert not (tmp_path / "out").exists()
+
+
+def test_expected_digests_are_verified_and_recorded(tmp_path):
+    root = _authority(tmp_path)
+    first = project_profile_source(root, PROFILE, "invariants", compiler_version=VERSION)
+    assert first.receipt["verification_basis"]["digest_verification"] == {
+        "source": "computed_unverified",
+        "profile": "computed_unverified",
+    }
+    checked = project_profile_source(
+        root,
+        PROFILE,
+        "invariants",
+        compiler_version=VERSION,
+        expected_source_digest=first.artifact["source_digest"],
+        expected_profile_digest=first.artifact["projection_profile_digest"],
+    )
+    assert checked.receipt["verification_basis"]["digest_verification"] == {
+        "source": "verified_against_expected",
+        "profile": "verified_against_expected",
+    }
+
+
+@pytest.mark.parametrize("which", ["source", "profile"])
+def test_expected_digest_mismatch_is_blocked(tmp_path, which):
+    kwargs = {f"expected_{which}_digest": "sha256:" + "0" * 64}
+    with pytest.raises(InvalidSpec):
+        project_profile_source(_authority(tmp_path), PROFILE, "invariants", compiler_version=VERSION, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"id": "INV-X", "scope": "global", True: "bool key"},
+        {"id": "INV-X", "scope": "global", 1: "int key"},
+        {"id": "INV-X", "scope": "global", "since": __import__("datetime").date(2026, 1, 1)},
+        {"id": "INV-X", "scope": "global", "weight": float("nan")},
+    ],
+)
+def test_non_json_content_is_blocked_so_payload_and_digest_cannot_diverge(tmp_path, entry):
+    invariants = {**INVARIANTS, "invariants": [*INVARIANTS["invariants"], entry]}
+    with pytest.raises(InvalidSpec):
+        project_profile_source(_authority(tmp_path, invariants=invariants), PROFILE, "invariants",
+                               compiler_version=VERSION)
+
+
+def test_duplicate_yaml_keys_in_authority_are_blocked(tmp_path):
+    root = _authority(tmp_path)
+    catalog = root / "semantics/projection_profiles.yaml"
+    catalog.write_text(catalog.read_text() + "source_classes: {}\n")
+    with pytest.raises(InvalidSpec):
+        project_profile_source(root, PROFILE, "invariants", compiler_version=VERSION)
+
+
+@pytest.mark.parametrize("bad_path", ["/etc/hostname", "semantics/../outside.yaml"])
+def test_registry_paths_must_stay_inside_the_authority_root(tmp_path, bad_path):
+    root = _authority(tmp_path / "auth")
+    registry = root / "semantics/canonical_sources.yaml"
+    doc = yaml.safe_load(registry.read_text())
+    doc["sources"][0]["path"] = bad_path
+    registry.write_text(yaml.safe_dump(doc))
+    with pytest.raises(InvalidSpec):
+        project_profile_source(root, PROFILE, "invariants", compiler_version=VERSION)
+
+
+def test_symlinked_source_escaping_the_root_is_blocked(tmp_path):
+    root = _authority(tmp_path / "auth")
+    outside = tmp_path / "outside.yaml"
+    outside.write_text((root / "semantics/invariants.yaml").read_text())
+    (root / "semantics/invariants.yaml").unlink()
+    (root / "semantics/invariants.yaml").symlink_to(outside)
+    with pytest.raises(InvalidSpec):
+        project_profile_source(root, PROFILE, "invariants", compiler_version=VERSION)
+
+
+@pytest.mark.parametrize(
+    "selectors",
+    [
+        ['$.invariants[?(@.scope=="global")]', '$.invariants[?(@.scope=="global")]'],
+        ['$.invariants[?(@.scope=="global")]', "$.schema"],
+        [7],
+    ],
+)
+def test_selector_lists_without_a_declared_payload_shape_are_blocked(tmp_path, selectors):
+    root = _authority(tmp_path)
+    catalog = root / "semantics/projection_profiles.yaml"
+    doc = yaml.safe_load(catalog.read_text())
+    doc["projection_profiles"][0]["sources"]["invariants"]["selectors"] = selectors
+    catalog.write_text(yaml.safe_dump(doc))
+    with pytest.raises(InvalidProfile):
+        project_profile_source(root, PROFILE, "invariants", compiler_version=VERSION)
+
+
+@pytest.mark.parametrize("field", ["sources", "source_classes"])
+def test_wrong_typed_authority_structures_fail_typed(tmp_path, field):
+    root = _authority(tmp_path)
+    catalog = root / "semantics/projection_profiles.yaml"
+    doc = yaml.safe_load(catalog.read_text())
+    if field == "sources":
+        doc["projection_profiles"][0]["sources"] = ["invariants"]
+    else:
+        doc["source_classes"] = ["invariants"]
+    catalog.write_text(yaml.safe_dump(doc))
+    with pytest.raises(InvalidProfile):
+        project_profile_source(root, PROFILE, "invariants", compiler_version=VERSION)
+
+
+def test_source_class_name_must_be_a_plain_identifier(tmp_path):
+    with pytest.raises(InvalidProfile):
+        project_profile_source(_authority(tmp_path), PROFILE, "../invariants", compiler_version=VERSION)
+
+
+def test_catalog_identity_is_checked(tmp_path):
+    root = _authority(tmp_path)
+    catalog = root / "semantics/projection_profiles.yaml"
+    doc = yaml.safe_load(catalog.read_text())
+    doc["artifact_id"] = "l9.projection-profile-catalog/other@1"
+    catalog.write_text(yaml.safe_dump(doc))
+    with pytest.raises(InvalidSpec):
+        project_profile_source(root, PROFILE, "invariants", compiler_version=VERSION)
+
+
+def test_cli_wrong_typed_authority_fails_typed_with_exit_2(tmp_path, capsys):
+    root = _authority(tmp_path / "auth")
+    catalog = root / "semantics/projection_profiles.yaml"
+    doc = yaml.safe_load(catalog.read_text())
+    doc["source_classes"] = ["invariants"]
+    catalog.write_text(yaml.safe_dump(doc))
+    rc = main(["project", "--authority-root", str(root), "--profile", PROFILE,
                "--source-class", "invariants", "--output-dir", str(tmp_path / "out")])
     assert rc == 2
     assert "INVALID_PROFILE" in capsys.readouterr().out

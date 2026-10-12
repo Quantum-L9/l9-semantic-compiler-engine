@@ -2,7 +2,7 @@
 
 Implements `semantics/projection_engine_contract.yaml` (l9.compiler/projection-engine@1)
 for a single source class: resolve the canonical source, verify its digest,
-resolve the profile, verify its digest, execute the declared selectors,
+resolve the profile, verify its digest, execute the declared selector,
 validate the payload, canonicalize, digest, then emit an
 `l9.projection-artifact/v1` and an `l9.compiler-receipt/v1` (operation
 `projection`). Law, profile, and schemas are read from the authority root;
@@ -10,24 +10,31 @@ none of them is restated here.
 
 Revision provenance is the caller's assertion. The core never shells out, so
 the artifact binds by content digests, which is what the projection contract
-and its staleness rules (PROJECTION-007/008) key on.
+and its staleness rules (PROJECTION-007/008) key on. Source and profile
+digests are verified against caller-supplied expectations when given and are
+otherwise recorded as computed, never as verified.
 """
 
 from __future__ import annotations
 
+import json
+import math
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from .canonical import digest, digest_bytes
 from .errors import InvalidProfile, InvalidSpec, UnresolvedReference
-from .loader import load_document
 from .receipts import emit_receipt
 from .selectors import select
 from .stages import COMPILER_IDENTITY
 
-REGISTRY_PATH = "semantics/canonical_sources.yaml"
+REGISTRY = ("semantics/canonical_sources.yaml", "l9.canonical-sources/global@1")
 PROFILE_CATALOG_REF = "l9.source/projection-profiles@1"
+PROFILE_CATALOG_ID = "l9.projection-profile-catalog/global@1"
 ARTIFACT_SCHEMA = ("semantics/projection_artifact.schema.yaml", "l9.schema/projection-artifact@1")
 RECEIPT_SCHEMA = ("semantics/compiler_receipt.schema.yaml", "l9.schema/compiler-receipt@1")
 PIPELINE = (
@@ -43,6 +50,7 @@ PIPELINE = (
     "emit_projection_artifact",
     "emit_compiler_receipt",
 )
+_SOURCE_CLASS = re.compile(r"[a-z0-9_]+")
 
 
 @dataclass(frozen=True)
@@ -51,33 +59,107 @@ class ProfileProjection:
     receipt: dict[str, Any]
 
 
-def _canonical_doc(root: Path, rel: str, artifact_id: str | None = None) -> tuple[Any, str]:
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader that rejects duplicate mapping keys instead of keeping the last."""
+
+
+def _unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+    keys = [loader.construct_object(k, deep=deep) for k, _ in node.value]
+    dupes = sorted({str(k) for k in keys if keys.count(k) > 1})
+    if dupes:
+        raise InvalidSpec("duplicate mapping keys in authority document", diagnostics={"keys": dupes})
+    return loader.construct_mapping(node, deep=deep)
+
+
+_UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping)
+
+
+def _strict_json(value: Any, at: str = "$") -> Any:
+    """Return `value` if it is exactly representable as JSON; raise otherwise.
+
+    The canonical digest stringifies keys and the JSON writer renders values, so
+    any non-JSON type (non-str key, date, NaN) would let the written payload and
+    its digest disagree.
+    """
+    if value is None or isinstance(value, (bool, str)):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise InvalidSpec("non-finite number in projected content", diagnostics={"at": at})
+        return value
+    if isinstance(value, list):
+        return [_strict_json(v, f"{at}[{i}]") for i, v in enumerate(value)]
+    if isinstance(value, dict):
+        bad = [repr(k) for k in value if not isinstance(k, str)]
+        if bad:
+            raise InvalidSpec("non-string mapping key in projected content", diagnostics={"at": at, "keys": bad})
+        return {k: _strict_json(v, f"{at}.{k}") for k, v in value.items()}
+    raise InvalidSpec("non-JSON value in projected content", diagnostics={"at": at, "type": type(value).__name__})
+
+
+def _confined(root: Path, rel: Any) -> Path:
+    if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
+        raise InvalidSpec("authority path is not a confined relative path", diagnostics={"path": repr(rel)})
     path = root / rel
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise InvalidSpec("authority path escapes the authority root", diagnostics={"path": rel})
+    return path
+
+
+def _read(root: Path, rel: Any) -> tuple[Any, bytes]:
+    path = _confined(root, rel)
     if not path.is_file():
         raise UnresolvedReference(f"authority artifact missing: {rel}", diagnostics={"path": str(path)})
-    loaded = load_document(path)
-    doc = loaded.document
-    if not isinstance(doc, dict) or doc.get("canonical") is not True:
+    raw = path.read_bytes()
+    try:
+        doc = yaml.load(raw.decode("utf-8"), Loader=_UniqueKeyLoader)
+    except yaml.YAMLError as exc:
+        raise InvalidSpec(f"malformed authority document {rel}: {exc}") from exc
+    if not isinstance(doc, dict):
+        raise InvalidSpec(f"authority document is not a mapping: {rel}")
+    return doc, raw
+
+
+def _canonical_doc(root: Path, rel: str, artifact_id: str) -> tuple[dict[str, Any], str]:
+    doc, raw = _read(root, rel)
+    if doc.get("canonical") is not True:
         raise InvalidSpec(f"authority artifact is not canonical: {rel}")
-    if artifact_id is not None and doc.get("artifact_id") != artifact_id:
+    if doc.get("artifact_id") != artifact_id:
         raise InvalidSpec(
             f"authority artifact identity mismatch: {rel}",
             diagnostics={"expected": artifact_id, "observed": doc.get("artifact_id")},
         )
-    return doc, loaded.digest
+    return doc, digest_bytes(raw)
+
+
+def _mapping(value: Any, what: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise InvalidProfile(f"{what} is not a mapping", diagnostics={"type": type(value).__name__})
+    return value
 
 
 def _registry_entry(registry: dict[str, Any], *, ref: str | None = None, path: str | None = None) -> dict[str, Any]:
+    sources = registry.get("sources")
+    if not isinstance(sources, list):
+        raise InvalidSpec("canonical source registry has no source list")
     entries = [
-        s
-        for s in registry.get("sources") or []
-        if isinstance(s, dict) and (s.get("id") == ref if ref else s.get("path") == path)
+        s for s in sources if isinstance(s, dict) and (s.get("id") == ref if ref else s.get("path") == path)
     ]
     if len(entries) != 1:
         raise UnresolvedReference(
             "canonical source unresolved", diagnostics={"ref": ref, "path": path, "matches": len(entries)}
         )
     return entries[0]
+
+
+def _verify_digest(name: str, actual: str, expected: str | None) -> str:
+    if expected is None:
+        return "computed_unverified"
+    if actual != expected:
+        raise InvalidSpec(f"{name} digest mismatch", diagnostics={"expected": expected, "observed": actual})
+    return "verified_against_expected"
 
 
 def _require_fields(doc: dict[str, Any], schema: dict[str, Any], what: str) -> None:
@@ -99,54 +181,63 @@ def project_profile_source(
     *,
     compiler_version: str,
     authority_revision: str | None = None,
+    expected_source_digest: str | None = None,
+    expected_profile_digest: str | None = None,
 ) -> ProfileProjection:
     root = Path(authority_root)
-    registry, registry_digest = _canonical_doc(root, REGISTRY_PATH)
+    if not _SOURCE_CLASS.fullmatch(source_class or ""):
+        raise InvalidProfile("source class name is not a plain identifier", diagnostics={"source_class": source_class})
+    registry, registry_digest = _canonical_doc(root, *REGISTRY)
 
-    # resolve_projection_profile (catalog is itself a registered canonical source)
+    # resolve_projection_profile (the catalog is itself a registered canonical source)
     catalog_entry = _registry_entry(registry, ref=PROFILE_CATALOG_REF)
-    catalog, catalog_digest = _canonical_doc(root, str(catalog_entry["path"]))
-    profiles = [p for p in catalog.get("projection_profiles") or [] if isinstance(p, dict) and p.get("id") == profile_ref]
-    if len(profiles) != 1:
-        raise InvalidProfile("projection profile unresolved", diagnostics={"ref": profile_ref, "matches": len(profiles)})
-    profile = profiles[0]
-    source_spec = (profile.get("sources") or {}).get(source_class)
-    selectors = (source_spec or {}).get("selectors")
-    if not isinstance(selectors, list) or not selectors:
+    catalog, catalog_digest = _canonical_doc(root, catalog_entry.get("path"), PROFILE_CATALOG_ID)
+    profiles = catalog.get("projection_profiles")
+    if not isinstance(profiles, list):
+        raise InvalidProfile("profile catalog has no profile list")
+    matches = [p for p in profiles if isinstance(p, dict) and p.get("id") == profile_ref]
+    if len(matches) != 1:
+        raise InvalidProfile("projection profile unresolved", diagnostics={"ref": profile_ref, "matches": len(matches)})
+    profile = _strict_json(matches[0], "$.profile")
+    source_spec = _mapping(_mapping(profile.get("sources"), "profile sources").get(source_class), "source class spec")
+    selectors = source_spec.get("selectors")
+    if not isinstance(selectors, list) or not selectors or not all(isinstance(s, str) for s in selectors):
+        raise InvalidProfile("source class declares no string selectors", diagnostics={"source_class": source_class})
+    if len(selectors) != 1:
+        # A multi-selector class needs a declared reshape to define its payload shape.
         raise InvalidProfile(
-            "source class not declared by profile", diagnostics={"profile": profile_ref, "source_class": source_class}
+            "multi-selector source class has no declared payload shape", diagnostics={"selectors": selectors}
         )
+    if "reshape" in source_spec:
+        raise InvalidProfile("declared reshape is not supported", diagnostics={"source_class": source_class})
+
+    # verify_profile_digest
+    profile_digest = digest(profile)
+    profile_verification = _verify_digest("profile", profile_digest, expected_profile_digest)
 
     # resolve_canonical_source + verify_source_digest
-    class_artifact = ((catalog.get("source_classes") or {}).get(source_class) or {}).get("canonical_artifact")
-    if not class_artifact:
-        raise UnresolvedReference(
-            "source class has no canonical artifact", diagnostics={"source_class": source_class}
-        )
+    source_classes = _mapping(catalog.get("source_classes"), "profile catalog source_classes")
+    class_artifact = _mapping(source_classes.get(source_class), "source class entry").get("canonical_artifact")
+    if not isinstance(class_artifact, str) or not class_artifact:
+        raise UnresolvedReference("source class has no canonical artifact", diagnostics={"source_class": source_class})
     source = _registry_entry(registry, path=f"semantics/{class_artifact}")
     if source.get("canonical") is not True or source.get("projection_allowed") is not True:
         raise InvalidSpec("canonical source does not allow projection", diagnostics={"ref": source.get("id")})
-    source_doc = load_document(root / str(source["path"]))
-    source_digest = digest_bytes((root / str(source["path"])).read_bytes())
-    if source_doc.digest != source_digest:
-        raise InvalidSpec("source digest changed during projection", diagnostics={"ref": source.get("id")})
-    profile_digest = digest(profile)
+    source_doc, source_raw = _read(root, source.get("path"))
+    if source_doc.get("canonical") is not True:
+        raise InvalidSpec("source document is not canonical", diagnostics={"ref": source.get("id")})
+    source_digest = digest_bytes(source_raw)
+    source_verification = _verify_digest("source", source_digest, expected_source_digest)
 
-    # execute_selectors; reshape_if_declared is a no-op unless the profile declares one
-    if "reshape" in (source_spec or {}):
-        raise InvalidProfile("declared reshape is not supported", diagnostics={"source_class": source_class})
-    results = {sel: select(source_doc.document, str(sel)) for sel in selectors}
-    empty = [sel for sel, value in results.items() if value in ([], {}, None)]
-    if empty:
-        raise InvalidProfile(
-            "selector resolved empty and empty is not declared valid", diagnostics={"selectors": empty}
-        )
-    payload = results[selectors[0]] if len(selectors) == 1 else results
+    # execute_selectors -> validate_projected_payload -> canonicalize_payload
+    selected = select(source_doc, selectors[0])
+    if selected in ([], {}, None):
+        raise InvalidProfile("selector resolved empty and empty is not declared valid", diagnostics={"selectors": selectors})
+    payload = json.loads(json.dumps(_strict_json(selected, "$.payload"), allow_nan=False))
+    projection_digest = digest(payload)
 
-    # validate_projected_payload, canonicalize_payload, compute_projection_digest
     artifact_schema, artifact_schema_digest = _canonical_doc(root, *ARTIFACT_SCHEMA)
     receipt_schema, receipt_schema_digest = _canonical_doc(root, *RECEIPT_SCHEMA)
-    projection_digest = digest(payload)
     artifact = {
         "schema": "l9.projection-artifact/v1",
         "source_ref": source["id"],
@@ -181,6 +272,9 @@ def project_profile_source(
             verification={
                 "contract": "l9.compiler/projection-engine@1",
                 "pipeline": list(PIPELINE),
+                "digest_verification": {"source": source_verification, "profile": profile_verification},
+                "reshape": "none_declared",
+                "payload_validation": "artifact_envelope_only; profile output schema not resolvable upstream",
                 "artifact_schema_digest": artifact_schema_digest,
                 "receipt_schema_digest": receipt_schema_digest,
                 "digest_conventions": {
