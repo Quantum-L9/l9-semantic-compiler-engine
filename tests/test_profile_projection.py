@@ -126,15 +126,20 @@ def _authority(
 
 def test_projects_global_invariants_with_bound_artifact_and_receipt(tmp_path):
     root = _authority(tmp_path)
+    raw = (root / "semantics/invariants.yaml").read_bytes()
+    unpinned = project_profile_source(
+        root, PROFILE, "invariants", compiler_version=VERSION
+    )
     out = project_profile_source(
         root,
         PROFILE,
         "invariants",
         compiler_version=VERSION,
         authority_revision="a" * 40,
+        expected_source_digest=digest_bytes(raw),
+        expected_profile_digest=unpinned.artifact["projection_profile_digest"],
     )
     art, rec = out.artifact, out.receipt
-    raw = (root / "semantics/invariants.yaml").read_bytes()
     assert art["schema"] == "l9.projection-artifact/v1"
     assert art["source_ref"] == "l9.source/invariants@1"
     assert art["source_digest"] == digest_bytes(raw)
@@ -289,6 +294,15 @@ def test_expected_digests_are_verified_and_recorded(tmp_path):
         "source": "computed_unverified",
         "profile": "computed_unverified",
     }
+    assert first.receipt["result"] == "unknown"
+    steps = {
+        s["step"]: s["status"] for s in first.receipt["verification_basis"]["pipeline"]
+    }
+    assert (
+        steps["verify_source_digest"]
+        == steps["verify_profile_digest"]
+        == "computed_unverified"
+    )
     checked = project_profile_source(
         root,
         PROFILE,
@@ -301,6 +315,15 @@ def test_expected_digests_are_verified_and_recorded(tmp_path):
         "source": "verified_against_expected",
         "profile": "verified_against_expected",
     }
+    assert checked.receipt["result"] == "pass"
+    half = project_profile_source(
+        root,
+        PROFILE,
+        "invariants",
+        compiler_version=VERSION,
+        expected_source_digest=first.artifact["source_digest"],
+    )
+    assert half.receipt["result"] == "unknown"
 
 
 @pytest.mark.parametrize("which", ["source", "profile"])

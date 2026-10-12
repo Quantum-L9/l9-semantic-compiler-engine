@@ -387,10 +387,28 @@ def project_profile_source(
                 "source_class": source_class,
                 "selectors": list(selectors),
             },
-            result="pass",
+            # The contract requires canonical_source_digest and projection_profile_digest as
+            # inputs: only a run bound to both caller expectations can claim a pass.
+            result=(
+                "pass"
+                if source_verification
+                == profile_verification
+                == "verified_against_expected"
+                else "unknown"
+            ),
             verification={
                 "contract": "l9.compiler/projection-engine@1",
-                "pipeline": list(PIPELINE),
+                "pipeline": [
+                    {
+                        "step": step,
+                        "status": {
+                            "verify_source_digest": source_verification,
+                            "verify_profile_digest": profile_verification,
+                            "reshape_if_declared": "none_declared",
+                        }.get(step, "performed"),
+                    }
+                    for step in PIPELINE
+                ],
                 "digest_verification": {
                     "source": source_verification,
                     "profile": profile_verification,

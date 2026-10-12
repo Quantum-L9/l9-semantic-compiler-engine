@@ -183,7 +183,10 @@ def main(argv=None):
         print(
             yaml.safe_dump(
                 {
-                    "status": "projected",
+                    "status": "projected"
+                    if out.receipt["result"] == "pass"
+                    else "projected_unpinned",
+                    "receipt_result": out.receipt["result"],
                     "projection_digest": out.artifact["projection_digest"],
                     "receipt_digest": out.receipt["receipt_digest"],
                     "files": [str(out_dir / name) for name in files],
