@@ -68,23 +68,32 @@ The check is structural. It proves that a reference lands on an exact digest-bou
 
 The l9-state specimen under `tests/specimens/l9-state/` is also driven through the public `compile` command: the consumer's RepositorySpec is the subject, its ProductTopology and WorkflowSpec are exact semantic inputs, and the ProductManifest and the compilation receipt are bound to each other only through those digests. A request entry's `path` locates a source for the registry and is transport, never semantics: only the exact coordinates (ref, revision, digest, semantic owner) enter the SemanticIR, so rendered artifacts, observed semantics, and receipts are independent of checkout location. The compiler's own repository projection bindings select from `l9.semantic-compiler` and fail closed at P9 on any other product; a consumer that declares no projection receives raw target lowering only.
 
-`project` executes one source class of a canonical `Quantum-L9/.github` projection profile under `semantics/projection_engine_contract.yaml` (`l9.compiler/projection-engine@1`). It resolves the source through `canonical_sources.yaml` and the profile catalog's `source_classes`, and resolves artifact schemas through `generic_compiler_manifest.yaml`. It digests the source as raw bytes and the profile entry as canonical JSON, then executes the declared selector with the core selector engine. It fails closed on:
+`project` executes one source class of a canonical `Quantum-L9/.github` projection profile under `semantics/projection_engine_contract.yaml` (`l9.compiler/projection-engine@1`). It is a producer only: it reads an authority checkout, emits an `l9.projection-artifact/v1` and an `l9.compiler-receipt/v1` (operation `projection`), and has no knowledge of who consumes them. Validating, publishing, distributing and binding those artifacts are separate steps that do not run the compiler.
 
+It resolves the source through `canonical_sources.yaml` and the profile catalog's `source_classes`, and resolves artifact schemas through `generic_compiler_manifest.yaml`. It digests the source as raw bytes and the profile entry as canonical JSON (sorted keys, compact separators, UTF-8), then executes the declared selector with the core selector engine.
+
+The contract lists the canonical source digest and the projection profile digest as required inputs, so `--expect-source-digest` and `--expect-profile-digest` are mandatory. Pin them from an independent record, never from a run of the command being checked. A run that lacks either pin is refused before anything is read or written.
+
+It fails closed on:
+
+- a missing digest pin, or a pin that does not match;
 - a missing profile or source class;
 - a source without projection permission;
 - a schema identity mismatch;
 - an empty selection;
 - a multi-selector class, since upstream declares no payload shape for one;
-- non-JSON content.
+- non-JSON content;
+- an existing output whose bytes differ.
 
-It writes an `l9.projection-artifact/v1` and an `l9.compiler-receipt/v1` (operation `projection`). The contract requires the source and profile digests as inputs, so the receipt result is `pass` only when `--expect-source-digest` and `--expect-profile-digest` are both supplied and match. Pin them from an independent record, such as a prior verified binding; never copy them from the run being checked. Without both pins the result is `unknown`, and consumers refuse it. The core never shells out, so `--authority-revision` is recorded as a caller assertion.
+The pair is written to `<output-dir>/<source-class>/<receipt-digest-hex>/projection.json` and `receipt.json`. Both files are written with the immutable-publish primitive used for stage checkpoints, and the receipt is written last. A receipt therefore exists only next to the artifact it binds, an interrupted run leaves no receipt, and a published pair is never overwritten.
+
+The receipt records `--authority-revision` as a caller assertion, because the core never shells out. Its digests are unkeyed: they bind content, not producer authenticity.
 
 ```bash
-python -m l9_semantic_compiler project --authority-root ../.github \
-  --profile l9.projection/cursor-governance-operating-plane@1 --source-class invariants \
-  --output-dir build/projection --authority-revision "$(git -C ../.github rev-parse HEAD)" \
-  --expect-source-digest "sha256:$(sha256sum ../.github/semantics/invariants.yaml | cut -d' ' -f1)" \
-  --expect-profile-digest "<pinned profile digest>"
+python -m l9_semantic_compiler project --authority-root <.github checkout> \
+  --profile <projection profile ref> --source-class <source class> \
+  --output-dir build/projection --authority-revision <asserted .github revision> \
+  --expect-source-digest <pinned source digest> --expect-profile-digest <pinned profile digest>
 ```
 
 ## Install and run

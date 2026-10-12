@@ -1,20 +1,17 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from dataclasses import asdict
-from pathlib import Path
 
 import yaml
 
-from .engine.canonical import atomic_write_if_changed_text
 from .engine.compiler import CompilationRequest, SemanticCompiler
 from .engine.errors import SemanticCompilerError
 from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
-from .engine.profile_projection import project_profile_source
+from .engine.profile_projection import project_profile_source, write_projection_pair
 from .engine.registry import SemanticRegistry
 from .passes.validate import validate_seed
 from .product.compiler import compile_product, write_product_build
@@ -145,6 +142,7 @@ def main(argv=None):
                 expected_source_digest=args.expect_source_digest,
                 expected_profile_digest=args.expect_profile_digest,
             )
+            files = write_projection_pair(out, args.output_dir)
         except SemanticCompilerError as exc:
             exc.bind_pass("P.projection")
             failure = build_failure(
@@ -157,39 +155,14 @@ def main(argv=None):
             )
             print(yaml.safe_dump(asdict(failure), sort_keys=True))
             return 2
-        out_dir = Path(args.output_dir)
-        stem = args.source_class
-        # Serialize both before writing either, so a failure cannot leave a mismatched pair.
-        files = {
-            f"{stem}.projection.json": json.dumps(
-                out.artifact,
-                indent=2,
-                sort_keys=True,
-                ensure_ascii=False,
-                allow_nan=False,
-            )
-            + "\n",
-            f"{stem}.receipt.json": json.dumps(
-                out.receipt,
-                indent=2,
-                sort_keys=True,
-                ensure_ascii=False,
-                allow_nan=False,
-            )
-            + "\n",
-        }
-        for name, text in files.items():
-            atomic_write_if_changed_text(out_dir / name, text)
         print(
             yaml.safe_dump(
                 {
-                    "status": "projected"
-                    if out.receipt["result"] == "pass"
-                    else "projected_unpinned",
+                    "status": "projected",
                     "receipt_result": out.receipt["result"],
                     "projection_digest": out.artifact["projection_digest"],
                     "receipt_digest": out.receipt["receipt_digest"],
-                    "files": [str(out_dir / name) for name in files],
+                    "files": [str(path) for path in files],
                 },
                 sort_keys=True,
             )

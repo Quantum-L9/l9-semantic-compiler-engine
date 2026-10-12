@@ -8,11 +8,18 @@ validate the payload, canonicalize, digest, then emit an
 `projection`). Law, profile, and schemas are read from the authority root;
 none of them is restated here.
 
-Revision provenance is the caller's assertion. The core never shells out, so
-the artifact binds by content digests, which is what the projection contract
-and its staleness rules (PROJECTION-007/008) key on. Source and profile
-digests are verified against caller-supplied expectations when given and are
-otherwise recorded as computed, never as verified.
+The contract lists the canonical source digest and the projection profile
+digest as required inputs, so both must be pinned by the caller and must match;
+a run without both pins is refused before anything is read or written. Revision
+provenance is the caller's assertion. The core never shells out, so the artifact
+binds by content digests, which is what the projection contract and its
+staleness rules (PROJECTION-007/008) key on. The digests are unkeyed: they bind
+content, not producer authenticity.
+
+`write_projection_pair` publishes the artifact and receipt immutably into a
+content-addressed directory, writing the receipt last. A receipt therefore
+exists only next to the exact artifact it binds; an interrupted write leaves no
+receipt, and an existing pair is never overwritten.
 """
 
 from __future__ import annotations
@@ -26,8 +33,14 @@ from typing import Any
 
 import yaml
 
-from .canonical import digest, digest_bytes
-from .errors import InvalidProfile, InvalidSpec, UnresolvedReference
+from .canonical import atomic_write_immutable_bytes, digest, digest_bytes
+from .errors import (
+    InternalFailure,
+    InvalidProfile,
+    InvalidRequest,
+    InvalidSpec,
+    UnresolvedReference,
+)
 from .receipts import emit_receipt
 from .selectors import select
 from .stages import COMPILER_IDENTITY
@@ -207,9 +220,7 @@ def _registry_entry(
     return entries[0]
 
 
-def _verify_digest(name: str, actual: str, expected: str | None) -> str:
-    if expected is None:
-        return "computed_unverified"
+def _verify_digest(name: str, actual: str, expected: str) -> str:
     if actual != expected:
         raise InvalidSpec(
             f"{name} digest mismatch",
@@ -246,6 +257,19 @@ def project_profile_source(
     expected_profile_digest: str | None = None,
 ) -> ProfileProjection:
     root = Path(authority_root)
+    missing = [
+        name
+        for name, pin in (
+            ("expected_source_digest", expected_source_digest),
+            ("expected_profile_digest", expected_profile_digest),
+        )
+        if not pin
+    ]
+    if missing:
+        raise InvalidRequest(
+            "projection requires pinned source and profile digests",
+            diagnostics={"missing": missing},
+        )
     if not _SOURCE_CLASS.fullmatch(source_class or ""):
         raise InvalidProfile(
             "source class name is not a plain identifier",
@@ -387,15 +411,9 @@ def project_profile_source(
                 "source_class": source_class,
                 "selectors": list(selectors),
             },
-            # The contract requires canonical_source_digest and projection_profile_digest as
-            # inputs: only a run bound to both caller expectations can claim a pass.
-            result=(
-                "pass"
-                if source_verification
-                == profile_verification
-                == "verified_against_expected"
-                else "unknown"
-            ),
+            # Both required digest inputs were pinned and matched above; any other
+            # outcome raised before this point.
+            result="pass",
             verification={
                 "contract": "l9.compiler/projection-engine@1",
                 "pipeline": [
@@ -415,6 +433,7 @@ def project_profile_source(
                 },
                 "reshape": "none_declared",
                 "payload_validation": "artifact_envelope_only; profile output schema not resolvable upstream",
+                "authenticity": "unsigned; content digests are unkeyed and do not authenticate the producer",
                 "compiler_manifest_digest": manifest_digest,
                 "artifact_schema_digest": artifact_schema_digest,
                 "receipt_schema_digest": receipt_schema_digest,
@@ -430,3 +449,49 @@ def project_profile_source(
     receipt["diagnostics"] = list(receipt["diagnostics"])
     _require_fields(receipt, receipt_schema, "compiler receipt")
     return ProfileProjection(artifact=artifact, receipt=receipt)
+
+
+def _json_bytes(value: dict[str, Any]) -> bytes:
+    text = json.dumps(
+        value, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False
+    )
+    return (text + "\n").encode("utf-8")
+
+
+def write_projection_pair(
+    projection: ProfileProjection, output_dir: str | Path
+) -> list[Path]:
+    """Publish one artifact/receipt pair immutably; return the two paths.
+
+    The pair lands in `<output_dir>/<source_class>/<receipt digest hex>/`. Both
+    documents are serialized first, the artifact is published, and the receipt
+    is published last, so a receipt is present only beside the artifact it
+    binds. Re-publishing identical bytes is a no-op; any different existing
+    content at either path is refused rather than replaced.
+    """
+    artifact, receipt = projection.artifact, projection.receipt
+    if receipt["output"]["digest"] != artifact["projection_digest"]:
+        raise InternalFailure(
+            "receipt output does not bind the projection artifact",
+            diagnostics={
+                "receipt_output": receipt["output"]["digest"],
+                "projection_digest": artifact["projection_digest"],
+            },
+        )
+    source_class = receipt["governing_coordinates"]["source_class"]
+    pair_dir = (
+        Path(output_dir) / source_class / receipt["receipt_digest"].split(":", 1)[1]
+    )
+    files = [
+        (pair_dir / "projection.json", _json_bytes(artifact)),
+        (pair_dir / "receipt.json", _json_bytes(receipt)),
+    ]
+    for path, data in files:
+        try:
+            atomic_write_immutable_bytes(path, data)
+        except FileExistsError as exc:
+            raise InternalFailure(
+                "immutable projection output collision",
+                diagnostics={"path": str(path)},
+            ) from exc
+    return [path for path, _ in files]
