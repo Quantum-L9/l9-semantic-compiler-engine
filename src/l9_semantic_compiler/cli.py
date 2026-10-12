@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from dataclasses import asdict
+from pathlib import Path
 
 import yaml
 
@@ -11,6 +13,8 @@ from .engine.errors import SemanticCompilerError
 from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
+from .engine.canonical import atomic_write_if_changed_text
+from .engine.profile_projection import project_profile_source
 from .engine.registry import SemanticRegistry
 from .passes.validate import validate_seed
 from .product.compiler import compile_product, write_product_build
@@ -32,6 +36,12 @@ def main(argv=None):
     pb.add_argument("--contract-catalog", default="contracts/compiler-core.yaml")
     sh = sub.add_parser("self-host")
     sh.add_argument("--root", default=".")
+    pj = sub.add_parser("project")
+    pj.add_argument("--authority-root", required=True)
+    pj.add_argument("--profile", required=True)
+    pj.add_argument("--source-class", required=True)
+    pj.add_argument("--output-dir", required=True)
+    pj.add_argument("--authority-revision", default=None)
     args = p.parse_args(argv)
     if args.cmd == "validate-seeds":
         for name in (
@@ -122,6 +132,49 @@ def main(argv=None):
             )
         )
         return 0 if b.resolved else 2
+    if args.cmd == "project":
+        try:
+            out = project_profile_source(
+                args.authority_root,
+                args.profile,
+                args.source_class,
+                compiler_version=SemanticCompiler.version,
+                authority_revision=args.authority_revision,
+            )
+        except SemanticCompilerError as exc:
+            exc.bind_pass("P.projection")
+            failure = build_failure(
+                error=exc,
+                pass_ref="P.projection",
+                subject_ref=args.profile,
+                subject_revision=args.authority_revision or "Unknown",
+                subject_digest="Unknown",
+                passes=(),
+            )
+            print(yaml.safe_dump(asdict(failure), sort_keys=True))
+            return 2
+        out_dir = Path(args.output_dir)
+        stem = args.source_class
+        files = {
+            f"{stem}.projection.json": out.artifact,
+            f"{stem}.receipt.json": out.receipt,
+        }
+        for name, doc in files.items():
+            atomic_write_if_changed_text(
+                out_dir / name, json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+            )
+        print(
+            yaml.safe_dump(
+                {
+                    "status": "projected",
+                    "projection_digest": out.artifact["projection_digest"],
+                    "receipt_digest": out.receipt["receipt_digest"],
+                    "files": [str(out_dir / name) for name in files],
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
     if args.cmd == "self-host":
         first = reconcile(args.root)
         second = reconcile(args.root)

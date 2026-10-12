@@ -68,6 +68,14 @@ The check is structural. It proves that a reference lands on an exact digest-bou
 
 The l9-state specimen under `tests/specimens/l9-state/` is also driven through the public `compile` command: the consumer's RepositorySpec is the subject, its ProductTopology and WorkflowSpec are exact semantic inputs, and the ProductManifest and the compilation receipt are bound to each other only through those digests. A request entry's `path` locates a source for the registry and is transport, never semantics: only the exact coordinates (ref, revision, digest, semantic owner) enter the SemanticIR, so rendered artifacts, observed semantics, and receipts are independent of checkout location. The compiler's own repository projection bindings select from `l9.semantic-compiler` and fail closed at P9 on any other product; a consumer that declares no projection receives raw target lowering only.
 
+`project` executes one source class of a canonical `Quantum-L9/.github` projection profile under `semantics/projection_engine_contract.yaml` (`l9.compiler/projection-engine@1`). It resolves the source through `canonical_sources.yaml` and the profile catalog's `source_classes`, then digests the source as raw bytes and the profile entry as canonical JSON. It executes the declared selectors with the core selector engine, and fails closed when a profile, source class, projection permission, schema identity or non-empty selection is missing. It writes an `l9.projection-artifact/v1` and an `l9.compiler-receipt/v1` (operation `projection`). The core never shells out, so `--authority-revision` is recorded as a caller assertion; the artifact binds by content digests, and a consumer must re-verify them against its own checkout of the authority.
+
+```bash
+python -m l9_semantic_compiler project --authority-root ../.github \
+  --profile l9.projection/cursor-governance-operating-plane@1 --source-class invariants \
+  --output-dir build/projection --authority-revision "$(git -C ../.github rev-parse HEAD)"
+```
+
 ## Install and run
 
 From a clean checkout, install the package before invoking the module or CLI:
