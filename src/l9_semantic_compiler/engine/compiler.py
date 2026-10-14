@@ -542,6 +542,10 @@ class SemanticCompiler:
         governing = _governing(
             authority, PROJECTION_ENGINE_REF, PROJECTION_SCHEMA_REF, catalog
         )
+        # Validate every artifact before publishing any, so a failure on a later source
+        # leaves no partial result set from a failed multi-source request.
+        for artifact in artifacts:
+            verify_projection_artifact(authority, artifact)
         root = Path(request.output_root)
         emitted = []
         for artifact in artifacts:

@@ -519,27 +519,18 @@ class CanonicalAuthority:
                 "compiler manifest declares no requirements",
                 diagnostics={"path": manifest_path},
             )
-        self.contracts = {
-            doc.artifact_id: doc
-            for doc in (
-                self.load(_sibling(manifest_path, n))
-                for n in self._names(manifest, "contracts")
-            )
-        }
-        self.artifact_schemas = {
-            doc.artifact_id: doc
-            for doc in (
-                self.load(_sibling(manifest_path, n))
-                for n in self._names(manifest, "artifact_schemas")
-            )
-        }
-        self.compiler_catalogs = {
-            doc.artifact_id: doc
-            for doc in (
-                self.load(_sibling(manifest_path, n))
-                for n in self._names(manifest, "compiler_catalogs")
-            )
-        }
+        self.contracts = self._index(
+            self.load(_sibling(manifest_path, n))
+            for n in self._names(manifest, "contracts")
+        )
+        self.artifact_schemas = self._index(
+            self.load(_sibling(manifest_path, n))
+            for n in self._names(manifest, "artifact_schemas")
+        )
+        self.compiler_catalogs = self._index(
+            self.load(_sibling(manifest_path, n))
+            for n in self._names(manifest, "compiler_catalogs")
+        )
         self.compiler_contract = self.contract("l9.compiler/generic@1")
         inputs = self.compiler_contract.document.get("inputs") or {}
         registry_name = (inputs.get("canonical_sources") or {}).get("registry")
@@ -564,6 +555,28 @@ class CanonicalAuthority:
                 f"compiler manifest declares no {key}", diagnostics={"key": key}
             )
         return names
+
+    @staticmethod
+    def _index(docs: Any) -> dict[str, CanonicalDocument]:
+        """Index declared artifacts by identity; one identity naming two definitions is ambiguous."""
+        index: dict[str, CanonicalDocument] = {}
+        for doc in docs:
+            if not doc.artifact_id:
+                raise UnresolvedReference(
+                    "manifest-declared artifact has no artifact_id",
+                    diagnostics={"path": doc.path},
+                )
+            existing = index.get(doc.artifact_id)
+            if existing is not None and existing.digest != doc.digest:
+                raise AmbiguousSemantics(
+                    "compiler manifest declares one artifact identity with two definitions",
+                    diagnostics={
+                        "artifact_id": doc.artifact_id,
+                        "paths": [existing.path, doc.path],
+                    },
+                )
+            index[doc.artifact_id] = doc
+        return index
 
     def _verify_owner(self, doc: CanonicalDocument) -> None:
         owner = (
@@ -727,7 +740,9 @@ class CanonicalAuthority:
                 "canonical source does not allow projection",
                 diagnostics={"source_ref": entry.get("id")},
             )
-        return ResolvedSource(str(entry["id"]), source_class, entry, self.load(path))
+        document = self.load(path)
+        self._verify_owner(document)
+        return ResolvedSource(str(entry["id"]), source_class, entry, document)
 
     def coordinates(self) -> dict[str, Any]:
         return {

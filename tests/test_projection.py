@@ -1172,4 +1172,144 @@ def test_failed_projection_emits_no_artifact_or_receipt(authority, tmp_path):
 def test_profile_digest_is_the_digest_of_its_authoritative_record(authority):
     catalog = _source(authority, "projection_profiles.yaml")
     record = next(p for p in catalog["projection_profiles"] if p["id"] == GAR)
-    assert authority.open().resolve_profile(GAR).digest == digest(record)
+    resolved = authority.open().resolve_profile(GAR).digest
+    assert resolved == digest(record)
+
+
+# -- review regressions (PR #9) ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda steps: steps.remove("validate_projected_payload"),
+        lambda steps: steps.insert(0, steps.pop(steps.index("execute_selectors"))),
+    ],
+    ids=["dropped_step", "reordered_steps"],
+)
+def test_engine_pipeline_must_be_the_exact_ordered_sequence(
+    authority, tmp_path, mutate
+):
+    authority.edit("projection_engine_contract.yaml", lambda d: mutate(d["pipeline"]))
+    request = authority.projection_request(GAR, tmp_path / "out")
+    _fails(
+        "UNKNOWN_SEMANTIC_OPERATOR",
+        None,
+        SemanticCompiler().project,
+        ProjectionRequest.from_dict(request),
+    )
+    assert not (tmp_path / "out").exists()
+
+
+def test_verification_reestablishes_the_governing_selector_semantics(
+    authority, tmp_path
+):
+    out = tmp_path / "out"
+    produced = _project(authority, GAR, out)
+    artifact = load_artifact_file(produced.artifacts[0].path)
+    authority.edit(
+        "selector_model.yaml", lambda d: d["selector_language"].update({"version": 2})
+    )
+    _fails(
+        "UNKNOWN_SEMANTIC_OPERATOR",
+        None,
+        projection_pass.verify_projection_artifact,
+        authority.open(),
+        artifact,
+    )
+    _fails(
+        "UNKNOWN_SEMANTIC_OPERATOR",
+        None,
+        _compose,
+        authority,
+        [e.path for e in produced.artifacts],
+        out,
+    )
+
+
+def test_failure_on_a_later_source_publishes_no_partial_result(authority, tmp_path):
+    def add_profile(doc):
+        doc["projection_profiles"].append(
+            {
+                "id": "l9.projection/witness-partial@1",
+                "class": "consumer",
+                "consumer": "witness",
+                "purpose": "first source satisfies the payload schema, second does not",
+                "sources": {
+                    "lifecycle": {"selectors": ["$.lifecycles.harvest_packet"]},
+                    "invariants": {"selectors": ["$.invariants[*].id"]},
+                },
+                "output": {"schema": "l9.projection.witness-partial/v1"},
+            }
+        )
+
+    authority.edit("projection_profiles.yaml", add_profile)
+    (authority.root / "semantics/witness_partial.schema.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "schema": "l9.schema-definition/v1",
+                "artifact_id": "l9.schema/witness-partial@1",
+                "canonical": True,
+                "type": "object",
+                "required": ["lifecycles"],
+                "properties": {"schema": {"const": "l9.projection.witness-partial/v1"}},
+            }
+        )
+    )
+    authority.edit(
+        "generic_compiler_manifest.yaml",
+        lambda d: d["requires"]["artifact_schemas"].append(
+            "witness_partial.schema.yaml"
+        ),
+    )
+    request = authority.projection_request(
+        "l9.projection/witness-partial@1", tmp_path / "out"
+    )
+    error = _fails(
+        "STRUCTURAL_VALIDATION_FAILED",
+        "payload_schema",
+        SemanticCompiler().project,
+        ProjectionRequest.from_dict(request),
+    )
+    assert error.diagnostics["violations"] == ["$.lifecycles: required field missing"]
+    assert not (tmp_path / "out").exists()
+
+
+def test_canonical_source_owned_by_another_authority_is_refused(authority):
+    authority.edit(
+        "lifecycle.yaml",
+        lambda d: d["authority"].update({"owner": "Quantum-L9/elsewhere"}),
+    )
+    error = _fails(
+        "REVISION_MISMATCH",
+        None,
+        projection_pass.projection_coordinates,
+        authority.open(),
+        GAR,
+    )
+    assert error.diagnostics["observed_owner"] == "Quantum-L9/elsewhere"
+
+
+def test_one_manifest_identity_with_two_definitions_is_ambiguous(authority):
+    original = yaml.safe_load(
+        (authority.root / "semantics/projection_engine_contract.yaml").read_text()
+    )
+    twin = dict(original, guarantees=[*original["guarantees"], "twin_definition"])
+    (authority.root / "semantics/projection_engine_contract_twin.yaml").write_text(
+        yaml.safe_dump(twin)
+    )
+    authority.edit(
+        "generic_compiler_manifest.yaml",
+        lambda d: d["requires"]["contracts"].append(
+            "projection_engine_contract_twin.yaml"
+        ),
+    )
+    error = _fails(
+        "AMBIGUOUS_SEMANTICS",
+        None,
+        CanonicalAuthority,
+        authority.root,
+        authority.revision,
+        repository=REPOSITORY,
+    )
+    assert error.diagnostics["artifact_id"] == "l9.compiler/projection-engine@1"

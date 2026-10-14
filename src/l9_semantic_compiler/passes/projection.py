@@ -109,38 +109,35 @@ PROJECTION_ARTIFACT_SCHEMA = "l9.projection-artifact/v1"
 COMPOSED_ARTIFACT_SCHEMA = "l9.composed-projection/v1"
 SUPPORTED_SELECTOR_LANGUAGE = {"name": "l9.selector", "version": 1}
 
-# Pipeline steps of the canonical engine contracts that this engine realizes. A contract step
-# outside these sets is an unsupported operation and fails closed.
-_PROJECTION_STEPS = frozenset(
-    {
-        "resolve_canonical_source",
-        "verify_source_digest",
-        "resolve_projection_profile",
-        "verify_profile_digest",
-        "execute_selectors",
-        "reshape_if_declared",
-        "validate_projected_payload",
-        "canonicalize_payload",
-        "compute_projection_digest",
-        "emit_projection_artifact",
-        "emit_compiler_receipt",
-    }
+# The exact, ordered pipelines of the canonical engine contracts that this engine realizes. A
+# contract whose pipeline adds, drops or reorders a step is not the pipeline this engine runs,
+# so it fails closed rather than being receipted as conformant.
+_PROJECTION_STEPS = (
+    "resolve_canonical_source",
+    "verify_source_digest",
+    "resolve_projection_profile",
+    "verify_profile_digest",
+    "execute_selectors",
+    "reshape_if_declared",
+    "validate_projected_payload",
+    "canonicalize_payload",
+    "compute_projection_digest",
+    "emit_projection_artifact",
+    "emit_compiler_receipt",
 )
-_COMPOSITION_STEPS = frozenset(
-    {
-        "verify_component_projection_digests",
-        "verify_component_projection_freshness",
-        "resolve_composition_profile",
-        "verify_composition_profile_digest",
-        "detect_identity_collisions",
-        "detect_semantic_conflicts",
-        "merge_compatible_payloads",
-        "validate_composed_payload",
-        "canonicalize_payload",
-        "compute_composition_digest",
-        "emit_composed_projection",
-        "emit_compiler_receipt",
-    }
+_COMPOSITION_STEPS = (
+    "verify_component_projection_digests",
+    "verify_component_projection_freshness",
+    "resolve_composition_profile",
+    "verify_composition_profile_digest",
+    "detect_identity_collisions",
+    "detect_semantic_conflicts",
+    "merge_compatible_payloads",
+    "validate_composed_payload",
+    "canonicalize_payload",
+    "compute_composition_digest",
+    "emit_composed_projection",
+    "emit_compiler_receipt",
 )
 # Projection-profile fields the engine evaluates mechanically, and declared constraints it can
 # only report. Any other field could alter the projection and is refused.
@@ -181,7 +178,7 @@ def _criterion(status: str, **evidence: Any) -> dict[str, Any]:
 
 
 def _require_pipeline(
-    authority: CanonicalAuthority, contract_ref: str, implemented: frozenset[str]
+    authority: CanonicalAuthority, contract_ref: str, realized: tuple[str, ...]
 ) -> list[str]:
     contract = authority.contract(contract_ref)
     pipeline = contract.document.get("pipeline")
@@ -190,11 +187,18 @@ def _require_pipeline(
             "engine contract declares no pipeline",
             diagnostics={"contract": contract_ref},
         )
-    unsupported = [step for step in pipeline if step not in implemented]
-    if unsupported:
+    if tuple(pipeline) != realized:
         raise UnknownSemanticOperator(
-            "engine contract declares pipeline steps this compiler does not realize",
-            diagnostics={"contract": contract_ref, "unsupported_steps": unsupported},
+            "engine contract pipeline is not the exact ordered pipeline this compiler realizes",
+            diagnostics={
+                "contract": contract_ref,
+                "unsupported_steps": [
+                    step for step in pipeline if step not in realized
+                ],
+                "missing_steps": [step for step in realized if step not in pipeline],
+                "declared": list(pipeline),
+                "realized": list(realized),
+            },
         )
     return list(pipeline)
 
@@ -390,6 +394,8 @@ def verify_projection_artifact(
     Fails closed on any refuted or stale criterion; returns the criteria that hold, including
     those that remain unresolved, and the per-selector coverage of the re-executed selection.
     """
+    _require_pipeline(authority, PROJECTION_ENGINE_REF, _PROJECTION_STEPS)
+    _require_selector_language(authority)
     schema = authority.artifact_schema(PROJECTION_SCHEMA_REF)
     violations = schema_violations(artifact, schema.document)
     if violations:
