@@ -1,0 +1,72 @@
+schema: l9.semantic-compiler-acceptance-specimen/v1
+purpose: 'Exact Quantum-L9/.github canonical bytes carried as evidence for canonical projection and
+  composition: the generic compiler manifest closure (contracts, artifact schemas, compiler catalogs, profile
+  catalogs, source registry) and the canonical sources of the admitted profiles
+  l9.projection/gar-architecture-observer@1 and l9.projection/repository-operations-compiler@1.'
+authority_class: evidence
+semantic_owner: Quantum-L9/.github
+rules:
+- specimen_is_evidence_not_semantic_authority
+- specimen_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- compiler_tests_must_not_mutate_the_specimen_in_place
+- tests_commit_the_specimen_into_a_temporary_repository_and_project_from_that_exact_commit
+provenance:
+  source_repository: Quantum-L9/.github
+  source_revision: f9993ed19a07cc3a2cd3f6b512be7573f1fa897e
+  source_root: semantics
+  retrieved: '2026-10-14'
+  retrieval: git show <source_revision>:<path> (object store, not a working tree)
+  git_blob_sha1:
+    semantics/architecture_patterns.yaml: e16f5f7a88397f09e7dead4da67a47ce56d0891e
+    semantics/artifact_model.yaml: 00b87fb008619386f8860e40a77707992cba82b3
+    semantics/authority_model.yaml: b0337e8912470d76ae64a7cbd0bd95752384f7b2
+    semantics/binding_catalog.yaml: f1b36ea71165719b2d19c21a7aeab6045a7fdee6
+    semantics/canonical_sources.yaml: db76a35511283c09c1493be0a191393378b4bd6c
+    semantics/capabilities.yaml: fb9aee11489c46f3f30297bf728bcec98b9f3cc8
+    semantics/compilation_profiles.yaml: 323dce7e53a406f0c2b4662e9a093f20cca44322
+    semantics/compiler_contract.yaml: 9c9e9d43acd043dbf497e0e99496054891c234ca
+    semantics/compiler_passes.yaml: 5b4a52af2f2a568ea1ef9644d29cba0a1e34cb22
+    semantics/compiler_receipt.schema.yaml: 21fc5160752a612dfc2ca24a547e7ea7672375eb
+    semantics/composed_projection.schema.yaml: 4c61964aa5f85020525efe910b8e6e4f0ef7c2aa
+    semantics/composition_engine_contract.yaml: efe62c4b784b5a36a3a1cf4248e17803c11af738
+    semantics/composition_profiles.yaml: 6236405bca9af1d8df4ebf4eeb00d1dc896375ba
+    semantics/contracts.yaml: 4b4ca1b7abf456ba28df2f2a8071412a2bd1ff84
+    semantics/derivation_profiles.yaml: 7f35ecfbdd921bbf817bfa325e6ad4f04c3bac15
+    semantics/error_taxonomy.yaml: f873d68c2f35200737e0dafa3ad727476d83a87a
+    semantics/generic_compiler_manifest.yaml: c352f672fed3a0fac183fda928f1a20449365929
+    semantics/invariants.yaml: e864570545765a29a0af5cfcca35d3ac64841f0a
+    semantics/ir_catalog.yaml: 5849d9935b9a7bb36ca9d10f89712fc8e84439c9
+    semantics/lifecycle.yaml: 57de162a63422ed5724f29670073c49692cfe4ac
+    semantics/projection_artifact.schema.yaml: 498a3f4adc6150f7182a4ff3560ecac8aa7beff2
+    semantics/projection_engine_contract.yaml: 183becc495b5aa5876b0f2e0721513c184d1367a
+    semantics/projection_profiles.yaml: 322aa808dc627ae7d706ff57e191716be35040ba
+    semantics/selector_model.yaml: 2cbd9079c5a4a61f6d9faa3be4e2624706ba370a
+    semantics/technology_capabilities.yaml: 6925c6963b60b1fd1d631da37229e82a7d28bb28
+    semantics/vocabulary.yaml: ca12e2c79176677f4c60d776eaab54d9d6f4ec13
+files:
+  semantics/architecture_patterns.yaml: sha256:b92c082dbfd0438abe95094b57a7e7ed2f5382909bfc388646835164a3b6ea77
+  semantics/artifact_model.yaml: sha256:21f8bb783d7611ae1b3c60474c6ca31f6096f29d7ef0e94ef81f12e6d2defe09
+  semantics/authority_model.yaml: sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620
+  semantics/binding_catalog.yaml: sha256:bc4da9f550be0dcc3f36d072b6ead000bf5f1eda51f84bdbcfb1d8cda81fd72f
+  semantics/canonical_sources.yaml: sha256:140961c3ea9ddbcc2f6c28e0ff8dc85f5e90c8b3adcc6b3eefe28254a2db528d
+  semantics/capabilities.yaml: sha256:db53da70d9f3664450f39eab6d1b7e578f2f6810af0d3c9636d949ec1519be19
+  semantics/compilation_profiles.yaml: sha256:113a782fa494404d6622c68db91f29f41893c27f08fd425cd274e2e908a2fec5
+  semantics/compiler_contract.yaml: sha256:e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c
+  semantics/compiler_passes.yaml: sha256:32ec03cf3781037ea8be0c4d98281115662d7c974ef01556ee9d500eca96ee19
+  semantics/compiler_receipt.schema.yaml: sha256:4343838434514717a9bbfbfa5a9f933444cc1d801cc579165aabc3afb7633626
+  semantics/composed_projection.schema.yaml: sha256:b5cf608fb33626dd6d8450040957e884c8ea3de49804895c98f2de03059c83f8
+  semantics/composition_engine_contract.yaml: sha256:3a8166c783cd899bcd24114218aac2cd94796ae5e1535187798b8523e55559c8
+  semantics/composition_profiles.yaml: sha256:bd4a547e80604387d4f0c38e53e9132151c1ecb083f94afa8db594a3e34a570c
+  semantics/contracts.yaml: sha256:fe6064bf5a4dd9849fbb8033c1ff66dcc9bddb2672d5824a1af60d84e7327896
+  semantics/derivation_profiles.yaml: sha256:98c3d74473f099d68d777e0934d4fb8eab9b8daebc69b873a2273aafea0f169b
+  semantics/error_taxonomy.yaml: sha256:6a8439c6560685661f0fb0ea93c9befd867b5d3d09168df90560d6e046598c97
+  semantics/generic_compiler_manifest.yaml: sha256:9ca202a41768ac2665e1bf98df1e21c81af1631c8ae5c94547ab3f52d30c4554
+  semantics/invariants.yaml: sha256:771e3509703ea7d177a4bbac965e126f77f390ec359d1544854d95ec4374082a
+  semantics/ir_catalog.yaml: sha256:bfae1312b4177677b0f788b1ae57acac1b70996b76f900de3b5015382bf53f34
+  semantics/lifecycle.yaml: sha256:3a71355a40857ecaaf4458499fed40c6eb3b0f088ab80377b21d6578fa99a3bf
+  semantics/projection_artifact.schema.yaml: sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e
+  semantics/projection_engine_contract.yaml: sha256:fe5d79a65acd7e2587337136d4874b04399d9166d2b652accefd2309fc986be2
+  semantics/projection_profiles.yaml: sha256:573ff859b6cc2f84464886293219390ca8246da5dcea0070968fca9736498f78
+  semantics/selector_model.yaml: sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56
+  semantics/technology_capabilities.yaml: sha256:d2172c439b1fc221e9a599220065830187054747f263567e4061d8c95845ad0b
+  semantics/vocabulary.yaml: sha256:68c28aeef4dc02accac341743ece0a28571a65f42a91fa3e0a751456afb9abd7

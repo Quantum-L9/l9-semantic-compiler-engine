@@ -12,6 +12,7 @@ from jsonschema.validators import validator_for
 from ..engine.canonical import atomic_write_if_changed_text, digest
 from ..engine.compiler import SemanticCompiler
 from ..engine.loader import load_document
+from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 
 _PRODUCT_TOPOLOGY_SCHEMA_REF = "l9.schema/product-topology@1"
@@ -558,99 +559,6 @@ def _portable_path(path: Any, root: Path) -> str:
         return Path(path).resolve().relative_to(root).as_posix()
     except ValueError:
         return str(path)
-
-
-def _symbolic_type_valid(value: Any, type_name: str) -> bool:
-    scalar_strings = {
-        "string",
-        "semantic_ref",
-        "semantic_ref_or_explicit_unknown",
-        "semantic_ref_or_string",
-        "semantic_ref_or_unknown",
-        "product_kind_or_explicit_unknown",
-        "identity_unknown_policy",
-        "consumption_model",
-        "deployment_model",
-    }
-    string_lists = {
-        "semantic_ref_list",
-        "string_list",
-        "semantic_or_string_list",
-        "semantic_ref_or_string_list",
-    }
-    mapping_lists = {
-        "identity_binding_list",
-        "capability_binding_list",
-        "capability_requirement_list",
-        "interface_entry_list",
-        "port_binding_list",
-        "adapter_requirement_list",
-        "product_relationship_list",
-        "binding_requirement_list",
-        "provider_requirement_list",
-        "receipt_requirement_list",
-    }
-    mixed_lists = {
-        "semantic_ref_or_inline_constraint_list",
-        "semantic_ref_or_inline_objective_list",
-    }
-    if type_name in scalar_strings:
-        return isinstance(value, str) and bool(value.strip())
-    if type_name == "boolean":
-        return isinstance(value, bool)
-    if type_name == "object" or type_name == "identity_dimension_declaration":
-        return isinstance(value, dict)
-    if type_name in {"semantic_ref_or_null", "authority_class_or_none"}:
-        return value is None or (isinstance(value, str) and bool(value.strip()))
-    if type_name in string_lists:
-        return isinstance(value, list) and all(
-            isinstance(item, str) and bool(item.strip()) for item in value
-        )
-    if type_name in mapping_lists:
-        return isinstance(value, list) and all(isinstance(item, dict) for item in value)
-    if type_name in mixed_lists:
-        return isinstance(value, list) and all(
-            (isinstance(item, str) and bool(item.strip())) or isinstance(item, dict)
-            for item in value
-        )
-    if type_name == "unknown_list":
-        return isinstance(value, list) and all(
-            (isinstance(item, str) and bool(item.strip())) or isinstance(item, dict)
-            for item in value
-        )
-    return False
-
-
-def _validate_schema_node(value: Any, descriptor: Any) -> bool:
-    if isinstance(descriptor, str):
-        return _symbolic_type_valid(value, descriptor)
-    if not isinstance(descriptor, dict):
-        return False
-    if "const" in descriptor and value != descriptor["const"]:
-        return False
-    declared_type = descriptor.get("type")
-    if declared_type and not _symbolic_type_valid(value, str(declared_type)):
-        return False
-    if declared_type == "object":
-        if not isinstance(value, dict):
-            return False
-        for required in descriptor.get("required", []) or []:
-            if required not in value:
-                return False
-        fields = descriptor.get("fields")
-        if fields is None:
-            fields = descriptor.get("properties", {})
-        fields = fields or {}
-        if not isinstance(fields, dict):
-            return False
-        required_fields = set(descriptor.get("required", []) or [])
-        for key, child in fields.items():
-            if key in value:
-                if value[key] is None and key not in required_fields:
-                    continue
-                if not _validate_schema_node(value[key], child):
-                    return False
-    return True
 
 
 def _product_topology_schema_valid(topology: dict, lock: dict, lock_root: Path) -> bool:
