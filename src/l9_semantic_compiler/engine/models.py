@@ -118,3 +118,27 @@ class CompilationResult:
     receipt: CompilationReceipt
     provenance: dict[str, Any]
     passes: tuple[PassObservation, ...]
+
+
+@dataclass(frozen=True)
+class EmittedProjection:
+    """One delivered projection or composed-projection artifact and its compiler receipt."""
+
+    ref: str
+    digest: str
+    path: Path
+    content_digest: str
+    rewritten: bool
+    result: str
+    unresolved_criteria: tuple[str, ...]
+    receipt: CompilationReceipt
+    receipt_path: Path
+
+
+@dataclass(frozen=True)
+class ProjectionResult:
+    status: str
+    operation: str
+    result: str
+    governing_coordinates: dict[str, Any]
+    artifacts: tuple[EmittedProjection, ...]

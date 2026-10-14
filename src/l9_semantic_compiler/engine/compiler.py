@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
+import re
 import tempfile
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
@@ -17,19 +19,48 @@ from ..passes.normalize import canonical_normalize
 from ..passes.observe import observe_filesystem, project_artifact_plan
 from ..passes.parse import parse_semantic_spec
 from ..passes.plan import construct_artifact_plan
+from ..passes.projection import (
+    COMPOSED_SCHEMA_REF,
+    COMPOSITION_ENGINE_REF,
+    PROJECTION_ENGINE_REF,
+    PROJECTION_SCHEMA_REF,
+    RECEIPT_SCHEMA_REF,
+    SELECTOR_MODEL_REF,
+    compose_projections,
+    composed_ref,
+    project_profile,
+    projection_ref,
+    render_artifact_bytes,
+    result_from_criteria,
+    verify_composed_projection,
+    verify_projection_artifact,
+)
 from ..passes.reference import reference_interpret
 from ..passes.resolve import resolve_dependency_set
 from ..passes.semantic_ir import construct_semantic_ir
 from ..passes.structural import structurally_validate
 from ..passes.typecheck import type_and_dimension_check
-from ..passes.validate import check_preconditions, validate_profile, validate_seed
-from .canonical import digest
+from ..passes.validate import (
+    check_preconditions,
+    schema_violations,
+    validate_profile,
+    validate_seed,
+)
+from .canonical import (
+    atomic_write_if_changed_bytes,
+    atomic_write_immutable_bytes,
+    digest,
+    digest_bytes,
+    normalize,
+)
 from .errors import (
     InternalFailure,
     InvalidRequest,
+    InvalidSpec,
     RenderFailed,
     RevisionMismatch,
     SemanticCompilerError,
+    StructuralValidationFailed,
     UnresolvedReference,
 )
 from .failures import build_failure
@@ -41,12 +72,18 @@ from .models import (
     CompilationFailure,
     CompilationResult,
     Coordinate,
+    EmittedProjection,
+    ProjectionResult,
     SemanticIR,
     TargetIR,
 )
 from .owned_regions import materialize_artifact_bytes
 from .receipts import emit_receipt, validate_receipt_document
-from .registry import SemanticRegistry
+from .registry import (
+    DEFAULT_COMPILER_MANIFEST_PATH,
+    CanonicalAuthority,
+    SemanticRegistry,
+)
 from .stages import StageCheckpointSession
 
 T = TypeVar("T")
@@ -152,6 +189,187 @@ class CompilationRequest:
             dependencies.append(self.semantic_algebra)
         dependencies.extend(self.domain_calculi or [])
         return dependencies
+
+
+def _authority_from_request(d: Any) -> dict[str, str]:
+    if not isinstance(d, dict):
+        raise InvalidRequest("authority must be a mapping")
+    for key in ("repository", "root", "revision"):
+        if not isinstance(d.get(key), str) or not d.get(key):
+            raise InvalidRequest(f"authority.{key} required")
+    return {
+        "repository": d["repository"],
+        "root": d["root"],
+        "revision": d["revision"],
+        "manifest_path": str(d.get("manifest_path") or DEFAULT_COMPILER_MANIFEST_PATH),
+    }
+
+
+def _pinned(d: Any, label: str) -> dict[str, str]:
+    if not isinstance(d, dict) or not d.get("ref") or not d.get("digest"):
+        raise InvalidRequest(f"{label} requires exact ref and digest")
+    return {"ref": str(d["ref"]), "digest": str(d["digest"])}
+
+
+@dataclass(frozen=True)
+class ProjectionRequest:
+    """Canonical projection request (l9.compiler/projection-engine@1 required inputs)."""
+
+    authority: dict[str, str]
+    projection_profile: dict[str, str]
+    sources: tuple[dict[str, str], ...]
+    output_root: str = "build/projections"
+
+    @classmethod
+    def from_dict(cls, d: Any) -> ProjectionRequest:
+        if not isinstance(d, dict) or d.get("schema") != "l9.semantic-projection-request/v1":
+            raise InvalidRequest("projection request schema")
+        sources = d.get("sources")
+        if not isinstance(sources, list) or not sources:
+            raise InvalidRequest("projection request requires pinned canonical sources")
+        pins = tuple(_pinned(item, "every source") for item in sources)
+        if len({p["ref"] for p in pins}) != len(pins):
+            raise InvalidRequest("duplicate source pin")
+        return cls(
+            _authority_from_request(d.get("authority")),
+            _pinned(d.get("projection_profile"), "projection_profile"),
+            pins,
+            str(d.get("output_root") or "build/projections"),
+        )
+
+
+@dataclass(frozen=True)
+class CompositionRequest:
+    """Canonical composition request (l9.compiler/composition-engine@1 required inputs)."""
+
+    authority: dict[str, str]
+    composition_profile: dict[str, str]
+    components: tuple[str, ...]
+    output_root: str = "build/projections"
+
+    @classmethod
+    def from_dict(cls, d: Any) -> CompositionRequest:
+        if not isinstance(d, dict) or d.get("schema") != "l9.semantic-composition-request/v1":
+            raise InvalidRequest("composition request schema")
+        components = d.get("components")
+        if not isinstance(components, list) or not components or not all(
+            isinstance(c, str) and c for c in components
+        ):
+            raise InvalidRequest("composition request requires component projection artifact paths")
+        return cls(
+            _authority_from_request(d.get("authority")),
+            _pinned(d.get("composition_profile"), "composition_profile"),
+            tuple(components),
+            str(d.get("output_root") or "build/projections"),
+        )
+
+
+def _open_authority(spec: dict[str, str]) -> CanonicalAuthority:
+    return CanonicalAuthority(
+        spec["root"],
+        spec["revision"],
+        repository=spec["repository"],
+        manifest_path=spec["manifest_path"],
+    )
+
+
+def _slug(ref: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", ref)
+
+
+def load_artifact_file(path: str | Path) -> Any:
+    """Read a delivered projection or composed artifact exactly as emitted (canonical JSON)."""
+    raw = Path(path).read_bytes()
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise InvalidSpec(
+            "projection artifact is not readable JSON",
+            diagnostics={"path": str(path), "exception_type": type(exc).__name__},
+        ) from exc
+
+
+def _governing(authority: CanonicalAuthority, engine_ref: str, artifact_schema_ref: str, profile_catalog: Any) -> dict[str, Any]:
+    governing = authority.coordinates()
+    governing["engine_contract"] = authority.contract(engine_ref).coordinate()
+    governing["artifact_schema"] = authority.artifact_schema(artifact_schema_ref).coordinate()
+    governing["receipt_schema"] = authority.artifact_schema(RECEIPT_SCHEMA_REF).coordinate()
+    governing["profile_catalog"] = profile_catalog.coordinate()
+    if engine_ref == PROJECTION_ENGINE_REF:
+        governing["selector_model"] = authority.compiler_catalog(SELECTOR_MODEL_REF).coordinate()
+    return governing
+
+
+def _deliver(
+    *,
+    authority: CanonicalAuthority,
+    artifact: dict[str, Any],
+    relative_path: str,
+    root: Path,
+    verify: Callable[[Any], dict[str, Any]],
+    receipt_args: dict[str, Any],
+    compiler_version: str,
+) -> EmittedProjection:
+    """Validate, emit, re-verify the delivered bytes read back, and bind them in a receipt."""
+    verify(artifact)  # validate before emission: an invalid artifact is never written
+    data = render_artifact_bytes(artifact)
+    path = root / relative_path
+    rewritten = atomic_write_if_changed_bytes(path, data)
+    delivered = path.read_bytes()
+    if delivered != data:
+        raise RenderFailed(
+            "delivered artifact bytes differ from the emitted bytes",
+            diagnostics={"criterion": "delivered_bytes", "path": relative_path},
+        )
+    report = verify(load_artifact_file(path))
+    criteria = dict(report["criteria"])
+    criteria["delivered_bytes"] = {
+        "status": "pass",
+        "path": relative_path,
+        "content_digest": digest_bytes(delivered),
+    }
+    result, unresolved = result_from_criteria(criteria)
+    verification = {
+        "criteria": criteria,
+        "coverage": "complete" if not unresolved else "incomplete",
+        "unresolved_criteria": unresolved,
+        "verification_mode": "independent_reresolution_from_governing_authority",
+    }
+    for key in ("selection_coverage", "components"):
+        if key in report:
+            verification[key] = report[key]
+    receipt = emit_receipt(
+        verification=verification,
+        result=result,
+        compiler_version=compiler_version,
+        **receipt_args,
+    )
+    receipt_document = normalize(asdict(receipt))
+    violations = schema_violations(
+        receipt_document, authority.artifact_schema(RECEIPT_SCHEMA_REF).document
+    )
+    if violations:
+        raise StructuralValidationFailed(
+            "compiler receipt violates the canonical compiler-receipt schema",
+            diagnostics={"criterion": "receipt_schema", "violations": violations},
+        )
+    receipt_path = root / "receipts" / (receipt.receipt_identity.rsplit("/", 1)[1] + ".json")
+    receipt_bytes = render_artifact_bytes(receipt_document)
+    atomic_write_immutable_bytes(receipt_path, receipt_bytes)
+    validate_receipt_document(
+        load_artifact_file(receipt_path), expected_subject_ref=receipt.exact_subject_ref
+    )
+    return EmittedProjection(
+        ref=receipt.exact_subject_ref,
+        digest=receipt.output["digest"],
+        path=path,
+        content_digest=digest_bytes(delivered),
+        rewritten=rewritten,
+        result=result,
+        unresolved_criteria=tuple(unresolved),
+        receipt=receipt,
+        receipt_path=receipt_path,
+    )
 
 
 def _render_transactionally(
@@ -281,6 +499,97 @@ class SemanticCompiler:
                 diagnostics={"exception_type": type(exc).__name__},
                 pass_ref=pass_ref,
             ) from exc
+
+    def project(self, request: ProjectionRequest) -> ProjectionResult:
+        """Compile an admitted projection profile into digest-bound projection artifacts.
+
+        Raises typed SemanticCompilerError on any unresolved, mismatched, stale or invalid input.
+        """
+        authority = _open_authority(request.authority)
+        pins = {p["ref"]: p["digest"] for p in request.sources}
+        profile_ref = request.projection_profile["ref"]
+        artifacts = project_profile(
+            authority,
+            profile_ref=profile_ref,
+            profile_digest=request.projection_profile["digest"],
+            source_pins=pins,
+            compiler_version=self.version,
+        )
+        catalog = authority.resolve_profile(profile_ref).catalog
+        governing = _governing(authority, PROJECTION_ENGINE_REF, PROJECTION_SCHEMA_REF, catalog)
+        root = Path(request.output_root)
+        emitted = []
+        for artifact in artifacts:
+            ref = projection_ref(profile_ref, artifact["source_ref"])
+            source_path = next(
+                s["path"] for s in authority.source_registry.document["sources"]
+                if s.get("id") == artifact["source_ref"]
+            )
+            emitted.append(
+                _deliver(
+                    authority=authority,
+                    artifact=artifact,
+                    relative_path=f"{_slug(profile_ref)}/{_slug(artifact['source_ref'])}.projection.json",
+                    root=root,
+                    verify=lambda document: verify_projection_artifact(authority, document),
+                    receipt_args={
+                        "subject_ref": ref,
+                        "operation": "projection",
+                        "inputs": [{
+                            "ref": artifact["source_ref"],
+                            "digest": artifact["source_digest"],
+                            "revision": authority.revision,
+                            "path": source_path,
+                        }],
+                        "profile": {"ref": profile_ref, "digest": artifact["projection_profile_digest"]},
+                        "output": {"ref": ref, "digest": artifact["projection_digest"]},
+                        "governing": governing,
+                    },
+                    compiler_version=self.version,
+                )
+            )
+        return ProjectionResult(
+            "succeeded",
+            "projection",
+            "pass" if all(e.result == "pass" for e in emitted) else "unknown",
+            governing,
+            tuple(emitted),
+        )
+
+    def compose(self, request: CompositionRequest) -> ProjectionResult:
+        """Compose verified projection artifacts into one consumer view under a composition profile."""
+        authority = _open_authority(request.authority)
+        components = [load_artifact_file(p) for p in request.components]
+        composed, _ = compose_projections(
+            authority,
+            profile_ref=request.composition_profile["ref"],
+            profile_digest=request.composition_profile["digest"],
+            components=components,
+        )
+        profile_ref = composed["composition_profile"]["ref"]
+        catalog = authority.resolve_profile(profile_ref).catalog
+        governing = _governing(authority, COMPOSITION_ENGINE_REF, COMPOSED_SCHEMA_REF, catalog)
+        ref = composed_ref(profile_ref, components)
+        emitted = _deliver(
+            authority=authority,
+            artifact=composed,
+            relative_path=f"composed/{_slug(ref)}.composed.json",
+            root=Path(request.output_root),
+            verify=lambda document: verify_composed_projection(authority, document, components),
+            receipt_args={
+                "subject_ref": ref,
+                "operation": "composition",
+                "inputs": [
+                    {"ref": c["projection_ref"], "digest": c["projection_digest"]}
+                    for c in composed["components"]
+                ],
+                "profile": dict(composed["composition_profile"]),
+                "output": {"ref": ref, "digest": composed["composition_digest"]},
+                "governing": governing,
+            },
+            compiler_version=self.version,
+        )
+        return ProjectionResult("succeeded", "composition", emitted.result, governing, (emitted,))
 
     def compile(
         self, request: CompilationRequest, *, registry: SemanticRegistry | None = None
@@ -809,8 +1118,9 @@ class SemanticCompiler:
                 },
             }
             no_change_observation = project_artifact_plan(plan)
+            # Equivalence was not re-evaluated on this path; currentness is what the receipt attests.
             no_change_equivalence = {
-                "result": "PASS",
+                "result": "NOT_EXECUTED",
                 "equivalence_mode": request.equivalence_mode,
                 "observation_mode": "not_executed_no_change",
                 "runtime_observation_executed": False,
@@ -823,7 +1133,7 @@ class SemanticCompiler:
                 tuple(tirs),
                 plan,
                 current_paths,
-                "PASS",
+                "NOT_EXECUTED",
                 no_change_equivalence,
                 no_change_observation,
                 receipt,
