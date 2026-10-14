@@ -222,7 +222,10 @@ class ProjectionRequest:
 
     @classmethod
     def from_dict(cls, d: Any) -> ProjectionRequest:
-        if not isinstance(d, dict) or d.get("schema") != "l9.semantic-projection-request/v1":
+        if (
+            not isinstance(d, dict)
+            or d.get("schema") != "l9.semantic-projection-request/v1"
+        ):
             raise InvalidRequest("projection request schema")
         sources = d.get("sources")
         if not isinstance(sources, list) or not sources:
@@ -249,13 +252,20 @@ class CompositionRequest:
 
     @classmethod
     def from_dict(cls, d: Any) -> CompositionRequest:
-        if not isinstance(d, dict) or d.get("schema") != "l9.semantic-composition-request/v1":
+        if (
+            not isinstance(d, dict)
+            or d.get("schema") != "l9.semantic-composition-request/v1"
+        ):
             raise InvalidRequest("composition request schema")
         components = d.get("components")
-        if not isinstance(components, list) or not components or not all(
-            isinstance(c, str) and c for c in components
+        if (
+            not isinstance(components, list)
+            or not components
+            or not all(isinstance(c, str) and c for c in components)
         ):
-            raise InvalidRequest("composition request requires component projection artifact paths")
+            raise InvalidRequest(
+                "composition request requires component projection artifact paths"
+            )
         return cls(
             _authority_from_request(d.get("authority")),
             _pinned(d.get("composition_profile"), "composition_profile"),
@@ -289,14 +299,25 @@ def load_artifact_file(path: str | Path) -> Any:
         ) from exc
 
 
-def _governing(authority: CanonicalAuthority, engine_ref: str, artifact_schema_ref: str, profile_catalog: Any) -> dict[str, Any]:
+def _governing(
+    authority: CanonicalAuthority,
+    engine_ref: str,
+    artifact_schema_ref: str,
+    profile_catalog: Any,
+) -> dict[str, Any]:
     governing = authority.coordinates()
     governing["engine_contract"] = authority.contract(engine_ref).coordinate()
-    governing["artifact_schema"] = authority.artifact_schema(artifact_schema_ref).coordinate()
-    governing["receipt_schema"] = authority.artifact_schema(RECEIPT_SCHEMA_REF).coordinate()
+    governing["artifact_schema"] = authority.artifact_schema(
+        artifact_schema_ref
+    ).coordinate()
+    governing["receipt_schema"] = authority.artifact_schema(
+        RECEIPT_SCHEMA_REF
+    ).coordinate()
     governing["profile_catalog"] = profile_catalog.coordinate()
     if engine_ref == PROJECTION_ENGINE_REF:
-        governing["selector_model"] = authority.compiler_catalog(SELECTOR_MODEL_REF).coordinate()
+        governing["selector_model"] = authority.compiler_catalog(
+            SELECTOR_MODEL_REF
+        ).coordinate()
     return governing
 
 
@@ -353,7 +374,9 @@ def _deliver(
             "compiler receipt violates the canonical compiler-receipt schema",
             diagnostics={"criterion": "receipt_schema", "violations": violations},
         )
-    receipt_path = root / "receipts" / (receipt.receipt_identity.rsplit("/", 1)[1] + ".json")
+    receipt_path = (
+        root / "receipts" / (receipt.receipt_identity.rsplit("/", 1)[1] + ".json")
+    )
     receipt_bytes = render_artifact_bytes(receipt_document)
     atomic_write_immutable_bytes(receipt_path, receipt_bytes)
     validate_receipt_document(
@@ -516,13 +539,16 @@ class SemanticCompiler:
             compiler_version=self.version,
         )
         catalog = authority.resolve_profile(profile_ref).catalog
-        governing = _governing(authority, PROJECTION_ENGINE_REF, PROJECTION_SCHEMA_REF, catalog)
+        governing = _governing(
+            authority, PROJECTION_ENGINE_REF, PROJECTION_SCHEMA_REF, catalog
+        )
         root = Path(request.output_root)
         emitted = []
         for artifact in artifacts:
             ref = projection_ref(profile_ref, artifact["source_ref"])
             source_path = next(
-                s["path"] for s in authority.source_registry.document["sources"]
+                s["path"]
+                for s in authority.source_registry.document["sources"]
                 if s.get("id") == artifact["source_ref"]
             )
             emitted.append(
@@ -531,17 +557,24 @@ class SemanticCompiler:
                     artifact=artifact,
                     relative_path=f"{_slug(profile_ref)}/{_slug(artifact['source_ref'])}.projection.json",
                     root=root,
-                    verify=lambda document: verify_projection_artifact(authority, document),
+                    verify=lambda document: verify_projection_artifact(
+                        authority, document
+                    ),
                     receipt_args={
                         "subject_ref": ref,
                         "operation": "projection",
-                        "inputs": [{
-                            "ref": artifact["source_ref"],
-                            "digest": artifact["source_digest"],
-                            "revision": authority.revision,
-                            "path": source_path,
-                        }],
-                        "profile": {"ref": profile_ref, "digest": artifact["projection_profile_digest"]},
+                        "inputs": [
+                            {
+                                "ref": artifact["source_ref"],
+                                "digest": artifact["source_digest"],
+                                "revision": authority.revision,
+                                "path": source_path,
+                            }
+                        ],
+                        "profile": {
+                            "ref": profile_ref,
+                            "digest": artifact["projection_profile_digest"],
+                        },
                         "output": {"ref": ref, "digest": artifact["projection_digest"]},
                         "governing": governing,
                     },
@@ -568,14 +601,18 @@ class SemanticCompiler:
         )
         profile_ref = composed["composition_profile"]["ref"]
         catalog = authority.resolve_profile(profile_ref).catalog
-        governing = _governing(authority, COMPOSITION_ENGINE_REF, COMPOSED_SCHEMA_REF, catalog)
+        governing = _governing(
+            authority, COMPOSITION_ENGINE_REF, COMPOSED_SCHEMA_REF, catalog
+        )
         ref = composed_ref(profile_ref, components)
         emitted = _deliver(
             authority=authority,
             artifact=composed,
             relative_path=f"composed/{_slug(ref)}.composed.json",
             root=Path(request.output_root),
-            verify=lambda document: verify_composed_projection(authority, document, components),
+            verify=lambda document: verify_composed_projection(
+                authority, document, components
+            ),
             receipt_args={
                 "subject_ref": ref,
                 "operation": "composition",
@@ -589,7 +626,9 @@ class SemanticCompiler:
             },
             compiler_version=self.version,
         )
-        return ProjectionResult("succeeded", "composition", emitted.result, governing, (emitted,))
+        return ProjectionResult(
+            "succeeded", "composition", emitted.result, governing, (emitted,)
+        )
 
     def compile(
         self, request: CompilationRequest, *, registry: SemanticRegistry | None = None

@@ -1,7 +1,9 @@
 from __future__ import annotations
-from dataclasses import dataclass, field, asdict
+
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
 
 @dataclass(frozen=True)
 class Coordinate:
@@ -9,6 +11,7 @@ class Coordinate:
     digest: str
     revision: str | None = None
     semantic_owner: str | None = None
+
 
 @dataclass(frozen=True)
 class SemanticIR:
@@ -19,6 +22,7 @@ class SemanticIR:
     dependency_refs: tuple[str, ...] = ()
     metadata: dict[str, Any] = field(default_factory=dict)
 
+
 @dataclass(frozen=True)
 class TargetIR:
     schema: str
@@ -28,6 +32,7 @@ class TargetIR:
     target: str
     payload: Any
 
+
 @dataclass(frozen=True)
 class ArtifactSpec:
     artifact_ref: str
@@ -36,10 +41,12 @@ class ArtifactSpec:
     target_ir_digest: str
     content: bytes
 
+
 @dataclass(frozen=True)
 class ArtifactPlan:
     schema: str
     artifacts: tuple[ArtifactSpec, ...]
+
 
 @dataclass(frozen=True)
 class PassObservation:
@@ -47,6 +54,7 @@ class PassObservation:
     state: str
     input_digest: str
     output_digest: str
+
 
 @dataclass(frozen=True)
 class TargetObservation:
@@ -92,6 +100,7 @@ class CompilationReceipt:
     producer_identity: dict[str, Any]
     receipt_digest: str
     diagnostics: tuple[str, ...] = ()
+
 
 @dataclass(frozen=True)
 class CompilationFailure:

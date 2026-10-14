@@ -23,21 +23,25 @@ from .validate import schema_violations
 
 
 def _profile_version(ref: str) -> str:
-    return ref.rsplit('@', 1)[1] if '@' in ref else 'unversioned'
+    return ref.rsplit("@", 1)[1] if "@" in ref else "unversioned"
 
 
 def _eval_shape(value: Any, sources: dict[str, Any]) -> Any:
     if isinstance(value, dict):
-        if set(value) == {'$literal'}:
-            return deepcopy(value['$literal'])
-        if set(value) == {'$select'}:
-            spec = value['$select']
-            if not isinstance(spec, dict) or not spec.get('source') or not spec.get('selector'):
-                raise InvalidProfile('projection $select requires source and selector')
-            source_ref = str(spec['source'])
+        if set(value) == {"$literal"}:
+            return deepcopy(value["$literal"])
+        if set(value) == {"$select"}:
+            spec = value["$select"]
+            if (
+                not isinstance(spec, dict)
+                or not spec.get("source")
+                or not spec.get("selector")
+            ):
+                raise InvalidProfile("projection $select requires source and selector")
+            source_ref = str(spec["source"])
             if source_ref not in sources:
-                raise UnresolvedReference(f'projection source missing: {source_ref}')
-            return select(sources[source_ref], str(spec['selector']))
+                raise UnresolvedReference(f"projection source missing: {source_ref}")
+            return select(sources[source_ref], str(spec["selector"]))
         return {str(k): _eval_shape(v, sources) for k, v in value.items()}
     if isinstance(value, list):
         return [_eval_shape(v, sources) for v in value]
@@ -52,32 +56,36 @@ def project_for_binding(
     compiler_version: str,
     source_digest: str | None = None,
 ) -> Any:
-    projection = binding.get('projection')
+    projection = binding.get("projection")
     if not projection:
         return semantic_ir.payload
-    shape = projection.get('shape')
+    shape = projection.get("shape")
     if shape is None:
         raise InvalidProfile(f"binding {binding.get('id')} projection.shape required")
     payload = _eval_shape(shape, sources)
     if not isinstance(payload, dict):
-        raise InvalidProfile(f"binding {binding.get('id')} projection must produce mapping payload")
+        raise InvalidProfile(
+            f"binding {binding.get('id')} projection must produce mapping payload"
+        )
     material_digest = digest(payload)
     metadata = {
-        'source_semantic_digest': source_digest or digest(semantic_ir.payload),
-        'semantic_input_digests': {c.ref: c.digest for c in semantic_ir.source_coordinates},
-        'compiler_version': compiler_version,
-        'projection_profile_ref': binding.get('id'),
-        'projection_profile_version': _profile_version(str(binding.get('id', ''))),
-        'generated_digest': material_digest,
+        "source_semantic_digest": source_digest or digest(semantic_ir.payload),
+        "semantic_input_digests": {
+            c.ref: c.digest for c in semantic_ir.source_coordinates
+        },
+        "compiler_version": compiler_version,
+        "projection_profile_ref": binding.get("id"),
+        "projection_profile_version": _profile_version(str(binding.get("id", ""))),
+        "generated_digest": material_digest,
     }
     payload = deepcopy(payload)
-    if binding.get('target') == 'markdown-regions':
-        regions = payload.setdefault('regions', {})
+    if binding.get("target") == "markdown-regions":
+        regions = payload.setdefault("regions", {})
         if not isinstance(regions, dict):
-            raise InvalidProfile('markdown-regions projection requires mapping regions')
-        payload['_l9_projection_metadata'] = metadata
+            raise InvalidProfile("markdown-regions projection requires mapping regions")
+        payload["_l9_projection_metadata"] = metadata
     else:
-        payload['_l9_projection_metadata'] = metadata
+        payload["_l9_projection_metadata"] = metadata
     return payload
 
 
@@ -91,45 +99,69 @@ def project_for_binding(
 # criterion the engine cannot mechanically evaluate is reported as unresolved and keeps the
 # result out of PASS.
 
-PROJECTION_ENGINE_REF = 'l9.compiler/projection-engine@1'
-COMPOSITION_ENGINE_REF = 'l9.compiler/composition-engine@1'
-SELECTOR_MODEL_REF = 'l9.selector-model/global@1'
-PROJECTION_SCHEMA_REF = 'l9.schema/projection-artifact@1'
-COMPOSED_SCHEMA_REF = 'l9.schema/composed-projection@1'
-RECEIPT_SCHEMA_REF = 'l9.schema/compiler-receipt@1'
-PROJECTION_ARTIFACT_SCHEMA = 'l9.projection-artifact/v1'
-COMPOSED_ARTIFACT_SCHEMA = 'l9.composed-projection/v1'
-SUPPORTED_SELECTOR_LANGUAGE = {'name': 'l9.selector', 'version': 1}
+PROJECTION_ENGINE_REF = "l9.compiler/projection-engine@1"
+COMPOSITION_ENGINE_REF = "l9.compiler/composition-engine@1"
+SELECTOR_MODEL_REF = "l9.selector-model/global@1"
+PROJECTION_SCHEMA_REF = "l9.schema/projection-artifact@1"
+COMPOSED_SCHEMA_REF = "l9.schema/composed-projection@1"
+RECEIPT_SCHEMA_REF = "l9.schema/compiler-receipt@1"
+PROJECTION_ARTIFACT_SCHEMA = "l9.projection-artifact/v1"
+COMPOSED_ARTIFACT_SCHEMA = "l9.composed-projection/v1"
+SUPPORTED_SELECTOR_LANGUAGE = {"name": "l9.selector", "version": 1}
 
 # Pipeline steps of the canonical engine contracts that this engine realizes. A contract step
 # outside these sets is an unsupported operation and fails closed.
-_PROJECTION_STEPS = frozenset({
-    'resolve_canonical_source', 'verify_source_digest', 'resolve_projection_profile',
-    'verify_profile_digest', 'execute_selectors', 'reshape_if_declared', 'validate_projected_payload',
-    'canonicalize_payload', 'compute_projection_digest', 'emit_projection_artifact', 'emit_compiler_receipt',
-})
-_COMPOSITION_STEPS = frozenset({
-    'verify_component_projection_digests', 'verify_component_projection_freshness',
-    'resolve_composition_profile', 'verify_composition_profile_digest', 'detect_identity_collisions',
-    'detect_semantic_conflicts', 'merge_compatible_payloads', 'validate_composed_payload',
-    'canonicalize_payload', 'compute_composition_digest', 'emit_composed_projection', 'emit_compiler_receipt',
-})
+_PROJECTION_STEPS = frozenset(
+    {
+        "resolve_canonical_source",
+        "verify_source_digest",
+        "resolve_projection_profile",
+        "verify_profile_digest",
+        "execute_selectors",
+        "reshape_if_declared",
+        "validate_projected_payload",
+        "canonicalize_payload",
+        "compute_projection_digest",
+        "emit_projection_artifact",
+        "emit_compiler_receipt",
+    }
+)
+_COMPOSITION_STEPS = frozenset(
+    {
+        "verify_component_projection_digests",
+        "verify_component_projection_freshness",
+        "resolve_composition_profile",
+        "verify_composition_profile_digest",
+        "detect_identity_collisions",
+        "detect_semantic_conflicts",
+        "merge_compatible_payloads",
+        "validate_composed_payload",
+        "canonicalize_payload",
+        "compute_composition_digest",
+        "emit_composed_projection",
+        "emit_compiler_receipt",
+    }
+)
 # Projection-profile fields the engine evaluates mechanically, and declared constraints it can
 # only report. Any other field could alter the projection and is refused.
-_PROJECTION_MECHANICAL = frozenset({'id', 'class', 'consumer', 'purpose', 'sources', 'output'})
-_PROJECTION_DECLARED = frozenset({'forbidden', 'rules'})
-_COMPOSITION_MECHANICAL = frozenset({'id', 'purpose', 'accepts', 'merge_strategy', 'conflict_result', 'output'})
-_COMPOSITION_DECLARED = frozenset({'required_provenance'})
+_PROJECTION_MECHANICAL = frozenset(
+    {"id", "class", "consumer", "purpose", "sources", "output"}
+)
+_PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
+_COMPOSITION_MECHANICAL = frozenset(
+    {"id", "purpose", "accepts", "merge_strategy", "conflict_result", "output"}
+)
+_COMPOSITION_DECLARED = frozenset({"required_provenance"})
 _SUPPORTED_MERGE = {
-    'mappings': 'deep_merge_if_disjoint',
-    'sequences': 'preserve_source_order',
-    'scalar_collision': 'conflict',
-    'semantic_identity_collision': 'require_equivalence',
+    "mappings": "deep_merge_if_disjoint",
+    "sequences": "preserve_source_order",
+    "scalar_collision": "conflict",
+    "semantic_identity_collision": "require_equivalence",
 }
 
 
 def projection_ref(profile_ref: str, source_ref: str) -> str:
-    return f'{profile_ref}#{source_ref}'
+    return f"{profile_ref}#{source_ref}"
 
 
 def envelope_digest(artifact: dict[str, Any], digest_field: str) -> str:
@@ -138,114 +170,161 @@ def envelope_digest(artifact: dict[str, Any], digest_field: str) -> str:
 
 
 def render_artifact_bytes(artifact: dict[str, Any]) -> bytes:
-    return (json.dumps(normalize(artifact), sort_keys=True, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
+    return (
+        json.dumps(normalize(artifact), sort_keys=True, indent=2, ensure_ascii=False)
+        + "\n"
+    ).encode("utf-8")
 
 
 def _criterion(status: str, **evidence: Any) -> dict[str, Any]:
-    return {'status': status, **evidence}
+    return {"status": status, **evidence}
 
 
-def _require_pipeline(authority: CanonicalAuthority, contract_ref: str, implemented: frozenset[str]) -> list[str]:
+def _require_pipeline(
+    authority: CanonicalAuthority, contract_ref: str, implemented: frozenset[str]
+) -> list[str]:
     contract = authority.contract(contract_ref)
-    pipeline = contract.document.get('pipeline')
+    pipeline = contract.document.get("pipeline")
     if not isinstance(pipeline, list) or not pipeline:
-        raise UnresolvedReference('engine contract declares no pipeline', diagnostics={'contract': contract_ref})
+        raise UnresolvedReference(
+            "engine contract declares no pipeline",
+            diagnostics={"contract": contract_ref},
+        )
     unsupported = [step for step in pipeline if step not in implemented]
     if unsupported:
         raise UnknownSemanticOperator(
-            'engine contract declares pipeline steps this compiler does not realize',
-            diagnostics={'contract': contract_ref, 'unsupported_steps': unsupported},
+            "engine contract declares pipeline steps this compiler does not realize",
+            diagnostics={"contract": contract_ref, "unsupported_steps": unsupported},
         )
     return list(pipeline)
 
 
 def _require_selector_language(authority: CanonicalAuthority) -> CanonicalDocument:
     model = authority.compiler_catalog(SELECTOR_MODEL_REF)
-    language = model.document.get('selector_language')
+    language = model.document.get("selector_language")
     if language != SUPPORTED_SELECTOR_LANGUAGE:
         raise UnknownSemanticOperator(
-            'canonical selector language is not the language this compiler executes',
-            diagnostics={'declared': language, 'supported': SUPPORTED_SELECTOR_LANGUAGE},
+            "canonical selector language is not the language this compiler executes",
+            diagnostics={
+                "declared": language,
+                "supported": SUPPORTED_SELECTOR_LANGUAGE,
+            },
         )
     return model
 
 
-def _declared_constraints(record: dict[str, Any], declared_keys: frozenset[str]) -> dict[str, dict[str, Any]]:
+def _declared_constraints(
+    record: dict[str, Any], declared_keys: frozenset[str]
+) -> dict[str, dict[str, Any]]:
     criteria: dict[str, dict[str, Any]] = {}
     for key in sorted(declared_keys & set(record)):
         values = record[key] if isinstance(record[key], list) else [record[key]]
         for value in values:
-            criteria[f'declared_constraint:{key}:{value}'] = _criterion(
-                'unresolved', reason='no_admitted_mechanical_criterion_for_declared_constraint'
+            criteria[f"declared_constraint:{key}:{value}"] = _criterion(
+                "unresolved",
+                reason="no_admitted_mechanical_criterion_for_declared_constraint",
             )
-    output = record.get('output') or {}
-    for key in sorted(k for k in output if k != 'schema'):
-        criteria[f'declared_output:{key}'] = _criterion(
-            'unresolved', reason='output_declaration_not_realized_by_this_operation', value=output[key]
+    output = record.get("output") or {}
+    for key in sorted(k for k in output if k != "schema"):
+        criteria[f"declared_output:{key}"] = _criterion(
+            "unresolved",
+            reason="output_declaration_not_realized_by_this_operation",
+            value=output[key],
         )
     return criteria
 
 
-def _payload_schema_criterion(authority: CanonicalAuthority, record: dict[str, Any], payload: Any) -> dict[str, Any]:
-    schema_id = (record.get('output') or {}).get('schema')
+def _payload_schema_criterion(
+    authority: CanonicalAuthority, record: dict[str, Any], payload: Any
+) -> dict[str, Any]:
+    schema_id = (record.get("output") or {}).get("schema")
     if not schema_id:
-        return _criterion('not_applicable', reason='profile_declares_no_output_schema')
+        return _criterion("not_applicable", reason="profile_declares_no_output_schema")
     defining = authority.schema_defining(str(schema_id))
     if defining is None:
         return _criterion(
-            'unresolved', schema=schema_id,
-            reason='no_artifact_schema_at_the_governing_revision_defines_the_declared_output_schema',
+            "unresolved",
+            schema=schema_id,
+            reason="no_artifact_schema_at_the_governing_revision_defines_the_declared_output_schema",
         )
     violations = schema_violations(payload, defining.document)
     if violations:
         raise StructuralValidationFailed(
-            'projected payload violates its declared output schema',
-            diagnostics={'criterion': 'payload_schema', 'schema': schema_id, 'violations': violations},
+            "projected payload violates its declared output schema",
+            diagnostics={
+                "criterion": "payload_schema",
+                "schema": schema_id,
+                "violations": violations,
+            },
         )
-    return _criterion('pass', schema=schema_id, schema_artifact=defining.coordinate())
+    return _criterion("pass", schema=schema_id, schema_artifact=defining.coordinate())
 
 
-def _check_profile_fields(record: dict[str, Any], mechanical: frozenset[str], declared: frozenset[str]) -> None:
+def _check_profile_fields(
+    record: dict[str, Any], mechanical: frozenset[str], declared: frozenset[str]
+) -> None:
     unknown = sorted(set(record) - mechanical - declared)
     if unknown:
         raise UnknownSemanticOperator(
-            'profile declares fields this compiler cannot realize',
-            diagnostics={'profile_ref': record.get('id'), 'fields': unknown},
+            "profile declares fields this compiler cannot realize",
+            diagnostics={"profile_ref": record.get("id"), "fields": unknown},
         )
 
 
-def resolve_projection_profile(authority: CanonicalAuthority, profile_ref: str) -> ResolvedProfile:
+def resolve_projection_profile(
+    authority: CanonicalAuthority, profile_ref: str
+) -> ResolvedProfile:
     profile = authority.resolve_profile(profile_ref)
     record = profile.record
     _check_profile_fields(record, _PROJECTION_MECHANICAL, _PROJECTION_DECLARED)
-    sources = record.get('sources')
+    sources = record.get("sources")
     if not isinstance(sources, dict) or not sources:
-        raise InvalidProfile('projection profile declares no sources', diagnostics={'profile_ref': profile_ref})
+        raise InvalidProfile(
+            "projection profile declares no sources",
+            diagnostics={"profile_ref": profile_ref},
+        )
     for source_class, spec in sources.items():
-        if not isinstance(spec, dict) or set(spec) != {'selectors'} or not isinstance(spec['selectors'], list):
+        if (
+            not isinstance(spec, dict)
+            or set(spec) != {"selectors"}
+            or not isinstance(spec["selectors"], list)
+        ):
             raise UnknownSemanticOperator(
-                'projection source declaration must consist of a selector list',
-                diagnostics={'profile_ref': profile_ref, 'source_class': source_class},
+                "projection source declaration must consist of a selector list",
+                diagnostics={"profile_ref": profile_ref, "source_class": source_class},
             )
     return profile
 
 
-def projection_coordinates(authority: CanonicalAuthority, profile_ref: str) -> dict[str, Any]:
+def projection_coordinates(
+    authority: CanonicalAuthority, profile_ref: str
+) -> dict[str, Any]:
     """Resolve the exact pins a projection request must carry; performs no projection."""
     profile = resolve_projection_profile(authority, profile_ref)
-    sources = [authority.resolve_source(profile.catalog, cls) for cls in profile.record['sources']]
+    sources = [
+        authority.resolve_source(profile.catalog, cls)
+        for cls in profile.record["sources"]
+    ]
     return {
-        'authority': {'repository': authority.repository, 'revision': authority.revision},
-        'projection_profile': {'ref': profile.ref, 'digest': profile.digest},
-        'sources': [{'ref': s.ref, 'digest': s.document.digest} for s in sources],
+        "authority": {
+            "repository": authority.repository,
+            "revision": authority.revision,
+        },
+        "projection_profile": {"ref": profile.ref, "digest": profile.digest},
+        "sources": [{"ref": s.ref, "digest": s.document.digest} for s in sources],
     }
 
 
 def _verify_pin(kind: str, ref: str, expected: Any, observed: str) -> None:
     if expected != observed:
         raise RevisionMismatch(
-            f'{kind} digest mismatch for {ref}',
-            diagnostics={'criterion': f'{kind}_digest', 'ref': ref, 'expected_digest': expected, 'observed_digest': observed},
+            f"{kind} digest mismatch for {ref}",
+            diagnostics={
+                "criterion": f"{kind}_digest",
+                "ref": ref,
+                "expected_digest": expected,
+                "observed_digest": observed,
+            },
         )
 
 
@@ -261,35 +340,51 @@ def project_profile(
     _require_pipeline(authority, PROJECTION_ENGINE_REF, _PROJECTION_STEPS)
     _require_selector_language(authority)
     profile = resolve_projection_profile(authority, profile_ref)
-    _verify_pin('profile', profile_ref, profile_digest, profile.digest)
-    resolved = [authority.resolve_source(profile.catalog, cls) for cls in profile.record['sources']]
+    _verify_pin("profile", profile_ref, profile_digest, profile.digest)
+    resolved = [
+        authority.resolve_source(profile.catalog, cls)
+        for cls in profile.record["sources"]
+    ]
     declared_refs = [s.ref for s in resolved]
     if len(set(declared_refs)) != len(declared_refs):
-        raise AmbiguousSemantics('profile declares two source classes resolving to one source', diagnostics={'sources': declared_refs})
+        raise AmbiguousSemantics(
+            "profile declares two source classes resolving to one source",
+            diagnostics={"sources": declared_refs},
+        )
     if set(source_pins) != set(declared_refs):
         raise InvalidRequest(
-            'source pins must name exactly the profile-declared sources',
-            diagnostics={'declared': declared_refs, 'pinned': sorted(source_pins)},
+            "source pins must name exactly the profile-declared sources",
+            diagnostics={"declared": declared_refs, "pinned": sorted(source_pins)},
         )
     artifacts = []
     for source in resolved:
-        _verify_pin('source', source.ref, source_pins[source.ref], source.document.digest)
-        payload, _ = select_records(source.document.document, profile.record['sources'][source.source_class]['selectors'])
+        _verify_pin(
+            "source", source.ref, source_pins[source.ref], source.document.digest
+        )
+        payload, _ = select_records(
+            source.document.document,
+            profile.record["sources"][source.source_class]["selectors"],
+        )
         artifact = {
-            'schema': PROJECTION_ARTIFACT_SCHEMA,
-            'source_ref': source.ref,
-            'source_digest': source.document.digest,
-            'projection_profile_ref': profile.ref,
-            'projection_profile_digest': profile.digest,
-            'payload': normalize(payload),
-            'generated_by': {'compiler': 'l9-semantic-compiler', 'version': compiler_version},
+            "schema": PROJECTION_ARTIFACT_SCHEMA,
+            "source_ref": source.ref,
+            "source_digest": source.document.digest,
+            "projection_profile_ref": profile.ref,
+            "projection_profile_digest": profile.digest,
+            "payload": normalize(payload),
+            "generated_by": {
+                "compiler": "l9-semantic-compiler",
+                "version": compiler_version,
+            },
         }
-        artifact['projection_digest'] = envelope_digest(artifact, 'projection_digest')
+        artifact["projection_digest"] = envelope_digest(artifact, "projection_digest")
         artifacts.append(artifact)
     return artifacts
 
 
-def verify_projection_artifact(authority: CanonicalAuthority, artifact: Any) -> dict[str, Any]:
+def verify_projection_artifact(
+    authority: CanonicalAuthority, artifact: Any
+) -> dict[str, Any]:
     """Independently verify a projection artifact against the governing authority.
 
     Fails closed on any refuted or stale criterion; returns the criteria that hold, including
@@ -299,54 +394,91 @@ def verify_projection_artifact(authority: CanonicalAuthority, artifact: Any) -> 
     violations = schema_violations(artifact, schema.document)
     if violations:
         raise StructuralValidationFailed(
-            'projection artifact violates the canonical projection-artifact schema',
-            diagnostics={'criterion': 'envelope_schema', 'violations': violations},
+            "projection artifact violates the canonical projection-artifact schema",
+            diagnostics={"criterion": "envelope_schema", "violations": violations},
         )
-    criteria: dict[str, dict[str, Any]] = {'envelope_schema': _criterion('pass', schema=schema.coordinate())}
-    recomputed = envelope_digest(artifact, 'projection_digest')
-    if artifact['projection_digest'] != recomputed:
+    criteria: dict[str, dict[str, Any]] = {
+        "envelope_schema": _criterion("pass", schema=schema.coordinate())
+    }
+    recomputed = envelope_digest(artifact, "projection_digest")
+    if artifact["projection_digest"] != recomputed:
         raise RevisionMismatch(
-            'projection digest does not bind the artifact content',
-            diagnostics={'criterion': 'projection_digest', 'expected_digest': recomputed, 'observed_digest': artifact['projection_digest']},
+            "projection digest does not bind the artifact content",
+            diagnostics={
+                "criterion": "projection_digest",
+                "expected_digest": recomputed,
+                "observed_digest": artifact["projection_digest"],
+            },
         )
-    criteria['projection_digest'] = _criterion('pass', digest=recomputed)
-    profile = resolve_projection_profile(authority, artifact['projection_profile_ref'])
-    if artifact['projection_profile_digest'] != profile.digest:
+    criteria["projection_digest"] = _criterion("pass", digest=recomputed)
+    profile = resolve_projection_profile(authority, artifact["projection_profile_ref"])
+    if artifact["projection_profile_digest"] != profile.digest:
         raise RevisionMismatch(
-            'projection profile changed since the artifact was produced; the artifact is stale',
-            diagnostics={'criterion': 'profile_currentness', 'profile_ref': profile.ref,
-                         'artifact_digest': artifact['projection_profile_digest'], 'current_digest': profile.digest},
+            "projection profile changed since the artifact was produced; the artifact is stale",
+            diagnostics={
+                "criterion": "profile_currentness",
+                "profile_ref": profile.ref,
+                "artifact_digest": artifact["projection_profile_digest"],
+                "current_digest": profile.digest,
+            },
         )
-    criteria['profile_currentness'] = _criterion('pass', ref=profile.ref, digest=profile.digest)
+    criteria["profile_currentness"] = _criterion(
+        "pass", ref=profile.ref, digest=profile.digest
+    )
     match = [
-        (cls, src) for cls, src in ((cls, authority.resolve_source(profile.catalog, cls)) for cls in profile.record['sources'])
-        if src.ref == artifact['source_ref']
+        (cls, src)
+        for cls, src in (
+            (cls, authority.resolve_source(profile.catalog, cls))
+            for cls in profile.record["sources"]
+        )
+        if src.ref == artifact["source_ref"]
     ]
     if len(match) != 1:
         raise UnresolvedReference(
-            'artifact source is not a source declared by its projection profile',
-            diagnostics={'criterion': 'source_identity', 'source_ref': artifact['source_ref'], 'profile_ref': profile.ref},
+            "artifact source is not a source declared by its projection profile",
+            diagnostics={
+                "criterion": "source_identity",
+                "source_ref": artifact["source_ref"],
+                "profile_ref": profile.ref,
+            },
         )
     source_class, source = match[0]
-    criteria['source_identity'] = _criterion('pass', ref=source.ref, source_class=source_class, path=source.document.path)
-    if artifact['source_digest'] != source.document.digest:
+    criteria["source_identity"] = _criterion(
+        "pass", ref=source.ref, source_class=source_class, path=source.document.path
+    )
+    if artifact["source_digest"] != source.document.digest:
         raise RevisionMismatch(
-            'canonical source changed since the artifact was produced; the artifact is stale',
-            diagnostics={'criterion': 'source_currentness', 'source_ref': source.ref,
-                         'artifact_digest': artifact['source_digest'], 'current_digest': source.document.digest},
+            "canonical source changed since the artifact was produced; the artifact is stale",
+            diagnostics={
+                "criterion": "source_currentness",
+                "source_ref": source.ref,
+                "artifact_digest": artifact["source_digest"],
+                "current_digest": source.document.digest,
+            },
         )
-    criteria['source_currentness'] = _criterion('pass', digest=source.document.digest, revision=authority.revision)
-    expected_payload, coverage = select_records(source.document.document, profile.record['sources'][source_class]['selectors'])
-    if not _selection_matches(normalize(expected_payload), artifact['payload']):
+    criteria["source_currentness"] = _criterion(
+        "pass", digest=source.document.digest, revision=authority.revision
+    )
+    expected_payload, coverage = select_records(
+        source.document.document, profile.record["sources"][source_class]["selectors"]
+    )
+    if not _selection_matches(normalize(expected_payload), artifact["payload"]):
         raise SemanticDivergence(
-            'projected payload is not the declared selection of the canonical source',
-            diagnostics={'criterion': 'selection_equivalence', 'source_ref': source.ref},
-            first_divergence=_first_divergence(normalize(expected_payload), artifact['payload']),
+            "projected payload is not the declared selection of the canonical source",
+            diagnostics={
+                "criterion": "selection_equivalence",
+                "source_ref": source.ref,
+            },
+            first_divergence=_first_divergence(
+                normalize(expected_payload), artifact["payload"]
+            ),
         )
-    criteria['selection_equivalence'] = _criterion('pass', selectors=len(coverage))
-    criteria['payload_schema'] = _payload_schema_criterion(authority, profile.record, artifact['payload'])
+    criteria["selection_equivalence"] = _criterion("pass", selectors=len(coverage))
+    criteria["payload_schema"] = _payload_schema_criterion(
+        authority, profile.record, artifact["payload"]
+    )
     criteria.update(_declared_constraints(profile.record, _PROJECTION_DECLARED))
-    return {'criteria': criteria, 'selection_coverage': coverage}
+    return {"criteria": criteria, "selection_coverage": coverage}
 
 
 def _selection_matches(expected: Any, observed: Any) -> bool:
@@ -355,8 +487,12 @@ def _selection_matches(expected: Any, observed: Any) -> bool:
 
 def result_from_criteria(criteria: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
     """Map criteria to a receipt result: PASS only when every applicable criterion passed."""
-    unresolved = sorted(name for name, c in criteria.items() if c['status'] not in {'pass', 'not_applicable'})
-    return ('pass' if not unresolved else 'unknown'), unresolved
+    unresolved = sorted(
+        name
+        for name, c in criteria.items()
+        if c["status"] not in {"pass", "not_applicable"}
+    )
+    return ("pass" if not unresolved else "unknown"), unresolved
 
 
 class _Conflict(Exception):
@@ -367,7 +503,11 @@ class _Conflict(Exception):
 
 
 def _identity(item: Any) -> str | None:
-    return item['id'] if isinstance(item, dict) and isinstance(item.get('id'), str) else None
+    return (
+        item["id"]
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+        else None
+    )
 
 
 def _merge(left: Any, right: Any, path: str) -> Any:
@@ -381,42 +521,66 @@ def _merge(left: Any, right: Any, path: str) -> Any:
     if isinstance(left, dict) and isinstance(right, dict):
         merged = dict(left)
         for key, value in right.items():
-            merged[key] = _merge(left[key], value, f'{path}.{key}') if key in left else deepcopy(value)
+            merged[key] = (
+                _merge(left[key], value, f"{path}.{key}")
+                if key in left
+                else deepcopy(value)
+            )
         return merged
     if isinstance(left, list) and isinstance(right, list):
         merged = list(left)
-        positions = {ident: index for index, ident in enumerate(_identity(v) for v in merged) if ident is not None}
+        positions = {
+            ident: index
+            for index, ident in enumerate(_identity(v) for v in merged)
+            if ident is not None
+        }
         for item in right:
             ident = _identity(item)
             if ident is not None and ident in positions:
                 if digest(merged[positions[ident]]) != digest(item):
-                    raise _Conflict(f'{path}[id={ident}]', 'semantic_identity_collision')
+                    raise _Conflict(
+                        f"{path}[id={ident}]", "semantic_identity_collision"
+                    )
                 continue
             if ident is not None:
                 positions[ident] = len(merged)
             merged.append(deepcopy(item))
         return merged
-    raise _Conflict(path, 'scalar_collision' if type(left) is type(right) else 'type_collision')
+    raise _Conflict(
+        path, "scalar_collision" if type(left) is type(right) else "type_collision"
+    )
 
 
-def resolve_composition_profile(authority: CanonicalAuthority, profile_ref: str) -> ResolvedProfile:
+def resolve_composition_profile(
+    authority: CanonicalAuthority, profile_ref: str
+) -> ResolvedProfile:
     profile = authority.resolve_profile(profile_ref)
     record = profile.record
     _check_profile_fields(record, _COMPOSITION_MECHANICAL, _COMPOSITION_DECLARED)
-    accepts = record.get('accepts')
-    if not isinstance(accepts, list) or 'projection_artifact' not in accepts:
-        raise InvalidProfile('composition profile does not accept projection artifacts', diagnostics={'profile_ref': profile_ref})
-    if record.get('merge_strategy') != _SUPPORTED_MERGE or record.get('conflict_result') != 'invalid':
+    accepts = record.get("accepts")
+    if not isinstance(accepts, list) or "projection_artifact" not in accepts:
+        raise InvalidProfile(
+            "composition profile does not accept projection artifacts",
+            diagnostics={"profile_ref": profile_ref},
+        )
+    if (
+        record.get("merge_strategy") != _SUPPORTED_MERGE
+        or record.get("conflict_result") != "invalid"
+    ):
         raise UnknownSemanticOperator(
-            'composition profile declares a merge strategy this compiler does not realize',
-            diagnostics={'profile_ref': profile_ref, 'merge_strategy': record.get('merge_strategy'),
-                         'conflict_result': record.get('conflict_result'), 'supported': _SUPPORTED_MERGE},
+            "composition profile declares a merge strategy this compiler does not realize",
+            diagnostics={
+                "profile_ref": profile_ref,
+                "merge_strategy": record.get("merge_strategy"),
+                "conflict_result": record.get("conflict_result"),
+                "supported": _SUPPORTED_MERGE,
+            },
         )
     return profile
 
 
 def composed_ref(profile_ref: str, components: list[dict[str, Any]]) -> str:
-    profiles = list(dict.fromkeys(str(c['projection_profile_ref']) for c in components))
+    profiles = list(dict.fromkeys(str(c["projection_profile_ref"]) for c in components))
     return f"{profile_ref}#{'+'.join(profiles)}"
 
 
@@ -430,48 +594,66 @@ def compose_projections(
     """Execute the composition pipeline over verified component projections."""
     _require_pipeline(authority, COMPOSITION_ENGINE_REF, _COMPOSITION_STEPS)
     if not isinstance(components, list) or not components:
-        raise InvalidRequest('composition requires at least one component projection')
+        raise InvalidRequest("composition requires at least one component projection")
     verified: list[tuple[dict[str, Any], dict[str, Any]]] = []
     seen: dict[str, str] = {}
     for component in components:
         report = verify_projection_artifact(authority, component)
-        ref = projection_ref(component['projection_profile_ref'], component['source_ref'])
+        ref = projection_ref(
+            component["projection_profile_ref"], component["source_ref"]
+        )
         if ref in seen:
-            if seen[ref] != component['projection_digest']:
+            if seen[ref] != component["projection_digest"]:
                 raise AmbiguousSemantics(
-                    'two components claim one projection identity with different content',
-                    diagnostics={'criterion': 'identity_collision', 'projection_ref': ref},
+                    "two components claim one projection identity with different content",
+                    diagnostics={
+                        "criterion": "identity_collision",
+                        "projection_ref": ref,
+                    },
                 )
             continue
-        seen[ref] = component['projection_digest']
+        seen[ref] = component["projection_digest"]
         verified.append((component, report))
     profile = resolve_composition_profile(authority, profile_ref)
-    _verify_pin('composition_profile', profile_ref, profile_digest, profile.digest)
-    payload: Any = verified[0][0]['payload']
+    _verify_pin("composition_profile", profile_ref, profile_digest, profile.digest)
+    payload: Any = verified[0][0]["payload"]
     for component, _ in verified[1:]:
         try:
-            payload = _merge(payload, component['payload'], '$')
+            payload = _merge(payload, component["payload"], "$")
         except _Conflict as conflict:
             raise AmbiguousSemantics(
-                'component projections conflict; composition fails closed',
-                diagnostics={'criterion': 'semantic_conflict', 'kind': conflict.kind, 'path': conflict.path,
-                             'component': projection_ref(component['projection_profile_ref'], component['source_ref'])},
+                "component projections conflict; composition fails closed",
+                diagnostics={
+                    "criterion": "semantic_conflict",
+                    "kind": conflict.kind,
+                    "path": conflict.path,
+                    "component": projection_ref(
+                        component["projection_profile_ref"], component["source_ref"]
+                    ),
+                },
             ) from None
     composed = {
-        'schema': COMPOSED_ARTIFACT_SCHEMA,
-        'composition_profile': {'ref': profile.ref, 'digest': profile.digest},
-        'components': [
-            {'projection_ref': projection_ref(c['projection_profile_ref'], c['source_ref']), 'projection_digest': c['projection_digest']}
+        "schema": COMPOSED_ARTIFACT_SCHEMA,
+        "composition_profile": {"ref": profile.ref, "digest": profile.digest},
+        "components": [
+            {
+                "projection_ref": projection_ref(
+                    c["projection_profile_ref"], c["source_ref"]
+                ),
+                "projection_digest": c["projection_digest"],
+            }
             for c, _ in verified
         ],
-        'payload': normalize(payload),
+        "payload": normalize(payload),
     }
-    composed['composition_digest'] = envelope_digest(composed, 'composition_digest')
+    composed["composition_digest"] = envelope_digest(composed, "composition_digest")
     component_reports = {
-        projection_ref(c['projection_profile_ref'], c['source_ref']): {
-            'source_ref': c['source_ref'], 'source_digest': c['source_digest'],
-            'projection_profile_ref': c['projection_profile_ref'], 'projection_profile_digest': c['projection_profile_digest'],
-            'criteria': r['criteria'],
+        projection_ref(c["projection_profile_ref"], c["source_ref"]): {
+            "source_ref": c["source_ref"],
+            "source_digest": c["source_digest"],
+            "projection_profile_ref": c["projection_profile_ref"],
+            "projection_profile_digest": c["projection_profile_digest"],
+            "criteria": r["criteria"],
         }
         for c, r in verified
     }
@@ -486,40 +668,50 @@ def verify_composed_projection(
     violations = schema_violations(composed, schema.document)
     if violations:
         raise StructuralValidationFailed(
-            'composed projection violates the canonical composed-projection schema',
-            diagnostics={'criterion': 'envelope_schema', 'violations': violations},
+            "composed projection violates the canonical composed-projection schema",
+            diagnostics={"criterion": "envelope_schema", "violations": violations},
         )
-    recomputed = envelope_digest(composed, 'composition_digest')
-    if composed['composition_digest'] != recomputed:
+    recomputed = envelope_digest(composed, "composition_digest")
+    if composed["composition_digest"] != recomputed:
         raise RevisionMismatch(
-            'composition digest does not bind the composed content',
-            diagnostics={'criterion': 'composition_digest', 'expected_digest': recomputed, 'observed_digest': composed['composition_digest']},
+            "composition digest does not bind the composed content",
+            diagnostics={
+                "criterion": "composition_digest",
+                "expected_digest": recomputed,
+                "observed_digest": composed["composition_digest"],
+            },
         )
     expected, component_reports = compose_projections(
         authority,
-        profile_ref=composed['composition_profile']['ref'],
-        profile_digest=composed['composition_profile']['digest'],
+        profile_ref=composed["composition_profile"]["ref"],
+        profile_digest=composed["composition_profile"]["digest"],
         components=components,
     )
     if digest(expected) != digest(composed):
         raise SemanticDivergence(
-            'composed projection is not the composition of its declared components',
-            diagnostics={'criterion': 'composition_equivalence'},
+            "composed projection is not the composition of its declared components",
+            diagnostics={"criterion": "composition_equivalence"},
             first_divergence=_first_divergence(expected, composed),
         )
-    profile = authority.resolve_profile(composed['composition_profile']['ref'])
+    profile = authority.resolve_profile(composed["composition_profile"]["ref"])
     criteria: dict[str, dict[str, Any]] = {
-        'envelope_schema': _criterion('pass', schema=schema.coordinate()),
-        'composition_digest': _criterion('pass', digest=recomputed),
-        'composition_profile_currentness': _criterion('pass', ref=profile.ref, digest=profile.digest),
-        'component_provenance': _criterion('pass', components=sorted(component_reports)),
-        'component_freshness': _criterion('pass', revision=authority.revision),
-        'composition_equivalence': _criterion('pass'),
-        'payload_schema': _payload_schema_criterion(authority, profile.record, composed['payload']),
+        "envelope_schema": _criterion("pass", schema=schema.coordinate()),
+        "composition_digest": _criterion("pass", digest=recomputed),
+        "composition_profile_currentness": _criterion(
+            "pass", ref=profile.ref, digest=profile.digest
+        ),
+        "component_provenance": _criterion(
+            "pass", components=sorted(component_reports)
+        ),
+        "component_freshness": _criterion("pass", revision=authority.revision),
+        "composition_equivalence": _criterion("pass"),
+        "payload_schema": _payload_schema_criterion(
+            authority, profile.record, composed["payload"]
+        ),
     }
     criteria.update(_declared_constraints(profile.record, _COMPOSITION_DECLARED))
     for ref, report in sorted(component_reports.items()):
-        for name, criterion in report['criteria'].items():
-            if criterion['status'] not in {'pass', 'not_applicable'}:
-                criteria[f'component:{ref}:{name}'] = criterion
-    return {'criteria': criteria, 'components': component_reports}
+        for name, criterion in report["criteria"].items():
+            if criterion["status"] not in {"pass", "not_applicable"}:
+                criteria[f"component:{ref}:{name}"] = criterion
+    return {"criteria": criteria, "components": component_reports}

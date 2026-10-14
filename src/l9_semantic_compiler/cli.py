@@ -57,7 +57,12 @@ def main(argv=None):
         else:
             ap.add_argument("--artifact", required=True)
     args = p.parse_args(argv)
-    if args.cmd in ("project", "compose", "projection-coordinates", "verify-projection"):
+    if args.cmd in (
+        "project",
+        "compose",
+        "projection-coordinates",
+        "verify-projection",
+    ):
         return _projection_command(args)
     if args.cmd == "validate-seeds":
         for name in (
@@ -168,17 +173,25 @@ def main(argv=None):
     return 1
 
 
-def _emit_failure(exc: SemanticCompilerError, command: str, document: object = None) -> int:
+def _emit_failure(
+    exc: SemanticCompilerError, command: str, document: object = None
+) -> int:
     subject: dict = {}
     if isinstance(document, dict):
-        subject = document.get("projection_profile") or document.get("composition_profile") or {}
+        subject = (
+            document.get("projection_profile")
+            or document.get("composition_profile")
+            or {}
+        )
         subject = subject if isinstance(subject, dict) else {}
     authority = document.get("authority") if isinstance(document, dict) else None
     failure = build_failure(
         error=exc,
         pass_ref=exc.pass_ref or f"projection.{command}",
         subject_ref=str(subject.get("ref") or "Unknown"),
-        subject_revision=str((authority or {}).get("revision") or "Unknown") if isinstance(authority, dict) else "Unknown",
+        subject_revision=str((authority or {}).get("revision") or "Unknown")
+        if isinstance(authority, dict)
+        else "Unknown",
         subject_digest=str(subject.get("digest") or "Unknown"),
         passes=(),
     )
@@ -195,14 +208,26 @@ def _projection_command(args) -> int:
                 args.authority_root, args.revision, repository=args.repository
             )
             if args.cmd == "projection-coordinates":
-                print(yaml.safe_dump(projection_coordinates(authority, args.profile), sort_keys=True))
+                print(
+                    yaml.safe_dump(
+                        projection_coordinates(authority, args.profile), sort_keys=True
+                    )
+                )
                 return 0
-            report = verify_projection_artifact(authority, load_artifact_file(args.artifact))
+            report = verify_projection_artifact(
+                authority, load_artifact_file(args.artifact)
+            )
             result, unresolved = result_from_criteria(report["criteria"])
-            print(yaml.safe_dump(
-                {"result": result, "unresolved_criteria": unresolved, "criteria": report["criteria"]},
-                sort_keys=True,
-            ))
+            print(
+                yaml.safe_dump(
+                    {
+                        "result": result,
+                        "unresolved_criteria": unresolved,
+                        "criteria": report["criteria"],
+                    },
+                    sort_keys=True,
+                )
+            )
             return 0 if result == "pass" else 3
         document = load_document(args.request).document
         compiler = SemanticCompiler()
@@ -212,24 +237,29 @@ def _projection_command(args) -> int:
             outcome = compiler.compose(CompositionRequest.from_dict(document))
     except SemanticCompilerError as exc:
         return _emit_failure(exc, args.cmd, document)
-    print(yaml.safe_dump({
-        "status": outcome.status,
-        "operation": outcome.operation,
-        "result": outcome.result,
-        "governing_coordinates": outcome.governing_coordinates,
-        "artifacts": [
+    print(
+        yaml.safe_dump(
             {
-                "ref": e.ref,
-                "digest": e.digest,
-                "path": str(e.path),
-                "content_digest": e.content_digest,
-                "rewritten": e.rewritten,
-                "result": e.result,
-                "unresolved_criteria": list(e.unresolved_criteria),
-                "receipt_path": str(e.receipt_path),
-                "receipt_digest": e.receipt.receipt_digest,
-            }
-            for e in outcome.artifacts
-        ],
-    }, sort_keys=True))
+                "status": outcome.status,
+                "operation": outcome.operation,
+                "result": outcome.result,
+                "governing_coordinates": outcome.governing_coordinates,
+                "artifacts": [
+                    {
+                        "ref": e.ref,
+                        "digest": e.digest,
+                        "path": str(e.path),
+                        "content_digest": e.content_digest,
+                        "rewritten": e.rewritten,
+                        "result": e.result,
+                        "unresolved_criteria": list(e.unresolved_criteria),
+                        "receipt_path": str(e.receipt_path),
+                        "receipt_digest": e.receipt.receipt_digest,
+                    }
+                    for e in outcome.artifacts
+                ],
+            },
+            sort_keys=True,
+        )
+    )
     return 0 if outcome.result == "pass" else 3

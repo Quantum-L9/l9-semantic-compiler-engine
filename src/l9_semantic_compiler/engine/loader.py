@@ -1,10 +1,15 @@
 from __future__ import annotations
+
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-import json, yaml
+
+import yaml
+
 from .canonical import digest_bytes
 from .errors import InvalidSpec
+
 
 @dataclass(frozen=True)
 class LoadedDocument:

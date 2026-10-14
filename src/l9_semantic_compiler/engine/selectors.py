@@ -1,38 +1,58 @@
 from __future__ import annotations
-from copy import deepcopy
+
 import re
+from copy import deepcopy
 from typing import Any
+
 from .errors import InvalidProfile
 
-_FILTER = re.compile(r'^\$\.(?P<collection>[A-Za-z0-9_-]+)\[\?\(@\.(?P<field>[A-Za-z0-9_-]+)\s*(?P<op>==|contains)\s*"(?P<value>[^"]*)"\)\]$')
+_FILTER = re.compile(
+    r'^\$\.(?P<collection>[A-Za-z0-9_-]+)\[\?\(@\.(?P<field>[A-Za-z0-9_-]+)\s*(?P<op>==|contains)\s*"(?P<value>[^"]*)"\)\]$'
+)
+
 
 def select(document: Any, selector: str) -> Any:
-    if selector == "$": return deepcopy(document)
+    if selector == "$":
+        return deepcopy(document)
     m = _FILTER.match(selector)
     if m:
-        if not isinstance(document, dict) or not isinstance(document.get(m['collection']), list):
+        if not isinstance(document, dict) or not isinstance(
+            document.get(m["collection"]), list
+        ):
             raise InvalidProfile(f"selector collection missing: {selector}")
-        out=[]
-        for item in document[m['collection']]:
-            if not isinstance(item, dict): continue
-            actual=item.get(m['field'])
-            ok = actual == m['value'] if m['op']=='==' else (m['value'] in actual if isinstance(actual,(list,str)) else False)
-            if ok: out.append(deepcopy(item))
+        out = []
+        for item in document[m["collection"]]:
+            if not isinstance(item, dict):
+                continue
+            actual = item.get(m["field"])
+            ok = (
+                actual == m["value"]
+                if m["op"] == "=="
+                else (
+                    m["value"] in actual if isinstance(actual, (list, str)) else False
+                )
+            )
+            if ok:
+                out.append(deepcopy(item))
         return out
-    if not selector.startswith("$."): raise InvalidProfile(f"unsupported selector: {selector}")
-    tokens=selector[2:].split('.')
-    cur=document
-    for i,tok in enumerate(tokens):
-        wildcard=tok.endswith('[*]')
-        key=tok[:-3] if wildcard else tok
-        if not isinstance(cur, dict) or key not in cur: raise InvalidProfile(f"missing selector field {key}: {selector}")
-        cur=cur[key]
+    if not selector.startswith("$."):
+        raise InvalidProfile(f"unsupported selector: {selector}")
+    tokens = selector[2:].split(".")
+    cur = document
+    for i, tok in enumerate(tokens):
+        wildcard = tok.endswith("[*]")
+        key = tok[:-3] if wildcard else tok
+        if not isinstance(cur, dict) or key not in cur:
+            raise InvalidProfile(f"missing selector field {key}: {selector}")
+        cur = cur[key]
         if wildcard:
-            if not isinstance(cur,list): raise InvalidProfile(f"selector expects list: {selector}")
-            rest=tokens[i+1:]
-            if not rest: return deepcopy(cur)
-            vals=[]
-            sub='$.'+'.'.join(rest)
+            if not isinstance(cur, list):
+                raise InvalidProfile(f"selector expects list: {selector}")
+            rest = tokens[i + 1 :]
+            if not rest:
+                return deepcopy(cur)
+            vals = []
+            sub = "$." + ".".join(rest)
             for item in cur:
                 vals.append(select(item, sub))
             return vals
@@ -47,14 +67,14 @@ def select(document: Any, selector: str) -> Any:
 # record carrying exactly the selected fields it holds, in source order. Absent fields are never
 # invented; a record lacking a selected field is reported, not padded.
 
-_SEGMENT = re.compile(r'^(?P<key>[A-Za-z0-9_-]+)(?P<all>\[\*\])?$')
+_SEGMENT = re.compile(r"^(?P<key>[A-Za-z0-9_-]+)(?P<all>\[\*\])?$")
 _WHOLE = True
 
 
 class _Present:
     """Mask for a list or mapping that was reached but whose members are selected individually."""
 
-    __slots__ = ('members',)
+    __slots__ = ("members",)
 
     def __init__(self) -> None:
         self.members: dict[Any, Any] = {}
@@ -62,28 +82,34 @@ class _Present:
 
 def _parse(selector: str) -> list[tuple[str, ...]]:
     if not isinstance(selector, str):
-        raise InvalidProfile('selector must be a string', diagnostics={'selector': selector})
-    if selector == '$':
+        raise InvalidProfile(
+            "selector must be a string", diagnostics={"selector": selector}
+        )
+    if selector == "$":
         return []
     m = _FILTER.match(selector)
     if m:
-        return [('field', m['collection']), ('filter', m['field'], m['op'], m['value'])]
-    if not selector.startswith('$.'):
-        raise InvalidProfile(f"unsupported selector: {selector}", diagnostics={'selector': selector})
+        return [("field", m["collection"]), ("filter", m["field"], m["op"], m["value"])]
+    if not selector.startswith("$."):
+        raise InvalidProfile(
+            f"unsupported selector: {selector}", diagnostics={"selector": selector}
+        )
     steps: list[tuple[str, ...]] = []
-    for token in selector[2:].split('.'):
+    for token in selector[2:].split("."):
         seg = _SEGMENT.match(token)
         if not seg:
-            raise InvalidProfile(f"unsupported selector: {selector}", diagnostics={'selector': selector})
-        steps.append(('field', seg['key']))
-        if seg['all']:
-            steps.append(('all',))
+            raise InvalidProfile(
+                f"unsupported selector: {selector}", diagnostics={"selector": selector}
+            )
+        steps.append(("field", seg["key"]))
+        if seg["all"]:
+            steps.append(("all",))
     return steps
 
 
 def _record_label(item: Any, index: int) -> Any:
-    if isinstance(item, dict) and isinstance(item.get('id'), str):
-        return item['id']
+    if isinstance(item, dict) and isinstance(item.get("id"), str):
+        return item["id"]
     return index
 
 
@@ -97,12 +123,14 @@ def _merge_mask(existing: Any, new: Any) -> Any:
     return existing
 
 
-def _mask(value: Any, steps: list[tuple[str, ...]], selector: str, absent: list[Any]) -> Any:
+def _mask(
+    value: Any, steps: list[tuple[str, ...]], selector: str, absent: list[Any]
+) -> Any:
     """Return the selection mask of *steps* over *value*, or None when the path is absent."""
     if not steps:
         return _WHOLE
     step, rest = steps[0], steps[1:]
-    if step[0] == 'field':
+    if step[0] == "field":
         if not isinstance(value, dict) or step[1] not in value:
             return None
         child = _mask(value[step[1]], rest, selector, absent)
@@ -112,9 +140,11 @@ def _mask(value: Any, steps: list[tuple[str, ...]], selector: str, absent: list[
         node.members[step[1]] = child
         return node
     if not isinstance(value, list):
-        raise InvalidProfile(f"selector expects list: {selector}", diagnostics={'selector': selector})
+        raise InvalidProfile(
+            f"selector expects list: {selector}", diagnostics={"selector": selector}
+        )
     node = _Present()
-    if step[0] == 'all':
+    if step[0] == "all":
         for index, item in enumerate(value):
             child = _mask(item, rest, selector, absent)
             if child is None:
@@ -129,7 +159,11 @@ def _mask(value: Any, steps: list[tuple[str, ...]], selector: str, absent: list[
         if not isinstance(item, dict):
             continue
         actual = item.get(field)
-        ok = actual == expected if op == '==' else (expected in actual if isinstance(actual, (list, str)) else False)
+        ok = (
+            actual == expected
+            if op == "=="
+            else (expected in actual if isinstance(actual, (list, str)) else False)
+        )
         if ok:
             node.members[index] = _WHOLE
     if not node.members:
@@ -145,7 +179,9 @@ def _apply(value: Any, mask: Any) -> Any:
     return [_apply(value[index], mask.members[index]) for index in sorted(mask.members)]
 
 
-def select_records(document: Any, selectors: list[str]) -> tuple[Any, list[dict[str, Any]]]:
+def select_records(
+    document: Any, selectors: list[str]
+) -> tuple[Any, list[dict[str, Any]]]:
     """Restrict *document* to the union of *selectors*, preserving source records and order.
 
     Every selector is required: a selector whose path does not resolve in the source, or that
@@ -154,7 +190,7 @@ def select_records(document: Any, selectors: list[str]) -> tuple[Any, list[dict[
     selected field.
     """
     if not isinstance(selectors, list) or not selectors:
-        raise InvalidProfile('selection requires a non-empty selector list')
+        raise InvalidProfile("selection requires a non-empty selector list")
     mask: Any = None
     coverage: list[dict[str, Any]] = []
     for selector in selectors:
@@ -164,8 +200,14 @@ def select_records(document: Any, selectors: list[str]) -> tuple[Any, list[dict[
         if selected is None:
             raise InvalidProfile(
                 f"missing required selector result: {selector}",
-                diagnostics={'selector': selector, 'records_lacking_selection': absent},
+                diagnostics={"selector": selector, "records_lacking_selection": absent},
             )
         mask = _merge_mask(mask, selected)
-        coverage.append({'selector': selector, 'status': 'resolved', 'records_lacking_selection': absent})
+        coverage.append(
+            {
+                "selector": selector,
+                "status": "resolved",
+                "records_lacking_selection": absent,
+            }
+        )
     return _apply(document, mask), coverage
