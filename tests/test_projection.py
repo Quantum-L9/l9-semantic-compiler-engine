@@ -61,6 +61,7 @@ def test_readme_unowned_bytes_survive_owned_region_recompile(tmp_path):
 import hashlib
 import json
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -1391,7 +1392,7 @@ def test_declared_forbidden_criteria_are_evaluated_and_can_reach_pass(
                     ("lifecycle", "$.lifecycles.architecture_pattern"),
                     ("binding_catalog", '$.bindings[?(@.class=="target")]'),
                 ),
-                "unrelated_payloads": {"criterion": "selection_closure"},
+                "unrelated_payloads": {"criterion": "source_authority"},
             },
         },
     )
@@ -1445,7 +1446,7 @@ def test_undefined_forbidden_category_stays_unresolved_beside_defined_ones(
         forbidden=["defined", "undefined"],
         definitions={
             "criterion_language": FORBIDDEN_LANGUAGE,
-            "definitions": {"defined": {"criterion": "selection_closure"}},
+            "definitions": {"defined": {"criterion": "source_authority"}},
         },
     )
     result = _project(authority, WITNESS, tmp_path / "out")
@@ -1494,7 +1495,7 @@ def test_undefined_forbidden_category_stays_unresolved_beside_defined_ones(
         (
             {
                 "criterion_language": FORBIDDEN_LANGUAGE,
-                "definitions": {"c": {"criterion": "selection_closure", "extra": True}},
+                "definitions": {"c": {"criterion": "source_authority", "extra": True}},
             },
             "INVALID_PROFILE",
         ),
@@ -1522,7 +1523,7 @@ def test_forbidden_definitions_are_bound_by_the_profile_catalog_coordinate(
         forbidden=["c"],
         definitions={
             "criterion_language": FORBIDDEN_LANGUAGE,
-            "definitions": {"c": {"criterion": "selection_closure"}},
+            "definitions": {"c": {"criterion": "source_authority"}},
         },
     )
     first = _project(authority, WITNESS, tmp_path / "a")
@@ -1612,4 +1613,337 @@ def test_successor_that_violates_projection_014_fails_closed(
         projection_pass.projection_coordinates,
         authority.open(),
         SUCCESSOR,
+    )
+
+
+def test_source_authority_duplicates_the_load_time_owner_check(authority, tmp_path):
+    # Review finding: source_authority holds a real property (no ledger of another owner), but
+    # CanonicalAuthority already refuses such a ledger at load, so through the public path the
+    # criterion cannot fail on its own. Both halves are pinned here.
+    _witness(
+        authority,
+        ["$.lifecycles.harvest_packet"],
+        forbidden=["domain_payloads"],
+        definitions={
+            "criterion_language": FORBIDDEN_LANGUAGE,
+            "definitions": {"domain_payloads": {"criterion": "source_authority"}},
+        },
+    )
+    passing = _project(authority, WITNESS, tmp_path / "ok")
+    receipt = load_artifact_file(passing.artifacts[0].receipt_path)
+    assert receipt["verification_basis"]["criteria"][
+        "declared_constraint:forbidden:domain_payloads"
+    ] == {"status": "pass", "criterion": "source_authority", "owner": REPOSITORY}
+    catalog = authority.open().resolve_profile(WITNESS).catalog
+    foreign = SimpleNamespace(document={"authority": {"owner": "Quantum-L9/x"}})
+    error = _fails(
+        "STRUCTURAL_VALIDATION_FAILED",
+        "declared_constraint:forbidden:domain_payloads",
+        projection_pass._forbidden_criterion,
+        catalog,
+        "declared_constraint:forbidden:domain_payloads",
+        {"criterion": "source_authority"},
+        "lifecycle",
+        foreign,
+        {},
+    )
+    assert error.diagnostics["observed_owner"] == "Quantum-L9/x"
+    authority.edit(
+        "lifecycle.yaml",
+        lambda d: d["authority"].update(owner="Quantum-L9/some-domain"),
+    )
+    _fails("REVISION_MISMATCH", None, _project, authority, WITNESS, tmp_path / "domain")
+
+
+def test_retired_selection_closure_criterion_is_not_evaluated(authority, tmp_path):
+    # selection_closure only restated selection_equivalence, so it could never fail on its own.
+    _witness(
+        authority,
+        ["$.lifecycles.harvest_packet"],
+        forbidden=["c"],
+        definitions={
+            "criterion_language": FORBIDDEN_LANGUAGE,
+            "definitions": {"c": {"criterion": "selection_closure"}},
+        },
+        schema=False,
+    )
+    _fails(
+        "UNKNOWN_SEMANTIC_OPERATOR", None, _project, authority, WITNESS, tmp_path / "o"
+    )
+
+
+NAMESPACED_PROFILE = "l9.projection/witness-namespaced@1"
+NAMESPACED = "l9.compose/witness-namespaced@1"
+NAMESPACED_MERGE = {
+    "placement": "source_class_namespace",
+    "source_coverage": "exact",
+    "duplicate_source": "conflict",
+    "semantic_identity_collision": "require_equivalence",
+}
+NAMESPACED_SOURCES = {
+    "lifecycle": {"selectors": ["$.artifact_id", "$.lifecycles.harvest_packet"]},
+    "architecture_patterns": {"selectors": ["$.artifact_id", "$.patterns"]},
+    "invariants": {"selectors": ["$.artifact_id", "$.invariants"]},
+}
+
+
+def _namespaced(authority, *, profile=None, composed_schema=None):
+    """Admit a three-source projection profile and its source-namespaced composition."""
+
+    def projections(doc):
+        doc["projection_profiles"].append(
+            {
+                "id": NAMESPACED_PROFILE,
+                "class": "consumer",
+                "consumer": "witness",
+                "purpose": "namespaced witness",
+                "sources": NAMESPACED_SOURCES,
+            }
+        )
+
+    def compositions(doc):
+        doc["profiles"].append(
+            profile
+            or {
+                "id": NAMESPACED,
+                "purpose": "namespaced witness view",
+                "accepts": ["projection_artifact"],
+                "composes": {"projection_profile": NAMESPACED_PROFILE},
+                "merge_strategy": dict(NAMESPACED_MERGE),
+                "conflict_result": "invalid",
+                "output": {"schema": "l9.composed-projection.witness-namespaced/v1"},
+            }
+        )
+
+    authority.edit("projection_profiles.yaml", projections)
+    authority.edit("composition_profiles.yaml", compositions)
+    if composed_schema is not None:
+        (authority.root / "semantics/witness_namespaced.schema.yaml").write_text(
+            yaml.safe_dump(
+                {
+                    "schema": "l9.schema-definition/v1",
+                    "artifact_id": "l9.schema/witness-namespaced@1",
+                    "canonical": True,
+                    **composed_schema,
+                }
+            )
+        )
+        authority.edit(
+            "generic_compiler_manifest.yaml",
+            lambda d: d["requires"]["artifact_schemas"].append(
+                "witness_namespaced.schema.yaml"
+            ),
+        )
+
+
+NAMESPACED_SCHEMA = {
+    "type": "object",
+    "required": ["lifecycle", "architecture_patterns", "invariants"],
+    "properties": {
+        "schema": {"const": "l9.composed-projection.witness-namespaced/v1"},
+        "lifecycle": {"type": "object", "required": ["artifact_id", "lifecycles"]},
+        "architecture_patterns": {
+            "type": "object",
+            "required": ["artifact_id", "patterns"],
+            "properties": {
+                "patterns": {
+                    "type": "array",
+                    "items": {"type": "object", "required": ["id", "class"]},
+                }
+            },
+        },
+        "invariants": {"type": "object", "required": ["artifact_id", "invariants"]},
+    },
+}
+
+
+def _namespaced_components(authority, out):
+    return [e.path for e in _project(authority, NAMESPACED_PROFILE, out).artifacts]
+
+
+def test_namespaced_composition_is_lossless_exact_and_order_independent(
+    authority, tmp_path
+):
+    _namespaced(authority, composed_schema=NAMESPACED_SCHEMA)
+    out = tmp_path / "out"
+    paths = _namespaced_components(authority, out)
+    components = {
+        load_artifact_file(p)["source_ref"]: load_artifact_file(p) for p in paths
+    }
+    # The deep-merge view cannot hold these sources: they share the scalar $.artifact_id.
+    _fails("AMBIGUOUS_SEMANTICS", "semantic_conflict", _compose, authority, paths, out)
+    first = _compose(authority, paths, tmp_path / "a", profile=NAMESPACED)
+    second = _compose(
+        authority, list(reversed(paths)), tmp_path / "b", profile=NAMESPACED
+    )
+    composed = load_artifact_file(first.artifacts[0].path)
+    assert first.result == "pass"
+    assert (
+        Path(first.artifacts[0].path).read_bytes()
+        == Path(second.artifacts[0].path).read_bytes()
+    )
+    assert list(composed["payload"]) == sorted(NAMESPACED_SOURCES)
+    assert [c["source_class"] for c in composed["components"]] == list(
+        NAMESPACED_SOURCES
+    )
+    for entry in composed["components"]:
+        component = components[entry["source_ref"]]
+        assert entry["projection_digest"] == component["projection_digest"]
+        assert entry["source_digest"] == component["source_digest"]
+        assert digest(composed["payload"][entry["source_class"]]) == digest(
+            component["payload"]
+        )
+    receipt = load_artifact_file(first.artifacts[0].receipt_path)
+    assert (
+        receipt["verification_basis"]["criteria"]["payload_schema"]["status"] == "pass"
+    )
+
+
+def test_namespaced_composition_rejects_missing_duplicate_and_foreign_components(
+    authority, tmp_path
+):
+    _namespaced(authority)
+    out = tmp_path / "out"
+    paths = _namespaced_components(authority, out)
+    missing = _fails(
+        "INVALID_REQUEST",
+        "source_coverage",
+        _compose,
+        authority,
+        paths[1:],
+        out,
+        profile=NAMESPACED,
+    )
+    assert len(missing.diagnostics["missing_source_classes"]) == 1
+    _fails(
+        "AMBIGUOUS_SEMANTICS",
+        "duplicate_source",
+        _compose,
+        authority,
+        [*paths, paths[0]],
+        out,
+        profile=NAMESPACED,
+    )
+    foreign = _project(authority, GAR, tmp_path / "gar").artifacts[0].path
+    _fails(
+        "INVALID_REQUEST",
+        "source_coverage",
+        _compose,
+        authority,
+        [*paths, foreign],
+        out,
+        profile=NAMESPACED,
+    )
+
+
+def test_cross_source_identity_must_be_equivalent(authority, tmp_path):
+    pattern = _source(authority, "architecture_patterns.yaml")["patterns"][0]
+    authority.edit("invariants.yaml", lambda d: d["invariants"].append(dict(pattern)))
+    _namespaced(authority)
+    equivalent = _compose(
+        authority,
+        _namespaced_components(authority, tmp_path / "eq"),
+        tmp_path / "eq",
+        profile=NAMESPACED,
+    )
+    assert equivalent.artifacts
+    authority.edit(
+        "invariants.yaml",
+        lambda d: d["invariants"][-1].update(purpose="a different meaning"),
+    )
+    out = tmp_path / "conflict"
+    error = _fails(
+        "AMBIGUOUS_SEMANTICS",
+        "semantic_conflict",
+        _compose,
+        authority,
+        _namespaced_components(authority, out),
+        out,
+        profile=NAMESPACED,
+    )
+    assert error.diagnostics["kind"] == "semantic_identity_collision"
+    assert error.diagnostics["id"] == pattern["id"]
+
+
+@pytest.mark.parametrize(
+    ("mutate", "code"),
+    [
+        (lambda p: p.pop("composes"), "UNKNOWN_SEMANTIC_OPERATOR"),
+        (
+            lambda p: p.update(merge_strategy=dict(_CONSUMER_MERGE)),
+            "UNKNOWN_SEMANTIC_OPERATOR",
+        ),
+        (
+            lambda p: p["merge_strategy"].update(duplicate_source="keep_first"),
+            "UNKNOWN_SEMANTIC_OPERATOR",
+        ),
+        (lambda p: p["composes"].update(extra=True), "INVALID_PROFILE"),
+        (
+            lambda p: p["composes"].update(projection_profile="l9.projection/absent@1"),
+            "UNRESOLVED_REFERENCE",
+        ),
+    ],
+)
+def test_malformed_namespaced_profiles_fail_closed(authority, tmp_path, mutate, code):
+    profile = {
+        "id": NAMESPACED,
+        "purpose": "namespaced witness view",
+        "accepts": ["projection_artifact"],
+        "composes": {"projection_profile": NAMESPACED_PROFILE},
+        "merge_strategy": dict(NAMESPACED_MERGE),
+        "conflict_result": "invalid",
+        "output": {"schema": "l9.composed-projection.witness-namespaced/v1"},
+    }
+    mutate(profile)
+    _namespaced(authority, profile=profile)
+    _fails(
+        code,
+        None,
+        projection_pass.resolve_composition_profile,
+        authority.open(),
+        NAMESPACED,
+    )
+
+
+_CONSUMER_MERGE = {
+    "mappings": "deep_merge_if_disjoint",
+    "sequences": "preserve_source_order",
+    "scalar_collision": "conflict",
+    "semantic_identity_collision": "require_equivalence",
+}
+
+
+def test_tampered_namespace_and_schema_violation_are_detected(authority, tmp_path):
+    schema = json.loads(json.dumps(NAMESPACED_SCHEMA))
+    _namespaced(authority, composed_schema=schema)
+    out = tmp_path / "out"
+    paths = _namespaced_components(authority, out)
+    composed_path = (
+        _compose(authority, paths, out, profile=NAMESPACED).artifacts[0].path
+    )
+    _rewrite(
+        Path(composed_path),
+        lambda d: d["payload"]["lifecycle"].update(artifact_id="rewritten"),
+        redigest=True,
+    )
+    _fails(
+        "SEMANTIC_DIVERGENCE",
+        "composition_equivalence",
+        projection_pass.verify_composed_projection,
+        authority.open(),
+        load_artifact_file(composed_path),
+        [load_artifact_file(p) for p in paths],
+    )
+    authority.edit(
+        "witness_namespaced.schema.yaml",
+        lambda d: d["properties"]["lifecycle"]["required"].append("not_selected"),
+    )
+    _fails(
+        "STRUCTURAL_VALIDATION_FAILED",
+        "payload_schema",
+        _compose,
+        authority,
+        _namespaced_components(authority, tmp_path / "re"),
+        tmp_path / "re",
+        profile=NAMESPACED,
     )
