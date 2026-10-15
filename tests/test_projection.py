@@ -75,7 +75,11 @@ from l9_semantic_compiler.engine.compiler import (
 from l9_semantic_compiler.engine.errors import SemanticCompilerError
 from l9_semantic_compiler.engine.receipts import validate_receipt_document
 from l9_semantic_compiler.engine.registry import CanonicalAuthority
-from l9_semantic_compiler.engine.selectors import select, select_records
+from l9_semantic_compiler.engine.selectors import (
+    select,
+    select_records,
+    selects_content,
+)
 from l9_semantic_compiler.passes import projection as projection_pass
 from l9_semantic_compiler.passes.validate import schema_violations
 
@@ -1313,3 +1317,299 @@ def test_one_manifest_identity_with_two_definitions_is_ambiguous(authority):
         repository=REPOSITORY,
     )
     assert error.diagnostics["artifact_id"] == "l9.compiler/projection-engine@1"
+
+
+# -- declared forbidden categories and profile succession ---------------------------------------
+
+FORBIDDEN_LANGUAGE = {"name": "l9.forbidden-constraint", "version": 1}
+WITNESS = "l9.projection/witness-forbidden@1"
+
+
+def _witness(authority, selectors, *, forbidden, definitions, schema=True):
+    """Admit a witness profile with *forbidden* categories and catalog *definitions*."""
+
+    def edit(doc):
+        doc["projection_profiles"].append(
+            {
+                "id": WITNESS,
+                "class": "consumer",
+                "consumer": "witness",
+                "purpose": "forbidden-category witness",
+                "sources": {"lifecycle": {"selectors": selectors}},
+                "output": {"schema": "l9.projection.witness-forbidden/v1"},
+                "forbidden": forbidden,
+            }
+        )
+        if definitions is not None:
+            doc["forbidden_constraints"] = definitions
+
+    authority.edit("projection_profiles.yaml", edit)
+    if schema:
+        (authority.root / "semantics/witness_forbidden.schema.yaml").write_text(
+            yaml.safe_dump(
+                {
+                    "schema": "l9.schema-definition/v1",
+                    "artifact_id": "l9.schema/witness-forbidden@1",
+                    "canonical": True,
+                    "type": "object",
+                    "required": ["lifecycles"],
+                    "properties": {
+                        "schema": {"const": "l9.projection.witness-forbidden/v1"},
+                        "lifecycles": {"type": "object"},
+                    },
+                }
+            )
+        )
+        authority.edit(
+            "generic_compiler_manifest.yaml",
+            lambda d: d["requires"]["artifact_schemas"].append(
+                "witness_forbidden.schema.yaml"
+            ),
+        )
+
+
+def _excludes(*pairs):
+    return {
+        "criterion": "payload_excludes",
+        "excluded_selections": [
+            {"source_class": cls, "selector": sel} for cls, sel in pairs
+        ],
+    }
+
+
+def test_declared_forbidden_criteria_are_evaluated_and_can_reach_pass(
+    authority, tmp_path
+):
+    _witness(
+        authority,
+        ["$.lifecycles.harvest_packet"],
+        forbidden=["pattern_lifecycle", "unrelated_payloads"],
+        definitions={
+            "criterion_language": FORBIDDEN_LANGUAGE,
+            "definitions": {
+                "pattern_lifecycle": _excludes(
+                    ("lifecycle", "$.lifecycles.architecture_pattern"),
+                    ("binding_catalog", '$.bindings[?(@.class=="target")]'),
+                ),
+                "unrelated_payloads": {"criterion": "selection_closure"},
+            },
+        },
+    )
+    result = _project(authority, WITNESS, tmp_path / "out")
+    receipt = load_artifact_file(result.artifacts[0].receipt_path)
+    criteria = receipt["verification_basis"]["criteria"]
+    assert criteria["declared_constraint:forbidden:pattern_lifecycle"] == {
+        "status": "pass",
+        "criterion": "payload_excludes",
+        "applicable_selections": 1,
+    }
+    assert (
+        criteria["declared_constraint:forbidden:unrelated_payloads"]["status"] == "pass"
+    )
+    assert result.result == "pass" and receipt["result"] == "pass"
+
+
+def test_payload_carrying_a_forbidden_category_is_never_emitted(authority, tmp_path):
+    _witness(
+        authority,
+        ["$.lifecycles.harvest_packet", "$.lifecycles.architecture_pattern.stages"],
+        forbidden=["pattern_lifecycle"],
+        definitions={
+            "criterion_language": FORBIDDEN_LANGUAGE,
+            "definitions": {
+                "pattern_lifecycle": _excludes(
+                    ("lifecycle", "$.lifecycles.architecture_pattern")
+                )
+            },
+        },
+    )
+    out = tmp_path / "out"
+    error = _fails(
+        "STRUCTURAL_VALIDATION_FAILED",
+        "declared_constraint:forbidden:pattern_lifecycle",
+        _project,
+        authority,
+        WITNESS,
+        out,
+    )
+    assert error.diagnostics["excluded_selector"] == "$.lifecycles.architecture_pattern"
+    assert not list(out.rglob("*.json"))
+
+
+def test_undefined_forbidden_category_stays_unresolved_beside_defined_ones(
+    authority, tmp_path
+):
+    _witness(
+        authority,
+        ["$.lifecycles.harvest_packet"],
+        forbidden=["defined", "undefined"],
+        definitions={
+            "criterion_language": FORBIDDEN_LANGUAGE,
+            "definitions": {"defined": {"criterion": "selection_closure"}},
+        },
+    )
+    result = _project(authority, WITNESS, tmp_path / "out")
+    assert result.result == "unknown"
+    assert result.artifacts[0].unresolved_criteria == (
+        "declared_constraint:forbidden:undefined",
+    )
+
+
+@pytest.mark.parametrize(
+    ("definitions", "code"),
+    [
+        (
+            {"criterion_language": {"name": "other", "version": 1}, "definitions": {}},
+            "UNKNOWN_SEMANTIC_OPERATOR",
+        ),
+        ({"definitions": {}}, "INVALID_PROFILE"),
+        (
+            {
+                "criterion_language": FORBIDDEN_LANGUAGE,
+                "definitions": {"c": {"criterion": "keyword_scan"}},
+            },
+            "UNKNOWN_SEMANTIC_OPERATOR",
+        ),
+        (
+            {
+                "criterion_language": FORBIDDEN_LANGUAGE,
+                "definitions": {"c": {"criterion": "payload_excludes"}},
+            },
+            "INVALID_PROFILE",
+        ),
+        (
+            {
+                "criterion_language": FORBIDDEN_LANGUAGE,
+                "definitions": {"c": _excludes(("no_such_class", "$.x"))},
+            },
+            "UNRESOLVED_REFERENCE",
+        ),
+        (
+            {
+                "criterion_language": FORBIDDEN_LANGUAGE,
+                "definitions": {"c": _excludes(("binding_catalog", "$..bindings"))},
+            },
+            "INVALID_PROFILE",
+        ),
+        (
+            {
+                "criterion_language": FORBIDDEN_LANGUAGE,
+                "definitions": {"c": {"criterion": "selection_closure", "extra": True}},
+            },
+            "INVALID_PROFILE",
+        ),
+    ],
+)
+def test_malformed_or_unknown_forbidden_declarations_fail_closed(
+    authority, tmp_path, definitions, code
+):
+    _witness(
+        authority,
+        ["$.lifecycles.harvest_packet"],
+        forbidden=["c"],
+        definitions=definitions,
+        schema=False,
+    )
+    _fails(code, None, _project, authority, WITNESS, tmp_path / "out")
+
+
+def test_forbidden_definitions_are_bound_by_the_profile_catalog_coordinate(
+    authority, tmp_path
+):
+    _witness(
+        authority,
+        ["$.lifecycles.harvest_packet"],
+        forbidden=["c"],
+        definitions={
+            "criterion_language": FORBIDDEN_LANGUAGE,
+            "definitions": {"c": {"criterion": "selection_closure"}},
+        },
+    )
+    first = _project(authority, WITNESS, tmp_path / "a")
+    before = load_artifact_file(first.artifacts[0].receipt_path)
+    authority.edit(
+        "projection_profiles.yaml",
+        lambda d: d["forbidden_constraints"]["definitions"].update(
+            {"c": _excludes(("lifecycle", "$.lifecycles.harvest_packet"))}
+        ),
+    )
+    _fails(
+        "STRUCTURAL_VALIDATION_FAILED",
+        "declared_constraint:forbidden:c",
+        projection_pass.verify_projection_artifact,
+        authority.open(),
+        load_artifact_file(first.artifacts[0].path),
+    )
+    after = authority.open().resolve_profile(WITNESS).catalog.coordinate()
+    assert before["governing_coordinates"]["profile_catalog"] != after
+
+
+def test_selects_content_ignores_absent_and_empty_selections():
+    document = {"a": {"b": [], "c": [{"class": "x"}]}, "d": {}}
+    assert not selects_content(document, "$.a.b")
+    assert not selects_content(document, "$.d")
+    assert not selects_content(document, "$.missing.path")
+    assert not selects_content(document, '$.items[?(@.class=="x")]')
+    assert selects_content(document, "$.a.c")
+    assert selects_content({"items": [{"class": "x"}]}, '$.items[?(@.class=="x")]')
+    with pytest.raises(SemanticCompilerError):
+        selects_content(document, "$..a")
+
+
+SUCCESSOR = "l9.projection/gar-architecture-observer@2"
+
+
+def _successor(authority, mutate):
+    def edit(doc):
+        predecessor = next(p for p in doc["projection_profiles"] if p["id"] == GAR)
+        successor = json.loads(json.dumps(predecessor))
+        successor["id"] = SUCCESSOR
+        successor["successor_of"] = GAR
+        mutate(successor)
+        doc["projection_profiles"].append(successor)
+
+    authority.edit("projection_profiles.yaml", edit)
+
+
+def test_successor_selecting_a_superset_resolves_and_is_receipted(authority, tmp_path):
+    def add_selection(p):
+        p["sources"]["lifecycle"]["selectors"].append("$.lifecycles.profile")
+        p["output"] = {"schema": "l9.projection.gar-architecture-intelligence/v1"}
+
+    _successor(authority, add_selection)
+    result = _project(authority, SUCCESSOR, tmp_path / "out")
+    receipt = load_artifact_file(result.artifacts[0].receipt_path)
+    successor = receipt["verification_basis"]["criteria"]["successor_of"]
+    assert successor["status"] == "pass" and successor["predecessor"] == GAR
+    # The predecessor stays resolvable by its exact identity.
+    assert _project(authority, GAR, tmp_path / "historical").artifacts
+
+
+@pytest.mark.parametrize(
+    ("mutate", "code"),
+    [
+        (
+            lambda p: p["sources"]["lifecycle"]["selectors"].pop(0),
+            "INVALID_PROFILE",
+        ),
+        (lambda p: p["sources"].pop("lifecycle"), "INVALID_PROFILE"),
+        (lambda p: p.update(consumer="someone-else"), "INVALID_PROFILE"),
+        (lambda p: p.update({"class": "runtime"}), "INVALID_PROFILE"),
+        (
+            lambda p: p.update(successor_of="l9.projection/absent@1"),
+            "UNRESOLVED_REFERENCE",
+        ),
+        (lambda p: p.update(successor_of=SUCCESSOR), "INVALID_PROFILE"),
+    ],
+)
+def test_successor_that_violates_projection_014_fails_closed(
+    authority, tmp_path, mutate, code
+):
+    _successor(authority, mutate)
+    _fails(
+        code,
+        None,
+        projection_pass.projection_coordinates,
+        authority.open(),
+        SUCCESSOR,
+    )

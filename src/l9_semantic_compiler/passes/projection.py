@@ -17,7 +17,7 @@ from ..engine.errors import (
 )
 from ..engine.models import SemanticIR
 from ..engine.registry import CanonicalAuthority, CanonicalDocument, ResolvedProfile
-from ..engine.selectors import select, select_records
+from ..engine.selectors import select, select_records, selects_content
 from .equivalence import _first_divergence
 from .validate import schema_violations
 
@@ -142,9 +142,12 @@ _COMPOSITION_STEPS = (
 # Projection-profile fields the engine evaluates mechanically, and declared constraints it can
 # only report. Any other field could alter the projection and is refused.
 _PROJECTION_MECHANICAL = frozenset(
-    {"id", "class", "consumer", "purpose", "sources", "output"}
+    {"id", "class", "consumer", "purpose", "sources", "output", "successor_of"}
 )
 _PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
+# A profile's ``forbidden`` categories are evaluated only through criteria its catalog declares
+# in this language; a category the catalog leaves undefined stays unresolved.
+FORBIDDEN_CRITERION_LANGUAGE = {"name": "l9.forbidden-constraint", "version": 1}
 _COMPOSITION_MECHANICAL = frozenset(
     {"id", "purpose", "accepts", "merge_strategy", "conflict_result", "output"}
 )
@@ -238,6 +241,178 @@ def _declared_constraints(
     return criteria
 
 
+def _forbidden_definitions(catalog: CanonicalDocument) -> dict[str, Any] | None:
+    """The catalog's declared forbidden-constraint definitions, or None when it declares none."""
+    declared = catalog.document.get("forbidden_constraints")
+    if declared is None:
+        return None
+    if not isinstance(declared, dict) or set(declared) != {
+        "criterion_language",
+        "definitions",
+    }:
+        raise InvalidProfile(
+            "forbidden_constraints must declare exactly criterion_language and definitions",
+            diagnostics={"catalog": catalog.path},
+        )
+    if declared["criterion_language"] != FORBIDDEN_CRITERION_LANGUAGE:
+        raise UnknownSemanticOperator(
+            "forbidden-constraint criterion language is not the language this compiler evaluates",
+            diagnostics={
+                "declared": declared["criterion_language"],
+                "supported": FORBIDDEN_CRITERION_LANGUAGE,
+            },
+        )
+    if not isinstance(declared["definitions"], dict):
+        raise InvalidProfile(
+            "forbidden_constraints.definitions must map each category to its criterion",
+            diagnostics={"catalog": catalog.path},
+        )
+    return declared["definitions"]
+
+
+def _forbidden_criterion(
+    catalog: CanonicalDocument,
+    name: str,
+    definition: Any,
+    source_class: str,
+    payload: Any,
+) -> dict[str, Any]:
+    """Evaluate one declared forbidden category against one projected payload, failing closed.
+
+    ``selection_closure`` holds by construction once the artifact is verified as the exact
+    declared selection of a declared source. ``payload_excludes`` names canonical paths that carry
+    the category; the payload of the matching source class must select nothing at any of them.
+    """
+    kind = definition.get("criterion") if isinstance(definition, dict) else None
+    if kind == "selection_closure":
+        if set(definition) != {"criterion"}:
+            raise InvalidProfile(
+                "selection_closure takes no parameters", diagnostics={"criterion": name}
+            )
+        return _criterion(
+            "pass", criterion=kind, basis=["source_identity", "selection_equivalence"]
+        )
+    if kind != "payload_excludes":
+        raise UnknownSemanticOperator(
+            "forbidden category declares a criterion this compiler cannot evaluate",
+            diagnostics={"criterion": name, "declared": definition},
+        )
+    excluded = definition.get("excluded_selections")
+    if (
+        set(definition) != {"criterion", "excluded_selections"}
+        or not isinstance(excluded, list)
+        or not excluded
+    ):
+        raise InvalidProfile(
+            "payload_excludes requires a non-empty excluded_selections list",
+            diagnostics={"criterion": name},
+        )
+    declared_classes = catalog.document.get("source_classes") or {}
+    applicable = 0
+    for entry in excluded:
+        if not isinstance(entry, dict) or set(entry) != {"source_class", "selector"}:
+            raise InvalidProfile(
+                "each excluded selection is exactly a source_class and a selector",
+                diagnostics={"criterion": name, "entry": entry},
+            )
+        if entry["source_class"] not in declared_classes:
+            raise UnresolvedReference(
+                "excluded selection names a source class the catalog does not declare",
+                diagnostics={"criterion": name, "source_class": entry["source_class"]},
+            )
+        if entry["source_class"] != source_class:
+            selects_content({}, entry["selector"])  # grammar is checked for every entry
+            continue
+        applicable += 1
+        if selects_content(payload, entry["selector"]):
+            raise StructuralValidationFailed(
+                "projected payload carries content its profile forbids",
+                diagnostics={
+                    "criterion": name,
+                    "source_class": source_class,
+                    "excluded_selector": entry["selector"],
+                },
+            )
+    return _criterion("pass", criterion=kind, applicable_selections=applicable)
+
+
+def _forbidden_criteria(
+    profile: ResolvedProfile, source_class: str, payload: Any
+) -> dict[str, dict[str, Any]]:
+    tokens = profile.record.get("forbidden")
+    if tokens is None:
+        return {}
+    definitions = _forbidden_definitions(profile.catalog)
+    criteria: dict[str, dict[str, Any]] = {}
+    for token in tokens if isinstance(tokens, list) else [tokens]:
+        name = f"declared_constraint:forbidden:{token}"
+        definition = (
+            definitions.get(token)
+            if definitions is not None and isinstance(token, str)
+            else None
+        )
+        criteria[name] = (
+            _criterion(
+                "unresolved",
+                reason="no_admitted_mechanical_criterion_for_declared_constraint",
+            )
+            if definition is None
+            else _forbidden_criterion(
+                profile.catalog, name, definition, source_class, payload
+            )
+        )
+    return criteria
+
+
+def _succession_criterion(
+    authority: CanonicalAuthority, record: dict[str, Any]
+) -> dict[str, Any]:
+    """PROJECTION-014: a successor names one existing predecessor of the same class and consumer
+    and selects a superset of it; every predecessor selector must be kept for its source class."""
+    ref, target = record.get("id"), record.get("successor_of")
+    if not isinstance(target, str) or target == ref:
+        raise InvalidProfile(
+            "successor_of must name one other exact profile version",
+            diagnostics={"profile_ref": ref, "successor_of": target},
+        )
+    predecessor = authority.resolve_profile(target)
+    for key in ("class", "consumer"):
+        if predecessor.record.get(key) != record.get(key):
+            raise InvalidProfile(
+                "a successor keeps its predecessor's class and consumer",
+                diagnostics={
+                    "criterion": "successor_of",
+                    "profile_ref": ref,
+                    "field": key,
+                    "predecessor": predecessor.record.get(key),
+                    "successor": record.get(key),
+                },
+            )
+    missing = []
+    for source_class, spec in (predecessor.record.get("sources") or {}).items():
+        kept = set((record["sources"].get(source_class) or {}).get("selectors") or [])
+        missing.extend(
+            {"source_class": source_class, "selector": selector}
+            for selector in (spec or {}).get("selectors") or []
+            if selector not in kept
+        )
+    if missing:
+        raise InvalidProfile(
+            "a successor must select a superset of its predecessor",
+            diagnostics={
+                "criterion": "successor_of",
+                "profile_ref": ref,
+                "missing_selections": missing,
+            },
+        )
+    return _criterion(
+        "pass",
+        rule="PROJECTION-014",
+        predecessor=predecessor.ref,
+        predecessor_digest=predecessor.digest,
+    )
+
+
 def _payload_schema_criterion(
     authority: CanonicalAuthority, record: dict[str, Any], payload: Any
 ) -> dict[str, Any]:
@@ -297,6 +472,8 @@ def resolve_projection_profile(
                 "projection source declaration must consist of a selector list",
                 diagnostics={"profile_ref": profile_ref, "source_class": source_class},
             )
+    if "successor_of" in record:
+        _succession_criterion(authority, record)
     return profile
 
 
@@ -483,7 +660,12 @@ def verify_projection_artifact(
     criteria["payload_schema"] = _payload_schema_criterion(
         authority, profile.record, artifact["payload"]
     )
-    criteria.update(_declared_constraints(profile.record, _PROJECTION_DECLARED))
+    if "successor_of" in profile.record:
+        criteria["successor_of"] = _succession_criterion(authority, profile.record)
+    criteria.update(_forbidden_criteria(profile, source_class, artifact["payload"]))
+    criteria.update(
+        _declared_constraints(profile.record, _PROJECTION_DECLARED - {"forbidden"})
+    )
     return {"criteria": criteria, "selection_coverage": coverage}
 
 
