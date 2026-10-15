@@ -1437,6 +1437,83 @@ def test_payload_carrying_a_forbidden_category_is_never_emitted(authority, tmp_p
     assert not list(out.rglob("*.json"))
 
 
+def _records(authority):
+    authority.edit(
+        "lifecycle.yaml",
+        lambda d: d.update(
+            records=[
+                {"id": "a", "class": "target", "secret": "forbidden"},
+                {"id": "b", "class": "provider", "secret": "allowed"},
+            ]
+        ),
+    )
+
+
+def test_exclusion_is_decided_by_the_source_record_not_the_projected_fields(
+    authority, tmp_path
+):
+    # Codex review (PR #13): a selection that keeps a field of an excluded record but drops the
+    # filter discriminator must not pass because the reduced payload no longer matches the filter.
+    _records(authority)
+    _witness(
+        authority,
+        ["$.records[*].secret"],
+        forbidden=["target_records"],
+        definitions={
+            "criterion_language": FORBIDDEN_LANGUAGE,
+            "definitions": {
+                "target_records": _excludes(
+                    ("lifecycle", '$.records[?(@.class=="target")]')
+                )
+            },
+        },
+        schema=False,
+    )
+    out = tmp_path / "out"
+    error = _fails(
+        "STRUCTURAL_VALIDATION_FAILED",
+        "declared_constraint:forbidden:target_records",
+        _project,
+        authority,
+        WITNESS,
+        out,
+    )
+    assert error.diagnostics["excluded_selector"] == '$.records[?(@.class=="target")]'
+    assert not list(out.rglob("*.json"))
+
+
+@pytest.mark.parametrize(
+    "selectors",
+    [['$.records[?(@.class=="provider")]'], ["$.lifecycles.harvest_packet"]],
+)
+def test_selection_disjoint_from_the_excluded_records_still_passes(
+    authority, tmp_path, selectors
+):
+    _records(authority)
+    _witness(
+        authority,
+        selectors,
+        forbidden=["target_records"],
+        definitions={
+            "criterion_language": FORBIDDEN_LANGUAGE,
+            "definitions": {
+                "target_records": _excludes(
+                    ("lifecycle", '$.records[?(@.class=="target")]')
+                )
+            },
+        },
+        schema=False,
+    )
+    result = _project(authority, WITNESS, tmp_path / "out")
+    receipt = load_artifact_file(result.artifacts[0].receipt_path)
+    assert (
+        receipt["verification_basis"]["criteria"][
+            "declared_constraint:forbidden:target_records"
+        ]["status"]
+        == "pass"
+    )
+
+
 def test_undefined_forbidden_category_stays_unresolved_beside_defined_ones(
     authority, tmp_path
 ):
@@ -1616,6 +1693,25 @@ def test_successor_that_violates_projection_014_fails_closed(
     )
 
 
+def test_successor_of_a_composition_profile_is_refused(authority):
+    # Codex review (PR #13): with class and consumer both omitted, naming a composition profile
+    # (no sources) made the class/consumer and superset checks vacuous.
+    def name_composition(p):
+        p.pop("class", None)
+        p.pop("consumer", None)
+        p["successor_of"] = CONSUMER_VIEW
+
+    _successor(authority, name_composition)
+    error = _fails(
+        "INVALID_PROFILE",
+        "successor_of",
+        projection_pass.projection_coordinates,
+        authority.open(),
+        SUCCESSOR,
+    )
+    assert error.diagnostics["successor_of"] == CONSUMER_VIEW
+
+
 def test_source_authority_duplicates_the_load_time_owner_check(authority, tmp_path):
     # Review finding: source_authority holds a real property (no ledger of another owner), but
     # CanonicalAuthority already refuses such a ledger at load, so through the public path the
@@ -1645,6 +1741,7 @@ def test_source_authority_duplicates_the_load_time_owner_check(authority, tmp_pa
         {"criterion": "source_authority"},
         "lifecycle",
         foreign,
+        [],
         {},
     )
     assert error.diagnostics["observed_owner"] == "Quantum-L9/x"

@@ -17,7 +17,12 @@ from ..engine.errors import (
 )
 from ..engine.models import SemanticIR
 from ..engine.registry import CanonicalAuthority, CanonicalDocument, ResolvedProfile
-from ..engine.selectors import select, select_records, selects_content
+from ..engine.selectors import (
+    select,
+    select_records,
+    selections_overlap,
+    selects_content,
+)
 from .equivalence import _first_divergence
 from .validate import schema_violations
 
@@ -293,14 +298,16 @@ def _forbidden_criterion(
     definition: Any,
     source_class: str,
     source: CanonicalDocument,
+    selectors: list[str],
     payload: Any,
 ) -> dict[str, Any]:
     """Evaluate one declared forbidden category against one projected payload, failing closed.
 
     ``source_authority`` requires the source ledger to be owned by the catalog's own authority,
     so a profile cannot carry a ledger a domain semantic owner holds. ``payload_excludes`` names
-    canonical paths that carry the category; the payload of the matching source class must select
-    nothing at any of them.
+    canonical paths that carry the category; the profile's selection of the matching source class
+    must reach nothing they select in the canonical source, and the payload must select nothing at
+    any of them.
     """
     kind = definition.get("criterion") if isinstance(definition, dict) else None
     if kind == "source_authority":
@@ -358,7 +365,11 @@ def _forbidden_criterion(
             selects_content({}, entry["selector"])  # grammar is checked for every entry
             continue
         applicable += 1
-        if selects_content(payload, entry["selector"]):
+        # Decided against the canonical source, not only the payload: a selection that keeps
+        # fields of an excluded record but drops its filter discriminator still overlaps it.
+        if selections_overlap(
+            source.document, selectors, entry["selector"]
+        ) or selects_content(payload, entry["selector"]):
             raise StructuralValidationFailed(
                 "projected payload carries content its profile forbids",
                 diagnostics={
@@ -395,17 +406,30 @@ def _forbidden_criteria(
             )
             if definition is None
             else _forbidden_criterion(
-                profile.catalog, name, definition, source_class, source, payload
+                profile.catalog,
+                name,
+                definition,
+                source_class,
+                source,
+                (profile.record.get("sources") or {})
+                .get(source_class, {})
+                .get("selectors")
+                or [],
+                payload,
             )
         )
     return criteria
 
 
 def _succession_criterion(
-    authority: CanonicalAuthority, record: dict[str, Any]
+    authority: CanonicalAuthority, profile: ResolvedProfile
 ) -> dict[str, Any]:
     """PROJECTION-014: a successor names one existing predecessor of the same class and consumer
-    and selects a superset of it; every predecessor selector must be kept for its source class."""
+    and selects a superset of it; every predecessor selector must be kept for its source class.
+
+    The predecessor must be a projection profile of the same catalog: another kind of profile
+    (a composition profile carries no ``sources``) would make the superset test vacuous."""
+    record = profile.record
     ref, target = record.get("id"), record.get("successor_of")
     if not isinstance(target, str) or target == ref:
         raise InvalidProfile(
@@ -413,6 +437,22 @@ def _succession_criterion(
             diagnostics={"profile_ref": ref, "successor_of": target},
         )
     predecessor = authority.resolve_profile(target)
+    predecessor_sources = predecessor.record.get("sources")
+    if (
+        predecessor.catalog.path != profile.catalog.path
+        or not isinstance(predecessor_sources, dict)
+        or not predecessor_sources
+    ):
+        raise InvalidProfile(
+            "successor_of must name a projection profile of the same catalog",
+            diagnostics={
+                "criterion": "successor_of",
+                "profile_ref": ref,
+                "successor_of": target,
+                "predecessor_catalog": predecessor.catalog.path,
+                "successor_catalog": profile.catalog.path,
+            },
+        )
     for key in ("class", "consumer"):
         if predecessor.record.get(key) != record.get(key):
             raise InvalidProfile(
@@ -426,7 +466,7 @@ def _succession_criterion(
                 },
             )
     missing = []
-    for source_class, spec in (predecessor.record.get("sources") or {}).items():
+    for source_class, spec in predecessor_sources.items():
         kept = set((record["sources"].get(source_class) or {}).get("selectors") or [])
         missing.extend(
             {"source_class": source_class, "selector": selector}
@@ -510,7 +550,7 @@ def resolve_projection_profile(
                 diagnostics={"profile_ref": profile_ref, "source_class": source_class},
             )
     if "successor_of" in record:
-        _succession_criterion(authority, record)
+        _succession_criterion(authority, profile)
     return profile
 
 
@@ -698,7 +738,7 @@ def verify_projection_artifact(
         authority, profile.record, artifact["payload"]
     )
     if "successor_of" in profile.record:
-        criteria["successor_of"] = _succession_criterion(authority, profile.record)
+        criteria["successor_of"] = _succession_criterion(authority, profile)
     criteria.update(
         _forbidden_criteria(profile, source_class, source.document, artifact["payload"])
     )

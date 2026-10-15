@@ -197,6 +197,39 @@ def selects_content(document: Any, selector: str) -> bool:
     return mask is not None and _has_content(document, mask)
 
 
+def _intersect(left: Any, right: Any) -> Any:
+    if left is None or right is None:
+        return None
+    if left is _WHOLE:
+        return right
+    if right is _WHOLE:
+        return left
+    node = _Present()
+    for key, sub in left.members.items():
+        if key in right.members:
+            both = _intersect(sub, right.members[key])
+            if both is not None:
+                node.members[key] = both
+    return node if node.members else None
+
+
+def selections_overlap(document: Any, selectors: list[str], excluded: str) -> bool:
+    """True when the union of *selectors* over *document* reaches content *excluded* also selects.
+
+    Both masks are taken over the same source document, so a filter is decided by the source
+    record and never by whatever subset of its fields a selection happens to keep: selecting
+    ``$.items[*].secret`` overlaps ``$.items[?(@.class=="x")]`` on every ``x`` record even though
+    the projected record no longer carries ``class``.
+    """
+    selected: Any = None
+    for selector in selectors:
+        mask = _mask(document, _parse(selector), selector, [])
+        if mask is not None:
+            selected = _merge_mask(selected, mask)
+    common = _intersect(selected, _mask(document, _parse(excluded), excluded, []))
+    return common is not None and _has_content(document, common)
+
+
 def select_records(
     document: Any, selectors: list[str]
 ) -> tuple[Any, list[dict[str, Any]]]:
