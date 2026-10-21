@@ -54,6 +54,13 @@ def main(argv=None):
         ap.add_argument("--repository", required=True)
         if name == "projection-coordinates":
             ap.add_argument("--profile", required=True)
+            ap.add_argument(
+                "--source-class",
+                action="append",
+                default=None,
+                help="restrict the pins to this declared source class (repeatable); "
+                "the printed request carries the same restriction",
+            )
         else:
             ap.add_argument("--artifact", required=True)
     args = p.parse_args(argv)
@@ -210,7 +217,10 @@ def _projection_command(args) -> int:
             if args.cmd == "projection-coordinates":
                 print(
                     yaml.safe_dump(
-                        projection_coordinates(authority, args.profile), sort_keys=True
+                        projection_coordinates(
+                            authority, args.profile, args.source_class
+                        ),
+                        sort_keys=True,
                     )
                 )
                 return 0
