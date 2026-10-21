@@ -487,16 +487,18 @@ def verify_projection_artifact(
     criteria["profile_currentness"] = _criterion(
         "pass", ref=profile.ref, digest=profile.digest
     )
-    # The artifact binds exactly one source. A sibling class the authority cannot
-    # resolve at this revision can never be that source, so it is reported on the
-    # criterion rather than refuting an artifact it does not touch. The artifact's own
-    # source must still resolve, match, and be current, or verification fails closed.
+    # The artifact binds exactly one source. A sibling class that resolves to no
+    # canonical source at this revision can never be that source, so it is reported
+    # on the criterion rather than refuting an artifact it does not touch. Only that
+    # case is tolerated: an ambiguous class (a path registered more than once) or a
+    # non-projectable one could still name the artifact's source, so those stay
+    # fail-closed. The artifact's own source must resolve, match, and be current.
     match = []
     unresolved_siblings = []
     for cls in profile.record["sources"]:
         try:
             src = authority.resolve_source(profile.catalog, cls)
-        except (UnresolvedReference, AmbiguousSemantics, InvalidProfile) as exc:
+        except UnresolvedReference as exc:
             unresolved_siblings.append(
                 {"source_class": cls, "error": exc.__class__.__name__}
             )

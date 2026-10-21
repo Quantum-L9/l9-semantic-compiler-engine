@@ -55,9 +55,8 @@ def test_source_class_restriction_emits_the_same_bytes_as_the_whole_profile(
     # A restricted request never widens the pin set: the pins are exactly the covered sources.
     assert [p["ref"] for p in request["sources"]] == ["l9.source/invariants@1"]
     # Unrestricted coordinates are unchanged in shape and carry no restriction field.
-    assert "source_classes" not in projection_pass.projection_coordinates(
-        authority.open(), GAR
-    )
+    unrestricted = projection_pass.projection_coordinates(authority.open(), GAR)
+    assert "source_classes" not in unrestricted
 
 
 def test_source_class_restriction_projects_past_an_unresolvable_sibling_class(
@@ -189,3 +188,51 @@ def test_projection_coordinates_cli_accepts_source_class_restriction(authority, 
     printed = yaml.safe_load(capsys.readouterr().out)
     assert printed["source_classes"] == ["invariants"]
     assert [s["ref"] for s in printed["sources"]] == ["l9.source/invariants@1"]
+
+
+def test_ambiguous_or_non_projectable_sibling_class_still_fails_verification(
+    authority, tmp_path
+):
+    # Only a sibling class with no canonical source is reportable. A class whose
+    # canonical path is registered more than once, or whose source forbids
+    # projection, could still name the artifact's source, so verification of an
+    # artifact from any class of that profile stays fail-closed.
+    request = _restricted_request(authority, GAR, ["invariants"], tmp_path / "out")
+    result = SemanticCompiler().project(ProjectionRequest.from_dict(request))
+    artifact = load_artifact_file(result.artifacts[0].path)
+    vocabulary = next(
+        s
+        for s in yaml.safe_load(
+            (authority.root / "semantics/canonical_sources.yaml").read_text()
+        )["sources"]
+        if s["id"] == "l9.source/vocabulary@1"
+    )
+    authority.edit(
+        "canonical_sources.yaml",
+        lambda d: d["sources"].append(
+            dict(vocabulary, id="l9.source/vocabulary-twin@1")
+        ),
+    )
+    _fails(
+        "AMBIGUOUS_SEMANTICS",
+        None,
+        projection_pass.verify_projection_artifact,
+        authority.open(),
+        artifact,
+    )
+    second = Authority(tmp_path / "forbidden")
+    other = _restricted_request(second, GAR, ["invariants"], tmp_path / "out2")
+    forbidden = SemanticCompiler().project(ProjectionRequest.from_dict(other))
+    second.edit(
+        "canonical_sources.yaml",
+        lambda d: next(
+            s for s in d["sources"] if s["id"] == "l9.source/vocabulary@1"
+        ).update({"projection_allowed": False}),
+    )
+    _fails(
+        "INVALID_PROFILE",
+        None,
+        projection_pass.verify_projection_artifact,
+        second.open(),
+        load_artifact_file(forbidden.artifacts[0].path),
+    )
