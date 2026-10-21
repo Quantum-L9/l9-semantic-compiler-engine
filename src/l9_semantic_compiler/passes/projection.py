@@ -554,16 +554,61 @@ def resolve_projection_profile(
     return profile
 
 
+def requested_source_classes(
+    profile: ResolvedProfile, source_classes: Any
+) -> list[str]:
+    """The declared source classes a request covers, in profile order.
+
+    `None` is the whole profile. An explicit list must name distinct classes the profile
+    declares; an undeclared class is a request error, never silently ignored, so a
+    restricted request can only ever narrow the profile, not extend it.
+    """
+    declared = [str(cls) for cls in profile.record["sources"]]
+    if source_classes is None:
+        return declared
+    if not isinstance(source_classes, (list, tuple)):
+        raise InvalidRequest(
+            "source_classes must name distinct declared source classes",
+            diagnostics={"profile_ref": profile.ref, "source_classes": source_classes},
+        )
+    requested = list(source_classes)
+    if (
+        not requested
+        or not all(isinstance(cls, str) and cls for cls in requested)
+        or len(set(requested)) != len(requested)
+    ):
+        raise InvalidRequest(
+            "source_classes must name distinct declared source classes",
+            diagnostics={"profile_ref": profile.ref, "source_classes": requested},
+        )
+    undeclared = [cls for cls in requested if cls not in declared]
+    if undeclared:
+        raise InvalidRequest(
+            "requested source class is not declared by the projection profile",
+            diagnostics={
+                "profile_ref": profile.ref,
+                "undeclared": undeclared,
+                "declared": declared,
+            },
+        )
+    return [cls for cls in declared if cls in requested]
+
+
 def projection_coordinates(
-    authority: CanonicalAuthority, profile_ref: str
+    authority: CanonicalAuthority,
+    profile_ref: str,
+    source_classes: list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
-    """Resolve the exact pins a projection request must carry; performs no projection."""
+    """Resolve the exact pins a projection request must carry; performs no projection.
+
+    With `source_classes`, only those declared classes are resolved and pinned, and the
+    returned request carries the same restriction, so a profile whose other classes the
+    authority cannot resolve at this revision can still be projected source by source.
+    """
     profile = resolve_projection_profile(authority, profile_ref)
-    sources = [
-        authority.resolve_source(profile.catalog, cls)
-        for cls in profile.record["sources"]
-    ]
-    return {
+    classes = requested_source_classes(profile, source_classes)
+    sources = [authority.resolve_source(profile.catalog, cls) for cls in classes]
+    coordinates = {
         "authority": {
             "repository": authority.repository,
             "revision": authority.revision,
@@ -571,6 +616,9 @@ def projection_coordinates(
         "projection_profile": {"ref": profile.ref, "digest": profile.digest},
         "sources": [{"ref": s.ref, "digest": s.document.digest} for s in sources],
     }
+    if source_classes is not None:
+        coordinates["source_classes"] = classes
+    return coordinates
 
 
 def _verify_pin(kind: str, ref: str, expected: Any, observed: str) -> None:
@@ -593,16 +641,20 @@ def project_profile(
     profile_digest: str,
     source_pins: dict[str, str],
     compiler_version: str,
+    source_classes: list[str] | tuple[str, ...] | None = None,
 ) -> list[dict[str, Any]]:
-    """Execute the projection pipeline; returns one envelope-complete artifact per declared source."""
+    """Execute the projection pipeline; returns one envelope-complete artifact per covered source.
+
+    The whole profile is covered unless `source_classes` restricts the request to an
+    explicit subset of its declared classes. Each artifact binds exactly one source, so
+    the bytes emitted for a source do not depend on which sibling classes were requested.
+    """
     _require_pipeline(authority, PROJECTION_ENGINE_REF, _PROJECTION_STEPS)
     _require_selector_language(authority)
     profile = resolve_projection_profile(authority, profile_ref)
     _verify_pin("profile", profile_ref, profile_digest, profile.digest)
-    resolved = [
-        authority.resolve_source(profile.catalog, cls)
-        for cls in profile.record["sources"]
-    ]
+    classes = requested_source_classes(profile, source_classes)
+    resolved = [authority.resolve_source(profile.catalog, cls) for cls in classes]
     declared_refs = [s.ref for s in resolved]
     if len(set(declared_refs)) != len(declared_refs):
         raise AmbiguousSemantics(
@@ -611,8 +663,12 @@ def project_profile(
         )
     if set(source_pins) != set(declared_refs):
         raise InvalidRequest(
-            "source pins must name exactly the profile-declared sources",
-            diagnostics={"declared": declared_refs, "pinned": sorted(source_pins)},
+            "source pins must name exactly the profile-declared sources the request covers",
+            diagnostics={
+                "declared": declared_refs,
+                "pinned": sorted(source_pins),
+                "source_classes": classes,
+            },
         )
     artifacts = []
     for source in resolved:
@@ -685,14 +741,24 @@ def verify_projection_artifact(
     criteria["profile_currentness"] = _criterion(
         "pass", ref=profile.ref, digest=profile.digest
     )
-    match = [
-        (cls, src)
-        for cls, src in (
-            (cls, authority.resolve_source(profile.catalog, cls))
-            for cls in profile.record["sources"]
-        )
-        if src.ref == artifact["source_ref"]
-    ]
+    # The artifact binds exactly one source. A sibling class that resolves to no
+    # canonical source at this revision can never be that source, so it is reported
+    # on the criterion rather than refuting an artifact it does not touch. Only that
+    # case is tolerated: an ambiguous class (a path registered more than once) or a
+    # non-projectable one could still name the artifact's source, so those stay
+    # fail-closed. The artifact's own source must resolve, match, and be current.
+    match = []
+    unresolved_siblings = []
+    for cls in profile.record["sources"]:
+        try:
+            src = authority.resolve_source(profile.catalog, cls)
+        except UnresolvedReference as exc:
+            unresolved_siblings.append(
+                {"source_class": cls, "error": exc.__class__.__name__}
+            )
+            continue
+        if src.ref == artifact["source_ref"]:
+            match.append((cls, src))
     if len(match) != 1:
         raise UnresolvedReference(
             "artifact source is not a source declared by its projection profile",
@@ -700,12 +766,18 @@ def verify_projection_artifact(
                 "criterion": "source_identity",
                 "source_ref": artifact["source_ref"],
                 "profile_ref": profile.ref,
+                "unresolved_source_classes": unresolved_siblings,
             },
         )
     source_class, source = match[0]
-    criteria["source_identity"] = _criterion(
-        "pass", ref=source.ref, source_class=source_class, path=source.document.path
-    )
+    identity = {
+        "ref": source.ref,
+        "source_class": source_class,
+        "path": source.document.path,
+    }
+    if unresolved_siblings:
+        identity["unresolved_sibling_classes"] = unresolved_siblings
+    criteria["source_identity"] = _criterion("pass", **identity)
     if artifact["source_digest"] != source.document.digest:
         raise RevisionMismatch(
             "canonical source changed since the artifact was produced; the artifact is stale",

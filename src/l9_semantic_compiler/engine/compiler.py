@@ -211,14 +211,38 @@ def _pinned(d: Any, label: str) -> dict[str, str]:
     return {"ref": str(d["ref"]), "digest": str(d["digest"])}
 
 
+def _source_classes_from_request(value: Any) -> tuple[str, ...] | None:
+    """Optional explicit restriction to declared source classes; absent means the whole profile."""
+    if value is None:
+        return None
+    if (
+        not isinstance(value, list)
+        or not value
+        or not all(isinstance(item, str) and item for item in value)
+        or len(set(value)) != len(value)
+    ):
+        raise InvalidRequest(
+            "source_classes must be a non-empty list of distinct source class names",
+            diagnostics={"source_classes": value},
+        )
+    return tuple(value)
+
+
 @dataclass(frozen=True)
 class ProjectionRequest:
-    """Canonical projection request (l9.compiler/projection-engine@1 required inputs)."""
+    """Canonical projection request (l9.compiler/projection-engine@1 required inputs).
+
+    `source_classes` restricts the request to an explicit subset of the profile's declared
+    source classes. Every projection artifact carries exactly one source coordinate, so a
+    restricted request emits the same bytes for a source as the whole-profile request does;
+    it only leaves the other declared classes unprojected. Absent means the whole profile.
+    """
 
     authority: dict[str, str]
     projection_profile: dict[str, str]
     sources: tuple[dict[str, str], ...]
     output_root: str = "build/projections"
+    source_classes: tuple[str, ...] | None = None
 
     @classmethod
     def from_dict(cls, d: Any) -> ProjectionRequest:
@@ -238,6 +262,7 @@ class ProjectionRequest:
             _pinned(d.get("projection_profile"), "projection_profile"),
             pins,
             str(d.get("output_root") or "build/projections"),
+            _source_classes_from_request(d.get("source_classes")),
         )
 
 
@@ -537,6 +562,7 @@ class SemanticCompiler:
             profile_digest=request.projection_profile["digest"],
             source_pins=pins,
             compiler_version=self.version,
+            source_classes=request.source_classes,
         )
         catalog = authority.resolve_profile(profile_ref).catalog
         governing = _governing(
