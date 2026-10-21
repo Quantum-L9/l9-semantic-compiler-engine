@@ -112,7 +112,13 @@ def test_source_class_restriction_only_narrows_the_profile(authority, tmp_path):
         GAR,
         ["solver_catalog"],
     )
-    for bad in ([], ["invariants", "invariants"], [""], ["invariants", 7], "invariants"):
+    for bad in (
+        [],
+        ["invariants", "invariants"],
+        [""],
+        ["invariants", 7],
+        "invariants",
+    ):
         _fails(
             "INVALID_REQUEST",
             None,
@@ -127,7 +133,10 @@ def test_source_class_restriction_only_narrows_the_profile(authority, tmp_path):
         request,
         sources=[
             *request["sources"],
-            {"ref": "l9.source/vocabulary@1", "digest": request["sources"][0]["digest"]},
+            {
+                "ref": "l9.source/vocabulary@1",
+                "digest": request["sources"][0]["digest"],
+            },
         ],
     )
     _fails(
@@ -162,9 +171,7 @@ def test_source_class_restriction_only_narrows_the_profile(authority, tmp_path):
     ]
 
 
-def test_projection_coordinates_cli_accepts_source_class_restriction(
-    authority, capsys
-):
+def test_projection_coordinates_cli_accepts_source_class_restriction(authority, capsys):
     args = [
         "projection-coordinates",
         "--authority-root",

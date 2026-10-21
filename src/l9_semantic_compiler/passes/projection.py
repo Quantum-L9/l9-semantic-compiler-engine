@@ -514,7 +514,11 @@ def verify_projection_artifact(
             },
         )
     source_class, source = match[0]
-    identity = {"ref": source.ref, "source_class": source_class, "path": source.document.path}
+    identity = {
+        "ref": source.ref,
+        "source_class": source_class,
+        "path": source.document.path,
+    }
     if unresolved_siblings:
         identity["unresolved_sibling_classes"] = unresolved_siblings
     criteria["source_identity"] = _criterion("pass", **identity)
