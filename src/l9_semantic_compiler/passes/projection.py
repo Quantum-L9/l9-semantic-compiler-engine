@@ -556,7 +556,9 @@ def _succession_criterion(
                 "major-version successor requires explicit consumer migration",
                 diagnostics={"criterion": "successor_of", "profile_ref": ref},
             )
-    elif breaking is not None:
+    elif "breaking_changes" in record:
+        # Key presence, not value: `breaking_changes: null` on an additive successor
+        # is a malformed declaration, not an absent one.
         raise InvalidProfile(
             "breaking_changes without removed selections is not a declared break",
             diagnostics={"criterion": "successor_of", "profile_ref": ref},

@@ -2106,3 +2106,22 @@ def test_major_version_break_must_be_exact_and_explicit(authority, bad_change):
         authority.open(),
         SUCCESSOR,
     )
+
+
+@pytest.mark.parametrize("declaration", [None, {}])
+def test_breaking_declaration_without_removed_selection_is_rejected(
+    authority, declaration
+):
+    # Codex review (PR #15): `breaking_changes: null` on an additive successor must not be
+    # read as absent; the key's presence is the malformed declaration.
+    def keep_all_and_declare(profile):
+        profile["breaking_changes"] = declaration
+
+    _successor(authority, keep_all_and_declare)
+    _fails(
+        "INVALID_PROFILE",
+        None,
+        projection_pass.projection_coordinates,
+        authority.open(),
+        SUCCESSOR,
+    )
