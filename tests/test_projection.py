@@ -2044,3 +2044,84 @@ def test_tampered_namespace_and_schema_violation_are_detected(authority, tmp_pat
         tmp_path / "re",
         profile=NAMESPACED,
     )
+
+
+def test_major_version_successor_with_exact_breaking_declaration_is_receipted(
+    authority, tmp_path
+):
+    def remove_one_selection(profile):
+        selector = profile["sources"]["lifecycle"]["selectors"].pop(0)
+        profile["breaking_changes"] = {
+            "removed_selections": [{"source_class": "lifecycle", "selector": selector}],
+            "rationale": "Major successor no longer selects this predecessor lifecycle.",
+            "consumer_migration": "explicit",
+        }
+
+    _successor(authority, remove_one_selection)
+    result = _project(authority, SUCCESSOR, tmp_path / "major-version")
+    receipt = load_artifact_file(result.artifacts[0].receipt_path)
+    criterion = receipt["verification_basis"]["criteria"]["successor_of"]
+    assert criterion["status"] == "pass"
+    assert criterion["breaking_major"] is True
+    assert len(criterion["removed_selections"]) == 1
+    assert _project(authority, GAR, tmp_path / "historical-predecessor").artifacts
+
+
+@pytest.mark.parametrize(
+    "bad_change",
+    [
+        "no_declaration",
+        "missing_selector",
+        "extra_selector",
+        "no_reason",
+        "auto_migration",
+    ],
+)
+def test_major_version_break_must_be_exact_and_explicit(authority, bad_change):
+    def invalid(profile):
+        selector = profile["sources"]["lifecycle"]["selectors"].pop(0)
+        profile["breaking_changes"] = {
+            "removed_selections": [{"source_class": "lifecycle", "selector": selector}],
+            "rationale": "Remove this selection from the major version.",
+            "consumer_migration": "explicit",
+        }
+        if bad_change == "no_declaration":
+            profile.pop("breaking_changes")
+        elif bad_change == "missing_selector":
+            profile["breaking_changes"]["removed_selections"] = []
+        elif bad_change == "extra_selector":
+            profile["breaking_changes"]["removed_selections"].append(
+                {"source_class": "lifecycle", "selector": "$.lifecycles.nonexistent"}
+            )
+        elif bad_change == "no_reason":
+            profile["breaking_changes"]["rationale"] = ""
+        elif bad_change == "auto_migration":
+            profile["breaking_changes"]["consumer_migration"] = "automatic"
+
+    _successor(authority, invalid)
+    _fails(
+        "INVALID_PROFILE",
+        None,
+        projection_pass.projection_coordinates,
+        authority.open(),
+        SUCCESSOR,
+    )
+
+
+@pytest.mark.parametrize("declaration", [None, {}])
+def test_breaking_declaration_without_removed_selection_is_rejected(
+    authority, declaration
+):
+    # Codex review (PR #15): `breaking_changes: null` on an additive successor must not be
+    # read as absent; the key's presence is the malformed declaration.
+    def keep_all_and_declare(profile):
+        profile["breaking_changes"] = declaration
+
+    _successor(authority, keep_all_and_declare)
+    _fails(
+        "INVALID_PROFILE",
+        None,
+        projection_pass.projection_coordinates,
+        authority.open(),
+        SUCCESSOR,
+    )

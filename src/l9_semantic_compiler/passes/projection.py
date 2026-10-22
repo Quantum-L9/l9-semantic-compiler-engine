@@ -147,7 +147,16 @@ _COMPOSITION_STEPS = (
 # Projection-profile fields the engine evaluates mechanically, and declared constraints it can
 # only report. Any other field could alter the projection and is refused.
 _PROJECTION_MECHANICAL = frozenset(
-    {"id", "class", "consumer", "purpose", "sources", "output", "successor_of"}
+    {
+        "id",
+        "class",
+        "consumer",
+        "purpose",
+        "sources",
+        "output",
+        "successor_of",
+        "breaking_changes",
+    }
 )
 _PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
 # A profile's ``forbidden`` categories are evaluated only through criteria its catalog declares
@@ -424,11 +433,12 @@ def _forbidden_criteria(
 def _succession_criterion(
     authority: CanonicalAuthority, profile: ResolvedProfile
 ) -> dict[str, Any]:
-    """PROJECTION-014: a successor names one existing predecessor of the same class and consumer
-    and selects a superset of it; every predecessor selector must be kept for its source class.
+    """PROJECTION-014: preserve selections or declare an exact major-version break.
 
-    The predecessor must be a projection profile of the same catalog: another kind of profile
-    (a composition profile carries no ``sources``) would make the superset test vacuous."""
+    A change of class, consumer, or catalog is never an admissible succession.
+    An unannotated or partially annotated deletion is never accepted. Existing
+    profile revisions remain immutable and historical selection is explicit.
+    """
     record = profile.record
     ref, target = record.get("id"), record.get("successor_of")
     if not isinstance(target, str) or target == ref:
@@ -465,28 +475,101 @@ def _succession_criterion(
                     "successor": record.get(key),
                 },
             )
-    missing = []
+
+    removed = []
     for source_class, spec in predecessor_sources.items():
         kept = set((record["sources"].get(source_class) or {}).get("selectors") or [])
-        missing.extend(
+        removed.extend(
             {"source_class": source_class, "selector": selector}
             for selector in (spec or {}).get("selectors") or []
             if selector not in kept
         )
-    if missing:
+    breaking = record.get("breaking_changes")
+    if removed:
+        # Explicit major successor only: the identity before @ must be the same
+        # and the decimal successor version must be greater than the predecessor.
+        prior_base, prior_sep, prior_version = target.rpartition("@")
+        next_base, next_sep, next_version = str(ref).rpartition("@")
+        if not (
+            prior_sep
+            and next_sep
+            and prior_base == next_base
+            and prior_version.isdecimal()
+            and next_version.isdecimal()
+            and int(next_version) > int(prior_version)
+        ):
+            raise InvalidProfile(
+                "removed selections require a higher numbered major version of the same profile",
+                diagnostics={
+                    "criterion": "successor_of",
+                    "predecessor": target,
+                    "successor": ref,
+                },
+            )
+        if not isinstance(breaking, dict) or set(breaking) != {
+            "removed_selections",
+            "rationale",
+            "consumer_migration",
+        }:
+            raise InvalidProfile(
+                "major-version selection removals require exact breaking_changes declaration",
+                diagnostics={
+                    "criterion": "successor_of",
+                    "profile_ref": ref,
+                    "missing_selections": removed,
+                },
+            )
+        records = breaking["removed_selections"]
+        if not isinstance(records, list) or not all(
+            isinstance(item, dict)
+            and set(item) == {"source_class", "selector"}
+            and isinstance(item["source_class"], str)
+            and isinstance(item["selector"], str)
+            for item in records
+        ):
+            raise InvalidProfile(
+                "breaking_changes.removed_selections must be an exact typed list",
+                diagnostics={"criterion": "successor_of", "profile_ref": ref},
+            )
+        actual = [(x["source_class"], x["selector"]) for x in removed]
+        claimed = [(x["source_class"], x["selector"]) for x in records]
+        if len(set(claimed)) != len(claimed) or set(claimed) != set(actual):
+            raise InvalidProfile(
+                "breaking_changes must declare every removed selector, and no others",
+                diagnostics={
+                    "criterion": "successor_of",
+                    "profile_ref": ref,
+                    "missing_selections": removed,
+                    "declared_removals": records,
+                },
+            )
+        if (
+            not isinstance(breaking["rationale"], str)
+            or not breaking["rationale"].strip()
+        ):
+            raise InvalidProfile(
+                "major-version selection removals require a nonempty rationale",
+                diagnostics={"criterion": "successor_of", "profile_ref": ref},
+            )
+        if breaking["consumer_migration"] != "explicit":
+            raise InvalidProfile(
+                "major-version successor requires explicit consumer migration",
+                diagnostics={"criterion": "successor_of", "profile_ref": ref},
+            )
+    elif "breaking_changes" in record:
+        # Key presence, not value: `breaking_changes: null` on an additive successor
+        # is a malformed declaration, not an absent one.
         raise InvalidProfile(
-            "a successor must select a superset of its predecessor",
-            diagnostics={
-                "criterion": "successor_of",
-                "profile_ref": ref,
-                "missing_selections": missing,
-            },
+            "breaking_changes without removed selections is not a declared break",
+            diagnostics={"criterion": "successor_of", "profile_ref": ref},
         )
     return _criterion(
         "pass",
         rule="PROJECTION-014",
         predecessor=predecessor.ref,
         predecessor_digest=predecessor.digest,
+        breaking_major=bool(removed),
+        removed_selections=removed,
     )
 
 
@@ -549,6 +632,8 @@ def resolve_projection_profile(
                 "projection source declaration must consist of a selector list",
                 diagnostics={"profile_ref": profile_ref, "source_class": source_class},
             )
+    if "breaking_changes" in record and "successor_of" not in record:
+        raise InvalidProfile("breaking_changes requires a declared successor_of")
     if "successor_of" in record:
         _succession_criterion(authority, profile)
     return profile
