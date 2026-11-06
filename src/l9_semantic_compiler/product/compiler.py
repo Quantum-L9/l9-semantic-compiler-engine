@@ -52,7 +52,10 @@ _CANONICAL_CATALOG_PINS = {
 
 
 def _git_blob_sha(raw: bytes) -> str:
-    return hashlib.sha1(
+    # Git blob identity is SHA-1 by the git object format ("blob <len>\0" +
+    # content); this reproduces git's own name for the bytes and is not a
+    # cryptographic signature (usedforsecurity=False).
+    return hashlib.sha1(  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
         b"blob %d\0" % len(raw) + raw, usedforsecurity=False
     ).hexdigest()
 
