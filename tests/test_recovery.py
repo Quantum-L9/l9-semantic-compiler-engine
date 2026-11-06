@@ -419,9 +419,7 @@ def test_binding_definition_change_invalidates_p8_through_p10_reuse(tmp_path):
 
     cache = tmp_path / "cache"
     out = tmp_path / "out"
-    first = SemanticCompiler().compile(
-        _request(out, cache=cache), registry=SemanticRegistry()
-    )
+    SemanticCompiler().compile(_request(out, cache=cache), registry=SemanticRegistry())
     before = (out / "b.json").read_bytes()
 
     bindings = yaml.safe_load(DEFAULT_BINDINGS_PATH.read_text())

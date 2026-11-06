@@ -1,5 +1,6 @@
 from __future__ import annotations
-import json, yaml
+import json
+import yaml
 from ..engine.models import TargetIR
 from ..engine.errors import LoweringUnavailable
 

@@ -950,7 +950,7 @@ class SemanticCompiler:
             "edges": [list(edge) for edge in resolved.edges],
             "dependency_set_digest": resolved.digest,
         }
-        order = run_reusable_stage(
+        run_reusable_stage(
             "P7.dependency_graph_construction",
             "dependency_graph_construction",
             dependency_input,

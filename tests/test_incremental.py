@@ -1,6 +1,5 @@
 from dataclasses import asdict
 from pathlib import Path
-import shutil
 import yaml
 
 from l9_semantic_compiler.engine.compiler import SemanticCompiler, CompilationRequest

@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from l9_semantic_compiler.engine.compiler import CompilationRequest, SemanticCompiler

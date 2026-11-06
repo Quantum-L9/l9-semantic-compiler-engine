@@ -1,5 +1,7 @@
 from __future__ import annotations
-from dataclasses import asdict, replace
+
+from typing import Any
+
 from .canonical import digest
 from .errors import InvalidRequest
 from .models import CompilationReceipt
@@ -18,7 +20,7 @@ def emit_receipt(
     compiler_version: str,
     diagnostics=(),
 ) -> CompilationReceipt:
-    base = {
+    base: dict[str, Any] = {
         "schema": "l9.compiler-receipt/v1",
         "receipt_identity": "pending",
         "receipt_type": "l9.receipt/compilation@1",

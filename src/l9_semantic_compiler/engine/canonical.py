@@ -1,5 +1,8 @@
 from __future__ import annotations
-import hashlib, json, os, tempfile
+import hashlib
+import json
+import os
+import tempfile
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
@@ -7,6 +10,10 @@ from typing import Any
 
 def normalize(value: Any) -> Any:
     if is_dataclass(value):
+        if isinstance(value, type):
+            # asdict() raises exactly this for a dataclass type; stated here so
+            # the instance branch below is proven to receive an instance.
+            raise TypeError("asdict() should be called on dataclass instances")
         return normalize(asdict(value))
     if isinstance(value, Path):
         return str(value)

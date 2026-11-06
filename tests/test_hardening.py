@@ -10,7 +10,6 @@ import yaml
 
 import l9_semantic_compiler.engine.compiler as compiler_module
 from l9_semantic_compiler.engine.compiler import CompilationRequest, SemanticCompiler
-from l9_semantic_compiler.engine.errors import RenderFailed
 from l9_semantic_compiler.engine.loader import load_document
 from l9_semantic_compiler.engine.models import CompilationFailure
 from l9_semantic_compiler.engine.owned_regions import apply_region_bundle

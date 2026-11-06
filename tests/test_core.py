@@ -1,5 +1,5 @@
-from pathlib import Path
-import pytest, yaml
+import pytest
+import yaml
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.registry import SemanticRegistry
 from l9_semantic_compiler.engine.selectors import select

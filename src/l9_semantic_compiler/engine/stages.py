@@ -360,7 +360,8 @@ class StageCheckpointSession:
     ) -> dict[str, Any] | None:
         if self._dependency_closure_digest is None:
             return None
-        predecessor_required = self._upstream_receipt_digest is not None
+        upstream_receipt_digest = self._upstream_receipt_digest
+        predecessor_required = upstream_receipt_digest is not None
         inputs = [
             {
                 "ref": f"{self.exact_subject_coordinates['ref']}#stage-input/{observation.pass_id}",
@@ -387,10 +388,10 @@ class StageCheckpointSession:
             },
             "predecessor": {
                 "required": predecessor_required,
-                "receipt_ref": f"l9.compiler-stage-receipt/{self._upstream_receipt_digest.split(':', 1)[1]}"
-                if predecessor_required
+                "receipt_ref": f"l9.compiler-stage-receipt/{upstream_receipt_digest.split(':', 1)[1]}"
+                if upstream_receipt_digest is not None
                 else None,
-                "receipt_digest": self._upstream_receipt_digest,
+                "receipt_digest": upstream_receipt_digest,
             },
             "governing_coordinates": {
                 "authority_revision": self.authority_revision,

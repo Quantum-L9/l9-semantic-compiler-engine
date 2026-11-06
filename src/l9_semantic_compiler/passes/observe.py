@@ -140,6 +140,9 @@ def observe_filesystem(
                 },
             )
         content = path.read_bytes()
+        available: bool
+        semantics: Any | None
+        blocker: str | None
         if artifact.target == "markdown-regions":
             current, observed_regions = observe_owned_regions(
                 content=artifact.content, path=path
