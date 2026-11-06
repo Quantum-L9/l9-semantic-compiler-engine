@@ -3,11 +3,121 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ..engine.errors import InvalidProfile, InvalidSpec, UnsatisfiedPrecondition
+from ..engine.canonical import digest
+from ..engine.errors import (
+    InvalidProfile,
+    InvalidSpec,
+    RevisionMismatch,
+    UnsatisfiedPrecondition,
+)
 
 # Interpreter for the canonical ``l9.schema-definition/v1`` dialect used by Quantum-L9/.github
 # schema artifacts (ProductTopology, projection artifact, composed projection, compiler receipt).
 _SEMANTIC_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+# A ProductManifest may be a compilation subject only as the proof-carrying realization it claims
+# to be (l9.schema/product-manifest@1 `required`, resolved_manifest_gate rule; ADR-008). Compiling
+# it lowers it, so the gate is a precondition here, never a flag the subject may assert for itself.
+PRODUCT_MANIFEST_SCHEMA = "l9.product-manifest/v1"
+_PRODUCT_MANIFEST_REQUIRED = (
+    "product",
+    "source_topology",
+    "authority",
+    "identity",
+    "requirements",
+    "capabilities",
+    "architecture",
+    "ports",
+    "adapters",
+    "relationships",
+    "technology",
+    "bindings",
+    "providers",
+    "admission",
+    "lifecycle",
+    "conformance",
+    "compiler",
+    "provenance",
+    "unresolved",
+    "manifest_digest",
+)
+
+
+def _validate_product_manifest_subject(document: dict) -> None:
+    """Admit a ProductManifest as compilation subject only when exact, consistent and resolved.
+
+    Structural shape and the exact digest the manifest declares for itself are checked first, so a
+    hand-edited manifest (a gate flipped to true, an unresolved entry removed) is rejected as a digest
+    mismatch rather than believed. The source topology the manifest names must agree with its own
+    provenance. Only then is the resolved-manifest gate read, and an unresolved manifest fails as an
+    unsatisfied precondition before any binding is composed or artifact rendered.
+    """
+    for key in _PRODUCT_MANIFEST_REQUIRED:
+        if key not in document:
+            raise InvalidSpec(f"ProductManifest missing {key}")
+    product = document["product"]
+    if not isinstance(product, dict) or not all(
+        isinstance(product.get(field), str) and product[field].strip()
+        for field in ("id", "kind", "archetype_ref")
+    ):
+        raise InvalidSpec("ProductManifest product requires id, kind and archetype_ref")
+    source_topology = document["source_topology"]
+    if (
+        not isinstance(source_topology, dict)
+        or not isinstance(source_topology.get("ref"), str)
+        or not source_topology["ref"].strip()
+        or not _symbolic_type_valid(source_topology.get("digest"), "semantic_digest")
+    ):
+        raise InvalidSpec("ProductManifest source_topology requires ref and digest")
+    declared_digest = document["manifest_digest"]
+    content_digest = digest(
+        {key: value for key, value in document.items() if key != "manifest_digest"}
+    )
+    if declared_digest != content_digest:
+        raise RevisionMismatch(
+            "ProductManifest content does not match its manifest_digest",
+            diagnostics={
+                "declared_manifest_digest": declared_digest,
+                "content_digest": content_digest,
+            },
+        )
+    provenance = document["provenance"]
+    if not isinstance(provenance, dict) or provenance.get(
+        "product_topology_digest"
+    ) != source_topology.get("digest"):
+        raise RevisionMismatch(
+            "ProductManifest source_topology digest disagrees with its provenance",
+            diagnostics={
+                "source_topology_digest": source_topology.get("digest"),
+                "provenance_product_topology_digest": (
+                    provenance.get("product_topology_digest")
+                    if isinstance(provenance, dict)
+                    else None
+                ),
+            },
+        )
+    gate = document.get("resolved_manifest_gate")
+    unresolved = document["unresolved"]
+    if (
+        not isinstance(gate, dict)
+        or not gate
+        or not all(isinstance(value, bool) for value in gate.values())
+        or not isinstance(unresolved, list)
+    ):
+        raise InvalidSpec(
+            "ProductManifest requires a boolean resolved_manifest_gate and an unresolved list"
+        )
+    failed = sorted(name for name, passed in gate.items() if passed is not True)
+    if failed or unresolved:
+        raise UnsatisfiedPrecondition(
+            "resolved_product_manifest",
+            diagnostics={
+                "product": product["id"],
+                "manifest_digest": declared_digest,
+                "failed_gates": failed,
+                "unresolved": list(unresolved),
+            },
+        )
 
 
 def _symbolic_type_valid(value: Any, type_name: str) -> bool:
@@ -201,6 +311,8 @@ def validate_seed(document: dict) -> None:
             raise InvalidSpec("SemanticSpec.id required")
         if not document.get("revision"):
             raise InvalidSpec("SemanticSpec.revision required")
+    elif schema == PRODUCT_MANIFEST_SCHEMA:
+        _validate_product_manifest_subject(document)
     else:
         raise InvalidSpec(f"unsupported semantic spec schema: {schema}")
 

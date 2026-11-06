@@ -1,7 +1,7 @@
 schema: l9.semantic-compiler-acceptance-specimen/v1
-purpose: 'Real cross-repository acceptance specimen for SEMANTIC-COMPILER-TARGET-BINDINGS-001: the l9-state
-  candidate product as committed in Quantum-L9/l9-wip, carried here as evidence so the compiler proves
-  it resolves another product''s target-owned contracts without any State-specific code.'
+purpose: 'Real cross-repository acceptance specimen for SEMANTIC-COMPILER-TARGET-BINDINGS-001: the l9-state candidate
+  product as committed in Quantum-L9/l9-wip, carried here as evidence so the compiler proves it resolves another
+  product''s target-owned contracts without any State-specific code.'
 authority_class: evidence
 semantic_owner: l9-state
 rules:
@@ -11,15 +11,21 @@ rules:
 - specimen_does_not_make_the_compiler_a_state_semantic_owner
 provenance:
   source_repository: Quantum-L9/l9-wip
-  source_pull_request: Quantum-L9/l9-wip#25
-  source_revision: e40a7cb96fac353c20bbbcc9e2a1a5258bc0c060
+  source_pull_request: Quantum-L9/l9-wip#27
+  source_revision: ce0c4973af31aa68741014febef1364ba58f3e3f
   source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
-  retrieved: '2026-10-08'
-  carried_subset: root contracts, state invariant catalog, reason-code catalog, public JSON Schema contracts,
-    and empty src/ and tests/ roots declared by repository_structure; implementation, docs, fixtures,
-    build_state and pack history are not carried
+  retrieved: '2026-11-06'
+  predecessors:
+  - Quantum-L9/l9-wip#25 at e40a7cb96fac353c20bbbcc9e2a1a5258bc0c060 (first carried revision; ports, adapters and
+    admission authority were explicit Unknowns)
+  - Quantum-L9/l9-wip#26 at d50dbccd398425844662cc3d9f7cba6d86dd801b (State-owned ports and exact adapter bindings)
+  carried_subset: root contracts, state invariant catalog, reason-code catalog, public JSON Schema contracts, and
+    empty src/ and tests/ roots declared by repository_structure; implementation, docs, fixtures, build_state and
+    pack history are not carried
 files:
   contracts/ERRORS_AND_REASON_CODES.yaml: sha256:25f107f7fa9fdba8184a9dc10f93d0945f641d37198c6fe7564752a94cc6d681
+  contracts/schemas/ContractCatalogPort.schema.json: sha256:067c62d6edb2e02ceb6a0b148a89e9b744df57c93d49d232aed856bb6f1a804e
+  contracts/schemas/ScopeAuthorizationPort.schema.json: sha256:4f514fe9164edda801a5148c2578d1a7596518cc0ca6b21f2ddfa6138d471271
   contracts/schemas/StateAckReceipt.schema.json: sha256:e04996d153ed99d97c1c66a657d301ea4ba462cda4ec25d01d10f07b94722449
   contracts/schemas/StateAckRequest.schema.json: sha256:696922671673ec08416d8e45b8a77103dbf4d3ed901cec45c587d0516593711c
   contracts/schemas/StateClaimReceipt.schema.json: sha256:addce1f258b7d94a4079dd89a4395669f244fb227d36cca24879d46ff785e878
@@ -41,10 +47,11 @@ files:
   contracts/schemas/StateReleaseRequest.schema.json: sha256:2e1e8e8dec1fb55386d83db9e616333eac7f798faeb30ebaf9847b3a4426ce40
   contracts/schemas/StateRenewRequest.schema.json: sha256:6e55556329d512598aa5ec59c9dc4fbabcdb4bc91e82ae6f6a16a9f73bf1cea0
   contracts/schemas/StateRestoreRequest.schema.json: sha256:4080334f16f3843e81f0fac9465ec39f72d973768dada0f6cb63ba178acd2ae8
+  contracts/schemas/StateStorePort.schema.json: sha256:7780ccfbdd561616230b2f41600478fce773dabd3206f6b0079f2787cac08027
   contracts/schemas/StateTombstoneRequest.schema.json: sha256:92af769f5592c9491b9029b963c3463eb40d2752af595f79a38a6889d243c7eb
   contracts/schemas/StateTransitionEvent.schema.json: sha256:217f1bff0b626cb6c1d70bc21d9b276804ac6f720bbe47f0e4bd6e3d4bc65269
   contracts/schemas/StateTransitionRequest.schema.json: sha256:6c84405d295064e130acd6f7f665b233c3b03d75cc6049fbbb4ec155d64aa656
   invariants.yaml: sha256:47079ce89cc801325ef6989cc34525a041244c37bce2e5ffdb1c64682fd73479
-  product-topology.yaml: sha256:6a5ee8241c03af603e3361ca9d229836f9a0718e08340a8637cb21c88b37f815
-  repository-spec.yaml: sha256:544846b73ca3c8aa0e1b75722d27f85b3f3c2c51e70148495ba3b388e8d7464f
+  product-topology.yaml: sha256:2bb63927e3c1d0c15fe1117f310aea576514bee9407c6bba91c6f9abc733713a
+  repository-spec.yaml: sha256:dbed3d8cb449b05ee0fcc78e8ea0205a79d720457ee3565ed7cd389aa489c212
   workflow-spec.yaml: sha256:0411e187040385cff11880c5110d8ef17e88f32093736c422d2e7a212b1572e8

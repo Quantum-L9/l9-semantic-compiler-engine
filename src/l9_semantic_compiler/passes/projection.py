@@ -12,6 +12,7 @@ from ..engine.errors import (
     RevisionMismatch,
     SemanticDivergence,
     StructuralValidationFailed,
+    TargetCapabilityInsufficient,
     UnknownSemanticOperator,
     UnresolvedReference,
 )
@@ -53,6 +54,64 @@ def _eval_shape(value: Any, sources: dict[str, Any]) -> Any:
     return deepcopy(value)
 
 
+_PRODUCT_MANIFEST_SCHEMA = "l9.product-manifest/v1"
+
+
+def _require_applicable_subject(
+    semantic_ir: SemanticIR, subject: Any, *, binding_id: str
+) -> None:
+    """A binding that declares the subject it realizes refuses every other subject.
+
+    ``subject.schema`` names the schema the root document must carry and ``subject.product_kind``
+    the ProductKind the binding realizes, so a Dependency manifest never satisfies a Node binding:
+    kind is read from the subject's own declaration, never inferred from names or paths. A
+    ProductManifest subject is realization evidence of one exact topology, so its lowering is
+    current only when that topology, by digest, is itself a P2-resolved coordinate of this
+    compilation; a manifest of other bytes fails closed before any artifact is planned.
+    """
+    if not isinstance(subject, dict) or not subject.get("schema"):
+        raise InvalidProfile(f"binding {binding_id} projection.subject requires schema")
+    root = semantic_ir.payload
+    observed_schema = root.get("schema") if isinstance(root, dict) else None
+    if observed_schema != subject["schema"]:
+        raise TargetCapabilityInsufficient(
+            f"binding {binding_id} applies to {subject['schema']} subjects",
+            diagnostics={
+                "binding_ref": binding_id,
+                "required_subject_schema": subject["schema"],
+                "observed_subject_schema": observed_schema,
+            },
+        )
+    required_kind = subject.get("product_kind")
+    if required_kind is not None:
+        product = root.get("product")
+        observed_kind = product.get("kind") if isinstance(product, dict) else None
+        if observed_kind != required_kind:
+            raise TargetCapabilityInsufficient(
+                f"binding {binding_id} realizes ProductKind {required_kind}, not {observed_kind}",
+                diagnostics={
+                    "binding_ref": binding_id,
+                    "required_product_kind": required_kind,
+                    "observed_product_kind": observed_kind,
+                },
+            )
+    if subject["schema"] == _PRODUCT_MANIFEST_SCHEMA:
+        source_topology = root.get("source_topology")
+        topology_digest = (
+            source_topology.get("digest") if isinstance(source_topology, dict) else None
+        )
+        resolved = sorted({c.digest for c in semantic_ir.source_coordinates})
+        if topology_digest not in resolved:
+            raise RevisionMismatch(
+                "ProductManifest source topology is not a resolved dependency of this compilation",
+                diagnostics={
+                    "binding_ref": binding_id,
+                    "source_topology_digest": topology_digest,
+                    "resolved_dependency_digests": resolved,
+                },
+            )
+
+
 def project_for_binding(
     semantic_ir: SemanticIR,
     binding: dict[str, Any],
@@ -67,6 +126,10 @@ def project_for_binding(
     shape = projection.get("shape")
     if shape is None:
         raise InvalidProfile(f"binding {binding.get('id')} projection.shape required")
+    if "subject" in projection:
+        _require_applicable_subject(
+            semantic_ir, projection["subject"], binding_id=str(binding.get("id"))
+        )
     payload = _eval_shape(shape, sources)
     if not isinstance(payload, dict):
         raise InvalidProfile(
