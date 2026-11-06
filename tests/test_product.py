@@ -1906,8 +1906,9 @@ def test_null_exception_claim_is_absent_and_preserved(tmp_path):
     )
     assert build.product_manifest["product"]["kind_exception_ref"] is None
     gate = build.product_manifest["resolved_manifest_gate"]
-    assert gate.pop(_EXCEPTION_GATE) is True
-    assert gate == baseline.product_manifest["resolved_manifest_gate"]
+    assert gate[_EXCEPTION_GATE] is True
+    ordinary = {name: met for name, met in gate.items() if name != _EXCEPTION_GATE}
+    assert ordinary == baseline.product_manifest["resolved_manifest_gate"]
     assert _exception_failures(build) == set()
 
 
