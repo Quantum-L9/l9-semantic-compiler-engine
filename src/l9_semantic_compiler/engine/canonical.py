@@ -1,29 +1,44 @@
 from __future__ import annotations
-import hashlib, json, os, tempfile
+import hashlib
+import json
+import os
+import tempfile
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
 
+
 def normalize(value: Any) -> Any:
     if is_dataclass(value):
+        if isinstance(value, type):
+            # asdict() raises exactly this for a dataclass type; stated here so
+            # the instance branch below is proven to receive an instance.
+            raise TypeError("asdict() should be called on dataclass instances")
         return normalize(asdict(value))
     if isinstance(value, Path):
         return str(value)
     if isinstance(value, bytes):
         return {"$bytes_hex": value.hex()}
     if isinstance(value, dict):
-        return {str(k): normalize(value[k]) for k in sorted(value, key=lambda x: str(x))}
+        return {
+            str(k): normalize(value[k]) for k in sorted(value, key=lambda x: str(x))
+        }
     if isinstance(value, list):
         return [normalize(v) for v in value]
     if isinstance(value, tuple):
         return [normalize(v) for v in value]
     return value
 
+
 def canonical_json(value: Any) -> bytes:
-    return json.dumps(normalize(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return json.dumps(
+        normalize(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+
 
 def digest(value: Any) -> str:
     return "sha256:" + hashlib.sha256(canonical_json(value)).hexdigest()
+
 
 def digest_bytes(value: bytes) -> str:
     return "sha256:" + hashlib.sha256(value).hexdigest()
@@ -53,7 +68,9 @@ def atomic_write_immutable_bytes(path: str | Path, data: bytes) -> bool:
             return False
         raise FileExistsError(f"immutable content collision: {target}")
 
-    fd, raw_temp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    fd, raw_temp = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+    )
     temp = Path(raw_temp)
     try:
         with os.fdopen(fd, "wb", closefd=True) as handle:
@@ -72,7 +89,9 @@ def atomic_write_immutable_bytes(path: str | Path, data: bytes) -> bool:
         temp.unlink(missing_ok=True)
 
 
-def atomic_write_immutable_text(path: str | Path, text: str, *, encoding: str = "utf-8") -> bool:
+def atomic_write_immutable_text(
+    path: str | Path, text: str, *, encoding: str = "utf-8"
+) -> bool:
     return atomic_write_immutable_bytes(path, text.encode(encoding))
 
 
@@ -87,7 +106,9 @@ def atomic_write_if_changed_bytes(path: str | Path, data: bytes) -> bool:
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists() and target.read_bytes() == data:
         return False
-    fd, raw_temp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    fd, raw_temp = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+    )
     temp = Path(raw_temp)
     try:
         with os.fdopen(fd, "wb", closefd=True) as handle:
@@ -101,5 +122,7 @@ def atomic_write_if_changed_bytes(path: str | Path, data: bytes) -> bool:
         temp.unlink(missing_ok=True)
 
 
-def atomic_write_if_changed_text(path: str | Path, text: str, *, encoding: str = "utf-8") -> bool:
+def atomic_write_if_changed_text(
+    path: str | Path, text: str, *, encoding: str = "utf-8"
+) -> bool:
     return atomic_write_if_changed_bytes(path, text.encode(encoding))

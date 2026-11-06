@@ -115,3 +115,44 @@ bindings:
           $select: {source: $root, selector: '$.ownership.owns'}
         does_not_own:
           $select: {source: $root, selector: '$.ownership.does_not_own'}
+  # Node wiring projection: the declared wiring of one Node, selected from the resolved
+  # ProductManifest that is the compilation subject. Generic by construction: every selection is
+  # from $root, so no product identity is named here. `subject` is what the binding realizes: it
+  # refuses any subject that is not a resolved l9.product-manifest/v1 of ProductKind node, and a
+  # manifest whose exact source topology is not a resolved dependency of the compilation. Only
+  # already-declared coordinates are selected; admission, conformance, lifecycle, runtime and the
+  # gate itself are not, so the artifact claims no registration, readiness or admission.
+  - id: l9.binding/node-wiring@1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/yaml@1
+    target: yaml
+    projection:
+      subject:
+        schema: l9.product-manifest/v1
+        product_kind: node
+      shape:
+        schema: { $literal: l9.generated-node-wiring-projection/v1 }
+        product:
+          $select: {source: $root, selector: '$.product'}
+        capabilities:
+          provides:
+            $select: {source: $root, selector: '$.capabilities.provides'}
+        ports:
+          $select: {source: $root, selector: '$.ports'}
+        adapters:
+          $select: {source: $root, selector: '$.adapters'}
+        provenance:
+          source_topology:
+            $select: {source: $root, selector: '$.source_topology'}
+          product_topology_digest:
+            $select: {source: $root, selector: '$.provenance.product_topology_digest'}
+          repository_spec_digest:
+            $select: {source: $root, selector: '$.provenance.repository_spec_digest'}
+          workflow_spec_digest:
+            $select: {source: $root, selector: '$.provenance.workflow_spec_digest'}
+          authority_revision:
+            $select: {source: $root, selector: '$.authority.authority_revision'}
+          manifest_digest:
+            $select: {source: $root, selector: '$.manifest_digest'}
+          compiler:
+            $select: {source: $root, selector: '$.compiler'}

@@ -14,7 +14,7 @@ product_binding:
     schema_ref: l9.product-topology/v1
     source_path: product-topology.yaml
     revision_ref: l9.state.root/product-topology@0.1.0
-    digest: sha256:6a5ee8241c03af603e3361ca9d229836f9a0718e08340a8637cb21c88b37f815
+    digest: sha256:2bb63927e3c1d0c15fe1117f310aea576514bee9407c6bba91c6f9abc733713a
   exact_binding_required: true
   stale_topology_binding_policy: fail_closed
   inherit:
@@ -43,7 +43,7 @@ mission:
 ownership:
   owns:
   - state_implementation_source
-  - state_public_contract_schemas
+  - state_contract_schemas
   - state_reason_code_catalog
   - state_invariant_catalog
   - state_validation_tests
@@ -82,7 +82,7 @@ source_surfaces:
     - path: workflow-spec.yaml
       semantic_role: state_invocation_workflow_contract
     - path: contracts/schemas/
-      semantic_role: state_public_contract_schemas
+      semantic_role: state_contract_schemas
     - path: contracts/ERRORS_AND_REASON_CODES.yaml
       semantic_role: state_reason_code_catalog
     - path: invariants.yaml
