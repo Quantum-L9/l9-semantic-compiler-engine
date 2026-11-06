@@ -12,7 +12,6 @@ complete, non-circular or semantically correct; the last test pins that boundary
 from __future__ import annotations
 
 import hashlib
-import shutil
 from dataclasses import asdict
 from pathlib import Path
 
@@ -720,12 +719,23 @@ def test_structural_pass_does_not_claim_semantic_completeness(tmp_path):
     )
     assert "strategic direction" in circular["definition"]
 
-    # The compiler's older admitted authority_model (pre-correction) names the detailed model with a
-    # bare file name and declares no concept reference at all. The checker finds nothing to resolve
-    # there, so it proves nothing about whether a Strategy root exists: absence of a reference is
-    # not evidence of a definition.
+    # The pre-correction authority_model (Quantum-L9/.github@b0424175, once the compiler's admitted
+    # copy) names the detailed model with a bare file name and declares no concept reference at all.
+    # The checker finds nothing to resolve there, so it proves nothing about whether a Strategy root
+    # exists: absence of a reference is not evidence of a definition. The compiler now admits the
+    # corrected ledger, so the legacy one is rebuilt here by reverting exactly the canonical
+    # correction, and is proven to be that ledger by its recorded semantic digest.
+    from l9_semantic_compiler.engine.canonical import digest
+
     legacy = yaml.safe_load(
         Path("authority/admitted/.github/authority_model.yaml").read_text()
+    )
+    legacy.pop("strategic_authority")
+    legacy["strategic_cognition_authority"]["strategic_plan_authority_source"] = (
+        "explicitly_granted_strategic_authority"
+    )
+    assert digest(legacy) == (
+        "sha256:1c5b075e91c910407ed88d2f4dd83a66b1cd8018e42a08b29ec4a95017c5bb1a"
     )
     assert (
         legacy["strategic_cognition_authority"]["detailed_model"]
@@ -733,7 +743,7 @@ def test_structural_pass_does_not_claim_semantic_completeness(tmp_path):
     )
     assert "strategy_concept_ref" not in legacy.get("strategic_authority", {})
     legacy_path = tmp_path / "authority_model.yaml"
-    shutil.copy("authority/admitted/.github/authority_model.yaml", legacy_path)
+    legacy_path.write_text(yaml.safe_dump(legacy, sort_keys=False, allow_unicode=True))
     legacy_registry = SemanticRegistry()
     legacy_inputs = [
         _bind(
