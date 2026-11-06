@@ -3,27 +3,45 @@ import json, yaml
 from ..engine.models import TargetIR
 from ..engine.errors import LoweringUnavailable
 
+
 def render_markdown(value, level=1):
-    if isinstance(value,dict):
-        lines=[]
-        for k,v in value.items():
-            if isinstance(v,(dict,list)):
+    if isinstance(value, dict):
+        lines = []
+        for k, v in value.items():
+            if isinstance(v, (dict, list)):
                 if not v:
                     lines.append(f"- **{k}**: {v}")
                 else:
-                    lines.append('#'*min(level,6)+' '+str(k))
-                    lines.append(render_markdown(v,level+1))
-            else: lines.append(f"- **{k}**: {v}")
-        return '\n'.join(lines)
-    if isinstance(value,list): return '\n'.join(f"- {json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else v}" for v in value)
+                    lines.append("#" * min(level, 6) + " " + str(k))
+                    lines.append(render_markdown(v, level + 1))
+            else:
+                lines.append(f"- **{k}**: {v}")
+        return "\n".join(lines)
+    if isinstance(value, list):
+        return "\n".join(
+            f"- {json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v}"
+            for v in value
+        )
     return str(value)
 
+
 def render_target_ir(ir: TargetIR) -> bytes:
-    if ir.target=='json': return (json.dumps(ir.payload,sort_keys=True,indent=2,ensure_ascii=False)+'\n').encode()
-    if ir.target=='yaml': return yaml.safe_dump(ir.payload,sort_keys=True,allow_unicode=True).encode()
-    if ir.target=='markdown': return (render_markdown(ir.payload)+'\n').encode()
-    if ir.target=='markdown-regions': return yaml.safe_dump(ir.payload,sort_keys=True,allow_unicode=True).encode()
-    if ir.target=='json-schema':
-        payload={'$schema':'https://json-schema.org/draft/2020-12/schema','$id':ir.subject_ref,'type':'object','x-l9-source':ir.payload}
-        return (json.dumps(payload,sort_keys=True,indent=2)+'\n').encode()
+    if ir.target == "json":
+        return (
+            json.dumps(ir.payload, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
+        ).encode()
+    if ir.target == "yaml":
+        return yaml.safe_dump(ir.payload, sort_keys=True, allow_unicode=True).encode()
+    if ir.target == "markdown":
+        return (render_markdown(ir.payload) + "\n").encode()
+    if ir.target == "markdown-regions":
+        return yaml.safe_dump(ir.payload, sort_keys=True, allow_unicode=True).encode()
+    if ir.target == "json-schema":
+        payload = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": ir.subject_ref,
+            "type": "object",
+            "x-l9-source": ir.payload,
+        }
+        return (json.dumps(payload, sort_keys=True, indent=2) + "\n").encode()
     raise LoweringUnavailable(ir.target)

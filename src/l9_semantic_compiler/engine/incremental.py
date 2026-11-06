@@ -42,48 +42,56 @@ def build_snapshot(
     target_observation_profile: dict[str, Any] | None = None,
 ) -> IncrementalSnapshot:
     deps = {
-        c.ref: digest({
-            "ref": c.ref,
-            "digest": c.digest,
-            "revision": c.revision,
-            "semantic_owner": c.semantic_owner,
-        })
+        c.ref: digest(
+            {
+                "ref": c.ref,
+                "digest": c.digest,
+                "revision": c.revision,
+                "semantic_owner": c.semantic_owner,
+            }
+        )
         for c in coordinates
     }
     dep_digest = digest(deps)
-    semantic_inputs_digest = digest({
-        "semantic_spec": {
-            "ref": semantic_spec_ref,
-            "revision": semantic_spec_revision,
-            "digest": semantic_spec_digest,
-        },
-        "profile": {
-            "ref": profile.get("ref"),
-            "revision": profile.get("revision"),
-            "digest": profile.get("digest"),
-        },
-        "authority_revision": authority_revision,
-        "dependency_set_digest": dep_digest,
-    })
+    semantic_inputs_digest = digest(
+        {
+            "semantic_spec": {
+                "ref": semantic_spec_ref,
+                "revision": semantic_spec_revision,
+                "digest": semantic_spec_digest,
+            },
+            "profile": {
+                "ref": profile.get("ref"),
+                "revision": profile.get("revision"),
+                "digest": profile.get("digest"),
+            },
+            "authority_revision": authority_revision,
+            "dependency_set_digest": dep_digest,
+        }
+    )
 
     output_fingerprints: dict[str, str] = {}
     for out, chain in zip(outputs, binding_definitions, strict=True):
         path = str(out["path"])
-        output_fingerprints[path] = digest({
-            "path": path,
-            "id": out.get("id", path),
-            "target_ir_contract": out.get("target_ir_contract"),
-            "binding_chain": list(out.get("binding_chain", [])),
-            "binding_definitions": list(chain),
-        })
+        output_fingerprints[path] = digest(
+            {
+                "path": path,
+                "id": out.get("id", path),
+                "target_ir_contract": out.get("target_ir_contract"),
+                "binding_chain": list(out.get("binding_chain", [])),
+                "binding_definitions": list(chain),
+            }
+        )
 
     output_content_digests = {
         artifact.relative_path: digest_bytes(artifact.content)
         for artifact in artifact_plan.artifacts
     }
-    verification_fingerprint = digest({
-        "target_observation_profile": target_observation_profile,
-    })
+    verification_fingerprint = digest(
+        {
+            "target_observation_profile": target_observation_profile,
+        }
+    )
     return IncrementalSnapshot(
         semantic_inputs_digest=semantic_inputs_digest,
         dependency_set_digest=dep_digest,
@@ -105,10 +113,18 @@ def snapshot_coordinates(snapshot: IncrementalSnapshot) -> dict[str, Any]:
     }
 
 
-def _changed_dependencies(prior: dict[str, Any], current: IncrementalSnapshot) -> tuple[str, ...]:
+def _changed_dependencies(
+    prior: dict[str, Any], current: IncrementalSnapshot
+) -> tuple[str, ...]:
     before = prior.get("dependency_coordinates") or {}
     refs = set(before) | set(current.dependency_coordinates)
-    return tuple(sorted(ref for ref in refs if before.get(ref) != current.dependency_coordinates.get(ref)))
+    return tuple(
+        sorted(
+            ref
+            for ref in refs
+            if before.get(ref) != current.dependency_coordinates.get(ref)
+        )
+    )
 
 
 def plan_incremental(
@@ -123,16 +139,30 @@ def plan_incremental(
     if prior_receipt is None:
         return IncrementalPlan(False, "no_prior_receipt", paths, (), ())
 
-    prior_incremental = ((prior_receipt.get("governing_coordinates") or {}).get("incremental") or {})
+    prior_incremental = (prior_receipt.get("governing_coordinates") or {}).get(
+        "incremental"
+    ) or {}
     if not prior_incremental:
-        return IncrementalPlan(False, "prior_receipt_missing_incremental_coordinates", paths, (), ())
+        return IncrementalPlan(
+            False, "prior_receipt_missing_incremental_coordinates", paths, (), ()
+        )
 
     changed_dependencies = _changed_dependencies(prior_incremental, snapshot)
-    if prior_incremental.get("semantic_inputs_digest") != snapshot.semantic_inputs_digest:
-        return IncrementalPlan(False, "semantic_inputs_changed", paths, (), changed_dependencies)
+    if (
+        prior_incremental.get("semantic_inputs_digest")
+        != snapshot.semantic_inputs_digest
+    ):
+        return IncrementalPlan(
+            False, "semantic_inputs_changed", paths, (), changed_dependencies
+        )
 
-    if prior_incremental.get("verification_fingerprint") != snapshot.verification_fingerprint:
-        return IncrementalPlan(False, "verification_profile_changed", (), paths, changed_dependencies)
+    if (
+        prior_incremental.get("verification_fingerprint")
+        != snapshot.verification_fingerprint
+    ):
+        return IncrementalPlan(
+            False, "verification_profile_changed", (), paths, changed_dependencies
+        )
 
     prior_fingerprints = prior_incremental.get("output_fingerprints") or {}
     affected: list[str] = []
@@ -140,20 +170,39 @@ def plan_incremental(
     for artifact in artifact_plan.artifacts:
         rel = artifact.relative_path
         current_path = root / rel
-        fingerprint_changed = prior_fingerprints.get(rel) != snapshot.output_fingerprints.get(rel)
-        if artifact.target == 'markdown-regions':
-            content_current = owned_regions_current(content=artifact.content, path=current_path)
+        fingerprint_changed = prior_fingerprints.get(
+            rel
+        ) != snapshot.output_fingerprints.get(rel)
+        if artifact.target == "markdown-regions":
+            content_current = owned_regions_current(
+                content=artifact.content, path=current_path
+            )
         else:
-            content_current = current_path.exists() and digest_bytes(current_path.read_bytes()) == snapshot.output_content_digests[rel]
+            content_current = (
+                current_path.exists()
+                and digest_bytes(current_path.read_bytes())
+                == snapshot.output_content_digests[rel]
+            )
         if fingerprint_changed or not content_current:
             affected.append(rel)
         else:
             reused.append(rel)
 
     if not affected:
-        return IncrementalPlan(True, "effective_inputs_unchanged_and_outputs_current", (), tuple(reused), changed_dependencies)
-    if any(prior_fingerprints.get(rel) != snapshot.output_fingerprints.get(rel) for rel in affected):
+        return IncrementalPlan(
+            True,
+            "effective_inputs_unchanged_and_outputs_current",
+            (),
+            tuple(reused),
+            changed_dependencies,
+        )
+    if any(
+        prior_fingerprints.get(rel) != snapshot.output_fingerprints.get(rel)
+        for rel in affected
+    ):
         reason = "output_binding_or_plan_changed"
     else:
         reason = "compiled_output_missing_or_stale"
-    return IncrementalPlan(False, reason, tuple(affected), tuple(reused), changed_dependencies)
+    return IncrementalPlan(
+        False, reason, tuple(affected), tuple(reused), changed_dependencies
+    )

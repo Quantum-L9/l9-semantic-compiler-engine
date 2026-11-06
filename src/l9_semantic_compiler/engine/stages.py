@@ -97,7 +97,10 @@ class StageCheckpointStore:
         except FileExistsError as exc:
             raise InternalFailure(
                 "content-addressed stage checkpoint collision",
-                diagnostics={"checkpoint_digest": checkpoint.checkpoint_digest, "path": str(path)},
+                diagnostics={
+                    "checkpoint_digest": checkpoint.checkpoint_digest,
+                    "path": str(path),
+                },
             ) from exc
         return path
 
@@ -122,30 +125,51 @@ class StageCheckpointStore:
             if supplied != observed:
                 raise InternalFailure(
                     "stage checkpoint digest mismatch",
-                    diagnostics={"path": str(path), "expected": supplied, "observed": observed},
+                    diagnostics={
+                        "path": str(path),
+                        "expected": supplied,
+                        "observed": observed,
+                    },
                 )
             if digest(document.get("output_payload")) != document.get("output_digest"):
                 raise InternalFailure(
                     "stage checkpoint payload digest mismatch",
-                    diagnostics={"path": str(path), "stage_ref": document.get("stage_ref")},
+                    diagnostics={
+                        "path": str(path),
+                        "stage_ref": document.get("stage_ref"),
+                    },
                 )
             receipt = document.get("stage_receipt")
             if receipt is not None:
                 self._validate_receipt_integrity(receipt, path=path)
-                if receipt.get("receipt_digest") != document.get("stage_receipt_digest"):
+                if receipt.get("receipt_digest") != document.get(
+                    "stage_receipt_digest"
+                ):
                     raise InternalFailure(
                         "stage checkpoint receipt binding mismatch",
-                        diagnostics={"path": str(path), "stage_ref": document.get("stage_ref")},
+                        diagnostics={
+                            "path": str(path),
+                            "stage_ref": document.get("stage_ref"),
+                        },
                     )
             out.append(document)
         return tuple(out)
 
     @staticmethod
-    def _validate_receipt_integrity(receipt: dict[str, Any], *, path: Path | None = None) -> None:
-        if receipt.get("schema") != STAGE_RECEIPT_SCHEMA or receipt.get("receipt_type") != STAGE_RECEIPT_TYPE:
+    def _validate_receipt_integrity(
+        receipt: dict[str, Any], *, path: Path | None = None
+    ) -> None:
+        if (
+            receipt.get("schema") != STAGE_RECEIPT_SCHEMA
+            or receipt.get("receipt_type") != STAGE_RECEIPT_TYPE
+        ):
             raise InternalFailure(
                 "invalid compiler stage receipt family",
-                diagnostics={"path": str(path) if path else None, "schema": receipt.get("schema"), "receipt_type": receipt.get("receipt_type")},
+                diagnostics={
+                    "path": str(path) if path else None,
+                    "schema": receipt.get("schema"),
+                    "receipt_type": receipt.get("receipt_type"),
+                },
             )
         supplied = receipt.get("receipt_digest")
         base = dict(receipt)
@@ -154,14 +178,20 @@ class StageCheckpointStore:
         if supplied != observed:
             raise InternalFailure(
                 "compiler stage receipt digest mismatch",
-                diagnostics={"path": str(path) if path else None, "expected": supplied, "observed": observed},
+                diagnostics={
+                    "path": str(path) if path else None,
+                    "expected": supplied,
+                    "observed": observed,
+                },
             )
 
     @staticmethod
     def _attempt_dir_name(attempt_identity: str) -> str:
         return digest({"attempt_identity": attempt_identity}).split(":", 1)[1]
 
-    def link_attempt(self, *, attempt_identity: str, ordinal: int, checkpoint: StageCheckpoint) -> Path:
+    def link_attempt(
+        self, *, attempt_identity: str, ordinal: int, checkpoint: StageCheckpoint
+    ) -> Path:
         directory = self.attempts / self._attempt_dir_name(attempt_identity)
         directory.mkdir(parents=True, exist_ok=True)
         safe_stage = re.sub(r"[^A-Za-z0-9_.-]+", "_", checkpoint.stage_ref)
@@ -182,7 +212,11 @@ class StageCheckpointStore:
         except FileExistsError as exc:
             raise InternalFailure(
                 "immutable stage attempt link collision",
-                diagnostics={"attempt_identity": attempt_identity, "ordinal": ordinal, "path": str(path)},
+                diagnostics={
+                    "attempt_identity": attempt_identity,
+                    "ordinal": ordinal,
+                    "path": str(path),
+                },
             ) from exc
         return path
 
@@ -197,37 +231,57 @@ class StageCheckpointStore:
         for path in sorted(directory.glob("*.yaml")):
             link = yaml.safe_load(path.read_text())
             if not isinstance(link, dict) or link.get("schema") != ATTEMPT_LINK_SCHEMA:
-                raise InternalFailure("invalid stage attempt link", diagnostics={"path": str(path)})
+                raise InternalFailure(
+                    "invalid stage attempt link", diagnostics={"path": str(path)}
+                )
             if link.get("attempt_identity") != attempt_identity:
-                raise InternalFailure("stage attempt identity mismatch", diagnostics={"path": str(path)})
+                raise InternalFailure(
+                    "stage attempt identity mismatch", diagnostics={"path": str(path)}
+                )
             if link.get("ordinal") != expected_ordinal:
                 raise InternalFailure(
                     "stage attempt ordinal gap",
-                    diagnostics={"path": str(path), "expected_ordinal": expected_ordinal, "observed": link.get("ordinal")},
+                    diagnostics={
+                        "path": str(path),
+                        "expected_ordinal": expected_ordinal,
+                        "observed": link.get("ordinal"),
+                    },
                 )
             checkpoint_digest = str(link.get("checkpoint_digest"))
             item = objects.get(checkpoint_digest)
             if item is None:
                 raise InternalFailure(
                     "stage attempt references missing checkpoint",
-                    diagnostics={"path": str(path), "checkpoint_digest": checkpoint_digest},
+                    diagnostics={
+                        "path": str(path),
+                        "checkpoint_digest": checkpoint_digest,
+                    },
                 )
-            if link.get("upstream_checkpoint_digest") != prior_digest or item.get("upstream_checkpoint_digest") != prior_digest:
+            if (
+                link.get("upstream_checkpoint_digest") != prior_digest
+                or item.get("upstream_checkpoint_digest") != prior_digest
+            ):
                 raise InternalFailure(
                     "stage attempt predecessor mismatch",
                     diagnostics={"path": str(path), "expected_upstream": prior_digest},
                 )
             if link.get("stage_ref") != item.get("stage_ref"):
-                raise InternalFailure("stage attempt stage mismatch", diagnostics={"path": str(path)})
+                raise InternalFailure(
+                    "stage attempt stage mismatch", diagnostics={"path": str(path)}
+                )
             if link.get("stage_receipt_digest") != item.get("stage_receipt_digest"):
-                raise InternalFailure("stage attempt receipt mismatch", diagnostics={"path": str(path)})
+                raise InternalFailure(
+                    "stage attempt receipt mismatch", diagnostics={"path": str(path)}
+                )
             chain.append(item)
             prior_digest = checkpoint_digest
             expected_ordinal += 1
         return tuple(chain)
 
     def candidates_for(self, compilation_key: str) -> tuple[dict[str, Any], ...]:
-        return tuple(x for x in self.load_all() if x.get("compilation_key") == compilation_key)
+        return tuple(
+            x for x in self.load_all() if x.get("compilation_key") == compilation_key
+        )
 
 
 class StageCheckpointSession:
@@ -247,8 +301,12 @@ class StageCheckpointSession:
     ) -> None:
         self.profile = profile or {}
         self.enabled = bool(self.profile.get("enabled", False))
-        self.mode = self.profile.get("mode", "record_only") if self.enabled else "disabled"
-        self.attempt_identity = str(self.profile.get("attempt_identity") or f"l9.compile-attempt/{uuid4().hex}")
+        self.mode = (
+            self.profile.get("mode", "record_only") if self.enabled else "disabled"
+        )
+        self.attempt_identity = str(
+            self.profile.get("attempt_identity") or f"l9.compile-attempt/{uuid4().hex}"
+        )
         self.store: StageCheckpointStore | None = None
         self.recorded: list[StageCheckpoint] = []
         self.reused: list[StageCheckpoint] = []
@@ -268,17 +326,19 @@ class StageCheckpointSession:
         }
         self.authority_revision = authority_revision
         self.compiler_version = compiler_version
-        self.compilation_key = digest({
-            "semantic_spec_ref": semantic_spec_ref,
-            "semantic_spec_revision": semantic_spec_revision,
-            "semantic_spec_digest": semantic_spec_digest,
-            "compilation_profile": self.exact_profile_coordinates,
-            "outputs": outputs,
-            "equivalence_mode": equivalence_mode,
-            "target_observation_profile": target_observation_profile,
-            "authority_revision": authority_revision,
-            "compiler_version": compiler_version,
-        })
+        self.compilation_key = digest(
+            {
+                "semantic_spec_ref": semantic_spec_ref,
+                "semantic_spec_revision": semantic_spec_revision,
+                "semantic_spec_digest": semantic_spec_digest,
+                "compilation_profile": self.exact_profile_coordinates,
+                "outputs": outputs,
+                "equivalence_mode": equivalence_mode,
+                "target_observation_profile": target_observation_profile,
+                "authority_revision": authority_revision,
+                "compiler_version": compiler_version,
+            }
+        )
         if not self.enabled:
             return
         root = self.profile.get("store_root") or DEFAULT_STAGE_LEDGER_ROOT
@@ -289,16 +349,27 @@ class StageCheckpointSession:
             )
         self.store = StageCheckpointStore(root)
 
-    def bind_source_coordinates(self, coordinates: tuple[Coordinate, ...], dependency_closure_digest: str) -> None:
+    def bind_source_coordinates(
+        self, coordinates: tuple[Coordinate, ...], dependency_closure_digest: str
+    ) -> None:
         self._source_coordinates = coordinates
         self._dependency_closure_digest = dependency_closure_digest
 
-    def _emit_stage_receipt(self, observation: PassObservation, *, operation: str) -> dict[str, Any] | None:
+    def _emit_stage_receipt(
+        self, observation: PassObservation, *, operation: str
+    ) -> dict[str, Any] | None:
         if self._dependency_closure_digest is None:
             return None
         predecessor_required = self._upstream_receipt_digest is not None
-        inputs = [{"ref": f"{self.exact_subject_coordinates['ref']}#stage-input/{observation.pass_id}", "digest": observation.input_digest}]
-        inputs.extend({"ref": c.ref, "digest": c.digest} for c in self._source_coordinates)
+        inputs = [
+            {
+                "ref": f"{self.exact_subject_coordinates['ref']}#stage-input/{observation.pass_id}",
+                "digest": observation.input_digest,
+            }
+        ]
+        inputs.extend(
+            {"ref": c.ref, "digest": c.digest} for c in self._source_coordinates
+        )
         base: dict[str, Any] = {
             "schema": STAGE_RECEIPT_SCHEMA,
             "receipt_identity": "pending",
@@ -310,10 +381,15 @@ class StageCheckpointSession:
             "inputs": inputs,
             "profile": self.exact_profile_coordinates,
             "dependency_closure_digest": self._dependency_closure_digest,
-            "output": {"ref": f"{self.exact_subject_coordinates['ref']}#stage-output/{observation.pass_id}", "digest": observation.output_digest},
+            "output": {
+                "ref": f"{self.exact_subject_coordinates['ref']}#stage-output/{observation.pass_id}",
+                "digest": observation.output_digest,
+            },
             "predecessor": {
                 "required": predecessor_required,
-                "receipt_ref": f"l9.compiler-stage-receipt/{self._upstream_receipt_digest.split(':', 1)[1]}" if predecessor_required else None,
+                "receipt_ref": f"l9.compiler-stage-receipt/{self._upstream_receipt_digest.split(':', 1)[1]}"
+                if predecessor_required
+                else None,
                 "receipt_digest": self._upstream_receipt_digest,
             },
             "governing_coordinates": {
@@ -336,15 +412,24 @@ class StageCheckpointSession:
                 "stage_output_digest": observation.output_digest,
                 "checkpoint_store_grants_authority": False,
             },
-            "producer_identity": {"compiler": COMPILER_IDENTITY, "version": self.compiler_version},
+            "producer_identity": {
+                "compiler": COMPILER_IDENTITY,
+                "version": self.compiler_version,
+            },
             "diagnostics": [],
         }
-        identity_seed = digest({k: v for k, v in base.items() if k != "receipt_identity"})
-        base["receipt_identity"] = "l9.compiler-stage-receipt/" + identity_seed.split(":", 1)[1]
+        identity_seed = digest(
+            {k: v for k, v in base.items() if k != "receipt_identity"}
+        )
+        base["receipt_identity"] = (
+            "l9.compiler-stage-receipt/" + identity_seed.split(":", 1)[1]
+        )
         base["receipt_digest"] = digest(base)
         return base
 
-    def record(self, observation: PassObservation, output_payload: Any, *, operation: str) -> StageCheckpoint | None:
+    def record(
+        self, observation: PassObservation, output_payload: Any, *, operation: str
+    ) -> StageCheckpoint | None:
         if not self.enabled or self.store is None:
             return None
         payload = normalize(output_payload)
@@ -352,12 +437,22 @@ class StageCheckpointSession:
         if output_digest != observation.output_digest:
             raise InternalFailure(
                 "stage payload digest did not match pass observation",
-                diagnostics={"stage_ref": observation.pass_id, "expected": observation.output_digest, "observed": output_digest},
+                diagnostics={
+                    "stage_ref": observation.pass_id,
+                    "expected": observation.output_digest,
+                    "observed": output_digest,
+                },
             )
         receipt = self._emit_stage_receipt(observation, operation=operation)
         reusable = observation.pass_id in REUSABLE_STAGE_REFS and receipt is not None
-        reuse_blocker = None if reusable else (
-            "stage_not_declared_reusable" if receipt is not None else "dependency_closure_not_yet_resolved"
+        reuse_blocker = (
+            None
+            if reusable
+            else (
+                "stage_not_declared_reusable"
+                if receipt is not None
+                else "dependency_closure_not_yet_resolved"
+            )
         )
         base = {
             "schema": CHECKPOINT_SCHEMA,
@@ -385,14 +480,34 @@ class StageCheckpointSession:
         base["checkpoint_identity"] = "l9.stage-checkpoint/" + identity.split(":", 1)[1]
         checkpoint_digest = digest(base)
         checkpoint = StageCheckpoint(
-            base["schema"], base["stage_ref"], base["stage_operation"], base["checkpoint_identity"], base["compilation_key"],
-            base["exact_subject_coordinates"], base["exact_profile_coordinates"], tuple(base["source_coordinates"]),
-            base["dependency_closure_digest"], base["authority_revision"], base["compiler_version"], base["input_digest"],
-            base["output_digest"], base["output_payload"], base["upstream_checkpoint_digest"], base["stage_receipt"],
-            base["stage_receipt_digest"], base["grants_authority"], base["reusable"], base["reuse_blocker"], checkpoint_digest,
+            base["schema"],
+            base["stage_ref"],
+            base["stage_operation"],
+            base["checkpoint_identity"],
+            base["compilation_key"],
+            base["exact_subject_coordinates"],
+            base["exact_profile_coordinates"],
+            tuple(base["source_coordinates"]),
+            base["dependency_closure_digest"],
+            base["authority_revision"],
+            base["compiler_version"],
+            base["input_digest"],
+            base["output_digest"],
+            base["output_payload"],
+            base["upstream_checkpoint_digest"],
+            base["stage_receipt"],
+            base["stage_receipt_digest"],
+            base["grants_authority"],
+            base["reusable"],
+            base["reuse_blocker"],
+            checkpoint_digest,
         )
         self.store.write(checkpoint)
-        self.store.link_attempt(attempt_identity=self.attempt_identity, ordinal=len(self.recorded) + len(self.reused), checkpoint=checkpoint)
+        self.store.link_attempt(
+            attempt_identity=self.attempt_identity,
+            ordinal=len(self.recorded) + len(self.reused),
+            checkpoint=checkpoint,
+        )
         self.recorded.append(checkpoint)
         self._upstream_checkpoint_digest = checkpoint_digest
         self._upstream_receipt_digest = checkpoint.stage_receipt_digest
@@ -401,18 +516,38 @@ class StageCheckpointSession:
     @staticmethod
     def _checkpoint_from_dict(item: dict[str, Any]) -> StageCheckpoint:
         return StageCheckpoint(
-            item["schema"], item["stage_ref"], item["stage_operation"], item["checkpoint_identity"], item["compilation_key"],
-            item["exact_subject_coordinates"], item["exact_profile_coordinates"], tuple(item.get("source_coordinates") or ()),
-            item.get("dependency_closure_digest"), item["authority_revision"], item["compiler_version"], item["input_digest"],
-            item["output_digest"], item["output_payload"], item.get("upstream_checkpoint_digest"), item.get("stage_receipt"),
-            item.get("stage_receipt_digest"), bool(item.get("grants_authority")), bool(item.get("reusable")), item.get("reuse_blocker"),
+            item["schema"],
+            item["stage_ref"],
+            item["stage_operation"],
+            item["checkpoint_identity"],
+            item["compilation_key"],
+            item["exact_subject_coordinates"],
+            item["exact_profile_coordinates"],
+            tuple(item.get("source_coordinates") or ()),
+            item.get("dependency_closure_digest"),
+            item["authority_revision"],
+            item["compiler_version"],
+            item["input_digest"],
+            item["output_digest"],
+            item["output_payload"],
+            item.get("upstream_checkpoint_digest"),
+            item.get("stage_receipt"),
+            item.get("stage_receipt_digest"),
+            bool(item.get("grants_authority")),
+            bool(item.get("reusable")),
+            item.get("reuse_blocker"),
             item["checkpoint_digest"],
         )
 
-    def _validate_reuse_candidate(self, item: dict[str, Any], *, stage_ref: str, operation: str, input_digest: str) -> bool:
+    def _validate_reuse_candidate(
+        self, item: dict[str, Any], *, stage_ref: str, operation: str, input_digest: str
+    ) -> bool:
         if not item.get("reusable") or stage_ref not in REUSABLE_STAGE_REFS:
             return False
-        if item.get("stage_ref") != stage_ref or item.get("stage_operation") != operation:
+        if (
+            item.get("stage_ref") != stage_ref
+            or item.get("stage_operation") != operation
+        ):
             return False
         if item.get("input_digest") != input_digest:
             return False
@@ -420,7 +555,10 @@ class StageCheckpointSession:
             return False
         if item.get("exact_profile_coordinates") != self.exact_profile_coordinates:
             return False
-        if item.get("authority_revision") != self.authority_revision or item.get("compiler_version") != self.compiler_version:
+        if (
+            item.get("authority_revision") != self.authority_revision
+            or item.get("compiler_version") != self.compiler_version
+        ):
             return False
         if item.get("dependency_closure_digest") != self._dependency_closure_digest:
             return False
@@ -430,7 +568,10 @@ class StageCheckpointSession:
         StageCheckpointStore._validate_receipt_integrity(receipt)
         if receipt.get("exact_subject_ref") != self.exact_subject_coordinates["ref"]:
             return False
-        if receipt.get("workflow") != {"ref": WORKFLOW_REF, "revision_or_digest": WORKFLOW_REVISION}:
+        if receipt.get("workflow") != {
+            "ref": WORKFLOW_REF,
+            "revision_or_digest": WORKFLOW_REVISION,
+        }:
             return False
         if receipt.get("stage") != {"id": stage_ref, "operation": operation}:
             return False
@@ -443,9 +584,17 @@ class StageCheckpointSession:
         governing = receipt.get("governing_coordinates") or {}
         if governing.get("authority_revision") != self.authority_revision:
             return False
-        if governing.get("compiler_identity") != COMPILER_IDENTITY or governing.get("compiler_version") != self.compiler_version:
+        if (
+            governing.get("compiler_identity") != COMPILER_IDENTITY
+            or governing.get("compiler_version") != self.compiler_version
+        ):
             return False
-        if governing.get("subject_revision") != self.exact_subject_coordinates["revision"] or governing.get("subject_digest") != self.exact_subject_coordinates["digest"]:
+        if (
+            governing.get("subject_revision")
+            != self.exact_subject_coordinates["revision"]
+            or governing.get("subject_digest")
+            != self.exact_subject_coordinates["digest"]
+        ):
             return False
         pred = receipt.get("predecessor") or {}
         expected_required = self._upstream_receipt_digest is not None
@@ -462,26 +611,47 @@ class StageCheckpointSession:
             return False
         return True
 
-    def try_reuse(self, *, stage_ref: str, operation: str, input_payload: Any) -> StageCheckpoint | None:
+    def try_reuse(
+        self, *, stage_ref: str, operation: str, input_payload: Any
+    ) -> StageCheckpoint | None:
         if not self.enabled or self.mode != "reuse" or self.store is None:
             return None
-        if self._dependency_closure_digest is None or stage_ref not in REUSABLE_STAGE_REFS:
+        if (
+            self._dependency_closure_digest is None
+            or stage_ref not in REUSABLE_STAGE_REFS
+        ):
             return None
         input_digest = digest(input_payload)
-        candidates = [x for x in self.store.candidates_for(self.compilation_key) if x.get("stage_ref") == stage_ref]
-        valid = [x for x in candidates if self._validate_reuse_candidate(x, stage_ref=stage_ref, operation=operation, input_digest=input_digest)]
+        candidates = [
+            x
+            for x in self.store.candidates_for(self.compilation_key)
+            if x.get("stage_ref") == stage_ref
+        ]
+        valid = [
+            x
+            for x in candidates
+            if self._validate_reuse_candidate(
+                x, stage_ref=stage_ref, operation=operation, input_digest=input_digest
+            )
+        ]
         if not valid:
             return None
         # Same exact coordinates imply equivalent content-addressed evidence. Pick deterministically.
         item = sorted(valid, key=lambda x: str(x.get("checkpoint_digest")))[0]
         checkpoint = self._checkpoint_from_dict(item)
-        self.store.link_attempt(attempt_identity=self.attempt_identity, ordinal=len(self.recorded) + len(self.reused), checkpoint=checkpoint)
+        self.store.link_attempt(
+            attempt_identity=self.attempt_identity,
+            ordinal=len(self.recorded) + len(self.reused),
+            checkpoint=checkpoint,
+        )
         self.reused.append(checkpoint)
         self._upstream_checkpoint_digest = checkpoint.checkpoint_digest
         self._upstream_receipt_digest = checkpoint.stage_receipt_digest
         return checkpoint
 
-    def inspect(self, observations: tuple[PassObservation, ...] | list[PassObservation]) -> tuple[StageCandidateStatus, ...]:
+    def inspect(
+        self, observations: tuple[PassObservation, ...] | list[PassObservation]
+    ) -> tuple[StageCandidateStatus, ...]:
         if not self.enabled or self.store is None:
             return ()
         candidates = self.store.candidates_for(self.compilation_key)
@@ -492,43 +662,92 @@ class StageCheckpointSession:
         statuses: list[StageCandidateStatus] = []
         for obs in observations:
             options = by_stage.get(obs.pass_id, [])
-            exact = next((x for x in options if x.get("input_digest") == obs.input_digest and x.get("output_digest") == obs.output_digest), None)
+            exact = next(
+                (
+                    x
+                    for x in options
+                    if x.get("input_digest") == obs.input_digest
+                    and x.get("output_digest") == obs.output_digest
+                ),
+                None,
+            )
             if exact:
-                statuses.append(StageCandidateStatus(
-                    obs.pass_id,
-                    str(exact["checkpoint_digest"]),
-                    "reused_current" if str(exact["checkpoint_digest"]) in reused_digests else "current_receipted" if exact.get("stage_receipt_digest") else "current_nonreusable",
-                    "admitted_stage_receipt_current" if exact.get("stage_receipt_digest") else str(exact.get("reuse_blocker")),
-                    obs.input_digest,
-                    obs.output_digest,
-                    exact.get("stage_receipt_digest"),
-                ))
+                statuses.append(
+                    StageCandidateStatus(
+                        obs.pass_id,
+                        str(exact["checkpoint_digest"]),
+                        "reused_current"
+                        if str(exact["checkpoint_digest"]) in reused_digests
+                        else "current_receipted"
+                        if exact.get("stage_receipt_digest")
+                        else "current_nonreusable",
+                        "admitted_stage_receipt_current"
+                        if exact.get("stage_receipt_digest")
+                        else str(exact.get("reuse_blocker")),
+                        obs.input_digest,
+                        obs.output_digest,
+                        exact.get("stage_receipt_digest"),
+                    )
+                )
                 continue
             if options:
-                newest = sorted(options, key=lambda x: str(x.get("checkpoint_digest")))[-1]
-                statuses.append(StageCandidateStatus(
-                    obs.pass_id, str(newest["checkpoint_digest"]), "stale_candidate", "stage_input_or_output_digest_changed",
-                    obs.input_digest, obs.output_digest, newest.get("stage_receipt_digest"),
-                ))
+                newest = sorted(options, key=lambda x: str(x.get("checkpoint_digest")))[
+                    -1
+                ]
+                statuses.append(
+                    StageCandidateStatus(
+                        obs.pass_id,
+                        str(newest["checkpoint_digest"]),
+                        "stale_candidate",
+                        "stage_input_or_output_digest_changed",
+                        obs.input_digest,
+                        obs.output_digest,
+                        newest.get("stage_receipt_digest"),
+                    )
+                )
         return tuple(statuses)
 
-    def report(self, observations: tuple[PassObservation, ...] | list[PassObservation]) -> dict[str, Any]:
+    def report(
+        self, observations: tuple[PassObservation, ...] | list[PassObservation]
+    ) -> dict[str, Any]:
         if not self.enabled:
             return {"enabled": False, "mode": "disabled", "stage_reuse": False}
         statuses = self.inspect(observations)
-        frontier_chain = self.store.attempt_chain(self.attempt_identity) if self.store else ()
+        frontier_chain = (
+            self.store.attempt_chain(self.attempt_identity) if self.store else ()
+        )
         receipted = [x for x in frontier_chain if x.get("stage_receipt_digest")]
-        reusable = [x for x in frontier_chain if x.get("reusable") and x.get("stage_receipt_digest")]
+        reusable = [
+            x
+            for x in frontier_chain
+            if x.get("reusable") and x.get("stage_receipt_digest")
+        ]
         frontier = {
             "candidate_stage_count": len(frontier_chain),
             "receipted_stage_count": len(receipted),
             "reusable_stage_count": len(reusable),
             "stage_refs": [str(x.get("stage_ref")) for x in frontier_chain],
-            "deepest_observed_stage_ref": str(frontier_chain[-1].get("stage_ref")) if frontier_chain else None,
-            "deepest_observed_checkpoint_digest": str(frontier_chain[-1].get("checkpoint_digest")) if frontier_chain else None,
-            "deepest_reusable_stage_ref": str(reusable[-1].get("stage_ref")) if reusable else None,
-            "deepest_reusable_checkpoint_digest": str(reusable[-1].get("checkpoint_digest")) if reusable else None,
-            "deepest_reusable_stage_receipt_digest": str(reusable[-1].get("stage_receipt_digest")) if reusable else None,
+            "deepest_observed_stage_ref": str(frontier_chain[-1].get("stage_ref"))
+            if frontier_chain
+            else None,
+            "deepest_observed_checkpoint_digest": str(
+                frontier_chain[-1].get("checkpoint_digest")
+            )
+            if frontier_chain
+            else None,
+            "deepest_reusable_stage_ref": str(reusable[-1].get("stage_ref"))
+            if reusable
+            else None,
+            "deepest_reusable_checkpoint_digest": str(
+                reusable[-1].get("checkpoint_digest")
+            )
+            if reusable
+            else None,
+            "deepest_reusable_stage_receipt_digest": str(
+                reusable[-1].get("stage_receipt_digest")
+            )
+            if reusable
+            else None,
             "authoritative_reuse_eligible": bool(reusable),
             "reuse_contract_ref": RESUMABLE_STAGE_CONTRACT,
         }
