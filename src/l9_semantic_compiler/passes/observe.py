@@ -49,7 +49,9 @@ def validate_observation_profile(profile: dict[str, Any]) -> None:
         )
 
 
-def _semantic_projection(target: str, content: bytes) -> tuple[bool, Any | None, str | None]:
+def _semantic_projection(
+    target: str, content: bytes
+) -> tuple[bool, Any | None, str | None]:
     try:
         if target == "json":
             return True, json.loads(content), None
@@ -76,7 +78,9 @@ def project_artifact_plan(plan: ArtifactPlan) -> TargetObservationSet:
     """Workflow-authorized P14 fallback when runtime observation is not applicable."""
     observations = []
     for artifact in plan.artifacts:
-        available, semantics, blocker = _semantic_projection(artifact.target, artifact.content)
+        available, semantics, blocker = _semantic_projection(
+            artifact.target, artifact.content
+        )
         content_digest = digest_bytes(artifact.content)
         observations.append(
             TargetObservation(
@@ -92,7 +96,10 @@ def project_artifact_plan(plan: ArtifactPlan) -> TargetObservationSet:
                 semantics_available=available,
                 observed_semantics=semantics,
                 semantic_projection_blocker=blocker,
-                evidence={"source": "artifact_plan", "runtime_observation_executed": False},
+                evidence={
+                    "source": "artifact_plan",
+                    "runtime_observation_executed": False,
+                },
             )
         )
     return TargetObservationSet(
@@ -119,16 +126,27 @@ def observe_filesystem(
         if root not in path.parents and path != root:
             raise TargetObservationFailed(
                 "observed artifact escaped output root",
-                diagnostics={"relative_path": artifact.relative_path, "output_root": str(root)},
+                diagnostics={
+                    "relative_path": artifact.relative_path,
+                    "output_root": str(root),
+                },
             )
         if not path.is_file():
             raise TargetObservationFailed(
                 "compiled artifact missing during target observation",
-                diagnostics={"artifact_ref": artifact.artifact_ref, "relative_path": artifact.relative_path},
+                diagnostics={
+                    "artifact_ref": artifact.artifact_ref,
+                    "relative_path": artifact.relative_path,
+                },
             )
         content = path.read_bytes()
+        available: bool
+        semantics: Any | None
+        blocker: str | None
         if artifact.target == "markdown-regions":
-            current, observed_regions = observe_owned_regions(content=artifact.content, path=path)
+            current, observed_regions = observe_owned_regions(
+                content=artifact.content, path=path
+            )
             planned_bundle = parse_region_bundle(artifact.content)
             planned_digest = digest(planned_bundle)
             observed_digest = digest(observed_regions)
@@ -142,7 +160,11 @@ def observe_filesystem(
                         "observed_content_digest": observed_digest,
                     },
                 )
-            available, semantics, blocker = False, None, "no_admitted_inverse_semantic_interpreter"
+            available, semantics, blocker = (
+                False,
+                None,
+                "no_admitted_inverse_semantic_interpreter",
+            )
         else:
             observed_digest = digest_bytes(content)
             planned_digest = digest_bytes(artifact.content)
@@ -156,7 +178,9 @@ def observe_filesystem(
                         "observed_content_digest": observed_digest,
                     },
                 )
-            available, semantics, blocker = _semantic_projection(artifact.target, content)
+            available, semantics, blocker = _semantic_projection(
+                artifact.target, content
+            )
         observations.append(
             TargetObservation(
                 artifact_ref=artifact.artifact_ref,

@@ -17,7 +17,12 @@ from ..engine.errors import (
 )
 from ..engine.models import SemanticIR
 from ..engine.registry import CanonicalAuthority, CanonicalDocument, ResolvedProfile
-from ..engine.selectors import select, select_records
+from ..engine.selectors import (
+    select,
+    select_records,
+    selections_overlap,
+    selects_content,
+)
 from .equivalence import _first_divergence
 from .validate import schema_violations
 
@@ -142,17 +147,46 @@ _COMPOSITION_STEPS = (
 # Projection-profile fields the engine evaluates mechanically, and declared constraints it can
 # only report. Any other field could alter the projection and is refused.
 _PROJECTION_MECHANICAL = frozenset(
-    {"id", "class", "consumer", "purpose", "sources", "output"}
+    {
+        "id",
+        "class",
+        "consumer",
+        "purpose",
+        "sources",
+        "output",
+        "successor_of",
+        "breaking_changes",
+    }
 )
 _PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
+# A profile's ``forbidden`` categories are evaluated only through criteria its catalog declares
+# in this language; a category the catalog leaves undefined stays unresolved.
+FORBIDDEN_CRITERION_LANGUAGE = {"name": "l9.forbidden-constraint", "version": 1}
 _COMPOSITION_MECHANICAL = frozenset(
-    {"id", "purpose", "accepts", "merge_strategy", "conflict_result", "output"}
+    {
+        "id",
+        "purpose",
+        "accepts",
+        "composes",
+        "merge_strategy",
+        "conflict_result",
+        "output",
+    }
 )
 _COMPOSITION_DECLARED = frozenset({"required_provenance"})
 _SUPPORTED_MERGE = {
     "mappings": "deep_merge_if_disjoint",
     "sequences": "preserve_source_order",
     "scalar_collision": "conflict",
+    "semantic_identity_collision": "require_equivalence",
+}
+# Source-class namespace placement (composition contract ``placement_strategies``): every
+# component payload is kept whole under the source class that declares it in the composed
+# projection profile, so no two sources ever share a merge path.
+_NAMESPACED_MERGE = {
+    "placement": "source_class_namespace",
+    "source_coverage": "exact",
+    "duplicate_source": "conflict",
     "semantic_identity_collision": "require_equivalence",
 }
 
@@ -238,6 +272,307 @@ def _declared_constraints(
     return criteria
 
 
+def _forbidden_definitions(catalog: CanonicalDocument) -> dict[str, Any] | None:
+    """The catalog's declared forbidden-constraint definitions, or None when it declares none."""
+    declared = catalog.document.get("forbidden_constraints")
+    if declared is None:
+        return None
+    if not isinstance(declared, dict) or set(declared) != {
+        "criterion_language",
+        "definitions",
+    }:
+        raise InvalidProfile(
+            "forbidden_constraints must declare exactly criterion_language and definitions",
+            diagnostics={"catalog": catalog.path},
+        )
+    if declared["criterion_language"] != FORBIDDEN_CRITERION_LANGUAGE:
+        raise UnknownSemanticOperator(
+            "forbidden-constraint criterion language is not the language this compiler evaluates",
+            diagnostics={
+                "declared": declared["criterion_language"],
+                "supported": FORBIDDEN_CRITERION_LANGUAGE,
+            },
+        )
+    if not isinstance(declared["definitions"], dict):
+        raise InvalidProfile(
+            "forbidden_constraints.definitions must map each category to its criterion",
+            diagnostics={"catalog": catalog.path},
+        )
+    return declared["definitions"]
+
+
+def _forbidden_criterion(
+    catalog: CanonicalDocument,
+    name: str,
+    definition: Any,
+    source_class: str,
+    source: CanonicalDocument,
+    selectors: list[str],
+    payload: Any,
+) -> dict[str, Any]:
+    """Evaluate one declared forbidden category against one projected payload, failing closed.
+
+    ``source_authority`` requires the source ledger to be owned by the catalog's own authority,
+    so a profile cannot carry a ledger a domain semantic owner holds. ``payload_excludes`` names
+    canonical paths that carry the category; the profile's selection of the matching source class
+    must reach nothing they select in the canonical source, and the payload must select nothing at
+    any of them.
+    """
+    kind = definition.get("criterion") if isinstance(definition, dict) else None
+    if kind == "source_authority":
+        if set(definition) != {"criterion"}:
+            raise InvalidProfile(
+                "source_authority takes no parameters", diagnostics={"criterion": name}
+            )
+        expected = (catalog.document.get("authority") or {}).get("owner")
+        observed = (source.document.get("authority") or {}).get("owner")
+        if not isinstance(expected, str) or not expected:
+            raise UnresolvedReference(
+                "profile catalog declares no authority owner",
+                diagnostics={"criterion": name, "catalog": catalog.path},
+            )
+        if observed != expected:
+            raise StructuralValidationFailed(
+                "projected source is not owned by the profile catalog's authority",
+                diagnostics={
+                    "criterion": name,
+                    "source_class": source_class,
+                    "expected_owner": expected,
+                    "observed_owner": observed,
+                },
+            )
+        return _criterion("pass", criterion=kind, owner=expected)
+    if kind != "payload_excludes":
+        raise UnknownSemanticOperator(
+            "forbidden category declares a criterion this compiler cannot evaluate",
+            diagnostics={"criterion": name, "declared": definition},
+        )
+    excluded = definition.get("excluded_selections")
+    if (
+        set(definition) != {"criterion", "excluded_selections"}
+        or not isinstance(excluded, list)
+        or not excluded
+    ):
+        raise InvalidProfile(
+            "payload_excludes requires a non-empty excluded_selections list",
+            diagnostics={"criterion": name},
+        )
+    declared_classes = catalog.document.get("source_classes") or {}
+    applicable = 0
+    for entry in excluded:
+        if not isinstance(entry, dict) or set(entry) != {"source_class", "selector"}:
+            raise InvalidProfile(
+                "each excluded selection is exactly a source_class and a selector",
+                diagnostics={"criterion": name, "entry": entry},
+            )
+        if entry["source_class"] not in declared_classes:
+            raise UnresolvedReference(
+                "excluded selection names a source class the catalog does not declare",
+                diagnostics={"criterion": name, "source_class": entry["source_class"]},
+            )
+        if entry["source_class"] != source_class:
+            selects_content({}, entry["selector"])  # grammar is checked for every entry
+            continue
+        applicable += 1
+        # Decided against the canonical source, not only the payload: a selection that keeps
+        # fields of an excluded record but drops its filter discriminator still overlaps it.
+        if selections_overlap(
+            source.document, selectors, entry["selector"]
+        ) or selects_content(payload, entry["selector"]):
+            raise StructuralValidationFailed(
+                "projected payload carries content its profile forbids",
+                diagnostics={
+                    "criterion": name,
+                    "source_class": source_class,
+                    "excluded_selector": entry["selector"],
+                },
+            )
+    return _criterion("pass", criterion=kind, applicable_selections=applicable)
+
+
+def _forbidden_criteria(
+    profile: ResolvedProfile,
+    source_class: str,
+    source: CanonicalDocument,
+    payload: Any,
+) -> dict[str, dict[str, Any]]:
+    tokens = profile.record.get("forbidden")
+    if tokens is None:
+        return {}
+    definitions = _forbidden_definitions(profile.catalog)
+    criteria: dict[str, dict[str, Any]] = {}
+    for token in tokens if isinstance(tokens, list) else [tokens]:
+        name = f"declared_constraint:forbidden:{token}"
+        definition = (
+            definitions.get(token)
+            if definitions is not None and isinstance(token, str)
+            else None
+        )
+        criteria[name] = (
+            _criterion(
+                "unresolved",
+                reason="no_admitted_mechanical_criterion_for_declared_constraint",
+            )
+            if definition is None
+            else _forbidden_criterion(
+                profile.catalog,
+                name,
+                definition,
+                source_class,
+                source,
+                (profile.record.get("sources") or {})
+                .get(source_class, {})
+                .get("selectors")
+                or [],
+                payload,
+            )
+        )
+    return criteria
+
+
+def _succession_criterion(
+    authority: CanonicalAuthority, profile: ResolvedProfile
+) -> dict[str, Any]:
+    """PROJECTION-014: preserve selections or declare an exact major-version break.
+
+    A change of class, consumer, or catalog is never an admissible succession.
+    An unannotated or partially annotated deletion is never accepted. Existing
+    profile revisions remain immutable and historical selection is explicit.
+    """
+    record = profile.record
+    ref, target = record.get("id"), record.get("successor_of")
+    if not isinstance(target, str) or target == ref:
+        raise InvalidProfile(
+            "successor_of must name one other exact profile version",
+            diagnostics={"profile_ref": ref, "successor_of": target},
+        )
+    predecessor = authority.resolve_profile(target)
+    predecessor_sources = predecessor.record.get("sources")
+    if (
+        predecessor.catalog.path != profile.catalog.path
+        or not isinstance(predecessor_sources, dict)
+        or not predecessor_sources
+    ):
+        raise InvalidProfile(
+            "successor_of must name a projection profile of the same catalog",
+            diagnostics={
+                "criterion": "successor_of",
+                "profile_ref": ref,
+                "successor_of": target,
+                "predecessor_catalog": predecessor.catalog.path,
+                "successor_catalog": profile.catalog.path,
+            },
+        )
+    for key in ("class", "consumer"):
+        if predecessor.record.get(key) != record.get(key):
+            raise InvalidProfile(
+                "a successor keeps its predecessor's class and consumer",
+                diagnostics={
+                    "criterion": "successor_of",
+                    "profile_ref": ref,
+                    "field": key,
+                    "predecessor": predecessor.record.get(key),
+                    "successor": record.get(key),
+                },
+            )
+
+    removed: list[dict[str, Any]] = []
+    for source_class, spec in predecessor_sources.items():
+        kept = set((record["sources"].get(source_class) or {}).get("selectors") or [])
+        removed.extend(
+            {"source_class": source_class, "selector": selector}
+            for selector in (spec or {}).get("selectors") or []
+            if selector not in kept
+        )
+    breaking = record.get("breaking_changes")
+    if removed:
+        # Explicit major successor only: the identity before @ must be the same
+        # and the decimal successor version must be greater than the predecessor.
+        prior_base, prior_sep, prior_version = target.rpartition("@")
+        next_base, next_sep, next_version = str(ref).rpartition("@")
+        if not (
+            prior_sep
+            and next_sep
+            and prior_base == next_base
+            and prior_version.isdecimal()
+            and next_version.isdecimal()
+            and int(next_version) > int(prior_version)
+        ):
+            raise InvalidProfile(
+                "removed selections require a higher numbered major version of the same profile",
+                diagnostics={
+                    "criterion": "successor_of",
+                    "predecessor": target,
+                    "successor": ref,
+                },
+            )
+        if not isinstance(breaking, dict) or set(breaking) != {
+            "removed_selections",
+            "rationale",
+            "consumer_migration",
+        }:
+            raise InvalidProfile(
+                "major-version selection removals require exact breaking_changes declaration",
+                diagnostics={
+                    "criterion": "successor_of",
+                    "profile_ref": ref,
+                    "missing_selections": removed,
+                },
+            )
+        records = breaking["removed_selections"]
+        if not isinstance(records, list) or not all(
+            isinstance(item, dict)
+            and set(item) == {"source_class", "selector"}
+            and isinstance(item["source_class"], str)
+            and isinstance(item["selector"], str)
+            for item in records
+        ):
+            raise InvalidProfile(
+                "breaking_changes.removed_selections must be an exact typed list",
+                diagnostics={"criterion": "successor_of", "profile_ref": ref},
+            )
+        actual = [(x["source_class"], x["selector"]) for x in removed]
+        claimed = [(x["source_class"], x["selector"]) for x in records]
+        if len(set(claimed)) != len(claimed) or set(claimed) != set(actual):
+            raise InvalidProfile(
+                "breaking_changes must declare every removed selector, and no others",
+                diagnostics={
+                    "criterion": "successor_of",
+                    "profile_ref": ref,
+                    "missing_selections": removed,
+                    "declared_removals": records,
+                },
+            )
+        if (
+            not isinstance(breaking["rationale"], str)
+            or not breaking["rationale"].strip()
+        ):
+            raise InvalidProfile(
+                "major-version selection removals require a nonempty rationale",
+                diagnostics={"criterion": "successor_of", "profile_ref": ref},
+            )
+        if breaking["consumer_migration"] != "explicit":
+            raise InvalidProfile(
+                "major-version successor requires explicit consumer migration",
+                diagnostics={"criterion": "successor_of", "profile_ref": ref},
+            )
+    elif "breaking_changes" in record:
+        # Key presence, not value: `breaking_changes: null` on an additive successor
+        # is a malformed declaration, not an absent one.
+        raise InvalidProfile(
+            "breaking_changes without removed selections is not a declared break",
+            diagnostics={"criterion": "successor_of", "profile_ref": ref},
+        )
+    return _criterion(
+        "pass",
+        rule="PROJECTION-014",
+        predecessor=predecessor.ref,
+        predecessor_digest=predecessor.digest,
+        breaking_major=bool(removed),
+        removed_selections=removed,
+    )
+
+
 def _payload_schema_criterion(
     authority: CanonicalAuthority, record: dict[str, Any], payload: Any
 ) -> dict[str, Any]:
@@ -297,19 +632,68 @@ def resolve_projection_profile(
                 "projection source declaration must consist of a selector list",
                 diagnostics={"profile_ref": profile_ref, "source_class": source_class},
             )
+    if "breaking_changes" in record and "successor_of" not in record:
+        raise InvalidProfile("breaking_changes requires a declared successor_of")
+    if "successor_of" in record:
+        _succession_criterion(authority, profile)
     return profile
 
 
+def requested_source_classes(
+    profile: ResolvedProfile, source_classes: Any
+) -> list[str]:
+    """The declared source classes a request covers, in profile order.
+
+    `None` is the whole profile. An explicit list must name distinct classes the profile
+    declares; an undeclared class is a request error, never silently ignored, so a
+    restricted request can only ever narrow the profile, not extend it.
+    """
+    declared = [str(cls) for cls in profile.record["sources"]]
+    if source_classes is None:
+        return declared
+    if not isinstance(source_classes, (list, tuple)):
+        raise InvalidRequest(
+            "source_classes must name distinct declared source classes",
+            diagnostics={"profile_ref": profile.ref, "source_classes": source_classes},
+        )
+    requested = list(source_classes)
+    if (
+        not requested
+        or not all(isinstance(cls, str) and cls for cls in requested)
+        or len(set(requested)) != len(requested)
+    ):
+        raise InvalidRequest(
+            "source_classes must name distinct declared source classes",
+            diagnostics={"profile_ref": profile.ref, "source_classes": requested},
+        )
+    undeclared = [cls for cls in requested if cls not in declared]
+    if undeclared:
+        raise InvalidRequest(
+            "requested source class is not declared by the projection profile",
+            diagnostics={
+                "profile_ref": profile.ref,
+                "undeclared": undeclared,
+                "declared": declared,
+            },
+        )
+    return [cls for cls in declared if cls in requested]
+
+
 def projection_coordinates(
-    authority: CanonicalAuthority, profile_ref: str
+    authority: CanonicalAuthority,
+    profile_ref: str,
+    source_classes: list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
-    """Resolve the exact pins a projection request must carry; performs no projection."""
+    """Resolve the exact pins a projection request must carry; performs no projection.
+
+    With `source_classes`, only those declared classes are resolved and pinned, and the
+    returned request carries the same restriction, so a profile whose other classes the
+    authority cannot resolve at this revision can still be projected source by source.
+    """
     profile = resolve_projection_profile(authority, profile_ref)
-    sources = [
-        authority.resolve_source(profile.catalog, cls)
-        for cls in profile.record["sources"]
-    ]
-    return {
+    classes = requested_source_classes(profile, source_classes)
+    sources = [authority.resolve_source(profile.catalog, cls) for cls in classes]
+    coordinates = {
         "authority": {
             "repository": authority.repository,
             "revision": authority.revision,
@@ -317,6 +701,9 @@ def projection_coordinates(
         "projection_profile": {"ref": profile.ref, "digest": profile.digest},
         "sources": [{"ref": s.ref, "digest": s.document.digest} for s in sources],
     }
+    if source_classes is not None:
+        coordinates["source_classes"] = classes
+    return coordinates
 
 
 def _verify_pin(kind: str, ref: str, expected: Any, observed: str) -> None:
@@ -339,16 +726,20 @@ def project_profile(
     profile_digest: str,
     source_pins: dict[str, str],
     compiler_version: str,
+    source_classes: list[str] | tuple[str, ...] | None = None,
 ) -> list[dict[str, Any]]:
-    """Execute the projection pipeline; returns one envelope-complete artifact per declared source."""
+    """Execute the projection pipeline; returns one envelope-complete artifact per covered source.
+
+    The whole profile is covered unless `source_classes` restricts the request to an
+    explicit subset of its declared classes. Each artifact binds exactly one source, so
+    the bytes emitted for a source do not depend on which sibling classes were requested.
+    """
     _require_pipeline(authority, PROJECTION_ENGINE_REF, _PROJECTION_STEPS)
     _require_selector_language(authority)
     profile = resolve_projection_profile(authority, profile_ref)
     _verify_pin("profile", profile_ref, profile_digest, profile.digest)
-    resolved = [
-        authority.resolve_source(profile.catalog, cls)
-        for cls in profile.record["sources"]
-    ]
+    classes = requested_source_classes(profile, source_classes)
+    resolved = [authority.resolve_source(profile.catalog, cls) for cls in classes]
     declared_refs = [s.ref for s in resolved]
     if len(set(declared_refs)) != len(declared_refs):
         raise AmbiguousSemantics(
@@ -357,8 +748,12 @@ def project_profile(
         )
     if set(source_pins) != set(declared_refs):
         raise InvalidRequest(
-            "source pins must name exactly the profile-declared sources",
-            diagnostics={"declared": declared_refs, "pinned": sorted(source_pins)},
+            "source pins must name exactly the profile-declared sources the request covers",
+            diagnostics={
+                "declared": declared_refs,
+                "pinned": sorted(source_pins),
+                "source_classes": classes,
+            },
         )
     artifacts = []
     for source in resolved:
@@ -431,14 +826,24 @@ def verify_projection_artifact(
     criteria["profile_currentness"] = _criterion(
         "pass", ref=profile.ref, digest=profile.digest
     )
-    match = [
-        (cls, src)
-        for cls, src in (
-            (cls, authority.resolve_source(profile.catalog, cls))
-            for cls in profile.record["sources"]
-        )
-        if src.ref == artifact["source_ref"]
-    ]
+    # The artifact binds exactly one source. A sibling class that resolves to no
+    # canonical source at this revision can never be that source, so it is reported
+    # on the criterion rather than refuting an artifact it does not touch. Only that
+    # case is tolerated: an ambiguous class (a path registered more than once) or a
+    # non-projectable one could still name the artifact's source, so those stay
+    # fail-closed. The artifact's own source must resolve, match, and be current.
+    match = []
+    unresolved_siblings = []
+    for cls in profile.record["sources"]:
+        try:
+            src = authority.resolve_source(profile.catalog, cls)
+        except UnresolvedReference as exc:
+            unresolved_siblings.append(
+                {"source_class": cls, "error": exc.__class__.__name__}
+            )
+            continue
+        if src.ref == artifact["source_ref"]:
+            match.append((cls, src))
     if len(match) != 1:
         raise UnresolvedReference(
             "artifact source is not a source declared by its projection profile",
@@ -446,12 +851,18 @@ def verify_projection_artifact(
                 "criterion": "source_identity",
                 "source_ref": artifact["source_ref"],
                 "profile_ref": profile.ref,
+                "unresolved_source_classes": unresolved_siblings,
             },
         )
     source_class, source = match[0]
-    criteria["source_identity"] = _criterion(
-        "pass", ref=source.ref, source_class=source_class, path=source.document.path
-    )
+    identity = {
+        "ref": source.ref,
+        "source_class": source_class,
+        "path": source.document.path,
+    }
+    if unresolved_siblings:
+        identity["unresolved_sibling_classes"] = unresolved_siblings
+    criteria["source_identity"] = _criterion("pass", **identity)
     if artifact["source_digest"] != source.document.digest:
         raise RevisionMismatch(
             "canonical source changed since the artifact was produced; the artifact is stale",
@@ -483,7 +894,14 @@ def verify_projection_artifact(
     criteria["payload_schema"] = _payload_schema_criterion(
         authority, profile.record, artifact["payload"]
     )
-    criteria.update(_declared_constraints(profile.record, _PROJECTION_DECLARED))
+    if "successor_of" in profile.record:
+        criteria["successor_of"] = _succession_criterion(authority, profile)
+    criteria.update(
+        _forbidden_criteria(profile, source_class, source.document, artifact["payload"])
+    )
+    criteria.update(
+        _declared_constraints(profile.record, _PROJECTION_DECLARED - {"forbidden"})
+    )
     return {"criteria": criteria, "selection_coverage": coverage}
 
 
@@ -534,24 +952,24 @@ def _merge(left: Any, right: Any, path: str) -> Any:
             )
         return merged
     if isinstance(left, list) and isinstance(right, list):
-        merged = list(left)
+        merged_items = list(left)
         positions = {
             ident: index
-            for index, ident in enumerate(_identity(v) for v in merged)
+            for index, ident in enumerate(_identity(v) for v in merged_items)
             if ident is not None
         }
         for item in right:
             ident = _identity(item)
             if ident is not None and ident in positions:
-                if digest(merged[positions[ident]]) != digest(item):
+                if digest(merged_items[positions[ident]]) != digest(item):
                     raise _Conflict(
                         f"{path}[id={ident}]", "semantic_identity_collision"
                     )
                 continue
             if ident is not None:
-                positions[ident] = len(merged)
-            merged.append(deepcopy(item))
-        return merged
+                positions[ident] = len(merged_items)
+            merged_items.append(deepcopy(item))
+        return merged_items
     raise _Conflict(
         path, "scalar_collision" if type(left) is type(right) else "type_collision"
     )
@@ -569,20 +987,126 @@ def resolve_composition_profile(
             "composition profile does not accept projection artifacts",
             diagnostics={"profile_ref": profile_ref},
         )
-    if (
-        record.get("merge_strategy") != _SUPPORTED_MERGE
-        or record.get("conflict_result") != "invalid"
-    ):
+    strategy = record.get("merge_strategy")
+    supported = (
+        record.get("conflict_result") == "invalid"
+        and (strategy == _NAMESPACED_MERGE) == ("composes" in record)
+        and strategy in (_SUPPORTED_MERGE, _NAMESPACED_MERGE)
+    )
+    if not supported:
         raise UnknownSemanticOperator(
             "composition profile declares a merge strategy this compiler does not realize",
             diagnostics={
                 "profile_ref": profile_ref,
-                "merge_strategy": record.get("merge_strategy"),
+                "merge_strategy": strategy,
                 "conflict_result": record.get("conflict_result"),
-                "supported": _SUPPORTED_MERGE,
+                "supported": [_SUPPORTED_MERGE, _NAMESPACED_MERGE],
             },
         )
+    if strategy == _NAMESPACED_MERGE:
+        composes = record["composes"]
+        if (
+            not isinstance(composes, dict)
+            or set(composes) != {"projection_profile"}
+            or not isinstance(composes["projection_profile"], str)
+        ):
+            raise InvalidProfile(
+                "source-namespaced composition names exactly one projection_profile",
+                diagnostics={"profile_ref": profile_ref, "composes": composes},
+            )
+        resolve_projection_profile(authority, composes["projection_profile"])
     return profile
+
+
+def _identity_records(value: Any, path: str = "$") -> list[tuple[str, str, Any]]:
+    """Every identity-bearing record (a sequence member carrying a string ``id``) under *value*."""
+    found: list[tuple[str, str, Any]] = []
+    if isinstance(value, dict):
+        for key, child in value.items():
+            found.extend(_identity_records(child, f"{path}.{key}"))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            ident = _identity(item)
+            if ident is not None:
+                found.append((ident, f"{path}[{index}]", item))
+            found.extend(_identity_records(item, f"{path}[{index}]"))
+    return found
+
+
+def _namespace_components(
+    authority: CanonicalAuthority,
+    profile: ResolvedProfile,
+    verified: list[tuple[dict[str, Any], dict[str, Any]]],
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Place each verified component under its declared source class, failing closed.
+
+    Coverage is exact: every component was projected under the composed projection profile at
+    its current digest, and together they cover each declared source class once. A record
+    identity asserted by two sources must be canonically equivalent in both.
+    """
+    target = resolve_projection_profile(
+        authority, profile.record["composes"]["projection_profile"]
+    )
+    classes = list(target.record["sources"])
+    by_source = {
+        authority.resolve_source(target.catalog, cls).ref: cls for cls in classes
+    }
+    placed: dict[str, dict[str, Any]] = {}
+    for component, _ in verified:
+        if (
+            component["projection_profile_ref"] != target.ref
+            or component["projection_profile_digest"] != target.digest
+            or component["source_ref"] not in by_source
+        ):
+            raise InvalidRequest(
+                "component was not projected under the composed projection profile",
+                diagnostics={
+                    "criterion": "source_coverage",
+                    "projection_profile_ref": component["projection_profile_ref"],
+                    "expected_profile_ref": target.ref,
+                    "source_ref": component["source_ref"],
+                },
+            )
+        placed[by_source[component["source_ref"]]] = component
+    missing = [cls for cls in classes if cls not in placed]
+    if missing:
+        raise InvalidRequest(
+            "composition must cover exactly the source classes the projection profile declares",
+            diagnostics={
+                "criterion": "source_coverage",
+                "missing_source_classes": missing,
+            },
+        )
+    owners: dict[str, tuple[str, str, Any]] = {}
+    for cls in classes:
+        for ident, path, record in _identity_records(placed[cls]["payload"]):
+            prior = owners.get(ident)
+            if prior is None:
+                owners[ident] = (cls, path, record)
+            elif prior[0] != cls and digest(prior[2]) != digest(record):
+                raise AmbiguousSemantics(
+                    "two sources assert one semantic identity with different content",
+                    diagnostics={
+                        "criterion": "semantic_conflict",
+                        "kind": "semantic_identity_collision",
+                        "id": ident,
+                        "locations": [f"{prior[0]}:{prior[1]}", f"{cls}:{path}"],
+                    },
+                )
+    payload = {cls: placed[cls]["payload"] for cls in classes}
+    components = [
+        {
+            "projection_ref": projection_ref(
+                placed[cls]["projection_profile_ref"], placed[cls]["source_ref"]
+            ),
+            "projection_digest": placed[cls]["projection_digest"],
+            "source_class": cls,
+            "source_ref": placed[cls]["source_ref"],
+            "source_digest": placed[cls]["source_digest"],
+        }
+        for cls in classes
+    ]
+    return payload, components
 
 
 def composed_ref(profile_ref: str, components: list[dict[str, Any]]) -> str:
@@ -603,6 +1127,7 @@ def compose_projections(
         raise InvalidRequest("composition requires at least one component projection")
     verified: list[tuple[dict[str, Any], dict[str, Any]]] = []
     seen: dict[str, str] = {}
+    duplicates: list[str] = []
     for component in components:
         report = verify_projection_artifact(authority, component)
         ref = projection_ref(
@@ -617,31 +1142,40 @@ def compose_projections(
                         "projection_ref": ref,
                     },
                 )
+            duplicates.append(ref)
             continue
         seen[ref] = component["projection_digest"]
         verified.append((component, report))
     profile = resolve_composition_profile(authority, profile_ref)
     _verify_pin("composition_profile", profile_ref, profile_digest, profile.digest)
-    payload: Any = verified[0][0]["payload"]
-    for component, _ in verified[1:]:
-        try:
-            payload = _merge(payload, component["payload"], "$")
-        except _Conflict as conflict:
+    if profile.record["merge_strategy"] == _NAMESPACED_MERGE:
+        if duplicates:
             raise AmbiguousSemantics(
-                "component projections conflict; composition fails closed",
+                "a source projection may be composed once; duplicate components conflict",
                 diagnostics={
-                    "criterion": "semantic_conflict",
-                    "kind": conflict.kind,
-                    "path": conflict.path,
-                    "component": projection_ref(
-                        component["projection_profile_ref"], component["source_ref"]
-                    ),
+                    "criterion": "duplicate_source",
+                    "projection_refs": duplicates,
                 },
-            ) from None
-    composed = {
-        "schema": COMPOSED_ARTIFACT_SCHEMA,
-        "composition_profile": {"ref": profile.ref, "digest": profile.digest},
-        "components": [
+            )
+        payload, component_refs = _namespace_components(authority, profile, verified)
+    else:
+        payload = verified[0][0]["payload"]
+        for component, _ in verified[1:]:
+            try:
+                payload = _merge(payload, component["payload"], "$")
+            except _Conflict as conflict:
+                raise AmbiguousSemantics(
+                    "component projections conflict; composition fails closed",
+                    diagnostics={
+                        "criterion": "semantic_conflict",
+                        "kind": conflict.kind,
+                        "path": conflict.path,
+                        "component": projection_ref(
+                            component["projection_profile_ref"], component["source_ref"]
+                        ),
+                    },
+                ) from None
+        component_refs = [
             {
                 "projection_ref": projection_ref(
                     c["projection_profile_ref"], c["source_ref"]
@@ -649,7 +1183,11 @@ def compose_projections(
                 "projection_digest": c["projection_digest"],
             }
             for c, _ in verified
-        ],
+        ]
+    composed = {
+        "schema": COMPOSED_ARTIFACT_SCHEMA,
+        "composition_profile": {"ref": profile.ref, "digest": profile.digest},
+        "components": component_refs,
         "payload": normalize(payload),
     }
     composed["composition_digest"] = envelope_digest(composed, "composition_digest")

@@ -179,6 +179,57 @@ def _apply(value: Any, mask: Any) -> Any:
     return [_apply(value[index], mask.members[index]) for index in sorted(mask.members)]
 
 
+def _has_content(value: Any, mask: Any) -> bool:
+    if mask is _WHOLE:
+        return not (isinstance(value, (list, dict)) and not value)
+    if isinstance(value, dict):
+        return any(_has_content(value[key], sub) for key, sub in mask.members.items())
+    return any(_has_content(value[index], sub) for index, sub in mask.members.items())
+
+
+def selects_content(document: Any, selector: str) -> bool:
+    """True when *selector* (l9.selector/v1) reaches at least one non-empty value in *document*.
+
+    An absent path, a filter matching no record, and an empty collection select nothing. An
+    unsupported selector fails closed exactly as it does for ``select_records``.
+    """
+    mask = _mask(document, _parse(selector), selector, [])
+    return mask is not None and _has_content(document, mask)
+
+
+def _intersect(left: Any, right: Any) -> Any:
+    if left is None or right is None:
+        return None
+    if left is _WHOLE:
+        return right
+    if right is _WHOLE:
+        return left
+    node = _Present()
+    for key, sub in left.members.items():
+        if key in right.members:
+            both = _intersect(sub, right.members[key])
+            if both is not None:
+                node.members[key] = both
+    return node if node.members else None
+
+
+def selections_overlap(document: Any, selectors: list[str], excluded: str) -> bool:
+    """True when the union of *selectors* over *document* reaches content *excluded* also selects.
+
+    Both masks are taken over the same source document, so a filter is decided by the source
+    record and never by whatever subset of its fields a selection happens to keep: selecting
+    ``$.items[*].secret`` overlaps ``$.items[?(@.class=="x")]`` on every ``x`` record even though
+    the projected record no longer carries ``class``.
+    """
+    selected: Any = None
+    for selector in selectors:
+        mask = _mask(document, _parse(selector), selector, [])
+        if mask is not None:
+            selected = _merge_mask(selected, mask)
+    common = _intersect(selected, _mask(document, _parse(excluded), excluded, []))
+    return common is not None and _has_content(document, common)
+
+
 def select_records(
     document: Any, selectors: list[str]
 ) -> tuple[Any, list[dict[str, Any]]]:

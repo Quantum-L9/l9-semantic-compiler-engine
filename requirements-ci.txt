@@ -1,0 +1,15 @@
+# CI / local-gate toolchain for `make setup` -> `make check` / `make test`.
+#
+# Versions are Core-owned, never invented here:
+#   ruff, mypy, pytest  -> Quantum-L9/l9-ci-core
+#                          .github/actions/install-consumer-ci/toolchain-lock.json
+#   types-PyYAML        -> l9-ci-core requirements-ci.txt
+#   types-jsonschema    -> l9-ci-core requirements-repo-runtime.txt
+# The stubs let the mypy gate resolve `import yaml` / `import jsonschema`
+# without `--ignore-missing-imports`. Runtime dependencies (PyYAML, jsonschema)
+# come from pyproject.toml via `pip install -e .`.
+ruff==0.16.1
+mypy==2.3.0
+pytest==9.1.1
+types-PyYAML==6.0.12.20260724
+types-jsonschema==4.26.0.20261006
