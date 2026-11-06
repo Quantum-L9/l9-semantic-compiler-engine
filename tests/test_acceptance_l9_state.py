@@ -802,9 +802,15 @@ def test_source_topology_must_resolve_under_the_coordinate_the_manifest_declares
     assert code == 2
     assert failure["typed_failure"] == "l9.semantic-compiler.error/REVISION_MISMATCH"
     assert failure["failing_pass_ref"] == "P9.target_lowering"
-    assert failure["diagnostic_coordinates"]["source_topology"] == manifest["source_topology"]
+    assert (
+        failure["diagnostic_coordinates"]["source_topology"]
+        == manifest["source_topology"]
+    )
     assert failure["diagnostic_coordinates"]["resolved_dependencies"] == [
-        {"ref": "l9.state.topology-alias", "digest": manifest["source_topology"]["digest"]}
+        {
+            "ref": "l9.state.topology-alias",
+            "digest": manifest["source_topology"]["digest"],
+        }
     ]
     assert not out_root.exists()
 
@@ -837,8 +843,9 @@ def test_manifest_wiring_edited_behind_a_recomputed_digest_is_refused(tmp_path, 
     assert code == 2
     assert failure["typed_failure"] == "l9.semantic-compiler.error/REVISION_MISMATCH"
     assert failure["failing_pass_ref"] == "P9.target_lowering"
-    assert "disagrees with its resolved source topology" in (
-        failure["diagnostic_coordinates"]["message"]
+    assert (
+        "disagrees with its resolved source topology"
+        in (failure["diagnostic_coordinates"]["message"])
     )
     assert failure["diagnostic_coordinates"]["disagreeing_sections"] == ["ports"]
     assert not out_root.exists()
