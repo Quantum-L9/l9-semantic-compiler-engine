@@ -783,3 +783,62 @@ def test_dependency_manifest_cannot_impersonate_a_node(tmp_path, capsys):
         capsys,
     )
     assert code == 0 and result["status"] == "succeeded"
+
+
+def test_source_topology_must_resolve_under_the_coordinate_the_manifest_declares(
+    tmp_path, capsys
+):
+    # The same topology bytes resolved under another ref are not the manifest's declared source
+    # coordinate: the receipt would name a dependency the manifest never declared.
+    args = _specimen_args(tmp_path)
+    root = Path(args["repository_path"]).parent
+    manifest_path = _product_manifest(args)
+    manifest = yaml.safe_load(manifest_path.read_text())
+    alias = {**_source_topology_input(root, manifest), "ref": "l9.state.topology-alias"}
+    out_root = root / "build/node"
+    code, failure = _cli_compile(
+        _write_wiring_request(manifest_path, out_root, "alias", inputs=[alias]), capsys
+    )
+    assert code == 2
+    assert failure["typed_failure"] == "l9.semantic-compiler.error/REVISION_MISMATCH"
+    assert failure["failing_pass_ref"] == "P9.target_lowering"
+    assert failure["diagnostic_coordinates"]["source_topology"] == manifest["source_topology"]
+    assert failure["diagnostic_coordinates"]["resolved_dependencies"] == [
+        {"ref": "l9.state.topology-alias", "digest": manifest["source_topology"]["digest"]}
+    ]
+    assert not out_root.exists()
+
+
+def test_manifest_wiring_edited_behind_a_recomputed_digest_is_refused(tmp_path, capsys):
+    from l9_semantic_compiler.engine.canonical import digest
+
+    # Self-consistency is not realization: a manifest whose wiring was edited and whose
+    # manifest_digest was recomputed passes P1 but no longer carries its resolved topology's own
+    # declarations, so the Node binding refuses it before any artifact is planned.
+    args = _specimen_args(tmp_path)
+    root = Path(args["repository_path"]).parent
+    manifest_path = _product_manifest(args)
+    manifest = yaml.safe_load(manifest_path.read_text())
+    manifest["ports"]["inbound"].append(
+        {
+            "port_ref": "urn:l9:state:port:Invented:1.0",
+            "contract_refs": ["urn:l9:state:StateReadRequest:1.0"],
+        }
+    )
+    manifest["manifest_digest"] = digest(
+        {key: value for key, value in manifest.items() if key != "manifest_digest"}
+    )
+    edited = manifest_path.with_name("edited-manifest.yaml")
+    edited.write_text(yaml.safe_dump(manifest, sort_keys=True))
+    out_root = root / "build/node"
+    code, failure = _cli_compile(
+        _write_wiring_request(edited, out_root, "edited"), capsys
+    )
+    assert code == 2
+    assert failure["typed_failure"] == "l9.semantic-compiler.error/REVISION_MISMATCH"
+    assert failure["failing_pass_ref"] == "P9.target_lowering"
+    assert "disagrees with its resolved source topology" in (
+        failure["diagnostic_coordinates"]["message"]
+    )
+    assert failure["diagnostic_coordinates"]["disagreeing_sections"] == ["ports"]
+    assert not out_root.exists()

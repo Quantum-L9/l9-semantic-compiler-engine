@@ -55,10 +55,21 @@ def _eval_shape(value: Any, sources: dict[str, Any]) -> Any:
 
 
 _PRODUCT_MANIFEST_SCHEMA = "l9.product-manifest/v1"
+# The wiring a ProductManifest realizes is copied verbatim from its source topology by the product
+# compiler. A manifest subject may be lowered only when these sections still equal the exact
+# resolved topology's declarations, so an edited manifest with a recomputed self-digest cannot pass
+# fabricated wiring off as realization evidence. (Contract closure itself stays the manifest's
+# gate claim; re-resolving it needs the RepositorySpec and lock, which a compilation does not hold.)
+_MANIFEST_REALIZATION_SECTIONS = ("capabilities", "ports", "adapters")
+_MANIFEST_PRODUCT_FIELDS = ("id", "kind", "archetype_ref")
 
 
 def _require_applicable_subject(
-    semantic_ir: SemanticIR, subject: Any, *, binding_id: str
+    semantic_ir: SemanticIR,
+    subject: Any,
+    *,
+    binding_id: str,
+    sources: dict[str, Any],
 ) -> None:
     """A binding that declares the subject it realizes refuses every other subject.
 
@@ -66,8 +77,10 @@ def _require_applicable_subject(
     the ProductKind the binding realizes, so a Dependency manifest never satisfies a Node binding:
     kind is read from the subject's own declaration, never inferred from names or paths. A
     ProductManifest subject is realization evidence of one exact topology, so its lowering is
-    current only when that topology, by digest, is itself a P2-resolved coordinate of this
-    compilation; a manifest of other bytes fails closed before any artifact is planned.
+    current only when that topology, by the exact coordinate the manifest declares (ref and
+    digest), is itself a P2-resolved dependency of this compilation, and only when the wiring the
+    manifest carries is still that topology's own declaration; anything else fails closed before
+    any artifact is planned.
     """
     if not isinstance(subject, dict) or not subject.get("schema"):
         raise InvalidProfile(f"binding {binding_id} projection.subject requires schema")
@@ -97,17 +110,54 @@ def _require_applicable_subject(
             )
     if subject["schema"] == _PRODUCT_MANIFEST_SCHEMA:
         source_topology = root.get("source_topology")
-        topology_digest = (
-            source_topology.get("digest") if isinstance(source_topology, dict) else None
+        declared = (
+            {key: source_topology.get(key) for key in ("ref", "digest")}
+            if isinstance(source_topology, dict)
+            else {"ref": None, "digest": None}
         )
-        resolved = sorted({c.digest for c in semantic_ir.source_coordinates})
-        if topology_digest not in resolved:
+        resolved = [
+            {"ref": c.ref, "digest": c.digest} for c in semantic_ir.source_coordinates
+        ]
+        if declared not in resolved or declared["ref"] not in sources:
             raise RevisionMismatch(
                 "ProductManifest source topology is not a resolved dependency of this compilation",
                 diagnostics={
                     "binding_ref": binding_id,
-                    "source_topology_digest": topology_digest,
-                    "resolved_dependency_digests": resolved,
+                    "source_topology": declared,
+                    "resolved_dependencies": resolved,
+                },
+            )
+        topology = sources[declared["ref"]]
+        if not isinstance(topology, dict):
+            raise RevisionMismatch(
+                "ProductManifest source topology is not a mapping",
+                diagnostics={"binding_ref": binding_id, "source_topology": declared},
+            )
+        topology_product = topology.get("product")
+        expected = {
+            "product": {
+                key: (topology_product or {}).get(key)
+                if isinstance(topology_product, dict)
+                else None
+                for key in _MANIFEST_PRODUCT_FIELDS
+            },
+            **{
+                section: topology.get(section, {})
+                for section in _MANIFEST_REALIZATION_SECTIONS
+            },
+        }
+        disagreeing = sorted(
+            section
+            for section, value in expected.items()
+            if normalize(root.get(section)) != normalize(value)
+        )
+        if disagreeing:
+            raise RevisionMismatch(
+                "ProductManifest wiring disagrees with its resolved source topology",
+                diagnostics={
+                    "binding_ref": binding_id,
+                    "source_topology": declared,
+                    "disagreeing_sections": disagreeing,
                 },
             )
 
@@ -128,7 +178,10 @@ def project_for_binding(
         raise InvalidProfile(f"binding {binding.get('id')} projection.shape required")
     if "subject" in projection:
         _require_applicable_subject(
-            semantic_ir, projection["subject"], binding_id=str(binding.get("id"))
+            semantic_ir,
+            projection["subject"],
+            binding_id=str(binding.get("id")),
+            sources=sources,
         )
     payload = _eval_shape(shape, sources)
     if not isinstance(payload, dict):
