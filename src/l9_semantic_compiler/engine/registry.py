@@ -433,8 +433,11 @@ class _GitObjectStore:
                 diagnostics={"object": sha},
             )
         kind, content = kind_content
+        # Git object identity is SHA-1 by the git object format ("<kind> <len>\0"
+        # + content); this verifies an object against the name git gave it and
+        # is not a cryptographic signature (usedforsecurity=False).
         if (
-            hashlib.sha1(
+            hashlib.sha1(  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
                 kind + b" %d\0" % len(content) + content, usedforsecurity=False
             ).hexdigest()
             != sha

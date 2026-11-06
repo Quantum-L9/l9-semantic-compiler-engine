@@ -4,22 +4,28 @@ from ..engine.models import SemanticIR, Coordinate
 
 def construct_semantic_ir(
     spec: dict,
-    coords: tuple[Coordinate,...],
+    coords: tuple[Coordinate, ...],
     *,
     root_dependencies: tuple[str, ...] = (),
     dependency_edges: tuple[tuple[str, str], ...] = (),
 ) -> SemanticIR:
-    ref=spec.get('id') or spec.get('product',{}).get('id') or spec.get('repository',{}).get('id') or spec.get('workflow',{}).get('id') or 'unknown'
-    deps=tuple(c.ref for c in coords)
+    ref = (
+        spec.get("id")
+        or spec.get("product", {}).get("id")
+        or spec.get("repository", {}).get("id")
+        or spec.get("workflow", {}).get("id")
+        or "unknown"
+    )
+    deps = tuple(c.ref for c in coords)
     return SemanticIR(
-        'l9.semantic-ir/v1',
+        "l9.semantic-ir/v1",
         str(ref),
         coords,
         spec,
         deps,
         {
-            'source_schema':spec.get('schema'),
-            'root_dependencies': list(root_dependencies),
-            'dependency_edges': [list(edge) for edge in dependency_edges],
+            "source_schema": spec.get("schema"),
+            "root_dependencies": list(root_dependencies),
+            "dependency_edges": [list(edge) for edge in dependency_edges],
         },
     )

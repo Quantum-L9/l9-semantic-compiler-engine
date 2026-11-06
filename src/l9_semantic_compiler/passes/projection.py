@@ -592,7 +592,7 @@ def _succession_criterion(
                 },
             )
 
-    removed = []
+    removed: list[dict[str, Any]] = []
     for source_class, spec in predecessor_sources.items():
         kept = set((record["sources"].get(source_class) or {}).get("selectors") or [])
         removed.extend(
@@ -1068,24 +1068,24 @@ def _merge(left: Any, right: Any, path: str) -> Any:
             )
         return merged
     if isinstance(left, list) and isinstance(right, list):
-        merged = list(left)
+        merged_items = list(left)
         positions = {
             ident: index
-            for index, ident in enumerate(_identity(v) for v in merged)
+            for index, ident in enumerate(_identity(v) for v in merged_items)
             if ident is not None
         }
         for item in right:
             ident = _identity(item)
             if ident is not None and ident in positions:
-                if digest(merged[positions[ident]]) != digest(item):
+                if digest(merged_items[positions[ident]]) != digest(item):
                     raise _Conflict(
                         f"{path}[id={ident}]", "semantic_identity_collision"
                     )
                 continue
             if ident is not None:
-                positions[ident] = len(merged)
-            merged.append(deepcopy(item))
-        return merged
+                positions[ident] = len(merged_items)
+            merged_items.append(deepcopy(item))
+        return merged_items
     raise _Conflict(
         path, "scalar_collision" if type(left) is type(right) else "type_collision"
     )

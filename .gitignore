@@ -7,5 +7,10 @@ htmlcov/
 build/
 dist/
 *.egg-info/
-.l9/
+# `.l9/*`, not `.l9/`: git cannot re-include a file underneath an excluded
+# directory, so generated .l9 content stays ignored while the one tracked
+# Repository Execution V2 contract (read by l9-ci-core from the commit under
+# test) is let out below.
+.l9/*
+!.l9/repo-workflow.json
 SELF_HOST_PROOF.yaml
