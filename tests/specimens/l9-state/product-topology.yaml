@@ -300,7 +300,7 @@ interfaces:
   - src/l9_state/bindings/gate.py
 ports:
   inbound:
-  - port_ref: Unknown
+  - port_ref: urn:l9:state:port:GateActions:1.0
     name: state.* Gate action surface
     capability_ref: l9.capability/state
     contract_refs:
@@ -319,42 +319,46 @@ ports:
     - urn:l9:state:StateOperationInspectRequest:1.0
     implementation_ref: src/l9_state/service.py::StateService
   outbound:
-  - port_ref: Unknown
+  - port_ref: urn:l9:state:port:StateStore:1.0
     name: StateStorePort
     role: provider_neutral_persistence
+    contract_refs:
+    - urn:l9:state:contract:StateStorePort:1.0
     implementation_ref: src/l9_state/ports.py::StateStorePort
-  - port_ref: Unknown
+  - port_ref: urn:l9:state:port:ContractCatalog:1.0
     name: ContractCatalogPort
     role: payload_schema_and_retention_contract_validation
+    contract_refs:
+    - urn:l9:state:contract:ContractCatalogPort:1.0
     implementation_ref: src/l9_state/ports.py::ContractCatalogPort
-  - port_ref: Unknown
+  - port_ref: urn:l9:state:port:ScopeAuthorization:1.0
     name: ScopeAuthorizationPort
     role: optional_scope_authorization
+    contract_refs:
+    - urn:l9:state:contract:ScopeAuthorizationPort:1.0
     implementation_ref: src/l9_state/ports.py::ScopeAuthorizationPort
 adapters:
   inbound:
-  - adapter_ref: Unknown
+  - adapter_ref: urn:l9:state:adapter:GateSDK:1.0
     name: Gate SDK binding
-    realizes_port: state.* Gate action surface
-    transport: Constellation.Gate via constellation_node_sdk (Gate_SDK consumer contract v1)
+    realizes_port: urn:l9:state:port:GateActions:1.0
     implementation_ref: src/l9_state/bindings/gate.py
   outbound: []
   provider:
-  - adapter_ref: Unknown
+  - adapter_ref: urn:l9:state:adapter:MongoStateStore:1.0
     name: MongoStateStore
-    realizes_port: StateStorePort
+    realizes_port: urn:l9:state:port:StateStore:1.0
     provider: MongoDB
     selection: server extra (pymongo==4.18.2)
     implementation_ref: src/l9_state/adapters/mongodb.py
-  - adapter_ref: Unknown
+  - adapter_ref: urn:l9:state:adapter:MemoryStateStore:1.0
     name: in-memory StateStore
-    realizes_port: StateStorePort
-    provider: none
+    realizes_port: urn:l9:state:port:StateStore:1.0
     implementation_ref: src/l9_state/adapters/memory.py
   integration:
-  - adapter_ref: Unknown
+  - adapter_ref: urn:l9:state:adapter:ConfiguredContractCatalog:1.0
     name: ConfiguredContractCatalog
-    realizes_port: ContractCatalogPort
+    realizes_port: urn:l9:state:port:ContractCatalog:1.0
     implementation_ref: src/l9_state/catalog.py
   forbidden:
   - gate_registered_hard_erase
@@ -386,7 +390,7 @@ state:
   - STATE-JOURNAL-001
   - STATE-LIFECYCLE-001
   persistence_ports:
-  - Unknown  # StateStorePort has no exact semantic ref; see unknowns.material STATE_PORT_SEMANTIC_REFS
+  - urn:l9:state:port:StateStore:1.0
   consistency_requirement_refs:
   - STATE-ATOMIC-001
   - STATE-EVENT-001
@@ -436,8 +440,8 @@ failure:
   - UNKNOWN MUST NOT become committed
   - StateProblem MUST NOT be persisted as an operation receipt
 admission:
-  subject: exact_product_revision
-  authority_ref: Unknown
+  subject: exact_product_topology
+  authority_ref: l9.authority/product-admission
   requirements:
   - valid ProductTopology
   - exact source revision
@@ -477,32 +481,24 @@ provenance:
   source_revision: d246afe0f8af84aedac76f5515e691b678e7b26e
   source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
   current_revision: l9.state.root/product-topology@0.1.0
-  semantic_authority: Quantum-L9/.github@14a93a94a3adaa15b506ee88c12e8b82a121c140
+  semantic_authority: Quantum-L9/.github@976eedb58358355919a7eb39b4c78bd52a54a102
   note: source evidence lives in Quantum-L9/l9-wip; l9-wip is provenance only, not product
     identity or semantic owner
 unknowns:
-  material:
-  - id: STATE_PORT_SEMANTIC_REFS
-    subject: ports.inbound[*].port_ref, ports.outbound[*].port_ref
-    status: no exact semantic identifier exists for any State port in committed State evidence
-      or the bound semantic authority
-  - id: STATE_ADAPTER_SEMANTIC_REFS
-    subject: adapters.*[*].adapter_ref
-    status: no exact semantic identifier exists for the Gate binding, Mongo, in-memory, or
-      contract-catalog adapters
+  material: []
+  non_material:
   - id: STATE_CONFORMANCE_PROFILE
     subject: conformance.profile_refs
-    status: no admitted conformance profile semantic ref exists for l9.state
+    status: No profile declared or self-issued. The only admitted profile at
+      Quantum-L9/.github@976eedb5, l9.fixture-profile/core@1 (owner l9-conformance), covers
+      class core for dependency products; no admitted profile covers this node's classes.
+      Core, capability, runtime, and adapter conformance classes and independent final proof
+      remain mandatory; profile binding waits for an owner-admitted profile covering them.
   - id: STATE_RUNTIME_HEALTH_READINESS_CONTRACTS
     subject: runtime.health_contract_refs, runtime.readiness_contract_refs, communication.transport_contract_refs
-    status: health/readiness and transport are provided by the Gate node runtime; no exact
-      semantic contract refs are bound by State evidence or admitted upstream (TransportPacket
-      is a vocabulary term with no semantic ref)
-  - id: STATE_ADMISSION_AUTHORITY_REF
-    subject: admission.authority_ref
-    status: no product-admission authority semantic ref exists in the bound semantic authority
-      (no l9.authority/* identifier is admitted)
-  non_material:
+    status: Exact contract identifiers are not mandatory ProductManifest references when
+      undeclared. Gate SDK supplies health and readiness endpoints and TransportPacket;
+      actual State node runtime wiring and conformance remain unproven until executed.
   - id: STATE_DYNAMIC_IDENTITY_DIMENSIONS
     subject: identity.dimensions.release, identity.dimensions.runtime, identity.dimensions.constellation
     status: release identity is assigned at release admission; runtime and constellation identity

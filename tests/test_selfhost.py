@@ -249,10 +249,12 @@ def test_unresolved_foreign_product_cannot_be_lowered_through_the_self_host_prof
 ):
     from l9_semantic_compiler.engine.errors import UnsatisfiedPrecondition
 
-    # The l9-state specimen: a real candidate whose manifest is honestly unresolved. The gate fires
-    # before any binding is composed, so no implementation artifact is ever published for it.
+    # The l9-state specimen with one State-owned port contract withheld: its manifest is honestly
+    # unresolved (the outbound StateStore port and the adapters realizing it cannot resolve). The
+    # gate fires before any binding is composed, so no implementation artifact is ever published.
     root = tmp_path / "l9-state"
     shutil.copytree("tests/specimens/l9-state", root)
+    (root / "contracts/schemas/StateStorePort.schema.json").unlink()
     shutil.copytree("authority/admitted/.github", root / "authority/admitted/.github")
     shutil.copytree("profiles", root / "profiles")
     lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
