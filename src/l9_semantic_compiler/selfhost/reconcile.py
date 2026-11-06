@@ -8,9 +8,25 @@ import yaml
 
 from ..engine.canonical import digest_bytes, atomic_write_if_changed_bytes
 from ..engine.compiler import CompilationRequest, SemanticCompiler
+from ..engine.errors import RevisionMismatch, UnsatisfiedPrecondition
 from ..engine.loader import load_document
 from ..engine.registry import SemanticRegistry
-from ..product.compiler import compile_product
+from ..product.compiler import ProductBuild, compile_product
+
+# The repository projection lowers the product into implementation artifacts (README, AGENTS.md,
+# CLAUDE.md, .l9 ledgers). Under l9.compiler/generic@1
+# (`implementation_lowering_requires_resolved_product_manifest`) and ADR-008 that lowering may
+# consume only a ProductManifest satisfying the resolved-manifest gate, and the manifest is derived
+# proof-carrying evidence, never semantic authority. So the manifest enters the compilation as one
+# exact P2 dependency coordinate under this ref: its identity and content digest bind the receipt
+# and the incremental snapshot, no binding selects from it, and a changed manifest invalidates the
+# projection through the existing dependency-currentness machinery.
+_PRODUCT_MANIFEST_REF_PREFIX = 'l9.product-manifest/'
+_MANIFEST_PROVENANCE_DIGESTS = {
+    'product-topology.yaml': 'product_topology_digest',
+    'repository-spec.yaml': 'repository_spec_digest',
+    'workflow-spec.yaml': 'workflow_spec_digest',
+}
 
 
 @dataclass(frozen=True)
@@ -82,7 +98,62 @@ def _load_projection_profile(root: Path) -> tuple[dict[str, Any], str]:
     return loaded.document, loaded.digest
 
 
-def _compile_repository_projection(root: Path, compiler: SemanticCompiler):
+def _resolved_product_build(root: Path) -> ProductBuild:
+    """The ProductManifest an implementation-bound lowering may consume: the current one, gate-resolved.
+
+    Fails closed with the typed precondition failure before any binding is composed or any
+    implementation artifact or receipt is published. A manifest's existence is not resolution.
+    """
+    product = compile_product(
+        topology_path=root / 'product-topology.yaml',
+        repository_path=root / 'repository-spec.yaml',
+        workflow_path=root / 'workflow-spec.yaml',
+        authority_lock_path=root / 'semantics.lock.yaml',
+        contract_catalog_path=root / 'contracts/compiler-core.yaml',
+    )
+    if not product.resolved:
+        manifest = product.product_manifest
+        raise UnsatisfiedPrecondition(
+            'implementation lowering requires a resolved ProductManifest',
+            diagnostics={
+                'precondition': 'resolved_product_manifest',
+                'product': manifest['product']['id'],
+                'manifest_digest': manifest['manifest_digest'],
+                'unresolved': list(product.unresolved),
+            },
+        )
+    return product
+
+
+def _manifest_input(product: ProductBuild, lowered: dict[str, str]) -> dict[str, Any]:
+    """Exact coordinate of the manifest the lowering is realized under.
+
+    *lowered* maps each root document name to the digest of the bytes the projection actually
+    loads. The manifest must be the realization of exactly those bytes; a manifest of other inputs,
+    however resolved, is contradictory and fails closed.
+    """
+    manifest = product.product_manifest
+    provenance = manifest['provenance']
+    expected = {name: provenance[key] for name, key in _MANIFEST_PROVENANCE_DIGESTS.items()}
+    observed = {name: lowered.get(name) for name in _MANIFEST_PROVENANCE_DIGESTS}
+    if observed != expected:
+        raise RevisionMismatch(
+            'ProductManifest does not realize the exact inputs being lowered',
+            diagnostics={
+                'manifest_digest': manifest['manifest_digest'],
+                'manifest_input_digests': expected,
+                'lowered_input_digests': observed,
+            },
+        )
+    return {
+        'ref': _PRODUCT_MANIFEST_REF_PREFIX + str(manifest['product']['id']),
+        'revision': str(product.product_topology_ir['payload']['provenance']['current_revision']),
+        'digest': manifest['manifest_digest'],
+        'semantic_owner': str(manifest['authority']['semantic_owner']),
+    }
+
+
+def _compile_repository_projection(root: Path, compiler: SemanticCompiler, product: ProductBuild):
     profile_doc, profile_digest = _load_projection_profile(root)
     root_name = str(profile_doc['semantic_spec'])
     root_loaded = load_document(root / root_name)
@@ -90,6 +161,7 @@ def _compile_repository_projection(root: Path, compiler: SemanticCompiler):
 
     registry = SemanticRegistry()
     semantic_inputs = []
+    lowered = {root_name: root_loaded.digest}
     for name in profile_doc.get('semantic_inputs', []):
         loaded = load_document(root / name)
         ref, revision, owner = _seed_identity(loaded.document, name)
@@ -101,6 +173,16 @@ def _compile_repository_projection(root: Path, compiler: SemanticCompiler):
             'digest': loaded.digest,
             'semantic_owner': owner,
         })
+        lowered[name] = loaded.digest
+    manifest_input = _manifest_input(product, lowered)
+    registry.add_document(
+        manifest_input['ref'],
+        product.product_manifest,
+        manifest_input['digest'],
+        revision=manifest_input['revision'],
+        semantic_owner=manifest_input['semantic_owner'],
+    )
+    semantic_inputs.append(manifest_input)
 
     receipt_path = root / '.l9/compiler/receipts/selfhost/repository-projection.receipt.yaml'
     request = CompilationRequest(
@@ -131,22 +213,15 @@ def reconcile(root: str | Path = '.') -> ReconcileResult:
             unchanged.append(str(Path('.l9/compiler/selfhost/seeds') / name))
         _record_receipt(receipt_path, result, changed, unchanged, root)
 
-    projection, projection_receipt_path = _compile_repository_projection(root, compiler)
+    # Seeds above are generic serialization and carry no product-realization claim. The repository
+    # projection below is implementation lowering: it starts only from a resolved, current manifest.
+    product = _resolved_product_build(root)
+    projection, projection_receipt_path = _compile_repository_projection(root, compiler, product)
     statuses['repository_projection'] = projection.status
     projection_incremental = projection.provenance.get('incremental', {})
     changed.extend(str(rel) for rel in projection_incremental.get('rewritten_outputs', []))
     unchanged.extend(str(rel) for rel in projection_incremental.get('reused_outputs', []))
     _record_receipt(projection_receipt_path, projection, changed, unchanged, root)
-
-    product = compile_product(
-        topology_path=root / 'product-topology.yaml',
-        repository_path=root / 'repository-spec.yaml',
-        workflow_path=root / 'workflow-spec.yaml',
-        authority_lock_path=root / 'semantics.lock.yaml',
-        contract_catalog_path=root / 'contracts/compiler-core.yaml',
-    )
-    if not product.resolved:
-        raise ValueError(f'self-host requires resolved ProductManifest: {product.unresolved}')
 
     proof = {
         'schema': 'l9.semantic-compiler-self-host-proof/v3',
