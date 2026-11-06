@@ -52,6 +52,9 @@ _CANONICAL_CATALOG_PINS = {
 
 
 def _git_blob_sha(raw: bytes) -> str:
+    # A git blob id IS the SHA-1 of "blob <len>\0<raw>"; the pinned catalog ids
+    # above are git blob ids, so SHA-256 would never match. Not a signature.
+    # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- git blob id format, usedforsecurity=False
     return hashlib.sha1(
         b"blob %d\0" % len(raw) + raw, usedforsecurity=False
     ).hexdigest()

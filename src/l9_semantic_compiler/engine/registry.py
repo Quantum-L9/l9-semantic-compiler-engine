@@ -433,7 +433,11 @@ class _GitObjectStore:
                 diagnostics={"object": sha},
             )
         kind, content = kind_content
+        # A git object id IS the SHA-1 of "<kind> <len>\0<content>" in a
+        # sha1-format repository, so verifying identity must recompute SHA-1;
+        # SHA-256 would never match. Integrity check, not a signature.
         if (
+            # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- git object id format, usedforsecurity=False
             hashlib.sha1(
                 kind + b" %d\0" % len(content) + content, usedforsecurity=False
             ).hexdigest()

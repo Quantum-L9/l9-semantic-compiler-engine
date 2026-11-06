@@ -7,5 +7,9 @@ htmlcov/
 build/
 dist/
 *.egg-info/
-.l9/
+.l9/*
+# The Repository Execution V2 contract, read by l9-ci-core's
+# run-repository-verification from the commit under test. Core enrolls this
+# repository in required mode, so it MUST be tracked.
+!.l9/repo-workflow.json
 SELF_HOST_PROOF.yaml
