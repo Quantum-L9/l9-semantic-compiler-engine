@@ -1,8 +1,31 @@
+import hashlib
+import json
 import shutil
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 import yaml
 
+from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.compiler import (
+    CompositionRequest,
+    ProjectionRequest,
+    SemanticCompiler,
+    load_artifact_file,
+)
+from l9_semantic_compiler.engine.errors import SemanticCompilerError
+from l9_semantic_compiler.engine.receipts import validate_receipt_document
+from l9_semantic_compiler.engine.registry import CanonicalAuthority
+from l9_semantic_compiler.engine.selectors import (
+    select,
+    select_records,
+    selects_content,
+)
+from l9_semantic_compiler.passes import projection as projection_pass
+from l9_semantic_compiler.passes.validate import schema_violations
 from l9_semantic_compiler.selfhost.reconcile import reconcile
 
 
@@ -57,32 +80,6 @@ def test_readme_unowned_bytes_survive_owned_region_recompile(tmp_path):
 # ---------------------------------------------------------------------------------------------
 # Canonical projection and composition (l9.compiler/projection-engine@1,
 # l9.compiler/composition-engine@1) over exact Quantum-L9/.github bytes.
-
-import hashlib
-import json
-import subprocess
-from types import SimpleNamespace
-
-import pytest
-
-from l9_semantic_compiler.cli import main
-from l9_semantic_compiler.engine.canonical import digest
-from l9_semantic_compiler.engine.compiler import (
-    CompositionRequest,
-    ProjectionRequest,
-    SemanticCompiler,
-    load_artifact_file,
-)
-from l9_semantic_compiler.engine.errors import SemanticCompilerError
-from l9_semantic_compiler.engine.receipts import validate_receipt_document
-from l9_semantic_compiler.engine.registry import CanonicalAuthority
-from l9_semantic_compiler.engine.selectors import (
-    select,
-    select_records,
-    selects_content,
-)
-from l9_semantic_compiler.passes import projection as projection_pass
-from l9_semantic_compiler.passes.validate import schema_violations
 
 SPECIMEN = Path(__file__).parent / "specimens" / "github-semantics-f9993ed1"
 REPOSITORY = "Quantum-L9/.github"
