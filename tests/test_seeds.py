@@ -92,3 +92,15 @@ def test_current_global_authority_is_pinned():
     )
     assert "repository_registry.yaml" in lock["authority"]["current_global_sources"]
     assert "repository_classes.yaml" in lock["authority"]["current_global_sources"]
+    # Every catalog the compiler consumes is bound at one verified canonical revision.
+    consumed = (
+        "product_kinds.yaml",
+        "node_archetypes.yaml",
+        "dependency_archetypes.yaml",
+        "authority_model.yaml",
+        "product_topology.schema.yaml",
+    )
+    sources = lock["authority"]["current_global_sources"]
+    assert {sources[name]["source_revision"] for name in consumed} == {
+        "020a94bea86e7c5c5e4107da7014ec259508f397"
+    }

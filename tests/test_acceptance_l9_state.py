@@ -152,6 +152,12 @@ def test_l9_state_manifest_is_resolved_under_exact_wip27_evidence(tmp_path):
     assert build.product_topology_ir["payload"]["unknowns"]["material"] == []
     manifest = build.product_manifest
     assert manifest["product"] == _STATE_PRODUCT
+    # State declares no product-kind exception: Node kind law applies unmodified, the claim gate is
+    # not evaluated, and the manifest carries no exception coordinate.
+    assert "kind_exception_ref" not in build.product_topology_ir["payload"]["product"]
+    assert "product_kind_exception_absent_or_exactly_bound_and_admitted" not in gate
+    assert gate["product_kind_resolved"] is True
+    assert gate["dependency_identity_dimensions_resolved"] is True
     assert manifest["admission"]["authority_ref"] == "l9.authority/product-admission"
     assert gate["admission_authority_resolved"] is True
     ports = {

@@ -17,7 +17,10 @@ governed_by:
   - l9.contract/provenance-and-coordinate@1
   - l9.contract/identity-topology@1
   - l9.contract/identity-resolution@1
-purpose: Define one authoritative product contract shape capable of expressing every L9 product through the same topology vocabulary while allowing ProductKind and archetype law to determine kind-specific obligations.
+purpose: 'Define one authoritative product contract shape capable of expressing every L9 product through the same
+  topology vocabulary while allowing ProductKind and archetype law to determine kind-specific obligations.
+
+  '
 type: object
 required:
 - schema
@@ -42,17 +45,25 @@ properties:
     const: l9.product-topology/v1
   product:
     type: object
-    required: [id, kind, archetype_ref]
+    required:
+    - id
+    - kind
+    - archetype_ref
     fields:
       id: semantic_ref
       kind: product_kind_or_explicit_unknown
       archetype_ref: semantic_ref_or_explicit_unknown
+      kind_exception_ref: semantic_ref_or_null
       name: string
       versioning_family: semantic_ref_or_string
       status: semantic_ref_or_string
   identity:
     type: object
-    required: [semantic_owner, semantic_scope, dimensions, resolution]
+    required:
+    - semantic_owner
+    - semantic_scope
+    - dimensions
+    - resolution
     fields:
       semantic_owner: semantic_ref
       semantic_scope: semantic_ref_or_string
@@ -60,16 +71,25 @@ properties:
       dimensions:
         type: object
         fields:
-          product: {type: identity_dimension_declaration}
-          release: {type: identity_dimension_declaration}
-          runtime: {type: identity_dimension_declaration}
-          constellation: {type: identity_dimension_declaration}
-          actor: {type: identity_dimension_declaration}
-          surface: {type: identity_dimension_declaration}
-      bindings: {type: identity_binding_list}
+          product:
+            type: identity_dimension_declaration
+          release:
+            type: identity_dimension_declaration
+          runtime:
+            type: identity_dimension_declaration
+          constellation:
+            type: identity_dimension_declaration
+          actor:
+            type: identity_dimension_declaration
+          surface:
+            type: identity_dimension_declaration
+      bindings:
+        type: identity_binding_list
       resolution:
         type: object
-        required: [contract_ref, unknown_policy]
+        required:
+        - contract_ref
+        - unknown_policy
         fields:
           contract_ref: semantic_ref
           resolver_ref: semantic_ref_or_unknown
@@ -83,7 +103,9 @@ properties:
       supersedes: semantic_ref_list
   purpose:
     type: object
-    required: [statement, capability_refs]
+    required:
+    - statement
+    - capability_refs
     fields:
       statement: string
       capability_refs: semantic_ref_list
@@ -92,7 +114,9 @@ properties:
       non_goals: string_list
   boundary:
     type: object
-    required: [owns, does_not_own]
+    required:
+    - owns
+    - does_not_own
     fields:
       owns: semantic_or_string_list
       does_not_own: semantic_or_string_list
@@ -113,7 +137,9 @@ properties:
       conformance_requirements: semantic_ref_list
   capabilities:
     type: object
-    required: [provides, requires]
+    required:
+    - provides
+    - requires
     fields:
       provides: capability_binding_list
       requires: capability_requirement_list
@@ -122,7 +148,8 @@ properties:
       forbidden: semantic_ref_list
   consumption:
     type: object
-    required: [model]
+    required:
+    - model
     fields:
       model: consumption_model
       public_entry_modes: string_list
@@ -131,7 +158,8 @@ properties:
       forbidden_consumption_modes: string_list
   deployment:
     type: object
-    required: [model]
+    required:
+    - model
     fields:
       model: deployment_model
       deployment_unit: string
@@ -184,7 +212,8 @@ properties:
       forbidden: semantic_ref_list
   relationships:
     type: object
-    required: [products]
+    required:
+    - products
     fields:
       products: product_relationship_list
       relationship_constraints: semantic_ref_or_inline_constraint_list
@@ -309,7 +338,10 @@ properties:
       slo_refs: semantic_ref_list
   admission:
     type: object
-    required: [subject, authority_ref, requirements]
+    required:
+    - subject
+    - authority_ref
+    - requirements
     fields:
       subject: semantic_ref_or_string
       authority_ref: semantic_ref
@@ -320,7 +352,8 @@ properties:
       decision_ref: semantic_ref_or_null
   lifecycle:
     type: object
-    required: [family_ref]
+    required:
+    - family_ref
     fields:
       family_ref: semantic_ref
       applicable_state_refs: semantic_ref_list
@@ -329,7 +362,8 @@ properties:
       retirement_contract_ref: semantic_ref
   conformance:
     type: object
-    required: [profile_refs]
+    required:
+    - profile_refs
     fields:
       profile_refs: semantic_ref_list
       required_classes: string_list
@@ -374,7 +408,9 @@ properties:
       rollback_contract_refs: semantic_ref_list
   provenance:
     type: object
-    required: [authority_ref, source_revision]
+    required:
+    - authority_ref
+    - source_revision
     fields:
       authority_ref: semantic_ref
       source_revision: semantic_ref
@@ -382,7 +418,8 @@ properties:
       predecessor_topology_ref: semantic_ref
   unknowns:
     type: object
-    required: [material]
+    required:
+    - material
     fields:
       material: unknown_list
       non_material: unknown_list
@@ -413,8 +450,19 @@ semantic_rules:
 - governance_profile_is_not_identity
 - dynamic_identity_is_resolved_into_identity_assertion_not_authored_as_static_session_fact
 - valid_identity_assertion_is_consumed_not_rederived
+- product_kind_exception_is_claimed_only_by_explicit_reference_and_exact_subject_binding
 kind_resolution:
   canonical_source: product_kinds.yaml
-  admitted_kind_rule: Declared kind must resolve to an admitted ProductKind before ProductManifest may pass the resolved-manifest gate.
-  unknown_rule: A product whose ProductKind or archetype is not yet admitted remains representable through explicit material Unknowns; the compiler must not guess or coerce a nearest kind.
+  admitted_kind_rule: Declared kind must resolve to an admitted ProductKind before ProductManifest may pass the
+    resolved-manifest gate.
+  unknown_rule: A product whose ProductKind or archetype is not yet admitted remains representable through explicit
+    material Unknowns; the compiler must not guess or coerce a nearest kind.
   archetype_rule: Resolved archetype must come from the catalog bound by the resolved ProductKind.
+  exception_rule: Absent product.kind_exception_ref, declared consumption and deployment models must equal the resolved
+    kind's models. A declared product.kind_exception_ref must resolve to an admitted entry of product_kinds.yaml#kind_exceptions
+    whose kind, subject product, canonical repository, and archetype equal the declaration; the entry's effective models
+    and enumerated departures then apply and every undisplaced obligation remains. Any unresolved, unadmitted, malformed,
+    or unbound claim is invalid, never ignored and never coerced to the nearest kind. ProductTopology and ProductManifest are
+    release-independent, so an exception's release floor (subject.applies_from_release) is a product-kind release obligation
+    enforced at product release admission through l9.contract/product-release@1 (applicable_product_kind_requirements_are_resolved).
+  exception_catalog: product_kinds.yaml#kind_exceptions

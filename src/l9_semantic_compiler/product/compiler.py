@@ -15,23 +15,25 @@ from ..engine.loader import load_document
 from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 
-_PRODUCT_TOPOLOGY_SCHEMA_REF = "l9.schema/product-topology@1"
-_PRODUCT_TOPOLOGY_SCHEMA_BLOB = "4fd2856bdf84c10a55a4be7e8519848c22c2bdbf"
-_PRODUCT_TOPOLOGY_SCHEMA_SEMANTIC_DIGEST = (
-    "sha256:9ff0dd1d47cddfe850286fbd69fddbfc0e0377d51a01cb16e5efdd378fddb14e"
-)
+# The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
+# meaning it implements. Every consumed catalog must be bound at exactly this revision: a lock that
+# mixes revisions, or names any other one, resolves nothing.
+_CANONICAL_AUTHORITY_REVISION = "020a94bea86e7c5c5e4107da7014ec259508f397"
 
-# Exact admitted Quantum-L9/.github catalog coordinates: lock key -> (artifact_id, git blob sha,
-# semantic digest). Semantics are read from the pinned files only. The kind/archetype catalogs are
-# byte-identical at the lock baseline 31b4f4f699becb1437b4804c308650bbad60c00e and at the current
-# canonical authority b0424175374a99f53a41716f7e079d6426967886, from which the AuthorityModel is admitted.
+# Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
+# (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
+# every file is verified by its own bytes and its semantic digest. The ProductKind catalog at this
+# revision carries the admitted product-kind exception model; this compiler enforces it (see
+# _bind_kind_exception). The repository registry is consumed only to bind an exception claim.
 _PRODUCT_KIND_CATALOG = "product_kinds.yaml"
 _AUTHORITY_MODEL_CATALOG = "authority_model.yaml"
+_PRODUCT_TOPOLOGY_SCHEMA_CATALOG = "product_topology.schema.yaml"
+_REPOSITORY_REGISTRY_CATALOG = "repository_registry.yaml"
 _CANONICAL_CATALOG_PINS = {
     _PRODUCT_KIND_CATALOG: (
         "l9.product-kinds/global@1",
-        "8e5aa829df8e00f89286d99ec8d9529e5da63805",
-        "sha256:036cf17260fd7afe89d3a5ea77dbc97c2cf8b9e9307f0a638052031122bdf0ef",
+        "7f68d961e5f4744cc1ceadd2390fd0fa417e8c48",
+        "sha256:cd0adc27357214ed8b7967fdf64683ca5b4df1dbcd6730df6c1d19a976d7d797",
     ),
     "node_archetypes.yaml": (
         "l9.node-archetypes/global@1",
@@ -40,13 +42,23 @@ _CANONICAL_CATALOG_PINS = {
     ),
     "dependency_archetypes.yaml": (
         "l9.dependency-archetypes/global@1",
-        "b0e4125d80c30dae38e0d6b8a36b2d394f6aa79a",
-        "sha256:613da0e3c7ac65659a6e07483853519e7b63061fb990829663af974df15b6e31",
+        "88fb55a52086a69d11ae0193a7ac17576baec6c1",
+        "sha256:934ccbcd322ae4244061cacf81e965234405542a773e4d7ee2fa5c964bceeb0b",
     ),
     _AUTHORITY_MODEL_CATALOG: (
         "l9.authority-model/global@1",
-        "34b6767e5145203b67eefb92c869ad6a06021471",
-        "sha256:1c5b075e91c910407ed88d2f4dd83a66b1cd8018e42a08b29ec4a95017c5bb1a",
+        "b0337e8912470d76ae64a7cbd0bd95752384f7b2",
+        "sha256:23a87cfd57ce7676c054b9d0e4861d2edf4382a821130a16ca24fc8be775e63e",
+    ),
+    _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
+        "l9.schema/product-topology@1",
+        "3ce98d488304f3d0d6252b753f192e83b042ae1b",
+        "sha256:a0a4473bebf3b86ded406d3a971a7afff36e8d7838cf03aeb108f30f9a996c95",
+    ),
+    _REPOSITORY_REGISTRY_CATALOG: (
+        "l9.repository-registry/global@1",
+        "25e281d388d9acb92f563426756e1b0e15571ba6",
+        "sha256:cb8a9b0f27d3b7dce453cb92bb2dfd833d63de91252c64c9a42142ae0aab04df",
     ),
 }
 
@@ -72,6 +84,7 @@ def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
     if (
         source.get("blob_sha") != blob_sha
         or source.get("semantic_digest") != semantic_digest
+        or source.get("source_revision") != _CANONICAL_AUTHORITY_REVISION
     ):
         return None
     if not isinstance(path, str) or not path.strip():
@@ -209,6 +222,316 @@ def _kind_identity_dimensions_resolved(kind_entry: dict | None, identity: dict) 
     return required <= declared <= required | conditional and kind_entry[
         "identity_contract_ref"
     ] in (identity.get("identity_contract_refs") or [])
+
+
+def _kind_coherent(
+    kind_entry: dict | None, consumption: dict, deployment: dict
+) -> bool:
+    """Declared consumption and deployment equal the governing kind law, which the topology does not forbid."""
+    return (
+        kind_entry is not None
+        and consumption.get("model") == kind_entry["consumption_model"]
+        and deployment.get("model") == kind_entry["deployment_model"]
+        and f"{kind_entry['consumption_model']}_as_canonical_consumption"
+        not in (consumption.get("forbidden_consumption_modes") or [])
+    )
+
+
+# product_kinds.yaml#kind_exception_model.binding_requires, each implemented exactly once in
+# _bind_kind_exception. The release floor is recognized but not evaluated here: it is a product-kind
+# release obligation enforced at product release admission through l9.contract/product-release@1
+# (product_topology.schema.yaml#kind_resolution.exception_rule), never by ProductManifest
+# compilation. A binding requirement the catalog declares that is not in either set is an obligation
+# this compiler does not implement, so the claim fails closed under that requirement's own name.
+_EXCEPTION_ID_REQUIREMENT = (
+    "topology_declares_kind_exception_ref_equal_to_the_exception_id"
+)
+_EXCEPTION_CATALOG_REQUIREMENT = "exception_catalog_is_exactly_the_admitted_set"
+_EXCEPTION_STATUS_REQUIREMENT = "exception_status_is_admitted"
+_EXCEPTION_OWNER_REQUIREMENT = "exception_authority_owner_is_the_product_kind_owner"
+_EXCEPTION_KIND_REQUIREMENT = "exception_kind_equals_declared_product_kind"
+_EXCEPTION_PRODUCT_REQUIREMENT = "subject_product_ref_equals_declared_product_id"
+_EXCEPTION_CANONICAL_REPOSITORY_REQUIREMENT = (
+    "subject_canonical_repository_equals_declared_identity_canonical_repository"
+)
+_EXCEPTION_ARCHETYPE_REQUIREMENT = (
+    "subject_archetype_ref_equals_declared_product_archetype_ref"
+)
+_EXCEPTION_REGISTRY_REQUIREMENT = "subject_repository_ref_resolves_to_a_current_repository_registry_entry_with_the_same_coordinate"
+_EXCEPTION_RELEASE_FLOOR_REQUIREMENT = (
+    "release_admitted_under_the_claim_is_at_or_after_subject_applies_from_release"
+)
+_EXCEPTION_BINDING_REQUIREMENTS = frozenset(
+    {
+        _EXCEPTION_ID_REQUIREMENT,
+        _EXCEPTION_CATALOG_REQUIREMENT,
+        _EXCEPTION_STATUS_REQUIREMENT,
+        _EXCEPTION_OWNER_REQUIREMENT,
+        _EXCEPTION_KIND_REQUIREMENT,
+        _EXCEPTION_PRODUCT_REQUIREMENT,
+        _EXCEPTION_CANONICAL_REPOSITORY_REQUIREMENT,
+        _EXCEPTION_ARCHETYPE_REQUIREMENT,
+        _EXCEPTION_REGISTRY_REQUIREMENT,
+    }
+)
+# kind_exception_model.rules this compiler enforces, named exactly as the catalog states them.
+_EXCEPTION_MALFORMED = (
+    "malformed_unadmitted_or_unbound_exception_claim_is_invalid_not_ignored"
+)
+_EXCEPTION_ENUMERATED_ONLY = "exception_displaces_only_its_enumerated_obligations"
+_EXCEPTION_UNDISPLACED_RETAINED = (
+    "undisplaced_kind_archetype_and_global_obligations_remain_in_force"
+)
+_EXCEPTION_PROTECTED = "exception_never_relaxes_security_attribution_isolation_authorization_provenance_or_admission"
+
+
+def _registry_binds_subject(
+    registry: dict | None, repository_ref: Any, canonical_repository: Any
+) -> bool:
+    """The subject's repository_ref names exactly one current registry entry whose coordinate is the subject's repository."""
+    if (
+        registry is None
+        or not _explicit_ref(repository_ref)
+        or not _explicit_ref(canonical_repository)
+    ):
+        return False
+    entries = registry.get("repositories")
+    if not isinstance(entries, list):
+        return False
+    matches = [
+        entry
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("id") == repository_ref
+    ]
+    if len(matches) != 1:
+        return False
+    coordinate = matches[0].get("coordinate")
+    return (
+        matches[0].get("lifecycle") == "current"
+        and isinstance(coordinate, dict)
+        and _explicit_ref(coordinate.get("organization"))
+        and _explicit_ref(coordinate.get("repository"))
+        and f"{coordinate['organization']}/{coordinate['repository']}"
+        == canonical_repository
+    )
+
+
+def _exception_shape_valid(entry: dict, model: dict) -> bool:
+    """The claimed exception and its model carry every coordinate enforcement reads, each well formed."""
+    models = entry.get("effective_models")
+    departures = entry.get("departures")
+    identity = entry.get("identity", {})
+    subject = entry.get("subject")
+    return (
+        isinstance(models, dict)
+        and _explicit_ref(models.get("consumption_model"))
+        and _explicit_ref(models.get("deployment_model"))
+        and isinstance(departures, list)
+        and bool(departures)
+        and all(
+            isinstance(item, dict)
+            and _explicit_ref(item.get("displaces"))
+            and _explicit_ref(item.get("replacement"))
+            for item in departures
+        )
+        and _str_list(entry.get("retained_requirements"))
+        and _str_list(entry.get("retained_prohibitions"))
+        and isinstance(identity, dict)
+        and (
+            "identity_dimensions" not in identity
+            or _str_list(identity["identity_dimensions"])
+        )
+        and isinstance(subject, dict)
+        # The release floor is carried for release admission; it must be explicit even though
+        # ProductManifest compilation does not evaluate it.
+        and _explicit_ref(subject.get("applies_from_release"))
+        and _str_list(model.get("protected_requirements"))
+        and _str_list(model.get("protected_prohibitions"))
+    )
+
+
+def _bind_kind_exception(
+    claim: Any,
+    product: dict,
+    identity: dict,
+    kind_entry: dict | None,
+    kinds_catalog: dict | None,
+    registry: dict | None,
+) -> tuple[dict | None, list[str]]:
+    """Bind a declared product-kind exception claim exactly, or name every requirement it fails.
+
+    Returns the identified, well-formed exception entry (None when the claim identifies none or the
+    entry is malformed) and the failed binding requirements and kind_exception_model rules, named as
+    the canonical catalog names them. The claim binds only when the failure list is empty. Nothing
+    is inferred: an exception never changes the kind, archetype or archetype catalog, and every kind
+    obligation it does not enumerate must be retained.
+    """
+    if not _explicit_ref(claim):
+        return None, [_EXCEPTION_MALFORMED, _EXCEPTION_ID_REQUIREMENT]
+    model = (kinds_catalog or {}).get("kind_exception_model")
+    entries = (kinds_catalog or {}).get("kind_exceptions")
+    requirements = model.get("binding_requires") if isinstance(model, dict) else None
+    if (
+        not isinstance(model, dict)
+        or not isinstance(entries, list)
+        or not isinstance(requirements, list)
+        or not _str_list(requirements)
+    ):
+        return None, [_EXCEPTION_MALFORMED]
+    failures = [
+        item
+        for item in requirements
+        if item not in _EXCEPTION_BINDING_REQUIREMENTS
+        and item != _EXCEPTION_RELEASE_FLOOR_REQUIREMENT
+    ]
+    ids = [item.get("id") if isinstance(item, dict) else None for item in entries]
+    if not (
+        all(_explicit_ref(item) for item in ids)
+        and len(ids) == len(set(map(str, ids)))
+        and all(
+            isinstance(item, dict) and item.get("status") == "admitted"
+            for item in entries
+        )
+    ):
+        failures.append(_EXCEPTION_CATALOG_REQUIREMENT)
+    matches = [
+        item for item in entries if isinstance(item, dict) and item.get("id") == claim
+    ]
+    if len(matches) != 1:
+        return None, [*failures, _EXCEPTION_ID_REQUIREMENT]
+    entry = matches[0]
+    if not _exception_shape_valid(entry, model):
+        return None, [*failures, _EXCEPTION_MALFORMED]
+    if entry.get("status") != "admitted":
+        failures.append(_EXCEPTION_STATUS_REQUIREMENT)
+    owner = (entry.get("authority") or {}).get("owner")
+    if not (
+        _explicit_ref(owner)
+        and owner == ((kinds_catalog or {}).get("authority") or {}).get("owner")
+        and owner == model.get("admission_authority")
+    ):
+        failures.append(_EXCEPTION_OWNER_REQUIREMENT)
+    if kind_entry is None or entry.get("kind") != product.get("kind"):
+        failures.append(_EXCEPTION_KIND_REQUIREMENT)
+    subject = entry["subject"]
+    if not (
+        _explicit_ref(subject.get("product_ref"))
+        and subject["product_ref"] == product.get("id")
+    ):
+        failures.append(_EXCEPTION_PRODUCT_REQUIREMENT)
+    if not (
+        _explicit_ref(subject.get("canonical_repository"))
+        and subject["canonical_repository"] == identity.get("canonical_repository")
+    ):
+        failures.append(_EXCEPTION_CANONICAL_REPOSITORY_REQUIREMENT)
+    if not (
+        _explicit_ref(subject.get("archetype_ref"))
+        and subject["archetype_ref"] == product.get("archetype_ref")
+    ):
+        failures.append(_EXCEPTION_ARCHETYPE_REQUIREMENT)
+    if not _registry_binds_subject(
+        registry, subject.get("repository_ref"), subject.get("canonical_repository")
+    ):
+        failures.append(_EXCEPTION_REGISTRY_REQUIREMENT)
+    if kind_entry is not None:
+        failures.extend(_exception_displacement_failures(entry, model, kind_entry))
+    return entry, failures
+
+
+def _exception_displacements(entry: dict, kind: str) -> tuple[set[str], str]:
+    prefix = f"{_PRODUCT_KIND_CATALOG}#kinds.{kind}."
+    return {item["displaces"] for item in entry["departures"]}, prefix
+
+
+def _exception_displacement_failures(
+    entry: dict, model: dict, kind_entry: dict
+) -> list[str]:
+    """Every departure from kind law is enumerated, every other kind obligation is retained, and no protected obligation is relaxed."""
+    failures: list[str] = []
+    displaced, prefix = _exception_displacements(entry, str(entry.get("kind")))
+    effective = entry["effective_models"]
+    replaced = [
+        ("consumption_model", effective["consumption_model"]),
+        ("deployment_model", effective["deployment_model"]),
+    ]
+    dimensions = entry["identity"].get("identity_dimensions")
+    if dimensions is not None:
+        replaced.append(("identity_dimensions", dimensions))
+    forbidden_mode = f"{effective['consumption_model']}_as_canonical_consumption"
+    if any(
+        value != kind_entry.get(field) and prefix + field not in displaced
+        for field, value in replaced
+    ) or (
+        forbidden_mode in (kind_entry.get("forbidden") or [])
+        and prefix + "forbidden." + forbidden_mode not in displaced
+    ):
+        failures.append(_EXCEPTION_ENUMERATED_ONLY)
+    retained_requirements = set(entry["retained_requirements"])
+    retained_prohibitions = set(entry["retained_prohibitions"])
+    if not (
+        all(
+            item in retained_requirements or prefix + "requires." + item in displaced
+            for item in kind_entry["requires"]
+        )
+        and all(
+            item in retained_prohibitions or prefix + "forbidden." + item in displaced
+            for item in kind_entry.get("forbidden") or []
+        )
+        and set(kind_entry["required_patterns"]) <= retained_requirements
+    ):
+        failures.append(_EXCEPTION_UNDISPLACED_RETAINED)
+    protected = set(model["protected_requirements"]) | set(
+        model["protected_prohibitions"]
+    )
+    if not (
+        set(model["protected_requirements"]) <= retained_requirements
+        and set(model["protected_prohibitions"]) <= retained_prohibitions
+        and not any(path.rsplit(".", 1)[-1] in protected for path in displaced)
+    ):
+        failures.append(_EXCEPTION_PROTECTED)
+    return failures
+
+
+def _apply_kind_exception(kind_entry: dict, entry: dict) -> dict:
+    """The governing kind law under an exception: its enumerated replacements, every other obligation unchanged."""
+    displaced, prefix = _exception_displacements(entry, str(entry.get("kind")))
+    effective = dict(kind_entry)
+    effective["consumption_model"] = entry["effective_models"]["consumption_model"]
+    effective["deployment_model"] = entry["effective_models"]["deployment_model"]
+    dimensions = entry["identity"].get("identity_dimensions")
+    if dimensions is not None:
+        effective["identity_dimensions"] = list(dimensions)
+    effective["requires"] = [
+        item
+        for item in kind_entry["requires"]
+        if prefix + "requires." + item not in displaced
+    ]
+    effective["forbidden"] = [
+        item
+        for item in kind_entry.get("forbidden") or []
+        if prefix + "forbidden." + item not in displaced
+    ]
+    return effective
+
+
+def _exception_topology_declarations_met(entry: dict, topology: dict) -> bool:
+    """A topology declaration the exception requires (hosted service admission) is present in the topology."""
+    hosted = entry.get("hosted_service_admission")
+    if hosted is None:
+        return True
+    declaration = (
+        hosted.get("topology_declaration") if isinstance(hosted, dict) else None
+    )
+    if declaration is None:
+        return isinstance(hosted, dict)
+    field = declaration.get("field") if isinstance(declaration, dict) else None
+    required = declaration.get("requires") if isinstance(declaration, dict) else None
+    if not (_explicit_ref(field) and _explicit_ref(required)):
+        return False
+    value: Any = topology
+    for part in field.split("."):
+        value = value.get(part) if isinstance(value, dict) else None
+    return _str_list(value) and required in value
 
 
 def _authoritative_source_entries(repository: dict) -> list[Any] | None:
@@ -572,32 +895,10 @@ def _portable_path(path: Any, root: Path) -> str:
 
 
 def _product_topology_schema_valid(topology: dict, lock: dict, lock_root: Path) -> bool:
-    source = (lock.get("authority", {}).get("current_global_sources", {}) or {}).get(
-        "product_topology.schema.yaml", {}
-    )
-    if source.get("blob_sha") != _PRODUCT_TOPOLOGY_SCHEMA_BLOB:
-        return False
-    schema_path = source.get("path")
-    expected_semantic_digest = source.get("semantic_digest")
-    if (
-        not schema_path
-        or expected_semantic_digest != _PRODUCT_TOPOLOGY_SCHEMA_SEMANTIC_DIGEST
-    ):
-        return False
-    resolved_schema_path = Path(schema_path)
-    if not resolved_schema_path.is_absolute():
-        resolved_schema_path = lock_root / resolved_schema_path
-    try:
-        loaded = load_document(resolved_schema_path)
-    except Exception:
-        return False
-    if digest(loaded.document) != _PRODUCT_TOPOLOGY_SCHEMA_SEMANTIC_DIGEST:
-        return False
-    schema = loaded.document
-    if (
-        not isinstance(schema, dict)
-        or schema.get("artifact_id") != _PRODUCT_TOPOLOGY_SCHEMA_REF
-    ):
+    # The schema is verified exactly like every other consumed catalog: its own bytes, its
+    # semantic digest, its artifact identity and its canonical revision.
+    schema = _pinned_catalog(lock, lock_root, _PRODUCT_TOPOLOGY_SCHEMA_CATALOG)
+    if schema is None:
         return False
     return _validate_schema_node(topology, schema)
 
@@ -956,11 +1257,47 @@ def compile_product(
     )
 
     # ProductKind and archetype resolve only from the exact pinned canonical catalogs; never inferred.
-    kind_entry = _resolve_product_kind(
-        kind, _pinned_catalog(lock, lock_root, _PRODUCT_KIND_CATALOG)
-    )
+    kinds_catalog = _pinned_catalog(lock, lock_root, _PRODUCT_KIND_CATALOG)
+    kind_entry = _resolve_product_kind(kind, kinds_catalog)
     archetype_closure = _resolve_archetype(kind, kind_entry, archetype, lock, lock_root)
-    kind_requires = set(kind_entry["requires"]) if kind_entry else set()
+
+    # A product-kind exception applies only through an exactly bound, admitted claim. Absent a claim
+    # (an omitted or null product.kind_exception_ref) kind law applies unmodified. A declared claim
+    # that does not bind is invalid and never ignored: it fails the canonical exception gate, and kind
+    # law is then judged directly. A bound claim replaces only its enumerated obligations; the
+    # archetype, archetype catalog, required patterns and every undisplaced obligation are unchanged.
+    product_block = t["product"]
+    exception_declared = "kind_exception_ref" in product_block
+    exception_claim = product_block.get("kind_exception_ref")
+    exception_entry: dict | None = None
+    exception_failures: list[str] = []
+    if exception_claim is not None:
+        exception_entry, exception_failures = _bind_kind_exception(
+            exception_claim,
+            product_block,
+            identity,
+            kind_entry,
+            kinds_catalog,
+            _pinned_catalog(lock, lock_root, _REPOSITORY_REGISTRY_CATALOG),
+        )
+    effective_kind_entry = (
+        _apply_kind_exception(kind_entry, exception_entry)
+        if kind_entry is not None and exception_entry is not None
+        else None
+    )
+    exception_bound = (
+        effective_kind_entry is not None
+        and exception_entry is not None
+        and not exception_failures
+    )
+    governing_kind_entry = effective_kind_entry if exception_bound else kind_entry
+    exception_declarations_met = (
+        exception_entry is not None
+        and _exception_topology_declarations_met(exception_entry, t)
+    )
+    kind_requires = (
+        set(governing_kind_entry["requires"]) if governing_kind_entry else set()
+    )
     pattern_obligations = (
         set(kind_entry["required_patterns"])
         | _archetype_requirements(archetype_closure, "architecture_patterns")
@@ -1015,15 +1352,14 @@ def compile_product(
         "self_host_current_root_revisions_resolved": _current_root_revisions_valid(
             t, r, w
         ),
-        "product_kind_resolved": kind_entry is not None
-        and consumption.get("model") == kind_entry["consumption_model"]
-        and deployment.get("model") == kind_entry["deployment_model"]
-        # The topology must not forbid its own kind's canonical consumption model.
-        and f"{kind_entry['consumption_model']}_as_canonical_consumption"
-        not in (consumption.get("forbidden_consumption_modes") or []),
+        # Coherent directly, or through an exactly bound admitted exception; the topology must not
+        # forbid the governing kind's canonical consumption model.
+        "product_kind_resolved": _kind_coherent(
+            governing_kind_entry, consumption, deployment
+        ),
         "product_archetype_resolved": archetype_closure is not None,
         "dependency_identity_dimensions_resolved": _kind_identity_dimensions_resolved(
-            kind_entry, identity
+            governing_kind_entry, identity
         ),
         "governance_profile_separate_from_identity": "governance"
         not in identity_dimensions,
@@ -1054,7 +1390,9 @@ def compile_product(
             for key in ("subject", "authority_ref")
         )
         and _str_list(admission.get("requirements"))
-        and bool(admission.get("requirements")),
+        and bool(admission.get("requirements"))
+        # A bound exception's own topology declaration (hosted service admission) is mandatory.
+        and (not exception_bound or exception_declarations_met),
         "admission_authority_resolved": admission_authority is not None
         and admission.get("subject") in admission_authority["subjects"],
         # Archetype-required conformance classes are the obligation; a profile is required only when declared.
@@ -1111,17 +1449,56 @@ def compile_product(
         required_checks["repository_ledger_paths_resolved"] = (
             bool(ledger_binding) and ledger_binding == repo_ledgers
         )
+    # The canonical ProductManifest gate for a declared exception claim (product_manifest.schema.yaml).
+    # It is evaluated where the topology declares product.kind_exception_ref, so a manifest of a product
+    # that declares none is unchanged.
+    if exception_declared:
+        required_checks[
+            "product_kind_exception_absent_or_exactly_bound_and_admitted"
+        ] = exception_claim is None or exception_bound
     failed_checks = tuple(
         sorted(k for k, passed in required_checks.items() if not passed)
     )
     resolved = not failed_checks
-    manifest_unresolved = list(unresolved) + [
-        f"resolved_manifest_gate:{name}" for name in failed_checks
-    ]
+    # Every failed exception requirement is named, and so is every obligation the claimed exception's
+    # effective law would leave unmet, so an unbound claim never hides a second defect.
+    exception_obligation_failures = (
+        [
+            name
+            for name, met in (
+                (
+                    "product_kind_resolved",
+                    _kind_coherent(effective_kind_entry, consumption, deployment),
+                ),
+                (
+                    "dependency_identity_dimensions_resolved",
+                    _kind_identity_dimensions_resolved(effective_kind_entry, identity),
+                ),
+                ("admission_requirements_resolved", exception_declarations_met),
+            )
+            if not met
+        ]
+        if effective_kind_entry is not None
+        else []
+    )
+    manifest_unresolved = (
+        list(unresolved)
+        + [f"resolved_manifest_gate:{name}" for name in failed_checks]
+        + [f"product_kind_exception:{name}" for name in exception_failures]
+        + [
+            f"product_kind_exception:effective_obligation:{name}"
+            for name in exception_obligation_failures
+        ]
+    )
+
+    manifest_product = {"id": product_id, "kind": kind, "archetype_ref": archetype}
+    if exception_declared:
+        # The exact declared exception coordinate is preserved whenever the topology declares one.
+        manifest_product["kind_exception_ref"] = exception_claim
 
     manifest = {
         "schema": "l9.product-manifest/v1",
-        "product": {"id": product_id, "kind": kind, "archetype_ref": archetype},
+        "product": manifest_product,
         "source_topology": {
             "ref": (r.get("product_binding", {}).get("topology", {}) or {}).get(
                 "source_path"
