@@ -488,7 +488,13 @@ def _source_topology_input(root: Path, manifest: dict) -> dict:
 
 
 def _write_wiring_request(
-    manifest_path: Path, out_root: Path, name: str, *, prior=None, output=None, inputs=None
+    manifest_path: Path,
+    out_root: Path,
+    name: str,
+    *,
+    prior=None,
+    output=None,
+    inputs=None,
 ) -> Path:
     root = manifest_path.parent.parent.parent
     loaded = load_document(manifest_path)
@@ -550,7 +556,9 @@ def test_node_wiring_projection_is_lowered_from_the_resolved_manifest_through_th
     }
     assert artifact["schema"] == "l9.generated-node-wiring-projection/v1"
     assert artifact["product"] == manifest["product"] == _STATE_PRODUCT
-    assert artifact["capabilities"] == {"provides": manifest["capabilities"]["provides"]}
+    assert artifact["capabilities"] == {
+        "provides": manifest["capabilities"]["provides"]
+    }
     assert artifact["ports"] == manifest["ports"]
     assert artifact["adapters"] == manifest["adapters"]
     assert [port["port_ref"] for port in artifact["ports"]["inbound"]] == [
@@ -574,14 +582,18 @@ def test_node_wiring_projection_is_lowered_from_the_resolved_manifest_through_th
             "urn:l9:state:port:ContractCatalog:1.0"
         ),
     }
-    assert artifact["capabilities"]["provides"][0]["capability_ref"] == "l9.capability/state"
+    assert (
+        artifact["capabilities"]["provides"][0]["capability_ref"]
+        == "l9.capability/state"
+    )
     assert len(artifact["capabilities"]["provides"][0]["contract_refs"]) == 24
 
     # Provenance: the exact manifest and the exact topology it realizes, through to the receipt.
     assert artifact["provenance"]["manifest_digest"] == manifest["manifest_digest"]
     assert artifact["provenance"]["source_topology"] == manifest["source_topology"]
-    assert artifact["provenance"]["product_topology_digest"] == (
-        manifest["source_topology"]["digest"]
+    assert (
+        artifact["provenance"]["product_topology_digest"]
+        == (manifest["source_topology"]["digest"])
     )
     assert artifact["provenance"]["compiler"] == manifest["compiler"]
     metadata = artifact["_l9_projection_metadata"]
@@ -592,15 +604,26 @@ def test_node_wiring_projection_is_lowered_from_the_resolved_manifest_through_th
     }
     receipt = result["receipt"]
     receipt_inputs = {item["ref"]: item["digest"] for item in receipt["inputs"]}
-    assert receipt_inputs["l9.product-manifest/l9.state"] == metadata["source_semantic_digest"]
-    assert receipt_inputs["product-topology.yaml"] == manifest["source_topology"]["digest"]
+    assert (
+        receipt_inputs["l9.product-manifest/l9.state"]
+        == metadata["source_semantic_digest"]
+    )
+    assert (
+        receipt_inputs["product-topology.yaml"] == manifest["source_topology"]["digest"]
+    )
     assert receipt["exact_subject_ref"] == "l9.state"
     assert receipt["claim"] == (
         "declared semantic compilation executed against exact inputs and profile"
     )
 
     # B10: nothing admitted, registered, ready or conformant is claimed, and no transport paths.
-    for section in ("admission", "conformance", "lifecycle", "resolved_manifest_gate", "state"):
+    for section in (
+        "admission",
+        "conformance",
+        "lifecycle",
+        "resolved_manifest_gate",
+        "state",
+    ):
         assert section not in artifact
     text = artifact_path.read_text()
     assert str(tmp_path) not in text
@@ -754,7 +777,9 @@ def test_dependency_manifest_cannot_impersonate_a_node(tmp_path, capsys):
         "binding_chain": ["yaml/v1"],
     }
     code, result = _cli_compile(
-        _write_wiring_request(manifest_path, root / "build/generic", "generic", output=generic),
+        _write_wiring_request(
+            manifest_path, root / "build/generic", "generic", output=generic
+        ),
         capsys,
     )
     assert code == 0 and result["status"] == "succeeded"
