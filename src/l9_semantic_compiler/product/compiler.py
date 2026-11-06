@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 import yaml
 from jsonschema.exceptions import SchemaError
@@ -52,7 +52,10 @@ _CANONICAL_CATALOG_PINS = {
 
 
 def _git_blob_sha(raw: bytes) -> str:
-    return hashlib.sha1(
+    # Git blob identity is SHA-1 by the git object format ("blob <len>\0" +
+    # content); this reproduces git's own name for the bytes and is not a
+    # cryptographic signature (usedforsecurity=False).
+    return hashlib.sha1(  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
         b"blob %d\0" % len(raw) + raw, usedforsecurity=False
     ).hexdigest()
 
@@ -161,8 +164,10 @@ def _resolve_archetype(
         if ref in done:
             return True
         entry = entries.get(ref)
-        extends = entry.get("extends", []) if entry is not None else None
-        if entry is None or not (extends == [] or _str_list(extends)):
+        if entry is None:
+            return False
+        extends = entry.get("extends", [])
+        if not (extends == [] or _str_list(extends)):
             return False
         requires = entry.get("requires", {})
         if not isinstance(requires, dict):
@@ -245,7 +250,7 @@ def _declared_contract_catalog_paths(repository: dict) -> list[Any] | None:
     ]
 
 
-def _explicit_ref(value: Any) -> bool:
+def _explicit_ref(value: Any) -> TypeGuard[str]:
     """A semantic coordinate is explicit only when it is a non-empty string other than the Unknown sentinel."""
     return (
         isinstance(value, str)
@@ -327,8 +332,11 @@ def _document_contract_identities(document: Any) -> dict[str, str] | None:
     ):
         return None
     # A declared dialect must be one the validator actually knows; an unknown $schema never falls back.
+    # jsonschema returns `default` verbatim when the $schema dialect is not a known
+    # meta-schema (validators.validator_for); None is that sentinel here, which the
+    # stub's `type[Validator] | Unset` annotation does not admit.
     validator = (
-        validator_for(document, default=None)
+        validator_for(document, default=None)  # type: ignore[arg-type]
         if "$schema" in document
         else validator_for(document)
     )
@@ -448,7 +456,9 @@ def _resolved_ports(
                 )
             )
         )
-        if ok:
+        # `ok` already implies an explicit (str) identity; the isinstance only
+        # narrows the type for the checker and never changes the outcome.
+        if ok and isinstance(identity, str):
             resolved.add(identity)
         all_resolved = all_resolved and ok
     return all_resolved, resolved
@@ -665,7 +675,8 @@ def _local_contract_ids(path: str | Path) -> tuple[set[str], str, bool, dict]:
         or doc.get("schema") != "l9.semantic-compiler-core-contracts/v2"
     ):
         return set(), loaded.digest, False, {}
-    boundary = doc.get("boundary") if isinstance(doc.get("boundary"), dict) else {}
+    declared_boundary = doc.get("boundary")
+    boundary = declared_boundary if isinstance(declared_boundary, dict) else {}
     items = doc.get("contracts")
     if not isinstance(items, list):
         return set(), loaded.digest, False, boundary
@@ -960,12 +971,14 @@ def compile_product(
         archetype_closure, "conformance_classes"
     )
 
-    provides = capabilities.get("provides")
-    provided_refs = (
-        [cap.get("capability_ref") for cap in provides]
-        if isinstance(provides, list) and all(isinstance(cap, dict) for cap in provides)
+    declared_provides = capabilities.get("provides")
+    provides: list[dict] = (
+        declared_provides
+        if isinstance(declared_provides, list)
+        and all(isinstance(cap, dict) for cap in declared_provides)
         else []
     )
+    provided_refs = [cap.get("capability_ref") for cap in provides]
     expected_capability_refs = (r.get("capabilities", {}) or {}).get(
         "expected_product_capability_refs"
     )

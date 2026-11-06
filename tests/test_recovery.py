@@ -18,17 +18,33 @@ from l9_semantic_compiler.engine.stages import (
 )
 
 
-def _request(tmp_path: Path, *, cache: Path, semantic_inputs=None, mode="record_only") -> CompilationRequest:
+def _request(
+    tmp_path: Path, *, cache: Path, semantic_inputs=None, mode="record_only"
+) -> CompilationRequest:
     loaded = load_document("examples/semantic-spec.yaml")
     return CompilationRequest(
         "examples/semantic-spec.yaml",
         "l9.example/hello",
         "l9.revision/example-1",
         loaded.digest,
-        {"ref": "l9.compilation/example@1", "revision": "version:1", "digest": "sha256:" + "a" * 64},
+        {
+            "ref": "l9.compilation/example@1",
+            "revision": "version:1",
+            "digest": "sha256:" + "a" * 64,
+        },
         [
-            {"id": "a", "path": "a.yaml", "target_ir_contract": "l9.target-ir/yaml@1", "binding_chain": ["yaml/v1"]},
-            {"id": "b", "path": "b.json", "target_ir_contract": "l9.target-ir/json@1", "binding_chain": ["json/v1"]},
+            {
+                "id": "a",
+                "path": "a.yaml",
+                "target_ir_contract": "l9.target-ir/yaml@1",
+                "binding_chain": ["yaml/v1"],
+            },
+            {
+                "id": "b",
+                "path": "b.json",
+                "target_ir_contract": "l9.target-ir/json@1",
+                "binding_chain": ["json/v1"],
+            },
         ],
         True,
         semantic_inputs or [],
@@ -43,19 +59,45 @@ def _request(tmp_path: Path, *, cache: Path, semantic_inputs=None, mode="record_
 def _dependency_registry(root: Path, value: str):
     root.mkdir(parents=True, exist_ok=True)
     child_path = root / "child.yaml"
-    child_path.write_text(f"schema: l9.semantic-spec/v1\nid: l9.dep/child\nrevision: r1\nvalue: {value}\n")
+    child_path.write_text(
+        f"schema: l9.semantic-spec/v1\nid: l9.dep/child\nrevision: r1\nvalue: {value}\n"
+    )
     child = load_document(child_path)
     parent_path = root / "parent.yaml"
-    parent_path.write_text(yaml.safe_dump({
-        "schema": "l9.semantic-spec/v1",
-        "id": "l9.dep/parent",
-        "revision": "r1",
-        "semantic_inputs": [{"ref": "l9.dep/child", "revision": "r1", "digest": child.digest, "semantic_owner": "test-owner"}],
-    }, sort_keys=True))
+    parent_path.write_text(
+        yaml.safe_dump(
+            {
+                "schema": "l9.semantic-spec/v1",
+                "id": "l9.dep/parent",
+                "revision": "r1",
+                "semantic_inputs": [
+                    {
+                        "ref": "l9.dep/child",
+                        "revision": "r1",
+                        "digest": child.digest,
+                        "semantic_owner": "test-owner",
+                    }
+                ],
+            },
+            sort_keys=True,
+        )
+    )
     parent = load_document(parent_path)
     registry = SemanticRegistry()
-    registry.add("l9.dep/parent", parent_path, revision="r1", semantic_owner="test-owner", expected_digest=parent.digest)
-    registry.add("l9.dep/child", child_path, revision="r1", semantic_owner="test-owner", expected_digest=child.digest)
+    registry.add(
+        "l9.dep/parent",
+        parent_path,
+        revision="r1",
+        semantic_owner="test-owner",
+        expected_digest=parent.digest,
+    )
+    registry.add(
+        "l9.dep/child",
+        child_path,
+        revision="r1",
+        semantic_owner="test-owner",
+        expected_digest=child.digest,
+    )
     return registry, parent.digest
 
 
@@ -71,13 +113,16 @@ def _by_stage(result) -> dict[str, str]:
     return {
         item["stage_ref"]: item["checkpoint_digest"]
         for item in result.provenance["recovery"]["candidate_status"]
-        if item["status"] in {"current_receipted", "current_nonreusable", "reused_current"}
+        if item["status"]
+        in {"current_receipted", "current_nonreusable", "reused_current"}
     }
 
 
 def test_record_only_emits_receipted_content_addressed_stage_checkpoints(tmp_path):
     cache = tmp_path / "cache"
-    result = SemanticCompiler().compile(_request(tmp_path / "out", cache=cache), registry=SemanticRegistry())
+    result = SemanticCompiler().compile(
+        _request(tmp_path / "out", cache=cache), registry=SemanticRegistry()
+    )
     report = result.provenance["recovery"]
     assert report["enabled"] is True
     assert report["mode"] == "record_only"
@@ -90,19 +135,32 @@ def test_record_only_emits_receipted_content_addressed_stage_checkpoints(tmp_pat
     assert all(item["schema"] == CHECKPOINT_SCHEMA for item in docs)
     receipted = [item for item in docs if item.get("stage_receipt")]
     assert receipted
-    assert all(item["stage_receipt"]["schema"] == STAGE_RECEIPT_SCHEMA for item in receipted)
-    assert all(item["stage_receipt"]["receipt_type"] == STAGE_RECEIPT_TYPE for item in receipted)
+    assert all(
+        item["stage_receipt"]["schema"] == STAGE_RECEIPT_SCHEMA for item in receipted
+    )
+    assert all(
+        item["stage_receipt"]["receipt_type"] == STAGE_RECEIPT_TYPE
+        for item in receipted
+    )
     assert all(item["grants_authority"] is False for item in docs)
     reusable = {item["stage_ref"] for item in docs if item.get("reusable")}
     assert reusable == REUSABLE_STAGE_REFS
-    assert report["recovery_frontier"]["deepest_reusable_stage_ref"] == "P10.artifact_planning"
+    assert (
+        report["recovery_frontier"]["deepest_reusable_stage_ref"]
+        == "P10.artifact_planning"
+    )
 
 
 def test_identical_reuse_run_consumes_p3_through_p10_receipts(tmp_path):
     cache = tmp_path / "cache"
-    first = SemanticCompiler().compile(_request(tmp_path / "out", cache=cache), registry=SemanticRegistry())
+    first = SemanticCompiler().compile(
+        _request(tmp_path / "out", cache=cache), registry=SemanticRegistry()
+    )
     before = {p.name: p.read_bytes() for p in _objects(cache)}
-    second = SemanticCompiler().compile(_request(tmp_path / "out", cache=cache, mode="reuse"), registry=SemanticRegistry())
+    second = SemanticCompiler().compile(
+        _request(tmp_path / "out", cache=cache, mode="reuse"),
+        registry=SemanticRegistry(),
+    )
     report = second.provenance["recovery"]
     assert report["stage_reuse"] is True
     assert report["stage_reuse_count"] == len(REUSABLE_STAGE_REFS)
@@ -121,14 +179,37 @@ def test_dependency_change_invalidates_reuse_and_preserves_history(tmp_path):
     deps = tmp_path / "deps"
     reg1, parent1 = _dependency_registry(deps, "one")
     SemanticCompiler().compile(
-        _request(tmp_path / "out", cache=cache, semantic_inputs=[{"ref": "l9.dep/parent", "revision": "r1", "digest": parent1, "semantic_owner": "test-owner"}]),
+        _request(
+            tmp_path / "out",
+            cache=cache,
+            semantic_inputs=[
+                {
+                    "ref": "l9.dep/parent",
+                    "revision": "r1",
+                    "digest": parent1,
+                    "semantic_owner": "test-owner",
+                }
+            ],
+        ),
         registry=reg1,
     )
     historical = {p.name: p.read_bytes() for p in _objects(cache)}
 
     reg2, parent2 = _dependency_registry(deps, "two")
     second = SemanticCompiler().compile(
-        _request(tmp_path / "out", cache=cache, semantic_inputs=[{"ref": "l9.dep/parent", "revision": "r1", "digest": parent2, "semantic_owner": "test-owner"}], mode="reuse"),
+        _request(
+            tmp_path / "out",
+            cache=cache,
+            semantic_inputs=[
+                {
+                    "ref": "l9.dep/parent",
+                    "revision": "r1",
+                    "digest": parent2,
+                    "semantic_owner": "test-owner",
+                }
+            ],
+            mode="reuse",
+        ),
         registry=reg2,
     )
     report = second.provenance["recovery"]
@@ -141,7 +222,9 @@ def test_dependency_change_invalidates_reuse_and_preserves_history(tmp_path):
 
 def test_checkpoint_chain_binds_predecessor_checkpoint_and_stage_receipt(tmp_path):
     cache = tmp_path / "cache"
-    result = SemanticCompiler().compile(_request(tmp_path / "out", cache=cache), registry=SemanticRegistry())
+    result = SemanticCompiler().compile(
+        _request(tmp_path / "out", cache=cache), registry=SemanticRegistry()
+    )
     digests = result.provenance["recovery"]["recorded_checkpoint_digests"]
     docs = {item["checkpoint_digest"]: item for item in _docs(cache)}
     assert docs[digests[0]]["upstream_checkpoint_digest"] is None
@@ -162,12 +245,17 @@ def test_tampered_stage_checkpoint_fails_closed(tmp_path):
     cache = tmp_path / "cache"
     request = _request(tmp_path / "out", cache=cache)
     SemanticCompiler().compile(request, registry=SemanticRegistry())
-    path = next(p for p in _objects(cache) if yaml.safe_load(p.read_text()).get("reusable"))
+    path = next(
+        p for p in _objects(cache) if yaml.safe_load(p.read_text()).get("reusable")
+    )
     document = yaml.safe_load(path.read_text())
     document["output_payload"] = {"tampered": True}
     path.write_text(yaml.safe_dump(document, sort_keys=True))
     try:
-        SemanticCompiler().compile(_request(tmp_path / "out", cache=cache, mode="reuse"), registry=SemanticRegistry())
+        SemanticCompiler().compile(
+            _request(tmp_path / "out", cache=cache, mode="reuse"),
+            registry=SemanticRegistry(),
+        )
     except InternalFailure as exc:
         assert "checkpoint" in str(exc)
     else:
@@ -176,8 +264,12 @@ def test_tampered_stage_checkpoint_fails_closed(tmp_path):
 
 def test_tampered_stage_receipt_fails_closed(tmp_path):
     cache = tmp_path / "cache"
-    SemanticCompiler().compile(_request(tmp_path / "out", cache=cache), registry=SemanticRegistry())
-    path = next(p for p in _objects(cache) if yaml.safe_load(p.read_text()).get("reusable"))
+    SemanticCompiler().compile(
+        _request(tmp_path / "out", cache=cache), registry=SemanticRegistry()
+    )
+    path = next(
+        p for p in _objects(cache) if yaml.safe_load(p.read_text()).get("reusable")
+    )
     document = yaml.safe_load(path.read_text())
     document["stage_receipt"]["result"] = "unknown"
     outer = dict(document)
@@ -185,7 +277,10 @@ def test_tampered_stage_receipt_fails_closed(tmp_path):
     document["checkpoint_digest"] = digest(outer)
     path.write_text(yaml.safe_dump(document, sort_keys=True))
     try:
-        SemanticCompiler().compile(_request(tmp_path / "out", cache=cache, mode="reuse"), registry=SemanticRegistry())
+        SemanticCompiler().compile(
+            _request(tmp_path / "out", cache=cache, mode="reuse"),
+            registry=SemanticRegistry(),
+        )
     except InternalFailure as exc:
         assert "receipt" in str(exc)
     else:
@@ -194,9 +289,16 @@ def test_tampered_stage_receipt_fails_closed(tmp_path):
 
 def test_authority_revision_change_prevents_stage_reuse(tmp_path):
     cache = tmp_path / "cache"
-    SemanticCompiler().compile(_request(tmp_path / "out", cache=cache), registry=SemanticRegistry())
-    other = SemanticCompiler(authority_revision="assumed-admitted-semantic-compiler-foundation@2")
-    result = other.compile(_request(tmp_path / "out", cache=cache, mode="reuse"), registry=SemanticRegistry())
+    SemanticCompiler().compile(
+        _request(tmp_path / "out", cache=cache), registry=SemanticRegistry()
+    )
+    other = SemanticCompiler(
+        authority_revision="assumed-admitted-semantic-compiler-foundation@2"
+    )
+    result = other.compile(
+        _request(tmp_path / "out", cache=cache, mode="reuse"),
+        registry=SemanticRegistry(),
+    )
     assert result.provenance["recovery"]["stage_reuse"] is False
 
 
@@ -215,7 +317,9 @@ def test_record_only_stage_store_never_changes_canonical_compilation_receipt(tmp
 
 def test_failed_run_reports_deepest_authorized_reusable_frontier(tmp_path):
     cache = tmp_path / "cache"
-    SemanticCompiler().compile(_request(tmp_path / "out", cache=cache), registry=SemanticRegistry())
+    SemanticCompiler().compile(
+        _request(tmp_path / "out", cache=cache), registry=SemanticRegistry()
+    )
 
     failing = _request(tmp_path / "out", cache=cache, mode="reuse")
     failing = failing.__class__(
@@ -233,40 +337,60 @@ def test_failed_run_reports_deepest_authorized_reusable_frontier(tmp_path):
     assert isinstance(result, CompilationFailure)
     assert result.failing_pass_ref == "P14.target_observation"
     recovery = result.diagnostic_coordinates["recovery"]
-    assert recovery["recovery_frontier"]["deepest_observed_stage_ref"] == "P13.reference_interpretation"
-    assert recovery["recovery_frontier"]["deepest_reusable_stage_ref"] == "P10.artifact_planning"
+    assert (
+        recovery["recovery_frontier"]["deepest_observed_stage_ref"]
+        == "P13.reference_interpretation"
+    )
+    assert (
+        recovery["recovery_frontier"]["deepest_reusable_stage_ref"]
+        == "P10.artifact_planning"
+    )
     assert recovery["recovery_frontier"]["authoritative_reuse_eligible"] is True
     assert recovery["attempt_identity"]
 
 
 def test_resume_profile_defaults_to_canonical_repository_ledger(tmp_path, monkeypatch):
     repo_root = Path.cwd()
-    spec_path = repo_root / 'examples' / 'semantic-spec.yaml'
+    spec_path = repo_root / "examples" / "semantic-spec.yaml"
     loaded = load_document(spec_path)
     monkeypatch.chdir(tmp_path)
     request = CompilationRequest(
         str(spec_path),
-        'l9.example/hello',
-        'l9.revision/example-1',
+        "l9.example/hello",
+        "l9.revision/example-1",
         loaded.digest,
-        {'ref':'l9.compilation/example@1','revision':'version:1','digest': 'sha256:' + 'a' * 64},
-        [{'id': 'a', 'path': 'a.yaml', 'target_ir_contract': 'l9.target-ir/yaml@1', 'binding_chain': ['yaml/v1']}],
+        {
+            "ref": "l9.compilation/example@1",
+            "revision": "version:1",
+            "digest": "sha256:" + "a" * 64,
+        },
+        [
+            {
+                "id": "a",
+                "path": "a.yaml",
+                "target_ir_contract": "l9.target-ir/yaml@1",
+                "binding_chain": ["yaml/v1"],
+            }
+        ],
         True,
         [],
-        'STRUCTURAL',
-        str(tmp_path / 'out'),
+        "STRUCTURAL",
+        str(tmp_path / "out"),
         None,
         None,
-        {'enabled': True, 'mode': 'record_only'},
+        {"enabled": True, "mode": "record_only"},
     )
     result = SemanticCompiler().compile(request, registry=SemanticRegistry())
-    assert result.provenance['recovery']['enabled'] is True
-    assert (tmp_path / '.l9' / 'compiler' / 'stages' / 'objects').is_dir()
-    assert (tmp_path / '.l9' / 'compiler' / 'stages' / 'attempts').is_dir()
+    assert result.provenance["recovery"]["enabled"] is True
+    assert (tmp_path / ".l9" / "compiler" / "stages" / "objects").is_dir()
+    assert (tmp_path / ".l9" / "compiler" / "stages" / "attempts").is_dir()
 
 
-def test_atomic_immutable_write_never_exposes_partial_target_on_publish_failure(tmp_path, monkeypatch):
+def test_atomic_immutable_write_never_exposes_partial_target_on_publish_failure(
+    tmp_path, monkeypatch
+):
     import os
+
     target = tmp_path / "checkpoint.yaml"
     real_link = os.link
 
@@ -292,31 +416,32 @@ def test_atomic_immutable_write_is_idempotent_and_rejects_collision(tmp_path):
 
 def test_binding_definition_change_invalidates_p8_through_p10_reuse(tmp_path):
     from l9_semantic_compiler.passes.bind import DEFAULT_BINDINGS_PATH
-    cache = tmp_path / 'cache'
-    out = tmp_path / 'out'
-    first = SemanticCompiler().compile(_request(out, cache=cache), registry=SemanticRegistry())
-    before = (out / 'b.json').read_bytes()
+
+    cache = tmp_path / "cache"
+    out = tmp_path / "out"
+    SemanticCompiler().compile(_request(out, cache=cache), registry=SemanticRegistry())
+    before = (out / "b.json").read_bytes()
 
     bindings = yaml.safe_load(DEFAULT_BINDINGS_PATH.read_text())
-    for binding in bindings['bindings']:
-        if binding['id'] == 'json/v1':
-            binding['projection'] = {'shape': {'changed': {'$literal': True}}}
-    changed_path = tmp_path / 'bindings.yaml'
+    for binding in bindings["bindings"]:
+        if binding["id"] == "json/v1":
+            binding["projection"] = {"shape": {"changed": {"$literal": True}}}
+    changed_path = tmp_path / "bindings.yaml"
     changed_path.write_text(yaml.safe_dump(bindings, sort_keys=False))
 
     second = SemanticCompiler(bindings_path=changed_path).compile(
-        _request(out, cache=cache, mode='reuse'),
+        _request(out, cache=cache, mode="reuse"),
         registry=SemanticRegistry(),
     )
-    report = second.provenance['recovery']
-    assert set(report['reused_stage_refs']) == {
-        'P3.type_and_dimension_checking',
-        'P4.canonical_normalization',
-        'P5.domain_calculus_expansion',
-        'P6.semantic_ir_construction',
-        'P7.dependency_graph_construction',
+    report = second.provenance["recovery"]
+    assert set(report["reused_stage_refs"]) == {
+        "P3.type_and_dimension_checking",
+        "P4.canonical_normalization",
+        "P5.domain_calculus_expansion",
+        "P6.semantic_ir_construction",
+        "P7.dependency_graph_construction",
     }
-    assert 'P8.target_binding_composition' not in report['reused_stage_refs']
-    assert 'P9.target_lowering' not in report['reused_stage_refs']
-    assert 'P10.artifact_planning' not in report['reused_stage_refs']
-    assert (out / 'b.json').read_bytes() != before
+    assert "P8.target_binding_composition" not in report["reused_stage_refs"]
+    assert "P9.target_lowering" not in report["reused_stage_refs"]
+    assert "P10.artifact_planning" not in report["reused_stage_refs"]
+    assert (out / "b.json").read_bytes() != before

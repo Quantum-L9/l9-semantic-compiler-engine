@@ -1,0 +1,15 @@
+# Ruff is the linter/formatter for this repository's Python.
+#
+# This file is the single source of truth for Ruff configuration. When a
+# `ruff.toml` is present Ruff ignores any `[tool.ruff]` table in
+# pyproject.toml, so no Ruff settings live there. The values mirror the
+# organization CI Core (Quantum-L9/l9-ci-core ruff.toml): line-length 88 and
+# the py311 target match `requires-python = ">=3.11"` in pyproject.toml, and
+# the `ruff==` pin in requirements-ci.txt is Core's toolchain-lock value.
+line-length = 88
+target-version = "py311"
+
+[lint]
+# Ruff's default rule set (pyflakes `F` + a curated pycodestyle `E` subset).
+# Stated explicitly so the effective rules are visible rather than implied.
+select = ["E4", "E7", "E9", "F"]
