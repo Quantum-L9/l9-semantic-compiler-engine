@@ -128,6 +128,7 @@ def _product_fixture(tmp_path):
         "node_archetypes.yaml",
         "dependency_archetypes.yaml",
         "authority_model.yaml",
+        "repository_registry.yaml",
     ):
         shutil.copy(f"authority/admitted/.github/{name}", schema_dir / name)
     return {
@@ -390,6 +391,7 @@ _CANONICAL_CATALOGS = (
     "dependency_archetypes.yaml",
     "authority_model.yaml",
     "product_topology.schema.yaml",
+    "repository_registry.yaml",
 )
 _CANONICAL_AUTHORITY_REVISION = "020a94bea86e7c5c5e4107da7014ec259508f397"
 _REPOSITORY_SELF_HOST_GATES = {
@@ -1885,6 +1887,80 @@ def _memory_build(tmp_path, extra=None):
     return _retopologize(_product_fixture(tmp_path), mutate)
 
 
+def _memory_service_fixture(tmp_path, boundary=None):
+    """A complete Dependency product at the exact admitted Memory exception subject.
+
+    Only target-owned material is synthesized: its contract schemas, the source surfaces that exist in
+    the fixture, and its own contract catalog boundary, which declares the exception's effective
+    consumption model and product-owned runtime. Every canonical input, the repository registry
+    included, is the admitted byte-pinned copy.
+    """
+    import shutil
+
+    args = _product_fixture(tmp_path)
+    profile = Path(
+        "authority/admitted/l9-assurance/semantic-compiler-core.profile.yaml"
+    )
+    (tmp_path / profile.parent).mkdir(parents=True)
+    shutil.copy(profile, tmp_path / profile)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "tests").mkdir()
+    for identity in _TARGET_IDS:
+        _write_target_schema(
+            tmp_path / "contracts/schemas",
+            identity.split(":")[3] + ".schema.json",
+            identity,
+        )
+    repo_path = Path(args["repository_path"])
+    repo = yaml.safe_load(repo_path.read_text())
+    surfaces = repo["source_surfaces"]["authoritative"]
+    surfaces["compiler_domain"] = [
+        item
+        for item in surfaces["compiler_domain"]
+        if (tmp_path / item["path"]).exists()
+    ]
+    surfaces["target_domain"] = [
+        {
+            "path": "contracts/schemas/",
+            "semantic_role": "fixture_public_contract_schemas",
+        }
+    ]
+    repo_path.write_text(yaml.safe_dump(repo, sort_keys=False))
+    catalog_path = Path(args["contract_catalog_path"])
+    catalog = yaml.safe_load(catalog_path.read_text())
+    catalog["boundary"].update(
+        boundary
+        if boundary is not None
+        else {"consumption_model": "remote_invocation", "runtime_owner": "product"}
+    )
+    catalog_path.write_text(yaml.safe_dump(catalog, sort_keys=False))
+    return args
+
+
+def _memory_service_topology(topology):
+    _memory_exception_topology(topology)
+    topology["capabilities"]["provides"][0]["contract_refs"] = list(_TARGET_IDS)
+    topology["ports"] = {"inbound": [], "outbound": []}
+    topology["adapters"] = {"inbound": [], "outbound": []}
+    topology["providers"]["allowed"] = [
+        {"provider": "fixture-provider", "semantic_authority": "none"}
+    ]
+
+
+def _memory_service_build(tmp_path, extra=None, boundary=None):
+    def mutate(topology):
+        _memory_service_topology(topology)
+        if extra is not None:
+            extra(topology)
+
+    return _retopologize(_memory_service_fixture(tmp_path, boundary), mutate)
+
+
+def _failed_gates(build):
+    gate = build.product_manifest["resolved_manifest_gate"]
+    return {name for name, met in gate.items() if not met}
+
+
 def _exception_failures(build):
     prefix = "product_kind_exception:"
     return {item[len(prefix) :] for item in build.unresolved if item.startswith(prefix)}
@@ -1912,25 +1988,111 @@ def test_null_exception_claim_is_absent_and_preserved(tmp_path):
     assert _exception_failures(build) == set()
 
 
-def test_admitted_memory_exception_binds_every_requirement_but_the_registry(tmp_path):
-    """The exact Memory subject satisfies every binding requirement this compiler can evaluate.
+def test_admitted_memory_exception_binds_exactly_and_resolves(tmp_path):
+    """The exact Memory subject binds through the admitted, byte-pinned repository registry.
 
-    The one it cannot is the repository-registry binding: no admitted, byte-pinned copy of
-    Quantum-L9/.github semantics/repository_registry.yaml is carried by this repository, so the claim
-    fails closed under that exact requirement. This is the declared dependency that keeps the positive
-    end-to-end case open; no registry is synthesized to make it pass.
+    The registry is Quantum-L9/.github semantics/repository_registry.yaml at the verified canonical
+    revision; nothing is synthesized. Bound, the exception's effective law governs: the declared
+    remote invocation, independent runtime and service runtime identity resolve, and so does the
+    product's own contract-catalog boundary.
     """
-    build = _memory_build(tmp_path)
-    assert _exception_failures(build) == {_REGISTRY_REQUIREMENT}
+    build = _memory_service_build(tmp_path)
+    assert _exception_failures(build) == set()
+    gate = build.product_manifest["resolved_manifest_gate"]
+    assert gate[_EXCEPTION_GATE] is True
+    assert gate["product_kind_resolved"] is True
+    assert gate["dependency_identity_dimensions_resolved"] is True
+    assert gate["admission_requirements_resolved"] is True
+    assert gate["local_composition_boundary_resolved"] is True
+    # The archetype and its catalog are never changed by an exception.
+    assert gate["product_archetype_resolved"] is True
+    assert build.product_manifest["product"] == {
+        "id": _MEMORY_PRODUCT,
+        "kind": "dependency",
+        "archetype_ref": "l9.dependency-archetype/semantic-subsystem@1",
+        "kind_exception_ref": _MEMORY_EXCEPTION,
+    }
+    assert build.resolved is True, build.unresolved
+
+
+def test_admitted_registry_copy_is_the_canonical_registry():
+    import hashlib
+
+    from l9_semantic_compiler.engine.canonical import digest
+    from l9_semantic_compiler.product.compiler import _CANONICAL_CATALOG_PINS
+
+    raw = (_ADMITTED_GITHUB / "repository_registry.yaml").read_bytes()
+    artifact_id, blob, semantic = _CANONICAL_CATALOG_PINS["repository_registry.yaml"]
+    assert (
+        hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest()
+        == blob
+    )
+    document = yaml.safe_load(raw)
+    assert digest(document) == semantic
+    assert document["artifact_id"] == artifact_id == "l9.repository-registry/global@1"
+    entry = next(
+        item for item in document["repositories"] if item["id"] == "l9-graphiti-memory"
+    )
+    assert entry["lifecycle"] == "current"
+    assert (
+        f"{entry['coordinate']['organization']}/{entry['coordinate']['repository']}"
+        == _MEMORY_REPOSITORY
+    )
+
+
+def _rebind_registry_lock(args, **binding):
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    lock["authority"]["current_global_sources"]["repository_registry.yaml"].update(
+        binding
+    )
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
+
+
+def _registry_refused(build):
+    assert _REGISTRY_REQUIREMENT in _exception_failures(build)
     gate = build.product_manifest["resolved_manifest_gate"]
     assert gate[_EXCEPTION_GATE] is False
     # Unbound, the claim cannot relax kind law: the Dependency models are judged directly.
     assert gate["product_kind_resolved"] is False
     assert gate["dependency_identity_dimensions_resolved"] is False
-    # The archetype and its catalog are never changed by an exception.
-    assert gate["product_archetype_resolved"] is True
+    assert gate["local_composition_boundary_resolved"] is False
     assert build.resolved is False
-    assert build.product_manifest["product"]["kind_exception_ref"] == _MEMORY_EXCEPTION
+
+
+@pytest.mark.parametrize(
+    "binding",
+    [
+        # The pre-correction lock entry: a prior blob with no path, digest or revision.
+        {"blob_sha": "793f9de34ba690f39f0ee2d63461c046c710d97a"},
+        {"semantic_digest": "sha256:" + "0" * 64},
+        {"source_revision": "31b4f4f699becb1437b4804c308650bbad60c00e"},
+        {"path": ""},
+    ],
+    ids=["stale_blob", "stale_digest", "mixed_revision", "unbound_path"],
+)
+def test_stale_registry_binding_refuses_the_claim(tmp_path, binding):
+    args = _memory_service_fixture(tmp_path)
+    _rebind_registry_lock(args, **binding)
+    _registry_refused(_retopologize(args, _memory_exception_topology))
+
+
+def test_missing_registry_refuses_the_claim(tmp_path):
+    def remove_registry(topology):
+        _memory_exception_topology(topology)
+        (tmp_path / "authority/admitted/.github/repository_registry.yaml").unlink()
+
+    _registry_refused(_retopologize(_memory_service_fixture(tmp_path), remove_registry))
+
+
+def test_forged_registry_bytes_refuse_the_claim(tmp_path):
+    """A registry whose bytes differ from the canonical blob is not the registry, even semantically equal."""
+    args = _memory_service_fixture(tmp_path)
+    registry = tmp_path / "authority/admitted/.github/repository_registry.yaml"
+    registry.write_text(
+        yaml.safe_dump(yaml.safe_load(registry.read_text()), sort_keys=True)
+    )
+    _registry_refused(_retopologize(args, _memory_exception_topology))
 
 
 def test_registry_cannot_be_supplied_by_an_unpinned_document(tmp_path):
@@ -2066,36 +2228,36 @@ def test_exception_claimed_under_the_wrong_kind_fails_closed(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("mutate", "gate_name", "obligation"),
+    ("mutate", "gate_names", "obligations"),
     [
         (
             lambda t: t["architecture"]["required_pattern_refs"].remove(
                 "l9.pattern/dependency-package@1"
             ),
-            "architecture_obligations_resolved",
-            None,
+            {"architecture_obligations_resolved"},
+            set(),
         ),
         (
             lambda t: t["communication"].update(constellation_boundary_required=True),
-            "authority_boundaries_valid",
-            None,
+            {"authority_boundaries_valid"},
+            set(),
         ),
         (
             lambda t: t["identity"]["dimensions"].update(
                 constellation={"identity_ref": "l9.fixture/constellation_identity"}
             ),
-            "dependency_identity_dimensions_resolved",
-            "effective_obligation:dependency_identity_dimensions_resolved",
+            {"dependency_identity_dimensions_resolved"},
+            {"effective_obligation:dependency_identity_dimensions_resolved"},
         ),
         (
             lambda t: t["admission"].update(kind_specific_requirements=[]),
-            None,
-            "effective_obligation:admission_requirements_resolved",
+            {"admission_requirements_resolved"},
+            {"effective_obligation:admission_requirements_resolved"},
         ),
         (
             lambda t: t["deployment"].update(model="consumer_bound_artifact"),
-            "product_kind_resolved",
-            "effective_obligation:product_kind_resolved",
+            {"product_kind_resolved", "local_composition_boundary_resolved"},
+            {"effective_obligation:product_kind_resolved"},
         ),
     ],
     ids=[
@@ -2106,32 +2268,84 @@ def test_exception_claimed_under_the_wrong_kind_fails_closed(tmp_path):
         "omit_replacement_deployment",
     ],
 )
-def test_exception_cannot_bypass_an_undisplaced_obligation(
-    tmp_path, mutate, gate_name, obligation
+def test_bound_exception_cannot_bypass_an_undisplaced_obligation(
+    tmp_path, mutate, gate_names, obligations
 ):
-    build = _memory_build(tmp_path, mutate)
+    """The claim stays exactly bound; the undisplaced obligation alone fails the product closed."""
+    build = _memory_service_build(tmp_path, mutate)
     gate = build.product_manifest["resolved_manifest_gate"]
-    if gate_name is not None:
-        assert gate[gate_name] is False
-    failures = _exception_failures(build)
-    if obligation is not None:
-        assert obligation in failures
-    assert gate[_EXCEPTION_GATE] is False
+    assert gate[_EXCEPTION_GATE] is True
+    assert _failed_gates(build) == gate_names
+    assert _exception_failures(build) == obligations
     assert build.resolved is False
 
 
-def _patched_kind_catalog(tmp_path, monkeypatch, mutate):
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        {"consumption_model": "local_composition", "runtime_owner": "consumer"},
+        {"consumption_model": "local_composition", "runtime_owner": "product"},
+    ],
+    ids=["kind_law_boundary", "kind_law_consumption_model"],
+)
+def test_bound_exception_contract_boundary_must_declare_the_effective_law(
+    tmp_path, boundary
+):
+    build = _memory_service_build(tmp_path, boundary=boundary)
+    assert build.product_manifest["resolved_manifest_gate"][_EXCEPTION_GATE] is True
+    assert _failed_gates(build) == {"local_composition_boundary_resolved"}
+    assert build.resolved is False
+
+
+def test_unbound_claim_keeps_the_consumer_runtime_coupling(tmp_path):
+    """Only an exactly bound exception displaces consumer_owned_process_lifecycle."""
+    build = _memory_service_build(
+        tmp_path, lambda t: t["product"].update(id="l9.fixture/another-product")
+    )
+    gate = build.product_manifest["resolved_manifest_gate"]
+    assert gate[_EXCEPTION_GATE] is False
+    assert gate["local_composition_boundary_resolved"] is False
+    assert build.resolved is False
+
+
+@pytest.mark.parametrize(
+    ("repository_ref", "expected"),
+    [
+        ("l9-harness", {_REGISTRY_REQUIREMENT}),
+        ("l9-not-registered", {_REGISTRY_REQUIREMENT}),
+    ],
+    ids=["other_current_entry", "unregistered"],
+)
+def test_registry_binding_through_compile_requires_the_subject_coordinate(
+    tmp_path, monkeypatch, repository_ref, expected
+):
+    """The subject's repository_ref resolves against the real pinned registry, never a synthesized one.
+
+    l9-harness is a current registry entry whose coordinate is not the subject's repository.
+    """
+    build = _patched_kind_catalog(
+        tmp_path,
+        monkeypatch,
+        lambda c, e: e["subject"].update(repository_ref=repository_ref),
+        service=True,
+    )
+    assert _exception_failures(build) == expected
+    assert build.product_manifest["resolved_manifest_gate"][_EXCEPTION_GATE] is False
+    assert build.resolved is False
+
+
+def _patched_kind_catalog(tmp_path, monkeypatch, mutate, service=False):
     """Failure-path material only: a mutated ProductKind catalog admitted under a monkeypatched pin.
 
-    It never makes a claim bind (the registry requirement stays unmet); it proves that an exception
-    the catalog itself declares improperly is rejected for its own defect.
+    Every caller asserts the claim fails: it proves that an exception the catalog itself declares
+    improperly is rejected for its own defect. The repository registry stays the real admitted copy.
     """
     import hashlib
 
     from l9_semantic_compiler.engine.canonical import digest
     from l9_semantic_compiler.product import compiler as product_compiler
 
-    args = _product_fixture(tmp_path)
+    args = _memory_service_fixture(tmp_path) if service else _product_fixture(tmp_path)
     catalog_path = tmp_path / "authority/admitted/.github/product_kinds.yaml"
     catalog = yaml.safe_load(catalog_path.read_text())
     entry = next(
@@ -2153,7 +2367,9 @@ def _patched_kind_catalog(tmp_path, monkeypatch, mutate):
         blob_sha=blob, semantic_digest=semantic
     )
     lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
-    return _retopologize(args, _memory_exception_topology)
+    return _retopologize(
+        args, _memory_service_topology if service else _memory_exception_topology
+    )
 
 
 def _drop_departure(entry, displaces):
@@ -2223,7 +2439,8 @@ def test_improperly_declared_exception_fails_closed(
 ):
     build = _patched_kind_catalog(tmp_path, monkeypatch, mutate)
     failures = _exception_failures(build)
-    assert failures == expected | {_REGISTRY_REQUIREMENT}
+    # The registry binds the exact subject, so each defect is the claim's only binding failure.
+    assert failures == expected
     assert build.product_manifest["resolved_manifest_gate"][_EXCEPTION_GATE] is False
     assert build.resolved is False
 
@@ -2335,6 +2552,10 @@ def test_exception_resolution_is_deterministic(tmp_path):
         first.product_manifest["manifest_digest"]
         == second.product_manifest["manifest_digest"]
     )
+    bound = _memory_service_build(_subdir(tmp_path, "c"))
+    rebound = _memory_service_build(_subdir(tmp_path, "d"))
+    assert bound.resolved is rebound.resolved is True
+    assert bound.product_manifest == rebound.product_manifest
     assert compile_product().product_manifest == compile_product().product_manifest
 
 

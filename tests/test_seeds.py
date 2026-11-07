@@ -99,6 +99,7 @@ def test_current_global_authority_is_pinned():
         "dependency_archetypes.yaml",
         "authority_model.yaml",
         "product_topology.schema.yaml",
+        "repository_registry.yaml",
     )
     sources = lock["authority"]["current_global_sources"]
     assert {sources[name]["source_revision"] for name in consumed} == {

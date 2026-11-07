@@ -283,6 +283,9 @@ _EXCEPTION_UNDISPLACED_RETAINED = (
     "undisplaced_kind_archetype_and_global_obligations_remain_in_force"
 )
 _EXCEPTION_PROTECTED = "exception_never_relaxes_security_attribution_isolation_authorization_provenance_or_admission"
+# product_kinds.yaml#kinds.dependency.requires: the kind obligation a local contract catalog's declared
+# consumer-runtime coupling realizes.
+_CONSUMER_PROCESS_LIFECYCLE = "consumer_owned_process_lifecycle"
 
 
 def _registry_binds_subject(
@@ -1416,15 +1419,31 @@ def compile_product(
             and contract_catalog_complete
             and declared_local_contracts.issubset(local_contracts)
         )
-        # runtime_boundary has no catalog source: it is this contract catalog's declared consumer-runtime coupling.
+        # The declared boundary is judged against the governing kind law: the kind's own law, or the
+        # effective law of an exactly bound exception. runtime_boundary has no catalog source: it is this
+        # contract catalog's declared consumer-runtime coupling, which realizes the kind requirement
+        # consumer_owned_process_lifecycle. It stays required unless an exactly bound exception has
+        # displaced that requirement by enumeration; nothing else removes it.
+        consumer_lifecycle_displaced = (
+            exception_bound
+            and kind_entry is not None
+            and governing_kind_entry is not None
+            and _CONSUMER_PROCESS_LIFECYCLE in kind_entry["requires"]
+            and _CONSUMER_PROCESS_LIFECYCLE not in governing_kind_entry["requires"]
+        )
         required_checks["local_composition_boundary_resolved"] = (
-            kind_entry is not None
+            governing_kind_entry is not None
             and consumption.get("model")
             == contract_boundary.get("consumption_model")
-            == kind_entry["consumption_model"]
-            and deployment.get("model") == kind_entry["deployment_model"]
-            and contract_boundary.get("runtime_owner") == "consumer"
-            and deployment.get("runtime_boundary") == "consumer_process"
+            == governing_kind_entry["consumption_model"]
+            and deployment.get("model") == governing_kind_entry["deployment_model"]
+            and (
+                consumer_lifecycle_displaced
+                or (
+                    contract_boundary.get("runtime_owner") == "consumer"
+                    and deployment.get("runtime_boundary") == "consumer_process"
+                )
+            )
         )
     # A conformance profile the topology declares must be bound by the lock: absent binding fails closed.
     if conformance_applicable:
