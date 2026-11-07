@@ -47,7 +47,12 @@ authority:
     repository_classes.yaml:
       blob_sha: af8442702292b1cb9ce38530fc17a934b03abc8d
     repository_registry.yaml:
-      blob_sha: 793f9de34ba690f39f0ee2d63461c046c710d97a
+      blob_sha: 25e281d388d9acb92f563426756e1b0e15571ba6
+      path: authority/admitted/.github/repository_registry.yaml
+      semantic_digest: sha256:cb8a9b0f27d3b7dce453cb92bb2dfd833d63de91252c64c9a42142ae0aab04df
+      source_revision: 020a94bea86e7c5c5e4107da7014ec259508f397
+      admission_note: admitted byte-exact from canonical authority .github@020a94be; consumed
+        only to bind a declared product-kind exception subject to its repository registry entry
 seed_contracts:
 - product-topology.yaml
 - repository-spec.yaml
