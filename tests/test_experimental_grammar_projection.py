@@ -11,7 +11,6 @@ from copy import deepcopy
 
 import pytest
 
-import l9_semantic_compiler.experimental.grammar_projection as grammar_projection
 from l9_semantic_compiler.engine.errors import (
     InvalidProfile,
     SemanticCompilerError,
@@ -20,6 +19,28 @@ from l9_semantic_compiler.engine.errors import (
 from l9_semantic_compiler.experimental.grammar_projection import (
     project_selected_grammar,
 )
+
+
+# The compatibility module re-exports select_records, but the implementation
+# resolves it in its own module; a guard must patch where the call is made.
+_IMPLEMENTATION_SELECT_RECORDS = (
+    "l9_semantic_compiler.engine.schema_grammar_projection.select_records"
+)
+
+
+def test_selection_guard_patches_the_live_call_site(monkeypatch):
+    calls = []
+
+    def recording(document, selectors):
+        calls.append(list(selectors))
+        raise UnknownSemanticOperator("guard reached")
+
+    monkeypatch.setattr(_IMPLEMENTATION_SELECT_RECORDS, recording)
+    with pytest.raises(UnknownSemanticOperator, match="guard reached"):
+        project_selected_grammar(
+            {"value": "x"}, ["$"], {"type": "object", "fields": {}}
+        )
+    assert calls == [["$"]]
 
 
 def _sorted_json(value):
@@ -437,7 +458,7 @@ def test_shared_containers_are_unknown_before_selection(
     def selection_must_not_run(*args, **kwargs):
         pytest.fail("shared input reached selector expansion")
 
-    monkeypatch.setattr(grammar_projection, "select_records", selection_must_not_run)
+    monkeypatch.setattr(_IMPLEMENTATION_SELECT_RECORDS, selection_must_not_run)
     with pytest.raises(UnknownSemanticOperator) as caught:
         project_selected_grammar(document, ["$"], grammar)
     assert caught.value.diagnostics == {
@@ -454,7 +475,7 @@ def test_shared_exponential_tree_is_rejected_without_expansion(monkeypatch):
     def selection_must_not_run(*args, **kwargs):
         pytest.fail("shared input reached selector expansion")
 
-    monkeypatch.setattr(grammar_projection, "select_records", selection_must_not_run)
+    monkeypatch.setattr(_IMPLEMENTATION_SELECT_RECORDS, selection_must_not_run)
     with pytest.raises(UnknownSemanticOperator) as caught:
         project_selected_grammar(document, ["$"], {"type": "object", "fields": {}})
     assert caught.value.diagnostics["reason"] == "shared_container_not_supported"

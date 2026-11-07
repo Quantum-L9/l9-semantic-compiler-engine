@@ -176,6 +176,7 @@ def _repin_profile(resolved, which):
 def test_candidate_pair_dispatch_exact_namespace_and_selected_data():
     resolved = _resolved()
     before = deepcopy(resolved)
+    input_digest = digest(resolved)
     result = _synthesize_candidate_pair(resolved)
     assert resolved == before
     assert result["status"] == "candidate"
@@ -210,7 +211,7 @@ def test_candidate_pair_dispatch_exact_namespace_and_selected_data():
     validate_candidate_composition(composition, payloads)
     # No mutable candidate output can mutate the resolved input or its sibling.
     shapes[1]["descriptor"]["fields"]["schema"]["const"] = "mutated"
-    assert resolved == before
+    assert digest(resolved) == input_digest
     assert (
         composition["source_shapes"][1]["descriptor"]["fields"]["schema"]["const"]
         == "data"

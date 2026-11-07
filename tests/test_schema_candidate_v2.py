@@ -1,6 +1,7 @@
 """Independent synthetic tests of the non-admitted candidate-only interpreter."""
 
 from copy import deepcopy
+import inspect
 import tracemalloc
 
 import pytest
@@ -117,8 +118,15 @@ def test_missing_dispatch_identity_is_unknown(identity):
 
 
 def test_dispatch_arguments_are_keyword_only():
+    parameters = inspect.signature(validate_candidate_projection).parameters
+    assert [
+        name
+        for name, parameter in parameters.items()
+        if parameter.kind is inspect.Parameter.KEYWORD_ONLY
+    ] == ["source_class", "source_ref"]
+    positional = (_one({"type": "null"}), None, "alpha", "ref")
     with pytest.raises(TypeError):
-        validate_candidate_projection(_one({"type": "null"}), None, "alpha", "ref")
+        validate_candidate_projection(*positional)
 
 
 @pytest.mark.parametrize(

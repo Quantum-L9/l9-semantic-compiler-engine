@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import zlib
 from dataclasses import replace
 from pathlib import Path
@@ -22,7 +23,11 @@ from l9_semantic_compiler.engine.errors import (
     SemanticCompilerError,
     UnresolvedReference,
 )
-from l9_semantic_compiler.engine.registry import CanonicalAuthority, _GitObjectStore
+from l9_semantic_compiler.engine.registry import (
+    CanonicalAuthority,
+    _GitObjectStore,
+    _sibling,
+)
 from l9_semantic_compiler.passes.projection import _require_selector_language
 from test_projection import Authority, GAR, REPOSITORY
 
@@ -270,16 +275,14 @@ def test_every_consumed_authority_blob_is_preflighted(authority, file, selected_
 def test_declared_raw_paths_checked_before_sibling_normalization(
     authority, unsafe, field, monkeypatch
 ):
-    import l9_semantic_compiler.engine.registry as registry
-
     calls = []
-    sibling = registry._sibling
 
     def tracked(base, name):
         calls.append(name)
-        return sibling(base, name)
+        return _sibling(base, name)
 
-    monkeypatch.setattr(registry, "_sibling", tracked)
+    # The inherited registry call sites resolve _sibling in the registry module.
+    monkeypatch.setattr("l9_semantic_compiler.engine.registry._sibling", tracked)
     if field == "manifest":
         authority.edit(
             "generic_compiler_manifest.yaml",
@@ -357,19 +360,26 @@ def test_no_legacy_v1_loader_change_for_duplicate_source(authority):
     path = authority.root / "semantics/authority_model.yaml"
     path.write_text(path.read_text() + "\nlegacy_fixture: {x: 1, x: 2}\n")
     authority.commit("duplicate source")
-    assert isinstance(authority.open(), CanonicalAuthority)
-    assert (
-        authority.open()
-        .load("semantics/authority_model.yaml")
-        .document["legacy_fixture"]["x"]
-        == 2
-    )
+    legacy = authority.open()
+    assert isinstance(legacy, CanonicalAuthority)
+    loaded = legacy.load("semantics/authority_model.yaml")
+    assert loaded.document["legacy_fixture"]["x"] == 2
     with pytest.raises(InvalidSpec):
         _open(authority).load("semantics/authority_model.yaml")
 
 
+# Optional integration: the real Quantum-L9/.github candidate is not vendored.
+# Point L9_CANDIDATE_AUTHORITY_ROOT at any Git checkout that contains commit
+# 290bcd90 (a shallow fetch of that commit suffices). Removal trigger: a vendored
+# or CI-provisioned candidate object store makes this unconditional.
+_REAL_CANDIDATE_ROOT_ENV = "L9_CANDIDATE_AUTHORITY_ROOT"
+
+
 def test_real_pinned_candidate_if_available():
-    root = Path("/home/ubuntu/l9-projection-campaign/code-pr")
+    configured = os.environ.get(_REAL_CANDIDATE_ROOT_ENV)
+    if not configured:
+        pytest.skip(f"{_REAL_CANDIDATE_ROOT_ENV} not set; real candidate not vendored")
+    root = Path(configured)
     revision = "290bcd90378577392640cea9c6053c178423f0da"
     if not (root / ".git").exists():
         pytest.skip("real candidate Git object store unavailable")
