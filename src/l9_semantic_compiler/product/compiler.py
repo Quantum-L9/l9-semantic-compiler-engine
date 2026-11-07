@@ -1220,6 +1220,37 @@ def _applicable_catalogs(topology: dict, kinds_catalog: dict) -> tuple[str, ...]
     return tuple(sorted(names))
 
 
+def _canonical_tree(authority_root, revision: str) -> tuple[_GitObjectStore, str]:
+    """Open the canonical object store at one commit; any unreadable or undecodable object is typed.
+
+    _GitObjectStore types the failures it recognizes; raw decoder and I/O errors from a corrupt
+    loose or packed object are normalized here so that no verification boundary can abort on them.
+    """
+    try:
+        store = _GitObjectStore(Path(authority_root))
+        return store, store.commit_tree(revision)
+    except SemanticCompilerError:
+        raise
+    except Exception as exc:
+        raise UnresolvedReference(
+            "canonical authority object store is unreadable at the revision",
+            diagnostics={"revision": revision, "error": type(exc).__name__},
+        ) from exc
+
+
+def _canonical_blob(store: _GitObjectStore, tree: str, name: str) -> bytes | None:
+    """The canonical catalog bytes at *tree*, None when absent; a corrupt object is a typed error."""
+    try:
+        return store.blob_at(tree, f"{_CANONICAL_CATALOG_ROOT}/{name}")
+    except SemanticCompilerError:
+        raise
+    except Exception as exc:
+        raise UnresolvedReference(
+            "canonical catalog object is unreadable",
+            diagnostics={"catalog": name, "error": type(exc).__name__},
+        ) from exc
+
+
 def _inside(path: Path, root: Path) -> bool:
     resolved, base = path.resolve(), root.resolve()
     return resolved == base or base in resolved.parents
@@ -1281,11 +1312,10 @@ def generate_product_lock(
                 "verified_revision": _CANONICAL_AUTHORITY_REVISION,
             },
         )
-    store = _GitObjectStore(Path(authority_root))
-    tree = store.commit_tree(authority_revision)
+    store, tree = _canonical_tree(authority_root, authority_revision)
 
     def canonical_bytes(name: str) -> bytes:
-        raw = store.blob_at(tree, f"{_CANONICAL_CATALOG_ROOT}/{name}")
+        raw = _canonical_blob(store, tree, name)
         if raw is None:
             raise UnresolvedReference(
                 "canonical catalog absent at the authority revision",
@@ -1378,12 +1408,18 @@ def verify_product_lock(
     sources = authority.get("current_global_sources")
     if not isinstance(sources, dict):
         return [*failures, "current_global_sources"]
+    store: _GitObjectStore | None
+    tree: str | None
     try:
-        store: _GitObjectStore | None = _GitObjectStore(Path(authority_root))
-        tree = store.commit_tree(_CANONICAL_AUTHORITY_REVISION) if store else None
+        store, tree = _canonical_tree(authority_root, _CANONICAL_AUTHORITY_REVISION)
     except SemanticCompilerError:
         store, tree = None, None
         failures.append("authority_revision_unavailable")
+    # Source names are catalog file names; anything else is not an admitted coordinate (and could
+    # not even be ordered against them).
+    if not all(isinstance(name, str) for name in sources):
+        failures.append("source_name_not_string")
+        sources = {k: v for k, v in sources.items() if isinstance(k, str)}
     observed: dict[str, dict] = {}
     for name, source in sorted(sources.items()):
         if not isinstance(source, dict) or set(source) != _DERIVED_LOCK_SOURCE_KEYS:
@@ -1411,7 +1447,7 @@ def verify_product_lock(
             failures.append(f"source_coordinates:{name}")
         if store is not None and tree is not None:
             try:
-                canonical = store.blob_at(tree, f"{_CANONICAL_CATALOG_ROOT}/{name}")
+                canonical = _canonical_blob(store, tree, name)
             except SemanticCompilerError:
                 # An absent or corrupt canonical object is a verification failure, never an abort.
                 canonical = None

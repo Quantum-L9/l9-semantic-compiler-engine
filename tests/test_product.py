@@ -2719,7 +2719,7 @@ _STATE_CATALOGS = (
 )
 
 
-def _canonical_authority_store(tmp_path, omit=(), forge=None):
+def _canonical_authority_store(tmp_path, omit=(), forge=None, corrupt=()):
     """A git object store holding the real objects of Quantum-L9/.github@020a94be.
 
     *omit* leaves catalog blobs out; *forge* maps a catalog name to bytes written under that
@@ -2755,6 +2755,10 @@ def _canonical_authority_store(tmp_path, omit=(), forge=None):
         ).hexdigest()
         if forge and name in forge:
             raw = forge[name]
+        if name in corrupt:
+            # Bytes that are not a zlib stream: a corrupt loose object, not a forged one.
+            put(blob, b"not a zlib stream")
+            continue
         put(blob, zlib.compress(b"blob %d\0" % len(raw) + raw))
     (root / "HEAD").write_text(_CANONICAL_AUTHORITY_REVISION + "\n")
     return root
@@ -3142,3 +3146,40 @@ def test_canonical_blob_missing_from_the_verifying_store_is_a_failure(tmp_path):
         _subdir(tmp_path, "partial"), omit=("node_archetypes.yaml",)
     )
     _assert_rejected(args, "source_not_canonical_at_revision:node_archetypes.yaml")
+
+
+def test_non_string_source_names_are_a_failure_not_an_abort(tmp_path):
+    args = _derived_state(tmp_path)
+
+    def mix(lock):
+        sources = lock["authority"]["current_global_sources"]
+        sources[1] = sources["node_archetypes.yaml"]
+
+    _edit_derived_lock(args, mix)
+    _assert_rejected(args, "source_name_not_string")
+
+
+def test_corrupt_canonical_objects_are_a_failure_not_an_abort(tmp_path):
+    from l9_semantic_compiler.engine.errors import UnresolvedReference
+
+    # A corrupt catalog object in the verifying store.
+    args = _derived_state(tmp_path)
+    args["authority_root"] = _canonical_authority_store(
+        _subdir(tmp_path, "corrupt-blob"), corrupt=("node_archetypes.yaml",)
+    )
+    _assert_rejected(args, "source_not_canonical_at_revision:node_archetypes.yaml")
+    # A corrupt commit object in the verifying store.
+    other = _derived_state(_subdir(tmp_path, "b"))
+    store = _canonical_authority_store(_subdir(tmp_path, "corrupt-commit"))
+    commit = (
+        store
+        / "objects"
+        / _CANONICAL_AUTHORITY_REVISION[:2]
+        / (_CANONICAL_AUTHORITY_REVISION[2:])
+    )
+    commit.write_bytes(b"not a zlib stream")
+    other["authority_root"] = store
+    _assert_rejected(other, "authority_revision_unavailable")
+    # Generation refuses with a typed error rather than a raw decoder exception.
+    with pytest.raises(UnresolvedReference):
+        _derived_state(_subdir(tmp_path, "c"), corrupt=("product_kinds.yaml",))
