@@ -24,7 +24,11 @@ from .passes.projection import (
     verify_projection_artifact,
 )
 from .passes.validate import validate_seed
-from .product.compiler import compile_product, write_product_build
+from .product.compiler import (
+    compile_product,
+    generate_product_lock,
+    write_product_build,
+)
 from .selfhost.reconcile import reconcile
 
 
@@ -41,6 +45,18 @@ def main(argv=None):
     pb.add_argument("--workflow-spec", default="workflow-spec.yaml")
     pb.add_argument("--authority-lock", default="semantics.lock.yaml")
     pb.add_argument("--contract-catalog", default="contracts/compiler-core.yaml")
+    pb.add_argument(
+        "--authority-root",
+        default=None,
+        help="Quantum-L9/.github object store: verify the lock as a derived target lock first",
+    )
+    pl = sub.add_parser("product-lock")
+    pl.add_argument("--topology", required=True)
+    pl.add_argument("--repository-spec", required=True)
+    pl.add_argument("--workflow-spec", required=True)
+    pl.add_argument("--authority-root", required=True)
+    pl.add_argument("--authority-revision", required=True)
+    pl.add_argument("--output", required=True, help="lock path inside the target root")
     sh = sub.add_parser("self-host")
     sh.add_argument("--root", default=".")
     pj = sub.add_parser("project")
@@ -147,6 +163,7 @@ def main(argv=None):
             workflow_path=args.workflow_spec,
             authority_lock_path=args.authority_lock,
             contract_catalog_path=args.contract_catalog,
+            authority_root=args.authority_root,
         )
         paths = write_product_build(b, args.output_dir)
         print(
@@ -160,6 +177,36 @@ def main(argv=None):
             )
         )
         return 0 if b.resolved else 2
+    if args.cmd == "product-lock":
+        try:
+            lock = generate_product_lock(
+                topology_path=args.topology,
+                repository_path=args.repository_spec,
+                workflow_path=args.workflow_spec,
+                authority_root=args.authority_root,
+                authority_revision=args.authority_revision,
+                lock_path=args.output,
+            )
+        except SemanticCompilerError as exc:
+            print(
+                yaml.safe_dump(
+                    {
+                        "status": "refused",
+                        "typed_failure": exc.typed_ref,
+                        "message": str(exc),
+                        "diagnostics": exc.diagnostics,
+                    },
+                    sort_keys=True,
+                )
+            )
+            return 2
+        print(
+            yaml.safe_dump(
+                {"status": "generated", "lock": args.output, "content": lock},
+                sort_keys=True,
+            )
+        )
+        return 0
     if args.cmd == "self-host":
         first = reconcile(args.root)
         second = reconcile(args.root)
