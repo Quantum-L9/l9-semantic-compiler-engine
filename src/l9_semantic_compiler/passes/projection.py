@@ -62,6 +62,10 @@ _PRODUCT_MANIFEST_SCHEMA = "l9.product-manifest/v1"
 # gate claim; re-resolving it needs the RepositorySpec and lock, which a compilation does not hold.)
 _MANIFEST_REALIZATION_SECTIONS = ("capabilities", "ports", "adapters")
 _MANIFEST_PRODUCT_FIELDS = ("id", "kind", "archetype_ref")
+# The product compiler preserves the exact product-kind exception coordinate whenever the source
+# topology declares one (product_manifest.schema.yaml: manifest_product_kind_exception_ref_is_required_
+# when_the_source_topology_declares_one), so the realization comparison carries it under the same rule.
+_MANIFEST_PRODUCT_DECLARED_FIELDS = ("kind_exception_ref",)
 
 
 def _require_applicable_subject(
@@ -134,12 +138,17 @@ def _require_applicable_subject(
                 diagnostics={"binding_ref": binding_id, "source_topology": declared},
             )
         topology_product = topology.get("product")
+        product_fields = _MANIFEST_PRODUCT_FIELDS + tuple(
+            key
+            for key in _MANIFEST_PRODUCT_DECLARED_FIELDS
+            if isinstance(topology_product, dict) and key in topology_product
+        )
         expected = {
             "product": {
                 key: (topology_product or {}).get(key)
                 if isinstance(topology_product, dict)
                 else None
-                for key in _MANIFEST_PRODUCT_FIELDS
+                for key in product_fields
             },
             **{
                 section: topology.get(section, {})
