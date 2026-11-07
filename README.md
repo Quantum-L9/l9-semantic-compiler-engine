@@ -90,7 +90,42 @@ l9-semantic-compiler schema-synthesis-diagnose \
 
 The authority revision anchors Git objects, but repository identity and compiler revision are caller-asserted; source and profile digests are observed rather than checked against independently supplied pins. No claim of external admission follows. An interpreter reporting no violations for observed instances does not establish schema equivalence or enforcement of every schema keyword. The report leaves governing synthesis, field-grammar binding, source dispatch, forbidden criteria, and composition conflicts unresolved.
 
-The separate in-memory `experimental.grammar_projection` module exercises how a **synthetic, caller-supplied** field grammar may be restricted using the existing selector masks. It has no CLI or authority binding and cannot generate, register, or validate production schemas. Its experimental descriptors do not prove exact selection, source dispatch, qualification, or admission; in particular, the legacy interpreter does not support all of their types. Missing selected-field grammar, unsupported operators, unprovable transformations, and unsafe input trees fail closed. This is a test fixture for a possible future design, not an implementation of the governed synthesis operation.
+The in-memory `experimental.grammar_projection` compatibility import exercises a **synthetic, caller-supplied** field grammar; the promoted selector-backed implementation now lives in `engine.schema_grammar_projection` and is also used by the separate candidate operation below. The experiment itself has no CLI or authority binding and cannot generate, register, or validate production schemas. Its descriptors do not prove exact selection, qualification, or admission; the legacy interpreter does not support all their types. Missing grammar, unsupported operators, unprovable transformations, and unsafe input trees fail closed. Neither the experiment nor the candidate operation is an approved governed synthesis operation.
+
+## Candidate schema synthesis
+
+`schema-synthesize REQUEST` is a separate, implemented **noncanonical, non-admitted candidate** operation. With complete independently pinned inputs it produces a source-dispatched projection schema candidate, a namespaced composition schema candidate, and provenance; it reuses the existing selector semantics and preserves source order, masks, filters, optional fields, and absence. Unsupported or missing grammar is `unknown`, not a permissive schema. It does not change `project`, `compose`, the v1 interpreter, admitted profiles, or source authority, and does not register schemas. Candidate success is not governance approval, producer qualification, consumer acceptance, or release admission.
+
+`REQUEST` is a UTF-8 JSON or YAML mapping with **exactly** these required top-level keys; nested mappings also require their specified keys and no others:
+
+- `mode`: `candidate`.
+- `authority`: `root`, `repository`, `revision`; the root locates the local authority Git object store and the revision is a full lowercase 40-hex commit.
+- `projection_profile` and `composition_profile`: each has `ref` and `digest`, independently pinned to the canonical profile-record JSON digest.
+- `selector_model`: independently pinned `ref`, repository-relative `path`, and raw-blob `digest`. In addition to matching the authority blob, its digest must match the implementation's supported fingerprint, which currently covers only exact known bytes; a new pin alone does not establish compatibility.
+- `source_order`: the nonempty ordered list of source classes exactly as declared by the projection profile. This separate pin matters because profile-record canonicalization sorts mapping keys.
+- `sources`: one entry per declared source class, each with `source_class`, `ref`, repository-relative `path`, `revision`, and raw-blob `digest`. Each source revision must equal the authority revision.
+- `governance`: `root`, `repository`, `revision`, `operation`, `dialect`, `bindings`, and `grammars`. Each of `operation`, `dialect`, and `bindings` has `ref`, repository-relative `path`, `owner`, and raw-blob `digest` at the governance revision. Each entry in `grammars` additionally supplies its own independently pinned `revision`, which need not equal the governance revision, in the same Git object store. Bindings and grammar documents must match the source coordinates and cover every selected selector.
+- `compiler`: caller-asserted `repository`, `revision`, and `executable_digest`.
+
+Refs are versioned identifiers, not secrets or authentication tokens; do not put credentials in request fields. SHA-256 pins use `sha256:` plus lowercase hex. Git object bytes and supplied pins are checked, but repository and owner identities, declared candidate status, and compiler identity are not externally authenticated. An independently pinned commit can support replay of those bytes; it does not prove the commit is current or fresh.
+
+For an already prepared request and a caller-chosen candidate path **outside the worktree**, the command shapes are:
+
+```bash
+if l9-semantic-compiler schema-synthesize "$REQUEST" > "$CANDIDATE"; then
+  l9-semantic-compiler schema-candidate-check "$CANDIDATE"
+fi
+```
+
+The commands write JSON to stdout; redirection is the caller's choice. Synthesis exits 0 for a completed candidate, 3 for an unresolved or unsupported input, and 2 for a typed failure. On failure the JSON is an error, not a candidate pair, and no partial schemas are emitted. The checker verifies candidate-pair structure and its self-reported digest consistency, **not authenticity**: a modified candidate and recomputed manifest can agree. It does not reverify input pins, authenticate provenance claims, or establish admission or consumer qualification.
+
+The corresponding Python APIs are `passes.schema_synthesis_binding.resolve_candidate_inputs(request)`, `passes.schema_candidate_synthesis.synthesize_candidate_pair(resolved)`, `candidate_bytes(result)`, and `verify_candidate_pair(result)`, under `l9_semantic_compiler`. Synthesis relies on the resolver for pin checks; Python callers parsing a request must reject duplicate keys themselves. The standalone `passes.schema_candidate_v2.validate_candidate_projection` and `validate_candidate_composition` check candidate conformance only; projection dispatch requires separately supplied, externally verified envelope `source_class` and `source_ref`, not an identity inferred from the payload. Whole-document `$` selections and payload `schema` fields remain data.
+
+`candidate_bytes` emits sorted-key canonical JSON as UTF-8 followed by one newline. The manifest hashes those exact bytes separately for `projection_schema`, `composition_schema`, and `provenance`, not the manifest recursively; provenance includes input coordinates, selected-payload digests and constraint-level traces. Profile-record and selected-payload digests instead use canonical JSON without a newline. Identical pinned logical inputs yield identical candidate bytes, but their hashes are not signatures.
+
+The CLI request and checker input are limited to 2,000,000 bytes and reject duplicate or non-string mapping keys, YAML aliases and merges. Authority and governance document preflight has a 4 MiB document limit and additional depth, event, node, and alias-expansion bounds; candidate validation also has traversal and work budgets. Git-object decompression happens upstream of tree and document size checks, so those limits do not bound decompression of an untrusted object store.
+
+**Rollout remains blocked.** In a real legacy-binary probe, a mutated canonical-looking v2-like descriptor with a v1 schema marker was resolved by the old producer, which returned PASS despite a missing v2-like required field. The old consumer reported only non-authoritative candidate-mode verification (exit 5), not admission or v2 validation. A separately reviewed boundary and real old-producer/consumer fail-closed replay, including masquerades, are required before integration or registration. Real owner-reviewed governance and field grammars remain unavailable, so the 18 campaign schema artifacts have not been generated. Exact selection, forbidden criteria, identity conflicts, source coverage, real independent consumer replay, and admission remain separate checks; none is inferred from candidate success.
 
 ## Install and run
 

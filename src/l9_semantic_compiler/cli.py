@@ -48,6 +48,22 @@ def main(argv=None):
     pj.add_argument("request")
     cm = sub.add_parser("compose")
     cm.add_argument("request")
+    synthesize = sub.add_parser(
+        "schema-synthesize",
+        help="generate non-authoritative schema candidates from explicitly pinned inputs",
+        description=(
+            "Candidate-only operation: output is not admission, registration, "
+            "producer qualification, or consumer acceptance. It does not alter a repository."
+        ),
+    )
+    synthesize.add_argument(
+        "request", help="strict candidate request YAML or JSON file"
+    )
+    candidate_check = sub.add_parser(
+        "schema-candidate-check",
+        help="check candidate-pair structure and self-consistency, not authenticity",
+    )
+    candidate_check.add_argument("candidate", help="candidate pair JSON or YAML file")
     synthesis = sub.add_parser(
         "schema-synthesis-diagnose",
         help=(
@@ -84,6 +100,14 @@ def main(argv=None):
         else:
             ap.add_argument("--artifact", required=True)
     args = p.parse_args(argv)
+    if args.cmd == "schema-synthesize":
+        from .candidate_synthesis_cli import schema_synthesize_command
+
+        return schema_synthesize_command(args.request)
+    if args.cmd == "schema-candidate-check":
+        from .candidate_synthesis_cli import schema_candidate_check_command
+
+        return schema_candidate_check_command(args.candidate)
     if args.cmd == "schema-synthesis-diagnose":
         return _schema_synthesis_diagnose_command(args)
     if args.cmd in (
