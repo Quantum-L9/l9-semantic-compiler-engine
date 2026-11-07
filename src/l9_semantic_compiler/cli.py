@@ -104,11 +104,13 @@ def main(argv=None):
             ap.add_argument("--artifact", required=True)
     derive = sub.add_parser(
         "schema-derive",
-        help="derive the projection and composition payload schemas of a profile pair",
+        help="observe a profile pair's selected payloads; never emits a schema",
         description=(
-            "Derive l9.schema-definition/v1 projection and composition schemas from "
-            "the payloads the profile pair selects at an exact authority revision. "
-            "Writes two YAML files; never edits a repository, registers or admits."
+            "Report non-normative structural observations of the payloads a profile "
+            "pair selects at an exact authority revision, and list the source-field "
+            "grammars that would be needed to generate schemas. Observations never "
+            "become constraints; governed generation is schema-synthesize. Exits 3 "
+            "(unknown) with the unresolved source classes and field paths."
         ),
     )
     derive.add_argument("--authority-root", required=True)
@@ -119,7 +121,8 @@ def main(argv=None):
         "--composition-profile", required=True, help="composition profile ref"
     )
     derive.add_argument(
-        "--output-dir", required=True, help="directory for the two schema files"
+        "--observations-out",
+        help="optional new file for the non-normative observation report (JSON)",
     )
     args = p.parse_args(argv)
     if args.cmd == "schema-synthesize":
@@ -312,60 +315,45 @@ def _schema_synthesis_diagnose_command(args) -> int:
     return 3
 
 
-def _schema_yaml(document: dict) -> bytes:
-    return yaml.safe_dump(
-        document, sort_keys=False, allow_unicode=True, width=100
-    ).encode("utf-8")
-
-
 def _schema_derive_command(args) -> int:
-    """Derive a schema pair: 0 both written, 3 one withheld, 2 typed failure.
+    """Observe a profile pair: 3 unresolved (never a schema), 2 typed failure.
 
     Never overwrites a file.
     """
-    from .passes.schema_derivation import derive_schema_pair
+    from .passes.schema_derivation import observe_profile_pair
 
     try:
         authority = CanonicalAuthority(
             args.authority_root, args.revision, repository=args.repository
         )
-        result = derive_schema_pair(authority, args.profile, args.composition_profile)
-        out = Path(args.output_dir)
-        written = []
-        encoded = {}
-        for kind in ("projection", "composition"):
-            document = result[kind]
-            if document is None:
-                continue
-            target = out / document["canonical_source"]["artifact"]
+        result = observe_profile_pair(authority, args.profile, args.composition_profile)
+        written = None
+        if args.observations_out:
+            target = Path(args.observations_out)
             if target.exists():
                 raise OutputPathForbidden(
-                    "refusing to overwrite an existing schema file",
+                    "refusing to overwrite an existing observation report",
                     diagnostics={"path": str(target)},
                 )
-            encoded[kind] = (target, _schema_yaml(document))
-        out.mkdir(parents=True, exist_ok=True)
-        for kind, (target, raw) in encoded.items():
+            raw = (json.dumps(result, sort_keys=True, indent=1) + "\n").encode("utf-8")
             target.write_bytes(raw)
-            written.append(
-                {
-                    "kind": kind,
-                    "path": str(target),
-                    "artifact_id": result[kind]["artifact_id"],
-                    "schema_id": result[f"{kind}_schema_id"],
-                    "already_registered": result[f"{kind}_registered"],
-                    "sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),
-                }
-            )
+            written = {
+                "path": str(target),
+                "sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),
+            }
     except SemanticCompilerError as exc:
         return _emit_failure(exc, args.cmd)
-    blocker = result["projection_blocker"]
-    report: dict = {"status": "derived" if blocker is None else "partial"}
-    report["schemas"] = written
-    if blocker is not None:
-        report["withheld"] = [{"kind": "projection", **blocker}]
+    report = {
+        "status": "unknown",
+        "normative": False,
+        "schemas_emitted": [],
+        "reason": "normative constraints need a governing source-field grammar; "
+        "use schema-synthesize with pinned grammars",
+        "unresolved": result["unresolved"],
+        "observations": written,
+    }
     print(json.dumps(report, sort_keys=True))
-    return 0 if blocker is None else 3
+    return 3
 
 
 def _projection_command(args) -> int:
