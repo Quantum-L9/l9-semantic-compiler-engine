@@ -282,7 +282,17 @@ def _parse_candidate(path: str, raw: bytes) -> dict[str, Any]:
         else:
             raise ValueError("unsupported document format")
         _require_json(doc, "candidate_governance")
-    except (ValueError, TypeError, UnicodeError, yaml.YAMLError, RecursionError) as exc:
+    except (
+        ValueError,
+        TypeError,
+        UnicodeError,
+        yaml.YAMLError,
+        RecursionError,
+        # PyYAML scalar constructors raise these for explicitly tagged scalars.
+        KeyError,
+        AttributeError,
+        IndexError,
+    ) as exc:
         raise UnknownSemanticOperator(
             "candidate document is malformed or uses unsupported parsing features",
             diagnostics={"path": path, "reason": type(exc).__name__},

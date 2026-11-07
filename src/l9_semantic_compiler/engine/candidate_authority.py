@@ -64,7 +64,11 @@ _MERGE_TAG = "tag:yaml.org,2002:merge"
 def _invalid_path(path: Any, *, context: str) -> None:
     raise UnresolvedReference(
         "unsafe or non-normalized candidate repository path",
-        diagnostics={"path": path, "context": context},
+        diagnostics=(
+            {"path": path, "context": context}
+            if type(path) is str
+            else {"path_type": type(path).__name__, "context": context}
+        ),
     )
 
 
@@ -356,6 +360,10 @@ def strict_candidate_preflight(path: str, raw: bytes) -> Any:
         OverflowError,
         RecursionError,
         yaml.YAMLError,
+        # PyYAML scalar constructors raise these for explicitly tagged scalars.
+        KeyError,
+        AttributeError,
+        IndexError,
     ) as exc:
         raise InvalidSpec(
             "candidate document is malformed or unsupported",

@@ -117,6 +117,11 @@ def _load_request(path: str) -> dict[str, Any]:
         RecursionError,
         ValueError,
         OverflowError,
+        # PyYAML's scalar constructors raise these for explicitly tagged
+        # scalars such as ``!!bool maybe`` or ``!!int ""``.
+        KeyError,
+        AttributeError,
+        IndexError,
     ) as exc:
         raise InvalidRequest("candidate input is malformed") from exc
     if not isinstance(value, dict):
@@ -138,6 +143,16 @@ def _emit_result(value: dict[str, Any]) -> None:
     sys.stdout.buffer.write(encoded)
 
 
+def _report_diagnostics(diagnostics: Any) -> Any:
+    """Return diagnostics that encode as strict JSON, or a typed placeholder."""
+    try:
+        json.dumps(diagnostics, allow_nan=False)
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        keys = sorted(map(str, diagnostics)) if isinstance(diagnostics, dict) else []
+        return {"diagnostics_unserializable": True, "keys": keys}
+    return diagnostics
+
+
 def _emit_error(exc: SemanticCompilerError) -> int:
     unknown = isinstance(exc, (UnknownSemanticOperator, UnresolvedReference))
     _emit_result(
@@ -149,7 +164,7 @@ def _emit_error(exc: SemanticCompilerError) -> int:
             "error": {
                 "code": exc.code,
                 "message": str(exc),
-                "diagnostics": exc.diagnostics,
+                "diagnostics": _report_diagnostics(exc.diagnostics),
             },
         }
     )
