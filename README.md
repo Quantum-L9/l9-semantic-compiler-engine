@@ -125,10 +125,12 @@ The corresponding Python API is the single entry point `passes.schema_candidate_
 
 The CLI request and checker input are limited to 2,000,000 bytes and reject duplicate or non-string mapping keys, YAML aliases and merges. Authority and governance document preflight has a 4 MiB document limit and additional depth, event, node, and alias-expansion bounds; candidate validation also has traversal and work budgets. Git-object decompression happens upstream of tree and document size checks, so those limits do not bound decompression of an untrusted object store.
 
-**Rollout remains blocked.** In a real legacy-binary probe, a mutated canonical-looking v2-like descriptor with a v1 schema marker was resolved by the old producer, which returned PASS despite a missing v2-like required field. The old consumer reported only non-authoritative candidate-mode verification (exit 5), not admission or v2 validation. A separately reviewed boundary and real old-producer/consumer fail-closed replay, including masquerades, are required before integration or registration. Real owner-reviewed governance and field grammars remain unavailable, so this candidate operation does not generate the 18 campaign schema artifacts; the v1 payload schemas for those profiles are produced by `schema-derive` instead (see Payload-schema derivation). Exact selection, forbidden criteria, identity conflicts, source coverage, real independent consumer replay, and admission remain separate checks; none is inferred from candidate success.
-## Payload-schema derivation
+**Rollout remains blocked.** In a real legacy-binary probe, a mutated canonical-looking v2-like descriptor with a v1 schema marker was resolved by the old producer, which returned PASS despite a missing v2-like required field. The old consumer reported only non-authoritative candidate-mode verification (exit 5), not admission or v2 validation. A separately reviewed boundary and real old-producer/consumer fail-closed replay, including masquerades, are required before integration or registration. Real owner-reviewed governance and field grammars remain unavailable, so this candidate operation does not generate the 18 campaign schema artifacts; normative constraints need owner-reviewed grammars; `schema-derive` only reports observations and the grammars that are missing. Exact selection, forbidden criteria, identity conflicts, source coverage, real independent consumer replay, and admission remain separate checks; none is inferred from candidate success.
+## Payload-schema observation, dispatch and dialect capabilities
 
-A projection or composition profile whose declared output schema no artifact schema defines can never reach a PASS receipt: its `payload_schema` criterion stays `unresolved`. `schema-derive` writes the two missing `l9.schema-definition/v1` documents for a profile pair, derived from the payloads the pair selects at an exact authority revision:
+Normative payload-schema constraints come only from a governing grammar, through `schema-synthesize` (see Candidate schema synthesis). Every emitted `required`, `const`, `enum` and `min_items` there carries a constraint trace to its grammar coordinate, and a grammar that does not cover a selected field is `unknown`.
+
+`schema-derive` never emits a schema. It reports what the payloads a profile pair selects at an exact authority revision look like, and what governing input would be needed:
 
 ```bash
 l9-semantic-compiler schema-derive \
@@ -137,14 +139,26 @@ l9-semantic-compiler schema-derive \
   --repository Quantum-L9/.github \
   --profile l9.projection/<name>@1 \
   --composition-profile l9.compose/<name>@1 \
-  --output-dir /path/outside/the/worktree
+  [--observations-out /path/outside/the/worktree/observations.json]
 ```
 
-The documents follow the shape of the hand-authored registered schemas. Every object lists the keys present in all observations as `required`. Single-token strings and booleans that never vary become `const`; prose stays `type: string`. Array-item `id` fields become an exact `enum`, and arrays carry `min_items` equal to the smallest observed length. Values whose observations disagree are left unconstrained, and arrays observed only empty get no item shape. Each document records its derivation: method, authority revision, profile digests, selector model and source digests. Output is byte-identical for identical inputs.
+The report holds observed structural facts only, marked `normative: false`: the JSON kinds per field path, occurrences, observed array lengths and distinct scalar counts. Observations never become constraints: identical values do not become `const`, observed ids do not become an `enum`, universal presence does not become `required`, and observed counts do not become `min_items`. The command exits 3 (`unknown`) and lists, per source class and selected field path, the governing source-field grammar that was not supplied. It never overwrites a file.
 
-A profile that selects a source whole (`$`) carries that source's own top-level `schema` field. The v1 dispatcher finds a payload schema by `properties.schema.const`, and the same `const` must also match the payload's `schema` field, so no v1 projection schema can satisfy such a profile. The projection schema is then withheld with code `projection_schema_unsatisfiable_in_v1_dispatch`, naming the colliding sources. The composition schema is still written, and the command exits 3. It exits 0 when both are written and 2 on a typed failure. It never overwrites a file.
+`passes.schema_candidate_dispatch` validates v1 projection and composed artifacts against a candidate pair by envelope identity, never by payload fields. `validate_projection_artifact(pair, artifact)` checks:
 
-The documents are derived evidence for an owner to register. The command does not edit a repository, register a schema or admit anything; registration happens in the authority repository's own reviewed change.
+- the pair's structure and digests;
+- the exact envelope schema, with its digest recomputed;
+- the pinned profile ref and digest;
+- exactly one pinned source by ref and raw-blob digest, which names the source class whose shape alone validates the payload.
+
+A whole-document `$` selection therefore keeps the source's own `schema` field as data. Sources sharing a field name keep separate shapes. `validate_composed_artifact(pair, composed)` additionally requires every pinned source exactly once and exactly the pinned namespaces.
+
+`passes.schema_capabilities` holds machine-tested capability matrices:
+
+- **v1 (`l9.schema-definition/v1`):** the historical interpreter, unchanged. It silently ignores `min_items` and `items` on `string_list`, `additional_properties`, `required` on non-objects, unknown keywords, and null values of non-required properties. It rejects every value of type `integer` or `number`.
+- **Candidate v2:** the strict successor. Every supported keyword is enforced, and unknown keywords or unsupported combinations fail closed.
+
+`v1_unenforced_constraints(descriptor)` lists what a v1 descriptor declares but v1 would not enforce. The successor stays candidate-only: it is not registered, and it does not change v1 interpretation.
 
 ## Install and run
 
