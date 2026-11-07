@@ -1,0 +1,1 @@
+{"admission":"not_granted","canonical":false,"error":{"code":"REVISION_MISMATCH","diagnostics":{"context":"selector_model.path","expected":"semantics/other.yaml","observed":"semantics/selector_model.yaml"},"message":"coordinate does not match pinned input"},"schemas_emitted":[],"status":"failed"}
