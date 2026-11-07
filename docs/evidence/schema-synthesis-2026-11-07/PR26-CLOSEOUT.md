@@ -76,7 +76,10 @@ pytest 9.1.1, matching `requirements-ci.txt`).
 `make test` is `pytest -q tests`. The table runs it with `-rs` to record skips.
 `make setup` was not re-run: the venv already held the pinned toolchain.
 
-## End-to-end proof (`proof/results/`)
+## End-to-end proof (`proof/archive/`)
+
+Raw captures are kept byte-exact under an `archive/` directory, which the
+governance end-of-file and whitespace fixers exclude.
 
 Two independent harness invocations (`run-1`, `run-2`), each spawning two
 `schema-synthesize` processes, against a clean clone at `5639d7d`:
