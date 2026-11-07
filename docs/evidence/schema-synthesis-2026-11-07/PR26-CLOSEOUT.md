@@ -68,9 +68,9 @@ pytest 9.1.1, matching `requirements-ci.txt`).
 | `pytest -q tests` | `b0602e5` | 1 | 33 failed, 929 passed, 1 skipped |
 | `make validate PYTHON=.venv/bin/python` | `5639d7d` | 0 | `PASS: seed contracts structurally valid` |
 | `make check PYTHON=.venv/bin/python` | `5639d7d` | 0 | ruff check, ruff format --check, mypy (53 files) clean |
-| `L9_CANDIDATE_AUTHORITY_ROOT=<290bcd90 checkout> pytest -q -rs tests` | `5639d7d` | FULL_EXIT | FULL_COUNTS |
-| `pytest -q -rs tests -k real_pinned_candidate` (variable unset) | `5639d7d` | NOENV_EXIT | NOENV_COUNTS |
-| Base `943db9a` test suite, unmodified, against `5639d7d` `src/` | `5639d7d` | HIST_EXIT | HIST_COUNTS |
+| `L9_CANDIDATE_AUTHORITY_ROOT=<290bcd90 checkout> pytest -q -rs tests` | `5639d7d` | 0 | **1018 passed, 0 failed, 0 skipped** |
+| `pytest -q -rs tests -k real_pinned_candidate` (variable unset) | `5639d7d` | 0 | 1 skipped with stated reason (`L9_CANDIDATE_AUTHORITY_ROOT not set`) |
+| Base `943db9a` test suite, unmodified, against `5639d7d` `src/` | `5639d7d` | 0 | **350 passed** (the 350 baseline tests, unchanged) |
 | `git diff --stat 943db9a..5639d7d -- passes/projection.py engine/selectors.py engine/registry.py engine/compiler.py` | — | 0 | empty. `composition` has no separate module. |
 
 `make test` is `pytest -q tests`. The table runs it with `-rs` to record skips.
