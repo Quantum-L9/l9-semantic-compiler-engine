@@ -1,5 +1,7 @@
 # Halted schema-synthesis campaign evidence
 
+> **Closeout (PR #26):** the halted state described below was later repaired and re-validated. See [PR26-CLOSEOUT.md](PR26-CLOSEOUT.md) for the findings matrix, exact-revision test results and the executed proof in [proof/](proof/). Statements below describe the halted snapshot only.
+
 This folder accompanies an **as-is, incomplete, unvalidated** compiler work-in-progress. It is a handoff, not approval of a contract, a schema release, or a producer-to-consumer qualification.
 
 - [HANDOFF.md](HANDOFF.md) identifies the known broken candidate CLI import, the halted state, previous test results and failures, and the remaining owner-controlled unknowns.
