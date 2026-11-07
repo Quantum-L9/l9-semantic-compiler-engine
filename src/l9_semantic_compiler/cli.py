@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import argparse
 import re
+import hashlib
+import json
 import sys
+from pathlib import Path
 from dataclasses import asdict
 
 import yaml
@@ -14,7 +17,7 @@ from .engine.compiler import (
     SemanticCompiler,
     load_artifact_file,
 )
-from .engine.errors import InvalidRequest, SemanticCompilerError
+from .engine.errors import InvalidRequest, OutputPathForbidden, SemanticCompilerError
 from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
@@ -99,6 +102,25 @@ def main(argv=None):
             )
         else:
             ap.add_argument("--artifact", required=True)
+    derive = sub.add_parser(
+        "schema-derive",
+        help="derive the projection and composition payload schemas of a profile pair",
+        description=(
+            "Derive l9.schema-definition/v1 projection and composition schemas from "
+            "the payloads the profile pair selects at an exact authority revision. "
+            "Writes two YAML files; never edits a repository, registers or admits."
+        ),
+    )
+    derive.add_argument("--authority-root", required=True)
+    derive.add_argument("--revision", required=True)
+    derive.add_argument("--repository", required=True)
+    derive.add_argument("--profile", required=True, help="projection profile ref")
+    derive.add_argument(
+        "--composition-profile", required=True, help="composition profile ref"
+    )
+    derive.add_argument(
+        "--output-dir", required=True, help="directory for the two schema files"
+    )
     args = p.parse_args(argv)
     if args.cmd == "schema-synthesize":
         from .candidate_synthesis_cli import schema_synthesize_command
@@ -110,6 +132,8 @@ def main(argv=None):
         return schema_candidate_check_command(args.candidate)
     if args.cmd == "schema-synthesis-diagnose":
         return _schema_synthesis_diagnose_command(args)
+    if args.cmd == "schema-derive":
+        return _schema_derive_command(args)
     if args.cmd in (
         "project",
         "compose",
@@ -286,6 +310,62 @@ def _schema_synthesis_diagnose_command(args) -> int:
         return _emit_failure(exc, args.cmd)
     print(yaml.safe_dump(report, sort_keys=True))
     return 3
+
+
+def _schema_yaml(document: dict) -> bytes:
+    return yaml.safe_dump(
+        document, sort_keys=False, allow_unicode=True, width=100
+    ).encode("utf-8")
+
+
+def _schema_derive_command(args) -> int:
+    """Derive a schema pair: 0 both written, 3 one withheld, 2 typed failure.
+
+    Never overwrites a file.
+    """
+    from .passes.schema_derivation import derive_schema_pair
+
+    try:
+        authority = CanonicalAuthority(
+            args.authority_root, args.revision, repository=args.repository
+        )
+        result = derive_schema_pair(authority, args.profile, args.composition_profile)
+        out = Path(args.output_dir)
+        written = []
+        encoded = {}
+        for kind in ("projection", "composition"):
+            document = result[kind]
+            if document is None:
+                continue
+            target = out / document["canonical_source"]["artifact"]
+            if target.exists():
+                raise OutputPathForbidden(
+                    "refusing to overwrite an existing schema file",
+                    diagnostics={"path": str(target)},
+                )
+            encoded[kind] = (target, _schema_yaml(document))
+        out.mkdir(parents=True, exist_ok=True)
+        for kind, (target, raw) in encoded.items():
+            target.write_bytes(raw)
+            written.append(
+                {
+                    "kind": kind,
+                    "path": str(target),
+                    "artifact_id": result[kind]["artifact_id"],
+                    "schema_id": result[f"{kind}_schema_id"],
+                    "already_registered": result[f"{kind}_registered"],
+                    "sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),
+                }
+            )
+    except SemanticCompilerError as exc:
+        return _emit_failure(exc, args.cmd)
+    blocker = result["projection_blocker"]
+    report: dict = {"status": "derived" if blocker is None else "partial"}
+    report["schemas"] = written
+    if blocker is not None:
+        report["withheld"] = [{"kind": "projection", **blocker}]
+    print(json.dumps(report, sort_keys=True))
+    return 0 if blocker is None else 3
 
 
 def _projection_command(args) -> int:
