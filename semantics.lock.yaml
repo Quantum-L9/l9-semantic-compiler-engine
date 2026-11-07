@@ -11,35 +11,39 @@ authority:
     domain_artifact: l9.semantic-compiler-domain/global@1
   current_global_sources:
     authority_model.yaml:
-      blob_sha: 34b6767e5145203b67eefb92c869ad6a06021471
+      blob_sha: b0337e8912470d76ae64a7cbd0bd95752384f7b2
       path: authority/admitted/.github/authority_model.yaml
-      semantic_digest: sha256:1c5b075e91c910407ed88d2f4dd83a66b1cd8018e42a08b29ec4a95017c5bb1a
-      source_revision: b0424175374a99f53a41716f7e079d6426967886
-      admission_note: admitted from current canonical authority .github@b0424175; kind,
-        archetype and ProductTopology schema catalogs are byte-identical at that revision
-        and at baseline_revision
+      semantic_digest: sha256:23a87cfd57ce7676c054b9d0e4861d2edf4382a821130a16ca24fc8be775e63e
+      source_revision: 020a94bea86e7c5c5e4107da7014ec259508f397
+      admission_note: admitted byte-exact from canonical authority .github@020a94be together
+        with every other consumed catalog; the l9.authority/product-admission entry is unchanged
+        from the prior admission at b0424175
     canonical_sources.yaml:
       blob_sha: cfee96bf74d4400ad406ddd39ce6fd8891da0b58
     dependency_archetypes.yaml:
-      blob_sha: b0e4125d80c30dae38e0d6b8a36b2d394f6aa79a
+      blob_sha: 88fb55a52086a69d11ae0193a7ac17576baec6c1
       path: authority/admitted/.github/dependency_archetypes.yaml
-      semantic_digest: sha256:613da0e3c7ac65659a6e07483853519e7b63061fb990829663af974df15b6e31
+      semantic_digest: sha256:934ccbcd322ae4244061cacf81e965234405542a773e4d7ee2fa5c964bceeb0b
+      source_revision: 020a94bea86e7c5c5e4107da7014ec259508f397
     generic_compiler_manifest.yaml:
       blob_sha: 406e5e9d3d896fe4a2ae99970333e034ff3e938c
     node_archetypes.yaml:
       blob_sha: c1d0b422c3b7cc7ee9ce1b9cfc34de19ed992571
       path: authority/admitted/.github/node_archetypes.yaml
       semantic_digest: sha256:6aa95b453f67006ea9f6ad7b28e5df2967cb870f9a1ab5e2f599cfe868a433a5
+      source_revision: 020a94bea86e7c5c5e4107da7014ec259508f397
     product_kinds.yaml:
-      blob_sha: 8e5aa829df8e00f89286d99ec8d9529e5da63805
+      blob_sha: 7f68d961e5f4744cc1ceadd2390fd0fa417e8c48
       path: authority/admitted/.github/product_kinds.yaml
-      semantic_digest: sha256:036cf17260fd7afe89d3a5ea77dbc97c2cf8b9e9307f0a638052031122bdf0ef
+      semantic_digest: sha256:cd0adc27357214ed8b7967fdf64683ca5b4df1dbcd6730df6c1d19a976d7d797
+      source_revision: 020a94bea86e7c5c5e4107da7014ec259508f397
     projection_profiles.yaml:
       blob_sha: 82965d1551ef148adcaf3ddf74a0649adf992275
     product_topology.schema.yaml:
-      blob_sha: 4fd2856bdf84c10a55a4be7e8519848c22c2bdbf
+      blob_sha: 3ce98d488304f3d0d6252b753f192e83b042ae1b
       path: authority/admitted/.github/product_topology.schema.yaml
-      semantic_digest: sha256:9ff0dd1d47cddfe850286fbd69fddbfc0e0377d51a01cb16e5efdd378fddb14e
+      semantic_digest: sha256:a0a4473bebf3b86ded406d3a971a7afff36e8d7838cf03aeb108f30f9a996c95
+      source_revision: 020a94bea86e7c5c5e4107da7014ec259508f397
     repository_classes.yaml:
       blob_sha: af8442702292b1cb9ce38530fc17a934b03abc8d
     repository_registry.yaml:
