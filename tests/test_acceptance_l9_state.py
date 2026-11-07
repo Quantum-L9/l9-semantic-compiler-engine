@@ -855,3 +855,69 @@ def test_manifest_wiring_edited_behind_a_recomputed_digest_is_refused(tmp_path, 
     )
     assert failure["diagnostic_coordinates"]["disagreeing_sections"] == ["ports"]
     assert not out_root.exists()
+
+
+def _declare_kind_exception_ref(args, value):
+    """Declare product.kind_exception_ref on the specimen topology and rebind its exact digest."""
+    topology_path = Path(args["topology_path"])
+    repository_path = Path(args["repository_path"])
+    topology = yaml.safe_load(topology_path.read_text())
+    topology["product"]["kind_exception_ref"] = value
+    topology_path.write_text(yaml.safe_dump(topology, sort_keys=False))
+    repository = yaml.safe_load(repository_path.read_text())
+    repository["product_binding"]["topology"]["digest"] = (
+        "sha256:" + hashlib.sha256(topology_path.read_bytes()).hexdigest()
+    )
+    repository_path.write_text(yaml.safe_dump(repository, sort_keys=False))
+
+
+def test_declared_null_exception_claim_lowers_from_the_resolved_manifest(
+    tmp_path, capsys
+):
+    # A null claim is no claim: the manifest resolves and preserves the declared coordinate, and the
+    # realization comparison carries the same field, so lowering succeeds instead of refusing the
+    # manifest's product section.
+    args = _specimen_args(tmp_path)
+    _declare_kind_exception_ref(args, None)
+    root = Path(args["repository_path"]).parent
+    manifest_path = _product_manifest(args)
+    manifest = load_document(manifest_path).document
+    assert manifest["unresolved"] == []
+    assert manifest["product"]["kind_exception_ref"] is None
+    out_root = root / "build/node"
+    code, result = _cli_compile(
+        _write_wiring_request(manifest_path, out_root, "null-claim"), capsys
+    )
+    assert code == 0, result
+    assert result["status"] == "succeeded"
+    assert (out_root / "node-wiring.yaml").is_file()
+
+
+def test_exception_ref_absent_from_the_topology_is_refused_at_lowering(
+    tmp_path, capsys
+):
+    from l9_semantic_compiler.engine.canonical import digest
+
+    # The comparison is exact in both directions: a manifest that gains an exception coordinate its
+    # resolved topology never declared no longer realizes that topology.
+    args = _specimen_args(tmp_path)
+    root = Path(args["repository_path"]).parent
+    manifest_path = _product_manifest(args)
+    manifest = yaml.safe_load(manifest_path.read_text())
+    manifest["product"]["kind_exception_ref"] = (
+        "l9.product-kind-exception/memory-hosted-service@1"
+    )
+    manifest["manifest_digest"] = digest(
+        {key: value for key, value in manifest.items() if key != "manifest_digest"}
+    )
+    edited = manifest_path.with_name("edited-manifest.yaml")
+    edited.write_text(yaml.safe_dump(manifest, sort_keys=True))
+    out_root = root / "build/node"
+    code, failure = _cli_compile(
+        _write_wiring_request(edited, out_root, "edited-claim"), capsys
+    )
+    assert code == 2
+    assert failure["typed_failure"] == "l9.semantic-compiler.error/REVISION_MISMATCH"
+    assert failure["failing_pass_ref"] == "P9.target_lowering"
+    assert failure["diagnostic_coordinates"]["disagreeing_sections"] == ["product"]
+    assert not out_root.exists()
