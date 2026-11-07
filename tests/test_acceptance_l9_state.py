@@ -921,3 +921,92 @@ def test_exception_ref_absent_from_the_topology_is_refused_at_lowering(
     assert failure["failing_pass_ref"] == "P9.target_lowering"
     assert failure["diagnostic_coordinates"]["disagreeing_sections"] == ["product"]
     assert not out_root.exists()
+
+
+def _derived_lock_cli_build(base: Path, capsys) -> tuple[Path, dict]:
+    """Specimen → product-lock → product-build --authority-root, through the engine's own CLI."""
+    from test_product import (
+        _DERIVED_LOCK,
+        _canonical_authority_store,
+    )
+
+    root = base / "l9-state"
+    shutil.copytree(_SPECIMEN, root)
+    authority = _canonical_authority_store(base)
+    inputs = [
+        "--topology",
+        str(root / "product-topology.yaml"),
+        "--repository-spec",
+        str(root / "repository-spec.yaml"),
+        "--workflow-spec",
+        str(root / "workflow-spec.yaml"),
+    ]
+    assert (
+        main(
+            [
+                "product-lock",
+                *inputs,
+                "--authority-root",
+                str(authority),
+                "--authority-revision",
+                "020a94bea86e7c5c5e4107da7014ec259508f397",
+                "--output",
+                str(root / _DERIVED_LOCK),
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    out = base / "build"
+    code = main(
+        [
+            "product-build",
+            *inputs,
+            "--authority-lock",
+            str(root / _DERIVED_LOCK),
+            "--contract-catalog",
+            str(root / "contracts/compiler-core.yaml"),
+            "--authority-root",
+            str(authority),
+            "--output-dir",
+            str(out),
+        ]
+    )
+    assert code == 0, capsys.readouterr().out
+    capsys.readouterr()
+    return root, yaml.safe_load((out / "product-manifest.yaml").read_text())
+
+
+def test_l9_state_resolves_through_a_derived_authority_lock(tmp_path, capsys):
+    # The specimen is a regression fixture: the real-source currentness proof runs against the full
+    # tree exported from Quantum-L9/l9-wip#27, outside this repository.
+    root, manifest = _derived_lock_cli_build(tmp_path, capsys)
+    assert manifest["product"] == _STATE_PRODUCT
+    assert manifest["unresolved"] == []
+    gate = manifest["resolved_manifest_gate"]
+    assert all(gate.values())
+    assert gate["derived_authority_lock_verified"] is True
+    assert not _SELF_HOST_GATES & set(gate)
+    assert manifest["authority"]["authority_revision"] == (
+        "Quantum-L9/.github@020a94bea86e7c5c5e4107da7014ec259508f397"
+    )
+    assert manifest["provenance"]["authority_lock_path"] == (
+        ".l9/authority-lock/semantics.lock.yaml"
+    )
+    index = _target_contract_index(
+        yaml.safe_load((root / "repository-spec.yaml").read_text()), root
+    )
+    assert index is not None and len(index) == 27
+    assert (
+        manifest["source_topology"]["digest"]
+        == yaml.safe_load((root / "repository-spec.yaml").read_text())[
+            "product_binding"
+        ]["topology"]["digest"]
+    )
+
+
+def test_l9_state_derived_lock_build_replays_identically(tmp_path, capsys):
+    first = _derived_lock_cli_build(tmp_path / "a", capsys)[1]
+    second = _derived_lock_cli_build(tmp_path / "b" / "nested", capsys)[1]
+    assert first == second
+    assert first["manifest_digest"] == second["manifest_digest"]

@@ -2589,3 +2589,556 @@ def test_registry_binding_logic_requires_one_current_entry_with_the_subject_coor
     assert not _registry_binds_subject(
         duplicated, "l9-graphiti-memory", _MEMORY_REPOSITORY
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Derived target-product authority locks (R3)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# The exact Quantum-L9/.github objects that name revision 020a94be: the commit, its root tree and its
+# semantics/ tree, as zlib-compressed git loose objects. A git object's id is the SHA-1 of its own
+# bytes and _GitObjectStore verifies every object against that id, so these cannot stand in for any
+# other revision. The catalog blobs come from the byte-exact admitted copies in this repository.
+_CANONICAL_GIT_OBJECTS = {
+    "020a94bea86e7c5c5e4107da7014ec259508f397": (
+        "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"
+        "Hn3RP3z5Exf+DWDpE6w="
+    ),
+    "310f106ed72bdc2494fab11af8b81f225ab79c28": (
+        "eNorKUpNVbA0MmYwMQACBb30zJKM0iSGyTmR7J9/Cv2+qbq8Ws4nbP29d/prDA0MzExMwEoy0/Pyi1IZ"
+        "NmzZns1wZmV/Wo7H/rzS/pozn+dnQs3JsWTw7xC/83/H+Yxm99iSfsmCZaHCrCehsmXFyfkpqQx6ebeD"
+        "ZrY8+boi9Unf26RDXz97vHkCs6UyMTcnJzOvRK8yN4fh4LULPiaBrAc3iDcEpJ+Pm/ws2H0HVKGju6tf"
+        "SLBebgpDYtLH+W19PJySr6+pO7nt+bBEmf8tVJGzv4trvL9bvLO/n0uocwhItYPO18bwPXOL/1zemyP6"
+        "y5xPsNU8H67aLyTI0yk0xNPPHaR06g3JJzdOnGlytZBdZzKrIG69N9tzqFIfT2dXv2BXhiSnGcW+3xls"
+        "59h4aTz89/jllE/TRaBKfBOzU9Myc1IZPkza9aIz3Yr17LeFiQVNWqnadyZ8gqoJcnV08XUF2ZU5Q36J"
+        "wNnXS9mr2WLnV/axz5rBzQJTlFqQr5ebzSAnIjTla9Ga494+uw7+vsXM5K/5aRNUSbCrc2iQZ0gkyKSl"
+        "jG+d/Od2lW0tXejYK2XMtMzs/AmYstCAAP8gcDBIBswUyfya9T4qTinuu8yvV0eMHU2gqkL8XfxBSnoq"
+        "M1XerRT/63989x/tGrekbY1TAyDxmJKfXMxgG5fNZx0lmNf/+viU2c5nzZ8oPoiBmpCTk6tXUlHC8KFk"
+        "/Zvwol+6J1wkL/6wPOLdvdrsI8SE/IJiBpZ5W19O5zjvND/72T8jSxYtc3nDPRDZgvyczOTM1GKG9Xri"
+        "VjNWVLPmckjtld/x/c4fwzvTIEqKgIFSVFLMcHfyw0jnQJ/2oNQtzLIZGvpqr2c+hKoozUktTgUq2fqz"
+        "8h93q8nXi8a8ZSk7Uj8uOz0xD6KkOLkoswCoYtYt5ZRdsfHd3aav0hu5D5bYr61hhKpIzU3MK8kEevdP"
+        "WcjD4Nme9xtXTj3u0CK0eKb2k4MQNSWpuQU5iSVA57I8S9qe5Tb9z4b3VjcfS6ZsNw1YlAQNkvL8ouy0"
+        "nPxyXWDSTi1KS0xO1S1KTc8sLimqBKf0Vc+0X3u6VJgH7RE9N//HPO45mxmnAADagXJa"
+    ),
+    "fc7654e1539b49df81a995c7408412a3992be4c1": (
+        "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"
+        "ZHQH6PVe0VlZd3Bt9dmpzxPj3f4PbXtNwg=="
+    ),
+}
+_CANONICAL_ROOT_TREE = "310f106ed72bdc2494fab11af8b81f225ab79c28"
+_DERIVED_LOCK = ".l9/authority-lock/semantics.lock.yaml"
+_SPECIMEN_STATE = Path("tests/specimens/l9-state")
+_STATE_CATALOGS = (
+    "authority_model.yaml",
+    "node_archetypes.yaml",
+    "product_kinds.yaml",
+    "product_topology.schema.yaml",
+)
+
+
+def _canonical_authority_store(tmp_path, omit=(), forge=None):
+    """A git object store holding the real objects of Quantum-L9/.github@020a94be.
+
+    *omit* leaves catalog blobs out; *forge* maps a catalog name to bytes written under that
+    catalog's real blob id, which the object store must then refuse.
+    """
+    import base64
+    import hashlib
+    import zlib
+
+    root = tmp_path / "github-authority"
+    objects = root / "objects"
+
+    def put(sha, compressed):
+        path = objects / sha[:2] / sha[2:]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(compressed)
+
+    for sha, chunks in _CANONICAL_GIT_OBJECTS.items():
+        put(sha, base64.b64decode("".join(chunks)))
+    for name in (
+        "product_kinds.yaml",
+        "node_archetypes.yaml",
+        "dependency_archetypes.yaml",
+        "authority_model.yaml",
+        "product_topology.schema.yaml",
+        "repository_registry.yaml",
+    ):
+        if name in omit:
+            continue
+        raw = (_ADMITTED_GITHUB / name).read_bytes()
+        blob = hashlib.sha1(
+            b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+        ).hexdigest()
+        if forge and name in forge:
+            raw = forge[name]
+        put(blob, zlib.compress(b"blob %d\0" % len(raw) + raw))
+    (root / "HEAD").write_text(_CANONICAL_AUTHORITY_REVISION + "\n")
+    return root
+
+
+def _derived_state(tmp_path, *, generate=True, **store):
+    """A copy of the l9-state specimen with a derived lock generated from real canonical objects."""
+    import shutil
+
+    from l9_semantic_compiler.product.compiler import generate_product_lock
+
+    root = tmp_path / "l9-state"
+    shutil.copytree(_SPECIMEN_STATE, root)
+    args = {
+        "topology_path": root / "product-topology.yaml",
+        "repository_path": root / "repository-spec.yaml",
+        "workflow_path": root / "workflow-spec.yaml",
+        "authority_lock_path": root / _DERIVED_LOCK,
+        "contract_catalog_path": root / "contracts/compiler-core.yaml",
+        "authority_root": _canonical_authority_store(tmp_path, **store),
+    }
+    if generate:
+        generate_product_lock(
+            topology_path=args["topology_path"],
+            repository_path=args["repository_path"],
+            workflow_path=args["workflow_path"],
+            authority_root=args["authority_root"],
+            authority_revision=_CANONICAL_AUTHORITY_REVISION,
+            lock_path=args["authority_lock_path"],
+        )
+    return args
+
+
+def _lock_failures(args):
+    from l9_semantic_compiler.product.compiler import verify_product_lock
+
+    return verify_product_lock(
+        lock_path=args["authority_lock_path"],
+        topology_path=args["topology_path"],
+        repository_path=args["repository_path"],
+        authority_root=args["authority_root"],
+    )
+
+
+def _edit_derived_lock(args, mutate):
+    path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(path.read_text())
+    mutate(lock)
+    path.write_text(yaml.safe_dump(lock, sort_keys=True))
+
+
+def _assert_rejected(args, *expected):
+    failures = _lock_failures(args)
+    for item in expected:
+        assert item in failures, failures
+    build = compile_product(**args)
+    assert build.resolved is False
+    assert (
+        build.product_manifest["resolved_manifest_gate"][
+            "derived_authority_lock_verified"
+        ]
+        is False
+    )
+    assert {f"authority_lock:{item}" for item in expected} <= set(build.unresolved)
+    return failures
+
+
+def test_canonical_authority_store_is_the_real_revision(tmp_path):
+    from l9_semantic_compiler.engine.registry import _GitObjectStore
+    from l9_semantic_compiler.product.compiler import _CANONICAL_CATALOG_PINS
+
+    store = _GitObjectStore(_canonical_authority_store(tmp_path))
+    assert store.commit_tree(_CANONICAL_AUTHORITY_REVISION) == _CANONICAL_ROOT_TREE
+    for name, (_, blob, _digest) in _CANONICAL_CATALOG_PINS.items():
+        import hashlib
+
+        raw = store.blob_at(_CANONICAL_ROOT_TREE, f"semantics/{name}")
+        assert raw is not None
+        assert (
+            hashlib.sha1(
+                b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+            ).hexdigest()
+            == blob
+        )
+
+
+def test_derived_lock_binds_only_the_target_applicable_authority(tmp_path):
+    args = _derived_state(tmp_path)
+    lock = yaml.safe_load(Path(args["authority_lock_path"]).read_text())
+    assert set(lock) == {"schema", "authority"}
+    assert lock["schema"] == "l9.semantic-compiler-authority-lock/v3"
+    authority = lock["authority"]
+    assert authority["repository"] == "Quantum-L9/.github"
+    assert authority["baseline_revision"] == _CANONICAL_AUTHORITY_REVISION
+    assert authority["effective_revision"] == (
+        f"Quantum-L9/.github@{_CANONICAL_AUTHORITY_REVISION}"
+    )
+    # A Node without an exception claim: no dependency archetypes, no registry, and nothing of the
+    # compiler's self-host lock (assumed-admitted bundle, conformance profile, state boundary,
+    # repository ledgers, informational blob-only entries).
+    assert tuple(sorted(authority["current_global_sources"])) == _STATE_CATALOGS
+    for name, source in authority["current_global_sources"].items():
+        assert source["path"] == f"authority/{name}"
+        assert source["source_revision"] == _CANONICAL_AUTHORITY_REVISION
+    assert _lock_failures(args) == []
+
+
+def test_derived_lock_resolves_the_state_manifest(tmp_path):
+    build = compile_product(**_derived_state(tmp_path))
+    assert build.resolved is True, build.unresolved
+    assert build.unresolved == ()
+    gate = build.product_manifest["resolved_manifest_gate"]
+    assert gate["derived_authority_lock_verified"] is True
+    assert all(gate.values())
+    assert build.product_manifest["provenance"]["authority_lock_path"] == _DERIVED_LOCK
+
+
+def test_derived_lock_and_manifest_replay_deterministically(tmp_path):
+    first = _derived_state(_subdir(tmp_path, "a"))
+    second = _derived_state(_subdir(tmp_path / "a", "nested"))
+    assert (
+        Path(first["authority_lock_path"]).read_bytes()
+        == Path(second["authority_lock_path"]).read_bytes()
+    )
+    a, b = compile_product(**first), compile_product(**second)
+    assert a.resolved is b.resolved is True
+    assert a.product_manifest == b.product_manifest
+    assert (
+        a.product_manifest["manifest_digest"] == b.product_manifest["manifest_digest"]
+    )
+
+
+def test_missing_canonical_authority_source_is_refused(tmp_path):
+    from l9_semantic_compiler.engine.errors import UnresolvedReference
+
+    with pytest.raises(UnresolvedReference):
+        _derived_state(tmp_path, omit=("node_archetypes.yaml",))
+    args = _derived_state(_subdir(tmp_path, "b"))
+    _edit_derived_lock(
+        args,
+        lambda lock: lock["authority"]["current_global_sources"].pop(
+            "node_archetypes.yaml"
+        ),
+    )
+    _assert_rejected(args, "applicable_source_missing:node_archetypes.yaml")
+
+
+def test_wrong_canonical_blob_sha_is_refused(tmp_path):
+    args = _derived_state(tmp_path)
+    _edit_derived_lock(
+        args,
+        lambda lock: lock["authority"]["current_global_sources"][
+            "product_kinds.yaml"
+        ].update(blob_sha="8e5aa829df8e00f89286d99ec8d9529e5da63805"),
+    )
+    _assert_rejected(args, "source_coordinates:product_kinds.yaml")
+
+
+def test_wrong_semantic_digest_is_refused(tmp_path):
+    args = _derived_state(tmp_path)
+    _edit_derived_lock(
+        args,
+        lambda lock: lock["authority"]["current_global_sources"][
+            "authority_model.yaml"
+        ].update(semantic_digest="sha256:" + "0" * 64),
+    )
+    _assert_rejected(args, "source_coordinates:authority_model.yaml")
+
+
+def test_mixed_authority_revisions_are_refused(tmp_path):
+    args = _derived_state(tmp_path)
+    _edit_derived_lock(
+        args,
+        lambda lock: lock["authority"]["current_global_sources"][
+            "node_archetypes.yaml"
+        ].update(source_revision="31b4f4f699becb1437b4804c308650bbad60c00e"),
+    )
+    _assert_rejected(args, "source_revision:node_archetypes.yaml")
+    other = _derived_state(_subdir(tmp_path, "b"))
+    _edit_derived_lock(
+        other,
+        lambda lock: lock["authority"].update(
+            baseline_revision="31b4f4f699becb1437b4804c308650bbad60c00e"
+        ),
+    )
+    _assert_rejected(other, "authority_revision_not_verified", "effective_revision")
+
+
+def test_forged_or_substituted_source_is_refused(tmp_path):
+    from l9_semantic_compiler.engine.errors import RevisionMismatch
+
+    # A materialized catalog replaced after generation.
+    args = _derived_state(tmp_path)
+    path = Path(args["authority_lock_path"]).parent / "authority/product_kinds.yaml"
+    forged = yaml.safe_load(path.read_text())
+    forged["catalog_status"]["admitted_kinds"].append("sdk")
+    path.write_text(yaml.safe_dump(forged, sort_keys=False))
+    _assert_rejected(args, "source_not_admitted_canonical:product_kinds.yaml")
+    # A forged object stored under the real catalog blob id in the authority object store.
+    with pytest.raises(RevisionMismatch):
+        _derived_state(
+            _subdir(tmp_path, "b"),
+            forge={"product_kinds.yaml": path.read_bytes()},
+        )
+
+
+def test_missing_target_declared_authoritative_input_is_refused(tmp_path):
+    from l9_semantic_compiler.engine.errors import UnresolvedReference
+
+    args = _derived_state(tmp_path, generate=False)
+    (Path(args["repository_path"]).parent / "invariants.yaml").unlink()
+    with pytest.raises(UnresolvedReference):
+        from l9_semantic_compiler.product.compiler import generate_product_lock
+
+        generate_product_lock(
+            topology_path=args["topology_path"],
+            repository_path=args["repository_path"],
+            workflow_path=args["workflow_path"],
+            authority_root=args["authority_root"],
+            authority_revision=_CANONICAL_AUTHORITY_REVISION,
+            lock_path=args["authority_lock_path"],
+        )
+    assert not Path(args["authority_lock_path"]).exists()
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("- not\n- a mapping\n", "lock_shape_not_derived_v3"),
+        (
+            "schema: l9.semantic-compiler-authority-lock/v3\n",
+            "lock_shape_not_derived_v3",
+        ),
+        ("authority: {}\nschema: l9.other-lock/v1\n", "lock_schema"),
+        (": : :\n", "lock_unreadable"),
+        (
+            "authority: malformed\nschema: l9.semantic-compiler-authority-lock/v3\n",
+            "lock_authority_shape_not_derived_v3",
+        ),
+        (
+            "authority:\n  baseline_revision: x\n  current_global_sources: []\n"
+            "  effective_revision: y\n  repository: z\n"
+            "schema: l9.semantic-compiler-authority-lock/v3\n",
+            "current_global_sources",
+        ),
+    ],
+    ids=[
+        "not_mapping",
+        "authority_missing",
+        "wrong_schema",
+        "unparseable",
+        "authority_not_mapping",
+        "sources_not_mapping",
+    ],
+)
+def test_malformed_lock_is_refused(tmp_path, content, expected):
+    args = _derived_state(tmp_path)
+    Path(args["authority_lock_path"]).write_text(content)
+    _assert_rejected(args, expected)
+
+
+def test_self_host_or_historical_authority_is_refused_for_a_target(tmp_path):
+    import shutil
+
+    from l9_semantic_compiler.engine.errors import RevisionMismatch
+    from l9_semantic_compiler.product.compiler import generate_product_lock
+
+    # The compiler's own self-host lock presented as the target's authority.
+    args = _derived_state(tmp_path)
+    shutil.copy("semantics.lock.yaml", args["authority_lock_path"])
+    _assert_rejected(args, "lock_shape_not_derived_v3")
+    # A historical canonical revision the target's own provenance names is not current authority.
+    other = _derived_state(_subdir(tmp_path, "b"), generate=False)
+    with pytest.raises(RevisionMismatch):
+        generate_product_lock(
+            topology_path=other["topology_path"],
+            repository_path=other["repository_path"],
+            workflow_path=other["workflow_path"],
+            authority_root=other["authority_root"],
+            authority_revision="976eedb58358355919a7eb39b4c78bd52a54a102",
+            lock_path=other["authority_lock_path"],
+        )
+
+
+@pytest.mark.parametrize(
+    "escape",
+    ["../../outside.yaml", "/etc/hostname"],
+    ids=["relative_traversal", "absolute_path"],
+)
+def test_source_path_escape_is_refused(tmp_path, escape):
+    args = _derived_state(tmp_path)
+    _edit_derived_lock(
+        args,
+        lambda lock: lock["authority"]["current_global_sources"][
+            "authority_model.yaml"
+        ].update(path=escape),
+    )
+    _assert_rejected(args, "source_path_escapes:authority_model.yaml")
+
+
+def test_lock_outside_the_target_root_is_refused(tmp_path):
+    from l9_semantic_compiler.engine.errors import InvalidRequest
+    from l9_semantic_compiler.product.compiler import generate_product_lock
+
+    args = _derived_state(tmp_path, generate=False)
+    with pytest.raises(InvalidRequest):
+        generate_product_lock(
+            topology_path=args["topology_path"],
+            repository_path=args["repository_path"],
+            workflow_path=args["workflow_path"],
+            authority_root=args["authority_root"],
+            authority_revision=_CANONICAL_AUTHORITY_REVISION,
+            lock_path=tmp_path / "outside" / "semantics.lock.yaml",
+        )
+
+
+def test_authority_changed_between_resolution_and_consumption_is_refused(tmp_path):
+    # The target gains an exception claim after the lock was derived: the registry it now needs
+    # was never resolved, so the lock no longer covers the target.
+    args = _derived_state(tmp_path)
+    _retopologize(
+        {key: args[key] for key in args if key != "authority_root"},
+        lambda t: t["product"].update(
+            kind_exception_ref="l9.product-kind-exception/memory-hosted-service@1"
+        ),
+    )
+    _assert_rejected(args, "applicable_source_missing:repository_registry.yaml")
+    # The verifying object store no longer holds the authority the lock names.
+    other = _derived_state(_subdir(tmp_path, "b"))
+    other["authority_root"] = _subdir(tmp_path, "empty")
+    _assert_rejected(other, "authority_revision_unavailable")
+
+
+def test_product_lock_cli_generates_and_refuses(tmp_path, capsys):
+    from l9_semantic_compiler.cli import main
+
+    args = _derived_state(tmp_path, generate=False)
+    common = [
+        "product-lock",
+        "--topology",
+        str(args["topology_path"]),
+        "--repository-spec",
+        str(args["repository_path"]),
+        "--workflow-spec",
+        str(args["workflow_path"]),
+        "--authority-root",
+        str(args["authority_root"]),
+        "--output",
+        str(args["authority_lock_path"]),
+    ]
+    assert main([*common, "--authority-revision", "0" * 40]) == 2
+    refused = yaml.safe_load(capsys.readouterr().out)
+    assert refused["status"] == "refused"
+    assert refused["typed_failure"] == "l9.semantic-compiler.error/REVISION_MISMATCH"
+    assert main([*common, "--authority-revision", _CANONICAL_AUTHORITY_REVISION]) == 0
+    assert yaml.safe_load(capsys.readouterr().out)["status"] == "generated"
+    assert _lock_failures(args) == []
+
+
+def test_catalog_output_escaping_through_a_symlink_is_refused(tmp_path):
+    from l9_semantic_compiler.engine.errors import InvalidRequest
+    from l9_semantic_compiler.product.compiler import generate_product_lock
+
+    args = _derived_state(tmp_path, generate=False)
+    outside = _subdir(tmp_path, "outside")
+    lock_dir = Path(args["authority_lock_path"]).parent
+    lock_dir.mkdir(parents=True)
+    (lock_dir / "authority").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(InvalidRequest):
+        generate_product_lock(
+            topology_path=args["topology_path"],
+            repository_path=args["repository_path"],
+            workflow_path=args["workflow_path"],
+            authority_root=args["authority_root"],
+            authority_revision=_CANONICAL_AUTHORITY_REVISION,
+            lock_path=args["authority_lock_path"],
+        )
+    assert list(outside.iterdir()) == []
+    assert not Path(args["authority_lock_path"]).exists()
+
+
+def test_canonical_blob_missing_from_the_verifying_store_is_a_failure(tmp_path):
+    args = _derived_state(tmp_path)
+    args["authority_root"] = _canonical_authority_store(
+        _subdir(tmp_path, "partial"), omit=("node_archetypes.yaml",)
+    )
+    _assert_rejected(args, "source_not_canonical_at_revision:node_archetypes.yaml")
