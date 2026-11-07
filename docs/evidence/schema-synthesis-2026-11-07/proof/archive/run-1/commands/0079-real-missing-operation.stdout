@@ -1,1 +1,0 @@
-{"admission":"not_granted","canonical":false,"error":{"code":"UNRESOLVED_REFERENCE","diagnostics":{"path":"absent-operation.yaml"},"message":"candidate artifact absent at the authority revision"},"schemas_emitted":[],"status":"unknown"}

@@ -76,10 +76,18 @@ pytest 9.1.1, matching `requirements-ci.txt`).
 `make test` is `pytest -q tests`. The table runs it with `-rs` to record skips.
 `make setup` was not re-run: the venv already held the pinned toolchain.
 
-## End-to-end proof (`proof/archive/`)
+## End-to-end proof (`proof/candidate-proof-runs-5639d7d.zip`)
 
-Raw captures are kept byte-exact under an `archive/` directory, which the
-governance end-of-file and whitespace fixers exclude.
+The raw captures from both runs are 317 files: every command's argv,
+environment, stdout, stderr and exit code, plus inputs, outputs, bundles,
+`summary.json` and `environment.json`. They are kept byte-exact in
+`proof/candidate-proof-runs-5639d7d.zip`, whose SHA-256 is
+`2b5dba18688c3cb36d0b9b4d03d5468d50f4f14adf40a7ad19c2208c331c2d04` (recorded
+in `.zip.sha256`). `.MANIFEST.sha256` lists the SHA-256 of each file;
+`sha256sum -c` passes after `unzip`. They are archived rather than committed
+loose because the repository's formatters (end-of-file fixer, Biome JSON
+format) would rewrite canonical compact JSON and raw stdout, which would change
+the very bytes the digests below attest to.
 
 Two independent harness invocations (`run-1`, `run-2`), each spawning two
 `schema-synthesize` processes, against a clean clone at `5639d7d`:

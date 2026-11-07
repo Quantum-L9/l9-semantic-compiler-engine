@@ -4,7 +4,9 @@
 `campaign-root/run-candidate-proof-32.py` in `../halted-campaign-evidence.zip`.
 That original stays in the archive unchanged. The repaired copy was run for PR #26
 against an exact committed compiler revision; its results are in
-[`../PR26-CLOSEOUT.md`](../PR26-CLOSEOUT.md) and the byte-exact `archive/` directory.
+[`../PR26-CLOSEOUT.md`](../PR26-CLOSEOUT.md) and the byte-exact `candidate-proof-runs-5639d7d.zip`
+(SHA-256 in `candidate-proof-runs-5639d7d.zip.sha256`, per-file digests in
+`candidate-proof-runs-5639d7d.MANIFEST.sha256`).
 
 It proves candidate-only behavior. It does **not** prove admission, canonical
 status, producer/consumer qualification, legacy compatibility or authenticity.
