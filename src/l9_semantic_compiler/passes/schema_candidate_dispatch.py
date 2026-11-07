@@ -24,6 +24,7 @@ as trustworthy as the pins verified when it was generated.
 
 from __future__ import annotations
 
+import re
 from typing import Any, NoReturn
 
 from ..engine.errors import (
@@ -52,6 +53,8 @@ _PROJECTION_ENVELOPE = {
     "payload",
     "projection_digest",
 }
+_DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
+_COMPONENT_KEYS = {"projection_ref", "projection_digest"}
 _COMPOSED_ENVELOPE = {
     "schema",
     "composition_profile",
@@ -92,10 +95,49 @@ def _envelope(artifact: Any, keys: set[str], schema: str, digest_field: str) -> 
     return artifact
 
 
+def _text(value: Any) -> bool:
+    return type(value) is str and bool(value.strip())
+
+
+def _coordinate(value: Any, context: str) -> dict:
+    if (
+        type(value) is not dict
+        or not _text(value.get("ref"))
+        or type(value.get("digest")) is not str
+        or not _DIGEST.fullmatch(value["digest"])
+    ):
+        _unknown("pinned_coordinate_malformed", context=context)
+    return value
+
+
+def _provenance(pair: dict) -> dict:
+    """Check the provenance fields dispatch reads; the pair is not authenticated.
+
+    ``verify_candidate_pair`` checks structure and the digest manifest, which a
+    tampered pair can recompute, so malformed provenance must fail closed here
+    instead of raising an untyped error.
+    """
+    provenance = pair["provenance"]
+    _coordinate(provenance.get("projection_profile"), "projection_profile")
+    _coordinate(provenance.get("composition_profile"), "composition_profile")
+    sources = provenance.get("sources")
+    if type(sources) is not list or not sources:
+        _unknown("pinned_sources_malformed", context="sources")
+    for index, source in enumerate(sources):
+        if (
+            type(source) is not dict
+            or not all(
+                _text(source.get(key))
+                for key in ("source_class", "source_ref", "source_digest")
+            )
+            or not _DIGEST.fullmatch(source["source_digest"])
+        ):
+            _unknown("pinned_source_malformed", context=f"sources[{index}]")
+    return provenance
+
+
 def _pinned_source(pair: dict, source_ref: Any, source_digest: Any) -> dict:
-    matches = [
-        s for s in pair["provenance"]["sources"] if s["source_ref"] == source_ref
-    ]
+    matches = [s for s in _provenance(pair)["sources"] if s["source_ref"] == source_ref]
     if len(matches) != 1:
         _unknown("source_ref_not_pinned_once", source_ref=source_ref)
     if matches[0]["source_digest"] != source_digest:
@@ -111,6 +153,7 @@ def validate_projection_artifact(pair: dict, artifact: Any) -> dict[str, Any]:
     ``StructuralValidationFailed`` when the payload violates its shape.
     """
     verify_candidate_pair(pair)
+    _provenance(pair)
     envelope = _envelope(
         artifact, _PROJECTION_ENVELOPE, PROJECTION_ARTIFACT_SCHEMA, "projection_digest"
     )
@@ -140,6 +183,7 @@ def validate_projection_artifact(pair: dict, artifact: Any) -> dict[str, Any]:
 def validate_composed_artifact(pair: dict, composed: Any) -> dict[str, Any]:
     """Validate a composed artifact: exact components, then exact namespaces."""
     verify_candidate_pair(pair)
+    _provenance(pair)
     envelope = _envelope(
         composed, _COMPOSED_ENVELOPE, COMPOSED_ARTIFACT_SCHEMA, "composition_digest"
     )
@@ -150,8 +194,15 @@ def validate_composed_artifact(pair: dict, composed: Any) -> dict[str, Any]:
     }:
         _mismatch("composition_profile_mismatch")
     components = envelope["components"]
+    # Every component binds an exact projection: both fields, the digest in
+    # semantic-digest form (the l9.composed-projection/v1 component shape).
     if type(components) is not list or any(
-        type(c) is not dict or "projection_ref" not in c for c in components
+        type(c) is not dict
+        or set(c) != _COMPONENT_KEYS
+        or not _text(c["projection_ref"])
+        or type(c["projection_digest"]) is not str
+        or not _DIGEST.fullmatch(c["projection_digest"])
+        for c in components
     ):
         _unknown("components_malformed")
     observed = [c["projection_ref"] for c in components]

@@ -509,3 +509,75 @@ def test_independent_oracle_rejects_a_source_swapped_payload(same_name):
     assert _oracle(AUTHORITY_MODEL, shapes["authority_model"])
     assert not _oracle(AUTHORITY_MODEL, shapes["artifact_model"])
     assert not _oracle(ARTIFACT_MODEL, shapes["authority_model"])
+
+
+# --- Review fixes: malformed provenance and incomplete components fail closed --
+
+
+def _redigested(pair):
+    from l9_semantic_compiler.engine.canonical import digest_bytes
+    from l9_semantic_compiler.passes.schema_candidate_synthesis import (
+        candidate_bytes,
+    )
+
+    for name in ("projection_schema", "composition_schema", "provenance"):
+        pair["output_digests"][name] = digest_bytes(candidate_bytes(pair[name]))
+    return pair
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda p: p["provenance"].pop("sources"),
+        lambda p: p["provenance"].__setitem__("sources", []),
+        lambda p: p["provenance"]["sources"][0].pop("source_digest"),
+        lambda p: p["provenance"]["sources"][0].__setitem__("source_digest", "x"),
+        lambda p: p["provenance"].pop("projection_profile"),
+        lambda p: p["provenance"]["composition_profile"].__setitem__("digest", 1),
+    ],
+    ids=[
+        "no-sources",
+        "empty-sources",
+        "source-without-digest",
+        "malformed-source-digest",
+        "no-projection-profile",
+        "malformed-composition-digest",
+    ],
+)
+def test_self_consistent_pair_with_malformed_provenance_fails_typed(same_name, mutate):
+    resolved, pair = same_name
+    tampered = deepcopy(pair)
+    mutate(tampered)
+    _redigested(tampered)
+    payload = {"authority_model": AUTHORITY_MODEL, "artifact_model": ARTIFACT_MODEL}
+    with pytest.raises(UnknownSemanticOperator):
+        validate_projection_artifact(
+            tampered, _artifact(pair, "authority_model", AUTHORITY_MODEL)
+        )
+    with pytest.raises(UnknownSemanticOperator):
+        validate_composed_artifact(tampered, _composed(pair, payload))
+
+
+@pytest.mark.parametrize(
+    "component",
+    [
+        lambda ref: {"projection_ref": ref},
+        lambda ref: {"projection_ref": ref, "projection_digest": "not-a-digest"},
+        lambda ref: {
+            "projection_ref": ref,
+            "projection_digest": "sha256:" + "e" * 64,
+            "x": 1,
+        },
+    ],
+    ids=["missing-digest", "malformed-digest", "extra-field"],
+)
+def test_composed_components_must_bind_exact_projection_digests(same_name, component):
+    _, pair = same_name
+    payload = {"authority_model": AUTHORITY_MODEL, "artifact_model": ARTIFACT_MODEL}
+    composed = _composed(pair, payload)
+    composed["components"] = [
+        component(c["projection_ref"]) for c in composed["components"]
+    ]
+    composed["composition_digest"] = envelope_digest(composed, "composition_digest")
+    with pytest.raises(UnknownSemanticOperator):
+        validate_composed_artifact(pair, composed)

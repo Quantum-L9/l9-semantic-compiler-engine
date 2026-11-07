@@ -330,13 +330,22 @@ def _schema_derive_command(args) -> int:
         written = None
         if args.observations_out:
             target = Path(args.observations_out)
-            if target.exists():
+            raw = (json.dumps(result, sort_keys=True, indent=1) + "\n").encode("utf-8")
+            # Exclusive creation: an existing file or any symlink (dangling
+            # included) is refused atomically, never truncated or followed.
+            try:
+                with target.open("xb") as handle:
+                    handle.write(raw)
+            except FileExistsError:
                 raise OutputPathForbidden(
                     "refusing to overwrite an existing observation report",
                     diagnostics={"path": str(target)},
-                )
-            raw = (json.dumps(result, sort_keys=True, indent=1) + "\n").encode("utf-8")
-            target.write_bytes(raw)
+                ) from None
+            except OSError as exc:
+                raise OutputPathForbidden(
+                    "observation report cannot be written",
+                    diagnostics={"path": str(target), "reason": type(exc).__name__},
+                ) from None
             written = {
                 "path": str(target),
                 "sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),

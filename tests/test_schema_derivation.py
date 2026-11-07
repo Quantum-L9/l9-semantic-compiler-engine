@@ -276,3 +276,30 @@ def test_missing_governing_grammar_for_a_selected_field_is_unknown():
     with pytest.raises(UnknownSemanticOperator) as caught:
         _synthesize_candidate_pair(_one_source(RECORDS, grammar))
     assert "status" in json.dumps(caught.value.diagnostics)
+
+
+# --- Review fixes: the observation writer is exclusive and typed --------------
+
+
+def test_dangling_symlink_target_is_refused_and_never_followed(
+    authority, capsys, tmp_path
+):
+    link = tmp_path / "observations.json"
+    link.symlink_to(tmp_path / "elsewhere.json")
+    code, failure = _cli(authority, capsys, "--observations-out", str(link))
+    assert code == 2
+    assert "OUTPUT_PATH_FORBIDDEN" in str(failure["typed_failure"])
+    assert not (tmp_path / "elsewhere.json").exists()
+
+
+@pytest.mark.parametrize("case", ["missing-directory", "directory-target"])
+def test_unwritable_observation_target_is_a_typed_failure(
+    authority, capsys, tmp_path, case
+):
+    target = tmp_path / "absent" / "observations.json"
+    if case == "directory-target":
+        target = tmp_path / "a-directory"
+        target.mkdir()
+    code, failure = _cli(authority, capsys, "--observations-out", str(target))
+    assert code == 2
+    assert "OUTPUT_PATH_FORBIDDEN" in str(failure["typed_failure"])
