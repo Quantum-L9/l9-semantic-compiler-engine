@@ -349,17 +349,8 @@ def test_generated_pair_output_limit_is_checked_before_any_pair_is_written(
     padding = REQUEST_SIZE_LIMIT + extra_bytes - base_size
     assert padding > 0
     resolved["compiler"]["repository"] += "x" * padding
-    monkeypatch.setattr(
-        schema_synthesis_binding, "resolve_candidate_inputs", lambda request: resolved
-    )
-    # Exercise the CLI's own boundary independently of the assembler API change
-    # and its separate limit. The parent will integrate that public API later.
-    monkeypatch.setattr(
-        schema_candidate_synthesis,
-        "synthesize_candidate_pair",
-        _synthesize_candidate_pair,
-        raising=False,
-    )
+    # Exercise the CLI's own output boundary independently of the public
+    # operation's separate limit by replacing only that operation.
     monkeypatch.setattr(
         schema_candidate_synthesis,
         "synthesize_candidate",
@@ -524,3 +515,92 @@ def test_schema_synthesize_help_is_candidate_only_and_not_admission(
         help_text,
     )
     assert _snapshot(tmp_path) == before
+
+
+# --- Public entry-point integration (PR #26 closeout) ------------------------
+#
+# These regressions pin the CLI to the single public operation
+# ``synthesize_candidate(request)``. Against the halted snapshot they fail: the
+# adapter imported the removed name ``synthesize_candidate_pair`` outside its
+# error handler and resolved inputs itself before handing them over.
+
+
+def test_cli_adapter_never_references_the_removed_pre_resolved_entry_point() -> None:
+    text = (
+        SOURCE_DIR / "l9_semantic_compiler" / "candidate_synthesis_cli.py"
+    ).read_text(encoding="utf-8")
+    assert "synthesize_candidate_pair" not in text
+    assert "resolve_candidate_inputs" not in text
+    assert not hasattr(schema_candidate_synthesis, "synthesize_candidate_pair")
+
+
+def test_cli_delegates_exactly_once_to_the_public_operation_with_the_parsed_request(
+    tmp_path: Path, monkeypatch, capsysbinary
+) -> None:
+    resolved = _resolved()
+    calls: list[object] = []
+
+    def public_operation(request: dict) -> dict:
+        calls.append(request)
+        return _synthesize_candidate_pair(resolved)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("the CLI must not resolve inputs itself")
+
+    monkeypatch.setattr(
+        schema_candidate_synthesis, "synthesize_candidate", public_operation
+    )
+    monkeypatch.setattr(schema_synthesis_binding, "resolve_candidate_inputs", forbidden)
+    monkeypatch.setattr(
+        schema_candidate_synthesis, "_resolve_candidate_inputs", forbidden
+    )
+    request_path = tmp_path / "request.json"
+    request_path.write_bytes(b'{"mode":"candidate","marker":"parsed"}')
+
+    status = candidate_cli.schema_synthesize_command(str(request_path))
+    captured = capsysbinary.readouterr()
+    assert status == 0, captured.out
+    assert captured.err == b""
+    assert calls == [{"mode": "candidate", "marker": "parsed"}]
+    assert captured.out == candidate_bytes(_synthesize_candidate_pair(resolved))
+
+
+@pytest.mark.parametrize(
+    "exception",
+    [
+        RuntimeError("canary-secret"),
+        KeyError("canary-secret"),
+        TypeError("canary-secret"),
+        RecursionError("canary-secret"),
+    ],
+    ids=["runtime", "key", "type", "recursion"],
+)
+@pytest.mark.parametrize("command", ["synthesize", "check"])
+def test_cli_types_unexpected_failures_without_traceback_or_input_echo(
+    tmp_path: Path, monkeypatch, capsysbinary, exception: Exception, command: str
+) -> None:
+    def explode(_value: dict) -> dict:
+        raise exception
+
+    path = tmp_path / "input.json"
+    path.write_bytes(b'{"mode":"candidate"}')
+    if command == "synthesize":
+        monkeypatch.setattr(schema_candidate_synthesis, "synthesize_candidate", explode)
+        status = candidate_cli.schema_synthesize_command(str(path))
+    else:
+        monkeypatch.setattr(
+            schema_candidate_synthesis, "verify_candidate_pair", explode
+        )
+        status = candidate_cli.schema_candidate_check_command(str(path))
+    captured = capsysbinary.readouterr()
+    assert status == 2
+    assert captured.err == b""
+    report = json.loads(captured.out)
+    assert report["status"] == "failed"
+    assert report["canonical"] is False
+    assert report["admission"] == "not_granted"
+    assert report["schemas_emitted"] == []
+    assert report["error"]["code"] == "INTERNAL_FAILURE"
+    assert report["error"]["diagnostics"]["exception_type"] == type(exception).__name__
+    assert not {"projection_schema", "composition_schema", "provenance"} & report.keys()
+    assert b"canary-secret" not in captured.out

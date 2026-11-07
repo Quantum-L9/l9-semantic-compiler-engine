@@ -18,11 +18,13 @@ import yaml
 from yaml.events import AliasEvent
 
 from .engine.errors import (
+    InternalFailure,
     InvalidRequest,
     SemanticCompilerError,
     UnknownSemanticOperator,
     UnresolvedReference,
 )
+from .passes import schema_candidate_synthesis as _synthesis
 
 
 _CANDIDATE_FILE_SIZE_LIMIT = 2_000_000
@@ -154,24 +156,32 @@ def _emit_error(exc: SemanticCompilerError) -> int:
     return 3 if unknown else 2
 
 
+def _internal_failure(exc: Exception) -> InternalFailure:
+    """Type an unexpected failure without echoing its (possibly input) message."""
+    return InternalFailure(
+        "candidate operation failed unexpectedly",
+        diagnostics={
+            "context": "candidate_cli",
+            "reason": "unexpected_internal_exception",
+            "exception_type": type(exc).__name__,
+        },
+    )
+
+
 def schema_synthesize_command(request_path: str) -> int:
     """Generate candidate output only on complete, independently pinned inputs.
 
-    Exit 0 means the candidate operation completed, not that schemas are
-    authoritative or approved. Exit 3 represents missing/unsupported inputs;
-    exit 2 is a typed mismatch or invalid request. Failed calls emit no schemas.
+    The single public operation ``synthesize_candidate(request)`` resolves and
+    verifies every input pin itself; this adapter never resolves inputs or
+    passes pre-resolved data. Exit 0 means the candidate operation completed,
+    not that schemas are authoritative or approved. Exit 3 represents
+    missing/unsupported inputs; exit 2 is a typed mismatch, invalid request or
+    internal failure. Failed calls emit no schemas and no traceback.
     """
-    from .passes.schema_candidate_synthesis import (
-        candidate_bytes,
-        synthesize_candidate_pair,
-    )
-    from .passes.schema_synthesis_binding import resolve_candidate_inputs
-
     try:
         request = _load_request(request_path)
-        resolved = resolve_candidate_inputs(request)
-        result = synthesize_candidate_pair(resolved)
-        output = candidate_bytes(result)
+        result = _synthesis.synthesize_candidate(request)
+        output = _synthesis.candidate_bytes(result)
         if len(output) > _CANDIDATE_FILE_SIZE_LIMIT:
             raise UnknownSemanticOperator(
                 "candidate output exceeds the size limit for candidate input",
@@ -183,19 +193,21 @@ def schema_synthesize_command(request_path: str) -> int:
             )
     except SemanticCompilerError as exc:
         return _emit_error(exc)
+    except Exception as exc:  # noqa: BLE001 - CLI boundary: never a traceback
+        return _emit_error(_internal_failure(exc))
     sys.stdout.buffer.write(output)
     return 0
 
 
 def schema_candidate_check_command(candidate_path: str) -> int:
     """Check candidate pair structure and self-consistency, not authenticity."""
-    from .passes.schema_candidate_synthesis import verify_candidate_pair
-
     try:
         candidate = _load_request(candidate_path)
-        verify_candidate_pair(candidate)
+        _synthesis.verify_candidate_pair(candidate)
     except SemanticCompilerError as exc:
         return _emit_error(exc)
+    except Exception as exc:  # noqa: BLE001 - CLI boundary: never a traceback
+        return _emit_error(_internal_failure(exc))
     _emit_result(
         {
             "status": "candidate_digests_consistent",
