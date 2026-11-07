@@ -74,6 +74,22 @@ The l9-state specimen under `tests/specimens/l9-state/` is also driven through t
 
 Selection is record-preserving under the existing `l9.selector/v1` grammar: each selected collection item remains one source record carrying exactly the selected fields it holds, in source order. Absent fields are never invented, and a missing required result fails closed. Composition re-verifies every component against the authority, which covers envelope schema, digest, source and profile currentness, and independent re-selection. Mappings deep-merge only where disjoint; a scalar collision at one path conflicts even when the values are equal; and identity-bearing records must be canonically equivalent. Every emitted file is read back, verified, and bound in an `l9.compiler-receipt/v1` receipt that is validated against the canonical receipt schema. The receipt `result` is `pass` only when every applicable criterion passed. Criteria the engine cannot evaluate mechanically, such as an output schema no artifact schema defines or a declared `forbidden` category, are listed as unresolved and yield `unknown`. The CLI exits 0 for a complete PASS, 3 for produced-but-not-PASS, and 2 for a typed failure. The specimen under `tests/specimens/github-semantics-f9993ed1/` is digest-bound evidence from `.github@f9993ed1`, not semantic authority.
 
+## Experimental schema-synthesis diagnostic
+
+`schema-synthesis-diagnose` inspects a versioned projection profile and its namespaced composition profile at a specified authority Git revision. It reports selector coverage, observed source and profile digests, and observations from the existing payload-schema interpreter. It does not synthesize, emit, register, or admit schemas, perform producer qualification, or run the composition verifier. It always reports `unknown` and exits 3 when the diagnostic completes; typed failures exit 2.
+
+```bash
+l9-semantic-compiler schema-synthesis-diagnose \
+  --authority-root /path/to/authority-checkout \
+  --authority-revision "$AUTHORITY_COMMIT" \
+  --repository Quantum-L9/.github \
+  --profile "$PROJECTION_PROFILE" \
+  --composition-profile "$COMPOSITION_PROFILE" \
+  --compiler-revision "$COMPILER_COMMIT"
+```
+
+The authority revision anchors Git objects, but repository identity and compiler revision are caller-asserted; source and profile digests are observed rather than checked against independently supplied pins. No claim of external admission follows. An interpreter reporting no violations for observed instances does not establish schema equivalence or enforcement of every schema keyword. The report leaves governing synthesis, field-grammar binding, source dispatch, forbidden criteria, and composition conflicts unresolved.
+
 ## Install and run
 
 From a clean checkout, install the package before invoking the module or CLI:

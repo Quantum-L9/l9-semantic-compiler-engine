@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from dataclasses import asdict
 
@@ -13,7 +14,7 @@ from .engine.compiler import (
     SemanticCompiler,
     load_artifact_file,
 )
-from .engine.errors import SemanticCompilerError
+from .engine.errors import InvalidRequest, SemanticCompilerError
 from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
@@ -47,6 +48,25 @@ def main(argv=None):
     pj.add_argument("request")
     cm = sub.add_parser("compose")
     cm.add_argument("request")
+    synthesis = sub.add_parser(
+        "schema-synthesis-diagnose",
+        help=(
+            "experimental diagnostic only; no schema emission or registration, "
+            "independent pin verification, or admission"
+        ),
+        description=(
+            "Experimental diagnostic only: governed synthesis contracts and field "
+            "grammars are unresolved. This command does not emit or register schemas, "
+            "independently verify pins, or make admission decisions. The compiler "
+            "revision is caller-asserted and not independently verified."
+        ),
+    )
+    synthesis.add_argument("--authority-root", required=True)
+    synthesis.add_argument("--authority-revision", required=True)
+    synthesis.add_argument("--repository", required=True)
+    synthesis.add_argument("--profile", required=True)
+    synthesis.add_argument("--composition-profile", required=True)
+    synthesis.add_argument("--compiler-revision", required=True)
     for name in ("projection-coordinates", "verify-projection"):
         ap = sub.add_parser(name)
         ap.add_argument("--authority-root", required=True)
@@ -64,6 +84,8 @@ def main(argv=None):
         else:
             ap.add_argument("--artifact", required=True)
     args = p.parse_args(argv)
+    if args.cmd == "schema-synthesis-diagnose":
+        return _schema_synthesis_diagnose_command(args)
     if args.cmd in (
         "project",
         "compose",
@@ -204,6 +226,42 @@ def _emit_failure(
     )
     print(yaml.safe_dump(asdict(failure), sort_keys=True))
     return 2
+
+
+def _schema_synthesis_diagnose_command(args) -> int:
+    """Inspect prerequisites only; never emit, register, or admit a schema."""
+    try:
+        if not re.fullmatch(r"[0-9a-f]{40}", args.compiler_revision):
+            raise InvalidRequest(
+                "compiler revision must be exactly 40 lowercase hexadecimal characters",
+                diagnostics={"revision": args.compiler_revision},
+            )
+        authority = CanonicalAuthority(
+            args.authority_root, args.authority_revision, repository=args.repository
+        )
+        # Keep the experimental pass isolated from all existing CLI subcommands.
+        from .passes.schema_synthesis import inspect_synthesis
+
+        report = inspect_synthesis(authority, args.profile, args.composition_profile)
+        report["compiler"] = {
+            "revision": args.compiler_revision,
+            "revision_basis": "caller_asserted",
+        }
+        unresolved = report.setdefault("unresolved", [])
+        unresolved.append(
+            {
+                "code": "compiler_revision_not_independently_verified",
+                "reason": "The compiler revision is caller-asserted, not independently verified.",
+            }
+        )
+        if report.get("status") != "unknown":
+            raise SemanticCompilerError(
+                "schema synthesis diagnostic must remain unknown",
+            )
+    except SemanticCompilerError as exc:
+        return _emit_failure(exc, args.cmd)
+    print(yaml.safe_dump(report, sort_keys=True))
+    return 3
 
 
 def _projection_command(args) -> int:
