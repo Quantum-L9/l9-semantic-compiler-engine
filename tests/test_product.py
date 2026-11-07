@@ -2990,8 +2990,25 @@ def test_missing_target_declared_authoritative_input_is_refused(tmp_path):
         ),
         ("authority: {}\nschema: l9.other-lock/v1\n", "lock_schema"),
         (": : :\n", "lock_unreadable"),
+        (
+            "authority: malformed\nschema: l9.semantic-compiler-authority-lock/v3\n",
+            "lock_authority_shape_not_derived_v3",
+        ),
+        (
+            "authority:\n  baseline_revision: x\n  current_global_sources: []\n"
+            "  effective_revision: y\n  repository: z\n"
+            "schema: l9.semantic-compiler-authority-lock/v3\n",
+            "current_global_sources",
+        ),
     ],
-    ids=["not_mapping", "authority_missing", "wrong_schema", "unparseable"],
+    ids=[
+        "not_mapping",
+        "authority_missing",
+        "wrong_schema",
+        "unparseable",
+        "authority_not_mapping",
+        "sources_not_mapping",
+    ],
 )
 def test_malformed_lock_is_refused(tmp_path, content, expected):
     args = _derived_state(tmp_path)
@@ -3095,3 +3112,33 @@ def test_product_lock_cli_generates_and_refuses(tmp_path, capsys):
     assert main([*common, "--authority-revision", _CANONICAL_AUTHORITY_REVISION]) == 0
     assert yaml.safe_load(capsys.readouterr().out)["status"] == "generated"
     assert _lock_failures(args) == []
+
+
+def test_catalog_output_escaping_through_a_symlink_is_refused(tmp_path):
+    from l9_semantic_compiler.engine.errors import InvalidRequest
+    from l9_semantic_compiler.product.compiler import generate_product_lock
+
+    args = _derived_state(tmp_path, generate=False)
+    outside = _subdir(tmp_path, "outside")
+    lock_dir = Path(args["authority_lock_path"]).parent
+    lock_dir.mkdir(parents=True)
+    (lock_dir / "authority").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(InvalidRequest):
+        generate_product_lock(
+            topology_path=args["topology_path"],
+            repository_path=args["repository_path"],
+            workflow_path=args["workflow_path"],
+            authority_root=args["authority_root"],
+            authority_revision=_CANONICAL_AUTHORITY_REVISION,
+            lock_path=args["authority_lock_path"],
+        )
+    assert list(outside.iterdir()) == []
+    assert not Path(args["authority_lock_path"]).exists()
+
+
+def test_canonical_blob_missing_from_the_verifying_store_is_a_failure(tmp_path):
+    args = _derived_state(tmp_path)
+    args["authority_root"] = _canonical_authority_store(
+        _subdir(tmp_path, "partial"), omit=("node_archetypes.yaml",)
+    )
+    _assert_rejected(args, "source_not_canonical_at_revision:node_archetypes.yaml")

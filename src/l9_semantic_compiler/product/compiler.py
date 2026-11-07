@@ -1300,10 +1300,20 @@ def generate_product_lock(
         raw = kinds_raw if name == _PRODUCT_KIND_CATALOG else canonical_bytes(name)
         _verify_canonical_catalog(name, raw)
         resolved[name] = raw
+    # Every output is confined before anything is written: a symlinked directory beneath the lock
+    # must never redirect a catalog write outside the lock directory or the target root.
+    lock_dir = lock_file.parent
+    for name in resolved:
+        output = lock_dir / _DERIVED_LOCK_CATALOG_DIR / name
+        if not (_inside(output, lock_dir) and _inside(output, repo_root)):
+            raise InvalidRequest(
+                "derived lock catalog output escapes the lock directory or target root",
+                diagnostics={"catalog": name, "path": str(output)},
+            )
     sources = {}
     for name, raw in resolved.items():
         relative = f"{_DERIVED_LOCK_CATALOG_DIR}/{name}"
-        atomic_write_if_changed_bytes(lock_file.parent / relative, raw)
+        atomic_write_if_changed_bytes(lock_dir / relative, raw)
         _, blob_sha, semantic_digest = _CANONICAL_CATALOG_PINS[name]
         sources[name] = {
             "blob_sha": blob_sha,
@@ -1400,7 +1410,12 @@ def verify_product_lock(
         if (source.get("blob_sha"), source.get("semantic_digest")) != (pin[1], pin[2]):
             failures.append(f"source_coordinates:{name}")
         if store is not None and tree is not None:
-            if raw != store.blob_at(tree, f"{_CANONICAL_CATALOG_ROOT}/{name}"):
+            try:
+                canonical = store.blob_at(tree, f"{_CANONICAL_CATALOG_ROOT}/{name}")
+            except SemanticCompilerError:
+                # An absent or corrupt canonical object is a verification failure, never an abort.
+                canonical = None
+            if raw != canonical:
                 failures.append(f"source_not_canonical_at_revision:{name}")
         observed[name] = document
     kinds_catalog = observed.get(_PRODUCT_KIND_CATALOG)
@@ -1460,6 +1475,9 @@ def compile_product(
     except (OSError, ValueError, yaml.YAMLError):
         if authority_root is None:
             raise
+        lock = {}
+    if lock_failures:
+        # A derived lock that failed verification is never consumed, whatever its shape.
         lock = {}
     lock_root = Path(authority_lock_path).resolve().parent
     repo_root = Path(repository_path).resolve().parent
