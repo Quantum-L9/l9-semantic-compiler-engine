@@ -90,6 +90,8 @@ l9-semantic-compiler schema-synthesis-diagnose \
 
 The authority revision anchors Git objects, but repository identity and compiler revision are caller-asserted; source and profile digests are observed rather than checked against independently supplied pins. No claim of external admission follows. An interpreter reporting no violations for observed instances does not establish schema equivalence or enforcement of every schema keyword. The report leaves governing synthesis, field-grammar binding, source dispatch, forbidden criteria, and composition conflicts unresolved.
 
+The separate in-memory `experimental.grammar_projection` module exercises how a **synthetic, caller-supplied** field grammar may be restricted using the existing selector masks. It has no CLI or authority binding and cannot generate, register, or validate production schemas. Its experimental descriptors do not prove exact selection, source dispatch, qualification, or admission; in particular, the legacy interpreter does not support all of their types. Missing selected-field grammar, unsupported operators, unprovable transformations, and unsafe input trees fail closed. This is a test fixture for a possible future design, not an implementation of the governed synthesis operation.
+
 ## Install and run
 
 From a clean checkout, install the package before invoking the module or CLI:
