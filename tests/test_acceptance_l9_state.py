@@ -857,6 +857,39 @@ def test_manifest_wiring_edited_behind_a_recomputed_digest_is_refused(tmp_path, 
     assert not out_root.exists()
 
 
+def test_manifest_interfaces_or_effects_edited_behind_a_recomputed_digest_are_refused(
+    tmp_path, capsys
+):
+    from l9_semantic_compiler.engine.canonical import digest
+
+    # v3.29.0: interfaces and effects are carried exactly from the source topology, so an edited
+    # action surface or consequential set is fabricated realization evidence, refused like ports.
+    args = _specimen_args(tmp_path)
+    root = Path(args["repository_path"]).parent
+    manifest_path = _product_manifest(args)
+    for section, edit in (
+        ("interfaces", lambda m: m["interfaces"]["forbidden_actions"].clear()),
+        ("effects", lambda m: m["effects"]["consequential_operations"].pop()),
+    ):
+        manifest = yaml.safe_load(manifest_path.read_text())
+        edit(manifest)
+        manifest["manifest_digest"] = digest(
+            {key: value for key, value in manifest.items() if key != "manifest_digest"}
+        )
+        edited = manifest_path.with_name(f"edited-{section}.yaml")
+        edited.write_text(yaml.safe_dump(manifest, sort_keys=True))
+        out_root = root / f"build/node-{section}"
+        code, failure = _cli_compile(
+            _write_wiring_request(edited, out_root, f"edited-{section}"), capsys
+        )
+        assert code == 2
+        assert (
+            failure["typed_failure"] == "l9.semantic-compiler.error/REVISION_MISMATCH"
+        )
+        assert failure["diagnostic_coordinates"]["disagreeing_sections"] == [section]
+        assert not out_root.exists()
+
+
 def _declare_kind_exception_ref(args, value):
     """Declare product.kind_exception_ref on the specimen topology and rebind its exact digest."""
     topology_path = Path(args["topology_path"])
@@ -949,7 +982,7 @@ def _derived_lock_cli_build(base: Path, capsys) -> tuple[Path, dict]:
                 "--authority-root",
                 str(authority),
                 "--authority-revision",
-                "020a94bea86e7c5c5e4107da7014ec259508f397",
+                "b085dba0533b22be24eebef80c99d8b520268afa",
                 "--output",
                 str(root / _DERIVED_LOCK),
             ]
@@ -988,7 +1021,7 @@ def test_l9_state_resolves_through_a_derived_authority_lock(tmp_path, capsys):
     assert gate["derived_authority_lock_verified"] is True
     assert not _SELF_HOST_GATES & set(gate)
     assert manifest["authority"]["authority_revision"] == (
-        "Quantum-L9/.github@020a94bea86e7c5c5e4107da7014ec259508f397"
+        "Quantum-L9/.github@b085dba0533b22be24eebef80c99d8b520268afa"
     )
     assert manifest["provenance"]["authority_lock_path"] == (
         ".l9/authority-lock/semantics.lock.yaml"

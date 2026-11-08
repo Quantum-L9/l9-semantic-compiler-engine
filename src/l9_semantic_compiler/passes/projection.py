@@ -71,6 +71,8 @@ _PRODUCT_MANIFEST_SCHEMA = "l9.product-manifest/v1"
 # fabricated wiring off as realization evidence. (Contract closure itself stays the manifest's
 # gate claim; re-resolving it needs the RepositorySpec and lock, which a compilation does not hold.)
 _MANIFEST_REALIZATION_SECTIONS = ("capabilities", "ports", "adapters")
+# Carried only when the source topology declares them (v3.29.0, ADR-026), and then exactly.
+_MANIFEST_DECLARED_SECTIONS = ("interfaces", "effects")
 _MANIFEST_PRODUCT_FIELDS = ("id", "kind", "archetype_ref")
 # The product compiler preserves the exact product-kind exception coordinate whenever the source
 # topology declares one (product_manifest.schema.yaml: manifest_product_kind_exception_ref_is_required_
@@ -163,6 +165,10 @@ def _require_applicable_subject(
             **{
                 section: topology.get(section, {})
                 for section in _MANIFEST_REALIZATION_SECTIONS
+            },
+            **{
+                section: topology.get(section)
+                for section in _MANIFEST_DECLARED_SECTIONS
             },
         }
         disagreeing = sorted(

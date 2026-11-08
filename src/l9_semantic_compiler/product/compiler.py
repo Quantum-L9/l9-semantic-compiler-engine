@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, TypeGuard
 
@@ -13,6 +13,16 @@ from ..engine.canonical import (
     atomic_write_if_changed_bytes,
     atomic_write_if_changed_text,
     digest,
+    normalize,
+)
+from ..engine.receipts import emit_receipt, validate_receipt_document
+from ..passes.implementation import (
+    COMPILATION_PROFILE,
+    IMPLEMENTATION_IR_SCHEMA,
+    STAGE,
+    ImplementationAuthority,
+    lower_implementation_ir,
+    realization_blockers,
 )
 from ..engine.compiler import SemanticCompiler
 from ..engine.errors import (
@@ -29,7 +39,12 @@ from ..passes.validate import validate_seed
 # The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
 # meaning it implements. Every consumed catalog must be bound at exactly this revision: a lock that
 # mixes revisions, or names any other one, resolves nothing.
-_CANONICAL_AUTHORITY_REVISION = "020a94bea86e7c5c5e4107da7014ec259508f397"
+#
+# CANDIDATE AUTHORITY: this revision is the head of Quantum-L9/.github#218 (semantic-foundation
+# v3.30.0 candidate, ADR-027), which carries v3.29.0 (ADR-026) beneath it. Neither release is
+# admitted. Stage 14 (ImplementationIR) is implemented against this exact candidate; re-pin to the
+# admitted revision once the canonical owner admits it. Nothing here is evidence of admission.
+_CANONICAL_AUTHORITY_REVISION = "b085dba0533b22be24eebef80c99d8b520268afa"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -40,6 +55,9 @@ _PRODUCT_KIND_CATALOG = "product_kinds.yaml"
 _AUTHORITY_MODEL_CATALOG = "authority_model.yaml"
 _PRODUCT_TOPOLOGY_SCHEMA_CATALOG = "product_topology.schema.yaml"
 _REPOSITORY_REGISTRY_CATALOG = "repository_registry.yaml"
+_BINDING_CATALOG = "binding_catalog.yaml"
+_IMPLEMENTATION_IR_SCHEMA_CATALOG = "implementation_ir.schema.yaml"
+_TECHNOLOGY_CAPABILITIES_CATALOG = "technology_capabilities.yaml"
 _CANONICAL_CATALOG_PINS = {
     _PRODUCT_KIND_CATALOG: (
         "l9.product-kinds/global@1",
@@ -63,15 +81,40 @@ _CANONICAL_CATALOG_PINS = {
     ),
     _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
         "l9.schema/product-topology@1",
-        "3ce98d488304f3d0d6252b753f192e83b042ae1b",
-        "sha256:a0a4473bebf3b86ded406d3a971a7afff36e8d7838cf03aeb108f30f9a996c95",
+        "a0aecfddae89425f54ed55340f3a71dd18e73c17",
+        "sha256:3bf12a6549b45c804d24c87c5f4599becbbe1115c254de31adebb89032e70598",
     ),
     _REPOSITORY_REGISTRY_CATALOG: (
         "l9.repository-registry/global@1",
         "25e281d388d9acb92f563426756e1b0e15571ba6",
         "sha256:cb8a9b0f27d3b7dce453cb92bb2dfd833d63de91252c64c9a42142ae0aab04df",
     ),
+    # Stage 14 (implementation) authority: the target-binding catalog, the ImplementationIR
+    # structural contract, and the technology registry the binding's technologies must resolve in.
+    _BINDING_CATALOG: (
+        "l9.binding-catalog/global@1",
+        "b759261ad9484ec94a86e206cc3875008a29e546",
+        "sha256:c0d8c06da3409bf056e3219e78c073ab0d933407eec1c28901d31b6c2835b839",
+    ),
+    _IMPLEMENTATION_IR_SCHEMA_CATALOG: (
+        "l9.schema/implementation-ir@1",
+        "79f41ae3b9acbc479cc8125a9ea830061091cf79",
+        "sha256:3acfaf8a068a91d37513e6c2de30fb63b491c759c5e975ac0908ec5e3b953da2",
+    ),
+    _TECHNOLOGY_CAPABILITIES_CATALOG: (
+        "l9.technology-capabilities/global@1",
+        "6925c6963b60b1fd1d631da37229e82a7d28bb28",
+        "sha256:93dbcfcb6416416e93cfedb6d14a1c0fb70e57a1403e2ae2e4af4db73e8521f7",
+    ),
 }
+# ProductManifest sections carried exactly when the source topology declares them
+# (product_manifest.schema.yaml, v3.29.0).
+_MANIFEST_DECLARED_SECTIONS = ("interfaces", "effects")
+_IMPLEMENTATION_AUTHORITY_CATALOGS = (
+    _BINDING_CATALOG,
+    _IMPLEMENTATION_IR_SCHEMA_CATALOG,
+    _TECHNOLOGY_CAPABILITIES_CATALOG,
+)
 
 
 def _git_blob_sha(raw: bytes) -> str:
@@ -1194,8 +1237,10 @@ def _applicable_catalogs(topology: dict, kinds_catalog: dict) -> tuple[str, ...]
 
     ProductKind, AuthorityModel and the ProductTopology schema always apply; the archetype catalog is
     the one the declared kind names; the repository registry applies only to a declared exception
-    claim. A kind the canonical catalog does not admit has no applicable archetype catalog, so no
-    lock can be derived for it.
+    claim. The Stage 14 implementation authority (binding catalog, ImplementationIR contract and
+    technology registry) always applies, because every product build carries Stage 14. A kind the
+    canonical catalog does not admit has no applicable archetype catalog, so no lock can be derived
+    for it.
     """
     product = topology.get("product") if isinstance(topology, dict) else None
     product = product if isinstance(product, dict) else {}
@@ -1214,6 +1259,7 @@ def _applicable_catalogs(topology: dict, kinds_catalog: dict) -> tuple[str, ...]
         _AUTHORITY_MODEL_CATALOG,
         _PRODUCT_TOPOLOGY_SCHEMA_CATALOG,
         str(archetype_catalog),
+        *_IMPLEMENTATION_AUTHORITY_CATALOGS,
     }
     if product.get("kind_exception_ref") is not None:
         names.add(_REPOSITORY_REGISTRY_CATALOG)
@@ -1933,6 +1979,14 @@ def compile_product(
         "architecture": t.get("architecture", {}),
         "ports": t.get("ports", {}),
         "adapters": t.get("adapters", {}),
+        # v3.29.0 (ADR-026): interfaces and effects are preserved exactly, and are required, when
+        # the source topology declares them; implementation lowering takes action routing and
+        # consequential-operation idempotency only from here.
+        **{
+            section: t[section]
+            for section in _MANIFEST_DECLARED_SECTIONS
+            if section in t
+        },
         "relationships": t.get("relationships", {}),
         "technology": t.get("technology", {}),
         "bindings": t.get("bindings", {}),
@@ -2010,6 +2064,158 @@ def compile_product(
         resolved,
         tuple(manifest_unresolved),
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Compilation Stage 14 (implementation): resolved ProductManifest -> ImplementationIR
+# ─────────────────────────────────────────────────────────────────────────────
+
+_IMPLEMENTATION_IR_FILE = "implementation-ir.yaml"
+_IMPLEMENTATION_RECEIPT_FILE = "implementation-ir.receipt.yaml"
+_IMPLEMENTATION_OPERATION = "implementation"
+
+
+@dataclass(frozen=True)
+class ImplementationBuild:
+    implementation_ir: dict
+    receipt: dict
+    blockers: tuple[dict, ...]
+
+    @property
+    def realizable(self) -> bool:
+        """True only when no required obligation is unresolved; optional ports never block."""
+        return not self.blockers
+
+
+def implementation_authority(authority_lock_path) -> ImplementationAuthority:
+    """The Stage 14 authority: each catalog pinned, byte-verified and bound at one revision."""
+    lock = _load_yaml_mapping(authority_lock_path, "semantics lock")
+    lock_root = Path(authority_lock_path).resolve().parent
+    documents = {
+        name: _pinned_catalog(lock, lock_root, name)
+        for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
+    }
+    missing = sorted(name for name, document in documents.items() if document is None)
+    if missing:
+        raise UnresolvedReference(
+            "implementation authority catalogs are not bound at the pinned canonical revision",
+            diagnostics={
+                "catalogs": missing,
+                "revision": _CANONICAL_AUTHORITY_REVISION,
+            },
+        )
+    return ImplementationAuthority(
+        revision=_CANONICAL_AUTHORITY_REVISION,
+        schema=documents[_IMPLEMENTATION_IR_SCHEMA_CATALOG] or {},
+        binding_catalog=documents[_BINDING_CATALOG] or {},
+        technology_catalog=documents[_TECHNOLOGY_CAPABILITIES_CATALOG] or {},
+    )
+
+
+def compile_implementation(
+    build: ProductBuild,
+    *,
+    authority_lock_path,
+    repository_path,
+    target_binding: str,
+) -> ImplementationBuild:
+    """Lower *build*'s resolved ProductManifest to a validated ImplementationIR plus its receipt.
+
+    Refusals are typed and leave no receipt. A produced IR that still records a required
+    obligation as unresolved is valid evidence but not realizable: its receipt result is
+    ``unresolved``, never ``pass``.
+    """
+    authority = implementation_authority(authority_lock_path)
+    ir = lower_implementation_ir(
+        manifest=build.product_manifest,
+        topology_ir=build.product_topology_ir,
+        resolved=build.resolved,
+        authority=authority,
+        binding_ref=target_binding,
+        repo_root=Path(repository_path).resolve().parent,
+        compiler_version=SemanticCompiler.version,
+    )
+    blockers = tuple(realization_blockers(ir))
+    pins = {
+        name: _CANONICAL_CATALOG_PINS[name]
+        for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
+    }
+    manifest = build.product_manifest
+    receipt = emit_receipt(
+        subject_ref=str(manifest["product"]["id"]),
+        operation=_IMPLEMENTATION_OPERATION,
+        inputs=[
+            {"ref": "l9.product-manifest/v1", "digest": manifest["manifest_digest"]},
+            *(
+                {"ref": artifact_id, "digest": semantic}
+                for artifact_id, _, semantic in pins.values()
+            ),
+        ],
+        profile={
+            "ref": COMPILATION_PROFILE,
+            "digest": (manifest.get("compiler") or {}).get("profile_digest"),
+        },
+        output={"ref": IMPLEMENTATION_IR_SCHEMA, "digest": digest(ir)},
+        governing={
+            "authority_revision": authority.revision_ref,
+            "authority_status": "candidate_not_admitted",
+            "target_binding": target_binding,
+            "stage": STAGE,
+        },
+        result="unresolved" if blockers else "pass",
+        verification={
+            "shape": "pass",
+            "semantic_rules_checked": len(authority.rules),
+            "semantic_rules": "pass",
+            "realization_blockers": [b["obligation_ref"] for b in blockers],
+        },
+        compiler_version=SemanticCompiler.version,
+    )
+    return ImplementationBuild(ir, normalize(asdict(receipt)), blockers)
+
+
+def write_implementation_build(
+    build: ImplementationBuild, output_dir
+) -> tuple[Path, Path]:
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    ir_path, receipt_path = (
+        out / _IMPLEMENTATION_IR_FILE,
+        out / _IMPLEMENTATION_RECEIPT_FILE,
+    )
+    for path, document in (
+        (ir_path, build.implementation_ir),
+        (receipt_path, build.receipt),
+    ):
+        atomic_write_if_changed_text(
+            path, yaml.safe_dump(document, sort_keys=True, allow_unicode=True)
+        )
+    verify_implementation_build(out)
+    return ir_path, receipt_path
+
+
+def clear_implementation_build(output_dir) -> None:
+    """Remove this stage's own outputs, so a refused rebuild cannot leave a prior ``pass`` behind."""
+    out = Path(output_dir)
+    for name in (_IMPLEMENTATION_RECEIPT_FILE, _IMPLEMENTATION_IR_FILE):
+        (out / name).unlink(missing_ok=True)
+
+
+def verify_implementation_build(output_dir) -> dict:
+    """The written IR still has the exact bytes its receipt claims; an altered IR fails closed."""
+    out = Path(output_dir)
+    receipt = _load_yaml_mapping(
+        out / _IMPLEMENTATION_RECEIPT_FILE, "implementation receipt"
+    )
+    validate_receipt_document(receipt)
+    ir = _load_yaml_mapping(out / _IMPLEMENTATION_IR_FILE, "implementation IR")
+    claimed = (receipt.get("output") or {}).get("digest")
+    if receipt.get("operation") != _IMPLEMENTATION_OPERATION or digest(ir) != claimed:
+        raise RevisionMismatch(
+            "ImplementationIR does not match its compilation receipt",
+            diagnostics={"claimed": claimed, "observed": digest(ir)},
+        )
+    return ir
 
 
 def write_product_build(build: ProductBuild, output_dir="build/product"):

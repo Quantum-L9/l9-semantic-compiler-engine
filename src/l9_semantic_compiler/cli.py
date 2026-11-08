@@ -29,8 +29,11 @@ from .passes.projection import (
 )
 from .passes.validate import validate_seed
 from .product.compiler import (
+    clear_implementation_build,
+    compile_implementation,
     compile_product,
     generate_product_lock,
+    write_implementation_build,
     write_product_build,
 )
 from .selfhost.reconcile import reconcile
@@ -53,6 +56,22 @@ def main(argv=None):
         "--authority-root",
         default=None,
         help="Quantum-L9/.github object store: verify the lock as a derived target lock first",
+    )
+    ib = sub.add_parser(
+        "implementation-build",
+        help="Stage 14: lower the resolved ProductManifest to a validated ImplementationIR",
+    )
+    ib.add_argument("--output-dir", default="build/implementation")
+    ib.add_argument("--topology", default="product-topology.yaml")
+    ib.add_argument("--repository-spec", default="repository-spec.yaml")
+    ib.add_argument("--workflow-spec", default="workflow-spec.yaml")
+    ib.add_argument("--authority-lock", default="semantics.lock.yaml")
+    ib.add_argument("--contract-catalog", default="contracts/compiler-core.yaml")
+    ib.add_argument("--authority-root", default=None)
+    ib.add_argument(
+        "--target-binding",
+        required=True,
+        help="admitted target binding coordinate, e.g. l9.binding/python-gate-node@1",
     )
     pl = sub.add_parser("product-lock")
     pl.add_argument("--topology", required=True)
@@ -250,6 +269,51 @@ def main(argv=None):
             )
         )
         return 0 if b.resolved else 2
+    if args.cmd == "implementation-build":
+        # A refusal must never leave an earlier run's receipt claiming this directory passed.
+        clear_implementation_build(args.output_dir)
+        try:
+            product = compile_product(
+                topology_path=args.topology,
+                repository_path=args.repository_spec,
+                workflow_path=args.workflow_spec,
+                authority_lock_path=args.authority_lock,
+                contract_catalog_path=args.contract_catalog,
+                authority_root=args.authority_root,
+            )
+            built = compile_implementation(
+                product,
+                authority_lock_path=args.authority_lock,
+                repository_path=args.repository_spec,
+                target_binding=args.target_binding,
+            )
+            paths = write_implementation_build(built, args.output_dir)
+        except SemanticCompilerError as exc:
+            print(
+                yaml.safe_dump(
+                    {
+                        "status": "refused",
+                        "typed_failure": exc.typed_ref,
+                        "message": str(exc),
+                        "diagnostics": exc.diagnostics,
+                    },
+                    sort_keys=True,
+                )
+            )
+            return 2
+        print(
+            yaml.safe_dump(
+                {
+                    "status": "realizable" if built.realizable else "unresolved",
+                    "realization_blockers": [
+                        b["obligation_ref"] for b in built.blockers
+                    ],
+                    "files": [str(p) for p in paths],
+                },
+                sort_keys=True,
+            )
+        )
+        return 0 if built.realizable else 2
     if args.cmd == "product-lock":
         try:
             lock = generate_product_lock(

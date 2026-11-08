@@ -1,0 +1,33 @@
+schema: l9.semantic-compiler-acceptance-specimen/v1
+purpose: 'Stage 14 implementation evidence for the l9-state acceptance specimen: exactly the source files the
+  l9.state ProductTopology names as port and adapter implementation_ref coordinates, carried byte-exact so the
+  compiler verifies those coordinates against real code. Carried as one deterministic source.tar.gz (USTAR, mtime 0,
+  uid/gid 0, sorted members, gzip mtime 0) so repository text writers can never alter the evidence bytes. Tests
+  extract it onto a temporary copy of tests/specimens/l9-state, verifying every member against files below; the
+  topology specimen itself is unchanged.'
+authority_class: evidence
+semantic_owner: l9-state
+rules:
+- specimen_is_evidence_not_semantic_authority
+- specimen_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- compiler_tests_must_not_mutate_the_specimen_in_place
+- specimen_does_not_make_the_compiler_a_state_semantic_owner
+- carried_source_is_parsed_for_top_level_symbols_never_imported_or_executed
+provenance:
+  source_repository: Quantum-L9/l9-wip
+  source_pull_request: Quantum-L9/l9-wip#27
+  source_revision: ce0c4973af31aa68741014febef1364ba58f3e3f
+  source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
+  retrieved: '2026-11-08'
+  carried_subset: the six files named by implementation_ref in product-topology.yaml (ports.inbound,
+    ports.outbound, adapters.inbound, adapters.provider, adapters.integration); nothing else
+archive:
+  path: source.tar.gz
+  sha256: sha256:7ef4e9b93d6ff1189301f6c5d15100155cedd3c238d0eceacf957895907f2003
+files:
+  src/l9_state/adapters/memory.py: sha256:d96b12e5bb8068fdf8f765bc3c03398b1085a9b10bb6a0e355beebe773dfedd9
+  src/l9_state/adapters/mongodb.py: sha256:52695e04079c5ab5aa96a66183cc70172645a091e5be7918be23ffc1cc9cfa51
+  src/l9_state/bindings/gate.py: sha256:54c624e571ca8a5192aca57cfcebcb2a314cd787ab8424f7dbaee7a5de2a852d
+  src/l9_state/catalog.py: sha256:1f0424f68a2497ed5ba3fc7984ce7c631bdbb4b837b3b8d0325a194ac348697e
+  src/l9_state/ports.py: sha256:d83c31eb8370c04075d9ccc1665e55e18f750cfb6db63e702edb6241b412226c
+  src/l9_state/service.py: sha256:cb49d9b7881daf985ece3dcc16e222d819e0bb50d39b61eb0a8daf6d871afdb9
