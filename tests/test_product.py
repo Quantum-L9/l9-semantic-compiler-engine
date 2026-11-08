@@ -393,7 +393,7 @@ _CANONICAL_CATALOGS = (
     "product_topology.schema.yaml",
     "repository_registry.yaml",
 )
-_CANONICAL_AUTHORITY_REVISION = "734c216220168fb565c209b3aa3c22bd09f57fae"
+_CANONICAL_AUTHORITY_REVISION = "b085dba0533b22be24eebef80c99d8b520268afa"
 _REPOSITORY_SELF_HOST_GATES = {
     "local_contract_catalog_valid",
     "local_composition_boundary_resolved",
@@ -2595,45 +2595,46 @@ def test_registry_binding_logic_requires_one_current_entry_with_the_subject_coor
 # Derived target-product authority locks (R3)
 # ─────────────────────────────────────────────────────────────────────────────
 
-# The exact Quantum-L9/.github objects that name revision 734c2162: the commit, its root tree and its
+# The exact Quantum-L9/.github objects that name revision b085dba0: the commit, its root tree and its
 # semantics/ tree, as zlib-compressed git loose objects. A git object's id is the SHA-1 of its own
 # bytes and _GitObjectStore verifies every object against that id, so these cannot stand in for any
 # other revision. The catalog blobs come from the byte-exact admitted copies in this repository.
 _CANONICAL_GIT_OBJECTS = {
-    "734c216220168fb565c209b3aa3c22bd09f57fae": (
-        "eJyVVE1z4kYQzVm/oo+bMghJIL42SUUYbMvGeI3AG/viGmZaaBZpJGtG2PjXpyUIuWwOmYKqUav79es3"
-        "b8TzLJMGXN/r/mJKRGDduBfzvt/rIvddZ8BGiH5/5AqPD4bC6fc93vcGI9cqWInKgOP0WG+08ZjDuOv7"
-        "8bA73IzQjZH3mTeInf5G9Hux27dYZZK8hMuUVQLhN5WXWKSHP5kySZkXkts8z/4AdzDquY7bHTpw4dCy"
-        "eEPQ4P+v3BZbLbfQrtdkdh0uIIpuIAqvF8FqvZw1cQvW7iJcO+lNUK9H+k/v692cdxf5/PvT7v7H2r1f"
-        "7erYtpx/6vgqjK56m8Pw8eLq7tMbPBe7O3cd6cnkIrOAZZX7uLtVm6muK6YvXuoE5/Xyya5nhBbSfrKq"
-        "I5fdxSe7dNOXaeguVjP/SOJeP98tAwu2t3qbCblIOjM5fwv1rffQ7yue6d1+MlCzW3XtBtOdKFffdPS0"
-        "v9zq23SgV1fTx5fg9lpUTrZde9+fJ6KQL0MLeBD+bh3lmC2mPxPDEjnXXzRmJK3k+tcxlMjzUkCYFSlm"
-        "dNzMyFyFS5oTlagDIBUE02Xb8QbAlACTIOy7dtexHeAUkIIZtKz2OemIqEEgl5rANPjtwbip22DC9jIv"
-        "2zxXpmTcUFJBfVDxA2g0TYP35GAB4IfURqotZIwnUmF5AGoFKqektEQmDlCU+R5BmlaDbQ4FCqhUiTpP"
-        "97SlTZWaFmH9Q7vELN+zFPIY8gLLZtTXEmMbllWKwPOqHldTk3dQ1NMgKpsmW87msyCavT4F83AarMKH"
-        "xXnIt4qlMpa8wQJ2vi3wLk3SNK1UlgtKQUFMyMeFTMnq7tBzfYZjcEdQUnMNJ97HYSI6B4RYfpiqRCiY"
-        "1qhbzRye2/FcQtIJKxAUbqnznsrprhLED+QGhQ2rn4otFU1fn1fNldQjHaQmrJRtME1JMm3KilPLWiOV"
-        "Hr4Cg5TQT7nvTBoN9Zj0E82dFbCTStQa3QTRzSyyiZbn92sRS9yiqkWmpLMYZBzPJeMQIEdBs9nwQI2a"
-        "d1p+1AolTG2pJJZHUdoJ08nXJoHokx9zcgLBV+qUaVvWaSpsn41tF4dxbSE6jxb4A/gWRFELHLgKwrlN"
-        "ltoRlVNR6/jIE+Q7q1a4eTSoa6OlJxD7bHnyEJPkafav+ZtzETnqoztrZSxSCtOYuF3m7aD5LqJoT4jU"
-        "6Rv3UFR0L2z/vz521jGvHaGu79AYEmMKPe50eBO3mezwXGBHH9+/Ou7g433zUam3v/LuD+3vP9bysI8r"
-        "62+ZxfYB"
+    "b085dba0533b22be24eebef80c99d8b520268afa": (
+        "eJx9VNsOokgQ3We+opN9mYmj0C0IbGY3g4KoCAIqom9N01yUm1xE+Pp1Jpt92mw9VCWVc05SSZ1DyjxP"
+        "WwCRxP3W1pSCiBMkgiCHiRhJmCISSigIcCByWMRhICwWC1mWJcpUuKZFCyjCCEIhFDkqUQ7PZShKiMi8"
+        "BHFAAzkiooBlCP/Fi3P+I79AiIMLKfroCQRxcjDHeE4QCkJOjgQxwpTBXZuUNdjGn7akQ5YW4Pscijwv"
+        "ysKE1EPVlu+wjH90Da2bWVHWtMqGWZy2SRfMSJn/BaAo85CXBVkAU07gOIb8OralNdDTdtMF4Ps/tB//"
+        "S4uruEljMP1ZS03fWsDWbXDc6pZyOrvarz0DGNA3a7JUlOVKUZyls3tK2zFYuSuIHbHrhHOSKYpy6xRH"
+        "0aTsvj53T1t4CclD27lcPGClYEDMxukdup2+dyTfZn1DstQ+rldX/9SNJJaa0Nzy78oN4EZ+jJMGCqxz"
+        "rtSR3j3uplxbBhTJnWD3fY+F4VXR06s27QOiD3kvo3Jf9Wy5o9dR6oWJH2lNZwz9g2TEXUUuNWNRK0QG"
+        "kEdk6aEkSm9vs7h2y/ljve48rlk2gqk3+yKG+bDfm5XvX9Uq9FQ4Nsf7Od2phbDx+FhnAJYtO9waKTc8"
+        "7eXk+iT7GqPibQ3VSjezZO8/YX7mF0EiWXrMPwqaWtm4QSdFyqv3tn8xwLB3rGMHF89ds8elaKLoMNg3"
+        "f5AFluNxItLTpf/A40Fy2VzYrqLdpkus2+YYL1E9SiYDtnJPrnGYsqOnGYtmTxunzXBdH0Ihw7iNN6ic"
+        "v+W0qd+JT7U43/OC54y34na+EJ+tLAZwaXFbu3q8ffSTBNuIr1W0djSbnMWrRzO0CL2xNeRDD82Su0O7"
+        "eNpyPWxOzorO+VHlGNDdDk+tKS9cqN7LBRcOFdJ7sYejTErlkVELGeLTUjT6qG+BtjWh4TrSQeBh5dNE"
+        "qy4MyJEUmM4lf5vBqB/paeMazrpMrpPJPfu8ycRU7oen9bzUxKxcpRluhC4nvFgapVceY1NjgOoa4YLg"
+        "ieolB2X5kKAfUN6gBmQRq/q0nhzo2Ofpsc1yBzfu/PlAVX42rMvuen+9LcSAjdfKfCJtFM2MfcVZZHh3"
+        "YMCfk/bn+PX7mqX+tyMYk9YxBVWXZaCmz442LfgdQQlEdZkDp8NF2+XTvcySDHchneZlkGaU/RiaFnSK"
+        "s4wWUxgjigKGiShuvzQ0/3BS0nz9AzRt3ZG2q3EGSFm0NSYtiD5ZkcmzNK8ymn/SBrdpWUzTmn1B8OU1"
+        "n825GQcILsI0xC39BhTVnXJI/AZcfqp8/Rt4aJiF"
     ),
-    "a3f4fc6543ec5107a9ee5691d2c78d0662c62791": (
-        "eJwrKUpNVbA0MmYwMQACBb30zJKM0iSGyTmR7J9/Cv2+qbq8Ws4nbP29d/prDA0MzExMwEoy0/Pyi1IZ"
-        "NmzZns1wZmV/Wo7H/rzS/pozn+dnQs3JsWTw7xC/83/H+Yxm99iSfsmCZaHCrCehsmXFyfkpqQx6ebeD"
-        "ZrY8+boi9Unf26RDXz97vHkCs6UyMTcnJzOvRK8yN4fh4LULPiaBrAc3iDcEpJ+Pm/ws2H0HVKGju6tf"
-        "SLBebgpDYtLH+W19PJySr6+pO7nt+bBEmf8tVJGzv4trvL9bvLO/n0uocwhItYPO18bwPXOL/1zemyP6"
-        "y5xPsNU8H67aLyTI0yk0xNPPHaR06g3JJzdOnGlytZBdZzKrIG69N9tzqFIfT2dXv2BXhiSnGcW+3xls"
-        "59h4aTz89/jllE/TRaBKfBOzU9Myc1IZPkza9aIz3Yr17LeFiQVNWqnadyZ8gqoJcnV08XUF2ZU5Q36J"
-        "wNnXS9mr2WLnV/axz5rBzQJTlFqQr5ebzSAnIjTla9Ga494+uw7+vsXM5K/5aRNUSbCrc2iQZ0gkyKSl"
-        "jG+d/Od2lW0tXejYK2XMtMzs/AmYstCAAP8gcDBIBswUyfya9T4qTinuu8yvV0eMHU2gqkL8XfxBSnoq"
-        "M1XerRT/63989x/tGrekbY1TAyDxmJKfXMzwJ/3iOo1CvdUHXvEkP/eYr/JvsvRiqAk5Obl6JRUlDB9K"
-        "1r8JL/qle8JF8uIPyyPe3avNPkJMyC8oZmCZt/XldI7zTvOzn/0zsmTRMpc33AORLcjPyUzOTC1mWK8n"
-        "bjVjRTVrLofUXvkd3+/8MbwzDaKkCBgoRSXFDJNO++nrHXrkHi1RdejC/7x1gkdr2qAqSnNSi1OBSrb+"
-        "rPzH3Wry9aIxb1nKjtSPy05PzIMoKU4uyiwAqph1SzllV2x8d7fpq/RG7oMl9mtrGKEqUnMT80oygd6d"
-        "xnrivs+8JQ+uqb8K2V/esG4XA4crRE1Jam5BTmIJ0Lksz5K2Z7lN/7PhvdXNx5Ip200DFiVBg6Q8vyg7"
-        "LSe/XBeYtFOL0hKTU3WLUtMzi0uKKsEpfdUz7deeLhXmQXtEz83/MY97zmbGKQDpKHSY"
+    "f058c210ac7f8ae2cd82bbab70a7adb56669998e": (
+        "eJwrKUpNVbA0NWcwMQACBb3knMTSlFSGjJ93P1y4u5CzQGrBvctN740Usnq3QlWkZ5ZklCYxTM6JZP/8"
+        "U+j3TdXl1XI+YevvvdNfY2hgYGZiAlaSmZ6XX5TK0JrpcG65oPTR2APbwjLLK9c/F0raAzUnx5LBv0P8"
+        "zv8d5zOa3WNL+iULloUKs56EypYVJ+cD3aGXdztoZsuTrytSn/S9TTr09bPHmycwWyoTc3NyMvNK9Cpz"
+        "cxgOXrvgYxLIenCDeENA+vm4yc+C3XdAFTq6u/qFBOvlpjD0tlgzF5o9W/7Iu8XqV3hzbMbxBhOoImd/"
+        "F9d4f7d4Z38/l1DnEJBqB52vjeF75hb/ubw3R/SXOZ9gq3k+XLVfSJCnU2iIp587SOnUG5JPbpw40+Rq"
+        "IbvOZFZB3HpvtudQpT6ezq5+wa4MSU4zin2/M9jOsfHSePjv8cspn6aLQJX4JmanpmXmpDJ8mLTrRWe6"
+        "FevZbwsTC5q0UrXvTPgEVRPk6uji6wqyK3OG/BKBs6+Xslezxc6v7GOfNYObBaYotSBfLzebQU5EaMrX"
+        "ojXHvX12Hfx9i5nJX/PTJqiSYFfn0CDPkEiQSUsZ3zr5z+0q21q60LFXyphpmdn5EzBloQEB/kHgYJAM"
+        "mCmS+TXrfVScUtx3mV+vjhg7wgItxN/FH6SkpzJT5d1K8b/+x3f/0a5xS9rWODUAEo8p+cnFDLHKRi3C"
+        "2QebO606rRoK3j3k/JdRAjUhJydXr6SihOFDyfo34UW/dE+4SF78YXnEu3u12UeICfkFxQws87a+nM5x"
+        "3ml+9rN/RpYsWubyhtBUVJCfk5mcmVrMsF5P3GrGimrWXA6pvfI7vt/5Y3hnGkRJETBQikqKGSad9tPX"
+        "O/TIPVqi6tCF/3nrBI/WtEFVlOakFqcClWz9WfmPu9Xk60Vj3rKUHakfl52emAdRUpxclFkAVDHrlnLK"
+        "rtj47m7TV+mN3AdL7NfWMEJVpOYm5pVkAr07jfXEfZ95Sx5cU38Vsr+8Yd0uBg5XiJqS1NyCnMQSoHNZ"
+        "niVtz3Kb/mfDe6ubjyVTtpsGLEqCBkl5flF2Wk5+uS4waacWpSUmp+oWpaZnFpcUVYJT+qpn2q89XSrM"
+        "g/aInpv/Yx73nM2MUwD2OYFi"
     ),
     "9605c8df4c9ea4e0d627ea54bf7780aeba000845": (
         "eJyNWHkglHkfV+sI69jkiOSIQjkSu4mSUs5qLel9s0yPZx7jyczzjGeeGYYa1To7JNPpSqVL2DZaqxzL"
@@ -2683,7 +2684,7 @@ _CANONICAL_GIT_OBJECTS = {
         "neif1892+aSQjNbkBfVk5861cn7ix6opm/PKdsatNcH/A8/3q3o="
     ),
 }
-_CANONICAL_ROOT_TREE = "a3f4fc6543ec5107a9ee5691d2c78d0662c62791"
+_CANONICAL_ROOT_TREE = "f058c210ac7f8ae2cd82bbab70a7adb56669998e"
 _DERIVED_LOCK = ".l9/authority-lock/semantics.lock.yaml"
 _SPECIMEN_STATE = Path("tests/specimens/l9-state")
 _STATE_CATALOGS = (
@@ -2698,7 +2699,7 @@ _STATE_CATALOGS = (
 
 
 def _canonical_authority_store(tmp_path, omit=(), forge=None, corrupt=()):
-    """A git object store holding the real objects of Quantum-L9/.github@734c2162.
+    """A git object store holding the real objects of Quantum-L9/.github@b085dba0.
 
     *omit* leaves catalog blobs out; *forge* maps a catalog name to bytes written under that
     catalog's real blob id, which the object store must then refuse.
