@@ -24,7 +24,17 @@ from ..engine.selectors import (
     selections_overlap,
     selects_content,
 )
+from ..engine.receipts import validate_receipt_document
 from .equivalence import _first_divergence
+from .payload_validation import (
+    PAYLOAD_VALIDATION_FIELD,
+    RegisteredSchema,
+    declared_protocol,
+    resolve_registered_schema,
+    validate_composition_payload,
+    validate_projection_payload,
+    verify_profile_source_membership,
+)
 from .validate import schema_violations
 
 
@@ -281,6 +291,7 @@ _PROJECTION_MECHANICAL = frozenset(
         "output",
         "successor_of",
         "breaking_changes",
+        PAYLOAD_VALIDATION_FIELD,
     }
 )
 _PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
@@ -296,6 +307,7 @@ _COMPOSITION_MECHANICAL = frozenset(
         "merge_strategy",
         "conflict_result",
         "output",
+        PAYLOAD_VALIDATION_FIELD,
     }
 )
 _COMPOSITION_DECLARED = frozenset({"required_provenance"})
@@ -724,6 +736,54 @@ def _payload_schema_criterion(
     return _criterion("pass", schema=schema_id, schema_artifact=defining.coordinate())
 
 
+# -- source-class dispatch (l9.payload-validation/source-class-dispatch@1) --------------------
+# The output schema is chosen from the verified profile and the verified source class at the
+# pinned authority revision, never from any field of the payload. Profiles that do not declare
+# the protocol keep the legacy criterion above unchanged.
+
+
+def _projection_schema(
+    authority: CanonicalAuthority, profile: ResolvedProfile
+) -> RegisteredSchema:
+    registered = resolve_registered_schema(
+        authority,
+        profile.record["output"]["schema"],
+        kind="projection",
+        profile_ref=profile.ref,
+    )
+    verify_profile_source_membership(registered, list(profile.record["sources"]))
+    return registered
+
+
+def _composition_namespaces(
+    authority: CanonicalAuthority, profile: ResolvedProfile
+) -> list[tuple[str, str]]:
+    """The composed projection profile's classes and sources, re-resolved from authority."""
+    target = resolve_projection_profile(
+        authority, profile.record["composes"]["projection_profile"]
+    )
+    return [
+        (cls, authority.resolve_source(target.catalog, cls).ref)
+        for cls in target.record["sources"]
+    ]
+
+
+def _successor_composition_criterion(
+    authority: CanonicalAuthority, profile: ResolvedProfile, payload: Any
+) -> dict[str, Any]:
+    registered = resolve_registered_schema(
+        authority,
+        profile.record["output"]["schema"],
+        kind="composition",
+        profile_ref=profile.ref,
+    )
+    return validate_composition_payload(
+        payload,
+        schema=registered,
+        namespaces=_composition_namespaces(authority, profile),
+    )
+
+
 def _check_profile_fields(
     record: dict[str, Any], mechanical: frozenset[str], declared: frozenset[str]
 ) -> None:
@@ -741,6 +801,7 @@ def resolve_projection_profile(
     profile = authority.resolve_profile(profile_ref)
     record = profile.record
     _check_profile_fields(record, _PROJECTION_MECHANICAL, _PROJECTION_DECLARED)
+    declared_protocol(record, profile_ref)
     sources = record.get("sources")
     if not isinstance(sources, dict) or not sources:
         raise InvalidProfile(
@@ -880,6 +941,11 @@ def project_profile(
                 "source_classes": classes,
             },
         )
+    registered = (
+        _projection_schema(authority, profile)
+        if declared_protocol(profile.record, profile.ref) is not None
+        else None
+    )
     artifacts = []
     for source in resolved:
         _verify_pin(
@@ -889,6 +955,14 @@ def project_profile(
             source.document.document,
             profile.record["sources"][source.source_class]["selectors"],
         )
+        if registered is not None:
+            # validate_projected_payload: the verified source class selects the descriptor.
+            validate_projection_payload(
+                normalize(payload),
+                schema=registered,
+                source_class=source.source_class,
+                source_ref=source.ref,
+            )
         artifact = {
             "schema": PROJECTION_ARTIFACT_SCHEMA,
             "source_ref": source.ref,
@@ -1016,9 +1090,17 @@ def verify_projection_artifact(
             ),
         )
     criteria["selection_equivalence"] = _criterion("pass", selectors=len(coverage))
-    criteria["payload_schema"] = _payload_schema_criterion(
-        authority, profile.record, artifact["payload"]
-    )
+    if declared_protocol(profile.record, profile.ref) is None:
+        criteria["payload_schema"] = _payload_schema_criterion(
+            authority, profile.record, artifact["payload"]
+        )
+    else:
+        criteria["payload_schema"] = validate_projection_payload(
+            artifact["payload"],
+            schema=_projection_schema(authority, profile),
+            source_class=source_class,
+            source_ref=source.ref,
+        )
     if "successor_of" in profile.record:
         criteria["successor_of"] = _succession_criterion(authority, profile)
     criteria.update(
@@ -1106,6 +1188,7 @@ def resolve_composition_profile(
     profile = authority.resolve_profile(profile_ref)
     record = profile.record
     _check_profile_fields(record, _COMPOSITION_MECHANICAL, _COMPOSITION_DECLARED)
+    protocol = declared_protocol(record, profile_ref)
     accepts = record.get("accepts")
     if not isinstance(accepts, list) or "projection_artifact" not in accepts:
         raise InvalidProfile(
@@ -1139,7 +1222,22 @@ def resolve_composition_profile(
                 "source-namespaced composition names exactly one projection_profile",
                 diagnostics={"profile_ref": profile_ref, "composes": composes},
             )
-        resolve_projection_profile(authority, composes["projection_profile"])
+        target = resolve_projection_profile(authority, composes["projection_profile"])
+        if declared_protocol(target.record, target.ref) != protocol:
+            raise InvalidProfile(
+                "a composition and the projection profile it composes must declare one "
+                "payload-validation protocol",
+                diagnostics={
+                    "criterion": "payload_schema",
+                    "profile_ref": profile_ref,
+                    "projection_profile": target.ref,
+                },
+            )
+    elif protocol is not None:
+        raise InvalidProfile(
+            "source-class dispatch requires a source-namespaced composition",
+            diagnostics={"criterion": "payload_schema", "profile_ref": profile_ref},
+        )
     return profile
 
 
@@ -1273,6 +1371,23 @@ def compose_projections(
         verified.append((component, report))
     profile = resolve_composition_profile(authority, profile_ref)
     _verify_pin("composition_profile", profile_ref, profile_digest, profile.digest)
+    protocol = declared_protocol(profile.record, profile.ref)
+    for component, _ in verified:
+        component_profile = resolve_projection_profile(
+            authority, component["projection_profile_ref"]
+        )
+        if (
+            declared_protocol(component_profile.record, component_profile.ref)
+            != protocol
+        ):
+            raise InvalidProfile(
+                "component was projected under a different payload-validation protocol",
+                diagnostics={
+                    "criterion": "payload_schema",
+                    "profile_ref": profile.ref,
+                    "projection_profile_ref": component_profile.ref,
+                },
+            )
     if profile.record["merge_strategy"] == _NAMESPACED_MERGE:
         if duplicates:
             raise AmbiguousSemantics(
@@ -1309,6 +1424,9 @@ def compose_projections(
             }
             for c, _ in verified
         ]
+    if protocol is not None:
+        # validate_composed_payload: exact namespaces, each by its own source class.
+        _successor_composition_criterion(authority, profile, normalize(payload))
     composed = {
         "schema": COMPOSED_ARTIFACT_SCHEMA,
         "composition_profile": {"ref": profile.ref, "digest": profile.digest},
@@ -1374,8 +1492,12 @@ def verify_composed_projection(
         ),
         "component_freshness": _criterion("pass", revision=authority.revision),
         "composition_equivalence": _criterion("pass"),
-        "payload_schema": _payload_schema_criterion(
-            authority, profile.record, composed["payload"]
+        "payload_schema": (
+            _payload_schema_criterion(authority, profile.record, composed["payload"])
+            if declared_protocol(profile.record, profile.ref) is None
+            else _successor_composition_criterion(
+                authority, profile, composed["payload"]
+            )
         ),
     }
     criteria.update(_declared_constraints(profile.record, _COMPOSITION_DECLARED))
@@ -1384,3 +1506,90 @@ def verify_composed_projection(
             if criterion["status"] not in {"pass", "not_applicable"}:
                 criteria[f"component:{ref}:{name}"] = criterion
     return {"criteria": criteria, "components": component_reports}
+
+
+# -- receipt binding (consumer side) ------------------------------------------------------------
+
+
+def _verify_receipt_binding(
+    receipt: Any,
+    *,
+    subject_ref: str,
+    output_digest: str,
+    profile: dict[str, Any],
+    criteria: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """A receipt binds exactly what independent re-resolution recomputes, nothing it asserts."""
+    validate_receipt_document(receipt, expected_subject_ref=subject_ref)
+    identity = digest(
+        {
+            **{k: v for k, v in receipt.items() if k != "receipt_digest"},
+            "receipt_identity": "pending",
+        }
+    )
+    expected_identity = "l9.receipt-instance/" + identity.split(":", 1)[1]
+    observed = {
+        "receipt_identity": receipt.get("receipt_identity"),
+        "output": receipt.get("output"),
+        "profile": receipt.get("profile"),
+        "payload_schema": (
+            (receipt.get("verification_basis") or {}).get("criteria") or {}
+        ).get("payload_schema"),
+    }
+    expected = {
+        "receipt_identity": expected_identity,
+        "output": {"ref": subject_ref, "digest": output_digest},
+        "profile": profile,
+        "payload_schema": criteria["payload_schema"],
+    }
+    for field, value in expected.items():
+        if normalize(observed[field]) != normalize(value):
+            raise RevisionMismatch(
+                "receipt does not bind the independently re-resolved result",
+                diagnostics={
+                    "criterion": f"receipt_{field}",
+                    "expected": value,
+                    "observed": observed[field],
+                },
+            )
+    return {"status": "pass", "receipt_identity": expected_identity}
+
+
+def verify_projection_receipt(
+    authority: CanonicalAuthority, artifact: Any, receipt: Any
+) -> dict[str, Any]:
+    """Verify a projection receipt by re-resolving its artifact from pinned authority.
+
+    The payload schema, source class and source identity the receipt records are
+    recomputed independently; a producer-supplied name is never trusted.
+    """
+    report = verify_projection_artifact(authority, artifact)
+    return _verify_receipt_binding(
+        receipt,
+        subject_ref=projection_ref(
+            artifact["projection_profile_ref"], artifact["source_ref"]
+        ),
+        output_digest=artifact["projection_digest"],
+        profile={
+            "ref": artifact["projection_profile_ref"],
+            "digest": artifact["projection_profile_digest"],
+        },
+        criteria=report["criteria"],
+    )
+
+
+def verify_composed_receipt(
+    authority: CanonicalAuthority,
+    composed: Any,
+    components: list[Any],
+    receipt: Any,
+) -> dict[str, Any]:
+    """Verify a composition receipt by recomposing from verified components."""
+    report = verify_composed_projection(authority, composed, components)
+    return _verify_receipt_binding(
+        receipt,
+        subject_ref=composed_ref(composed["composition_profile"]["ref"], components),
+        output_digest=composed["composition_digest"],
+        profile=dict(composed["composition_profile"]),
+        criteria=report["criteria"],
+    )
