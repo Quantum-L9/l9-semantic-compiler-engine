@@ -8,12 +8,12 @@ bindings:
 - source_class: vocabulary
   source_ref: l9.source/vocabulary@1
   source_path: semantics/vocabulary.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:16eb619cbba463f6aaf023f62232e8dc9acb509d42ee7b472497ef002135935d
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/vocabulary@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/vocabulary.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:d7849caf7e25d62e3f016380febf5bea3069605f5e3f71d323b32276bb26f3de
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:7943a796b0ef57448e7e4d18ea092085accc6c07f6f79234949c73d3782d8ea0
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.terms.projection
@@ -65,12 +65,12 @@ bindings:
 - source_class: invariants
   source_ref: l9.source/invariants@1
   source_path: semantics/invariants.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:771e3509703ea7d177a4bbac965e126f77f390ec359d1544854d95ec4374082a
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/invariants@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/invariants.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:a9c181de3858729626cac901de5761dcd3f60d9e9f7509ae284fc3fb6152021b
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:c0494c929f5d69e41a0f0fbb09be497597aa71f1227a66a209afc7961a1ccac1
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.invariants[*].id
@@ -82,12 +82,12 @@ bindings:
 - source_class: contracts
   source_ref: l9.source/contracts@1
   source_path: semantics/contracts.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:f1fcc979534d0aa34783710657ae36d765f7078e6ab20dc3b11a31d576539d79
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/contracts@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/contracts.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:850243a50deeb478111ee9fd2d8db5c27761ca80c55f23c2ffb7e8ff236ef58b
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:1e3c2a5788dcd2b941ff4109aa450a6725c27b83cb8e6ffe860a9619ee0ce1b5
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.contracts[*].id
@@ -102,12 +102,12 @@ bindings:
 - source_class: requirement_model
   source_ref: l9.source/requirement-model@1
   source_path: semantics/requirement_model.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:7865723e78b7f02817db9d5f54aedb1350cb08b45d42759c8bdafeba1320c7c2
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/requirement-model@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/requirement_model.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:3c33ae3b73f3fba132724c476515f46758ed658aa4730f136bb6954fdb5b93ea
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:6da8634ca11f3eca4617139fdda3123a9615a448afd30a11cd5a42d5f3551527
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -119,12 +119,12 @@ bindings:
 - source_class: resolution_model
   source_ref: l9.source/resolution-model@1
   source_path: semantics/resolution_model.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:3c0636b0eaca00789d6ced5425fb1c3a314319dd00525dd5f811f38f81c365fc
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/resolution-model@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/resolution_model.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:5d0d1bca0a48d06b0448736f1f7318c50725d8e1ac8499509fd75caad9c0298d
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:ff1a171e8bbb3b3d3097068e231f8e5a42083890610fab144de69de623b02d53
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -136,12 +136,12 @@ bindings:
 - source_class: architecture_rules
   source_ref: l9.source/architecture-rules@1
   source_path: semantics/architecture_rules.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:7026597235f9a5ba168f325f92fcdb7f00c495cd04ce364ca4d70f4c51ccacbe
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/architecture-rules@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/architecture_rules.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:75ca3b0e5bdfcc062f385856505f231ecdcf66ed5a7a2ee7d7abeed5e66597d8
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:19b92cb4951435a750b5b21bd4ff8d239ce6f6accf44dd2c5a3ec2d861c3a3ea
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -153,12 +153,12 @@ bindings:
 - source_class: product_topology
   source_ref: l9.source/product-topology-schema@1
   source_path: semantics/product_topology.schema.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:a2510f4fc80b755d25b66c08f0d723e2f14b65966d6689b8b426ea23e5c3abf4
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/product-topology@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/product_topology.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:4b4ae585054bec7f4c452731e6994c47ee763aef2a731aafacaed1570c6c2950
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:674e37391e0d28d7eb6c8aa8f9dd2b41c4b349d676eda6192f5a32606e641bc9
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -172,12 +172,12 @@ bindings:
 - source_class: product_kinds
   source_ref: l9.source/product-kinds@1
   source_path: semantics/product_kinds.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/product-kinds@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/product_kinds.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:6380ceb8d0dbdbf306b181024c3f22c35d308a33421da80fcf77e9303b2aa5d3
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:4cd04bef7adbd1d43423e00b3d79a461cd88d3257e3229beeaa1bd173a523bf3
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -191,12 +191,12 @@ bindings:
 - source_class: node_archetypes
   source_ref: l9.source/node-archetypes@1
   source_path: semantics/node_archetypes.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:57bb49405e9b888ad5bcfbc3d580755fb7c330e45983bb99821113bf930132bc
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/node-archetypes@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/node_archetypes.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:659894a2e4cc7f514f225fcb061472d13f014ed408b235d2160e71672988db27
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:211a49aae4a15908be26b401388af9120ea490d97dd59bb48dc8906aeab7704b
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -206,12 +206,12 @@ bindings:
 - source_class: dependency_archetypes
   source_ref: l9.source/dependency-archetypes@1
   source_path: semantics/dependency_archetypes.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/dependency-archetypes@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/dependency_archetypes.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:91d8e999654a506438033d468b4ed283fbe895f3addd53f186097f0216b46375
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:4967742414525d0ef7807d4fbe057072c3ca004ddbf9078badd2d3b5df4d9f1f
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -221,12 +221,12 @@ bindings:
 - source_class: identity_model
   source_ref: l9.source/identity-model@1
   source_path: semantics/identity_model.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:b9245eca99501a38976e909e1d151942c1253b2eee2bd6bab9c6382687db4288
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/identity-model@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/identity_model.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:ba4c69df23c2043bb5853cb6a17a07dabdc75308ae5821183136ea3edd1044e4
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:91403519db954f6f79aef6e2f1addf3da7ec59caf49fd57be149f035ef6cb356
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -242,12 +242,12 @@ bindings:
 - source_class: port_catalog
   source_ref: l9.source/port-catalog@1
   source_path: semantics/port_catalog.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:f53354d355b2d1f5a2e69fb80a30eccb4e73fa8bacaea43071f12a0270a07098
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/port-catalog@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/port_catalog.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:746108aa31c309680d82b9457de4e840dda6cb085271a297f9f9a6e5bfd24348
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:244e418ec15ac8abf7bec9e5587521089c14402ce05a2558cbba5a3ac9bdd6ff
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -259,12 +259,12 @@ bindings:
 - source_class: capabilities
   source_ref: l9.source/capabilities@1
   source_path: semantics/capabilities.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:531e140166ed9efc44e74a7c9365d9b0f6f13a1bd91c9f87cd47167ec64fef71
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/capabilities@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/capabilities.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:077327df36d47d6b5784b05833d759d33ceb3ef0b86496359ed0015dbaba80cb
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:d787fa4269724bb3f8c111cddead1f2f04d4aabcd78df7405d102c63f0c3ef98
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.global_rules
@@ -289,12 +289,12 @@ bindings:
 - source_class: capability_resolution
   source_ref: l9.source/capability-resolution@1
   source_path: semantics/capability_resolution.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:7063ca77d6fa9253cd1a71839f50960d2109d6afb32dda1c609b057008e36954
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/capability-resolution@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/capability_resolution.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:e42818ad8ce9ba2cc32d7f77b8915b793f53ee36d0db77f80e9ac5d64dd1ac40
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:aa0ff0793f58ec35321e3bbeb2ed623923c95fd2bb850a8775e8289a611edb8d
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -306,12 +306,12 @@ bindings:
 - source_class: technology_profiles
   source_ref: l9.source/technology-profiles@1
   source_path: semantics/technology_profiles.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:423a6da9cbf80f89d40fb3d524a5ee6c9ae7acff360fc89e25bb997014546246
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/technology-profiles@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/technology_profiles.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:123332939e7e92f03f333a84e40cc2ac112386f7d8a2f822ecd91add3e6e1911
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:faadf55a5f87f66ea3c6b9a1492c1d75dd29570e4bf4baf3f0e46ceec19a61f7
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -323,12 +323,12 @@ bindings:
 - source_class: technology_capabilities
   source_ref: l9.source/technology-capabilities@1
   source_path: semantics/technology_capabilities.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:d2172c439b1fc221e9a599220065830187054747f263567e4061d8c95845ad0b
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/technology-capabilities@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/technology_capabilities.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:f6a3324780d6a5837e69ac44a0c2b176d6c47d8d802a8cefa663f59889584e40
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:ce88896d435ef70d52acc8fa6b7882e5001da8fba72d6f5882be20b394c15b79
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.global_rules
@@ -343,12 +343,12 @@ bindings:
 - source_class: binding_catalog
   source_ref: l9.source/binding-catalog@1
   source_path: semantics/binding_catalog.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:8c9a3cd4370feed7118835cbaffa34f99372f8696ccf07917906501368c65eb9
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/binding-catalog@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/binding_catalog.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:0b473e3d9f79e8e12b9f06269c2039d41d988e369749ccce0e3f5322995cfaf4
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:c86c7c7eb8bdb6c3e3db013254b988d21355cd28996ef46770ed5ae16afe112a
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.binding_families.provider
@@ -357,12 +357,12 @@ bindings:
 - source_class: repository_registry
   source_ref: l9.source/repository-registry@1
   source_path: semantics/repository_registry.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:0b8d3df4da548e0f5f511bbc19c233d19bce478515217cbfe507014674295cb2
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/repository-registry@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/repository_registry.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:fec6787a1ee699994b5d5218abe12b71294cd0bcfd280c26c3681cdbf29ce6bc
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:908eedcd87bfd84d269dfdf025553b7a73607776b559671a2678a68d39cb6831
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.purpose
@@ -376,12 +376,12 @@ bindings:
 - source_class: artifact_model
   source_ref: l9.source/artifact-model@1
   source_path: semantics/artifact_model.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:21f8bb783d7611ae1b3c60474c6ca31f6096f29d7ef0e94ef81f12e6d2defe09
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/artifact-model@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/artifact_model.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:679247530f50a224b148f768d8ce82d548d6730c8a2f1300f57598bd93df9e3e
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:5ff684a041ca9276df154bbb167dd3566c39b4de46bf3afb03ae16f1707096df
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.artifacts.canonical_artifact
@@ -401,12 +401,12 @@ bindings:
 - source_class: product_manifest
   source_ref: l9.source/product-manifest-schema@1
   source_path: semantics/product_manifest.schema.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:3a2cbc316b090e59a06dcd7bb0393f4bc56b7f65e3a08c64403d815ce22e7ede
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/product-manifest@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/product_manifest.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:8ee61526410d6e8ca134b150688c32a0006f3dbbafdaacea9c8cb6f34cf8628a
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:8a07f2a570ec981bef01775354a9b6d457b6cdffb6bb6da84c74fd7e6a4e4761
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.governed_by
@@ -420,12 +420,12 @@ bindings:
 - source_class: authority_model
   source_ref: l9.source/authority-model@1
   source_path: semantics/authority_model.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/authority-model@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/authority_model.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:75daf4901bfb44c5bcc5afa00f5cc24a78e091b8d33641615eb6ded307c66c99
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:48c79a2b52c378bfcb53cc8f6de62fbb5adc2f0f00dfebc3133c0a45e90848e0
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.authority_classes
@@ -447,12 +447,12 @@ bindings:
 - source_class: lifecycle
   source_ref: l9.source/lifecycle@1
   source_path: semantics/lifecycle.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:65285d583154cefa1623f9a93061a3413cef2d1dd26349accb80225ce866b1b5
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/lifecycle@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/lifecycle.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:e5f132b414ebc9fe1d9d0dfdd0977ced3e01f995b8e2620dad31a26ffd0621c7
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:ff80cdb786b1d9f70784a483d8aed082db5b6a55c199df1db1e585eb3918da2f
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.lifecycles.architecture_pattern
@@ -470,12 +470,12 @@ bindings:
 - source_class: semantic_dependency_model
   source_ref: l9.source/semantic-dependency-model@1
   source_path: semantics/semantic_dependency_model.yaml
-  source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+  source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
   source_digest: sha256:d48ad347e3c39c33274017ccca30843b4a11f5339c519cc957aaa057f0440a14
   grammar_ref: l9.candidate.schema-synthesis/github-pr217/grammar/semantic-dependency-model@1
   grammar_path: governance-candidates/schema-synthesis/github-pr217/grammars/semantic_dependency_model.yaml
-  grammar_revision: f70563c8da1d123e83a8c30f586a08fb75b47982
-  grammar_digest: sha256:302ffcad63d569ee5b15018cc65b37cc6e5d87d68ec5ca4f14cc8259187a1b16
+  grammar_revision: c91111669bc313d9ea5c3d205d500878be0adc87
+  grammar_digest: sha256:ffdac2964a3706cd5f48c98087c035c6d8edfed899e00ef89c70adffef5df27a
   grammar_owner: Quantum-L9/.github code owners (candidate; owner review pending)
   applies_to_selectors:
   - $.dependency_rules
