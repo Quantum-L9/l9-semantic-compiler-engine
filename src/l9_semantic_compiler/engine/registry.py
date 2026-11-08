@@ -673,6 +673,29 @@ class CanonicalAuthority:
             )
         return found[0] if found else None
 
+    def registered_schema(self, schema_id: str) -> CanonicalDocument | None:
+        """Return the declared artifact schema whose own top-level ``schema_id`` is *schema_id*.
+
+        Identity is the schema document's explicit declaration, never a payload-level
+        ``properties.schema.const`` marker, so a payload field can never name the schema
+        that validates it. Two declarations of one identity are ambiguous.
+        """
+        found = [
+            doc
+            for doc in self.artifact_schemas.values()
+            if isinstance(doc.document, dict)
+            and doc.document.get("schema_id") == schema_id
+        ]
+        if len(found) > 1:
+            raise AmbiguousSemantics(
+                "more than one artifact schema declares the same schema identity",
+                diagnostics={
+                    "schema": schema_id,
+                    "artifacts": sorted(str(d.artifact_id) for d in found),
+                },
+            )
+        return found[0] if found else None
+
     def resolve_profile(self, ref: str) -> ResolvedProfile:
         if not isinstance(ref, str) or "@" not in ref:
             raise UnresolvedReference(

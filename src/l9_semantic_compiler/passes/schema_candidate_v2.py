@@ -322,6 +322,22 @@ def validate_candidate_descriptor(descriptor: Any) -> None:
     _descriptor(descriptor, "descriptor", budget)
 
 
+def validate_descriptor_payload(descriptor: Any, payload: Any) -> None:
+    """Strictly validate *payload* against exactly one descriptor of this dialect.
+
+    The descriptor is preflighted in full before any payload value is read. The
+    payload is data only: no payload field, including a root ``schema`` key,
+    selects or alters the descriptor. Callers own the identity binding that chose
+    this descriptor. Raises ``UnknownSemanticOperator`` for an unsupported or
+    malformed descriptor and ``StructuralValidationFailed`` for a genuine mismatch.
+    """
+    budget = _Budget()
+    _check_json(descriptor, candidate=True, budget=budget, root="descriptor")
+    _descriptor(descriptor, "descriptor", budget)
+    _check_json(payload, candidate=False, budget=budget)
+    _validate(payload, descriptor, "payload", budget)
+
+
 def _dialect(coordinate: Any) -> None:
     path = "candidate/dialect"
     required = {
