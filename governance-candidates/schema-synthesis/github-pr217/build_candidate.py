@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import re
 import sys
 from copy import deepcopy
@@ -47,6 +46,7 @@ from l9_semantic_compiler.passes.projection import (
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[2]
 CANDIDATE_DIR = HERE.relative_to(REPO_ROOT).as_posix()
+REPORT = "grammar-draft-report.yaml"
 
 AUTHORITY_REPOSITORY = "Quantum-L9/.github"
 # .github PR #217 head (claude-mobile/serene-allen-1g2e2b).
@@ -340,9 +340,8 @@ def phase_grammars(args: argparse.Namespace) -> int:
                 "normative_overlay": applied,
             }
         )
-    (HERE / "grammar-draft-report.json").write_text(
-        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    # YAML, not JSON: Biome owns JSON formatting in governed workspaces.
+    (HERE / REPORT).write_bytes(_dump(report))
     print(
         f"written={len(report['written'])} inexpressible={len(report['inexpressible'])}"
     )
@@ -350,7 +349,7 @@ def phase_grammars(args: argparse.Namespace) -> int:
 
 
 def _grammar_pins(revision: str) -> list[dict[str, str]]:
-    report = json.loads((HERE / "grammar-draft-report.json").read_text("utf-8"))
+    report = yaml.safe_load((HERE / REPORT).read_text("utf-8"))
     pins = []
     for item in report["written"]:
         raw = (REPO_ROOT / item["path"]).read_bytes()

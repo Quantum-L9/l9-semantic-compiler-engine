@@ -37,7 +37,7 @@ What `architecture-intelligence@1` sees of #217: `product_manifest.$.properties.
 | Layer | Content | Basis |
 |---|---|---|
 | Structural | `type`, `fields`, `items` only | Scaffolded by `build_candidate.py` from the pinned source bytes. Carries no normative constraint, is not independent evidence, and trivially admits the bytes it came from. |
-| Normative | `required`, `const` | Only the entries in `OVERLAY` in `build_candidate.py`, each citing canonical text. Recorded per grammar in `grammar-draft-report.json`. |
+| Normative | `required`, `const` | Only the entries in `OVERLAY` in `build_candidate.py`, each citing canonical text. Recorded per grammar in `grammar-draft-report.yaml`. |
 
 No `required`, `const`, `enum` or `min_items` is inferred from observed values.
 `additional_properties` is left unset (open). An empty list is drafted as `string_list`
@@ -71,7 +71,7 @@ The end-to-end `schema-synthesize` run is recorded in `RUN.md`.
 |---|---|
 | `build_candidate.py` | Drafts grammars (phase `grammars`), the operation/dialect/binding catalog (phase `catalog`), and the pinned request (phase `request`) |
 | `grammars/<source_class>.yaml` | 23 source-field grammar candidates (`architecture_patterns` absent, B1) |
-| `grammar-draft-report.json` | Written grammars with digests and their normative overlay; the inexpressible path |
+| `grammar-draft-report.yaml` | Written grammars with digests and their normative overlay; the inexpressible path |
 | `operation.yaml`, `dialect.yaml`, `bindings.yaml` | Governance candidates pinned to the grammar commit |
 | `RUN.md` | The compiler run, its exit code and result |
 

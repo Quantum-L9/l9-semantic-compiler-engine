@@ -1,0 +1,117 @@
+written:
+- source_class: vocabulary
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/vocabulary.yaml
+  digest: sha256:d7849caf7e25d62e3f016380febf5bea3069605f5e3f71d323b32276bb26f3de
+  normative_overlay: []
+- source_class: invariants
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/invariants.yaml
+  digest: sha256:a9c181de3858729626cac901de5761dcd3f60d9e9f7509ae284fc3fb6152021b
+  normative_overlay: []
+- source_class: contracts
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/contracts.yaml
+  digest: sha256:850243a50deeb478111ee9fd2d8db5c27761ca80c55f23c2ffb7e8ff236ef58b
+  normative_overlay: []
+- source_class: requirement_model
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/requirement_model.yaml
+  digest: sha256:3c33ae3b73f3fba132724c476515f46758ed658aa4730f136bb6954fdb5b93ea
+  normative_overlay: []
+- source_class: resolution_model
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/resolution_model.yaml
+  digest: sha256:5d0d1bca0a48d06b0448736f1f7318c50725d8e1ac8499509fd75caad9c0298d
+  normative_overlay: []
+- source_class: architecture_rules
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/architecture_rules.yaml
+  digest: sha256:75ca3b0e5bdfcc062f385856505f231ecdcf66ed5a7a2ee7d7abeed5e66597d8
+  normative_overlay: []
+- source_class: product_topology
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/product_topology.yaml
+  digest: sha256:4b4ae585054bec7f4c452731e6994c47ee763aef2a731aafacaed1570c6c2950
+  normative_overlay: []
+- source_class: product_kinds
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/product_kinds.yaml
+  digest: sha256:6380ceb8d0dbdbf306b181024c3f22c35d308a33421da80fcf77e9303b2aa5d3
+  normative_overlay: []
+- source_class: node_archetypes
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/node_archetypes.yaml
+  digest: sha256:659894a2e4cc7f514f225fcb061472d13f014ed408b235d2160e71672988db27
+  normative_overlay: []
+- source_class: dependency_archetypes
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/dependency_archetypes.yaml
+  digest: sha256:91d8e999654a506438033d468b4ed283fbe895f3addd53f186097f0216b46375
+  normative_overlay: []
+- source_class: identity_model
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/identity_model.yaml
+  digest: sha256:ba4c69df23c2043bb5853cb6a17a07dabdc75308ae5821183136ea3edd1044e4
+  normative_overlay: []
+- source_class: port_catalog
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/port_catalog.yaml
+  digest: sha256:746108aa31c309680d82b9457de4e840dda6cb085271a297f9f9a6e5bfd24348
+  normative_overlay: []
+- source_class: capabilities
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/capabilities.yaml
+  digest: sha256:077327df36d47d6b5784b05833d759d33ceb3ef0b86496359ed0015dbaba80cb
+  normative_overlay: []
+- source_class: capability_resolution
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/capability_resolution.yaml
+  digest: sha256:e42818ad8ce9ba2cc32d7f77b8915b793f53ee36d0db77f80e9ac5d64dd1ac40
+  normative_overlay: []
+- source_class: technology_profiles
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/technology_profiles.yaml
+  digest: sha256:123332939e7e92f03f333a84e40cc2ac112386f7d8a2f822ecd91add3e6e1911
+  normative_overlay: []
+- source_class: technology_capabilities
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/technology_capabilities.yaml
+  digest: sha256:f6a3324780d6a5837e69ac44a0c2b176d6c47d8d802a8cefa663f59889584e40
+  normative_overlay: []
+- source_class: binding_catalog
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/binding_catalog.yaml
+  digest: sha256:0b473e3d9f79e8e12b9f06269c2039d41d988e369749ccce0e3f5322995cfaf4
+  normative_overlay: []
+- source_class: repository_registry
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/repository_registry.yaml
+  digest: sha256:fec6787a1ee699994b5d5218abe12b71294cd0bcfd280c26c3681cdbf29ce6bc
+  normative_overlay: []
+- source_class: artifact_model
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/artifact_model.yaml
+  digest: sha256:679247530f50a224b148f768d8ce82d548d6730c8a2f1300f57598bd93df9e3e
+  normative_overlay: []
+- source_class: product_manifest
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/product_manifest.yaml
+  digest: sha256:8ee61526410d6e8ca134b150688c32a0006f3dbbafdaacea9c8cb6f34cf8628a
+  normative_overlay:
+  - descriptor_path: $.properties
+    keyword: required
+    value:
+    - interfaces
+    - effects
+    citation: 'Quantum-L9/.github@c21a6cda docs/adr/ADR-026-manifest-interface-surface-and-python-gate-node-binding.md;
+      semantics/product_manifest.schema.yaml (v3.29.0 candidate): properties.interfaces and properties.effects
+      are admitted manifest properties'
+  - descriptor_path: $.properties.interfaces.type
+    keyword: const
+    value: object
+    citation: 'Quantum-L9/.github@c21a6cda docs/adr/ADR-026-manifest-interface-surface-and-python-gate-node-binding.md;
+      semantics/product_manifest.schema.yaml (v3.29.0 candidate): properties.interfaces.type: object'
+  - descriptor_path: $.properties.effects.type
+    keyword: const
+    value: object
+    citation: 'Quantum-L9/.github@c21a6cda docs/adr/ADR-026-manifest-interface-surface-and-python-gate-node-binding.md;
+      semantics/product_manifest.schema.yaml (v3.29.0 candidate): properties.effects.type: object'
+- source_class: authority_model
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/authority_model.yaml
+  digest: sha256:75daf4901bfb44c5bcc5afa00f5cc24a78e091b8d33641615eb6ded307c66c99
+  normative_overlay: []
+- source_class: lifecycle
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/lifecycle.yaml
+  digest: sha256:e5f132b414ebc9fe1d9d0dfdd0977ced3e01f995b8e2620dad31a26ffd0621c7
+  normative_overlay: []
+- source_class: semantic_dependency_model
+  path: governance-candidates/schema-synthesis/github-pr217/grammars/semantic_dependency_model.yaml
+  digest: sha256:302ffcad63d569ee5b15018cc65b37cc6e5d87d68ec5ca4f14cc8259187a1b16
+  normative_overlay: []
+inexpressible:
+- source_class: architecture_patterns
+  path: $.patterns[4].structure.edges[*].to
+  kinds_observed:
+  - string
+  - string_list
