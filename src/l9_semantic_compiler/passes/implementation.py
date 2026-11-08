@@ -104,7 +104,11 @@ def verify_source_coordinate(
     definition; it is checked by parsing Python source, never importing or executing it. A symbol
     in a language this compiler cannot parse stays unresolved rather than assumed.
     """
-    if not isinstance(coordinate, str) or not coordinate.strip():
+    if (
+        not isinstance(coordinate, str)
+        or not coordinate.strip()
+        or "\x00" in coordinate
+    ):
         return "incompatible", "implementation_ref is not a source coordinate"
     parts = coordinate.split(_COORDINATE_SEPARATOR)
     if len(parts) > 2 or not parts[0]:
@@ -118,12 +122,15 @@ def verify_source_coordinate(
             "incompatible",
             "implementation_ref path is absolute or escapes the repository",
         )
-    root = repo_root.resolve()
-    target = (root / posix).resolve()
-    if target != root and root not in target.parents:
-        return "incompatible", "implementation_ref path escapes the repository"
-    if not target.is_file():
-        return "unresolved", "implementation_ref names no existing file"
+    try:
+        root = repo_root.resolve()
+        target = (root / posix).resolve()
+        if target != root and root not in target.parents:
+            return "incompatible", "implementation_ref path escapes the repository"
+        if not target.is_file():
+            return "unresolved", "implementation_ref names no existing file"
+    except (OSError, ValueError):
+        return "incompatible", "implementation_ref path cannot be resolved"
     if symbol is None:
         return None
     if target.suffix != ".py":
@@ -143,13 +150,29 @@ def verify_source_coordinate(
     return None
 
 
+def _is_overload(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    return any(
+        (isinstance(d, ast.Name) and d.id == "overload")
+        or (isinstance(d, ast.Attribute) and d.attr == "overload")
+        for d in node.decorator_list
+    )
+
+
 def _top_level_names(module: ast.Module) -> Iterable[str]:
+    """Top-level names that exist at runtime: ``@overload`` stubs and bare annotations do not."""
     for node in module.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if not _is_overload(node):
+                yield node.name
+        elif isinstance(node, ast.ClassDef):
             yield node.name
         elif isinstance(node, ast.Assign):
             yield from (t.id for t in node.targets if isinstance(t, ast.Name))
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.value is not None
+        ):
             yield node.target.id
 
 
@@ -385,6 +408,153 @@ def _admit_interfaces(manifest: Mapping[str, Any]) -> None:
                 "an interface action does not route to exactly one inbound port",
                 diagnostics={"action_ref": action_id, "inbound_ports": ports},
             )
+    # An adapter may name its port and its provider under either canonical key; when it names
+    # both and they differ, the declaration is contradictory and no choice is made silently.
+    for adapter in manifest_adapters(manifest):
+        for first, second in (
+            ("realizes_port", "port_ref"),
+            ("provider_ref", "provider"),
+        ):
+            if (
+                adapter.get(first) is not None
+                and adapter.get(second) is not None
+                and adapter.get(first) != adapter.get(second)
+            ):
+                raise AmbiguousSemantics(
+                    f"an adapter declares conflicting {first} and {second}",
+                    diagnostics={"adapter_ref": adapter.get("adapter_ref")},
+                )
+
+
+@dataclass(frozen=True)
+class Classification:
+    """The canonical disposition of one obligation, derived only from manifest, binding and code."""
+
+    disposition: str
+    result: str | None = None
+    reason: str | None = None
+    implementation_ref: Any = None
+    behavior_contract_ref: Any = None
+
+
+def _unresolved(result: str, reason: str, **extra: Any) -> Classification:
+    return Classification("unresolved", result, reason, **extra)
+
+
+def classify_obligations(
+    manifest: Mapping[str, Any],
+    *,
+    binding_ref: Any,
+    binding: Mapping[str, Any],
+    authority: ImplementationAuthority,
+    repo_root: Path,
+) -> dict[tuple[str, Any], Classification]:
+    """Every realizable obligation, keyed ``(kind, ref)``, in manifest order.
+
+    This is the single classification both the producer and the validator use: the producer
+    emits it, and the validator refuses any IR whose dispositions, results, coordinates or
+    behavior-contract references depart from it.
+    """
+    out: dict[tuple[str, Any], Classification] = {}
+    required = required_ports(manifest)
+    for _, port in manifest_ports(manifest):
+        ref, coordinate = port.get("port_ref"), port.get("implementation_ref")
+        if ref not in required:
+            out[("port", ref)] = _unresolved(
+                "unresolved", "optional port declares no adapter and no inbound action"
+            )
+        elif coordinate is None:
+            out[("port", ref)] = _unresolved(
+                "unresolved", "required port declares no implementation_ref"
+            )
+        else:
+            failure = verify_source_coordinate(coordinate, repo_root)
+            out[("port", ref)] = (
+                Classification("bound", implementation_ref=coordinate)
+                if failure is None
+                else _unresolved(*failure)
+            )
+    ports = {ref for kind, ref in out if kind == "port"}
+    allowed = allowed_providers(manifest)
+    for adapter in manifest_adapters(manifest):
+        ref, coordinate = adapter.get("adapter_ref"), adapter.get("implementation_ref")
+        provider = adapter_provider(adapter)
+        if adapter_port(adapter) not in ports:
+            out[("adapter", ref)] = _unresolved(
+                "incompatible", "adapter realizes no declared port"
+            )
+        elif provider is not None and provider not in allowed:
+            out[("adapter", ref)] = _unresolved(
+                "incompatible", "adapter provider is not admitted"
+            )
+        elif coordinate is None:
+            out[("adapter", ref)] = _unresolved(
+                "unresolved", "adapter declares no implementation_ref"
+            )
+        else:
+            failure = verify_source_coordinate(coordinate, repo_root)
+            out[("adapter", ref)] = (
+                Classification("bound", implementation_ref=coordinate)
+                if failure is None
+                else _unresolved(*failure)
+            )
+    routes = inbound_routes(manifest)
+    for action in manifest_actions(manifest):
+        ref = action.get("id")
+        # Read from the manifest only: lowering takes action routing only from manifest interfaces.
+        behavior_ref = action.get("behavior_contract_ref")
+        inbound = out.get(("port", (routes.get(ref) or [None])[0]))
+        if behavior_ref is not None:
+            out[("action", ref)] = (
+                Classification("generable", behavior_contract_ref=behavior_ref)
+                if behavior_ref in authority.behavior_contracts
+                else _unresolved(
+                    "unresolved",
+                    "behavior-contract coordinate kind is not admitted",
+                    behavior_contract_ref=behavior_ref,
+                )
+            )
+        elif inbound is not None and inbound.disposition == "bound":
+            out[("action", ref)] = Classification(
+                "bound", implementation_ref=inbound.implementation_ref
+            )
+        else:
+            out[("action", ref)] = _unresolved(
+                "unresolved", "inbound port realizing the action is not bound"
+            )
+    root = f"{binding_ref}#{COMPOSITION_ROOT_MAP}"
+    out[("root", root)] = (
+        Classification("generable")
+        if (binding.get("maps") or {}).get(COMPOSITION_ROOT_MAP)
+        else _unresolved("unresolved", "target binding does not map a composition root")
+    )
+    return out
+
+
+def _disposition_fields(c: Classification) -> dict[str, Any]:
+    fields: dict[str, Any] = {"disposition": c.disposition}
+    if c.implementation_ref is not None:
+        fields["implementation_ref"] = c.implementation_ref
+    if c.behavior_contract_ref is not None:
+        fields["behavior_contract_ref"] = c.behavior_contract_ref
+    return fields
+
+
+def expected_dependencies(ports: list[dict], adapters: list[dict]) -> list[dict]:
+    """Every required port, in port order, with every bound adapter that realizes it."""
+    return [
+        {
+            "port_ref": port.get("port_ref"),
+            "satisfied_by": sorted(
+                a.get("adapter_ref")
+                for a in adapters
+                if a.get("disposition") == "bound"
+                and a.get("realizes_port_ref") == port.get("port_ref")
+            ),
+        }
+        for port in ports
+        if port.get("required") is True
+    ]
 
 
 def lower_implementation_ir(
@@ -400,142 +570,71 @@ def lower_implementation_ir(
     """Lower one resolved ProductManifest to a validated ImplementationIR, or raise a typed refusal."""
     binding = _admit_inputs(manifest, topology_ir, resolved, authority, binding_ref)
     product = _section(manifest, "product")
-    unresolved: list[dict] = []
-
-    def record(ref: Any, result: str, reason: str) -> dict:
-        unresolved.append({"obligation_ref": ref, "result": result, "reason": reason})
-        return {"disposition": "unresolved"}
-
+    classified = classify_obligations(
+        manifest,
+        binding_ref=binding_ref,
+        binding=binding,
+        authority=authority,
+        repo_root=repo_root,
+    )
     required = required_ports(manifest)
-    ports: list[dict] = []
-    port_state: dict[Any, dict] = {}
-    for group, port in manifest_ports(manifest):
-        ref = port.get("port_ref")
-        entry: dict[str, Any] = {
-            "port_ref": ref,
+    ports = [
+        {
+            "port_ref": port.get("port_ref"),
             "direction": group,
             "contract_refs": list(port.get("contract_refs") or []),
-            "required": ref in required,
+            "required": port.get("port_ref") in required,
+            **_disposition_fields(classified[("port", port.get("port_ref"))]),
         }
-        coordinate = port.get("implementation_ref")
-        if ref not in required:
-            entry.update(
-                record(
-                    ref,
-                    "unresolved",
-                    "optional port declares no adapter and no inbound action",
-                )
-            )
-        elif coordinate is None:
-            entry.update(
-                record(
-                    ref, "unresolved", "required port declares no implementation_ref"
-                )
-            )
-        else:
-            failure = verify_source_coordinate(coordinate, repo_root)
-            if failure is None:
-                entry.update({"disposition": "bound", "implementation_ref": coordinate})
-            else:
-                entry.update(record(ref, *failure))
-        ports.append(entry)
-        port_state[ref] = entry
-
-    allowed = allowed_providers(manifest)
-    adapters: list[dict] = []
+        for group, port in manifest_ports(manifest)
+    ]
+    adapters = []
     for adapter in manifest_adapters(manifest):
-        ref = adapter.get("adapter_ref")
-        entry = {"adapter_ref": ref, "realizes_port_ref": adapter_port(adapter)}
-        provider = adapter_provider(adapter)
-        coordinate = adapter.get("implementation_ref")
-        if provider is not None:
-            entry["provider_ref"] = provider
-        if adapter_port(adapter) not in port_state:
-            entry.update(
-                record(ref, "incompatible", "adapter realizes no declared port")
-            )
-        elif provider is not None and provider not in allowed:
-            entry.update(
-                record(ref, "incompatible", "adapter provider is not admitted")
-            )
-        elif coordinate is None:
-            entry.update(
-                record(ref, "unresolved", "adapter declares no implementation_ref")
-            )
-        else:
-            failure = verify_source_coordinate(coordinate, repo_root)
-            if failure is None:
-                entry.update({"disposition": "bound", "implementation_ref": coordinate})
-            else:
-                entry.update(record(ref, *failure))
+        entry: dict[str, Any] = {
+            "adapter_ref": adapter.get("adapter_ref"),
+            "realizes_port_ref": adapter_port(adapter),
+        }
+        if adapter_provider(adapter) is not None:
+            entry["provider_ref"] = adapter_provider(adapter)
+        entry.update(
+            _disposition_fields(classified[("adapter", adapter.get("adapter_ref"))])
+        )
         adapters.append(entry)
-
     consequential = set(manifest_consequential(manifest))
     routes = inbound_routes(manifest)
-    actions: list[dict] = []
+    actions = []
     for action in manifest_actions(manifest):
         ref = action["id"]
-        inbound = routes[ref][0]
         entry = {
             "action_ref": ref,
             "request_contract_ref": action["contract_ref"],
             "effect_class": action["effect_class"],
             "consequential": ref in consequential,
-            "inbound_port_ref": inbound,
+            "inbound_port_ref": routes[ref][0],
+            "behavior": _disposition_fields(classified[("action", ref)]),
         }
         if action.get("result_contract_ref") is not None:
             entry["result_contract_ref"] = action["result_contract_ref"]
-        # Read from the manifest only: lowering takes action routing only from manifest interfaces.
-        behavior_ref = action.get("behavior_contract_ref")
-        port = port_state[inbound]
-        if behavior_ref is not None:
-            if (
-                behavior_ref in authority.behavior_contracts
-            ):  # never true: no kind is admitted
-                behavior: dict[str, Any] = {"disposition": "generable"}
-            else:
-                behavior = record(
-                    ref,
-                    "unresolved",
-                    "behavior-contract coordinate kind is not admitted",
-                )
-            behavior["behavior_contract_ref"] = behavior_ref
-        elif port.get("disposition") == "bound":
-            behavior = {
-                "disposition": "bound",
-                "implementation_ref": port["implementation_ref"],
-            }
-        else:
-            behavior = record(
-                ref, "unresolved", "inbound port realizing the action is not bound"
-            )
-        entry["behavior"] = behavior
         actions.append(entry)
-
-    maps = binding.get("maps") or {}
-    root = {"binding_map": COMPOSITION_ROOT_MAP}
-    if maps.get(COMPOSITION_ROOT_MAP):
-        root["disposition"] = "generable"
-    else:
-        root.update(
-            record(
-                f"{binding_ref}#{COMPOSITION_ROOT_MAP}",
-                "unresolved",
-                "target binding does not map a composition root",
-            )
+    root_key = ("root", f"{binding_ref}#{COMPOSITION_ROOT_MAP}")
+    root = {
+        "binding_map": COMPOSITION_ROOT_MAP,
+        "disposition": classified[root_key].disposition,
+    }
+    unresolved = [
+        {"obligation_ref": ref, "result": c.result, "reason": c.reason}
+        for (_, ref), c in classified.items()
+        if c.disposition == "unresolved"
+    ]
+    behavior_contracts = [
+        {"ref": ref, "digest": digest(authority.behavior_contracts[ref])}
+        for ref in sorted(
+            {
+                c.behavior_contract_ref
+                for c in classified.values()
+                if c.disposition == "generable" and c.behavior_contract_ref is not None
+            }
         )
-    bound_adapters = [a for a in adapters if a.get("disposition") == "bound"]
-    dependencies = [
-        {
-            "port_ref": port["port_ref"],
-            "satisfied_by": sorted(
-                a["adapter_ref"]
-                for a in bound_adapters
-                if a["realizes_port_ref"] == port["port_ref"]
-            ),
-        }
-        for port in ports
-        if port["required"]
     ]
     conformance_section = _section(manifest, "conformance")
     conformance = [
@@ -571,7 +670,10 @@ def lower_implementation_ir(
         },
         "ports": ports,
         "adapters": adapters,
-        "composition": {"root": root, "dependencies": dependencies},
+        "composition": {
+            "root": root,
+            "dependencies": expected_dependencies(ports, adapters),
+        },
         "conformance": conformance,
         "unresolved": unresolved,
         "provenance": {
@@ -579,7 +681,7 @@ def lower_implementation_ir(
             "product_topology_digest": provenance.get("product_topology_digest"),
             "repository_spec_digest": provenance.get("repository_spec_digest"),
             "workflow_spec_digest": provenance.get("workflow_spec_digest"),
-            "behavior_contracts": [],
+            "behavior_contracts": behavior_contracts,
             "compiler": {"compiler_version": compiler_version},
         },
     }
@@ -635,13 +737,33 @@ class _RuleContext:
 
     def obligations(self) -> list[tuple[Any, dict]]:
         """(obligation_ref, disposition-bearing entry) for every realizable obligation."""
+        return [(ref, entry) for (_, ref), entry in self.keyed_obligations()]
+
+    def keyed_obligations(self) -> list[tuple[tuple[str, Any], dict]]:
         root = (self.ir.get("composition") or {}).get("root") or {}
         binding = (self.ir.get("target") or {}).get("binding_ref")
         return (
-            [(a.get("action_ref"), a.get("behavior") or {}) for a in self.actions()]
-            + [(p.get("port_ref"), p) for p in self.ports()]
-            + [(a.get("adapter_ref"), a) for a in self.adapters()]
-            + [(f"{binding}#{COMPOSITION_ROOT_MAP}", root)]
+            [
+                (("action", a.get("action_ref")), a.get("behavior") or {})
+                for a in self.actions()
+            ]
+            + [(("port", p.get("port_ref")), p) for p in self.ports()]
+            + [(("adapter", a.get("adapter_ref")), a) for a in self.adapters()]
+            + [(("root", f"{binding}#{COMPOSITION_ROOT_MAP}"), root)]
+        )
+
+    def classification(self) -> dict[tuple[str, Any], Classification] | None:
+        """The canonical classification for this IR's manifest and binding, or None if unbound."""
+        binding_ref = (self.ir.get("target") or {}).get("binding_ref")
+        binding = self.authority.binding(binding_ref)
+        if binding is None:
+            return None
+        return classify_obligations(
+            self.manifest,
+            binding_ref=binding_ref,
+            binding=binding,
+            authority=self.authority,
+            repo_root=self.repo_root,
         )
 
 
@@ -717,6 +839,11 @@ def _rule_actions_exact(c: _RuleContext) -> Iterable[str]:
         routes = inbound_routes(c.manifest).get(action.get("id")) or []
         if routes != [ir_action.get("inbound_port_ref")]:
             yield f"{action.get('id')}: inbound port is not the manifest's unique route"
+        declared_ref = action.get("behavior_contract_ref")
+        if (ir_action.get("behavior") or {}).get(
+            "behavior_contract_ref"
+        ) != declared_ref:
+            yield f"{action.get('id')}: behavior_contract_ref differs from the manifest"
 
 
 def _rule_consequential(c: _RuleContext) -> Iterable[str]:
@@ -757,6 +884,11 @@ def _rule_ports_adapters_exact(c: _RuleContext) -> Iterable[str]:
         for ir_adapter, adapter in zip(c.adapters(), declared_adapters):
             if ir_adapter.get("realizes_port_ref") != adapter_port(adapter):
                 yield f"{adapter.get('adapter_ref')}: realized port differs from the manifest"
+    # The composition wiring is the ports and adapters themselves: every required port, in port
+    # order, satisfied by exactly the bound adapters that realize it. Partial wiring is refused.
+    dependencies = (c.ir.get("composition") or {}).get("dependencies")
+    if dependencies != expected_dependencies(c.ports(), c.adapters()):
+        yield "composition dependencies are not exactly the required ports and their bound adapters"
 
 
 def _rule_port_required(c: _RuleContext) -> Iterable[str]:
@@ -862,11 +994,17 @@ def _rule_unresolved_listed(c: _RuleContext) -> Iterable[str]:
 
 
 def _rule_unresolved_typed(c: _RuleContext) -> Iterable[str]:
+    classified = c.classification() or {}
+    by_ref = {ref: cls for (_, ref), cls in classified.items()}
     for entry in c.ir.get("unresolved") or []:
+        ref = entry.get("obligation_ref")
         if entry.get("result") not in UNRESOLVED_RESULTS:
-            yield f"{entry.get('obligation_ref')}: result is not a non-resolved resolution result"
+            yield f"{ref}: result is not a non-resolved resolution result"
         if not isinstance(entry.get("reason"), str) or not entry["reason"].strip():
-            yield f"{entry.get('obligation_ref')}: reason is missing"
+            yield f"{ref}: reason is missing"
+        expected = by_ref.get(ref)
+        if expected is not None and entry.get("result") != expected.result:
+            yield f"{ref}: result {entry.get('result')} is not this obligation's ({expected.result})"
 
 
 def _rule_no_invention(c: _RuleContext) -> Iterable[str]:
@@ -904,9 +1042,23 @@ def _rule_no_invention(c: _RuleContext) -> Iterable[str]:
 
 
 def _rule_dispositions(c: _RuleContext) -> Iterable[str]:
-    for ref, entry in c.obligations():
-        if entry.get("disposition") not in DISPOSITIONS:
+    """Each disposition is one of the three, and is the one its canonical definition gives.
+
+    A verifiable binding recorded as ``unresolved``, a binding-mapped obligation recorded as
+    ``unresolved``, or an action ``bound`` through an inbound port that is not bound, all name a
+    disposition the obligation does not have.
+    """
+    classified = c.classification()
+    for key, entry in c.keyed_obligations():
+        ref, disposition = key[1], entry.get("disposition")
+        if disposition not in DISPOSITIONS:
             yield f"{ref}: disposition is not generable, bound or unresolved"
+        elif classified is not None and key in classified:
+            if disposition != classified[key].disposition:
+                yield (
+                    f"{ref}: disposition {disposition} is not its canonical "
+                    f"disposition {classified[key].disposition}"
+                )
 
 
 def _rule_provenance(c: _RuleContext) -> Iterable[str]:

@@ -646,42 +646,76 @@ def test_behavior_contract_coordinates_never_support_unadmitted_generation(tmp_p
             behavior={"disposition": "generable"}
         )
     )
-    claim = {
-        "disposition": "generable",
-        "behavior_contract_ref": "example.behavior/x@1",
-    }
+    # A generable claim the manifest does not declare is refused even with a contract admitted.
     v1 = {"outcomes": [{"when": "otherwise", "result": "ok"}]}
     v2 = {"outcomes": [{"when": "otherwise", "result": "changed"}]}
-
-    def claimed(i):
-        i["interfaces"]["actions"][0]["behavior"] = dict(claim)
-        i["provenance"]["behavior_contracts"] = [
-            {"ref": "example.behavior/x@1", "digest": digest(v1)}
-        ]
-
-    # Today no behavior-contract kind is admitted: the claim fails regardless of its digest.
-    assert {admitted, stale} <= violated(claimed)
-    # Structural fixture proof only (no admitted kind exists): with the content admitted, the same
-    # claim holds, and a content change under the unchanged ref makes it stale.
-    fixture = ctx["authority"]
-    assert (
-        violated(
-            claimed, replace(fixture, behavior_contracts={"example.behavior/x@1": v1})
-        )
-        == set()
-    )
-    assert stale in violated(
-        claimed, replace(fixture, behavior_contracts={"example.behavior/x@1": v2})
-    )
-    assert admitted in violated(
+    ref = "example.behavior/x@1"
+    with_v1 = replace(ctx["authority"], behavior_contracts={ref: v1})
+    undeclared = violated(
         lambda i: (
-            claimed(i),
+            i["interfaces"]["actions"][0].update(
+                behavior={"disposition": "generable", "behavior_contract_ref": ref}
+            ),
             i["provenance"]["behavior_contracts"].append(
-                i["provenance"]["behavior_contracts"][0]
+                {"ref": ref, "digest": digest(v1)}
             ),
         ),
-        replace(fixture, behavior_contracts={"example.behavior/x@1": v1}),
+        with_v1,
     )
+    assert (
+        "interface_actions_are_exactly_the_manifest_interfaces_actions_with_no_addition_omission_or_reordering_of_identity"
+        in undeclared
+    )
+
+    # Structural fixture proof (no behavior-contract kind is admitted anywhere): the manifest
+    # declares the ref; with no admitted kind it is unresolved; with fixture content admitted the
+    # producer binds it to that content's digest; changed content under the same ref is stale.
+    args = _state(tmp_path / "declared")
+    _rewrite_topology(
+        args,
+        lambda t: t["interfaces"]["actions"][0].update(behavior_contract_ref=ref),
+    )
+    product = compile_product(**args)
+    authority = implementation_authority(args["authority_lock_path"])
+    declared_ctx = {
+        "manifest": product.product_manifest,
+        "resolved": product.resolved,
+        "repo_root": Path(args["repository_path"]).parent,
+    }
+    unadmitted = _lower(product, args)
+    assert (
+        unadmitted["interfaces"]["actions"][0]["behavior"]["disposition"]
+        == "unresolved"
+    )
+    assert unadmitted["provenance"]["behavior_contracts"] == []
+    ir = _lower(
+        product, args, authority=replace(authority, behavior_contracts={ref: v1})
+    )
+    assert ir["interfaces"]["actions"][0]["behavior"] == {
+        "disposition": "generable",
+        "behavior_contract_ref": ref,
+    }
+    assert ir["provenance"]["behavior_contracts"] == [
+        {"ref": ref, "digest": digest(v1)}
+    ]
+
+    def judged(document, contents):
+        return _violated(
+            {
+                **declared_ctx,
+                "authority": replace(authority, behavior_contracts=contents),
+            },
+            document,
+        )
+
+    assert judged(ir, {ref: v1}) == set()
+    assert stale in judged(ir, {ref: v2})
+    assert admitted in judged(ir, {})
+    duplicated = copy.deepcopy(ir)
+    duplicated["provenance"]["behavior_contracts"].append(
+        duplicated["provenance"]["behavior_contracts"][0]
+    )
+    assert admitted in judged(duplicated, {ref: v1})
 
 
 def test_declared_behavior_contract_coordinate_is_recorded_unresolved(tmp_path):
@@ -869,3 +903,155 @@ def test_cli_implementation_build(tmp_path, capsys):
     assert report["status"] == "refused"
     assert report["typed_failure"].endswith("TARGET_BINDING_MISSING")
     assert not refused.exists()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Regressions from independent review of the first R4-B draft
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_composition_wiring_must_be_complete(tmp_path):
+    ctx = _context(tmp_path)
+    rule = "ports_and_adapters_are_exactly_the_manifest_ports_and_adapters"
+
+    def violated(mutate):
+        tampered = copy.deepcopy(ctx["ir"])
+        mutate(tampered)
+        return _violated(ctx, tampered)
+
+    assert rule in violated(lambda i: i["composition"].update(dependencies=[]))
+    assert rule in violated(
+        lambda i: [d.update(satisfied_by=[]) for d in i["composition"]["dependencies"]]
+    )
+    assert rule in violated(lambda i: i["composition"]["dependencies"].pop())
+
+
+def test_dispositions_and_results_must_be_the_canonical_classification(tmp_path):
+    ctx = _context(tmp_path)
+    dispositions = (
+        "no_disposition_named_or_implied_other_than_generable_bound_or_unresolved"
+    )
+    results = "each_unresolved_entry_result_is_the_resolution_model_result_for_that_obligation_and_never_resolved_and_its_reason_only_explains_it"
+
+    def violated(mutate):
+        tampered = copy.deepcopy(ctx["ir"])
+        mutate(tampered)
+        return _violated(ctx, tampered)
+
+    assert results in violated(lambda i: i["unresolved"][0].update(result="ambiguous"))
+
+    def downgrade_inbound(i):
+        port = i["ports"][0]
+        port.pop("implementation_ref")
+        port["disposition"] = "unresolved"
+        i["unresolved"].append(
+            {"obligation_ref": port["port_ref"], "result": "unsat", "reason": "made up"}
+        )
+        i["composition"]["dependencies"][0]["satisfied_by"] = list(
+            i["composition"]["dependencies"][0]["satisfied_by"]
+        )
+
+    found = violated(downgrade_inbound)
+    assert dispositions in found and results in found
+
+    def downgrade_root(i):
+        i["composition"]["root"]["disposition"] = "unresolved"
+        i["unresolved"].append(
+            {
+                "obligation_ref": f"{i['target']['binding_ref']}#composition_root",
+                "result": "incompatible",
+                "reason": "made up",
+            }
+        )
+
+    assert {dispositions, results} <= violated(downgrade_root)
+
+
+def test_behavior_contract_ref_must_match_the_manifest(tmp_path):
+    ctx = _context(tmp_path)
+    actions = "interface_actions_are_exactly_the_manifest_interfaces_actions_with_no_addition_omission_or_reordering_of_identity"
+    tampered = copy.deepcopy(ctx["ir"])
+    tampered["interfaces"]["actions"][0]["behavior"]["behavior_contract_ref"] = (
+        "x.behavior/y@1"
+    )
+    assert actions in _violated(ctx, tampered)
+
+    args = _state(tmp_path / "declared")
+    _rewrite_topology(
+        args,
+        lambda t: t["interfaces"]["actions"][0].update(
+            behavior_contract_ref="x.behavior/y@1"
+        ),
+    )
+    product, built = _compile(args)
+    declared = {
+        **ctx,
+        "manifest": product.product_manifest,
+        "repo_root": Path(args["repository_path"]).parent,
+    }
+    dropped = copy.deepcopy(built.implementation_ir)
+    dropped["interfaces"]["actions"][0]["behavior"] = {
+        "disposition": "bound",
+        "implementation_ref": "src/l9_state/service.py::StateService",
+    }
+    dropped["unresolved"] = [
+        u for u in dropped["unresolved"] if u["obligation_ref"] != "state.create"
+    ]
+    found = _violated(declared, dropped)
+    assert actions in found
+    assert (
+        "no_disposition_named_or_implied_other_than_generable_bound_or_unresolved"
+        in found
+    )
+
+
+def test_refused_rebuild_does_not_leave_a_prior_pass_receipt(tmp_path, capsys):
+    args = _state(tmp_path)
+    out = tmp_path / "out"
+    assert _cli(args, out) == 0
+    capsys.readouterr()
+    assert verify_implementation_build(out)
+    assert _cli(args, out, binding="l9.binding/nope@1") == 2
+    assert yaml.safe_load(capsys.readouterr().out)["status"] == "refused"
+    assert not (out / "implementation-ir.receipt.yaml").exists()
+    assert not (out / "implementation-ir.yaml").exists()
+
+
+def test_coordinate_edge_cases(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "o.py").write_text(
+        "from typing import overload\n\n\n@overload\ndef f(x: int) -> int: ...\n\n\n"
+        "@overload\ndef f(x: str) -> str: ...\n\n\ndef f(x):\n    return x\n\n\nX: int\n"
+    )
+    assert verify_source_coordinate("o.py::f", root) is None
+    assert verify_source_coordinate("o.py::X", root)[0] == "unresolved"
+    assert verify_source_coordinate("a\x00b.py::X", root)[0] == "incompatible"
+
+
+def test_conflicting_adapter_links_are_refused(tmp_path):
+    base = _state(tmp_path / "base")
+    product = compile_product(**base)
+    for name, keys, topology_refusal in (
+        # Both links name declared ports, so the manifest gate resolves it: Stage 14 alone refuses.
+        (
+            "port",
+            {"port_ref": "urn:l9:state:port:ContractCatalog:1.0"},
+            AmbiguousSemantics,
+        ),
+        # An unadmitted provider already fails the manifest's adapter resolution.
+        ("provider", {"provider_ref": "Cassandra"}, UnsatisfiedPrecondition),
+    ):
+        args = _state(tmp_path / name)
+        _rewrite_topology(
+            args, lambda t, k=keys: t["adapters"]["provider"][0].update(k)
+        )
+        with pytest.raises(topology_refusal):
+            _lower(compile_product(**args), args)
+        # ... and Stage 14 refuses it on its own, never choosing one link silently.
+        conflicting = _resealed(
+            product.product_manifest,
+            lambda m, k=keys: m["adapters"]["provider"][0].update(k),
+        )
+        with pytest.raises(AmbiguousSemantics):
+            _lower(product, base, manifest=conflicting)

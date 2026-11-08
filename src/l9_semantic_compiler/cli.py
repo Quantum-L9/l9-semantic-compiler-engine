@@ -29,6 +29,7 @@ from .passes.projection import (
 )
 from .passes.validate import validate_seed
 from .product.compiler import (
+    clear_implementation_build,
     compile_implementation,
     compile_product,
     generate_product_lock,
@@ -269,6 +270,8 @@ def main(argv=None):
         )
         return 0 if b.resolved else 2
     if args.cmd == "implementation-build":
+        # A refusal must never leave an earlier run's receipt claiming this directory passed.
+        clear_implementation_build(args.output_dir)
         try:
             product = compile_product(
                 topology_path=args.topology,

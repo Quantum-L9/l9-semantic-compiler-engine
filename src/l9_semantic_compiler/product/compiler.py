@@ -2194,6 +2194,13 @@ def write_implementation_build(
     return ir_path, receipt_path
 
 
+def clear_implementation_build(output_dir) -> None:
+    """Remove this stage's own outputs, so a refused rebuild cannot leave a prior ``pass`` behind."""
+    out = Path(output_dir)
+    for name in (_IMPLEMENTATION_RECEIPT_FILE, _IMPLEMENTATION_IR_FILE):
+        (out / name).unlink(missing_ok=True)
+
+
 def verify_implementation_build(output_dir) -> dict:
     """The written IR still has the exact bytes its receipt claims; an altered IR fails closed."""
     out = Path(output_dir)
