@@ -30,10 +30,13 @@ from .passes.projection import (
 from .passes.validate import validate_seed
 from .product.compiler import (
     clear_implementation_build,
+    clear_node_build,
     compile_implementation,
+    compile_node,
     compile_product,
     generate_product_lock,
     write_implementation_build,
+    write_node_build,
     write_product_build,
 )
 from .selfhost.reconcile import reconcile
@@ -69,6 +72,28 @@ def main(argv=None):
     ib.add_argument("--contract-catalog", default="contracts/compiler-core.yaml")
     ib.add_argument("--authority-root", default=None)
     ib.add_argument(
+        "--target-binding",
+        required=True,
+        help="admitted target binding coordinate, e.g. l9.binding/python-gate-node@1",
+    )
+    nb = sub.add_parser(
+        "node-build",
+        help="Stages 13-15: ProductManifest -> ImplementationIR -> Python Gate Node package",
+        description=(
+            "Compile one product from its authoritative sources into <output-dir>/product, "
+            "<output-dir>/implementation and <output-dir>/node (generated Python package plus "
+            "evidence/artifact-manifest.yaml and evidence/compilation-receipt.yaml). Product "
+            "source is read, never written. Exit 0 only when the Node is realized."
+        ),
+    )
+    nb.add_argument("--output-dir", default="build")
+    nb.add_argument("--topology", default="product-topology.yaml")
+    nb.add_argument("--repository-spec", default="repository-spec.yaml")
+    nb.add_argument("--workflow-spec", default="workflow-spec.yaml")
+    nb.add_argument("--authority-lock", default="semantics.lock.yaml")
+    nb.add_argument("--contract-catalog", default="contracts/compiler-core.yaml")
+    nb.add_argument("--authority-root", default=None)
+    nb.add_argument(
         "--target-binding",
         required=True,
         help="admitted target binding coordinate, e.g. l9.binding/python-gate-node@1",
@@ -314,6 +339,81 @@ def main(argv=None):
             )
         )
         return 0 if built.realizable else 2
+    if args.cmd == "node-build":
+        out = Path(args.output_dir)
+        repo_root = Path(args.repository_spec).resolve().parent
+        if out.resolve() == repo_root or repo_root in out.resolve().parents:
+            # Output inside the product source tree could shadow or overwrite bound code.
+            print(
+                yaml.safe_dump(
+                    {
+                        "status": "refused",
+                        "typed_failure": OutputPathForbidden.code,
+                        "message": "node-build output must not be inside the product source tree",
+                    },
+                    sort_keys=True,
+                )
+            )
+            return 2
+        # A refusal must never leave an earlier run's evidence claiming this directory passed.
+        clear_implementation_build(out / "implementation")
+        clear_node_build(out / "node")
+        report: dict = {}
+        try:
+            product = compile_product(
+                topology_path=args.topology,
+                repository_path=args.repository_spec,
+                workflow_path=args.workflow_spec,
+                authority_lock_path=args.authority_lock,
+                contract_catalog_path=args.contract_catalog,
+                authority_root=args.authority_root,
+            )
+            write_product_build(product, out / "product")
+            built = compile_implementation(
+                product,
+                authority_lock_path=args.authority_lock,
+                repository_path=args.repository_spec,
+                target_binding=args.target_binding,
+            )
+            write_implementation_build(built, out / "implementation")
+            report["unresolved"] = [
+                {"obligation_ref": u["obligation_ref"], "result": u["result"]}
+                for u in built.implementation_ir["unresolved"]
+            ]
+            if not built.realizable:
+                report.update(
+                    status="unresolved",
+                    realization_blockers=[b["obligation_ref"] for b in built.blockers],
+                )
+                print(yaml.safe_dump(report, sort_keys=True))
+                return 2
+            node = compile_node(
+                product,
+                built,
+                authority_lock_path=args.authority_lock,
+                repository_path=args.repository_spec,
+            )
+            rewritten = write_node_build(node, out / "node")
+        except SemanticCompilerError as exc:
+            report.update(
+                status="refused",
+                typed_failure=exc.typed_ref,
+                message=str(exc),
+                diagnostics=exc.diagnostics,
+            )
+            print(yaml.safe_dump(report, sort_keys=True))
+            return 2
+        report.update(
+            status="realized",
+            package=node.manifest["package"],
+            generated=[g["path"] for g in node.manifest["generated"]],
+            bound=[b["implementation"] for b in node.manifest["bound"]]
+            + [b["registration"] for b in node.manifest["bound"]],
+            rewritten=rewritten,
+            authority_status=node.manifest["authority_status"],
+        )
+        print(yaml.safe_dump(report, sort_keys=True))
+        return 0
     if args.cmd == "product-lock":
         try:
             lock = generate_product_lock(

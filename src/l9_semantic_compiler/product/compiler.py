@@ -13,23 +13,30 @@ from ..engine.canonical import (
     atomic_write_if_changed_bytes,
     atomic_write_if_changed_text,
     digest,
+    digest_bytes,
     normalize,
 )
+from ..engine.models import ArtifactPlan, TargetIR
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..passes.implementation import (
     COMPILATION_PROFILE,
     IMPLEMENTATION_IR_SCHEMA,
     STAGE,
     ImplementationAuthority,
+    implementation_ir_violations,
     lower_implementation_ir,
     realization_blockers,
 )
-from ..engine.compiler import SemanticCompiler
+from ..passes.plan import construct_artifact_plan
+from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
+from ..engine.compiler import SemanticCompiler, _render_transactionally
 from ..engine.errors import (
     InvalidRequest,
     RevisionMismatch,
     SemanticCompilerError,
+    StructuralValidationFailed,
     UnresolvedReference,
+    UnsatisfiedPrecondition,
 )
 from ..engine.loader import load_document, load_document_bytes
 from ..engine.registry import _GitObjectStore
@@ -2216,6 +2223,249 @@ def verify_implementation_build(output_dir) -> dict:
             diagnostics={"claimed": claimed, "observed": digest(ir)},
         )
     return ir
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Compilation Stage 15 (target_artifacts): validated ImplementationIR -> Python Gate Node
+# ─────────────────────────────────────────────────────────────────────────────
+
+_NODE_MANIFEST_FILE = "evidence/artifact-manifest.yaml"
+_NODE_RECEIPT_FILE = "evidence/compilation-receipt.yaml"
+_NODE_OPERATION = "target_artifacts"
+# Compiler-local evidence shape (like the self-host proof), never a canonical schema.
+_NODE_MANIFEST_SCHEMA = "l9.semantic-compiler.node-artifact-manifest/v1"
+
+
+@dataclass(frozen=True)
+class NodeBuild:
+    plan: ArtifactPlan
+    manifest: dict
+    receipt: dict
+
+
+def _verified_implementation(
+    product: ProductBuild,
+    implementation: ImplementationBuild,
+    authority: ImplementationAuthority,
+    repo_root: Path,
+) -> dict:
+    """Admit only a realizable Stage 14 output whose bytes, receipt and rules still hold."""
+    ir = implementation.implementation_ir
+    receipt = implementation.receipt
+    validate_receipt_document(receipt)
+    claimed = (receipt.get("output") or {}).get("digest")
+    if receipt.get("operation") != _IMPLEMENTATION_OPERATION or digest(ir) != claimed:
+        raise RevisionMismatch(
+            "ImplementationIR does not match its Stage 14 receipt",
+            diagnostics={"claimed": claimed, "observed": digest(ir)},
+        )
+    if receipt.get("result") != "pass" or implementation.blockers:
+        raise UnsatisfiedPrecondition(
+            "ImplementationIR records unresolved required obligations; realization is refused",
+            diagnostics={
+                "blockers": [b.get("obligation_ref") for b in implementation.blockers]
+            },
+        )
+    violations = implementation_ir_violations(
+        ir,
+        manifest=product.product_manifest,
+        resolved=product.resolved,
+        authority=authority,
+        repo_root=repo_root,
+    )
+    if violations:
+        raise StructuralValidationFailed(
+            "ImplementationIR violates its canonical contract",
+            diagnostics={"violations": violations},
+        )
+    return ir
+
+
+def compile_node(
+    product: ProductBuild,
+    implementation: ImplementationBuild,
+    *,
+    authority_lock_path,
+    repository_path,
+) -> NodeBuild:
+    """Stage 15: lower a validated, realizable ImplementationIR to a Python Gate Node package.
+
+    The Stage 14 output is re-verified (receipt digest, realizability, every canonical rule)
+    rather than trusted, its dispositions are executed rather than reclassified, and the whole
+    package plus its evidence is planned as one transactional artifact plan.
+    """
+    authority = implementation_authority(authority_lock_path)
+    repo_root = Path(repository_path).resolve().parent
+    ir = _verified_implementation(product, implementation, authority, repo_root)
+    binding = authority.binding(ir["target"]["binding_ref"]) or {}
+    structure = (product.repository_ir.get("payload") or {}).get(
+        "repository_structure"
+    ) or {}
+    payload = lower_python_node(
+        ir,
+        binding=binding,
+        repo_root=repo_root,
+        implementation_roots=structure.get("implementation_roots") or [],
+        ir_digest=digest(ir),
+        compiler_version=SemanticCompiler.version,
+    )
+    binding_ref = ir["target"]["binding_ref"]
+    product_ref = str(ir["subject"]["product_ref"])
+
+    def target(kind: str, body: Any) -> TargetIR:
+        return TargetIR(
+            "l9.target-ir/v1", product_ref, digest(ir), (binding_ref,), kind, body
+        )
+
+    modules = node_modules(payload)
+    code_plan = construct_artifact_plan(
+        tuple(target(PYTHON_TARGET, body) for _, body in modules),
+        [{"id": f"{binding_ref}#{path}", "path": path} for path, _ in modules],
+    )
+    generated = [
+        {
+            "path": art.relative_path,
+            "artifact_ref": art.artifact_ref,
+            "target_ir_digest": art.target_ir_digest,
+            "digest": digest_bytes(art.content),
+        }
+        for art in code_plan.artifacts
+    ]
+    inbound = payload["inbound"]
+    manifest = {
+        "schema": _NODE_MANIFEST_SCHEMA,
+        "product_ref": product_ref,
+        "target_binding": binding_ref,
+        "authority_revision": ir["authority"]["authority_revision"],
+        "authority_status": "candidate_not_admitted",
+        "implementation_ir_digest": digest(ir),
+        "manifest_digest": ir["subject"]["manifest_digest"],
+        "package": payload["package"],
+        "generated": generated,
+        "bound": [
+            {
+                "port_ref": e["port_ref"],
+                "implementation_ref": e["implementation_ref"],
+                "implementation": f"{e['implementation_module']}.{e['implementation_class']}",
+                "adapter_ref": e["adapter_ref"],
+                "registration_ref": e["registration_ref"],
+                "registration": f"{e['registration_module']}.{e['registration_callable']}",
+                "actions": e["actions"],
+            }
+            for e in inbound
+        ],
+        "obligations": {
+            "generated": ["composition_root", "runtime_configuration"],
+            "bound": [a["action_ref"] for a in ir["interfaces"]["actions"]],
+            "unresolved_optional": [u["obligation_ref"] for u in ir["unresolved"]],
+        },
+        "actions": payload["actions"],
+        "consequential_actions": payload["consequential_actions"],
+        "forbidden_actions": payload["forbidden_actions"],
+    }
+    receipt = normalize(
+        asdict(
+            emit_receipt(
+                subject_ref=product_ref,
+                operation=_NODE_OPERATION,
+                inputs=[
+                    {"ref": IMPLEMENTATION_IR_SCHEMA, "digest": digest(ir)},
+                    {
+                        "ref": "l9.receipt/compilation@1",
+                        "digest": implementation.receipt["receipt_digest"],
+                    },
+                    {
+                        "ref": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][0],
+                        "digest": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][2],
+                    },
+                ],
+                profile={
+                    "ref": COMPILATION_PROFILE,
+                    "digest": (product.product_manifest.get("compiler") or {}).get(
+                        "profile_digest"
+                    ),
+                },
+                output={"ref": _NODE_MANIFEST_SCHEMA, "digest": digest(manifest)},
+                governing={
+                    "authority_revision": ir["authority"]["authority_revision"],
+                    "authority_status": "candidate_not_admitted",
+                    "target_binding": binding_ref,
+                    "stage": _NODE_OPERATION,
+                },
+                result="pass",
+                verification={
+                    "implementation_ir_rules": "pass",
+                    "bound_sources_verified": len(inbound),
+                    "python_compiled": len(generated),
+                },
+                compiler_version=SemanticCompiler.version,
+            )
+        )
+    )
+    evidence = construct_artifact_plan(
+        (target("yaml", manifest), target("yaml", receipt)),
+        [
+            {"id": f"{binding_ref}#{_NODE_MANIFEST_FILE}", "path": _NODE_MANIFEST_FILE},
+            {"id": f"{binding_ref}#{_NODE_RECEIPT_FILE}", "path": _NODE_RECEIPT_FILE},
+        ],
+    )
+    plan = ArtifactPlan(code_plan.schema, code_plan.artifacts + evidence.artifacts)
+    # Each sub-plan rejects its own duplicates; the union is re-checked across both.
+    paths = [a.relative_path for a in plan.artifacts]
+    if len(paths) != len(set(paths)):
+        raise InvalidRequest("duplicate output path", diagnostics={"paths": paths})
+    return NodeBuild(plan, manifest, receipt)
+
+
+def clear_node_build(output_dir) -> None:
+    """Remove this stage's evidence, so a refused rebuild cannot leave a prior success behind."""
+    out = Path(output_dir)
+    for name in (_NODE_RECEIPT_FILE, _NODE_MANIFEST_FILE):
+        (out / name).unlink(missing_ok=True)
+
+
+def write_node_build(build: NodeBuild, output_dir) -> list[str]:
+    """Write the package and its evidence through the transactional renderer; return rewritten paths."""
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    _, rewritten, _ = _render_transactionally(
+        root=out,
+        plan=build.plan,
+        affected={a.relative_path for a in build.plan.artifacts},
+    )
+    verify_node_build(out)
+    return rewritten
+
+
+def verify_node_build(output_dir) -> dict:
+    """Every generated file still has the bytes its manifest and receipt claim, and still parses."""
+    out = Path(output_dir)
+    receipt = _load_yaml_mapping(out / _NODE_RECEIPT_FILE, "node receipt")
+    validate_receipt_document(receipt)
+    manifest = _load_yaml_mapping(out / _NODE_MANIFEST_FILE, "node manifest")
+    if receipt.get("operation") != _NODE_OPERATION or digest(manifest) != (
+        receipt.get("output") or {}
+    ).get("digest"):
+        raise RevisionMismatch(
+            "node artifact manifest does not match its compilation receipt",
+            diagnostics={"observed": digest(manifest)},
+        )
+    for entry in manifest.get("generated") or []:
+        path = out / entry["path"]
+        raw = path.read_bytes() if path.is_file() else None
+        if raw is None or digest_bytes(raw) != entry["digest"]:
+            raise RevisionMismatch(
+                "generated artifact does not match its recorded digest",
+                diagnostics={"path": entry["path"]},
+            )
+        try:
+            compile(raw, entry["path"], "exec", dont_inherit=True)
+        except SyntaxError as exc:
+            raise RevisionMismatch(
+                "generated artifact is not valid Python",
+                diagnostics={"path": entry["path"]},
+            ) from exc
+    return manifest
 
 
 def write_product_build(build: ProductBuild, output_dir="build/product"):
