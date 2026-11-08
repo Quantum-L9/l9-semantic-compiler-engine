@@ -422,7 +422,9 @@ def main() -> None:
             entry["v1_files_compared"] = len(v1["current"])
             pairs[name] = entry
         evidence["pairs"] = pairs
-    args.out.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n")
+    # Tab-indented; the committed file is then normalized by the repository JSON
+    # formatter (Biome), which also collapses short arrays. Content is unchanged.
+    args.out.write_text(json.dumps(evidence, indent="\t", sort_keys=True) + "\n")
     print(json.dumps(evidence, indent=2, sort_keys=True))
 
 

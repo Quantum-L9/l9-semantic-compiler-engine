@@ -13,3 +13,31 @@
 - T6: docs/evidence/payload-validation-successor-2026-11-08/run_evidence.py REPLACE Evidence: real seven sources at .github HEAD and baseline-binary rejection probe
 - T6.2: docs/evidence/payload-validation-successor-2026-11-08/README.md REPLACE Evidence: real seven sources at .github HEAD and baseline-binary rejection probe
 - T6.3: docs/evidence/payload-validation-successor-2026-11-08/evidence.json REPLACE Evidence: real seven sources at .github HEAD and baseline-binary rejection probe
+
+## MEMORY_PREFETCH
+
+namespace `l9-semantic-compiler-engine` · snapshot `4f53cda18c2b…` · checked_record_count 0 · conflicts 0 · policy `memory-phase-lock/v2`
+
+## Design
+
+- Successor profiles declare `payload_validation: {protocol: l9.payload-validation/source-class-dispatch@1}`.
+  Output schema = registered schema whose own `schema_id` equals the verified profile's `output.schema`,
+  governing exactly that profile; descriptor selected by the verified source class. Payload fields
+  (a root `schema` included) never participate in dispatch.
+- v1 envelope / digest / subject conventions unchanged. Baseline compilers refuse the unknown profile
+  field, so they reject successor artifacts instead of reading them as v1.
+- Legacy profiles keep `_payload_schema_criterion` unchanged.
+
+## Validation
+
+- `pytest` full suite before tests were added: 1241 passed, 1 skipped (no regressions).
+- `tests/test_payload_validation_protocol.py`: 36 passed.
+- Evidence (`docs/evidence/payload-validation-successor-2026-11-08/`): 7/7 restored `$` sources keep every
+  field incl. `schema`; all criteria pass; exact-namespace composition; byte-identical replay;
+  baseline 18215ae rejects @2 as producer and consumer (`UNKNOWN_SEMANTIC_OPERATOR`); admitted @1 pairs
+  replay byte-identically across baseline and current (48 files).
+
+## Residual
+
+- `.github` must declare the `payload_validation` profile field, the `l9.source-class-payload-schema/v1`
+  registration type and the strict descriptor dialect before any @2 pair is admitted.

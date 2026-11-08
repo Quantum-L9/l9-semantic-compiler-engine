@@ -12,7 +12,8 @@ Protocol: `l9.payload-validation/source-class-dispatch@1` (`src/l9_semantic_comp
 | Baseline compiler | `l9-semantic-compiler-engine@18215ae2cd948ff8c9cc8992785d2f72f8b53310` (`git archive` of `src/`) |
 | Restored sources | the 7 classes PATCH-03 (`2349a90`) narrowed from `$`, discovered from that commit's parent, not hand-listed |
 
-Reproduce: see the module docstring of `run_evidence.py`. Output: `evidence.json`.
+Reproduce: see the module docstring of `run_evidence.py`. Output: `evidence.json`
+(normalized by Biome after generation; content unchanged).
 
 ## Results (`evidence.json`)
 
