@@ -1,16 +1,18 @@
 # schema-synthesize run against `.github#217`
 
 Run on 2026-11-08 with the compiler at this repository's `origin/main` (`18215ae`) plus this
-directory.
+directory, first against the #217 PR head (`c21a6cda`, G1 `f70563c8` / G2 `26cc2e16`), then
+re-pinned to `.github` `main` after #217 merged. Both runs gave the identical result below;
+the pins in this table are the current ones.
 
 | Pin | Value |
 |---|---|
-| Authority | `Quantum-L9/.github` @ `c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf` |
+| Authority | `Quantum-L9/.github` @ `9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88` (`main`, #217 merged) |
 | Projection | `l9.projection/architecture-intelligence@1`, `sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4` |
 | Composition | `l9.compose/architecture-intelligence@1`, `sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1` |
 | Selector model | `l9.selector-model/global@1`, `sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56` |
-| Grammar revision (G1) | `f70563c8da1d123e83a8c30f586a08fb75b47982` |
-| Governance revision (G2) | `26cc2e16dc51e9a80492853e1f54a9f7f6d8d18e` |
+| Grammar revision (G1) | `c91111669bc313d9ea5c3d205d500878be0adc87` |
+| Governance revision (G2) | `7257f53c0fd80bbb2fef112ac2bb2f05d25d65bc` |
 
 ## Canonical run
 

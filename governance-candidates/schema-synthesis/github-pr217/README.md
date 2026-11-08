@@ -8,7 +8,7 @@ requires, drafted so the compiler can be run against the `.github#217` head.
 
 | Item | Value |
 |---|---|
-| Authority | `Quantum-L9/.github` @ `c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf` (head of PR #217, v3.29.0 candidate) |
+| Authority | `Quantum-L9/.github` @ `9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88` (`main` after #217 squash-merged; source bytes identical to the PR head `c21a6cda`; v3.29.0 release record still reads additive successor candidate) |
 | Projection profile | `l9.projection/architecture-intelligence@1` |
 | Composition profile | `l9.compose/architecture-intelligence@1` (namespaced, `composes` exactly that projection) |
 | Output schemas | `l9.projection.architecture-intelligence/v1`, `l9.composed-projection.architecture-intelligence/v1` |
@@ -81,7 +81,7 @@ Two commits are required, because the binding catalog pins the grammars' own com
 request pins the catalog's commit.
 
 ```bash
-AUTH=/path/to/.github checkout containing c21a6cda   # PR #217 head
+AUTH=/path/to/.github clone containing 9488d8f   # main after #217 merged
 python governance-candidates/schema-synthesis/github-pr217/build_candidate.py grammars --authority-root "$AUTH"
 # commit -> G1
 python governance-candidates/schema-synthesis/github-pr217/build_candidate.py catalog --authority-root "$AUTH" --grammar-revision "$G1"
