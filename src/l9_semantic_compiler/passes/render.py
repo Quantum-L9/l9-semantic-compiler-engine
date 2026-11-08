@@ -3,6 +3,7 @@ import json
 import yaml
 from ..engine.models import TargetIR
 from ..engine.errors import LoweringUnavailable
+from .python_node import render_python
 
 
 def render_markdown(value, level=1):
@@ -37,6 +38,9 @@ def render_target_ir(ir: TargetIR) -> bytes:
         return (render_markdown(ir.payload) + "\n").encode()
     if ir.target == "markdown-regions":
         return yaml.safe_dump(ir.payload, sort_keys=True, allow_unicode=True).encode()
+    if ir.target == "python":
+        # Stage 15 python-gate-node modules: structured payload rendered through ast.
+        return render_python(ir.payload)
     if ir.target == "json-schema":
         payload = {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
