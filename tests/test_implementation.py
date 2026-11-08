@@ -12,7 +12,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import inspect
-import shutil
+import tarfile
 from dataclasses import replace
 from pathlib import Path
 
@@ -62,14 +62,31 @@ _SCOPE_PORT = "urn:l9:state:port:ScopeAuthorization:1.0"
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _carry_implementation(root: Path) -> None:
+    """Extract the State implementation evidence into *root*, every member verified first."""
+    record = yaml.safe_load((_IMPLEMENTATION_EVIDENCE / "SPECIMEN.yaml").read_text())
+    archive = _IMPLEMENTATION_EVIDENCE / record["archive"]["path"]
+    assert record["archive"]["sha256"] == (
+        "sha256:" + hashlib.sha256(archive.read_bytes()).hexdigest()
+    )
+    with tarfile.open(archive, "r:gz") as tar:
+        members = tar.getmembers()
+        assert sorted(m.name for m in members) == sorted(record["files"])
+        for member in members:
+            assert member.isfile() and not member.name.startswith(("/", ".."))
+            data = tar.extractfile(member).read()
+            assert record["files"][member.name] == (
+                "sha256:" + hashlib.sha256(data).hexdigest()
+            )
+            target = root / member.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+
+
 def _state(tmp_path, *, implementation=True):
     args = _specimen_args(tmp_path)
     if implementation:
-        shutil.copytree(
-            _IMPLEMENTATION_EVIDENCE / "src",
-            Path(args["repository_path"]).parent / "src",
-            dirs_exist_ok=True,
-        )
+        _carry_implementation(Path(args["repository_path"]).parent)
     return args
 
 
@@ -762,7 +779,8 @@ def test_implementation_reference_coordinates_are_verified(
     tmp_path, coordinate, expected
 ):
     root = tmp_path / "repo"
-    shutil.copytree(_IMPLEMENTATION_EVIDENCE, root)
+    _carry_implementation(root)
+    (root / "SPECIMEN.yaml").write_text("schema: x\n")
     (root / "src" / "dup.py").write_text("def Twice():\n    pass\n\n\nTwice = 1\n")
     result = verify_source_coordinate(coordinate, root)
     assert (result[0] if result else None) == expected
