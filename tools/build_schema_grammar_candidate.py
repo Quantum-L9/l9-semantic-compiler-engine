@@ -4,6 +4,13 @@ The pack lives in ``Quantum-L9/.github`` at ``PACK_DIR``, beside the sources
 it describes; this tool only writes it. ``.github`` is both the authority
 (source ledgers) and the governance root (grammars, catalog) of the request.
 
+The pair is any source-namespaced projection/composition pair: name it with
+``--projection`` and ``--composition`` on the ``grammars`` phase (defaults:
+the architecture-intelligence@1 pair this tool was written for). Its pack
+directory defaults to ``docs/candidates/schema-grammar-<name>``. The draft
+report records the pair, and the ``catalog`` and ``request`` phases read it
+from there (``--pack-dir``), so all three phases stay bound to one pair.
+
 Three phases, each run separately so every pin names a real commit:
 
   grammars  one source-field grammar per source class of the profile, pinned to
@@ -18,8 +25,12 @@ Every grammar has two layers:
 * a STRUCTURAL layer (type / fields / items only) scaffolded from the pinned
   source bytes at the authority revision. It carries no normative constraint,
   is not independent evidence, and trivially admits the bytes it came from;
-* a NORMATIVE layer: only the constraints listed in ``OVERLAY`` below, each
-  citing the canonical text it encodes.
+* a NORMATIVE layer: only the constraints ``OVERLAY`` lists for that
+  projection profile, each citing the canonical text it encodes.
+
+A whole-document ``$`` selector scaffolds the entire source document. A
+top-level ``schema`` field it carries is drafted like any other string field
+(``type: string``): source data, never an output-identity ``const``.
 
 No ``required``, ``const``, ``enum`` or ``min_items`` is ever inferred from
 observed values. A path whose observed kinds cannot be expressed in the
@@ -38,7 +49,7 @@ import re
 import sys
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -81,29 +92,77 @@ ADR_026 = (
     "ADR-026-manifest-interface-surface-and-python-gate-node-binding.md "
     "(v3.29.0, merged as 9488d8f); semantics/product_manifest.schema.yaml"
 )
-OVERLAY: dict[str, list[tuple[tuple[str, ...], str, Any, str]]] = {
-    "product_manifest": [
-        (
-            ("properties",),
-            "required",
-            ["interfaces", "effects"],
-            ADR_026 + ": properties.interfaces and properties.effects are admitted "
-            "manifest properties",
-        ),
-        (
-            ("properties", "interfaces", "type"),
-            "const",
-            "object",
-            ADR_026 + ": properties.interfaces.type: object",
-        ),
-        (
-            ("properties", "effects", "type"),
-            "const",
-            "object",
-            ADR_026 + ": properties.effects.type: object",
-        ),
-    ],
+# Keyed by projection profile, then source class: a constraint cited for one
+# pair never reaches another pair's grammar for a same-named source class.
+OVERLAY: dict[str, dict[str, list[tuple[tuple[str, ...], str, Any, str]]]] = {
+    PROJECTION: {
+        "product_manifest": [
+            (
+                ("properties",),
+                "required",
+                ["interfaces", "effects"],
+                ADR_026 + ": properties.interfaces and properties.effects are admitted "
+                "manifest properties",
+            ),
+            (
+                ("properties", "interfaces", "type"),
+                "const",
+                "object",
+                ADR_026 + ": properties.interfaces.type: object",
+            ),
+            (
+                ("properties", "effects", "type"),
+                "const",
+                "object",
+                ADR_026 + ": properties.effects.type: object",
+            ),
+        ],
+    },
 }
+
+
+class Pair(NamedTuple):
+    """One source-namespaced projection/composition pair and its pack identity."""
+
+    projection: str
+    composition: str
+    pack_dir: str
+
+    @property
+    def report(self) -> str:
+        return f"{self.pack_dir}/grammar-draft-report.yaml"
+
+    @property
+    def ref_prefix(self) -> str:
+        return f"l9.candidate.schema-synthesis/{_pair_name(self.projection)}"
+
+    @property
+    def operation_ref(self) -> str:
+        return f"{self.ref_prefix}/operation@1"
+
+    @property
+    def bindings_ref(self) -> str:
+        return f"{self.ref_prefix}/bindings@1"
+
+
+def _pair_name(projection: str) -> str:
+    match = re.fullmatch(
+        r"l9\.projection/([a-z0-9][a-z0-9-]*)@([1-9][0-9]*)", projection
+    )
+    if match is None:
+        raise SystemExit(f"--projection must be l9.projection/<name>@<n>: {projection}")
+    return (
+        match.group(1)
+        if match.group(2) == "1"
+        else f"{match.group(1)}-v{match.group(2)}"
+    )
+
+
+def default_pack_dir(projection: str) -> str:
+    return f"docs/candidates/schema-grammar-{_pair_name(projection)}"
+
+
+DEFAULT_PAIR = Pair(PROJECTION, COMPOSITION, PACK_DIR)
 
 
 class _NoAliasDumper(yaml.SafeDumper):
@@ -239,6 +298,14 @@ def _grammar_for(document: dict[str, Any], selectors: list[str]) -> dict[str, An
     root: dict[str, Any] = _open_object()
     for selector in selectors:
         keys = _head(selector)
+        if not keys:
+            # Whole-document selection: the grammar covers every field of the
+            # source, structurally, exactly as a field selector covers one.
+            whole = _scaffold(document, "$")
+            if whole["type"] != "object":
+                raise Inexpressible([("$", [whole["type"]])])
+            root["fields"].update(whole["fields"])
+            continue
         node, value, path = root, document, "$"
         for key in keys[:-1]:
             value = value[key]
@@ -262,9 +329,13 @@ def _strip_marker(descriptor: dict[str, Any]) -> dict[str, Any]:
     return descriptor
 
 
-def _apply_overlay(grammar: dict[str, Any], source_class: str) -> list[dict[str, Any]]:
+def _apply_overlay(
+    grammar: dict[str, Any], source_class: str, projection: str = PROJECTION
+) -> list[dict[str, Any]]:
     applied = []
-    for path, keyword, value, citation in OVERLAY.get(source_class, []):
+    for path, keyword, value, citation in OVERLAY.get(projection, {}).get(
+        source_class, []
+    ):
         node = grammar
         for key in path:
             node = node["fields"][key]
@@ -280,12 +351,12 @@ def _apply_overlay(grammar: dict[str, Any], source_class: str) -> list[dict[str,
     return applied
 
 
-def _authority(root: Path, revision: str) -> tuple[Any, Any, Any]:
+def _authority(root: Path, revision: str, pair: Pair) -> tuple[Any, Any, Any]:
     authority = CandidateCanonicalAuthority(
         str(root), revision, repository=GITHUB_REPOSITORY
     )
-    projection = resolve_projection_profile(authority, PROJECTION)
-    composition = resolve_composition_profile(authority, COMPOSITION)
+    projection = resolve_projection_profile(authority, pair.projection)
+    composition = resolve_composition_profile(authority, pair.composition)
     return authority, projection, composition
 
 
@@ -307,12 +378,12 @@ def _sources(authority: Any, projection: Any, revision: str) -> list[dict[str, A
     return result
 
 
-def _grammar_ref(cls: str) -> str:
-    return f"{REF_PREFIX}/grammar/{cls.replace('_', '-')}@1"
+def _grammar_ref(cls: str, pair: Pair = DEFAULT_PAIR) -> str:
+    return f"{pair.ref_prefix}/grammar/{cls.replace('_', '-')}@1"
 
 
-def _grammar_path(cls: str) -> str:
-    return f"{PACK_DIR}/grammars/{cls}.yaml"
+def _grammar_path(cls: str, pair: Pair = DEFAULT_PAIR) -> str:
+    return f"{pair.pack_dir}/grammars/{cls}.yaml"
 
 
 def _commit(value: str, name: str) -> str:
@@ -321,22 +392,42 @@ def _commit(value: str, name: str) -> str:
     return value
 
 
-def _report(root: Path) -> dict[str, Any]:
-    return yaml.safe_load((root / REPORT).read_text("utf-8"))
+def _report(root: Path, pack_dir: str) -> tuple[dict[str, Any], Pair]:
+    """The pack's draft report and the pair it was drafted for."""
+    report = yaml.safe_load(
+        (root / pack_dir / "grammar-draft-report.yaml").read_text("utf-8")
+    )
+    pair = Pair(
+        report.get("projection_profile", PROJECTION),
+        report.get("composition_profile", COMPOSITION),
+        report.get("pack_dir", PACK_DIR),
+    )
+    if pair.pack_dir != pack_dir:
+        raise SystemExit(
+            f"draft report was written for pack {pair.pack_dir}, not --pack-dir {pack_dir}"
+        )
+    return report, pair
 
 
 def phase_grammars(args: argparse.Namespace) -> int:
     root = Path(args.github_root)
     revision = _commit(args.authority_revision, "--authority-revision")
-    authority, projection, _ = _authority(root, revision)
+    pair = Pair(
+        args.projection,
+        args.composition,
+        args.pack_dir or default_pack_dir(args.projection),
+    )
+    authority, projection, _ = _authority(root, revision, pair)
     report: dict[str, Any] = {
         "authority_repository": GITHUB_REPOSITORY,
         "authority_revision": revision,
-        "projection_profile": PROJECTION,
-        "composition_profile": COMPOSITION,
+        "projection_profile": pair.projection,
+        "composition_profile": pair.composition,
         "written": [],
         "inexpressible": [],
     }
+    if pair.pack_dir != PACK_DIR:
+        report["pack_dir"] = pair.pack_dir
     for source in _sources(authority, projection, revision):
         cls = source["source_class"]
         try:
@@ -347,10 +438,10 @@ def phase_grammars(args: argparse.Namespace) -> int:
                 for path, kinds in exc.conflicts
             )
             continue
-        applied = _apply_overlay(grammar, cls)
+        applied = _apply_overlay(grammar, cls, pair.projection)
         document = {
             "document_kind": "source_field_grammar_candidate",
-            "artifact_id": _grammar_ref(cls),
+            "artifact_id": _grammar_ref(cls, pair),
             "owner": OWNER,
             "approval_status": "candidate",
             "canonical": False,
@@ -364,18 +455,19 @@ def phase_grammars(args: argparse.Namespace) -> int:
             "grammar": grammar,
         }
         raw = _dump(document)
-        target = root / _grammar_path(cls)
+        target = root / _grammar_path(cls, pair)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
         report["written"].append(
             {
                 "source_class": cls,
-                "path": _grammar_path(cls),
+                "path": _grammar_path(cls, pair),
                 "digest": _digest(raw),
                 "normative_overlay": applied,
             }
         )
-    (root / REPORT).write_bytes(_dump(report))
+    (root / pair.report).parent.mkdir(parents=True, exist_ok=True)
+    (root / pair.report).write_bytes(_dump(report))
     print(
         f"authority_revision={revision} written={len(report['written'])} "
         f"inexpressible={len(report['inexpressible'])}"
@@ -383,16 +475,17 @@ def phase_grammars(args: argparse.Namespace) -> int:
     return 3 if report["inexpressible"] else 0
 
 
-def _grammar_pins(root: Path, revision: str) -> list[dict[str, str]]:
+def _grammar_pins(root: Path, revision: str, pack_dir: str) -> list[dict[str, str]]:
     pins = []
-    for item in _report(root)["written"]:
+    report, pair = _report(root, pack_dir)
+    for item in report["written"]:
         raw = (root / item["path"]).read_bytes()
         if _digest(raw) != item["digest"]:
             raise SystemExit(f"grammar bytes changed since drafting: {item['path']}")
         pins.append(
             {
                 "source_class": item["source_class"],
-                "ref": _grammar_ref(item["source_class"]),
+                "ref": _grammar_ref(item["source_class"], pair),
                 "path": item["path"],
                 "revision": revision,
                 "owner": OWNER,
@@ -405,9 +498,13 @@ def _grammar_pins(root: Path, revision: str) -> list[dict[str, str]]:
 def phase_catalog(args: argparse.Namespace) -> int:
     root = Path(args.github_root)
     grammar_revision = _commit(args.grammar_revision, "--grammar-revision")
-    revision = _report(root)["authority_revision"]
-    authority, projection, _ = _authority(root, revision)
-    pins = {p["source_class"]: p for p in _grammar_pins(root, grammar_revision)}
+    report, pair = _report(root, args.pack_dir)
+    revision = report["authority_revision"]
+    authority, projection, _ = _authority(root, revision, pair)
+    pins = {
+        p["source_class"]: p
+        for p in _grammar_pins(root, grammar_revision, pair.pack_dir)
+    }
     bindings = []
     for source in _sources(authority, projection, revision):
         pin = pins.get(source["source_class"])
@@ -440,7 +537,7 @@ def phase_catalog(args: argparse.Namespace) -> int:
     documents = {
         "operation.yaml": {
             "document_kind": "schema_synthesis_operation_candidate",
-            "artifact_id": OPERATION_REF,
+            "artifact_id": pair.operation_ref,
             **common,
             "dialect_ref": DIALECT_REF,
         },
@@ -453,31 +550,34 @@ def phase_catalog(args: argparse.Namespace) -> int:
         },
         "bindings.yaml": {
             "document_kind": "source_field_grammar_bindings_candidate",
-            "artifact_id": BINDINGS_REF,
+            "artifact_id": pair.bindings_ref,
             **common,
             "bindings": bindings,
         },
     }
     for name, document in documents.items():
-        (root / PACK_DIR / name).write_bytes(_dump(document))
+        (root / pair.pack_dir / name).write_bytes(_dump(document))
     print(f"bindings={len(bindings)} grammar_revision={grammar_revision}")
     return 0
 
 
 def phase_request(args: argparse.Namespace) -> int:
     root = Path(args.github_root)
-    revision = _report(root)["authority_revision"]
-    authority, projection, composition = _authority(root, revision)
+    report, pair = _report(root, args.pack_dir)
+    revision = report["authority_revision"]
+    authority, projection, composition = _authority(root, revision, pair)
     model = authority.compiler_catalog(SELECTOR_MODEL_REF).coordinate()
-    catalog = yaml.safe_load((root / PACK_DIR / "bindings.yaml").read_text("utf-8"))
+    catalog = yaml.safe_load(
+        (root / pair.pack_dir / "bindings.yaml").read_text("utf-8")
+    )
     grammar_revision = catalog["bindings"][0]["grammar_revision"]
 
     def coordinate(name: str, ref: str) -> dict[str, str]:
         return {
             "ref": ref,
-            "path": f"{PACK_DIR}/{name}",
+            "path": f"{pair.pack_dir}/{name}",
             "owner": OWNER,
-            "digest": _digest((root / PACK_DIR / name).read_bytes()),
+            "digest": _digest((root / pair.pack_dir / name).read_bytes()),
         }
 
     request = {
@@ -509,12 +609,12 @@ def phase_request(args: argparse.Namespace) -> int:
             "root": str(root),
             "repository": GITHUB_REPOSITORY,
             "revision": _commit(args.governance_revision, "--governance-revision"),
-            "operation": coordinate("operation.yaml", OPERATION_REF),
+            "operation": coordinate("operation.yaml", pair.operation_ref),
             "dialect": coordinate("dialect.yaml", DIALECT_REF),
-            "bindings": coordinate("bindings.yaml", BINDINGS_REF),
+            "bindings": coordinate("bindings.yaml", pair.bindings_ref),
             "grammars": [
                 {k: v for k, v in pin.items() if k != "source_class"}
-                for pin in _grammar_pins(root, grammar_revision)
+                for pin in _grammar_pins(root, grammar_revision, pair.pack_dir)
             ],
         },
         "compiler": {
@@ -534,7 +634,19 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("grammars", "catalog", "request"):
         p = sub.add_parser(name)
         p.add_argument("--github-root", required=True, help="Quantum-L9/.github clone")
-    sub.choices["grammars"].add_argument("--authority-revision", required=True)
+    grammars = sub.choices["grammars"]
+    grammars.add_argument("--authority-revision", required=True)
+    grammars.add_argument("--projection", default=PROJECTION)
+    grammars.add_argument("--composition", default=COMPOSITION)
+    grammars.add_argument(
+        "--pack-dir", help="default: docs/candidates/schema-grammar-<name>"
+    )
+    for name in ("catalog", "request"):
+        sub.choices[name].add_argument(
+            "--pack-dir",
+            default=PACK_DIR,
+            help="pack whose draft report binds the pair",
+        )
     sub.choices["catalog"].add_argument("--grammar-revision", required=True)
     req = sub.choices["request"]
     req.add_argument("--governance-revision", required=True)
