@@ -9,6 +9,10 @@
 line-length = 88
 target-version = "py311"
 
+# Byte-exact evidence carried from Quantum-L9/l9-wip#27 (see SPECIMEN.yaml there); it is
+# not this repository's code and must not be reformatted or linted.
+extend-exclude = ["tests/specimens/l9-state-implementation"]
+
 [lint]
 # Ruff's default rule set (pyflakes `F` + a curated pycodestyle `E` subset).
 # Stated explicitly so the effective rules are visible rather than implied.

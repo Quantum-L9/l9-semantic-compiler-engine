@@ -1,0 +1,871 @@
+"""Compilation Stage 14: resolved ProductManifest -> validated l9.implementation-ir/v1 (R4-B).
+
+The canonical contract is l9.schema/implementation-ir@1 at the pinned candidate authority
+(Quantum-L9/.github#218, not admitted). State acceptance uses the real l9-state topology specimen
+plus the byte-exact implementation files its implementation_ref coordinates name
+(tests/specimens/l9-state-implementation). A second, materially different Node (l9.ledger) is
+derived from the specimen with every identity changed, to detect State coupling.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import inspect
+import shutil
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+import yaml
+from test_acceptance_l9_state import _specimen_args
+
+from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.errors import (
+    AmbiguousSemantics,
+    InvalidRequest,
+    InvalidSpec,
+    InvalidTargetBinding,
+    RevisionMismatch,
+    StructuralValidationFailed,
+    TargetBindingMissing,
+    TargetCapabilityInsufficient,
+    UnresolvedReference,
+    UnsatisfiedPrecondition,
+)
+from l9_semantic_compiler.passes import implementation as stage14
+from l9_semantic_compiler.passes.implementation import (
+    RULE_CHECKS,
+    implementation_ir_violations,
+    lower_implementation_ir,
+    manifest_self_digest,
+    verify_source_coordinate,
+)
+from l9_semantic_compiler.passes.validate import schema_violations
+from l9_semantic_compiler.product.compiler import (
+    _target_contract_index,
+    compile_implementation,
+    compile_product,
+    implementation_authority,
+    verify_implementation_build,
+    write_implementation_build,
+)
+
+_BINDING = "l9.binding/python-gate-node@1"
+_IMPLEMENTATION_EVIDENCE = Path("tests/specimens/l9-state-implementation")
+_SCOPE_PORT = "urn:l9:state:port:ScopeAuthorization:1.0"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Fixtures
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _state(tmp_path, *, implementation=True):
+    args = _specimen_args(tmp_path)
+    if implementation:
+        shutil.copytree(
+            _IMPLEMENTATION_EVIDENCE / "src",
+            Path(args["repository_path"]).parent / "src",
+            dirs_exist_ok=True,
+        )
+    return args
+
+
+def _compile(args, binding=_BINDING):
+    product = compile_product(**args)
+    return product, compile_implementation(
+        product,
+        authority_lock_path=args["authority_lock_path"],
+        repository_path=args["repository_path"],
+        target_binding=binding,
+    )
+
+
+def _rewrite_topology(args, mutate):
+    """Rewrite the topology through *mutate* and keep its exact RepositorySpec binding current."""
+    topology_path, repository_path = (
+        Path(args["topology_path"]),
+        Path(args["repository_path"]),
+    )
+    topology = yaml.safe_load(topology_path.read_text())
+    mutate(topology)
+    raw = yaml.safe_dump(topology, sort_keys=False).encode()
+    topology_path.write_bytes(raw)
+    repository = yaml.safe_load(repository_path.read_text())
+    repository["product_binding"]["topology"]["digest"] = (
+        "sha256:" + hashlib.sha256(raw).hexdigest()
+    )
+    if repository["product_binding"].get("product_ref"):
+        repository["product_binding"]["product_ref"] = topology["product"]["id"]
+    repository_path.write_text(yaml.safe_dump(repository, sort_keys=False))
+
+
+def _context(tmp_path):
+    args = _state(tmp_path)
+    product, built = _compile(args)
+    return {
+        "ir": built.implementation_ir,
+        "manifest": product.product_manifest,
+        "resolved": product.resolved,
+        "authority": implementation_authority(args["authority_lock_path"]),
+        "repo_root": Path(args["repository_path"]).parent,
+    }
+
+
+def _violated(ctx, ir):
+    return {
+        v["rule"]
+        for v in implementation_ir_violations(
+            ir,
+            manifest=ctx["manifest"],
+            resolved=ctx["resolved"],
+            authority=ctx["authority"],
+            repo_root=ctx["repo_root"],
+        )
+    }
+
+
+def _ledger(tmp_path):
+    """A materially different Node: new identities, 6 actions, a realized scope port, no catalog adapter."""
+    args = _specimen_args(tmp_path)
+    root = Path(args["repository_path"]).parent
+    for path in root.rglob("*"):
+        if (
+            path.is_file()
+            and ".github" not in path.parts
+            and path.suffix
+            in {
+                ".yaml",
+                ".json",
+            }
+        ):
+            path.write_text(path.read_text().replace("urn:l9:state:", "urn:l9:ledger:"))
+    pairs = {
+        "ledger.append": ("Create", "Receipt"),
+        "ledger.read": ("Read", "ReadResult"),
+        "ledger.amend": ("Transition", "Receipt"),
+        "ledger.list": ("List", "ListPage"),
+        "ledger.watch": ("EventRead", "EventPage"),
+        "ledger.inspect": ("OperationInspect", "OperationInspectResult"),
+    }
+
+    def mutate(t):
+        t["product"]["id"] = "l9.ledger"
+        effect = {
+            "Create": "state_mutation",
+            "Transition": "state_mutation",
+        }
+        t["interfaces"]["actions"] = [
+            {
+                "id": action,
+                "capability_ref": "l9.capability/state",
+                "contract_ref": f"urn:l9:ledger:State{request}Request:1.0",
+                "result_contract_ref": f"urn:l9:ledger:State{result}:1.0",
+                "effect_class": effect.get(request, "read_observation"),
+            }
+            for action, (request, result) in pairs.items()
+        ]
+        t["interfaces"]["forbidden_actions"] = ["ledger.purge"]
+        t["effects"]["consequential_operations"] = ["ledger.append", "ledger.amend"]
+        inbound = t["ports"]["inbound"][0]
+        inbound["contract_refs"] = [
+            a["contract_ref"] for a in t["interfaces"]["actions"]
+        ]
+        inbound["implementation_ref"] = "src/ledger/service.py::LedgerService"
+        outbound = {p["port_ref"].split(":")[-2]: p for p in t["ports"]["outbound"]}
+        outbound["StateStore"]["implementation_ref"] = (
+            "src/ledger/ports.py::LedgerStore"
+        )
+        outbound["ContractCatalog"]["implementation_ref"] = (
+            "src/ledger/ports.py::Catalog"
+        )
+        outbound["ScopeAuthorization"]["implementation_ref"] = (
+            "src/ledger/ports.py::Scope"
+        )
+        t["adapters"]["inbound"][0]["implementation_ref"] = "src/ledger/gate.py"
+        t["adapters"]["provider"] = [
+            {
+                **t["adapters"]["provider"][0],
+                "implementation_ref": "src/ledger/mongo.py",
+            }
+        ]
+        t["adapters"]["integration"] = [
+            {
+                "adapter_ref": "urn:l9:ledger:adapter:PolicyScope:1.0",
+                "name": "PolicyScope",
+                "realizes_port": "urn:l9:ledger:port:ScopeAuthorization:1.0",
+                "implementation_ref": "src/ledger/policy.py::PolicyScope",
+            }
+        ]
+
+    _rewrite_topology(args, mutate)
+    sources = {
+        "service.py": "class LedgerService:\n    pass\n",
+        "ports.py": "class LedgerStore:\n    pass\n\n\nclass Catalog:\n    pass\n\n\nScope = object\n",
+        "gate.py": "def create_app():\n    return None\n",
+        "mongo.py": "STORE = None\n",
+        "policy.py": "class PolicyScope:\n    pass\n",
+    }
+    for name, text in sources.items():
+        path = root / "src" / "ledger" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return args
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Rule coverage
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_validator_implements_exactly_the_canonical_semantic_rules():
+    authority = implementation_authority("semantics.lock.yaml")
+    assert len(authority.rules) == 19
+    assert set(RULE_CHECKS) == set(authority.rules)
+    assert authority.schema["artifact_id"] == "l9.schema/implementation-ir@1"
+    assert authority.revision_ref == (
+        "Quantum-L9/.github@734c216220168fb565c209b3aa3c22bd09f57fae"
+    )
+
+
+def test_a_declared_rule_without_a_check_is_a_violation(tmp_path):
+    ctx = _context(tmp_path)
+    schema = copy.deepcopy(dict(ctx["authority"].schema))
+    schema["semantic_rules"] = [*schema["semantic_rules"], "a_rule_nobody_implements"]
+    ctx["authority"] = replace(ctx["authority"], schema=schema)
+    assert _violated(ctx, ctx["ir"]) == {"a_rule_nobody_implements"}
+
+
+def test_stage14_code_names_no_product_identity():
+    source = inspect.getsource(stage14)
+    topology = yaml.safe_load(
+        Path("tests/specimens/l9-state/product-topology.yaml").read_text()
+    )
+    identities = {topology["product"]["id"]}
+    identities |= {a["id"] for a in topology["interfaces"]["actions"]}
+    identities |= set(topology["interfaces"]["forbidden_actions"])
+    identities |= {p["port_ref"] for group in topology["ports"].values() for p in group}
+    identities |= {
+        a["adapter_ref"]
+        for group in topology["adapters"].values()
+        if isinstance(group, list)
+        for a in group
+        if isinstance(a, dict)
+    }
+    assert not {i for i in identities if i in source}
+    assert "urn:l9:" not in source
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# State acceptance
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_l9_state_lowers_to_a_realizable_validated_implementation_ir(tmp_path):
+    args = _state(tmp_path)
+    product, built = _compile(args)
+    ir = built.implementation_ir
+    topology = yaml.safe_load(Path(args["topology_path"]).read_text())
+    assert product.resolved and built.realizable
+    assert built.receipt["result"] == "pass"
+    assert ir["subject"] == {
+        "product_ref": "l9.state",
+        "product_kind": "node",
+        "archetype_ref": "l9.node-archetype/authoritative-state@1",
+        "manifest_digest": product.product_manifest["manifest_digest"],
+    }
+    actions = ir["interfaces"]["actions"]
+    assert [a["action_ref"] for a in actions] == [
+        a["id"] for a in topology["interfaces"]["actions"]
+    ]
+    assert len(actions) == 13
+    assert {a["action_ref"] for a in actions if a["consequential"]} == set(
+        topology["effects"]["consequential_operations"]
+    )
+    assert sum(a["consequential"] for a in actions) == 8
+    assert ir["interfaces"]["forbidden_actions"] == [
+        "state.hard_erase",
+        "state.hard_delete",
+    ]
+    assert {a["behavior"]["disposition"] for a in actions} == {"bound"}
+    assert {a["behavior"]["implementation_ref"] for a in actions} == {
+        "src/l9_state/service.py::StateService"
+    }
+    ports = {p["port_ref"]: p for p in ir["ports"]}
+    assert len(ports) == 4 and len(ir["adapters"]) == 4
+    assert ports[_SCOPE_PORT]["required"] is False
+    assert ports[_SCOPE_PORT]["disposition"] == "unresolved"
+    assert "implementation_ref" not in ports[_SCOPE_PORT]
+    assert all(
+        p["disposition"] == "bound" for ref, p in ports.items() if ref != _SCOPE_PORT
+    )
+    assert {a["disposition"] for a in ir["adapters"]} == {"bound"}
+    assert ir["unresolved"] == [
+        {
+            "obligation_ref": _SCOPE_PORT,
+            "result": "unresolved",
+            "reason": "optional port declares no adapter and no inbound action",
+        }
+    ]
+    assert ir["composition"]["root"] == {
+        "binding_map": "composition_root",
+        "disposition": "generable",
+    }
+    assert _SCOPE_PORT not in {d["port_ref"] for d in ir["composition"]["dependencies"]}
+    assert ir["provenance"]["behavior_contracts"] == []
+    # 27 State contract identities remain the resolved closure; the IR names only members of it.
+    index = _target_contract_index(
+        yaml.safe_load(Path(args["repository_path"]).read_text()),
+        Path(args["repository_path"]).parent,
+    )
+    assert index is not None and len(index) == 27
+    named = {a["request_contract_ref"] for a in actions}
+    named |= {a["result_contract_ref"] for a in actions}
+    named |= {c for p in ir["ports"] for c in p["contract_refs"]}
+    assert named <= set(index) and len(named) == 24
+    assert not schema_violations(
+        ir, implementation_authority(args["authority_lock_path"]).schema
+    )
+
+
+def test_l9_state_manifest_carries_interfaces_and_effects_exactly(tmp_path):
+    args = _state(tmp_path)
+    product = compile_product(**args)
+    topology = yaml.safe_load(Path(args["topology_path"]).read_text())
+    assert product.resolved
+    assert product.product_manifest["interfaces"] == topology["interfaces"]
+    assert product.product_manifest["effects"] == topology["effects"]
+
+
+def test_l9_state_without_implementation_code_is_valid_but_not_realizable(tmp_path):
+    product, built = _compile(_state(tmp_path, implementation=False))
+    assert product.resolved and not built.realizable
+    assert built.receipt["result"] == "unresolved"
+    blockers = {b["obligation_ref"] for b in built.blockers}
+    assert _SCOPE_PORT not in blockers and len(blockers) == 3 + 4 + 13
+    assert {b["result"] for b in built.blockers} == {"unresolved"}
+
+
+def test_second_node_is_lowered_by_the_same_generic_code(tmp_path):
+    args = _ledger(tmp_path)
+    product, built = _compile(args)
+    assert product.resolved, product.unresolved
+    ir = built.implementation_ir
+    assert built.realizable and ir["subject"]["product_ref"] == "l9.ledger"
+    assert [a["action_ref"] for a in ir["interfaces"]["actions"]] == [
+        "ledger.append",
+        "ledger.read",
+        "ledger.amend",
+        "ledger.list",
+        "ledger.watch",
+        "ledger.inspect",
+    ]
+    assert [
+        a["action_ref"] for a in ir["interfaces"]["actions"] if a["consequential"]
+    ] == [
+        "ledger.append",
+        "ledger.amend",
+    ]
+    assert ir["interfaces"]["forbidden_actions"] == ["ledger.purge"]
+    ports = {p["port_ref"].split(":")[-2]: p for p in ir["ports"]}
+    # Discriminating against State: the scope port is realized and required; the catalog port is not.
+    assert ports["ScopeAuthorization"]["required"] is True
+    assert ports["ScopeAuthorization"]["disposition"] == "bound"
+    assert ports["ContractCatalog"]["required"] is False
+    assert ports["ContractCatalog"]["disposition"] == "unresolved"
+    assert [a["adapter_ref"].split(":")[-2] for a in ir["adapters"]] == [
+        "GateSDK",
+        "MongoStateStore",
+        "PolicyScope",
+    ]
+    assert [u["obligation_ref"] for u in ir["unresolved"]] == [
+        "urn:l9:ledger:port:ContractCatalog:1.0"
+    ]
+    assert "state" not in str([a["action_ref"] for a in ir["interfaces"]["actions"]])
+
+
+def test_implementation_ir_is_byte_deterministic_across_checkouts(tmp_path):
+    outputs = []
+    for name in ("one", "two"):
+        args = _state(tmp_path / name)
+        _, built = _compile(args)
+        out = tmp_path / name / "out"
+        paths = write_implementation_build(built, out)
+        outputs.append(tuple(p.read_bytes() for p in paths))
+    assert outputs[0] == outputs[1]
+
+
+def test_receipt_binds_exact_inputs_and_output(tmp_path):
+    args = _state(tmp_path)
+    product, built = _compile(args)
+    receipt = built.receipt
+    assert receipt["operation"] == "implementation"
+    assert receipt["output"] == {
+        "ref": "l9.implementation-ir/v1",
+        "digest": digest(built.implementation_ir),
+    }
+    assert receipt["inputs"][0] == {
+        "ref": "l9.product-manifest/v1",
+        "digest": product.product_manifest["manifest_digest"],
+    }
+    assert {i["ref"] for i in receipt["inputs"][1:]} == {
+        "l9.binding-catalog/global@1",
+        "l9.schema/implementation-ir@1",
+        "l9.technology-capabilities/global@1",
+    }
+    assert (
+        receipt["governing_coordinates"]["authority_status"] == "candidate_not_admitted"
+    )
+    assert receipt["verification_basis"]["semantic_rules_checked"] == 19
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Negative acceptance: typed refusal, no successful receipt
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _lower(
+    product, args, *, manifest=None, binding=_BINDING, authority=None, resolved=None
+):
+    return lower_implementation_ir(
+        manifest=manifest if manifest is not None else product.product_manifest,
+        topology_ir=product.product_topology_ir,
+        resolved=product.resolved if resolved is None else resolved,
+        authority=authority or implementation_authority(args["authority_lock_path"]),
+        binding_ref=binding,
+        repo_root=Path(args["repository_path"]).parent,
+        compiler_version="test",
+    )
+
+
+def _resealed(manifest, mutate):
+    tampered = copy.deepcopy(manifest)
+    mutate(tampered)
+    tampered["manifest_digest"] = manifest_self_digest(tampered)
+    return tampered
+
+
+def test_unresolved_manifest_is_refused(tmp_path):
+    args = _state(tmp_path)
+    product = compile_product(**args)
+    with pytest.raises(UnsatisfiedPrecondition):
+        compile_implementation(
+            replace(product, resolved=False),
+            authority_lock_path=args["authority_lock_path"],
+            repository_path=args["repository_path"],
+            target_binding=_BINDING,
+        )
+    failed_gate = _resealed(
+        product.product_manifest,
+        lambda m: m["resolved_manifest_gate"].update(required_ports_resolved=False),
+    )
+    with pytest.raises(UnsatisfiedPrecondition):
+        _lower(product, args, manifest=failed_gate)
+
+
+def test_forged_or_stale_manifest_digest_is_refused(tmp_path):
+    args = _state(tmp_path)
+    product = compile_product(**args)
+    forged = copy.deepcopy(product.product_manifest)
+    forged["interfaces"]["forbidden_actions"] = []
+    with pytest.raises(RevisionMismatch):
+        _lower(product, args, manifest=forged)
+    # A resealed manifest whose interfaces no longer preserve its source topology is stale.
+    resealed = _resealed(
+        product.product_manifest,
+        lambda m: m["interfaces"]["actions"].pop(),
+    )
+    with pytest.raises(RevisionMismatch):
+        _lower(product, args, manifest=resealed)
+
+
+def test_wrong_product_kind_or_binding_is_refused(tmp_path):
+    args = _state(tmp_path)
+    product = compile_product(**args)
+    dependency = _resealed(
+        product.product_manifest, lambda m: m["product"].update(kind="dependency")
+    )
+    with pytest.raises(TargetCapabilityInsufficient):
+        _lower(product, args, manifest=dependency)
+    with pytest.raises(InvalidTargetBinding):
+        _lower(product, args, binding="l9.binding/json-schema-2020-12@1")
+    with pytest.raises(TargetBindingMissing):
+        _lower(product, args, binding="l9.binding/python-gate-node@9")
+    authority = implementation_authority(args["authority_lock_path"])
+    catalog = copy.deepcopy(dict(authority.technology_catalog))
+    catalog["technologies"] = [
+        t for t in catalog["technologies"] if t["id"] != "gate-sdk"
+    ]
+    with pytest.raises(TargetCapabilityInsufficient):
+        _lower(product, args, authority=replace(authority, technology_catalog=catalog))
+
+
+def test_contradictory_interface_declarations_are_refused(tmp_path):
+    args = _state(tmp_path)
+    product = compile_product(**args)
+    topology_ir = product.product_topology_ir
+
+    def lowered(mutate):
+        manifest = _resealed(product.product_manifest, mutate)
+        payload = copy.deepcopy(topology_ir["payload"])
+        payload["interfaces"], payload["effects"] = (
+            manifest["interfaces"],
+            manifest["effects"],
+        )
+        return lower_implementation_ir(
+            manifest=manifest,
+            topology_ir={**topology_ir, "payload": payload},
+            resolved=True,
+            authority=implementation_authority(args["authority_lock_path"]),
+            binding_ref=_BINDING,
+            repo_root=Path(args["repository_path"]).parent,
+            compiler_version="test",
+        )
+
+    with pytest.raises(InvalidSpec):
+        lowered(lambda m: m["interfaces"]["forbidden_actions"].append("state.get"))
+    with pytest.raises(InvalidSpec):
+        lowered(lambda m: m["effects"]["consequential_operations"].append("state.nope"))
+    with pytest.raises(InvalidSpec):
+        lowered(
+            lambda m: m["interfaces"]["actions"].append(m["interfaces"]["actions"][0])
+        )
+    with pytest.raises(AmbiguousSemantics):
+        lowered(
+            lambda m: m["interfaces"]["actions"][0].update(contract_ref="urn:x:y:1.0")
+        )
+
+
+def test_cross_field_rule_violations_are_named(tmp_path):
+    ctx = _context(tmp_path)
+    ir = ctx["ir"]
+    assert _violated(ctx, ir) == set()
+
+    def violated(mutate):
+        tampered = copy.deepcopy(ir)
+        mutate(tampered)
+        return _violated(ctx, tampered)
+
+    actions = "interface_actions_are_exactly_the_manifest_interfaces_actions_with_no_addition_omission_or_reordering_of_identity"
+    assert actions in violated(lambda i: i["interfaces"]["actions"].pop())
+    assert actions in violated(
+        lambda i: i["interfaces"]["actions"].append(
+            {**i["interfaces"]["actions"][0], "action_ref": "state.extra"}
+        )
+    )
+    assert actions in violated(lambda i: i["interfaces"]["actions"].reverse())
+    assert (
+        "consequential_is_true_exactly_for_the_manifest_effects_consequential_operations"
+        in violated(lambda i: i["interfaces"]["actions"][1].update(consequential=True))
+    )
+    assert (
+        "forbidden_actions_are_exactly_the_manifest_interfaces_forbidden_actions_and_none_is_an_interface_action"
+        in violated(
+            lambda i: i["interfaces"]["actions"][0].update(
+                action_ref="state.hard_erase"
+            )
+        )
+    )
+    bound = "bound_requires_an_admitted_implementation_ref_preserved_exactly_from_the_manifest"
+    assert bound in violated(
+        lambda i: i["ports"][1].update(implementation_ref="src/l9_state/catalog.py")
+    )
+    assert bound in violated(lambda i: i["ports"][1].pop("implementation_ref"))
+    invented = "no_optional_port_receives_an_invented_adapter_or_provider"
+    assert invented in violated(
+        lambda i: i["adapters"].append(
+            {
+                "adapter_ref": "urn:x:adapter:Invented:1.0",
+                "realizes_port_ref": _SCOPE_PORT,
+                "disposition": "bound",
+                "implementation_ref": "src/l9_state/catalog.py",
+            }
+        )
+    )
+    assert invented in violated(
+        lambda i: i["adapters"][1].update(provider_ref="Cassandra")
+    )
+    assert invented in violated(lambda i: i["ports"][3].update(disposition="bound"))
+    contradictory = (
+        "unresolved_obligations_are_listed_in_unresolved_and_are_never_realized"
+    )
+    assert contradictory in violated(
+        lambda i: i["unresolved"].append(
+            {
+                "obligation_ref": i["ports"][0]["port_ref"],
+                "result": "unresolved",
+                "reason": "x",
+            }
+        )
+    )
+    assert contradictory in violated(lambda i: i["unresolved"].clear())
+    assert (
+        "subject_and_provenance_manifest_digest_are_the_consumed_manifest_digest"
+        in violated(lambda i: i["subject"].update(manifest_digest="sha256:" + "0" * 64))
+    )
+    assert "provenance_digests_equal_the_manifest_provenance_digests" in violated(
+        lambda i: i["provenance"].update(workflow_spec_digest="sha256:" + "0" * 64)
+    )
+    assert "subject_product_kind_and_archetype_equal_the_manifest_product" in violated(
+        lambda i: i["subject"].update(product_ref="l9.other")
+    )
+    assert (
+        "target_binding_is_admitted_and_its_applies_to_and_source_ir_admit_the_subject"
+        in violated(lambda i: i["target"].update(technology="cobol"))
+    )
+    assert (
+        "a_port_is_required_unless_the_manifest_declares_no_adapter_and_no_inbound_action_for_it"
+        in violated(lambda i: i["ports"][3].update(required=True))
+    )
+    assert (
+        "implementation_ir_adds_no_product_meaning_and_is_never_semantic_authority"
+        in violated(
+            lambda i: i["interfaces"]["actions"][0]["behavior"].update(
+                operation_ref="state.create"
+            )
+        )
+    )
+    assert violated(lambda i: i["unresolved"][0].update(result="resolved")) == {"shape"}
+
+
+def test_behavior_contract_coordinates_never_support_unadmitted_generation(tmp_path):
+    ctx = _context(tmp_path)
+
+    def violated(mutate, authority=None):
+        tampered = copy.deepcopy(ctx["ir"])
+        mutate(tampered)
+        return _violated({**ctx, "authority": authority or ctx["authority"]}, tampered)
+
+    generable = "generable_requires_a_behavior_contract_ref_or_a_target_binding_map_that_determines_the_obligation"
+    admitted = "a_behavior_contract_ref_supports_generable_only_when_it_resolves_to_an_admitted_behavior_contract_listed_exactly_once_in_provenance_behavior_contracts_and_every_listed_entry_is_so_referenced"
+    stale = "each_provenance_behavior_contract_digest_is_the_semantic_digest_of_that_contracts_resolved_content_and_a_mismatch_makes_the_implementation_ir_and_its_target_artifacts_stale"
+    assert generable in violated(
+        lambda i: i["interfaces"]["actions"][0].update(
+            behavior={"disposition": "generable"}
+        )
+    )
+    claim = {
+        "disposition": "generable",
+        "behavior_contract_ref": "example.behavior/x@1",
+    }
+    v1 = {"outcomes": [{"when": "otherwise", "result": "ok"}]}
+    v2 = {"outcomes": [{"when": "otherwise", "result": "changed"}]}
+
+    def claimed(i):
+        i["interfaces"]["actions"][0]["behavior"] = dict(claim)
+        i["provenance"]["behavior_contracts"] = [
+            {"ref": "example.behavior/x@1", "digest": digest(v1)}
+        ]
+
+    # Today no behavior-contract kind is admitted: the claim fails regardless of its digest.
+    assert {admitted, stale} <= violated(claimed)
+    # Structural fixture proof only (no admitted kind exists): with the content admitted, the same
+    # claim holds, and a content change under the unchanged ref makes it stale.
+    fixture = ctx["authority"]
+    assert (
+        violated(
+            claimed, replace(fixture, behavior_contracts={"example.behavior/x@1": v1})
+        )
+        == set()
+    )
+    assert stale in violated(
+        claimed, replace(fixture, behavior_contracts={"example.behavior/x@1": v2})
+    )
+    assert admitted in violated(
+        lambda i: (
+            claimed(i),
+            i["provenance"]["behavior_contracts"].append(
+                i["provenance"]["behavior_contracts"][0]
+            ),
+        ),
+        replace(fixture, behavior_contracts={"example.behavior/x@1": v1}),
+    )
+
+
+def test_declared_behavior_contract_coordinate_is_recorded_unresolved(tmp_path):
+    args = _state(tmp_path)
+    _rewrite_topology(
+        args,
+        lambda t: t["interfaces"]["actions"][0].update(
+            behavior_contract_ref="example.behavior/state-create@1"
+        ),
+    )
+    product, built = _compile(args)
+    behavior = built.implementation_ir["interfaces"]["actions"][0]["behavior"]
+    assert behavior == {
+        "disposition": "unresolved",
+        "behavior_contract_ref": "example.behavior/state-create@1",
+    }
+    assert not built.realizable and built.receipt["result"] == "unresolved"
+    assert {
+        "obligation_ref": "state.create",
+        "result": "unresolved",
+        "reason": "behavior-contract coordinate kind is not admitted",
+    } in built.implementation_ir["unresolved"]
+
+
+@pytest.mark.parametrize(
+    ("coordinate", "expected"),
+    [
+        ("src/l9_state/service.py::StateService", None),
+        ("src/l9_state/catalog.py", None),
+        ("/etc/passwd", "incompatible"),
+        ("../outside.py", "incompatible"),
+        ("src/../../outside.py", "incompatible"),
+        ("src/l9_state/service.py::A::B", "incompatible"),
+        ("src/l9_state/service.py::not-an-identifier", "incompatible"),
+        ("", "incompatible"),
+        (None, "incompatible"),
+        ("src/l9_state/missing.py", "unresolved"),
+        ("src/l9_state/service.py::NoSuchSymbol", "unresolved"),
+        ("SPECIMEN.yaml::Anything", "unresolved"),
+        ("src/dup.py::Twice", "ambiguous"),
+    ],
+)
+def test_implementation_reference_coordinates_are_verified(
+    tmp_path, coordinate, expected
+):
+    root = tmp_path / "repo"
+    shutil.copytree(_IMPLEMENTATION_EVIDENCE, root)
+    (root / "src" / "dup.py").write_text("def Twice():\n    pass\n\n\nTwice = 1\n")
+    result = verify_source_coordinate(coordinate, root)
+    assert (result[0] if result else None) == expected
+
+
+def test_symlink_escaping_the_repository_is_refused(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (tmp_path / "outside.py").write_text("class X:\n    pass\n")
+    (root / "link.py").symlink_to(tmp_path / "outside.py")
+    assert verify_source_coordinate("link.py::X", root)[0] == "incompatible"
+
+
+def test_invalid_implementation_reference_is_recorded_not_bound(tmp_path):
+    args = _state(tmp_path)
+    _rewrite_topology(
+        args,
+        lambda t: t["adapters"]["provider"][0].update(
+            implementation_ref="../escape.py"
+        ),
+    )
+    _, built = _compile(args)
+    adapter = built.implementation_ir["adapters"][1]
+    assert (
+        adapter["disposition"] == "unresolved" and "implementation_ref" not in adapter
+    )
+    assert {
+        "obligation_ref": adapter["adapter_ref"],
+        "result": "incompatible",
+        "reason": "implementation_ref path is absolute or escapes the repository",
+    } in built.implementation_ir["unresolved"]
+    assert not built.realizable
+
+
+def test_incompatible_provider_is_recorded_not_bound(tmp_path):
+    args = _state(tmp_path)
+    product = compile_product(**args)
+    manifest = _resealed(
+        product.product_manifest,
+        lambda m: m["adapters"]["provider"][0].update(provider="Cassandra"),
+    )
+    ir = _lower(product, args, manifest=manifest)
+    assert ir["adapters"][1]["disposition"] == "unresolved"
+    assert ir["adapters"][1]["provider_ref"] == "Cassandra"
+    assert {
+        u["result"]
+        for u in ir["unresolved"]
+        if u["obligation_ref"] == ir["adapters"][1]["adapter_ref"]
+    } == {"incompatible"}
+
+
+def test_missing_implementation_authority_is_refused(tmp_path):
+    args = _state(tmp_path)
+    lock = yaml.safe_load(Path(args["authority_lock_path"]).read_text())
+    del lock["authority"]["current_global_sources"]["binding_catalog.yaml"]
+    Path(args["authority_lock_path"]).write_text(yaml.safe_dump(lock))
+    with pytest.raises(UnresolvedReference):
+        implementation_authority(args["authority_lock_path"])
+
+
+def test_produced_ir_that_violates_its_contract_is_refused_without_a_receipt(
+    tmp_path, monkeypatch
+):
+    args = _state(tmp_path)
+    product = compile_product(**args)
+    # Inject a producer fault past admission: the emitted forbidden list now names an interface
+    # action. Post-production validation must refuse it before any receipt exists.
+    monkeypatch.setattr(stage14, "_admit_interfaces", lambda manifest: None)
+    monkeypatch.setattr(stage14, "manifest_forbidden", lambda manifest: ["state.get"])
+    with pytest.raises(StructuralValidationFailed):
+        compile_implementation(
+            product,
+            authority_lock_path=args["authority_lock_path"],
+            repository_path=args["repository_path"],
+            target_binding=_BINDING,
+        )
+
+
+def test_altered_output_cannot_retain_its_receipt(tmp_path):
+    args = _state(tmp_path)
+    _, built = _compile(args)
+    out = tmp_path / "out"
+    ir_path, receipt_path = write_implementation_build(built, out)
+    assert verify_implementation_build(out) == built.implementation_ir
+    ir = yaml.safe_load(ir_path.read_text())
+    ir["interfaces"]["actions"][0]["behavior"]["disposition"] = "generable"
+    ir_path.write_text(yaml.safe_dump(ir, sort_keys=True))
+    with pytest.raises(RevisionMismatch):
+        verify_implementation_build(out)
+    receipt = yaml.safe_load(receipt_path.read_text())
+    receipt["output"]["digest"] = digest(ir)
+    receipt_path.write_text(yaml.safe_dump(receipt, sort_keys=True))
+    with pytest.raises(InvalidRequest):
+        verify_implementation_build(out)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Entrypoint
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _cli(args, out, binding=_BINDING):
+    return main(
+        [
+            "implementation-build",
+            "--topology",
+            str(args["topology_path"]),
+            "--repository-spec",
+            str(args["repository_path"]),
+            "--workflow-spec",
+            str(args["workflow_path"]),
+            "--authority-lock",
+            str(args["authority_lock_path"]),
+            "--contract-catalog",
+            str(args["contract_catalog_path"]),
+            "--target-binding",
+            binding,
+            "--output-dir",
+            str(out),
+        ]
+    )
+
+
+def test_cli_implementation_build(tmp_path, capsys):
+    args = _state(tmp_path / "bound")
+    assert _cli(args, tmp_path / "bound" / "out") == 0
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert report["status"] == "realizable" and report["realization_blockers"] == []
+    assert verify_implementation_build(tmp_path / "bound" / "out")["schema"] == (
+        "l9.implementation-ir/v1"
+    )
+    args = _state(tmp_path / "bare", implementation=False)
+    assert _cli(args, tmp_path / "bare" / "out") == 2
+    assert yaml.safe_load(capsys.readouterr().out)["status"] == "unresolved"
+    refused = tmp_path / "refused" / "out"
+    assert _cli(_state(tmp_path / "refused"), refused, binding="l9.binding/nope@1") == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert report["status"] == "refused"
+    assert report["typed_failure"].endswith("TARGET_BINDING_MISSING")
+    assert not refused.exists()

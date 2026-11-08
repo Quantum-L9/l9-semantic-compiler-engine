@@ -1,0 +1,998 @@
+"""Compilation Stage 14 (implementation): resolved ProductManifest -> l9.implementation-ir/v1.
+
+The structure, the three dispositions and the semantic rules are canonical
+(``l9.schema/implementation-ir@1``); this module only produces and checks them. It is generic:
+nothing here names a product, an action, a port or an adapter. Every obligation is lowered from
+the consumed manifest and the selected target binding, and every disposition is one of
+``generable``, ``bound`` or ``unresolved``:
+
+* ``generable`` only where the target binding's own map determines the obligation (the composition
+  root) or an admitted behavior contract does. No behavior-contract kind is admitted, so no action
+  behavior is generable and no algorithm is ever produced here.
+* ``bound`` only where an ``implementation_ref`` declared in the manifest names existing code, verified
+  against the product repository without executing or importing it.
+* ``unresolved`` otherwise, recorded with its ``resolution_model`` result and never realized.
+
+Refusals are typed compiler errors; a produced IR is returned only after the canonical shape and
+every declared semantic rule hold.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from ..engine.canonical import digest
+from ..engine.errors import (
+    AmbiguousSemantics,
+    InvalidSpec,
+    InvalidTargetBinding,
+    RevisionMismatch,
+    StructuralValidationFailed,
+    TargetBindingMissing,
+    TargetCapabilityInsufficient,
+    UnsatisfiedPrecondition,
+)
+from .validate import schema_violations
+
+IMPLEMENTATION_IR_SCHEMA = "l9.implementation-ir/v1"
+COMPILATION_PROFILE = "l9.compilation/product-build@1"
+STAGE = "implementation"
+DISPOSITIONS = ("generable", "bound", "unresolved")
+# resolution_model.yaml result_domain minus `resolved`.
+UNRESOLVED_RESULTS = ("unresolved", "incompatible", "unsat", "ambiguous")
+COMPOSITION_ROOT_MAP = "composition_root"
+_PORT_GROUPS = ("inbound", "outbound", "extension")
+_COORDINATE_SEPARATOR = "::"
+
+
+@dataclass(frozen=True)
+class ImplementationAuthority:
+    """The exact canonical Stage 14 authority: one revision, its pinned catalogs.
+
+    ``behavior_contracts`` maps an admitted behavior-contract ref to its resolved content. No
+    behavior-contract kind is admitted at any revision this compiler pins, so it is empty; a
+    reference outside it never supports ``generable``.
+    """
+
+    revision: str
+    schema: Mapping[str, Any]
+    binding_catalog: Mapping[str, Any]
+    technology_catalog: Mapping[str, Any]
+    behavior_contracts: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def revision_ref(self) -> str:
+        owner = (self.schema.get("authority") or {}).get("owner", "")
+        return f"{owner}@{self.revision}"
+
+    def binding(self, ref: Any) -> dict | None:
+        found = [
+            entry
+            for entry in self.binding_catalog.get("bindings") or []
+            if isinstance(entry, dict) and entry.get("id") == ref
+        ]
+        return found[0] if len(found) == 1 else None
+
+    def technologies(self) -> set[str]:
+        return {
+            str(entry.get("id"))
+            for entry in self.technology_catalog.get("technologies") or []
+            if isinstance(entry, dict) and entry.get("id")
+        }
+
+    @property
+    def rules(self) -> tuple[str, ...]:
+        return tuple(self.schema.get("semantic_rules") or ())
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# implementation_ref source coordinates (product_topology.schema.yaml#entry_shapes)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def verify_source_coordinate(
+    coordinate: Any, repo_root: Path
+) -> tuple[str, str] | None:
+    """None when *coordinate* names existing code under *repo_root*, else (result, reason).
+
+    Form: ``<repository-relative POSIX path>[::<top-level symbol>]``. The path may be neither
+    absolute nor escape *repo_root* (symlinks included). A symbol must name exactly one top-level
+    definition; it is checked by parsing Python source, never importing or executing it. A symbol
+    in a language this compiler cannot parse stays unresolved rather than assumed.
+    """
+    if not isinstance(coordinate, str) or not coordinate.strip():
+        return "incompatible", "implementation_ref is not a source coordinate"
+    parts = coordinate.split(_COORDINATE_SEPARATOR)
+    if len(parts) > 2 or not parts[0]:
+        return "incompatible", "implementation_ref does not have the coordinate form"
+    raw_path, symbol = parts[0], (parts[1] if len(parts) == 2 else None)
+    if symbol is not None and not symbol.isidentifier():
+        return "incompatible", "implementation_ref symbol is not an identifier"
+    posix = PurePosixPath(raw_path)
+    if "\\" in raw_path or posix.is_absolute() or ".." in posix.parts:
+        return (
+            "incompatible",
+            "implementation_ref path is absolute or escapes the repository",
+        )
+    root = repo_root.resolve()
+    target = (root / posix).resolve()
+    if target != root and root not in target.parents:
+        return "incompatible", "implementation_ref path escapes the repository"
+    if not target.is_file():
+        return "unresolved", "implementation_ref names no existing file"
+    if symbol is None:
+        return None
+    if target.suffix != ".py":
+        return (
+            "unresolved",
+            "implementation_ref symbol cannot be verified in this source language",
+        )
+    try:
+        module = ast.parse(target.read_bytes(), filename=str(posix))
+    except (SyntaxError, ValueError, OSError):
+        return "unresolved", "implementation_ref source cannot be parsed"
+    matches = sum(1 for name in _top_level_names(module) if name == symbol)
+    if matches == 0:
+        return "unresolved", "implementation_ref symbol is not a top-level definition"
+    if matches > 1:
+        return "ambiguous", "implementation_ref symbol is defined more than once"
+    return None
+
+
+def _top_level_names(module: ast.Module) -> Iterable[str]:
+    for node in module.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            yield node.name
+        elif isinstance(node, ast.Assign):
+            yield from (t.id for t in node.targets if isinstance(t, ast.Name))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            yield node.target.id
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Manifest reading (shared by producer and validator; no classification here)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def manifest_self_digest(manifest: Mapping[str, Any]) -> str:
+    return digest({k: v for k, v in manifest.items() if k != "manifest_digest"})
+
+
+def _section(manifest: Mapping[str, Any], name: str) -> Mapping[str, Any]:
+    value = manifest.get(name)
+    return value if isinstance(value, Mapping) else {}
+
+
+def manifest_actions(manifest: Mapping[str, Any]) -> list[dict]:
+    actions = _section(manifest, "interfaces").get("actions") or []
+    return (
+        [a for a in actions if isinstance(a, dict)] if isinstance(actions, list) else []
+    )
+
+
+def manifest_forbidden(manifest: Mapping[str, Any]) -> list[Any]:
+    forbidden = _section(manifest, "interfaces").get("forbidden_actions") or []
+    return list(forbidden) if isinstance(forbidden, list) else []
+
+
+def manifest_consequential(manifest: Mapping[str, Any]) -> list[Any]:
+    ops = _section(manifest, "effects").get("consequential_operations") or []
+    return list(ops) if isinstance(ops, list) else []
+
+
+def manifest_ports(manifest: Mapping[str, Any]) -> list[tuple[str, dict]]:
+    ports = _section(manifest, "ports")
+    return [
+        (group, entry)
+        for group in _PORT_GROUPS
+        for entry in (ports.get(group) or [])
+        if isinstance(entry, dict)
+    ]
+
+
+def manifest_adapters(manifest: Mapping[str, Any]) -> list[dict]:
+    adapters = _section(manifest, "adapters")
+    return [
+        entry
+        for group, entries in adapters.items()
+        if group != "forbidden" and isinstance(entries, list)
+        for entry in entries
+        if isinstance(entry, dict)
+    ]
+
+
+def adapter_port(adapter: Mapping[str, Any]) -> Any:
+    return adapter.get("realizes_port") or adapter.get("port_ref")
+
+
+def adapter_provider(adapter: Mapping[str, Any]) -> Any:
+    return adapter.get("provider_ref") or adapter.get("provider")
+
+
+def allowed_providers(manifest: Mapping[str, Any]) -> set[Any]:
+    allowed = _section(manifest, "providers").get("allowed") or []
+    return {
+        entry.get("provider_ref") or entry.get("provider")
+        for entry in allowed
+        if isinstance(entry, dict)
+    }
+
+
+def inbound_routes(manifest: Mapping[str, Any]) -> dict[Any, list[Any]]:
+    """Action id -> the inbound port refs whose contract_refs carry its request contract."""
+    inbound = [entry for group, entry in manifest_ports(manifest) if group == "inbound"]
+    return {
+        action.get("id"): [
+            port.get("port_ref")
+            for port in inbound
+            if action.get("contract_ref") in (port.get("contract_refs") or [])
+        ]
+        for action in manifest_actions(manifest)
+    }
+
+
+def required_ports(manifest: Mapping[str, Any]) -> set[Any]:
+    """A port is required unless no adapter realizes it and no inbound action routes to it."""
+    realized = {adapter_port(a) for a in manifest_adapters(manifest)}
+    routed = {ref for refs in inbound_routes(manifest).values() for ref in refs}
+    return {
+        port.get("port_ref")
+        for _, port in manifest_ports(manifest)
+        if port.get("port_ref") in realized | routed
+    }
+
+
+def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[str]:
+    gate = manifest.get("resolved_manifest_gate")
+    failures = []
+    if not resolved:
+        failures.append("product_build_unresolved")
+    if not isinstance(gate, Mapping) or not gate:
+        failures.append("resolved_manifest_gate_missing")
+    else:
+        failures.extend(sorted(k for k, passed in gate.items() if passed is not True))
+    if manifest.get("unresolved"):
+        failures.append("manifest_unresolved_not_empty")
+    return failures
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Producer
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _admit_inputs(
+    manifest: Mapping[str, Any],
+    topology_ir: Mapping[str, Any],
+    resolved: bool,
+    authority: ImplementationAuthority,
+    binding_ref: str,
+) -> dict:
+    """Every refusal that precedes lowering; returns the admitted binding entry."""
+    failures = manifest_gate_failures(manifest, resolved)
+    if failures:
+        raise UnsatisfiedPrecondition(
+            "ProductManifest does not satisfy the resolved-manifest gate",
+            diagnostics={"failed": failures},
+        )
+    declared = manifest.get("manifest_digest")
+    if declared != manifest_self_digest(manifest):
+        raise RevisionMismatch(
+            "ProductManifest digest does not bind its own content (stale or forged)",
+            diagnostics={
+                "declared": declared,
+                "observed": manifest_self_digest(manifest),
+            },
+        )
+    topology = topology_ir.get("payload")
+    topology_digest = topology_ir.get("source_digest")
+    source = _section(manifest, "source_topology")
+    if (
+        not isinstance(topology, Mapping)
+        or topology_digest != source.get("digest")
+        or topology_digest
+        != _section(manifest, "provenance").get("product_topology_digest")
+    ):
+        raise RevisionMismatch(
+            "the consumed topology is not the ProductManifest's exact source topology",
+            diagnostics={
+                "topology_digest": topology_digest,
+                "manifest_source": dict(source),
+            },
+        )
+    for name in ("interfaces", "effects"):
+        if manifest.get(name) != topology.get(name):
+            raise RevisionMismatch(
+                f"ProductManifest {name} do not preserve the source topology declaration",
+                diagnostics={"section": name},
+            )
+    binding = authority.binding(binding_ref)
+    if binding is None:
+        raise TargetBindingMissing(
+            "target binding is not an admitted binding at the implementation authority",
+            diagnostics={
+                "binding_ref": binding_ref,
+                "authority": authority.revision_ref,
+            },
+        )
+    if (
+        binding.get("class") != "target"
+        or binding.get("source_ir") != "implementation_ir"
+    ):
+        raise InvalidTargetBinding(
+            "target binding does not lower implementation_ir",
+            diagnostics={"binding_ref": binding_ref},
+        )
+    kind = _section(manifest, "product").get("kind")
+    applies = (binding.get("applies_to") or {}).get("product_kind")
+    if applies != kind:
+        raise TargetCapabilityInsufficient(
+            f"target binding applies to ProductKind {applies}, not {kind}",
+            diagnostics={"binding_ref": binding_ref, "product_kind": kind},
+        )
+    target = binding.get("target") or {}
+    unknown = sorted(
+        str(target.get(key))
+        for key in ("technology", "transport_technology")
+        if target.get(key) is not None
+        and target.get(key) not in authority.technologies()
+    )
+    if unknown or not target.get("technology"):
+        raise TargetCapabilityInsufficient(
+            "target binding names a technology the registry does not admit",
+            diagnostics={"binding_ref": binding_ref, "unknown": unknown},
+        )
+    _admit_interfaces(manifest)
+    return binding
+
+
+def _admit_interfaces(manifest: Mapping[str, Any]) -> None:
+    """Contradictory interface or effect declarations have no admissible lowering."""
+    actions = manifest_actions(manifest)
+    ids = [a.get("id") for a in actions]
+    problems = []
+    if any(not isinstance(i, str) or not i.strip() for i in ids) or len(ids) != len(
+        set(ids)
+    ):
+        problems.append("action ids are missing or repeated")
+    if set(ids) & set(manifest_forbidden(manifest)):
+        problems.append("a forbidden action is declared as an interface action")
+    if not set(manifest_consequential(manifest)) <= set(ids):
+        problems.append("a consequential operation is not a declared interface action")
+    effect_classes = _section(manifest, "effects").get("effect_classes")
+    for action in actions:
+        if not action.get("contract_ref") or not action.get("effect_class"):
+            problems.append(
+                f"action {action.get('id')} lacks a request contract or effect class"
+            )
+        elif (
+            isinstance(effect_classes, list)
+            and action["effect_class"] not in effect_classes
+        ):
+            problems.append(f"action {action.get('id')} has an undeclared effect class")
+    if problems:
+        raise InvalidSpec(
+            "ProductManifest interface declarations are contradictory",
+            diagnostics={"problems": problems},
+        )
+    for action_id, ports in inbound_routes(manifest).items():
+        if len(ports) != 1:
+            raise AmbiguousSemantics(
+                "an interface action does not route to exactly one inbound port",
+                diagnostics={"action_ref": action_id, "inbound_ports": ports},
+            )
+
+
+def lower_implementation_ir(
+    *,
+    manifest: Mapping[str, Any],
+    topology_ir: Mapping[str, Any],
+    resolved: bool,
+    authority: ImplementationAuthority,
+    binding_ref: str,
+    repo_root: Path,
+    compiler_version: str,
+) -> dict:
+    """Lower one resolved ProductManifest to a validated ImplementationIR, or raise a typed refusal."""
+    binding = _admit_inputs(manifest, topology_ir, resolved, authority, binding_ref)
+    product = _section(manifest, "product")
+    unresolved: list[dict] = []
+
+    def record(ref: Any, result: str, reason: str) -> dict:
+        unresolved.append({"obligation_ref": ref, "result": result, "reason": reason})
+        return {"disposition": "unresolved"}
+
+    required = required_ports(manifest)
+    ports: list[dict] = []
+    port_state: dict[Any, dict] = {}
+    for group, port in manifest_ports(manifest):
+        ref = port.get("port_ref")
+        entry: dict[str, Any] = {
+            "port_ref": ref,
+            "direction": group,
+            "contract_refs": list(port.get("contract_refs") or []),
+            "required": ref in required,
+        }
+        coordinate = port.get("implementation_ref")
+        if ref not in required:
+            entry.update(
+                record(
+                    ref,
+                    "unresolved",
+                    "optional port declares no adapter and no inbound action",
+                )
+            )
+        elif coordinate is None:
+            entry.update(
+                record(
+                    ref, "unresolved", "required port declares no implementation_ref"
+                )
+            )
+        else:
+            failure = verify_source_coordinate(coordinate, repo_root)
+            if failure is None:
+                entry.update({"disposition": "bound", "implementation_ref": coordinate})
+            else:
+                entry.update(record(ref, *failure))
+        ports.append(entry)
+        port_state[ref] = entry
+
+    allowed = allowed_providers(manifest)
+    adapters: list[dict] = []
+    for adapter in manifest_adapters(manifest):
+        ref = adapter.get("adapter_ref")
+        entry = {"adapter_ref": ref, "realizes_port_ref": adapter_port(adapter)}
+        provider = adapter_provider(adapter)
+        coordinate = adapter.get("implementation_ref")
+        if provider is not None:
+            entry["provider_ref"] = provider
+        if adapter_port(adapter) not in port_state:
+            entry.update(
+                record(ref, "incompatible", "adapter realizes no declared port")
+            )
+        elif provider is not None and provider not in allowed:
+            entry.update(
+                record(ref, "incompatible", "adapter provider is not admitted")
+            )
+        elif coordinate is None:
+            entry.update(
+                record(ref, "unresolved", "adapter declares no implementation_ref")
+            )
+        else:
+            failure = verify_source_coordinate(coordinate, repo_root)
+            if failure is None:
+                entry.update({"disposition": "bound", "implementation_ref": coordinate})
+            else:
+                entry.update(record(ref, *failure))
+        adapters.append(entry)
+
+    consequential = set(manifest_consequential(manifest))
+    routes = inbound_routes(manifest)
+    actions: list[dict] = []
+    for action in manifest_actions(manifest):
+        ref = action["id"]
+        inbound = routes[ref][0]
+        entry = {
+            "action_ref": ref,
+            "request_contract_ref": action["contract_ref"],
+            "effect_class": action["effect_class"],
+            "consequential": ref in consequential,
+            "inbound_port_ref": inbound,
+        }
+        if action.get("result_contract_ref") is not None:
+            entry["result_contract_ref"] = action["result_contract_ref"]
+        # Read from the manifest only: lowering takes action routing only from manifest interfaces.
+        behavior_ref = action.get("behavior_contract_ref")
+        port = port_state[inbound]
+        if behavior_ref is not None:
+            if (
+                behavior_ref in authority.behavior_contracts
+            ):  # never true: no kind is admitted
+                behavior: dict[str, Any] = {"disposition": "generable"}
+            else:
+                behavior = record(
+                    ref,
+                    "unresolved",
+                    "behavior-contract coordinate kind is not admitted",
+                )
+            behavior["behavior_contract_ref"] = behavior_ref
+        elif port.get("disposition") == "bound":
+            behavior = {
+                "disposition": "bound",
+                "implementation_ref": port["implementation_ref"],
+            }
+        else:
+            behavior = record(
+                ref, "unresolved", "inbound port realizing the action is not bound"
+            )
+        entry["behavior"] = behavior
+        actions.append(entry)
+
+    maps = binding.get("maps") or {}
+    root = {"binding_map": COMPOSITION_ROOT_MAP}
+    if maps.get(COMPOSITION_ROOT_MAP):
+        root["disposition"] = "generable"
+    else:
+        root.update(
+            record(
+                f"{binding_ref}#{COMPOSITION_ROOT_MAP}",
+                "unresolved",
+                "target binding does not map a composition root",
+            )
+        )
+    bound_adapters = [a for a in adapters if a.get("disposition") == "bound"]
+    dependencies = [
+        {
+            "port_ref": port["port_ref"],
+            "satisfied_by": sorted(
+                a["adapter_ref"]
+                for a in bound_adapters
+                if a["realizes_port_ref"] == port["port_ref"]
+            ),
+        }
+        for port in ports
+        if port["required"]
+    ]
+    conformance_section = _section(manifest, "conformance")
+    conformance = [
+        {"obligation_ref": ref, "applies_to": [product.get("id")]}
+        for key in ("profile_refs", "negative_proof_refs")
+        for ref in (conformance_section.get(key) or [])
+    ]
+    provenance = _section(manifest, "provenance")
+    ir = {
+        "schema": IMPLEMENTATION_IR_SCHEMA,
+        "subject": {
+            "product_ref": product.get("id"),
+            "product_kind": product.get("kind"),
+            "archetype_ref": product.get("archetype_ref"),
+            "manifest_digest": manifest["manifest_digest"],
+        },
+        "authority": {
+            "authority_revision": authority.revision_ref,
+            "compilation_profile_ref": COMPILATION_PROFILE,
+            "stage": STAGE,
+        },
+        "target": {
+            "binding_ref": binding_ref,
+            **{
+                key: binding["target"][key]
+                for key in ("technology", "transport_technology")
+                if binding["target"].get(key) is not None
+            },
+        },
+        "interfaces": {
+            "actions": actions,
+            "forbidden_actions": manifest_forbidden(manifest),
+        },
+        "ports": ports,
+        "adapters": adapters,
+        "composition": {"root": root, "dependencies": dependencies},
+        "conformance": conformance,
+        "unresolved": unresolved,
+        "provenance": {
+            "manifest_digest": manifest["manifest_digest"],
+            "product_topology_digest": provenance.get("product_topology_digest"),
+            "repository_spec_digest": provenance.get("repository_spec_digest"),
+            "workflow_spec_digest": provenance.get("workflow_spec_digest"),
+            "behavior_contracts": [],
+            "compiler": {"compiler_version": compiler_version},
+        },
+    }
+    violations = implementation_ir_violations(
+        ir,
+        manifest=manifest,
+        resolved=resolved,
+        authority=authority,
+        repo_root=repo_root,
+    )
+    if violations:
+        raise StructuralValidationFailed(
+            "produced ImplementationIR violates its canonical contract",
+            diagnostics={"violations": violations},
+        )
+    return ir
+
+
+def realization_blockers(ir: Mapping[str, Any]) -> list[dict]:
+    """Unresolved obligations that a required realization depends on (optional ports excluded)."""
+    optional = {
+        p.get("port_ref") for p in ir.get("ports") or [] if not p.get("required")
+    }
+    return [
+        u for u in ir.get("unresolved") or [] if u.get("obligation_ref") not in optional
+    ]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# implementation-contract-validator/v1: shape + every declared semantic rule
+# ─────────────────────────────────────────────────────────────────────────────
+
+RuleCheck = Callable[["_RuleContext"], Iterable[str]]
+
+
+@dataclass(frozen=True)
+class _RuleContext:
+    ir: Mapping[str, Any]
+    manifest: Mapping[str, Any]
+    resolved: bool
+    authority: ImplementationAuthority
+    repo_root: Path
+
+    def actions(self) -> list[dict]:
+        found = (self.ir.get("interfaces") or {}).get("actions") or []
+        return [a for a in found if isinstance(a, dict)]
+
+    def ports(self) -> list[dict]:
+        return [p for p in self.ir.get("ports") or [] if isinstance(p, dict)]
+
+    def adapters(self) -> list[dict]:
+        return [a for a in self.ir.get("adapters") or [] if isinstance(a, dict)]
+
+    def obligations(self) -> list[tuple[Any, dict]]:
+        """(obligation_ref, disposition-bearing entry) for every realizable obligation."""
+        root = (self.ir.get("composition") or {}).get("root") or {}
+        binding = (self.ir.get("target") or {}).get("binding_ref")
+        return (
+            [(a.get("action_ref"), a.get("behavior") or {}) for a in self.actions()]
+            + [(p.get("port_ref"), p) for p in self.ports()]
+            + [(a.get("adapter_ref"), a) for a in self.adapters()]
+            + [(f"{binding}#{COMPOSITION_ROOT_MAP}", root)]
+        )
+
+
+def _rule_manifest_gate(c: _RuleContext) -> Iterable[str]:
+    yield from (
+        f"manifest gate: {f}" for f in manifest_gate_failures(c.manifest, c.resolved)
+    )
+
+
+def _rule_manifest_digest(c: _RuleContext) -> Iterable[str]:
+    consumed = c.manifest.get("manifest_digest")
+    if consumed != manifest_self_digest(c.manifest):
+        yield "consumed manifest digest does not bind its content"
+    if (c.ir.get("subject") or {}).get("manifest_digest") != consumed:
+        yield "subject.manifest_digest is not the consumed manifest digest"
+    if (c.ir.get("provenance") or {}).get("manifest_digest") != consumed:
+        yield "provenance.manifest_digest is not the consumed manifest digest"
+
+
+def _rule_subject(c: _RuleContext) -> Iterable[str]:
+    subject, product = c.ir.get("subject") or {}, _section(c.manifest, "product")
+    for ir_key, manifest_key in (
+        ("product_ref", "id"),
+        ("product_kind", "kind"),
+        ("archetype_ref", "archetype_ref"),
+    ):
+        if subject.get(ir_key) != product.get(manifest_key):
+            yield f"subject.{ir_key} differs from the manifest product"
+
+
+def _rule_target(c: _RuleContext) -> Iterable[str]:
+    target = c.ir.get("target") or {}
+    binding = c.authority.binding(target.get("binding_ref"))
+    if binding is None:
+        yield "target binding is not admitted at the implementation authority"
+        return
+    if (
+        binding.get("class") != "target"
+        or binding.get("source_ir") != "implementation_ir"
+    ):
+        yield "target binding does not lower implementation_ir"
+    if (binding.get("applies_to") or {}).get("product_kind") != _section(
+        c.manifest, "product"
+    ).get("kind"):
+        yield "target binding does not apply to the subject's ProductKind"
+    declared = binding.get("target") or {}
+    for key in ("technology", "transport_technology"):
+        if target.get(key) != declared.get(key):
+            yield f"target.{key} is not the binding's"
+        if (
+            target.get(key) is not None
+            and target.get(key) not in c.authority.technologies()
+        ):
+            yield f"target.{key} is not a registered technology"
+    if (c.ir.get("authority") or {}).get(
+        "authority_revision"
+    ) != c.authority.revision_ref:
+        yield "authority_revision is not the implementation authority revision"
+
+
+def _rule_actions_exact(c: _RuleContext) -> Iterable[str]:
+    declared = manifest_actions(c.manifest)
+    if [a.get("action_ref") for a in c.actions()] != [a.get("id") for a in declared]:
+        yield "interface actions differ from the manifest's in identity or order"
+        return
+    for ir_action, action in zip(c.actions(), declared):
+        if ir_action.get("request_contract_ref") != action.get("contract_ref"):
+            yield f"{action.get('id')}: request contract differs from the manifest"
+        if ir_action.get("result_contract_ref") != action.get("result_contract_ref"):
+            yield f"{action.get('id')}: result contract differs from the manifest"
+        if ir_action.get("effect_class") != action.get("effect_class"):
+            yield f"{action.get('id')}: effect class differs from the manifest"
+        routes = inbound_routes(c.manifest).get(action.get("id")) or []
+        if routes != [ir_action.get("inbound_port_ref")]:
+            yield f"{action.get('id')}: inbound port is not the manifest's unique route"
+
+
+def _rule_consequential(c: _RuleContext) -> Iterable[str]:
+    consequential = set(manifest_consequential(c.manifest))
+    for action in c.actions():
+        if action.get("consequential") is not (
+            action.get("action_ref") in consequential
+        ):
+            yield f"{action.get('action_ref')}: consequential flag differs from manifest effects"
+
+
+def _rule_forbidden(c: _RuleContext) -> Iterable[str]:
+    forbidden = (c.ir.get("interfaces") or {}).get("forbidden_actions")
+    if forbidden != manifest_forbidden(c.manifest):
+        yield "forbidden actions differ from the manifest's"
+    if set(forbidden or []) & {a.get("action_ref") for a in c.actions()}:
+        yield "a forbidden action is an interface action"
+
+
+def _rule_ports_adapters_exact(c: _RuleContext) -> Iterable[str]:
+    declared_ports = manifest_ports(c.manifest)
+    if [p.get("port_ref") for p in c.ports()] != [
+        p.get("port_ref") for _, p in declared_ports
+    ]:
+        yield "ports differ from the manifest's"
+    else:
+        for ir_port, (group, port) in zip(c.ports(), declared_ports):
+            if ir_port.get("direction") != group:
+                yield f"{port.get('port_ref')}: direction differs from the manifest"
+            if ir_port.get("contract_refs") != list(port.get("contract_refs") or []):
+                yield f"{port.get('port_ref')}: contracts differ from the manifest"
+    declared_adapters = manifest_adapters(c.manifest)
+    if [a.get("adapter_ref") for a in c.adapters()] != [
+        a.get("adapter_ref") for a in declared_adapters
+    ]:
+        yield "adapters differ from the manifest's"
+    else:
+        for ir_adapter, adapter in zip(c.adapters(), declared_adapters):
+            if ir_adapter.get("realizes_port_ref") != adapter_port(adapter):
+                yield f"{adapter.get('adapter_ref')}: realized port differs from the manifest"
+
+
+def _rule_port_required(c: _RuleContext) -> Iterable[str]:
+    required = required_ports(c.manifest)
+    for port in c.ports():
+        if port.get("required") is not (port.get("port_ref") in required):
+            yield f"{port.get('port_ref')}: required flag is not derived from adapters and actions"
+
+
+def _rule_bound(c: _RuleContext) -> Iterable[str]:
+    declared = {
+        p.get("port_ref"): p.get("implementation_ref")
+        for _, p in manifest_ports(c.manifest)
+    }
+    declared.update(
+        {
+            a.get("adapter_ref"): a.get("implementation_ref")
+            for a in manifest_adapters(c.manifest)
+        }
+    )
+    for action in c.actions():
+        declared[action.get("action_ref")] = declared.get(
+            action.get("inbound_port_ref")
+        )
+    for ref, entry in c.obligations():
+        if entry.get("disposition") != "bound":
+            continue
+        coordinate = entry.get("implementation_ref")
+        if coordinate is None or coordinate != declared.get(ref):
+            yield f"{ref}: bound without the manifest's exact implementation_ref"
+        elif verify_source_coordinate(coordinate, c.repo_root) is not None:
+            yield f"{ref}: bound implementation_ref does not name existing code"
+
+
+def _rule_generable(c: _RuleContext) -> Iterable[str]:
+    maps = (
+        c.authority.binding((c.ir.get("target") or {}).get("binding_ref")) or {}
+    ).get("maps") or {}
+    root = (c.ir.get("composition") or {}).get("root") or {}
+    if root.get("disposition") == "generable" and not maps.get(COMPOSITION_ROOT_MAP):
+        yield "composition root is generable without a binding map"
+    for action in c.actions():
+        behavior = action.get("behavior") or {}
+        if behavior.get("disposition") == "generable" and not behavior.get(
+            "behavior_contract_ref"
+        ):
+            yield f"{action.get('action_ref')}: generable behavior without a behavior contract"
+    for entry in c.ports() + c.adapters():
+        if entry.get("disposition") == "generable":
+            yield f"{entry.get('port_ref') or entry.get('adapter_ref')}: no binding map generates it"
+
+
+def _behavior_contract_entries(c: _RuleContext) -> list[dict]:
+    entries = (c.ir.get("provenance") or {}).get("behavior_contracts") or []
+    return [e for e in entries if isinstance(e, dict)]
+
+
+def _rule_behavior_contract_admitted(c: _RuleContext) -> Iterable[str]:
+    generable = [
+        (a.get("behavior") or {}).get("behavior_contract_ref")
+        for a in c.actions()
+        if (a.get("behavior") or {}).get("disposition") == "generable"
+    ]
+    listed = [e.get("ref") for e in _behavior_contract_entries(c)]
+    for ref in generable:
+        if ref not in c.authority.behavior_contracts:
+            yield f"{ref}: behavior contract is not an admitted behavior contract"
+        if listed.count(ref) != 1:
+            yield f"{ref}: not listed exactly once in provenance.behavior_contracts"
+    for ref in listed:
+        if ref not in generable:
+            yield f"{ref}: listed behavior contract supports no generable action"
+
+
+def _rule_behavior_contract_digest(c: _RuleContext) -> Iterable[str]:
+    for entry in _behavior_contract_entries(c):
+        ref = entry.get("ref")
+        if not isinstance(ref, str) or ref not in c.authority.behavior_contracts:
+            yield f"{ref}: no resolved content to bind (stale or unadmitted)"
+        elif entry.get("digest") != digest(c.authority.behavior_contracts[ref]):
+            yield f"{ref}: digest differs from the resolved content (stale)"
+
+
+def _rule_unresolved_listed(c: _RuleContext) -> Iterable[str]:
+    entries = [u for u in c.ir.get("unresolved") or [] if isinstance(u, dict)]
+    listed = [u.get("obligation_ref") for u in entries]
+    unresolved = [
+        ref for ref, e in c.obligations() if e.get("disposition") == "unresolved"
+    ]
+    if len(listed) != len(set(listed)):
+        yield "an obligation is listed in unresolved more than once"
+    if set(listed) != set(unresolved):
+        yield "unresolved list differs from the obligations whose disposition is unresolved"
+    for ref, entry in c.obligations():
+        if entry.get("disposition") == "unresolved" and entry.get("implementation_ref"):
+            yield f"{ref}: unresolved obligation carries an implementation_ref"
+    unrealized = {
+        a.get("adapter_ref") for a in c.adapters() if a.get("disposition") != "bound"
+    }
+    for dependency in (c.ir.get("composition") or {}).get("dependencies") or []:
+        if set(dependency.get("satisfied_by") or []) & unrealized:
+            yield f"{dependency.get('port_ref')}: satisfied by an unrealized adapter"
+
+
+def _rule_unresolved_typed(c: _RuleContext) -> Iterable[str]:
+    for entry in c.ir.get("unresolved") or []:
+        if entry.get("result") not in UNRESOLVED_RESULTS:
+            yield f"{entry.get('obligation_ref')}: result is not a non-resolved resolution result"
+        if not isinstance(entry.get("reason"), str) or not entry["reason"].strip():
+            yield f"{entry.get('obligation_ref')}: reason is missing"
+
+
+def _rule_no_invention(c: _RuleContext) -> Iterable[str]:
+    declared = {a.get("adapter_ref"): a for a in manifest_adapters(c.manifest)}
+    allowed = allowed_providers(c.manifest)
+    optional = {p.get("port_ref") for p in c.ports() if not p.get("required")}
+    for adapter in c.adapters():
+        source = declared.get(adapter.get("adapter_ref"))
+        if source is None:
+            yield f"{adapter.get('adapter_ref')}: adapter is not declared by the manifest"
+            continue
+        if adapter.get("provider_ref") != adapter_provider(source):
+            yield f"{adapter.get('adapter_ref')}: provider is not the manifest's"
+        if adapter.get("disposition") == "bound" and adapter.get(
+            "provider_ref"
+        ) not in allowed | {None}:
+            yield f"{adapter.get('adapter_ref')}: bound to a provider that is not admitted"
+        if adapter.get("realizes_port_ref") in optional:
+            yield f"{adapter.get('adapter_ref')}: realizes an optional port"
+    for port in c.ports():
+        if port.get("port_ref") in optional and port.get("disposition") != "unresolved":
+            yield f"{port.get('port_ref')}: optional port is realized"
+    ports = {p.get("port_ref") for p in c.ports()}
+    for dependency in (c.ir.get("composition") or {}).get("dependencies") or []:
+        if (
+            dependency.get("port_ref") not in ports
+            or dependency.get("port_ref") in optional
+        ):
+            yield f"{dependency.get('port_ref')}: dependency names no required port"
+        for ref in dependency.get("satisfied_by") or []:
+            if ref not in declared or adapter_port(declared[ref]) != dependency.get(
+                "port_ref"
+            ):
+                yield f"{dependency.get('port_ref')}: satisfied by an adapter that does not realize it"
+
+
+def _rule_dispositions(c: _RuleContext) -> Iterable[str]:
+    for ref, entry in c.obligations():
+        if entry.get("disposition") not in DISPOSITIONS:
+            yield f"{ref}: disposition is not generable, bound or unresolved"
+
+
+def _rule_provenance(c: _RuleContext) -> Iterable[str]:
+    provenance, declared = (
+        c.ir.get("provenance") or {},
+        _section(c.manifest, "provenance"),
+    )
+    for key in (
+        "product_topology_digest",
+        "repository_spec_digest",
+        "workflow_spec_digest",
+    ):
+        if provenance.get(key) != declared.get(key):
+            yield f"provenance.{key} differs from the manifest"
+
+
+def _rule_no_product_meaning(c: _RuleContext) -> Iterable[str]:
+    yield from _undeclared_fields(c.ir, c.authority.schema, "$")
+
+
+def _undeclared_fields(value: Any, descriptor: Any, path: str) -> Iterable[str]:
+    """Fields the canonical shape does not declare carry meaning the IR may not add."""
+    if not isinstance(descriptor, Mapping):
+        return
+    if descriptor.get("type") == "object" and isinstance(value, Mapping):
+        fields = descriptor.get("properties") or {}
+        for key, child in value.items():
+            if key not in fields:
+                yield f"{path}.{key}: field is not declared by the ImplementationIR contract"
+            else:
+                yield from _undeclared_fields(child, fields[key], f"{path}.{key}")
+    elif descriptor.get("type") == "array" and isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _undeclared_fields(
+                item, descriptor.get("items"), f"{path}[{index}]"
+            )
+
+
+RULE_CHECKS: dict[str, RuleCheck] = {
+    "implementation_ir_is_lowered_only_from_a_manifest_satisfying_the_resolved_manifest_gate": _rule_manifest_gate,
+    "subject_and_provenance_manifest_digest_are_the_consumed_manifest_digest": _rule_manifest_digest,
+    "subject_product_kind_and_archetype_equal_the_manifest_product": _rule_subject,
+    "target_binding_is_admitted_and_its_applies_to_and_source_ir_admit_the_subject": _rule_target,
+    "interface_actions_are_exactly_the_manifest_interfaces_actions_with_no_addition_omission_or_reordering_of_identity": _rule_actions_exact,
+    "consequential_is_true_exactly_for_the_manifest_effects_consequential_operations": _rule_consequential,
+    "forbidden_actions_are_exactly_the_manifest_interfaces_forbidden_actions_and_none_is_an_interface_action": _rule_forbidden,
+    "ports_and_adapters_are_exactly_the_manifest_ports_and_adapters": _rule_ports_adapters_exact,
+    "a_port_is_required_unless_the_manifest_declares_no_adapter_and_no_inbound_action_for_it": _rule_port_required,
+    "bound_requires_an_admitted_implementation_ref_preserved_exactly_from_the_manifest": _rule_bound,
+    "generable_requires_a_behavior_contract_ref_or_a_target_binding_map_that_determines_the_obligation": _rule_generable,
+    "a_behavior_contract_ref_supports_generable_only_when_it_resolves_to_an_admitted_behavior_contract_listed_exactly_once_in_provenance_behavior_contracts_and_every_listed_entry_is_so_referenced": _rule_behavior_contract_admitted,
+    "each_provenance_behavior_contract_digest_is_the_semantic_digest_of_that_contracts_resolved_content_and_a_mismatch_makes_the_implementation_ir_and_its_target_artifacts_stale": _rule_behavior_contract_digest,
+    "unresolved_obligations_are_listed_in_unresolved_and_are_never_realized": _rule_unresolved_listed,
+    "each_unresolved_entry_result_is_the_resolution_model_result_for_that_obligation_and_never_resolved_and_its_reason_only_explains_it": _rule_unresolved_typed,
+    "no_optional_port_receives_an_invented_adapter_or_provider": _rule_no_invention,
+    "no_disposition_named_or_implied_other_than_generable_bound_or_unresolved": _rule_dispositions,
+    "provenance_digests_equal_the_manifest_provenance_digests": _rule_provenance,
+    "implementation_ir_adds_no_product_meaning_and_is_never_semantic_authority": _rule_no_product_meaning,
+}
+
+
+def implementation_ir_violations(
+    ir: Any,
+    *,
+    manifest: Mapping[str, Any],
+    resolved: bool,
+    authority: ImplementationAuthority,
+    repo_root: Path,
+) -> list[dict]:
+    """``implementation-contract-validator/v1``: the canonical shape, then every declared rule.
+
+    A rule the canonical contract declares but this validator does not implement is itself a
+    violation, so a contract amendment can never pass unchecked. A shape failure stops evaluation:
+    cross-field rules presuppose the shape.
+    """
+    shape = schema_violations(ir, authority.schema)
+    if shape:
+        return [{"rule": "shape", "detail": shape[0]}]
+    context = _RuleContext(ir, manifest, resolved, authority, repo_root)
+    violations = []
+    for rule in authority.rules:
+        check = RULE_CHECKS.get(rule)
+        if check is None:
+            violations.append(
+                {"rule": rule, "detail": "rule is not implemented by this validator"}
+            )
+            continue
+        violations.extend({"rule": rule, "detail": detail} for detail in check(context))
+    return violations
