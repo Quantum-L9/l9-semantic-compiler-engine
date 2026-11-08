@@ -269,17 +269,23 @@ def test_each_constraint_has_grammar_and_output_json_pointer_and_cardinality_dis
         "enum",
         "min_items",
     }
-    assert {t["candidate"] for t in traces} == {
+    assert {candidate for t in traces for candidate in t["candidates"]} == {
         "projection_schema",
         "composition_schema",
     }
+    coordinates = {
+        (s["source_class"], s["source_ref"]): s["grammar_coordinate"]
+        for s in result["provenance"]["sources"]
+    }
     for trace in traces:
-        assert trace["grammar_descriptor_path"].startswith("/grammar")
+        assert trace["grammar_constraint_path"].startswith("/grammar/")
+        assert trace["grammar_constraint_path"].endswith("/" + trace["constraint"])
+        assert trace["candidate_constraint_path"].endswith("/" + trace["constraint"])
+        assert "grammar_coordinate" not in trace
         assert (
-            trace["grammar_constraint_path"]
-            == trace["grammar_descriptor_path"] + "/" + trace["constraint"]
+            coordinates[(trace["source_class"], trace["source_ref"])]["revision"]
+            == "c" * 40
         )
-        assert trace["grammar_coordinate"]["revision"] == "c" * 40
         assert trace["source_class"] in {"ledger_a", "ledger_b"}
         assert trace["candidate_constraint_path"].startswith("/source_shapes/")
     root_required = next(
@@ -293,6 +299,8 @@ def test_each_constraint_has_grammar_and_output_json_pointer_and_cardinality_dis
     assert len(dropped) == 1
     assert dropped[0]["grammar_constraint_path"] == "/grammar/fields/records/min_items"
     assert dropped[0]["declared_value"] == 2
+    assert "grammar_coordinate" not in dropped[0]
+    assert (dropped[0]["source_class"], dropped[0]["source_ref"]) in coordinates
     assert (
         dropped[0]["reason"]
         == "partial_array_projection_does_not_entail_source_min_items"
@@ -525,6 +533,39 @@ def test_public_pair_byte_cap_counts_full_canonical_json_and_newline(monkeypatch
     }
     # Individual documents or trace fragments are not subject to the pair cap.
     assert len(candidate_bytes({"trace": "x" * limit})) > limit
+
+
+def test_shared_trace_provenance_fits_cap_without_raising_it():
+    # A large grammar coordinate is stored once per source, and each keyword
+    # applies to both identical source_shapes. The 2 MB bound stays unchanged.
+    resolved = _resolved()
+    source = resolved["sources"][1]
+    resolved["sources"] = [source]
+    resolved["source_order"] = [source["source_class"]]
+    resolved["projection"]["record"]["sources"] = {
+        source["source_class"]: {"selectors": ["$"]}
+    }
+    _repin_profile(resolved, "projection")
+    source["document"] = {f"field{i}": "ready" for i in range(1_000)}
+    source["grammar"] = {
+        "type": "object",
+        "additional_properties": False,
+        "fields": {f"field{i}": {"type": "string"} for i in range(1_000)},
+    }
+    source["grammar_coordinate"]["owner"] = "owner-" + "x" * 1_200
+    result = _synthesize_candidate_pair(resolved)
+    traces = result["provenance"]["constraint_traces"]
+    assert len(traces) == 1_002
+    assert all(
+        t["candidates"] == ["projection_schema", "composition_schema"] for t in traces
+    )
+    assert all("grammar_coordinate" not in t for t in traces)
+    assert len(candidate_bytes(result)) <= synthesis_pass._MAX_CANDIDATE_PAIR_BYTES
+    assert (
+        len(candidate_bytes(result)) + 2 * len(traces) * 1_200
+        > synthesis_pass._MAX_CANDIDATE_PAIR_BYTES
+    )
+    verify_candidate_pair(result)
 
 
 def test_strict_validator_checks_each_dispatch_and_composition(monkeypatch):

@@ -699,8 +699,11 @@ def test_cli_is_byte_deterministic_noncanonical_with_full_pins_and_traces(
         "min_items",
     }
     assert {t["source_class"] for t in traces} == {"alpha", "beta"}
-    assert all(t["grammar_descriptor_path"].startswith("/grammar") for t in traces)
-    assert all(t["grammar_coordinate"]["revision"] == specimen["g1"] for t in traces)
+    assert all(t["grammar_constraint_path"].startswith("/grammar/") for t in traces)
+    assert all("grammar_coordinate" not in t for t in traces)
+    assert all(
+        t["candidates"] == ["projection_schema", "composition_schema"] for t in traces
+    )
     for candidate_name in ("projection_schema", "composition_schema"):
         for index, shape in enumerate(result[candidate_name]["source_shapes"]):
             expected = _constraint_paths(
@@ -709,7 +712,7 @@ def test_cli_is_byte_deterministic_noncanonical_with_full_pins_and_traces(
             actual = {
                 (trace["candidate_constraint_path"], trace["constraint"])
                 for trace in traces
-                if trace["candidate"] == candidate_name
+                if candidate_name in trace["candidates"]
                 and trace["source_class"] == shape["source_class"]
                 and trace["source_ref"] == shape["source_ref"]
             }
@@ -767,10 +770,13 @@ def test_public_api_reresolves_pins_and_ignores_mutated_resolver_output(specimen
         if t["source_class"] == "alpha"
         and t["grammar_constraint_path"] == "/grammar/fields/shared/enum"
     ]
-    assert len(traces) == 2
+    assert len(traces) == 1
     assert all(t["derivation"] == "copied_from_grammar" for t in traces)
     assert all(
-        t["grammar_coordinate"]["digest"] == _raw_digest(grammar_bytes) for t in traces
+        t["candidates"] == ["projection_schema", "composition_schema"] for t in traces
+    )
+    assert source_provenance["grammar_coordinate"]["digest"] == _raw_digest(
+        grammar_bytes
     )
     assert "poisoned" not in candidate_bytes(result).decode()
     _assert_manifest_matches(result)

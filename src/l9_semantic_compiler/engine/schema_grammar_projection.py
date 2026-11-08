@@ -629,14 +629,14 @@ def project_selected_grammar(
                 budget.charge_bytes(16 * (len(selector) + 1))
             steps = _strict_selector_steps(selector)
             parsed.append(steps)
-            # Reserve before either engine invocation. This covers repeated step
-            # slicing, filter scans/comparisons, mask merges and construction;
-            # byte charges include cumulative intermediate mask allocations.
-            estimate = (
-                document_nodes
-                * (1 + len(steps) + (len(selector) if type(selector) is str else 0))
-                + document_bytes
-            )
+            # Reserve before either evaluator runs. Ordinary field selectors
+            # traverse the source by parsed steps, not by every character of
+            # the selector. Charge those per-selector traversals and masks,
+            # while the document copy is reserved once below. Wildcard and filter
+            # selectors retain the stronger per-selector expansion allowance.
+            estimate = document_nodes * (1 + len(steps))
+            if any(step[0] in ("all", "filter") for step in steps):
+                estimate += document_nodes * len(selector) + document_bytes
             budget.charge_work(4 * estimate)
             budget.charge_bytes(16 * estimate)
         # _apply sorts mask indices and deep-copies selected source values;
