@@ -1,0 +1,553 @@
+"""Draft the non-admitted schema-synthesis governance pack inside a .github clone.
+
+The pack lives in ``Quantum-L9/.github`` at ``PACK_DIR``, beside the sources
+it describes; this tool only writes it. ``.github`` is both the authority
+(source ledgers) and the governance root (grammars, catalog) of the request.
+
+Three phases, each run separately so every pin names a real commit:
+
+  grammars  one source-field grammar per source class of the profile, pinned to
+            --authority-revision (commit the result in .github: that commit is
+            the grammar revision, G1)
+  catalog   operation, dialect and binding catalog pinned to G1
+            (commit the result: that commit is the governance revision, G2)
+  request   the schema-synthesize request pinned to G2
+
+Every grammar has two layers:
+
+* a STRUCTURAL layer (type / fields / items only) scaffolded from the pinned
+  source bytes at the authority revision. It carries no normative constraint,
+  is not independent evidence, and trivially admits the bytes it came from;
+* a NORMATIVE layer: only the constraints listed in ``OVERLAY`` below, each
+  citing the canonical text it encodes.
+
+No ``required``, ``const``, ``enum`` or ``min_items`` is ever inferred from
+observed values. A path whose observed kinds cannot be expressed in the
+closed candidate algebra (mixed kinds, null beside a value) is reported and
+the grammar for that source is not written: it stays unknown.
+
+This is a draft for owner review. It grants no admission, registration,
+qualification or canonical status.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+import sys
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from l9_semantic_compiler.engine.candidate_authority import CandidateCanonicalAuthority
+from l9_semantic_compiler.passes.projection import (
+    resolve_composition_profile,
+    resolve_projection_profile,
+)
+
+PACK_DIR = "docs/candidates/schema-grammar-architecture-intelligence"
+REPORT = f"{PACK_DIR}/grammar-draft-report.yaml"
+
+GITHUB_REPOSITORY = "Quantum-L9/.github"
+COMPILER_REPOSITORY = "Quantum-L9/l9-semantic-compiler-engine"
+PROJECTION = "l9.projection/architecture-intelligence@1"
+COMPOSITION = "l9.compose/architecture-intelligence@1"
+SELECTOR_MODEL_REF = "l9.selector-model/global@1"
+
+OWNER = "Quantum-L9/.github code owners (candidate; owner review pending)"
+REF_PREFIX = "l9.candidate.schema-synthesis/architecture-intelligence"
+OPERATION_REF = f"{REF_PREFIX}/operation@1"
+DIALECT_REF = "l9.schema-dialect/candidate-v2@1"
+BINDINGS_REF = f"{REF_PREFIX}/bindings@1"
+OPERATORS = [
+    "type",
+    "fields",
+    "items",
+    "required",
+    "const",
+    "enum",
+    "min_items",
+    "additional_properties",
+]
+
+# Normative layer. Each entry: source class -> list of (descriptor path,
+# keyword, value, citation). The descriptor path is a tuple of field names
+# from the grammar root; the keyword is applied to the descriptor there.
+ADR_026 = (
+    "Quantum-L9/.github docs/adr/"
+    "ADR-026-manifest-interface-surface-and-python-gate-node-binding.md "
+    "(v3.29.0, merged as 9488d8f); semantics/product_manifest.schema.yaml"
+)
+OVERLAY: dict[str, list[tuple[tuple[str, ...], str, Any, str]]] = {
+    "product_manifest": [
+        (
+            ("properties",),
+            "required",
+            ["interfaces", "effects"],
+            ADR_026 + ": properties.interfaces and properties.effects are admitted "
+            "manifest properties",
+        ),
+        (
+            ("properties", "interfaces", "type"),
+            "const",
+            "object",
+            ADR_026 + ": properties.interfaces.type: object",
+        ),
+        (
+            ("properties", "effects", "type"),
+            "const",
+            "object",
+            ADR_026 + ": properties.effects.type: object",
+        ),
+    ],
+}
+
+
+class _NoAliasDumper(yaml.SafeDumper):
+    """Candidate preflight rejects YAML aliases; never emit them."""
+
+    def ignore_aliases(self, data: Any) -> bool:
+        return True
+
+
+def _dump(document: dict[str, Any]) -> bytes:
+    return yaml.dump(
+        document,
+        Dumper=_NoAliasDumper,
+        sort_keys=False,
+        allow_unicode=True,
+        width=100,
+    ).encode("utf-8")
+
+
+def _digest(raw: bytes) -> str:
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+_EMPTY = "__empty_list__"
+_COMMIT = re.compile(r"[0-9a-f]{40}\Z")
+
+
+class Inexpressible(Exception):
+    def __init__(self, conflicts: list[tuple[str, list[str]]]) -> None:
+        super().__init__(conflicts[0][0])
+        self.conflicts = conflicts
+
+
+# Mixed-kind paths found while scaffolding one source. Every conflict is
+# collected, so a second one is never hidden behind the first.
+_CONFLICTS: list[tuple[str, list[str]]] = []
+
+
+def _kind(value: Any) -> str:
+    if value is None:
+        return "null"
+    if type(value) is bool:
+        return "boolean"
+    if type(value) is int:
+        return "integer"
+    if type(value) is float:
+        return "number"
+    if type(value) is str:
+        return "string"
+    if type(value) is list:
+        return "array"
+    if type(value) is dict:
+        return "object"
+    raise Inexpressible([("<value>", [type(value).__name__])])
+
+
+def _scaffold(value: Any, path: str) -> dict[str, Any]:
+    kind = _kind(value)
+    if kind == "object":
+        return {
+            "type": "object",
+            # Openness must be explicit for synthesis. Open is the weakest
+            # declaration and infers nothing from observed keys; closing an
+            # object is a normative choice left to owner review.
+            "additional_properties": True,
+            "fields": {
+                key: _scaffold(child, f"{path}.{key}") for key, child in value.items()
+            },
+        }
+    if kind == "array":
+        if not value:
+            # No item kind is observable. Drafted as string_list unless a
+            # sibling occurrence shows a typed list; owner review must confirm.
+            return {"type": "string_list", _EMPTY: True}
+        if all(type(item) is str for item in value):
+            return {"type": "string_list"}
+        merged: dict[str, Any] | None = None
+        for index, item in enumerate(value):
+            descriptor = _scaffold(item, f"{path}[{index}]")
+            merged = (
+                descriptor
+                if merged is None
+                else _merge(merged, descriptor, path + "[*]")
+            )
+        assert merged is not None
+        return {"type": "array", "items": merged}
+    return {"type": kind}
+
+
+def _merge(left: dict[str, Any], right: dict[str, Any], path: str) -> dict[str, Any]:
+    lk, rk = left["type"], right["type"]
+    if left.get(_EMPTY) and rk in ("array", "string_list"):
+        return right
+    if right.get(_EMPTY) and lk in ("array", "string_list"):
+        return left
+    if lk != rk:
+        if {lk, rk} == {"integer", "number"}:
+            return {"type": "number"}
+        _CONFLICTS.append((path, sorted({lk, rk})))
+        return left
+    if lk == "object":
+        fields = dict(left["fields"])
+        for key, descriptor in right["fields"].items():
+            fields[key] = (
+                _merge(fields[key], descriptor, f"{path}.{key}")
+                if key in fields
+                else descriptor
+            )
+        return {"type": "object", "additional_properties": True, "fields": fields}
+    if lk == "array":
+        return {
+            "type": "array",
+            "items": _merge(left["items"], right["items"], path + "[*]"),
+        }
+    return left
+
+
+_HEAD = re.compile(r"\$((?:\.[A-Za-z0-9_]+)*)")
+
+
+def _head(selector: str) -> list[str]:
+    match = _HEAD.match(selector)
+    assert match is not None, selector
+    return [part for part in match.group(1).split(".") if part]
+
+
+def _open_object() -> dict[str, Any]:
+    return {"type": "object", "additional_properties": True, "fields": {}}
+
+
+def _grammar_for(document: dict[str, Any], selectors: list[str]) -> dict[str, Any]:
+    _CONFLICTS.clear()
+    root: dict[str, Any] = _open_object()
+    for selector in selectors:
+        keys = _head(selector)
+        node, value, path = root, document, "$"
+        for key in keys[:-1]:
+            value = value[key]
+            path += "." + key
+            if type(value) is not dict:
+                raise Inexpressible([(path, [_kind(value)])])
+            node = node["fields"].setdefault(key, _open_object())
+        last = keys[-1]
+        node["fields"][last] = _scaffold(value[last], f"{path}.{last}")
+    if _CONFLICTS:
+        raise Inexpressible(sorted(set((p, tuple(k)) for p, k in _CONFLICTS)))
+    return _strip_marker(root)
+
+
+def _strip_marker(descriptor: dict[str, Any]) -> dict[str, Any]:
+    descriptor.pop(_EMPTY, None)
+    for child in descriptor.get("fields", {}).values():
+        _strip_marker(child)
+    if "items" in descriptor:
+        _strip_marker(descriptor["items"])
+    return descriptor
+
+
+def _apply_overlay(grammar: dict[str, Any], source_class: str) -> list[dict[str, Any]]:
+    applied = []
+    for path, keyword, value, citation in OVERLAY.get(source_class, []):
+        node = grammar
+        for key in path:
+            node = node["fields"][key]
+        node[keyword] = deepcopy(value)
+        applied.append(
+            {
+                "descriptor_path": "$" + "".join(f".{k}" for k in path),
+                "keyword": keyword,
+                "value": deepcopy(value),
+                "citation": citation,
+            }
+        )
+    return applied
+
+
+def _authority(root: Path, revision: str) -> tuple[Any, Any, Any]:
+    authority = CandidateCanonicalAuthority(
+        str(root), revision, repository=GITHUB_REPOSITORY
+    )
+    projection = resolve_projection_profile(authority, PROJECTION)
+    composition = resolve_composition_profile(authority, COMPOSITION)
+    return authority, projection, composition
+
+
+def _sources(authority: Any, projection: Any, revision: str) -> list[dict[str, Any]]:
+    result = []
+    for cls in projection.record["sources"]:
+        registered = authority.resolve_source(projection.catalog, cls)
+        result.append(
+            {
+                "source_class": cls,
+                "source_ref": registered.ref,
+                "source_path": registered.document.path,
+                "source_revision": revision,
+                "source_digest": registered.document.digest,
+                "document": registered.document.document,
+                "selectors": list(projection.record["sources"][cls]["selectors"]),
+            }
+        )
+    return result
+
+
+def _grammar_ref(cls: str) -> str:
+    return f"{REF_PREFIX}/grammar/{cls.replace('_', '-')}@1"
+
+
+def _grammar_path(cls: str) -> str:
+    return f"{PACK_DIR}/grammars/{cls}.yaml"
+
+
+def _commit(value: str, name: str) -> str:
+    if not _COMMIT.match(value):
+        raise SystemExit(f"{name} must be a full lowercase 40-hex commit")
+    return value
+
+
+def _report(root: Path) -> dict[str, Any]:
+    return yaml.safe_load((root / REPORT).read_text("utf-8"))
+
+
+def phase_grammars(args: argparse.Namespace) -> int:
+    root = Path(args.github_root)
+    revision = _commit(args.authority_revision, "--authority-revision")
+    authority, projection, _ = _authority(root, revision)
+    report: dict[str, Any] = {
+        "authority_repository": GITHUB_REPOSITORY,
+        "authority_revision": revision,
+        "projection_profile": PROJECTION,
+        "composition_profile": COMPOSITION,
+        "written": [],
+        "inexpressible": [],
+    }
+    for source in _sources(authority, projection, revision):
+        cls = source["source_class"]
+        try:
+            grammar = _grammar_for(source["document"], source["selectors"])
+        except Inexpressible as exc:
+            report["inexpressible"].extend(
+                {"source_class": cls, "path": path, "kinds_observed": list(kinds)}
+                for path, kinds in exc.conflicts
+            )
+            continue
+        applied = _apply_overlay(grammar, cls)
+        document = {
+            "document_kind": "source_field_grammar_candidate",
+            "artifact_id": _grammar_ref(cls),
+            "owner": OWNER,
+            "approval_status": "candidate",
+            "canonical": False,
+            "admission": "not_granted",
+            "source_class": cls,
+            "source_ref": source["source_ref"],
+            "source_path": source["source_path"],
+            "source_revision": source["source_revision"],
+            "source_digest": source["source_digest"],
+            "applies_to_selectors": source["selectors"],
+            "grammar": grammar,
+        }
+        raw = _dump(document)
+        target = root / _grammar_path(cls)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+        report["written"].append(
+            {
+                "source_class": cls,
+                "path": _grammar_path(cls),
+                "digest": _digest(raw),
+                "normative_overlay": applied,
+            }
+        )
+    (root / REPORT).write_bytes(_dump(report))
+    print(
+        f"authority_revision={revision} written={len(report['written'])} "
+        f"inexpressible={len(report['inexpressible'])}"
+    )
+    return 3 if report["inexpressible"] else 0
+
+
+def _grammar_pins(root: Path, revision: str) -> list[dict[str, str]]:
+    pins = []
+    for item in _report(root)["written"]:
+        raw = (root / item["path"]).read_bytes()
+        if _digest(raw) != item["digest"]:
+            raise SystemExit(f"grammar bytes changed since drafting: {item['path']}")
+        pins.append(
+            {
+                "source_class": item["source_class"],
+                "ref": _grammar_ref(item["source_class"]),
+                "path": item["path"],
+                "revision": revision,
+                "owner": OWNER,
+                "digest": item["digest"],
+            }
+        )
+    return pins
+
+
+def phase_catalog(args: argparse.Namespace) -> int:
+    root = Path(args.github_root)
+    grammar_revision = _commit(args.grammar_revision, "--grammar-revision")
+    revision = _report(root)["authority_revision"]
+    authority, projection, _ = _authority(root, revision)
+    pins = {p["source_class"]: p for p in _grammar_pins(root, grammar_revision)}
+    bindings = []
+    for source in _sources(authority, projection, revision):
+        pin = pins.get(source["source_class"])
+        if pin is None:
+            # No grammar was drafted (inexpressible): bind nothing, so the
+            # resolver fails closed on this source instead of guessing.
+            continue
+        bindings.append(
+            {
+                "source_class": source["source_class"],
+                "source_ref": source["source_ref"],
+                "source_path": source["source_path"],
+                "source_revision": source["source_revision"],
+                "source_digest": source["source_digest"],
+                "grammar_ref": pin["ref"],
+                "grammar_path": pin["path"],
+                "grammar_revision": pin["revision"],
+                "grammar_digest": pin["digest"],
+                "grammar_owner": OWNER,
+                "applies_to_selectors": source["selectors"],
+                "approval_status": "candidate",
+            }
+        )
+    common = {
+        "owner": OWNER,
+        "approval_status": "candidate",
+        "canonical": False,
+        "admission": "not_granted",
+    }
+    documents = {
+        "operation.yaml": {
+            "document_kind": "schema_synthesis_operation_candidate",
+            "artifact_id": OPERATION_REF,
+            **common,
+            "dialect_ref": DIALECT_REF,
+        },
+        "dialect.yaml": {
+            "document_kind": "schema_synthesis_dialect_candidate",
+            "artifact_id": DIALECT_REF,
+            **common,
+            "protocol": "source-dispatched-candidate/v2",
+            "supported_operators": OPERATORS,
+        },
+        "bindings.yaml": {
+            "document_kind": "source_field_grammar_bindings_candidate",
+            "artifact_id": BINDINGS_REF,
+            **common,
+            "bindings": bindings,
+        },
+    }
+    for name, document in documents.items():
+        (root / PACK_DIR / name).write_bytes(_dump(document))
+    print(f"bindings={len(bindings)} grammar_revision={grammar_revision}")
+    return 0
+
+
+def phase_request(args: argparse.Namespace) -> int:
+    root = Path(args.github_root)
+    revision = _report(root)["authority_revision"]
+    authority, projection, composition = _authority(root, revision)
+    model = authority.compiler_catalog(SELECTOR_MODEL_REF).coordinate()
+    catalog = yaml.safe_load((root / PACK_DIR / "bindings.yaml").read_text("utf-8"))
+    grammar_revision = catalog["bindings"][0]["grammar_revision"]
+
+    def coordinate(name: str, ref: str) -> dict[str, str]:
+        return {
+            "ref": ref,
+            "path": f"{PACK_DIR}/{name}",
+            "owner": OWNER,
+            "digest": _digest((root / PACK_DIR / name).read_bytes()),
+        }
+
+    request = {
+        "mode": "candidate",
+        "authority": {
+            "root": str(root),
+            "repository": GITHUB_REPOSITORY,
+            "revision": revision,
+        },
+        "projection_profile": {"ref": projection.ref, "digest": projection.digest},
+        "composition_profile": {"ref": composition.ref, "digest": composition.digest},
+        "selector_model": {
+            "ref": model["ref"],
+            "path": model["path"],
+            "digest": model["digest"],
+        },
+        "source_order": list(projection.record["sources"]),
+        "sources": [
+            {
+                "source_class": s["source_class"],
+                "ref": s["source_ref"],
+                "path": s["source_path"],
+                "revision": s["source_revision"],
+                "digest": s["source_digest"],
+            }
+            for s in _sources(authority, projection, revision)
+        ],
+        "governance": {
+            "root": str(root),
+            "repository": GITHUB_REPOSITORY,
+            "revision": _commit(args.governance_revision, "--governance-revision"),
+            "operation": coordinate("operation.yaml", OPERATION_REF),
+            "dialect": coordinate("dialect.yaml", DIALECT_REF),
+            "bindings": coordinate("bindings.yaml", BINDINGS_REF),
+            "grammars": [
+                {k: v for k, v in pin.items() if k != "source_class"}
+                for pin in _grammar_pins(root, grammar_revision)
+            ],
+        },
+        "compiler": {
+            "repository": COMPILER_REPOSITORY,
+            "revision": _commit(args.compiler_revision, "--compiler-revision"),
+            "executable_digest": args.compiler_executable_digest,
+        },
+    }
+    Path(args.output).write_bytes(_dump(request))
+    print(f"request={args.output}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="phase", required=True)
+    for name in ("grammars", "catalog", "request"):
+        p = sub.add_parser(name)
+        p.add_argument("--github-root", required=True, help="Quantum-L9/.github clone")
+    sub.choices["grammars"].add_argument("--authority-revision", required=True)
+    sub.choices["catalog"].add_argument("--grammar-revision", required=True)
+    req = sub.choices["request"]
+    req.add_argument("--governance-revision", required=True)
+    req.add_argument("--compiler-revision", required=True)
+    req.add_argument("--compiler-executable-digest", required=True)
+    req.add_argument("--output", required=True)
+    args = parser.parse_args(argv)
+    return {
+        "grammars": phase_grammars,
+        "catalog": phase_catalog,
+        "request": phase_request,
+    }[args.phase](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
