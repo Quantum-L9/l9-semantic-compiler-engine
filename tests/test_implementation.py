@@ -252,7 +252,8 @@ def test_a_declared_rule_without_a_check_is_a_violation(tmp_path):
     schema = copy.deepcopy(dict(ctx["authority"].schema))
     schema["semantic_rules"] = [*schema["semantic_rules"], "a_rule_nobody_implements"]
     ctx["authority"] = replace(ctx["authority"], schema=schema)
-    assert _violated(ctx, ctx["ir"]) == {"a_rule_nobody_implements"}
+    found = _violated(ctx, ctx["ir"])
+    assert found == {"a_rule_nobody_implements"}
 
 
 def test_stage14_code_names_no_product_identity():
@@ -558,7 +559,8 @@ def test_contradictory_interface_declarations_are_refused(tmp_path):
 def test_cross_field_rule_violations_are_named(tmp_path):
     ctx = _context(tmp_path)
     ir = ctx["ir"]
-    assert _violated(ctx, ir) == set()
+    found = _violated(ctx, ir)
+    assert found == set()
 
     def violated(mutate):
         tampered = copy.deepcopy(ir)
@@ -566,32 +568,37 @@ def test_cross_field_rule_violations_are_named(tmp_path):
         return _violated(ctx, tampered)
 
     actions = "interface_actions_are_exactly_the_manifest_interfaces_actions_with_no_addition_omission_or_reordering_of_identity"
-    assert actions in violated(lambda i: i["interfaces"]["actions"].pop())
-    assert actions in violated(
+    found = violated(lambda i: i["interfaces"]["actions"].pop())
+    assert actions in found
+    found = violated(
         lambda i: i["interfaces"]["actions"].append(
             {**i["interfaces"]["actions"][0], "action_ref": "state.extra"}
         )
     )
-    assert actions in violated(lambda i: i["interfaces"]["actions"].reverse())
+    assert actions in found
+    found = violated(lambda i: i["interfaces"]["actions"].reverse())
+    assert actions in found
+    found = violated(lambda i: i["interfaces"]["actions"][1].update(consequential=True))
     assert (
         "consequential_is_true_exactly_for_the_manifest_effects_consequential_operations"
-        in violated(lambda i: i["interfaces"]["actions"][1].update(consequential=True))
+        in found
+    )
+    found = violated(
+        lambda i: i["interfaces"]["actions"][0].update(action_ref="state.hard_erase")
     )
     assert (
         "forbidden_actions_are_exactly_the_manifest_interfaces_forbidden_actions_and_none_is_an_interface_action"
-        in violated(
-            lambda i: i["interfaces"]["actions"][0].update(
-                action_ref="state.hard_erase"
-            )
-        )
+        in found
     )
     bound = "bound_requires_an_admitted_implementation_ref_preserved_exactly_from_the_manifest"
-    assert bound in violated(
+    found = violated(
         lambda i: i["ports"][1].update(implementation_ref="src/l9_state/catalog.py")
     )
-    assert bound in violated(lambda i: i["ports"][1].pop("implementation_ref"))
+    assert bound in found
+    found = violated(lambda i: i["ports"][1].pop("implementation_ref"))
+    assert bound in found
     invented = "no_optional_port_receives_an_invented_adapter_or_provider"
-    assert invented in violated(
+    found = violated(
         lambda i: i["adapters"].append(
             {
                 "adapter_ref": "urn:x:adapter:Invented:1.0",
@@ -601,14 +608,15 @@ def test_cross_field_rule_violations_are_named(tmp_path):
             }
         )
     )
-    assert invented in violated(
-        lambda i: i["adapters"][1].update(provider_ref="Cassandra")
-    )
-    assert invented in violated(lambda i: i["ports"][3].update(disposition="bound"))
+    assert invented in found
+    found = violated(lambda i: i["adapters"][1].update(provider_ref="Cassandra"))
+    assert invented in found
+    found = violated(lambda i: i["ports"][3].update(disposition="bound"))
+    assert invented in found
     contradictory = (
         "unresolved_obligations_are_listed_in_unresolved_and_are_never_realized"
     )
-    assert contradictory in violated(
+    found = violated(
         lambda i: i["unresolved"].append(
             {
                 "obligation_ref": i["ports"][0]["port_ref"],
@@ -617,34 +625,43 @@ def test_cross_field_rule_violations_are_named(tmp_path):
             }
         )
     )
-    assert contradictory in violated(lambda i: i["unresolved"].clear())
+    assert contradictory in found
+    found = violated(lambda i: i["unresolved"].clear())
+    assert contradictory in found
+    found = violated(
+        lambda i: i["subject"].update(manifest_digest="sha256:" + "0" * 64)
+    )
     assert (
         "subject_and_provenance_manifest_digest_are_the_consumed_manifest_digest"
-        in violated(lambda i: i["subject"].update(manifest_digest="sha256:" + "0" * 64))
+        in found
     )
-    assert "provenance_digests_equal_the_manifest_provenance_digests" in violated(
+    found = violated(
         lambda i: i["provenance"].update(workflow_spec_digest="sha256:" + "0" * 64)
     )
-    assert "subject_product_kind_and_archetype_equal_the_manifest_product" in violated(
-        lambda i: i["subject"].update(product_ref="l9.other")
-    )
+    assert "provenance_digests_equal_the_manifest_provenance_digests" in found
+    found = violated(lambda i: i["subject"].update(product_ref="l9.other"))
+    assert "subject_product_kind_and_archetype_equal_the_manifest_product" in found
+    found = violated(lambda i: i["target"].update(technology="cobol"))
     assert (
         "target_binding_is_admitted_and_its_applies_to_and_source_ir_admit_the_subject"
-        in violated(lambda i: i["target"].update(technology="cobol"))
+        in found
     )
+    found = violated(lambda i: i["ports"][3].update(required=True))
     assert (
         "a_port_is_required_unless_the_manifest_declares_no_adapter_and_no_inbound_action_for_it"
-        in violated(lambda i: i["ports"][3].update(required=True))
+        in found
+    )
+    found = violated(
+        lambda i: i["interfaces"]["actions"][0]["behavior"].update(
+            operation_ref="state.create"
+        )
     )
     assert (
         "implementation_ir_adds_no_product_meaning_and_is_never_semantic_authority"
-        in violated(
-            lambda i: i["interfaces"]["actions"][0]["behavior"].update(
-                operation_ref="state.create"
-            )
-        )
+        in found
     )
-    assert violated(lambda i: i["unresolved"][0].update(result="resolved")) == {"shape"}
+    found = violated(lambda i: i["unresolved"][0].update(result="resolved"))
+    assert found == {"shape"}
 
 
 def test_behavior_contract_coordinates_never_support_unadmitted_generation(tmp_path):
@@ -658,11 +675,12 @@ def test_behavior_contract_coordinates_never_support_unadmitted_generation(tmp_p
     generable = "generable_requires_a_behavior_contract_ref_or_a_target_binding_map_that_determines_the_obligation"
     admitted = "a_behavior_contract_ref_supports_generable_only_when_it_resolves_to_an_admitted_behavior_contract_listed_exactly_once_in_provenance_behavior_contracts_and_every_listed_entry_is_so_referenced"
     stale = "each_provenance_behavior_contract_digest_is_the_semantic_digest_of_that_contracts_resolved_content_and_a_mismatch_makes_the_implementation_ir_and_its_target_artifacts_stale"
-    assert generable in violated(
+    found = violated(
         lambda i: i["interfaces"]["actions"][0].update(
             behavior={"disposition": "generable"}
         )
     )
+    assert generable in found
     # A generable claim the manifest does not declare is refused even with a contract admitted.
     v1 = {"outcomes": [{"when": "otherwise", "result": "ok"}]}
     v2 = {"outcomes": [{"when": "otherwise", "result": "changed"}]}
@@ -725,14 +743,18 @@ def test_behavior_contract_coordinates_never_support_unadmitted_generation(tmp_p
             document,
         )
 
-    assert judged(ir, {ref: v1}) == set()
-    assert stale in judged(ir, {ref: v2})
-    assert admitted in judged(ir, {})
+    found = judged(ir, {ref: v1})
+    assert found == set()
+    found = judged(ir, {ref: v2})
+    assert stale in found
+    found = judged(ir, {})
+    assert admitted in found
     duplicated = copy.deepcopy(ir)
     duplicated["provenance"]["behavior_contracts"].append(
         duplicated["provenance"]["behavior_contracts"][0]
     )
-    assert admitted in judged(duplicated, {ref: v1})
+    found = judged(duplicated, {ref: v1})
+    assert admitted in found
 
 
 def test_declared_behavior_contract_coordinate_is_recorded_unresolved(tmp_path):
@@ -906,17 +928,20 @@ def _cli(args, out, binding=_BINDING):
 
 def test_cli_implementation_build(tmp_path, capsys):
     args = _state(tmp_path / "bound")
-    assert _cli(args, tmp_path / "bound" / "out") == 0
+    code = _cli(args, tmp_path / "bound" / "out")
+    assert code == 0
     report = yaml.safe_load(capsys.readouterr().out)
     assert report["status"] == "realizable" and report["realization_blockers"] == []
     assert verify_implementation_build(tmp_path / "bound" / "out")["schema"] == (
         "l9.implementation-ir/v1"
     )
     args = _state(tmp_path / "bare", implementation=False)
-    assert _cli(args, tmp_path / "bare" / "out") == 2
+    code = _cli(args, tmp_path / "bare" / "out")
+    assert code == 2
     assert yaml.safe_load(capsys.readouterr().out)["status"] == "unresolved"
     refused = tmp_path / "refused" / "out"
-    assert _cli(_state(tmp_path / "refused"), refused, binding="l9.binding/nope@1") == 2
+    code = _cli(_state(tmp_path / "refused"), refused, binding="l9.binding/nope@1")
+    assert code == 2
     report = yaml.safe_load(capsys.readouterr().out)
     assert report["status"] == "refused"
     assert report["typed_failure"].endswith("TARGET_BINDING_MISSING")
@@ -937,11 +962,14 @@ def test_composition_wiring_must_be_complete(tmp_path):
         mutate(tampered)
         return _violated(ctx, tampered)
 
-    assert rule in violated(lambda i: i["composition"].update(dependencies=[]))
-    assert rule in violated(
+    found = violated(lambda i: i["composition"].update(dependencies=[]))
+    assert rule in found
+    found = violated(
         lambda i: [d.update(satisfied_by=[]) for d in i["composition"]["dependencies"]]
     )
-    assert rule in violated(lambda i: i["composition"]["dependencies"].pop())
+    assert rule in found
+    found = violated(lambda i: i["composition"]["dependencies"].pop())
+    assert rule in found
 
 
 def test_dispositions_and_results_must_be_the_canonical_classification(tmp_path):
@@ -956,7 +984,8 @@ def test_dispositions_and_results_must_be_the_canonical_classification(tmp_path)
         mutate(tampered)
         return _violated(ctx, tampered)
 
-    assert results in violated(lambda i: i["unresolved"][0].update(result="ambiguous"))
+    found = violated(lambda i: i["unresolved"][0].update(result="ambiguous"))
+    assert results in found
 
     def downgrade_inbound(i):
         port = i["ports"][0]
@@ -982,7 +1011,8 @@ def test_dispositions_and_results_must_be_the_canonical_classification(tmp_path)
             }
         )
 
-    assert {dispositions, results} <= violated(downgrade_root)
+    found = violated(downgrade_root)
+    assert {dispositions, results} <= found
 
 
 def test_behavior_contract_ref_must_match_the_manifest(tmp_path):
@@ -992,7 +1022,8 @@ def test_behavior_contract_ref_must_match_the_manifest(tmp_path):
     tampered["interfaces"]["actions"][0]["behavior"]["behavior_contract_ref"] = (
         "x.behavior/y@1"
     )
-    assert actions in _violated(ctx, tampered)
+    found = _violated(ctx, tampered)
+    assert actions in found
 
     args = _state(tmp_path / "declared")
     _rewrite_topology(
@@ -1026,10 +1057,12 @@ def test_behavior_contract_ref_must_match_the_manifest(tmp_path):
 def test_refused_rebuild_does_not_leave_a_prior_pass_receipt(tmp_path, capsys):
     args = _state(tmp_path)
     out = tmp_path / "out"
-    assert _cli(args, out) == 0
+    code = _cli(args, out)
+    assert code == 0
     capsys.readouterr()
     assert verify_implementation_build(out)
-    assert _cli(args, out, binding="l9.binding/nope@1") == 2
+    code = _cli(args, out, binding="l9.binding/nope@1")
+    assert code == 2
     assert yaml.safe_load(capsys.readouterr().out)["status"] == "refused"
     assert not (out / "implementation-ir.receipt.yaml").exists()
     assert not (out / "implementation-ir.yaml").exists()
