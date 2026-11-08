@@ -1,0 +1,269 @@
+{
+  "authority": {
+    "repository": "Quantum-L9/.github",
+    "revision": "9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88"
+  },
+  "compiler": {
+    "baseline_revision": "18215ae2cd948ff8c9cc8992785d2f72f8b53310",
+    "current_revision": "798d4d3f1aafd1b15b3fcbfb65ab364495753ca1"
+  },
+  "extended_authority_revision": "dbb76d9ea25d2d2136e6036ca20223a69d60e716",
+  "pairs": {
+    "identity-assurance": {
+      "baseline_consumer": {
+        "code": "UNKNOWN_SEMANTIC_OPERATOR",
+        "message": "profile declares fields this compiler cannot realize",
+        "ok": false
+      },
+      "baseline_producer": {
+        "code": "UNKNOWN_SEMANTIC_OPERATOR",
+        "message": "profile declares fields this compiler cannot realize",
+        "ok": false
+      },
+      "byte_identical_runs": true,
+      "composition_namespaces": [
+        "actor_registry",
+        "authority_model",
+        "contracts",
+        "identity_model",
+        "invariants",
+        "surface_registry"
+      ],
+      "composition_result": "pass",
+      "criteria": {
+        "l9.projection/identity-assurance@2#l9.source/actor-registry@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/identity-assurance@2#l9.source/authority-model@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/identity-assurance@2#l9.source/contracts@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/identity-assurance@2#l9.source/identity-model@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/identity-assurance@2#l9.source/invariants@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/identity-assurance@2#l9.source/surface-registry@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        }
+      },
+      "files_compared": 14,
+      "projection_result": "pass",
+      "restored": {
+        "actor_registry": {
+          "payload_equals_whole_source": true,
+          "source_ref": "l9.source/actor-registry@1",
+          "source_schema_field": "l9.actor-registry/v1",
+          "top_level_fields": 17
+        },
+        "surface_registry": {
+          "payload_equals_whole_source": true,
+          "source_ref": "l9.source/surface-registry@1",
+          "source_schema_field": "l9.surface-registry/v1",
+          "top_level_fields": 16
+        }
+      },
+      "v1_files_compared": 14,
+      "v1_replay_byte_identical": true
+    },
+    "strategic-metacognition": {
+      "baseline_consumer": {
+        "code": "UNKNOWN_SEMANTIC_OPERATOR",
+        "message": "profile declares fields this compiler cannot realize",
+        "ok": false
+      },
+      "baseline_producer": {
+        "code": "UNKNOWN_SEMANTIC_OPERATOR",
+        "message": "profile declares fields this compiler cannot realize",
+        "ok": false
+      },
+      "byte_identical_runs": true,
+      "composition_namespaces": [
+        "authority_model",
+        "contracts",
+        "invariants",
+        "strategic_cognition_model",
+        "strategic_plan_metacognitive_analysis_schema",
+        "strategic_plan_model"
+      ],
+      "composition_result": "pass",
+      "criteria": {
+        "l9.projection/strategic-metacognition@2#l9.source/authority-model@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-metacognition@2#l9.source/contracts@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-metacognition@2#l9.source/invariants@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-metacognition@2#l9.source/strategic-cognition-model@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-metacognition@2#l9.source/strategic-plan-metacognitive-analysis-schema@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-metacognition@2#l9.source/strategic-plan-model@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        }
+      },
+      "files_compared": 14,
+      "projection_result": "pass",
+      "restored": {
+        "strategic_plan_metacognitive_analysis_schema": {
+          "payload_equals_whole_source": true,
+          "source_ref": "l9.source/strategic-plan-metacognitive-analysis-schema@1",
+          "source_schema_field": "l9.schema-definition/v1",
+          "top_level_fields": 13
+        }
+      },
+      "v1_files_compared": 14,
+      "v1_replay_byte_identical": true
+    },
+    "strategic-planning-context": {
+      "baseline_consumer": {
+        "code": "UNKNOWN_SEMANTIC_OPERATOR",
+        "message": "profile declares fields this compiler cannot realize",
+        "ok": false
+      },
+      "baseline_producer": {
+        "code": "UNKNOWN_SEMANTIC_OPERATOR",
+        "message": "profile declares fields this compiler cannot realize",
+        "ok": false
+      },
+      "byte_identical_runs": true,
+      "composition_namespaces": [
+        "affected_strategic_closure_schema",
+        "authority_model",
+        "contracts",
+        "invariants",
+        "strategic_cognition_model",
+        "strategic_plan_graph_schema",
+        "strategic_plan_model",
+        "strategic_plan_revision_candidate_schema",
+        "strategic_planning_episode_schema"
+      ],
+      "composition_result": "pass",
+      "criteria": {
+        "l9.projection/strategic-planning-context@2#l9.source/affected-strategic-closure-schema@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-planning-context@2#l9.source/authority-model@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-planning-context@2#l9.source/contracts@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-planning-context@2#l9.source/invariants@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-planning-context@2#l9.source/strategic-cognition-model@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-graph-schema@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-model@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-revision-candidate-schema@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        },
+        "l9.projection/strategic-planning-context@2#l9.source/strategic-planning-episode-schema@1": {
+          "coverage": "complete",
+          "payload_schema": "pass",
+          "selection_equivalence": "pass"
+        }
+      },
+      "files_compared": 20,
+      "projection_result": "pass",
+      "restored": {
+        "affected_strategic_closure_schema": {
+          "payload_equals_whole_source": true,
+          "source_ref": "l9.source/affected-strategic-closure-schema@1",
+          "source_schema_field": "l9.schema-definition/v1",
+          "top_level_fields": 13
+        },
+        "strategic_plan_graph_schema": {
+          "payload_equals_whole_source": true,
+          "source_ref": "l9.source/strategic-plan-graph-schema@1",
+          "source_schema_field": "l9.schema-definition/v1",
+          "top_level_fields": 14
+        },
+        "strategic_plan_revision_candidate_schema": {
+          "payload_equals_whole_source": true,
+          "source_ref": "l9.source/strategic-plan-revision-candidate-schema@1",
+          "source_schema_field": "l9.schema-definition/v1",
+          "top_level_fields": 13
+        },
+        "strategic_planning_episode_schema": {
+          "payload_equals_whole_source": true,
+          "source_ref": "l9.source/strategic-planning-episode-schema@1",
+          "source_schema_field": "l9.schema-definition/v1",
+          "top_level_fields": 13
+        }
+      },
+      "v1_files_compared": 20,
+      "v1_replay_byte_identical": true
+    }
+  },
+  "restored_source_count": 7,
+  "restored_sources": {
+    "identity-assurance": [
+      "actor_registry",
+      "surface_registry"
+    ],
+    "strategic-metacognition": [
+      "strategic_plan_metacognitive_analysis_schema"
+    ],
+    "strategic-planning-context": [
+      "strategic_plan_graph_schema",
+      "affected_strategic_closure_schema",
+      "strategic_planning_episode_schema",
+      "strategic_plan_revision_candidate_schema"
+    ]
+  }
+}
