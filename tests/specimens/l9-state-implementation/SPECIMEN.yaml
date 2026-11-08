@@ -20,13 +20,17 @@ provenance:
   source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
   retrieved: '2026-11-08'
   carried_subset: the six files named by implementation_ref in product-topology.yaml (ports.inbound,
-    ports.outbound, adapters.inbound, adapters.provider, adapters.integration); nothing else
+    ports.outbound, adapters.inbound, adapters.provider, adapters.integration), plus the three package
+    __init__.py markers that make them importable modules (Stage 15 module resolution); nothing else
 archive:
   path: source.tar.gz
-  sha256: sha256:7ef4e9b93d6ff1189301f6c5d15100155cedd3c238d0eceacf957895907f2003
+  sha256: sha256:621b1fedadf670a0a1e5b1a56faa39db8eef269c004967dd86187d6c999c59b1
 files:
+  src/l9_state/__init__.py: sha256:cfa08333b82465bf45c23cfdba335ba0779baefb004e2c2f0ce32ff8eb95ebd7
+  src/l9_state/adapters/__init__.py: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   src/l9_state/adapters/memory.py: sha256:d96b12e5bb8068fdf8f765bc3c03398b1085a9b10bb6a0e355beebe773dfedd9
   src/l9_state/adapters/mongodb.py: sha256:52695e04079c5ab5aa96a66183cc70172645a091e5be7918be23ffc1cc9cfa51
+  src/l9_state/bindings/__init__.py: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   src/l9_state/bindings/gate.py: sha256:54c624e571ca8a5192aca57cfcebcb2a314cd787ab8424f7dbaee7a5de2a852d
   src/l9_state/catalog.py: sha256:1f0424f68a2497ed5ba3fc7984ce7c631bdbb4b837b3b8d0325a194ac348697e
   src/l9_state/ports.py: sha256:d83c31eb8370c04075d9ccc1665e55e18f750cfb6db63e702edb6241b412226c
