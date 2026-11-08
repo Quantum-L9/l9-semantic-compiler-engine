@@ -51,7 +51,7 @@ from ..passes.validate import validate_seed
 # v3.30.0 candidate, ADR-027), which carries v3.29.0 (ADR-026) beneath it. Neither release is
 # admitted. Stage 14 (ImplementationIR) is implemented against this exact candidate; re-pin to the
 # admitted revision once the canonical owner admits it. Nothing here is evidence of admission.
-_CANONICAL_AUTHORITY_REVISION = "734c216220168fb565c209b3aa3c22bd09f57fae"
+_CANONICAL_AUTHORITY_REVISION = "b085dba0533b22be24eebef80c99d8b520268afa"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
