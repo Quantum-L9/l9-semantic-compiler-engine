@@ -374,7 +374,11 @@ def phase_catalog(args: argparse.Namespace) -> int:
     pins = {pin["source_class"]: pin for pin in _grammar_pins(args.grammar_revision)}
     bindings = []
     for source in _sources(authority, projection):
-        pin = pins[source["source_class"]]
+        pin = pins.get(source["source_class"])
+        if pin is None:
+            # No grammar was drafted (inexpressible): bind nothing, so the
+            # resolver fails closed on this source instead of guessing.
+            continue
         bindings.append(
             {
                 "source_class": source["source_class"],
