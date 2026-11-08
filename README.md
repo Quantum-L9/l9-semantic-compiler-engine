@@ -74,6 +74,78 @@ The l9-state specimen under `tests/specimens/l9-state/` is also driven through t
 
 Selection is record-preserving under the existing `l9.selector/v1` grammar: each selected collection item remains one source record carrying exactly the selected fields it holds, in source order. Absent fields are never invented, and a missing required result fails closed. Composition re-verifies every component against the authority, which covers envelope schema, digest, source and profile currentness, and independent re-selection. Mappings deep-merge only where disjoint; a scalar collision at one path conflicts even when the values are equal; and identity-bearing records must be canonically equivalent. Every emitted file is read back, verified, and bound in an `l9.compiler-receipt/v1` receipt that is validated against the canonical receipt schema. The receipt `result` is `pass` only when every applicable criterion passed. Criteria the engine cannot evaluate mechanically, such as an output schema no artifact schema defines or a declared `forbidden` category, are listed as unresolved and yield `unknown`. The CLI exits 0 for a complete PASS, 3 for produced-but-not-PASS, and 2 for a typed failure. The specimen under `tests/specimens/github-semantics-f9993ed1/` is digest-bound evidence from `.github@f9993ed1`, not semantic authority.
 
+## Experimental schema-synthesis diagnostic
+
+`schema-synthesis-diagnose` inspects a versioned projection profile and its namespaced composition profile at a specified authority Git revision. It reports selector coverage, observed source and profile digests, and observations from the existing payload-schema interpreter. It does not synthesize, emit, register, or admit schemas, perform producer qualification, or run the composition verifier. It always reports `unknown` and exits 3 when the diagnostic completes; typed failures exit 2.
+
+```bash
+l9-semantic-compiler schema-synthesis-diagnose \
+  --authority-root /path/to/authority-checkout \
+  --authority-revision "$AUTHORITY_COMMIT" \
+  --repository Quantum-L9/.github \
+  --profile "$PROJECTION_PROFILE" \
+  --composition-profile "$COMPOSITION_PROFILE" \
+  --compiler-revision "$COMPILER_COMMIT"
+```
+
+The authority revision anchors Git objects, but repository identity and compiler revision are caller-asserted; source and profile digests are observed rather than checked against independently supplied pins. No claim of external admission follows. An interpreter reporting no violations for observed instances does not establish schema equivalence or enforcement of every schema keyword. The report leaves governing synthesis, field-grammar binding, source dispatch, forbidden criteria, and composition conflicts unresolved.
+
+The in-memory `experimental.grammar_projection` compatibility import exercises a **synthetic, caller-supplied** field grammar; the promoted selector-backed implementation now lives in `engine.schema_grammar_projection` and is also used by the separate candidate operation below. The experiment itself has no CLI or authority binding and cannot generate, register, or validate production schemas. Its descriptors do not prove exact selection, qualification, or admission; the legacy interpreter does not support all their types. Missing grammar, unsupported operators, unprovable transformations, and unsafe input trees fail closed. Neither the experiment nor the candidate operation is an approved governed synthesis operation.
+
+## Candidate schema synthesis
+
+`schema-synthesize REQUEST` is a separate, implemented **noncanonical, non-admitted candidate** operation. With complete independently pinned inputs it produces a source-dispatched projection schema candidate, a namespaced composition schema candidate, and provenance; it reuses the existing selector semantics and preserves source order, masks, filters, optional fields, and absence. Unsupported or missing grammar is `unknown`, not a permissive schema. It does not change `project`, `compose`, the v1 interpreter, admitted profiles, or source authority, and does not register schemas. Candidate success is not governance approval, producer qualification, consumer acceptance, or release admission.
+
+`REQUEST` is a UTF-8 JSON or YAML mapping with **exactly** these required top-level keys; nested mappings also require their specified keys and no others:
+
+- `mode`: `candidate`.
+- `authority`: `root`, `repository`, `revision`; the root locates the local authority Git object store and the revision is a full lowercase 40-hex commit.
+- `projection_profile` and `composition_profile`: each has `ref` and `digest`, independently pinned to the canonical profile-record JSON digest.
+- `selector_model`: independently pinned `ref`, repository-relative `path`, and raw-blob `digest`. In addition to matching the authority blob, its digest must match the implementation's supported fingerprint, which currently covers only exact known bytes; a new pin alone does not establish compatibility.
+- `source_order`: the nonempty ordered list of source classes exactly as declared by the projection profile. This separate pin matters because profile-record canonicalization sorts mapping keys.
+- `sources`: one entry per declared source class, each with `source_class`, `ref`, repository-relative `path`, `revision`, and raw-blob `digest`. Each source revision must equal the authority revision.
+- `governance`: `root`, `repository`, `revision`, `operation`, `dialect`, `bindings`, and `grammars`. Each of `operation`, `dialect`, and `bindings` has `ref`, repository-relative `path`, `owner`, and raw-blob `digest` at the governance revision. Each entry in `grammars` additionally supplies its own independently pinned `revision`, which need not equal the governance revision, in the same Git object store. Bindings and grammar documents must match the source coordinates and cover every selected selector.
+- `compiler`: caller-asserted `repository`, `revision`, and `executable_digest`.
+
+Refs are versioned identifiers, not secrets or authentication tokens; do not put credentials in request fields. SHA-256 pins use `sha256:` plus lowercase hex. Git object bytes and supplied pins are checked, but repository and owner identities, declared candidate status, and compiler identity are not externally authenticated. An independently pinned commit can support replay of those bytes; it does not prove the commit is current or fresh.
+
+For an already prepared request and a caller-chosen candidate path **outside the worktree**, the command shapes are:
+
+```bash
+if l9-semantic-compiler schema-synthesize "$REQUEST" > "$CANDIDATE"; then
+  l9-semantic-compiler schema-candidate-check "$CANDIDATE"
+fi
+```
+
+The commands write JSON to stdout; redirection is the caller's choice. Synthesis exits 0 for a completed candidate, 3 for an unresolved or unsupported input, and 2 for a typed failure; an unexpected internal error is reported as a typed `INTERNAL_FAILURE` with exit 2, never a traceback. On failure the JSON is an error, not a candidate pair, and no partial schemas are emitted. The checker verifies candidate-pair structure and its self-reported digest consistency, **not authenticity**: a modified candidate and recomputed manifest can agree. It does not reverify input pins, authenticate provenance claims, or establish admission or consumer qualification.
+
+The corresponding Python API is the single entry point `passes.schema_candidate_synthesis.synthesize_candidate(request)`, with `candidate_bytes(result)` and `verify_candidate_pair(result)`, under `l9_semantic_compiler`. `synthesize_candidate` resolves the request and checks every input pin itself in the same call; it accepts no pre-resolved input, and the assembler that consumes resolved data is private. `passes.schema_synthesis_binding.resolve_candidate_inputs(request)` remains available as a read-only resolver, but its output is not an input to synthesis. Python callers parsing a request must reject duplicate keys themselves. The standalone `passes.schema_candidate_v2.validate_candidate_projection` and `validate_candidate_composition` check candidate conformance only; projection dispatch requires separately supplied, externally verified envelope `source_class` and `source_ref`, not an identity inferred from the payload. Whole-document `$` selections and payload `schema` fields remain data.
+
+`candidate_bytes` emits sorted-key canonical JSON as UTF-8 followed by one newline. The manifest hashes those exact bytes separately for `projection_schema`, `composition_schema`, and `provenance`, not the manifest recursively; provenance includes input coordinates, selected-payload digests and constraint-level traces. Profile-record and selected-payload digests instead use canonical JSON without a newline. Identical pinned logical inputs yield identical candidate bytes, but their hashes are not signatures.
+
+The CLI request and checker input are limited to 2,000,000 bytes and reject duplicate or non-string mapping keys, YAML aliases and merges. Authority and governance document preflight has a 4 MiB document limit and additional depth, event, node, and alias-expansion bounds; candidate validation also has traversal and work budgets. Git-object decompression happens upstream of tree and document size checks, so those limits do not bound decompression of an untrusted object store.
+
+**Rollout remains blocked.** In a real legacy-binary probe, a mutated canonical-looking v2-like descriptor with a v1 schema marker was resolved by the old producer, which returned PASS despite a missing v2-like required field. The old consumer reported only non-authoritative candidate-mode verification (exit 5), not admission or v2 validation. A separately reviewed boundary and real old-producer/consumer fail-closed replay, including masquerades, are required before integration or registration. Real owner-reviewed governance and field grammars remain unavailable, so this candidate operation does not generate the 18 campaign schema artifacts; the v1 payload schemas for those profiles are produced by `schema-derive` instead (see Payload-schema derivation). Exact selection, forbidden criteria, identity conflicts, source coverage, real independent consumer replay, and admission remain separate checks; none is inferred from candidate success.
+## Payload-schema derivation
+
+A projection or composition profile whose declared output schema no artifact schema defines can never reach a PASS receipt: its `payload_schema` criterion stays `unresolved`. `schema-derive` writes the two missing `l9.schema-definition/v1` documents for a profile pair, derived from the payloads the pair selects at an exact authority revision:
+
+```bash
+l9-semantic-compiler schema-derive \
+  --authority-root /path/to/authority-checkout \
+  --revision "$AUTHORITY_COMMIT" \
+  --repository Quantum-L9/.github \
+  --profile l9.projection/<name>@1 \
+  --composition-profile l9.compose/<name>@1 \
+  --output-dir /path/outside/the/worktree
+```
+
+The documents follow the shape of the hand-authored registered schemas. Every object lists the keys present in all observations as `required`. Single-token strings and booleans that never vary become `const`; prose stays `type: string`. Array-item `id` fields become an exact `enum`, and arrays carry `min_items` equal to the smallest observed length. Values whose observations disagree are left unconstrained, and arrays observed only empty get no item shape. Each document records its derivation: method, authority revision, profile digests, selector model and source digests. Output is byte-identical for identical inputs.
+
+A profile that selects a source whole (`$`) carries that source's own top-level `schema` field. The v1 dispatcher finds a payload schema by `properties.schema.const`, and the same `const` must also match the payload's `schema` field, so no v1 projection schema can satisfy such a profile. The projection schema is then withheld with code `projection_schema_unsatisfiable_in_v1_dispatch`, naming the colliding sources. The composition schema is still written, and the command exits 3. It exits 0 when both are written and 2 on a typed failure. It never overwrites a file.
+
+The documents are derived evidence for an owner to register. The command does not edit a repository, register a schema or admit anything; registration happens in the authority repository's own reviewed change.
+
 ## Install and run
 
 From a clean checkout, install the package before invoking the module or CLI:
