@@ -7,7 +7,7 @@ admission: not_granted
 source_class: product_topology
 source_ref: l9.source/product-topology-schema@1
 source_path: semantics/product_topology.schema.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:a2510f4fc80b755d25b66c08f0d723e2f14b65966d6689b8b426ea23e5c3abf4
 applies_to_selectors:
 - $.governed_by

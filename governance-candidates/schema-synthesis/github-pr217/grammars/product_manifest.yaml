@@ -7,7 +7,7 @@ admission: not_granted
 source_class: product_manifest
 source_ref: l9.source/product-manifest-schema@1
 source_path: semantics/product_manifest.schema.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:3a2cbc316b090e59a06dcd7bb0393f4bc56b7f65e3a08c64403d815ce22e7ede
 applies_to_selectors:
 - $.governed_by

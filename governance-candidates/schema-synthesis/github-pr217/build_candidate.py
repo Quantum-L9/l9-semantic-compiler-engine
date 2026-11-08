@@ -49,8 +49,9 @@ CANDIDATE_DIR = HERE.relative_to(REPO_ROOT).as_posix()
 REPORT = "grammar-draft-report.yaml"
 
 AUTHORITY_REPOSITORY = "Quantum-L9/.github"
-# .github PR #217 head (claude-mobile/serene-allen-1g2e2b).
-AUTHORITY_REVISION = "c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf"
+# .github main after PR #217 merged (squash 9488d8f). Source bytes are
+# identical to the PR head c21a6cda; only the revision moved.
+AUTHORITY_REVISION = "9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88"
 PROJECTION = "l9.projection/architecture-intelligence@1"
 COMPOSITION = "l9.compose/architecture-intelligence@1"
 SELECTOR_MODEL = {
@@ -79,9 +80,10 @@ OPERATORS = [
 # keyword, value, citation). The descriptor path is a tuple of field names
 # from the grammar root; the keyword is applied to the descriptor there.
 ADR_026 = (
-    "Quantum-L9/.github@c21a6cda docs/adr/"
+    "Quantum-L9/.github@9488d8f docs/adr/"
     "ADR-026-manifest-interface-surface-and-python-gate-node-binding.md; "
-    "semantics/product_manifest.schema.yaml (v3.29.0 candidate)"
+    "semantics/product_manifest.schema.yaml (v3.29.0, merged to main; "
+    "release record status additive successor candidate)"
 )
 OVERLAY: dict[str, list[tuple[tuple[str, ...], str, Any, str]]] = {
     "product_manifest": [

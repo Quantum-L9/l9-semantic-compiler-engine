@@ -7,7 +7,7 @@ admission: not_granted
 source_class: repository_registry
 source_ref: l9.source/repository-registry@1
 source_path: semantics/repository_registry.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:0b8d3df4da548e0f5f511bbc19c233d19bce478515217cbfe507014674295cb2
 applies_to_selectors:
 - $.purpose

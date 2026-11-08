@@ -7,7 +7,7 @@ admission: not_granted
 source_class: artifact_model
 source_ref: l9.source/artifact-model@1
 source_path: semantics/artifact_model.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:21f8bb783d7611ae1b3c60474c6ca31f6096f29d7ef0e94ef81f12e6d2defe09
 applies_to_selectors:
 - $.artifacts.canonical_artifact

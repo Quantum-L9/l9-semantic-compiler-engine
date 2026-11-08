@@ -7,7 +7,7 @@ admission: not_granted
 source_class: authority_model
 source_ref: l9.source/authority-model@1
 source_path: semantics/authority_model.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620
 applies_to_selectors:
 - $.authority_classes

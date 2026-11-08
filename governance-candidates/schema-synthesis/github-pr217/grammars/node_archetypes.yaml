@@ -7,7 +7,7 @@ admission: not_granted
 source_class: node_archetypes
 source_ref: l9.source/node-archetypes@1
 source_path: semantics/node_archetypes.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:57bb49405e9b888ad5bcfbc3d580755fb7c330e45983bb99821113bf930132bc
 applies_to_selectors:
 - $.governed_by

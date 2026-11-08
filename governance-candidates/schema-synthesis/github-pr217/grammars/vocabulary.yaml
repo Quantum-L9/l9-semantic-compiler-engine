@@ -7,7 +7,7 @@ admission: not_granted
 source_class: vocabulary
 source_ref: l9.source/vocabulary@1
 source_path: semantics/vocabulary.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:16eb619cbba463f6aaf023f62232e8dc9acb509d42ee7b472497ef002135935d
 applies_to_selectors:
 - $.terms.projection

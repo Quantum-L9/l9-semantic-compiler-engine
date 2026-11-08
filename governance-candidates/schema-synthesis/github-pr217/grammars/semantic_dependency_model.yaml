@@ -7,7 +7,7 @@ admission: not_granted
 source_class: semantic_dependency_model
 source_ref: l9.source/semantic-dependency-model@1
 source_path: semantics/semantic_dependency_model.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:d48ad347e3c39c33274017ccca30843b4a11f5339c519cc957aaa057f0440a14
 applies_to_selectors:
 - $.dependency_rules

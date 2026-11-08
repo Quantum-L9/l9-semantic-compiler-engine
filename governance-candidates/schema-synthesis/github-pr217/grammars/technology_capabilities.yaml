@@ -7,7 +7,7 @@ admission: not_granted
 source_class: technology_capabilities
 source_ref: l9.source/technology-capabilities@1
 source_path: semantics/technology_capabilities.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:d2172c439b1fc221e9a599220065830187054747f263567e4061d8c95845ad0b
 applies_to_selectors:
 - $.global_rules

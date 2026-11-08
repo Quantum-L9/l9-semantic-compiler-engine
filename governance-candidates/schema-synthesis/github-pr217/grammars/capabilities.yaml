@@ -7,7 +7,7 @@ admission: not_granted
 source_class: capabilities
 source_ref: l9.source/capabilities@1
 source_path: semantics/capabilities.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:531e140166ed9efc44e74a7c9365d9b0f6f13a1bd91c9f87cd47167ec64fef71
 applies_to_selectors:
 - $.global_rules

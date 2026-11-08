@@ -7,7 +7,7 @@ admission: not_granted
 source_class: lifecycle
 source_ref: l9.source/lifecycle@1
 source_path: semantics/lifecycle.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:65285d583154cefa1623f9a93061a3413cef2d1dd26349accb80225ce866b1b5
 applies_to_selectors:
 - $.lifecycles.architecture_pattern

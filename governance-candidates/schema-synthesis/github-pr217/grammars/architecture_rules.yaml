@@ -7,7 +7,7 @@ admission: not_granted
 source_class: architecture_rules
 source_ref: l9.source/architecture-rules@1
 source_path: semantics/architecture_rules.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:7026597235f9a5ba168f325f92fcdb7f00c495cd04ce364ca4d70f4c51ccacbe
 applies_to_selectors:
 - $.governed_by

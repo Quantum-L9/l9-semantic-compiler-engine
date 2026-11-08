@@ -7,7 +7,7 @@ admission: not_granted
 source_class: dependency_archetypes
 source_ref: l9.source/dependency-archetypes@1
 source_path: semantics/dependency_archetypes.yaml
-source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_revision: 9488d8f31a5ddbde8f1d3c3aaf57d17f21f62b88
 source_digest: sha256:31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7
 applies_to_selectors:
 - $.governed_by
