@@ -317,6 +317,17 @@ _COMPOSITION_MECHANICAL = frozenset(
     }
 )
 _COMPOSITION_DECLARED = frozenset({"required_provenance"})
+# A composition profile's ``required_provenance`` tokens are evaluated only through criteria
+# its catalog declares in this language; a token the catalog leaves undefined stays unresolved.
+PROVENANCE_CRITERION_LANGUAGE = {"name": "l9.provenance-constraint", "version": 1}
+_PROVENANCE_CRITERIA = frozenset(
+    {
+        "component_projection_refs",
+        "component_projection_digests",
+        "composition_profile_ref",
+        "composition_profile_digest",
+    }
+)
 _SUPPORTED_MERGE = {
     "mappings": "deep_merge_if_disjoint",
     "sequences": "preserve_source_order",
@@ -568,6 +579,203 @@ def _forbidden_criteria(
                 .get("selectors")
                 or [],
                 payload,
+            )
+        )
+    return criteria
+
+
+def _provenance_definitions(catalog: CanonicalDocument) -> dict[str, Any] | None:
+    """The catalog's declared provenance-constraint definitions, or None when it declares none.
+
+    Like ``forbidden_constraints``, the authority lives in the canonical catalog: the compiler
+    evaluates a ``required_provenance`` token only through a definition the catalog declares in
+    the language this compiler implements, and only with a criterion kind it implements.
+    """
+    declared = catalog.document.get("provenance_constraints")
+    if declared is None:
+        return None
+    if not isinstance(declared, dict) or set(declared) != {
+        "criterion_language",
+        "definitions",
+    }:
+        raise InvalidProfile(
+            "provenance_constraints must declare exactly criterion_language and definitions",
+            diagnostics={"catalog": catalog.path},
+        )
+    if declared["criterion_language"] != PROVENANCE_CRITERION_LANGUAGE:
+        raise UnknownSemanticOperator(
+            "provenance-constraint criterion language is not the language this compiler evaluates",
+            diagnostics={
+                "declared": declared["criterion_language"],
+                "supported": PROVENANCE_CRITERION_LANGUAGE,
+            },
+        )
+    definitions = declared["definitions"]
+    if not isinstance(definitions, dict):
+        raise InvalidProfile(
+            "provenance_constraints.definitions must map each token to its criterion",
+            diagnostics={"catalog": catalog.path},
+        )
+    for token, definition in definitions.items():
+        if (
+            not isinstance(definition, dict)
+            or set(definition) != {"criterion"}
+            or definition["criterion"] not in _PROVENANCE_CRITERIA
+        ):
+            raise UnknownSemanticOperator(
+                "provenance definition names a criterion this compiler does not implement",
+                diagnostics={
+                    "token": token,
+                    "definition": definition,
+                    "supported": sorted(_PROVENANCE_CRITERIA),
+                },
+            )
+    return definitions
+
+
+def _provenance_failure(name: str, message: str, **evidence: Any) -> RevisionMismatch:
+    return RevisionMismatch(message, diagnostics={"criterion": name, **evidence})
+
+
+def _provenance_criterion(
+    name: str,
+    kind: str,
+    authority: CanonicalAuthority,
+    profile: ResolvedProfile,
+    composed: dict[str, Any],
+    components: list[dict[str, Any]],
+    component_reports: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Re-derive one provenance fact from the verified inputs; any disagreement fails closed."""
+    entries = composed.get("components") or []
+    declared_refs = [e.get("projection_ref") for e in entries]
+    if kind == "composition_profile_ref":
+        observed = (composed.get("composition_profile") or {}).get("ref")
+        if observed != profile.ref:
+            raise _provenance_failure(
+                name, "composed view names a different composition profile",
+                observed=observed, expected=profile.ref,
+            )  # fmt: skip
+        return _criterion("pass", criterion=kind, ref=profile.ref)
+    if kind == "composition_profile_digest":
+        observed = (composed.get("composition_profile") or {}).get("digest")
+        recomputed = digest(profile.record)
+        if not observed == profile.digest == recomputed:
+            raise _provenance_failure(
+                name, "composition profile digest does not bind the profile at this revision",
+                observed=observed, expected=recomputed, revision=authority.revision,
+            )  # fmt: skip
+        return _criterion(
+            "pass", criterion=kind, digest=recomputed, revision=authority.revision
+        )
+    if kind == "component_projection_refs":
+        expected_profile = (profile.record.get("composes") or {}).get(
+            "projection_profile"
+        )
+        problems = []
+        if len(set(declared_refs)) != len(declared_refs):
+            problems.append("duplicate component reference")
+        if sorted(declared_refs) != sorted(component_reports):
+            problems.append("component references differ from the verified components")
+        for entry in entries:
+            report = component_reports.get(entry.get("projection_ref"))
+            if report is None:
+                continue
+            if "source_ref" in entry and entry["source_ref"] != report["source_ref"]:
+                problems.append(f"{entry['projection_ref']}: source reference differs")
+            if (
+                expected_profile is not None
+                and report["projection_profile_ref"] != expected_profile
+            ):
+                problems.append(
+                    f"{entry['projection_ref']}: foreign projection profile"
+                )
+        if problems:
+            raise _provenance_failure(
+                name, "component references are not the verified source projections",
+                problems=problems,
+            )  # fmt: skip
+        return _criterion("pass", criterion=kind, refs=sorted(declared_refs))
+    # component_projection_digests: each digest binds the exact verified artifact, whose
+    # source digest is the canonical source at this authority revision.
+    by_ref = {
+        projection_ref(c["projection_profile_ref"], c["source_ref"]): c
+        for c in components
+        if isinstance(c, dict)
+    }
+    bound: dict[str, str] = {}
+    problems = []
+    for entry in entries:
+        ref = entry.get("projection_ref")
+        artifact = by_ref.get(ref)
+        report = component_reports.get(ref)
+        if artifact is None or report is None:
+            problems.append(f"{ref}: no verified component artifact")
+            continue
+        recomputed = envelope_digest(artifact, "projection_digest")
+        if (
+            not entry.get("projection_digest")
+            == artifact["projection_digest"]
+            == recomputed
+        ):
+            problems.append(f"{ref}: projection digest does not bind the artifact")
+        source_profile = authority.resolve_profile(report["projection_profile_ref"])
+        current = [
+            authority.resolve_source(source_profile.catalog, cls)
+            for cls in source_profile.record.get("sources") or {}
+        ]
+        sources = [s for s in current if s.ref == report["source_ref"]]
+        if len(sources) != 1 or sources[0].document.digest != report["source_digest"]:
+            problems.append(f"{ref}: source digest is not the source at this revision")
+        if (
+            "source_digest" in entry
+            and entry["source_digest"] != report["source_digest"]
+        ):
+            problems.append(f"{ref}: composed source digest differs")
+        bound[ref] = recomputed
+    if problems:
+        raise _provenance_failure(
+            name, "component digests do not bind the verified source projections",
+            problems=problems, revision=authority.revision,
+        )  # fmt: skip
+    return _criterion(
+        "pass", criterion=kind, digests=bound, revision=authority.revision
+    )
+
+
+def _provenance_criteria(
+    authority: CanonicalAuthority,
+    profile: ResolvedProfile,
+    composed: dict[str, Any],
+    components: list[dict[str, Any]],
+    component_reports: dict[str, dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    tokens = profile.record.get("required_provenance")
+    if tokens is None:
+        return {}
+    definitions = _provenance_definitions(profile.catalog)
+    criteria: dict[str, dict[str, Any]] = {}
+    for token in tokens if isinstance(tokens, list) else [tokens]:
+        name = f"declared_constraint:required_provenance:{token}"
+        definition = (
+            definitions.get(token)
+            if definitions is not None and isinstance(token, str)
+            else None
+        )
+        criteria[name] = (
+            _criterion(
+                "unresolved",
+                reason="no_admitted_mechanical_criterion_for_declared_constraint",
+            )
+            if definition is None
+            else _provenance_criterion(
+                name,
+                definition["criterion"],
+                authority,
+                profile,
+                composed,
+                components,
+                component_reports,
             )
         )
     return criteria
@@ -1506,7 +1714,14 @@ def verify_composed_projection(
             )
         ),
     }
-    criteria.update(_declared_constraints(profile.record, _COMPOSITION_DECLARED))
+    # Output declarations stay unresolved here; required_provenance is evaluated through the
+    # catalog's declared provenance criteria (and stays unresolved where none is declared).
+    criteria.update(_declared_constraints(profile.record, frozenset()))
+    criteria.update(
+        _provenance_criteria(
+            authority, profile, composed, components, component_reports
+        )
+    )
     for ref, report in sorted(component_reports.items()):
         for name, criterion in report["criteria"].items():
             if criterion["status"] not in {"pass", "not_applicable"}:
