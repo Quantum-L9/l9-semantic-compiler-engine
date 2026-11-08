@@ -218,7 +218,6 @@ def _constraint_traces(
     *,
     source_class: str,
     source_ref: str,
-    coordinate: dict,
     source_grammar: dict,
     descriptor: dict,
     shape_index: int,
@@ -227,6 +226,12 @@ def _constraint_traces(
 
     The walk follows only the projected descriptor structure, not selector syntax.
     In particular, it does not recover or invent constraints from selected data.
+    The (source_class, source_ref) pair identifies exactly one provenance.sources
+    record, which carries the full grammar coordinate once. Both candidate
+    schemas carry identical source_shapes, so one trace with two candidates
+    represents both without repeating the constraint or its coordinate.
+    Descriptor pointers are recovered by removing the final keyword from each
+    constraint pointer, rather than storing both strings in every trace.
     """
     traces: list[dict] = []
     dropped: list[dict] = []
@@ -267,23 +272,19 @@ def _constraint_traces(
                 _unknown(
                     "projected_constraint_differs_from_grammar", context=grammar_path
                 )
-            for schema_name in ("projection_schema", "composition_schema"):
-                traces.append(
-                    {
-                        "candidate": schema_name,
-                        "candidate_descriptor_path": output_path,
-                        "candidate_constraint_path": _pointer(output_path, keyword),
-                        "source_class": source_class,
-                        "source_ref": source_ref,
-                        "grammar_coordinate": deepcopy(coordinate),
-                        "grammar_descriptor_path": grammar_path,
-                        "grammar_constraint_path": _pointer(grammar_path, keyword),
-                        "constraint": keyword,
-                        "derivation": "filtered_to_projected_fields"
-                        if keyword == "required" and expected != original[keyword]
-                        else "copied_from_grammar",
-                    }
-                )
+            traces.append(
+                {
+                    "candidates": ["projection_schema", "composition_schema"],
+                    "candidate_constraint_path": _pointer(output_path, keyword),
+                    "source_class": source_class,
+                    "source_ref": source_ref,
+                    "grammar_constraint_path": _pointer(grammar_path, keyword),
+                    "constraint": keyword,
+                    "derivation": "filtered_to_projected_fields"
+                    if keyword == "required" and expected != original[keyword]
+                    else "copied_from_grammar",
+                }
+            )
         if kind == "object":
             original_fields, projected_fields = (
                 original.get("fields"),
@@ -306,7 +307,6 @@ def _constraint_traces(
                     {
                         "source_class": source_class,
                         "source_ref": source_ref,
-                        "grammar_coordinate": deepcopy(coordinate),
                         "grammar_descriptor_path": grammar_path,
                         "grammar_constraint_path": _pointer(grammar_path, "min_items"),
                         "candidate_descriptor_path": output_path,
@@ -630,7 +630,6 @@ def _synthesize_candidate_pair(resolved: dict) -> dict:
         this_trace, this_dropped = _constraint_traces(
             source_class=cls,
             source_ref=ref,
-            coordinate=coordinate,
             source_grammar=grammar,
             descriptor=descriptor,
             shape_index=index,

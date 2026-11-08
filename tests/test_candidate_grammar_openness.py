@@ -295,8 +295,9 @@ def test_partial_nested_projection_copies_true_and_false_with_provenance():
         if trace["constraint"] == "additional_properties"
     ]
     assert {
-        (trace["candidate"], trace["grammar_constraint_path"], trace["derivation"])
+        (candidate, trace["grammar_constraint_path"], trace["derivation"])
         for trace in traces
+        for candidate in trace["candidates"]
     } == {
         (candidate, path, "copied_from_grammar")
         for candidate in ("projection_schema", "composition_schema")
@@ -305,8 +306,9 @@ def test_partial_nested_projection_copies_true_and_false_with_provenance():
             "/grammar/fields/container/additional_properties",
         )
     }
-    assert len(traces) == 4
+    assert len(traces) == 2
     for trace in traces:
+        assert trace["candidates"] == ["projection_schema", "composition_schema"]
         assert trace["candidate_constraint_path"].endswith("/additional_properties")
     _validate(result, {"container": {"selected": "x", "anything": 99}})
     with pytest.raises(StructuralValidationFailed):

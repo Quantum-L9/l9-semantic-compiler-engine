@@ -165,6 +165,29 @@ def test_work_budget_reserves_selector_and_mask_cost_before_evaluation(monkeypat
     assert caught.value.diagnostics["reason"] == "work_limit_exceeded"
 
 
+def test_many_plain_field_selectors_do_not_recharge_document_bytes():
+    # Regression for the real 45-selector vocabulary input. A field-selector
+    # lookup must still reserve traversals/masks, but not a whole-document
+    # byte scan for each character of each selector.
+    source = {"terms": ["definition-" + "x" * 40 for _ in range(2_000)]}
+    source.update({f"field{i}": "ready" for i in range(45)})
+    grammar = {
+        "type": "object",
+        "fields": {
+            "terms": {"type": "string_list"},
+            **{f"field{i}": {"type": "string"} for i in range(45)},
+        },
+    }
+    selectors = [f"$.field{i}" for i in range(45)]
+    meter = kernel.ProjectionWorkBudget()
+    result = kernel.project_selected_grammar(
+        source, selectors, grammar, work_budget=meter
+    )
+    assert set(result["fields"]) == {f"field{i}" for i in range(45)}
+    assert meter.work < kernel.PROJECTION_MAX_WORK
+    assert meter.bytes < kernel.PROJECTION_MAX_BYTES
+
+
 def test_work_meter_may_bound_multiple_sources_cumulatively(monkeypatch):
     meter = kernel.ProjectionWorkBudget()
     grammar = {"type": "string"}
