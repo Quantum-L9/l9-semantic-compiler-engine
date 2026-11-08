@@ -1,0 +1,545 @@
+document_kind: source_field_grammar_candidate
+artifact_id: l9.candidate.schema-synthesis/github-pr217/grammar/vocabulary@1
+owner: Quantum-L9/.github code owners (candidate; owner review pending)
+approval_status: candidate
+canonical: false
+admission: not_granted
+source_class: vocabulary
+source_ref: l9.source/vocabulary@1
+source_path: semantics/vocabulary.yaml
+source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_digest: sha256:16eb619cbba463f6aaf023f62232e8dc9acb509d42ee7b472497ef002135935d
+applies_to_selectors:
+- $.terms.projection
+- $.terms.derivation
+- $.terms.synthesis
+- $.terms.binding
+- $.terms.lowering
+- $.terms.rendering
+- $.terms.semantic_owner
+- $.terms.provider
+- $.terms.harvest
+- $.terms.globalization_candidate
+- $.terms.admission
+- $.terms.provenance
+- $.terms.authority
+- $.terms.invariant
+- $.terms.contract
+- $.terms.constraint
+- $.terms.hard_constraint
+- $.terms.objective
+- $.terms.requirement
+- $.terms.requirement_closure
+- $.terms.resolution
+- $.terms.capability
+- $.terms.capability_closure
+- $.terms.product
+- $.terms.product_topology
+- $.terms.product_manifest
+- $.terms.product_kind
+- $.terms.product_kind_exception
+- $.terms.node
+- $.terms.dependency
+- $.terms.product_archetype
+- $.terms.product_relationship
+- $.terms.port
+- $.terms.adapter
+- $.terms.technology_profile
+- $.terms.project_contract
+- $.terms.identity_assertion
+- $.relationships.authority_flow
+- $.relationships.project_contract_flow
+- $.relationships.compilation_relationship
+- $.relationships.binding_lowering_relationship
+- $.relationships.projection_derivation_distinction
+- $.relationships.harvest_promotion_flow
+- $.relationships.identity_resolution_flow
+- $.relationships.surgical_repair_flow
+grammar:
+  type: object
+  fields:
+    terms:
+      type: object
+      fields:
+        projection:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            notation:
+              type: string_list
+            question:
+              type: string
+            properties:
+              type: object
+              fields:
+                creates_new_semantic_consequence:
+                  type: boolean
+                may_reduce_information:
+                  type: boolean
+                may_change_representation:
+                  type: boolean
+                may_create_authority:
+                  type: boolean
+            rules:
+              type: string_list
+        derivation:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            notation:
+              type: string_list
+            question:
+              type: string
+            properties:
+              type: object
+              fields:
+                may_create_new_explicit_knowledge:
+                  type: boolean
+                may_create_authority:
+                  type: boolean
+                representation_change_required:
+                  type: boolean
+            examples:
+              type: string_list
+        synthesis:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            question:
+              type: string
+            properties:
+              type: object
+              fields:
+                creates_candidate_structure:
+                  type: boolean
+                candidate_requires_validation:
+                  type: boolean
+                candidate_is_not_authoritative_until_admitted:
+                  type: boolean
+            examples:
+              type: string_list
+        binding:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            question:
+              type: string
+            properties:
+              type: object
+              fields:
+                may_exist_without_lowering:
+                  type: boolean
+                performs_lowering:
+                  type: boolean
+                declares_realization_rules:
+                  type: boolean
+        lowering:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            question:
+              type: string
+            requires:
+              type: string_list
+            produces:
+              type: string_list
+            rules:
+              type: string_list
+        rendering:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            question:
+              type: string
+            properties:
+              type: object
+              fields:
+                semantic_freedom_target:
+                  type: string
+                usually_final_compiler_pass:
+                  type: boolean
+            rules:
+              type: string_list
+        semantic_owner:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            rules:
+              type: string_list
+        provider:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            rules:
+              type: string_list
+        harvest:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            question:
+              type: string
+            produces:
+              type: string_list
+        globalization_candidate:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            rules:
+              type: string_list
+        admission:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            hard_checks:
+              type: string_list
+        provenance:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            rules:
+              type: string_list
+        authority:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            question:
+              type: string
+            rules:
+              type: string_list
+        invariant:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            question:
+              type: string
+            produces:
+              type: string_list
+            authority_rule:
+              type: string
+        contract:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            question:
+              type: string
+            rules:
+              type: string_list
+        constraint:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+        hard_constraint:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            subtype_of:
+              type: string
+            definition:
+              type: string
+            notation:
+              type: string_list
+        objective:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            examples:
+              type: string_list
+        requirement:
+          type: object
+          fields:
+            definition:
+              type: string
+            semantic_owner:
+              type: string
+        requirement_closure:
+          type: object
+          fields:
+            definition:
+              type: string
+            semantic_owner:
+              type: string
+        resolution:
+          type: object
+          fields:
+            definition:
+              type: string
+            semantic_owner:
+              type: string
+        capability:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            authority_rule:
+              type: string
+            detailed_model:
+              type: string
+        capability_closure:
+          type: object
+          fields:
+            definition:
+              type: string
+            semantic_owner:
+              type: string
+        product:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            rules:
+              type: string_list
+        product_topology:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            subtype_of:
+              type: string
+            definition:
+              type: string
+            question:
+              type: string
+            schema_ref:
+              type: string
+            rules:
+              type: string_list
+        product_manifest:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            schema_ref:
+              type: string
+            rules:
+              type: string_list
+        product_kind:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            detailed_model:
+              type: string
+            rules:
+              type: string_list
+        product_kind_exception:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            detailed_model:
+              type: string
+            rules:
+              type: string_list
+        node:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            subtype_of:
+              type: string
+            definition:
+              type: string
+        dependency:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            subtype_of:
+              type: string
+            definition:
+              type: string
+            rules:
+              type: string_list
+        product_archetype:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            rules:
+              type: string_list
+        product_relationship:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            relations:
+              type: object
+              fields:
+                invoke:
+                  type: string
+                compose:
+                  type: string
+                integrate:
+                  type: string
+                provide_to:
+                  type: string
+        port:
+          type: object
+          fields:
+            definition:
+              type: string
+            semantic_owner:
+              type: string
+        adapter:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            rules:
+              type: string_list
+        technology_profile:
+          type: object
+          fields:
+            definition:
+              type: string
+            semantic_owner:
+              type: string
+        project_contract:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            subtype_of:
+              type: string
+            definition:
+              type: string
+            synthesized_from:
+              type: string_list
+            rules:
+              type: string_list
+        identity_assertion:
+          type: object
+          fields:
+            semantic_class:
+              type: string
+            definition:
+              type: string
+            schema_ref:
+              type: string
+            detailed_model:
+              type: string
+    relationships:
+      type: object
+      fields:
+        authority_flow:
+          type: object
+          fields:
+            sequence:
+              type: string_list
+        project_contract_flow:
+          type: object
+          fields:
+            inputs:
+              type: string_list
+            operation:
+              type: string
+            output:
+              type: string
+        compilation_relationship:
+          type: object
+          fields:
+            compilation_may_contain:
+              type: string_list
+        binding_lowering_relationship:
+          type: object
+          fields:
+            binding_can_exist_without_lowering:
+              type: boolean
+            target_lowering_requires_binding:
+              type: boolean
+            binding_declares_mapping:
+              type: boolean
+            lowering_applies_mapping:
+              type: boolean
+        projection_derivation_distinction:
+          type: object
+          fields:
+            projection_selects_existing_semantics:
+              type: boolean
+            derivation_exposes_entailed_consequences:
+              type: boolean
+        harvest_promotion_flow:
+          type: object
+          fields:
+            sequence:
+              type: string_list
+        identity_resolution_flow:
+          type: object
+          fields:
+            sequence:
+              type: string_list
+            rules:
+              type: string_list
+        surgical_repair_flow:
+          type: object
+          fields:
+            sequence:
+              type: string_list

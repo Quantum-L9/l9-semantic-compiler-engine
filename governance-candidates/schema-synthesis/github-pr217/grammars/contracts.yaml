@@ -1,0 +1,137 @@
+document_kind: source_field_grammar_candidate
+artifact_id: l9.candidate.schema-synthesis/github-pr217/grammar/contracts@1
+owner: Quantum-L9/.github code owners (candidate; owner review pending)
+approval_status: candidate
+canonical: false
+admission: not_granted
+source_class: contracts
+source_ref: l9.source/contracts@1
+source_path: semantics/contracts.yaml
+source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_digest: sha256:f1fcc979534d0aa34783710657ae36d765f7078e6ab20dc3b11a31d576539d79
+applies_to_selectors:
+- $.contracts[*].id
+- $.contracts[*].purpose
+- $.contracts[*].scope
+- $.contracts[*].guarantees
+- $.contracts[*].forbidden
+- $.derivation
+- $.outcome_semantics
+- $.contracts
+grammar:
+  type: object
+  fields:
+    contracts:
+      type: array
+      items:
+        type: object
+        fields:
+          id:
+            type: string
+          purpose:
+            type: string
+          scope:
+            type: string
+          owner:
+            type: string
+          source_invariants:
+            type: string_list
+          applies_to:
+            type: string_list
+          requires:
+            type: string_list
+          guarantees:
+            type: string_list
+          forbidden:
+            type: string_list
+          outcomes:
+            type: object
+            fields:
+              satisfied:
+                type: string
+              violated:
+                type: string
+              unresolved:
+                type: string
+              admitted:
+                type: string
+              refused:
+                type: string
+              new_decision_required:
+                type: string
+              attested:
+                type: string
+              unverified:
+                type: string
+              invalid_binding:
+                type: string
+              supported:
+                type: string
+              unsupported:
+                type: string
+              resolved:
+                type: string
+              admissible:
+                type: string
+              inadmissible:
+                type: string
+              current:
+                type: string
+              non_current:
+                type: string
+              compatible:
+                type: string
+              incompatible:
+                type: string
+              preserved:
+                type: string
+              successor_required:
+                type: string
+              valid_projection:
+                type: string
+              invalid_projection:
+                type: string
+              rejected:
+                type: string
+              invocable:
+                type: string
+              not_invocable:
+                type: string
+              invalid:
+                type: string
+              unsat:
+                type: string
+              ambiguous:
+                type: string
+              blocked:
+                type: string
+              unknown:
+                type: string
+              valid:
+                type: string
+              new_candidate_required:
+                type: string
+    derivation:
+      type: object
+      fields:
+        source_artifact:
+          type: string
+        source_artifact_id:
+          type: string
+        source_digest_sha256:
+          type: string
+        source_invariant_count:
+          type: integer
+        source_admission:
+          type: string
+        rule:
+          type: string
+    outcome_semantics:
+      type: object
+      fields:
+        scope:
+          type: string
+        global_error_taxonomy_defined_here:
+          type: boolean
+        rule:
+          type: string

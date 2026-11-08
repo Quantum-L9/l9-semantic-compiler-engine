@@ -1,0 +1,253 @@
+document_kind: source_field_grammar_candidate
+artifact_id: l9.candidate.schema-synthesis/github-pr217/grammar/product-manifest@1
+owner: Quantum-L9/.github code owners (candidate; owner review pending)
+approval_status: candidate
+canonical: false
+admission: not_granted
+source_class: product_manifest
+source_ref: l9.source/product-manifest-schema@1
+source_path: semantics/product_manifest.schema.yaml
+source_revision: c21a6cdaaf00969c6b35603723b5bacbc2a9b0bf
+source_digest: sha256:3a2cbc316b090e59a06dcd7bb0393f4bc56b7f65e3a08c64403d815ce22e7ede
+applies_to_selectors:
+- $.governed_by
+- $.purpose
+- $.type
+- $.required
+- $.properties
+- $.resolved_manifest_gate
+- $.semantic_rules
+grammar:
+  type: object
+  fields:
+    governed_by:
+      type: object
+      fields:
+        contracts:
+          type: string_list
+    purpose:
+      type: string
+    type:
+      type: string
+    required:
+      type: string_list
+    properties:
+      type: object
+      fields:
+        schema:
+          type: object
+          fields:
+            const:
+              type: string
+        product:
+          type: object
+          fields:
+            type:
+              type: string
+            required:
+              type: string_list
+            fields:
+              type: object
+              fields:
+                id:
+                  type: string
+                kind:
+                  type: string
+                archetype_ref:
+                  type: string
+                kind_exception_ref:
+                  type: string
+        source_topology:
+          type: object
+          fields:
+            type:
+              type: string
+            required:
+              type: string_list
+            fields:
+              type: object
+              fields:
+                ref:
+                  type: string
+                digest:
+                  type: string
+        authority:
+          type: object
+          fields:
+            type:
+              type: string
+        requirements:
+          type: object
+          fields:
+            type:
+              type: string
+        capabilities:
+          type: object
+          fields:
+            type:
+              type: string
+        architecture:
+          type: object
+          fields:
+            type:
+              type: string
+        ports:
+          type: object
+          fields:
+            type:
+              type: string
+        adapters:
+          type: object
+          fields:
+            type:
+              type: string
+        interfaces:
+          type: object
+          fields:
+            type:
+              type: string
+              const: object
+        effects:
+          type: object
+          fields:
+            type:
+              type: string
+              const: object
+        relationships:
+          type: object
+          fields:
+            type:
+              type: string
+        technology:
+          type: object
+          fields:
+            type:
+              type: string
+        bindings:
+          type: object
+          fields:
+            type:
+              type: string
+        providers:
+          type: object
+          fields:
+            type:
+              type: string
+        runtime:
+          type: object
+          fields:
+            type:
+              type: string
+        communication:
+          type: object
+          fields:
+            type:
+              type: string
+        security:
+          type: object
+          fields:
+            type:
+              type: string
+        state:
+          type: object
+          fields:
+            type:
+              type: string
+        failure:
+          type: object
+          fields:
+            type:
+              type: string
+        receipts:
+          type: object
+          fields:
+            type:
+              type: string
+        observability:
+          type: object
+          fields:
+            type:
+              type: string
+        admission:
+          type: object
+          fields:
+            type:
+              type: string
+        lifecycle:
+          type: object
+          fields:
+            type:
+              type: string
+        conformance:
+          type: object
+          fields:
+            type:
+              type: string
+        compatibility:
+          type: object
+          fields:
+            type:
+              type: string
+        distribution:
+          type: object
+          fields:
+            type:
+              type: string
+        build:
+          type: object
+          fields:
+            type:
+              type: string
+        compiler:
+          type: object
+          fields:
+            type:
+              type: string
+            required:
+              type: string_list
+            fields:
+              type: object
+              fields:
+                profile_ref:
+                  type: string
+                profile_digest:
+                  type: string
+                compiler_version:
+                  type: string
+        provenance:
+          type: object
+          fields:
+            type:
+              type: string
+        unresolved:
+          type: object
+          fields:
+            type:
+              type: string
+        manifest_digest:
+          type: object
+          fields:
+            type:
+              type: string
+        identity:
+          type: object
+          fields:
+            type:
+              type: string
+        governance:
+          type: object
+          fields:
+            type:
+              type: string
+      required:
+      - interfaces
+      - effects
+    resolved_manifest_gate:
+      type: object
+      fields:
+        all_of:
+          type: string_list
+        rule:
+          type: string
+    semantic_rules:
+      type: string_list
