@@ -9,9 +9,20 @@ import yaml
 from jsonschema.exceptions import SchemaError
 from jsonschema.validators import validator_for
 
-from ..engine.canonical import atomic_write_if_changed_text, digest
+from ..engine.canonical import (
+    atomic_write_if_changed_bytes,
+    atomic_write_if_changed_text,
+    digest,
+)
 from ..engine.compiler import SemanticCompiler
-from ..engine.loader import load_document
+from ..engine.errors import (
+    InvalidRequest,
+    RevisionMismatch,
+    SemanticCompilerError,
+    UnresolvedReference,
+)
+from ..engine.loader import load_document, load_document_bytes
+from ..engine.registry import _GitObjectStore
 from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 
@@ -283,6 +294,9 @@ _EXCEPTION_UNDISPLACED_RETAINED = (
     "undisplaced_kind_archetype_and_global_obligations_remain_in_force"
 )
 _EXCEPTION_PROTECTED = "exception_never_relaxes_security_attribution_isolation_authorization_provenance_or_admission"
+# product_kinds.yaml#kinds.dependency.requires: the kind obligation a local contract catalog's declared
+# consumer-runtime coupling realizes.
+_CONSUMER_PROCESS_LIFECYCLE = "consumer_owned_process_lifecycle"
 
 
 def _registry_binds_subject(
@@ -1110,6 +1124,360 @@ def _declared_roots_exist(repository: dict, repo_root: Path) -> bool:
     return True
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Derived target-product authority locks
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# A target product's lock is derived, never authored: it records the exact canonical catalog
+# coordinates the target's own declarations make applicable, observed at one immutable
+# Quantum-L9/.github commit and verified against this compiler's pins. It binds observed authority;
+# it never creates, admits or widens it. It uses the existing l9.semantic-compiler-authority-lock/v3
+# structure and nothing the compiler's self-host lock assumes (an assumed-admitted bundle, the
+# compiler's conformance profile, state boundary or repository ledgers, or historical authority).
+
+_AUTHORITY_LOCK_SCHEMA = "l9.semantic-compiler-authority-lock/v3"
+_CANONICAL_AUTHORITY_REPOSITORY = "Quantum-L9/.github"
+_CANONICAL_CATALOG_ROOT = "semantics"
+# Where a derived lock's verified catalog bytes are materialized, relative to the lock itself.
+_DERIVED_LOCK_CATALOG_DIR = "authority"
+_DERIVED_LOCK_KEYS = frozenset({"schema", "authority"})
+_DERIVED_LOCK_AUTHORITY_KEYS = frozenset(
+    {"repository", "baseline_revision", "effective_revision", "current_global_sources"}
+)
+_DERIVED_LOCK_SOURCE_KEYS = frozenset(
+    {"blob_sha", "path", "semantic_digest", "source_revision"}
+)
+
+
+def _effective_authority_revision(revision: str) -> str:
+    return f"{_CANONICAL_AUTHORITY_REPOSITORY}@{revision}"
+
+
+def _verify_canonical_catalog(name: str, raw: bytes) -> dict:
+    """The exact admitted canonical catalog this compiler pins under *name*, or a typed failure."""
+    pin = _CANONICAL_CATALOG_PINS.get(name)
+    if pin is None:
+        raise UnresolvedReference(
+            "catalog is not an authority input this compiler admits",
+            diagnostics={"catalog": name},
+        )
+    artifact_id, blob_sha, semantic_digest = pin
+    document = load_document_bytes(name, raw).document
+    observed = {
+        "blob_sha": _git_blob_sha(raw),
+        "semantic_digest": digest(document),
+        "artifact_id": document.get("artifact_id")
+        if isinstance(document, dict)
+        else None,
+    }
+    expected = {
+        "blob_sha": blob_sha,
+        "semantic_digest": semantic_digest,
+        "artifact_id": artifact_id,
+    }
+    if (
+        observed != expected
+        or not isinstance(document, dict)
+        or document.get("canonical") is not True
+        or (document.get("authority") or {}).get("owner")
+        != _CANONICAL_AUTHORITY_REPOSITORY
+    ):
+        raise RevisionMismatch(
+            "canonical catalog bytes are not the admitted pinned coordinates",
+            diagnostics={"catalog": name, "observed": observed, "expected": expected},
+        )
+    return document
+
+
+def _applicable_catalogs(topology: dict, kinds_catalog: dict) -> tuple[str, ...]:
+    """The canonical catalogs the target's own declarations make applicable, in a stable order.
+
+    ProductKind, AuthorityModel and the ProductTopology schema always apply; the archetype catalog is
+    the one the declared kind names; the repository registry applies only to a declared exception
+    claim. A kind the canonical catalog does not admit has no applicable archetype catalog, so no
+    lock can be derived for it.
+    """
+    product = topology.get("product") if isinstance(topology, dict) else None
+    product = product if isinstance(product, dict) else {}
+    kind_entry = _resolve_product_kind(product.get("kind"), kinds_catalog)
+    archetype_catalog = kind_entry.get("archetype_catalog") if kind_entry else None
+    if (
+        archetype_catalog not in _CANONICAL_CATALOG_PINS
+        or archetype_catalog == _PRODUCT_KIND_CATALOG
+    ):
+        raise UnresolvedReference(
+            "target ProductKind has no admitted archetype catalog",
+            diagnostics={"kind": product.get("kind"), "catalog": archetype_catalog},
+        )
+    names = {
+        _PRODUCT_KIND_CATALOG,
+        _AUTHORITY_MODEL_CATALOG,
+        _PRODUCT_TOPOLOGY_SCHEMA_CATALOG,
+        str(archetype_catalog),
+    }
+    if product.get("kind_exception_ref") is not None:
+        names.add(_REPOSITORY_REGISTRY_CATALOG)
+    return tuple(sorted(names))
+
+
+def _canonical_tree(authority_root, revision: str) -> tuple[_GitObjectStore, str]:
+    """Open the canonical object store at one commit; any unreadable or undecodable object is typed.
+
+    _GitObjectStore types the failures it recognizes; raw decoder and I/O errors from a corrupt
+    loose or packed object are normalized here so that no verification boundary can abort on them.
+    """
+    try:
+        store = _GitObjectStore(Path(authority_root))
+        return store, store.commit_tree(revision)
+    except SemanticCompilerError:
+        raise
+    except Exception as exc:
+        raise UnresolvedReference(
+            "canonical authority object store is unreadable at the revision",
+            diagnostics={"revision": revision, "error": type(exc).__name__},
+        ) from exc
+
+
+def _canonical_blob(store: _GitObjectStore, tree: str, name: str) -> bytes | None:
+    """The canonical catalog bytes at *tree*, None when absent; a corrupt object is a typed error."""
+    try:
+        return store.blob_at(tree, f"{_CANONICAL_CATALOG_ROOT}/{name}")
+    except SemanticCompilerError:
+        raise
+    except Exception as exc:
+        raise UnresolvedReference(
+            "canonical catalog object is unreadable",
+            diagnostics={"catalog": name, "error": type(exc).__name__},
+        ) from exc
+
+
+def _inside(path: Path, root: Path) -> bool:
+    resolved, base = path.resolve(), root.resolve()
+    return resolved == base or base in resolved.parents
+
+
+def generate_product_lock(
+    *,
+    topology_path,
+    repository_path,
+    workflow_path,
+    authority_root,
+    authority_revision: str,
+    lock_path,
+) -> dict:
+    """Derive one target product's authority lock from one immutable canonical commit.
+
+    Reads the target's own declarations, resolves the applicable canonical catalogs from the git
+    object store at *authority_revision* (every object verified against its own id), verifies each
+    against this compiler's pins, materializes the exact bytes beside *lock_path* and writes the
+    lock. The lock and its catalogs must live inside the target root, so no location enters the
+    manifest. Anything unknown, missing, stale, substituted or escaping fails with a typed error and
+    writes nothing.
+    """
+    _, topology = _normalized(topology_path)
+    _, repository = _normalized(repository_path)
+    _normalized(workflow_path)
+    repo_root = Path(repository_path).resolve().parent
+    lock_file = Path(lock_path)
+    for label, path in (
+        ("topology", Path(topology_path)),
+        ("workflow", Path(workflow_path)),
+        ("lock", lock_file),
+    ):
+        if not _inside(path, repo_root):
+            raise InvalidRequest(
+                "derived lock inputs and outputs must stay inside the target root",
+                diagnostics={"input": label, "path": str(path)},
+            )
+    declared = _authoritative_source_paths(repository)
+    missing = (
+        ["source_surfaces.authoritative"]
+        if declared is None
+        else [
+            str(path)
+            for path in declared
+            if _confined_source_files(path, repo_root) is None
+        ]
+    )
+    if missing:
+        raise UnresolvedReference(
+            "target-declared authoritative input is missing or escapes the target root",
+            diagnostics={"missing": missing},
+        )
+    if authority_revision != _CANONICAL_AUTHORITY_REVISION:
+        raise RevisionMismatch(
+            "this compiler implements canonical meaning only at its verified authority revision",
+            diagnostics={
+                "requested_revision": authority_revision,
+                "verified_revision": _CANONICAL_AUTHORITY_REVISION,
+            },
+        )
+    store, tree = _canonical_tree(authority_root, authority_revision)
+
+    def canonical_bytes(name: str) -> bytes:
+        raw = _canonical_blob(store, tree, name)
+        if raw is None:
+            raise UnresolvedReference(
+                "canonical catalog absent at the authority revision",
+                diagnostics={"catalog": name, "revision": authority_revision},
+            )
+        return raw
+
+    kinds_raw = canonical_bytes(_PRODUCT_KIND_CATALOG)
+    kinds_catalog = _verify_canonical_catalog(_PRODUCT_KIND_CATALOG, kinds_raw)
+    resolved = {}
+    for name in _applicable_catalogs(topology, kinds_catalog):
+        raw = kinds_raw if name == _PRODUCT_KIND_CATALOG else canonical_bytes(name)
+        _verify_canonical_catalog(name, raw)
+        resolved[name] = raw
+    # Every output is confined before anything is written: a symlinked directory beneath the lock
+    # must never redirect a catalog write outside the lock directory or the target root.
+    lock_dir = lock_file.parent
+    for name in resolved:
+        output = lock_dir / _DERIVED_LOCK_CATALOG_DIR / name
+        if not (_inside(output, lock_dir) and _inside(output, repo_root)):
+            raise InvalidRequest(
+                "derived lock catalog output escapes the lock directory or target root",
+                diagnostics={"catalog": name, "path": str(output)},
+            )
+    sources = {}
+    for name, raw in resolved.items():
+        relative = f"{_DERIVED_LOCK_CATALOG_DIR}/{name}"
+        atomic_write_if_changed_bytes(lock_dir / relative, raw)
+        _, blob_sha, semantic_digest = _CANONICAL_CATALOG_PINS[name]
+        sources[name] = {
+            "blob_sha": blob_sha,
+            "path": relative,
+            "semantic_digest": semantic_digest,
+            "source_revision": authority_revision,
+        }
+    lock = {
+        "schema": _AUTHORITY_LOCK_SCHEMA,
+        "authority": {
+            "repository": _CANONICAL_AUTHORITY_REPOSITORY,
+            "baseline_revision": authority_revision,
+            "effective_revision": _effective_authority_revision(authority_revision),
+            "current_global_sources": sources,
+        },
+    }
+    atomic_write_if_changed_text(
+        lock_file, yaml.safe_dump(lock, sort_keys=True, allow_unicode=True)
+    )
+    return lock
+
+
+def verify_product_lock(
+    *, lock_path, topology_path, repository_path, authority_root
+) -> list[str]:
+    """Independently verify a derived target lock; return every failure, empty only when it holds.
+
+    Nothing in the lock is trusted because a compiler wrote it. The shape must be exactly the derived
+    v3 shape; the authority must be the one canonical repository at the one verified revision; the
+    sources must be exactly the catalogs the target's declarations make applicable; every path must
+    stay inside the lock's directory; and every materialized byte must equal both the compiler's pin
+    and the canonical object at that revision.
+    """
+    failures: list[str] = []
+    lock_file = Path(lock_path)
+    lock_dir = lock_file.resolve().parent
+    if not _inside(lock_file, Path(repository_path).resolve().parent):
+        failures.append("lock_outside_target_root")
+    try:
+        lock = yaml.safe_load(lock_file.read_text())
+    except Exception:
+        return [*failures, "lock_unreadable"]
+    if not isinstance(lock, dict) or set(lock) != _DERIVED_LOCK_KEYS:
+        return [*failures, "lock_shape_not_derived_v3"]
+    authority = lock.get("authority")
+    if lock.get("schema") != _AUTHORITY_LOCK_SCHEMA:
+        failures.append("lock_schema")
+    if (
+        not isinstance(authority, dict)
+        or set(authority) != _DERIVED_LOCK_AUTHORITY_KEYS
+    ):
+        return [*failures, "lock_authority_shape_not_derived_v3"]
+    revision = authority.get("baseline_revision")
+    if authority.get("repository") != _CANONICAL_AUTHORITY_REPOSITORY:
+        failures.append("authority_repository")
+    if revision != _CANONICAL_AUTHORITY_REVISION:
+        failures.append("authority_revision_not_verified")
+    if authority.get("effective_revision") != _effective_authority_revision(
+        str(revision)
+    ):
+        failures.append("effective_revision")
+    sources = authority.get("current_global_sources")
+    if not isinstance(sources, dict):
+        return [*failures, "current_global_sources"]
+    store: _GitObjectStore | None
+    tree: str | None
+    try:
+        store, tree = _canonical_tree(authority_root, _CANONICAL_AUTHORITY_REVISION)
+    except SemanticCompilerError:
+        store, tree = None, None
+        failures.append("authority_revision_unavailable")
+    # Source names are catalog file names; anything else is not an admitted coordinate (and could
+    # not even be ordered against them).
+    if not all(isinstance(name, str) for name in sources):
+        failures.append("source_name_not_string")
+        sources = {k: v for k, v in sources.items() if isinstance(k, str)}
+    observed: dict[str, dict] = {}
+    for name, source in sorted(sources.items()):
+        if not isinstance(source, dict) or set(source) != _DERIVED_LOCK_SOURCE_KEYS:
+            failures.append(f"source_shape:{name}")
+            continue
+        if source.get("source_revision") != _CANONICAL_AUTHORITY_REVISION:
+            failures.append(f"source_revision:{name}")
+        relative = source.get("path")
+        if (
+            not isinstance(relative, str)
+            or not relative
+            or Path(relative).is_absolute()
+            or not _inside(lock_dir / relative, lock_dir)
+        ):
+            failures.append(f"source_path_escapes:{name}")
+            continue
+        try:
+            raw = (lock_dir / relative).read_bytes()
+            document = _verify_canonical_catalog(name, raw)
+        except (OSError, SemanticCompilerError):
+            failures.append(f"source_not_admitted_canonical:{name}")
+            continue
+        pin = _CANONICAL_CATALOG_PINS[name]
+        if (source.get("blob_sha"), source.get("semantic_digest")) != (pin[1], pin[2]):
+            failures.append(f"source_coordinates:{name}")
+        if store is not None and tree is not None:
+            try:
+                canonical = _canonical_blob(store, tree, name)
+            except SemanticCompilerError:
+                # An absent or corrupt canonical object is a verification failure, never an abort.
+                canonical = None
+            if raw != canonical:
+                failures.append(f"source_not_canonical_at_revision:{name}")
+        observed[name] = document
+    kinds_catalog = observed.get(_PRODUCT_KIND_CATALOG)
+    try:
+        topology = load_document(topology_path).document
+        applicable = (
+            set(_applicable_catalogs(topology, kinds_catalog))
+            if kinds_catalog is not None
+            else None
+        )
+    except SemanticCompilerError:
+        applicable = None
+    if applicable is None:
+        failures.append("applicable_catalogs_unresolved")
+    else:
+        failures.extend(
+            f"applicable_source_missing:{name}"
+            for name in sorted(applicable - set(sources))
+        )
+        failures.extend(
+            f"source_not_applicable:{name}"
+            for name in sorted(set(sources) - applicable)
+        )
+    return failures
+
+
 def compile_product(
     *,
     topology_path="product-topology.yaml",
@@ -1118,11 +1486,35 @@ def compile_product(
     authority_lock_path="semantics.lock.yaml",
     contract_catalog_path="contracts/compiler-core.yaml",
     authority_revision=None,
+    authority_root=None,
 ) -> ProductBuild:
+    """Compile one ProductManifest.
+
+    With *authority_root* (a Quantum-L9/.github object store), the supplied lock is a derived target
+    lock and is independently verified first (verify_product_lock); a lock that fails verification,
+    including one that cannot be read as a mapping, leaves the manifest unresolved. Without it, the
+    lock is consumed as before.
+    """
     tload, t = _normalized(topology_path)
     rload, r = _normalized(repository_path)
     wload, w = _normalized(workflow_path)
-    lock = _load_yaml_mapping(authority_lock_path, "semantics lock")
+    lock_failures: list[str] = []
+    if authority_root is not None:
+        lock_failures = verify_product_lock(
+            lock_path=authority_lock_path,
+            topology_path=topology_path,
+            repository_path=repository_path,
+            authority_root=authority_root,
+        )
+    try:
+        lock = _load_yaml_mapping(authority_lock_path, "semantics lock")
+    except (OSError, ValueError, yaml.YAMLError):
+        if authority_root is None:
+            raise
+        lock = {}
+    if lock_failures:
+        # A derived lock that failed verification is never consumed, whatever its shape.
+        lock = {}
     lock_root = Path(authority_lock_path).resolve().parent
     repo_root = Path(repository_path).resolve().parent
 
@@ -1416,15 +1808,31 @@ def compile_product(
             and contract_catalog_complete
             and declared_local_contracts.issubset(local_contracts)
         )
-        # runtime_boundary has no catalog source: it is this contract catalog's declared consumer-runtime coupling.
+        # The declared boundary is judged against the governing kind law: the kind's own law, or the
+        # effective law of an exactly bound exception. runtime_boundary has no catalog source: it is this
+        # contract catalog's declared consumer-runtime coupling, which realizes the kind requirement
+        # consumer_owned_process_lifecycle. It stays required unless an exactly bound exception has
+        # displaced that requirement by enumeration; nothing else removes it.
+        consumer_lifecycle_displaced = (
+            exception_bound
+            and kind_entry is not None
+            and governing_kind_entry is not None
+            and _CONSUMER_PROCESS_LIFECYCLE in kind_entry["requires"]
+            and _CONSUMER_PROCESS_LIFECYCLE not in governing_kind_entry["requires"]
+        )
         required_checks["local_composition_boundary_resolved"] = (
-            kind_entry is not None
+            governing_kind_entry is not None
             and consumption.get("model")
             == contract_boundary.get("consumption_model")
-            == kind_entry["consumption_model"]
-            and deployment.get("model") == kind_entry["deployment_model"]
-            and contract_boundary.get("runtime_owner") == "consumer"
-            and deployment.get("runtime_boundary") == "consumer_process"
+            == governing_kind_entry["consumption_model"]
+            and deployment.get("model") == governing_kind_entry["deployment_model"]
+            and (
+                consumer_lifecycle_displaced
+                or (
+                    contract_boundary.get("runtime_owner") == "consumer"
+                    and deployment.get("runtime_boundary") == "consumer_process"
+                )
+            )
         )
     # A conformance profile the topology declares must be bound by the lock: absent binding fails closed.
     if conformance_applicable:
@@ -1456,6 +1864,10 @@ def compile_product(
         required_checks[
             "product_kind_exception_absent_or_exactly_bound_and_admitted"
         ] = exception_claim is None or exception_bound
+    # A derived target lock is consumed only once it is independently verified; evaluated only where
+    # the caller supplies the canonical authority to verify it against.
+    if authority_root is not None:
+        required_checks["derived_authority_lock_verified"] = not lock_failures
     failed_checks = tuple(
         sorted(k for k, passed in required_checks.items() if not passed)
     )
@@ -1489,6 +1901,7 @@ def compile_product(
             f"product_kind_exception:effective_obligation:{name}"
             for name in exception_obligation_failures
         ]
+        + [f"authority_lock:{failure}" for failure in lock_failures]
     )
 
     manifest_product = {"id": product_id, "kind": kind, "archetype_ref": archetype}
