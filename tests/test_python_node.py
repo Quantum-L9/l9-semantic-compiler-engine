@@ -756,6 +756,9 @@ def test_cli_node_build_reports_generated_bound_and_unresolved(tmp_path, capsys)
         "l9_state.service.StateService",
         "l9_state.bindings.gate.bind_handlers",
     ]
+    # Generated files are composition only: no action behavior is generated (R5-B §13.5).
+    assert report["generated_behavior"] == []
+    assert report["behavior_contracts"] == []
     assert report["unresolved"] == [
         {
             "obligation_ref": "urn:l9:state:port:ScopeAuthorization:1.0",
@@ -776,3 +779,111 @@ def test_cli_node_build_reports_generated_bound_and_unresolved(tmp_path, capsys)
     assert (
         report["diagnostics"]["implementation_ref"] == "src/l9_state/bindings/gate.py"
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# R5-B: behavior-aware Stage 15 (contract L9-SCE-R5-AB-001)
+#
+# No behavior-contract kind is admitted at any revision this compiler pins (Quantum-L9/.github
+# v3.30.0 is a candidate; ADR-027), and l9.binding/python-gate-node@1 maps no behavior construct.
+# ``example.behavior/x@1`` below is SYNTHETIC: it exercises refusal mechanics only and establishes
+# nothing about admitted end-to-end behavior compilation.
+# ─────────────────────────────────────────────────────────────────────────────
+
+_SYNTHETIC_BEHAVIOR = "example.behavior/x@1"
+
+
+def _direct_lowering(args, product, ir):
+    """Stage 15 lowering on *ir* as given, bypassing the Stage 14 validator by design."""
+    authority = implementation_authority(args["authority_lock_path"])
+    structure = (product.repository_ir.get("payload") or {}).get(
+        "repository_structure"
+    ) or {}
+    return lower_python_node(
+        ir,
+        binding=authority.binding(ir["target"]["binding_ref"]) or {},
+        repo_root=Path(args["repository_path"]).resolve().parent,
+        implementation_roots=structure.get("implementation_roots") or [],
+        ir_digest=digest(ir),
+        compiler_version="test",
+    )
+
+
+def test_r5_pinned_authority_admits_no_behavior_contract(ledger):
+    args, _, _ = ledger
+    authority = implementation_authority(args["authority_lock_path"])
+    assert authority.behavior_contracts == {}
+    assert python_node.SUPPORTED_BEHAVIOR_KINDS == {}
+    maps = (authority.binding(_BINDING) or {}).get("maps") or {}
+    # Canary: once the canonical owner maps a behavior construct, this witness must be revisited
+    # together with SUPPORTED_BEHAVIOR_KINDS, never silently widened.
+    assert not [key for key in maps if "behavior" in key]
+
+
+def test_r5_generable_behavior_is_refused_typed_never_bound(ledger):
+    args, product, implementation = ledger
+    ir = copy.deepcopy(implementation.implementation_ir)
+    action = ir["interfaces"]["actions"][0]
+    action["behavior"] = {
+        "disposition": "generable",
+        "behavior_contract_ref": _SYNTHETIC_BEHAVIOR,
+    }
+    contract_digest = digest({"synthetic": True})
+    ir["provenance"]["behavior_contracts"] = [
+        {"ref": _SYNTHETIC_BEHAVIOR, "digest": contract_digest}
+    ]
+    with pytest.raises(LoweringUnavailable) as caught:
+        _direct_lowering(args, product, ir)
+    diagnostics = caught.value.diagnostics
+    assert diagnostics["binding_ref"] == _BINDING
+    assert diagnostics["binding_semantic_profile"] == "gate_node_shell"
+    assert diagnostics["supported_behavior_kinds"] == []
+    assert diagnostics["actions"] == [
+        {
+            "action_ref": action["action_ref"],
+            "behavior_contract_ref": _SYNTHETIC_BEHAVIOR,
+            "behavior_contract_digest": contract_digest,
+            "missing": ["admitted behavior-contract kind with a Python lowering"],
+        }
+    ]
+
+
+def test_r5_generable_behavior_without_provenance_is_named(ledger):
+    args, product, implementation = ledger
+    ir = copy.deepcopy(implementation.implementation_ir)
+    ir["interfaces"]["actions"][0]["behavior"] = {
+        "disposition": "generable",
+        "behavior_contract_ref": _SYNTHETIC_BEHAVIOR,
+    }
+    with pytest.raises(LoweringUnavailable) as caught:
+        _direct_lowering(args, product, ir)
+    (refused,) = caught.value.diagnostics["actions"]
+    assert refused["behavior_contract_digest"] is None
+    assert refused["missing"][0] == "provenance.behavior_contracts entry"
+
+
+def test_r5_action_routed_to_a_bound_port_must_itself_be_bound(ledger):
+    args, product, implementation = ledger
+    ir = copy.deepcopy(implementation.implementation_ir)
+    behavior = ir["interfaces"]["actions"][0]["behavior"]
+    behavior["disposition"] = "unresolved"  # keeps the port's implementation_ref
+    with pytest.raises(UnsatisfiedPrecondition):
+        _direct_lowering(args, product, ir)
+
+
+def test_r5_node_evidence_binds_behavior_dependencies_and_ownership(ledger):
+    args, product, implementation = ledger
+    build = _node_from(args, product, implementation)
+    ir = implementation.implementation_ir
+    assert (
+        build.manifest["behavior_contracts"] == ir["provenance"]["behavior_contracts"]
+    )
+    assert build.manifest["obligations"]["generated_behavior"] == []
+    assert build.manifest["obligations"]["bound"] == list(_LEDGER_ACTIONS)
+    # Inputs: the IR, its Stage 14 receipt, the binding catalog, then each behavior contract.
+    assert [i["ref"] for i in build.receipt["inputs"]] == [
+        "l9.implementation-ir/v1",
+        "l9.receipt/compilation@1",
+        product_compiler._CANONICAL_CATALOG_PINS[product_compiler._BINDING_CATALOG][0],
+    ]
+    assert build.manifest["authority_status"] == "candidate_not_admitted"

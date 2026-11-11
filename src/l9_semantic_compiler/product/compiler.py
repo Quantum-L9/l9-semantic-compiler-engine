@@ -2354,11 +2354,23 @@ def compile_node(
             }
             for e in inbound
         ],
+        # Ownership is read from each action's executed disposition, never asserted: a bound
+        # action imports product code and is not generated behavior (R5-B §13.5).
         "obligations": {
             "generated": ["composition_root", "runtime_configuration"],
-            "bound": [a["action_ref"] for a in ir["interfaces"]["actions"]],
+            "generated_behavior": [
+                a["action_ref"]
+                for a in ir["interfaces"]["actions"]
+                if a["behavior"]["disposition"] == "generable"
+            ],
+            "bound": [
+                a["action_ref"]
+                for a in ir["interfaces"]["actions"]
+                if a["behavior"]["disposition"] == "bound"
+            ],
             "unresolved_optional": [u["obligation_ref"] for u in ir["unresolved"]],
         },
+        "behavior_contracts": payload["behavior_contracts"],
         "actions": payload["actions"],
         "consequential_actions": payload["consequential_actions"],
         "forbidden_actions": payload["forbidden_actions"],
@@ -2378,6 +2390,12 @@ def compile_node(
                         "ref": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][0],
                         "digest": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][2],
                     },
+                    # The exact behavior dependency closure the IR was validated against, so a
+                    # changed behavior-contract digest changes this receipt's inputs.
+                    *(
+                        {"ref": e["ref"], "digest": e["digest"]}
+                        for e in payload["behavior_contracts"]
+                    ),
                 ],
                 profile={
                     "ref": COMPILATION_PROFILE,
