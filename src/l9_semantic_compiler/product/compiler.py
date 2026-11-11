@@ -27,6 +27,7 @@ from ..passes.implementation import (
     lower_implementation_ir,
     realization_blockers,
 )
+from ..passes.conformance import COMPILED, compile_conformance_stages
 from ..passes.packaging import (
     bound_package_closure,
     bound_source_artifacts,
@@ -1929,6 +1930,13 @@ def compile_product(
     # the caller supplies the canonical authority to verify it against.
     if authority_root is not None:
         required_checks["derived_authority_lock_verified"] = not lock_failures
+    # Stages 8 (fixtures) and 12 (conformance), canonical position before the manifest is sealed.
+    # Only a `refused` outcome adds gate checks; an unbound schema or no declared fixtures is recorded
+    # and never counted as satisfied conformance.
+    conformance_compilation = compile_conformance_stages(
+        lock=lock, lock_root=lock_root, repository=r, repo_root=repo_root
+    )
+    required_checks.update(conformance_compilation.gate_checks)
     failed_checks = tuple(
         sorted(k for k, passed in required_checks.items() if not passed)
     )
@@ -2024,6 +2032,7 @@ def compile_product(
                 if conformance_applicable
                 else None
             ),
+            "compilation": conformance_compilation.record,
         },
         "repository_runtime": {"compiler_domain_ledgers": repo_ledgers},
         "compiler_contracts": {
@@ -2376,6 +2385,13 @@ def compile_node(
         + [_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE],
     )
     included_plan = bound_source_artifacts(included, binding_ref)
+    # python-gate-node@1 final_conformance_is_required_before_generated_artifacts_count_as_realized:
+    # without compiled Stage 12 conformance the package is built but never realized.
+    stage_12 = (
+        (product.product_manifest.get("conformance") or {}).get("compilation") or {}
+    ).get("conformance") or {}
+    conformance_status = str(stage_12.get("status"))
+    conformance_compiled = conformance_status == COMPILED
     inbound = payload["inbound"]
     manifest = {
         "schema": _NODE_MANIFEST_SCHEMA,
@@ -2387,6 +2403,9 @@ def compile_node(
         "manifest_digest": ir["subject"]["manifest_digest"],
         "package": payload["package"],
         "generated": generated,
+        "conformance": {"status": conformance_status},
+        # No compiled conformance cases are executed by node-build yet, so nothing is realized.
+        "realized": False,
         "packaging": {
             "mode": packaging_mode,
             "included_bound_sources": included_manifest_entries(included),
@@ -2447,6 +2466,9 @@ def compile_node(
                     "bound_sources_verified": len(inbound),
                     "python_compiled": len(generated),
                     "included_bound_sources": len(included),
+                    "conformance": "compiled_not_executed"
+                    if conformance_compiled
+                    else "not_compiled",
                 },
                 compiler_version=SemanticCompiler.version,
             )

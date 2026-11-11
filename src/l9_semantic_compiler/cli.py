@@ -407,7 +407,10 @@ def main(argv=None):
             print(yaml.safe_dump(report, sort_keys=True))
             return 2
         report.update(
-            status="realized",
+            # `realized` is reserved for compiled Stage 12 conformance whose every declared
+            # required case passed; anything less is built but unrealized (exit code unchanged).
+            status="realized" if node.manifest["realized"] else "built_unrealized",
+            conformance={"status": node.manifest["conformance"]["status"]},
             package=node.manifest["package"],
             generated=[g["path"] for g in node.manifest["generated"]],
             bound=[b["implementation"] for b in node.manifest["bound"]]

@@ -691,7 +691,10 @@ def test_n24_failed_generation_leaves_no_stale_receipt(tmp_path, capsys):
     out = tmp_path / "build"
     assert _cli(args, out) == 0
     report = yaml.safe_load(capsys.readouterr().out)
-    assert report["status"] == "realized" and report["package"] == "l9_ledger_node"
+    # No compiled conformance under the production lock: built, never realized (D-NODE-NOCONF).
+    assert report["status"] == "built_unrealized"
+    assert report["package"] == "l9_ledger_node"
+    assert report["conformance"] == {"status": "stage_12_not_compiled"}
     assert verify_node_build(out / "node")
     (Path(args["repository_path"]).parent / "src" / "ledger" / "gate.py").write_text(
         _ledger_gate(_LEDGER_ACTIONS[:-1])
@@ -774,7 +777,11 @@ def test_cli_node_build_reports_generated_bound_and_unresolved(tmp_path, capsys)
     out = tmp_path / "build"
     assert _cli(args, out) == 0
     report = yaml.safe_load(capsys.readouterr().out)
-    assert report["status"] == "realized"
+    assert report["status"] == "built_unrealized"
+    assert report["conformance"] == {"status": "stage_12_not_compiled"}
+    node_manifest = verify_node_build(out / "node")
+    assert node_manifest["realized"] is False
+    assert node_manifest["conformance"] == {"status": "stage_12_not_compiled"}
     assert report["generated"] == [
         "src/l9_state_node/__init__.py",
         "src/l9_state_node/composition.py",
@@ -832,6 +839,9 @@ def test_ledger_node_includes_its_package_closure_unchanged(tmp_path):
     assert build.receipt["verification_basis"]["included_bound_sources"] == len(
         included
     )
+    # Never "pass" without compiled conformance (D-NODE-NOCONF).
+    assert build.receipt["verification_basis"]["conformance"] == "not_compiled"
+    assert build.manifest["realized"] is False
 
 
 def test_included_source_byte_drift_fails_verification(tmp_path):
