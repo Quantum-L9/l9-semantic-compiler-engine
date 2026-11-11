@@ -1,0 +1,269 @@
+"""Compilation Stage 12 (``conformance``): ``reference-conformance/v1`` for ``l9.conformance-ir/v1``.
+
+The canonical shape is ``conformance_ir.schema.yaml`` (``l9.schema/conformance-ir@1``). Every
+declared semantic rule has one check below, decided against the conformance IR and the fixture IR
+it consumes; a declared rule without a check is a violation. :func:`obligation_verdict` aggregates
+per-case outcomes so that an unresolved obligation, an errored case or a missing outcome can never
+yield ``pass``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from ..engine.canonical import digest
+from .validate import schema_violations
+
+CONFORMANCE_IR_SCHEMA = "l9.conformance-ir/v1"
+VERDICTS = frozenset({"pass", "fail", "error", "unresolved"})
+_PLAN_KEYS = frozenset({"mode", "cases", "isolation", "verdict_rule"})
+_RESULT_KEYS = ("expected", "expected_result", "observed_result", "evidence_result")
+
+
+@dataclass(frozen=True)
+class _Context:
+    doc: Mapping[str, Any]
+    fixture_ir: Mapping[str, Any]
+    schema_descriptor: Mapping[str, Any]
+
+    def cases(self) -> dict[str, Mapping[str, Any]]:
+        return {c["id"]: c for c in self.fixture_ir["fixture_cases"]}
+
+    def obligations(self) -> list[tuple[str, Mapping[str, Any]]]:
+        return [
+            (f"$.obligations[{i}]({o['id']})", o)
+            for i, o in enumerate(self.doc["obligations"])
+        ]
+
+    def listed(self) -> dict[str, Mapping[str, Any]]:
+        return {u["obligation_ref"]: u for u in self.doc["unresolved"]}
+
+    def absent_unknowns(self) -> list[Mapping[str, Any]]:
+        return [
+            u for u in self.doc["unknowns"] if u["kind"] == "fixture_profile_absent"
+        ]
+
+
+RuleCheck = Callable[[_Context], Iterable[str]]
+
+
+def must_be_unresolved(witnesses: Sequence[Mapping[str, Any]]) -> bool:
+    """An unresolved witness, or no executable witness, makes the obligation unresolved."""
+    return any(w["disposition"] == "unresolved" for w in witnesses) or not any(
+        w["disposition"] == "executable" for w in witnesses
+    )
+
+
+def obligation_verdict(
+    obligation: Mapping[str, Any], case_outcomes: Mapping[str, str]
+) -> str:
+    """``pass`` | ``fail`` | ``error`` | ``unresolved`` under the fixed verdict rule.
+
+    A case outcome is ``pass``, ``fail`` or ``error``; a missing or unknown outcome is ``error``.
+    """
+    if obligation["disposition"] == "unresolved":
+        return "unresolved"
+    outcomes = [
+        case_outcomes.get(c, "error") for c in obligation["execution_plan"]["cases"]
+    ]
+    if not outcomes or any(o not in ("pass", "fail") for o in outcomes):
+        return "error"
+    return "fail" if "fail" in outcomes else "pass"
+
+
+def _rule_profile_absent(c: _Context) -> Iterable[str]:
+    profile = c.doc["fixture_profile"]
+    if profile["status"] != "absent":
+        return
+    if profile["profile_refs"] or len(c.absent_unknowns()) != 1:
+        yield "$.fixture_profile: an absent profile has no refs and exactly one typed fixture_profile_absent unknown"
+    for loc, ob in c.obligations():
+        if "profile_hint" in ob:
+            yield f"{loc}: profile_hint claims a profile that is not declared"
+
+
+def _rule_profile_declared(c: _Context) -> Iterable[str]:
+    profile = c.doc["fixture_profile"]
+    if profile["status"] == "declared" and (
+        not profile["profile_refs"] or c.absent_unknowns()
+    ):
+        yield "$.fixture_profile: a declared profile names refs and records no fixture_profile_absent unknown"
+
+
+def _rule_executable_regardless_of_profile(c: _Context) -> Iterable[str]:
+    cases = c.cases()
+    for loc, ob in c.obligations():
+        witnesses = ob["witnessed_by"]
+        known = [cases[w] for w in witnesses if w in cases]
+        if (
+            len(known) == len(witnesses)
+            and not must_be_unresolved(known)
+            and ob["disposition"] != "executable"
+        ):
+            yield f"{loc}: every witness is executable, so the obligation is executable"
+
+
+def _rule_witness_is_case(c: _Context) -> Iterable[str]:
+    cases = c.cases()
+    for loc, ob in c.obligations():
+        for w in ob["witnessed_by"]:
+            if w not in cases:
+                yield f"{loc}: witness {w} is not a fixture case of the consumed fixture IR"
+
+
+def _rule_traces(c: _Context) -> Iterable[str]:
+    cases = c.cases()
+    for loc, ob in c.obligations():
+        governing = set(ob["governing_refs"])
+        for w in ob["witnessed_by"]:
+            case = cases.get(w)
+            if case is not None and not governing & set(case["source_law_refs"]):
+                yield f"{loc}: witness {w} shares no governing ref with its source_law_refs"
+
+
+def _rule_unresolved_disposition(c: _Context) -> Iterable[str]:
+    cases = c.cases()
+    for loc, ob in c.obligations():
+        known = [cases[w] for w in ob["witnessed_by"] if w in cases]
+        if must_be_unresolved(known) and ob["disposition"] != "unresolved":
+            yield f"{loc}: an obligation with an unresolved or no executable witness is unresolved"
+
+
+def _rule_listed(c: _Context) -> Iterable[str]:
+    listed = c.listed()
+    ids = {ob["id"] for _, ob in c.obligations()}
+    for loc, ob in c.obligations():
+        entry = listed.get(ob["id"])
+        if ob["disposition"] == "unresolved":
+            if entry is None or entry["result"] == "resolved":
+                yield f"{loc}: an unresolved obligation is not listed in unresolved"
+        elif entry is not None:
+            yield f"{loc}: an executable obligation is listed in unresolved"
+    for ref in listed:
+        if ref not in ids:
+            yield f"$.unresolved: {ref} names no obligation"
+
+
+def _rule_never_pass(c: _Context) -> Iterable[str]:
+    # Enforced by obligation_verdict (the only verdict producer); a document cannot violate it
+    # except by attaching a verdict, which the result-key check below and the shape refuse.
+    for loc, ob in c.obligations():
+        if ob["disposition"] == "unresolved" and ob.get("verdict") == "pass":
+            yield f"{loc}: an unresolved obligation reports pass"
+
+
+def _rule_plan_cases(c: _Context) -> Iterable[str]:
+    for loc, ob in c.obligations():
+        plan = ob["execution_plan"]["cases"]
+        if sorted(plan) != sorted(ob["witnessed_by"]) or len(plan) != len(set(plan)):
+            yield f"{loc}.execution_plan: plan cases are not exactly witnessed_by"
+
+
+def _rule_plan_neutral(c: _Context) -> Iterable[str]:
+    for loc, ob in c.obligations():
+        extra = sorted(set(ob["execution_plan"]) - _PLAN_KEYS)
+        if extra:
+            yield f"{loc}.execution_plan: plan names {extra}"
+
+
+def _rule_ids(c: _Context) -> Iterable[str]:
+    seen: set[str] = set()
+    for loc, ob in c.obligations():
+        if ob["id"] in seen:
+            yield f"{loc}: duplicate obligation id"
+        seen.add(ob["id"])
+
+
+def _rule_fixture_digest(c: _Context) -> Iterable[str]:
+    expected = digest(c.fixture_ir)
+    for where in ("subject", "provenance"):
+        if c.doc[where]["fixture_ir_digest"] != expected:
+            yield f"$.{where}.fixture_ir_digest: is not the digest of the consumed fixture IR"
+
+
+def _rule_manifest_digest(c: _Context) -> Iterable[str]:
+    expected = c.fixture_ir["subject"]["manifest_digest"]
+    for where in ("subject", "provenance"):
+        if c.doc[where]["manifest_digest"] != expected:
+            yield f"$.{where}.manifest_digest: differs from the consumed fixture IR manifest digest"
+
+
+def _rule_no_sut_result(c: _Context) -> Iterable[str]:
+    for loc, ob in c.obligations():
+        for key in _RESULT_KEYS:
+            if key in ob:
+                yield f"{loc}: obligation carries {key}"
+
+
+def _undeclared(value: Any, descriptor: Any, path: str) -> Iterable[str]:
+    if not isinstance(descriptor, Mapping):
+        return
+    if descriptor.get("type") == "object" and isinstance(value, Mapping):
+        fields = descriptor.get("properties")
+        if fields is None:
+            return
+        for key, child in value.items():
+            if key not in fields:
+                yield f"{path}.{key}: field is not declared by the conformance-IR contract"
+            else:
+                yield from _undeclared(child, fields[key], f"{path}.{key}")
+    elif descriptor.get("type") == "array" and isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _undeclared(item, descriptor.get("items"), f"{path}[{index}]")
+
+
+def _rule_no_law(c: _Context) -> Iterable[str]:
+    # Every governing ref is a witness's source law (trace rule); no undeclared field adds meaning.
+    yield from (
+        d
+        for d in _undeclared(c.doc, c.schema_descriptor, "$")
+        if not any(f".{k}:" in d for k in _RESULT_KEYS)
+    )
+
+
+RULE_CHECKS: dict[str, RuleCheck] = {
+    "an_absent_fixture_profile_is_recorded_as_a_typed_fixture_profile_absent_unknown_never_as_a_satisfied_requirement": _rule_profile_absent,
+    "a_declared_fixture_profile_names_at_least_one_profile_ref_and_records_no_fixture_profile_absent_unknown": _rule_profile_declared,
+    "an_obligation_whose_witnesses_are_all_executable_is_executable_whether_or_not_a_fixture_profile_is_declared": _rule_executable_regardless_of_profile,
+    "every_obligation_witness_names_a_fixture_case_of_the_consumed_fixture_ir": _rule_witness_is_case,
+    "every_obligation_traces_to_governing_semantics_through_a_governing_ref_shared_with_each_witness_case_source_law_refs": _rule_traces,
+    "an_obligation_with_an_unresolved_witness_or_no_executable_witness_is_unresolved": _rule_unresolved_disposition,
+    "an_unresolved_obligation_is_listed_in_unresolved_with_a_non_resolved_result_and_an_executable_obligation_is_not": _rule_listed,
+    "an_unresolved_obligation_never_yields_a_pass_verdict": _rule_never_pass,
+    "the_execution_plan_cases_are_exactly_the_witnessed_by_cases": _rule_plan_cases,
+    "the_execution_plan_names_no_target_technology_binding_or_runtime": _rule_plan_neutral,
+    "obligation_ids_are_unique": _rule_ids,
+    "subject_and_provenance_fixture_ir_digest_are_the_semantic_digest_of_the_consumed_fixture_ir": _rule_fixture_digest,
+    "subject_and_provenance_manifest_digest_equal_the_consumed_fixture_ir_manifest_digest": _rule_manifest_digest,
+    "no_expected_result_is_defined_by_the_system_under_test_or_by_conformance_evidence": _rule_no_sut_result,
+    "conformance_ir_adds_no_law_and_is_never_semantic_authority": _rule_no_law,
+}
+
+
+def _descriptor(schema: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: schema[k] for k in ("type", "required", "properties") if k in schema}
+
+
+def conformance_ir_violations(
+    doc: Any,
+    schema: Mapping[str, Any],
+    *,
+    fixture_ir: Mapping[str, Any],
+) -> list[dict[str, str]]:
+    """Shape first, then every rule the schema declares."""
+    shape = schema_violations(doc, _descriptor(schema))
+    if shape:
+        return [{"rule": "shape", "detail": shape[0]}]
+    context = _Context(doc, fixture_ir, _descriptor(schema))
+    violations: list[dict[str, str]] = []
+    for rule in schema.get("semantic_rules") or []:
+        check = RULE_CHECKS.get(rule)
+        if check is None:
+            violations.append(
+                {"rule": rule, "detail": "rule is not implemented by this validator"}
+            )
+            continue
+        violations.extend({"rule": rule, "detail": d} for d in check(context))
+    return violations
