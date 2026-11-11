@@ -4,6 +4,7 @@ import yaml
 from ..engine.models import TargetIR
 from ..engine.errors import LoweringUnavailable
 from .python_node import render_python
+from .repository_operations import render_makefile, render_pyproject
 
 
 def render_markdown(value, level=1):
@@ -41,6 +42,12 @@ def render_target_ir(ir: TargetIR) -> bytes:
     if ir.target == "python":
         # Stage 15 python-gate-node modules: structured payload rendered through ast.
         return render_python(ir.payload)
+    if ir.target == "toml":
+        # repository-operations-pyproject@1: structured document, re-parsed before return.
+        return render_pyproject(ir.payload)
+    if ir.target == "makefile":
+        # repository-operations-makefile@1: resolved operations only.
+        return render_makefile(ir.payload)
     if ir.target == "json-schema":
         payload = {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
