@@ -887,3 +887,22 @@ def test_r5_node_evidence_binds_behavior_dependencies_and_ownership(ledger):
         product_compiler._CANONICAL_CATALOG_PINS[product_compiler._BINDING_CATALOG][0],
     ]
     assert build.manifest["authority_status"] == "candidate_not_admitted"
+
+
+def test_r5_generated_package_never_shadows_a_bound_product_package(ledger):
+    args, product, implementation = ledger
+    src = Path(args["repository_path"]).parent / "src"
+    shadow = src / "ledger_node"
+    shadow.mkdir()
+    for path in (src / "ledger").iterdir():
+        if path.is_file():
+            (shadow / path.name).write_bytes(path.read_bytes())
+    ir = json.loads(
+        json.dumps(implementation.implementation_ir).replace(
+            "src/ledger/", "src/ledger_node/"
+        )
+    )
+    ir["subject"]["product_ref"] = "ledger"  # package_name("ledger") == "ledger_node"
+    with pytest.raises(AmbiguousSemantics) as caught:
+        _direct_lowering(args, product, ir)
+    assert caught.value.diagnostics == {"package": "ledger_node"}
