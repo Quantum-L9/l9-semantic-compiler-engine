@@ -10,6 +10,7 @@ a generated package never shadows the product package.
 
 from __future__ import annotations
 
+import fnmatch
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -163,3 +164,84 @@ def verify_included_sources(
                 "included bound source does not match its recorded digest",
                 diagnostics={"path": str(rel)},
             )
+
+
+def _excluded(rel: PurePosixPath, patterns: Sequence[str]) -> bool:
+    text = rel.as_posix()
+    for pattern in patterns:
+        if pattern.endswith("/"):
+            if any(part == pattern.rstrip("/") for part in rel.parts[:-1]):
+                return True
+        elif fnmatch.fnmatchcase(text, pattern) or fnmatch.fnmatchcase(
+            text, f"*/{pattern}"
+        ):
+            return True
+    return False
+
+
+def bound_package_closure(
+    repo_root: Path,
+    coordinates: Iterable[str],
+    *,
+    implementation_roots: Sequence[Any],
+    excluded: Sequence[str] = (),
+) -> tuple[str, ...]:
+    """Every file of the product package(s) that contain the bound coordinates.
+
+    For each bound ``path::symbol`` coordinate, the containing top-level package under exactly one
+    declared implementation root is included whole (its original namespace is kept), or the single
+    module when the file sits directly under the root. ``__pycache__`` / ``*.pyc`` are build residue
+    and never included; RepositorySpec runtime-content exclusions are honored. Nothing is inferred
+    from imports.
+    """
+    roots = []
+    for root in implementation_roots:
+        if not isinstance(root, str) or not root.strip("/"):
+            raise UnresolvedReference(
+                "implementation root is not a relative path", diagnostics={"root": root}
+            )
+        roots.append(_relative(root.rstrip("/")))
+    base = repo_root.resolve()
+    units: set[PurePosixPath] = set()
+    for coordinate in coordinates:
+        path = _relative(str(coordinate).partition("::")[0])
+        owners = [r for r in roots if r in path.parents]
+        if len(owners) != 1:
+            raise UnresolvedReference(
+                "bound source is not under exactly one implementation root",
+                diagnostics={"path": str(path), "roots": [str(r) for r in owners]},
+            )
+        (owner,) = owners
+        depth = len(owner.parts)
+        units.add(
+            path
+            if len(path.parts) == depth + 1
+            else PurePosixPath(*path.parts[: depth + 1])
+        )
+    files: set[str] = set()
+    for unit in sorted(units):
+        absolute = base / Path(*unit.parts)
+        if absolute.is_symlink():
+            raise UnresolvedReference(
+                "bound source is reached through a symlink",
+                diagnostics={"path": str(unit)},
+            )
+        if absolute.is_file():
+            candidates = [absolute]
+        elif (absolute / "__init__.py").is_file():
+            candidates = sorted(
+                p for p in absolute.rglob("*") if p.is_file() or p.is_symlink()
+            )
+        else:
+            raise UnresolvedReference(
+                "bound source package is not an importable package",
+                diagnostics={"path": str(unit)},
+            )
+        for candidate in candidates:
+            rel = PurePosixPath(candidate.relative_to(base).as_posix())
+            if "__pycache__" in rel.parts or rel.suffix == ".pyc":
+                continue
+            if _excluded(rel, excluded):
+                continue
+            files.add(rel.as_posix())
+    return tuple(sorted(files))

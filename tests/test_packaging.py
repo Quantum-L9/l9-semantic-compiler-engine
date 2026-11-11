@@ -19,6 +19,7 @@ from l9_semantic_compiler.engine.errors import (
 from l9_semantic_compiler.passes.packaging import (
     DEPEND_ON_PRODUCT_WHEEL,
     INCLUDE_VERIFIED_BOUND_SOURCE,
+    bound_package_closure,
     bound_source_artifacts,
     collect_bound_sources,
     included_manifest_entries,
@@ -103,3 +104,45 @@ def test_missing_and_symlinked_sources_are_refused(repo, tmp_path):
     os.symlink(outside, repo / "src/ledger/link.py")
     with pytest.raises(UnresolvedReference):
         collect_bound_sources(repo, ["src/ledger/link.py"], generated_paths=[])
+
+
+def test_package_closure_keeps_namespace_and_honors_exclusions(repo):
+    pkg = repo / "src" / "ledger"
+    (pkg / "sub").mkdir()
+    (pkg / "sub" / "__init__.py").write_bytes(b"")
+    (pkg / "build_state").mkdir()
+    (pkg / "build_state" / "x.json").write_bytes(b"{}")
+    (pkg / "__pycache__").mkdir()
+    (pkg / "__pycache__" / "service.cpython-313.pyc").write_bytes(b"\0")
+    (repo / "src" / "solo.py").write_bytes(b"x = 1\n")
+    (repo / "src" / "other").mkdir()
+    (repo / "src" / "other" / "__init__.py").write_bytes(b"")
+    files = bound_package_closure(
+        repo,
+        ["src/ledger/service.py::Ledger", "src/solo.py::x"],
+        implementation_roots=["src/"],
+        excluded=["build_state/"],
+    )
+    assert files == (
+        "src/ledger/__init__.py",
+        "src/ledger/service.py",
+        "src/ledger/sub/__init__.py",
+        "src/solo.py",
+    )
+
+
+def test_package_closure_refusals(repo):
+    with pytest.raises(UnresolvedReference):  # outside every implementation root
+        bound_package_closure(repo, ["lib/x.py::y"], implementation_roots=["src/"])
+    with pytest.raises(UnresolvedReference):  # ambiguous root
+        bound_package_closure(
+            repo,
+            ["src/ledger/service.py::L"],
+            implementation_roots=["src", "src/ledger"],
+        )
+    (repo / "src" / "nopkg").mkdir()
+    (repo / "src" / "nopkg" / "m.py").write_bytes(b"")
+    with pytest.raises(UnresolvedReference):  # not an importable package
+        bound_package_closure(
+            repo, ["src/nopkg/m.py::m"], implementation_roots=["src/"]
+        )

@@ -28,6 +28,7 @@ from .passes.projection import (
     verify_projection_artifact,
 )
 from .passes.validate import validate_seed
+from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .product.compiler import (
     clear_implementation_build,
     clear_node_build,
@@ -392,6 +393,8 @@ def main(argv=None):
                 built,
                 authority_lock_path=args.authority_lock,
                 repository_path=args.repository_spec,
+                # Operator decision D-PKG (R5 campaign): include verified bound source.
+                packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
             )
             rewritten = write_node_build(node, out / "node")
         except SemanticCompilerError as exc:
@@ -409,6 +412,10 @@ def main(argv=None):
             generated=[g["path"] for g in node.manifest["generated"]],
             bound=[b["implementation"] for b in node.manifest["bound"]]
             + [b["registration"] for b in node.manifest["bound"]],
+            included_bound_sources=[
+                e["path"]
+                for e in node.manifest["packaging"]["included_bound_sources"]
+            ],
             rewritten=rewritten,
             authority_status=node.manifest["authority_status"],
         )

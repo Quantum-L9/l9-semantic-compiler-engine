@@ -25,10 +25,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from test_implementation import _BINDING, _ledger, _rewrite_topology, _state
 
 from l9_semantic_compiler.cli import main
-from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.canonical import digest, digest_bytes
 from l9_semantic_compiler.engine.errors import (
     AmbiguousSemantics,
     InvalidRequest,
@@ -143,6 +144,25 @@ def _ledger_node(tmp_path, *, gate=None):
     return args
 
 
+def _assert_bound_source_included_unchanged(args, build, prefix):
+    """Every plan artifact under the product namespace is an unchanged, digested source copy."""
+    repo = Path(args["repository_path"]).parent
+    recorded = {
+        e["path"]: e["digest"]
+        for e in build.manifest["packaging"]["included_bound_sources"]
+    }
+    assert build.manifest["packaging"]["mode"] == INCLUDE_VERIFIED_BOUND_SOURCE
+    assert not any(g["path"].startswith(prefix) for g in build.manifest["generated"])
+    product = [a for a in build.plan.artifacts if a.relative_path.startswith(prefix)]
+    assert product and {a.relative_path for a in product} == set(recorded)
+    for artifact in product:
+        assert artifact.target == "bound-source"
+        source = (repo / artifact.relative_path).read_bytes()
+        assert artifact.content == source
+        assert digest_bytes(source) == recorded[artifact.relative_path]
+    return set(recorded)
+
+
 def _stages(args):
     product = compile_product(**args)
     implementation = compile_implementation(
@@ -161,6 +181,7 @@ def _node(args):
         implementation,
         authority_lock_path=args["authority_lock_path"],
         repository_path=args["repository_path"],
+        packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
     )
 
 
@@ -170,6 +191,7 @@ def _node_from(args, product, implementation):
         implementation,
         authority_lock_path=args["authority_lock_path"],
         repository_path=args["repository_path"],
+        packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
     )
 
 
@@ -274,10 +296,10 @@ def test_state_node_is_generated_with_bound_behavior(tmp_path):
     for artifact in build.plan.artifacts:
         if artifact.relative_path.endswith(".py"):
             compile(artifact.content, artifact.relative_path, "exec", dont_inherit=True)
-    # Bound product code is imported, never regenerated or shadowed.
-    assert not any(
-        a.relative_path.startswith("src/l9_state/") for a in build.plan.artifacts
-    )
+    # Bound product code is imported, never regenerated or shadowed. Under the operator-chosen
+    # INCLUDE_VERIFIED_BOUND_SOURCE packaging it is carried byte for byte in its own namespace:
+    # nothing generated lands there, and every included file is the product's exact bytes.
+    _assert_bound_source_included_unchanged(args, build, "src/l9_state/")
     assert build.manifest["obligations"]["unresolved_optional"] == [
         "urn:l9:state:port:ScopeAuthorization:1.0"
     ]
@@ -693,7 +715,12 @@ def test_n25_bound_implementation_is_never_regenerated(tmp_path, capsys):
         for entry in build.manifest["bound"]
         for ref in (entry["implementation_ref"], entry["registration_ref"])
     }
-    assert not bound_paths & {a.relative_path for a in build.plan.artifacts}
+    # Never regenerated: no generated module sits at a bound path; each bound path is included
+    # only as the product's unchanged bytes (INCLUDE_VERIFIED_BOUND_SOURCE).
+    generated = {g["path"] for g in build.manifest["generated"]}
+    assert not bound_paths & generated
+    included = _assert_bound_source_included_unchanged(args, build, "src/l9_state/")
+    assert bound_paths <= included
     # Writing into the product source tree, where generated files could shadow bound code, is refused.
     inside = Path(args["repository_path"]).parent / "build"
     assert _cli(args, inside) == 2
@@ -756,6 +783,11 @@ def test_cli_node_build_reports_generated_bound_and_unresolved(tmp_path, capsys)
         "l9_state.service.StateService",
         "l9_state.bindings.gate.bind_handlers",
     ]
+    assert report["included_bound_sources"] == [
+        e["path"]
+        for e in verify_node_build(out / "node")["packaging"]["included_bound_sources"]
+    ]
+    assert "src/l9_state/service.py" in report["included_bound_sources"]
     assert report["unresolved"] == [
         {
             "obligation_ref": "urn:l9:state:port:ScopeAuthorization:1.0",
@@ -776,3 +808,51 @@ def test_cli_node_build_reports_generated_bound_and_unresolved(tmp_path, capsys)
     assert (
         report["diagnostics"]["implementation_ref"] == "src/l9_state/bindings/gate.py"
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Packaging boundary: INCLUDE_VERIFIED_BOUND_SOURCE (operator decision D-PKG, R5 campaign)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_ledger_node_includes_its_package_closure_unchanged(tmp_path):
+    args = _ledger_node(tmp_path)
+    src = Path(args["repository_path"]).parent / "src" / "ledger"
+    (src / "__pycache__").mkdir()
+    (src / "__pycache__" / "gate.cpython-313.pyc").write_bytes(b"\0")
+    build = _node(args)
+    included = _assert_bound_source_included_unchanged(args, build, "src/ledger/")
+    assert all(p.startswith("src/ledger/") for p in included)
+    assert not any("__pycache__" in p for p in included)
+    assert {
+        "src/ledger/__init__.py",
+        "src/ledger/gate.py",
+        "src/ledger/service.py",
+    } <= included
+    assert build.receipt["verification_basis"]["included_bound_sources"] == len(
+        included
+    )
+
+
+def test_included_source_byte_drift_fails_verification(tmp_path):
+    build = _node(_ledger_node(tmp_path / "ledger"))
+    out = tmp_path / "node"
+    write_node_build(build, out)
+    assert verify_node_build(out)["packaging"]["mode"] == INCLUDE_VERIFIED_BOUND_SOURCE
+    service = out / "src/ledger/service.py"
+    service.write_bytes(service.read_bytes() + b"# drift\n")
+    with pytest.raises(RevisionMismatch):
+        verify_node_build(out)
+
+
+def test_packaging_mode_is_required(tmp_path):
+    args = _ledger_node(tmp_path)
+    product, implementation = _stages(args)
+    with pytest.raises(UnsatisfiedPrecondition):
+        compile_node(
+            product,
+            implementation,
+            authority_lock_path=args["authority_lock_path"],
+            repository_path=args["repository_path"],
+            packaging_mode=None,
+        )

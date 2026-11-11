@@ -27,6 +27,14 @@ from ..passes.implementation import (
     lower_implementation_ir,
     realization_blockers,
 )
+from ..passes.packaging import (
+    bound_package_closure,
+    bound_source_artifacts,
+    collect_bound_sources,
+    included_manifest_entries,
+    require_packaging_mode,
+    verify_included_sources,
+)
 from ..passes.plan import construct_artifact_plan
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..engine.compiler import SemanticCompiler, _render_transactionally
@@ -2281,12 +2289,29 @@ def _verified_implementation(
     return ir
 
 
+def _bound_coordinates(value: Any) -> set[str]:
+    """Every implementation_ref an obligation is ``bound`` to, wherever it sits in the IR."""
+    found: set[str] = set()
+    if isinstance(value, dict):
+        if value.get("disposition") == "bound" and isinstance(
+            value.get("implementation_ref"), str
+        ):
+            found.add(value["implementation_ref"])
+        for item in value.values():
+            found |= _bound_coordinates(item)
+    elif isinstance(value, list):
+        for item in value:
+            found |= _bound_coordinates(item)
+    return found
+
+
 def compile_node(
     product: ProductBuild,
     implementation: ImplementationBuild,
     *,
     authority_lock_path,
     repository_path,
+    packaging_mode: str,
 ) -> NodeBuild:
     """Stage 15: lower a validated, realizable ImplementationIR to a Python Gate Node package.
 
@@ -2331,6 +2356,26 @@ def compile_node(
         }
         for art in code_plan.artifacts
     ]
+    # Packaging boundary (operator decision D-PKG): the bound product package closure is carried
+    # byte for byte, digested, in its original namespace; it may never collide with a generated path.
+    require_packaging_mode(packaging_mode)
+    bound_paths = bound_package_closure(
+        repo_root,
+        sorted(_bound_coordinates(ir)),
+        implementation_roots=structure.get("implementation_roots") or [],
+        excluded=[
+            str(p)
+            for p in structure.get("excluded_from_future_repository_runtime_content")
+            or []
+        ],
+    )
+    included = collect_bound_sources(
+        repo_root,
+        bound_paths,
+        generated_paths=[a.relative_path for a in code_plan.artifacts]
+        + [_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE],
+    )
+    included_plan = bound_source_artifacts(included, binding_ref)
     inbound = payload["inbound"]
     manifest = {
         "schema": _NODE_MANIFEST_SCHEMA,
@@ -2342,6 +2387,10 @@ def compile_node(
         "manifest_digest": ir["subject"]["manifest_digest"],
         "package": payload["package"],
         "generated": generated,
+        "packaging": {
+            "mode": packaging_mode,
+            "included_bound_sources": included_manifest_entries(included),
+        },
         "bound": [
             {
                 "port_ref": e["port_ref"],
@@ -2397,6 +2446,7 @@ def compile_node(
                     "implementation_ir_rules": "pass",
                     "bound_sources_verified": len(inbound),
                     "python_compiled": len(generated),
+                    "included_bound_sources": len(included),
                 },
                 compiler_version=SemanticCompiler.version,
             )
@@ -2409,7 +2459,9 @@ def compile_node(
             {"id": f"{binding_ref}#{_NODE_RECEIPT_FILE}", "path": _NODE_RECEIPT_FILE},
         ],
     )
-    plan = ArtifactPlan(code_plan.schema, code_plan.artifacts + evidence.artifacts)
+    plan = ArtifactPlan(
+        code_plan.schema, code_plan.artifacts + included_plan + evidence.artifacts
+    )
     # Each sub-plan rejects its own duplicates; the union is re-checked across both.
     paths = [a.relative_path for a in plan.artifacts]
     if len(paths) != len(set(paths)):
@@ -2465,6 +2517,9 @@ def verify_node_build(output_dir) -> dict:
                 "generated artifact is not valid Python",
                 diagnostics={"path": entry["path"]},
             ) from exc
+    verify_included_sources(
+        out, (manifest.get("packaging") or {}).get("included_bound_sources") or []
+    )
     return manifest
 
 
