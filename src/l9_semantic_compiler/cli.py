@@ -413,8 +413,7 @@ def main(argv=None):
             bound=[b["implementation"] for b in node.manifest["bound"]]
             + [b["registration"] for b in node.manifest["bound"]],
             included_bound_sources=[
-                e["path"]
-                for e in node.manifest["packaging"]["included_bound_sources"]
+                e["path"] for e in node.manifest["packaging"]["included_bound_sources"]
             ],
             rewritten=rewritten,
             authority_status=node.manifest["authority_status"],
