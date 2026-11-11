@@ -1,7 +1,7 @@
 schema: l9.semantic-compiler-acceptance-specimen/v1
-purpose: 'Stage 14 implementation evidence for the l9-state acceptance specimen: exactly the source files the
-  l9.state ProductTopology names as port and adapter implementation_ref coordinates, carried byte-exact so the
-  compiler verifies those coordinates against real code. Carried as one deterministic source.tar.gz (USTAR, mtime 0,
+purpose: 'Stage 14/15 implementation evidence for the l9-state acceptance specimen: the source files the
+  l9.state ProductTopology names as port and adapter implementation_ref coordinates and their static import
+  closure, carried byte-exact so the compiler verifies those coordinates against real code and packages them. Carried as one deterministic source.tar.gz (USTAR, mtime 0,
   uid/gid 0, sorted members, gzip mtime 0) so repository text writers can never alter the evidence bytes. Tests
   extract it onto a temporary copy of tests/specimens/l9-state, verifying every member against files below; the
   topology specimen itself is unchanged.'
@@ -19,19 +19,29 @@ provenance:
   source_revision: ce0c4973af31aa68741014febef1364ba58f3e3f
   source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
   retrieved: '2026-11-08'
-  carried_subset: the six files named by implementation_ref in product-topology.yaml (ports.inbound,
-    ports.outbound, adapters.inbound, adapters.provider, adapters.integration), plus the three package
-    __init__.py markers that make them importable modules (Stage 15 module resolution); nothing else
+  carried_subset: the static import closure (operator decision D-CLOSURE, R5 campaign) of the files named by
+    implementation_ref in product-topology.yaml (ports.inbound, ports.outbound, adapters.inbound, adapters.provider,
+    adapters.integration) within src/, plus the package __init__.py markers on every included module path; 18 of the
+    20 files under src/ at the source revision (client.py and retention.py are not imported); nothing else
 archive:
   path: source.tar.gz
-  sha256: sha256:621b1fedadf670a0a1e5b1a56faa39db8eef269c004967dd86187d6c999c59b1
+  sha256: sha256:8c88e7f021f3a5e59cd9741cbac1d630cbd257192b4d55f2e5edf427affbe16c
 files:
   src/l9_state/__init__.py: sha256:cfa08333b82465bf45c23cfdba335ba0779baefb004e2c2f0ce32ff8eb95ebd7
   src/l9_state/adapters/__init__.py: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   src/l9_state/adapters/memory.py: sha256:d96b12e5bb8068fdf8f765bc3c03398b1085a9b10bb6a0e355beebe773dfedd9
   src/l9_state/adapters/mongodb.py: sha256:52695e04079c5ab5aa96a66183cc70172645a091e5be7918be23ffc1cc9cfa51
+  src/l9_state/adapters/mongodb_contract.py: sha256:b0695cdd7e8b8b58f25fca71d270d04412e54383ad4c841edcc3cbd53f4b8fe7
   src/l9_state/bindings/__init__.py: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   src/l9_state/bindings/gate.py: sha256:54c624e571ca8a5192aca57cfcebcb2a314cd787ab8424f7dbaee7a5de2a852d
   src/l9_state/catalog.py: sha256:1f0424f68a2497ed5ba3fc7984ce7c631bdbb4b837b3b8d0325a194ac348697e
+  src/l9_state/cursor.py: sha256:2f839377ce7e73389b3e2fc59acca312486262a1fba8a94cfc23d0c4a172df94
+  src/l9_state/digests.py: sha256:0abb2a7b99cf88f8ee23f5776861f2edcbe1e552753b01acf042a424bcdbcf5c
+  src/l9_state/errors.py: sha256:ba77dc1498a3094e20aed290df7f4bd52454d98e01c11423733754c72218f92a
+  src/l9_state/execution.py: sha256:c655ef8369bb9b1bdd2af82a6f1ff16b95355568ab44f06b7d00749b59fb0c61
+  src/l9_state/internal_models.py: sha256:53afe23c7babaf6f780c8e67ef6a8485c81d75910bf90d7dc4c97184cc28c068
+  src/l9_state/lifecycle.py: sha256:868f3ebcd5c3bf1fa904ccbca7e7a87d2507f351243e343ecae68c973da65769
+  src/l9_state/models.py: sha256:0bd7b929d33c14ca7f8b3a083a1ae60b2fdb1029204cf667cef1eb986bc7f6f3
+  src/l9_state/outcomes.py: sha256:9ae31033432bf1b6d39ebfdc86bac548d4e2f8c30a3c871ca90437d3428ef1d2
   src/l9_state/ports.py: sha256:d83c31eb8370c04075d9ccc1665e55e18f750cfb6db63e702edb6241b412226c
   src/l9_state/service.py: sha256:cb49d9b7881daf985ece3dcc16e222d819e0bb50d39b61eb0a8daf6d871afdb9

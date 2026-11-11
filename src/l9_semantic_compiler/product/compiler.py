@@ -29,7 +29,7 @@ from ..passes.implementation import (
 )
 from ..passes.conformance import COMPILED, compile_conformance_stages
 from ..passes.packaging import (
-    bound_package_closure,
+    bound_import_closure,
     bound_source_artifacts,
     collect_bound_sources,
     included_manifest_entries,
@@ -2365,19 +2365,16 @@ def compile_node(
         }
         for art in code_plan.artifacts
     ]
-    # Packaging boundary (operator decision D-PKG): the bound product package closure is carried
-    # byte for byte, digested, in its original namespace; it may never collide with a generated path.
+    # Packaging boundary (operator decisions D-PKG, D-CLOSURE): the static import closure of the
+    # bound product source is carried byte for byte, digested, in its original namespace; it may
+    # never collide with a generated path. Imports outside the product roots are dependencies.
     require_packaging_mode(packaging_mode)
-    bound_paths = bound_package_closure(
+    closure = bound_import_closure(
         repo_root,
         sorted(_bound_coordinates(ir)),
         implementation_roots=structure.get("implementation_roots") or [],
-        excluded=[
-            str(p)
-            for p in structure.get("excluded_from_future_repository_runtime_content")
-            or []
-        ],
     )
+    bound_paths = closure.files
     included = collect_bound_sources(
         repo_root,
         bound_paths,
@@ -2408,7 +2405,9 @@ def compile_node(
         "realized": False,
         "packaging": {
             "mode": packaging_mode,
+            "closure": "static_import",
             "included_bound_sources": included_manifest_entries(included),
+            "external_modules": list(closure.external_modules),
         },
         "bound": [
             {

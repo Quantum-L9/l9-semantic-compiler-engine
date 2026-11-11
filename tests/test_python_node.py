@@ -822,20 +822,24 @@ def test_cli_node_build_reports_generated_bound_and_unresolved(tmp_path, capsys)
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def test_ledger_node_includes_its_package_closure_unchanged(tmp_path):
+def test_ledger_node_includes_its_static_import_closure_unchanged(tmp_path):
     args = _ledger_node(tmp_path)
     src = Path(args["repository_path"]).parent / "src" / "ledger"
     (src / "__pycache__").mkdir()
     (src / "__pycache__" / "gate.cpython-313.pyc").write_bytes(b"\0")
+    (src / "unused.py").write_text("import pymongo\n")  # never imported: not included
     build = _node(args)
     included = _assert_bound_source_included_unchanged(args, build, "src/ledger/")
-    assert all(p.startswith("src/ledger/") for p in included)
-    assert not any("__pycache__" in p for p in included)
-    assert {
+    assert included == {
         "src/ledger/__init__.py",
         "src/ledger/gate.py",
+        "src/ledger/mongo.py",
+        "src/ledger/policy.py",
+        "src/ledger/ports.py",
         "src/ledger/service.py",
-    } <= included
+    }
+    assert build.manifest["packaging"]["closure"] == "static_import"
+    assert build.manifest["packaging"]["external_modules"] == ["constellation_node_sdk"]
     assert build.receipt["verification_basis"]["included_bound_sources"] == len(
         included
     )
@@ -866,3 +870,49 @@ def test_packaging_mode_is_required(tmp_path):
             repository_path=args["repository_path"],
             packaging_mode=None,
         )
+
+
+def test_state_node_static_import_closure_is_exact(tmp_path):
+    args = _state_with_registration_symbol(tmp_path)
+    build = _node(args)
+    included = _assert_bound_source_included_unchanged(args, build, "src/l9_state/")
+    assert included == {
+        f"src/l9_state/{name}"
+        for name in (
+            "__init__.py",
+            "adapters/__init__.py",
+            "adapters/memory.py",
+            "adapters/mongodb.py",
+            "adapters/mongodb_contract.py",
+            "bindings/__init__.py",
+            "bindings/gate.py",
+            "catalog.py",
+            "cursor.py",
+            "digests.py",
+            "errors.py",
+            "execution.py",
+            "internal_models.py",
+            "lifecycle.py",
+            "models.py",
+            "outcomes.py",
+            "ports.py",
+            "service.py",
+        )
+    }
+    external = build.manifest["packaging"]["external_modules"]
+    assert {
+        "constellation_node_sdk",
+        "fastapi",
+        "pydantic",
+        "pymongo",
+        "rfc8785",
+    } <= set(external)
+    assert not any(m.startswith("l9_state") for m in external)
+
+
+def test_state_node_missing_imported_module_is_refused(tmp_path):
+    args = _state_with_registration_symbol(tmp_path)
+    (Path(args["repository_path"]).parent / "src/l9_state/cursor.py").unlink()
+    product, implementation = _stages(args)
+    with pytest.raises(UnresolvedReference, match="no source file"):
+        _node_from(args, product, implementation)

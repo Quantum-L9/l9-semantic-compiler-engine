@@ -10,7 +10,7 @@ a generated package never shadows the product package.
 
 from __future__ import annotations
 
-import fnmatch
+import ast
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -166,33 +166,135 @@ def verify_included_sources(
             )
 
 
-def _excluded(rel: PurePosixPath, patterns: Sequence[str]) -> bool:
-    text = rel.as_posix()
-    for pattern in patterns:
-        if pattern.endswith("/"):
-            if any(part == pattern.rstrip("/") for part in rel.parts[:-1]):
-                return True
-        elif fnmatch.fnmatchcase(text, pattern) or fnmatch.fnmatchcase(
-            text, f"*/{pattern}"
-        ):
-            return True
+@dataclass(frozen=True)
+class ImportClosure:
+    files: tuple[str, ...]
+    external_modules: tuple[str, ...]
+
+
+def _module_file(
+    base: Path, roots: Sequence[PurePosixPath], dotted: str
+) -> PurePosixPath | None:
+    """The single repository file a dotted module name resolves to under the roots, if any."""
+    parts = dotted.split(".")
+    found = []
+    for root in roots:
+        stem = PurePosixPath(*root.parts, *parts)
+        for candidate in (stem.with_suffix(".py"), stem / "__init__.py"):
+            if (base / Path(*candidate.parts)).is_file():
+                found.append(candidate)
+    if len(found) > 1:
+        raise UnresolvedReference(
+            "module resolves to more than one source file",
+            diagnostics={"module": dotted, "files": [str(f) for f in found]},
+        )
+    return found[0] if found else None
+
+
+def _module_name(
+    path: PurePosixPath, roots: Sequence[PurePosixPath]
+) -> tuple[PurePosixPath, str]:
+    owners = [r for r in roots if r in path.parents]
+    if len(owners) != 1:
+        raise UnresolvedReference(
+            "bound source is not under exactly one implementation root",
+            diagnostics={"path": str(path), "roots": [str(r) for r in owners]},
+        )
+    (root,) = owners
+    rel = path.relative_to(root)
+    parts = list(rel.with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    if not parts or not all(p.isidentifier() for p in parts):
+        raise UnresolvedReference(
+            "bound source path is not an importable module",
+            diagnostics={"path": str(path)},
+        )
+    return root, ".".join(parts)
+
+
+def _is_dynamic_import(
+    call: ast.Call, importlib_aliases: set[str], import_module_aliases: set[str]
+) -> bool:
+    func = call.func
+    if isinstance(func, ast.Name):
+        return func.id == "__import__" or func.id in import_module_aliases
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+        return func.value.id in importlib_aliases and func.attr in {
+            "import_module",
+            "__import__",
+        }
     return False
 
 
-def bound_package_closure(
+def _imports(
+    tree: ast.Module, module: str, is_package: bool, path: str
+) -> list[tuple[str, tuple[str, ...]]]:
+    """(absolute module, imported names) for every static import; dynamic imports are refused."""
+    importlib_aliases: set[str] = set()
+    import_module_aliases: set[str] = set()
+    found: list[tuple[str, tuple[str, ...]]] = []
+    package = module if is_package else module.rpartition(".")[0]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                found.append((alias.name, ()))
+                if alias.name == "importlib":
+                    importlib_aliases.add(alias.asname or "importlib")
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                base_parts = package.split(".") if package else []
+                if node.level - 1 >= len(base_parts):
+                    raise UnresolvedReference(
+                        "relative import escapes the implementation root",
+                        diagnostics={
+                            "path": path,
+                            "level": node.level,
+                            "module": node.module,
+                        },
+                    )
+                anchor = base_parts[: len(base_parts) - (node.level - 1)]
+                target = ".".join(anchor + ([node.module] if node.module else []))
+            else:
+                target = node.module or ""
+            names = tuple(a.name for a in node.names if a.name != "*")
+            found.append((target, names))
+            if target == "importlib":
+                import_module_aliases.update(
+                    a.asname or a.name
+                    for a in node.names
+                    if a.name in {"import_module", "__import__"}
+                )
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _is_dynamic_import(
+            node, importlib_aliases, import_module_aliases
+        ):
+            arg = node.args[0] if node.args else None
+            if not (isinstance(arg, ast.Constant) and isinstance(arg.value, str)) or (
+                len(node.args) > 1 and not isinstance(node.func, ast.Name)
+            ):
+                raise UnresolvedReference(
+                    "dynamic import cannot be resolved statically",
+                    diagnostics={"path": path, "line": node.lineno},
+                )
+            found.append((arg.value, ()))
+    return found
+
+
+def bound_import_closure(
     repo_root: Path,
     coordinates: Iterable[str],
     *,
     implementation_roots: Sequence[Any],
-    excluded: Sequence[str] = (),
-) -> tuple[str, ...]:
-    """Every file of the product package(s) that contain the bound coordinates.
+) -> ImportClosure:
+    """The bound files plus every product module statically importable from them (operator D-CLOSURE).
 
-    For each bound ``path::symbol`` coordinate, the containing top-level package under exactly one
-    declared implementation root is included whole (its original namespace is kept), or the single
-    module when the file sits directly under the root. ``__pycache__`` / ``*.pyc`` are build residue
-    and never included; RepositorySpec runtime-content exclusions are honored. Nothing is inferred
-    from imports.
+    Imports are followed transitively through the AST, including the ``__init__.py`` of every
+    package on the path of an included module (importing a module executes them). Only modules
+    resolving to files under the declared implementation roots are product source; every other
+    top-level module is an external dependency and is reported, never included. A dynamic import
+    with a non-literal name, a relative import escaping the root, or a product-namespace module
+    with no source file is refused.
     """
     roots = []
     for root in implementation_roots:
@@ -202,46 +304,76 @@ def bound_package_closure(
             )
         roots.append(_relative(root.rstrip("/")))
     base = repo_root.resolve()
-    units: set[PurePosixPath] = set()
+    product_tops = {
+        p.name if p.is_dir() else p.stem
+        for r in roots
+        if (base / Path(*r.parts)).is_dir()
+        for p in (base / Path(*r.parts)).iterdir()
+        if (p.is_dir() and (p / "__init__.py").is_file()) or p.suffix == ".py"
+    }
+    files: set[PurePosixPath] = set()
+    external: set[str] = set()
+    pending: list[PurePosixPath] = []
+
+    def add(path: PurePosixPath) -> None:
+        if path not in files:
+            files.add(path)
+            pending.append(path)
+
+    def add_module(dotted: str, *, required: bool) -> bool:
+        resolved = _module_file(base, roots, dotted)
+        if resolved is None:
+            if required:
+                raise UnresolvedReference(
+                    "product module has no source file", diagnostics={"module": dotted}
+                )
+            return False
+        add(resolved)
+        parts = dotted.split(".")
+        for i in range(1, len(parts)):
+            parent = _module_file(base, roots, ".".join(parts[:i]))
+            if parent is None or parent.name != "__init__.py":
+                raise UnresolvedReference(
+                    "package on the import path has no __init__.py",
+                    diagnostics={"module": ".".join(parts[:i])},
+                )
+            add(parent)
+        return True
+
     for coordinate in coordinates:
         path = _relative(str(coordinate).partition("::")[0])
-        owners = [r for r in roots if r in path.parents]
-        if len(owners) != 1:
+        if not (base / Path(*path.parts)).is_file():
             raise UnresolvedReference(
-                "bound source is not under exactly one implementation root",
-                diagnostics={"path": str(path), "roots": [str(r) for r in owners]},
+                "bound source is not a file", diagnostics={"path": str(path)}
             )
-        (owner,) = owners
-        depth = len(owner.parts)
-        units.add(
-            path
-            if len(path.parts) == depth + 1
-            else PurePosixPath(*path.parts[: depth + 1])
-        )
-    files: set[str] = set()
-    for unit in sorted(units):
-        absolute = base / Path(*unit.parts)
+        _, dotted = _module_name(path, roots)
+        add_module(dotted, required=True)
+    while pending:
+        current = pending.pop()
+        absolute = base / Path(*current.parts)
         if absolute.is_symlink():
             raise UnresolvedReference(
                 "bound source is reached through a symlink",
-                diagnostics={"path": str(unit)},
+                diagnostics={"path": str(current)},
             )
-        if absolute.is_file():
-            candidates = [absolute]
-        elif (absolute / "__init__.py").is_file():
-            candidates = sorted(
-                p for p in absolute.rglob("*") if p.is_file() or p.is_symlink()
-            )
-        else:
+        _, module = _module_name(current, roots)
+        try:
+            tree = ast.parse(absolute.read_bytes(), filename=str(current))
+        except SyntaxError as exc:
             raise UnresolvedReference(
-                "bound source package is not an importable package",
-                diagnostics={"path": str(unit)},
-            )
-        for candidate in candidates:
-            rel = PurePosixPath(candidate.relative_to(base).as_posix())
-            if "__pycache__" in rel.parts or rel.suffix == ".pyc":
+                "bound source does not parse", diagnostics={"path": str(current)}
+            ) from exc
+        for target, names in _imports(
+            tree, module, current.name == "__init__.py", str(current)
+        ):
+            top = target.partition(".")[0]
+            if top not in product_tops:
+                if top:
+                    external.add(top)
                 continue
-            if _excluded(rel, excluded):
-                continue
-            files.add(rel.as_posix())
-    return tuple(sorted(files))
+            add_module(target, required=True)
+            for name in names:
+                add_module(f"{target}.{name}", required=False)
+    return ImportClosure(
+        tuple(sorted(p.as_posix() for p in files)), tuple(sorted(external))
+    )

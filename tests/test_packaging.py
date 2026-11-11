@@ -19,7 +19,7 @@ from l9_semantic_compiler.engine.errors import (
 from l9_semantic_compiler.passes.packaging import (
     DEPEND_ON_PRODUCT_WHEEL,
     INCLUDE_VERIFIED_BOUND_SOURCE,
-    bound_package_closure,
+    bound_import_closure,
     bound_source_artifacts,
     collect_bound_sources,
     included_manifest_entries,
@@ -106,43 +106,82 @@ def test_missing_and_symlinked_sources_are_refused(repo, tmp_path):
         collect_bound_sources(repo, ["src/ledger/link.py"], generated_paths=[])
 
 
-def test_package_closure_keeps_namespace_and_honors_exclusions(repo):
-    pkg = repo / "src" / "ledger"
-    (pkg / "sub").mkdir()
-    (pkg / "sub" / "__init__.py").write_bytes(b"")
-    (pkg / "build_state").mkdir()
-    (pkg / "build_state" / "x.json").write_bytes(b"{}")
-    (pkg / "__pycache__").mkdir()
-    (pkg / "__pycache__" / "service.cpython-313.pyc").write_bytes(b"\0")
-    (repo / "src" / "solo.py").write_bytes(b"x = 1\n")
-    (repo / "src" / "other").mkdir()
-    (repo / "src" / "other" / "__init__.py").write_bytes(b"")
-    files = bound_package_closure(
-        repo,
-        ["src/ledger/service.py::Ledger", "src/solo.py::x"],
-        implementation_roots=["src/"],
-        excluded=["build_state/"],
-    )
-    assert files == (
-        "src/ledger/__init__.py",
-        "src/ledger/service.py",
-        "src/ledger/sub/__init__.py",
-        "src/solo.py",
-    )
+def _tree(root: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
 
 
-def test_package_closure_refusals(repo):
-    with pytest.raises(UnresolvedReference):  # outside every implementation root
-        bound_package_closure(repo, ["lib/x.py::y"], implementation_roots=["src/"])
-    with pytest.raises(UnresolvedReference):  # ambiguous root
-        bound_package_closure(
-            repo,
-            ["src/ledger/service.py::L"],
-            implementation_roots=["src", "src/ledger"],
+def test_import_closure_follows_static_imports_only(tmp_path):
+    _tree(
+        tmp_path,
+        {
+            "src/app/__init__.py": "from .version import VERSION\n",
+            "src/app/version.py": "VERSION = 1\n",
+            "src/app/service.py": (
+                "import json\nimport yaml\nfrom app.ports import Port\n"
+                "from . import util\nfrom .sub.deep import thing\n"
+                "import importlib\nimportlib.import_module('app.lazy')\n"
+            ),
+            "src/app/ports.py": "from typing import Protocol\nclass Port(Protocol): ...\n",
+            "src/app/util.py": "",
+            "src/app/sub/__init__.py": "",
+            "src/app/sub/deep.py": "thing = 1\n",
+            "src/app/lazy.py": "",
+            "src/app/unused.py": "import pymongo\n",
+            "src/other/__init__.py": "",
+        },
+    )
+    closure = bound_import_closure(
+        tmp_path, ["src/app/service.py::Service"], implementation_roots=["src/"]
+    )
+    assert closure.files == (
+        "src/app/__init__.py",
+        "src/app/lazy.py",
+        "src/app/ports.py",
+        "src/app/service.py",
+        "src/app/sub/__init__.py",
+        "src/app/sub/deep.py",
+        "src/app/util.py",
+        "src/app/version.py",
+    )
+    assert closure.external_modules == ("importlib", "json", "typing", "yaml")
+
+
+@pytest.mark.parametrize(
+    "source, message",
+    [
+        ("import importlib\nimportlib.import_module(name)\n", "dynamic import"),
+        (
+            "from importlib import import_module\nimport_module(f'app.{x}')\n",
+            "dynamic import",
+        ),
+        ("__import__(name)\n", "dynamic import"),
+        ("from ... import x\n", "escapes"),
+        ("import app.absent\n", "no source file"),
+        ("from app.absent import x\n", "no source file"),
+    ],
+)
+def test_import_closure_refusals(tmp_path, source, message):
+    _tree(tmp_path, {"src/app/__init__.py": "", "src/app/service.py": source})
+    with pytest.raises(UnresolvedReference, match=message):
+        bound_import_closure(
+            tmp_path, ["src/app/service.py::S"], implementation_roots=["src/"]
         )
-    (repo / "src" / "nopkg").mkdir()
-    (repo / "src" / "nopkg" / "m.py").write_bytes(b"")
-    with pytest.raises(UnresolvedReference):  # not an importable package
-        bound_package_closure(
-            repo, ["src/nopkg/m.py::m"], implementation_roots=["src/"]
+
+
+def test_import_closure_root_refusals(tmp_path):
+    _tree(
+        tmp_path, {"src/app/__init__.py": "", "src/app/service.py": "", "lib/x.py": ""}
+    )
+    with pytest.raises(UnresolvedReference):  # outside every implementation root
+        bound_import_closure(tmp_path, ["lib/x.py::y"], implementation_roots=["src/"])
+    with pytest.raises(UnresolvedReference):  # ambiguous root
+        bound_import_closure(
+            tmp_path, ["src/app/service.py::S"], implementation_roots=["src", "src/app"]
+        )
+    with pytest.raises(UnresolvedReference):  # bound file missing
+        bound_import_closure(
+            tmp_path, ["src/app/absent.py::S"], implementation_roots=["src/"]
         )
