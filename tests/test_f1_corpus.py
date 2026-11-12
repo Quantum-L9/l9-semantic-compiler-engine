@@ -199,6 +199,34 @@ def test_implementation_code_is_verified_in_the_product_repository(tmp_path):
     assert any("receipts.py is not a file" in d for d in details)
 
 
+def test_implementation_code_behind_a_symlinked_parent_is_refused(tmp_path):
+    """T5-A: a symlinked parent directory (e.g. tests/harness -> outside) never satisfies the rule."""
+    rule = "every_implementation_ref_names_existing_product_owned_code_and_is_verified_never_regenerated"
+    repo = tmp_path / "repo"
+    outside = tmp_path / "outside"
+    for rel, text in {
+        "src/counter/retention.py": "def hard_erase():\n    pass\n",
+    }.items():
+        _write(repo, rel, text)
+    for rel, text in {
+        "faults.py": "def inject_store_fault():\n    pass\n",
+        "authz.py": "class set_policy:\n    pass\n",
+        "receipts.py": "count_receipts = None\n",
+    }.items():
+        _write(outside, rel, text)
+    (repo / "tests").mkdir()
+    (repo / "tests/harness").symlink_to(outside, target_is_directory=True)
+    details = [
+        v["detail"]
+        for v in harness_surface_violations(
+            HARNESS_SURFACE, HARNESS_SCHEMA, repo_root=repo, interface_actions=ACTIONS
+        )
+        if v["rule"] == rule
+    ]
+    assert len(details) == 3
+    assert all("is not a file in the product repository" in d for d in details)
+
+
 def test_a_harness_ref_that_is_a_gate_action_is_refused():
     rule = (
         "no_harness_control_or_observation_is_a_gate_action_and_the_surface_grants_none"

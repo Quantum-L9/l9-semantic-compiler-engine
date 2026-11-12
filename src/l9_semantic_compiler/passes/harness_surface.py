@@ -113,8 +113,20 @@ def _rule_code_exists(c: _Context) -> Iterable[str]:
         if implementation_ref_problem(ref) is not None:
             continue  # the form rule reports it
         path, _, symbol = ref.partition("::")
-        candidate = root / Path(*PurePosixPath(posixpath.normpath(path)).parts)
-        if candidate.is_symlink() or not candidate.is_file():
+        # Every path part, parents included, must be a non-symlink inside the repository root
+        # (as declared_sources._entry_file): a symlinked parent never satisfies the rule.
+        candidate = root
+        linked = False
+        for part in PurePosixPath(posixpath.normpath(path)).parts:
+            candidate = candidate / part
+            if candidate.is_symlink():
+                linked = True
+                break
+        if (
+            linked
+            or not candidate.is_file()
+            or root not in candidate.resolve().parents
+        ):
             yield f"{loc}.implementation_ref: {path} is not a file in the product repository"
             continue
         if not symbol:
