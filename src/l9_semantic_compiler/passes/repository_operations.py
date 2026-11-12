@@ -46,6 +46,10 @@ _DIST_NAME = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$")
 _ENTRYPOINT = re.compile(
     r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$"
 )
+_PACKAGE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
+_RELATIVE_DIR = re.compile(
+    r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$"
+)
 _MAKE_TARGET_ORDER = ("build", "test", "validate")
 # Commands that succeed without performing any operation (makefile@1 dummy_success_targets_are_forbidden).
 _DUMMY_COMMANDS = frozenset({"true", ":", "exit", "/bin/true", "/usr/bin/true"})
@@ -149,10 +153,26 @@ def lower_pyproject(
         raise UnresolvedReference(
             "build system is not resolved", diagnostics={"field": "build_system"}
         )
+    # Explicit layout only (F-M2-2): one package-dir mapping and every package listed by name;
+    # setuptools auto-discovery is never relied on.
+    package_dir = layout.get("package_dir") if isinstance(layout, Mapping) else None
+    packages = layout.get("packages") if isinstance(layout, Mapping) else None
     if (
         not isinstance(layout, Mapping)
-        or set(layout) != {"where"}
-        or not _strings(layout["where"])
+        or set(layout) != {"package_dir", "packages"}
+        or not isinstance(package_dir, Mapping)
+        or not package_dir
+        or not all(
+            isinstance(k, str)
+            and isinstance(v, str)
+            and _RELATIVE_DIR.match(v)
+            and (k == "" or _PACKAGE.match(k))
+            for k, v in package_dir.items()
+        )
+        or not _strings(packages)
+        or not packages
+        or not all(_PACKAGE.match(n) for n in packages)
+        or len(packages) != len(set(packages))
     ):
         raise UnresolvedReference(
             "package layout is not resolved", diagnostics={"field": "package_layout"}
@@ -212,7 +232,10 @@ def lower_pyproject(
         },
         "project": project,
         "tool": {
-            "setuptools": {"packages": {"find": {"where": list(layout["where"])}}}
+            "setuptools": {
+                "packages": sorted(packages),
+                "package-dir": {k: package_dir[k] for k in sorted(package_dir)},
+            }
         },
     }
 

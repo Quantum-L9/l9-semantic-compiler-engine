@@ -47,7 +47,7 @@ RESOLVED = {
         "requires": ["setuptools>=68"],
         "build-backend": "setuptools.build_meta",
     },
-    "package_layout": {"where": ["src"]},
+    "package_layout": {"package_dir": {"": "src"}, "packages": ["ledger_node"]},
 }
 
 
@@ -61,7 +61,11 @@ def test_pyproject_round_trips_and_is_deterministic():
     parsed = tomllib.loads(first.decode())
     assert parsed["project"]["description"] == RESOLVED["description"]
     assert parsed["project"]["scripts"] == {"ledger-node": "ledger_node.cli:main"}
-    assert parsed["tool"]["setuptools"]["packages"]["find"]["where"] == ["src"]
+    # Explicit layout (F-M2-2): no auto-discovery table is emitted.
+    assert parsed["tool"]["setuptools"] == {
+        "packages": ["ledger_node"],
+        "package-dir": {"": "src"},
+    }
 
 
 def test_pyproject_renders_through_the_artifact_plan():
@@ -108,6 +112,30 @@ def test_pyproject_refuses_unresolved_ecosystem_undeclared_field_and_other_backe
         lower_pyproject(binding, other, ecosystem="python")
     with pytest.raises(InvalidTargetBinding):
         lower_pyproject(_binding(MAKEFILE_BINDING), RESOLVED, ecosystem="python")
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        {"where": ["src"]},
+        {"package_dir": {"": "src"}},
+        {"package_dir": {"": "../src"}, "packages": ["a"]},
+        {"package_dir": {"": "/src"}, "packages": ["a"]},
+        {"package_dir": {}, "packages": ["a"]},
+        {"package_dir": {"": "src"}, "packages": ["a-b"]},
+        {"package_dir": {"": "src"}, "packages": ["a", "a"]},
+        {"package_dir": {"": "src"}, "packages": []},
+        {"package_dir": {"": "src"}, "packages": ["a"], "where": ["src"]},
+    ],
+)
+def test_pyproject_refuses_layout_that_is_not_explicit(layout):
+    with pytest.raises(UnresolvedReference) as exc:
+        lower_pyproject(
+            _binding(PYPROJECT_BINDING),
+            {**RESOLVED, "package_layout": layout},
+            ecosystem="python",
+        )
+    assert exc.value.diagnostics == {"field": "package_layout"}
 
 
 def test_makefile_renders_only_resolved_operations():

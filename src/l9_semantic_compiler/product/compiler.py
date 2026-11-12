@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import hashlib
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -36,7 +37,14 @@ from ..passes.packaging import (
     require_packaging_mode,
     verify_included_sources,
 )
+from ..passes.node_distribution import (
+    NOT_DECLARED,
+    PYPROJECT_FILE,
+    node_distribution,
+    package_layout,
+)
 from ..passes.plan import construct_artifact_plan
+from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..engine.compiler import SemanticCompiler, _render_transactionally
 from ..engine.errors import (
@@ -2379,9 +2387,13 @@ def compile_node(
         repo_root,
         bound_paths,
         generated_paths=[a.relative_path for a in code_plan.artifacts]
-        + [_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE],
+        + [_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE, PYPROJECT_FILE],
     )
     included_plan = bound_source_artifacts(included, binding_ref)
+    # Node distribution (D-DIST, F-M2-1, F-M2-2): only from the product's declared packaging intent.
+    distribution, pyproject_plan = _node_distribution_plan(
+        product, authority, code_plan, bound_paths, closure.external_modules, target
+    )
     # python-gate-node@1 final_conformance_is_required_before_generated_artifacts_count_as_realized:
     # without compiled Stage 12 conformance the package is built but never realized.
     stage_12 = (
@@ -2401,6 +2413,7 @@ def compile_node(
         "package": payload["package"],
         "generated": generated,
         "conformance": {"status": conformance_status},
+        "distribution": distribution,
         # Never set by node-build's own run: realization needs a final conformance receipt
         # issued by l9-conformance (stage 15 final_conformance_receipt), an external input.
         "realized": False,
@@ -2482,13 +2495,64 @@ def compile_node(
         ],
     )
     plan = ArtifactPlan(
-        code_plan.schema, code_plan.artifacts + included_plan + evidence.artifacts
+        code_plan.schema,
+        code_plan.artifacts + included_plan + pyproject_plan + evidence.artifacts,
     )
     # Each sub-plan rejects its own duplicates; the union is re-checked across both.
     paths = [a.relative_path for a in plan.artifacts]
     if len(paths) != len(set(paths)):
         raise InvalidRequest("duplicate output path", diagnostics={"paths": paths})
     return NodeBuild(plan, manifest, receipt)
+
+
+def _generated_imports(artifacts) -> set[str]:
+    """Top-level modules the generated package imports absolutely (it has no relative imports)."""
+    tops: set[str] = set()
+    for art in artifacts:
+        for node in ast.walk(ast.parse(art.content)):
+            if isinstance(node, ast.Import):
+                tops.update(a.name.split(".")[0] for a in node.names)
+            elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+                tops.add(node.module.split(".")[0])
+    return tops
+
+
+def _node_distribution_plan(
+    product, authority, code_plan, bound_paths, external_modules, target
+) -> tuple[dict, tuple]:
+    """The node distribution record and its pyproject artifact, or ``not_declared`` and nothing."""
+    python_paths = [a.relative_path for a in code_plan.artifacts] + [
+        p for p in bound_paths if p.endswith(".py")
+    ]
+    repository = product.repository_ir.get("payload") or {}
+    if repository.get("packaging") is None:
+        return {"status": NOT_DECLARED}, ()
+    layout = package_layout(python_paths)
+    node_tops = {name.split(".")[0] for name in layout["packages"]}
+    modules = (
+        set(external_modules) | _generated_imports(code_plan.artifacts)
+    ) - node_tops
+    declared = node_distribution(repository, layout=layout, modules=modules)
+    if declared is None:  # packaging is present, so this is a defect, never a fallback
+        raise InvalidRequest("declared packaging produced no node distribution")
+    binding = authority.binding(PYPROJECT_BINDING)
+    if binding is None:
+        raise InvalidRequest(
+            "pyproject binding is not in the authority binding catalog",
+            diagnostics={"binding": PYPROJECT_BINDING},
+        )
+    # python-gate-node@1 realizes a Python package, so the ecosystem is Python by binding.
+    document = lower_pyproject(binding, declared.resolved, ecosystem="python")
+    plan = construct_artifact_plan(
+        (target("toml", document),),
+        [{"id": f"{PYPROJECT_BINDING}#{PYPROJECT_FILE}", "path": PYPROJECT_FILE}],
+    )
+    (artifact,) = plan.artifacts
+    record = {
+        **declared.record,
+        "pyproject": {"path": PYPROJECT_FILE, "digest": digest_bytes(artifact.content)},
+    }
+    return record, plan.artifacts
 
 
 def clear_node_build(output_dir) -> None:
@@ -2542,6 +2606,19 @@ def verify_node_build(output_dir) -> dict:
     verify_included_sources(
         out, (manifest.get("packaging") or {}).get("included_bound_sources") or []
     )
+    pyproject = (manifest.get("distribution") or {}).get("pyproject")
+    if pyproject is not None:
+        path = out / PYPROJECT_FILE
+        raw = path.read_bytes() if path.is_file() and not path.is_symlink() else None
+        if (
+            pyproject.get("path") != PYPROJECT_FILE
+            or raw is None
+            or digest_bytes(raw) != pyproject.get("digest")
+        ):
+            raise RevisionMismatch(
+                "node pyproject does not match its recorded digest",
+                diagnostics={"path": PYPROJECT_FILE},
+            )
     return manifest
 
 
