@@ -16,8 +16,8 @@ provenance:
   source_repository: Quantum-L9/.github
   source_pull_request: Quantum-L9/.github#247
   semantic_foundation: v3.40.0
-  source_revision: 821c4776fef0ec0527a09c15d0f6bd4b3490920d
-  source_tree: c2d927891d85b3a9a7865ee911385fd9b11c4fb1
+  source_revision: 44e02a090ea0e27f91c8fe3c245e2033ad80699f
+  source_tree: 9f702ddc7fdc7461da09e81a205e3ce572d8238e
   retrieval: git show <source_revision>:<path> (object store, not a working tree)
   git_blob_sha1:
     ops/fixtures/fixture-conformance-ir/negative/c01_witness_not_a_case.yaml: e7a5cfbf08ba3fc478ef0231c11c0d4938150f83
@@ -46,6 +46,9 @@ provenance:
     ops/fixtures/fixture-conformance-ir/negative/c24_static_obligation_with_execution_plan.yaml: ca0f0ab35c65502f6c3031e0bf77d07a186c6143
     ops/fixtures/fixture-conformance-ir/negative/c25_executable_obligation_without_plan.yaml: 6f21a4a76793d05d65510b99dd0a42a0aaf9183e
     ops/fixtures/fixture-conformance-ir/negative/c26_static_obligation_never_passes.yaml: 578d2a62562156221554bef905eab766d6d35c9f
+    ops/fixtures/fixture-conformance-ir/negative/c27_unresolved_case_outcome_never_passes.yaml: 6b7cd11526407e83d24a6e2858ec95c53125412a
+    ops/fixtures/fixture-conformance-ir/negative/c28_empty_plan_never_passes.yaml: 775982eda7b93b82f7a6732293e91ed4f12af82e
+    ops/fixtures/fixture-conformance-ir/negative/c29_unknown_case_outcome_fails_closed.yaml: ad651b6376ca614ef67147bd82ad1141ed2727d8
     ops/fixtures/fixture-conformance-ir/negative/e01_target_path_absent_is_error.yaml: 1e418d5f403cd1f162e453e8807edc9264c1baf0
     ops/fixtures/fixture-conformance-ir/negative/e02_observed_path_absent_is_error.yaml: 1fb7f32cd3929ff9277d029cacc55e9f3bf59068
     ops/fixtures/fixture-conformance-ir/negative/e03_is_absent_on_present_path_fails.yaml: 355913490c1fd42eb36c8a03775b7a1f607f8f9d
