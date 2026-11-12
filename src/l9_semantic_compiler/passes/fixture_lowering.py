@@ -6,8 +6,11 @@ The product supplies ``fixture_cases`` and ``unresolved``. The compiler derives 
 * ``authority`` -- the compiler's authority revision for this compilation;
 * ``interface_surface`` -- actions and forbidden actions lowered from the manifest ``interfaces``, and
   the harness entries of the product's l9.harness-surface/v1 document without ``implementation_ref``.
-  The fixture-IR schema names no manifest source for ``problem_contract_refs`` or ``setup_ports``, so
-  they are derived empty and any product-declared entry is refused as not lowerable;
+  The fixture-IR schema names no derivation source for ``problem_contract_refs`` or ``setup_ports``
+  (L1 refinement, coordinator ruling 3d): the product's value is accepted as authored, never
+  synthesized and never compared with an invented empty value, but every ref in it must resolve in
+  the target-contract index (the RepositorySpec's declared sources), or it is a typed refusal. Absent
+  from the product document, the field is refused as not declared;
 * ``law_index`` -- assembled from verified law sources only (ruling (i), interim law input U0, not
   ``l9.law-ir/v1``);
 * ``provenance`` -- the closure digest, the law index digest and the compiler version.
@@ -45,6 +48,8 @@ _DERIVED_BLOCKS = (
     "provenance",
 )
 _PRODUCT_BLOCKS = ("fixture_cases", "unresolved")
+# interface_surface fields for which the fixture-IR schema names no derivation source (ruling 3d).
+_AUTHORED_SURFACE_FIELDS = ("problem_contract_refs", "setup_ports")
 _LAW_ENTRY_LISTS = ("invariants", "laws")
 
 
@@ -66,8 +71,11 @@ class Lowering:
 
 
 def lower_interface_surface(
-    manifest: Mapping[str, Any], harness_surface: Mapping[str, Any] | None
+    manifest: Mapping[str, Any],
+    harness_surface: Mapping[str, Any] | None,
+    authored: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """The interface surface: derived fields lowered; ``_AUTHORED_SURFACE_FIELDS`` taken from *authored*."""
     interfaces = manifest.get("interfaces") or {}
     surface = harness_surface or {}
 
@@ -87,12 +95,72 @@ def lower_interface_surface(
             }
             for a in interfaces.get("actions") or []
         ],
-        "problem_contract_refs": [],
-        "setup_ports": [],
+        "problem_contract_refs": copy.deepcopy(
+            (authored or {}).get("problem_contract_refs")
+        ),
+        "setup_ports": copy.deepcopy((authored or {}).get("setup_ports")),
         "forbidden_actions": list(interfaces.get("forbidden_actions") or []),
         "harness_controls": strip(surface.get("harness_controls")),
         "harness_observations": strip(surface.get("harness_observations")),
     }
+
+
+def _authored_surface_refusals(
+    surface: Any, target_contracts: Mapping[str, str] | None
+) -> list[Refusal]:
+    """Ruling 3d: every ref in an authored-only interface_surface field resolves in the index."""
+    if not isinstance(surface, Mapping):
+        return [
+            Refusal(
+                "authored_surface_field_not_declared",
+                f"interface_surface.{name}",
+                "the product document declares no interface_surface",
+            )
+            for name in _AUTHORED_SURFACE_FIELDS
+        ]
+    refusals: list[Refusal] = []
+    for name in _AUTHORED_SURFACE_FIELDS:
+        where = f"interface_surface.{name}"
+        value = surface.get(name)
+        if not isinstance(value, list):
+            refusals.append(
+                Refusal(
+                    "authored_surface_field_not_declared",
+                    where,
+                    f"{name} has no derivation source and the product declares no list",
+                )
+            )
+            continue
+        refs: list[tuple[str, Any]] = []
+        for i, item in enumerate(value):
+            if name == "problem_contract_refs":
+                refs.append((f"{where}[{i}]", item))
+            elif isinstance(item, Mapping):
+                refs.append((f"{where}[{i}].port_ref", item.get("port_ref")))
+                refs.extend(
+                    (f"{where}[{i}].contract_refs[{j}]", ref)
+                    for j, ref in enumerate(item.get("contract_refs") or [None])
+                )
+            else:
+                refs.append((f"{where}[{i}]", item))
+        for field_path, ref in refs:
+            if target_contracts is None:
+                refusals.append(
+                    Refusal(
+                        "authored_ref_unresolved",
+                        field_path,
+                        "the target-contract index failed closed, so no ref resolves",
+                    )
+                )
+            elif not isinstance(ref, str) or ref not in target_contracts:
+                refusals.append(
+                    Refusal(
+                        "authored_ref_unresolved",
+                        field_path,
+                        f"{ref!r} is declared by no RepositorySpec authoritative source",
+                    )
+                )
+    return refusals
 
 
 def _first_difference(a: Any, b: Any, path: str) -> str | None:
@@ -204,6 +272,7 @@ def lower_fixture_ir(
     repository: Mapping[str, Any],
     repo_root: Path,
     compiler_version: str,
+    target_contracts: Mapping[str, str] | None,
 ) -> Lowering:
     """Derive the fixture IR; refuse every block that differs and every law that does not verify."""
     refusals: list[Refusal] = []
@@ -215,8 +284,10 @@ def lower_fixture_ir(
     if refusals:
         return Lowering(None, refusals)
     law_index: list[dict[str, Any]] = []
+    law_refused = False
     declared_laws = product_document.get("law_index")
     if not isinstance(declared_laws, list):
+        law_refused = True
         refusals.append(
             Refusal(
                 "law_index_source_not_declared",
@@ -227,9 +298,12 @@ def lower_fixture_ir(
     else:
         for entry in declared_laws:
             verified, problems = _verify_law(entry, repository, repo_root)
+            law_refused = law_refused or bool(problems)
             refusals.extend(problems)
             if verified is not None:
                 law_index.append(verified)
+    authored_surface = product_document.get("interface_surface")
+    refusals.extend(_authored_surface_refusals(authored_surface, target_contracts))
     product_ref = (manifest.get("product") or {}).get("id")
     derived: dict[str, Any] = {
         "schema": "l9.fixture-ir/v1",
@@ -239,7 +313,11 @@ def lower_fixture_ir(
             "compilation_profile_ref": "l9.compilation/product-build@1",
             "stage": "fixtures",
         },
-        "interface_surface": lower_interface_surface(manifest, harness_surface),
+        "interface_surface": lower_interface_surface(
+            manifest,
+            harness_surface,
+            authored_surface if isinstance(authored_surface, Mapping) else None,
+        ),
         "law_index": law_index,
         "fixture_cases": copy.deepcopy(product_document["fixture_cases"]),
         "unresolved": copy.deepcopy(product_document["unresolved"]),
@@ -252,7 +330,7 @@ def lower_fixture_ir(
     for name in _DERIVED_BLOCKS:
         if name not in product_document:
             continue
-        if name == "law_index" and refusals:
+        if name == "law_index" and law_refused:
             continue  # its entries are already refused one by one
         difference = _first_difference(product_document[name], derived[name], name)
         if difference is not None:

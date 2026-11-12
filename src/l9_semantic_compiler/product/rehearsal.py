@@ -40,12 +40,15 @@ from ..passes.conformance_ir import (
     derive_conformance_ir,
     obligation_verdict,
 )
-from ..passes.declared_sources import resolve_declared_source
+from ..passes.declared_sources import (
+    coordinate_contract_index,
+    resolve_declared_source,
+)
 from ..passes.fixture_ir import FixtureEvidence, fixture_ir_violations
 from ..passes.fixture_lowering import lower_fixture_ir, refusal_records
 from ..passes.harness_surface import harness_surface_violations
 from ..passes.pytest_suite import render_pytest_suite
-from .compiler import SemanticCompiler, compile_product
+from .compiler import SemanticCompiler, compile_product, target_contract_index
 
 REHEARSAL_PASSED = "rehearsal_passed"
 REHEARSAL_FAILED = "rehearsal_failed"
@@ -154,6 +157,16 @@ def rehearse(
 
     repo_root = Path(repository_path).resolve().parent
     repository = yaml.safe_load(Path(repository_path).read_text())
+    # The gate reports only that the target-contract index failed; name each refused coordinate.
+    refusals.extend(
+        _refusal(
+            "product_gate",
+            str(r.get("refusal")),
+            f"target_contract_index({r.get('coordinate')})",
+            str(r.get("detail")),
+        )
+        for r in coordinate_contract_index(repository, repo_root)[1]
+    )
     topology = yaml.safe_load(Path(topology_path).read_text())
     surface, cases, file_refusals, digests = _resolve_conformance_files(
         topology, repository, repo_root
@@ -183,6 +196,7 @@ def rehearse(
         repository=repository,
         repo_root=repo_root,
         compiler_version=SemanticCompiler.version,
+        target_contracts=target_contract_index(repository, repo_root),
     )
     refusals.extend(
         _refusal("fixtures", r["code"], r["field"], r["detail"])

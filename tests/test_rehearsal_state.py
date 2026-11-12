@@ -1,14 +1,13 @@
 """Conformance rehearsal on published l9-state candidates (Quantum-L9/l9-wip#39), as regression evidence.
 
-* 281712e: State before A9. Refused at the product gate, on all 31 law sources and on four restated
-  blocks.
-* 202a630: State after A9 (canonical law source, no restated subject/authority/provenance). Law
-  verification (i) passes for all 31 laws; still refused at the product gate and on
-  interface_surface.problem_contract_refs, for which the F1 schema names no manifest source.
+* 281712e: State before A9. Refused on all 31 law sources and on three restated blocks.
+* 202a630: State after A9 (canonical law source, no restated subject/authority/provenance). With
+  coordinate-declared contracts indexed (gap 1) and the authored problem_contract_refs resolving in
+  that index (ruling 3d), Stages 8 and 12 pass and the suite is rendered; execution stays pending.
 
 Evidence, not a target: the rehearsal must refuse exactly where the declarations do not meet rulings
-L1 and (i), and it must stop before any State code would run. No State code is imported or executed
-here: the rehearsal parses source (AST) and stops at Stage 8.
+L1, (i), gap 1 and 3d. No State code is imported or executed here: the rehearsal parses source (AST)
+and never runs the suite (tools/run_conformance_suite.py does, outside the compiler).
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ SPECIMENS = Path(__file__).parent / "specimens"
 SPECIMEN = SPECIMENS / "l9-state-281712e"
 SPECIMEN_A9 = SPECIMENS / "l9-state-202a630"
 F1 = Path(__file__).parent / "specimens" / "github-semantics-f1-v3.40.0" / "semantics"
-AUTHORITY = "Quantum-L9/.github@821c4776fef0ec0527a09c15d0f6bd4b3490920d"
+AUTHORITY = "Quantum-L9/.github@44e02a090ea0e27f91c8fe3c245e2033ad80699f"
 
 
 @pytest.mark.parametrize("specimen", [SPECIMEN, SPECIMEN_A9], ids=lambda p: p.name)
@@ -102,9 +101,9 @@ def test_rehearsal_fails_and_never_reaches_execution(record):
     assert record["artifacts"] == {}
 
 
-def test_product_gate_refuses_the_unindexed_operation_semantics_contract(record):
-    gate = [r["field"] for r in record["refusals"] if r["stage"] == "product_gate"]
-    assert gate == ["required_adapters_resolved", "required_ports_resolved"]
+def test_product_gate_resolves_the_coordinate_declared_operation_semantics(record):
+    assert record["stages"]["product_gate"] == {"resolved": True}
+    assert not [r for r in record["refusals"] if r["stage"] == "product_gate"]
 
 
 def test_conformance_files_resolve_on_raw_bytes(record):
@@ -124,12 +123,11 @@ def test_conformance_files_resolve_on_raw_bytes(record):
 def test_stage_8_refuses_state_restatements_and_unverifiable_laws(record):
     fixtures = [r for r in record["refusals"] if r["stage"] == "fixtures"]
     codes = collections.Counter(r["code"] for r in fixtures)
-    assert codes == {"product_file_ref_unresolved": 31, "derived_block_differs": 4}
+    assert codes == {"product_file_ref_unresolved": 31, "derived_block_differs": 3}
     assert sorted(
         r["field"] for r in fixtures if r["code"] == "derived_block_differs"
     ) == [
         "authority.authority_revision",
-        "interface_surface.problem_contract_refs[len 1 != 0]",
         "provenance.closure_digest",
         "subject.closure_digest",
     ]
@@ -146,17 +144,19 @@ def test_stage_8_refuses_state_restatements_and_unverifiable_laws(record):
     }
 
 
-def test_a9_law_sources_verify_and_two_gaps_remain(record_a9):
-    assert record_a9["status"] == REHEARSAL_FAILED
+def test_a9_passes_stages_8_and_12_and_renders_the_suite(record_a9):
+    assert record_a9["refusals"] == []
+    assert record_a9["status"] == REHEARSAL_FAILED  # never passed before execution
+    assert record_a9["stages"]["fixtures"] == {"status": "lowered", "refusals": 0}
+    assert record_a9["stages"]["execution"] == {"status": "pending"}
     assert record_a9["digests"]["fixture_case_refs[0]"] == (
         "sha256:90e55346e9c3f258a1c631bb77a533f47a4a918c45c8edf63f12d2e3175fb1e8"
     )
-    assert [(r["stage"], r["code"], r["field"]) for r in record_a9["refusals"]] == [
-        ("product_gate", "resolved_manifest_gate_failed", "required_adapters_resolved"),
-        ("product_gate", "resolved_manifest_gate_failed", "required_ports_resolved"),
-        (
-            "fixtures",
-            "derived_block_differs",
-            "interface_surface.problem_contract_refs[len 1 != 0]",
-        ),
-    ]
+    ir = record_a9["artifacts"]["conformance_ir"]
+    assert len(ir["obligations"]) == 31
+    assert set(record_a9["artifacts"]["suite"]) == {
+        "conftest.py",
+        "l9_conformance_cases.json",
+        "l9_conformance_eval.py",
+        "test_l9_conformance.py",
+    }

@@ -12,12 +12,21 @@ from test_fixture_ir import FixtureEvidence
 
 from l9_semantic_compiler.engine.canonical import digest_bytes
 from l9_semantic_compiler.passes.fixture_ir import fixture_ir_violations
-from l9_semantic_compiler.passes.fixture_lowering import lower_fixture_ir
+from l9_semantic_compiler.passes.fixture_lowering import (
+    lower_fixture_ir,
+    lower_interface_surface,
+)
 
 CLOSURE = "sha256:" + "1" * 64
 AUTHORITY = "Quantum-L9/.github@" + "2" * 40
 LAW_FILE = "laws/invariants.yaml"
 LAW_COORD = "urn:example:product:counter/invariants.yaml"
+PROBLEM = "urn:example:CounterProblem:1"
+# The target-contract index the compiler resolves from the RepositorySpec (ruling 3d input).
+TARGET_CONTRACTS = {
+    PROBLEM: "sha256:" + "3" * 64,
+    "urn:example:Seed:1": "sha256:" + "4" * 64,
+}
 
 MANIFEST = {
     "product": {"id": "urn:example:product:counter"},
@@ -102,9 +111,21 @@ def _repo(
     return {"source_surfaces": {"authoritative": {"laws": [entry]}}}, tmp_path
 
 
+def _surface(problem_contract_refs=(PROBLEM,), setup_ports=()) -> dict:
+    return lower_interface_surface(
+        MANIFEST,
+        SURFACE,
+        {
+            "problem_contract_refs": list(problem_contract_refs),
+            "setup_ports": list(setup_ports),
+        },
+    )
+
+
 def _document(tmp_path: Path, **extra) -> dict:
     raw = (tmp_path / LAW_FILE).read_bytes() if (tmp_path / LAW_FILE).exists() else b""
     return {
+        "interface_surface": _surface(),
         "law_index": [
             {
                 "law_ref": "urn:example:law:create-starts-at-zero",
@@ -124,7 +145,7 @@ def _document(tmp_path: Path, **extra) -> dict:
     }
 
 
-def _lower(tmp_path, document, repository, root):
+def _lower(tmp_path, document, repository, root, target_contracts=TARGET_CONTRACTS):
     return lower_fixture_ir(
         document,
         manifest=MANIFEST,
@@ -134,6 +155,7 @@ def _lower(tmp_path, document, repository, root):
         repository=repository,
         repo_root=root,
         compiler_version="l9-semantic-compiler@test",
+        target_contracts=target_contracts,
     )
 
 
@@ -209,17 +231,69 @@ def test_a_product_block_that_differs_is_refused_naming_the_field(
     ]
 
 
-def test_a_declared_setup_port_is_not_lowerable_and_refused(tmp_path):
+def test_authored_surface_fields_are_carried_as_authored_when_every_ref_resolves(
+    tmp_path,
+):
     repository, root = _repo(tmp_path)
-    derived = _lower(tmp_path, _document(tmp_path), repository, root).fixture_ir
-    surface = copy.deepcopy(derived["interface_surface"])
-    surface["setup_ports"] = [{"port_ref": "urn:x:port", "contract_refs": ["urn:x:c"]}]
-    lowering = _lower(
-        tmp_path, _document(tmp_path, interface_surface=surface), repository, root
-    )
-    assert [r.field for r in lowering.refusals] == [
-        "interface_surface.setup_ports[len 1 != 0]"
-    ]
+    port = {"port_ref": "urn:example:Seed:1", "contract_refs": ["urn:example:Seed:1"]}
+    document = _document(tmp_path, interface_surface=_surface(setup_ports=[port]))
+    lowering = _lower(tmp_path, document, repository, root)
+    assert lowering.refusals == []
+    surface = lowering.fixture_ir["interface_surface"]
+    assert surface["problem_contract_refs"] == [PROBLEM]
+    assert surface["setup_ports"] == [port]
+
+
+@pytest.mark.parametrize(
+    "surface, target_contracts, refused",
+    [
+        (
+            _surface(problem_contract_refs=["urn:example:Unknown:1"]),
+            TARGET_CONTRACTS,
+            [("authored_ref_unresolved", "interface_surface.problem_contract_refs[0]")],
+        ),
+        (
+            _surface(
+                setup_ports=[{"port_ref": "urn:x:port", "contract_refs": ["urn:x:c"]}]
+            ),
+            TARGET_CONTRACTS,
+            [
+                (
+                    "authored_ref_unresolved",
+                    "interface_surface.setup_ports[0].port_ref",
+                ),
+                (
+                    "authored_ref_unresolved",
+                    "interface_surface.setup_ports[0].contract_refs[0]",
+                ),
+            ],
+        ),
+        (
+            _surface(),
+            None,
+            [("authored_ref_unresolved", "interface_surface.problem_contract_refs[0]")],
+        ),
+        (
+            {k: v for k, v in _surface().items() if k != "problem_contract_refs"},
+            TARGET_CONTRACTS,
+            [
+                (
+                    "authored_surface_field_not_declared",
+                    "interface_surface.problem_contract_refs",
+                )
+            ],
+        ),
+    ],
+)
+def test_an_authored_ref_that_does_not_resolve_is_refused(
+    tmp_path, surface, target_contracts, refused
+):
+    """Ruling 3d: never synthesized, never compared with an invented empty value."""
+    repository, root = _repo(tmp_path)
+    document = _document(tmp_path, interface_surface=surface)
+    lowering = _lower(tmp_path, document, repository, root, target_contracts)
+    assert lowering.fixture_ir is None
+    assert [(r.code, r.field) for r in lowering.refusals][: len(refused)] == refused
 
 
 @pytest.mark.parametrize(

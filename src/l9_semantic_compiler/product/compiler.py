@@ -30,6 +30,7 @@ from ..passes.implementation import (
     realization_blockers,
 )
 from ..passes.conformance import COMPILED, compile_conformance_stages
+from ..passes.declared_sources import coordinate_contract_index
 from ..passes.packaging import (
     bound_import_closure,
     bound_source_artifacts,
@@ -764,7 +765,8 @@ def _document_contract_identities(document: Any) -> dict[str, str] | None:
 def _target_contract_index(repository: dict, repo_root: Path) -> dict[str, str] | None:
     """Exact contract identities owned by the target, each mapped to the digest of its declaring content.
 
-    Identities come from the target's declared authoritative sources only. Fails closed (None) when
+    Identities come from the target's declared authoritative sources only: catalog ids, JSON Schema
+    ``$id``s, and every declared ``coordinate`` (raw-bytes digest). Fails closed (None) when
     the declaring structure is malformed, when a declared source is missing or escapes the repository
     root, when a source cannot be parsed, when a schema claiming an identity is malformed, or when
     two sources claim one identity with different content. Path order never decides precedence.
@@ -789,7 +791,20 @@ def _target_contract_index(repository: dict, repo_root: Path) -> dict[str, str] 
             for identity, content in identities.items():
                 if index.setdefault(identity, content) != content:
                     return None
+    # Coordinator ruling (gap 1): every source surface declaring a `coordinate`, whatever its format,
+    # is a target-owned identity bound by its raw bytes; one unresolvable coordinate fails the index.
+    coordinates, refusals = coordinate_contract_index(repository, repo_root)
+    if refusals:
+        return None
+    for identity, content in coordinates.items():
+        if index.setdefault(identity, content) != content:
+            return None
     return index
+
+
+def target_contract_index(repository: dict, repo_root: Path) -> dict[str, str] | None:
+    """Public view of the target-contract index (None when it fails closed)."""
+    return _target_contract_index(repository, repo_root)
 
 
 def _entry_groups(container: dict, groups: tuple[str, ...]) -> list[Any] | None:

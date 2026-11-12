@@ -14,7 +14,10 @@ from l9_semantic_compiler.engine.errors import (
     RevisionMismatch,
     UnresolvedReference,
 )
-from l9_semantic_compiler.passes.declared_sources import resolve_declared_source
+from l9_semantic_compiler.passes.declared_sources import (
+    coordinate_contract_index,
+    resolve_declared_source,
+)
 
 REF = "urn:example:fixtures:Cases:1.0"
 BODY = b"schema: l9.fixture-ir/v1\n# authored\n"
@@ -99,3 +102,52 @@ def test_symlinked_source_and_unchosen_basis_are_refused(tmp_path):
         resolve_declared_source(
             repo, tmp_path, REF, expected_digest=digest_bytes(BODY), basis="unchosen"
         )  # type: ignore[arg-type]
+
+
+def test_coordinate_index_binds_every_declared_coordinate_by_raw_bytes(tmp_path):
+    """Gap 1: a coordinate-declared surface is a target-owned identity whatever its format."""
+    repo = _repo(
+        tmp_path,
+        {"path": "fixtures/cases.yaml", "coordinate": REF},
+        {"path": "fixtures/", "semantic_role": "no coordinate, not indexed"},
+    )
+    assert coordinate_contract_index(repo, tmp_path) == (
+        {REF: digest_bytes(BODY)},
+        [],
+    )
+
+
+@pytest.mark.parametrize(
+    "entries, refusal",
+    [
+        (
+            [{"path": "fixtures/absent.yaml", "coordinate": REF}],
+            "product_file_ref_unresolved",
+        ),
+        (
+            [{"path": "../outside.yaml", "coordinate": REF}],
+            "product_file_path_escapes_repository",
+        ),
+        (
+            [
+                {"path": "fixtures/cases.yaml", "coordinate": REF},
+                {"path": "fixtures/cases.yaml", "coordinate": REF},
+            ],
+            "product_file_ref_ambiguous",
+        ),
+        (
+            [
+                {
+                    "path": "fixtures/cases.yaml",
+                    "coordinate": REF,
+                    "digest": "sha256:" + "0" * 64,
+                }
+            ],
+            "product_file_digest_mismatch",
+        ),
+    ],
+)
+def test_an_unresolvable_coordinate_is_a_typed_refusal(tmp_path, entries, refusal):
+    index, refusals = coordinate_contract_index(_repo(tmp_path, *entries), tmp_path)
+    assert index == {}
+    assert [(r["coordinate"], r["refusal"]) for r in refusals] == [(REF, refusal)]

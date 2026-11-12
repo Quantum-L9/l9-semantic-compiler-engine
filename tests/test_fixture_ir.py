@@ -1,8 +1,8 @@
 """Stage 8 (``fixtures``): fixture-derivation-validator/v1 over the F1 candidate corpus.
 
 The schema and the positive/negative fixtures are the exact F1 candidate bytes carried in
-``tests/specimens/<F1_SPECIMEN>`` (Semantic Foundation v3.40.0, Quantum-L9/.github#247 821c477;
-candidate, not admitted). Every negative must be
+``tests/specimens/<F1_SPECIMEN>`` (Semantic Foundation v3.40.0, Quantum-L9/.github#247 44e02a0;
+schemas unchanged since 821c477; candidate, not admitted). Every negative must be
 rejected under the rule it names; the positive must pass every document rule. The fixtures are data:
 nothing from the specimen is executed.
 """

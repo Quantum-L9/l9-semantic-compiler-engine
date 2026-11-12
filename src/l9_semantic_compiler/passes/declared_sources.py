@@ -60,6 +60,44 @@ def _entries(repository: Mapping[str, Any]) -> list[Any]:
     return [entry for group in authoritative.values() for entry in group]
 
 
+def _entry_file(
+    entry: Mapping[str, Any], coordinate: str, repo_root: Path
+) -> tuple[str, bytes]:
+    """The repository-relative POSIX path and raw bytes of one declaring entry; typed refusal otherwise."""
+    path = entry.get("path")
+    if not isinstance(path, str) or not path or "\\" in path:
+        raise UnresolvedReference(
+            "declaring source path is not a repository-relative file path",
+            diagnostics={"coordinate": coordinate, "path": path, "refusal": UNRESOLVED},
+        )
+    normalized = posixpath.normpath(path)
+    if (
+        PurePosixPath(path).is_absolute()
+        or normalized == ".."
+        or normalized.startswith("../")
+    ):
+        raise UnresolvedReference(
+            "declaring source path escapes the repository",
+            diagnostics={"coordinate": coordinate, "path": path, "refusal": ESCAPES},
+        )
+    posix = PurePosixPath(normalized)
+    root = repo_root.resolve()
+    candidate = root
+    for part in posix.parts:
+        candidate = candidate / part
+        if candidate.is_symlink():
+            raise UnresolvedReference(
+                "declaring source is reached through a symlink",
+                diagnostics={"path": path, "refusal": UNRESOLVED},
+            )
+    if not candidate.is_file() or root not in candidate.resolve().parents:
+        raise UnresolvedReference(
+            "declaring source is not a file in the repository",
+            diagnostics={"path": path, "refusal": UNRESOLVED},
+        )
+    return posix.as_posix(), candidate.read_bytes()
+
+
 def resolve_declared_source(
     repository: Mapping[str, Any],
     repo_root: Path,
@@ -93,38 +131,7 @@ def resolve_declared_source(
                 "refusal": AMBIGUOUS,
             },
         )
-    path = declaring[0].get("path")
-    if not isinstance(path, str) or not path or "\\" in path:
-        raise UnresolvedReference(
-            "declaring source path is not a repository-relative file path",
-            diagnostics={"coordinate": coordinate, "path": path, "refusal": UNRESOLVED},
-        )
-    normalized = posixpath.normpath(path)
-    if (
-        PurePosixPath(path).is_absolute()
-        or normalized == ".."
-        or normalized.startswith("../")
-    ):
-        raise UnresolvedReference(
-            "declaring source path escapes the repository",
-            diagnostics={"coordinate": coordinate, "path": path, "refusal": ESCAPES},
-        )
-    posix = PurePosixPath(normalized)
-    root = repo_root.resolve()
-    candidate = root
-    for part in posix.parts:
-        candidate = candidate / part
-        if candidate.is_symlink():
-            raise UnresolvedReference(
-                "declaring source is reached through a symlink",
-                diagnostics={"path": path, "refusal": UNRESOLVED},
-            )
-    if not candidate.is_file() or root not in candidate.resolve().parents:
-        raise UnresolvedReference(
-            "declaring source is not a file in the repository",
-            diagnostics={"path": path, "refusal": UNRESOLVED},
-        )
-    content = candidate.read_bytes()
+    path, content = _entry_file(declaring[0], coordinate, repo_root)
     if basis == "raw_bytes":
         observed = digest_bytes(content)
     elif basis == "semantic":
@@ -143,4 +150,61 @@ def resolve_declared_source(
                 "refusal": DIGEST_MISMATCH,
             },
         )
-    return DeclaredSource(coordinate, posix.as_posix(), content, observed)
+    return DeclaredSource(coordinate, path, content, observed)
+
+
+def coordinate_contract_index(
+    repository: Mapping[str, Any], repo_root: Path
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Every coordinate a RepositorySpec authoritative source declares, bound to its raw-bytes digest.
+
+    Coordinator ruling (gap 1): the target-contract index carries every source surface that declares
+    a ``coordinate``, whatever its format, through the same resolution as a product file ref. An entry
+    that also declares a ``digest`` is verified against it. Returns the index and the typed refusals
+    (each the diagnostics of the refused resolution); any refusal fails the index closed upstream.
+    """
+    index: dict[str, str] = {}
+    refusals: list[dict[str, Any]] = []
+    try:
+        entries = _entries(repository)
+    except UnresolvedReference as exc:
+        return {}, [{"refusal": UNRESOLVED, "detail": str(exc)}]
+    declared: dict[str, list[Mapping[str, Any]]] = {}
+    for entry in entries:
+        if isinstance(entry, Mapping) and "coordinate" in entry:
+            declared.setdefault(str(entry["coordinate"]), []).append(entry)
+    for coordinate, declaring in declared.items():
+        try:
+            if not coordinate.strip():
+                raise UnresolvedReference(
+                    "declared coordinate is not a semantic ref",
+                    diagnostics={"coordinate": coordinate, "refusal": UNRESOLVED},
+                )
+            if len(declaring) > 1:
+                raise AmbiguousSemantics(
+                    "several RepositorySpec authoritative sources declare the coordinate",
+                    diagnostics={"coordinate": coordinate, "refusal": AMBIGUOUS},
+                )
+            _, content = _entry_file(declaring[0], coordinate, repo_root)
+            observed = digest_bytes(content)
+            if "digest" in declaring[0] and declaring[0]["digest"] != observed:
+                raise RevisionMismatch(
+                    "declared source bytes differ from the declared digest",
+                    diagnostics={
+                        "coordinate": coordinate,
+                        "expected": declaring[0]["digest"],
+                        "observed": observed,
+                        "refusal": DIGEST_MISMATCH,
+                    },
+                )
+        except (UnresolvedReference, AmbiguousSemantics, RevisionMismatch) as exc:
+            refusals.append(
+                {
+                    "coordinate": coordinate,
+                    "detail": str(exc),
+                    **(exc.diagnostics or {}),
+                }
+            )
+            continue
+        index[coordinate] = observed
+    return index, refusals
