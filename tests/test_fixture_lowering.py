@@ -47,6 +47,14 @@ MANIFEST = {
         ],
         "forbidden_actions": ["counter.hard_delete"],
     },
+    "ports": {
+        "outbound": [
+            {
+                "port_ref": "urn:example:port:Seed:1",
+                "contract_refs": ["urn:example:Seed:1"],
+            }
+        ]
+    },
 }
 SURFACE = {
     "schema": "l9.harness-surface/v1",
@@ -235,7 +243,10 @@ def test_authored_surface_fields_are_carried_as_authored_when_every_ref_resolves
     tmp_path,
 ):
     repository, root = _repo(tmp_path)
-    port = {"port_ref": "urn:example:Seed:1", "contract_refs": ["urn:example:Seed:1"]}
+    port = {
+        "port_ref": "urn:example:port:Seed:1",
+        "contract_refs": ["urn:example:Seed:1"],
+    }
     document = _document(tmp_path, interface_surface=_surface(setup_ports=[port]))
     lowering = _lower(tmp_path, document, repository, root)
     assert lowering.refusals == []
@@ -266,6 +277,37 @@ def test_authored_surface_fields_are_carried_as_authored_when_every_ref_resolves
                     "authored_ref_unresolved",
                     "interface_surface.setup_ports[0].contract_refs[0]",
                 ),
+            ],
+        ),
+        (
+            # A port ref is not a contract: it never resolves in the target-contract index.
+            _surface(
+                setup_ports=[
+                    {
+                        "port_ref": "urn:example:Seed:1",
+                        "contract_refs": ["urn:example:Seed:1"],
+                    }
+                ]
+            ),
+            TARGET_CONTRACTS,
+            [("authored_ref_unresolved", "interface_surface.setup_ports[0].port_ref")],
+        ),
+        (
+            # A declared port whose contract ref is outside the index.
+            _surface(
+                setup_ports=[
+                    {
+                        "port_ref": "urn:example:port:Seed:1",
+                        "contract_refs": ["urn:x:c"],
+                    }
+                ]
+            ),
+            TARGET_CONTRACTS,
+            [
+                (
+                    "authored_ref_unresolved",
+                    "interface_surface.setup_ports[0].contract_refs[0]",
+                )
             ],
         ),
         (

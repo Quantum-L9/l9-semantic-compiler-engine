@@ -9,8 +9,10 @@ The product supplies ``fixture_cases`` and ``unresolved``. The compiler derives 
   The fixture-IR schema names no derivation source for ``problem_contract_refs`` or ``setup_ports``
   (L1 refinement, coordinator ruling 3d): the product's value is accepted as authored, never
   synthesized and never compared with an invented empty value, but every ref in it must resolve in
-  the target-contract index (the RepositorySpec's declared sources), or it is a typed refusal. Absent
-  from the product document, the field is refused as not declared;
+  its own declared namespace, or it is a typed refusal: a contract ref in the target-contract index
+  (the RepositorySpec's declared sources), a ``setup_ports[].port_ref`` among the product topology's
+  declared ports (ruling 3d(b)). Absent from the product document, the field is refused as not
+  declared;
 * ``law_index`` -- assembled from verified law sources only (ruling (i), interim law input U0, not
   ``l9.law-ir/v1``);
 * ``provenance`` -- the closure digest, the law index digest and the compiler version.
@@ -105,10 +107,30 @@ def lower_interface_surface(
     }
 
 
+def declared_port_refs(manifest: Mapping[str, Any]) -> set[str]:
+    """Every ``port_ref`` the ProductManifest's ``ports`` (the product topology's) declares."""
+    ports = manifest.get("ports")
+    if not isinstance(ports, Mapping):
+        return set()
+    return {
+        entry["port_ref"]
+        for group in ports.values()
+        if isinstance(group, list)
+        for entry in group
+        if isinstance(entry, Mapping) and isinstance(entry.get("port_ref"), str)
+    }
+
+
 def _authored_surface_refusals(
-    surface: Any, target_contracts: Mapping[str, str] | None
+    surface: Any,
+    target_contracts: Mapping[str, str] | None,
+    port_refs: set[str],
 ) -> list[Refusal]:
-    """Ruling 3d: every ref in an authored-only interface_surface field resolves in the index."""
+    """Ruling 3d: every ref in an authored-only interface_surface field resolves in its own namespace.
+
+    Contract refs (``problem_contract_refs``, ``setup_ports[].contract_refs``) resolve in the
+    target-contract index; ``setup_ports[].port_ref`` resolves against the topology's declared ports.
+    """
     if not isinstance(surface, Mapping):
         return [
             Refusal(
@@ -136,7 +158,15 @@ def _authored_surface_refusals(
             if name == "problem_contract_refs":
                 refs.append((f"{where}[{i}]", item))
             elif isinstance(item, Mapping):
-                refs.append((f"{where}[{i}].port_ref", item.get("port_ref")))
+                port = item.get("port_ref")
+                if not isinstance(port, str) or port not in port_refs:
+                    refusals.append(
+                        Refusal(
+                            "authored_ref_unresolved",
+                            f"{where}[{i}].port_ref",
+                            f"{port!r} is declared by no port of the product topology",
+                        )
+                    )
                 refs.extend(
                     (f"{where}[{i}].contract_refs[{j}]", ref)
                     for j, ref in enumerate(item.get("contract_refs") or [None])
@@ -303,7 +333,11 @@ def lower_fixture_ir(
             if verified is not None:
                 law_index.append(verified)
     authored_surface = product_document.get("interface_surface")
-    refusals.extend(_authored_surface_refusals(authored_surface, target_contracts))
+    refusals.extend(
+        _authored_surface_refusals(
+            authored_surface, target_contracts, declared_port_refs(manifest)
+        )
+    )
     product_ref = (manifest.get("product") or {}).get("id")
     derived: dict[str, Any] = {
         "schema": "l9.fixture-ir/v1",
