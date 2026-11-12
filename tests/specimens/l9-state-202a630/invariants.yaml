@@ -1,0 +1,56 @@
+schema: l9.state.invariants/v3
+revision: l9.state.root/invariants@v3
+owner: Quantum-L9/l9-state
+status: LOCKED
+upstream_semantic_authority:
+  repository: Quantum-L9/.github
+  revision: dcd9d0092740756c19ac681d399bd438409bdc52
+  semantic_foundation: v3.36.0
+  previous_revision: 08912f391c0a6672957f40cbd9b0db285f82ed86
+  archetype: l9.node-archetype/authoritative-state@1
+  note: "Upstream global architecture law constrains realization; l9-state retains product-specific semantic ownership."
+architecture_delta:
+  date: 2026-09-27
+  authority: user_approved
+  resolves: [F-003, F-004, A-001]
+retired_legacy_aliases:
+  status: retired
+  rule: >-
+    Provenance only. These identifiers have no target in Quantum-L9/.github at the pinned
+    revision and MUST NOT be resolved or cited as global law; cite the STATE-* id.
+  aliases:
+    L9-008: STATE-ATOMIC-001
+    L9-009: STATE-DOMAIN-001
+    L9-010: STATE-FENCE-001
+invariants:
+  - {id: STATE-ATOMIC-001, class: atomicity, statement: "State mutation commits projection, immutable revision, event, and receipt atomically.", verification_class: fixture_replay}
+  - {id: STATE-DOMAIN-001, class: authority, statement: "State core contains no domain-specific WorkItem/agent/business branches.", verification_class: static_inspection}
+  - {id: STATE-FENCE-001, class: concurrency, statement: "Fence lineage is monotonic and stale claims never authorize mutation.", verification_class: fixture_replay}
+  - {id: STATE-IDEMP-001, class: idempotency, statement: "One scoped operation ID binds exactly one action and canonical request digest.", verification_class: fixture_replay}
+  - {id: STATE-REV-001, class: revision, statement: "Revision starts at 0 and increments exactly once per state mutation; object identity is never reused.", verification_class: fixture_replay}
+  - {id: STATE-SCHEMA-001, class: schema, statement: "v1 schema binding is immutable per object and schema meaning remains external.", verification_class: fixture_replay}
+  - {id: STATE-PROVIDER-001, class: provider, statement: "Public/domain contracts contain no storage-provider syntax or identifiers.", verification_class: static_inspection}
+  - {id: STATE-JOURNAL-001, class: events, statement: "The canonical journal is the sole authoritative mutation-event/outbox source.", verification_class: fixture_replay}
+  - {id: STATE-CURSOR-001, class: recovery, statement: "Public cursors are State-issued and provider-independent.", verification_class: fixture_replay}
+  - {id: STATE-CLAIM-001, class: authority, statement: "Claims coordinate writers but do not grant business authority.", verification_class: fixture_replay}
+  - {id: STATE-TENANT-001, class: security, statement: "Trusted tenant identity is transport-derived and present in every persistence key.", verification_class: fixture_replay}
+  - {id: STATE-READ-001, class: persistence, statement: "Read observations do not create durable mutation receipts.", verification_class: fixture_replay}
+  - {id: STATE-RETENTION-001, class: retention, statement: "TTL cleanup is never semantic authority for leases, operations, tombstones, or erasure.", verification_class: fixture_replay}
+  - {id: STATE-RECOVERY-001, class: recovery, statement: "Ambiguous mutation completion is reconciled by operation receipt before retry.", verification_class: fixture_replay}
+  - {id: STATE-EVENT-001, class: ordering, statement: "Journal order is total within scope only.", verification_class: fixture_replay}
+  - {id: STATE-GATE-001, class: transport, statement: "All inter-node traffic is Gate-mediated.", verification_class: fixture_replay}
+  - {id: STATE-BIRTH-001, class: ownership, statement: "l9-state never owns repository/node birth machinery.", verification_class: static_inspection}
+  - {id: STATE-EVENT-OPT-001, class: leverage, statement: "Push/change-stream execution is deferred until it proves leverage; correctness uses durable journal polling.", verification_class: fixture_replay}
+  - {id: STATE-BUDGET-001, class: deadline, statement: "Gate timeout is the sole request-budget authority; State may shrink but never extend it.", verification_class: fixture_replay}
+  - {id: STATE-BUDGET-002, class: deadline, statement: "Provider retries, transaction retries, commit attempts, and reconciliation never outlive ExecutionBudget.", verification_class: external_runtime_evidence}
+  - {id: STATE-OUTCOME-001, class: idempotency, statement: "An admitted OperationKey has at most one durable terminal receipt.", verification_class: fixture_replay}
+  - {id: STATE-OUTCOME-002, class: outcome, statement: "Committed, conflict, and refused are terminal receipt states; expected mutation outcomes are data.", verification_class: fixture_replay}
+  - {id: STATE-OUTCOME-003, class: idempotency, statement: "A terminal OperationKey is never re-evaluated; changed-world retry requires a new operation_id.", verification_class: fixture_replay}
+  - {id: STATE-AMBIGUITY-001, class: recovery, statement: "Once commit may have occurred, semantic execution stops and only authoritative reconciliation is allowed.", verification_class: fixture_replay}
+  - {id: STATE-PROBLEM-001, class: outcome, statement: "StateProblem is never persisted as an authoritative operation receipt.", verification_class: fixture_replay}
+  - {id: STATE-RETRY-001, class: recovery, statement: "retry_class describes retry safety, not workflow recovery.", verification_class: fixture_replay}
+  - {id: STATE-RETRY-002, class: recovery, statement: "Recovery after a terminal receipt is reason-code guidance and uses a new operation identity.", verification_class: fixture_replay}
+  - {id: STATE-LIFECYCLE-001, class: lifecycle, statement: "v1 lifecycle is active -> tombstoned -> active by retained restore; erased is terminal.", verification_class: fixture_replay}
+  - {id: STATE-RESTORE-001, class: lifecycle, statement: "Restore requires a retained prior revision of the same tombstoned object and always creates a new active revision.", verification_class: fixture_replay}
+  - {id: STATE-ERASE-001, class: retention, statement: "Hard erase scrubs retained payload bytes while preserving object identity, revision continuity, fence lineage, journal metadata, and operation replay safety.", verification_class: fixture_replay}
+  - {id: STATE-RETENTION-002, class: authority, statement: "State executes hard-erasure mechanics only from externally authorized retention decisions and never invents retention policy.", verification_class: fixture_replay}

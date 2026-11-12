@@ -1,8 +1,14 @@
-"""Conformance rehearsal on the published l9-state candidate (Quantum-L9/l9-wip#39, 281712e).
+"""Conformance rehearsal on published l9-state candidates (Quantum-L9/l9-wip#39), as regression evidence.
 
-Evidence, not a target: the rehearsal must refuse exactly where State's own declarations do not meet
-rulings L1 and (i), and it must stop before any State code would run. No State code is imported or
-executed here: the rehearsal parses source (AST) and stops at Stage 8.
+* 281712e: State before A9. Refused at the product gate, on all 31 law sources and on four restated
+  blocks.
+* 202a630: State after A9 (canonical law source, no restated subject/authority/provenance). Law
+  verification (i) passes for all 31 laws; still refused at the product gate and on
+  interface_surface.problem_contract_refs, for which the F1 schema names no manifest source.
+
+Evidence, not a target: the rehearsal must refuse exactly where the declarations do not meet rulings
+L1 and (i), and it must stop before any State code would run. No State code is imported or executed
+here: the rehearsal parses source (AST) and stops at Stage 8.
 """
 
 from __future__ import annotations
@@ -18,31 +24,33 @@ import yaml
 
 from l9_semantic_compiler.product.rehearsal import REHEARSAL_FAILED, rehearse
 
-SPECIMEN = Path(__file__).parent / "specimens" / "l9-state-281712e"
+SPECIMENS = Path(__file__).parent / "specimens"
+SPECIMEN = SPECIMENS / "l9-state-281712e"
+SPECIMEN_A9 = SPECIMENS / "l9-state-202a630"
 F1 = Path(__file__).parent / "specimens" / "github-semantics-f1-v3.40.0" / "semantics"
 AUTHORITY = "Quantum-L9/.github@821c4776fef0ec0527a09c15d0f6bd4b3490920d"
 
 
-def test_specimen_bytes_are_the_recorded_git_blobs():
-    record = yaml.safe_load((SPECIMEN / "SPECIMEN.yaml").read_text())
-    archive = (SPECIMEN / "source.tar.gz").read_bytes()
+@pytest.mark.parametrize("specimen", [SPECIMEN, SPECIMEN_A9], ids=lambda p: p.name)
+def test_specimen_bytes_are_the_recorded_git_blobs(specimen):
+    record = yaml.safe_load((specimen / "SPECIMEN.yaml").read_text())
+    archive = (specimen / "source.tar.gz").read_bytes()
     assert (
         "sha256:" + hashlib.sha256(archive).hexdigest() == record["archive"]["sha256"]
     )
-    with tarfile.open(SPECIMEN / "source.tar.gz") as tar:
+    with tarfile.open(specimen / "source.tar.gz") as tar:
         members = {
             m.name: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()
         }  # type: ignore[union-attr]
     for rel, blob in record["git_blob_sha1"].items():
-        data = members[rel] if rel.startswith("src/") else (SPECIMEN / rel).read_bytes()
+        data = members[rel] if rel.startswith("src/") else (specimen / rel).read_bytes()
         assert hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == blob, rel
     assert set(members) == {r for r in record["git_blob_sha1"] if r.startswith("src/")}
 
 
-@pytest.fixture(scope="module")
-def record(tmp_path_factory):
+def _rehearse(tmp_path_factory, specimen):
     root = tmp_path_factory.mktemp("rehearsal") / "l9-state"
-    shutil.copytree(SPECIMEN, root)
+    shutil.copytree(specimen, root)
     shutil.copytree(
         Path("authority/admitted/.github"), root / "authority/admitted/.github"
     )
@@ -75,6 +83,16 @@ def record(tmp_path_factory):
         authority_revision=AUTHORITY,
         schemas=schemas,
     )
+
+
+@pytest.fixture(scope="module")
+def record(tmp_path_factory):
+    return _rehearse(tmp_path_factory, SPECIMEN)
+
+
+@pytest.fixture(scope="module")
+def record_a9(tmp_path_factory):
+    return _rehearse(tmp_path_factory, SPECIMEN_A9)
 
 
 def test_rehearsal_fails_and_never_reaches_execution(record):
@@ -126,3 +144,19 @@ def test_stage_8_refuses_state_restatements_and_unverifiable_laws(record):
             )["law_index"]
         }
     }
+
+
+def test_a9_law_sources_verify_and_two_gaps_remain(record_a9):
+    assert record_a9["status"] == REHEARSAL_FAILED
+    assert record_a9["digests"]["fixture_case_refs[0]"] == (
+        "sha256:90e55346e9c3f258a1c631bb77a533f47a4a918c45c8edf63f12d2e3175fb1e8"
+    )
+    assert [(r["stage"], r["code"], r["field"]) for r in record_a9["refusals"]] == [
+        ("product_gate", "resolved_manifest_gate_failed", "required_adapters_resolved"),
+        ("product_gate", "resolved_manifest_gate_failed", "required_ports_resolved"),
+        (
+            "fixtures",
+            "derived_block_differs",
+            "interface_surface.problem_contract_refs[len 1 != 0]",
+        ),
+    ]
