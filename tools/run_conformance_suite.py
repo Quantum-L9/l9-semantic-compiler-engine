@@ -48,8 +48,12 @@ def run_suite(
     factory: Mapping[str, str],
     timeout: int,
     python: str = sys.executable,
+    log: Path | None = None,
 ) -> tuple[dict[str, str] | None, str]:
-    """Per-case outcomes, or None and the reason the suite did not complete."""
+    """Per-case outcomes, or None and the reason the suite did not complete.
+
+    ``log`` receives the command line and pytest's combined output (evidence; not the verdict).
+    """
     module_file = product_root / factory["module_path"]
     if (
         not module_file.is_file()
@@ -74,17 +78,10 @@ def run_suite(
             HTTPS_PROXY="http://127.0.0.1:9",
             NO_PROXY="",
         )
+        command = [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(work)]
         try:
-            subprocess.run(
-                [
-                    python,
-                    "-m",
-                    "pytest",
-                    "-q",
-                    "-p",
-                    "no:cacheprovider",
-                    str(work),
-                ],
+            completed = subprocess.run(
+                command,
                 cwd=work,
                 env=env,
                 capture_output=True,
@@ -93,6 +90,12 @@ def run_suite(
             )
         except subprocess.TimeoutExpired:
             return None, f"the suite exceeded the {timeout}s timeout"
+        if log is not None:
+            log.write_bytes(
+                (" ".join(command) + "\n").encode()
+                + completed.stdout
+                + completed.stderr
+            )
         if not outcomes.is_file():
             return None, "the suite wrote no outcome record"
         return json.loads(outcomes.read_text()), ""
@@ -108,6 +111,9 @@ def main(argv: list[str] | None = None) -> int:
         "--python", required=True, help="rehearsal-only venv interpreter"
     )
     parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument(
+        "--log", type=Path, help="write the command and pytest output here"
+    )
     args = parser.parse_args(argv)
     outcomes, reason = run_suite(
         args.suite_dir,
@@ -115,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         json.loads(args.factory.read_text()),
         args.timeout,
         args.python,
+        args.log,
     )
     args.outcomes.write_text(
         json.dumps({"outcomes": outcomes, "reason": reason}, sort_keys=True, indent=1)

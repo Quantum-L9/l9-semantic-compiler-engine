@@ -4,6 +4,10 @@
 * 202a630: State after A9 (canonical law source, no restated subject/authority/provenance). With
   coordinate-declared contracts indexed (gap 1) and the authored problem_contract_refs resolving in
   that index (ruling 3d), Stages 8 and 12 pass and the suite is rendered; execution stays pending.
+* 711da68: State after A10, which adds the State-owned conformance driver factory
+  (l9_state_conformance_harness.driver:create_driver). 0 refusals; the factory passes the static
+  checks (under the declared harness root, raw digest recorded). The suite itself runs only in the
+  rehearsal runner, never here.
 
 Evidence, not a target: the rehearsal must refuse exactly where the declarations do not meet rulings
 L1, (i), gap 1 and 3d. No State code is imported or executed here: the rehearsal parses source (AST)
@@ -26,11 +30,15 @@ from l9_semantic_compiler.product.rehearsal import REHEARSAL_FAILED, rehearse
 SPECIMENS = Path(__file__).parent / "specimens"
 SPECIMEN = SPECIMENS / "l9-state-281712e"
 SPECIMEN_A9 = SPECIMENS / "l9-state-202a630"
+SPECIMEN_A10 = SPECIMENS / "l9-state-711da68"
+STATE_DRIVER = "l9_state_conformance_harness.driver:create_driver"
 F1 = Path(__file__).parent / "specimens" / "github-semantics-f1-v3.40.0" / "semantics"
 AUTHORITY = "Quantum-L9/.github@44e02a090ea0e27f91c8fe3c245e2033ad80699f"
 
 
-@pytest.mark.parametrize("specimen", [SPECIMEN, SPECIMEN_A9], ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "specimen", [SPECIMEN, SPECIMEN_A9, SPECIMEN_A10], ids=lambda p: p.name
+)
 def test_specimen_bytes_are_the_recorded_git_blobs(specimen):
     record = yaml.safe_load((specimen / "SPECIMEN.yaml").read_text())
     archive = (specimen / "source.tar.gz").read_bytes()
@@ -183,3 +191,19 @@ def test_a9_driver_factory_input_is_checked_statically(tmp_path_factory, driver,
     record = _rehearse(tmp_path_factory, SPECIMEN_A9, driver)
     assert [(r["stage"], r["code"]) for r in record["refusals"]] == [("driver", code)]
     assert "driver_factory" not in record
+
+
+def test_a10_driver_factory_is_checked_and_recorded_with_zero_refusals(
+    tmp_path_factory,
+):
+    record = _rehearse(tmp_path_factory, SPECIMEN_A10, STATE_DRIVER)
+    assert record["refusals"] == []
+    assert record["stages"]["execution"] == {"status": "pending"}
+    assert record["driver_factory"] == {
+        "driver": STATE_DRIVER,
+        "module_path": "src/l9_state_conformance_harness/driver.py",
+        "harness_root": "src/l9_state_conformance_harness",
+        "import_root": "src",
+        "digest": "sha256:efa18eeb555631c0b5dc3fe793dd01c8eb5ef1ae1200ed4bac69329c7bb4662c",
+    }
+    assert len(record["artifacts"]["conformance_ir"]["obligations"]) == 31
