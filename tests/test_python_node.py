@@ -673,8 +673,11 @@ def test_n20_output_traversal_and_symlink_escape(ledger, tmp_path):
     out = tmp_path / "node"
     out.mkdir()
     (out / "src").symlink_to(outside, target_is_directory=True)
-    with pytest.raises(InvalidRequest):
+    # Refused before any write: a symlink in the node directory is a stray entry (F-NB-1), which
+    # pre-empts the renderer's own escape check.
+    with pytest.raises(OutputPathForbidden) as exc:
         write_node_build(_node_from(args, product, implementation), out)
+    assert exc.value.diagnostics["stray"] == ["src"]
     assert list(outside.iterdir()) == []
 
 

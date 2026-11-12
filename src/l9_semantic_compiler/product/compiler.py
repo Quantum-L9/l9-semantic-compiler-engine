@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import os
 from dataclasses import asdict, dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, TypeGuard
 
 import yaml
@@ -49,6 +50,7 @@ from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..engine.compiler import SemanticCompiler, _render_transactionally
 from ..engine.errors import (
     InvalidRequest,
+    OutputPathForbidden,
     RevisionMismatch,
     SemanticCompilerError,
     StructuralValidationFailed,
@@ -2562,10 +2564,62 @@ def clear_node_build(output_dir) -> None:
         (out / name).unlink(missing_ok=True)
 
 
+def _stray_node_entries(out: Path, planned: set[str]) -> list[str]:
+    """Every entry of the node directory the plan does not account for (coordinator ruling F-NB-1).
+
+    A planned path is a regular file; its ancestors are the only directories. Any other regular
+    file, any directory with no planned file beneath it, and every symlink (even at a planned path)
+    is a stray. Nothing is deleted: the caller refuses and names the strays.
+    """
+    expected_dirs = {
+        str(parent)
+        for path in planned
+        for parent in PurePosixPath(path).parents
+        if str(parent) != "."
+    }
+    strays: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(out):
+        base = Path(dirpath).relative_to(out)
+        for name in list(dirnames):
+            rel = (base / name).as_posix()
+            if (Path(dirpath) / name).is_symlink() or rel not in expected_dirs:
+                strays.append(rel)
+                dirnames.remove(name)
+        for name in filenames:
+            rel = (base / name).as_posix()
+            entry = Path(dirpath) / name
+            if entry.is_symlink() or not entry.is_file() or rel not in planned:
+                strays.append(rel)
+    return sorted(strays)
+
+
+def _manifest_paths(manifest: dict) -> set[str]:
+    """Every file the node manifest attests, plus the two evidence files themselves."""
+    paths = {_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE}
+    paths.update(str(e.get("path")) for e in manifest.get("generated") or [])
+    paths.update(
+        str(e.get("path"))
+        for e in (manifest.get("packaging") or {}).get("included_bound_sources") or []
+    )
+    pyproject = (manifest.get("distribution") or {}).get("pyproject")
+    if pyproject is not None:
+        paths.add(str(pyproject.get("path")))
+    return paths
+
+
 def write_node_build(build: NodeBuild, output_dir) -> list[str]:
-    """Write the package and its evidence through the transactional renderer; return rewritten paths."""
+    """Write the package and its evidence through the transactional renderer; return rewritten paths.
+
+    Refuses, writing nothing, when the node directory already holds anything outside the plan.
+    """
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
+    strays = _stray_node_entries(out, {a.relative_path for a in build.plan.artifacts})
+    if strays:
+        raise OutputPathForbidden(
+            "node output directory holds entries outside the artifact plan",
+            diagnostics={"output_dir": str(out), "stray": strays},
+        )
     _, rewritten, _ = _render_transactionally(
         root=out,
         plan=build.plan,
@@ -2619,6 +2673,13 @@ def verify_node_build(output_dir) -> dict:
                 "node pyproject does not match its recorded digest",
                 diagnostics={"path": PYPROJECT_FILE},
             )
+    # The whole directory is attested, not only the listed files (F-NB-1).
+    strays = _stray_node_entries(out, _manifest_paths(manifest))
+    if strays:
+        raise RevisionMismatch(
+            "node directory holds entries its manifest does not attest",
+            diagnostics={"stray": strays},
+        )
     return manifest
 
 
