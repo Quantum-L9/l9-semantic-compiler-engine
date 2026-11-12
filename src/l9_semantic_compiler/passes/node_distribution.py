@@ -8,7 +8,8 @@ no distribution at all (it is built, but not installable).
 
 Import coverage (coordinator ruling F-M2-1): every non-stdlib top-level module the node imports,
 from the bound product source or the generated package, must be covered by a dependency the product
-declares, in its base dependencies or in a named extra. Provision through another package's
+declares, in its base dependencies or in an extra the node distribution declares it carries
+(``node_distribution.extras``; nothing is carried by default). Provision through another package's
 dependencies does not count. A module is covered by a requirement whose normalized distribution
 name equals the module name; no other import-name mapping is supported, so any other spelling is
 refused, naming the module.
@@ -202,7 +203,24 @@ def node_distribution(
             "declared dependencies are not lists",
             diagnostics={"field": "packaging.runtime_dependencies"},
         )
-    coverage = import_coverage(modules, runtime=runtime, extras=extras)
+    # The node carries exactly the extras the product declares for it (coordinator ruling): no
+    # library extra (e.g. `dev`) is carried by default, and only carried extras cover imports.
+    carried = _field(node, "extras", "packaging.node_distribution.extras")
+    if (
+        not isinstance(carried, list)
+        or not all(isinstance(e, str) and e in extras for e in carried)
+        or len(carried) != len(set(carried))
+    ):
+        raise UnresolvedReference(
+            "node extras are not distinct names of declared optional dependency groups",
+            diagnostics={
+                "field": "packaging.node_distribution.extras",
+                "observed": carried,
+                "declared": sorted(extras),
+            },
+        )
+    node_extras = {e: list(extras[e]) for e in sorted(carried)}
+    coverage = import_coverage(modules, runtime=runtime, extras=node_extras)
     resolved = {
         "package_identity": name,
         "version_declaration": version,
@@ -217,8 +235,8 @@ def node_distribution(
             "packages": list(layout["packages"]),
         },
     }
-    if extras:
-        resolved["optional_dependency_groups"] = {k: list(v) for k, v in extras.items()}
+    if node_extras:
+        resolved["optional_dependency_groups"] = node_extras
     record = {
         "status": DECLARED,
         "name": name,
@@ -226,6 +244,7 @@ def node_distribution(
         "version": version,
         "version_source": source_ref,
         "version_source_status": source.get("status"),
+        "extras": sorted(carried),
         "packages": list(layout["packages"]),
         "import_coverage": coverage,
     }

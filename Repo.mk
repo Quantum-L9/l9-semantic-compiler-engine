@@ -21,7 +21,7 @@ PYTHON ?= python3
 # ---------------------------------------------------------------------------
 repo-setup: ## Install the Core-pinned toolchain and the compiler package
 	@$(PYTHON) -m pip install --only-binary :all: -r requirements-ci.txt
-	@$(PYTHON) -m pip install -e .
+	@$(PYTHON) -m pip install -e '.[dev]'
 
 # Structural validation of the self-hosted seed contracts (product-topology,
 # repository-spec, workflow-spec). Read-only: no generated artifact is written.

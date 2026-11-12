@@ -2,14 +2,18 @@
 
 The State packaging block below is State's own declaration at Quantum-L9/l9-wip agent/r5/STATE
 401a94c (repository-spec.yaml ``packaging``), copied as data, with one addition: a machine-readable
-``version_source.ref``. State declares the version source in prose only; the compiler realizes a
-declared field reference, never prose.
+``version_source.ref``, and ``extras: [server]`` (requested of State by the coordinator). State
+declares the version source in prose only; the compiler realizes a declared field reference, never
+prose.
 """
 
 from __future__ import annotations
 
 import copy
+import subprocess
+import sys
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -55,6 +59,7 @@ STATE_PACKAGING = {
         "name": "l9-state-node",
         "status": "owner_confirmed",
         "version_source": {"ref": "packaging.version", "status": "owner_proposed"},
+        "extras": ["server"],
     },
 }
 STATE_PACKAGES = [
@@ -184,6 +189,18 @@ def test_absent_packaging_declares_no_distribution():
             "packaging.node_distribution.version_source.ref",
         ),
         (lambda p: p.pop("version"), "packaging.version"),
+        (
+            lambda p: p["node_distribution"].pop("extras"),
+            "packaging.node_distribution.extras",
+        ),
+        (
+            lambda p: p["node_distribution"].update(extras=["mongo"]),
+            "packaging.node_distribution.extras",
+        ),
+        (
+            lambda p: p["node_distribution"].update(extras=["server", "server"]),
+            "packaging.node_distribution.extras",
+        ),
         (lambda p: p.pop("runtime_dependencies"), "packaging.runtime_dependencies"),
     ],
 )
@@ -215,7 +232,8 @@ def test_state_node_pyproject_is_rendered_from_declared_values_only(tmp_path):
         "version": "0.1.0",
         "requires-python": ">=3.12",
         "dependencies": STATE_PACKAGING["runtime_dependencies"],
-        "optional-dependencies": STATE_PACKAGING["optional_dependencies"],
+        # Only the extras the node declares it carries; the library's `dev` extra is not carried.
+        "optional-dependencies": {"server": ["pymongo==4.18.2"]},
     }
     # Explicit layout: exactly the planned package directories, no auto-discovery.
     planned = sorted(
@@ -237,7 +255,8 @@ def test_state_node_pyproject_is_rendered_from_declared_values_only(tmp_path):
     assert coverage["fastapi"] == {"group": "base", "requirement": "fastapi>=0.115.0"}
     assert coverage["constellation_node_sdk"]["group"] == "base"
     assert coverage["pymongo"]["group"] == "extra"
-    assert coverage["pymongo"]["extras"] == ["dev", "server"]
+    assert coverage["pymongo"]["extras"] == ["server"]
+    assert distribution["extras"] == ["server"]
     assert not {"l9_state", "l9_state_node", "json"} & set(coverage)
 
 
@@ -257,3 +276,60 @@ def test_written_pyproject_is_verified_against_its_recorded_digest(tmp_path):
     (out / PYPROJECT_FILE).write_bytes((out / PYPROJECT_FILE).read_bytes() + b"\n")
     with pytest.raises(RevisionMismatch):
         verify_node_build(out)
+
+
+def test_an_extra_the_node_does_not_carry_covers_nothing(tmp_path):
+    """pymongo is declared in `dev` and `server`; a node carrying neither is refused on pymongo."""
+    packaging = copy.deepcopy(STATE_PACKAGING)
+    packaging["node_distribution"]["extras"] = []
+    with pytest.raises(UnresolvedReference) as exc:
+        _state_node(tmp_path, packaging)
+    assert exc.value.diagnostics["module"] == "pymongo"
+
+
+def test_built_wheel_contains_exactly_the_planned_packages_and_modules(tmp_path):
+    """F-M2-2: the explicit layout yields a wheel holding the node's files and nothing else.
+
+    Built offline with the environment's setuptools (dev dependency), without dependencies.
+    """
+    build = _state_node(tmp_path / "state")
+    out = tmp_path / "node"
+    write_node_build(build, out)
+    dist = tmp_path / "dist"
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "wheel",
+            "--no-build-isolation",
+            "--no-deps",
+            "--no-index",
+            "--quiet",
+            "--wheel-dir",
+            str(dist),
+            str(out),
+        ],
+        check=True,
+        cwd=tmp_path,
+    )
+    (wheel,) = dist.glob("*.whl")
+    assert wheel.name == "l9_state_node-0.1.0-py3-none-any.whl"
+    names = zipfile.ZipFile(wheel).namelist()
+    payload = sorted(
+        n for n in names if not n.startswith("l9_state_node-0.1.0.dist-info/")
+    )
+    planned = sorted(
+        a.relative_path[len("src/") :]
+        for a in build.plan.artifacts
+        if a.relative_path.endswith(".py")
+    )
+    assert payload == planned
+    assert (
+        sorted(
+            n.rsplit("/", 1)[0].replace("/", ".")
+            for n in payload
+            if n.endswith("/__init__.py")
+        )
+        == STATE_PACKAGES
+    )
