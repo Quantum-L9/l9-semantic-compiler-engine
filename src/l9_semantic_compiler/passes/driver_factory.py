@@ -1,0 +1,144 @@
+"""Conformance driver factory: an explicit rehearsal input (coordinator ruling on D2/D3).
+
+The product owns composition and call conventions. It provides one factory, ``module:factory``,
+returning an object with the pytest/v2 driver methods (``fresh_subject``, ``interface_action``,
+``harness_control``, ``harness_observation``, ``port_fixture``, ``result_contract``). The
+compiler never composes product internals and never maps call shapes by hand.
+
+l9.harness-surface/v1 has no field naming the factory (finding: an F1 successor declares the
+conformance driver factory in the harness surface), so the rehearsal takes it as an input and checks
+it here, statically. Nothing is imported: the module is located and parsed (AST) only; the factory is
+imported in the rehearsal subprocess alone (``tools/run_conformance_suite.py``).
+
+Checks, each a typed refusal:
+
+* ``driver_factory_malformed`` -- not ``dotted.module:identifier``;
+* ``driver_import_root_not_declared`` -- the RepositorySpec declares no
+  ``packaging.build_system.package_dir[""]`` (the import root the subprocess puts on ``PYTHONPATH``);
+* ``driver_harness_roots_not_declared`` -- no ``repository_structure.conformance_harness_roots``;
+* ``driver_module_unresolved`` -- not exactly one regular file (``<module>.py`` or
+  ``<module>/__init__.py``) under the import root, or a symlink on its path;
+* ``driver_module_outside_harness_roots`` -- the module file is under no declared harness root;
+* ``driver_factory_not_defined`` -- the module defines no top-level function or class of that name.
+
+The record carries the module path, its harness root, the import root and the raw-bytes digest of the
+module file, for the rehearsal receipt.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from collections.abc import Mapping
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from ..engine.canonical import digest_bytes
+from ..engine.errors import InvalidSpec
+from .harness_roots import declared_harness_roots, harness_root_of
+
+_SPEC = re.compile(r"^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*):([A-Za-z_]\w*)$")
+
+
+def _refusal(code: str, detail: str) -> dict[str, str]:
+    return {"code": code, "detail": detail}
+
+
+def _import_root(repository: Mapping[str, Any]) -> str | None:
+    packaging = repository.get("packaging")
+    build = packaging.get("build_system") if isinstance(packaging, Mapping) else None
+    package_dir = build.get("package_dir") if isinstance(build, Mapping) else None
+    root = package_dir.get("") if isinstance(package_dir, Mapping) else None
+    if not isinstance(root, str) or not root or root.startswith("/") or "\\" in root:
+        return None
+    parts = PurePosixPath(root).parts
+    if any(p in (".", "..") for p in parts):
+        return None
+    return PurePosixPath(*parts).as_posix()
+
+
+def _regular_file(repo_root: Path, rel: str) -> bool:
+    candidate = repo_root
+    for part in PurePosixPath(rel).parts:
+        candidate = candidate / part
+        if candidate.is_symlink():
+            return False
+    return candidate.is_file()
+
+
+def resolve_driver_factory(
+    driver: Any, repository: Mapping[str, Any], repo_root: Path
+) -> tuple[dict[str, str] | None, list[dict[str, str]]]:
+    """The checked factory record, or None and the typed refusals."""
+    match = _SPEC.match(driver) if isinstance(driver, str) else None
+    if match is None:
+        return None, [
+            _refusal("driver_factory_malformed", f"{driver!r} is not module:factory")
+        ]
+    module, factory = match.groups()
+    import_root = _import_root(repository)
+    if import_root is None:
+        return None, [
+            _refusal(
+                "driver_import_root_not_declared",
+                'packaging.build_system.package_dir[""] is not a relative path',
+            )
+        ]
+    structure = repository.get("repository_structure")
+    try:
+        roots = declared_harness_roots(
+            structure if isinstance(structure, Mapping) else {}
+        )
+    except InvalidSpec as exc:
+        roots = None
+        detail = str(exc)
+    else:
+        detail = "repository_structure.conformance_harness_roots is not declared"
+    if not roots:
+        return None, [_refusal("driver_harness_roots_not_declared", detail)]
+    stem = PurePosixPath(import_root, *module.split("."))
+    candidates = [
+        rel
+        for rel in (f"{stem}.py", f"{stem}/__init__.py")
+        if _regular_file(repo_root, rel)
+    ]
+    if len(candidates) != 1:
+        return None, [
+            _refusal(
+                "driver_module_unresolved",
+                f"{module} resolves to {len(candidates)} regular files under {import_root}/",
+            )
+        ]
+    path = candidates[0]
+    root = harness_root_of(path, roots)
+    if root is None:
+        return None, [
+            _refusal(
+                "driver_module_outside_harness_roots",
+                f"{path} is under no declared conformance harness root",
+            )
+        ]
+    content = (repo_root / path).read_bytes()
+    try:
+        tree = ast.parse(content, filename=path)
+    except SyntaxError as exc:
+        return None, [_refusal("driver_factory_not_defined", f"{path}: {exc.msg}")]
+    defined = {
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+    }
+    if factory not in defined:
+        return None, [
+            _refusal(
+                "driver_factory_not_defined",
+                f"{path} defines no top-level function or class {factory}",
+            )
+        ]
+    return {
+        "driver": driver,
+        "module_path": path,
+        "harness_root": root,
+        "import_root": import_root,
+        "digest": digest_bytes(content),
+    }, []

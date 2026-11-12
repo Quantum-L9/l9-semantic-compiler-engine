@@ -47,7 +47,7 @@ def test_specimen_bytes_are_the_recorded_git_blobs(specimen):
     assert set(members) == {r for r in record["git_blob_sha1"] if r.startswith("src/")}
 
 
-def _rehearse(tmp_path_factory, specimen):
+def _rehearse(tmp_path_factory, specimen, driver=None):
     root = tmp_path_factory.mktemp("rehearsal") / "l9-state"
     shutil.copytree(specimen, root)
     shutil.copytree(
@@ -81,6 +81,7 @@ def _rehearse(tmp_path_factory, specimen):
         authority_lock_path=root / "semantics.lock.yaml",
         authority_revision=AUTHORITY,
         schemas=schemas,
+        driver=driver,
     )
 
 
@@ -160,3 +161,25 @@ def test_a9_passes_stages_8_and_12_and_renders_the_suite(record_a9):
         "l9_conformance_eval.py",
         "test_l9_conformance.py",
     }
+
+
+@pytest.mark.parametrize(
+    "driver, code",
+    [
+        # State has not yet published its factory (ruling D2/D3).
+        (
+            "l9_state_conformance_harness.driver:conformance_driver",
+            "driver_module_unresolved",
+        ),
+        (
+            "l9_state_conformance_harness.controls:make_driver",
+            "driver_factory_not_defined",
+        ),
+        # State's own code outside the harness root is never a driver factory.
+        ("l9_state.service:StateService", "driver_module_outside_harness_roots"),
+    ],
+)
+def test_a9_driver_factory_input_is_checked_statically(tmp_path_factory, driver, code):
+    record = _rehearse(tmp_path_factory, SPECIMEN_A9, driver)
+    assert [(r["stage"], r["code"]) for r in record["refusals"]] == [("driver", code)]
+    assert "driver_factory" not in record

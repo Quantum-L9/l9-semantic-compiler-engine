@@ -14,7 +14,9 @@ Stages, in order:
    actions as evidence);
 4. Stage 8 lowering (ruling L1, law verification (i)), then the fixture-IR rules with evidence;
 5. Stage 12 derivation and the conformance-IR rules;
-6. the pytest/v2 suite, rendered;
+6. the pytest/v2 suite, rendered; an optional ``driver`` (``module:factory``, ruling D2/D3) is checked
+   statically by :func:`..passes.driver_factory.resolve_driver_factory` (under a declared conformance
+   harness root, raw digest recorded) and never imported here;
 7. execution: never here. The compiler does not run product code (tests/test_hardening.py forbids
    subprocess in the compiler package). ``tools/run_conformance_suite.py`` runs the rendered suite in a
    subprocess on a temporary copy (plugins disabled, timeout, no credentials, proxies closed) through a
@@ -40,6 +42,7 @@ from ..passes.conformance_ir import (
     derive_conformance_ir,
     obligation_verdict,
 )
+from ..passes.driver_factory import resolve_driver_factory
 from ..passes.declared_sources import (
     coordinate_contract_index,
     resolve_declared_source,
@@ -119,6 +122,7 @@ def rehearse(
     authority_lock_path: Path,
     authority_revision: str,
     schemas: Mapping[str, Mapping[str, Any]],
+    driver: str | None = None,
     **compile_args: Any,
 ) -> dict[str, Any]:
     """Run the rehearsal; its record holds status, stage results, refusals and artifact digests.
@@ -173,6 +177,16 @@ def rehearse(
     )
     refusals.extend(file_refusals)
     record["digests"].update(digests)
+    if driver is not None:
+        # Ruling D2/D3: an explicit input, checked statically; imported only by the suite runner.
+        factory, driver_refusals = resolve_driver_factory(driver, repository, repo_root)
+        refusals.extend(
+            _refusal("driver", r["code"], "driver_factory", r["detail"])
+            for r in driver_refusals
+        )
+        if factory is not None:
+            record["driver_factory"] = factory
+            record["digests"]["driver_factory"] = factory["digest"]
     if file_refusals or surface is None:
         return record
 

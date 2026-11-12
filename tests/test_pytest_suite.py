@@ -221,6 +221,7 @@ def test_external_runner_and_rehearsal_verdicts(tmp_path, suite_files):
     import importlib.util
 
     from l9_semantic_compiler.passes.conformance_ir import derive_conformance_ir
+    from l9_semantic_compiler.passes.driver_factory import resolve_driver_factory
     from l9_semantic_compiler.product.rehearsal import (
         REHEARSAL_FAILED,
         apply_outcomes,
@@ -236,13 +237,31 @@ def test_external_runner_and_rehearsal_verdicts(tmp_path, suite_files):
     suite_dir.mkdir()
     for name, content in suite_files.items():
         (suite_dir / name).write_bytes(content)
+    # A synthetic product whose driver factory lies under its declared conformance harness root.
     product = tmp_path / "product"
-    (product / "conformance_driver").mkdir(parents=True)
-    (product / "conformance_driver" / "counter_driver.py").write_text(COUNTER_DRIVER)
-    outcomes, reason = runner.run_suite(
-        suite_dir, product, "counter_driver:counter", 120
+    (product / "src" / "counter_harness").mkdir(parents=True)
+    (product / "src" / "counter_harness" / "counter_driver.py").write_text(
+        COUNTER_DRIVER
     )
+    repository = {
+        "packaging": {"build_system": {"package_dir": {"": "src"}}},
+        "repository_structure": {"conformance_harness_roots": ["src/counter_harness/"]},
+    }
+    factory, refusals = resolve_driver_factory(
+        "counter_harness.counter_driver:counter", repository, product
+    )
+    assert refusals == [] and factory is not None
+    outcomes, reason = runner.run_suite(suite_dir, product, factory, 120)
     assert reason == "" and outcomes["create_starts_at_zero"] == "pass"
+
+    # The runner re-verifies the checked bytes: a module changed after the check never runs.
+    (product / "src" / "counter_harness" / "counter_driver.py").write_text(
+        COUNTER_DRIVER + "\n# changed\n"
+    )
+    assert runner.run_suite(suite_dir, product, factory, 120) == (
+        None,
+        "driver module src/counter_harness/counter_driver.py differs from the checked digest",
+    )
 
     conformance_ir = derive_conformance_ir(
         FIXTURE_IR,
