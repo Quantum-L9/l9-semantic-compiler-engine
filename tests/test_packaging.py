@@ -158,6 +158,12 @@ def test_import_closure_follows_static_imports_only(tmp_path):
             "dynamic import",
         ),
         ("__import__(name)\n", "dynamic import"),
+        (
+            "import importlib\nimportlib.import_module('.plugin', package=__package__)\n",
+            "relative name",
+        ),
+        ("import importlib\nimportlib.import_module('.plugin')\n", "relative name"),
+        ("__import__('app.x', level=1)\n", "relative name"),
         ("from ... import x\n", "escapes"),
         ("import app.absent\n", "no source file"),
         ("from app.absent import x\n", "no source file"),
