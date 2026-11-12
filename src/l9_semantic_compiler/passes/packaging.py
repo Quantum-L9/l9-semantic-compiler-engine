@@ -286,6 +286,7 @@ def bound_import_closure(
     coordinates: Iterable[str],
     *,
     implementation_roots: Sequence[Any],
+    excluded_roots: Sequence[tuple[str, ...]] = (),
 ) -> ImportClosure:
     """The bound files plus every product module statically importable from them (operator D-CLOSURE).
 
@@ -294,7 +295,8 @@ def bound_import_closure(
     resolving to files under the declared implementation roots are product source; every other
     top-level module is an external dependency and is reported, never included. A dynamic import
     with a non-literal name, a relative import escaping the root, or a product-namespace module
-    with no source file is refused.
+    with no source file is refused. A module resolving under an ``excluded_roots`` path (a declared
+    conformance harness root) is refused, naming the module that imports it.
     """
     roots = []
     for root in implementation_roots:
@@ -320,7 +322,15 @@ def bound_import_closure(
             files.add(path)
             pending.append(path)
 
-    def add_module(dotted: str, *, required: bool) -> bool:
+    def admit(path: PurePosixPath, dotted: str, importer: str) -> None:
+        if any(path.parts[: len(r)] == r for r in excluded_roots):
+            raise UnresolvedReference(
+                "import closure enters a conformance harness root",
+                diagnostics={"module": dotted, "path": str(path), "importer": importer},
+            )
+        add(path)
+
+    def add_module(dotted: str, *, required: bool, importer: str) -> bool:
         resolved = _module_file(base, roots, dotted)
         if resolved is None:
             if required:
@@ -328,7 +338,7 @@ def bound_import_closure(
                     "product module has no source file", diagnostics={"module": dotted}
                 )
             return False
-        add(resolved)
+        admit(resolved, dotted, importer)
         parts = dotted.split(".")
         for i in range(1, len(parts)):
             parent = _module_file(base, roots, ".".join(parts[:i]))
@@ -337,7 +347,7 @@ def bound_import_closure(
                     "package on the import path has no __init__.py",
                     diagnostics={"module": ".".join(parts[:i])},
                 )
-            add(parent)
+            admit(parent, ".".join(parts[:i]), importer)
         return True
 
     for coordinate in coordinates:
@@ -347,7 +357,7 @@ def bound_import_closure(
                 "bound source is not a file", diagnostics={"path": str(path)}
             )
         _, dotted = _module_name(path, roots)
-        add_module(dotted, required=True)
+        add_module(dotted, required=True, importer=f"<bound coordinate {coordinate}>")
     while pending:
         current = pending.pop()
         absolute = base / Path(*current.parts)
@@ -371,9 +381,9 @@ def bound_import_closure(
                 if top:
                     external.add(top)
                 continue
-            add_module(target, required=True)
+            add_module(target, required=True, importer=module)
             for name in names:
-                add_module(f"{target}.{name}", required=False)
+                add_module(f"{target}.{name}", required=False, importer=module)
     return ImportClosure(
         tuple(sorted(p.as_posix() for p in files)), tuple(sorted(external))
     )

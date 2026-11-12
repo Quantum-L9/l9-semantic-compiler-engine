@@ -38,6 +38,12 @@ from ..passes.packaging import (
     require_packaging_mode,
     verify_included_sources,
 )
+from ..passes.harness_roots import (
+    check_disjoint,
+    check_packaged_paths,
+    declared_harness_roots,
+    require_declared_for_surface,
+)
 from ..passes.node_distribution import (
     NOT_DECLARED,
     PYPROJECT_FILE,
@@ -2379,10 +2385,18 @@ def compile_node(
     # bound product source is carried byte for byte, digested, in its original namespace; it may
     # never collide with a generated path. Imports outside the product roots are dependencies.
     require_packaging_mode(packaging_mode)
+    # Conformance harness roots (operator decision): conformance-only source never enters the node.
+    harness = declared_harness_roots(structure)
+    require_declared_for_surface(
+        product.product_topology_ir.get("payload") or {}, harness
+    )
+    harness = harness or ()
+    check_disjoint(harness, structure)
     closure = bound_import_closure(
         repo_root,
         sorted(_bound_coordinates(ir)),
         implementation_roots=structure.get("implementation_roots") or [],
+        excluded_roots=harness,
     )
     bound_paths = closure.files
     included = collect_bound_sources(
@@ -2424,6 +2438,7 @@ def compile_node(
             "closure": "static_import",
             "included_bound_sources": included_manifest_entries(included),
             "external_modules": list(closure.external_modules),
+            "excluded_harness_roots": ["/".join(r) + "/" for r in harness],
         },
         "bound": [
             {
@@ -2502,6 +2517,7 @@ def compile_node(
     )
     # Each sub-plan rejects its own duplicates; the union is re-checked across both.
     paths = [a.relative_path for a in plan.artifacts]
+    check_packaged_paths(paths, harness)
     if len(paths) != len(set(paths)):
         raise InvalidRequest("duplicate output path", diagnostics={"paths": paths})
     return NodeBuild(plan, manifest, receipt)
@@ -2673,6 +2689,23 @@ def verify_node_build(output_dir) -> dict:
                 "node pyproject does not match its recorded digest",
                 diagnostics={"path": PYPROJECT_FILE},
             )
+    # Conformance harness source is never part of a node, listed or not.
+    excluded = [
+        tuple(p for p in str(r).split("/") if p)
+        for r in (manifest.get("packaging") or {}).get("excluded_harness_roots") or []
+    ]
+    present = [
+        p.relative_to(out).as_posix()
+        for p in sorted(out.rglob("*"))
+        if p.is_file() or p.is_symlink()
+    ]
+    try:
+        check_packaged_paths(_manifest_paths(manifest) | set(present), excluded)
+    except OutputPathForbidden as exc:
+        raise RevisionMismatch(
+            "node directory or manifest holds conformance harness source",
+            diagnostics=exc.diagnostics,
+        ) from exc
     # The whole directory is attested, not only the listed files (F-NB-1).
     strays = _stray_node_entries(out, _manifest_paths(manifest))
     if strays:
