@@ -6,12 +6,18 @@ through the RepositorySpec: exactly one ``source_surfaces.authoritative`` entry 
 its ``coordinate``, and its ``path`` must be one regular file inside the repository, reached through
 no symlink. Nothing is inferred from file names, and zero or several declaring entries are refused.
 
-The digest basis is an open owner decision (raw file bytes versus a canonical semantic digest of the
-parsed document), so the caller names it explicitly; there is no default.
+Resolution follows product_topology.schema.yaml#product_file_resolution (F1 candidate v3.40.0): the
+entry path is relative to the RepositorySpec directory, is not absolute and never escapes it, and every
+refusal carries its typed code in ``diagnostics["refusal"]`` (``product_file_ref_unresolved``,
+``product_file_ref_ambiguous``, ``product_file_path_escapes_repository``,
+``product_file_digest_mismatch``). A product-authored file binds its raw bytes
+(fixture_ir.schema.yaml#digest_bases.product_authored_file); the caller still names the basis
+explicitly, and there is no default. A symlink on the path is refused as unresolved.
 """
 
 from __future__ import annotations
 
+import posixpath
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -23,6 +29,11 @@ from ..engine.canonical import digest, digest_bytes
 from ..engine.errors import AmbiguousSemantics, RevisionMismatch, UnresolvedReference
 
 DigestBasis = Literal["raw_bytes", "semantic"]
+
+UNRESOLVED = "product_file_ref_unresolved"
+AMBIGUOUS = "product_file_ref_ambiguous"
+ESCAPES = "product_file_path_escapes_repository"
+DIGEST_MISMATCH = "product_file_digest_mismatch"
 
 
 @dataclass(frozen=True)
@@ -61,7 +72,7 @@ def resolve_declared_source(
     if not isinstance(coordinate, str) or not coordinate.strip():
         raise UnresolvedReference(
             "declared coordinate is not a semantic ref",
-            diagnostics={"coordinate": coordinate},
+            diagnostics={"coordinate": coordinate, "refusal": UNRESOLVED},
         )
     declaring = [
         entry
@@ -71,7 +82,7 @@ def resolve_declared_source(
     if not declaring:
         raise UnresolvedReference(
             "no RepositorySpec authoritative source declares the coordinate",
-            diagnostics={"coordinate": coordinate},
+            diagnostics={"coordinate": coordinate, "refusal": UNRESOLVED},
         )
     if len(declaring) > 1:
         raise AmbiguousSemantics(
@@ -79,21 +90,26 @@ def resolve_declared_source(
             diagnostics={
                 "coordinate": coordinate,
                 "paths": [e.get("path") for e in declaring],
+                "refusal": AMBIGUOUS,
             },
         )
     path = declaring[0].get("path")
-    posix = PurePosixPath(path) if isinstance(path, str) else None
-    if (
-        posix is None
-        or not path
-        or posix.is_absolute()
-        or ".." in posix.parts
-        or str(posix) != path
-    ):
+    if not isinstance(path, str) or not path or "\\" in path:
         raise UnresolvedReference(
             "declaring source path is not a repository-relative file path",
-            diagnostics={"coordinate": coordinate, "path": path},
+            diagnostics={"coordinate": coordinate, "path": path, "refusal": UNRESOLVED},
         )
+    normalized = posixpath.normpath(path)
+    if (
+        PurePosixPath(path).is_absolute()
+        or normalized == ".."
+        or normalized.startswith("../")
+    ):
+        raise UnresolvedReference(
+            "declaring source path escapes the repository",
+            diagnostics={"coordinate": coordinate, "path": path, "refusal": ESCAPES},
+        )
+    posix = PurePosixPath(normalized)
     root = repo_root.resolve()
     candidate = root
     for part in posix.parts:
@@ -101,12 +117,12 @@ def resolve_declared_source(
         if candidate.is_symlink():
             raise UnresolvedReference(
                 "declaring source is reached through a symlink",
-                diagnostics={"path": path},
+                diagnostics={"path": path, "refusal": UNRESOLVED},
             )
     if not candidate.is_file() or root not in candidate.resolve().parents:
         raise UnresolvedReference(
             "declaring source is not a file in the repository",
-            diagnostics={"path": path},
+            diagnostics={"path": path, "refusal": UNRESOLVED},
         )
     content = candidate.read_bytes()
     if basis == "raw_bytes":
@@ -124,6 +140,7 @@ def resolve_declared_source(
                 "coordinate": coordinate,
                 "expected": expected_digest,
                 "observed": observed,
+                "refusal": DIGEST_MISMATCH,
             },
         )
-    return DeclaredSource(coordinate, path, content, observed)
+    return DeclaredSource(coordinate, posix.as_posix(), content, observed)

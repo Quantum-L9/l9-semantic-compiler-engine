@@ -1,7 +1,8 @@
 """Stage 8 (``fixtures``): fixture-derivation-validator/v1 over the F1 candidate corpus.
 
 The schema and the positive/negative fixtures are the exact F1 candidate bytes carried in
-``tests/specimens/github-semantics-f1-1d3255e`` (candidate, not admitted). Every negative must be
+``tests/specimens/<F1_SPECIMEN>`` (Semantic Foundation v3.40.0, Quantum-L9/.github#247 821c477;
+candidate, not admitted). Every negative must be
 rejected under the rule it names; the positive must pass every document rule. The fixtures are data:
 nothing from the specimen is executed.
 """
@@ -22,7 +23,9 @@ from l9_semantic_compiler.passes.fixture_ir import (
     fixture_ir_violations,
 )
 
-SPECIMEN = Path(__file__).parent / "specimens" / "github-semantics-f1-1d3255e"
+# The one place the F1 candidate is named; a re-lock changes only this line and the specimen.
+F1_SPECIMEN = "github-semantics-f1-v3.40.0"
+SPECIMEN = Path(__file__).parent / "specimens" / F1_SPECIMEN
 CORPUS = SPECIMEN / "ops" / "fixtures" / "fixture-conformance-ir"
 
 
@@ -32,6 +35,7 @@ def _load(path: Path):
 
 SCHEMA = _load(SPECIMEN / "semantics" / "fixture_ir.schema.yaml")
 POSITIVE = _load(CORPUS / "positive" / "fixture_ir.yaml")
+HARNESS_SURFACE = _load(CORPUS / "positive" / "harness_surface.yaml")
 DOCUMENT_RULES = [r for r in SCHEMA["semantic_rules"] if r not in CORRESPONDENCE_RULES]
 
 
@@ -64,7 +68,7 @@ def _negatives(document: str) -> list:
 def _evidence_for(doc, **override) -> FixtureEvidence:
     surface = doc["interface_surface"]
     values = {
-        "manifest_digest": doc["subject"]["manifest_digest"],
+        "closure_digest": doc["subject"]["closure_digest"],
         "interface_surface": {
             k: surface[k]
             for k in (
@@ -78,10 +82,7 @@ def _evidence_for(doc, **override) -> FixtureEvidence:
             e["law_ref"]: {"law_kind": e["law_kind"], "source": e["source"]}
             for e in doc["law_index"]
         },
-        "harness_surface": {
-            "harness_controls": surface["harness_controls"],
-            "harness_observations": surface["harness_observations"],
-        },
+        "harness_surface": HARNESS_SURFACE,
     }
     values.update(override)
     return FixtureEvidence(**values)
@@ -111,7 +112,9 @@ def test_negative_is_rejected_under_its_rule(spec):
 @pytest.mark.parametrize("spec", _negatives("evaluation"))
 def test_absent_path_at_evaluation_is_an_error_never_a_pass(spec):
     assert (
-        evaluate_assertion(spec["assertion"], spec["recorded"])
+        evaluate_assertion(
+            spec["assertion"], spec.get("recorded") or {}, spec.get("group")
+        )
         == spec["expected_outcome"]
     )
 
@@ -129,12 +132,12 @@ def test_correspondence_rules_fail_closed_without_evidence():
             "every_law_index_entry_resolves_in_the_consumed_manifest_resolved_closure_at_its_recorded_revision_and_digest",
         ),
         (
-            {"manifest_digest": "sha256:" + "0" * 64},
-            "interface_surface_actions_problem_contracts_and_setup_ports_are_exactly_lowered_from_the_consumed_manifest",
+            {"closure_digest": "sha256:" + "0" * 64},
+            "subject_closure_digest_is_the_closure_digest_of_the_consumed_product_manifest",
         ),
         (
             {"harness_surface": None},
-            "harness_controls_and_harness_observations_are_exactly_the_product_declared_harness_surface_named_by_the_topology_harness_surface_ref",
+            "harness_controls_and_harness_observations_equal_the_product_harness_surface_entries_without_implementation_ref_for_the_same_product",
         ),
     ],
 )
