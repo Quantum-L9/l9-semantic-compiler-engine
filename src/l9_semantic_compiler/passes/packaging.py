@@ -277,9 +277,10 @@ def _imports(
                     "dynamic import cannot be resolved statically",
                     diagnostics={"path": path, "line": node.lineno},
                 )
-            # A relative literal (import_module(".x", package=...)) or any keyword argument depends
-            # on the caller's package at runtime: refused, never read as an absolute module name.
-            if arg.value.startswith(".") or node.keywords:
+            # A relative literal, a package or level argument (positional or keyword, e.g.
+            # import_module(".x", "pkg") or __import__("x", None, None, (), 1)) depends on the
+            # caller's package at runtime: refused, never read as an absolute module name.
+            if arg.value.startswith(".") or node.keywords or len(node.args) != 1:
                 raise UnresolvedReference(
                     "dynamic import with a relative name or keyword arguments is refused",
                     diagnostics={"path": path, "line": node.lineno},
