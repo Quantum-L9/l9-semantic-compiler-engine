@@ -84,7 +84,7 @@ def main(argv=None):
             "Compile one product from its authoritative sources into <output-dir>/product, "
             "<output-dir>/implementation and <output-dir>/node (generated Python package plus "
             "evidence/artifact-manifest.yaml and evidence/compilation-receipt.yaml). Product "
-            "source is read, never written. Exit 0 only when the Node is realized."
+            "source is read, never written. Exit 0 when the Node is built; it is never reported realized without a final conformance receipt from l9-conformance."
         ),
     )
     nb.add_argument("--output-dir", default="build")
@@ -407,9 +407,11 @@ def main(argv=None):
             print(yaml.safe_dump(report, sort_keys=True))
             return 2
         report.update(
-            # `realized` is reserved for compiled Stage 12 conformance whose every declared
-            # required case passed; anything less is built but unrealized (exit code unchanged).
-            status="realized" if node.manifest["realized"] else "built_unrealized",
+            # node-build never reports `realized` from its own run (operator decision, R5):
+            # `realized` requires a final conformance receipt issued by l9-conformance and
+            # verified here as an external input, which this compiler does not yet model. Its
+            # own execution of compiled conformance is rehearsal only. Exit code unchanged.
+            status="built_unrealized",
             conformance={"status": node.manifest["conformance"]["status"]},
             package=node.manifest["package"],
             generated=[g["path"] for g in node.manifest["generated"]],

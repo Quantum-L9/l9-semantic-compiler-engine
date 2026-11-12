@@ -916,3 +916,21 @@ def test_state_node_missing_imported_module_is_refused(tmp_path):
     product, implementation = _stages(args)
     with pytest.raises(UnresolvedReference, match="no source file"):
         _node_from(args, product, implementation)
+
+
+def test_node_build_never_reports_realized_from_its_own_run(
+    tmp_path, capsys, monkeypatch
+):
+    """`realized` needs an l9-conformance final receipt; a node manifest claim is not one."""
+    real = product_compiler.compile_node
+
+    def claiming(*a, **k):
+        build = real(*a, **k)
+        build.manifest["realized"] = True
+        return build
+
+    monkeypatch.setattr("l9_semantic_compiler.cli.compile_node", claiming)
+    monkeypatch.setattr("l9_semantic_compiler.cli.write_node_build", lambda *a, **k: [])
+    args = _ledger_node(tmp_path / "ledger")
+    assert _cli(args, tmp_path / "build") == 0
+    assert yaml.safe_load(capsys.readouterr().out)["status"] == "built_unrealized"

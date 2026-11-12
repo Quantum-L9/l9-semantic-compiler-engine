@@ -2401,7 +2401,8 @@ def compile_node(
         "package": payload["package"],
         "generated": generated,
         "conformance": {"status": conformance_status},
-        # No compiled conformance cases are executed by node-build yet, so nothing is realized.
+        # Never set by node-build's own run: realization needs a final conformance receipt
+        # issued by l9-conformance (stage 15 final_conformance_receipt), an external input.
         "realized": False,
         "packaging": {
             "mode": packaging_mode,
