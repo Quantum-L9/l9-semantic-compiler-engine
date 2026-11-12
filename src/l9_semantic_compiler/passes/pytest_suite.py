@@ -19,7 +19,8 @@ Semantics of the binding, as rendered:
 * ``result_contract_is`` compares the contract the driver reports for the target's recorded result;
 * harness controls and observations are refused unless declared by the product harness surface;
 * an unresolved case renders as a test that raises ``L9Unresolved``: never a pass, never a skip;
-* only an ``AssertionError`` in the test body is ``fail``; any other exception is ``error``;
+* only an ``AssertionError`` in the test body is ``fail`` (raised explicitly, so ``python -O`` cannot
+  drop it); any other exception, and a failing teardown, is ``error``;
 * the outcome of every case (``pass`` / ``fail`` / ``error`` / ``unresolved``) is written to
   ``L9_CONFORMANCE_OUTCOMES`` (JSON) by the conftest; the pytest exit status is not the verdict.
 
@@ -127,6 +128,9 @@ def pytest_runtest_makereport(item, call):
             _OUTCOMES[case] = "fail"
         else:
             _OUTCOMES[case] = "error"
+    elif report.when == "teardown" and report.failed:
+        # A failing teardown (driver.close()) makes the case an error, whatever the call reported.
+        _OUTCOMES[case] = "error"
 
 
 def pytest_sessionfinish(session, exitstatus):
@@ -262,7 +266,9 @@ def _check(case_id, run):
         outcomes[assertion["id"]] = result
     if "error" in outcomes.values():
         raise L9EvaluationError(f"{case_id}: {outcomes}")
-    assert all(o == "pass" for o in outcomes.values()), outcomes
+    # Explicit raise, never `assert`: python -O / PYTHONOPTIMIZE must not turn a fail into a pass.
+    if any(o != "pass" for o in outcomes.values()):
+        raise AssertionError(outcomes)
 
 
 def _case(case_id):
@@ -282,7 +288,10 @@ def _evaluator_source() -> str:
 
 
 def _identifier(case_id: str) -> str:
-    cleaned = "".join(ch if ch.isalnum() else "_" for ch in case_id)
+    # ASCII [A-Za-z0-9_] only: a non-ASCII id can neither break the module nor collide under NFKC.
+    cleaned = "".join(
+        ch if ch.isascii() and (ch.isalnum() or ch == "_") else "_" for ch in case_id
+    )
     return f"test_{cleaned}"
 
 

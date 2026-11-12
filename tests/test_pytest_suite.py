@@ -115,10 +115,24 @@ def counter():
 def broken():
     Counter.BROKEN = True
     return Counter()
+
+
+class BadClose(Counter):
+    def close(self):
+        raise RuntimeError("close failed")
+
+
+def bad_close():
+    return BadClose()
 """
 
 
-def _run(tmp_path: Path, files: dict[str, bytes], driver: str | None) -> dict[str, str]:
+def _run(
+    tmp_path: Path,
+    files: dict[str, bytes],
+    driver: str | None,
+    extra_env: dict[str, str] | None = None,
+) -> dict[str, str]:
     suite = tmp_path / "suite"
     suite.mkdir()
     for name, content in files.items():
@@ -131,6 +145,7 @@ def _run(tmp_path: Path, files: dict[str, bytes], driver: str | None) -> dict[st
         "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
         "PYTHONPATH": str(tmp_path / "drivers"),
         "L9_CONFORMANCE_OUTCOMES": str(outcomes),
+        **(extra_env or {}),
     }
     env.pop("L9_CONFORMANCE_DRIVER", None)
     if driver is not None:
@@ -176,6 +191,44 @@ def test_a_wrong_system_under_test_fails(tmp_path, suite_files):
     outcomes = _run(tmp_path, suite_files, "counter_driver:broken")
     assert outcomes["concurrent_increments_one_commit"] == "fail"
     assert outcomes["create_starts_at_zero"] == "pass"
+
+
+def test_a_failure_stays_a_failure_under_python_optimize(tmp_path, suite_files):
+    """T5-C: PYTHONOPTIMIZE strips a plain `assert`; the fail path is an explicit raise.
+
+    pytest's assertion rewriting would mask the hazard, so it is turned off (--assert=plain), as a
+    runner or plugin configuration could do.
+    """
+    outcomes = _run(
+        tmp_path,
+        suite_files,
+        "counter_driver:broken",
+        {"PYTHONOPTIMIZE": "2", "PYTEST_ADDOPTS": "--assert=plain"},
+    )
+    assert outcomes["concurrent_increments_one_commit"] == "fail"
+    assert outcomes["create_starts_at_zero"] == "pass"
+
+
+def test_a_failing_driver_teardown_makes_the_case_an_error(tmp_path, suite_files):
+    """T5-H: an error in driver.close() turns the case's outcome into error."""
+    outcomes = _run(tmp_path, suite_files, "counter_driver:bad_close")
+    assert outcomes["lease_expiry_reassigns"] == "unresolved"
+    assert {o for c, o in outcomes.items() if c != "lease_expiry_reassigns"} == {
+        "error"
+    }
+
+
+def test_case_ids_map_to_ascii_identifiers_and_must_stay_distinct():
+    """T5-I: non-ASCII never reaches the module; distinctness is checked after mapping."""
+    from l9_semantic_compiler.passes.pytest_suite import _identifier
+
+    assert _identifier("caf\u00e9.case-1") == "test_caf__case_1"
+    assert _identifier("\uff11\u0131") == "test___"
+    ir = json.loads(json.dumps(FIXTURE_IR))
+    ir["fixture_cases"][0]["id"] = "a\u00e9"
+    ir["fixture_cases"][1]["id"] = "a\u00e8"
+    with pytest.raises(ValueError, match="distinct test function names"):
+        render_pytest_suite(ir, HARNESS_SURFACE)
 
 
 def test_without_a_driver_every_executable_case_is_an_error(tmp_path, suite_files):
