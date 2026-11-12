@@ -153,6 +153,29 @@ def resolve_declared_source(
     return DeclaredSource(coordinate, path, content, observed)
 
 
+def _confined_directory(entry: Mapping[str, Any], repo_root: Path) -> bool:
+    """True when the entry path is a directory inside the repository reached through no symlink."""
+    path = entry.get("path")
+    if not isinstance(path, str) or not path or "\\" in path:
+        return False
+    normalized = posixpath.normpath(path)
+    if (
+        PurePosixPath(path).is_absolute()
+        or normalized == ".."
+        or normalized.startswith("../")
+    ):
+        return False
+    root = repo_root.resolve()
+    candidate = root
+    for part in PurePosixPath(normalized).parts:
+        candidate = candidate / part
+        if candidate.is_symlink():
+            return False
+    return candidate.is_dir() and (
+        candidate.resolve() == root or root in candidate.resolve().parents
+    )
+
+
 def coordinate_contract_index(
     repository: Mapping[str, Any], repo_root: Path
 ) -> tuple[dict[str, str], list[dict[str, Any]]]:
@@ -160,7 +183,8 @@ def coordinate_contract_index(
 
     Coordinator ruling (gap 1): the target-contract index carries every source surface that declares
     a ``coordinate``, whatever its format, through the same resolution as a product file ref. An entry
-    that also declares a ``digest`` is verified against it. Returns the index and the typed refusals
+    that also declares a ``digest`` is verified against it. A coordinate whose path is a directory is
+    left out (single-file surfaces only); a non-string or empty coordinate is a typed refusal. Returns the index and the typed refusals
     (each the diagnostics of the refused resolution); any refusal fails the index closed upstream.
     """
     index: dict[str, str] = {}
@@ -171,15 +195,26 @@ def coordinate_contract_index(
         return {}, [{"refusal": UNRESOLVED, "detail": str(exc)}]
     declared: dict[str, list[Mapping[str, Any]]] = {}
     for entry in entries:
-        if isinstance(entry, Mapping) and "coordinate" in entry:
-            declared.setdefault(str(entry["coordinate"]), []).append(entry)
+        if not isinstance(entry, Mapping) or "coordinate" not in entry:
+            continue
+        raw = entry["coordinate"]
+        if not isinstance(raw, str) or not raw.strip():
+            # T5-B(3): a non-string or empty coordinate is refused, never indexed as str(value).
+            refusals.append(
+                {
+                    "coordinate": repr(raw),
+                    "detail": "declared coordinate is not a non-empty string",
+                    "refusal": UNRESOLVED,
+                }
+            )
+            continue
+        declared.setdefault(raw, []).append(entry)
     for coordinate, declaring in declared.items():
         try:
-            if not coordinate.strip():
-                raise UnresolvedReference(
-                    "declared coordinate is not a semantic ref",
-                    diagnostics={"coordinate": coordinate, "refusal": UNRESOLVED},
-                )
+            if len(declaring) == 1 and _confined_directory(declaring[0], repo_root):
+                # T5-B(2): raw-byte indexing applies to single-file surfaces only; a ref to a
+                # directory coordinate fails at its point of use, never the global index.
+                continue
             if len(declaring) > 1:
                 raise AmbiguousSemantics(
                     "several RepositorySpec authoritative sources declare the coordinate",

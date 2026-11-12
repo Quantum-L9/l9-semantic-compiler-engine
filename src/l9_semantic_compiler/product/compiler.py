@@ -773,11 +773,13 @@ def _target_contract_index(repository: dict, repo_root: Path) -> dict[str, str] 
     The content digests make the resolved closure digest-bound: a material change to a target-owned
     contract under an unchanged identity changes the closure, so the ProductManifest cannot stay current.
     """
-    declared_paths = _authoritative_source_paths(repository)
-    if declared_paths is None:
+    entries = _authoritative_source_entries(repository)
+    if entries is None:
         return None
     index: dict[str, str] = {}
-    for declared in declared_paths:
+    claimed_by: dict[str, int] = {}  # identity -> index of the first declaring entry
+    for position, entry in enumerate(entries):
+        declared = entry.get("path") if isinstance(entry, dict) else None
         files = _confined_source_files(declared, repo_root)
         if files is None:
             return None
@@ -791,14 +793,25 @@ def _target_contract_index(repository: dict, repo_root: Path) -> dict[str, str] 
             for identity, content in identities.items():
                 if index.setdefault(identity, content) != content:
                     return None
-    # Coordinator ruling (gap 1): every source surface declaring a `coordinate`, whatever its format,
-    # is a target-owned identity bound by its raw bytes; one unresolvable coordinate fails the index.
+                claimed_by.setdefault(identity, position)
+    # Coordinator ruling (gap 1): every single-file source surface declaring a `coordinate` is a
+    # target-owned identity bound by its raw bytes; one unresolvable coordinate fails the index.
     coordinates, refusals = coordinate_contract_index(repository, repo_root)
     if refusals:
         return None
     for identity, content in coordinates.items():
-        if index.setdefault(identity, content) != content:
-            return None
+        position = next(
+            i
+            for i, e in enumerate(entries)
+            if isinstance(e, dict) and e.get("coordinate") == identity
+        )
+        if identity in claimed_by:
+            # T5-B(1): the entry's own $id keeps its semantic digest; another entry claiming the
+            # same identity is a conflict and fails closed.
+            if claimed_by[identity] != position:
+                return None
+            continue
+        index[identity] = content
     return index
 
 

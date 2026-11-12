@@ -122,11 +122,7 @@ def _rule_code_exists(c: _Context) -> Iterable[str]:
             if candidate.is_symlink():
                 linked = True
                 break
-        if (
-            linked
-            or not candidate.is_file()
-            or root not in candidate.resolve().parents
-        ):
+        if linked or not candidate.is_file() or root not in candidate.resolve().parents:
             yield f"{loc}.implementation_ref: {path} is not a file in the product repository"
             continue
         if not symbol:
