@@ -1,0 +1,142 @@
+# State harness contracts and fixture environment (State-local; not part of l9.harness-surface/v1).
+#
+# The request and result shapes named by contracts/STATE_HARNESS_SURFACE.yaml (contract_ref /
+# result_contract_ref), the one remaining invocation working assumption, and the environment every
+# fixture case starts from. Moved out of the surface document so that document carries exactly the
+# l9.harness-surface/v1 fields (Quantum-L9/.github agent/r5/F1 15faa58,
+# semantics/harness_surface.schema.yaml sha256 e7182ace…efe7b). Nothing here is admitted.
+schema: l9.state.harness-contracts/candidate-1
+status: candidate
+owner: Quantum-L9/l9-state
+surface_ref: urn:l9:state:harness:Surface:1.0
+contracts:
+  urn:l9:state:harness:contract:ClockAdvance:1.0:
+    description: Advance the clock State observes by `seconds`.
+    type: object
+    additionalProperties: false
+    required:
+    - seconds
+    properties:
+      seconds:
+        type: number
+        minimum: 0
+  urn:l9:state:harness:contract:JournalTrim:1.0:
+    description: Move the journal retention horizon so events with journal_seq below `journal_seq` are
+      no longer retained.
+    type: object
+    additionalProperties: false
+    required:
+    - journal_seq
+    properties:
+      journal_seq:
+        type: integer
+        minimum: 1
+  urn:l9:state:harness:contract:StoreFault:1.0:
+    description: 'Make the next call of StateStorePort `port_method` fail with infrastructure `code`.
+      `before`: the effect does not take place. `after`: the effect commits and the outcome is then reported
+      as failed (an ambiguous commit).'
+    type: object
+    additionalProperties: false
+    required:
+    - port_method
+    - code
+    - after_effect
+    properties:
+      port_method:
+        type: string
+      code:
+        type: string
+      after_effect:
+        enum:
+        - before
+        - after
+  urn:l9:state:harness:contract:AuthorizationPolicy:1.0:
+    description: Answer ScopeAuthorizationPort with this policy. A request matching every field of a `deny`
+      rule is denied (SCOPE_FORBIDDEN). A consumer_ref other than the caller is denied unless listed in
+      `delegated_consumers`. Everything else is allowed. Applies to the whole case; it is the first given
+      step when present.
+    type: object
+    additionalProperties: false
+    properties:
+      deny:
+        type: array
+        items:
+          type: object
+      delegated_consumers:
+        type: array
+        items:
+          type: string
+  urn:l9:state:harness:contract:OperationReceiptCount:1.0:
+    description: Number of durable operation receipts in the store (request {}).
+    type: object
+    required:
+    - count
+    properties:
+      count:
+        type: integer
+        minimum: 0
+  urn:l9:state:harness:contract:GateRegistration:1.0:
+    description: Whether a Gate handler is registered for request.action (request {action}).
+    type: object
+    required:
+    - registered
+    properties:
+      registered:
+        type: boolean
+  urn:l9:state:harness:contract:HardEraseSetup:1.0:
+    description: 'Hard-erase the current revision of `object_id` through StateStorePort.hard_erase with
+      a plan prepared by l9_state.retention.prepare_hard_erase_plan, as the retention executor. Result:
+      HardEraseResult.'
+    type: object
+    additionalProperties: false
+    required:
+    - object_id
+    - operation_id
+    properties:
+      object_id:
+        type: string
+      operation_id:
+        type: string
+  urn:l9:state:harness:contract:HardEraseResult:1.0:
+    description: The private HardEraseReceipt the store returns (l9_state.internal_models.HardEraseReceipt,
+      action state.internal.hard_erase). It is not a public Gate contract; it replaces the earlier, incorrect
+      result_contract_ref urn:l9:state:StateReceipt:1.0.
+    type: object
+    required:
+    - contract_version
+    - receipt_id
+    - action
+    - operation_id
+    - request_digest
+    - scope_ref
+    - principal_ref
+    - authorization_ref
+    - status
+    - issued_at
+    properties:
+      action:
+        const: state.internal.hard_erase
+      status:
+        enum:
+        - committed
+        - conflict
+        - refused
+invocation:
+  transport_idempotency_key:
+    status: working_assumption
+    rule: The Gate transport idempotency_key of every invocation equals request.operation_id.
+environment:
+  # Harness controls act on this tenant and scope (formerly the observation-context tenant).
+  tenant_ref: tenant-a
+  scope_ref: scope.1
+  admitted_schemas:
+  - ref: urn:test:v1
+    digest: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    accepts: integer_value
+  - ref: urn:test:v2
+    digest: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+    accepts: string_value
+  admitted_retention_policies:
+  - ref: retention.test
+    digest: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  cursor_secret: fixture-cursor-secret-0123456789abcdef

@@ -214,3 +214,61 @@ def test_rendered_evaluator_is_the_compiler_evaluator(tmp_path, suite_files):
                 case["assertion"], case.get("recorded") or {}, case.get("group")
             )
         assert got == case["expected_outcome"], case["id"]
+
+
+def test_external_runner_and_rehearsal_verdicts(tmp_path, suite_files):
+    """tools/run_conformance_suite.py executes outside the compiler; apply_outcomes folds verdicts."""
+    import importlib.util
+
+    from l9_semantic_compiler.passes.conformance_ir import derive_conformance_ir
+    from l9_semantic_compiler.product.rehearsal import (
+        REHEARSAL_FAILED,
+        apply_outcomes,
+    )
+
+    spec = importlib.util.spec_from_file_location(
+        "run_conformance_suite",
+        Path(__file__).parents[1] / "tools" / "run_conformance_suite.py",
+    )
+    runner = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(runner)  # type: ignore[union-attr]
+    suite_dir = tmp_path / "suite"
+    suite_dir.mkdir()
+    for name, content in suite_files.items():
+        (suite_dir / name).write_bytes(content)
+    product = tmp_path / "product"
+    (product / "conformance_driver").mkdir(parents=True)
+    (product / "conformance_driver" / "counter_driver.py").write_text(COUNTER_DRIVER)
+    outcomes, reason = runner.run_suite(
+        suite_dir, product, "counter_driver:counter", 120
+    )
+    assert reason == "" and outcomes["create_starts_at_zero"] == "pass"
+
+    conformance_ir = derive_conformance_ir(
+        FIXTURE_IR,
+        authority_revision="Quantum-L9/.github@" + "0" * 40,
+        compiler_version="t",
+    )
+    record = {
+        "status": REHEARSAL_FAILED,
+        "stages": {},
+        "refusals": [],
+        "digests": {},
+        "artifacts": {"conformance_ir": conformance_ir},
+    }
+    folded = apply_outcomes(record, outcomes)
+    verdicts = folded["stages"]["execution"]["verdicts"]
+    # The corpus carries a static_inspection law and an unresolved case: never pass, so never passed.
+    assert (
+        verdicts["obl.urn-example-law-counter-store-is-the-only-writer"] == "unresolved"
+    )
+    assert verdicts["obl.urn-example-law-lease-expiry"] == "unresolved"
+    assert verdicts["obl.urn-example-law-revision-compare-and-set"] == "pass"
+    assert folded["status"] == REHEARSAL_FAILED
+
+    timed_out = apply_outcomes(
+        {**record, "refusals": [], "stages": {}},
+        None,
+        "the suite exceeded the 1s timeout",
+    )
+    assert [r["code"] for r in timed_out["refusals"]] == ["suite_did_not_complete"]

@@ -1,0 +1,567 @@
+# State operation semantics — State-owned specification of observable operation behavior.
+#
+# Closes R5-A handoff items C1-C18 (l9-semantic-compiler-engine@94138a2,
+# reports/r5/r5a/candidates/STATE-owned-behavior-handoff.md). Every rule names the
+# symbol that realizes it and the witness that proves it. Fixture cases in
+# fixtures/conformance/STATE_FIXTURE_CASES.yaml are witnesses.
+#
+# Owner (★) and owner-relayed decisions are recorded in `decision_records` at the end of
+# this file; every `decision:` entry names its record. No decision is pending.
+schema: l9.state.operation-semantics/v1
+status: candidate
+owner: Quantum-L9/l9-state
+identity: urn:l9:state:contract:OperationSemantics:1.0
+authority: state_owned_product_semantics
+scope_rule: >-
+  This file specifies State product behavior only. It creates no global law; idempotency,
+  CAS, fences, journal, cursors, budget and lifecycle remain State-owned (L9-GLOBALIZATION-001).
+
+# ---------------------------------------------------------------------------- C15
+effect_classes:
+  state_mutation:
+    definition: >-
+      An action whose admitted OperationKey (tenant, scope_ref, operation_id) resolves to at most
+      one durable terminal receipt, and whose committed outcome changes authoritative State
+      records in exactly one atomic unit (see atomic_units). Exact retry returns the original
+      receipt; a non-durable StateProblem is never the outcome of record.
+    actions: [state.create, state.transition, state.tombstone, state.restore, state.claim,
+              state.renew, state.release, state.ack]
+    internal_actions: [state.internal.hard_erase]
+  read_observation:
+    definition: >-
+      An action that reads authoritative State and creates no durable record of any kind:
+      no receipt, no journal event, no checkpoint (STATE-READ-001). Its result is
+      an observation at observed_at and carries no operation identity.
+    actions: [state.get, state.list, state.events, state.history, state.operation.inspect]
+  witnesses: [state.read.observations_create_no_receipt]
+
+# ---------------------------------------------------------------------------- C2
+atomic_units:
+  rule: Each committed record set below commits all of its records or none.
+  units:
+    payload_lifecycle:
+      actions: [state.create, state.transition, state.tombstone, state.restore, state.internal.hard_erase]
+      records: [immutable revision, current projection, journal event, operation receipt, claim-lineage guard write]
+      notes: >-
+        state.create initializes the claim lineage (highest_fence 0) instead of a guard write.
+        state.internal.hard_erase additionally scrubs retained payloads of prior revisions in
+        the same unit.
+    claim:
+      actions: [state.claim, state.renew, state.release]
+      records: [claim lineage, claim receipt]
+    ack:
+      actions: [state.ack]
+      records: [consumer checkpoint, ack receipt]
+    terminal_refusal:
+      applies_to: every conflict or refused terminal receipt of any state_mutation action
+      records: [operation receipt]
+      rule: >-
+        A conflict or refused receipt commits the receipt and nothing else. Writes made while
+        evaluating the effect (including a claim-lineage guard write) are discarded.
+      decision: {id: C10, choice: A_receipt_only, record: decision_records.C10}
+      realized_by:
+        - "src/l9_state/adapters/mongodb.py::MongoStateStore._run_mutation (abort effect transaction) + _persist_terminal_receipt (fresh budgeted transaction, OperationKey re-checked first)"
+        - "src/l9_state/adapters/memory.py (guards evaluated before any write; _persist_state_terminal writes the receipt only)"
+  outbox: >-
+    The journal event IS State's outbox intent (architecture pattern R9 OutboxIntent is realized
+    by the canonical pull journal, STATE-JOURNAL-001). There is no second outbox store.
+  realized_by:
+    - src/l9_state/adapters/memory.py (single lock section per unit)
+    - src/l9_state/adapters/mongodb.py::_run_mutation (one snapshot/majority transaction per unit)
+  witnesses:
+    - state.create.commits_revision_zero
+    - state.transition.commits_next_revision_with_event
+    - state.create.ambiguous_commit_reconciles_by_receipt
+    - "live-Mongo fault injection between writes: external validation debt (docs/MONGODB_RUNTIME.md)"
+
+# ---------------------------------------------------------------------------- C1
+# Ordered guards. The first failing guard decides the outcome. `problem` outcomes are
+# non-durable StateProblem; `conflict`/`refused` are durable terminal receipts.
+guards:
+  common_prefix:
+    mutation:
+      - {guard: request validates against the action's public request schema, else: {problem: INVALID_REQUEST}}
+      - {guard: transport idempotency_key equals request.operation_id, else: {problem: INVALID_REQUEST}}
+      - {guard: scope authorization allows (principal, scope_ref, action, consumer_ref), else: {problem: SCOPE_FORBIDDEN}}
+      - {guard: no receipt exists for the OperationKey, else: "replay: same action and request_digest -> original receipt; otherwise {problem: IDEMPOTENCY_COLLISION}"}
+      - {guard: ExecutionBudget can start a mutation, else: {problem: DEADLINE_EXCEEDED}}
+    read:
+      - {guard: request validates against the action's public request schema, else: {problem: INVALID_REQUEST}}
+      - {guard: scope authorization allows, else: {problem: SCOPE_FORBIDDEN}}
+    infrastructure: >-
+      Any storage failure yields a non-durable StateProblem: read -> retry_class later;
+      mutation known pre-commit -> same_operation; mutation possibly committed -> OUTCOME_UNKNOWN /
+      inspect_then_same_operation, after bounded reconciliation by OperationKey only.
+    note: >-
+      For state.create and state.transition the ContractCatalog checks run in the service after
+      the replay check and before the store's budget check; their refusals are durable receipts.
+  actions:
+    state.create:
+      - {guard: schema_ref+schema_digest admitted, else: {refused: SCHEMA_DIGEST_MISMATCH, when: ref admitted with another digest}}
+      - {guard: schema_ref+schema_digest admitted, else: {refused: SCHEMA_NOT_ADMITTED}}
+      - {guard: payload accepted by admitted schema, else: {refused: INVALID_REQUEST, decision: C9}}
+      - {guard: retention contract admitted, else: {refused: RETENTION_POLICY_NOT_ADMITTED}}
+      - {guard: StateKey never created, else: {refused: OBJECT_ID_REUSE_FORBIDDEN, when: current lifecycle tombstoned or erased}}
+      - {guard: StateKey absent, else: {conflict: OBJECT_ALREADY_EXISTS}}
+      - {outcome: committed, revision: 0}
+    state.transition:
+      - {guard: expected schema admitted and payload accepted, else: {refused: "SCHEMA_DIGEST_MISMATCH | SCHEMA_NOT_ADMITTED | INVALID_REQUEST"}}
+      - {guard: object exists, else: {conflict: OBJECT_NOT_FOUND}}
+      - {guard: lifecycle not tombstoned, else: {refused: OBJECT_TOMBSTONED}}
+      - {guard: lifecycle not erased, else: {refused: OBJECT_ERASED}}
+      - {guard: current revision == expected_revision, else: {conflict: REVISION_CONFLICT}}
+      - {guard: current state_digest == expected_state_digest, else: {conflict: STATE_DIGEST_CONFLICT}}
+      - {guard: object schema_ref == expected_schema_ref, else: {refused: SCHEMA_BINDING_IMMUTABLE}}
+      - {guard: object schema_digest == expected_schema_digest, else: {refused: SCHEMA_DIGEST_MISMATCH}}
+      - {guard: claim_guard, ref: claim_guard}
+      - {outcome: committed, revision: expected_revision + 1}
+    state.tombstone:
+      - {guard: object exists, else: {conflict: OBJECT_NOT_FOUND}}
+      - {guard: lifecycle not tombstoned, else: {refused: OBJECT_TOMBSTONED}}
+      - {guard: lifecycle not erased, else: {refused: OBJECT_ERASED}}
+      - {guard: revision matches, else: {conflict: REVISION_CONFLICT}}
+      - {guard: state_digest matches, else: {conflict: STATE_DIGEST_CONFLICT}}
+      - {guard: claim_guard, ref: claim_guard}
+      - {outcome: committed, lifecycle: tombstoned, revision: expected_revision + 1}
+    state.restore:
+      - {guard: object exists, else: {conflict: OBJECT_NOT_FOUND}}
+      - {guard: lifecycle not erased, else: {refused: OBJECT_ERASED}}
+      - {guard: lifecycle is tombstoned, else: {conflict: OBJECT_ALREADY_EXISTS}}
+      - {guard: revision matches, else: {conflict: REVISION_CONFLICT}}
+      - {guard: state_digest matches, else: {conflict: STATE_DIGEST_CONFLICT}}
+      - {guard: source_revision < current revision, else: {refused: RESTORE_SOURCE_UNAVAILABLE}}
+      - {guard: source revision retained with payload, else: {refused: RESTORE_SOURCE_UNAVAILABLE}}
+      - {guard: source schema binding equals object binding, else: {refused: SCHEMA_BINDING_IMMUTABLE}}
+      - {guard: claim_guard, ref: claim_guard}
+      - {outcome: committed, lifecycle: active, revision: expected_revision + 1, payload: source payload}
+    state.claim:
+      - {guard: object exists, else: {conflict: OBJECT_NOT_FOUND}}
+      - {guard: lifecycle not erased, else: {refused: OBJECT_ERASED}}
+      - {guard: current revision == expected_revision, else: {conflict: REVISION_CONFLICT}}
+      - {guard: claim lineage exists, else: {conflict: CLAIM_NOT_FOUND}}
+      - {guard: no active unexpired claim, else: {conflict: CLAIM_ACTIVE}}
+      - {outcome: claimed, fencing_token: highest_fence + 1}
+    state.renew:
+      - {guard: claim_holder_guard, ref: claim_holder_guard}
+      - {outcome: renewed, fencing_token: unchanged, expires_at: storage_now + ttl_seconds}
+    state.release:
+      - {guard: claim_holder_guard, ref: claim_holder_guard}
+      - {outcome: released, highest_fence: unchanged}
+    state.ack:
+      - {guard: cursor decodes as an events cursor (HMAC, purpose), else: {problem: CURSOR_INVALID}}
+      - {guard: cursor bound to (tenant, scope_ref), else: {problem: CURSOR_SCOPE_MISMATCH}}
+      - {guard: cursor bound to consumer_ref, else: {problem: CURSOR_CONSUMER_MISMATCH}}
+      - {guard: cursor position <= journal high-water, else: {problem: CURSOR_INVALID}}
+      - {guard: position >= stored checkpoint, else: {problem: ACK_REGRESSION, decision: C9}}
+      - {outcome: committed}
+    state.internal.hard_erase:
+      - {guard: object exists, else: {conflict: OBJECT_NOT_FOUND}}
+      - {guard: lifecycle not erased, else: {refused: OBJECT_ERASED}}
+      - {guard: revision matches, else: {conflict: REVISION_CONFLICT}}
+      - {guard: state_digest matches, else: {conflict: STATE_DIGEST_CONFLICT}}
+      - {guard: retention contract ref+digest match the object's, else: {refused: RETENTION_POLICY_NOT_ADMITTED}}
+      - {guard: claim lineage fence (holder identity NOT checked), else: "CLAIM_NOT_FOUND | CLAIM_STALE_FENCE | CLAIM_EXPIRED | CLAIM_REQUIRED (conflict)"}
+      - {outcome: committed, lifecycle: erased, payload: none}
+    state.get: [{guard: revision exists, else: {problem: OBJECT_NOT_FOUND}}, {see: read_visibility}]
+    state.history: [{guard: cursor valid and object-bound, else: {problem: CURSOR_INVALID}}, {guard: object exists, else: {problem: OBJECT_NOT_FOUND}}, {see: history_coverage}]
+    state.list: [{guard: cursor valid, scope/consumer-bound, same filter, else: {problem: "CURSOR_INVALID | CURSOR_SCOPE_MISMATCH | CURSOR_CONSUMER_MISMATCH"}}]
+    state.events: [{guard: cursor valid, scope/consumer-bound, else: {problem: "CURSOR_INVALID | CURSOR_SCOPE_MISMATCH | CURSOR_CONSUMER_MISMATCH"}}, {guard: position <= high-water, else: {problem: CURSOR_INVALID}}, {see: event_start_position}]
+    state.operation.inspect: [{outcome: "found with receipt | not_found"}]
+  reason_code_catalogue:
+    ref: l9.state.reason-codes/v3
+    file: contracts/ERRORS_AND_REASON_CODES.yaml
+    decision: {id: C9, choice: A_dual_register, record: decision_records.C9}
+  claim_guard:
+    claimless_request:
+      - {guard: no active unexpired claim, else: {conflict: CLAIM_REQUIRED}}
+    claimed_request:
+      - {guard: lineage has a claim, else: {conflict: CLAIM_NOT_FOUND}}
+      - {guard: claim_id and fencing_token equal the current claim, else: {conflict: CLAIM_STALE_FENCE}}
+      - {guard: holder_ref equals principal, else: {refused: CLAIM_HOLDER_MISMATCH}}
+      - {guard: claim active (not released), else: {conflict: CLAIM_NOT_FOUND}}
+      - {guard: claim unexpired at storage time, else: {conflict: CLAIM_EXPIRED}}
+    effect_on_success: lineage guard_version increments in the payload_lifecycle unit
+  claim_holder_guard:
+    - {guard: claim lineage exists, else: {conflict: CLAIM_NOT_FOUND}}
+    - {same_as: claim_guard.claimed_request}
+  realized_by:
+    - src/l9_state/service.py::StateService
+    - src/l9_state/bindings/gate.py::_parse_request
+    - src/l9_state/adapters/memory.py::InProcessStateStore
+    - src/l9_state/adapters/mongodb.py::MongoStateStore
+  witnesses: fixture cases state.* (each reason code above has at least one case; see reason_code_witnesses)
+
+# ---------------------------------------------------------------------------- C3
+request_digest:
+  rule: "request_digest = SHA-256(JCS({action, domain_request})) where domain_request is the public request minus operation_id"
+  canonicalization: RFC 8785 JCS (rfc8785==0.1.4)
+  null_omission:
+    state.create: request has no optional fields; all fields present
+    state.transition: absent optional fields (claim_id, fencing_token) are omitted, never null
+    state.tombstone: absent optional fields (claim_id, fencing_token) are omitted
+    state.restore: absent optional fields (claim_id, fencing_token) are omitted
+    state.claim: no optional fields
+    state.renew: no optional fields
+    state.release: no optional fields
+    state.ack: no optional fields
+    state.internal.hard_erase: domain_request is the retention-decision projection built by prepare_hard_erase_plan; claim_id/fencing_token omitted when absent
+  principal_excluded: >-
+    principal_ref is not part of the digest; OperationKey identity is (tenant, scope_ref,
+    operation_id). See authorization.replay_visibility.
+  realized_by: [src/l9_state/digests.py::request_digest, src/l9_state/retention.py::prepare_hard_erase_plan]
+  witnesses: [fixtures/DIGEST_VECTORS.json, tests/test_digests.py]
+
+state_digest:
+  rule: "SHA-256(JCS({schema_ref, schema_digest, lifecycle, payload})); payload is null for erased"
+  realized_by: src/l9_state/digests.py::state_digest
+  witnesses: [fixtures/DIGEST_VECTORS.json]
+
+# ---------------------------------------------------------------------------- C4
+cursor:
+  issuer: State only; opaque to consumers; provider-independent (STATE-CURSOR-001)
+  format: "base64url(canonical_claims) + '.' + base64url(HMAC-SHA256(secret, canonical_claims)), unpadded"
+  canonicalization: "json.dumps(sort_keys=True, separators=(',', ':'), ensure_ascii=True), UTF-8"
+  canonicalization_note: >-
+    Not JCS. The cursor is State-private and only State verifies it, so canonical form needs
+    only be stable within State; the vectors below pin it. Request/state digests remain JCS.
+  secret: runtime configuration, >= 32 bytes, stable across restarts for issued cursors to remain valid
+  rotation: not supported in v1; rotating the secret invalidates every issued cursor (CURSOR_INVALID)
+  max_length: 512
+  claims_common: {v: 1, p: purpose, b: "scope binding = b64url(sha256(canon({tenant_org_id, scope_ref}))[:16])", n: position}
+  purposes:
+    events: {c: consumer binding, n: last journal_seq delivered}
+    list: {c: consumer binding, f: filter digest, r: resume journal_seq captured on first page, l: last object_id, n: 0}
+    history: {o: object binding, n: last revision delivered}
+  binding_digest: "b64url(sha256(canon(value))[:16])"
+  filter_digest: "binding digest of canon({schema_refs: sorted unique, lifecycle})"
+  realized_by: src/l9_state/cursor.py::CursorCodec
+  witnesses: [fixtures/CURSOR_VECTORS.json, tests/test_cursor.py]
+
+# ---------------------------------------------------------------------------- C5
+event_start_position:
+  decision: {id: C5, choice: A_page, record: decision_records.C5}
+  brand_new_consumer: >-
+    A consumer with no checkpoint and no cursor starts immediately before the earliest
+    retained event (after_seq = retained_from_seq - 1); it is never told to resync.
+  retention_gap: >-
+    A consumer whose prior position (durable checkpoint or supplied cursor) is older than
+    retained_from_seq - 1 receives a successful StateEventPage {coverage: resync_required,
+    events: [], retained_from_seq, high_water_seq} with no next_cursor, and restarts cold
+    resume. There is no CURSOR_RESYNC_REQUIRED problem (reason codes v3).
+  realized_by: src/l9_state/service.py::StateService.events
+  witnesses: [state.events.retention_gap_requires_cold_resync, state.events.new_consumer_starts_at_retained_floor]
+
+# ---------------------------------------------------------------------------- C6
+history_coverage:
+  inputs: {after_revision: "cursor position, or -1", oldest_available_revision: earliest retained event revision, latest_revision: current revision}
+  predicates:
+    history_unavailable: "after_revision < oldest_available_revision - 1  OR  (no events returned AND after_revision < latest_revision)"
+    bounded: "not history_unavailable AND last returned revision < latest_revision (next_cursor issued)"
+    complete: "otherwise (no next_cursor)"
+  realized_by: src/l9_state/service.py::StateService.history
+  witnesses: [state.history.bounded_paging, state.history.retention_gap_is_history_unavailable, state.transition.commits_next_revision_with_event]
+
+# ---------------------------------------------------------------------------- C7
+read_visibility:
+  current_read:   # revision omitted
+    active: {result: StateReadResult, payload_status: present}
+    tombstoned: {result: {problem: OBJECT_NOT_FOUND}}
+    erased: {result: StateReadResult, payload_status: erased, payload: absent}
+  named_revision_read:   # revision given
+    rule: any retained revision of any lifecycle is readable; scrubbed payloads read as payload_status erased
+    missing: {problem: OBJECT_NOT_FOUND}
+  list: lists current StateRefs filtered by exactly one lifecycle; tombstoned objects are listable with lifecycle tombstoned
+  realized_by: src/l9_state/service.py::StateService.get
+  witnesses: [state.get.current_and_named_revisions, state.tombstone.suppresses_current_read_only, state.erase.scrubs_payload_preserves_identity_and_replay]
+
+# ---------------------------------------------------------------------------- C8
+claims:
+  fence: "claim sets fencing_token = highest_fence + 1; renew keeps the token; release keeps highest_fence; fences never decrease (STATE-FENCE-001)"
+  ttl_seconds: "1..3600 (public schema)"
+  time_authority: "storage-authoritative: Mongo $$NOW; in-memory store injected clock. Never the caller, never the ExecutionBudget clock."
+  expiry: "an expired claim neither blocks claimless writes nor authorizes fenced writes; renew/release of an expired claim -> conflict CLAIM_EXPIRED"
+  erased_object: "claim -> refused OBJECT_ERASED"
+  claims_do_not_grant_authority: "a claim never substitutes for scope authorization (STATE-CLAIM-001)"
+  tombstoned_object_claimable:
+    rule: "a tombstoned object is claimable; only erased refuses (OBJECT_ERASED). Restore is a fenced mutation, so a claim serializes competing restorers."
+    decision: {id: C8, choice: A_claimable, record: decision_records.C8}
+    witnesses: [state.claim.tombstoned_object_is_claimable_and_fences_restore]
+  realized_by: [src/l9_state/adapters/memory.py::claim, src/l9_state/adapters/mongodb.py::claim]
+  witnesses: [state.claim.acquires_first_fence, state.claim.lease_reassignment_increments_fence, state.renew.expired_claim_conflicts, state.release.expired_claim_conflicts, state.claim.holder_without_scope_authorization_is_refused]
+
+# ---------------------------------------------------------------------------- C11
+execution_budget:
+  authority: Gate packet timeout_ms is the sole request budget (STATE-BUDGET-001)
+  partition_defaults_ms: {reconciliation_reserve: 500, return_reserve: 100, min_mutation_start: 50, reconciliation_poll: 25}
+  classification:
+    rule: >-
+      The partition values are private runtime configuration (ExecutionBudgetPolicy), tunable
+      per deployment without a contract change. The semantic law is STATE-BUDGET-001/002 only:
+      State never extends the Gate budget, and it always reserves time to return.
+    decision: {id: C11a, choice: A_runtime_config, record: decision_records.C11a}
+  driver_level_retries:
+    rule: >-
+      Driver-level waits and retries (pymongo retryWrites, server selection, read retries) are
+      permitted only inside a budget-derived deadline. Any driver wait not enclosed by one is a
+      STATE-BUDGET-002 defect.
+    decision: {id: C11b, choice: A_permit_only_inside_budget, record: decision_records.C11b}
+    bounded_waits:
+      pre_mutation_replay_read: "StateStorePort.get_operation(..., budget=) bounded by reconciliation_remaining_ms; timeout -> DEADLINE_EXCEEDED (same_operation). Port contract StateStorePort 1.0 -> 1.1."
+      transaction_start: "MongoStateStore._run_mutation wraps session.start_transaction in the mutation deadline; timeout -> DEADLINE_EXCEEDED"
+      callback_and_commit: "already bounded (callback and commit deadlines; post-commit ambiguity -> bounded reconciliation)"
+      session_start: "no wait exists: pymongo 4.18.2 AsyncMongoClient.start_session is a synchronous call with no I/O (pymongo/asynchronous/mongo_client.py:1435); server selection happens on the first operation, inside the callback deadline"
+    read_actions:
+      rule: >-
+        Every store read (get_revision, current_journal_seq, list_state_refs, read_events,
+        get_consumer_cursor, read_history, get_operation) takes the request budget and is bounded
+        by reconciliation_remaining_ms; a timeout is DEADLINE_EXCEEDED. Read actions (get, list,
+        events, history, operation.inspect) map it to retry_class later; the pre-mutation replay
+        read and the ack high-water read map it to same_operation.
+      decision: {id: F03, choice: fix_now_in_phase_a, record: decision_records.F03}
+      port_contract: "urn:l9:state:contract:StateStorePort 1.1 -> 1.2 (keyword-only budget on every read method)"
+  realized_by: [src/l9_state/execution.py::ExecutionBudget, src/l9_state/adapters/mongodb.py::MongoStateStore._bounded_read, src/l9_state/adapters/mongodb.py::MongoStateStore._run_mutation]
+  witnesses:
+    - tests/test_mongodb_terminal_receipts.py
+    - state.create.precommit_deadline_has_no_durable_receipt
+    - state.get.read_deadline_is_retry_later
+    - state.list.read_deadline_is_retry_later
+    - state.events.read_deadline_is_retry_later
+    - state.history.read_deadline_is_retry_later
+    - state.operation.inspect.read_deadline_is_retry_later
+
+# ---------------------------------------------------------------------------- C12
+authorization:
+  base_policy: l9.state.authorization/tenant-base@1
+  base_policy_rule: >-
+    Without a configured ScopeAuthorizationPort, a principal admitted by Gate for the tenant may
+    perform every State action in any scope of that tenant, except that consumer_ref must equal
+    the principal (else SCOPE_FORBIDDEN). Tenant identity is transport-derived (STATE-TENANT-001).
+  configured_port: a ScopeAuthorizationPort may tighten or extend the base decision, including delegated consumers
+  order: authorization precedes OperationKey replay; an unauthorized exact retry receives SCOPE_FORBIDDEN, never the stored receipt
+  replay_visibility: >-
+    OperationKey identity excludes principal_ref. Any authorized principal of the tenant and
+    scope may inspect, and exact-replay, any OperationKey in that scope; the replayed receipt
+    keeps the original principal_ref.
+  replay_visibility_status: {accepted: current_semantics, revisit: versioned v2, record: decision_records.cross_principal_replay}
+  realized_by: [src/l9_state/service.py::StateService._authorize, src/l9_state/bindings/gate.py::TENANT_BASE_AUTHORIZATION_POLICY]
+  witnesses: [state.operation.inspect.authorization_precedes_replay, state.operation.inspect.cross_principal_visibility, state.events.foreign_consumer_requires_authorization, state.claim.holder_without_scope_authorization_is_refused]
+
+# ---------------------------------------------------------------------------- C13
+clocks:
+  issued_at: "State service clock (UTC) at decision time; Mongo logical terminal receipts capture it before the transaction"
+  committed_at: State service clock (UTC)
+  recorded_at: State service clock (UTC) when the revision was produced
+  observed_at: State service clock (UTC) at read time
+  claim_time: storage-authoritative ($$NOW); expires_at = storage_now + ttl_seconds
+  budget: local monotonic clock, consumption only; never lease time
+  realized_by: [src/l9_state/service.py::StateService._now, src/l9_state/execution.py, src/l9_state/adapters/mongodb_contract.py]
+
+# ---------------------------------------------------------------------------- C14
+tombstone_reason_code:
+  rule: "v1: reason_code is part of the tombstone request digest only (it distinguishes OperationKey semantics); it is not persisted and not observable. Persisting it on the tombstone event is a versioned v1.1 schema change."
+  decision: {id: C14, choice: A_digest_only, record: decision_records.C14}
+
+# ---------------------------------------------------------------------------- C18
+hard_erase_residue:
+  rule: >-
+    After hard erase, prior revisions keep the state_digest computed over their original payload
+    while the payload bytes are scrubbed. A state_digest is a one-way commitment that preserves
+    revision identity, receipts, the journal and ABA/replay safety; it is not retained payload
+    under STATE-ERASE-001.
+  decision: {id: C18, choice: A_commitment_not_payload, record: decision_records.C18}
+  accepted_risk:
+    residual: "low-entropy payloads (e.g. {value: 1}) can be recovered by guessing candidates against SHA-256(JCS({schema_ref, schema_digest, lifecycle, payload}))"
+    mitigation: "salted or keyed state digests in a versioned v2 identity model"
+    status: accepted_by_operator
+
+# ---------------------------------------------------------------------------- K1
+handler_location:
+  observation: L9 coding kernel LAW-T2 places handler registration in engine/handlers.py; State registers handlers in src/l9_state/bindings/gate.py
+  decision: {id: K1, choice: accepted_deviation, record: decision_records.K1}
+  rule: >-
+    Gate handler registration stays in src/l9_state/bindings/gate.py (the Gate SDK inbound
+    adapter). It holds only request parsing, transport-identity checks and CallerContext
+    construction; it holds no domain logic, routing, auth policy or FastAPI routes of its own.
+    No code move.
+
+# ---------------------------------------------------------------------------- C16
+store_port_required_capabilities:
+  port_ref: urn:l9:state:port:StateStore:1.0
+  side: requirement   # State's requirement side; the provider fact side is global D2
+  status: declared_pending_D2
+  note: >-
+    Provider-neutral names. Until .github defines datastore capability tokens and provider
+    bindings (D2), RequiredCapabilities(StateStorePort) <= ProviderCapabilities(provider) is
+    evaluated by live conformance only, never mechanically.
+  capabilities:
+    - {name: atomic_multi_record_commit, needed_for: "atomic_units (STATE-ATOMIC-001)"}
+    - {name: snapshot_consistent_reads_within_commit, needed_for: "ordered guards evaluated against one consistent view"}
+    - {name: majority_durable_commit, needed_for: "a committed receipt survives single-node loss (STATE-OUTCOME-001)"}
+    - {name: conditional_update, needed_for: "CAS on revision/state_digest and claim lineage (STATE-REV-001, STATE-FENCE-001)"}
+    - {name: unique_constraint, needed_for: "one receipt per OperationKey; one revision per (StateKey, revision); one event per journal_seq"}
+    - {name: commit_outcome_unknown_signal, needed_for: "OUTCOME_UNKNOWN reconciliation (STATE-AMBIGUITY-001, STATE-RECOVERY-001)"}
+    - {name: server_authoritative_time_in_predicates, needed_for: "claim expiry evaluated at storage time (claims.time_authority)"}
+  realized_by:
+    MongoStateStore: "multi-document transactions, snapshot read concern, majority write concern, filtered updates, unique indexes, UnknownTransactionCommitResult label, $$NOW (src/l9_state/adapters/mongodb_contract.py)"
+    InProcessStateStore: "single asyncio lock section, injected clock; conformance only, not durable"
+
+# ---------------------------------------------------------------- decision records
+# ------------------------------------------------------------------ fixture coverage
+# Invariants no fixture case can observe through the Gate surface. Every other STATE-*
+# invariant is cited by at least one executable case in
+# fixtures/conformance/STATE_FIXTURE_CASES.yaml (tests/test_fixture_cases.py).
+fixture_coverage:
+  fixture_document: urn:l9:state:fixtures:OperationConformance:1.0
+  unobservable_invariants:
+    STATE-DOMAIN-001: {reason: "absence of domain branches is a static source property", witness: tests/test_architecture.py}
+    STATE-PROVIDER-001: {reason: "absence of provider syntax in public contracts is a static schema/source property", witness: tests/test_architecture.py}
+    STATE-BIRTH-001: {reason: "repository ownership boundary; no runtime behavior", witness: "AGENTS.md, repository-spec.yaml"}
+    STATE-BUDGET-002: {reason: "provider/transaction retry loops exist only in the Mongo adapter; the bound in-memory store has none, and result maps cannot reveal retry counts", witness: "tests/test_mongodb_contract.py (static) + live-Mongo obligations (external debt)"}
+  known_limitations:
+    A6_law_attribution:
+      statement: >-
+        Each assertion in the fixture document cites its case's first source_law_ref
+        (working assumption A6). That satisfies fixture_ir@1's citation rule mechanically,
+        but no rule or test verifies that the cited invariant is the one that governs that
+        assertion; the attribution is coarse, not semantically checked.
+      observed_by: "F1 independent check of fixture sha256 4d0db9be…8a07 (fixture_conformance_ir.py @ 1d3255e)"
+      owner_action: refine per-assertion law_ref when the owner wants assertion-level attribution
+
+# ------------------------------------------------------------------ audit residuals
+# Recorded from the R5 coordinator audit of PR #39 @ 2d1b12d (2026-11-12). These are accepted,
+# owner-visible limits, not defects fixed in this change.
+audit_residuals:
+  A1_port_budget_optional:
+    statement: >-
+      StateStorePort 1.2 read methods take `budget: ExecutionBudget | None = None`; None means an
+      unbounded read. F-03 (every read bounded by the request budget) is therefore enforced by
+      StateService, which passes caller.execution_budget at every read call site, and by
+      MongoStateStore._bounded_read, not by the port signature itself. The in-process adapter
+      ignores the budget.
+    candidate_change: "StateStorePort 1.3 makes `budget` required on every read method"
+  A2_c10_observational_refusal:
+    statement: >-
+      C10 (receipt-only refusal unit) on MongoStateStore decides the refusal on the effect
+      transaction's snapshot, aborts it, and commits the receipt in a second transaction that
+      re-checks the OperationKey first. A concurrent commit to the same object can land between
+      the two, so the persisted refusal describes the snapshot it was decided on. That is accepted
+      observational semantics. The in-memory adapter decides and records atomically under its lock.
+    witnesses:
+      - tests/test_mongodb_terminal_receipts.py::test_mongo_terminal_persistence_rechecks_operation_key_first
+      - tests/test_mongodb_terminal_receipts.py::test_mongo_receipt_insert_retry_rechecks_operation_key
+  A3_schema_inventory_source:
+    statement: >-
+      scripts/validate_state03_static.py and validate_state04_static.py derive the expected
+      schema inventory from product-topology.yaml (contracts.public plus declared outbound-port
+      contracts) instead of a pinned count. Dropping a contract from both the topology and
+      contracts/schemas/ together is not detected by these scripts.
+  A4_fastapi_type_only_dependency:
+    statement: >-
+      fastapi>=0.115.0 is a declared runtime dependency only to cover the TYPE_CHECKING import of
+      fastapi.FastAPI in bindings/gate.py, which tests/test_architecture.py
+      ::test_every_direct_third_party_import_is_declared requires. Whether type-only imports need
+      runtime coverage is for the compiler's import-coverage rule to decide long term.
+  A5_abort_bounded_best_effort:
+    statement: >-
+      Codex P1 on PR #39 (MongoStateStore._abort_quietly unbounded) was confirmed and fixed: every
+      abort is bounded by budget.reconciliation_remaining_ms() and skipped once only the return
+      reserve remains. A stalled or skipped abort is left to the server: uncommitted writes are
+      never visible, but the server-side transaction (and any document locks it holds) persists
+      until transactionLifetimeLimitSeconds, so a later write to the same documents can see a
+      transient WriteConflict, which the adapter retries within budget. pymongo 4.18.2 marks the
+      transaction ABORTED in a finally even when the abort is cancelled, so the session is reused
+      and ended without a second abort; live replica-set confirmation remains external debt.
+    witnesses:
+      - tests/test_mongodb_terminal_receipts.py::test_mongo_stalled_abort_is_bounded_by_request_budget
+      - tests/test_mongodb_terminal_receipts.py::test_mongo_abort_is_skipped_when_only_the_return_reserve_remains
+  A6_stale_pack_manifest:
+    statement: >-
+      SHA256SUMS.txt (handoff-pack manifest, 126 entries; excluded_from_future_repository_runtime_content
+      in repository-spec.yaml) is not regenerated on this branch. At contract base ce0c497 two
+      entries already failed (tests/test_architecture.py, tests/test_models.py); at 2d1b12d 35
+      fail because this branch edited covered files. No test or validator reads it. Regenerating
+      it replaces the packager's attestation, so it is left as an owner decision: regenerate over
+      the tip, or retire it in favour of the repository-spec digests.
+    status: closed
+    closed_by: decision_records.A6
+
+decision_records:
+  authority: "operator, relayed verbatim by the R5 campaign coordinator (session_017xwbxvuMUJdESvB6TvQcXs)"
+  date: 2026-11-11
+  contract: L9-STATE-R5-C-003
+  C5:
+    operator_decision: "Accept all four (Recommended)"
+    choice: A_page
+    effect: "reason codes v2 -> v3: CURSOR_RESYNC_REQUIRED removed; resync is StateEventPage coverage; zero code or public schema change"
+    witnesses: [state.events.retention_gap_requires_cold_resync, state.events.new_consumer_starts_at_retained_floor, tests/test_reason_code_catalogue.py]
+  C9:
+    operator_decision: "Accept all four (Recommended)"
+    choice: A_dual_register
+    effect: "INVALID_REQUEST is a durable refused reason for admitted-schema payload rejection on create/transition and a non-durable problem for invalid requests; OBJECT_ALREADY_EXISTS covers restore; ACK_REGRESSION and ack-side CURSOR_INVALID are non-durable with rationale; zero behavior change"
+    witnesses: [state.create.schema_rejected_payload_is_durable_refusal, state.transition.schema_rejected_payload_is_durable_refusal, state.ack.regression_is_nondurable_problem, state.restore.active_object_conflicts, tests/test_reason_code_catalogue.py]
+  C10:
+    operator_decision: "Accept all four (Recommended)"
+    choice: A_receipt_only
+    effect: "Mongo adapter aligned to the memory adapter: logical terminal outcomes abort the effect transaction and persist only the receipt in a fresh budgeted transaction that re-checks the OperationKey"
+    witnesses: [tests/test_mongodb_terminal_receipts.py]
+    residual: "fake-session witness proves adapter transaction choreography only; live MongoDB replica-set behavior remains external validation debt"
+  K1:
+    operator_decision: "Accept all four (Recommended)"
+    choice: accepted_deviation
+    effect: "recorded in handler_location; no code move"
+  C8:
+    operator_decision: "Accept all five (Recommended)"
+    choice: A_claimable
+    effect: "no code change; tombstoned objects stay claimable; case added"
+    witnesses: [state.claim.tombstoned_object_is_claimable_and_fences_restore]
+  C11a:
+    operator_decision: "Accept all five (Recommended)"
+    choice: A_runtime_config
+    effect: "budget partition values are runtime configuration; doc only"
+  C11b:
+    operator_decision: "Accept all five (Recommended)"
+    choice: A_permit_only_inside_budget
+    effect: "pre-mutation replay read and transaction start bounded by budget-derived deadlines; StateStorePort contract 1.0 -> 1.1 (get_operation keyword-only budget); session start shown to perform no I/O"
+    witnesses: [tests/test_mongodb_terminal_receipts.py::test_mongo_replay_read_is_bounded_by_request_budget, tests/test_mongodb_terminal_receipts.py::test_mongo_transaction_start_is_bounded_by_request_budget]
+    residual: "fake-client witnesses prove the deadline wiring only; live MongoDB server-selection and failover timing remain external validation debt"
+  C14:
+    operator_decision: "Accept all five (Recommended)"
+    choice: A_digest_only
+    effect: "doc only"
+  C18:
+    operator_decision: "Accept all five (Recommended)"
+    choice: A_commitment_not_payload
+    effect: "doc only; low-entropy guessing risk accepted, salted digests deferred to a versioned v2"
+  cross_principal_replay:
+    operator_decision: "recorded as accepted current semantics, to revisit in a versioned v2 (relayed with the M3 decision)"
+    effect: "doc only (authorization.replay_visibility)"
+    witnesses: [state.operation.inspect.cross_principal_visibility]
+  F03:
+    operator_decision: "Fix now in Phase A (Recommended)"
+    choice: fix_now_in_phase_a
+    effect: "all store reads take a budget-derived deadline (MongoStateStore._bounded_read); timeout -> DEADLINE_EXCEEDED; service passes the request budget at every read call site; memory adapter honors the signature; StateStorePort contract 1.1 -> 1.2"
+    witnesses: ["tests/test_mongodb_terminal_receipts.py::test_mongo_store_reads_are_bounded_by_request_budget (7 reads)", tests/test_mongodb_terminal_receipts.py::test_mongo_read_with_exhausted_budget_fails_without_waiting, state.get.read_deadline_is_retry_later, state.list.read_deadline_is_retry_later, state.events.read_deadline_is_retry_later, state.history.read_deadline_is_retry_later, state.operation.inspect.read_deadline_is_retry_later]
+    residual: "fake-client witnesses prove deadline wiring only; live MongoDB proof deferred to R5-C"
+  A6:
+    operator_decision: "Regenerate it"
+    decided: 2026-11-12
+    relayed_by: R5 coordinator (session_017xwbxvuMUJdESvB6TvQcXs)
+    choice: regenerate_over_current_tree
+    effect: >-
+      SHA256SUMS.txt regenerated over the current tree with the original format and file set (the
+      same 126 paths, one line each, original order); every covered path still exists, so none
+      was dropped; `sha256sum -c SHA256SUMS.txt` reports 0 failures.
+  A8:
+    decision: "verification_class for laws no executable case replays — CONFIRMED as set"
+    decided: 2026-11-12
+    relayed_by: R5 coordinator (session_017xwbxvuMUJdESvB6TvQcXs)
+    choice:
+      STATE-DOMAIN-001: static_inspection
+      STATE-PROVIDER-001: static_inspection
+      STATE-BIRTH-001: static_inspection
+      STATE-BUDGET-002: external_runtime_evidence
+    effect: >-
+      The fake-client Mongo tests are unit witnesses, not fixture replay; a live replica set is the
+      only qualifying evidence for STATE-BUDGET-002. These obligations stay unresolved and never
+      pass. The fixture file header's "pending owner confirmation" note on A8 is superseded by this
+      record; the fixture bytes are left unchanged so the F1-validated digest 254c0ab8… stands.

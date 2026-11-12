@@ -1,0 +1,541 @@
+schema: l9.product-topology/v1
+product:
+  id: l9.state
+  kind: node
+  archetype_ref: l9.node-archetype/authoritative-state@1
+  name: l9-state
+  versioning_family: semantic_version
+  status: candidate
+identity:
+  semantic_owner: l9-state
+  semantic_scope: provider_neutral_durable_state_authority
+  canonical_repository: Quantum-L9/l9-state
+  dimensions:
+    product:
+      identity_ref: l9.state
+      authority_source: product_semantic_owner
+      dynamic: false
+    release:
+      identity_ref: Unknown
+      authority_source: release_provenance_and_admission
+      dynamic: false
+      rule: assigned only at product release admission; this candidate has no admitted release
+      evidence:
+      - pyproject.toml project.version 0.1.0 (candidate package version, not an admitted release)
+    runtime:
+      identity_ref: Unknown
+      authority_source: runtime_identity_contract
+      dynamic: true
+      rule: resolved into an identity assertion for each running realization; not authored as
+        a static product fact
+      evidence:
+      - src/l9_state/bindings/gate.py create_node_app(service_name="l9-state", version="0.1.0")
+    constellation:
+      identity_ref: Unknown
+      authority_source: constellation_admission_authority
+      dynamic: true
+      rule: established by Gate runtime admission; not authored as a static product fact
+  bindings:
+  - dimension: caller_actor
+    source: Gate TransportPacket tenant.actor / tenant.on_behalf_of / tenant.originator / delegation_chain
+    mode: consumed_runtime_assertion
+    rule: State records caller principal and delegation evidence on receipts; it does not
+      author ActorIdentity or SurfaceIdentity values
+  resolution:
+    contract_ref: l9.contract/identity-resolution@1
+    assertion_schema_ref: l9.schema/identity-assertion@1
+    unknown_policy: fail_closed
+    evidence_source_refs: []
+  identity_contract_refs:
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+purpose:
+  statement: Provide durable, provider-neutral, revisioned State authority to Constellation
+    participants exclusively through Gate, preserving immutable revisions, exact operation
+    identity, conditional mutation, canonical operation receipts, fenced claims, a canonical
+    pull journal with consumer checkpoints, bounded history, and tombstone/retained-restore
+    lifecycle mechanics.
+  primary_responsibility: Own authoritative StateRecord identity and its revisioned mutation
+    mechanics behind a Gate-routed node boundary, without owning the business meaning,
+    lifecycle, scheduling, or next-action selection of any consumer domain.
+  capability_refs:
+  - l9.capability/state
+  objectives:
+  - immutable revisioned state with compare-and-set mutation
+  - one durable terminal receipt per admitted OperationKey
+  - atomic state, revision, journal event, and operation receipt commit
+  - monotonic fence lineage for claims
+  - provider-independent State-issued cursors and pull-journal recovery
+  - bounded history reporting without overstating retained coverage
+  - tombstone and retained-revision restore without rewriting history
+  non_goals:
+  - Work Item meaning
+  - consumer business lifecycle
+  - next-action selection
+  - source-system business truth
+  - memory or context semantics
+  - global scheduling
+  - Program Execution authority
+  - transport routing
+  - retention-policy authority
+  - repository birth machinery
+boundary:
+  owns:
+  - authoritative StateRecord identity
+  - immutable revisions
+  - OperationKey identity
+  - conditional state mutation
+  - canonical operation receipts
+  - atomic state/revision/receipt/journal semantics
+  - fenced claims
+  - journal and events
+  - consumer acknowledgement and checkpoints
+  - bounded history
+  - tombstone and retained restore
+  - provider-neutral persistence law
+  - internal hard-erasure mechanics
+  does_not_own:
+  - Work Item meaning
+  - consumer business lifecycle
+  - next-action selection
+  - source-system business truth
+  - memory/context semantics
+  - global scheduling
+  - Program Execution authority
+  - transport routing
+  - retention-policy authority
+  - repository birth machinery
+  - storage provider semantics (MongoDB is a private provider)
+  - payload schema meaning (schema meaning remains external; State binds schema_ref and digest)
+  authority_boundary_refs:
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+requirements:
+  invariant_refs:
+  - STATE-ATOMIC-001
+  - STATE-DOMAIN-001
+  - STATE-FENCE-001
+  - STATE-IDEMP-001
+  - STATE-REV-001
+  - STATE-SCHEMA-001
+  - STATE-PROVIDER-001
+  - STATE-JOURNAL-001
+  - STATE-CURSOR-001
+  - STATE-CLAIM-001
+  - STATE-TENANT-001
+  - STATE-READ-001
+  - STATE-RETENTION-001
+  - STATE-RECOVERY-001
+  - STATE-EVENT-001
+  - STATE-GATE-001
+  - STATE-BIRTH-001
+  - STATE-EVENT-OPT-001
+  - STATE-BUDGET-001
+  - STATE-BUDGET-002
+  - STATE-OUTCOME-001
+  - STATE-OUTCOME-002
+  - STATE-OUTCOME-003
+  - STATE-AMBIGUITY-001
+  - STATE-PROBLEM-001
+  - STATE-RETRY-001
+  - STATE-RETRY-002
+  - STATE-LIFECYCLE-001
+  - STATE-RESTORE-001
+  - STATE-ERASE-001
+  - STATE-RETENTION-002
+  contract_refs:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  hard_constraints:
+  - all inter-product traffic MUST be Gate-mediated; no peer routing and no peer URLs
+  - every State mutation MUST commit projection, immutable revision, journal event, and
+    operation receipt atomically
+  - historical revisions MUST NOT be mutated; corrections create new revisions
+  - one scoped operation_id MUST bind exactly one action and canonical request digest
+  - every mutation action MUST require transport idempotency_key equal to request operation_id
+  - stale fences MUST NOT authorize mutation
+  - public contracts MUST NOT contain storage-provider syntax or identifiers
+  - Gate timeout MUST remain the sole request-budget authority; State may shrink but never
+    extend it
+  - hard erase MUST NOT be registered with Gate or exposed by StateClient
+  - a RetentionExecutor MUST remain unbound until an exact externally owned retention-decision
+    contract is bound
+  operational_requirements:
+  - independent health and readiness through the Gate node runtime
+  - pull-journal recovery defines v1 correctness; change streams do not define correctness
+capabilities:
+  provides:
+  - capability_ref: l9.capability/state
+    contract_refs:
+    - urn:l9:state:StateCreateRequest:1.0
+    - urn:l9:state:StateReadRequest:1.0
+    - urn:l9:state:StateReadResult:1.0
+    - urn:l9:state:StateTransitionRequest:1.0
+    - urn:l9:state:StateTombstoneRequest:1.0
+    - urn:l9:state:StateRestoreRequest:1.0
+    - urn:l9:state:StateReceipt:1.0
+    - urn:l9:state:StateClaimRequest:1.0
+    - urn:l9:state:StateRenewRequest:1.0
+    - urn:l9:state:StateReleaseRequest:1.0
+    - urn:l9:state:StateClaimReceipt:1.0
+    - urn:l9:state:StateListRequest:1.0
+    - urn:l9:state:StateListPage:1.0
+    - urn:l9:state:StateEventReadRequest:1.0
+    - urn:l9:state:StateEventPage:1.0
+    - urn:l9:state:StateTransitionEvent:1.0
+    - urn:l9:state:StateAckRequest:1.0
+    - urn:l9:state:StateAckReceipt:1.0
+    - urn:l9:state:StateHistoryRequest:1.0
+    - urn:l9:state:StateHistoryPage:1.0
+    - urn:l9:state:StateOperationInspectRequest:1.0
+    - urn:l9:state:StateOperationInspectResult:1.0
+    - urn:l9:state:StateRef:1.0
+    - urn:l9:state:StateProblem:1.0
+  requires: []
+  forbidden: []
+consumption:
+  model: remote_invocation
+  public_entry_modes:
+  - gate_action
+  - gate_only_typed_client
+  invocation_contract_refs:
+  - urn:l9:state:StateCreateRequest:1.0
+  - urn:l9:state:StateReadRequest:1.0
+  - urn:l9:state:StateTransitionRequest:1.0
+  - urn:l9:state:StateTombstoneRequest:1.0
+  - urn:l9:state:StateRestoreRequest:1.0
+  - urn:l9:state:StateClaimRequest:1.0
+  - urn:l9:state:StateRenewRequest:1.0
+  - urn:l9:state:StateReleaseRequest:1.0
+  - urn:l9:state:StateListRequest:1.0
+  - urn:l9:state:StateEventReadRequest:1.0
+  - urn:l9:state:StateAckRequest:1.0
+  - urn:l9:state:StateHistoryRequest:1.0
+  - urn:l9:state:StateOperationInspectRequest:1.0
+  consumer_requirements:
+  - invoke State only through Gate
+  - supply transport idempotency_key equal to request operation_id for every mutation
+  - use a new operation_id for changed-world retry
+  forbidden_consumption_modes:
+  - direct_provider_access_as_canonical_consumption
+  - peer_import_of_server_implementation_as_canonical_consumption
+  - direct_peer_routing
+deployment:
+  model: independent_runtime
+  deployment_unit: gate_node_service
+  runtime_boundary: independent_node_process
+  scaling_boundary: node_owned
+  failure_boundary: node_owned
+  upgrade_boundary: product_release
+  artifact_forms:
+  - python_package
+  deployment_constraints:
+  - Mongo server functionality is selected explicitly through the server extra
+  - base package carries no MongoDB driver dependency
+architecture:
+  required_pattern_refs:
+  - l9.pattern/runnable-node@1
+  - l9.pattern/semantic-core-gate-adapter@1
+  - l9.pattern/authority-candidate-admission@1
+  - l9.pattern/immutable-revisioned-state@1
+  - l9.pattern/provider-neutral-persistence@1
+  - l9.pattern/atomic-state-receipt-journal-outbox@1
+  structural_constraints:
+  - Gate binding is the only inbound adapter and translates TransportPacket context into a
+    provider-neutral CallerContext
+  - StateService depends only on provider-neutral ports
+  - provider adapters realize StateStorePort without becoming State semantic owner
+  - hard_erase is reachable only through StateStorePort internals, never through Gate
+contracts:
+  public:
+  - urn:l9:state:StateCreateRequest:1.0
+  - urn:l9:state:StateReadRequest:1.0
+  - urn:l9:state:StateReadResult:1.0
+  - urn:l9:state:StateTransitionRequest:1.0
+  - urn:l9:state:StateTombstoneRequest:1.0
+  - urn:l9:state:StateRestoreRequest:1.0
+  - urn:l9:state:StateReceipt:1.0
+  - urn:l9:state:StateClaimRequest:1.0
+  - urn:l9:state:StateRenewRequest:1.0
+  - urn:l9:state:StateReleaseRequest:1.0
+  - urn:l9:state:StateClaimReceipt:1.0
+  - urn:l9:state:StateListRequest:1.0
+  - urn:l9:state:StateListPage:1.0
+  - urn:l9:state:StateEventReadRequest:1.0
+  - urn:l9:state:StateEventPage:1.0
+  - urn:l9:state:StateTransitionEvent:1.0
+  - urn:l9:state:StateAckRequest:1.0
+  - urn:l9:state:StateAckReceipt:1.0
+  - urn:l9:state:StateHistoryRequest:1.0
+  - urn:l9:state:StateHistoryPage:1.0
+  - urn:l9:state:StateOperationInspectRequest:1.0
+  - urn:l9:state:StateOperationInspectResult:1.0
+  - urn:l9:state:StateRef:1.0
+  - urn:l9:state:StateProblem:1.0
+  required:
+  - urn:l9:state:contract:OperationSemantics:1.0
+  consumed:
+  - l9.contract/product-topology@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+interfaces:
+  actions:
+  - {id: state.create, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateCreateRequest:1.0, result_contract_ref: urn:l9:state:StateReceipt:1.0, effect_class: state_mutation}
+  - {id: state.get, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateReadRequest:1.0, result_contract_ref: urn:l9:state:StateReadResult:1.0, effect_class: read_observation}
+  - {id: state.transition, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateTransitionRequest:1.0, result_contract_ref: urn:l9:state:StateReceipt:1.0, effect_class: state_mutation}
+  - {id: state.tombstone, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateTombstoneRequest:1.0, result_contract_ref: urn:l9:state:StateReceipt:1.0, effect_class: state_mutation}
+  - {id: state.restore, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateRestoreRequest:1.0, result_contract_ref: urn:l9:state:StateReceipt:1.0, effect_class: state_mutation}
+  - {id: state.claim, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateClaimRequest:1.0, result_contract_ref: urn:l9:state:StateClaimReceipt:1.0, effect_class: state_mutation}
+  - {id: state.renew, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateRenewRequest:1.0, result_contract_ref: urn:l9:state:StateClaimReceipt:1.0, effect_class: state_mutation}
+  - {id: state.release, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateReleaseRequest:1.0, result_contract_ref: urn:l9:state:StateClaimReceipt:1.0, effect_class: state_mutation}
+  - {id: state.list, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateListRequest:1.0, result_contract_ref: urn:l9:state:StateListPage:1.0, effect_class: read_observation}
+  - {id: state.events, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateEventReadRequest:1.0, result_contract_ref: urn:l9:state:StateEventPage:1.0, effect_class: read_observation}
+  - {id: state.ack, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateAckRequest:1.0, result_contract_ref: urn:l9:state:StateAckReceipt:1.0, effect_class: state_mutation}
+  - {id: state.history, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateHistoryRequest:1.0, result_contract_ref: urn:l9:state:StateHistoryPage:1.0, effect_class: read_observation}
+  - {id: state.operation.inspect, capability_ref: l9.capability/state, contract_ref: urn:l9:state:StateOperationInspectRequest:1.0, result_contract_ref: urn:l9:state:StateOperationInspectResult:1.0, effect_class: read_observation}
+  forbidden_actions:
+  - state.hard_erase
+  - state.hard_delete
+  implementation_evidence:
+  - src/l9_state/bindings/gate.py
+ports:
+  inbound:
+  - port_ref: urn:l9:state:port:GateActions:1.0
+    name: state.* Gate action surface
+    capability_ref: l9.capability/state
+    contract_refs:
+    - urn:l9:state:StateCreateRequest:1.0
+    - urn:l9:state:StateReadRequest:1.0
+    - urn:l9:state:StateTransitionRequest:1.0
+    - urn:l9:state:StateTombstoneRequest:1.0
+    - urn:l9:state:StateRestoreRequest:1.0
+    - urn:l9:state:StateClaimRequest:1.0
+    - urn:l9:state:StateRenewRequest:1.0
+    - urn:l9:state:StateReleaseRequest:1.0
+    - urn:l9:state:StateListRequest:1.0
+    - urn:l9:state:StateEventReadRequest:1.0
+    - urn:l9:state:StateAckRequest:1.0
+    - urn:l9:state:StateHistoryRequest:1.0
+    - urn:l9:state:StateOperationInspectRequest:1.0
+    implementation_ref: src/l9_state/service.py::StateService
+  outbound:
+  - port_ref: urn:l9:state:port:StateStore:1.0
+    name: StateStorePort
+    role: provider_neutral_persistence
+    contract_refs:
+    - urn:l9:state:contract:StateStorePort:1.2
+    - urn:l9:state:contract:OperationSemantics:1.0
+    implementation_ref: src/l9_state/ports.py::StateStorePort
+  - port_ref: urn:l9:state:port:ContractCatalog:1.0
+    name: ContractCatalogPort
+    role: payload_schema_and_retention_contract_validation
+    contract_refs:
+    - urn:l9:state:contract:ContractCatalogPort:1.0
+    implementation_ref: src/l9_state/ports.py::ContractCatalogPort
+  - port_ref: urn:l9:state:port:ScopeAuthorization:1.0
+    name: ScopeAuthorizationPort
+    role: optional_scope_authorization
+    contract_refs:
+    - urn:l9:state:contract:ScopeAuthorizationPort:1.0
+    implementation_ref: src/l9_state/ports.py::ScopeAuthorizationPort
+adapters:
+  inbound:
+  - adapter_ref: urn:l9:state:adapter:GateSDK:1.0
+    name: Gate SDK binding
+    realizes_port: urn:l9:state:port:GateActions:1.0
+    implementation_ref: src/l9_state/bindings/gate.py
+  outbound: []
+  provider:
+  - adapter_ref: urn:l9:state:adapter:MongoStateStore:1.0
+    name: MongoStateStore
+    realizes_port: urn:l9:state:port:StateStore:1.0
+    provider: MongoDB
+    selection: server extra (pymongo==4.18.2)
+    implementation_ref: src/l9_state/adapters/mongodb.py
+  - adapter_ref: urn:l9:state:adapter:MemoryStateStore:1.0
+    name: in-memory StateStore
+    realizes_port: urn:l9:state:port:StateStore:1.0
+    implementation_ref: src/l9_state/adapters/memory.py
+  integration:
+  - adapter_ref: urn:l9:state:adapter:ConfiguredContractCatalog:1.0
+    name: ConfiguredContractCatalog
+    realizes_port: urn:l9:state:port:ContractCatalog:1.0
+    implementation_ref: src/l9_state/catalog.py
+  forbidden:
+  - gate_registered_hard_erase
+relationships:
+  products: []
+  relationship_constraints:
+  - consumers interact with State only through Gate; State holds no peer product references
+providers:
+  allowed:
+  - provider: MongoDB
+    role: private StateStorePort realization
+    semantic_authority: none
+  prohibited:
+  - provider_becomes_state_semantic_owner
+  - provider_identifiers_in_public_contracts
+  provider_independence_required: true
+technology:
+  hard_constraints:
+  - Python >=3.12
+  - RFC 8785 JCS + SHA-256 semantic digests
+  - base package carries no MongoDB driver
+  runtime_requirements:
+  - constellation-node-sdk (Gate_SDK consumer contract v1)
+state:
+  owns_authoritative_state: true
+  state_semantic_refs:
+  - STATE-REV-001
+  - STATE-ATOMIC-001
+  - STATE-JOURNAL-001
+  - STATE-LIFECYCLE-001
+  persistence_ports:
+  - urn:l9:state:port:StateStore:1.0
+  consistency_requirement_refs:
+  - STATE-ATOMIC-001
+  - STATE-EVENT-001
+  - STATE-FENCE-001
+  retention_contract_refs: []
+  cache_authority: none
+runtime:
+  participation_model: gate_routed_constellation_node
+  process_model: independent_node_process
+  health_contract_refs: []
+  readiness_contract_refs: []
+communication:
+  constellation_boundary_required: true
+  transport_contract_refs: []
+  forbidden_paths:
+  - direct_peer_routing
+  - peer_url_resolution
+  - node_to_node_calls_bypassing_gate
+effects:
+  effect_classes:
+  - state_mutation
+  - read_observation
+  consequential_operations:
+  - state.create
+  - state.transition
+  - state.tombstone
+  - state.restore
+  - state.claim
+  - state.renew
+  - state.release
+  - state.ack
+receipts:
+  emits:
+  - receipt_ref: urn:l9:state:StateReceipt:1.0
+    subject: state_mutation_operation_key
+  - receipt_ref: urn:l9:state:StateClaimReceipt:1.0
+    subject: claim_operation_key
+  - receipt_ref: urn:l9:state:StateAckReceipt:1.0
+    subject: consumer_checkpoint_operation_key
+failure:
+  fail_closed_conditions:
+  - ambiguous commit before authoritative reconciliation
+  - idempotency_key and operation_id mismatch
+  - stale fence
+  - expired execution budget
+  unknown_outcome_rules:
+  - UNKNOWN MUST NOT become committed
+  - StateProblem MUST NOT be persisted as an operation receipt
+admission:
+  subject: exact_product_topology
+  authority_ref: l9.authority/product-admission
+  requirements:
+  - valid ProductTopology
+  - exact source revision
+  - valid Node ProductKind
+  - valid authoritative-state archetype
+  - required contracts resolve
+  - runtime admission through Gate is distinct from product release admission
+  - no authority widening
+  - no unresolved material semantic Unknown
+  decision_ref: null
+lifecycle:
+  family_ref: product_topology
+  applicable_state_refs:
+  - candidate
+  - admission_evaluated
+  - awaiting_authority
+  - admitted
+  - published
+  - current
+  - superseded
+  - retired
+conformance:
+  profile_refs: []
+  required_classes:
+  - core
+  - capability
+  - runtime
+  - adapter
+  final_conformance_required: true
+  fixture_case_refs:
+  - ref: urn:l9:state:fixtures:OperationConformance:1.0
+    digest: sha256:254c0ab88feda64593a7773fe5f09be2af2070ccee46c9fe30c615075a61cbec
+  harness_surface_ref:
+    ref: urn:l9:state:harness:Surface:1.0
+    digest: sha256:138ac82ae125359633769a81dea6f65cc683ac7f49feba6f020bbb40af045630
+distribution:
+  artifact_forms:
+  - python_package
+provenance:
+  authority_ref: l9-state
+  source_repository: Quantum-L9/l9-wip
+  source_branch: node-l9-state
+  source_revision: d246afe0f8af84aedac76f5515e691b678e7b26e
+  source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
+  current_revision: l9.state.root/product-topology@0.1.0
+  semantic_authority: Quantum-L9/.github@dcd9d0092740756c19ac681d399bd438409bdc52
+  note: source evidence lives in Quantum-L9/l9-wip; l9-wip is provenance only, not product
+    identity or semantic owner
+unknowns:
+  material: []
+  non_material:
+  - id: STATE_CONFORMANCE_PROFILE
+    subject: conformance.profile_refs
+    status: No profile declared or self-issued. The only admitted profile at
+      Quantum-L9/.github@dcd9d009, l9.fixture-profile/core@1 (owner l9-conformance), covers
+      class core for dependency products; no admitted profile covers this node's classes.
+      Core, capability, runtime, and adapter conformance classes and independent final proof
+      remain mandatory; profile binding waits for an owner-admitted profile covering them.
+    decided_profile_identities:
+      decision: "operator (2026-11-12, relayed by the R5 coordinator): one fixture profile per node class; CONFORMANCE owns their content"
+      by_class:
+        core: l9.fixture-profile/authoritative-state-core@1
+        capability: l9.fixture-profile/authoritative-state-capability@1
+        runtime: l9.fixture-profile/authoritative-state-runtime@1
+        adapter: l9.fixture-profile/authoritative-state-adapter@1
+      binding: >-
+        Identities are decided; conformance.profile_refs stays empty until CONFORMANCE
+        admits these profiles, so State does not self-issue or pre-bind profile content.
+  - id: STATE_RUNTIME_HEALTH_READINESS_CONTRACTS
+    subject: runtime.health_contract_refs, runtime.readiness_contract_refs, communication.transport_contract_refs
+    status: Exact contract identifiers are not mandatory ProductManifest references when
+      undeclared. Gate SDK supplies health and readiness endpoints and TransportPacket;
+      actual State node runtime wiring and conformance remain unproven until executed.
+  - id: STATE_DYNAMIC_IDENTITY_DIMENSIONS
+    subject: identity.dimensions.release, identity.dimensions.runtime, identity.dimensions.constellation
+    status: release identity is assigned at release admission; runtime and constellation identity
+      are dynamic and resolved into identity assertions; none is a static product fact
+  - id: STATE_CAPABILITY_GLOBAL_ADMISSION
+    subject: l9.capability/state
+    status: capability is product-owned; the global capability ledger admits no capabilities
+  - id: RETENTION_EXECUTION_POLICY_INTERFACE
+    owner: external_retention_or_policy_authority
+    status: UNRESOLVED
+    blocks:
+    - binding or activating a RetentionExecutor
+    - autonomous retention scheduling or policy execution
+    does_not_block:
+    - state.tombstone
+    - state.restore
+    - StateStorePort.hard_erase mechanics
+    - compilation of the implemented l9.capability/state surface
+  policy:
+    material_unknowns_block_admission: true
+    unknowns_must_not_be_inferred: true

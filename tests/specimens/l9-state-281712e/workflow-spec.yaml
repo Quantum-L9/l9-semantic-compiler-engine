@@ -1,0 +1,346 @@
+schema: l9.workflow-spec/v1
+workflow:
+  id: l9.state.workflow/gate-invocation
+  name: state-gate-invocation
+  version: 1
+  status: candidate
+  semantic_owner: l9-state
+  product_ref: l9.state
+  repository_ref: Quantum-L9/l9-state
+purpose:
+  statement: Project the already-implemented execution path of one Gate-routed state.*
+    invocation from Gate_SDK packet admission through the typed State handler, StateService,
+    provider-neutral ports, and provider adapter to one typed State result, authoritative
+    operation receipt, or non-durable StateProblem.
+  primary_responsibility: Describe execution mechanics of one State invocation only. State
+    domain invariants remain owned by the exact bound ProductTopology and State contracts;
+    this WorkflowSpec does not restate them and does not acquire orchestration, routing,
+    scheduling, or business-lifecycle authority.
+principles:
+- gate_is_the_only_inter_product_transport_path
+- one_invocation_one_typed_outcome
+- exact_operation_identity_for_every_mutation
+- request_budget_is_gate_owned
+- provider_is_private_realization_not_semantic_authority
+- fail_closed
+- workflow_success_does_not_imply_admission
+authority:
+  gate:
+    owns:
+    - transport_packet_validation
+    - routing
+    - tenant_and_actor_context_derivation
+    - request_budget_timeout_ms
+    - idempotency_requirement_enforcement_for_configured_actions
+  state:
+    may:
+    - parse_typed_state_request
+    - bind_transport_idempotency_key_to_operation_id
+    - derive_execution_budget_no_longer_than_gate_timeout
+    - authorize_scope_through_scope_authorization_port_when_configured
+    - validate_payload_through_contract_catalog_port
+    - execute_state_mechanics_through_state_store_port
+    - reconcile_ambiguous_commit_by_operation_receipt
+    - return_typed_result_or_state_problem
+    may_not:
+    - route_to_peer_products
+    - resolve_peer_urls
+    - extend_gate_request_budget
+    - select_next_business_action
+    - interpret_consumer_business_lifecycle
+    - invent_retention_policy
+    - expose_hard_erase_through_gate
+  provider_adapter:
+    may:
+    - realize_state_store_port
+    may_not:
+    - become_state_semantic_owner
+    - leak_provider_identifiers_into_public_contracts
+inputs:
+  required:
+    transport_packet:
+      contract: TransportPacket
+      supplied_by: Gate_SDK
+      exact_fields_consumed:
+      - header.packet_id
+      - header.idempotency_key
+      - header.timeout_ms
+      - tenant.org_id
+      - tenant.actor
+      - tenant.on_behalf_of
+      - tenant.originator
+      - delegation_chain
+    action:
+      type: string
+      admitted_values:
+      - state.create
+      - state.get
+      - state.transition
+      - state.tombstone
+      - state.restore
+      - state.claim
+      - state.renew
+      - state.release
+      - state.list
+      - state.events
+      - state.ack
+      - state.history
+      - state.operation.inspect
+    payload:
+      contract: action-specific State request schema (contracts/schemas/*Request.schema.json)
+preconditions:
+- gate_runtime_requires_idempotency_for_every_state_mutation_action
+- transport_packet_validated_by_gate_sdk
+- action_registered_by_state_gate_binding
+- state_service_bound_to_configured_ports
+state_machine:
+  initial_state: received
+  terminal_states:
+    success:
+    - result_returned
+    non_success:
+    - problem_returned
+  states:
+    received:
+      class: pending
+    request_parsing:
+      class: executing
+    request_admission:
+      class: executing
+    caller_context_derivation:
+      class: executing
+    service_execution:
+      class: executing
+    result_returned:
+      class: terminal_success
+    problem_returned:
+      class: terminal_non_success
+passes:
+- ordinal: 0
+  id: W0
+  name: gate_admission
+  owner: Gate_SDK
+  operation: validate_and_route_transport_packet
+  consumes:
+  - transport_packet
+  produces:
+  - routed_state_action
+  implementation_evidence:
+  - constellation_node_sdk.register_handler
+  - constellation_node_sdk.create_node_app
+  - src/l9_state/bindings/gate.py::_validate_gate_runtime_config
+- ordinal: 1
+  id: W1
+  name: typed_request_parsing
+  owner: l9-state
+  operation: parse_action_specific_request
+  consumes:
+  - routed_state_action
+  - payload
+  produces:
+  - typed_state_request
+  failure_conditions:
+  - invalid_request_shape
+  implementation_evidence:
+  - src/l9_state/bindings/gate.py::_parse_request
+- ordinal: 2
+  id: W2
+  name: request_admission
+  owner: l9-state
+  applies_to: all_registered_state_actions
+  operation: admit_typed_request_by_action_class
+  consumes:
+  - typed_state_request
+  - transport_packet.header.idempotency_key
+  produces:
+  - admitted_state_request
+  branches:
+    state_mutation_actions:
+      actions:
+      - state.create
+      - state.transition
+      - state.tombstone
+      - state.restore
+      - state.claim
+      - state.renew
+      - state.release
+      - state.ack
+      operation: require_transport_idempotency_key_equals_operation_id
+      failure_conditions:
+      - idempotency_key_operation_id_mismatch
+    state_read_actions:
+      actions:
+      - state.get
+      - state.list
+      - state.events
+      - state.history
+      - state.operation.inspect
+      operation: pass_through_unchanged
+      binds_operation_identity: false
+  failure_conditions:
+  - idempotency_key_operation_id_mismatch
+  implementation_evidence:
+  - src/l9_state/bindings/gate.py::STATE_MUTATION_ACTIONS
+  - src/l9_state/bindings/gate.py::_parse_request
+  - src/l9_state/bindings/gate.py::_require_operation_identity
+- ordinal: 3
+  id: W3
+  name: caller_context_derivation
+  owner: l9-state
+  operation: derive_caller_context_from_trusted_gate_context
+  consumes:
+  - transport_packet.tenant
+  - transport_packet.delegation_chain
+  - transport_packet.header.timeout_ms
+  produces:
+  - caller_context
+  - execution_budget
+  implementation_evidence:
+  - src/l9_state/bindings/gate.py::_caller
+  - src/l9_state/execution.py::ExecutionBudget
+- ordinal: 4
+  id: W4
+  name: state_service_execution
+  owner: l9-state
+  operation: execute_typed_state_action
+  consumes:
+  - caller_context
+  - admitted_state_request
+  produces:
+  - typed_state_result_or_problem
+  uses_ports:
+  - StateStorePort
+  - ContractCatalogPort
+  - ScopeAuthorizationPort (optional; bound only when configured)
+  steps:
+  - id: W4.1
+    name: state_store_port_invocation
+    owner: l9-state
+    operation: await_state_store_port
+    consumes:
+    - caller_context
+    - admitted_state_request
+    produces:
+    - state_store_port_call
+    implementation_evidence:
+    - src/l9_state/service.py::StateService
+    - src/l9_state/ports.py::StateStorePort
+  - id: W4.2
+    name: provider_realization
+    owner: provider_adapter
+    applies_to: actions_requiring_persistence
+    operation: realize_state_store_port
+    consumes:
+    - state_store_port_call
+    produces:
+    - provider_neutral_port_result
+    implementation_evidence:
+    - src/l9_state/adapters/mongodb.py
+    - src/l9_state/adapters/memory.py
+  - id: W4.3
+    name: typed_result_formation
+    owner: l9-state
+    operation: form_typed_result_or_problem_from_provider_neutral_result
+    consumes:
+    - provider_neutral_port_result
+    produces:
+    - typed_state_result_or_problem
+    implementation_evidence:
+    - src/l9_state/service.py::StateService
+  implementation_evidence:
+  - src/l9_state/service.py::StateService
+  - src/l9_state/ports.py
+- ordinal: 5
+  id: W5
+  name: result_projection
+  owner: l9-state
+  operation: dump_typed_result
+  consumes:
+  - typed_state_result_or_problem
+  produces:
+  - handler_response
+  implementation_evidence:
+  - src/l9_state/bindings/gate.py::_dump
+transitions:
+  ordered:
+  - {from: received, to: request_parsing, guard: gate_admitted}
+  - {from: request_parsing, to: request_admission, guard: typed_request_valid}
+  - {from: request_parsing, to: problem_returned, guard: typed_request_invalid}
+  - {from: request_admission, to: caller_context_derivation, guard: request_admitted}
+  - {from: request_admission, to: problem_returned, guard: idempotency_key_operation_id_mismatch}
+  - {from: caller_context_derivation, to: service_execution, guard: caller_context_derived}
+  - {from: service_execution, to: result_returned, guard: typed_result_or_terminal_receipt}
+  - {from: service_execution, to: problem_returned, guard: state_problem}
+failure_semantics:
+  fail_closed: true
+  rules:
+  - invalid_request_returns_non_durable_state_problem
+  - unknown_must_not_become_success
+  governed_by_state_invariants:
+  - STATE-PROBLEM-001
+  - STATE-AMBIGUITY-001
+  - STATE-BUDGET-001
+  - STATE-BUDGET-002
+  invariant_source: invariants.yaml
+  taxonomy_source: contracts/ERRORS_AND_REASON_CODES.yaml
+recovery:
+  governed_by_state_invariants:
+  - STATE-OUTCOME-003
+  - STATE-RETRY-001
+  - STATE-RETRY-002
+  - STATE-RECOVERY-001
+  invariant_source: invariants.yaml
+outputs:
+  success:
+    one_of:
+    - StateReceipt
+    - StateClaimReceipt
+    - StateAckReceipt
+    - StateReadResult
+    - StateListPage
+    - StateEventPage
+    - StateHistoryPage
+    - StateOperationInspectResult
+  failure:
+    one_of:
+    - StateProblem
+receipts:
+  operation_receipts:
+    families:
+    - urn:l9:state:StateReceipt:1.0
+    - urn:l9:state:StateClaimReceipt:1.0
+    - urn:l9:state:StateAckReceipt:1.0
+    durability: committed_atomically_with_state_mutation
+    applies_to: state_mutation_actions
+  read_observations:
+    durable_receipt: false
+  workflow_receipt:
+    emitted: false
+    rule: this WorkflowSpec defines no receipt beyond the State-owned operation receipts above
+validation:
+  required: true
+  evidence_roots:
+  - tests/
+  acceptance:
+  - every_registered_gate_action_is_listed_in_inputs.action.admitted_values
+  - hard_erase_is_not_a_registered_gate_action
+  - every_mutation_action_requires_idempotency_at_gate_runtime
+provenance:
+  semantic_owner: l9-state
+  source_repository: Quantum-L9/l9-wip
+  source_branch: node-l9-state
+  source_revision: d246afe0f8af84aedac76f5515e691b678e7b26e
+  source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
+  current_revision: l9.state.root/workflow-spec@0.1.0
+  derived_from_implementation:
+  - src/l9_state/bindings/gate.py
+  - src/l9_state/service.py
+  - src/l9_state/ports.py
+unknowns:
+  material: []
+  non_material:
+  - Gate_SDK-owned semantic coordinate for TransportPacket is cited by name only; no exact
+    semantic ref is bound by this WorkflowSpec
+  policy:
+    material_unknowns_block_admission: true
+    unknowns_must_not_be_inferred: true

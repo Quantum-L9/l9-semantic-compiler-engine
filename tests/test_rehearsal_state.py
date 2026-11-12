@@ -1,0 +1,128 @@
+"""Conformance rehearsal on the published l9-state candidate (Quantum-L9/l9-wip#39, 281712e).
+
+Evidence, not a target: the rehearsal must refuse exactly where State's own declarations do not meet
+rulings L1 and (i), and it must stop before any State code would run. No State code is imported or
+executed here: the rehearsal parses source (AST) and stops at Stage 8.
+"""
+
+from __future__ import annotations
+
+import collections
+import hashlib
+import shutil
+import tarfile
+from pathlib import Path
+
+import pytest
+import yaml
+
+from l9_semantic_compiler.product.rehearsal import REHEARSAL_FAILED, rehearse
+
+SPECIMEN = Path(__file__).parent / "specimens" / "l9-state-281712e"
+F1 = Path(__file__).parent / "specimens" / "github-semantics-f1-v3.40.0" / "semantics"
+AUTHORITY = "Quantum-L9/.github@821c4776fef0ec0527a09c15d0f6bd4b3490920d"
+
+
+def test_specimen_bytes_are_the_recorded_git_blobs():
+    record = yaml.safe_load((SPECIMEN / "SPECIMEN.yaml").read_text())
+    archive = (SPECIMEN / "source.tar.gz").read_bytes()
+    assert (
+        "sha256:" + hashlib.sha256(archive).hexdigest() == record["archive"]["sha256"]
+    )
+    with tarfile.open(SPECIMEN / "source.tar.gz") as tar:
+        members = {
+            m.name: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()
+        }  # type: ignore[union-attr]
+    for rel, blob in record["git_blob_sha1"].items():
+        data = members[rel] if rel.startswith("src/") else (SPECIMEN / rel).read_bytes()
+        assert hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == blob, rel
+    assert set(members) == {r for r in record["git_blob_sha1"] if r.startswith("src/")}
+
+
+@pytest.fixture(scope="module")
+def record(tmp_path_factory):
+    root = tmp_path_factory.mktemp("rehearsal") / "l9-state"
+    shutil.copytree(SPECIMEN, root)
+    shutil.copytree(
+        Path("authority/admitted/.github"), root / "authority/admitted/.github"
+    )
+    with tarfile.open(root / "source.tar.gz") as tar:
+        tar.extractall(root, filter="data")
+    # Declared validation root the specimen does not carry (State tests are not evidence here).
+    (root / "tests").mkdir(exist_ok=True)
+    lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
+    authority = {
+        k: lock["authority"][k]
+        for k in ("repository", "baseline_revision", "current_global_sources")
+    }
+    authority["effective_revision"] = (
+        f"Quantum-L9/.github@{lock['authority']['baseline_revision']}"
+    )
+    (root / "semantics.lock.yaml").write_text(
+        yaml.safe_dump(
+            {"schema": lock["schema"], "authority": authority}, sort_keys=False
+        )
+    )
+    schemas = {
+        k: yaml.safe_load((F1 / f"{k}.schema.yaml").read_text())
+        for k in ("fixture_ir", "conformance_ir", "harness_surface")
+    }
+    return rehearse(
+        topology_path=root / "product-topology.yaml",
+        repository_path=root / "repository-spec.yaml",
+        workflow_path=root / "workflow-spec.yaml",
+        authority_lock_path=root / "semantics.lock.yaml",
+        authority_revision=AUTHORITY,
+        schemas=schemas,
+    )
+
+
+def test_rehearsal_fails_and_never_reaches_execution(record):
+    assert record["status"] == REHEARSAL_FAILED
+    assert set(record["stages"]) == {"product_gate", "fixtures"}
+    assert "execution" not in record["stages"]
+    assert record["artifacts"] == {}
+
+
+def test_product_gate_refuses_the_unindexed_operation_semantics_contract(record):
+    gate = [r["field"] for r in record["refusals"] if r["stage"] == "product_gate"]
+    assert gate == ["required_adapters_resolved", "required_ports_resolved"]
+
+
+def test_conformance_files_resolve_on_raw_bytes(record):
+    assert record["digests"]["fixture_case_refs[0]"] == (
+        "sha256:254c0ab88feda64593a7773fe5f09be2af2070ccee46c9fe30c615075a61cbec"
+    )
+    assert record["digests"]["harness_surface"] == (
+        "sha256:138ac82ae125359633769a81dea6f65cc683ac7f49feba6f020bbb40af045630"
+    )
+    assert not [
+        r
+        for r in record["refusals"]
+        if r["stage"] in {"product_files", "harness_surface"}
+    ]
+
+
+def test_stage_8_refuses_state_restatements_and_unverifiable_laws(record):
+    fixtures = [r for r in record["refusals"] if r["stage"] == "fixtures"]
+    codes = collections.Counter(r["code"] for r in fixtures)
+    assert codes == {"product_file_ref_unresolved": 31, "derived_block_differs": 4}
+    assert sorted(
+        r["field"] for r in fixtures if r["code"] == "derived_block_differs"
+    ) == [
+        "authority.authority_revision",
+        "interface_surface.problem_contract_refs[len 1 != 0]",
+        "provenance.closure_digest",
+        "subject.closure_digest",
+    ]
+    assert {
+        r["field"] for r in fixtures if r["code"] == "product_file_ref_unresolved"
+    } == {
+        f"law_index({ref}).source"
+        for ref in {
+            e["law_ref"]
+            for e in yaml.safe_load(
+                (SPECIMEN / "fixtures/conformance/STATE_FIXTURE_CASES.yaml").read_text()
+            )["law_index"]
+        }
+    }
