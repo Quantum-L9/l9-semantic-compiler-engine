@@ -401,3 +401,33 @@ def test_no_law_source_fails_closed(tmp_path):
     assert [r.code for r in _lower(tmp_path, document, repository, root).refusals] == [
         "law_index_source_not_declared"
     ]
+
+
+def test_no_revision_on_either_side_is_a_typed_refusal(tmp_path):
+    """T5-F: None == None never verifies, and never raises KeyError."""
+    law_source = {k: v for k, v in LAW_SOURCE.items() if k != "revision"}
+    repository, root = _repo(tmp_path, law_source)
+    document = _document(tmp_path)
+    del document["law_index"][0]["source"]["revision"]
+    lowering = _lower(tmp_path, document, repository, root)
+    assert lowering.fixture_ir is None
+    assert "law_source_revision_not_declared" in {r.code for r in lowering.refusals}
+
+
+def test_a_non_mapping_law_index_entry_is_a_typed_refusal(tmp_path):
+    repository, root = _repo(tmp_path)
+    document = _document(tmp_path)
+    document["law_index"].append("not-a-mapping")
+    lowering = _lower(tmp_path, document, repository, root)
+    assert lowering.fixture_ir is None
+    assert ("law_index_entry_malformed", "law_index[1]") in {
+        (r.code, r.field) for r in lowering.refusals
+    }
+
+
+def test_a_malformed_yaml_law_source_is_a_typed_refusal(tmp_path):
+    repository, root = _repo(tmp_path)
+    (tmp_path / LAW_FILE).write_bytes(b"revision: [unclosed\n")
+    lowering = _lower(tmp_path, _document(tmp_path), repository, root)
+    assert lowering.fixture_ir is None
+    assert "law_source_unparsable" in {r.code for r in lowering.refusals}

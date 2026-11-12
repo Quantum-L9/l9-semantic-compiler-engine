@@ -240,10 +240,23 @@ def _verify_law(
     except SemanticCompilerError as exc:
         code = (exc.diagnostics or {}).get("refusal", "law_source_unresolved")
         return None, [Refusal(str(code), f"{where}.source", str(exc))]
-    document = yaml.safe_load(resolved.content)
+    try:
+        document = yaml.safe_load(resolved.content)
+    except yaml.YAMLError as exc:
+        return None, [
+            Refusal(
+                "law_source_unparsable",
+                f"{where}.source",
+                f"{resolved.path} is not parsable YAML: {type(exc).__name__}",
+            )
+        ]
     refusals: list[Refusal] = []
-    if not isinstance(document, Mapping) or document.get("revision") != source.get(
-        "revision"
+    revision = source.get("revision")
+    if (
+        not isinstance(revision, str)
+        or not revision
+        or not isinstance(document, Mapping)
+        or document.get("revision") != revision
     ):
         refusals.append(
             Refusal(
@@ -326,7 +339,18 @@ def lower_fixture_ir(
             )
         )
     else:
-        for entry in declared_laws:
+        for position, entry in enumerate(declared_laws):
+            if not isinstance(entry, Mapping):
+                # T5-F: a malformed entry is a typed refusal, never an AttributeError.
+                law_refused = True
+                refusals.append(
+                    Refusal(
+                        "law_index_entry_malformed",
+                        f"law_index[{position}]",
+                        "a law_index entry is not a mapping",
+                    )
+                )
+                continue
             verified, problems = _verify_law(entry, repository, repo_root)
             law_refused = law_refused or bool(problems)
             refusals.extend(problems)
