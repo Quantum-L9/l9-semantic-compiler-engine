@@ -4,7 +4,9 @@ Stages 1-6 run in this process through ``l9_semantic_compiler.product.rehearsal.
 imports product code. Execution, when ``--python`` names a rehearsal-only venv
 (``tools/build_rehearsal_venv.py``), runs only through ``tools/run_conformance_suite.py``: a subprocess
 on a temporary copy, offline, no credentials, plugins disabled, with a timeout, and the driver
-factory's bytes re-verified against the checked digest. Without ``--python`` the document stops at
+factory's bytes re-verified against the checked digest, and only after the interpreter's installed set
+(read through ``-I -m pip list``) equals the ``--venv-receipt`` (T5-E: a mismatch is the typed refusal
+``venv_receipt_mismatch`` and nothing runs). Without ``--python`` the document stops at
 ``execution: pending``. The status is ``rehearsal_passed`` / ``rehearsal_failed`` only, never realized,
 and this tool issues no receipt.
 
@@ -36,7 +38,9 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -55,6 +59,47 @@ def _runner() -> Any:
     module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
     spec.loader.exec_module(module)  # type: ignore[union-attr]
     return module
+
+
+def _canonical(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def installed_set_mismatch(python: str, receipt: dict[str, Any]) -> list[str]:
+    """T5-E: differences between the interpreter's installed set and the venv receipt (empty = bound).
+
+    The set is read through the interpreter itself (``-I -m pip list``), never through product code.
+    ``pip`` is the installer the receipt records separately (``receipt["pip"]``); every other
+    distribution must match the receipt's ``installed`` names and versions exactly.
+    """
+    listed = subprocess.run(
+        [
+            python,
+            "-I",
+            "-m",
+            "pip",
+            "list",
+            "--format=json",
+            "--disable-pip-version-check",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if listed.returncode != 0:
+        return [f"{python} -I -m pip list failed: {listed.stderr.strip()[:200]}"]
+    actual = {_canonical(d["name"]): d["version"] for d in json.loads(listed.stdout)}
+    if actual.pop("pip", None) != receipt.get("pip"):
+        return [f"pip is not the receipt's {receipt.get('pip')!r}"]
+    expected = {
+        _canonical(str(d.get("name"))): d.get("version")
+        for d in receipt.get("installed") or []
+    }
+    return [
+        f"{name}: installed {actual.get(name)!r}, receipt {expected.get(name)!r}"
+        for name in sorted(set(actual) | set(expected))
+        if actual.get(name) != expected.get(name)
+    ]
 
 
 def _product_copy(specimen: Path, compiler_root: Path, into: Path) -> Path:
@@ -130,6 +175,19 @@ def rehearse_specimen(
             suite_dir.mkdir(exist_ok=True)
             for name, content in suite.items():
                 (suite_dir / name).write_bytes(content)
+            if python is not None and venv_receipt is not None:
+                # T5-E: the receipt must describe the interpreter that runs; else nothing runs.
+                record["refusals"].extend(
+                    {
+                        "stage": "venv",
+                        "code": "venv_receipt_mismatch",
+                        "field": "python",
+                        "detail": problem,
+                    }
+                    for problem in installed_set_mismatch(
+                        python, json.loads(venv_receipt.read_text())
+                    )
+                )
             if (
                 python is not None
                 and "driver_factory" in record
@@ -160,6 +218,7 @@ def rehearse_specimen(
         },
         "authority_revision": authority_revision,
         "driver_factory": record.get("driver_factory"),
+        "python": python,
         "venv_receipt_sha256": (
             "sha256:" + hashlib.sha256(venv_receipt.read_bytes()).hexdigest()
             if venv_receipt is not None
