@@ -187,6 +187,26 @@ def _descriptor(schema: Mapping[str, Any]) -> dict[str, Any]:
     return {k: schema[k] for k in ("type", "required", "properties") if k in schema}
 
 
+_PIN_RULE = "schema_pin_malformed"
+
+
+def _pin_problem(schema: Mapping[str, Any]) -> list[dict[str, str]]:
+    """T5-G: a pinned schema without declared semantic_rules is malformed, never shape-only."""
+    rules = schema.get("semantic_rules")
+    if (
+        not isinstance(rules, list)
+        or not rules
+        or not all(isinstance(r, str) and r for r in rules)
+    ):
+        return [
+            {
+                "rule": _PIN_RULE,
+                "detail": "the pinned schema declares no semantic_rules list",
+            }
+        ]
+    return []
+
+
 def harness_surface_violations(
     doc: Any,
     schema: Mapping[str, Any],
@@ -196,6 +216,9 @@ def harness_surface_violations(
     rules: Sequence[str] | None = None,
 ) -> list[dict[str, str]]:
     """Shape first, then every declared rule (or the given subset)."""
+    pin = _pin_problem(schema)
+    if pin:
+        return pin
     shape = schema_violations(doc, _descriptor(schema))
     if shape:
         return [{"rule": "shape", "detail": shape[0]}]
