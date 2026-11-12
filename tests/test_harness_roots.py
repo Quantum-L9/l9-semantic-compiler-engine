@@ -1,8 +1,8 @@
 """Conformance harness roots (operator decision): conformance-only source never enters the node.
 
-Rules (a)-(d) each have a falsifying test; the absent-field rule is the fail-closed reading B1
-(pending the coordinator's answer). The implementation_roots half of (a) is not decided and is
-not tested here.
+Rules (a)-(d) each have a falsifying test; the absent-field rule is the coordinator's ruling B1.
+Against implementation_roots, (a) follows operator ruling Q1 (nesting allowed): a harness root may
+sit inside an implementation root but never equal or contain one.
 """
 
 from __future__ import annotations
@@ -115,6 +115,39 @@ def test_a_root_overlapping_provider_separation_is_refused(tmp_path, root, field
         _node(args)
     assert exc.value.diagnostics["root"] == root.rstrip("/")
     assert exc.value.diagnostics["overlaps"]["field"].endswith(field)
+
+
+@pytest.mark.parametrize(
+    "harness, implementation",
+    [
+        ("src/", ["src/"]),
+        ("src", ["src/l9_state/"]),
+        ("src/", ["contracts/", "src/l9_state/"]),
+    ],
+)
+def test_a_root_equal_to_or_containing_an_implementation_root_is_refused(
+    tmp_path, harness, implementation
+):
+    args = _with_structure(
+        _state_with_registration_symbol(tmp_path),
+        conformance_harness_roots=[harness],
+        implementation_roots=implementation,
+    )
+    with pytest.raises(InvalidSpec) as exc:
+        _node(args)
+    assert exc.value.diagnostics["root"] == "src"
+    assert exc.value.diagnostics["implementation_root"] in {
+        r.rstrip("/") for r in implementation
+    }
+
+
+def test_a_root_nested_inside_an_implementation_root_is_allowed(tmp_path):
+    # State's own declaration: implementation_roots [src/], harness inside it.
+    args = _state_with_harness(tmp_path / "state")
+    repository = yaml.safe_load(_repository(args).read_text())
+    assert repository["repository_structure"]["implementation_roots"] == ["src/"]
+    build = _node(args)
+    assert build.manifest["packaging"]["excluded_harness_roots"] == [HARNESS]
 
 
 # ── (b) never packaged; never attested ───────────────────────────────────────

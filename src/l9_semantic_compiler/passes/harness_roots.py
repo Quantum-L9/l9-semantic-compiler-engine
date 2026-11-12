@@ -4,7 +4,8 @@ CANDIDATE PLUMBING (R5). A product may keep conformance-only source (the realiza
 surface) in declared harness roots. The node never carries that source:
 
 (a) every harness root is disjoint, on path segments, from every ``provider_separation`` path
-    (``gate_binding`` included) and from every other harness root; an overlap is a typed refusal;
+    (``gate_binding`` included) and from every other harness root, and never equals or contains an
+    ``implementation_roots`` entry; a violation is a typed refusal;
 (b) node-build refuses to package any file under a harness root, and verification refuses a node
     directory or manifest that holds one;
 (c) the static import closure from the Gate binding never enters a harness root; the refusal names
@@ -14,8 +15,9 @@ surface) in declared harness roots. The node never carries that source:
 The field is optional. A product whose topology declares ``conformance.harness_surface_ref`` and
 does not declare harness roots is refused: undeclared harness source has no separation to check.
 
-The relation between a harness root and an ``implementation_roots`` entry is not decided here; it
-awaits an operator ruling and is deliberately not checked.
+Against ``implementation_roots`` (operator ruling Q1, nesting allowed): a harness root may sit
+inside an implementation root, but may never equal or contain one; (b) and (c) carry the separation
+of a nested harness.
 """
 
 from __future__ import annotations
@@ -103,9 +105,29 @@ def _provider_paths(structure: Mapping[str, Any]) -> list[tuple[str, str]]:
 def check_disjoint(
     roots: Iterable[tuple[str, ...]], structure: Mapping[str, Any]
 ) -> None:
-    """Rule (a), provider-separation half: no harness root overlaps a provider-separation path."""
+    """Rule (a): no harness root overlaps a provider-separation path or equals/contains an
+    implementation root (it may nest inside one)."""
     provider = _provider_paths(structure)
+    implementation = structure.get("implementation_roots") or []
+    if not isinstance(implementation, list):
+        raise InvalidSpec(
+            "implementation roots are not a list",
+            diagnostics={"field": "repository_structure.implementation_roots"},
+        )
+    impl_paths = [
+        _path(v, "repository_structure.implementation_roots") for v in implementation
+    ]
     for root in roots:
+        for impl in impl_paths:
+            if contains(root, impl):
+                raise InvalidSpec(
+                    "conformance harness root equals or contains an implementation root",
+                    diagnostics={
+                        "field": FIELD,
+                        "root": "/".join(root),
+                        "implementation_root": "/".join(impl),
+                    },
+                )
         for field, path in provider:
             if overlaps(root, _segments(path)):
                 raise InvalidSpec(
