@@ -17,6 +17,7 @@ from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.passes.conformance_ir import (
     RULE_CHECKS,
     conformance_ir_violations,
+    derive_conformance_ir,
     obligation_verdict,
 )
 
@@ -123,3 +124,31 @@ def test_conformance_ir_of_another_fixture_ir_is_stale():
         "subject_and_provenance_fixture_ir_digest_are_the_semantic_digest_of_the_consumed_fixture_ir"
         in rules
     )
+
+
+def test_derived_conformance_ir_is_valid_and_matches_the_corpus_obligations():
+    derived = derive_conformance_ir(
+        FIXTURE_IR,
+        authority_revision=POSITIVE["authority"]["authority_revision"],
+        compiler_version="l9-semantic-compiler@0.0.0-example",
+    )
+    assert conformance_ir_violations(derived, SCHEMA, fixture_ir=FIXTURE_IR) == []
+    fields = (
+        "governing_refs",
+        "subject_class",
+        "observable_semantics",
+        "verification_class",
+        "witnessed_by",
+        "disposition",
+        "execution_plan",
+    )
+    assert [{k: o.get(k) for k in fields} for o in derived["obligations"]] == [
+        {k: o.get(k) for k in fields} for o in POSITIVE["obligations"]
+    ]
+    assert [u["obligation_ref"] for u in derived["unresolved"]] == [
+        o["id"] for o in derived["obligations"] if o["disposition"] == "unresolved"
+    ]
+    for key in ("subject", "provenance"):
+        assert {
+            k: derived[key][k] for k in ("closure_digest", "fixture_ir_digest")
+        } == {k: POSITIVE[key][k] for k in ("closure_digest", "fixture_ir_digest")}

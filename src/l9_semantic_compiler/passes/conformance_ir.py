@@ -349,3 +349,110 @@ def conformance_ir_violations(
             continue
         violations.extend({"rule": rule, "detail": d} for d in check(context))
     return violations
+
+
+def _obligation_id(law_ref: str) -> str:
+    return "obl." + "".join(
+        ch if ch.isalnum() or ch in "-_." else "-" for ch in law_ref
+    )
+
+
+def derive_conformance_ir(
+    fixture_ir: Mapping[str, Any],
+    *,
+    authority_revision: str,
+    compiler_version: str,
+    profile_refs: Sequence[str] = (),
+    conformance_model_ref: str = "l9.conformance-model/global@1",
+) -> dict[str, Any]:
+    """Stage 12: derive the conformance IR from a validated fixture IR (obligation_derivation).
+
+    One obligation per law_index entry; nothing is authored. Every reason text names only the rule
+    that made the obligation unresolved.
+    """
+    cases = {c["id"]: c for c in fixture_ir["fixture_cases"]}
+    obligations: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    for law in fixture_ir["law_index"]:
+        witnesses = [
+            c["id"]
+            for c in fixture_ir["fixture_cases"]
+            if law["law_ref"] in c["source_law_refs"]
+        ]
+        replay = law["verification_class"] == FIXTURE_REPLAY
+        unresolved_why = None
+        if not replay:
+            unresolved_why = f"verification class {law['verification_class']} is never proven by fixture replay"
+        elif must_be_unresolved([cases[w] for w in witnesses]):
+            unresolved_why = (
+                "no fixture case cites this law"
+                if not witnesses
+                else "a witness case is unresolved or none is executable"
+            )
+        obligation: dict[str, Any] = {
+            "id": _obligation_id(law["law_ref"]),
+            "subject_class": law["law_kind"],
+            "governing_refs": [law["law_ref"]],
+            "observable_semantics": law["statement"],
+            "verification_class": law["verification_class"],
+            "witnessed_by": witnesses,
+            "disposition": "unresolved" if unresolved_why else "executable",
+        }
+        if replay and witnesses:
+            obligation["execution_plan"] = {
+                "mode": FIXTURE_REPLAY,
+                "cases": list(witnesses),
+                "isolation": "fresh_subject_per_case",
+                "verdict_rule": "pass_only_when_every_witness_case_executes_and_every_assertion_holds",
+            }
+        obligations.append(obligation)
+        if unresolved_why:
+            unresolved.append(
+                {
+                    "obligation_ref": obligation["id"],
+                    "result": "unresolved",
+                    "reason": unresolved_why,
+                }
+            )
+    subject_digest = digest(fixture_ir)
+    closure = fixture_ir["subject"]["closure_digest"]
+    profile = (
+        {"status": "declared", "profile_refs": list(profile_refs)}
+        if profile_refs
+        else {"status": "absent", "profile_refs": []}
+    )
+    unknowns = (
+        []
+        if profile_refs
+        else [
+            {
+                "id": "unk.fixture-profile",
+                "kind": "fixture_profile_absent",
+                "subject": fixture_ir["subject"]["product_ref"],
+                "reason": "The product declares no fixture profile; no profile requirement is claimed satisfied.",
+            }
+        ]
+    )
+    return {
+        "schema": CONFORMANCE_IR_SCHEMA,
+        "subject": {
+            "product_ref": fixture_ir["subject"]["product_ref"],
+            "closure_digest": closure,
+            "fixture_ir_digest": subject_digest,
+        },
+        "authority": {
+            "authority_revision": authority_revision,
+            "compilation_profile_ref": "l9.compilation/product-build@1",
+            "stage": "conformance",
+        },
+        "fixture_profile": profile,
+        "obligations": obligations,
+        "unresolved": unresolved,
+        "unknowns": unknowns,
+        "provenance": {
+            "closure_digest": closure,
+            "fixture_ir_digest": subject_digest,
+            "conformance_model_ref": conformance_model_ref,
+            "compiler": {"compiler_version": compiler_version},
+        },
+    }
