@@ -298,8 +298,8 @@ def apply_outcomes(
     }
     record["digests"]["outcomes"] = digest(dict(outcomes))
     record["status"] = (
-        REHEARSAL_PASSED
-        if all(v == "pass" for v in verdicts.values())
+        REHEARSAL_PASSED  # an empty verdict set never passes (T5-D)
+        if verdicts and all(v == "pass" for v in verdicts.values())
         else REHEARSAL_FAILED
     )
     return record

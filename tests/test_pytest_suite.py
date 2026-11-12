@@ -344,3 +344,17 @@ def test_external_runner_and_rehearsal_verdicts(tmp_path, suite_files):
         "the suite exceeded the 1s timeout",
     )
     assert [r["code"] for r in timed_out["refusals"]] == ["suite_did_not_complete"]
+
+
+def test_an_empty_obligation_set_never_passes_the_rehearsal():
+    """T5-D: apply_outcomes over zero obligations is rehearsal_failed."""
+    from l9_semantic_compiler.product.rehearsal import REHEARSAL_FAILED, apply_outcomes
+
+    record = {
+        "status": REHEARSAL_FAILED,
+        "stages": {},
+        "refusals": [],
+        "digests": {},
+        "artifacts": {"conformance_ir": {"obligations": []}},
+    }
+    assert apply_outcomes(record, {})["status"] == REHEARSAL_FAILED
