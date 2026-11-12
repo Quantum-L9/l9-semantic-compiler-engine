@@ -39,7 +39,6 @@ _PYPROJECT_REQUIRED: dict[str, str] = {
     "build_system": "build_backend_and_build_requirements_must_be_authoritatively_resolved",
     "package_layout": "unresolved_required_project_metadata_fails_closed",
 }
-_PYPROJECT_OPTIONAL = ("description", "optional_dependency_groups", "cli_entrypoints")
 _SETUPTOOLS_BACKEND = "setuptools.build_meta"
 
 _DIST_NAME = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$")
