@@ -323,7 +323,12 @@ def test_corpus_bytes_are_the_specimen_record():
     blobs = record["provenance"]["git_blob_sha1"]
     for rel, sha in blobs.items():
         data = (SPECIMEN / rel).read_bytes()
-        assert hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == sha, rel
+        assert (
+            hashlib.sha1(
+                b"blob %d\0" % len(data) + data, usedforsecurity=False
+            ).hexdigest()
+            == sha
+        ), rel
 
 
 @pytest.mark.parametrize(

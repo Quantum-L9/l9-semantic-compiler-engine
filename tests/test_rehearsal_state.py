@@ -51,7 +51,12 @@ def test_specimen_bytes_are_the_recorded_git_blobs(specimen):
         }  # type: ignore[union-attr]
     for rel, blob in record["git_blob_sha1"].items():
         data = members[rel] if rel.startswith("src/") else (specimen / rel).read_bytes()
-        assert hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == blob, rel
+        assert (
+            hashlib.sha1(
+                b"blob %d\0" % len(data) + data, usedforsecurity=False
+            ).hexdigest()
+            == blob
+        ), rel
     assert set(members) == {r for r in record["git_blob_sha1"] if r.startswith("src/")}
 
 
