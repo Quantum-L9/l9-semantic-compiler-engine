@@ -3048,6 +3048,28 @@ def test_self_host_or_historical_authority_is_refused_for_a_target(tmp_path):
         )
 
 
+def test_the_replaced_authority_revision_is_no_longer_admitted(tmp_path):
+    """b085dba0 was the pin before dcd9d009; replacing it admits one revision, never two."""
+    from l9_semantic_compiler.engine.errors import RevisionMismatch
+    from l9_semantic_compiler.product.compiler import generate_product_lock
+
+    args = _derived_state(tmp_path, generate=False)
+    with pytest.raises(RevisionMismatch) as refused:
+        generate_product_lock(
+            topology_path=args["topology_path"],
+            repository_path=args["repository_path"],
+            workflow_path=args["workflow_path"],
+            authority_root=args["authority_root"],
+            authority_revision="b085dba0533b22be24eebef80c99d8b520268afa",
+            lock_path=args["authority_lock_path"],
+        )
+    assert refused.value.diagnostics == {
+        "requested_revision": "b085dba0533b22be24eebef80c99d8b520268afa",
+        "verified_revision": _CANONICAL_AUTHORITY_REVISION,
+    }
+    assert not Path(args["authority_lock_path"]).exists()
+
+
 @pytest.mark.parametrize(
     "escape",
     ["../../outside.yaml", "/etc/hostname"],
