@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import ast
 import hashlib
+import os
 from dataclasses import asdict, dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, TypeGuard
 
 import yaml
@@ -27,11 +29,34 @@ from ..passes.implementation import (
     lower_implementation_ir,
     realization_blockers,
 )
+from ..passes.conformance import COMPILED, compile_conformance_stages
+from ..passes.packaging import (
+    bound_import_closure,
+    bound_source_artifacts,
+    collect_bound_sources,
+    included_manifest_entries,
+    require_packaging_mode,
+    verify_included_sources,
+)
+from ..passes.harness_roots import (
+    check_disjoint,
+    check_packaged_paths,
+    declared_harness_roots,
+    require_declared_for_surface,
+)
+from ..passes.node_distribution import (
+    NOT_DECLARED,
+    PYPROJECT_FILE,
+    node_distribution,
+    package_layout,
+)
 from ..passes.plan import construct_artifact_plan
+from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..engine.compiler import SemanticCompiler, _render_transactionally
 from ..engine.errors import (
     InvalidRequest,
+    OutputPathForbidden,
     RevisionMismatch,
     SemanticCompilerError,
     StructuralValidationFailed,
@@ -1921,6 +1946,13 @@ def compile_product(
     # the caller supplies the canonical authority to verify it against.
     if authority_root is not None:
         required_checks["derived_authority_lock_verified"] = not lock_failures
+    # Stages 8 (fixtures) and 12 (conformance), canonical position before the manifest is sealed.
+    # Only a `refused` outcome adds gate checks; an unbound schema or no declared fixtures is recorded
+    # and never counted as satisfied conformance.
+    conformance_compilation = compile_conformance_stages(
+        lock=lock, lock_root=lock_root, repository=r, repo_root=repo_root
+    )
+    required_checks.update(conformance_compilation.gate_checks)
     failed_checks = tuple(
         sorted(k for k, passed in required_checks.items() if not passed)
     )
@@ -2016,6 +2048,7 @@ def compile_product(
                 if conformance_applicable
                 else None
             ),
+            "compilation": conformance_compilation.record,
         },
         "repository_runtime": {"compiler_domain_ledgers": repo_ledgers},
         "compiler_contracts": {
@@ -2281,12 +2314,29 @@ def _verified_implementation(
     return ir
 
 
+def _bound_coordinates(value: Any) -> set[str]:
+    """Every implementation_ref an obligation is ``bound`` to, wherever it sits in the IR."""
+    found: set[str] = set()
+    if isinstance(value, dict):
+        if value.get("disposition") == "bound" and isinstance(
+            value.get("implementation_ref"), str
+        ):
+            found.add(value["implementation_ref"])
+        for item in value.values():
+            found |= _bound_coordinates(item)
+    elif isinstance(value, list):
+        for item in value:
+            found |= _bound_coordinates(item)
+    return found
+
+
 def compile_node(
     product: ProductBuild,
     implementation: ImplementationBuild,
     *,
     authority_lock_path,
     repository_path,
+    packaging_mode: str,
 ) -> NodeBuild:
     """Stage 15: lower a validated, realizable ImplementationIR to a Python Gate Node package.
 
@@ -2331,6 +2381,42 @@ def compile_node(
         }
         for art in code_plan.artifacts
     ]
+    # Packaging boundary (operator decisions D-PKG, D-CLOSURE): the static import closure of the
+    # bound product source is carried byte for byte, digested, in its original namespace; it may
+    # never collide with a generated path. Imports outside the product roots are dependencies.
+    require_packaging_mode(packaging_mode)
+    # Conformance harness roots (operator decision): conformance-only source never enters the node.
+    harness = declared_harness_roots(structure)
+    require_declared_for_surface(
+        product.product_topology_ir.get("payload") or {}, harness
+    )
+    harness = harness or ()
+    check_disjoint(harness, structure)
+    closure = bound_import_closure(
+        repo_root,
+        sorted(_bound_coordinates(ir)),
+        implementation_roots=structure.get("implementation_roots") or [],
+        excluded_roots=harness,
+    )
+    bound_paths = closure.files
+    included = collect_bound_sources(
+        repo_root,
+        bound_paths,
+        generated_paths=[a.relative_path for a in code_plan.artifacts]
+        + [_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE, PYPROJECT_FILE],
+    )
+    included_plan = bound_source_artifacts(included, binding_ref)
+    # Node distribution (D-DIST, F-M2-1, F-M2-2): only from the product's declared packaging intent.
+    distribution, pyproject_plan = _node_distribution_plan(
+        product, authority, code_plan, bound_paths, closure.external_modules, target
+    )
+    # python-gate-node@1 final_conformance_is_required_before_generated_artifacts_count_as_realized:
+    # without compiled Stage 12 conformance the package is built but never realized.
+    stage_12 = (
+        (product.product_manifest.get("conformance") or {}).get("compilation") or {}
+    ).get("conformance") or {}
+    conformance_status = str(stage_12.get("status"))
+    conformance_compiled = conformance_status == COMPILED
     inbound = payload["inbound"]
     manifest = {
         "schema": _NODE_MANIFEST_SCHEMA,
@@ -2342,6 +2428,18 @@ def compile_node(
         "manifest_digest": ir["subject"]["manifest_digest"],
         "package": payload["package"],
         "generated": generated,
+        "conformance": {"status": conformance_status},
+        "distribution": distribution,
+        # Never set by node-build's own run: realization needs a final conformance receipt
+        # issued by l9-conformance (stage 15 final_conformance_receipt), an external input.
+        "realized": False,
+        "packaging": {
+            "mode": packaging_mode,
+            "closure": "static_import",
+            "included_bound_sources": included_manifest_entries(included),
+            "external_modules": list(closure.external_modules),
+            "excluded_harness_roots": ["/".join(r) + "/" for r in harness],
+        },
         "bound": [
             {
                 "port_ref": e["port_ref"],
@@ -2397,6 +2495,10 @@ def compile_node(
                     "implementation_ir_rules": "pass",
                     "bound_sources_verified": len(inbound),
                     "python_compiled": len(generated),
+                    "included_bound_sources": len(included),
+                    "conformance": "compiled_not_executed"
+                    if conformance_compiled
+                    else "not_compiled",
                 },
                 compiler_version=SemanticCompiler.version,
             )
@@ -2409,12 +2511,66 @@ def compile_node(
             {"id": f"{binding_ref}#{_NODE_RECEIPT_FILE}", "path": _NODE_RECEIPT_FILE},
         ],
     )
-    plan = ArtifactPlan(code_plan.schema, code_plan.artifacts + evidence.artifacts)
+    plan = ArtifactPlan(
+        code_plan.schema,
+        code_plan.artifacts + included_plan + pyproject_plan + evidence.artifacts,
+    )
     # Each sub-plan rejects its own duplicates; the union is re-checked across both.
     paths = [a.relative_path for a in plan.artifacts]
+    check_packaged_paths(paths, harness)
     if len(paths) != len(set(paths)):
         raise InvalidRequest("duplicate output path", diagnostics={"paths": paths})
     return NodeBuild(plan, manifest, receipt)
+
+
+def _generated_imports(artifacts) -> set[str]:
+    """Top-level modules the generated package imports absolutely (it has no relative imports)."""
+    tops: set[str] = set()
+    for art in artifacts:
+        for node in ast.walk(ast.parse(art.content)):
+            if isinstance(node, ast.Import):
+                tops.update(a.name.split(".")[0] for a in node.names)
+            elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+                tops.add(node.module.split(".")[0])
+    return tops
+
+
+def _node_distribution_plan(
+    product, authority, code_plan, bound_paths, external_modules, target
+) -> tuple[dict, tuple]:
+    """The node distribution record and its pyproject artifact, or ``not_declared`` and nothing."""
+    python_paths = [a.relative_path for a in code_plan.artifacts] + [
+        p for p in bound_paths if p.endswith(".py")
+    ]
+    repository = product.repository_ir.get("payload") or {}
+    if repository.get("packaging") is None:
+        return {"status": NOT_DECLARED}, ()
+    layout = package_layout(python_paths)
+    node_tops = {name.split(".")[0] for name in layout["packages"]}
+    modules = (
+        set(external_modules) | _generated_imports(code_plan.artifacts)
+    ) - node_tops
+    declared = node_distribution(repository, layout=layout, modules=modules)
+    if declared is None:  # packaging is present, so this is a defect, never a fallback
+        raise InvalidRequest("declared packaging produced no node distribution")
+    binding = authority.binding(PYPROJECT_BINDING)
+    if binding is None:
+        raise InvalidRequest(
+            "pyproject binding is not in the authority binding catalog",
+            diagnostics={"binding": PYPROJECT_BINDING},
+        )
+    # python-gate-node@1 realizes a Python package, so the ecosystem is Python by binding.
+    document = lower_pyproject(binding, declared.resolved, ecosystem="python")
+    plan = construct_artifact_plan(
+        (target("toml", document),),
+        [{"id": f"{PYPROJECT_BINDING}#{PYPROJECT_FILE}", "path": PYPROJECT_FILE}],
+    )
+    (artifact,) = plan.artifacts
+    record = {
+        **declared.record,
+        "pyproject": {"path": PYPROJECT_FILE, "digest": digest_bytes(artifact.content)},
+    }
+    return record, plan.artifacts
 
 
 def clear_node_build(output_dir) -> None:
@@ -2424,10 +2580,62 @@ def clear_node_build(output_dir) -> None:
         (out / name).unlink(missing_ok=True)
 
 
+def _stray_node_entries(out: Path, planned: set[str]) -> list[str]:
+    """Every entry of the node directory the plan does not account for (coordinator ruling F-NB-1).
+
+    A planned path is a regular file; its ancestors are the only directories. Any other regular
+    file, any directory with no planned file beneath it, and every symlink (even at a planned path)
+    is a stray. Nothing is deleted: the caller refuses and names the strays.
+    """
+    expected_dirs = {
+        str(parent)
+        for path in planned
+        for parent in PurePosixPath(path).parents
+        if str(parent) != "."
+    }
+    strays: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(out):
+        base = Path(dirpath).relative_to(out)
+        for name in list(dirnames):
+            rel = (base / name).as_posix()
+            if (Path(dirpath) / name).is_symlink() or rel not in expected_dirs:
+                strays.append(rel)
+                dirnames.remove(name)
+        for name in filenames:
+            rel = (base / name).as_posix()
+            entry = Path(dirpath) / name
+            if entry.is_symlink() or not entry.is_file() or rel not in planned:
+                strays.append(rel)
+    return sorted(strays)
+
+
+def _manifest_paths(manifest: dict) -> set[str]:
+    """Every file the node manifest attests, plus the two evidence files themselves."""
+    paths = {_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE}
+    paths.update(str(e.get("path")) for e in manifest.get("generated") or [])
+    paths.update(
+        str(e.get("path"))
+        for e in (manifest.get("packaging") or {}).get("included_bound_sources") or []
+    )
+    pyproject = (manifest.get("distribution") or {}).get("pyproject")
+    if pyproject is not None:
+        paths.add(str(pyproject.get("path")))
+    return paths
+
+
 def write_node_build(build: NodeBuild, output_dir) -> list[str]:
-    """Write the package and its evidence through the transactional renderer; return rewritten paths."""
+    """Write the package and its evidence through the transactional renderer; return rewritten paths.
+
+    Refuses, writing nothing, when the node directory already holds anything outside the plan.
+    """
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
+    strays = _stray_node_entries(out, {a.relative_path for a in build.plan.artifacts})
+    if strays:
+        raise OutputPathForbidden(
+            "node output directory holds entries outside the artifact plan",
+            diagnostics={"output_dir": str(out), "stray": strays},
+        )
     _, rewritten, _ = _render_transactionally(
         root=out,
         plan=build.plan,
@@ -2465,6 +2673,46 @@ def verify_node_build(output_dir) -> dict:
                 "generated artifact is not valid Python",
                 diagnostics={"path": entry["path"]},
             ) from exc
+    verify_included_sources(
+        out, (manifest.get("packaging") or {}).get("included_bound_sources") or []
+    )
+    pyproject = (manifest.get("distribution") or {}).get("pyproject")
+    if pyproject is not None:
+        path = out / PYPROJECT_FILE
+        raw = path.read_bytes() if path.is_file() and not path.is_symlink() else None
+        if (
+            pyproject.get("path") != PYPROJECT_FILE
+            or raw is None
+            or digest_bytes(raw) != pyproject.get("digest")
+        ):
+            raise RevisionMismatch(
+                "node pyproject does not match its recorded digest",
+                diagnostics={"path": PYPROJECT_FILE},
+            )
+    # Conformance harness source is never part of a node, listed or not.
+    excluded = [
+        tuple(p for p in str(r).split("/") if p)
+        for r in (manifest.get("packaging") or {}).get("excluded_harness_roots") or []
+    ]
+    present = [
+        p.relative_to(out).as_posix()
+        for p in sorted(out.rglob("*"))
+        if p.is_file() or p.is_symlink()
+    ]
+    try:
+        check_packaged_paths(_manifest_paths(manifest) | set(present), excluded)
+    except OutputPathForbidden as exc:
+        raise RevisionMismatch(
+            "node directory or manifest holds conformance harness source",
+            diagnostics=exc.diagnostics,
+        ) from exc
+    # The whole directory is attested, not only the listed files (F-NB-1).
+    strays = _stray_node_entries(out, _manifest_paths(manifest))
+    if strays:
+        raise RevisionMismatch(
+            "node directory holds entries its manifest does not attest",
+            diagnostics={"stray": strays},
+        )
     return manifest
 
 

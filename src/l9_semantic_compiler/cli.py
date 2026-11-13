@@ -28,6 +28,7 @@ from .passes.projection import (
     verify_projection_artifact,
 )
 from .passes.validate import validate_seed
+from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .product.compiler import (
     clear_implementation_build,
     clear_node_build,
@@ -83,7 +84,7 @@ def main(argv=None):
             "Compile one product from its authoritative sources into <output-dir>/product, "
             "<output-dir>/implementation and <output-dir>/node (generated Python package plus "
             "evidence/artifact-manifest.yaml and evidence/compilation-receipt.yaml). Product "
-            "source is read, never written. Exit 0 only when the Node is realized."
+            "source is read, never written. Exit 0 when the Node is built; it is never reported realized without a final conformance receipt from l9-conformance."
         ),
     )
     nb.add_argument("--output-dir", default="build")
@@ -392,6 +393,8 @@ def main(argv=None):
                 built,
                 authority_lock_path=args.authority_lock,
                 repository_path=args.repository_spec,
+                # Operator decision D-PKG (R5 campaign): include verified bound source.
+                packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
             )
             rewritten = write_node_build(node, out / "node")
         except SemanticCompilerError as exc:
@@ -404,11 +407,19 @@ def main(argv=None):
             print(yaml.safe_dump(report, sort_keys=True))
             return 2
         report.update(
-            status="realized",
+            # node-build never reports `realized` from its own run (operator decision, R5):
+            # `realized` requires a final conformance receipt issued by l9-conformance and
+            # verified here as an external input, which this compiler does not yet model. Its
+            # own execution of compiled conformance is rehearsal only. Exit code unchanged.
+            status="built_unrealized",
+            conformance={"status": node.manifest["conformance"]["status"]},
             package=node.manifest["package"],
             generated=[g["path"] for g in node.manifest["generated"]],
             bound=[b["implementation"] for b in node.manifest["bound"]]
             + [b["registration"] for b in node.manifest["bound"]],
+            included_bound_sources=[
+                e["path"] for e in node.manifest["packaging"]["included_bound_sources"]
+            ],
             rewritten=rewritten,
             authority_status=node.manifest["authority_status"],
         )
