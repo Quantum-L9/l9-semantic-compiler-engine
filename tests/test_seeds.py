@@ -106,5 +106,5 @@ def test_current_global_authority_is_pinned():
     )
     sources = lock["authority"]["current_global_sources"]
     assert {sources[name]["source_revision"] for name in consumed} == {
-        "b085dba0533b22be24eebef80c99d8b520268afa"
+        "dcd9d0092740756c19ac681d399bd438409bdc52"
     }
