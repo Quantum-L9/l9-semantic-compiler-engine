@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:l9:state:contract:ScopeAuthorizationPort:1.0",
+  "title": "ScopeAuthorizationPort internal interface declaration contract",
+  "description": "Contract over a normalized declaration of the State-owned in-process Python Protocol. This schema is NOT a Gate/HTTP wire schema and does not independently validate a Python implementation or its runtime behavior.",
+  "$comment": "This identity is intended for State-owned port contract resolution. The matching declaration must be derived from the frozen ports.py and checked against this schema; passing a JSON Schema meta-schema check alone is not conformance evidence.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "semantic_owner",
+    "port_ref",
+    "implementation_ref",
+    "methods"
+  ],
+  "properties": {
+    "semantic_owner": {
+      "const": "l9.state"
+    },
+    "port_ref": {
+      "const": "urn:l9:state:port:ScopeAuthorization:1.0"
+    },
+    "implementation_ref": {
+      "const": "src/l9_state/ports.py::ScopeAuthorizationPort"
+    },
+    "methods": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "authorize"
+      ],
+      "properties": {
+        "authorize": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "request",
+                "annotation": "ScopeAuthorizationRequest",
+                "kind": "positional_or_keyword"
+              }
+            ],
+            "returns": "ScopeAuthorizationDecision"
+          }
+        }
+      }
+    }
+  },
+  "x-l9-source-evidence": {
+    "repository": "Quantum-L9/l9-wip",
+    "revision": "e40a7cb96fac353c20bbbcc9e2a1a5258bc0c060",
+    "source_path": "l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state/src/l9_state/ports.py",
+    "source_blob_sha": "55a298fbd0beb3fb1a84fac6a705fe9771e68a78"
+  },
+  "x-l9-boundary": {
+    "purpose": "Optional provider-neutral policy-query interface consumed by StateService for scope authorization.",
+    "requirements": [
+      "Request is ScopeAuthorizationRequest and response is ScopeAuthorizationDecision as defined in ports.py.",
+      "The port is optional; absence does not create a fictitious concrete adapter.",
+      "A configured policy decision must have allowed=true and nonempty authorization_ref to authorize.",
+      "The port does not create actor identity, transport routing, retention policy, or a blanket authorization grant.",
+      "The caller tenant-base authorization boundary and delegated consumer restrictions remain enforced by StateService."
+    ]
+  }
+}

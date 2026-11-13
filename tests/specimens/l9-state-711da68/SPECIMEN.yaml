@@ -1,0 +1,97 @@
+schema: l9.semantic-compiler-acceptance-specimen/v1
+purpose: 'The published, audited l9-state candidate (Quantum-L9/l9-wip#39) carried as evidence for the R5
+  Stage 8/12 rehearsal: topology, repository and workflow specs, invariant catalog, contracts and fixtures as
+  plain files; src/ (product and conformance-harness source) as one deterministic source.tar.gz (USTAR, mtime 0,
+  uid/gid 0, sorted members, gzip mtime 0) so repository formatters can never alter it. Data only: compiler tests
+  never import or execute it; only the rehearsal runner executes it, in a temporary copy, offline.'
+authority_class: evidence
+semantic_owner: l9-state
+rules:
+- specimen_is_evidence_not_semantic_authority
+- specimen_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- compiler_tests_must_not_mutate_the_specimen_in_place
+- specimen_does_not_make_the_compiler_a_state_semantic_owner
+- carried_source_is_executed_only_by_the_rehearsal_runner_in_a_temporary_offline_copy
+provenance:
+  source_repository: Quantum-L9/l9-wip
+  source_pull_request: Quantum-L9/l9-wip#39
+  source_revision: 711da6842378eea88d5dace26ffa48bedd632a7b
+  source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
+  retrieval: git show <source_revision>:<source_root>/<path> (object store, not a working tree)
+  not_carried: build_state, docs, scripts, tests, SHA256SUMS.txt, README.md, AGENTS.md, INVARIANTS.md, .gitignore
+archive:
+  path: source.tar.gz
+  sha256: sha256:afb9ac302c8514573305b93ce072ebe6bafeb990781954f2d627bed1995c76c8
+git_blob_sha1:
+  contracts/ERRORS_AND_REASON_CODES.yaml: f34fa45cfa60143e48fe65ac486348ef5ca3e519
+  contracts/STATE_HARNESS_CONTRACTS.yaml: 7330a66658e96c134a8d78cd1a511cf0cf261e07
+  contracts/STATE_HARNESS_SURFACE.yaml: 38d135f913c4c36cab0b9c1c088ccaf7e5a7efae
+  contracts/STATE_OPERATION_SEMANTICS.yaml: 079960d982b9ebcad23abfeb2b123e098b97ece2
+  contracts/schemas/ContractCatalogPort.schema.json: 0eb24591279c25de8ca616b15cc87a045691b591
+  contracts/schemas/ScopeAuthorizationPort.schema.json: 46b8a8b13e677ce66b9baa11c64a0267c42c6a4e
+  contracts/schemas/StateAckReceipt.schema.json: cf2a0b1ef1dccf33bc4fb6deca00c95a6df854f5
+  contracts/schemas/StateAckRequest.schema.json: 27c52bc3d036c15e44c9c237a9336f0d011077fb
+  contracts/schemas/StateClaimReceipt.schema.json: a95a96abfeb91d9ac8e41031d05985f9d1caf6ed
+  contracts/schemas/StateClaimRequest.schema.json: ae97a76da6f4b8dfc66182e0edb95cfc6abdf897
+  contracts/schemas/StateCreateRequest.schema.json: 87205c93c68f254a42c07b189a41d805ac2f9a6e
+  contracts/schemas/StateEventPage.schema.json: 1cc2bd22fbc99c9971f23516d28e8c8704850607
+  contracts/schemas/StateEventReadRequest.schema.json: fd3b412f6f6a07f5c0b06fc10b78e02b7da19a83
+  contracts/schemas/StateHistoryPage.schema.json: 92599dda58c33f8c674fadd58b282cdcc58618c6
+  contracts/schemas/StateHistoryRequest.schema.json: e7172602e283f39d8c61b64390684cf08bc4364b
+  contracts/schemas/StateListPage.schema.json: b24a1e9f7bada7bf7bd5df5685a3d313b38a88b2
+  contracts/schemas/StateListRequest.schema.json: 82d236efd96d970482a1a30af95539233e64d98f
+  contracts/schemas/StateOperationInspectRequest.schema.json: 4fbb4a8b8db3335826cd57f95f991befb757824b
+  contracts/schemas/StateOperationInspectResult.schema.json: 77b4ffdb3c3c852557b172963e1cdbc28eb21c17
+  contracts/schemas/StateProblem.schema.json: 096442497683aee7f0c92782ea9460b608340013
+  contracts/schemas/StateReadRequest.schema.json: 783c331ff42fc537ed07f2f68d721f49e57646b6
+  contracts/schemas/StateReadResult.schema.json: 18f5f51cb22572fd5eab314cd16ff3297103dcff
+  contracts/schemas/StateReceipt.schema.json: 2deb8c778400ce6978f013c96d7f64ee5cf28929
+  contracts/schemas/StateRef.schema.json: 74e196d8c08e3bba3e69b0a8350de907cc81e9cf
+  contracts/schemas/StateReleaseRequest.schema.json: adfa4df06ec4fe25d92be06530cb64e6344ab397
+  contracts/schemas/StateRenewRequest.schema.json: fae50174780729ff053e0ef56548bb2904ccfd63
+  contracts/schemas/StateRestoreRequest.schema.json: 9d55a950eb98af8ac4bcf30628522d32cd2a9faf
+  contracts/schemas/StateStorePort.schema.json: 64621bfd9ba48bb677af6866ceb8a8f4c84a8346
+  contracts/schemas/StateTombstoneRequest.schema.json: b3dcaa6f344349abed808eaa64b5cbfdeb1407e1
+  contracts/schemas/StateTransitionEvent.schema.json: ba9666a1df414bf2ddcf3113e120dcc0a6d609d0
+  contracts/schemas/StateTransitionRequest.schema.json: 2b5555558caaec0b12884aae63b4b41c69571d44
+  fixtures/CURSOR_VECTORS.json: 870b18fa1ebc17761c02acb1b5a7bcb4440f1215
+  fixtures/DIGEST_VECTORS.json: 67ec3363f9828c18b1bb5d480c1d2701e5cc2e23
+  fixtures/SEMANTIC_CASES.yaml: e21e8e385f480e117c0500d7a8d6ad6cde8b9f61
+  fixtures/claim_receipt_missing_fence_invalid.json: 083d062ad8ea7f579659423c96d1819aa5d8e562
+  fixtures/claim_receipt_valid.json: 0a567bb1cac56d61cb2fb02b359b347d66bfe9a5
+  fixtures/conformance/STATE_FIXTURE_CASES.yaml: dc904a27840de2a64dd5f2bb0e5874ea5b898909
+  fixtures/create_provider_field_invalid.json: 7748ee791d805e5a0340fff3e96a0bef8214474d
+  fixtures/create_valid.json: 69941edb0e9d8aa09d8febc74c30548ccf514175
+  fixtures/state_receipt_missing_event_invalid.json: 923b2ca22f8e69a0b3f2d00304915114e0ca61c8
+  fixtures/state_receipt_valid.json: bf71f171f4e3a12a790c0215e519eb00d31d3178
+  fixtures/transition_claim_without_fence_invalid.json: acddc2965be6940cc0ec9e4b0f8e196e9489ec2b
+  fixtures/transition_valid.json: 5478bfccda11c0905cd6d507a939c42c71b762d4
+  invariants.yaml: 84c1dbd52618ac75043778a9649a5471148f396b
+  product-topology.yaml: 2161a2618e3554515e972615c52f78ff3d95c5be
+  pyproject.toml: ae0baa94fafe69c35370fd7cfaa917ad0d321146
+  repository-spec.yaml: b76432a38af2de87c69206e2343d28f016a02ff3
+  workflow-spec.yaml: 4781dd00022a752111c4a446f4535ad09f0aedee
+  src/l9_state/__init__.py: d346324cd71b5e22b9c4a221c29e6ec317b8706e
+  src/l9_state/adapters/__init__.py: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+  src/l9_state/adapters/memory.py: e036a760668c44b7a144dfd3ff4457acbeec3638
+  src/l9_state/adapters/mongodb.py: adc47c7baa7c3a6960a0b511fdfb1816b07b5e77
+  src/l9_state/adapters/mongodb_contract.py: 0f1b60826e97ce295f1be786d4b2ad3ef42c92f8
+  src/l9_state/bindings/__init__.py: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+  src/l9_state/bindings/gate.py: 653439036991d4c61265e82fc3ab9d9b0229f9c6
+  src/l9_state/catalog.py: d3d9024b278db6bfbb4faab757fd5d4cec46edf8
+  src/l9_state/client.py: d79c1e5740b897aff1c34f6299e6f9c8a0ba0337
+  src/l9_state/cursor.py: 17b9156841916a024ea5ab5413f50e6d8b53a8bd
+  src/l9_state/digests.py: 5c3266d43de031b4321f24592a21eaaaaa60e930
+  src/l9_state/errors.py: 45ceb7ce5733088a670464093cb0f123222e7908
+  src/l9_state/execution.py: 0352ff6b906d676aff0a6821d5fe2f498fbae38c
+  src/l9_state/internal_models.py: 1c01f2b0949c60394e1a011474107ba3a599dbdf
+  src/l9_state/lifecycle.py: 8868f8ba0690a8ae4d021e2905ab9db870821092
+  src/l9_state/models.py: 6f58795bfe2e4454ff658416a34e3a90b549f435
+  src/l9_state/outcomes.py: fe2ef22b81cb27c513289e25437e46db63a6cd4c
+  src/l9_state/ports.py: 61a861689168d19955168466393613646940564b
+  src/l9_state/retention.py: 1d3769a987a514fbf056a78a79418bdb19c57c21
+  src/l9_state/service.py: 5146537fe16c15ffcd4f1eaaa0de53c351d9d30d
+  src/l9_state_conformance_harness/__init__.py: 5e5585b712ed696f633f77e9ec6d0b6e814a9fe5
+  src/l9_state_conformance_harness/controls.py: 953fa55893b2098c6d3b37f21de009752d7d0bda
+  src/l9_state_conformance_harness/driver.py: f4e9f7463ed07db23ad056d1e836805b36e15990
+  src/l9_state_conformance_harness/observations.py: 0c115927b588dfe904bf1a295999c8073286c3ce

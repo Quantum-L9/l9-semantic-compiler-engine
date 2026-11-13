@@ -1,0 +1,146 @@
+schema: l9.semantic-compiler-acceptance-specimen/v1
+purpose: 'Exact Quantum-L9/.github Semantic Foundation v3.40.0 candidate bytes (published as .github#247, not admitted)
+  carried as evidence for the R5 test-only-lock rehearsal of compilation Stages 8 (fixtures) and 12 (conformance): the
+  l9.fixture-ir/v1, l9.conformance-ir/v1 and l9.harness-surface/v1 structural schemas, the product manifest schema
+  (closure_digest_definition), the binding catalog carrying pytest/v1 and pytest/v2, the product topology schema, the
+  conformance model and the fixture-conformance-ir positive and negative corpus (data only; never executed).'
+authority_class: evidence
+admission_status: candidate_not_admitted
+semantic_owner: Quantum-L9/.github
+rules:
+- specimen_is_evidence_not_semantic_authority
+- specimen_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- compiler_tests_must_not_mutate_the_specimen_in_place
+- candidate_bytes_are_pinned_only_by_test_only_locks_never_by_the_production_lock
+provenance:
+  source_repository: Quantum-L9/.github
+  source_pull_request: Quantum-L9/.github#247
+  semantic_foundation: v3.40.0
+  source_revision: 44e02a090ea0e27f91c8fe3c245e2033ad80699f
+  source_tree: 9f702ddc7fdc7461da09e81a205e3ce572d8238e
+  retrieval: git show <source_revision>:<path> (object store, not a working tree)
+  git_blob_sha1:
+    ops/fixtures/fixture-conformance-ir/negative/c01_witness_not_a_case.yaml: e7a5cfbf08ba3fc478ef0231c11c0d4938150f83
+    ops/fixtures/fixture-conformance-ir/negative/c02_untraced_obligation.yaml: 3e700bfb240190073190b7a519fc0769696904af
+    ops/fixtures/fixture-conformance-ir/negative/c03_unresolved_witness_marked_executable.yaml: b2643be7f6fcb34362f4d77a596044fe8719d079
+    ops/fixtures/fixture-conformance-ir/negative/c04_unresolved_obligation_not_listed.yaml: c587e6dfe8888d65310c4fe0dd7959413775a198
+    ops/fixtures/fixture-conformance-ir/negative/c05_plan_drops_a_witness.yaml: f82fd488771560e285c9b1863c04b9763a6e0b8b
+    ops/fixtures/fixture-conformance-ir/negative/c06_plan_names_technology.yaml: 0464b40d0fb3d0cac38d8807b1da2e883ccd3b9b
+    ops/fixtures/fixture-conformance-ir/negative/c07_duplicate_obligation_id.yaml: e242f11271fb2b00f8cd7f0f3715263820b55ee2
+    ops/fixtures/fixture-conformance-ir/negative/c08_stale_fixture_ir_digest.yaml: 4e96ee4e9b048fe04d8dabff2e0b5d1c049180f0
+    ops/fixtures/fixture-conformance-ir/negative/c09_manifest_digest_mismatch.yaml: 603080f09d9edf944ceb5d95d78d283a954640ba
+    ops/fixtures/fixture-conformance-ir/negative/c10_obligation_carries_expected_result.yaml: 85566e6d03f5b57560b05bae6db5bde451e5d8d0
+    ops/fixtures/fixture-conformance-ir/negative/c11_missing_verification_class.yaml: f136ed10f8e9a8d3a296ed2015f0d9075dfd769a
+    ops/fixtures/fixture-conformance-ir/negative/c12_unresolved_obligation_reported_pass.yaml: d674c178c0d5663196e6fc985cd318b0ee7cbd3a
+    ops/fixtures/fixture-conformance-ir/negative/c13_absent_profile_without_typed_unknown.yaml: c7001b6578c4de7c1cc0fb566e91c7aefb4ac7eb
+    ops/fixtures/fixture-conformance-ir/negative/c14_absent_profile_claimed_by_profile_hint.yaml: 8a71e2e60afbcaf0605733699c38c5e35b2dc94d
+    ops/fixtures/fixture-conformance-ir/negative/c15_declared_profile_without_refs.yaml: a36f2ee0aa2ba92526f3a3b78c8c5d1f612fb0b5
+    ops/fixtures/fixture-conformance-ir/negative/c16_executable_witnesses_marked_unresolved.yaml: 27c39fe4ca4c7102c5bf54e18120376cfc6db84a
+    ops/fixtures/fixture-conformance-ir/negative/c17_two_obligations_for_one_law.yaml: 299aa35b627bb5433461375facdd8455aa232ea4
+    ops/fixtures/fixture-conformance-ir/negative/c18_law_without_obligation.yaml: 9b6d3719a479bd9c0d7386d12ec817177b2660bd
+    ops/fixtures/fixture-conformance-ir/negative/c19_obligation_governs_two_laws.yaml: dc851aa07dd8c91f0b765f97c9d0b5562e7ddf9b
+    ops/fixtures/fixture-conformance-ir/negative/c20_witnesses_drop_a_citing_case.yaml: 525c76a9d2813df33effe6b0039902ff751a8d1b
+    ops/fixtures/fixture-conformance-ir/negative/c21_observable_semantics_not_the_law_statement.yaml: b43581150bc03a979e7c92f4f35c61d85c1d778e
+    ops/fixtures/fixture-conformance-ir/negative/c22_subject_class_not_the_law_kind.yaml: 7a3457a42b4dfcb34be3296798c52a700189b194
+    ops/fixtures/fixture-conformance-ir/negative/c23_static_obligation_marked_executable.yaml: e65a2bcb11df95f347755586f2c548b3c45d28b1
+    ops/fixtures/fixture-conformance-ir/negative/c24_static_obligation_with_execution_plan.yaml: ca0f0ab35c65502f6c3031e0bf77d07a186c6143
+    ops/fixtures/fixture-conformance-ir/negative/c25_executable_obligation_without_plan.yaml: 6f21a4a76793d05d65510b99dd0a42a0aaf9183e
+    ops/fixtures/fixture-conformance-ir/negative/c26_static_obligation_never_passes.yaml: 578d2a62562156221554bef905eab766d6d35c9f
+    ops/fixtures/fixture-conformance-ir/negative/c27_unresolved_case_outcome_never_passes.yaml: 6b7cd11526407e83d24a6e2858ec95c53125412a
+    ops/fixtures/fixture-conformance-ir/negative/c28_empty_plan_never_passes.yaml: 775982eda7b93b82f7a6732293e91ed4f12af82e
+    ops/fixtures/fixture-conformance-ir/negative/c29_unknown_case_outcome_fails_closed.yaml: ad651b6376ca614ef67147bd82ad1141ed2727d8
+    ops/fixtures/fixture-conformance-ir/negative/e01_target_path_absent_is_error.yaml: 1e418d5f403cd1f162e453e8807edc9264c1baf0
+    ops/fixtures/fixture-conformance-ir/negative/e02_observed_path_absent_is_error.yaml: 1fb7f32cd3929ff9277d029cacc55e9f3bf59068
+    ops/fixtures/fixture-conformance-ir/negative/e03_is_absent_on_present_path_fails.yaml: 355913490c1fd42eb36c8a03775b7a1f607f8f9d
+    ops/fixtures/fixture-conformance-ir/negative/e04_is_null_on_absent_path_fails_not_error.yaml: bc5f490d461be529caab3c758ff46418f967d334
+    ops/fixtures/fixture-conformance-ir/negative/e05_is_present_on_absent_path_fails_not_error.yaml: 9239b771523783f6ae1ef0dd17cefd62d7c594be
+    ops/fixtures/fixture-conformance-ir/negative/e06_count_where_is_exact_not_at_least.yaml: 7380392df9cd9980266fb8416e8f8325a3b1b35b
+    ops/fixtures/fixture-conformance-ir/negative/e07_count_where_absent_clause_path_does_not_satisfy.yaml: 871be81d3fbf9bb9ce8b71d81c24d46c666a08dd
+    ops/fixtures/fixture-conformance-ir/negative/f01_assertion_law_not_cited.yaml: 2dc6a21fc6982080f3a1caaf0eb9349e027c01a5
+    ops/fixtures/fixture-conformance-ir/negative/f02_single_when_with_steps.yaml: d3f951625e175590223d62c0666e8fb2bb5107f4
+    ops/fixtures/fixture-conformance-ir/negative/f03_parallel_group_of_one.yaml: 73eae9cf1c788d5547dadae662786be4a6f8d1a6
+    ops/fixtures/fixture-conformance-ir/negative/f04_undeclared_when_operation.yaml: bc864593ec15b9573dc76cdfa282458c4a51c501
+    ops/fixtures/fixture-conformance-ir/negative/f05_port_fixture_undeclared_contract.yaml: 10d973e776629c93b3d1fb37dc470b473837c376
+    ops/fixtures/fixture-conformance-ir/negative/f06_observation_is_a_mutation.yaml: 4c1362e8cbf27a0b8098f58ca34cd0f01866e23a
+    ops/fixtures/fixture-conformance-ir/negative/f07_assertion_targets_given_step.yaml: 17897403300959f1a208b891d5e954233f2ae2a6
+    ops/fixtures/fixture-conformance-ir/negative/f08_count_where_on_step.yaml: 6e28709cccffc2cd222d2cdb8fa4e48085385b0a
+    ops/fixtures/fixture-conformance-ir/negative/f09_wrong_result_contract.yaml: b205a7c36798f046865c81836c93ea07065a2fc0
+    ops/fixtures/fixture-conformance-ir/negative/f10_expected_value_from_sut_result.yaml: 0c84eee919a61590ea1584fbdc6cb37dd39dc0c6
+    ops/fixtures/fixture-conformance-ir/negative/f11_observed_self_reference.yaml: 4f87b5b1069a6f64b674ce896ec4abb98e53425f
+    ops/fixtures/fixture-conformance-ir/negative/f12_observed_in_non_relational_predicate.yaml: effd890a54b2cbebf370fc5b3511cc94fc4c8428
+    ops/fixtures/fixture-conformance-ir/negative/f13_from_reference_within_parallel_group.yaml: f2bb78717061ecde04475daacfda3291fe393787
+    ops/fixtures/fixture-conformance-ir/negative/f14_duplicate_step_id.yaml: 3e1d50f85a506f8b606f394826e8d90925f73257
+    ops/fixtures/fixture-conformance-ir/negative/f15_unresolved_case_not_listed.yaml: f2b67ef7dcdf6d4a4dc187280b932959d4a6905a
+    ops/fixtures/fixture-conformance-ir/negative/f16_executable_case_with_blocker.yaml: 484c79e0e0fb92c84d571e986bb4be44897b4882
+    ops/fixtures/fixture-conformance-ir/negative/f17_manifest_digest_mismatch.yaml: a72e07428393d3f4bed8a184da1b9494af81015b
+    ops/fixtures/fixture-conformance-ir/negative/f18_empty_source_law_refs.yaml: e9f1c59a587b1c3eb0cc824b1fe8d6eb81bfc6f6
+    ops/fixtures/fixture-conformance-ir/negative/f19_unknown_when_mode.yaml: 0d7c13508ec4ff708f0f738df635fa7809571f43
+    ops/fixtures/fixture-conformance-ir/negative/f20_wrong_stage.yaml: 69efa1ab23eccee322828a2096a7f97efc8d3b15
+    ops/fixtures/fixture-conformance-ir/negative/f21_source_law_ref_unresolvable.yaml: 8db7d5befa299a855e25aa846f3f8d1020d72efc
+    ops/fixtures/fixture-conformance-ir/negative/f22_duplicate_law_index_ref.yaml: 07b094f38cfc1dfca035e7ae9dd254658012a2c2
+    ops/fixtures/fixture-conformance-ir/negative/f23_stale_law_index_digest.yaml: 790abcdc081d5afc75bad6a83748c3bd316a7e83
+    ops/fixtures/fixture-conformance-ir/negative/f24_law_index_entry_without_provenance.yaml: 54d436d6f39c59c67a0f79fecdf7305d1e8d7b84
+    ops/fixtures/fixture-conformance-ir/negative/f25_undeclared_harness_observation.yaml: 1e1b63b07dfa68843d51a5021951fb17000e80b5
+    ops/fixtures/fixture-conformance-ir/negative/f26_undeclared_harness_control.yaml: 45430908c2db1e78a2bc06e22dad498d39d908b8
+    ops/fixtures/fixture-conformance-ir/negative/f27_fault_without_after_effect_phase.yaml: cf47c37a924c4d27f71ef128133c5e0389b9e03b
+    ops/fixtures/fixture-conformance-ir/negative/f28_fault_control_without_target_port.yaml: e0695530cc85c41f08cd8f324e11fd791b630ff6
+    ops/fixtures/fixture-conformance-ir/negative/f29_policy_control_targets_a_port.yaml: 40fed86c8a63791ae327e820c676b733a7a4d680
+    ops/fixtures/fixture-conformance-ir/negative/f30_context_value_from_result.yaml: 52fa9df3cb88a70ffc7ddb5d30754e5300fe2242
+    ops/fixtures/fixture-conformance-ir/negative/f31_negative_budget.yaml: 4189a9b374271cb724e027ce4772c2a4cf9f411b
+    ops/fixtures/fixture-conformance-ir/negative/f32_context_on_harness_control.yaml: c292d4994cd70461d60f5a769edf04f20a99e60a
+    ops/fixtures/fixture-conformance-ir/negative/f33_forbidden_action_as_when_operation.yaml: 4ea362ffe9a207c8491f087145e2c7bcb6467e2f
+    ops/fixtures/fixture-conformance-ir/negative/f34_internal_setup_control_as_when_operation.yaml: 2b39d9076cef2fa76d7f2c73082db5b68b1bef88
+    ops/fixtures/fixture-conformance-ir/negative/f35_forbidden_action_declared_as_interface_action.yaml: 3fe865a6bd29daac2820251baf3654e8bd8c0b00
+    ops/fixtures/fixture-conformance-ir/negative/f36_observation_without_kind.yaml: 1d6e47b8042df404a30ea125dabd3cbe5e37aa6e
+    ops/fixtures/fixture-conformance-ir/negative/f37_observed_names_unknown_step.yaml: 2459b695376b3e40885bead0bd98230033dd88f2
+    ops/fixtures/fixture-conformance-ir/negative/f38_from_control_without_result_contract.yaml: 32bec0e042ed08fca7acfe60f186bfd22d5c80a4
+    ops/fixtures/fixture-conformance-ir/negative/f39_from_names_harness_observation.yaml: 1724078264c9b8fde62d135c4c94b88694482db2
+    ops/fixtures/fixture-conformance-ir/negative/f40_harness_ref_is_interface_action.yaml: c3e18f4af205e63d0024366c7a57234746ab1172
+    ops/fixtures/fixture-conformance-ir/negative/f41_count_where_legacy_operand.yaml: 78db0b6cc5c39f78f8a2fd5d48ed1067742da849
+    ops/fixtures/fixture-conformance-ir/negative/f42_count_where_clause_observed_operand.yaml: 0a89791b40180ed4b4d812fe402de84600612457
+    ops/fixtures/fixture-conformance-ir/negative/f43_count_where_negative_count.yaml: cf7c091406333f95a47ce34399cb4cae8eded951
+    ops/fixtures/fixture-conformance-ir/negative/f44_count_where_result_contract_clause.yaml: 7a353aae5500074cf90d43fb1dd29a27e9a85f0d
+    ops/fixtures/fixture-conformance-ir/negative/f45_count_where_empty_where.yaml: a6f6677d6a3d185eae32f86448fb6cb1895a6dc5
+    ops/fixtures/fixture-conformance-ir/negative/f46_count_where_operand_free_clause_with_operand.yaml: 0c02212485b9db5532301c883a246eead43199cb
+    ops/fixtures/fixture-conformance-ir/negative/f47_precondition_nested_mapping.yaml: c43fb4f9e3b5872ea0af1340b61e22290741cff0
+    ops/fixtures/fixture-conformance-ir/negative/f48_precondition_value_reference.yaml: e0d10fffd023651a8ac28ade87b43831079098d5
+    ops/fixtures/fixture-conformance-ir/negative/f49_context_on_harness_observation.yaml: 024f2d56e6b5b254cd92519e0bf8dbdc25b2a9af
+    ops/fixtures/fixture-conformance-ir/negative/f50_observation_context_value_from_result.yaml: 79f2092f1a558f1157f8094397c37c4cde450ee1
+    ops/fixtures/fixture-conformance-ir/negative/h01_duplicate_control_ref.yaml: e37f12322a60f649416338914d6ac779d4adf72b
+    ops/fixtures/fixture-conformance-ir/negative/h02_observation_reuses_a_control_ref.yaml: 7ce793e4a7ef03c33de0f411ab2c91c17d810f81
+    ops/fixtures/fixture-conformance-ir/negative/h03_fault_control_without_target_port.yaml: c14a6d11b6fde649de469f78a7785967b20ed3c2
+    ops/fixtures/fixture-conformance-ir/negative/h04_policy_control_names_a_port.yaml: 05ee55efe320755a5c75d112361b687fba6898e1
+    ops/fixtures/fixture-conformance-ir/negative/h05_implementation_ref_escapes_repository.yaml: 7e746db5b62bbb14e71ad8c014dba74aebb46a09
+    ops/fixtures/fixture-conformance-ir/negative/h06_implementation_ref_absolute.yaml: 229d2cfcb3bda2f06c92bc9f5566936286fd8957
+    ops/fixtures/fixture-conformance-ir/negative/h07_implementation_ref_bad_symbol.yaml: 51679d8ff4757cb7e09accab4183fed6a388293e
+    ops/fixtures/fixture-conformance-ir/negative/p01_ref_matches_no_entry.yaml: c76d74411db778a1af918d86e615645581412e0d
+    ops/fixtures/fixture-conformance-ir/negative/p02_two_entries_share_a_coordinate.yaml: bb0d7b0216e36e9d9c0eb4a7b8005bd3ea1aeae6
+    ops/fixtures/fixture-conformance-ir/negative/p03_matched_path_escapes_repository.yaml: a86a2042a87be07440e496cf3b8a465f528e3915
+    ops/fixtures/fixture-conformance-ir/negative/p04_matched_path_absolute.yaml: efe58bb9618993e73a70f1239a0d0aa2ee1530f2
+    ops/fixtures/fixture-conformance-ir/negative/p05_matched_path_names_no_file.yaml: e22621013c2cf9b7578edd981c71932fc7430106
+    ops/fixtures/fixture-conformance-ir/negative/p06_semantic_digest_is_not_the_raw_bytes_digest.yaml: 4671a3ebab4ed5c8741fad73942248149bbf1c48
+    ops/fixtures/fixture-conformance-ir/negative/p07_coordinate_is_not_the_path.yaml: 69b6850588dad1f5f0c2ac21332a93cc8e39d47b
+    ops/fixtures/fixture-conformance-ir/negative/q01_precondition_not_holding_is_setup_error.yaml: f6d96f3c3516d4a16e04cea1d4b529e19320a1ec
+    ops/fixtures/fixture-conformance-ir/negative/q02_precondition_path_absent_is_setup_error.yaml: b489b2d191278a016fa9c627ee8da53bce0b9b25
+    ops/fixtures/fixture-conformance-ir/negative/x01_harness_surface_declares_an_extra_control.yaml: 73a7f09ca4957cc69cbdf7f8bca83162094115f4
+    ops/fixtures/fixture-conformance-ir/negative/x02_harness_surface_of_another_product.yaml: 9e758ebda3c7c59ed47f7cb36b78503b90ee72dd
+    ops/fixtures/fixture-conformance-ir/negative/x03_harness_entry_differs_in_contract.yaml: 857c1c7c91b704b4a8c8565993919efb4bd9686d
+    ops/fixtures/fixture-conformance-ir/negative/x04_fixture_binds_a_stale_closure.yaml: 5ad79e7f1f77cd8c7505b05689410fac4c64db70
+    ops/fixtures/fixture-conformance-ir/negative/x05_manifest_closure_digest_wrong.yaml: 689934511c06b6c1c7a3b9fe7aa149ee67c7fb58
+    ops/fixtures/fixture-conformance-ir/negative/x06_manifest_closure_digest_covers_compilation.yaml: 80fa6babf55abc91b3d6a33e6519ba3cea5b2467
+    ops/fixtures/fixture-conformance-ir/negative/x07_compilation_without_closure_digest.yaml: 1565ecd9281d97dc8ae5788c6b3aaf5e810f52d6
+    ops/fixtures/fixture-conformance-ir/negative/x08_compilation_without_conformance_ir_digest.yaml: ba39d32efe88aefba302992da50109b6587ab4a9
+    ops/fixtures/fixture-conformance-ir/positive/conformance_ir.yaml: 61b84300b036662ec6bcccfed1b711e27234a1ca
+    ops/fixtures/fixture-conformance-ir/positive/evaluations.yaml: 90855deeda6c88618878cd9bb058f7e89356c379
+    ops/fixtures/fixture-conformance-ir/positive/fixture_ir.yaml: 44782f07ca43a0012334bc7b987ae9052b9ebcd8
+    ops/fixtures/fixture-conformance-ir/positive/harness_surface.yaml: f82c14dc08c42f463c2fb25c254709c724f4393b
+    ops/fixtures/fixture-conformance-ir/positive/product_files.yaml: d9c2a29a845c56908f1c628b5392585fc660003f
+    ops/fixtures/fixture-conformance-ir/positive/product_manifest.yaml: 406d636e87d3f002d51fb63defead9b25176062e
+    semantics/binding_catalog.yaml: ca1ba30ef3bb21000ef6380f4b157b6e02d03123
+    semantics/compilation_profiles.yaml: 248b2bc78ff669025f4cb9d9c519b8f28288cc83
+    semantics/conformance_ir.schema.yaml: 4d57380e20fdc418467770c56dfb432eea22de58
+    semantics/conformance_model.yaml: f62553bb511247fd4c2a5d7b3f7b9e926e5d0d7e
+    semantics/fixture_ir.schema.yaml: 742fc013fb59279aff31c19c6bb5b071af0f04db
+    semantics/harness_surface.schema.yaml: b3a468b415c1bb5838b4fac968638d331b25da6f
+    semantics/product_manifest.schema.yaml: 707b5233b7dcd09c4d93510915f0b679bc762234
+    semantics/product_topology.schema.yaml: 2902124623f9c5eb60bfcd2390f052ac466dd848

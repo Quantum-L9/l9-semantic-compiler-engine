@@ -17,6 +17,7 @@ from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.passes.conformance_ir import (
     RULE_CHECKS,
     conformance_ir_violations,
+    derive_conformance_ir,
     obligation_verdict,
 )
 
@@ -54,7 +55,10 @@ def test_negative_is_rejected_under_its_rule(spec):
 
 @pytest.mark.parametrize("spec", _negatives("verdict"))
 def test_unresolved_obligation_never_aggregates_to_pass(spec):
-    obligation = POSITIVE["obligations"][spec["obligation_index"]]
+    obligation = apply_mutation(
+        POSITIVE["obligations"][spec["obligation_index"]],
+        spec.get("obligation_mutation") or [],
+    )
     assert (
         obligation_verdict(obligation, spec["case_outcomes"])
         == spec["expected_verdict"]
@@ -66,37 +70,48 @@ def test_unresolved_obligation_never_aggregates_to_pass(spec):
     [
         (
             {
-                "exact_retry_returns_original": "pass",
-                "concurrent_increments_one_commit": "pass",
+                "create_starts_at_zero": "pass",
+                "erased_identity_not_reused": "pass",
             },
             "pass",
         ),
         (
             {
-                "exact_retry_returns_original": "pass",
-                "concurrent_increments_one_commit": "fail",
+                "create_starts_at_zero": "pass",
+                "erased_identity_not_reused": "fail",
             },
             "fail",
         ),
         (
             {
-                "exact_retry_returns_original": "fail",
-                "concurrent_increments_one_commit": "error",
+                "create_starts_at_zero": "fail",
+                "erased_identity_not_reused": "error",
             },
             "error",
         ),
-        ({"exact_retry_returns_original": "pass"}, "error"),
+        ({"create_starts_at_zero": "pass"}, "error"),
         (
             {
-                "exact_retry_returns_original": "pass",
-                "concurrent_increments_one_commit": "skipped",
+                "create_starts_at_zero": "pass",
+                "erased_identity_not_reused": "skipped",
             },
             "error",
         ),
     ],
 )
 def test_verdict_rule(outcomes, verdict):
-    assert obligation_verdict(POSITIVE["obligations"][1], outcomes) == verdict
+    # obligations[0] is the fixture_replay obligation with two witnesses in the v3.40.0 corpus.
+    assert POSITIVE["obligations"][0]["witnessed_by"] == [
+        "create_starts_at_zero",
+        "erased_identity_not_reused",
+    ]
+    assert obligation_verdict(POSITIVE["obligations"][0], outcomes) == verdict
+
+
+def test_non_replay_obligation_is_unresolved_even_if_mis_dispositioned():
+    static = dict(POSITIVE["obligations"][4], disposition="executable")
+    assert static["verification_class"] == "static_inspection"
+    assert obligation_verdict(static, {}) == "unresolved"
 
 
 def test_conformance_ir_of_another_fixture_ir_is_stale():
@@ -109,3 +124,31 @@ def test_conformance_ir_of_another_fixture_ir_is_stale():
         "subject_and_provenance_fixture_ir_digest_are_the_semantic_digest_of_the_consumed_fixture_ir"
         in rules
     )
+
+
+def test_derived_conformance_ir_is_valid_and_matches_the_corpus_obligations():
+    derived = derive_conformance_ir(
+        FIXTURE_IR,
+        authority_revision=POSITIVE["authority"]["authority_revision"],
+        compiler_version="l9-semantic-compiler@0.0.0-example",
+    )
+    assert conformance_ir_violations(derived, SCHEMA, fixture_ir=FIXTURE_IR) == []
+    fields = (
+        "governing_refs",
+        "subject_class",
+        "observable_semantics",
+        "verification_class",
+        "witnessed_by",
+        "disposition",
+        "execution_plan",
+    )
+    assert [{k: o.get(k) for k in fields} for o in derived["obligations"]] == [
+        {k: o.get(k) for k in fields} for o in POSITIVE["obligations"]
+    ]
+    assert [u["obligation_ref"] for u in derived["unresolved"]] == [
+        o["id"] for o in derived["obligations"] if o["disposition"] == "unresolved"
+    ]
+    for key in ("subject", "provenance"):
+        assert {
+            k: derived[key][k] for k in ("closure_digest", "fixture_ir_digest")
+        } == {k: POSITIVE[key][k] for k in ("closure_digest", "fixture_ir_digest")}

@@ -8,11 +8,14 @@ itself a violation, so a schema amendment can never pass unchecked.
 Rules fall in three groups:
 
 * document rules, decidable from the fixture IR alone;
-* correspondence rules, decided against what the consuming compilation supplies: the interface
-  surface lowered from the consumed ProductManifest, the law entries of its resolved closure, and
-  the product-declared harness surface. Without that evidence they fail closed;
-* the runtime rule (a target or ``$observed`` path absent at evaluation is an error), proven by
-  :func:`evaluate_assertion`, which the rendered conformance suite uses unchanged.
+* correspondence rules, decided against what the consuming compilation supplies: the closure digest
+  and interface surface of the consumed ProductManifest, the law entries of its resolved closure,
+  and the product's l9.harness-surface/v1 document. Without that evidence they fail closed;
+* evaluation rules (relational absence is an error, presence predicates, exact ``count_where``,
+  preconditions as setup errors), proven by :func:`evaluate_assertion`, :func:`evaluate_count_where`
+  and :func:`evaluate_precondition`, which the rendered conformance suite uses unchanged.
+
+The rules are those of the F1 candidate schema (Semantic Foundation v3.40.0, not admitted).
 
 Nothing here adds law, derives an expected value from the system under test, or decides product
 meaning.
@@ -39,14 +42,15 @@ _PORT_CONTROL_KINDS = frozenset({"fault_injection", "internal_setup"})
 class FixtureEvidence:
     """What the consuming compilation supplies for the correspondence rules.
 
-    ``interface_surface`` holds ``actions``, ``problem_contract_refs``, ``setup_ports`` and
-    ``forbidden_actions`` lowered from the consumed manifest. ``law_closure`` maps every law ref of
-    the manifest's resolved closure to its ``{law_kind, source: {artifact, revision, digest}}``.
-    ``harness_surface`` holds the product-declared ``harness_controls`` and
-    ``harness_observations``; ``None`` means the product declares none.
+    ``closure_digest`` is the closure digest of the consumed ProductManifest (Stage 8 runs before
+    ``manifest_digest`` exists). ``interface_surface`` holds ``actions``, ``problem_contract_refs``,
+    ``setup_ports`` and ``forbidden_actions`` lowered from the consumed manifest. ``law_closure`` maps
+    every law ref of the manifest's resolved closure to its ``{law_kind, source: {artifact,
+    revision, digest}}``. ``harness_surface`` is the product's ``l9.harness-surface/v1`` document
+    (entries with ``implementation_ref``); ``None`` means the product declares none.
     """
 
-    manifest_digest: str
+    closure_digest: str
     interface_surface: Mapping[str, Any]
     law_closure: Mapping[str, Mapping[str, Any]]
     harness_surface: Mapping[str, Any] | None
@@ -130,6 +134,37 @@ def when_steps(when: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 _MISSING = object()
 
+_CLAUSE_PREDICATES = (
+    frozenset(
+        {"equals", "not_equals", "includes", "excludes", "greater_than", "less_than"}
+    )
+    | OPERAND_FREE
+)
+
+
+def count_where_operand_problem(operand: Any) -> str | None:
+    """Why a count_where operand is not ``{where: [{path, predicate, operand?}, ...], count}``, or None."""
+    if not isinstance(operand, Mapping) or set(operand) != {"where", "count"}:
+        return "a count_where operand is exactly {where, count}"
+    count, where = operand["count"], operand["where"]
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        return "count is a non-negative integer"
+    if not isinstance(where, list) or not where:
+        return "where is a non-empty list of clauses"
+    for clause in where:
+        if not isinstance(clause, Mapping) or not isinstance(clause.get("path"), str):
+            return "a where clause names a dotted path"
+        predicate = clause.get("predicate")
+        if predicate not in _CLAUSE_PREDICATES:
+            return f"a where clause predicate is a scalar predicate, not {predicate!r}"
+        if set(clause) - {"path", "predicate", "operand"}:
+            return "a where clause is {path, predicate, operand?}"
+        if (predicate in OPERAND_FREE) == ("operand" in clause):
+            return f"{predicate} takes {'no' if predicate in OPERAND_FREE else 'a literal'} operand"
+        if value_references(clause.get("operand")):
+            return "a where clause operand is a literal, never $from or $observed"
+    return None
+
 
 def resolve_path(value: Any, path: str) -> Any:
     """The value at a dotted *path* (``""`` is the whole value), or a missing sentinel."""
@@ -146,17 +181,81 @@ def resolve_path(value: Any, path: str) -> Any:
     return current
 
 
-def evaluate_assertion(
-    assertion: Mapping[str, Any], recorded: Mapping[str, Any]
-) -> str:
-    """``pass`` | ``fail`` | ``error`` for one scalar or relational assertion over recorded results.
+def _scalar(predicate: str, value: Any, operand: Any) -> bool:
+    """One scalar predicate over a resolved value; raises on an unknown predicate or incomparable values."""
+    if predicate == "equals":
+        return bool(value == operand)
+    if predicate == "not_equals":
+        return bool(value != operand)
+    if predicate == "greater_than":
+        return bool(value > operand)
+    if predicate == "less_than":
+        return bool(value < operand)
+    if predicate == "includes":
+        return operand in value
+    if predicate == "excludes":
+        return operand not in value
+    raise ValueError(predicate)
 
-    ``recorded`` maps a step or observation id to its recorded result. A target path or an
-    ``$observed`` path absent from the recorded result is ``error``, never ``pass``; an operand-free
-    presence predicate is the only predicate that inspects absence itself.
+
+def _clause_holds(clause: Mapping[str, Any], member: Any) -> bool:
+    """One count_where clause over one group member. Presence predicates inspect absence; any other
+    clause whose path is absent, or whose values do not compare, is not satisfied."""
+    value = resolve_path(member, str(clause.get("path", "")))
+    predicate = clause.get("predicate")
+    if predicate == "is_absent":
+        return value is _MISSING
+    if predicate == "is_present":
+        return value is not _MISSING
+    if predicate == "is_null":
+        return value is not _MISSING and value is None
+    if value is _MISSING:
+        return False
+    try:
+        return _scalar(str(predicate), value, clause.get("operand"))
+    except (TypeError, ValueError):
+        return False
+
+
+def evaluate_count_where(assertion: Mapping[str, Any], group: Sequence[Any]) -> str:
+    """``pass`` | ``fail`` | ``error``: holds iff exactly ``count`` members satisfy every clause."""
+    operand = assertion.get("operand")
+    if count_where_operand_problem(operand) is not None:
+        return "error"
+    assert isinstance(operand, Mapping)
+    satisfied = sum(
+        1 for member in group if all(_clause_holds(c, member) for c in operand["where"])
+    )
+    return "pass" if satisfied == operand["count"] else "fail"
+
+
+def evaluate_precondition(precondition: Mapping[str, Any], result: Any) -> str:
+    """``hold`` | ``error``: a precondition that does not hold is a setup error, never fail or pass."""
+    for path, literal in precondition.items():
+        value = resolve_path(result, str(path))
+        if value is _MISSING or value != literal:
+            return "error"
+    return "hold"
+
+
+def evaluate_assertion(
+    assertion: Mapping[str, Any],
+    recorded: Mapping[str, Any],
+    group: Sequence[Any] | None = None,
+) -> str:
+    """``pass`` | ``fail`` | ``error`` for one assertion over recorded results.
+
+    ``recorded`` maps a step or observation id to its recorded result; ``group`` is the when group's
+    member results, used only by ``count_where``. ``is_present``, ``is_absent`` and ``is_null``
+    inspect absence and are never an error for it; a relational target or ``$observed`` path absent
+    from the recorded result is ``error``, never ``pass``.
     """
     target = assertion["target"]
     predicate = assertion["predicate"]
+    if predicate == "count_where":
+        if target.get("kind") != "group" or group is None:
+            return "error"
+        return evaluate_count_where(assertion, group)
     if target.get("ref") not in recorded:
         return "error"
     value = resolve_path(recorded[target["ref"]], target.get("path", ""))
@@ -164,10 +263,10 @@ def evaluate_assertion(
         return "pass" if value is _MISSING else "fail"
     if predicate == "is_present":
         return "fail" if value is _MISSING else "pass"
+    if predicate == "is_null":
+        return "pass" if value is not _MISSING and value is None else "fail"
     if value is _MISSING:
         return "error"
-    if predicate == "is_null":
-        return "pass" if value is None else "fail"
     operand = assertion.get("operand")
     refs = value_references(operand)
     if refs:
@@ -186,21 +285,8 @@ def evaluate_assertion(
         if operand is _MISSING:
             return "error"
     try:
-        if predicate == "equals":
-            held = value == operand
-        elif predicate == "not_equals":
-            held = value != operand
-        elif predicate == "greater_than":
-            held = value > operand
-        elif predicate == "less_than":
-            held = value < operand
-        elif predicate == "includes":
-            held = operand in value
-        elif predicate == "excludes":
-            held = operand not in value
-        else:
-            return "error"
-    except TypeError:
+        held = _scalar(predicate, value, operand)
+    except (TypeError, ValueError):
         return "error"
     return "pass" if held else "fail"
 
@@ -327,6 +413,11 @@ def _rule_fault(c: _Context) -> Iterable[str]:
                 yield f"{loc}.given.{s['id']}: a fault request is {{port_method, code, after_effect: before | after}}"
 
 
+def _rule_harness_not_action(c: _Context) -> Iterable[str]:
+    for ref in sorted((set(c.controls) | set(c.harness_obs)) & set(c.actions)):
+        yield f"$.interface_surface: harness ref {ref} is an interface surface action"
+
+
 def _rule_port_controls(c: _Context) -> Iterable[str]:
     for ref, control in c.controls.items():
         if (
@@ -346,13 +437,20 @@ def _rule_context(c: _Context) -> Iterable[str]:
             ]
             + [("when", when, True)]
             + [(f"when.{w.get('id')}", w, True) for w in when.get("steps") or []]
+            + [
+                (f"expect.{o['id']}", o, o["kind"] == "interface_action")
+                for o in case["expect"]["observations"]
+            ]
         )
         for where, holder, gate_action in holders:
             if "context" not in holder:
                 continue
             ctx = holder["context"]
             if not gate_action:
-                yield f"{loc}.{where}: context on a step that is not a Gate action"
+                yield f"{loc}.{where}: context on a step or observation that is not a Gate action"
+            if not isinstance(ctx, Mapping):
+                yield f"{loc}.{where}.context: is not a mapping"
+                continue
             if value_references(ctx):
                 yield f"{loc}.{where}.context: a context value is a reference, not a literal"
             budget = ctx.get("budget_ms")
@@ -399,14 +497,32 @@ def _rule_group_predicates(c: _Context) -> Iterable[str]:
             kind, pred = a["target"]["kind"], a["predicate"]
             if (pred == "count_where") != (kind == "group"):
                 yield f"{loc}.expect.{a['id']}: predicate {pred} on a {kind} target"
-            operand = a.get("operand")
-            if pred == "count_where" and not (
-                isinstance(operand, dict)
-                and set(operand) == {"path", "equals", "count"}
-                and isinstance(operand.get("count"), int)
-                and not isinstance(operand.get("count"), bool)
-            ):
-                yield f"{loc}.expect.{a['id']}: a count_where operand is {{path, equals, count}}"
+
+
+def _rule_count_where_operand(c: _Context) -> Iterable[str]:
+    for loc, case in c.cases():
+        for a in case["expect"]["assertions"]:
+            if a["predicate"] != "count_where":
+                continue
+            problem = count_where_operand_problem(a.get("operand"))
+            if problem is not None:
+                yield f"{loc}.expect.{a['id']}: {problem}"
+
+
+def _rule_precondition_shape(c: _Context) -> Iterable[str]:
+    for loc, case in c.cases():
+        for s in case["given"]["steps"]:
+            if "precondition" not in s:
+                continue
+            pre = s["precondition"]
+            if not isinstance(pre, Mapping):
+                yield f"{loc}.given.{s['id']}.precondition: is not a flat map"
+                continue
+            for path, literal in pre.items():
+                if not isinstance(path, str) or isinstance(literal, Mapping):
+                    yield f"{loc}.given.{s['id']}.precondition.{path}: is not a dotted path to a non-mapping literal"
+                elif value_references(literal):
+                    yield f"{loc}.given.{s['id']}.precondition.{path}: a precondition value is a literal, never a reference"
 
 
 def _rule_result_contract(c: _Context) -> Iterable[str]:
@@ -565,14 +681,15 @@ def _rule_executable(c: _Context) -> Iterable[str]:
             yield f"{loc}: an executable case has blocked_by or is listed in unresolved"
 
 
-def _rule_manifest_digest_equal(c: _Context) -> Iterable[str]:
-    if c.doc["subject"]["manifest_digest"] != c.doc["provenance"]["manifest_digest"]:
-        yield "$.provenance.manifest_digest: differs from subject.manifest_digest"
+def _rule_closure_digest_equal(c: _Context) -> Iterable[str]:
+    if c.doc["subject"]["closure_digest"] != c.doc["provenance"]["closure_digest"]:
+        yield "$.provenance.closure_digest: differs from subject.closure_digest"
 
 
-def _rule_evaluated(c: _Context) -> Iterable[str]:
-    # Proven by evaluate_assertion, which the rendered suite applies; nothing in the document
-    # can violate it, and the shape already requires every assertion's target.
+def _rule_runtime(c: _Context) -> Iterable[str]:
+    # An evaluation rule: proven by evaluate_assertion / evaluate_count_where /
+    # evaluate_precondition, which the rendered suite applies unchanged. Nothing in the document can
+    # violate it, and the shape already requires every assertion's target.
     return ()
 
 
@@ -616,8 +733,23 @@ def _rule_surface_lowered(c: _Context) -> Iterable[str]:
     for key in _LOWERED_SURFACE_KEYS:
         if surface.get(key) != c.evidence.interface_surface.get(key):
             yield f"$.interface_surface.{key}: is not exactly lowered from the consumed manifest"
-    if c.doc["subject"]["manifest_digest"] != c.evidence.manifest_digest:
-        yield "$.subject.manifest_digest: is not the consumed manifest's digest"
+
+
+def _rule_closure(c: _Context) -> Iterable[str]:
+    if c.evidence is None:
+        yield from _no_evidence(c, "closure digest")
+        return
+    if c.doc["subject"]["closure_digest"] != c.evidence.closure_digest:
+        yield "$.subject.closure_digest: is not the consumed manifest's closure digest"
+
+
+def _without_implementation(entries: Any) -> list[Any]:
+    return [
+        {k: v for k, v in e.items() if k != "implementation_ref"}
+        if isinstance(e, Mapping)
+        else e
+        for e in entries or []
+    ]
 
 
 def _rule_harness_surface(c: _Context) -> Iterable[str]:
@@ -626,9 +758,11 @@ def _rule_harness_surface(c: _Context) -> Iterable[str]:
         return
     declared = c.evidence.harness_surface or {}
     surface = c.doc["interface_surface"]
+    if declared and declared.get("product_ref") != c.doc["subject"]["product_ref"]:
+        yield "$.interface_surface: the harness surface belongs to another product"
     for key in ("harness_controls", "harness_observations"):
-        if surface.get(key) != list(declared.get(key) or []):
-            yield f"$.interface_surface.{key}: is not exactly the product-declared harness surface"
+        if surface.get(key) != _without_implementation(declared.get(key)):
+            yield f"$.interface_surface.{key}: is not the product harness surface without implementation_ref"
 
 
 def _undeclared(value: Any, descriptor: Any, path: str) -> Iterable[str]:
@@ -669,22 +803,29 @@ RULE_CHECKS: dict[str, RuleCheck] = {
     "every_harness_control_step_names_a_declared_harness_control": _rule_harness_control,
     "a_fault_injection_control_declares_a_target_port_ref_and_its_step_request_names_port_method_code_and_after_effect_before_or_after": _rule_fault,
     "only_fault_injection_and_internal_setup_controls_name_a_target_port_and_no_harness_control_writes_system_under_test_state_otherwise": _rule_port_controls,
-    "invocation_context_values_are_fixture_literals_never_results_and_budget_ms_is_a_non_negative_integer": _rule_context,
+    "no_harness_control_or_harness_observation_ref_is_an_interface_surface_action": _rule_harness_not_action,
+    "invocation_context_appears_only_on_gate_action_steps_and_interface_action_observations_and_its_values_are_fixture_literals_and_budget_ms_is_a_non_negative_integer": _rule_context,
     "no_forbidden_action_is_an_interface_surface_action_or_names_any_step_or_observation_operation": _rule_forbidden,
     "every_assertion_targets_a_when_step_the_when_group_or_a_declared_observation_and_never_a_given_step": _rule_targets,
     "count_where_targets_only_a_when_group_and_scalar_predicates_never_target_a_group": _rule_group_predicates,
+    "a_count_where_operand_is_a_non_empty_where_list_of_path_scalar_predicate_and_literal_operand_clauses_and_a_non_negative_integer_count": _rule_count_where_operand,
+    "count_where_holds_iff_exactly_count_group_members_satisfy_every_where_clause": _rule_runtime,
     "result_contract_is_names_the_target_action_result_contract_or_a_declared_problem_contract": _rule_result_contract,
     "no_expected_value_derives_from_the_system_under_test": _rule_no_sut_expectation,
     "an_observed_operand_appears_only_in_a_relational_predicate_and_never_names_its_own_target_value": _rule_observed,
     "a_from_reference_names_only_an_earlier_step_of_the_same_case_and_never_a_step_of_its_own_parallel_group": _rule_from_order,
     "a_from_reference_names_a_harness_control_step_only_when_that_control_declares_a_result_contract_and_never_names_a_harness_observation": _rule_from_controls,
-    "an_observed_operand_or_target_path_absent_at_evaluation_makes_the_assertion_an_error_never_a_pass": _rule_evaluated,
+    "a_relational_assertion_whose_target_or_observed_path_is_absent_at_evaluation_is_an_error_never_a_pass": _rule_runtime,
+    "is_present_holds_iff_the_target_path_resolves_is_absent_iff_it_does_not_and_is_null_iff_it_resolves_to_null_and_an_absent_path_is_never_an_error_for_them": _rule_runtime,
+    "a_given_step_precondition_is_a_flat_map_of_dotted_paths_to_literals_that_are_not_mappings_and_contain_no_value_reference": _rule_precondition_shape,
+    "a_precondition_holds_iff_every_path_equals_its_literal_and_one_that_does_not_hold_is_a_setup_error_never_a_fail_or_a_pass": _rule_runtime,
     "step_observation_assertion_and_case_ids_are_unique_within_their_scope": _rule_ids,
     "an_unresolved_case_is_listed_in_unresolved_with_a_non_resolved_result_and_names_what_blocks_it": _rule_unresolved,
     "an_executable_case_has_no_blocked_by_and_is_not_listed_in_unresolved": _rule_executable,
-    "subject_and_provenance_manifest_digest_are_equal": _rule_manifest_digest_equal,
+    "subject_and_provenance_closure_digest_are_equal": _rule_closure_digest_equal,
+    "subject_closure_digest_is_the_closure_digest_of_the_consumed_product_manifest": _rule_closure,
     "interface_surface_actions_problem_contracts_and_setup_ports_are_exactly_lowered_from_the_consumed_manifest": _rule_surface_lowered,
-    "harness_controls_and_harness_observations_are_exactly_the_product_declared_harness_surface_named_by_the_topology_harness_surface_ref": _rule_harness_surface,
+    "harness_controls_and_harness_observations_equal_the_product_harness_surface_entries_without_implementation_ref_for_the_same_product": _rule_harness_surface,
     "fixture_ir_adds_no_law_and_is_never_semantic_authority": _rule_no_law,
 }
 
@@ -692,13 +833,34 @@ CORRESPONDENCE_RULES = frozenset(
     {
         "every_law_index_entry_resolves_in_the_consumed_manifest_resolved_closure_at_its_recorded_revision_and_digest",
         "interface_surface_actions_problem_contracts_and_setup_ports_are_exactly_lowered_from_the_consumed_manifest",
-        "harness_controls_and_harness_observations_are_exactly_the_product_declared_harness_surface_named_by_the_topology_harness_surface_ref",
+        "subject_closure_digest_is_the_closure_digest_of_the_consumed_product_manifest",
+        "harness_controls_and_harness_observations_equal_the_product_harness_surface_entries_without_implementation_ref_for_the_same_product",
     }
 )
 
 
 def _descriptor(schema: Mapping[str, Any]) -> dict[str, Any]:
     return {k: schema[k] for k in ("type", "required", "properties") if k in schema}
+
+
+_PIN_RULE = "schema_pin_malformed"
+
+
+def _pin_problem(schema: Mapping[str, Any]) -> list[dict[str, str]]:
+    """T5-G: a pinned schema without declared semantic_rules is malformed, never shape-only."""
+    rules = schema.get("semantic_rules")
+    if (
+        not isinstance(rules, list)
+        or not rules
+        or not all(isinstance(r, str) and r for r in rules)
+    ):
+        return [
+            {
+                "rule": _PIN_RULE,
+                "detail": "the pinned schema declares no semantic_rules list",
+            }
+        ]
+    return []
 
 
 def fixture_ir_violations(
@@ -709,6 +871,9 @@ def fixture_ir_violations(
     rules: Sequence[str] | None = None,
 ) -> list[dict[str, str]]:
     """Shape first (rules presuppose it), then every declared rule (or the given subset)."""
+    pin = _pin_problem(schema)
+    if pin:
+        return pin
     shape = schema_violations(doc, _descriptor(schema))
     if shape:
         return [{"rule": "shape", "detail": shape[0]}]

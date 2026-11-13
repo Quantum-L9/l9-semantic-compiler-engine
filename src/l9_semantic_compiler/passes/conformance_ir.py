@@ -20,6 +20,7 @@ CONFORMANCE_IR_SCHEMA = "l9.conformance-ir/v1"
 VERDICTS = frozenset({"pass", "fail", "error", "unresolved"})
 _PLAN_KEYS = frozenset({"mode", "cases", "isolation", "verdict_rule"})
 _RESULT_KEYS = ("expected", "expected_result", "observed_result", "evidence_result")
+FIXTURE_REPLAY = "fixture_replay"
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,17 @@ class _Context:
 
     def listed(self) -> dict[str, Mapping[str, Any]]:
         return {u["obligation_ref"]: u for u in self.doc["unresolved"]}
+
+    def laws(self) -> list[Mapping[str, Any]]:
+        return list(self.fixture_ir["law_index"])
+
+    def citing(self, law_ref: str) -> list[str]:
+        """The fixture cases whose source_law_refs cite *law_ref*, in fixture-IR order."""
+        return [
+            case["id"]
+            for case in self.fixture_ir["fixture_cases"]
+            if law_ref in case["source_law_refs"]
+        ]
 
     def absent_unknowns(self) -> list[Mapping[str, Any]]:
         return [
@@ -63,11 +75,15 @@ def obligation_verdict(
 
     A case outcome is ``pass``, ``fail`` or ``error``; a missing or unknown outcome is ``error``.
     """
-    if obligation["disposition"] == "unresolved":
+    if (
+        obligation["disposition"] == "unresolved"
+        or obligation.get("verification_class") != FIXTURE_REPLAY
+    ):
         return "unresolved"
-    outcomes = [
-        case_outcomes.get(c, "error") for c in obligation["execution_plan"]["cases"]
-    ]
+    plan = obligation.get("execution_plan")
+    if not isinstance(plan, Mapping):
+        return "error"
+    outcomes = [case_outcomes.get(c, "error") for c in plan.get("cases") or []]
     if not outcomes or any(o not in ("pass", "fail") for o in outcomes):
         return "error"
     return "fail" if "fail" in outcomes else "pass"
@@ -98,7 +114,8 @@ def _rule_executable_regardless_of_profile(c: _Context) -> Iterable[str]:
         witnesses = ob["witnessed_by"]
         known = [cases[w] for w in witnesses if w in cases]
         if (
-            len(known) == len(witnesses)
+            ob["verification_class"] == FIXTURE_REPLAY
+            and len(known) == len(witnesses)
             and not must_be_unresolved(known)
             and ob["disposition"] != "executable"
         ):
@@ -156,14 +173,28 @@ def _rule_never_pass(c: _Context) -> Iterable[str]:
 
 def _rule_plan_cases(c: _Context) -> Iterable[str]:
     for loc, ob in c.obligations():
-        plan = ob["execution_plan"]["cases"]
-        if sorted(plan) != sorted(ob["witnessed_by"]) or len(plan) != len(set(plan)):
+        wants_plan = ob["verification_class"] == FIXTURE_REPLAY and bool(
+            ob["witnessed_by"]
+        )
+        plan = ob.get("execution_plan")
+        if not wants_plan:
+            if plan is not None:
+                yield f"{loc}: only a fixture_replay obligation with witnesses has an execution plan"
+            continue
+        if not isinstance(plan, Mapping):
+            yield f"{loc}: a fixture_replay obligation with witnesses has an execution plan"
+            continue
+        cases = plan.get("cases") or []
+        if sorted(cases) != sorted(ob["witnessed_by"]) or len(cases) != len(set(cases)):
             yield f"{loc}.execution_plan: plan cases are not exactly witnessed_by"
 
 
 def _rule_plan_neutral(c: _Context) -> Iterable[str]:
     for loc, ob in c.obligations():
-        extra = sorted(set(ob["execution_plan"]) - _PLAN_KEYS)
+        plan = ob.get("execution_plan")
+        if not isinstance(plan, Mapping):
+            continue
+        extra = sorted(set(plan) - _PLAN_KEYS)
         if extra:
             yield f"{loc}.execution_plan: plan names {extra}"
 
@@ -183,11 +214,58 @@ def _rule_fixture_digest(c: _Context) -> Iterable[str]:
             yield f"$.{where}.fixture_ir_digest: is not the digest of the consumed fixture IR"
 
 
-def _rule_manifest_digest(c: _Context) -> Iterable[str]:
-    expected = c.fixture_ir["subject"]["manifest_digest"]
+def _rule_closure_digest(c: _Context) -> Iterable[str]:
+    expected = c.fixture_ir["subject"]["closure_digest"]
     for where in ("subject", "provenance"):
-        if c.doc[where]["manifest_digest"] != expected:
-            yield f"$.{where}.manifest_digest: differs from the consumed fixture IR manifest digest"
+        if c.doc[where]["closure_digest"] != expected:
+            yield f"$.{where}.closure_digest: differs from the consumed fixture IR closure digest"
+
+
+def _rule_one_per_law(c: _Context) -> Iterable[str]:
+    laws = [e["law_ref"] for e in c.laws()]
+    governed: dict[str, int] = {}
+    for loc, ob in c.obligations():
+        refs = ob["governing_refs"]
+        if len(refs) != 1 or refs[0] not in laws:
+            yield f"{loc}: governing_refs is not exactly one law_index law_ref"
+            continue
+        governed[refs[0]] = governed.get(refs[0], 0) + 1
+    for law in laws:
+        if governed.get(law, 0) != 1:
+            yield f"$.obligations: law {law} has {governed.get(law, 0)} obligations, not exactly one"
+
+
+def _rule_witnessed_by_citing(c: _Context) -> Iterable[str]:
+    laws = {e["law_ref"] for e in c.laws()}
+    for loc, ob in c.obligations():
+        refs = ob["governing_refs"]
+        if len(refs) == 1 and refs[0] in laws:
+            if list(ob["witnessed_by"]) != c.citing(refs[0]):
+                yield f"{loc}: witnessed_by is not exactly the cases citing {refs[0]}, in fixture-IR order"
+
+
+def _rule_derived_fields(c: _Context) -> Iterable[str]:
+    by_ref = {e["law_ref"]: e for e in c.laws()}
+    for loc, ob in c.obligations():
+        refs = ob["governing_refs"]
+        law = by_ref.get(refs[0]) if len(refs) == 1 else None
+        if law is None:
+            continue
+        for field, source in (
+            ("subject_class", "law_kind"),
+            ("observable_semantics", "statement"),
+            ("verification_class", "verification_class"),
+        ):
+            if ob[field] != law[source]:
+                yield f"{loc}.{field}: is not the law's {source}"
+
+
+def _rule_non_replay_unresolved(c: _Context) -> Iterable[str]:
+    for loc, ob in c.obligations():
+        if ob["verification_class"] == FIXTURE_REPLAY:
+            continue
+        if ob["disposition"] != "unresolved" or "execution_plan" in ob:
+            yield f"{loc}: a {ob['verification_class']} obligation is unresolved and carries no execution plan"
 
 
 def _rule_no_sut_result(c: _Context) -> Iterable[str]:
@@ -226,17 +304,21 @@ def _rule_no_law(c: _Context) -> Iterable[str]:
 RULE_CHECKS: dict[str, RuleCheck] = {
     "an_absent_fixture_profile_is_recorded_as_a_typed_fixture_profile_absent_unknown_never_as_a_satisfied_requirement": _rule_profile_absent,
     "a_declared_fixture_profile_names_at_least_one_profile_ref_and_records_no_fixture_profile_absent_unknown": _rule_profile_declared,
-    "an_obligation_whose_witnesses_are_all_executable_is_executable_whether_or_not_a_fixture_profile_is_declared": _rule_executable_regardless_of_profile,
+    "there_is_exactly_one_obligation_per_law_index_entry_of_the_consumed_fixture_ir_and_its_governing_refs_are_exactly_that_law_ref": _rule_one_per_law,
+    "an_obligation_is_witnessed_by_exactly_the_fixture_cases_whose_source_law_refs_cite_its_law": _rule_witnessed_by_citing,
+    "an_obligation_subject_class_observable_semantics_and_verification_class_are_its_law_kind_statement_and_verification_class": _rule_derived_fields,
+    "an_obligation_whose_verification_class_is_not_fixture_replay_is_unresolved_and_carries_no_execution_plan": _rule_non_replay_unresolved,
+    "a_fixture_replay_obligation_whose_witnesses_are_all_executable_is_executable_whether_or_not_a_fixture_profile_is_declared": _rule_executable_regardless_of_profile,
     "every_obligation_witness_names_a_fixture_case_of_the_consumed_fixture_ir": _rule_witness_is_case,
     "every_obligation_traces_to_governing_semantics_through_a_governing_ref_shared_with_each_witness_case_source_law_refs": _rule_traces,
     "an_obligation_with_an_unresolved_witness_or_no_executable_witness_is_unresolved": _rule_unresolved_disposition,
     "an_unresolved_obligation_is_listed_in_unresolved_with_a_non_resolved_result_and_an_executable_obligation_is_not": _rule_listed,
     "an_unresolved_obligation_never_yields_a_pass_verdict": _rule_never_pass,
-    "the_execution_plan_cases_are_exactly_the_witnessed_by_cases": _rule_plan_cases,
+    "a_fixture_replay_obligation_with_witnesses_has_an_execution_plan_whose_cases_are_exactly_the_witnessed_by_cases_and_any_other_obligation_has_none": _rule_plan_cases,
     "the_execution_plan_names_no_target_technology_binding_or_runtime": _rule_plan_neutral,
     "obligation_ids_are_unique": _rule_ids,
     "subject_and_provenance_fixture_ir_digest_are_the_semantic_digest_of_the_consumed_fixture_ir": _rule_fixture_digest,
-    "subject_and_provenance_manifest_digest_equal_the_consumed_fixture_ir_manifest_digest": _rule_manifest_digest,
+    "subject_and_provenance_closure_digest_equal_the_consumed_fixture_ir_closure_digest": _rule_closure_digest,
     "no_expected_result_is_defined_by_the_system_under_test_or_by_conformance_evidence": _rule_no_sut_result,
     "conformance_ir_adds_no_law_and_is_never_semantic_authority": _rule_no_law,
 }
@@ -246,6 +328,26 @@ def _descriptor(schema: Mapping[str, Any]) -> dict[str, Any]:
     return {k: schema[k] for k in ("type", "required", "properties") if k in schema}
 
 
+_PIN_RULE = "schema_pin_malformed"
+
+
+def _pin_problem(schema: Mapping[str, Any]) -> list[dict[str, str]]:
+    """T5-G: a pinned schema without declared semantic_rules is malformed, never shape-only."""
+    rules = schema.get("semantic_rules")
+    if (
+        not isinstance(rules, list)
+        or not rules
+        or not all(isinstance(r, str) and r for r in rules)
+    ):
+        return [
+            {
+                "rule": _PIN_RULE,
+                "detail": "the pinned schema declares no semantic_rules list",
+            }
+        ]
+    return []
+
+
 def conformance_ir_violations(
     doc: Any,
     schema: Mapping[str, Any],
@@ -253,6 +355,9 @@ def conformance_ir_violations(
     fixture_ir: Mapping[str, Any],
 ) -> list[dict[str, str]]:
     """Shape first, then every rule the schema declares."""
+    pin = _pin_problem(schema)
+    if pin:
+        return pin
     shape = schema_violations(doc, _descriptor(schema))
     if shape:
         return [{"rule": "shape", "detail": shape[0]}]
@@ -267,3 +372,110 @@ def conformance_ir_violations(
             continue
         violations.extend({"rule": rule, "detail": d} for d in check(context))
     return violations
+
+
+def _obligation_id(law_ref: str) -> str:
+    return "obl." + "".join(
+        ch if ch.isalnum() or ch in "-_." else "-" for ch in law_ref
+    )
+
+
+def derive_conformance_ir(
+    fixture_ir: Mapping[str, Any],
+    *,
+    authority_revision: str,
+    compiler_version: str,
+    profile_refs: Sequence[str] = (),
+    conformance_model_ref: str = "l9.conformance-model/global@1",
+) -> dict[str, Any]:
+    """Stage 12: derive the conformance IR from a validated fixture IR (obligation_derivation).
+
+    One obligation per law_index entry; nothing is authored. Every reason text names only the rule
+    that made the obligation unresolved.
+    """
+    cases = {c["id"]: c for c in fixture_ir["fixture_cases"]}
+    obligations: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    for law in fixture_ir["law_index"]:
+        witnesses = [
+            c["id"]
+            for c in fixture_ir["fixture_cases"]
+            if law["law_ref"] in c["source_law_refs"]
+        ]
+        replay = law["verification_class"] == FIXTURE_REPLAY
+        unresolved_why = None
+        if not replay:
+            unresolved_why = f"verification class {law['verification_class']} is never proven by fixture replay"
+        elif must_be_unresolved([cases[w] for w in witnesses]):
+            unresolved_why = (
+                "no fixture case cites this law"
+                if not witnesses
+                else "a witness case is unresolved or none is executable"
+            )
+        obligation: dict[str, Any] = {
+            "id": _obligation_id(law["law_ref"]),
+            "subject_class": law["law_kind"],
+            "governing_refs": [law["law_ref"]],
+            "observable_semantics": law["statement"],
+            "verification_class": law["verification_class"],
+            "witnessed_by": witnesses,
+            "disposition": "unresolved" if unresolved_why else "executable",
+        }
+        if replay and witnesses:
+            obligation["execution_plan"] = {
+                "mode": FIXTURE_REPLAY,
+                "cases": list(witnesses),
+                "isolation": "fresh_subject_per_case",
+                "verdict_rule": "pass_only_when_every_witness_case_executes_and_every_assertion_holds",
+            }
+        obligations.append(obligation)
+        if unresolved_why:
+            unresolved.append(
+                {
+                    "obligation_ref": obligation["id"],
+                    "result": "unresolved",
+                    "reason": unresolved_why,
+                }
+            )
+    subject_digest = digest(fixture_ir)
+    closure = fixture_ir["subject"]["closure_digest"]
+    profile = (
+        {"status": "declared", "profile_refs": list(profile_refs)}
+        if profile_refs
+        else {"status": "absent", "profile_refs": []}
+    )
+    unknowns = (
+        []
+        if profile_refs
+        else [
+            {
+                "id": "unk.fixture-profile",
+                "kind": "fixture_profile_absent",
+                "subject": fixture_ir["subject"]["product_ref"],
+                "reason": "The product declares no fixture profile; no profile requirement is claimed satisfied.",
+            }
+        ]
+    )
+    return {
+        "schema": CONFORMANCE_IR_SCHEMA,
+        "subject": {
+            "product_ref": fixture_ir["subject"]["product_ref"],
+            "closure_digest": closure,
+            "fixture_ir_digest": subject_digest,
+        },
+        "authority": {
+            "authority_revision": authority_revision,
+            "compilation_profile_ref": "l9.compilation/product-build@1",
+            "stage": "conformance",
+        },
+        "fixture_profile": profile,
+        "obligations": obligations,
+        "unresolved": unresolved,
+        "unknowns": unknowns,
+        "provenance": {
+            "closure_digest": closure,
+            "fixture_ir_digest": subject_digest,
+            "conformance_model_ref": conformance_model_ref,
+            "compiler": {"compiler_version": compiler_version},
+        },
+    }

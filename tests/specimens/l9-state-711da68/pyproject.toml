@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=75.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "l9-state"
+version = "0.1.0"
+description = "L9 provider-neutral durable state authority"
+requires-python = ">=3.12"
+dependencies = [
+  "constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1",
+  "fastapi>=0.115.0",
+  "pydantic>=2.9.0",
+  "pyyaml>=6.0.2",
+  "rfc8785==0.1.4",
+]
+
+[project.optional-dependencies]
+server = ["pymongo==4.18.2"]
+dev = ["pymongo==4.18.2", "pytest>=8.3.0", "pytest-asyncio>=0.23.8", "ruff>=0.6.0", "mypy>=1.11.0", "jsonschema>=4.23.0", "types-PyYAML>=6.0.12"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+# l9_state_conformance_harness is conformance-only and never ships in a wheel.
+include = ["l9_state", "l9_state.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I", "UP"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+# Tests import the tree under test (never an installed copy), including the conformance-only
+# l9_state_conformance_harness package, which no wheel ships.
+pythonpath = ["src"]

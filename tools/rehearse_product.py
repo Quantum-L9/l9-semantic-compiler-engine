@@ -1,0 +1,270 @@
+"""Rehearse one product specimen end to end and emit the rehearsal result document (R5 Task 5).
+
+Stages 1-6 run in this process through ``l9_semantic_compiler.product.rehearsal.rehearse``, which never
+imports product code. Execution, when ``--python`` names a rehearsal-only venv
+(``tools/build_rehearsal_venv.py``), runs only through ``tools/run_conformance_suite.py``: a subprocess
+on a temporary copy, offline, no credentials, plugins disabled, with a timeout, and the driver
+factory's bytes re-verified against the checked digest, and only after the interpreter's installed set
+(read through ``-I -m pip list``) equals the ``--venv-receipt`` (T5-E: a mismatch is the typed refusal
+``venv_receipt_mismatch`` and nothing runs). Without ``--python`` the document stops at
+``execution: pending``. The status is ``rehearsal_passed`` / ``rehearsal_failed`` only, never realized,
+and this tool issues no receipt.
+
+Inputs, all explicit:
+
+* ``SPECIMEN`` -- a product specimen directory (``tests/specimens/<name>``): plain files plus an optional
+  deterministic ``source.tar.gz`` and a ``SPECIMEN.yaml`` naming its source revision; it is copied to a
+  temporary directory and never modified;
+* ``--compiler-root`` -- this repository (its ``semantics.lock.yaml`` and ``authority/admitted/.github``
+  are the compiler's authority closure, copied into the temporary product root as the test harness does);
+* ``--schemas`` -- the directory holding the pinned ``fixture_ir``, ``conformance_ir`` and
+  ``harness_surface`` schemas (``*.schema.yaml``);
+* ``--authority-revision``, ``--driver module:factory``, ``--python``, ``--venv-receipt``, ``--timeout``;
+* ``--out`` -- a directory that receives ``rehearsal_record.json``, ``conformance_ir.json``,
+  ``suite/`` and, after execution, ``pytest.log``.
+
+Example (the State 711da68 run of record)::
+
+    python tools/rehearse_product.py tests/specimens/l9-state-711da68 --compiler-root . \\
+        --schemas tests/specimens/github-semantics-f1-v3.40.0/semantics \\
+        --authority-revision Quantum-L9/.github@44e02a090ea0e27f91c8fe3c245e2033ad80699f \\
+        --driver l9_state_conformance_harness.driver:create_driver \\
+        --python VENV/bin/python --venv-receipt VENV.receipt.json --timeout 900 --out OUT
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+_TOOLS = Path(__file__).resolve().parent
+
+
+def _runner() -> Any:
+    spec = importlib.util.spec_from_file_location(
+        "run_conformance_suite", _TOOLS / "run_conformance_suite.py"
+    )
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
+
+
+def _canonical(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def installed_set_mismatch(python: str, receipt: dict[str, Any]) -> list[str]:
+    """T5-E: differences between the interpreter's installed set and the venv receipt (empty = bound).
+
+    The set is read through the interpreter itself (``-I -m pip list``), never through product code.
+    ``pip`` is the installer the receipt records separately (``receipt["pip"]``); every other
+    distribution must match the receipt's ``installed`` names and versions exactly.
+    """
+    listed = subprocess.run(
+        [
+            python,
+            "-I",
+            "-m",
+            "pip",
+            "list",
+            "--format=json",
+            "--disable-pip-version-check",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if listed.returncode != 0:
+        return [f"{python} -I -m pip list failed: {listed.stderr.strip()[:200]}"]
+    actual = {_canonical(d["name"]): d["version"] for d in json.loads(listed.stdout)}
+    if actual.pop("pip", None) != receipt.get("pip"):
+        return [f"pip is not the receipt's {receipt.get('pip')!r}"]
+    expected = {
+        _canonical(str(d.get("name"))): d.get("version")
+        for d in receipt.get("installed") or []
+    }
+    return [
+        f"{name}: installed {actual.get(name)!r}, receipt {expected.get(name)!r}"
+        for name in sorted(set(actual) | set(expected))
+        if actual.get(name) != expected.get(name)
+    ]
+
+
+def _product_copy(specimen: Path, compiler_root: Path, into: Path) -> Path:
+    root = into / specimen.name
+    shutil.copytree(specimen, root)
+    shutil.copytree(
+        compiler_root / "authority/admitted/.github",
+        root / "authority/admitted/.github",
+    )
+    archive = root / "source.tar.gz"
+    if archive.is_file():
+        with tarfile.open(archive) as tar:
+            tar.extractall(root, filter="data")
+    # A declared validation root the specimen does not carry (product tests are not evidence here).
+    (root / "tests").mkdir(exist_ok=True)
+    lock = yaml.safe_load((compiler_root / "semantics.lock.yaml").read_text())
+    authority = {
+        k: lock["authority"][k]
+        for k in ("repository", "baseline_revision", "current_global_sources")
+    }
+    authority["effective_revision"] = (
+        f"Quantum-L9/.github@{lock['authority']['baseline_revision']}"
+    )
+    (root / "semantics.lock.yaml").write_text(
+        yaml.safe_dump(
+            {"schema": lock["schema"], "authority": authority}, sort_keys=False
+        )
+    )
+    return root
+
+
+def rehearse_specimen(
+    specimen: Path,
+    *,
+    compiler_root: Path,
+    schemas_dir: Path,
+    authority_revision: str,
+    driver: str,
+    out: Path,
+    python: str | None = None,
+    venv_receipt: Path | None = None,
+    timeout: int = 900,
+) -> dict[str, Any]:
+    """Run the rehearsal and write its artifacts to *out*; return the result document."""
+    sys.path.insert(0, str(compiler_root / "src"))
+    from l9_semantic_compiler.product.rehearsal import apply_outcomes, rehearse
+
+    provenance = yaml.safe_load((specimen / "SPECIMEN.yaml").read_text())["provenance"]
+    schemas = {
+        k: yaml.safe_load((schemas_dir / f"{k}.schema.yaml").read_text())
+        for k in ("fixture_ir", "conformance_ir", "harness_surface")
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _product_copy(specimen, compiler_root, Path(tmp))
+        record = rehearse(
+            topology_path=root / "product-topology.yaml",
+            repository_path=root / "repository-spec.yaml",
+            workflow_path=root / "workflow-spec.yaml",
+            authority_lock_path=root / "semantics.lock.yaml",
+            authority_revision=authority_revision,
+            schemas=schemas,
+            driver=driver,
+        )
+        artifacts = record["artifacts"]
+        if "conformance_ir" in artifacts:
+            (out / "conformance_ir.json").write_text(
+                json.dumps(artifacts["conformance_ir"], sort_keys=True, indent=1)
+            )
+        suite = artifacts.get("suite")
+        if suite is not None:
+            suite_dir = out / "suite"
+            suite_dir.mkdir(exist_ok=True)
+            for name, content in suite.items():
+                (suite_dir / name).write_bytes(content)
+            if python is not None and venv_receipt is not None:
+                # T5-E: the receipt must describe the interpreter that runs; else nothing runs.
+                record["refusals"].extend(
+                    {
+                        "stage": "venv",
+                        "code": "venv_receipt_mismatch",
+                        "field": "python",
+                        "detail": problem,
+                    }
+                    for problem in installed_set_mismatch(
+                        python, json.loads(venv_receipt.read_text())
+                    )
+                )
+            if (
+                python is not None
+                and "driver_factory" in record
+                and not record["refusals"]
+            ):
+                outcomes, reason = _runner().run_suite(
+                    suite_dir,
+                    root,
+                    record["driver_factory"],
+                    timeout,
+                    python=python,
+                    log=out / "pytest.log",
+                )
+                record = apply_outcomes(record, outcomes, reason)
+    try:
+        specimen_ref = (
+            specimen.resolve().relative_to(compiler_root.resolve()).as_posix()
+        )
+    except ValueError:
+        specimen_ref = specimen.name
+    document = {
+        "schema": "l9.semantic-compiler-rehearsal-record/candidate-1",
+        "status": record["status"],
+        "subject": {
+            "repository": provenance["source_repository"],
+            "revision": provenance["source_revision"],
+            "specimen": specimen_ref,
+        },
+        "authority_revision": authority_revision,
+        "driver_factory": record.get("driver_factory"),
+        "python": python,
+        "venv_receipt_sha256": (
+            "sha256:" + hashlib.sha256(venv_receipt.read_bytes()).hexdigest()
+            if venv_receipt is not None
+            else None
+        ),
+        "stages": record["stages"],
+        "refusals": record["refusals"],
+        "digests": record["digests"],
+    }
+    (out / "rehearsal_record.json").write_text(
+        json.dumps(document, sort_keys=True, indent=1) + "\n"
+    )
+    return document
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("specimen", type=Path)
+    parser.add_argument("--compiler-root", type=Path, required=True)
+    parser.add_argument("--schemas", type=Path, required=True)
+    parser.add_argument("--authority-revision", required=True)
+    parser.add_argument("--driver", required=True, help="module:factory")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--python",
+        help="rehearsal-only venv interpreter; omit to stop before execution",
+    )
+    parser.add_argument("--venv-receipt", type=Path)
+    parser.add_argument("--timeout", type=int, default=900)
+    args = parser.parse_args(argv)
+    if (args.python is None) != (args.venv_receipt is None):
+        parser.error("--python and --venv-receipt go together")
+    document = rehearse_specimen(
+        args.specimen,
+        compiler_root=args.compiler_root,
+        schemas_dir=args.schemas,
+        authority_revision=args.authority_revision,
+        driver=args.driver,
+        out=args.out,
+        python=args.python,
+        venv_receipt=args.venv_receipt,
+        timeout=args.timeout,
+    )
+    print(document["status"])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
