@@ -73,11 +73,14 @@ from ..passes.validate import validate_seed
 # meaning it implements. Every consumed catalog must be bound at exactly this revision: a lock that
 # mixes revisions, or names any other one, resolves nothing.
 #
-# CANDIDATE AUTHORITY: this revision is the head of Quantum-L9/.github#218 (semantic-foundation
-# v3.30.0 candidate, ADR-027), which carries v3.29.0 (ADR-026) beneath it. Neither release is
-# admitted. Stage 14 (ImplementationIR) is implemented against this exact candidate; re-pin to the
-# admitted revision once the canonical owner admits it. Nothing here is evidence of admission.
-_CANONICAL_AUTHORITY_REVISION = "b085dba0533b22be24eebef80c99d8b520268afa"
+# This revision is Quantum-L9/.github main at dcd9d009 (2026-11-11, #239: Semantic Foundation
+# v3.36.0, ADR-033). The repository owner directed that the engine admit it ("update the engine to
+# admit dcd9d009", 2026-11-13); it replaces the prior pin b085dba0, an ancestor of it. Every catalog
+# pinned below is byte-identical at both revisions (same semantics/ path, git blob and semantic
+# digest), so the meaning this compiler implements is unchanged; only the bound revision moves.
+# Selecting this revision is the owner's decision, not evidence that any particular release in its
+# history is admitted.
+_CANONICAL_AUTHORITY_REVISION = "dcd9d0092740756c19ac681d399bd438409bdc52"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
