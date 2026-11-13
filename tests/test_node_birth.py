@@ -242,7 +242,7 @@ def test_asgi_entrypoint_constructs_exactly_the_declared_graph(tmp_path):
         e["path"] for e in build.manifest["packaging"]["included_bound_sources"]
     }
     assert {"src/l9_state/catalog.py", "src/l9_state/cursor.py"} <= included
-    assert "server_entrypoint" in build.manifest["obligations"]["generated"]
+    assert build.manifest["birth"]["generated_obligations"] == ["server_entrypoint"]
 
     # Execute the generated module against recording stand-ins: construction order, argument
     # wiring, env reading and the missing-env refusal are the generated code's own behavior.
@@ -350,7 +350,7 @@ def test_undeclared_node_runtime_is_a_typed_unknown_not_a_default(tmp_path):
     assert {CI_FILE, GATE_REGISTRATION_FILE, REPO_MK_FILE} <= paths
     unknown = {u["field"]: u for u in build.manifest["birth"]["unknowns"]}
     assert "asgi.py" in unknown["node_runtime"]["blocks"]
-    assert "server_entrypoint" not in build.manifest["obligations"]["generated"]
+    assert build.manifest["birth"]["generated_obligations"] == []
 
 
 def test_undeclared_validation_command_omits_repo_mk(tmp_path):

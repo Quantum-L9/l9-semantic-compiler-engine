@@ -2510,16 +2510,15 @@ def compile_node(
             }
             for e in inbound
         ],
-        "birth": birth,
         "obligations": {
-            "generated": ["composition_root", "runtime_configuration"]
-            + (["server_entrypoint"] if runtime is not None else []),
+            "generated": ["composition_root", "runtime_configuration"],
             "bound": [a["action_ref"] for a in ir["interfaces"]["actions"]],
             "unresolved_optional": [u["obligation_ref"] for u in ir["unresolved"]],
         },
         "actions": payload["actions"],
         "consequential_actions": payload["consequential_actions"],
         "forbidden_actions": payload["forbidden_actions"],
+        "birth": birth,
     }
     receipt = normalize(
         asdict(
@@ -2641,6 +2640,7 @@ def _birth_plan(product, payload, runtime, distribution, target) -> tuple[dict, 
     record = {
         "binding": NODE_BIRTH_BINDING,
         "authority_status": CANDIDATE,
+        "generated_obligations": ["server_entrypoint"] if runtime is not None else [],
         "artifacts": [
             {"path": a.relative_path, "digest": digest_bytes(a.content)}
             for a in plan.artifacts
