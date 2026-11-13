@@ -1,0 +1,577 @@
+"""Birth-ready node package: the product-determined files a born node repository needs.
+
+CANDIDATE PLUMBING (campaign L9-NODE-PIPELINE-01, lane P3; ADR-0004). The admitted binding catalog
+names no target for these artifacts, so they are rendered under the compiler-local candidate
+binding ``l9.binding/node-birth-package@1`` and recorded ``candidate_not_admitted``. Nothing here
+writes product behavior and nothing is guessed: every value is copied from the RepositorySpec, the
+ProductManifest, the validated ImplementationIR or the python-gate-node lowering, and a coordinate
+those inputs do not declare is a typed Unknown naming it (the artifact it would determine is not
+emitted), never a default.
+
+Core-owned files (``.l9/repo-workflow.json``, ``Makefile``, ``requirements-ci.txt``, tool configs)
+are never emitted: Core's ``tools.l9_repo stamp`` writes them at birth.
+
+Emitted, each only when fully determined:
+
+* ``Repo.mk`` - the four Repository Execution V2 leaves, from the node distribution's carried
+  extras and the RepositorySpec's declared ``commands.validate``;
+* ``.l9/ci.json`` - ``l9.ci-consumer/v1`` with ``product_kind`` from the resolved ProductManifest;
+* ``src/<package>/asgi.py`` - rendered by ``python_node`` from the declared ``node_runtime`` block;
+* ``.l9/node-runtime.json`` - the machine-readable runtime environment contract;
+* ``.l9/gate-registration.json`` - the Gate registration manifest, as data.
+
+Not emitted, recorded as typed Unknowns: the l9-deploy deployment profile (its v2 schema is not an
+input of this compiler) and an image build contract (``python-gate-node@1`` does not determine a
+base image or build steps).
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from ..engine.errors import AmbiguousSemantics, UnresolvedReference
+from .python_node import (
+    _is_identifier,
+    _parse,
+    _top_level,
+    module_for_source,
+    split_coordinate,
+)
+from .repository_operations import argv_from_command
+
+NODE_BIRTH_BINDING = "l9.binding/node-birth-package@1"
+NODE_RUNTIME_SCHEMA = "l9.node-runtime/v1"
+RUNTIME_CONTRACT_SCHEMA = "l9.node-runtime-contract/v1"
+GATE_REGISTRATION_SCHEMA = "l9.gate-registration-manifest/v1"
+CI_CONSUMER_SCHEMA = "l9.ci-consumer/v1"
+CANDIDATE = "candidate_not_admitted"
+
+REPO_MK_FILE = "Repo.mk"
+CI_FILE = ".l9/ci.json"
+RUNTIME_CONTRACT_FILE = ".l9/node-runtime.json"
+GATE_REGISTRATION_FILE = ".l9/gate-registration.json"
+ASGI_FACTORY = "build_app"
+REPO_TARGET = "repo-mk"
+
+# Facts of the composition target ``gate_sdk_node_app_factory`` (python-gate-node@1): the
+# constellation-node-sdk ``create_node_app`` routes and the ``get_runtime_config`` port default.
+# They are binding-mechanism facts, like the SDK symbols python_node imports, not product facts.
+SDK_HEALTH_PATH = "/v1/health"
+SDK_READY_PATH = "/v1/ready"
+SDK_PORT_ENV = "PORT"
+SDK_PORT_DEFAULT = 8000
+SDK_NODE_NAME_ENV = "L9_NODE_NAME"
+SDK_REQUIRE_SIGNATURE_ENV = "L9_REQUIRE_SIGNATURE"
+# Core-owned file the Repo.mk setup leaf installs from (Core's ACTIVATION.md template).
+CORE_REQUIREMENTS = "requirements-ci.txt"
+
+_ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
+_EXTERNAL = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
+)
+_ENCODINGS = frozenset({"utf-8"})
+_PYTHON_COMMANDS = frozenset({"python", "python3"})
+
+
+def _refuse(message: str, field: str, **diagnostics: Any) -> UnresolvedReference:
+    return UnresolvedReference(message, diagnostics={"field": field, **diagnostics})
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# node_runtime: declared construction of the inbound implementation and its adapters
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _value(raw: Any, field: str, known: set[str]) -> dict[str, Any]:
+    """One declared argument: ``{ref}``, ``{env[, secret][, encoding]}`` or ``{value}``."""
+    if not isinstance(raw, Mapping) or len(set(raw) & {"ref", "env", "value"}) != 1:
+        raise _refuse("argument must declare exactly one of ref, env, value", field)
+    if "ref" in raw:
+        if set(raw) != {"ref"} or raw["ref"] not in known:
+            raise _refuse(
+                "argument refers to no earlier declared object", field, ref=raw["ref"]
+            )
+        return {"ref": raw["ref"]}
+    if "value" in raw:
+        value = raw["value"]
+        if set(raw) != {"value"} or not (
+            value is None or isinstance(value, (str, int, bool))
+        ):
+            raise _refuse("literal argument must be a scalar", field)
+        return {"value": value}
+    extra = set(raw) - {"env", "secret", "encoding"}
+    name = raw["env"]
+    if extra or not isinstance(name, str) or not _ENV_NAME.fullmatch(name):
+        raise _refuse("env argument must name an UPPER_SNAKE variable", field, env=name)
+    secret = raw.get("secret", False)
+    encoding = raw.get("encoding")
+    if not isinstance(secret, bool) or (
+        encoding is not None and encoding not in _ENCODINGS
+    ):
+        raise _refuse(
+            "env argument secret must be a bool and encoding one of "
+            + ", ".join(sorted(_ENCODINGS)),
+            field,
+        )
+    return {"env": name, "secret": secret, "encoding": encoding}
+
+
+def _product_tops(repo_root: Path, roots: Sequence[Any]) -> set[str]:
+    tops: set[str] = set()
+    for root in roots:
+        if not isinstance(root, str):
+            continue
+        base = repo_root / root
+        if base.is_dir():
+            tops.update(
+                p.stem if p.suffix == ".py" else p.name
+                for p in base.iterdir()
+                if p.suffix == ".py" or (p / "__init__.py").is_file()
+            )
+    return tops
+
+
+def _callable(
+    call: Any,
+    field: str,
+    *,
+    repo_root: Path,
+    roots: Sequence[Any],
+) -> dict[str, str]:
+    """A product coordinate ``<path>::<Symbol>`` (verified by AST) or an external ``<module>:<attr>``."""
+    if not isinstance(call, str):
+        raise _refuse("call must be a string coordinate", field)
+    path, symbol = split_coordinate(call)
+    if symbol is not None:
+        if not _is_identifier(symbol):
+            raise _refuse("call symbol is not a Python identifier", field, call=call)
+        found = _top_level(_parse(repo_root, path), symbol)
+        if len(found) != 1 or isinstance(found[0], ast.AsyncFunctionDef):
+            raise _refuse(
+                "call does not name exactly one top-level class or function",
+                field,
+                call=call,
+            )
+        return {
+            "kind": "product",
+            "coordinate": call,
+            "path": path,
+            "module": module_for_source(path, repo_root, roots),
+            "symbol": symbol,
+        }
+    if not _EXTERNAL.fullmatch(call):
+        raise _refuse(
+            "call is neither <path>::<Symbol> nor <module>:<attr>", field, call=call
+        )
+    module, _, attr = call.partition(":")
+    if module.split(".")[0] in _product_tops(repo_root, roots):
+        raise _refuse(
+            "a product module must be named by its <path>::<Symbol> coordinate",
+            field,
+            call=call,
+        )
+    return {"kind": "external", "coordinate": call, "module": module, "symbol": attr}
+
+
+def resolve_node_runtime(
+    repository: Mapping[str, Any],
+    ir: Mapping[str, Any],
+    inbound: Sequence[Mapping[str, Any]],
+    *,
+    repo_root: Path,
+    implementation_roots: Sequence[Any],
+) -> dict | None:
+    """The validated construction graph, or ``None`` when ``node_runtime`` is not declared."""
+    declared = repository.get("node_runtime")
+    if declared is None:
+        return None
+    if (
+        not isinstance(declared, Mapping)
+        or declared.get("schema") != NODE_RUNTIME_SCHEMA
+    ):
+        raise _refuse(
+            f"node_runtime must declare schema {NODE_RUNTIME_SCHEMA}",
+            "node_runtime.schema",
+        )
+    raw_objects = declared.get("objects")
+    if not isinstance(raw_objects, list) or not raw_objects:
+        raise _refuse("node_runtime declares no objects", "node_runtime.objects")
+    adapters = {a["adapter_ref"]: a for a in ir["adapters"]}
+    objects: list[dict[str, Any]] = []
+    known: set[str] = set()
+    for index, raw in enumerate(raw_objects):
+        field = f"node_runtime.objects[{index}]"
+        if not isinstance(raw, Mapping) or set(raw) - {
+            "id",
+            "call",
+            "adapter_ref",
+            "args",
+            "kwargs",
+        }:
+            raise _refuse("object declares unknown fields", field)
+        obj_id = raw.get("id")
+        if not _is_identifier(obj_id) or obj_id in known:
+            raise _refuse("object id must be a unique identifier", f"{field}.id")
+        target = _callable(
+            raw.get("call"),
+            f"{field}.call",
+            repo_root=repo_root,
+            roots=implementation_roots,
+        )
+        adapter_ref = raw.get("adapter_ref")
+        if adapter_ref is not None:
+            adapter = adapters.get(adapter_ref)
+            if adapter is None or adapter.get("disposition") != "bound":
+                raise _refuse(
+                    "adapter_ref is not a bound ImplementationIR adapter",
+                    f"{field}.adapter_ref",
+                    adapter_ref=adapter_ref,
+                )
+            adapter_path, _ = split_coordinate(adapter["implementation_ref"])
+            if target["kind"] != "product" or target["path"] != adapter_path:
+                raise _refuse(
+                    "call is not in the adapter's declared implementation source",
+                    f"{field}.call",
+                    adapter_ref=adapter_ref,
+                    implementation_ref=adapter["implementation_ref"],
+                )
+        args = raw.get("args") or []
+        kwargs = raw.get("kwargs") or {}
+        if not isinstance(args, list) or not isinstance(kwargs, Mapping):
+            raise _refuse("args must be a list and kwargs a mapping", field)
+        if not all(_is_identifier(k) for k in kwargs):
+            raise _refuse("kwargs keys must be identifiers", f"{field}.kwargs")
+        objects.append(
+            {
+                "id": obj_id,
+                **target,
+                "adapter_ref": adapter_ref,
+                "realizes_port_ref": adapters[adapter_ref]["realizes_port_ref"]
+                if adapter_ref
+                else None,
+                "args": [
+                    _value(v, f"{field}.args[{i}]", known) for i, v in enumerate(args)
+                ],
+                "kwargs": [
+                    [k, _value(kwargs[k], f"{field}.kwargs.{k}", known)]
+                    for k in sorted(kwargs)
+                ],
+            }
+        )
+        known.add(str(obj_id))
+    by_id = {o["id"]: o for o in objects}
+    inbound_map = declared.get("inbound")
+    if not isinstance(inbound_map, Mapping):
+        raise _refuse(
+            "node_runtime.inbound must map port_ref to object id",
+            "node_runtime.inbound",
+        )
+    roots: list[str] = []
+    for entry in inbound:
+        obj_id = inbound_map.get(entry["port_ref"])
+        obj = by_id.get(obj_id) if isinstance(obj_id, str) else None
+        if obj is None or obj.get("coordinate") != entry["implementation_ref"]:
+            raise _refuse(
+                "inbound port is not constructed by an object calling its implementation_ref",
+                "node_runtime.inbound",
+                port_ref=entry["port_ref"],
+                implementation_ref=entry["implementation_ref"],
+            )
+        roots.append(obj["id"])
+    extra_inbound = sorted(set(inbound_map) - {e["port_ref"] for e in inbound})
+    if extra_inbound:
+        raise _refuse(
+            "node_runtime.inbound names ports with no bound inbound registration",
+            "node_runtime.inbound",
+            port_refs=extra_inbound,
+        )
+    # Every declared object is reachable from an inbound root: nothing is constructed unused.
+    reachable: set[str] = set()
+    pending = list(roots)
+    while pending:
+        current = pending.pop()
+        if current in reachable:
+            continue
+        reachable.add(current)
+        obj = by_id[current]
+        pending += [a["ref"] for a in obj["args"] if "ref" in a]
+        pending += [v["ref"] for _, v in obj["kwargs"] if "ref" in v]
+    unused = sorted(set(by_id) - reachable)
+    if unused:
+        raise _refuse(
+            "declared objects are never used", "node_runtime.objects", unused=unused
+        )
+    # Every required, bound outbound port is realized by exactly one constructed adapter.
+    for port in ir["ports"]:
+        if port["direction"] != "outbound" or port.get("disposition") != "bound":
+            continue
+        realizing = [
+            o["id"] for o in objects if o["realizes_port_ref"] == port["port_ref"]
+        ]
+        if port.get("required") and len(realizing) != 1:
+            raise (AmbiguousSemantics if realizing else UnresolvedReference)(
+                "a required outbound port needs exactly one constructed adapter",
+                diagnostics={
+                    "field": "node_runtime.objects",
+                    "port_ref": port["port_ref"],
+                    "objects": realizing,
+                },
+            )
+    env: dict[str, dict[str, Any]] = {}
+    for obj in objects:
+        for value in [*obj["args"], *(v for _, v in obj["kwargs"])]:
+            if "env" in value:
+                prior = env.get(value["env"])
+                record = {"name": value["env"], "secret": value["secret"]}
+                if prior is not None and prior["secret"] != record["secret"]:
+                    raise _refuse(
+                        "one variable is declared both secret and not secret",
+                        "node_runtime.objects",
+                        env=value["env"],
+                    )
+                env.setdefault(value["env"], {**record, "consumed_by": []})
+                env[value["env"]]["consumed_by"].append(obj["id"])
+    return {
+        "objects": objects,
+        "inbound": roots,
+        "environment": [env[name] for name in sorted(env)],
+    }
+
+
+def runtime_seeds(runtime: Mapping[str, Any] | None) -> list[str]:
+    """Product coordinates the generated entrypoint imports: extra seeds of the bound closure."""
+    if runtime is None:
+        return []
+    return sorted(
+        {o["coordinate"] for o in runtime["objects"] if o["kind"] == "product"}
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Repo.mk, .l9/ci.json, runtime contract, Gate registration manifest
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _unknown(field: str, reason: str, blocks: str) -> dict[str, str]:
+    return {"field": field, "reason": reason, "blocks": blocks}
+
+
+def repo_mk(
+    repository: Mapping[str, Any],
+    distribution: Mapping[str, Any],
+    *,
+    package: str,
+    entrypoint: bool,
+) -> tuple[dict | None, list[dict]]:
+    """The four make-v1 leaves, or ``None`` and the Unknowns that keep a leaf undetermined."""
+    unknowns: list[dict] = []
+    record = (distribution.get("pyproject") or {}) if distribution else {}
+    if not record:
+        unknowns.append(
+            _unknown(
+                "packaging.node_distribution",
+                "the node declares no installable distribution, so repo-setup has nothing to install",
+                REPO_MK_FILE,
+            )
+        )
+    command = (repository.get("commands") or {}).get("validate")
+    test_args: list[str] | None = None
+    if command is None:
+        unknowns.append(
+            _unknown(
+                "commands.validate", "no validation command is declared", REPO_MK_FILE
+            )
+        )
+    else:
+        argv = argv_from_command(command)
+        if argv[0] not in _PYTHON_COMMANDS or len(argv) < 2:
+            raise _refuse(
+                "commands.validate must be a 'python <args>' command for the python repo class",
+                "commands.validate",
+                command=command,
+            )
+        test_args = argv[1:]
+    if unknowns or test_args is None:
+        return None, unknowns
+    extras = sorted(
+        ((repository.get("packaging") or {}).get("node_distribution") or {}).get(
+            "extras"
+        )
+        or []
+    )
+    target = "." + (f"[{','.join(extras)}]" if extras else "")
+    validate_module = f"{package}.asgi" if entrypoint else package
+    return {
+        "leaves": [
+            {
+                "name": "repo-setup",
+                "help": "Install the node distribution with its carried extras and the Core-pinned toolchain",
+                "recipes": [
+                    ["-m", "pip", "install", "-e", target, "-r", CORE_REQUIREMENTS]
+                ],
+            },
+            {
+                "name": "repo-validate",
+                "help": "Import the generated node entrypoint and its whole composition graph (no mutation)",
+                "recipes": [
+                    [
+                        "-c",
+                        f'import importlib; importlib.import_module("{validate_module}")',
+                    ]
+                ],
+            },
+            {
+                "name": "repo-check",
+                "help": "Static checks: ruff check, ruff format --check, mypy",
+                "recipes": [
+                    ["-m", "ruff", "check", "."],
+                    ["-m", "ruff", "format", "--check", "."],
+                    ["-m", "mypy"],
+                ],
+            },
+            {
+                "name": "repo-test",
+                "help": "The declared repository validation command (RepositorySpec commands.validate)",
+                "recipes": [test_args],
+            },
+        ]
+    }, []
+
+
+def ci_consumer(product_kind: Any) -> dict:
+    if product_kind not in ("node", "dependency"):
+        raise _refuse(
+            "resolved ProductManifest kind is not a CI consumer product_kind",
+            "product.kind",
+            kind=product_kind,
+        )
+    # python-gate-node@1 realizes a Python package, so the repo class is python by binding.
+    return {
+        "schema": CI_CONSUMER_SCHEMA,
+        "repo_class": "python",
+        "product_kind": product_kind,
+        "waiver_refs": [],
+    }
+
+
+def runtime_contract(payload: Mapping[str, Any], runtime: Mapping[str, Any]) -> dict:
+    package = payload["package"]
+    return {
+        "schema": RUNTIME_CONTRACT_SCHEMA,
+        "product_ref": payload["product_ref"],
+        "authority_status": CANDIDATE,
+        "binding": NODE_BIRTH_BINDING,
+        "implementation_ir_digest": payload["implementation_ir_digest"],
+        "asgi": {"module": f"{package}.asgi", "factory": ASGI_FACTORY},
+        "environment": {
+            "required": [dict(e) for e in runtime["environment"]],
+            "runtime_assigned": [
+                {
+                    "name": SDK_NODE_NAME_ENV,
+                    "reason": "identity.dimensions.runtime is dynamic and assigned per running "
+                    "realization; it is not a static product fact",
+                }
+            ],
+        },
+        "actions": {
+            "allowed": list(payload["actions"]),
+            "require_idempotency": list(payload["consequential_actions"]),
+            "forbidden": list(payload["forbidden_actions"]),
+            "enforced_by": f"{package}.composition.runtime_config",
+        },
+        "health": {"path": SDK_HEALTH_PATH, "readiness_path": SDK_READY_PATH},
+        "port": {"env": SDK_PORT_ENV, "default": SDK_PORT_DEFAULT},
+        # The SDK lifespan preflight fails closed on unsigned Gate-only ingress outside dev mode.
+        # Signing material is chassis/Gate trust configuration provisioned per environment; the
+        # generated code never sets or defaults it.
+        "gate_ingress_security": {
+            "provisioned_by": "deployment_environment",
+            "required": [{"name": SDK_REQUIRE_SIGNATURE_ENV, "value": "true"}],
+            "signing_key_one_of": [
+                {"algorithm": "hmac-sha256", "name": "L9_SIGNING_KEY", "secret": True},
+                {
+                    "algorithm": "ed25519",
+                    "name": "L9_SIGNING_PRIVATE_KEY",
+                    "secret": True,
+                },
+            ],
+            "algorithm_env": "L9_SIGNING_ALGORITHM",
+        },
+    }
+
+
+def gate_registration(payload: Mapping[str, Any], owner: Any) -> dict:
+    if not isinstance(owner, str) or not owner:
+        raise _refuse(
+            "product identity declares no semantic owner", "identity.semantic_owner"
+        )
+    return {
+        "schema": GATE_REGISTRATION_SCHEMA,
+        "product_ref": payload["product_ref"],
+        "authority_status": CANDIDATE,
+        "binding": NODE_BIRTH_BINDING,
+        "owner": owner,
+        "supported_actions": list(payload["actions"]),
+        "idempotency_required_actions": list(payload["consequential_actions"]),
+        "forbidden_actions": list(payload["forbidden_actions"]),
+        "health_endpoint": SDK_HEALTH_PATH,
+        "unknowns": [
+            _unknown(
+                "node_id",
+                "identity.dimensions.constellation is established by Gate runtime admission, "
+                "not authored as a static product fact",
+                "registration node identity",
+            ),
+            _unknown(
+                "internal_url",
+                "per-environment deployment input, not product-determined",
+                "registration routing address",
+            ),
+        ],
+    }
+
+
+def undetermined_artifacts() -> list[dict]:
+    """Birth artifacts this compiler cannot determine, as typed Unknowns (never placeholders)."""
+    return [
+        _unknown(
+            "l9-deploy deployment-profile/v2",
+            "the l9-deploy v2 deployment-profile schema is not an input of this compiler; the "
+            "product-determined section of .l9/deployment.yaml is not emitted until it is bound",
+            ".l9/deployment.yaml",
+        ),
+        _unknown(
+            "image build contract",
+            "l9.binding/python-gate-node@1 determines no base image, interpreter build or "
+            "serving command",
+            "Dockerfile",
+        ),
+    ]
+
+
+def render_repo_mk(payload: Mapping[str, Any]) -> bytes:
+    """Render the make-v1 leaves; every recipe is ``$(PYTHON)`` plus shell-quoted arguments."""
+    import shlex
+
+    leaves = payload["leaves"]
+    names = [leaf["name"] for leaf in leaves]
+    lines = [
+        f"# Generated by l9-semantic-compiler through {NODE_BIRTH_BINDING} ({CANDIDATE}).",
+        "# Repository Execution V2 leaves for the generated make-v1 facade. Derived; not semantic",
+        "# authority. Do not edit: regenerate.",
+        "PYTHON ?= python3",
+        "",
+        ".PHONY: " + " ".join(names),
+    ]
+    for leaf in leaves:
+        lines += ["", f"{leaf['name']}: ## {leaf['help']}"]
+        for args in leaf["recipes"]:
+            if any(ch in a for a in args for ch in ("\n", "\r", "\0")):
+                raise _refuse("recipe argument holds a line break", leaf["name"])
+            quoted = " ".join(shlex.quote(a) for a in args).replace("$", "$$")
+            lines.append(f"\t@$(PYTHON) {quoted}")
+    return ("\n".join(lines) + "\n").encode("utf-8")

@@ -51,6 +51,22 @@ from ..passes.node_distribution import (
     node_distribution,
     package_layout,
 )
+from ..passes.node_birth import (
+    CANDIDATE,
+    CI_FILE,
+    GATE_REGISTRATION_FILE,
+    NODE_BIRTH_BINDING,
+    REPO_MK_FILE,
+    REPO_TARGET,
+    RUNTIME_CONTRACT_FILE,
+    ci_consumer,
+    gate_registration,
+    repo_mk,
+    resolve_node_runtime,
+    runtime_contract,
+    runtime_seeds,
+    undetermined_artifacts,
+)
 from ..passes.plan import construct_artifact_plan
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
@@ -2390,6 +2406,16 @@ def compile_node(
         ir_digest=digest(ir),
         compiler_version=SemanticCompiler.version,
     )
+    # Birth package (lane P3, ADR-0004): the declared node_runtime construction graph, if any.
+    repository = product.repository_ir.get("payload") or {}
+    runtime = resolve_node_runtime(
+        repository,
+        ir,
+        payload["inbound"],
+        repo_root=repo_root,
+        implementation_roots=structure.get("implementation_roots") or [],
+    )
+    payload["runtime"] = runtime
     binding_ref = ir["target"]["binding_ref"]
     product_ref = str(ir["subject"]["product_ref"])
 
@@ -2425,7 +2451,7 @@ def compile_node(
     check_disjoint(harness, structure)
     closure = bound_import_closure(
         repo_root,
-        sorted(_bound_coordinates(ir)),
+        sorted(_bound_coordinates(ir) | set(runtime_seeds(runtime))),
         implementation_roots=structure.get("implementation_roots") or [],
         excluded_roots=harness,
     )
@@ -2434,7 +2460,7 @@ def compile_node(
         repo_root,
         bound_paths,
         generated_paths=[a.relative_path for a in code_plan.artifacts]
-        + [_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE, PYPROJECT_FILE],
+        + [_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE, PYPROJECT_FILE, *_BIRTH_FILES],
     )
     included_plan = bound_source_artifacts(included, binding_ref)
     # Node distribution (D-DIST, F-M2-1, F-M2-2): only from the product's declared packaging intent.
@@ -2449,6 +2475,7 @@ def compile_node(
     conformance_status = str(stage_12.get("status"))
     conformance_compiled = conformance_status == COMPILED
     inbound = payload["inbound"]
+    birth, birth_plan = _birth_plan(product, payload, runtime, distribution, target)
     manifest = {
         "schema": _NODE_MANIFEST_SCHEMA,
         "product_ref": product_ref,
@@ -2483,8 +2510,10 @@ def compile_node(
             }
             for e in inbound
         ],
+        "birth": birth,
         "obligations": {
-            "generated": ["composition_root", "runtime_configuration"],
+            "generated": ["composition_root", "runtime_configuration"]
+            + (["server_entrypoint"] if runtime is not None else []),
             "bound": [a["action_ref"] for a in ir["interfaces"]["actions"]],
             "unresolved_optional": [u["obligation_ref"] for u in ir["unresolved"]],
         },
@@ -2544,7 +2573,11 @@ def compile_node(
     )
     plan = ArtifactPlan(
         code_plan.schema,
-        code_plan.artifacts + included_plan + pyproject_plan + evidence.artifacts,
+        code_plan.artifacts
+        + included_plan
+        + pyproject_plan
+        + birth_plan
+        + evidence.artifacts,
     )
     # Each sub-plan rejects its own duplicates; the union is re-checked across both.
     paths = [a.relative_path for a in plan.artifacts]
@@ -2552,6 +2585,69 @@ def compile_node(
     if len(paths) != len(set(paths)):
         raise InvalidRequest("duplicate output path", diagnostics={"paths": paths})
     return NodeBuild(plan, manifest, receipt)
+
+
+_BIRTH_FILES = (REPO_MK_FILE, CI_FILE, RUNTIME_CONTRACT_FILE, GATE_REGISTRATION_FILE)
+
+
+def _birth_plan(product, payload, runtime, distribution, target) -> tuple[dict, tuple]:
+    """The birth-package record and its non-Python artifacts; undetermined ones are typed Unknowns."""
+    repository = product.repository_ir.get("payload") or {}
+    manifest = product.product_manifest
+    documents: list[tuple[str, str, Any]] = [
+        (CI_FILE, "json", ci_consumer((manifest.get("product") or {}).get("kind")))
+    ]
+    unknowns: list[dict] = []
+    make, make_unknowns = repo_mk(
+        repository,
+        distribution,
+        package=payload["package"],
+        entrypoint=runtime is not None,
+    )
+    unknowns += make_unknowns
+    if make is not None:
+        documents.append((REPO_MK_FILE, REPO_TARGET, make))
+    if runtime is None:
+        unknowns.append(
+            {
+                "field": "node_runtime",
+                "reason": "the RepositorySpec declares no node_runtime construction graph, so the "
+                "inbound implementation and its adapters cannot be constructed",
+                "blocks": f"src/{payload['package']}/asgi.py, {RUNTIME_CONTRACT_FILE}",
+            }
+        )
+    else:
+        documents.append(
+            (RUNTIME_CONTRACT_FILE, "json", runtime_contract(payload, runtime))
+        )
+    documents.append(
+        (
+            GATE_REGISTRATION_FILE,
+            "json",
+            gate_registration(
+                payload, (manifest.get("identity") or {}).get("semantic_owner")
+            ),
+        )
+    )
+    unknowns += undetermined_artifacts()
+    documents.sort(key=lambda d: d[0])
+    plan = construct_artifact_plan(
+        tuple(target(kind, body) for _, kind, body in documents),
+        [
+            {"id": f"{NODE_BIRTH_BINDING}#{path}", "path": path}
+            for path, _, _ in documents
+        ],
+    )
+    record = {
+        "binding": NODE_BIRTH_BINDING,
+        "authority_status": CANDIDATE,
+        "artifacts": [
+            {"path": a.relative_path, "digest": digest_bytes(a.content)}
+            for a in plan.artifacts
+        ],
+        "unknowns": sorted(unknowns, key=lambda u: u["field"]),
+    }
+    return record, plan.artifacts
 
 
 def _generated_imports(artifacts) -> set[str]:
@@ -2651,6 +2747,9 @@ def _manifest_paths(manifest: dict) -> set[str]:
     pyproject = (manifest.get("distribution") or {}).get("pyproject")
     if pyproject is not None:
         paths.add(str(pyproject.get("path")))
+    paths.update(
+        str(e.get("path")) for e in (manifest.get("birth") or {}).get("artifacts") or []
+    )
     return paths
 
 
@@ -2719,6 +2818,14 @@ def verify_node_build(output_dir) -> dict:
             raise RevisionMismatch(
                 "node pyproject does not match its recorded digest",
                 diagnostics={"path": PYPROJECT_FILE},
+            )
+    for entry in (manifest.get("birth") or {}).get("artifacts") or []:
+        path = out / str(entry.get("path"))
+        raw = path.read_bytes() if path.is_file() and not path.is_symlink() else None
+        if raw is None or digest_bytes(raw) != entry.get("digest"):
+            raise RevisionMismatch(
+                "birth artifact does not match its recorded digest",
+                diagnostics={"path": entry.get("path")},
             )
     # Conformance harness source is never part of a node, listed or not.
     excluded = [

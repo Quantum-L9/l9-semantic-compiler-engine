@@ -39,7 +39,8 @@ def test_stale_pyproject_after_packaging_removal_is_refused_and_not_attested(tmp
     assert (out / PYPROJECT_FILE).is_file()
     undeclared = _node(_state_with_registration_symbol(tmp_path / "undeclared"))
     before = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
-    assert _refused_write(undeclared, out) == [PYPROJECT_FILE]
+    # Repo.mk's repo-setup leaf installs the declared distribution, so it goes stale with it.
+    assert _refused_write(undeclared, out) == ["Repo.mk", PYPROJECT_FILE]
     # The refusal wrote nothing and deleted nothing.
     assert {p: p.read_bytes() for p in out.rglob("*") if p.is_file()} == before
 

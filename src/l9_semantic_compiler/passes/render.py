@@ -3,6 +3,7 @@ import json
 import yaml
 from ..engine.models import TargetIR
 from ..engine.errors import LoweringUnavailable
+from .node_birth import REPO_TARGET, render_repo_mk
 from .python_node import render_python
 from .repository_operations import render_makefile, render_pyproject
 
@@ -48,6 +49,9 @@ def render_target_ir(ir: TargetIR) -> bytes:
     if ir.target == "makefile":
         # repository-operations-makefile@1: resolved operations only.
         return render_makefile(ir.payload)
+    if ir.target == REPO_TARGET:
+        # node-birth-package@1 (candidate): make-v1 Repo.mk leaves, argv rendered with quoting.
+        return render_repo_mk(ir.payload)
     if ir.target == "json-schema":
         payload = {
             "$schema": "https://json-schema.org/draft/2020-12/schema",

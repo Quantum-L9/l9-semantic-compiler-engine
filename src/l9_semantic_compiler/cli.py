@@ -422,6 +422,13 @@ def main(argv=None):
             ],
             rewritten=rewritten,
             authority_status=node.manifest["authority_status"],
+            birth={
+                "artifacts": [e["path"] for e in node.manifest["birth"]["artifacts"]],
+                "unknowns": [
+                    {"field": u["field"], "blocks": u["blocks"]}
+                    for u in node.manifest["birth"]["unknowns"]
+                ],
+            },
         )
         print(yaml.safe_dump(report, sort_keys=True))
         return 0
