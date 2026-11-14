@@ -1,0 +1,19 @@
+# Changelog
+
+Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") and `docs/adr/`.
+
+## 0.14.0 (2026-11-14)
+
+- Compiled node documentation (ADR-0005, supersedes part of ADR-0004): `node-build` and
+  `repo-contracts` emit `README.md`, `AGENTS.md`, `llm.txt` and `ARCHITECTURE.md` from compiled
+  facts only; undetermined values are rendered `unresolved`; output is byte-deterministic.
+- Product prose: a RepositorySpec `source_surfaces` entry with
+  `semantic_role: compiled_document_prose` under a declared documentation root is carried into one
+  `l9:product-prose` region with source path and digest.
+- `.l9/repo-contracts.json` adds `compiled_documents: [{path, sha256}]`; `.l9/ownership.yaml`
+  lists the documents as compiler-derived; `verify_node_build` attests them.
+- Drift: `repo_contracts.check_compiled_documents(root)` and `repo-contracts --check`
+  (recompile and diff, exit 1 on drift, writes nothing).
+- Breaking: `repo-contracts --agents-md` is refused; `RepoContractsBuild.agents_block` and the
+  `agents_md_text` argument of `write_repo_contracts` are removed.
+- Evidence: State at Quantum-L9/l9-wip `ec92985b` (PR #40), `tests/golden/l9-state-ec92985`.
