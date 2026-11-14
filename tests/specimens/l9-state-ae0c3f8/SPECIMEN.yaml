@@ -1,0 +1,32 @@
+schema: l9.semantic-compiler-acceptance-specimen/v1
+purpose: 'The l9-state inputs at Quantum-L9/l9-wip ae0c3f89, the snapshot whose AGENTS.md contracts line and
+  .l9/architecture.yaml were added by hand, carried as evidence that the standalone repo-contracts command emits a
+  born repository''s contracts from declared product inputs alone (ADR-0004): no implementation source is
+  carried, so no implementation stage can run.'
+authority_class: evidence
+semantic_owner: l9-state
+rules:
+- specimen_is_evidence_not_semantic_authority
+- specimen_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- compiler_tests_must_not_mutate_the_specimen_in_place
+- specimen_does_not_make_the_compiler_a_state_semantic_owner
+provenance:
+  source_repository: Quantum-L9/l9-wip
+  source_revision: ae0c3f89ab2617deeeb7d1449fa8b9b5c7d3c871
+  source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
+  retrieval: git show <source_revision>:<source_root>/<path> (object store, not a working tree)
+  carried_subset: the four declared compiler inputs, the authority catalogs the lock pins, and the product-authored
+    AGENTS.md; contracts, src, tests, fixtures, docs and the hand-written .l9/ files are not carried
+files:
+  AGENTS.md: sha256:17fdd4f418d49737cd945e2ab2befb485ebd15ac09a28b647b4f66b8dd58dd6e
+  authority/authority_model.yaml: sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620
+  authority/binding_catalog.yaml: sha256:8c9a3cd4370feed7118835cbaffa34f99372f8696ccf07917906501368c65eb9
+  authority/implementation_ir.schema.yaml: sha256:ecd8423b052edbf5496249464d3d1f567b328b1a37c0fceb40af93dfdccb08d6
+  authority/node_archetypes.yaml: sha256:57bb49405e9b888ad5bcfbc3d580755fb7c330e45983bb99821113bf930132bc
+  authority/product_kinds.yaml: sha256:294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13
+  authority/product_topology.schema.yaml: sha256:a2510f4fc80b755d25b66c08f0d723e2f14b65966d6689b8b426ea23e5c3abf4
+  authority/technology_capabilities.yaml: sha256:d2172c439b1fc221e9a599220065830187054747f263567e4061d8c95845ad0b
+  product-topology.yaml: sha256:e0a10a71d9762478c516c38bbebf241cc7c2405613f5ab34424404ee1af9ae97
+  repository-spec.yaml: sha256:a95656e423549f635d2aabe0e34eed8d03410206be6a2c4928bff1f8b4de2478
+  semantics.lock.yaml: sha256:8d9bc2c5e6deba9629dcfbffe803c8353e614b7c8a9bcde4c9a83695f85c66d8
+  workflow-spec.yaml: sha256:10b45bb2a58231a91ffbae1699f5536092819a77c04118f414f76c11e5567bac

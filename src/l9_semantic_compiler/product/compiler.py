@@ -51,7 +51,35 @@ from ..passes.node_distribution import (
     node_distribution,
     package_layout,
 )
+from ..passes.node_birth import (
+    ARCHITECTURE_FILE,
+    OWNERSHIP_FILE,
+    AUTHORITY_LOCK,
+    CANDIDATE,
+    CI_FILE,
+    GATE_REGISTRATION_FILE,
+    NODE_BIRTH_BINDING,
+    REPO_MK_FILE,
+    REPO_TARGET,
+    RUNTIME_CONTRACT_FILE,
+    authority_sources,
+    ci_consumer,
+    gate_registration,
+    repo_mk,
+    repository_contract_documents,
+    repository_coordinate,
+    upstream_authority,
+    resolve_node_runtime,
+    runtime_contract,
+    runtime_seeds,
+    undetermined_artifacts,
+)
 from ..passes.plan import construct_artifact_plan
+from ..repo_contracts import (
+    REPO_CONTRACTS_FILE,
+    apply_agents_contracts_block,
+    render_agents_contracts_block,
+)
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..engine.compiler import SemanticCompiler, _render_transactionally
@@ -2368,12 +2396,18 @@ def compile_node(
     authority_lock_path,
     repository_path,
     packaging_mode: str,
+    topology_path=None,
+    workflow_path=None,
 ) -> NodeBuild:
     """Stage 15: lower a validated, realizable ImplementationIR to a Python Gate Node package.
 
     The Stage 14 output is re-verified (receipt digest, realizability, every canonical rule)
     rather than trusted, its dispositions are executed rather than reclassified, and the whole
     package plus its evidence is planned as one transactional artifact plan.
+
+    *topology_path* and *workflow_path* name the ProductTopology and WorkflowSpec files the
+    product build read; the birth package's ``.l9/architecture.yaml`` lists them. When either is
+    not supplied, it is a typed Unknown there, never a guessed file name.
     """
     authority = implementation_authority(authority_lock_path)
     repo_root = Path(repository_path).resolve().parent
@@ -2390,6 +2424,16 @@ def compile_node(
         ir_digest=digest(ir),
         compiler_version=SemanticCompiler.version,
     )
+    # Birth package (lane P3, ADR-0004): the declared node_runtime construction graph, if any.
+    repository = product.repository_ir.get("payload") or {}
+    runtime = resolve_node_runtime(
+        repository,
+        ir,
+        payload["inbound"],
+        repo_root=repo_root,
+        implementation_roots=structure.get("implementation_roots") or [],
+    )
+    payload["runtime"] = runtime
     binding_ref = ir["target"]["binding_ref"]
     product_ref = str(ir["subject"]["product_ref"])
 
@@ -2425,7 +2469,7 @@ def compile_node(
     check_disjoint(harness, structure)
     closure = bound_import_closure(
         repo_root,
-        sorted(_bound_coordinates(ir)),
+        sorted(_bound_coordinates(ir) | set(runtime_seeds(runtime))),
         implementation_roots=structure.get("implementation_roots") or [],
         excluded_roots=harness,
     )
@@ -2434,7 +2478,7 @@ def compile_node(
         repo_root,
         bound_paths,
         generated_paths=[a.relative_path for a in code_plan.artifacts]
-        + [_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE, PYPROJECT_FILE],
+        + [_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE, PYPROJECT_FILE, *_BIRTH_FILES],
     )
     included_plan = bound_source_artifacts(included, binding_ref)
     # Node distribution (D-DIST, F-M2-1, F-M2-2): only from the product's declared packaging intent.
@@ -2449,6 +2493,27 @@ def compile_node(
     conformance_status = str(stage_12.get("status"))
     conformance_compiled = conformance_status == COMPILED
     inbound = payload["inbound"]
+    sources, source_unknowns = authority_sources(
+        {
+            "product_topology": topology_path,
+            "repository_spec": repository_path,
+            "workflow_spec": workflow_path,
+            AUTHORITY_LOCK: authority_lock_path,
+        },
+        repo_root,
+    )
+    birth, birth_plan = _birth_plan(
+        product,
+        payload,
+        runtime,
+        distribution,
+        target,
+        sources=sources,
+        source_unknowns=source_unknowns,
+        upstream=upstream_authority(
+            _load_yaml_mapping(authority_lock_path, "semantics lock")
+        ),
+    )
     manifest = {
         "schema": _NODE_MANIFEST_SCHEMA,
         "product_ref": product_ref,
@@ -2491,6 +2556,7 @@ def compile_node(
         "actions": payload["actions"],
         "consequential_actions": payload["consequential_actions"],
         "forbidden_actions": payload["forbidden_actions"],
+        "birth": birth,
     }
     receipt = normalize(
         asdict(
@@ -2544,7 +2610,11 @@ def compile_node(
     )
     plan = ArtifactPlan(
         code_plan.schema,
-        code_plan.artifacts + included_plan + pyproject_plan + evidence.artifacts,
+        code_plan.artifacts
+        + included_plan
+        + pyproject_plan
+        + birth_plan
+        + evidence.artifacts,
     )
     # Each sub-plan rejects its own duplicates; the union is re-checked across both.
     paths = [a.relative_path for a in plan.artifacts]
@@ -2552,6 +2622,198 @@ def compile_node(
     if len(paths) != len(set(paths)):
         raise InvalidRequest("duplicate output path", diagnostics={"paths": paths})
     return NodeBuild(plan, manifest, receipt)
+
+
+_BIRTH_FILES = (
+    REPO_MK_FILE,
+    CI_FILE,
+    RUNTIME_CONTRACT_FILE,
+    GATE_REGISTRATION_FILE,
+    ARCHITECTURE_FILE,
+    OWNERSHIP_FILE,
+    REPO_CONTRACTS_FILE,
+)
+
+
+def _birth_plan(
+    product,
+    payload,
+    runtime,
+    distribution,
+    target,
+    *,
+    sources,
+    source_unknowns,
+    upstream,
+) -> tuple[dict, tuple]:
+    """The birth-package record and its non-Python artifacts; undetermined ones are typed Unknowns."""
+    repository = product.repository_ir.get("payload") or {}
+    manifest = product.product_manifest
+    # Refused before anything is planned: every repository contract names this coordinate.
+    repository_coordinate(repository, manifest.get("identity") or {})
+    documents: list[tuple[str, str, Any]] = [
+        (CI_FILE, "json", ci_consumer((manifest.get("product") or {}).get("kind")))
+    ]
+    unknowns: list[dict] = []
+    make, make_unknowns = repo_mk(
+        repository,
+        distribution,
+        package=payload["package"],
+        entrypoint=runtime is not None,
+    )
+    unknowns += make_unknowns
+    if make is not None:
+        documents.append((REPO_MK_FILE, REPO_TARGET, make))
+    if runtime is None:
+        unknowns.append(
+            {
+                "field": "node_runtime",
+                "reason": "the RepositorySpec declares no node_runtime construction graph, so the "
+                "inbound implementation and its adapters cannot be constructed",
+                "blocks": f"src/{payload['package']}/asgi.py, {RUNTIME_CONTRACT_FILE}",
+            }
+        )
+    else:
+        documents.append(
+            (RUNTIME_CONTRACT_FILE, "json", runtime_contract(payload, runtime))
+        )
+    documents.append(
+        (
+            GATE_REGISTRATION_FILE,
+            "json",
+            gate_registration(
+                payload, (manifest.get("identity") or {}).get("semantic_owner")
+            ),
+        )
+    )
+    unknowns += undetermined_artifacts()
+    # Repository contracts (ADR-0004 "Emitted repository contracts"): the same builder the
+    # standalone repo-contracts command uses, indexing everything this package emits.
+    unknowns += source_unknowns
+    contracts, contract_unknowns = repository_contract_documents(
+        repository, manifest, sources=sources, upstream=upstream, emitted=documents
+    )
+    unknowns += contract_unknowns
+    documents += contracts
+    documents.sort(key=lambda d: d[0])
+    plan = construct_artifact_plan(
+        tuple(target(kind, body) for _, kind, body in documents),
+        [
+            {"id": f"{NODE_BIRTH_BINDING}#{path}", "path": path}
+            for path, _, _ in documents
+        ],
+    )
+    record = {
+        "binding": NODE_BIRTH_BINDING,
+        "authority_status": CANDIDATE,
+        "generated_obligations": ["server_entrypoint"] if runtime is not None else [],
+        "artifacts": [
+            {"path": a.relative_path, "digest": digest_bytes(a.content)}
+            for a in plan.artifacts
+        ],
+        "unknowns": sorted(unknowns, key=lambda u: u["field"]),
+    }
+    return record, plan.artifacts
+
+
+AGENTS_FILE = "AGENTS.md"
+
+
+@dataclass(frozen=True)
+class RepoContractsBuild:
+    """The standalone repository contracts: the planned contract files, Unknowns and the block."""
+
+    plan: ArtifactPlan
+    unknowns: tuple[dict, ...]
+    agents_block: str
+
+
+def compile_repo_contracts(
+    product: ProductBuild,
+    *,
+    topology_path,
+    repository_path,
+    workflow_path,
+    authority_lock_path,
+) -> RepoContractsBuild:
+    """The born repository's contracts from the declared product inputs alone (ADR-0004).
+
+    No implementation stage runs: only the compiled ProductManifest, the RepositorySpec IR, the
+    authority lock and the input paths are read, through the same builder ``node-build`` uses.
+    """
+    repo_root = Path(repository_path).resolve().parent
+    sources, source_unknowns = authority_sources(
+        {
+            "product_topology": topology_path,
+            "repository_spec": repository_path,
+            "workflow_spec": workflow_path,
+            AUTHORITY_LOCK: authority_lock_path,
+        },
+        repo_root,
+    )
+    repository = product.repository_ir.get("payload") or {}
+    manifest = product.product_manifest
+    contracts, unknowns = repository_contract_documents(
+        repository,
+        manifest,
+        sources=sources,
+        upstream=upstream_authority(
+            _load_yaml_mapping(authority_lock_path, "semantics lock")
+        ),
+    )
+    product_ref = str((manifest.get("product") or {}).get("id"))
+    manifest_digest = digest(manifest)
+    contracts.sort(key=lambda d: d[0])
+    plan = construct_artifact_plan(
+        tuple(
+            TargetIR(
+                "l9.target-ir/v1",
+                product_ref,
+                manifest_digest,
+                (NODE_BIRTH_BINDING,),
+                kind,
+                body,
+            )
+            for _, kind, body in contracts
+        ),
+        [
+            {"id": f"{NODE_BIRTH_BINDING}#{path}", "path": path}
+            for path, _, _ in contracts
+        ],
+    )
+    index = next(body for path, _, body in contracts if path == REPO_CONTRACTS_FILE)
+    return RepoContractsBuild(
+        plan,
+        tuple(sorted(source_unknowns + unknowns, key=lambda u: u["field"])),
+        render_agents_contracts_block(index),
+    )
+
+
+def write_repo_contracts(
+    build: RepoContractsBuild, output_dir, agents_md_text: str | None
+) -> list[str]:
+    """Write the contract files and ``AGENTS.md`` (the block applied to *agents_md_text*).
+
+    Every byte is computed before anything is written; returns the paths whose bytes changed.
+    """
+    try:
+        agents = apply_agents_contracts_block(agents_md_text, build.agents_block)
+    except ValueError as exc:
+        raise InvalidRequest(
+            str(exc), diagnostics={"field": "agents_md", "path": AGENTS_FILE}
+        ) from exc
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    _, rewritten, _ = _render_transactionally(
+        root=out,
+        plan=build.plan,
+        affected={a.relative_path for a in build.plan.artifacts},
+    )
+    target = out / AGENTS_FILE
+    if not target.is_file() or target.read_text(encoding="utf-8") != agents:
+        atomic_write_if_changed_text(target, agents)
+        rewritten = [*rewritten, AGENTS_FILE]
+    return sorted(rewritten)
 
 
 def _generated_imports(artifacts) -> set[str]:
@@ -2651,6 +2913,9 @@ def _manifest_paths(manifest: dict) -> set[str]:
     pyproject = (manifest.get("distribution") or {}).get("pyproject")
     if pyproject is not None:
         paths.add(str(pyproject.get("path")))
+    paths.update(
+        str(e.get("path")) for e in (manifest.get("birth") or {}).get("artifacts") or []
+    )
     return paths
 
 
@@ -2719,6 +2984,14 @@ def verify_node_build(output_dir) -> dict:
             raise RevisionMismatch(
                 "node pyproject does not match its recorded digest",
                 diagnostics={"path": PYPROJECT_FILE},
+            )
+    for entry in (manifest.get("birth") or {}).get("artifacts") or []:
+        path = out / str(entry.get("path"))
+        raw = path.read_bytes() if path.is_file() and not path.is_symlink() else None
+        if raw is None or digest_bytes(raw) != entry.get("digest"):
+            raise RevisionMismatch(
+                "birth artifact does not match its recorded digest",
+                diagnostics={"path": entry.get("path")},
             )
     # Conformance harness source is never part of a node, listed or not.
     excluded = [

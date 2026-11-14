@@ -1,0 +1,41 @@
+authority:
+  baseline_revision: dcd9d0092740756c19ac681d399bd438409bdc52
+  current_global_sources:
+    authority_model.yaml:
+      blob_sha: b0337e8912470d76ae64a7cbd0bd95752384f7b2
+      path: authority/authority_model.yaml
+      semantic_digest: sha256:23a87cfd57ce7676c054b9d0e4861d2edf4382a821130a16ca24fc8be775e63e
+      source_revision: dcd9d0092740756c19ac681d399bd438409bdc52
+    binding_catalog.yaml:
+      blob_sha: b759261ad9484ec94a86e206cc3875008a29e546
+      path: authority/binding_catalog.yaml
+      semantic_digest: sha256:c0d8c06da3409bf056e3219e78c073ab0d933407eec1c28901d31b6c2835b839
+      source_revision: dcd9d0092740756c19ac681d399bd438409bdc52
+    implementation_ir.schema.yaml:
+      blob_sha: 79f41ae3b9acbc479cc8125a9ea830061091cf79
+      path: authority/implementation_ir.schema.yaml
+      semantic_digest: sha256:3acfaf8a068a91d37513e6c2de30fb63b491c759c5e975ac0908ec5e3b953da2
+      source_revision: dcd9d0092740756c19ac681d399bd438409bdc52
+    node_archetypes.yaml:
+      blob_sha: c1d0b422c3b7cc7ee9ce1b9cfc34de19ed992571
+      path: authority/node_archetypes.yaml
+      semantic_digest: sha256:6aa95b453f67006ea9f6ad7b28e5df2967cb870f9a1ab5e2f599cfe868a433a5
+      source_revision: dcd9d0092740756c19ac681d399bd438409bdc52
+    product_kinds.yaml:
+      blob_sha: 7f68d961e5f4744cc1ceadd2390fd0fa417e8c48
+      path: authority/product_kinds.yaml
+      semantic_digest: sha256:cd0adc27357214ed8b7967fdf64683ca5b4df1dbcd6730df6c1d19a976d7d797
+      source_revision: dcd9d0092740756c19ac681d399bd438409bdc52
+    product_topology.schema.yaml:
+      blob_sha: a0aecfddae89425f54ed55340f3a71dd18e73c17
+      path: authority/product_topology.schema.yaml
+      semantic_digest: sha256:3bf12a6549b45c804d24c87c5f4599becbbe1115c254de31adebb89032e70598
+      source_revision: dcd9d0092740756c19ac681d399bd438409bdc52
+    technology_capabilities.yaml:
+      blob_sha: 6925c6963b60b1fd1d631da37229e82a7d28bb28
+      path: authority/technology_capabilities.yaml
+      semantic_digest: sha256:93dbcfcb6416416e93cfedb6d14a1c0fb70e57a1403e2ae2e4af4db73e8521f7
+      source_revision: dcd9d0092740756c19ac681d399bd438409bdc52
+  effective_revision: Quantum-L9/.github@dcd9d0092740756c19ac681d399bd438409bdc52
+  repository: Quantum-L9/.github
+schema: l9.semantic-compiler-authority-lock/v3
