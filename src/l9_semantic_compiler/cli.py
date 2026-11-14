@@ -30,6 +30,7 @@ from .passes.projection import (
 from .passes.validate import validate_seed
 from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .product.compiler import (
+    check_repo_contracts,
     clear_implementation_build,
     clear_node_build,
     compile_implementation,
@@ -107,8 +108,9 @@ def main(argv=None):
         description=(
             "Compile the product from its authoritative sources and write only "
             "<output-dir>/.l9/architecture.yaml, <output-dir>/.l9/ownership.yaml, "
-            "<output-dir>/.l9/repo-contracts.json and <output-dir>/AGENTS.md (the --agents-md "
-            "text, or a minimal file, with the marker-delimited contracts block applied). "
+            "<output-dir>/.l9/repo-contracts.json and the compiled root documents "
+            "<output-dir>/{README.md,AGENTS.md,llm.txt,ARCHITECTURE.md} (ADR-0005). With --check, "
+            "write nothing: recompile and report every file whose bytes differ (exit 1 on drift). "
             "Product source is read, never written (ADR-0004)."
         ),
     )
@@ -120,9 +122,14 @@ def main(argv=None):
     rc.add_argument("--contract-catalog", default="contracts/compiler-core.yaml")
     rc.add_argument("--authority-root", default=None)
     rc.add_argument(
+        "--check",
+        action="store_true",
+        help="docs-check: recompile and diff against --output-dir; write nothing",
+    )
+    rc.add_argument(
         "--agents-md",
         default=None,
-        help="existing AGENTS.md whose prose is preserved around the contracts block",
+        help="retired in 0.14.0 (ADR-0005): AGENTS.md is compiled; declare product prose instead",
     )
     pl = sub.add_parser("product-lock")
     pl.add_argument("--topology", required=True)
@@ -468,15 +475,14 @@ def main(argv=None):
                     "repo-contracts output must not be inside the product source tree",
                     diagnostics={"output_dir": str(out)},
                 )
-            agents_text = None
             if args.agents_md is not None:
-                agents_path = Path(args.agents_md)
-                if not agents_path.is_file():
-                    raise InvalidRequest(
-                        "--agents-md names no readable file",
-                        diagnostics={"field": "agents_md", "path": str(agents_path)},
-                    )
-                agents_text = agents_path.read_text(encoding="utf-8")
+                # ADR-0005: AGENTS.md is compiled; hand-written AGENTS.md text is no input.
+                raise InvalidRequest(
+                    "--agents-md is retired: AGENTS.md is compiled from the node's semantic "
+                    "inputs; declare product prose as a RepositorySpec source_surfaces "
+                    "entry with semantic_role compiled_document_prose",
+                    diagnostics={"field": "agents_md", "adr": "ADR-0005"},
+                )
             product = compile_product(
                 topology_path=args.topology,
                 repository_path=args.repository_spec,
@@ -492,7 +498,10 @@ def main(argv=None):
                 workflow_path=args.workflow_spec,
                 authority_lock_path=args.authority_lock,
             )
-            rewritten = write_repo_contracts(contracts, out, agents_text)
+            if args.check:
+                drift = check_repo_contracts(contracts, out)
+            else:
+                rewritten = write_repo_contracts(contracts, out)
         except SemanticCompilerError as exc:
             print(
                 yaml.safe_dump(
@@ -506,15 +515,26 @@ def main(argv=None):
                 )
             )
             return 2
+        if args.check:
+            print(
+                yaml.safe_dump(
+                    {
+                        "status": "drift" if drift else "current",
+                        "files": sorted(
+                            a.relative_path for a in contracts.plan.artifacts
+                        ),
+                        "drift": drift,
+                    },
+                    sort_keys=True,
+                )
+            )
+            return 1 if drift else 0
         print(
             yaml.safe_dump(
                 {
                     "status": "emitted",
                     "product_resolved": product.resolved,
-                    "files": sorted(
-                        [a.relative_path for a in contracts.plan.artifacts]
-                        + ["AGENTS.md"]
-                    ),
+                    "files": sorted(a.relative_path for a in contracts.plan.artifacts),
                     "rewritten": rewritten,
                     "unknowns": [
                         {"field": u["field"], "blocks": u["blocks"]}

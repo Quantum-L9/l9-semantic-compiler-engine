@@ -1,0 +1,39 @@
+{
+  "authority_status": "candidate_not_admitted",
+  "binding": "l9.binding/node-birth-package@1",
+  "compiled_documents": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "sha256:a075d8e3d1e154ad074f7065a487db37bd4610059bac18f108156e781d4ece7e"
+    },
+    {
+      "path": "ARCHITECTURE.md",
+      "sha256": "sha256:2a2564a91e6434d33dd02360f33250418c36258c4dd810739afc94238d52676d"
+    },
+    {
+      "path": "README.md",
+      "sha256": "sha256:c4048a84ec7eded195a9c8cbc62a00eeb5a85ec43376e1d6a9432454f583dea8"
+    },
+    {
+      "path": "llm.txt",
+      "sha256": "sha256:f1c377b898b5cdab7ae24d4e6305132b6f99318b5f8e75cf6e93fe60ef11026d"
+    }
+  ],
+  "contracts": [
+    {
+      "path": ".l9/architecture.yaml",
+      "schema": "l9.architecture-spec/v1"
+    },
+    {
+      "path": ".l9/ownership.yaml",
+      "schema": "l9.ownership-spec/v1"
+    },
+    {
+      "path": ".l9/repo-contracts.json",
+      "schema": "l9.repo-contracts/v1"
+    }
+  ],
+  "generated_by": "l9-semantic-compiler",
+  "product_ref": "l9.state",
+  "schema": "l9.repo-contracts/v1"
+}

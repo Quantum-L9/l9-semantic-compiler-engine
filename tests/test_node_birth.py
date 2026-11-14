@@ -137,7 +137,12 @@ def test_node_build_emits_the_state_birth_package(tmp_path, capsys):
         RUNTIME_CONTRACT_FILE,
         OWNERSHIP_FILE,
         REPO_CONTRACTS_FILE,
+        # ADR-0005: the four compiled root documents are part of the birth package.
+        "AGENTS.md",
+        "ARCHITECTURE.md",
+        "README.md",
         REPO_MK_FILE,
+        "llm.txt",
     ]
     assert "src/l9_state_node/asgi.py" in report["generated"]
     assert report["birth"]["artifacts"] == [a["path"] for a in birth["artifacts"]]

@@ -23,8 +23,11 @@ Emitted, each only when fully determined:
   of the product kind, and the authority files this build actually read;
 * ``.l9/ownership.yaml`` - ``l9.ownership-spec/v1``: what the product repository owns, as its
   RepositorySpec declares it, versus its upstream owners;
-* ``.l9/repo-contracts.json`` - ``l9.repo-contracts/v1``: the index of every contract file above
-  (rendered into AGENTS.md by :mod:`l9_semantic_compiler.repo_contracts`, never emitted as prose).
+* ``.l9/repo-contracts.json`` - ``l9.repo-contracts/v1``: the index of every contract file above,
+  plus ``compiled_documents`` (``{path, sha256}``) when the root documents are compiled;
+* ``README.md``, ``AGENTS.md``, ``llm.txt``, ``ARCHITECTURE.md`` - the node's root documents,
+  compiled from these same inputs by :mod:`.node_docs` (ADR-0005, superseding ADR-0004's
+  "AGENTS.md is product-authored prose").
 
 Not emitted, recorded as typed Unknowns: the l9-deploy deployment profile (its v2 schema is not an
 input of this compiler) and an image build contract (``python-gate-node@1`` does not determine a
@@ -35,15 +38,22 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from ..engine.canonical import digest_bytes
 from ..engine.errors import AmbiguousSemantics, UnresolvedReference
 from ..repo_contracts import (
     REPO_CONTRACTS_FILE,
     REPO_CONTRACTS_SCHEMA,
+    compiled_document_entries,
     contract_entries,
+)
+from .node_docs import (
+    COMPILED_DOCUMENT_FILES,
+    COMPILED_DOCUMENT_TARGET,
+    render_compiled_document,
 )
 from .python_node import (
     _is_identifier,
@@ -603,6 +613,9 @@ def render_repo_mk(payload: Mapping[str, Any]) -> bytes:
 # Repository contracts: .l9/architecture.yaml, .l9/ownership.yaml, .l9/repo-contracts.json
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Compiles the root documents from the sorted contract index: [(path, compiled-document payload)].
+DocumentsFor = Callable[[list[dict[str, str]]], list[tuple[str, dict[str, Any]]]]
+
 # The authority files a node-build reads, in the order the architecture spec lists them.
 AUTHORITY_SOURCES = ("product_topology", "repository_spec", "workflow_spec")
 AUTHORITY_LOCK = "authority_lock"
@@ -875,18 +888,31 @@ def ownership_spec(
     return document
 
 
-def repo_contracts(product_ref: str, contracts: Sequence[Mapping[str, str]]) -> dict:
-    """``l9.repo-contracts/v1``: the sorted index of contract files, including itself."""
+def repo_contracts(
+    product_ref: str,
+    contracts: Sequence[Mapping[str, str]],
+    *,
+    compiled_documents: Sequence[Mapping[str, str]] | None = None,
+) -> dict:
+    """``l9.repo-contracts/v1``: the sorted index of contract files, including itself.
+
+    With *compiled_documents* it also records the compiler-owned root documents as sorted
+    ``{path, sha256}`` entries (ADR-0005), so a consumer can install them, refuse a differing copy
+    and detect drift.
+    """
     entries = [
         *contracts,
         {"path": REPO_CONTRACTS_FILE, "schema": REPO_CONTRACTS_SCHEMA},
     ]
-    return {
+    document: dict[str, Any] = {
         "schema": REPO_CONTRACTS_SCHEMA,
         "product_ref": product_ref,
         **_provenance(),
         "contracts": contract_entries(entries),
     }
+    if compiled_documents is not None:
+        document["compiled_documents"] = compiled_document_entries(compiled_documents)
+    return document
 
 
 def repository_contract_documents(
@@ -896,6 +922,7 @@ def repository_contract_documents(
     sources: Mapping[str, str],
     upstream: str | None,
     emitted: Sequence[tuple[str, str, Any]] = (),
+    documents_for: DocumentsFor | None = None,
 ) -> tuple[list[tuple[str, str, dict]], list[dict]]:
     """The repository contracts as ``(path, target, body)`` documents, plus their Unknowns.
 
@@ -904,6 +931,11 @@ def repository_contract_documents(
     ambiguous repository coordinate. ``.l9/ownership.yaml`` lists every emitted file as
     compiler-derived, and ``.l9/repo-contracts.json`` indexes every emitted file that declares a
     schema, itself included.
+
+    *documents_for*, when given, compiles the node's root documents (ADR-0005): it is called with
+    the sorted contract index and returns ``(path, compiled-document payload)`` pairs. Their bytes
+    are rendered here, listed as compiler-derived in ``.l9/ownership.yaml`` and recorded with
+    their digests under ``compiled_documents`` in ``.l9/repo-contracts.json``.
     """
     coordinate = repository_coordinate(repository, manifest.get("identity") or {})
     documents: list[tuple[str, str, Any]] = list(emitted)
@@ -917,6 +949,8 @@ def repository_contract_documents(
         OWNERSHIP_FILE,
         REPO_CONTRACTS_FILE,
     ]
+    if documents_for is not None:
+        derived += list(COMPILED_DOCUMENT_FILES)
     contracts.append(
         (
             OWNERSHIP_FILE,
@@ -937,11 +971,37 @@ def repository_contract_documents(
         and isinstance(body, Mapping)
         and isinstance(body.get("schema"), str)
     ]
+    product_ref = _product_ref(repository, manifest)
+    compiled: list[tuple[str, str, Any]] = []
+    if documents_for is not None:
+        index = contract_entries(
+            [*indexed, {"path": REPO_CONTRACTS_FILE, "schema": REPO_CONTRACTS_SCHEMA}]
+        )
+        compiled = [
+            (path, COMPILED_DOCUMENT_TARGET, payload)
+            for path, payload in documents_for(index)
+        ]
+        if sorted(path for path, _, _ in compiled) != sorted(COMPILED_DOCUMENT_FILES):
+            raise ValueError(
+                "documents_for must compile exactly the four root documents"
+            )
     contracts.append(
         (
             REPO_CONTRACTS_FILE,
             "json",
-            repo_contracts(_product_ref(repository, manifest), indexed),
+            repo_contracts(
+                product_ref,
+                indexed,
+                compiled_documents=[
+                    {
+                        "path": path,
+                        "sha256": digest_bytes(render_compiled_document(payload)),
+                    }
+                    for path, _, payload in compiled
+                ]
+                if documents_for is not None
+                else None,
+            ),
         )
     )
-    return contracts, unknowns
+    return contracts + compiled, unknowns

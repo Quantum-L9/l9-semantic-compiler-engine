@@ -29,6 +29,7 @@ from l9_semantic_compiler.product.compiler import verify_node_build
 from l9_semantic_compiler.repo_contracts import (
     BLOCK_BEGIN,
     BLOCK_END,
+    COMPILED_DOCUMENTS,
     REPO_CONTRACTS_FILE,
     apply_agents_contracts_block,
     render_agents_contracts_block,
@@ -336,11 +337,12 @@ def test_repo_contracts_emits_state_contracts_from_declared_inputs_alone(
 ):
     before = _specimen_bytes(_AE0)
     out = tmp_path / "out"
-    assert _repo_contracts(_AE0, out, "--agents-md", str(_AE0 / "AGENTS.md")) == 0
+    assert _repo_contracts(_AE0, out) == 0
     report = yaml.safe_load(capsys.readouterr().out)
     assert report["status"] == "emitted"
-    # Exactly the three contract files and AGENTS.md; nothing else, and the source is unchanged.
-    assert sorted(_tree(out)) == [*_AGENTS_BLOCK_FILES, "AGENTS.md"]
+    # Exactly the three contract files and the four compiled root documents (ADR-0005); nothing
+    # else, and the source is unchanged.
+    assert sorted(_tree(out)) == sorted([*_AGENTS_BLOCK_FILES, *COMPILED_DOCUMENTS])
     assert report["files"] == sorted(_tree(out))
     assert _specimen_bytes(_AE0) == before
     architecture = yaml.safe_load((out / ARCHITECTURE_FILE).read_text())
@@ -359,37 +361,38 @@ def test_repo_contracts_emits_state_contracts_from_declared_inputs_alone(
     assert semantics["upstream_semantic_authority"] == "Quantum-L9/.github"
     assert "state_operation_semantics" in architecture["boundaries"]["owns"]
     ownership = yaml.safe_load((out / OWNERSHIP_FILE).read_text())
-    assert ownership["compiler_derived"] == sorted(_AGENTS_BLOCK_FILES)
+    assert ownership["compiler_derived"] == sorted(
+        [*_AGENTS_BLOCK_FILES, *COMPILED_DOCUMENTS]
+    )
     index = json.loads((out / REPO_CONTRACTS_FILE).read_text())
     assert [c["path"] for c in index["contracts"]] == _AGENTS_BLOCK_FILES
-    # AGENTS.md: the product's prose byte for byte, then the block after one blank line.
-    original = (_AE0 / "AGENTS.md").read_text()
+    # AGENTS.md is compiled (ADR-0005, superseding ADR-0004's product-authored AGENTS.md); it
+    # still carries exactly one contracts block listing the index.
     agents = (out / "AGENTS.md").read_text()
-    assert agents == original.rstrip("\n") + "\n\n" + render_agents_contracts_block(
-        index
-    )
+    assert agents.count(BLOCK_BEGIN) == 1
+    assert render_agents_contracts_block(index) in agents
 
 
 def test_repo_contracts_is_byte_identical_and_idempotent_across_runs(tmp_path, capsys):
-    agents = ("--agents-md", str(_AE0 / "AGENTS.md"))
     one, two = tmp_path / "one", tmp_path / "two"
-    assert _repo_contracts(_AE0, one, *agents) == 0
-    assert _repo_contracts(_AE0, two, *agents) == 0
+    assert _repo_contracts(_AE0, one) == 0
+    assert _repo_contracts(_AE0, two) == 0
     assert _tree(one) == _tree(two)
     capsys.readouterr()
-    # Re-applying to its own output AGENTS.md rewrites nothing.
-    assert _repo_contracts(_AE0, one, "--agents-md", str(one / "AGENTS.md")) == 0
+    # Recompiling into its own output rewrites nothing.
+    assert _repo_contracts(_AE0, one) == 0
     assert yaml.safe_load(capsys.readouterr().out)["rewritten"] == []
     assert _tree(one) == _tree(two)
 
 
-def test_repo_contracts_without_agents_md_writes_the_minimal_file(tmp_path, capsys):
+def test_repo_contracts_refuses_the_retired_agents_md_input(tmp_path, capsys):
+    # ADR-0005: hand-written AGENTS.md text is no input; prose is declared, not passed.
     out = tmp_path / "out"
-    assert _repo_contracts(_AE0, out) == 0
-    index = json.loads((out / REPO_CONTRACTS_FILE).read_text())
-    assert (out / "AGENTS.md").read_text() == apply_agents_contracts_block(
-        None, render_agents_contracts_block(index)
-    )
+    assert _repo_contracts(_AE0, out, "--agents-md", str(_AE0 / "AGENTS.md")) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert report["status"] == "refused"
+    assert report["diagnostics"] == {"field": "agents_md", "adr": "ADR-0005"}
+    assert not out.exists() or _tree(out) == {}
 
 
 def test_repo_contracts_refuses_a_missing_repository_coordinate(tmp_path, capsys):
