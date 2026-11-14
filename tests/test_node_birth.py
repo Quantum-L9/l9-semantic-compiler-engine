@@ -32,12 +32,15 @@ from test_python_node import (
 
 from l9_semantic_compiler.engine.errors import AmbiguousSemantics, UnresolvedReference
 from l9_semantic_compiler.passes.node_birth import (
+    ARCHITECTURE_FILE,
     CI_FILE,
     GATE_REGISTRATION_FILE,
     NODE_BIRTH_BINDING,
+    OWNERSHIP_FILE,
     REPO_MK_FILE,
     RUNTIME_CONTRACT_FILE,
 )
+from l9_semantic_compiler.repo_contracts import REPO_CONTRACTS_FILE
 from l9_semantic_compiler.product.compiler import verify_node_build, write_node_build
 
 _GATE_PORT = "urn:l9:state:port:GateActions:1.0"
@@ -128,9 +131,12 @@ def test_node_build_emits_the_state_birth_package(tmp_path, capsys):
     assert birth["binding"] == NODE_BIRTH_BINDING
     assert birth["authority_status"] == "candidate_not_admitted"
     assert [a["path"] for a in birth["artifacts"]] == [
+        ARCHITECTURE_FILE,
         CI_FILE,
         GATE_REGISTRATION_FILE,
         RUNTIME_CONTRACT_FILE,
+        OWNERSHIP_FILE,
+        REPO_CONTRACTS_FILE,
         REPO_MK_FILE,
     ]
     assert "src/l9_state_node/asgi.py" in report["generated"]

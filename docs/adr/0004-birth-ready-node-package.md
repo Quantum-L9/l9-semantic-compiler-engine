@@ -57,6 +57,43 @@ version for anything else). The admitted revision is not changed.
 - Core-owned files (`.l9/repo-workflow.json`, `Makefile`, `requirements-ci.txt`, tool configs) are
   never emitted; Core's `tools.l9_repo stamp` provides them at birth.
 
+## Emitted repository contracts (0.13.0)
+
+A born node repository must carry validated repository contracts emitted by the compiler; the
+first State node had `.l9/architecture.yaml` and an AGENTS.md contracts line added by hand.
+
+- `node-build` also emits, through the same plan/render/observation path, recorded in
+  `birth.artifacts` and digest-attested by `verify_node_build`:
+
+  | File | Determined by |
+  | --- | --- |
+  | `.l9/architecture.yaml` (`l9.architecture-spec/v1`) | RepositorySpec `repository.id` (metadata.repository), `repository.status`, `mission.summary`, `product_binding.product_ref`, `ownership.owns` / `ownership.does_not_own` (boundaries); ProductManifest `product.kind` (role: `node` -> `l9-product-node`) and `product.id`; the repository-relative paths of the topology, RepositorySpec, WorkflowSpec and authority lock the build read; the lock's `authority.repository` (upstream semantic authority) |
+  | `.l9/ownership.yaml` (`l9.ownership-spec/v1`) | the same coordinate and ownership lists; `identity.semantic_owner` (product meaning); the lock's `authority.repository`; the Core-owned files this package never emits; the birth files it does emit |
+  | `.l9/repo-contracts.json` (`l9.repo-contracts/v1`) | the sorted `{path, schema}` of every emitted contract file, each schema read from the emitted document itself (Core-owned `.l9/repo-workflow.json` is never emitted, so never listed) |
+
+- Refused, naming the field: no `<owner>/<name>` `repository.id` (`UnresolvedReference`);
+  `repository.canonical_repository`, the product identity's `canonical_repository`, or
+  `product_binding.product_ref` disagreeing with it (`AmbiguousSemantics`); malformed or
+  self-contradictory `ownership` lists.
+- Typed Unknowns in `birth.unknowns` (the dependent key is omitted, never defaulted): an
+  undeclared `ownership.owns` / `ownership.does_not_own`, `repository.status` or `mission.summary`;
+  a lock with no `authority.repository`; an input path not supplied to `compile_node` (the CLI
+  always supplies them) or outside the product repository root; a product kind with no
+  repository role (the architecture file is then not emitted).
+- The architecture spec is an index. It copies declared values and names the authority files; it
+  restates no product meaning, and says that where it and those files disagree, they win.
+- Design decision: AGENTS.md is product-authored prose, so no AGENTS.md (whole or fragment) is
+  emitted. The stable module `l9_semantic_compiler.repo_contracts` exposes two pure functions:
+  `render_agents_contracts_block(contracts)` returns the block between
+  `<!-- l9:repo-contracts:begin -->` and `<!-- l9:repo-contracts:end -->` listing the contracts
+  (the `l9.repo-contracts/v1` document or its list); `apply_agents_contracts_block(text, block)`
+  replaces an existing block in place, appends it after one blank line when absent, or creates
+  `# Agent contract` plus the block when `text` is `None`. Both are idempotent and refuse, never
+  repair, malformed entries or unpaired, repeated or out-of-order markers. Applying the block is
+  a birth or product step, not a node-build output.
+- The binding `l9.binding/node-birth-package@1` remains `candidate_not_admitted`: these contracts
+  are derived and non-authoritative until a `.github` binding admits them.
+
 ## Consequences
 
 - With State's declared `packaging` and a `node_runtime` declaration, `node-build` emits the
@@ -70,4 +107,7 @@ version for anything else). The admitted revision is not changed.
 
 - `src/l9_semantic_compiler/passes/node_birth.py`, `passes/python_node.py` (`_asgi_module`),
   `product/compiler.py` (`_birth_plan`, `verify_node_build`)
-- `tests/test_node_birth.py`, `tests/test_node_output_attestation.py`
+- `src/l9_semantic_compiler/repo_contracts.py` (`render_agents_contracts_block`,
+  `apply_agents_contracts_block`)
+- `tests/test_node_birth.py`, `tests/test_node_output_attestation.py`,
+  `tests/test_node_repo_contracts.py`

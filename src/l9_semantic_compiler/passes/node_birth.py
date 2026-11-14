@@ -18,7 +18,13 @@ Emitted, each only when fully determined:
 * ``.l9/ci.json`` - ``l9.ci-consumer/v1`` with ``product_kind`` from the resolved ProductManifest;
 * ``src/<package>/asgi.py`` - rendered by ``python_node`` from the declared ``node_runtime`` block;
 * ``.l9/node-runtime.json`` - the machine-readable runtime environment contract;
-* ``.l9/gate-registration.json`` - the Gate registration manifest, as data.
+* ``.l9/gate-registration.json`` - the Gate registration manifest, as data;
+* ``.l9/architecture.yaml`` - ``l9.architecture-spec/v1``: the repository coordinate, the role
+  of the product kind, and the authority files this build actually read;
+* ``.l9/ownership.yaml`` - ``l9.ownership-spec/v1``: what the product repository owns, as its
+  RepositorySpec declares it, versus its upstream owners;
+* ``.l9/repo-contracts.json`` - ``l9.repo-contracts/v1``: the index of every contract file above
+  (rendered into AGENTS.md by :mod:`l9_semantic_compiler.repo_contracts`, never emitted as prose).
 
 Not emitted, recorded as typed Unknowns: the l9-deploy deployment profile (its v2 schema is not an
 input of this compiler) and an image build contract (``python-gate-node@1`` does not determine a
@@ -34,6 +40,11 @@ from pathlib import Path
 from typing import Any
 
 from ..engine.errors import AmbiguousSemantics, UnresolvedReference
+from ..repo_contracts import (
+    REPO_CONTRACTS_FILE,
+    REPO_CONTRACTS_SCHEMA,
+    contract_entries,
+)
 from .python_node import (
     _is_identifier,
     _parse,
@@ -54,6 +65,14 @@ REPO_MK_FILE = "Repo.mk"
 CI_FILE = ".l9/ci.json"
 RUNTIME_CONTRACT_FILE = ".l9/node-runtime.json"
 GATE_REGISTRATION_FILE = ".l9/gate-registration.json"
+ARCHITECTURE_FILE = ".l9/architecture.yaml"
+OWNERSHIP_FILE = ".l9/ownership.yaml"
+ARCHITECTURE_SCHEMA = "l9.architecture-spec/v1"
+OWNERSHIP_SCHEMA = "l9.ownership-spec/v1"
+GENERATOR = "l9-semantic-compiler"
+# The repository role of a resolved ProductManifest kind. Only kinds a node-build realizes are
+# listed; any other kind is a typed Unknown, never a guessed role.
+REPOSITORY_ROLE_BY_KIND = {"node": "l9-product-node"}
 ASGI_FACTORY = "build_app"
 REPO_TARGET = "repo-mk"
 
@@ -68,11 +87,14 @@ SDK_NODE_NAME_ENV = "L9_NODE_NAME"
 SDK_REQUIRE_SIGNATURE_ENV = "L9_REQUIRE_SIGNATURE"
 # Core-owned file the Repo.mk setup leaf installs from (Core's ACTIVATION.md template).
 CORE_REQUIREMENTS = "requirements-ci.txt"
+# Files Core's ``tools.l9_repo stamp`` writes at birth; this package never emits them.
+CORE_OWNED_FILES = (".l9/repo-workflow.json", CORE_REQUIREMENTS, "Makefile")
 
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _EXTERNAL = re.compile(
     r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
 )
+_REPOSITORY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.][A-Za-z0-9_.-]*$")
 _ENCODINGS = frozenset({"utf-8"})
 _PYTHON_COMMANDS = frozenset({"python", "python3"})
 
@@ -575,3 +597,293 @@ def render_repo_mk(payload: Mapping[str, Any]) -> bytes:
             quoted = " ".join(shlex.quote(a) for a in args).replace("$", "$$")
             lines.append(f"\t@$(PYTHON) {quoted}")
     return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Repository contracts: .l9/architecture.yaml, .l9/ownership.yaml, .l9/repo-contracts.json
+# ─────────────────────────────────────────────────────────────────────────────
+
+# The authority files a node-build reads, in the order the architecture spec lists them.
+AUTHORITY_SOURCES = ("product_topology", "repository_spec", "workflow_spec")
+AUTHORITY_LOCK = "authority_lock"
+
+
+def repository_coordinate(
+    repository: Mapping[str, Any], identity: Mapping[str, Any]
+) -> str:
+    """The ``<owner>/<name>`` coordinate the RepositorySpec declares as ``repository.id``.
+
+    Refused when absent or malformed, and when the RepositorySpec's ``canonical_repository`` or the
+    product identity's ``canonical_repository`` names a different repository.
+    """
+    declared = repository.get("repository")
+    declared = declared if isinstance(declared, Mapping) else {}
+    coordinate = declared.get("id")
+    if not isinstance(coordinate, str) or not _REPOSITORY.fullmatch(coordinate):
+        raise _refuse(
+            "RepositorySpec declares no <owner>/<name> repository coordinate",
+            "repository.id",
+            repository_id=coordinate,
+        )
+    for field, other in (
+        ("repository.canonical_repository", declared.get("canonical_repository")),
+        ("identity.canonical_repository", identity.get("canonical_repository")),
+    ):
+        if other is not None and other != coordinate:
+            raise AmbiguousSemantics(
+                "declared repository coordinates disagree",
+                diagnostics={"field": field, "repository_id": coordinate, field: other},
+            )
+    return coordinate
+
+
+def authority_sources(
+    paths: Mapping[str, Any], repo_root: Path
+) -> tuple[dict[str, str], list[dict]]:
+    """Repository-relative names of the input files the build read; Unknown when not determined."""
+    root = repo_root.resolve()
+    found: dict[str, str] = {}
+    unknowns: list[dict] = []
+    for name in (*AUTHORITY_SOURCES, AUTHORITY_LOCK):
+        raw = paths.get(name)
+        if raw is None:
+            unknowns.append(
+                _unknown(
+                    f"authority.{name}",
+                    "the input file path was not supplied to this build",
+                    f"{ARCHITECTURE_FILE} product_semantics",
+                )
+            )
+            continue
+        try:
+            found[name] = Path(raw).resolve().relative_to(root).as_posix()
+        except ValueError:
+            unknowns.append(
+                _unknown(
+                    f"authority.{name}",
+                    "the input file lies outside the product repository root, so it has no "
+                    "repository path",
+                    f"{ARCHITECTURE_FILE} product_semantics",
+                )
+            )
+    return found, unknowns
+
+
+def upstream_authority(lock: Mapping[str, Any]) -> str | None:
+    """The source repository of the authority lock (``authority.repository``), when declared."""
+    authority = lock.get("authority")
+    repository = authority.get("repository") if isinstance(authority, Mapping) else None
+    return (
+        repository
+        if isinstance(repository, str) and _REPOSITORY.fullmatch(repository)
+        else None
+    )
+
+
+def _declared_ownership(
+    repository: Mapping[str, Any],
+) -> tuple[dict[str, list[str]], list[dict]]:
+    """RepositorySpec ``ownership.owns`` / ``ownership.does_not_own``; each absent one is Unknown."""
+    declared = repository.get("ownership")
+    if declared is None:
+        declared = {}
+    if not isinstance(declared, Mapping):
+        raise _refuse("ownership must be a mapping", "ownership")
+    result: dict[str, list[str]] = {}
+    unknowns: list[dict] = []
+    for key, blocks in (
+        ("owns", f"{ARCHITECTURE_FILE} boundaries.owns, {OWNERSHIP_FILE} product_owns"),
+        (
+            "does_not_own",
+            f"{ARCHITECTURE_FILE} boundaries.does_not_own, "
+            f"{OWNERSHIP_FILE} product_does_not_own",
+        ),
+    ):
+        values = declared.get(key)
+        if values is None:
+            unknowns.append(
+                _unknown(
+                    f"ownership.{key}",
+                    f"the RepositorySpec declares no ownership.{key}",
+                    blocks,
+                )
+            )
+            continue
+        if not isinstance(values, list) or not all(
+            isinstance(v, str) and v for v in values
+        ):
+            raise _refuse(
+                f"ownership.{key} must be a list of non-empty strings",
+                f"ownership.{key}",
+            )
+        if len(set(values)) != len(values):
+            raise _refuse(f"ownership.{key} lists an entry twice", f"ownership.{key}")
+        result[key] = list(values)
+    overlap = sorted(set(result.get("owns", ())) & set(result.get("does_not_own", ())))
+    if overlap:
+        raise AmbiguousSemantics(
+            "ownership both owns and does not own an entry",
+            diagnostics={"field": "ownership", "entries": overlap},
+        )
+    return result, unknowns
+
+
+def _provenance() -> dict[str, str]:
+    return {
+        "generated_by": GENERATOR,
+        "binding": NODE_BIRTH_BINDING,
+        "authority_status": CANDIDATE,
+    }
+
+
+def _product_ref(repository: Mapping[str, Any], manifest: Mapping[str, Any]) -> str:
+    product_ref = (manifest.get("product") or {}).get("id")
+    bound = (repository.get("product_binding") or {}).get("product_ref")
+    if not isinstance(product_ref, str) or bound != product_ref:
+        raise AmbiguousSemantics(
+            "RepositorySpec product_binding.product_ref does not name the compiled product",
+            diagnostics={
+                "field": "product_binding.product_ref",
+                "product_ref": product_ref,
+                "bound": bound,
+            },
+        )
+    return product_ref
+
+
+def architecture_spec(
+    repository: Mapping[str, Any],
+    manifest: Mapping[str, Any],
+    *,
+    coordinate: str,
+    sources: Mapping[str, str],
+    upstream: str | None,
+) -> tuple[dict | None, list[dict]]:
+    """``l9.architecture-spec/v1`` from declared inputs only, or ``None`` with the blocking Unknown.
+
+    It is an index: it names the authority files and copies declared values; it restates no
+    product meaning.
+    """
+    unknowns: list[dict] = []
+    kind = (manifest.get("product") or {}).get("kind")
+    role = REPOSITORY_ROLE_BY_KIND.get(kind) if isinstance(kind, str) else None
+    if role is None:
+        return None, [
+            _unknown(
+                "product.kind",
+                f"no repository role is defined for product kind {kind!r}",
+                ARCHITECTURE_FILE,
+            )
+        ]
+    product_ref = _product_ref(repository, manifest)
+    declared = repository.get("repository")
+    status = declared.get("status") if isinstance(declared, Mapping) else None
+    metadata: dict[str, Any] = {"repository": coordinate}
+    if isinstance(status, str) and status:
+        metadata["status"] = status
+    else:
+        unknowns.append(
+            _unknown(
+                "repository.status",
+                "the RepositorySpec declares no repository status",
+                f"{ARCHITECTURE_FILE} metadata.status",
+            )
+        )
+    metadata["role"] = role
+    identity: dict[str, Any] = {"role": role}
+    summary = (repository.get("mission") or {}).get("summary")
+    if isinstance(summary, str) and summary.strip():
+        identity["description"] = " ".join(summary.split())
+    else:
+        unknowns.append(
+            _unknown(
+                "mission.summary",
+                "the RepositorySpec declares no mission summary",
+                f"{ARCHITECTURE_FILE} identity.description",
+            )
+        )
+    semantics: dict[str, Any] = {
+        "position": "product_owned",
+        "product_ref": product_ref,
+        "authority": {k: sources[k] for k in AUTHORITY_SOURCES if k in sources},
+        "rule": "This file is derived from the authority files listed here and restates no "
+        "product meaning. Where it and they disagree, they win.",
+    }
+    if upstream is not None:
+        semantics["upstream_semantic_authority"] = upstream
+    else:
+        unknowns.append(
+            _unknown(
+                "authority_lock.authority.repository",
+                "the authority lock declares no source repository",
+                f"{ARCHITECTURE_FILE} upstream_semantic_authority",
+            )
+        )
+    if AUTHORITY_LOCK in sources:
+        semantics["derived_compiler_inputs"] = [sources[AUTHORITY_LOCK]]
+    document: dict[str, Any] = {
+        "schema": ARCHITECTURE_SCHEMA,
+        "metadata": metadata,
+        "identity": identity,
+        "product_semantics": semantics,
+    }
+    ownership, ownership_unknowns = _declared_ownership(repository)
+    unknowns += ownership_unknowns
+    if ownership:
+        document["boundaries"] = {key: ownership[key] for key in sorted(ownership)}
+    document["provenance"] = _provenance()
+    return document, unknowns
+
+
+def ownership_spec(
+    repository: Mapping[str, Any],
+    manifest: Mapping[str, Any],
+    *,
+    coordinate: str,
+    upstream: str | None,
+    derived_files: Sequence[str],
+) -> dict:
+    """``l9.ownership-spec/v1``: what the product repository owns versus its upstream owners.
+
+    Unknowns are recorded by :func:`architecture_spec`, which reads the same declarations.
+    """
+    owner = (manifest.get("identity") or {}).get("semantic_owner")
+    if not isinstance(owner, str) or not owner:
+        raise _refuse(
+            "product identity declares no semantic owner", "identity.semantic_owner"
+        )
+    document: dict[str, Any] = {
+        "schema": OWNERSHIP_SCHEMA,
+        "repository": coordinate,
+        "product_ref": _product_ref(repository, manifest),
+        "semantic_owner": owner,
+    }
+    ownership, _ = _declared_ownership(repository)
+    for key, field in (
+        ("owns", "product_owns"),
+        ("does_not_own", "product_does_not_own"),
+    ):
+        if key in ownership:
+            document[field] = ownership[key]
+    upstream_owns: dict[str, str] = {"product_meaning": owner}
+    if upstream is not None:
+        upstream_owns["global_semantics"] = upstream
+    document["upstream_owns"] = upstream_owns
+    document["core_runtime_owns"] = sorted(CORE_OWNED_FILES)
+    document["compiler_derived"] = sorted(derived_files)
+    document["provenance"] = _provenance()
+    return document
+
+
+def repo_contracts(product_ref: str, contracts: Sequence[Mapping[str, str]]) -> dict:
+    """``l9.repo-contracts/v1``: the sorted index of contract files, including itself."""
+    entries = [
+        *contracts,
+        {"path": REPO_CONTRACTS_FILE, "schema": REPO_CONTRACTS_SCHEMA},
+    ]
+    return {
+        "schema": REPO_CONTRACTS_SCHEMA,
+        "product_ref": product_ref,
+        **_provenance(),
+        "contracts": contract_entries(entries),
+    }

@@ -395,6 +395,8 @@ def main(argv=None):
                 repository_path=args.repository_spec,
                 # Operator decision D-PKG (R5 campaign): include verified bound source.
                 packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
+                topology_path=args.topology,
+                workflow_path=args.workflow_spec,
             )
             rewritten = write_node_build(node, out / "node")
         except SemanticCompilerError as exc:

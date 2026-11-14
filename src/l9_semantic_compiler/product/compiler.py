@@ -52,22 +52,32 @@ from ..passes.node_distribution import (
     package_layout,
 )
 from ..passes.node_birth import (
+    ARCHITECTURE_FILE,
+    AUTHORITY_LOCK,
     CANDIDATE,
     CI_FILE,
     GATE_REGISTRATION_FILE,
     NODE_BIRTH_BINDING,
+    OWNERSHIP_FILE,
     REPO_MK_FILE,
     REPO_TARGET,
     RUNTIME_CONTRACT_FILE,
+    architecture_spec,
+    authority_sources,
     ci_consumer,
     gate_registration,
+    ownership_spec,
+    repo_contracts,
     repo_mk,
+    repository_coordinate,
+    upstream_authority,
     resolve_node_runtime,
     runtime_contract,
     runtime_seeds,
     undetermined_artifacts,
 )
 from ..passes.plan import construct_artifact_plan
+from ..repo_contracts import REPO_CONTRACTS_FILE
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..engine.compiler import SemanticCompiler, _render_transactionally
@@ -2384,12 +2394,18 @@ def compile_node(
     authority_lock_path,
     repository_path,
     packaging_mode: str,
+    topology_path=None,
+    workflow_path=None,
 ) -> NodeBuild:
     """Stage 15: lower a validated, realizable ImplementationIR to a Python Gate Node package.
 
     The Stage 14 output is re-verified (receipt digest, realizability, every canonical rule)
     rather than trusted, its dispositions are executed rather than reclassified, and the whole
     package plus its evidence is planned as one transactional artifact plan.
+
+    *topology_path* and *workflow_path* name the ProductTopology and WorkflowSpec files the
+    product build read; the birth package's ``.l9/architecture.yaml`` lists them. When either is
+    not supplied, it is a typed Unknown there, never a guessed file name.
     """
     authority = implementation_authority(authority_lock_path)
     repo_root = Path(repository_path).resolve().parent
@@ -2475,7 +2491,27 @@ def compile_node(
     conformance_status = str(stage_12.get("status"))
     conformance_compiled = conformance_status == COMPILED
     inbound = payload["inbound"]
-    birth, birth_plan = _birth_plan(product, payload, runtime, distribution, target)
+    sources, source_unknowns = authority_sources(
+        {
+            "product_topology": topology_path,
+            "repository_spec": repository_path,
+            "workflow_spec": workflow_path,
+            AUTHORITY_LOCK: authority_lock_path,
+        },
+        repo_root,
+    )
+    birth, birth_plan = _birth_plan(
+        product,
+        payload,
+        runtime,
+        distribution,
+        target,
+        sources=sources,
+        source_unknowns=source_unknowns,
+        upstream=upstream_authority(
+            _load_yaml_mapping(authority_lock_path, "semantics lock")
+        ),
+    )
     manifest = {
         "schema": _NODE_MANIFEST_SCHEMA,
         "product_ref": product_ref,
@@ -2586,13 +2622,33 @@ def compile_node(
     return NodeBuild(plan, manifest, receipt)
 
 
-_BIRTH_FILES = (REPO_MK_FILE, CI_FILE, RUNTIME_CONTRACT_FILE, GATE_REGISTRATION_FILE)
+_BIRTH_FILES = (
+    REPO_MK_FILE,
+    CI_FILE,
+    RUNTIME_CONTRACT_FILE,
+    GATE_REGISTRATION_FILE,
+    ARCHITECTURE_FILE,
+    OWNERSHIP_FILE,
+    REPO_CONTRACTS_FILE,
+)
 
 
-def _birth_plan(product, payload, runtime, distribution, target) -> tuple[dict, tuple]:
+def _birth_plan(
+    product,
+    payload,
+    runtime,
+    distribution,
+    target,
+    *,
+    sources,
+    source_unknowns,
+    upstream,
+) -> tuple[dict, tuple]:
     """The birth-package record and its non-Python artifacts; undetermined ones are typed Unknowns."""
     repository = product.repository_ir.get("payload") or {}
     manifest = product.product_manifest
+    # Refused before anything is planned: every repository contract names this coordinate.
+    coordinate = repository_coordinate(repository, manifest.get("identity") or {})
     documents: list[tuple[str, str, Any]] = [
         (CI_FILE, "json", ci_consumer((manifest.get("product") or {}).get("kind")))
     ]
@@ -2629,6 +2685,46 @@ def _birth_plan(product, payload, runtime, distribution, target) -> tuple[dict, 
         )
     )
     unknowns += undetermined_artifacts()
+    # Repository contracts (ADR-0004 "Emitted repository contracts"): derived indexes of the
+    # declared inputs, then the index of every contract file this package emits.
+    unknowns += source_unknowns
+    architecture, architecture_unknowns = architecture_spec(
+        repository, manifest, coordinate=coordinate, sources=sources, upstream=upstream
+    )
+    unknowns += architecture_unknowns
+    if architecture is not None:
+        documents.append((ARCHITECTURE_FILE, "yaml", architecture))
+    contract_paths = [path for path, _, _ in documents] + [
+        OWNERSHIP_FILE,
+        REPO_CONTRACTS_FILE,
+    ]
+    documents.append(
+        (
+            OWNERSHIP_FILE,
+            "yaml",
+            ownership_spec(
+                repository,
+                manifest,
+                coordinate=coordinate,
+                upstream=upstream,
+                derived_files=contract_paths,
+            ),
+        )
+    )
+    documents.append(
+        (
+            REPO_CONTRACTS_FILE,
+            "json",
+            repo_contracts(
+                payload["product_ref"],
+                [
+                    {"path": path, "schema": body["schema"]}
+                    for path, kind, body in documents
+                    if kind in ("json", "yaml") and isinstance(body.get("schema"), str)
+                ],
+            ),
+        )
+    )
     documents.sort(key=lambda d: d[0])
     plan = construct_artifact_plan(
         tuple(target(kind, body) for _, kind, body in documents),
