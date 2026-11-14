@@ -35,10 +35,12 @@ from .product.compiler import (
     compile_implementation,
     compile_node,
     compile_product,
+    compile_repo_contracts,
     generate_product_lock,
     write_implementation_build,
     write_node_build,
     write_product_build,
+    write_repo_contracts,
 )
 from .selfhost.reconcile import reconcile
 
@@ -98,6 +100,29 @@ def main(argv=None):
         "--target-binding",
         required=True,
         help="admitted target binding coordinate, e.g. l9.binding/python-gate-node@1",
+    )
+    rc = sub.add_parser(
+        "repo-contracts",
+        help="Born-repository contracts from declared product inputs (no implementation stage)",
+        description=(
+            "Compile the product from its authoritative sources and write only "
+            "<output-dir>/.l9/architecture.yaml, <output-dir>/.l9/ownership.yaml, "
+            "<output-dir>/.l9/repo-contracts.json and <output-dir>/AGENTS.md (the --agents-md "
+            "text, or a minimal file, with the marker-delimited contracts block applied). "
+            "Product source is read, never written (ADR-0004)."
+        ),
+    )
+    rc.add_argument("--output-dir", required=True)
+    rc.add_argument("--topology", default="product-topology.yaml")
+    rc.add_argument("--repository-spec", default="repository-spec.yaml")
+    rc.add_argument("--workflow-spec", default="workflow-spec.yaml")
+    rc.add_argument("--authority-lock", default="semantics.lock.yaml")
+    rc.add_argument("--contract-catalog", default="contracts/compiler-core.yaml")
+    rc.add_argument("--authority-root", default=None)
+    rc.add_argument(
+        "--agents-md",
+        default=None,
+        help="existing AGENTS.md whose prose is preserved around the contracts block",
     )
     pl = sub.add_parser("product-lock")
     pl.add_argument("--topology", required=True)
@@ -433,6 +458,72 @@ def main(argv=None):
             },
         )
         print(yaml.safe_dump(report, sort_keys=True))
+        return 0
+    if args.cmd == "repo-contracts":
+        out = Path(args.output_dir)
+        repo_root = Path(args.repository_spec).resolve().parent
+        try:
+            if out.resolve() == repo_root or repo_root in out.resolve().parents:
+                raise OutputPathForbidden(
+                    "repo-contracts output must not be inside the product source tree",
+                    diagnostics={"output_dir": str(out)},
+                )
+            agents_text = None
+            if args.agents_md is not None:
+                agents_path = Path(args.agents_md)
+                if not agents_path.is_file():
+                    raise InvalidRequest(
+                        "--agents-md names no readable file",
+                        diagnostics={"field": "agents_md", "path": str(agents_path)},
+                    )
+                agents_text = agents_path.read_text(encoding="utf-8")
+            product = compile_product(
+                topology_path=args.topology,
+                repository_path=args.repository_spec,
+                workflow_path=args.workflow_spec,
+                authority_lock_path=args.authority_lock,
+                contract_catalog_path=args.contract_catalog,
+                authority_root=args.authority_root,
+            )
+            contracts = compile_repo_contracts(
+                product,
+                topology_path=args.topology,
+                repository_path=args.repository_spec,
+                workflow_path=args.workflow_spec,
+                authority_lock_path=args.authority_lock,
+            )
+            rewritten = write_repo_contracts(contracts, out, agents_text)
+        except SemanticCompilerError as exc:
+            print(
+                yaml.safe_dump(
+                    {
+                        "status": "refused",
+                        "typed_failure": exc.typed_ref,
+                        "message": str(exc),
+                        "diagnostics": exc.diagnostics,
+                    },
+                    sort_keys=True,
+                )
+            )
+            return 2
+        print(
+            yaml.safe_dump(
+                {
+                    "status": "emitted",
+                    "product_resolved": product.resolved,
+                    "files": sorted(
+                        [a.relative_path for a in contracts.plan.artifacts]
+                        + ["AGENTS.md"]
+                    ),
+                    "rewritten": rewritten,
+                    "unknowns": [
+                        {"field": u["field"], "blocks": u["blocks"]}
+                        for u in contracts.unknowns
+                    ],
+                },
+                sort_keys=True,
+            )
+        )
         return 0
     if args.cmd == "product-lock":
         try:

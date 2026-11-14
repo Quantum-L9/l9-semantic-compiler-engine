@@ -887,3 +887,61 @@ def repo_contracts(product_ref: str, contracts: Sequence[Mapping[str, str]]) -> 
         **_provenance(),
         "contracts": contract_entries(entries),
     }
+
+
+def repository_contract_documents(
+    repository: Mapping[str, Any],
+    manifest: Mapping[str, Any],
+    *,
+    sources: Mapping[str, str],
+    upstream: str | None,
+    emitted: Sequence[tuple[str, str, Any]] = (),
+) -> tuple[list[tuple[str, str, dict]], list[dict]]:
+    """The repository contracts as ``(path, target, body)`` documents, plus their Unknowns.
+
+    The one builder both ``node-build`` (with the rest of the birth package as *emitted*) and the
+    standalone ``repo-contracts`` command (nothing else emitted) use. Refuses an absent or
+    ambiguous repository coordinate. ``.l9/ownership.yaml`` lists every emitted file as
+    compiler-derived, and ``.l9/repo-contracts.json`` indexes every emitted file that declares a
+    schema, itself included.
+    """
+    coordinate = repository_coordinate(repository, manifest.get("identity") or {})
+    documents: list[tuple[str, str, Any]] = list(emitted)
+    contracts: list[tuple[str, str, dict]] = []
+    architecture, unknowns = architecture_spec(
+        repository, manifest, coordinate=coordinate, sources=sources, upstream=upstream
+    )
+    if architecture is not None:
+        contracts.append((ARCHITECTURE_FILE, "yaml", architecture))
+    derived = [path for path, _, _ in documents + contracts] + [
+        OWNERSHIP_FILE,
+        REPO_CONTRACTS_FILE,
+    ]
+    contracts.append(
+        (
+            OWNERSHIP_FILE,
+            "yaml",
+            ownership_spec(
+                repository,
+                manifest,
+                coordinate=coordinate,
+                upstream=upstream,
+                derived_files=derived,
+            ),
+        )
+    )
+    indexed = [
+        {"path": path, "schema": body["schema"]}
+        for path, kind, body in documents + contracts
+        if kind in ("json", "yaml")
+        and isinstance(body, Mapping)
+        and isinstance(body.get("schema"), str)
+    ]
+    contracts.append(
+        (
+            REPO_CONTRACTS_FILE,
+            "json",
+            repo_contracts(_product_ref(repository, manifest), indexed),
+        )
+    )
+    return contracts, unknowns

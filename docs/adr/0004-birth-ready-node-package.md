@@ -94,6 +94,34 @@ first State node had `.l9/architecture.yaml` and an AGENTS.md contracts line add
 - The binding `l9.binding/node-birth-package@1` remains `candidate_not_admitted`: these contracts
   are derived and non-authoritative until a `.github` binding admits them.
 
+### Standalone `repo-contracts` command
+
+`node-build` refuses a product whose implementation does not resolve (State at l9-wip `ae0c3f89`:
+an inbound adapter `implementation_ref` names a module, and an obligation is unresolved), yet the
+birth factory needs the contracts for any declared product. Decision:
+
+- `l9-semantic-compiler repo-contracts --topology … --repository-spec … --workflow-spec …
+  --authority-lock … --output-dir <dir> [--agents-md <AGENTS.md>]` runs Stage 1 product
+  compilation only (`compile_product`, then `compile_repo_contracts`), never the implementation
+  or node stages, and builds the documents through the same
+  `node_birth.repository_contract_documents` builder `node-build` uses; for the same inputs the
+  two emit a byte-identical `.l9/architecture.yaml`.
+- It writes only `<dir>/.l9/architecture.yaml`, `<dir>/.l9/ownership.yaml`,
+  `<dir>/.l9/repo-contracts.json` and `<dir>/AGENTS.md` (`apply_agents_contracts_block` on the
+  `--agents-md` text, or a minimal file). Bytes are computed before anything is written; reruns are
+  byte-identical and rewrite nothing.
+- Its index lists only those three contract files. `.l9/ci.json` is not listed: this command does
+  not emit it (it is part of the node package), and an index naming an absent file would be false.
+  `.l9/repo-workflow.json` is Core-owned and never emitted by this compiler.
+- The ProductManifest's own resolution is reported (`product_resolved`) but not required: every
+  value read is a seed-validated declaration (repository coordinate, ownership, kind, product id,
+  semantic owner, the lock's source repository), none a resolved-closure fact.
+- Exit 0 on success; exit 2 with a typed failure for the same refusals as `node-build` (missing or
+  ambiguous repository coordinate), an output directory inside the product source tree, an
+  unreadable `--agents-md`, or malformed contract markers in it.
+- Evidence: `tests/specimens/l9-state-ae0c3f8` carries State's declared inputs and AGENTS.md at
+  `ae0c3f89` (no implementation source), exercised by `tests/test_node_repo_contracts.py`.
+
 ## Consequences
 
 - With State's declared `packaging` and a `node_runtime` declaration, `node-build` emits the

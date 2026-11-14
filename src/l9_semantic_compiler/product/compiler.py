@@ -53,22 +53,20 @@ from ..passes.node_distribution import (
 )
 from ..passes.node_birth import (
     ARCHITECTURE_FILE,
+    OWNERSHIP_FILE,
     AUTHORITY_LOCK,
     CANDIDATE,
     CI_FILE,
     GATE_REGISTRATION_FILE,
     NODE_BIRTH_BINDING,
-    OWNERSHIP_FILE,
     REPO_MK_FILE,
     REPO_TARGET,
     RUNTIME_CONTRACT_FILE,
-    architecture_spec,
     authority_sources,
     ci_consumer,
     gate_registration,
-    ownership_spec,
-    repo_contracts,
     repo_mk,
+    repository_contract_documents,
     repository_coordinate,
     upstream_authority,
     resolve_node_runtime,
@@ -77,7 +75,11 @@ from ..passes.node_birth import (
     undetermined_artifacts,
 )
 from ..passes.plan import construct_artifact_plan
-from ..repo_contracts import REPO_CONTRACTS_FILE
+from ..repo_contracts import (
+    REPO_CONTRACTS_FILE,
+    apply_agents_contracts_block,
+    render_agents_contracts_block,
+)
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..engine.compiler import SemanticCompiler, _render_transactionally
@@ -2648,7 +2650,7 @@ def _birth_plan(
     repository = product.repository_ir.get("payload") or {}
     manifest = product.product_manifest
     # Refused before anything is planned: every repository contract names this coordinate.
-    coordinate = repository_coordinate(repository, manifest.get("identity") or {})
+    repository_coordinate(repository, manifest.get("identity") or {})
     documents: list[tuple[str, str, Any]] = [
         (CI_FILE, "json", ci_consumer((manifest.get("product") or {}).get("kind")))
     ]
@@ -2685,46 +2687,14 @@ def _birth_plan(
         )
     )
     unknowns += undetermined_artifacts()
-    # Repository contracts (ADR-0004 "Emitted repository contracts"): derived indexes of the
-    # declared inputs, then the index of every contract file this package emits.
+    # Repository contracts (ADR-0004 "Emitted repository contracts"): the same builder the
+    # standalone repo-contracts command uses, indexing everything this package emits.
     unknowns += source_unknowns
-    architecture, architecture_unknowns = architecture_spec(
-        repository, manifest, coordinate=coordinate, sources=sources, upstream=upstream
+    contracts, contract_unknowns = repository_contract_documents(
+        repository, manifest, sources=sources, upstream=upstream, emitted=documents
     )
-    unknowns += architecture_unknowns
-    if architecture is not None:
-        documents.append((ARCHITECTURE_FILE, "yaml", architecture))
-    contract_paths = [path for path, _, _ in documents] + [
-        OWNERSHIP_FILE,
-        REPO_CONTRACTS_FILE,
-    ]
-    documents.append(
-        (
-            OWNERSHIP_FILE,
-            "yaml",
-            ownership_spec(
-                repository,
-                manifest,
-                coordinate=coordinate,
-                upstream=upstream,
-                derived_files=contract_paths,
-            ),
-        )
-    )
-    documents.append(
-        (
-            REPO_CONTRACTS_FILE,
-            "json",
-            repo_contracts(
-                payload["product_ref"],
-                [
-                    {"path": path, "schema": body["schema"]}
-                    for path, kind, body in documents
-                    if kind in ("json", "yaml") and isinstance(body.get("schema"), str)
-                ],
-            ),
-        )
-    )
+    unknowns += contract_unknowns
+    documents += contracts
     documents.sort(key=lambda d: d[0])
     plan = construct_artifact_plan(
         tuple(target(kind, body) for _, kind, body in documents),
@@ -2744,6 +2714,106 @@ def _birth_plan(
         "unknowns": sorted(unknowns, key=lambda u: u["field"]),
     }
     return record, plan.artifacts
+
+
+AGENTS_FILE = "AGENTS.md"
+
+
+@dataclass(frozen=True)
+class RepoContractsBuild:
+    """The standalone repository contracts: the planned contract files, Unknowns and the block."""
+
+    plan: ArtifactPlan
+    unknowns: tuple[dict, ...]
+    agents_block: str
+
+
+def compile_repo_contracts(
+    product: ProductBuild,
+    *,
+    topology_path,
+    repository_path,
+    workflow_path,
+    authority_lock_path,
+) -> RepoContractsBuild:
+    """The born repository's contracts from the declared product inputs alone (ADR-0004).
+
+    No implementation stage runs: only the compiled ProductManifest, the RepositorySpec IR, the
+    authority lock and the input paths are read, through the same builder ``node-build`` uses.
+    """
+    repo_root = Path(repository_path).resolve().parent
+    sources, source_unknowns = authority_sources(
+        {
+            "product_topology": topology_path,
+            "repository_spec": repository_path,
+            "workflow_spec": workflow_path,
+            AUTHORITY_LOCK: authority_lock_path,
+        },
+        repo_root,
+    )
+    repository = product.repository_ir.get("payload") or {}
+    manifest = product.product_manifest
+    contracts, unknowns = repository_contract_documents(
+        repository,
+        manifest,
+        sources=sources,
+        upstream=upstream_authority(
+            _load_yaml_mapping(authority_lock_path, "semantics lock")
+        ),
+    )
+    product_ref = str((manifest.get("product") or {}).get("id"))
+    manifest_digest = digest(manifest)
+    contracts.sort(key=lambda d: d[0])
+    plan = construct_artifact_plan(
+        tuple(
+            TargetIR(
+                "l9.target-ir/v1",
+                product_ref,
+                manifest_digest,
+                (NODE_BIRTH_BINDING,),
+                kind,
+                body,
+            )
+            for _, kind, body in contracts
+        ),
+        [
+            {"id": f"{NODE_BIRTH_BINDING}#{path}", "path": path}
+            for path, _, _ in contracts
+        ],
+    )
+    index = next(body for path, _, body in contracts if path == REPO_CONTRACTS_FILE)
+    return RepoContractsBuild(
+        plan,
+        tuple(sorted(source_unknowns + unknowns, key=lambda u: u["field"])),
+        render_agents_contracts_block(index),
+    )
+
+
+def write_repo_contracts(
+    build: RepoContractsBuild, output_dir, agents_md_text: str | None
+) -> list[str]:
+    """Write the contract files and ``AGENTS.md`` (the block applied to *agents_md_text*).
+
+    Every byte is computed before anything is written; returns the paths whose bytes changed.
+    """
+    try:
+        agents = apply_agents_contracts_block(agents_md_text, build.agents_block)
+    except ValueError as exc:
+        raise InvalidRequest(
+            str(exc), diagnostics={"field": "agents_md", "path": AGENTS_FILE}
+        ) from exc
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    _, rewritten, _ = _render_transactionally(
+        root=out,
+        plan=build.plan,
+        affected={a.relative_path for a in build.plan.artifacts},
+    )
+    target = out / AGENTS_FILE
+    if not target.is_file() or target.read_text(encoding="utf-8") != agents:
+        atomic_write_if_changed_text(target, agents)
+        rewritten = [*rewritten, AGENTS_FILE]
+    return sorted(rewritten)
 
 
 def _generated_imports(artifacts) -> set[str]:

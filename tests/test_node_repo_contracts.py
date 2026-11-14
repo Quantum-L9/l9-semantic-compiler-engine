@@ -274,3 +274,160 @@ def test_malformed_markers_are_refused_not_repaired(text):
 def test_malformed_contract_lists_are_refused(contracts):
     with pytest.raises(ValueError):
         render_agents_contracts_block(contracts)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Standalone `repo-contracts`: declared product inputs only, no implementation stage
+# ─────────────────────────────────────────────────────────────────────────────
+
+_AE0 = Path(__file__).resolve().parent / "specimens" / "l9-state-ae0c3f8"
+_AGENTS_BLOCK_FILES = [ARCHITECTURE_FILE, OWNERSHIP_FILE, REPO_CONTRACTS_FILE]
+
+
+def _specimen_bytes(root):
+    return {
+        p.relative_to(root).as_posix(): p.read_bytes()
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def _repo_contracts(root, out, *extra):
+    from l9_semantic_compiler.cli import main
+
+    return main(
+        [
+            "repo-contracts",
+            "--topology",
+            str(root / "product-topology.yaml"),
+            "--repository-spec",
+            str(root / "repository-spec.yaml"),
+            "--workflow-spec",
+            str(root / "workflow-spec.yaml"),
+            "--authority-lock",
+            str(root / "semantics.lock.yaml"),
+            "--output-dir",
+            str(out),
+            *extra,
+        ]
+    )
+
+
+def _tree(out):
+    return {
+        p.relative_to(out).as_posix(): p.read_bytes()
+        for p in sorted(out.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_ae0c3f8_specimen_bytes_match_their_record():
+    import hashlib
+
+    record = yaml.safe_load((_AE0 / "SPECIMEN.yaml").read_text())
+    carried = {k: v for k, v in _specimen_bytes(_AE0).items() if k != "SPECIMEN.yaml"}
+    assert set(carried) == set(record["files"])
+    for path, raw in carried.items():
+        assert "sha256:" + hashlib.sha256(raw).hexdigest() == record["files"][path]
+
+
+def test_repo_contracts_emits_state_contracts_from_declared_inputs_alone(
+    tmp_path, capsys
+):
+    before = _specimen_bytes(_AE0)
+    out = tmp_path / "out"
+    assert _repo_contracts(_AE0, out, "--agents-md", str(_AE0 / "AGENTS.md")) == 0
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert report["status"] == "emitted"
+    # Exactly the three contract files and AGENTS.md; nothing else, and the source is unchanged.
+    assert sorted(_tree(out)) == [*_AGENTS_BLOCK_FILES, "AGENTS.md"]
+    assert report["files"] == sorted(_tree(out))
+    assert _specimen_bytes(_AE0) == before
+    architecture = yaml.safe_load((out / ARCHITECTURE_FILE).read_text())
+    assert architecture["metadata"] == {
+        "repository": "Quantum-L9/l9-state",
+        "status": "candidate",
+        "role": "l9-product-node",
+    }
+    semantics = architecture["product_semantics"]
+    assert semantics["product_ref"] == "l9.state"
+    assert semantics["authority"] == {
+        "product_topology": "product-topology.yaml",
+        "repository_spec": "repository-spec.yaml",
+        "workflow_spec": "workflow-spec.yaml",
+    }
+    assert semantics["upstream_semantic_authority"] == "Quantum-L9/.github"
+    assert "state_operation_semantics" in architecture["boundaries"]["owns"]
+    ownership = yaml.safe_load((out / OWNERSHIP_FILE).read_text())
+    assert ownership["compiler_derived"] == sorted(_AGENTS_BLOCK_FILES)
+    index = json.loads((out / REPO_CONTRACTS_FILE).read_text())
+    assert [c["path"] for c in index["contracts"]] == _AGENTS_BLOCK_FILES
+    # AGENTS.md: the product's prose byte for byte, then the block after one blank line.
+    original = (_AE0 / "AGENTS.md").read_text()
+    agents = (out / "AGENTS.md").read_text()
+    assert agents == original.rstrip("\n") + "\n\n" + render_agents_contracts_block(
+        index
+    )
+
+
+def test_repo_contracts_is_byte_identical_and_idempotent_across_runs(tmp_path, capsys):
+    agents = ("--agents-md", str(_AE0 / "AGENTS.md"))
+    one, two = tmp_path / "one", tmp_path / "two"
+    assert _repo_contracts(_AE0, one, *agents) == 0
+    assert _repo_contracts(_AE0, two, *agents) == 0
+    assert _tree(one) == _tree(two)
+    capsys.readouterr()
+    # Re-applying to its own output AGENTS.md rewrites nothing.
+    assert _repo_contracts(_AE0, one, "--agents-md", str(one / "AGENTS.md")) == 0
+    assert yaml.safe_load(capsys.readouterr().out)["rewritten"] == []
+    assert _tree(one) == _tree(two)
+
+
+def test_repo_contracts_without_agents_md_writes_the_minimal_file(tmp_path, capsys):
+    out = tmp_path / "out"
+    assert _repo_contracts(_AE0, out) == 0
+    index = json.loads((out / REPO_CONTRACTS_FILE).read_text())
+    assert (out / "AGENTS.md").read_text() == apply_agents_contracts_block(
+        None, render_agents_contracts_block(index)
+    )
+
+
+def test_repo_contracts_refuses_a_missing_repository_coordinate(tmp_path, capsys):
+    import shutil
+
+    root = tmp_path / "state"
+    shutil.copytree(_AE0, root)
+    _rewrite_repository(
+        {"repository_path": root / "repository-spec.yaml"},
+        lambda r: r["repository"].pop("id"),
+    )
+    out = tmp_path / "out"
+    assert _repo_contracts(root, out) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert report["status"] == "refused"
+    assert report["typed_failure"] == UnresolvedReference("x").typed_ref
+    assert report["diagnostics"]["field"] == "repository.id"
+    assert not out.exists() or _tree(out) == {}
+
+
+def test_repo_contracts_refuses_output_inside_the_source_tree(tmp_path, capsys):
+    import shutil
+
+    root = tmp_path / "state"
+    shutil.copytree(_AE0, root)
+    before = _specimen_bytes(root)
+    assert _repo_contracts(root, root / "out") == 2
+    assert yaml.safe_load(capsys.readouterr().out)["status"] == "refused"
+    assert _specimen_bytes(root) == before
+
+
+def test_node_build_and_repo_contracts_share_one_builder(tmp_path, capsys):
+    # Same declared inputs, two commands: the architecture spec is byte-identical.
+    args = _birth_args(tmp_path / "state")
+    assert _cli(args, tmp_path / "build") == 0
+    root = Path(args["repository_path"]).parent
+    assert _repo_contracts(root, tmp_path / "contracts") == 0
+    capsys.readouterr()
+    assert (tmp_path / "build" / "node" / ARCHITECTURE_FILE).read_bytes() == (
+        tmp_path / "contracts" / ARCHITECTURE_FILE
+    ).read_bytes()
