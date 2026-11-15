@@ -47,6 +47,7 @@ from ..engine.errors import AmbiguousSemantics, UnresolvedReference
 from ..repo_contracts import (
     REPO_CONTRACTS_FILE,
     REPO_CONTRACTS_SCHEMA,
+    TOOLING_PROFILES,
     compiled_document_entries,
     contract_entries,
 )
@@ -888,11 +889,59 @@ def ownership_spec(
     return document
 
 
+# ProductTopology distribution.artifact_forms token -> ecosystem. Exact tokens only: no admitted
+# .github vocabulary maps artifact forms to ecosystems, so a token not listed here determines
+# nothing (ADR-0006). `python_package` is the form State declares.
+ECOSYSTEM_BY_ARTIFACT_FORM = {"python_package": "python"}
+TOOLING_PROFILE_FIELD = "distribution.artifact_forms"
+
+
+def tooling_profile(
+    topology: Mapping[str, Any] | None,
+) -> tuple[str | None, list[dict]]:
+    """The node's tooling profile from its declared ecosystems, or ``None`` with the Unknown.
+
+    Read only from the ProductTopology's ``distribution.artifact_forms``, never from file shapes
+    in the source tree. ``python``, ``typescript`` or ``python+typescript`` (ecosystems sorted and
+    joined). Undeclared, empty, malformed, or holding a token with no declared ecosystem: ``None``
+    and a typed Unknown, so a consumer refuses rather than guesses.
+    """
+    blocks = f"{REPO_CONTRACTS_FILE} tooling_profile"
+    distribution = (
+        topology.get("distribution") if isinstance(topology, Mapping) else None
+    )
+    forms = (
+        distribution.get("artifact_forms")
+        if isinstance(distribution, Mapping)
+        else None
+    )
+    if topology is None:
+        reason = "the ProductTopology was not supplied to this build"
+    elif not isinstance(forms, list) or not forms:
+        reason = f"the ProductTopology declares no {TOOLING_PROFILE_FIELD}"
+    elif not all(isinstance(f, str) for f in forms):
+        reason = f"{TOOLING_PROFILE_FIELD} holds a non-string entry"
+    else:
+        unmapped = sorted({f for f in forms if f not in ECOSYSTEM_BY_ARTIFACT_FORM})
+        if unmapped:
+            reason = (
+                f"{TOOLING_PROFILE_FIELD} declares {', '.join(unmapped)}, which names no "
+                "declared ecosystem"
+            )
+        else:
+            profile = "+".join(sorted({ECOSYSTEM_BY_ARTIFACT_FORM[f] for f in forms}))
+            if profile not in TOOLING_PROFILES:  # defect in the table, never a fallback
+                raise ValueError(f"unknown tooling profile {profile!r}")
+            return profile, []
+    return None, [_unknown(TOOLING_PROFILE_FIELD, reason, blocks)]
+
+
 def repo_contracts(
     product_ref: str,
     contracts: Sequence[Mapping[str, str]],
     *,
     compiled_documents: Sequence[Mapping[str, str]] | None = None,
+    profile: str | None = None,
 ) -> dict:
     """``l9.repo-contracts/v1``: the sorted index of contract files, including itself.
 
@@ -912,6 +961,8 @@ def repo_contracts(
     }
     if compiled_documents is not None:
         document["compiled_documents"] = compiled_document_entries(compiled_documents)
+    if profile is not None:
+        document["tooling_profile"] = profile
     return document
 
 
@@ -923,6 +974,7 @@ def repository_contract_documents(
     upstream: str | None,
     emitted: Sequence[tuple[str, str, Any]] = (),
     documents_for: DocumentsFor | None = None,
+    topology: Mapping[str, Any] | None = None,
 ) -> tuple[list[tuple[str, str, dict]], list[dict]]:
     """The repository contracts as ``(path, target, body)`` documents, plus their Unknowns.
 
@@ -936,6 +988,9 @@ def repository_contract_documents(
     the sorted contract index and returns ``(path, compiled-document payload)`` pairs. Their bytes
     are rendered here, listed as compiler-derived in ``.l9/ownership.yaml`` and recorded with
     their digests under ``compiled_documents`` in ``.l9/repo-contracts.json``.
+
+    *topology* (the ProductTopology payload) determines ``tooling_profile`` there (ADR-0006); when
+    it does not, the field is omitted and the Unknown is returned.
     """
     coordinate = repository_coordinate(repository, manifest.get("identity") or {})
     documents: list[tuple[str, str, Any]] = list(emitted)
@@ -972,6 +1027,8 @@ def repository_contract_documents(
         and isinstance(body.get("schema"), str)
     ]
     product_ref = _product_ref(repository, manifest)
+    profile, profile_unknowns = tooling_profile(topology)
+    unknowns = [*unknowns, *profile_unknowns]
     compiled: list[tuple[str, str, Any]] = []
     if documents_for is not None:
         index = contract_entries(
@@ -1001,6 +1058,7 @@ def repository_contract_documents(
                 ]
                 if documents_for is not None
                 else None,
+                profile=profile,
             ),
         )
     )

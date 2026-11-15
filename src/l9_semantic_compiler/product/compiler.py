@@ -2733,6 +2733,7 @@ def _birth_plan(
         documents_for=documents_for([path for path, _, _ in documents])
         if documents_for is not None
         else None,
+        topology=product.product_topology_ir.get("payload") or {},
     )
     unknowns += contract_unknowns
     documents += contracts
@@ -2851,6 +2852,7 @@ def compile_repo_contracts(
         manifest,
         sources=sources,
         upstream=upstream,
+        topology=product.product_topology_ir.get("payload") or {},
         documents_for=_documents_for(
             product,
             authority_lock_path=authority_lock_path,
