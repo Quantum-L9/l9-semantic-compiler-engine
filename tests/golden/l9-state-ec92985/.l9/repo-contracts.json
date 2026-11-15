@@ -35,5 +35,6 @@
   ],
   "generated_by": "l9-semantic-compiler",
   "product_ref": "l9.state",
-  "schema": "l9.repo-contracts/v1"
+  "schema": "l9.repo-contracts/v1",
+  "tooling_profile": "python"
 }

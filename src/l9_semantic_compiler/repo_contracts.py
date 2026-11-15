@@ -7,6 +7,8 @@ sorted ``{path, schema}`` list of every contract file the birth package emits an
 (``AGENTS.md``, ``ARCHITECTURE.md``, ``README.md``, ``llm.txt``).
 
 * :func:`compiled_document_entries` validates that list;
+* :func:`declared_tooling_profile` reads ``tooling_profile`` (``python``, ``typescript`` or
+  ``python+typescript``; absent when the node's ecosystems are undeclared, ADR-0006);
 * :func:`check_compiled_documents` compares a repository's root documents with it (drift);
 * :func:`render_agents_contracts_block` renders the marker-delimited markdown block the compiled
   ``AGENTS.md`` carries;
@@ -34,6 +36,8 @@ MINIMAL_AGENTS_HEADER = "# Agent contract\n\n"
 _PATH = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9_.\-/]+$")
 _SCHEMA = re.compile(r"^[a-z0-9][a-z0-9.\-]*/v[0-9]+$")
 _SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
+# The tooling profiles a node may declare through its ecosystems (ADR-0006).
+TOOLING_PROFILES = ("python", "python+typescript", "typescript")
 # The compiler-owned root documents, always all four (ADR-0005).
 COMPILED_DOCUMENTS = ("AGENTS.md", "ARCHITECTURE.md", "README.md", "llm.txt")
 
@@ -180,3 +184,23 @@ def check_compiled_documents(root: str | Path) -> list[dict[str, str]]:
         if observed != entry["sha256"]:
             drift.append({"path": entry["path"], "status": "modified"})
     return drift
+
+
+def declared_tooling_profile(index: Any) -> str | None:
+    """The ``tooling_profile`` of an ``l9.repo-contracts/v1`` document, or ``None`` when absent.
+
+    Absent means the node's ecosystems are undeclared: a consumer must refuse, never guess.
+    Refuses (ValueError) a document of another schema or a value outside :data:`TOOLING_PROFILES`.
+    """
+    if not isinstance(index, Mapping) or index.get("schema") != REPO_CONTRACTS_SCHEMA:
+        raise ValueError(
+            f"repo contracts document must declare {REPO_CONTRACTS_SCHEMA}"
+        )
+    if "tooling_profile" not in index:
+        return None
+    profile = index["tooling_profile"]
+    if profile not in TOOLING_PROFILES:
+        raise ValueError(
+            f"tooling_profile is not one of {TOOLING_PROFILES}: {profile!r}"
+        )
+    return str(profile)
