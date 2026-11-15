@@ -18,3 +18,20 @@ updates:
       actions-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+  # tests/specimens/** are frozen, digest-bound evidence fixtures
+  # (SPECIMEN.yaml: specimen_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision;
+  # tests/test_rehearsal_state.py::test_specimen_bytes_are_the_recorded_git_blobs).
+  # Their pyproject.toml pins must never be bumped in place. `exclude-paths` is
+  # version-updates only, so this entry scopes pip to the specimen directories and
+  # ignores every dependency there: `ignore` and `directories` also govern
+  # security updates. open-pull-requests-limit 0 disables version updates.
+  # Alerts are not dismissed by this; they remain visible.
+  - package-ecosystem: pip
+    directories:
+      - "/tests/specimens/**"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
