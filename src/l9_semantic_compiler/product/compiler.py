@@ -1285,6 +1285,8 @@ _CANONICAL_CATALOG_ROOT = "semantics"
 # Where a derived lock's verified catalog bytes are materialized, relative to the lock itself.
 _DERIVED_LOCK_CATALOG_DIR = "authority"
 _DERIVED_LOCK_KEYS = frozenset({"schema", "authority"})
+# The one optional derived-lock key: per-class conformance profile bindings (ADR-0008).
+_RESOLVED_CLOSURE_KEY = "resolved_product_closure"
 _DERIVED_LOCK_AUTHORITY_KEYS = frozenset(
     {"repository", "baseline_revision", "effective_revision", "current_global_sources"}
 )
@@ -1295,6 +1297,267 @@ _DERIVED_LOCK_SOURCE_KEYS = frozenset(
 
 def _effective_authority_revision(revision: str) -> str:
     return f"{_CANONICAL_AUTHORITY_REPOSITORY}@{revision}"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Per-class conformance profile bindings (ADR-0008)
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# A product with several conformance classes declares one fixture profile per class (operator
+# decision 2026-11-12: "one fixture profile per node class; CONFORMANCE owns their content"). The
+# lock binds each declared profile ref to exactly one coordinate under
+# ``resolved_product_closure.conformance_profiles``: the owning repository and revision, the class
+# the profile document itself declares, the materialized path (inside the lock directory) and the
+# raw-byte digest. The single ``conformance_profile`` binding stays the form for existing
+# single-profile locks, unchanged. A lock never admits a profile: every binding records
+# ``authority_status: candidate_not_admitted`` and any other value fails the coordinate check.
+
+_CONFORMANCE_PROFILES_KEY = "conformance_profiles"
+_CONFORMANCE_OWNER_REPOSITORY = "Quantum-L9/l9-conformance"
+_CONFORMANCE_PROFILE_CATALOG = "catalog/INDEX.yaml"
+_DERIVED_LOCK_PROFILE_DIR = "conformance"
+_PROFILE_AUTHORITY_STATUS = "candidate_not_admitted"
+_PROFILE_BINDING_KEYS = frozenset(
+    {
+        "semantic_ref",
+        "conformance_class",
+        "owner_repository",
+        "owner_revision",
+        "path",
+        "digest",
+        "authority_status",
+    }
+)
+
+
+@dataclass(frozen=True)
+class _ProfileBindings:
+    """The verified per-class profile bindings of one lock against one topology."""
+
+    resolved: list[dict[str, Any]]
+    paths: list[Any]
+    coordinate_bound: bool
+    artifact_current: bool
+
+
+def _profile_bindings(
+    bindings: Any,
+    *,
+    lock_root: Path,
+    topology_profiles: Sequence[Any],
+    topology_classes: Sequence[Any],
+) -> _ProfileBindings:
+    """Verify ``conformance_profiles`` coordinates and their materialized bytes.
+
+    Coordinates are bound only when every entry has exactly the binding keys, the refs are unique
+    and equal the topology's ``profile_refs``, the classes are unique and (when the topology
+    declares ``required_classes``) equal them, every path stays inside the lock directory, and no
+    entry claims an authority the lock cannot grant. Artifacts are current only when every file
+    exists, its raw-byte digest equals the bound digest, and the document's own ``id`` and
+    ``conformance_class`` equal the binding's.
+    """
+    entries = bindings if isinstance(bindings, list) else []
+    shaped = [
+        e
+        for e in entries
+        if isinstance(e, dict)
+        and set(e) == _PROFILE_BINDING_KEYS
+        and all(isinstance(e[k], str) and e[k].strip() for k in _PROFILE_BINDING_KEYS)
+    ]
+    refs = [e["semantic_ref"] for e in shaped]
+    classes = [e["conformance_class"] for e in shaped]
+    declared_classes = [c for c in topology_classes if isinstance(c, str)]
+    paths_inside = all(
+        not Path(e["path"]).is_absolute() and _inside(lock_root / e["path"], lock_root)
+        for e in shaped
+    )
+    coordinate_bound = (
+        bool(entries)
+        and len(shaped) == len(entries)
+        and all(_explicit_ref(r) for r in refs)
+        and len(set(refs)) == len(refs)
+        and set(refs) == {r for r in topology_profiles if isinstance(r, str)}
+        and len(set(classes)) == len(classes)
+        and (not declared_classes or set(classes) == set(declared_classes))
+        and all(e["authority_status"] == _PROFILE_AUTHORITY_STATUS for e in shaped)
+        and paths_inside
+    )
+    order = {c: i for i, c in enumerate(declared_classes)}
+    resolved: list[dict[str, Any]] = []
+    artifact_current = coordinate_bound
+    for entry in sorted(
+        shaped,
+        key=lambda e: (
+            order.get(e["conformance_class"], len(order)),
+            e["semantic_ref"],
+        ),
+    ):
+        observed = None
+        path = lock_root / entry["path"]
+        if paths_inside and path.is_file():
+            try:
+                loaded = load_document(path)
+            except (OSError, SemanticCompilerError, yaml.YAMLError):
+                loaded = None
+            document = loaded.document if loaded is not None else None
+            if (
+                loaded is not None
+                and isinstance(document, dict)
+                and document.get("id") == entry["semantic_ref"]
+                and document.get("conformance_class") == entry["conformance_class"]
+            ):
+                observed = loaded.digest
+        artifact_current = artifact_current and observed == entry["digest"]
+        resolved.append(
+            {
+                "semantic_ref": entry["semantic_ref"],
+                "conformance_class": entry["conformance_class"],
+                "owner_repository": entry["owner_repository"],
+                "owner_revision": entry["owner_revision"],
+                "profile_digest": observed,
+                "authority_status": _PROFILE_AUTHORITY_STATUS,
+            }
+        )
+    return _ProfileBindings(
+        resolved=resolved,
+        paths=[e.get("path") for e in entries if isinstance(e, dict)],
+        coordinate_bound=coordinate_bound,
+        artifact_current=artifact_current,
+    )
+
+
+def _resolve_conformance_profiles(
+    topology: Mapping[str, Any],
+    *,
+    conformance_root,
+    conformance_revision: str,
+    lock_dir: Path,
+    repo_root: Path,
+) -> tuple[list[dict[str, Any]], dict[Path, bytes]]:
+    """Each topology-declared profile, resolved from the owner's catalog at one commit.
+
+    The catalog (``catalog/INDEX.yaml``) and every profile are read from the conformance owner's git
+    object store at *conformance_revision* (every object verified against its own id). A profile
+    resolves only when the catalog names it exactly once with a path and digest, the bytes at that
+    path hash to that digest, and the document's ``id`` and ``conformance_class`` equal the
+    catalog's. Anything else is a typed failure and nothing is written.
+    """
+    conformance = topology.get("conformance") if isinstance(topology, Mapping) else None
+    conformance = conformance if isinstance(conformance, Mapping) else {}
+    refs = conformance.get("profile_refs") or []
+    if not isinstance(refs, list) or not all(_explicit_ref(r) for r in refs):
+        raise InvalidRequest(
+            "topology conformance.profile_refs must be explicit refs",
+            diagnostics={"profile_refs": refs},
+        )
+    if len(set(refs)) != len(refs):
+        raise InvalidRequest(
+            "topology conformance.profile_refs repeats a profile",
+            diagnostics={"profile_refs": refs},
+        )
+    try:
+        store = _GitObjectStore(Path(conformance_root))
+        tree = store.commit_tree(conformance_revision)
+        raw_catalog = store.blob_at(tree, _CONFORMANCE_PROFILE_CATALOG)
+    except SemanticCompilerError:
+        raise
+    except Exception as exc:
+        raise UnresolvedReference(
+            "conformance owner object store is unreadable at the revision",
+            diagnostics={"revision": conformance_revision, "error": type(exc).__name__},
+        ) from exc
+    if raw_catalog is None:
+        raise UnresolvedReference(
+            "conformance profile catalog absent at the revision",
+            diagnostics={
+                "catalog": _CONFORMANCE_PROFILE_CATALOG,
+                "revision": conformance_revision,
+            },
+        )
+    catalog = yaml.safe_load(raw_catalog)
+    profiles = catalog.get("profiles") if isinstance(catalog, dict) else None
+    profiles = profiles if isinstance(profiles, list) else []
+    bindings: list[dict[str, Any]] = []
+    outputs: dict[Path, bytes] = {}
+    for ref in refs:
+        matches = [p for p in profiles if isinstance(p, dict) and p.get("id") == ref]
+        if len(matches) != 1:
+            raise UnresolvedReference(
+                "declared conformance profile is not named exactly once by the owner catalog",
+                diagnostics={"profile_ref": ref, "matches": len(matches)},
+            )
+        entry = matches[0]
+        source_path, expected = entry.get("path"), entry.get("digest")
+        conformance_class = entry.get("conformance_class")
+        if not (
+            isinstance(source_path, str)
+            and isinstance(expected, str)
+            and isinstance(conformance_class, str)
+            and conformance_class.strip()
+        ):
+            raise UnresolvedReference(
+                "owner catalog entry lacks a path, digest or conformance class",
+                diagnostics={"profile_ref": ref},
+            )
+        try:
+            raw = store.blob_at(tree, source_path)
+        except SemanticCompilerError:
+            raise
+        except Exception as exc:
+            raise UnresolvedReference(
+                "conformance profile object is unreadable",
+                diagnostics={"profile_ref": ref, "error": type(exc).__name__},
+            ) from exc
+        if raw is None:
+            raise UnresolvedReference(
+                "conformance profile absent at the revision",
+                diagnostics={"profile_ref": ref, "path": source_path},
+            )
+        loaded = load_document_bytes(source_path, raw)
+        document = loaded.document
+        if (
+            loaded.digest != expected
+            or not isinstance(document, dict)
+            or document.get("id") != ref
+            or document.get("conformance_class") != conformance_class
+        ):
+            raise RevisionMismatch(
+                "conformance profile bytes are not the owner catalog's coordinates",
+                diagnostics={
+                    "profile_ref": ref,
+                    "observed_digest": loaded.digest,
+                    "expected_digest": expected,
+                },
+            )
+        relative = f"{_DERIVED_LOCK_PROFILE_DIR}/{PurePosixPath(source_path).name}"
+        output = lock_dir / relative
+        if (
+            not (_inside(output, lock_dir) and _inside(output, repo_root))
+            or output in outputs
+        ):
+            raise InvalidRequest(
+                "derived lock profile output escapes the lock directory or collides",
+                diagnostics={"profile_ref": ref, "path": str(output)},
+            )
+        outputs[output] = raw
+        bindings.append(
+            {
+                "semantic_ref": ref,
+                "conformance_class": conformance_class,
+                "owner_repository": _CONFORMANCE_OWNER_REPOSITORY,
+                "owner_revision": conformance_revision,
+                "path": relative,
+                "digest": loaded.digest,
+                "authority_status": _PROFILE_AUTHORITY_STATUS,
+            }
+        )
+    classes = [b["conformance_class"] for b in bindings]
+    if len(set(classes)) != len(classes):
+        raise InvalidRequest(
+            "two declared conformance profiles bind the same conformance class",
+            diagnostics={"classes": classes},
+        )
+    return bindings, outputs
 
 
 def _verify_canonical_catalog(name: str, raw: bytes) -> dict:
@@ -1411,6 +1674,8 @@ def generate_product_lock(
     authority_root,
     authority_revision: str,
     lock_path,
+    conformance_root=None,
+    conformance_revision: str | None = None,
 ) -> dict:
     """Derive one target product's authority lock from one immutable canonical commit.
 
@@ -1420,7 +1685,21 @@ def generate_product_lock(
     lock. The lock and its catalogs must live inside the target root, so no location enters the
     manifest. Anything unknown, missing, stale, substituted or escaping fails with a typed error and
     writes nothing.
+
+    With *conformance_root* and *conformance_revision* (the conformance owner's object store and one
+    commit), every topology-declared ``conformance.profile_refs`` entry is resolved through the
+    owner's catalog, verified, materialized beside the lock and bound under
+    ``resolved_product_closure.conformance_profiles`` (one coordinate per profile, ADR-0008).
+    Supplying only one of the two is refused.
     """
+    if (conformance_root is None) != (conformance_revision is None):
+        raise InvalidRequest(
+            "conformance profiles resolve only from an owner root at an explicit revision",
+            diagnostics={
+                "conformance_root": conformance_root is not None,
+                "conformance_revision": conformance_revision is not None,
+            },
+        )
     _, topology = _normalized(topology_path)
     _, repository = _normalized(repository_path)
     _normalized(workflow_path)
@@ -1487,7 +1766,20 @@ def generate_product_lock(
                 "derived lock catalog output escapes the lock directory or target root",
                 diagnostics={"catalog": name, "path": str(output)},
             )
+    profile_bindings: list[dict[str, Any]] = []
+    profile_outputs: dict[Path, bytes] = {}
+    declared_profiles = (topology.get("conformance") or {}).get("profile_refs")
+    if conformance_root is not None and declared_profiles:
+        profile_bindings, profile_outputs = _resolve_conformance_profiles(
+            topology,
+            conformance_root=conformance_root,
+            conformance_revision=str(conformance_revision),
+            lock_dir=lock_dir,
+            repo_root=repo_root,
+        )
     sources = {}
+    for output, raw in profile_outputs.items():
+        atomic_write_if_changed_bytes(output, raw)
     for name, raw in resolved.items():
         relative = f"{_DERIVED_LOCK_CATALOG_DIR}/{name}"
         atomic_write_if_changed_bytes(lock_dir / relative, raw)
@@ -1507,6 +1799,8 @@ def generate_product_lock(
             "current_global_sources": sources,
         },
     }
+    if profile_bindings:
+        lock[_RESOLVED_CLOSURE_KEY] = {_CONFORMANCE_PROFILES_KEY: profile_bindings}
     atomic_write_if_changed_text(
         lock_file, yaml.safe_dump(lock, sort_keys=True, allow_unicode=True)
     )
@@ -1533,8 +1827,12 @@ def verify_product_lock(
         lock = yaml.safe_load(lock_file.read_text())
     except Exception:
         return [*failures, "lock_unreadable"]
-    if not isinstance(lock, dict) or set(lock) != _DERIVED_LOCK_KEYS:
+    if not isinstance(lock, dict) or set(lock) - {_RESOLVED_CLOSURE_KEY} != set(
+        _DERIVED_LOCK_KEYS
+    ):
         return [*failures, "lock_shape_not_derived_v3"]
+    if _RESOLVED_CLOSURE_KEY in lock:
+        failures.extend(_derived_profile_failures(lock, lock_dir, topology_path))
     authority = lock.get("authority")
     if lock.get("schema") != _AUTHORITY_LOCK_SCHEMA:
         failures.append("lock_schema")
@@ -1622,6 +1920,31 @@ def verify_product_lock(
             f"source_not_applicable:{name}"
             for name in sorted(set(sources) - applicable)
         )
+    return failures
+
+
+def _derived_profile_failures(lock: dict, lock_dir: Path, topology_path) -> list[str]:
+    """A derived lock's only optional closure: per-class profile bindings, each verified on bytes."""
+    closure = lock.get(_RESOLVED_CLOSURE_KEY)
+    if not isinstance(closure, dict) or set(closure) != {_CONFORMANCE_PROFILES_KEY}:
+        return ["resolved_product_closure_shape_not_derived"]
+    try:
+        topology = load_document(topology_path).document
+    except SemanticCompilerError:
+        return ["conformance_profiles_topology_unreadable"]
+    conformance = topology.get("conformance") if isinstance(topology, dict) else None
+    conformance = conformance if isinstance(conformance, dict) else {}
+    checked = _profile_bindings(
+        closure[_CONFORMANCE_PROFILES_KEY],
+        lock_root=lock_dir,
+        topology_profiles=conformance.get("profile_refs") or [],
+        topology_classes=conformance.get("required_classes") or [],
+    )
+    failures = []
+    if not checked.coordinate_bound:
+        failures.append("conformance_profiles_coordinates")
+    if not checked.artifact_current:
+        failures.append("conformance_profiles_artifacts")
     return failures
 
 
@@ -1757,6 +2080,20 @@ def compile_product(
         conformance_profile_digest = load_document(
             resolved_conformance_profile_path
         ).digest
+
+    # Per-class profile bindings (ADR-0008): a lock binds either the single ``conformance_profile``
+    # (unchanged) or one ``conformance_profiles`` coordinate per declared profile, never both.
+    profiles_declared = conformance_applicable and _CONFORMANCE_PROFILES_KEY in closure
+    profile_bindings = (
+        _profile_bindings(
+            closure.get(_CONFORMANCE_PROFILES_KEY),
+            lock_root=lock_root,
+            topology_profiles=topology_profiles,
+            topology_classes=topology_classes,
+        )
+        if profiles_declared
+        else None
+    )
 
     declared_local_contracts = _declared_local_contract_refs(t, local_contracts)
 
@@ -1982,7 +2319,14 @@ def compile_product(
             )
         )
     # A conformance profile the topology declares must be bound by the lock: absent binding fails closed.
-    if conformance_applicable:
+    if profile_bindings is not None:
+        required_checks["conformance_profile_coordinate_bound"] = (
+            profile_bindings.coordinate_bound and not conformance_binding
+        )
+        required_checks["conformance_profile_artifact_current"] = (
+            profile_bindings.artifact_current
+        )
+    elif conformance_applicable:
         required_checks["conformance_profile_coordinate_bound"] = (
             _explicit_ref(conformance_binding.get("semantic_ref"))
             and conformance_binding.get("semantic_ref") in topology_profiles
@@ -2114,10 +2458,15 @@ def compile_product(
                     "profile_version": conformance_binding.get("profile_version"),
                     "profile_digest": conformance_profile_digest,
                 }
-                if conformance_applicable
+                if conformance_applicable and profile_bindings is None
                 else None
             ),
             "compilation": conformance_compilation.record,
+            **(
+                {"resolved_profile_bindings": profile_bindings.resolved}
+                if profile_bindings is not None
+                else {}
+            ),
         },
         "repository_runtime": {"compiler_domain_ledgers": repo_ledgers},
         "compiler_contracts": {
@@ -2147,6 +2496,11 @@ def compile_product(
             "authority_revision": authority_revision,
             "authority_lock_path": _portable_path(authority_lock_path, repo_root),
             "conformance_profile_path": conformance_binding.get("path"),
+            **(
+                {"conformance_profile_paths": profile_bindings.paths}
+                if profile_bindings is not None
+                else {}
+            ),
             "contract_catalog_path": _portable_path(contract_catalog_path, repo_root),
             "contract_catalog_digest": contract_catalog_digest,
             # Digest of the resolved target-owned contract closure (identity -> declaring-content digest),

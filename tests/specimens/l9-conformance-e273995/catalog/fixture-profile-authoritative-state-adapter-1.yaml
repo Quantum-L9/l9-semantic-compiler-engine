@@ -1,0 +1,89 @@
+schema: l9-conformance/fixture-profile@1
+id: l9.fixture-profile/authoritative-state-adapter@1
+status: candidate
+lifecycle_stage: candidate
+conformance_class: adapter
+scope:
+  product_kind: node
+  archetype_ref: l9.node-archetype/authoritative-state@1
+owner: l9-conformance
+membership:
+- l9.fixture/authoritative-state-requires-adapter@1
+membership_digests:
+  l9.fixture/authoritative-state-requires-adapter@1: sha256:42b9c7ff4505f9fc11a93db0a9d9655fc8dc067c953f7240d469b9c68117c06c
+governing_refs:
+- l9.node-archetypes/global@1
+- l9.conformance-model/global@1
+- l9.contract/conformance-resolution@1
+classification_rule_ref: catalog/INDEX.yaml#authoritative_state_classification
+obligation_source:
+  repository: Quantum-L9/l9-wip
+  revision: da3f4bcb1ed4d287ace1ce16c2d60c91bd98cea7
+  law_index:
+    path: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state/fixtures/conformance/STATE_FIXTURE_CASES.yaml
+    sha256: sha256:90e55346e9c3f258a1c631bb77a533f47a4a918c45c8edf63f12d2e3175fb1e8
+    selector: $.law_index
+  law_source:
+    path: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state/invariants.yaml
+    sha256: sha256:f6fc5abb88b9418339474247fc8a556c8a61a1d700f6184c76fe72feb2934af9
+    revision: l9.state.root/invariants@v3
+obligations:
+- id: O-AS-ADAPTER-STATE-GATE-001
+  law_ref: STATE-GATE-001
+  statement: All inter-node traffic is Gate-mediated.
+  state_law_class: transport
+  verification_class: fixture_replay
+- id: O-AS-ADAPTER-STATE-BUDGET-001
+  law_ref: STATE-BUDGET-001
+  statement: Gate timeout is the sole request-budget authority; State may shrink but never extend it.
+  state_law_class: deadline
+  verification_class: fixture_replay
+- id: O-AS-ADAPTER-STATE-PROVIDER-001
+  law_ref: STATE-PROVIDER-001
+  statement: Public/domain contracts contain no storage-provider syntax or identifiers.
+  state_law_class: provider
+  verification_class: static_inspection
+unresolved:
+- id: U-AS-ADAPTER-2
+  kind: class_assignment
+  statement: The archetype requirements below are not assigned to any conformance class by governing semantics;
+    none is included in this profile.
+  unassigned_archetype_requirements:
+    required_architecture_patterns:
+    - l9.pattern/immutable-revisioned-state@1
+    - l9.pattern/semantic-core-gate-adapter@1
+    - l9.pattern/runnable-node@1
+    - l9.pattern/authority-candidate-admission@1
+    required_semantic_surfaces:
+    - semantic_core
+    - capability_contract
+    - product_topology
+    required_runtime_surfaces:
+    - gate_integration
+    - health
+    - readiness
+    - receipts
+    guarantees:
+    - historical_state_is_not_mutated
+    - corrections_create_new_revisions
+    - authoritative_state_boundary_is_remote_and_shared
+    forbidden:
+    - silent_revision_overwrite
+    - provider_becomes_state_semantic_owner
+    - semantic_ownership_inferred_from_transport
+    - direct_peer_routing_when_gate_is_required
+    - provider_becomes_semantic_owner
+- id: U-AS-ADAPTER-3
+  kind: product_fixture_sets
+  statement: No product-declared fixture set for this archetype/class is known to l9-conformance (State
+    topology profile_refs is empty per coordinator; not independently read).
+  resolution_requires: product-declared fixture set references with digests
+publication:
+  canonical_identity: l9.fixture-profile/authoritative-state-adapter@1
+  immutable_prior_versions: true
+  admitted: false
+does_not_own:
+- global_constitutional_law
+- node_product_semantics
+- state_product_semantics
+- product_release_admission

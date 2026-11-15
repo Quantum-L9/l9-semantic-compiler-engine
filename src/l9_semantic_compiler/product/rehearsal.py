@@ -8,8 +8,10 @@ refusal met on the way: a refusal is evidence, never something patched around.
 Stages, in order:
 
 1. product build and the resolved-manifest gate (every failing gate check is a refusal);
-2. the product's conformance files: ``conformance.harness_surface_ref`` and the single
-   ``fixture_case_refs`` document, resolved through the RepositorySpec on raw bytes;
+2. the product's conformance files: ``conformance.harness_surface_ref`` and either the single
+   ``fixture_case_refs`` document or one document per declared conformance class (ADR-0008,
+   combined deterministically by :func:`combine_fixture_sets`), resolved through the RepositorySpec
+   on raw bytes;
 3. the harness surface (l9.harness-surface/v1, with the product repository and the manifest's interface
    actions as evidence);
 4. Stage 8 lowering (ruling L1, law verification (i)), then the fixture-IR rules with evidence;
@@ -62,56 +64,317 @@ def _refusal(stage: str, code: str, field: str, detail: str) -> dict[str, str]:
     return {"stage": stage, "code": code, "field": field, "detail": detail}
 
 
-def _resolve_conformance_files(
-    topology: Mapping[str, Any], repository: Mapping[str, Any], repo_root: Path
-) -> tuple[Any, list[Any], list[dict[str, str]], dict[str, str]]:
-    conformance = topology.get("conformance") or {}
-    refs = [("harness_surface", conformance.get("harness_surface_ref"))] + [
-        (f"fixture_case_refs[{i}]", r)
-        for i, r in enumerate(conformance.get("fixture_case_refs") or [])
+def _resolve_document(
+    repository: Mapping[str, Any], repo_root: Path, label: str, ref: Any
+) -> tuple[Any, str | None, dict[str, str] | None]:
+    """One declared product file on raw bytes: (document, digest, refusal)."""
+    if not isinstance(ref, Mapping):
+        return (
+            None,
+            None,
+            _refusal(
+                "product_files", "product_file_ref_unresolved", label, "not declared"
+            ),
+        )
+    try:
+        source = resolve_declared_source(
+            repository,
+            repo_root,
+            ref.get("ref"),
+            expected_digest=ref.get("digest"),
+            basis="raw_bytes",
+        )
+    except SemanticCompilerError as exc:
+        code = str(
+            (exc.diagnostics or {}).get("refusal", "product_file_ref_unresolved")
+        )
+        return None, None, _refusal("product_files", code, label, str(exc))
+    return yaml.safe_load(source.content), source.digest, None
+
+
+def _keyed_fixture_sets(
+    conformance: Mapping[str, Any],
+    profile_classes: Mapping[str, str],
+) -> tuple[list[tuple[str, Mapping[str, Any]]], list[dict[str, str]]]:
+    """Per-class fixture-case refs (ADR-0008), in the topology's ``required_classes`` order.
+
+    Every entry names its ``conformance_class`` and ``profile_ref``. Refused, fail closed: an entry
+    without a class among keyed ones, a class the topology does not declare, a second set for one
+    class, a declared class with no set, a profile the topology does not declare or bind to that
+    class, and one profile carried by two sets.
+    """
+    field = "conformance.fixture_case_refs"
+    refs = [r for r in conformance.get("fixture_case_refs") or []]
+    declared = [
+        c for c in conformance.get("required_classes") or [] if isinstance(c, str)
     ]
-    surface, cases, refusals, digests = None, [], [], {}
-    for label, ref in refs:
-        if not isinstance(ref, Mapping):
+    profiles = [p for p in conformance.get("profile_refs") or [] if isinstance(p, str)]
+    refusals: list[dict[str, str]] = []
+    by_class: dict[str, Mapping[str, Any]] = {}
+    seen_profiles: set[str] = set()
+    for i, ref in enumerate(refs):
+        cls = ref.get("conformance_class") if isinstance(ref, Mapping) else None
+        if not isinstance(cls, str) or not cls.strip():
             refusals.append(
                 _refusal(
                     "product_files",
-                    "product_file_ref_unresolved",
-                    label,
-                    "not declared",
+                    "fixture_case_set_class_missing",
+                    f"{field}[{i}]",
+                    "keyed fixture-case sets name a conformance_class on every entry",
                 )
             )
             continue
-        try:
-            source = resolve_declared_source(
-                repository,
-                repo_root,
-                ref.get("ref"),
-                expected_digest=ref.get("digest"),
-                basis="raw_bytes",
+        if cls not in declared:
+            refusals.append(
+                _refusal(
+                    "product_files",
+                    "fixture_case_set_class_undeclared",
+                    f"{field}[{cls}]",
+                    f"class {cls} is not in conformance.required_classes",
+                )
             )
-        except SemanticCompilerError as exc:
-            code = str(
-                (exc.diagnostics or {}).get("refusal", "product_file_ref_unresolved")
-            )
-            refusals.append(_refusal("product_files", code, label, str(exc)))
             continue
-        digests[label] = source.digest
-        document = yaml.safe_load(source.content)
-        if label == "harness_surface":
-            surface = document
-        else:
-            cases.append(document)
-    if not refusals and len(cases) != 1:
-        refusals.append(
-            _refusal(
-                "product_files",
-                "fixture_case_documents_not_one",
-                "conformance.fixture_case_refs",
-                f"{len(cases)} documents; combining several is not defined",
+        if cls in by_class:
+            refusals.append(
+                _refusal(
+                    "product_files",
+                    "fixture_case_set_duplicate",
+                    f"{field}[{cls}]",
+                    f"class {cls} has more than one fixture-case set",
+                )
             )
+            continue
+        profile = ref.get("profile_ref")
+        if not isinstance(profile, str) or profile not in profiles:
+            refusals.append(
+                _refusal(
+                    "product_files",
+                    "fixture_case_set_profile_undeclared",
+                    f"{field}[{cls}].profile_ref",
+                    f"profile {profile!r} is not in conformance.profile_refs",
+                )
+            )
+            continue
+        if profile in seen_profiles:
+            refusals.append(
+                _refusal(
+                    "product_files",
+                    "fixture_case_set_duplicate",
+                    f"{field}[{cls}].profile_ref",
+                    f"profile {profile} is carried by more than one fixture-case set",
+                )
+            )
+            continue
+        bound = profile_classes.get(profile)
+        if bound != cls:
+            refusals.append(
+                _refusal(
+                    "product_files",
+                    "fixture_case_set_profile_class_mismatch",
+                    f"{field}[{cls}].profile_ref",
+                    f"the lock binds {profile} to class {bound!r}, not {cls}",
+                )
+            )
+            continue
+        seen_profiles.add(profile)
+        by_class[cls] = ref
+    refusals.extend(
+        _refusal(
+            "product_files",
+            "fixture_case_set_missing",
+            f"{field}[{cls}]",
+            f"declared class {cls} has no fixture-case set",
         )
-    return surface, cases, refusals, digests
+        for cls in declared
+        if cls not in by_class
+        and not any(r["field"].startswith(f"{field}[{cls}]") for r in refusals)
+    )
+    return [(cls, by_class[cls]) for cls in declared if cls in by_class], refusals
+
+
+_COMBINED_LISTS = ("law_index", "fixture_cases", "unresolved")
+
+
+def combine_fixture_sets(
+    sets: list[tuple[str, Mapping[str, Any]]],
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], list[dict[str, str]]]:
+    """Combine per-class fixture-case documents into one product fixture document (ADR-0008).
+
+    Deterministic: the sets are taken in the topology's ``required_classes`` order and their
+    ``law_index``, ``fixture_cases`` and ``unresolved`` lists are concatenated in that order. Every
+    other block a set carries must be identical in every set that carries it, and is carried once.
+    Refused, fail closed: a list block that is not a list, a law or case owned by two sets, an
+    unresolved entry naming a case of another set, and a non-list block that differs between sets.
+    A case may cite laws of any set: a law's obligation is witnessed by every case citing it.
+
+    Returns the combined document, one summary per set (class, case ids, law refs) and refusals.
+    """
+    refusals: list[dict[str, str]] = []
+    combined: dict[str, Any] = {name: [] for name in _COMBINED_LISTS}
+    shared: dict[str, tuple[str, Any]] = {}
+    law_owner: dict[str, str] = {}
+    case_owner: dict[str, str] = {}
+    summaries: list[dict[str, Any]] = []
+    for cls, document in sets:
+        field = f"fixture_case_set[{cls}]"
+        if not isinstance(document, Mapping):
+            refusals.append(
+                _refusal(
+                    "fixtures", "fixture_case_set_malformed", field, "not a mapping"
+                )
+            )
+            continue
+        lists: dict[str, list[Any]] = {}
+        bad: list[str] = []
+        for name in _COMBINED_LISTS:
+            value = document.get(name)
+            if isinstance(value, list):
+                lists[name] = value
+            else:
+                bad.append(name)
+        if bad:
+            refusals.extend(
+                _refusal(
+                    "fixtures",
+                    "fixture_case_set_malformed",
+                    f"{field}.{n}",
+                    "not a list",
+                )
+                for n in bad
+            )
+            continue
+        laws = [e.get("law_ref") for e in lists["law_index"] if isinstance(e, Mapping)]
+        cases = [c.get("id") for c in lists["fixture_cases"] if isinstance(c, Mapping)]
+        for kind, owner, keys in (
+            ("law", law_owner, laws),
+            ("case", case_owner, cases),
+        ):
+            for key in keys:
+                if not isinstance(key, str):
+                    continue
+                if key in owner:
+                    refusals.append(
+                        _refusal(
+                            "fixtures",
+                            f"fixture_case_set_{kind}_duplicate",
+                            f"{field}({key})",
+                            f"{kind} {key} is owned by sets {owner[key]} and {cls}",
+                        )
+                    )
+                else:
+                    owner[key] = cls
+        for entry in lists["unresolved"]:
+            case_ref = entry.get("case_ref") if isinstance(entry, Mapping) else None
+            if case_ref not in cases:
+                refusals.append(
+                    _refusal(
+                        "fixtures",
+                        "fixture_case_set_unresolved_foreign_case",
+                        f"{field}.unresolved({case_ref})",
+                        "an unresolved entry names a case of its own set only",
+                    )
+                )
+        for name, value in document.items():
+            if name in _COMBINED_LISTS:
+                continue
+            if name in shared and shared[name][1] != value:
+                refusals.append(
+                    _refusal(
+                        "fixtures",
+                        "fixture_case_sets_block_differs",
+                        f"{field}.{name}",
+                        f"{name} differs from set {shared[name][0]}",
+                    )
+                )
+            shared.setdefault(name, (cls, value))
+        for name in _COMBINED_LISTS:
+            combined[name].extend(lists[name])
+        summaries.append(
+            {
+                "conformance_class": cls,
+                "case_ids": [c for c in cases if isinstance(c, str)],
+                "law_refs": [law for law in laws if isinstance(law, str)],
+            }
+        )
+    if refusals:
+        return None, summaries, refusals
+    for name, (_, value) in shared.items():
+        combined[name] = value
+    return combined, summaries, []
+
+
+def _resolve_conformance_files(
+    topology: Mapping[str, Any],
+    repository: Mapping[str, Any],
+    repo_root: Path,
+    profile_classes: Mapping[str, str] | None = None,
+) -> tuple[Any, list[Any], list[dict[str, str]], dict[str, str], list[dict[str, Any]]]:
+    """The harness surface and the product fixture document(s).
+
+    Unkeyed (no entry names a ``conformance_class``): exactly one fixture-case document, unchanged.
+    Keyed (ADR-0008): one document per declared class, combined by :func:`combine_fixture_sets`;
+    the returned ``sets`` record each class's profile, ref, digest, case ids and law refs.
+    """
+    conformance = topology.get("conformance") or {}
+    entries = conformance.get("fixture_case_refs") or []
+    keyed = any(isinstance(r, Mapping) and "conformance_class" in r for r in entries)
+    surface, digest_, refusal = _resolve_document(
+        repository, repo_root, "harness_surface", conformance.get("harness_surface_ref")
+    )
+    refusals: list[dict[str, str]] = [refusal] if refusal else []
+    digests: dict[str, str] = {"harness_surface": digest_} if digest_ else {}
+    if not keyed:
+        cases = []
+        for i, ref in enumerate(entries):
+            label = f"fixture_case_refs[{i}]"
+            document, digest_, refusal = _resolve_document(
+                repository, repo_root, label, ref
+            )
+            if refusal:
+                refusals.append(refusal)
+                continue
+            digests[label] = str(digest_)
+            cases.append(document)
+        if not refusals and len(cases) != 1:
+            refusals.append(
+                _refusal(
+                    "product_files",
+                    "fixture_case_documents_not_one",
+                    "conformance.fixture_case_refs",
+                    f"{len(cases)} documents; unkeyed fixture-case refs name exactly one "
+                    "(per-class sets name a conformance_class on every entry)",
+                )
+            )
+        return surface, cases, refusals, digests, []
+    keyed_sets, set_refusals = _keyed_fixture_sets(conformance, profile_classes or {})
+    refusals.extend(set_refusals)
+    documents: list[tuple[str, Mapping[str, Any]]] = []
+    sets: list[dict[str, Any]] = []
+    for cls, ref in keyed_sets:
+        label = f"fixture_case_refs[{cls}]"
+        document, digest_, refusal = _resolve_document(
+            repository, repo_root, label, ref
+        )
+        if refusal:
+            refusals.append(refusal)
+            continue
+        digests[label] = str(digest_)
+        documents.append((cls, document))
+        sets.append(
+            {
+                "conformance_class": cls,
+                "profile_ref": ref["profile_ref"],
+                "fixture_case_ref": ref.get("ref"),
+                "fixture_case_digest": digest_,
+            }
+        )
+    if refusals:
+        return surface, [], refusals, digests, sets
+    combined, summaries, combine_refusals = combine_fixture_sets(documents)
+    refusals.extend(combine_refusals)
+    for entry, summary in zip(sets, summaries, strict=True):
+        entry.update(case_ids=summary["case_ids"], law_refs=summary["law_refs"])
+    return surface, [combined] if combined is not None else [], refusals, digests, sets
 
 
 def rehearse(
@@ -172,11 +435,34 @@ def rehearse(
         for r in coordinate_contract_index(repository, repo_root)[1]
     )
     topology = yaml.safe_load(Path(topology_path).read_text())
-    surface, cases, file_refusals, digests = _resolve_conformance_files(
-        topology, repository, repo_root
+    bindings = {
+        b["semantic_ref"]: b
+        for b in (manifest.get("conformance") or {}).get("resolved_profile_bindings")
+        or []
+        if isinstance(b, Mapping)
+    }
+    profile_classes = {ref: b["conformance_class"] for ref, b in bindings.items()}
+    surface, cases, file_refusals, digests, sets = _resolve_conformance_files(
+        topology, repository, repo_root, profile_classes
     )
     refusals.extend(file_refusals)
     record["digests"].update(digests)
+    if sets:
+        # Per-class fixture-case sets, each digest-bound, in required_classes order (ADR-0008).
+        record["fixture_case_sets"] = [
+            {
+                **entry,
+                "profile_digest": bindings[entry["profile_ref"]]["profile_digest"],
+                "profile_owner_repository": bindings[entry["profile_ref"]][
+                    "owner_repository"
+                ],
+                "profile_owner_revision": bindings[entry["profile_ref"]][
+                    "owner_revision"
+                ],
+                "authority_status": bindings[entry["profile_ref"]]["authority_status"],
+            }
+            for entry in sets
+        ]
     if driver is not None:
         # Ruling D2/D3: an explicit input, checked statically; imported only by the suite runner.
         factory, driver_refusals = resolve_driver_factory(driver, repository, repo_root)
