@@ -2,6 +2,20 @@
 
 Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") and `docs/adr/`.
 
+## 0.16.0 (2026-11-15)
+
+- New command `birth-closure` (ADR-0007): `birth-requirements.json` (birth class, conformance
+  requirement, one profile admission candidate per required class) and, when the topology declares
+  `conformance.final_conformance_required: true`, the conformance closure under `conformance/`
+  (`closure.json` `l9.conformance-closure/v1`, conformance IR, fixture IR, pytest/v2 suite, node
+  artifact). A required closure that cannot be built refuses with exit 2; it is never omitted.
+- Compiler-local candidate binding `l9.binding/conformance-closure@1`: byte-exact fixture-IR,
+  conformance-IR and harness-surface schemas from `Quantum-L9/.github@41df652b` (v3.40.0
+  candidate), verified before use; closures record `candidate_not_admitted`.
+- New optional RepositorySpec fields `repository_structure.conformance_driver` and
+  `repository.birth_class`.
+- `rehearse()` records the validated fixture IR under `artifacts.fixture_ir`.
+
 ## 0.15.0 (2026-11-15)
 
 - `.l9/repo-contracts.json` adds `tooling_profile` (`python` | `typescript` |

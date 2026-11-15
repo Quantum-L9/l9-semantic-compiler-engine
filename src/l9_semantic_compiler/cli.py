@@ -43,6 +43,11 @@ from .product.compiler import (
     write_product_build,
     write_repo_contracts,
 )
+from .product.birth_closure import (
+    clear_birth_closure,
+    compile_birth_closure,
+    write_birth_closure,
+)
 from .selfhost.reconcile import reconcile
 
 
@@ -130,6 +135,34 @@ def main(argv=None):
         "--agents-md",
         default=None,
         help="retired in 0.14.0 (ADR-0005): AGENTS.md is compiled; declare product prose instead",
+    )
+    bc = sub.add_parser(
+        "birth-closure",
+        help="Birth requirements and, when required, the conformance closure (ADR-0007)",
+        description=(
+            "Write <output-dir>/birth-requirements.json (birth class, conformance requirement, "
+            "profile admission candidates) and, when the product declares "
+            "conformance.final_conformance_required: true, the conformance closure under "
+            "<output-dir>/conformance/ (closure.json, conformance IR, fixture IR, pytest/v2 suite, "
+            "node artifact). Exit 2 when a required closure cannot be built: it never omits one."
+        ),
+    )
+    bc.add_argument("--output-dir", required=True)
+    bc.add_argument("--topology", default="product-topology.yaml")
+    bc.add_argument("--repository-spec", default="repository-spec.yaml")
+    bc.add_argument("--workflow-spec", default="workflow-spec.yaml")
+    bc.add_argument("--authority-lock", default="semantics.lock.yaml")
+    bc.add_argument("--contract-catalog", default="contracts/compiler-core.yaml")
+    bc.add_argument("--authority-root", default=None)
+    bc.add_argument(
+        "--target-binding",
+        required=True,
+        help="admitted target binding coordinate, e.g. l9.binding/python-gate-node@1",
+    )
+    bc.add_argument(
+        "--source-revision",
+        default=None,
+        help="exact product source revision the closure binds (required when conformance is)",
     )
     pl = sub.add_parser("product-lock")
     pl.add_argument("--topology", required=True)
@@ -465,6 +498,60 @@ def main(argv=None):
             },
         )
         print(yaml.safe_dump(report, sort_keys=True))
+        return 0
+    if args.cmd == "birth-closure":
+        out = Path(args.output_dir)
+        repo_root = Path(args.repository_spec).resolve().parent
+        try:
+            if out.resolve() == repo_root or repo_root in out.resolve().parents:
+                raise OutputPathForbidden(
+                    "birth-closure output must not be inside the product source tree",
+                    diagnostics={"output_dir": str(out)},
+                )
+            # A refusal must never leave an earlier run's closure claiming this product has one.
+            clear_birth_closure(out)
+            closure = compile_birth_closure(
+                topology_path=Path(args.topology),
+                repository_path=Path(args.repository_spec),
+                workflow_path=Path(args.workflow_spec),
+                authority_lock_path=Path(args.authority_lock),
+                target_binding=args.target_binding,
+                source_revision=args.source_revision,
+                contract_catalog_path=Path(args.contract_catalog),
+                authority_root=args.authority_root,
+            )
+            written = write_birth_closure(closure, out, product_root=repo_root)
+        except SemanticCompilerError as exc:
+            print(
+                yaml.safe_dump(
+                    {
+                        "status": "refused",
+                        "typed_failure": exc.typed_ref,
+                        "message": str(exc),
+                        "diagnostics": exc.diagnostics,
+                    },
+                    sort_keys=True,
+                    allow_unicode=True,
+                )
+            )
+            return 2
+        requirements = closure.requirements
+        print(
+            yaml.safe_dump(
+                {
+                    "status": "closure_compiled"
+                    if requirements["conformance"]["required"]
+                    else "conformance_not_required",
+                    "birth_class": requirements["birth_class"],
+                    "admission_candidates": [
+                        c["profile_ref"] or f"<undeclared:{c['conformance_class']}>"
+                        for c in requirements["conformance"]["admission_candidates"]
+                    ],
+                    "files": written,
+                },
+                sort_keys=True,
+            )
+        )
         return 0
     if args.cmd == "repo-contracts":
         out = Path(args.output_dir)

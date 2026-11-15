@@ -244,6 +244,7 @@ def rehearse(
     record["digests"]["fixture_ir"] = digest(fixture_ir)
     if refusals:
         return record
+    record["artifacts"]["fixture_ir"] = fixture_ir
 
     conformance_ir = derive_conformance_ir(
         fixture_ir,

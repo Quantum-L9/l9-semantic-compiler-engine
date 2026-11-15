@@ -1,0 +1,38 @@
+# Compiler-local candidate binding of the conformance-closure IR schemas (ADR-0007).
+#
+# The three files beside this record are byte-exact copies of Quantum-L9/.github semantics at the
+# commit that introduced them (Semantic Foundation v3.40.0, ADR-037). That release is an ADDITIVE
+# SUCCESSOR CANDIDATE: these schemas are NOT admitted. Every closure built from them records
+# `authority_status: candidate_not_admitted`; a closure is derived evidence input, never authority
+# (L9-DERIVED-001), and a conformance run over it is at most a candidate-authority rehearsal.
+#
+# The compiler verifies each file's SHA-256 `digest` before use; a mismatch is a refusal, never a
+# fallback. `git_blob_sha1` is provenance (the source blob), proven by the test suite. Replacing
+# these bytes requires a new binding version.
+schema: l9.semantic-compiler.schema-binding/v1
+binding_ref: l9.binding/conformance-closure@1
+authority_status: candidate_not_admitted
+source:
+  repository: Quantum-L9/.github
+  revision: 41df652bdbe6071feed06e8c21fdf1f4230bf38e
+  release: v3.40.0
+  release_status: ADDITIVE SUCCESSOR CANDIDATE
+schemas:
+  fixture_ir:
+    ref: l9.fixture-ir/v1
+    path: fixture_ir.schema.yaml
+    source_path: semantics/fixture_ir.schema.yaml
+    git_blob_sha1: 742fc013fb59279aff31c19c6bb5b071af0f04db
+    digest: sha256:8d9443ba1222171c06464af7279081e19f79be5e0ce2e172e22c08e18dff4a14
+  conformance_ir:
+    ref: l9.conformance-ir/v1
+    path: conformance_ir.schema.yaml
+    source_path: semantics/conformance_ir.schema.yaml
+    git_blob_sha1: 4d57380e20fdc418467770c56dfb432eea22de58
+    digest: sha256:d944cd322867327198671abc6ff302d132929d2f9fde56f21fe49816b207a8d6
+  harness_surface:
+    ref: l9.harness-surface/v1
+    path: harness_surface.schema.yaml
+    source_path: semantics/harness_surface.schema.yaml
+    git_blob_sha1: b3a468b415c1bb5838b4fac968638d331b25da6f
+    digest: sha256:e7182acefd2d28b25bf057b70a3c034c3be5bff22c86bc0ca919d5737a0efe7b
