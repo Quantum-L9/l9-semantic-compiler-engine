@@ -54,6 +54,8 @@ The self-host repository projection uses the same target-observation mechanism a
 
 ## Adversarial hardening
 
+Version 0.16.1 packages the full import closure of the declared conformance driver into the compiled node (harness source itself stays excluded), refusing when a harness-imported product module cannot be included.
+
 Version 0.16.0 adds `birth-closure` (ADR-0007): for every factory birth it emits `birth-requirements.json` (birth class, conformance requirement, profile admission candidates) and, when the product declares `conformance.final_conformance_required: true`, a digest-bound conformance closure (`closure.json`, conformance IR, fixture IR, pytest/v2 suite, node artifact) for the l9-conformance runner, or refuses with every typed gap; it never omits a required closure. Its IR schemas are the v3.40.0 candidates, so closures are `candidate_not_admitted`.
 
 Version 0.15.0 adds `tooling_profile` (`python`, `typescript` or `python+typescript`) to `.l9/repo-contracts.json`, beside `compiled_documents`, derived only from the ProductTopology's declared `distribution.artifact_forms` (ADR-0006), never from file shapes; undeclared or unmapped ecosystems omit it and record a typed Unknown so the factory refuses. State is `python`.

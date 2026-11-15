@@ -196,3 +196,59 @@ def test_import_closure_root_refusals(tmp_path):
         bound_import_closure(
             tmp_path, ["src/app/absent.py::S"], implementation_roots=["src/"]
         )
+
+
+_HARNESS_TREE = {
+    "src/app/__init__.py": "",
+    "src/app/service.py": "",
+    "src/app/retention.py": "from .util import x\n",
+    "src/app/util.py": "x = 1\n",
+    "src/app_harness/__init__.py": "",
+    "src/app_harness/controls.py": "import yaml\nfrom app.retention import x\n",
+    "src/app_harness/driver.py": "from .controls import x\n\ndef create_driver():\n    return x\n",
+}
+
+
+def test_harness_seed_closure_carries_product_modules_only(tmp_path):
+    _tree(tmp_path, _HARNESS_TREE)
+    closure = bound_import_closure(
+        tmp_path,
+        ["src/app/service.py::S"],
+        implementation_roots=["src/"],
+        excluded_roots=(("src", "app_harness"),),
+        harness_seeds=["src/app_harness/driver.py"],
+    )
+    # retention.py is reached only through the harness, util.py only through retention.py.
+    assert closure.files == (
+        "src/app/__init__.py",
+        "src/app/retention.py",
+        "src/app/service.py",
+        "src/app/util.py",
+    )
+    assert "yaml" not in closure.external_modules  # harness-only dependency
+
+
+def test_harness_seed_refusals(tmp_path):
+    _tree(
+        tmp_path, {**_HARNESS_TREE, "src/app/retention.py": "from .absent import y\n"}
+    )
+    with pytest.raises(UnresolvedReference) as exc:  # product module without source
+        bound_import_closure(
+            tmp_path,
+            ["src/app/service.py::S"],
+            implementation_roots=["src/"],
+            excluded_roots=(("src", "app_harness"),),
+            harness_seeds=["src/app_harness/driver.py"],
+        )
+    assert exc.value.diagnostics == {
+        "module": "app.absent",
+        "importer": "app.retention",
+    }
+    with pytest.raises(UnresolvedReference, match="not under a declared"):
+        bound_import_closure(
+            tmp_path,
+            ["src/app/service.py::S"],
+            implementation_roots=["src/"],
+            excluded_roots=(("src", "app_harness"),),
+            harness_seeds=["src/app/util.py"],
+        )

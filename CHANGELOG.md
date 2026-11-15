@@ -2,6 +2,21 @@
 
 Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") and `docs/adr/`.
 
+## 0.16.1 (2026-11-15)
+
+- Fix (`node-build`, `birth-closure`): the compiled node now carries every product module the
+  declared conformance driver (`repository_structure.conformance_driver`) imports. The static import
+  closure was seeded only from the Gate-bound coordinates and runtime seeds, so a product module
+  reached only through the conformance harness was silently dropped (State: `l9_state/retention.py`,
+  imported by `l9_state_conformance_harness`, made every executable conformance case `error` against
+  the compiled node). The driver module now seeds the closure: harness files are traversed but never
+  packaged and add no node dependencies; every product module they reach, and its own closure, is
+  packaged. Fail closed: a declared driver that does not resolve, or a harness-imported product
+  module with no source file, refuses node-build naming the module and its importer.
+- Node manifest `packaging.conformance_driver_seeds` records the driver module that seeded the
+  closure (empty when no driver is declared).
+- The version-stamped 711da68 rehearsal conformance-IR digest is re-pinned.
+
 ## 0.16.0 (2026-11-15)
 
 - New command `birth-closure` (ADR-0007): `birth-requirements.json` (birth class, conformance

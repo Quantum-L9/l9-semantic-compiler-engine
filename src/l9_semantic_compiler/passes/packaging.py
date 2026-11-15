@@ -295,6 +295,7 @@ def bound_import_closure(
     *,
     implementation_roots: Sequence[Any],
     excluded_roots: Sequence[tuple[str, ...]] = (),
+    harness_seeds: Iterable[str] = (),
 ) -> ImportClosure:
     """The bound files plus every product module statically importable from them (operator D-CLOSURE).
 
@@ -305,6 +306,13 @@ def bound_import_closure(
     with a non-literal name, a relative import escaping the root, or a product-namespace module
     with no source file is refused. A module resolving under an ``excluded_roots`` path (a declared
     conformance harness root) is refused, naming the module that imports it.
+
+    ``harness_seeds`` are harness-root source files (the declared conformance driver) whose product
+    imports the node must carry: the harness runs against the node, so every product module it reaches
+    is part of the closure. Harness files are traversed but never included, may import each other,
+    and contribute no external modules (harness-only dependencies are not node dependencies). A
+    harness seed not under a declared harness root, or a product module the harness imports that has
+    no source file, is refused -- never silently omitted.
     """
     roots = []
     for root in implementation_roots:
@@ -322,31 +330,45 @@ def bound_import_closure(
         if (p.is_dir() and (p / "__init__.py").is_file()) or p.suffix == ".py"
     }
     files: set[PurePosixPath] = set()
+    harness_files: set[PurePosixPath] = set()
     external: set[str] = set()
     pending: list[PurePosixPath] = []
 
-    def add(path: PurePosixPath) -> None:
-        if path not in files:
+    def in_harness(path: PurePosixPath) -> bool:
+        return any(path.parts[: len(r)] == r for r in excluded_roots)
+
+    def admit(
+        path: PurePosixPath, dotted: str, importer: str, from_harness: bool
+    ) -> None:
+        if in_harness(path):
+            if not from_harness:
+                raise UnresolvedReference(
+                    "import closure enters a conformance harness root",
+                    diagnostics={
+                        "module": dotted,
+                        "path": str(path),
+                        "importer": importer,
+                    },
+                )
+            if path not in harness_files:
+                harness_files.add(path)
+                pending.append(path)
+        elif path not in files:
             files.add(path)
             pending.append(path)
 
-    def admit(path: PurePosixPath, dotted: str, importer: str) -> None:
-        if any(path.parts[: len(r)] == r for r in excluded_roots):
-            raise UnresolvedReference(
-                "import closure enters a conformance harness root",
-                diagnostics={"module": dotted, "path": str(path), "importer": importer},
-            )
-        add(path)
-
-    def add_module(dotted: str, *, required: bool, importer: str) -> bool:
+    def add_module(
+        dotted: str, *, required: bool, importer: str, from_harness: bool = False
+    ) -> bool:
         resolved = _module_file(base, roots, dotted)
         if resolved is None:
             if required:
                 raise UnresolvedReference(
-                    "product module has no source file", diagnostics={"module": dotted}
+                    "product module has no source file",
+                    diagnostics={"module": dotted, "importer": importer},
                 )
             return False
-        admit(resolved, dotted, importer)
+        admit(resolved, dotted, importer, from_harness)
         parts = dotted.split(".")
         for i in range(1, len(parts)):
             parent = _module_file(base, roots, ".".join(parts[:i]))
@@ -355,7 +377,7 @@ def bound_import_closure(
                     "package on the import path has no __init__.py",
                     diagnostics={"module": ".".join(parts[:i])},
                 )
-            admit(parent, ".".join(parts[:i]), importer)
+            admit(parent, ".".join(parts[:i]), importer, from_harness)
         return True
 
     for coordinate in coordinates:
@@ -366,6 +388,24 @@ def bound_import_closure(
             )
         _, dotted = _module_name(path, roots)
         add_module(dotted, required=True, importer=f"<bound coordinate {coordinate}>")
+    for seed in harness_seeds:
+        path = _relative(str(seed).partition("::")[0])
+        if not in_harness(path):
+            raise UnresolvedReference(
+                "conformance driver seed is not under a declared conformance harness root",
+                diagnostics={"path": str(path)},
+            )
+        if not (base / Path(*path.parts)).is_file():
+            raise UnresolvedReference(
+                "conformance driver seed is not a file", diagnostics={"path": str(path)}
+            )
+        _, dotted = _module_name(path, roots)
+        add_module(
+            dotted,
+            required=True,
+            importer=f"<conformance driver {seed}>",
+            from_harness=True,
+        )
     while pending:
         current = pending.pop()
         absolute = base / Path(*current.parts)
@@ -375,6 +415,7 @@ def bound_import_closure(
                 diagnostics={"path": str(current)},
             )
         _, module = _module_name(current, roots)
+        from_harness = current in harness_files
         try:
             tree = ast.parse(absolute.read_bytes(), filename=str(current))
         except SyntaxError as exc:
@@ -386,12 +427,19 @@ def bound_import_closure(
         ):
             top = target.partition(".")[0]
             if top not in product_tops:
-                if top:
+                if top and not from_harness:
                     external.add(top)
                 continue
-            add_module(target, required=True, importer=module)
+            add_module(
+                target, required=True, importer=module, from_harness=from_harness
+            )
             for name in names:
-                add_module(f"{target}.{name}", required=False, importer=module)
+                add_module(
+                    f"{target}.{name}",
+                    required=False,
+                    importer=module,
+                    from_harness=from_harness,
+                )
     return ImportClosure(
         tuple(sorted(p.as_posix() for p in files)), tuple(sorted(external))
     )

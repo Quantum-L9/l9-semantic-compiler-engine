@@ -7,11 +7,13 @@ sit inside an implementation root but never equal or contain one.
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 import pytest
 import yaml
 from test_implementation import _rewrite_topology
+from test_node_distribution import STATE_PACKAGING
 from test_python_node import _node, _state_with_registration_symbol
 
 from l9_semantic_compiler.engine.errors import (
@@ -258,3 +260,82 @@ def test_declared_harness_surface_without_roots_is_refused(tmp_path):
         exc.value.diagnostics["field"]
         == "repository_structure.conformance_harness_roots"
     )
+
+
+# ── conformance driver import closure (lane M) ───────────────────────────────
+
+DRIVER = f"{HARNESS}driver.py"
+# A product module reached only by the conformance harness: no bound coordinate, runtime seed or
+# other product module imports it (the l9_state/retention.py omission of 0.16.0).
+HARNESS_ONLY = "src/l9_state/harness_only_retention.py"
+
+
+def _with_driver(args, driver="l9_state_conformance_harness.driver:create_driver"):
+    root = _repository(args).parent
+    (root / HARNESS_ONLY).write_text("def prepare_plan():\n    return ()\n")
+    (root / DRIVER).write_text(
+        "import yaml  # noqa: F401 -- harness-only dependency, not a node dependency\n"
+        "from l9_state.harness_only_retention import prepare_plan\n\n"
+        "from .controls import FixtureClock\n\n\n"
+        "def create_driver():\n    return prepare_plan, FixtureClock\n"
+    )
+    path = _repository(args)
+    repository = yaml.safe_load(path.read_text())
+    packaging = copy.deepcopy(STATE_PACKAGING)
+    packaging["build_system"]["package_dir"] = {"": "src"}
+    repository["packaging"] = packaging
+    repository["repository_structure"]["conformance_driver"] = driver
+    path.write_text(yaml.safe_dump(repository, sort_keys=False))
+    return args
+
+
+def _packaged(build):
+    return {a.relative_path for a in build.plan.artifacts}
+
+
+def test_harness_only_product_module_is_absent_without_a_declared_driver(tmp_path):
+    args = _state_with_harness(tmp_path / "state")
+    (_repository(args).parent / HARNESS_ONLY).write_text("X = 1\n")
+    assert HARNESS_ONLY not in _packaged(_node(args))
+
+
+def test_driver_import_closure_is_packaged_without_harness_source(tmp_path):
+    build = _node(_with_driver(_state_with_harness(tmp_path / "state")))
+    packaged = _packaged(build)
+    assert HARNESS_ONLY in packaged
+    assert not any(p.startswith(HARNESS) for p in packaged)
+    packaging = build.manifest["packaging"]
+    assert packaging["conformance_driver_seeds"] == [DRIVER]
+    assert HARNESS_ONLY in {e["path"] for e in packaging["included_bound_sources"]}
+    # Harness-only dependencies are not node dependencies.
+    assert "yaml" not in packaging["external_modules"]
+    out = tmp_path / "node"
+    write_node_build(build, out)
+    assert (out / HARNESS_ONLY).is_file()
+    assert verify_node_build(out)["packaging"]["conformance_driver_seeds"] == [DRIVER]
+
+
+def test_driver_importing_a_product_module_without_source_is_refused(tmp_path):
+    args = _with_driver(_state_with_harness(tmp_path / "state"))
+    (_repository(args).parent / HARNESS_ONLY).unlink()
+    with pytest.raises(UnresolvedReference) as exc:
+        _node(args)
+    assert exc.value.diagnostics["module"] == "l9_state.harness_only_retention"
+    assert exc.value.diagnostics["importer"] == "l9_state_conformance_harness.driver"
+
+
+@pytest.mark.parametrize(
+    "driver",
+    [
+        "not a factory",
+        "l9_state_conformance_harness.absent:create_driver",
+        "l9_state_conformance_harness.driver:undefined_factory",
+        "l9_state.service:StateService",  # outside every harness root
+    ],
+)
+def test_unresolvable_declared_driver_fails_closed(tmp_path, driver):
+    args = _with_driver(_state_with_harness(tmp_path / "state"), driver=driver)
+    with pytest.raises(UnresolvedReference) as exc:
+        _node(args)
+    assert exc.value.diagnostics["field"] == "repository_structure.conformance_driver"
+    assert exc.value.diagnostics["refusals"]

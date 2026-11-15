@@ -32,6 +32,7 @@ from ..passes.implementation import (
 )
 from ..passes.conformance import COMPILED, compile_conformance_stages
 from ..passes.declared_sources import coordinate_contract_index
+from ..passes.driver_factory import resolve_driver_factory
 from ..passes.packaging import (
     bound_import_closure,
     bound_source_artifacts,
@@ -2398,6 +2399,32 @@ def _bound_coordinates(value: Any) -> set[str]:
     return found
 
 
+def _conformance_driver_seeds(
+    repository: Mapping[str, Any], repo_root: Path
+) -> tuple[str, ...]:
+    """The declared conformance driver module as an import-closure seed, or nothing if undeclared.
+
+    A declared driver that does not resolve (``resolve_driver_factory`` refusals) fails closed: the
+    node cannot be shown to carry the product modules its conformance harness imports.
+    """
+    structure = repository.get("repository_structure")
+    driver = (
+        structure.get("conformance_driver") if isinstance(structure, Mapping) else None
+    )
+    if driver is None:
+        return ()
+    record, refusals = resolve_driver_factory(driver, repository, repo_root)
+    if record is None:
+        raise UnresolvedReference(
+            "declared conformance driver does not resolve; its import closure cannot be packaged",
+            diagnostics={
+                "field": "repository_structure.conformance_driver",
+                "refusals": refusals,
+            },
+        )
+    return (record["module_path"],)
+
+
 def compile_node(
     product: ProductBuild,
     implementation: ImplementationBuild,
@@ -2476,11 +2503,14 @@ def compile_node(
     )
     harness = harness or ()
     check_disjoint(harness, structure)
+    # The declared conformance driver runs against the node: its product imports are node source.
+    driver_seeds = _conformance_driver_seeds(repository, repo_root)
     closure = bound_import_closure(
         repo_root,
         sorted(_bound_coordinates(ir) | set(runtime_seeds(runtime))),
         implementation_roots=structure.get("implementation_roots") or [],
         excluded_roots=harness,
+        harness_seeds=driver_seeds,
     )
     bound_paths = closure.files
     included = collect_bound_sources(
@@ -2567,6 +2597,7 @@ def compile_node(
             "included_bound_sources": included_manifest_entries(included),
             "external_modules": list(closure.external_modules),
             "excluded_harness_roots": ["/".join(r) + "/" for r in harness],
+            "conformance_driver_seeds": list(driver_seeds),
         },
         "bound": [
             {
