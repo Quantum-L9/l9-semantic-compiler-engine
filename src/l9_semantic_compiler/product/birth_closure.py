@@ -1,0 +1,408 @@
+"""Birth closure (ADR-0007): the conformance closure and birth requirements a factory birth consumes.
+
+One command, ``l9-semantic-compiler birth-closure``, run for every product the factory births:
+
+1. birth requirements (:mod:`..passes.birth_requirements`): conformance need, the profile admission
+   candidates ``.github`` must admit, and the birth class;
+2. when conformance is required (``conformance.final_conformance_required: true``), the full
+   conformance closure, or a refusal -- never a silent omission:
+
+   * Stages 1-6 exactly as :func:`.rehearsal.rehearse` runs them (product gate, the declared
+     conformance files, harness surface, Stage 8 fixture IR, Stage 12 conformance IR, the pytest/v2
+     suite), validated against the candidate schemas bound by ``l9.binding/conformance-closure@1``
+     (``resources/conformance/BINDING.yaml``, byte- and digest-verified before use);
+   * the conformance driver factory the RepositorySpec declares
+     (``repository_structure.conformance_driver``, ``module:factory``), checked statically by
+     :func:`..passes.driver_factory.resolve_driver_factory`; never imported;
+   * Stages 13-15 (``node-build``): the node artifact and its evidence
+     (``evidence/artifact-manifest.yaml`` + ``evidence/compilation-receipt.yaml``), the exact subject
+     the conformance runner binds.
+
+   Any refusal of any step refuses the whole closure (exit 2), listing every typed refusal met.
+
+Nothing here executes product code or the suite, and nothing here is authority: the closure records
+``authority_status: candidate_not_admitted`` while its schemas are candidates (L9-DERIVED-001), and a
+conformance run over it is evidence only (L9-EVIDENCE-001).
+
+Output (``<out>`` must lie outside the product source tree)::
+
+    <out>/birth-requirements.json            l9.semantic-compiler.birth-requirements/v1 (always)
+    <out>/conformance/closure.json           l9.conformance-closure/v1 (only when required)
+    <out>/conformance/conformance-ir.json    l9.conformance-ir/v1
+    <out>/conformance/fixture-ir.json        l9.fixture-ir/v1 (lowered)
+    <out>/conformance/suite/*                pytest/v2 rendered suite
+    <out>/conformance/node/**                node-build output (package + evidence)
+
+A refused run removes every file a previous run wrote there, so no stale closure survives.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from ..engine.canonical import digest, digest_bytes
+from ..engine.errors import (
+    OutputPathForbidden,
+    SemanticCompilerError,
+    UnsatisfiedPrecondition,
+)
+from ..passes.birth_requirements import (
+    BIRTH_REQUIREMENTS_SCHEMA,
+    admission_candidates,
+    birth_class,
+    conformance_requirement,
+)
+from ..passes.driver_factory import resolve_driver_factory
+from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
+from .compiler import (
+    SemanticCompiler,
+    compile_implementation,
+    compile_node,
+    compile_product,
+    write_node_build,
+)
+from .rehearsal import rehearse
+
+CLOSURE_SCHEMA = "l9.conformance-closure/v1"
+BINDING_REF = "l9.binding/conformance-closure@1"
+REQUIREMENTS_FILE = "birth-requirements.json"
+CONFORMANCE_DIR = "conformance"
+CLOSURE_FILE = "closure.json"
+IR_FILE = "conformance-ir.json"
+FIXTURE_IR_FILE = "fixture-ir.json"
+SUITE_DIR = "suite"
+NODE_DIR = "node"
+NODE_MANIFEST = "evidence/artifact-manifest.yaml"
+NODE_RECEIPT = "evidence/compilation-receipt.yaml"
+DRIVER_FIELD = "repository_structure.conformance_driver"
+_SCHEMA_KEYS = ("fixture_ir", "conformance_ir", "harness_surface")
+
+
+class BirthClosureRefused(UnsatisfiedPrecondition):
+    """A required conformance closure cannot be built; ``diagnostics['refusals']`` lists why."""
+
+
+@dataclass(frozen=True)
+class BirthClosure:
+    requirements: dict[str, Any]
+    files: dict[str, bytes] = field(
+        default_factory=dict
+    )  # path under conformance/ -> bytes
+    node: Any = None  # NodeBuild, written to conformance/node
+
+
+def _json_bytes(document: Any) -> bytes:
+    return (
+        json.dumps(document, sort_keys=True, indent=1, ensure_ascii=False) + "\n"
+    ).encode()
+
+
+def bound_schemas() -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """The binding record and its three schema documents, each verified against the record."""
+    base = resources.files("l9_semantic_compiler") / "resources" / "conformance"
+    binding = yaml.safe_load((base / "BINDING.yaml").read_bytes())
+    schemas: dict[str, dict[str, Any]] = {}
+    for key in _SCHEMA_KEYS:
+        pin = binding["schemas"][key]
+        raw = (base / pin["path"]).read_bytes()
+        blob = hashlib.sha1(
+            b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+        ).hexdigest()
+        if blob != pin["git_blob_sha1"] or digest_bytes(raw) != pin["digest"]:
+            raise UnsatisfiedPrecondition(
+                f"bound {key} schema bytes do not match {BINDING_REF}",
+                diagnostics={"schema": key, "observed_blob": blob},
+            )
+        schemas[key] = yaml.safe_load(raw)
+    return binding, schemas
+
+
+def _schema_bindings(binding: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "binding_ref": binding["binding_ref"],
+        "authority_status": binding["authority_status"],
+        "source": dict(binding["source"]),
+        "schemas": {
+            k: {"ref": v["ref"], "digest": v["digest"]}
+            for k, v in sorted(binding["schemas"].items())
+        },
+    }
+
+
+def _refused(
+    refusals: list[dict[str, str]], requirements: dict[str, Any]
+) -> BirthClosureRefused:
+    return BirthClosureRefused(
+        "the product requires a conformance closure that cannot be built",
+        diagnostics={
+            "product_ref": requirements["product_ref"],
+            "requirement_basis": requirements["conformance"]["basis"],
+            "refusals": refusals,
+        },
+    )
+
+
+def compile_birth_closure(
+    *,
+    topology_path: Path,
+    repository_path: Path,
+    workflow_path: Path,
+    authority_lock_path: Path,
+    target_binding: str,
+    source_revision: str | None,
+    contract_catalog_path: Path | None = None,
+    authority_root: Path | None = None,
+) -> BirthClosure:
+    """Build the birth requirements and, when required, the conformance closure (in memory)."""
+    topology = yaml.safe_load(Path(topology_path).read_text())
+    repository = yaml.safe_load(Path(repository_path).read_text())
+    repo_root = Path(repository_path).resolve().parent
+    requirement = conformance_requirement(topology)
+    product = topology.get("product") or {}
+    requirements: dict[str, Any] = {
+        "schema": BIRTH_REQUIREMENTS_SCHEMA,
+        "product_ref": product.get("id"),
+        "product_kind": product.get("kind"),
+        "archetype_ref": product.get("archetype_ref"),
+        "birth_class": birth_class(topology, repository),
+        "conformance": {
+            "required": requirement["required"],
+            "basis": requirement["basis"],
+            "required_classes": requirement["required_classes"],
+            "profile_refs": requirement["profile_refs"],
+            "admission_candidates": admission_candidates(topology),
+            "closure": f"{CONFORMANCE_DIR}/{CLOSURE_FILE}"
+            if requirement["required"]
+            else None,
+        },
+        "compiler": {
+            "name": "l9-semantic-compiler",
+            "version": SemanticCompiler.version,
+        },
+    }
+    if not requirement["required"]:
+        return BirthClosure(requirements)
+
+    refusals: list[dict[str, str]] = []
+    if not isinstance(source_revision, str) or not source_revision.strip():
+        refusals.append(
+            {
+                "stage": "inputs",
+                "code": "source_revision_not_supplied",
+                "field": "--source-revision",
+                "detail": "the closure binds the exact product source revision; none was supplied",
+            }
+        )
+    structure = repository.get("repository_structure") or {}
+    driver = (
+        structure.get("conformance_driver") if isinstance(structure, Mapping) else None
+    )
+    if driver is None:
+        refusals.append(
+            {
+                "stage": "driver",
+                "code": "conformance_driver_not_declared",
+                "field": DRIVER_FIELD,
+                "detail": "the rendered suite cannot run without the product's driver factory "
+                "(module:factory under a declared conformance harness root)",
+            }
+        )
+    else:
+        _, driver_refusals = resolve_driver_factory(driver, repository, repo_root)
+        refusals.extend(
+            {
+                "stage": "driver",
+                "code": r["code"],
+                "field": DRIVER_FIELD,
+                "detail": r["detail"],
+            }
+            for r in driver_refusals
+        )
+
+    binding, schemas = bound_schemas()
+    lock = yaml.safe_load(Path(authority_lock_path).read_text()) or {}
+    authority_revision = str(
+        (lock.get("authority") or {}).get("effective_revision") or ""
+    )
+    compile_args: dict[str, Any] = {"authority_root": authority_root}
+    if contract_catalog_path is not None:
+        compile_args["contract_catalog_path"] = contract_catalog_path
+    record = rehearse(
+        topology_path=Path(topology_path),
+        repository_path=Path(repository_path),
+        workflow_path=Path(workflow_path),
+        authority_lock_path=Path(authority_lock_path),
+        authority_revision=authority_revision,
+        schemas=schemas,
+        driver=driver if isinstance(driver, str) and not refusals else None,
+        **compile_args,
+    )
+    refusals.extend(record["refusals"])
+    artifacts = record["artifacts"]
+    if "suite" not in artifacts and not record["refusals"]:
+        refusals.append(
+            {
+                "stage": "conformance",
+                "code": "conformance_closure_incomplete",
+                "field": "suite",
+                "detail": "no suite was rendered and no stage reported why",
+            }
+        )
+
+    node = None
+    try:
+        built_product = compile_product(
+            topology_path=topology_path,
+            repository_path=repository_path,
+            workflow_path=workflow_path,
+            authority_lock_path=authority_lock_path,
+            **compile_args,
+        )
+        implementation = compile_implementation(
+            built_product,
+            authority_lock_path=authority_lock_path,
+            repository_path=repository_path,
+            target_binding=target_binding,
+        )
+        if not implementation.realizable:
+            refusals.extend(
+                {
+                    "stage": "node",
+                    "code": "implementation_not_realizable",
+                    "field": str(b["obligation_ref"]),
+                    "detail": "a realization blocker leaves no node artifact to bind",
+                }
+                for b in implementation.blockers
+            )
+        else:
+            node = compile_node(
+                built_product,
+                implementation,
+                authority_lock_path=authority_lock_path,
+                repository_path=repository_path,
+                packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
+                topology_path=topology_path,
+                workflow_path=workflow_path,
+            )
+    except SemanticCompilerError as exc:
+        refusals.append(
+            {
+                "stage": "node",
+                "code": exc.typed_ref,
+                "field": "node-build",
+                "detail": str(exc),
+            }
+        )
+    if refusals or node is None:
+        raise _refused(refusals, requirements)
+
+    conformance_ir = artifacts["conformance_ir"]
+    ir_bytes = _json_bytes(conformance_ir)
+    fixture_ir = _fixture_ir_from(record, conformance_ir)
+    suite: dict[str, bytes] = artifacts["suite"]
+    files: dict[str, bytes] = {
+        IR_FILE: ir_bytes,
+        FIXTURE_IR_FILE: _json_bytes(fixture_ir),
+        **{f"{SUITE_DIR}/{name}": content for name, content in sorted(suite.items())},
+    }
+    closure = {
+        "schema": CLOSURE_SCHEMA,
+        "product_ref": conformance_ir["subject"]["product_ref"],
+        "ir": IR_FILE,
+        "ir_digest": digest_bytes(ir_bytes),
+        "fixture_ir": FIXTURE_IR_FILE,
+        "fixture_ir_digest": conformance_ir["subject"]["fixture_ir_digest"],
+        "suite_dir": SUITE_DIR,
+        "suite_files": [
+            {"path": name, "sha256": digest_bytes(content)}
+            for name, content in sorted(suite.items())
+        ],
+        "suite_binding": "pytest/v2",
+        "artifact_dir": NODE_DIR,
+        "artifact_manifest": f"{NODE_DIR}/{NODE_MANIFEST}",
+        "artifact_manifest_digest": node.receipt["output"]["digest"],
+        "source_revision": str(source_revision).strip(),
+        "driver_factory": record.get("driver_factory"),
+        "profile_refs": requirement["profile_refs"],
+        "authority_revision": authority_revision,
+        "authority_status": binding["authority_status"],
+        "schema_binding": _schema_bindings(binding),
+        "product_manifest_closure_digest": record["digests"][
+            "product_manifest_closure"
+        ],
+        "compiler": {
+            "name": "l9-semantic-compiler",
+            "version": SemanticCompiler.version,
+        },
+    }
+    files[CLOSURE_FILE] = _json_bytes(closure)
+    return BirthClosure(requirements, files, node)
+
+
+def _fixture_ir_from(
+    record: Mapping[str, Any], conformance_ir: Mapping[str, Any]
+) -> Any:
+    fixture_ir = record["artifacts"].get("fixture_ir")
+    if (
+        fixture_ir is None
+        or digest(fixture_ir) != conformance_ir["subject"]["fixture_ir_digest"]
+    ):
+        raise UnsatisfiedPrecondition(
+            "the lowered fixture IR does not match the conformance IR's subject digest"
+        )
+    return fixture_ir
+
+
+def clear_birth_closure(output_dir: Path) -> None:
+    """Remove everything a previous run wrote, so a refused run leaves no stale closure behind."""
+    out = Path(output_dir)
+    (out / REQUIREMENTS_FILE).unlink(missing_ok=True)
+    shutil.rmtree(out / CONFORMANCE_DIR, ignore_errors=True)
+
+
+def write_birth_closure(
+    build: BirthClosure, output_dir: Path, *, product_root: Path
+) -> list[str]:
+    """Write the closure; refuses an output directory inside the product source tree."""
+    out = Path(output_dir).resolve()
+    root = Path(product_root).resolve()
+    if out == root or root in out.parents:
+        raise OutputPathForbidden(
+            "birth-closure output must not be inside the product source tree",
+            diagnostics={"output_dir": str(out)},
+        )
+    clear_birth_closure(out)
+    out.mkdir(parents=True, exist_ok=True)
+    written = []
+    for rel, content in sorted(build.files.items()):
+        path = out / CONFORMANCE_DIR / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        written.append(f"{CONFORMANCE_DIR}/{rel}")
+    if build.node is not None:
+        write_node_build(build.node, out / CONFORMANCE_DIR / NODE_DIR)
+        written.append(f"{CONFORMANCE_DIR}/{NODE_DIR}/")
+    (out / REQUIREMENTS_FILE).write_bytes(_json_bytes(build.requirements))
+    written.append(REQUIREMENTS_FILE)
+    return written
+
+
+__all__ = [
+    "BINDING_REF",
+    "BirthClosure",
+    "BirthClosureRefused",
+    "CLOSURE_SCHEMA",
+    "bound_schemas",
+    "clear_birth_closure",
+    "compile_birth_closure",
+    "write_birth_closure",
+]
