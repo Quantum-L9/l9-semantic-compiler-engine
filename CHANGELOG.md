@@ -2,6 +2,15 @@
 
 Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") and `docs/adr/`.
 
+## 0.15.0 (2026-11-15)
+
+- `.l9/repo-contracts.json` adds `tooling_profile` (`python` | `typescript` |
+  `python+typescript`) beside `compiled_documents`, from ProductTopology
+  `distribution.artifact_forms` only (ADR-0006); never from file shapes. Undeclared or unmapped
+  ecosystems omit the field and record a typed Unknown. Only `python_package -> python` is mapped.
+- Stable reader `repo_contracts.declared_tooling_profile`; constant `TOOLING_PROFILES`.
+- Evidence: State golden index declares `python`.
+
 ## 0.14.0 (2026-11-14)
 
 - Compiled node documentation (ADR-0005, supersedes part of ADR-0004): `node-build` and
