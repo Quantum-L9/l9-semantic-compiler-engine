@@ -6,8 +6,9 @@
 # `authority_status: candidate_not_admitted`; a closure is derived evidence input, never authority
 # (L9-DERIVED-001), and a conformance run over it is at most a candidate-authority rehearsal.
 #
-# The compiler verifies each file against `git_blob_sha1` and `digest` before use; a mismatch is a
-# refusal, never a fallback. Replacing these bytes requires a new binding version.
+# The compiler verifies each file's SHA-256 `digest` before use; a mismatch is a refusal, never a
+# fallback. `git_blob_sha1` is provenance (the source blob), proven by the test suite. Replacing
+# these bytes requires a new binding version.
 schema: l9.semantic-compiler.schema-binding/v1
 binding_ref: l9.binding/conformance-closure@1
 authority_status: candidate_not_admitted

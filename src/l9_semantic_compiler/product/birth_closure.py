@@ -38,7 +38,6 @@ A refused run removes every file a previous run wrote there, so no stale closure
 
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 from collections.abc import Mapping
@@ -114,13 +113,16 @@ def bound_schemas() -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     for key in _SCHEMA_KEYS:
         pin = binding["schemas"][key]
         raw = (base / pin["path"]).read_bytes()
-        blob = hashlib.sha1(
-            b"blob %d\0" % len(raw) + raw, usedforsecurity=False
-        ).hexdigest()
-        if blob != pin["git_blob_sha1"] or digest_bytes(raw) != pin["digest"]:
+        # SHA-256 is the verification; git_blob_sha1 is provenance (tests prove it).
+        observed = digest_bytes(raw)
+        if observed != pin["digest"]:
             raise UnsatisfiedPrecondition(
                 f"bound {key} schema bytes do not match {BINDING_REF}",
-                diagnostics={"schema": key, "observed_blob": blob},
+                diagnostics={
+                    "schema": key,
+                    "observed": observed,
+                    "expected": pin["digest"],
+                },
             )
         schemas[key] = yaml.safe_load(raw)
     return binding, schemas

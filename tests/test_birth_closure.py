@@ -21,7 +21,7 @@ import pytest
 import yaml
 
 from l9_semantic_compiler.engine.canonical import digest, digest_bytes
-from l9_semantic_compiler.engine.errors import InvalidSpec
+from l9_semantic_compiler.engine.errors import InvalidSpec, UnsatisfiedPrecondition
 from l9_semantic_compiler.passes.birth_requirements import (
     NODE_BIRTH_CLASS,
     admission_candidates,
@@ -205,8 +205,24 @@ def test_bound_schemas_are_the_v3_40_0_candidate_bytes_and_are_recorded_as_not_a
     binding, schemas = bound_schemas()
     assert binding["binding_ref"] == BINDING_REF
     assert binding["authority_status"] == "candidate_not_admitted"
+    base = Path("src/l9_semantic_compiler/resources/conformance")
     for key, schema in schemas.items():
         assert schema == yaml.safe_load((F1 / f"{key}.schema.yaml").read_text())
+        raw = (base / binding["schemas"][key]["path"]).read_bytes()
+        blob = hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False)
+        assert blob.hexdigest() == binding["schemas"][key]["git_blob_sha1"], key
+
+
+def test_altered_schema_bytes_are_refused(tmp_path, monkeypatch):
+    from importlib import resources as importlib_resources
+
+    package = tmp_path / "l9_semantic_compiler"
+    shutil.copytree(Path("src/l9_semantic_compiler/resources"), package / "resources")
+    target = package / "resources/conformance/fixture_ir.schema.yaml"
+    target.write_bytes(target.read_bytes() + b"\n# altered\n")
+    monkeypatch.setattr(importlib_resources, "files", lambda _name: package)
+    with pytest.raises(UnsatisfiedPrecondition, match="do not match"):
+        bound_schemas()
 
 
 # ── the closure ──────────────────────────────────────────────────────────────

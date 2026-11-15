@@ -49,7 +49,7 @@ is the semantic digest the conformance IR's `subject.fixture_ir_digest` binds.
 - **Schemas.** `l9.binding/conformance-closure@1` (`resources/conformance/BINDING.yaml`) binds
   byte-exact copies of `fixture_ir`, `conformance_ir` and `harness_surface` from
   `Quantum-L9/.github@41df652b` (v3.40.0, ADDITIVE SUCCESSOR CANDIDATE, ADR-037). Each copy is
-  verified against its git blob and digest before use, and a mismatch refuses. The closure records
+  verified against its SHA-256 digest before use (git blob recorded as provenance), and a mismatch refuses. The closure records
   `authority_status: candidate_not_admitted`. Admission of the schemas needs a successor binding.
 - **Driver.** New optional RepositorySpec field `repository_structure.conformance_driver`
   (`module:factory`), checked statically by `resolve_driver_factory` and never imported. A required
