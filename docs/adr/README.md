@@ -9,3 +9,4 @@
 | [0005](0005-compiled-node-documentation.md) | Compiled node documentation (supersedes part of 0004) | Proposed |
 | [0006](0006-tooling-profile-from-declared-ecosystems.md) | Tooling profile from declared ecosystems | Proposed |
 | [0007](0007-birth-closure.md) | Birth closure: conformance closure and birth requirements | Proposed |
+| [0008](0008-per-class-conformance.md) | Per-class conformance: one profile and one fixture-case set per class | Proposed |

@@ -171,6 +171,16 @@ def main(argv=None):
     pl.add_argument("--authority-root", required=True)
     pl.add_argument("--authority-revision", required=True)
     pl.add_argument("--output", required=True, help="lock path inside the target root")
+    pl.add_argument(
+        "--conformance-root",
+        default=None,
+        help="conformance owner git checkout; binds one profile per declared class (ADR-0008)",
+    )
+    pl.add_argument(
+        "--conformance-revision",
+        default=None,
+        help="exact conformance owner commit the profile bindings are read at",
+    )
     sh = sub.add_parser("self-host")
     sh.add_argument("--root", default=".")
     pj = sub.add_parser("project")
@@ -641,6 +651,8 @@ def main(argv=None):
                 authority_root=args.authority_root,
                 authority_revision=args.authority_revision,
                 lock_path=args.output,
+                conformance_root=args.conformance_root,
+                conformance_revision=args.conformance_revision,
             )
         except SemanticCompilerError as exc:
             print(

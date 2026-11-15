@@ -2,6 +2,28 @@
 
 Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") and `docs/adr/`.
 
+## 0.17.0 (2026-11-15)
+
+- Per-class conformance (ADR-0008), contract change to the product lock and the conformance
+  closure. A node with several conformance classes declares one fixture profile and one
+  fixture-case set per class:
+  - Lock: `resolved_product_closure.conformance_profiles`, one coordinate per declared profile ref
+    (`semantic_ref`, `conformance_class`, `owner_repository`, `owner_revision`, `path`, `digest`,
+    `authority_status: candidate_not_admitted`). `conformance_profile_coordinate_bound` and
+    `conformance_profile_artifact_current` verify every coordinate and its raw bytes. The single
+    `conformance_profile` binding is unchanged.
+  - `product-lock --conformance-root R --conformance-revision C` resolves each profile from the
+    owner catalog (`catalog/INDEX.yaml`) in the owner's git object store, then verifies and
+    materializes it. `verify_product_lock` accepts this one optional closure key.
+  - Rehearsal and `birth-closure` accept one `fixture_case_refs` document per class, keyed by
+    `conformance_class` + `profile_ref`. The documents are combined deterministically in
+    `required_classes` order into one fixture IR, one conformance IR (every class profile declared)
+    and one suite. Fail closed on a class with no set, a set for an undeclared class, a duplicate
+    class or profile, a profile bound to another class, and a law or case owned by two sets.
+  - `l9.conformance-closure/v1` gains `fixture_case_sets` (keyed products only), one digest-bound
+    entry per class with its profile digest and `candidate_not_admitted`.
+- The version-stamped 711da68 rehearsal conformance-IR digest is re-pinned.
+
 ## 0.16.1 (2026-11-15)
 
 - Fix (`node-build`, `birth-closure`): the compiled node now carries every product module the

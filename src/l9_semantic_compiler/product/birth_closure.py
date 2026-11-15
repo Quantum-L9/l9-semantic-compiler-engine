@@ -11,6 +11,9 @@ One command, ``l9-semantic-compiler birth-closure``, run for every product the f
      conformance files, harness surface, Stage 8 fixture IR, Stage 12 conformance IR, the pytest/v2
      suite), validated against the candidate schemas bound by ``l9.binding/conformance-closure@1``
      (``resources/conformance/BINDING.yaml``, byte- and digest-verified before use);
+   * for a product with several conformance classes, one fixture-case set per declared class and
+     the lock's per-class profile binding (ADR-0008), combined into one conformance IR and recorded
+     per class under the closure's ``fixture_case_sets``;
    * the conformance driver factory the RepositorySpec declares
      (``repository_structure.conformance_driver``, ``module:factory``), checked statically by
      :func:`..passes.driver_factory.resolve_driver_factory`; never imported;
@@ -346,6 +349,11 @@ def compile_birth_closure(
             "version": SemanticCompiler.version,
         },
     }
+    sets = record.get("fixture_case_sets")
+    if sets:
+        # Per-class conformance (ADR-0008): one digest-bound fixture-case set and one bound profile
+        # per declared class, in required_classes order. A single-set closure carries neither key.
+        closure["fixture_case_sets"] = [dict(entry) for entry in sets]
     files[CLOSURE_FILE] = _json_bytes(closure)
     return BirthClosure(requirements, files, node)
 
