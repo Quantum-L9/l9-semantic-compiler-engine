@@ -1,19 +1,27 @@
-"""Repository-contract index and the AGENTS.md contracts block (ADR-0004, "Emitted repository contracts").
+"""Repository-contract index, compiled-document drift check and the AGENTS.md contracts block.
 
-Stable public module. ``node-build`` emits ``.l9/repo-contracts.json`` (``l9.repo-contracts/v1``):
-the sorted ``{path, schema}`` list of every contract file the birth package emits. A born
-repository's ``AGENTS.md`` is product-authored prose, so the compiler never emits it; instead these
-two pure functions let a birth step (or the product) carry the contract list into it:
+Stable public module (ADR-0004 "Emitted repository contracts", ADR-0005 "Compiled node
+documentation"). ``node-build`` emits ``.l9/repo-contracts.json`` (``l9.repo-contracts/v1``): the
+sorted ``{path, schema}`` list of every contract file the birth package emits and, since 0.14.0,
+``compiled_documents``: the sorted ``{path, sha256}`` list of the compiler-owned root documents
+(``AGENTS.md``, ``ARCHITECTURE.md``, ``README.md``, ``llm.txt``).
 
-* :func:`render_agents_contracts_block` renders the marker-delimited markdown block;
+* :func:`compiled_document_entries` validates that list;
+* :func:`check_compiled_documents` compares a repository's root documents with it (drift);
+* :func:`render_agents_contracts_block` renders the marker-delimited markdown block the compiled
+  ``AGENTS.md`` carries;
 * :func:`apply_agents_contracts_block` inserts it into existing ``AGENTS.md`` text, replacing a
-  prior block in place. Both are deterministic and idempotent.
+  prior block in place. Kept for consumers of 0.13.0; ADR-0005 supersedes the product-authored
+  ``AGENTS.md`` it served. Both are deterministic and idempotent.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 REPO_CONTRACTS_SCHEMA = "l9.repo-contracts/v1"
@@ -25,6 +33,9 @@ MINIMAL_AGENTS_HEADER = "# Agent contract\n\n"
 # A contract path is repository-relative POSIX; a schema is a versioned coordinate.
 _PATH = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9_.\-/]+$")
 _SCHEMA = re.compile(r"^[a-z0-9][a-z0-9.\-]*/v[0-9]+$")
+_SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
+# The compiler-owned root documents, always all four (ADR-0005).
+COMPILED_DOCUMENTS = ("AGENTS.md", "ARCHITECTURE.md", "README.md", "llm.txt")
 
 
 def contract_entries(contracts: Any) -> list[dict[str, str]]:
@@ -111,3 +122,61 @@ def apply_agents_contracts_block(agents_md_text: str | None, block: str) -> str:
     if agents_md_text.startswith("\n", stop):
         stop += 1
     return agents_md_text[:start] + block + agents_md_text[stop:]
+
+
+def compiled_document_entries(entries: Any) -> list[dict[str, str]]:
+    """Validated ``{path, sha256}`` entries sorted by path (``sha256`` is ``sha256:<64 hex>``).
+
+    Refuses (ValueError) anything but exactly the four compiled root documents, each once.
+    """
+    if isinstance(entries, (str, bytes)) or not isinstance(entries, Sequence):
+        raise ValueError("compiled_documents must be a list of {path, sha256} entries")
+    found: dict[str, dict[str, str]] = {}
+    for entry in entries:
+        if not isinstance(entry, Mapping) or set(entry) != {"path", "sha256"}:
+            raise ValueError("each compiled document entry is exactly {path, sha256}")
+        path, sha = entry["path"], entry["sha256"]
+        if path not in COMPILED_DOCUMENTS:
+            raise ValueError(f"not a compiled root document: {path!r}")
+        if not isinstance(sha, str) or not _SHA256.fullmatch(sha):
+            raise ValueError(f"compiled document digest is not sha256:<hex>: {sha!r}")
+        if path in found:
+            raise ValueError(f"compiled document listed twice: {path}")
+        found[path] = {"path": path, "sha256": sha}
+    if sorted(found) != sorted(COMPILED_DOCUMENTS):
+        raise ValueError(
+            "compiled_documents must list exactly " + ", ".join(COMPILED_DOCUMENTS)
+        )
+    return [found[path] for path in sorted(found)]
+
+
+def check_compiled_documents(root: str | Path) -> list[dict[str, str]]:
+    """Drift between a repository root's compiled documents and its ``.l9/repo-contracts.json``.
+
+    Observational: reads only, never repairs. Returns one ``{path, status}`` per document whose
+    bytes do not match its recorded digest (``status``: ``missing`` or ``modified``); an empty
+    list means no drift. Refuses (ValueError) an index that is absent, malformed, or records no
+    ``compiled_documents``: drift cannot be judged against nothing.
+    """
+    base = Path(root)
+    index_path = base / REPO_CONTRACTS_FILE
+    try:
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{REPO_CONTRACTS_FILE} is absent or not JSON") from exc
+    if not isinstance(index, Mapping) or index.get("schema") != REPO_CONTRACTS_SCHEMA:
+        raise ValueError(
+            f"{REPO_CONTRACTS_FILE} does not declare {REPO_CONTRACTS_SCHEMA}"
+        )
+    if "compiled_documents" not in index:
+        raise ValueError(f"{REPO_CONTRACTS_FILE} records no compiled_documents")
+    drift: list[dict[str, str]] = []
+    for entry in compiled_document_entries(index["compiled_documents"]):
+        path = base / entry["path"]
+        if not path.is_file() or path.is_symlink():
+            drift.append({"path": entry["path"], "status": "missing"})
+            continue
+        observed = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        if observed != entry["sha256"]:
+            drift.append({"path": entry["path"], "status": "modified"})
+    return drift

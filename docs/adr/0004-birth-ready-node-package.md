@@ -7,6 +7,10 @@ Proposed (candidate). Source: campaign L9-NODE-PIPELINE-01, lane P3 (operator de
 Active instantiated admitted node"; "This must become a repeatable pipeline"). The RepositorySpec
 `node_runtime` field and the compiler-local binding below are open CTO questions until answered.
 
+Superseded in part by [ADR-0005](0005-compiled-node-documentation.md) (0.14.0): the decision
+below that AGENTS.md is product-authored prose and never emitted, and `repo-contracts --agents-md`.
+AGENTS.md, README.md, llm.txt and ARCHITECTURE.md are now compiled. The rest of this record stands.
+
 ## Context
 
 The first State node needed hand-made files after `node-build`: a `Repo.mk`, `.l9/ci.json`, an

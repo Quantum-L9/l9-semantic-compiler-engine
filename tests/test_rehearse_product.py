@@ -34,7 +34,7 @@ def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tm
         "specimen": "tests/specimens/l9-state-711da68",
     }
     assert document["digests"]["conformance_ir"] == (
-        "sha256:4bddca32b6a4f2bb19b32ccf2d5d6f1faa80d5eb1d9a9d3828803bfd4c5470c0"
+        "sha256:e929a465373eecc3c857877dcd93e0e58351bbc986adb16c841511195109d71d"
     )
     assert sorted(p.name for p in (tmp_path / "suite").iterdir()) == [
         "conftest.py",

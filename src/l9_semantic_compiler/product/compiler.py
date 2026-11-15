@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import os
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, TypeGuard
@@ -73,13 +74,21 @@ from ..passes.node_birth import (
     runtime_contract,
     runtime_seeds,
     undetermined_artifacts,
+    DocumentsFor,
+    SDK_HEALTH_PATH,
+    SDK_PORT_DEFAULT,
+    SDK_PORT_ENV,
+    SDK_READY_PATH,
+    ASGI_FACTORY,
+)
+from ..passes.node_docs import (
+    COMPILED_DOCUMENT_FILES,
+    declared_prose,
+    document_facts,
+    document_payload,
 )
 from ..passes.plan import construct_artifact_plan
-from ..repo_contracts import (
-    REPO_CONTRACTS_FILE,
-    apply_agents_contracts_block,
-    render_agents_contracts_block,
-)
+from ..repo_contracts import REPO_CONTRACTS_FILE
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..engine.compiler import SemanticCompiler, _render_transactionally
@@ -2502,6 +2511,22 @@ def compile_node(
         },
         repo_root,
     )
+    upstream = upstream_authority(
+        _load_yaml_mapping(authority_lock_path, "semantics lock")
+    )
+    package = payload["package"]
+    node_facts = {
+        "package": package,
+        "distribution": distribution,
+        "entrypoint": (
+            f"{package}.asgi:{ASGI_FACTORY} (health {SDK_HEALTH_PATH}, readiness "
+            f"{SDK_READY_PATH}, port ${SDK_PORT_ENV} default {SDK_PORT_DEFAULT})"
+        )
+        if runtime is not None
+        else None,
+        "target_binding": binding_ref,
+        "binding_rules": binding.get("rules"),
+    }
     birth, birth_plan = _birth_plan(
         product,
         payload,
@@ -2510,8 +2535,15 @@ def compile_node(
         target,
         sources=sources,
         source_unknowns=source_unknowns,
-        upstream=upstream_authority(
-            _load_yaml_mapping(authority_lock_path, "semantics lock")
+        upstream=upstream,
+        documents_for=lambda emitted: _documents_for(
+            product,
+            authority_lock_path=authority_lock_path,
+            repo_root=repo_root,
+            sources=sources,
+            upstream=upstream,
+            emitted=emitted,
+            node=node_facts,
         ),
     )
     manifest = {
@@ -2632,6 +2664,7 @@ _BIRTH_FILES = (
     ARCHITECTURE_FILE,
     OWNERSHIP_FILE,
     REPO_CONTRACTS_FILE,
+    *COMPILED_DOCUMENT_FILES,
 )
 
 
@@ -2645,6 +2678,7 @@ def _birth_plan(
     sources,
     source_unknowns,
     upstream,
+    documents_for: Callable[[list[str]], DocumentsFor] | None = None,
 ) -> tuple[dict, tuple]:
     """The birth-package record and its non-Python artifacts; undetermined ones are typed Unknowns."""
     repository = product.repository_ir.get("payload") or {}
@@ -2691,7 +2725,14 @@ def _birth_plan(
     # standalone repo-contracts command uses, indexing everything this package emits.
     unknowns += source_unknowns
     contracts, contract_unknowns = repository_contract_documents(
-        repository, manifest, sources=sources, upstream=upstream, emitted=documents
+        repository,
+        manifest,
+        sources=sources,
+        upstream=upstream,
+        emitted=documents,
+        documents_for=documents_for([path for path, _, _ in documents])
+        if documents_for is not None
+        else None,
     )
     unknowns += contract_unknowns
     documents += contracts
@@ -2719,13 +2760,62 @@ def _birth_plan(
 AGENTS_FILE = "AGENTS.md"
 
 
+def _documents_for(
+    product,
+    *,
+    authority_lock_path,
+    repo_root: Path,
+    sources: Mapping[str, str],
+    upstream: str | None,
+    emitted: Sequence[str],
+    node: Mapping[str, Any] | None,
+) -> DocumentsFor:
+    """The compiled root documents of the node (ADR-0005), from compiled facts only.
+
+    The ProductKind law is read from the pinned, byte-verified ProductKind catalog; a catalog the
+    lock does not bind leaves it ``unresolved``. Declared product prose is read (and refused when
+    malformed) before any document is planned.
+    """
+    lock = _load_yaml_mapping(authority_lock_path, "semantics lock")
+    kinds = _pinned_catalog(
+        lock, Path(authority_lock_path).resolve().parent, _PRODUCT_KIND_CATALOG
+    )
+    manifest = product.product_manifest
+    repository = product.repository_ir.get("payload") or {}
+    topology = product.product_topology_ir.get("payload") or {}
+    kind_entry = _resolve_product_kind(
+        (manifest.get("product") or {}).get("kind"), kinds
+    )
+    coordinate = repository_coordinate(repository, manifest.get("identity") or {})
+    prose = declared_prose(repository, repo_root)
+
+    def build(index: list[dict[str, str]]) -> list[tuple[str, dict[str, Any]]]:
+        facts = document_facts(
+            repository=repository,
+            topology=topology,
+            manifest=manifest,
+            kind_entry=kind_entry,
+            coordinate=coordinate,
+            sources=sources,
+            upstream=upstream,
+            contracts=index,
+            emitted=emitted,
+            node=node,
+        )
+        return [
+            (doc, document_payload(doc, facts, prose))
+            for doc in COMPILED_DOCUMENT_FILES
+        ]
+
+    return build
+
+
 @dataclass(frozen=True)
 class RepoContractsBuild:
-    """The standalone repository contracts: the planned contract files, Unknowns and the block."""
+    """The standalone repository contracts and compiled root documents, plus their Unknowns."""
 
     plan: ArtifactPlan
     unknowns: tuple[dict, ...]
-    agents_block: str
 
 
 def compile_repo_contracts(
@@ -2753,12 +2843,22 @@ def compile_repo_contracts(
     )
     repository = product.repository_ir.get("payload") or {}
     manifest = product.product_manifest
+    upstream = upstream_authority(
+        _load_yaml_mapping(authority_lock_path, "semantics lock")
+    )
     contracts, unknowns = repository_contract_documents(
         repository,
         manifest,
         sources=sources,
-        upstream=upstream_authority(
-            _load_yaml_mapping(authority_lock_path, "semantics lock")
+        upstream=upstream,
+        documents_for=_documents_for(
+            product,
+            authority_lock_path=authority_lock_path,
+            repo_root=repo_root,
+            sources=sources,
+            upstream=upstream,
+            emitted=[],
+            node=None,
         ),
     )
     product_ref = str((manifest.get("product") or {}).get("id"))
@@ -2781,27 +2881,17 @@ def compile_repo_contracts(
             for path, _, _ in contracts
         ],
     )
-    index = next(body for path, _, body in contracts if path == REPO_CONTRACTS_FILE)
     return RepoContractsBuild(
         plan,
         tuple(sorted(source_unknowns + unknowns, key=lambda u: u["field"])),
-        render_agents_contracts_block(index),
     )
 
 
-def write_repo_contracts(
-    build: RepoContractsBuild, output_dir, agents_md_text: str | None
-) -> list[str]:
-    """Write the contract files and ``AGENTS.md`` (the block applied to *agents_md_text*).
+def write_repo_contracts(build: RepoContractsBuild, output_dir) -> list[str]:
+    """Write the contract files and the four compiled root documents; return the rewritten paths.
 
-    Every byte is computed before anything is written; returns the paths whose bytes changed.
+    Every byte is computed before anything is written; reruns rewrite nothing.
     """
-    try:
-        agents = apply_agents_contracts_block(agents_md_text, build.agents_block)
-    except ValueError as exc:
-        raise InvalidRequest(
-            str(exc), diagnostics={"field": "agents_md", "path": AGENTS_FILE}
-        ) from exc
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     _, rewritten, _ = _render_transactionally(
@@ -2809,11 +2899,24 @@ def write_repo_contracts(
         plan=build.plan,
         affected={a.relative_path for a in build.plan.artifacts},
     )
-    target = out / AGENTS_FILE
-    if not target.is_file() or target.read_text(encoding="utf-8") != agents:
-        atomic_write_if_changed_text(target, agents)
-        rewritten = [*rewritten, AGENTS_FILE]
     return sorted(rewritten)
+
+
+def check_repo_contracts(build: RepoContractsBuild, output_dir) -> list[dict[str, str]]:
+    """Recompiled bytes versus *output_dir*: ``{path, status}`` per drifted file; reads only.
+
+    ``status`` is ``missing`` or ``modified``. An empty list means the directory holds exactly the
+    bytes this compile produces for every planned file.
+    """
+    out = Path(output_dir)
+    drift: list[dict[str, str]] = []
+    for art in build.plan.artifacts:
+        path = out / art.relative_path
+        if not path.is_file() or path.is_symlink():
+            drift.append({"path": art.relative_path, "status": "missing"})
+        elif path.read_bytes() != art.content:
+            drift.append({"path": art.relative_path, "status": "modified"})
+    return sorted(drift, key=lambda d: d["path"])
 
 
 def _generated_imports(artifacts) -> set[str]:
