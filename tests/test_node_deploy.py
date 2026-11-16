@@ -126,7 +126,12 @@ def test_deploy_schema_resources_equal_their_pins():
     for name, (_, schema_id, blob_sha, sha256) in DEPLOY_SCHEMA_PINS.items():
         raw = root.joinpath(name).read_bytes()
         assert hashlib.sha256(raw).hexdigest() == sha256
-        assert hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest() == blob_sha
+        assert (
+            hashlib.sha1(
+                b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+            ).hexdigest()
+            == blob_sha
+        )
     assert {s["$id"] for s in deploy_schemas().values()} == {
         pin[1] for pin in DEPLOY_SCHEMA_PINS.values()
     }
@@ -420,7 +425,12 @@ def test_state_9c97188_specimen_is_the_recorded_bytes():
     specimen = yaml.safe_load((_SPECIMEN_9C97188 / "SPECIMEN.yaml").read_text())
     for path, blob_sha in specimen["git_blob_sha1"].items():
         raw = (_SPECIMEN_9C97188 / path).read_bytes()
-        assert hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest() == blob_sha
+        assert (
+            hashlib.sha1(
+                b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+            ).hexdigest()
+            == blob_sha
+        )
 
 
 def test_state_9c97188_determines_neither_deploy_artifact_and_names_what_it_must_declare():
