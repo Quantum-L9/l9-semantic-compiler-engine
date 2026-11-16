@@ -2,6 +2,29 @@
 
 Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") and `docs/adr/`.
 
+## 0.18.0 (2026-11-16)
+
+- Node deploy artifacts (ADR-0009, campaign L9-NODE-PIPELINE-01 lane E). `node-build` now emits
+  `.l9/deployment.yaml` and `Dockerfile` from the birth pipeline. The two `undetermined_artifacts()`
+  Unknowns are removed:
+  - The l9-deploy `l9.deployment-profile/v2` schema, with the `l9.health-probe/v1` schema it
+    references, is a pinned compiler input. It is byte-exact from `Quantum-L9/l9-deploy@6a95731` in
+    `resources/l9_deploy/` and verified by git blob, SHA-256 and `$id` on every load. The birth
+    record carries the pin (`birth.deploy.schema_input`).
+  - `.l9/deployment.yaml` holds only the product-determined part (project, artifact image, runtime
+    port and user, `/v1/ready` probes, release, migrations disabled, secrets). It never holds
+    `targets`, and it is validated against the pinned schema before emission.
+  - The candidate binding `l9.binding/python-gate-node-image@1` (extends `python-gate-node@1`)
+    determines the base image, the two-stage build and the serving command:
+    `uvicorn --factory <package>.asgi:build_app` on `0.0.0.0:8000`.
+  - The new RepositorySpec declaration `deployment` (`l9.node-deployment/v1`) holds `owner_team`,
+    `secrets_project_slug` and values for the non-secret `node_runtime` variables. Anything
+    undeclared is a typed Unknown, and the file it blocks is not emitted.
+  - The runtime contract names the SDK verifying keys (`L9_VERIFYING_KEYS_JSON`) and the container
+    bind (`HOST=0.0.0.0`).
+- New specimen `tests/specimens/l9-state-9c97188` (State's RepositorySpec at the birth-payload head).
+- The version-stamped 711da68 rehearsal conformance-IR digest is re-pinned.
+
 ## 0.17.0 (2026-11-15)
 
 - Per-class conformance (ADR-0008), contract change to the product lock and the conformance

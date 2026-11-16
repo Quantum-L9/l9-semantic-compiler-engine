@@ -47,6 +47,14 @@ from ..passes.harness_roots import (
     declared_harness_roots,
     require_declared_for_surface,
 )
+from ..passes.node_deploy import (
+    DEPLOYMENT_FILE,
+    DOCKERFILE,
+    DOCKERFILE_TARGET,
+    deploy_record,
+    deployment_profile,
+    image_build,
+)
 from ..passes.node_distribution import (
     NOT_DECLARED,
     PYPROJECT_FILE,
@@ -74,7 +82,6 @@ from ..passes.node_birth import (
     resolve_node_runtime,
     runtime_contract,
     runtime_seeds,
-    undetermined_artifacts,
     DocumentsFor,
     SDK_HEALTH_PATH,
     SDK_PORT_DEFAULT,
@@ -3049,6 +3056,8 @@ _BIRTH_FILES = (
     ARCHITECTURE_FILE,
     OWNERSHIP_FILE,
     REPO_CONTRACTS_FILE,
+    DEPLOYMENT_FILE,
+    DOCKERFILE,
     *COMPILED_DOCUMENT_FILES,
 )
 
@@ -3105,7 +3114,45 @@ def _birth_plan(
             ),
         )
     )
-    unknowns += undetermined_artifacts()
+    # Deploy artifacts (lane E, ADR-0009): the product-determined deployment profile and the
+    # image build, each emitted only when fully determined; never the human-owned targets.
+    coordinate = repository_coordinate(repository, manifest.get("identity") or {})
+    profile, profile_unknowns = deployment_profile(
+        repository,
+        coordinate=coordinate,
+        runtime=runtime,
+        readiness_path=SDK_READY_PATH,
+    )
+    unknowns += profile_unknowns
+    if profile is not None:
+        documents.append((DEPLOYMENT_FILE, "yaml", profile))
+    packaging = repository.get("packaging")
+    image, image_unknowns = image_build(
+        package=payload["package"],
+        asgi_factory=ASGI_FACTORY,
+        runtime=runtime,
+        distribution=distribution,
+        resolved={
+            "python_runtime_constraint": packaging.get("requires_python"),
+            "dependency_intent": packaging.get("runtime_dependencies"),
+            "optional_dependency_groups": packaging.get("optional_dependencies"),
+        }
+        if isinstance(packaging, Mapping)
+        else None,
+    )
+    unknowns += image_unknowns
+    if image is not None:
+        documents.append((DOCKERFILE, DOCKERFILE_TARGET, image))
+    deploy = deploy_record(
+        [path for path, _, _ in documents if path in (DEPLOYMENT_FILE, DOCKERFILE)]
+    )
+    # One Unknown per undeclared field: the deploy artifacts an absent node_runtime blocks join
+    # the node_runtime Unknown recorded above.
+    runtime_unknowns = [u for u in unknowns if u["field"] == "node_runtime"]
+    if len(runtime_unknowns) > 1:
+        first, *rest = runtime_unknowns
+        first["blocks"] = ", ".join([first["blocks"], *(u["blocks"] for u in rest)])
+        unknowns = [u for u in unknowns if not any(u is r for r in rest)]
     # Repository contracts (ADR-0004 "Emitted repository contracts"): the same builder the
     # standalone repo-contracts command uses, indexing everything this package emits.
     unknowns += source_unknowns
@@ -3134,6 +3181,7 @@ def _birth_plan(
         "binding": NODE_BIRTH_BINDING,
         "authority_status": CANDIDATE,
         "generated_obligations": ["server_entrypoint"] if runtime is not None else [],
+        "deploy": deploy,
         "artifacts": [
             {"path": a.relative_path, "digest": digest_bytes(a.content)}
             for a in plan.artifacts

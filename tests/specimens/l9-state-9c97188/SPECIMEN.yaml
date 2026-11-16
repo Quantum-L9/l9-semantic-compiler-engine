@@ -1,0 +1,22 @@
+schema: l9.semantic-compiler-acceptance-specimen/v1
+purpose: >-
+  The l9-state RepositorySpec at the State birth-payload head, carried as evidence for the node
+  deploy-artifact derivation (lane E, ADR-0009): its declared packaging, node_runtime and
+  deployment blocks are exactly what node-build reads to determine .l9/deployment.yaml and the
+  Dockerfile. Data only: compiler tests read it and never mutate it.
+authority_class: evidence
+semantic_owner: l9-state
+rules:
+- specimen_is_evidence_not_semantic_authority
+- specimen_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- compiler_tests_must_not_mutate_the_specimen_in_place
+- specimen_does_not_make_the_compiler_a_state_semantic_owner
+provenance:
+  source_repository: Quantum-L9/l9-wip
+  source_branch: agent/claude-code/state-birth-payload-001
+  source_revision: 9c97188fa270491363409d2a1b8924e749c94196
+  source_root: l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state
+  retrieval: git show <source_revision>:<source_root>/<path> (object store, not a working tree)
+  carried: [repository-spec.yaml]
+git_blob_sha1:
+  repository-spec.yaml: 1915695927cce95c36b03d966a896152242dac06
