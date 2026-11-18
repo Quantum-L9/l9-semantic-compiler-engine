@@ -770,6 +770,12 @@ class CanonicalAuthority:
         self._verify_owner(document)
         return ResolvedSource(str(entry["id"]), source_class, entry, document)
 
+    def resolve_operator_source(self, source_class: str) -> bytes:
+        """Receipt for an operator-scoped source. Does not use resolve_source."""
+        from l9_semantic_compiler.passes.operator_source import emit_operator_receipt
+
+        return emit_operator_receipt(self.root, source_class)
+
     def coordinates(self) -> dict[str, Any]:
         return {
             "repository": self.repository,
