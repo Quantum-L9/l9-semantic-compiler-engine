@@ -78,4 +78,4 @@ def emit_operator_receipt(root: Path, source_class: str) -> bytes:
         "source_digest": digest,
         "source_path": relative,
     }
-    return json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\n"
