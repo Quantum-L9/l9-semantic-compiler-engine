@@ -35,7 +35,7 @@ def _tree(root: Path, *, register: bool) -> None:
             }
         },
     }
-    (semantics / "operator_source_contract.yaml").write_text(
+    (strategy / "operator_source_contract.yaml").write_text(
         yaml.safe_dump(contract), encoding="utf-8"
     )
     sources = []
@@ -72,7 +72,7 @@ def test_canonical_registration_is_rejected(tmp_path: Path) -> None:
 
 def test_marked_canonical_source_class_is_rejected(tmp_path: Path) -> None:
     _tree(tmp_path, register=False)
-    path = tmp_path / "semantics" / "operator_source_contract.yaml"
+    path = tmp_path / "strategy" / "operator_source_contract.yaml"
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     document["source_classes"]["operator_doctrine"]["canonical"] = True
     path.write_text(yaml.safe_dump(document), encoding="utf-8")

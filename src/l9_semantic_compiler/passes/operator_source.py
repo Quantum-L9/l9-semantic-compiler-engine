@@ -13,7 +13,7 @@ from typing import Any
 
 import yaml
 
-CONTRACT_REL = "semantics/operator_source_contract.yaml"
+CONTRACT_REL = "strategy/operator_source_contract.yaml"
 REGISTRY_REL = "semantics/canonical_sources.yaml"
 ARTIFACT_ID = "l9.compiler/operator-source@1"
 RECEIPT_SCHEMA = "l9.operator-source-receipt/v1"
@@ -78,6 +78,4 @@ def emit_operator_receipt(root: Path, source_class: str) -> bytes:
         "source_digest": digest,
         "source_path": relative,
     }
-    return (
-        json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\n"
-    )
+    return (json.dumps(body, indent=2, sort_keys=True) + "\n").encode("utf-8")
