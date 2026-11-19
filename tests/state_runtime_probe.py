@@ -139,40 +139,41 @@ def main() -> int:
 
         create_body = {
             "contract_version": "1.0",
-            "object_id": "obj-e2e-1",
+            "object_id": "obj.e2e.1",
             "scope_ref": "scope.e2e",
             "schema_ref": schema_ref,
             "schema_digest": schema_digest,
             "payload": {"value": 41},
-            "operation_id": "op-e2e-create",
+            "operation_id": "op.e2e.create",
             "retention_policy_ref": retention_ref,
             "retention_policy_digest": retention_digest,
         }
         created = post(
             f"{base}/v1/execute",
-            signed_packet("state.create", create_body, idempotency_key="idem-create"),
+            signed_packet("state.create", create_body, idempotency_key="op.e2e.create"),
         )
         check(created["status"] == 200, f"create failed: {created}")
-        created_body = created["body"]
-        check(
-            created_body.get("result", {}).get("revision") == 1,
-            f"create revision: {created_body}",
-        )
-        check(
-            created_body.get("result", {}).get("object_id") == "obj-e2e-1",
-            f"create body: {created_body}",
-        )
+        receipt = created["body"].get("payload", {})
+        check(receipt.get("status") == "committed", f"create status: {receipt}")
+        state_ref = receipt.get("state_ref") or {}
+        check(state_ref.get("object_id") == "obj.e2e.1", f"create object: {receipt}")
+        check(state_ref.get("revision") == 0, f"first revision: {state_ref}")
 
         # 3. idempotent replay of the same operation
         replay = post(
             f"{base}/v1/execute",
-            signed_packet("state.create", create_body, idempotency_key="idem-create"),
+            signed_packet("state.create", create_body, idempotency_key="op.e2e.create"),
         )
         check(replay["status"] == 200, f"replay failed: {replay}")
+        replayed = replay["body"].get("payload", {})
         check(
-            replay["body"].get("result", {}).get("revision")
-            == created_body.get("result", {}).get("revision"),
-            f"replay changed the revision: {replay['body']}",
+            (replayed.get("state_ref") or {}).get("revision")
+            == state_ref.get("revision"),
+            f"replay changed the revision: {replayed}",
+        )
+        check(
+            replayed.get("operation_id") == "op.e2e.create",
+            f"replay lost the operation identity: {replayed}",
         )
 
         # 3b. get returns what create stored
@@ -182,34 +183,51 @@ def main() -> int:
                 "state.get",
                 {
                     "contract_version": "1.0",
-                    "object_id": "obj-e2e-1",
+                    "object_id": "obj.e2e.1",
                     "scope_ref": "scope.e2e",
                 },
                 idempotency_key=None,
             ),
         )
         check(fetched["status"] == 200, f"get failed: {fetched}")
-        payload = fetched["body"].get("result", {}).get("payload")
+        payload = fetched["body"].get("payload", {}).get("payload")
         check(payload == {"value": 41}, f"get payload: {payload}")
 
         # 4. the admitted schema is load-bearing
         invalid = dict(
             create_body,
-            object_id="obj-e2e-2",
-            operation_id="op-e2e-invalid",
+            object_id="obj.e2e.2",
+            operation_id="op.e2e.invalid",
             payload={"value": "not-an-int"},
         )
         refused = post(
             f"{base}/v1/execute",
-            signed_packet("state.create", invalid, idempotency_key="idem-invalid"),
+            signed_packet("state.create", invalid, idempotency_key="op.e2e.invalid"),
         )
         check(refused["status"] == 200, f"refusal transport: {refused}")
+        refusal = refused["body"].get("payload", {})
         check(
-            refused["body"].get("problem", {}).get("code")
-            in {"INVALID_REQUEST", "SCHEMA_NOT_ADMITTED"}
-            or refused["body"].get("code")
-            in {"INVALID_REQUEST", "SCHEMA_NOT_ADMITTED"},
-            f"invalid payload was not refused: {refused['body']}",
+            refusal.get("status") == "refused"
+            and "INVALID_REQUEST" in (refusal.get("reason_codes") or []),
+            f"invalid payload was not refused: {refusal}",
+        )
+        # and nothing was stored under the refused object
+        absent = post(
+            f"{base}/v1/execute",
+            signed_packet(
+                "state.get",
+                {
+                    "contract_version": "1.0",
+                    "object_id": "obj.e2e.2",
+                    "scope_ref": "scope.e2e",
+                },
+                idempotency_key=None,
+            ),
+        )
+        absent_body = absent["body"].get("payload", {})
+        check(
+            absent_body.get("status") != "ok" and absent_body.get("payload") is None,
+            f"a refused payload was stored: {absent_body}",
         )
         check(not FAILURES, "see failures")
     finally:

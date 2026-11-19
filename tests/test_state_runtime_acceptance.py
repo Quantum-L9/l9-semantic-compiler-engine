@@ -23,7 +23,6 @@ import os
 import shutil
 import socket
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
@@ -85,35 +84,83 @@ def _start_replica_set(mongod: Path, dbpath: Path, port: int) -> subprocess.Pope
     return process
 
 
-def _initiate(port: int) -> None:
-    from pymongo import MongoClient
+_INITIATE = """
+import sys, time
+from pymongo import MongoClient
 
-    deadline = time.monotonic() + 60
-    client = MongoClient(
-        f"mongodb://127.0.0.1:{port}/?directConnection=true",
-        serverSelectionTimeoutMS=1000,
-    )
-    while True:
-        try:
-            client.admin.command(
-                "replSetInitiate",
-                {"_id": "rs-e2e", "members": [{"_id": 0, "host": f"127.0.0.1:{port}"}]},
-            )
-            break
-        except Exception:  # noqa: BLE001 - the server may not be listening yet
-            if time.monotonic() > deadline:
-                raise
-            time.sleep(0.2)
-    while True:
-        status = client.admin.command("replSetGetStatus")
-        if status.get("myState") == 1:
-            break
+port = int(sys.argv[1])
+deadline = time.monotonic() + 90
+client = MongoClient(
+    f"mongodb://127.0.0.1:{port}/?directConnection=true", serverSelectionTimeoutMS=1000
+)
+while True:
+    try:
+        client.admin.command(
+            "replSetInitiate",
+            {"_id": "rs-e2e", "members": [{"_id": 0, "host": f"127.0.0.1:{port}"}]},
+        )
+        break
+    except Exception:
         if time.monotonic() > deadline:
-            raise RuntimeError(
-                f"replica set did not reach PRIMARY: {status.get('myState')}"
-            )
+            raise
         time.sleep(0.2)
-    client.close()
+while True:
+    if client.admin.command("replSetGetStatus").get("myState") == 1:
+        break
+    if time.monotonic() > deadline:
+        raise SystemExit("replica set did not reach PRIMARY")
+    time.sleep(0.2)
+client.close()
+"""
+
+
+def _initiate(port: int, python: Path) -> None:
+    """Initiate through the product interpreter, the only one that has pymongo."""
+    subprocess.run([str(python), "-c", _INITIATE, str(port)], check=True, timeout=180)
+
+
+def _install(python: Path, package: Path, target: Path) -> None:
+    """Install the generated package into an isolated target directory.
+
+    uv-built environments carry no pip, so the interpreter's own pip is tried first and the
+    standalone uv binary second. Neither present is a skip with the reason, never a silent pass.
+    """
+    probe = subprocess.run([str(python), "-m", "pip", "--version"], capture_output=True)
+    if probe.returncode == 0:
+        subprocess.run(
+            [
+                str(python),
+                "-m",
+                "pip",
+                "install",
+                "-q",
+                "--no-deps",
+                "--target",
+                str(target),
+                str(package),
+            ],
+            check=True,
+        )
+        return
+    uv = shutil.which("uv")
+    if uv:
+        subprocess.run(
+            [
+                uv,
+                "pip",
+                "install",
+                "--python",
+                str(python),
+                "-q",
+                "--no-deps",
+                "--target",
+                str(target),
+                str(package),
+            ],
+            check=True,
+        )
+        return
+    pytest.skip("neither pip nor uv is available to install the generated package")
 
 
 def _catalog(directory: Path) -> tuple[Path, dict[str, str]]:
@@ -189,31 +236,19 @@ def test_the_generated_node_serves_a_state_round_trip(tmp_path: Path) -> None:
     )
     assert exit_code == 0, "node-build --birth-ready refused the real State source"
     requirements = json.loads((out / "birth-requirements.json").read_text())
+    assert requirements["birth_ready"]["ready"] is True
     assert requirements["birth_ready"]["missing"] == []
-    assert requirements["conformance"]["status"] == "closure_compiled"
+    assert (out / "conformance" / "closure.json").is_file()
 
     site = tmp_path / "site"
-    subprocess.run(
-        [
-            str(python),
-            "-m",
-            "pip",
-            "install",
-            "-q",
-            "--no-deps",
-            "--target",
-            str(site),
-            str(out / "node"),
-        ],
-        check=True,
-    )
+    _install(python, out / "node", site)
 
     dbpath = tmp_path / "mongo"
     dbpath.mkdir()
     port = _free_port()
     process = _start_replica_set(mongod, dbpath, port)
     try:
-        _initiate(port)
+        _initiate(port, python)
         catalog, digests = _catalog(tmp_path)
         environment = {
             **os.environ,
