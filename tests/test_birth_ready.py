@@ -336,6 +336,16 @@ def test_one_command_builds_state_birth_ready_without_naming_a_binding(
         (out / "node" / "evidence" / "compilation-receipt.yaml").read_text()
     )
     assert written["output"]["digest"] == closure["artifact_manifest_digest"]
+    assert (
+        report["conformance"]["artifact_manifest_digest"]
+        == (closure["artifact_manifest_digest"])
+    )
+    manifest = yaml.safe_load(
+        (out / "node" / "evidence" / "artifact-manifest.yaml").read_text()
+    )
+    assert (
+        report["conformance"]["node_manifest_digest"] == (manifest["manifest_digest"])
+    )
     assert (out / "conformance" / "suite" / "test_l9_conformance.py").is_file()
     requirements = yaml.safe_load((out / "birth-requirements.json").read_text())
     assert requirements["birth_ready"]["status"] == "birth_ready"

@@ -129,19 +129,24 @@ def _strict_birth_ready(
         strict=True,
     )
     written = write_birth_closure(closure, out, product_root=repo_root)
-    if closure.node.manifest["manifest_digest"] != node.manifest["manifest_digest"]:
+    # Two digests, two meanings: the receipt's output digest is the digest of the manifest
+    # document the closure binds, while ``manifest_digest`` is the field inside it. Both must
+    # agree with what this command wrote, or the closure describes another artifact.
+    bound = {
+        "artifact_manifest_digest": closure.node.receipt["output"]["digest"],
+        "node_manifest_digest": closure.node.manifest["manifest_digest"],
+    }
+    written_ = {
+        "artifact_manifest_digest": node.receipt["output"]["digest"],
+        "node_manifest_digest": node.manifest["manifest_digest"],
+    }
+    if bound != written_:
         raise RevisionMismatch(
             "the closure bound a different node artifact than this command wrote",
-            diagnostics={
-                "written": node.manifest["manifest_digest"],
-                "closure": closure.node.manifest["manifest_digest"],
-            },
+            diagnostics={"written": written_, "closure": bound},
         )
     report.update(
-        conformance={
-            "status": "closure_compiled",
-            "artifact_manifest_digest": closure.node.manifest["manifest_digest"],
-        },
+        conformance={"status": "closure_compiled", **bound},
         closure_files=written,
         closure_artifact_dir="conformance/node",
     )
