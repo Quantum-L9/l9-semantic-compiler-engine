@@ -78,7 +78,25 @@ The answer is a fact of the pinned, byte-verified catalog, not a default.
 The five declaration inputs keep their bare-filename defaults, so existing invocations mean exactly
 what they meant. `--source-root R` resolves the same names under `R`, which lets one command run
 from any directory against one bounded, version-controlled source root. Nothing outside `R` is
-read as product input.
+read as product input: an explicit `--topology`, `--repository-spec`, `--workflow-spec`,
+`--authority-lock` or `--contract-catalog` is resolved *under* the root, and a path that escapes it
+is refused with `INVALID_SPEC` rather than silently read from the caller's directory. A build that
+mixed inputs from two trees would not describe the revision it claims to describe.
+
+### 5. The closure is compared before it is written
+`--birth-ready` compiles the node, then recompiles it through the shared birth path to bind the
+closure. If a source changed in between, the two manifests differ. The comparison now happens
+before anything is persisted: a mismatch clears the closure directory and refuses, so a refused run
+can never leave behind conformance evidence that reads as a pass for a different artifact.
+
+### 6. A product may declare one startup object
+`node_runtime.lifecycle` names a declared object that satisfies the SDK's `LifecycleHook` protocol.
+The compiler constructs it, passes it to `create_app` as `lifecycle_hook`, and records it in
+`.l9/node-runtime.json`. It knows nothing about what startup does; the SDK runs the hook inside the
+ASGI lifespan *before* readiness and aborts startup if it raises, so "initialization happened" is a
+precondition of serving rather than a deployment convention. Omitting the key leaves the generated
+entrypoint byte-identical to before, which is why the existing products and specimens are
+unaffected.
 
 ## Consequences
 
@@ -94,3 +112,8 @@ read as product input.
 * The predicate is a manifest reader. It cannot detect a product that *declares* a wrong runtime
   graph; only execution and conformance can, which is why the verdict is evidence and not a
   receipt.
+* A resolved target binding is reported with its reason (`target_binding_selection`): either
+  `explicit`, or `unique_applicable_catalog_entry` with the catalog revision and the single
+  candidate. The build never silently picks a coordinate; it says why no choice was made.
+* The lifecycle hook is the only startup mechanism the compiler knows. A product that needs
+  initialization declares an object; the compiler does not grow per-product startup logic.

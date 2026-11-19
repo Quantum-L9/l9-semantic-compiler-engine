@@ -18,6 +18,18 @@
     filename defaults are unchanged.
 - `compile_birth_closure` gains `strict`, which refuses a product that declares conformance classes
   without `final_conformance_required: true` instead of returning an unbound requirement record.
+- `node_runtime.lifecycle` names one declared object the SDK runs as the node's startup hook. It is
+  constructed, passed to `create_app` as `lifecycle_hook`, and recorded in `.l9/node-runtime.json`;
+  omitting it leaves the generated entrypoint unchanged. This is generic runtime lifecycle support:
+  the compiler knows the protocol, not the product's initialization.
+- `--source-root` now bounds *explicit* inputs too: an overridden path is resolved under the root
+  and refused with `INVALID_SPEC` when it escapes, instead of being read from the caller's
+  directory.
+- `--birth-ready` compares the closure's artifact digest with the written node *before* persisting
+  anything, and clears the closure on a mismatch, so a refusal cannot leave conformance evidence
+  for a different artifact.
+- `node-build` reports `target_binding_selection` (`explicit`, or `unique_applicable_catalog_entry`
+  with the catalog revision and the single candidate), so an untyped coordinate is never silent.
 - No version bump: the compiler version is embedded in the conformance IR, so a release stamp is a
   release decision with its own re-pin, not part of this change.
 

@@ -527,6 +527,7 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
             names=[
                 ast.alias(name=n)
                 for n in (
+                    "LifecycleHook",
                     "NodeRuntimeConfig",
                     "clear_handlers",
                     "create_node_app",
@@ -690,7 +691,13 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
             ],
             orelse=[],
         ),
-        ast.Return(value=_call("create_node_app", config=_name("effective"))),
+        ast.Return(
+            value=_call(
+                "create_node_app",
+                config=_name("effective"),
+                lifecycle_hook=_name("lifecycle_hook"),
+            )
+        ),
     ]
     body.append(
         ast.FunctionDef(
@@ -700,9 +707,17 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
                 args=params,
                 vararg=None,
                 kwonlyargs=[
-                    ast.arg(arg="config", annotation=_name("NodeRuntimeConfig"))
+                    ast.arg(arg="config", annotation=_name("NodeRuntimeConfig")),
+                    ast.arg(
+                        arg="lifecycle_hook",
+                        annotation=ast.BinOp(
+                            left=_name("LifecycleHook"),
+                            op=ast.BitOr(),
+                            right=ast.Constant(None),
+                        ),
+                    ),
                 ],
-                kw_defaults=[None],
+                kw_defaults=[None, ast.Constant(None)],
                 kwarg=None,
                 defaults=[],
             ),
@@ -902,12 +917,20 @@ def _asgi_module(payload: Mapping[str, Any]) -> ast.Module:
                 ),
             )
         )
+    keywords = [ast.keyword(arg="config", value=_call("get_runtime_config"))]
+    if runtime.get("lifecycle"):
+        # The product declares its own startup object; the compiler only knows it is the hook.
+        keywords.append(
+            ast.keyword(
+                arg="lifecycle_hook", value=_name(f"obj_{runtime['lifecycle']}")
+            )
+        )
     build.append(
         ast.Return(
             value=ast.Call(
                 func=_name("create_app"),
                 args=[_name(f"obj_{root}") for root in runtime["inbound"]],
-                keywords=[ast.keyword(arg="config", value=_call("get_runtime_config"))],
+                keywords=keywords,
             )
         )
     )

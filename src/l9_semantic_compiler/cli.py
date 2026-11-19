@@ -20,6 +20,7 @@ from .engine.compiler import (
 )
 from .engine.errors import (
     InvalidRequest,
+    InvalidSpec,
     OutputPathForbidden,
     RevisionMismatch,
     SemanticCompilerError,
@@ -56,7 +57,7 @@ from .product.birth_closure import (
     compile_birth_closure,
     write_birth_closure,
 )
-from .passes.binding_selection import resolve_target_binding
+from .passes.binding_selection import resolve_target_binding, select_target_binding
 from .passes.birth_ready import verify_birth_ready
 from .selfhost.reconcile import reconcile
 
@@ -76,11 +77,43 @@ def _node_inputs(args) -> dict:
     Without ``--source-root`` every default stays the bare filename it always was, so the existing
     invocation (and its cwd-relative meaning) is unchanged. With it, the same command works from any
     directory against one bounded, version-controlled source root.
+
+    ``--source-root`` is a *boundary*, not a default: an explicit path is resolved under the root,
+    and one that escapes it is refused. Otherwise one build could silently mix product or authority
+    inputs from outside the tree it advertises, which is exactly the drift the flag exists to stop.
     """
-    root = Path(args.source_root) if args.source_root else Path()
+    root = Path(args.source_root).resolve() if args.source_root else None
+    resolved: dict[str, Path] = {}
+    for name, default in NODE_INPUT_FILES.items():
+        explicit = getattr(args, name, None)
+        if not explicit:
+            resolved[name] = (root / default) if root else Path(default)
+            continue
+        candidate = Path(explicit)
+        if root is None:
+            resolved[name] = candidate
+            continue
+        rebased = (candidate if candidate.is_absolute() else root / candidate).resolve()
+        if not rebased.is_relative_to(root):
+            raise InvalidSpec(
+                f"--{name.replace('_', '-')} escapes --source-root",
+                diagnostics={
+                    "field": f"--{name.replace('_', '-')}",
+                    "declared": str(candidate),
+                    "source_root": str(root),
+                },
+            )
+        resolved[name] = rebased
+    return resolved
+
+
+def _refusal(exc: SemanticCompilerError) -> dict:
+    """The one refusal document shape every command prints before exiting 2."""
     return {
-        name: Path(getattr(args, name)) if getattr(args, name) else root / default
-        for name, default in NODE_INPUT_FILES.items()
+        "status": "refused",
+        "typed_failure": exc.typed_ref,
+        "message": str(exc),
+        "diagnostics": exc.diagnostics,
     }
 
 
@@ -128,7 +161,6 @@ def _strict_birth_ready(
         authority_root=Path(authority_root) if authority_root else None,
         strict=True,
     )
-    written = write_birth_closure(closure, out, product_root=repo_root)
     # Two digests, two meanings: the receipt's output digest is the digest of the manifest
     # document the closure binds, while ``manifest_digest`` is the field inside it. Both must
     # agree with what this command wrote, or the closure describes another artifact.
@@ -140,11 +172,15 @@ def _strict_birth_ready(
         "artifact_manifest_digest": node.receipt["output"]["digest"],
         "node_manifest_digest": node.manifest["manifest_digest"],
     }
+    # Compare *before* persisting anything: a mismatch is a refusal, and a refusal must not leave
+    # a closure on disk that reads as evidence for an artifact this command did not produce.
     if bound != written_:
+        clear_birth_closure(out)
         raise RevisionMismatch(
             "the closure bound a different node artifact than this command wrote",
             diagnostics={"written": written_, "closure": bound},
         )
+    written = write_birth_closure(closure, out, product_root=repo_root)
     report.update(
         conformance={"status": "closure_compiled", **bound},
         closure_files=written,
@@ -560,7 +596,11 @@ def main(argv=None):
         return 0 if built.realizable else 2
     if args.cmd == "node-build":
         out = Path(args.output_dir)
-        inputs = _node_inputs(args)
+        try:
+            inputs = _node_inputs(args)
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
         repo_root = inputs["repository_spec"].resolve().parent
         if out.resolve() == repo_root or repo_root in out.resolve().parents:
             # Output inside the product source tree could shadow or overwrite bound code.
@@ -590,10 +630,16 @@ def main(argv=None):
                 authority_root=args.authority_root,
             )
             write_product_build(product, out / "product")
-            target_binding = args.target_binding or resolve_target_binding(
-                implementation_authority(inputs["authority_lock"]),
-                (product.product_manifest.get("product") or {}).get("kind"),
-            )
+            if args.target_binding:
+                target_binding = args.target_binding
+                binding_selection: dict = {"selection": "explicit"}
+            else:
+                selection = select_target_binding(
+                    implementation_authority(inputs["authority_lock"]),
+                    (product.product_manifest.get("product") or {}).get("kind"),
+                )
+                target_binding = selection["binding"]
+                binding_selection = selection
             built = compile_implementation(
                 product,
                 authority_lock_path=inputs["authority_lock"],
@@ -624,6 +670,7 @@ def main(argv=None):
             )
             rewritten = write_node_build(node, out / "node")
             report["target_binding"] = target_binding
+            report["target_binding_selection"] = binding_selection
             if args.birth_ready:
                 report.update(
                     _strict_birth_ready(
@@ -676,7 +723,11 @@ def main(argv=None):
         return 0
     if args.cmd == "birth-closure":
         out = Path(args.output_dir)
-        inputs = _node_inputs(args)
+        try:
+            inputs = _node_inputs(args)
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
         repo_root = inputs["repository_spec"].resolve().parent
         try:
             if out.resolve() == repo_root or repo_root in out.resolve().parents:

@@ -322,9 +322,32 @@ def resolve_node_runtime(
             "node_runtime.inbound",
             port_refs=extra_inbound,
         )
-    # Every declared object is reachable from an inbound root: nothing is constructed unused.
+    # An optional lifecycle object is a second root: it is constructed and handed to the app's
+    # lifespan, which runs its startup before the node reports readiness. The compiler knows only
+    # that the object satisfies the SDK's hook protocol; what it does is the product's business.
+    lifecycle: str | None = None
+    raw_lifecycle = declared.get("lifecycle")
+    if raw_lifecycle is not None:
+        if (
+            not isinstance(raw_lifecycle, Mapping)
+            or set(raw_lifecycle) != {"ref"}
+            or not isinstance(raw_lifecycle.get("ref"), str)
+        ):
+            raise _refuse(
+                "node_runtime.lifecycle must declare exactly {ref: <object id>}",
+                "node_runtime.lifecycle",
+            )
+        lifecycle = str(raw_lifecycle["ref"])
+        if lifecycle not in by_id:
+            raise _refuse(
+                "node_runtime.lifecycle names an object the graph does not declare",
+                "node_runtime.lifecycle",
+                ref=lifecycle,
+            )
+    # Every declared object is reachable from an inbound or lifecycle root: nothing is constructed
+    # unused.
     reachable: set[str] = set()
-    pending = list(roots)
+    pending = list(roots) + ([lifecycle] if lifecycle else [])
     while pending:
         current = pending.pop()
         if current in reachable:
@@ -371,6 +394,7 @@ def resolve_node_runtime(
     return {
         "objects": objects,
         "inbound": roots,
+        "lifecycle": lifecycle,
         "environment": [env[name] for name in sorted(env)],
     }
 
@@ -518,6 +542,19 @@ def runtime_contract(payload: Mapping[str, Any], runtime: Mapping[str, Any]) -> 
         },
         "health": {"path": SDK_HEALTH_PATH, "readiness_path": SDK_READY_PATH},
         "port": {"env": SDK_PORT_ENV, "default": SDK_PORT_DEFAULT},
+        # Present only when the product declares a startup object: the lifespan runs it before the
+        # node reports ready, and a failure there means the process never serves traffic.
+        **(
+            {
+                "lifecycle": {
+                    "object": runtime["lifecycle"],
+                    "runs": "startup before readiness; shutdown on stop",
+                    "on_failure": "the ASGI lifespan aborts and the node never becomes ready",
+                }
+            }
+            if runtime.get("lifecycle")
+            else {}
+        ),
         # The SDK lifespan preflight fails closed on unsigned Gate-only ingress outside dev mode.
         # Signing material is chassis/Gate trust configuration provisioned per environment; the
         # generated code never sets or defaults it.

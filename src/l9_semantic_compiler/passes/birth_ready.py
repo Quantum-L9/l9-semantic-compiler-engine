@@ -61,7 +61,6 @@ REQUIRED_BIRTH_ARTIFACTS = (
     "Repo.mk",
     "llm.txt",
 )
-_MISSING = "missing"
 
 
 def _mapping(value: Any) -> Mapping[str, Any]:

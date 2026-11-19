@@ -48,6 +48,19 @@ def resolve_target_binding(
     authority: ImplementationAuthority, product_kind: Any
 ) -> str:
     """The single applicable binding coordinate, or a typed refusal naming every candidate."""
+    return select_target_binding(authority, product_kind)["binding"]
+
+
+def select_target_binding(
+    authority: ImplementationAuthority, product_kind: Any
+) -> dict[str, Any]:
+    """The coordinate *and* the reason it was not typed by the caller.
+
+    A resolved binding is only defensible if the build says why it did not need the caller to name
+    it. The reason is returned as evidence (catalog revision and the single candidate), so the
+    command's output distinguishes "the caller chose this" from "the pinned catalog left no
+    choice" without either being silent.
+    """
     candidates = applicable_bindings(authority, product_kind)
     refs = sorted(str(entry.get("id")) for entry in candidates if entry.get("id"))
     if not refs:
@@ -73,7 +86,17 @@ def resolve_target_binding(
                 "revision": authority.revision,
             },
         )
-    return refs[0]
+    return {
+        "binding": refs[0],
+        "selection": "unique_applicable_catalog_entry",
+        "product_kind": product_kind,
+        "catalog_revision": authority.revision,
+        "candidates": refs,
+    }
 
 
-__all__ = ["applicable_bindings", "resolve_target_binding"]
+__all__ = [
+    "applicable_bindings",
+    "resolve_target_binding",
+    "select_target_binding",
+]
