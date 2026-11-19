@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+- Birth-ready acceptance (ADR-0010). `node-build` and `birth-closure` gain `--birth-ready`, a
+  strict mode that leaves every existing behaviour and exit status untouched when absent:
+  - `passes/birth_ready.py` owns the predicate: no blocking Unknown outside the four
+    externally-owned coordinates (`node_id`, `internal_url`, the l9-deploy deployment profile and
+    the image build contract), the `server_entrypoint` obligation discharged, `src/<package>/asgi.py`
+    defining `build_app`, all eleven birth artifacts present, an installable distribution with its
+    `pyproject.toml`, and no product flag waiving declared conformance classes.
+  - `node-build --birth-ready` verifies the written package byte-for-byte, then binds the closure of
+    the same artifact; the two manifests must share a `manifest_digest`, and a refusal clears any
+    earlier closure evidence.
+  - `passes/binding_selection.py` makes `--target-binding` optional only when the pinned catalog
+    declares exactly one applicable binding for the product kind, and refuses with every candidate
+    when several do.
+  - `--source-root` rebases the five declaration inputs on one bounded source root; the bare
+    filename defaults are unchanged.
+- `compile_birth_closure` gains `strict`, which refuses a product that declares conformance classes
+  without `final_conformance_required: true` instead of returning an unbound requirement record.
+- No version bump: the compiler version is embedded in the conformance IR, so a release stamp is a
+  release decision with its own re-pin, not part of this change.
+
 Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") and `docs/adr/`.
 
 ## 0.17.0 (2026-11-15)

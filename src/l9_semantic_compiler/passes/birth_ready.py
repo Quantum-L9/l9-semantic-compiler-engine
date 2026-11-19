@@ -1,0 +1,238 @@
+"""Birth-ready acceptance (ADR-0010): the completeness predicate the strict CLI applies.
+
+``node-build`` intentionally keeps a partial-build ABI: a product that declares no
+``node_runtime`` still compiles to a useful package plus a typed Unknown, and that is correct for
+exploration. A **birth-ready** build is a different claim: the artifact is complete for the
+declared, verified build contract, so every canonically applicable runtime, packaging,
+registration, contract and conformance obligation must be satisfied or refused by name.
+
+This module owns that predicate and nothing else. It reads only the already-compiled NodeBuild
+manifest and the product's own declarations; it never re-derives semantics, never invents a
+missing coordinate, and never turns a success into admission, realization or deployment.
+
+Three rules, each derived rather than hardcoded:
+
+1. **No blocking Unknown.** The node birth record carries a typed Unknown for every coordinate the
+   inputs did not determine. A subset of those coordinates is *externally* owned -- runtime
+   identity, routing address, the l9-deploy deployment profile and the image build contract are
+   environment/release facts this compiler must never fabricate -- so they are permitted and
+   reported, not refused (``EXTERNALLY_OWNED_UNKNOWNS``). Every other Unknown blocks birth.
+2. **The runnable composition root exists.** The server-entrypoint obligation must be discharged
+   and the rendered ASGI module must expose the factory the package is served with.
+3. **Canonical conformance cannot be waived by a flag.** A product build only succeeds when the
+   declared ``conformance.required_classes`` covers the archetype's own conformance classes
+   (``conformance_requirements_resolved`` in :func:`..product.compiler.compile_product`). So a
+   non-empty declared class set at a successful build *is* the canonical obligation, and
+   ``final_conformance_required: false`` against it is an unauthorized opt-out, not a choice.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+BIRTH_READY_SCHEMA = "l9.semantic-compiler.birth-ready/v1"
+SERVER_ENTRYPOINT_OBLIGATION = "server_entrypoint"
+ASGI_FACTORY = "build_app"
+ASGI_MODULE = "asgi.py"
+# Coordinates this compiler must not fabricate: they are environment, release or deploy facts.
+EXTERNALLY_OWNED_UNKNOWNS = frozenset(
+    {
+        "node_id",
+        "internal_url",
+        "l9-deploy deployment-profile/v2",
+        "image build contract",
+    }
+)
+# Birth artifacts whose absence leaves the package non-runnable or non-installable, as the node
+# birth binding (l9.binding/node-birth-package@1) emits them. Documents and Repo.mk are included:
+# a node repository without its execution facade or compiled documents is not a born node.
+REQUIRED_BIRTH_ARTIFACTS = (
+    ".l9/architecture.yaml",
+    ".l9/ci.json",
+    ".l9/gate-registration.json",
+    ".l9/node-runtime.json",
+    ".l9/ownership.yaml",
+    ".l9/repo-contracts.json",
+    "AGENTS.md",
+    "ARCHITECTURE.md",
+    "README.md",
+    "Repo.mk",
+    "llm.txt",
+)
+_MISSING = "missing"
+
+
+def _mapping(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _paths(entries: Any) -> set[str]:
+    if not isinstance(entries, Sequence) or isinstance(entries, (str, bytes)):
+        return set()
+    return {
+        str(entry.get("path"))
+        for entry in entries
+        if isinstance(entry, Mapping) and entry.get("path")
+    }
+
+
+def _blocking_unknowns(birth: Mapping[str, Any]) -> list[dict[str, str]]:
+    unknowns = birth.get("unknowns")
+    if not isinstance(unknowns, Sequence) or isinstance(unknowns, (str, bytes)):
+        return []
+    blocking = []
+    for entry in unknowns:
+        if not isinstance(entry, Mapping):
+            continue
+        field = str(entry.get("field") or "")
+        if field in EXTERNALLY_OWNED_UNKNOWNS:
+            continue
+        blocking.append(
+            {
+                "field": field,
+                "blocks": str(entry.get("blocks") or ""),
+                "reason": str(entry.get("reason") or ""),
+            }
+        )
+    return blocking
+
+
+def _asgi_factory_problem(files: Mapping[str, bytes], package: str) -> str | None:
+    """Why the rendered server entrypoint does not expose the factory, or ``None``."""
+    path = f"src/{package}/{ASGI_MODULE}"
+    raw = files.get(path)
+    if raw is None:
+        return f"{path} was not emitted"
+    try:
+        tree = ast.parse(raw, filename=path)
+    except SyntaxError:
+        return f"{path} is not valid Python"
+    defined = {
+        node.name
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    if ASGI_FACTORY not in defined:
+        return f"{path} defines no top-level {ASGI_FACTORY}()"
+    return None
+
+
+def conformance_waiver(topology: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The unauthorized opt-out record when declared classes exist but final proof is disabled."""
+    conformance = _mapping(topology.get("conformance"))
+    classes = conformance.get("required_classes")
+    declared = (
+        [c for c in classes if isinstance(c, str) and c]
+        if isinstance(classes, Sequence) and not isinstance(classes, (str, bytes))
+        else []
+    )
+    if not declared:
+        return None
+    if conformance.get("final_conformance_required") is True:
+        return None
+    return {
+        "field": "conformance.final_conformance_required",
+        "declared_classes": declared,
+        "reason": (
+            "the product declares canonically applicable conformance classes but disables the "
+            "final conformance proof; a product flag cannot waive a class obligation"
+        ),
+    }
+
+
+def verify_birth_ready(
+    node: Any,
+    *,
+    topology: Mapping[str, Any],
+    files: Mapping[str, bytes] | None = None,
+) -> dict[str, Any]:
+    """The birth-ready verdict for one compiled NodeBuild.
+
+    *files* are the artifact bytes keyed by package-relative path; when omitted the rendered plan
+    is used. Nothing here mutates, writes or admits: the verdict is evidence about one build.
+    """
+    manifest = node.manifest
+    birth = _mapping(manifest.get("birth"))
+    package = str(manifest.get("package") or "")
+    generated = _paths(manifest.get("generated"))
+    artifacts = _paths(birth.get("artifacts"))
+    obligations = birth.get("generated_obligations") or []
+    payload = (
+        dict(files)
+        if files is not None
+        else {a.relative_path: a.content for a in node.plan.artifacts}
+    )
+    missing: list[dict[str, str]] = []
+    for entry in _blocking_unknowns(birth):
+        missing.append({"obligation": "node.birth.unknown", **entry})
+    if SERVER_ENTRYPOINT_OBLIGATION not in obligations:
+        missing.append(
+            {
+                "obligation": "node.server_entrypoint",
+                "field": "node_runtime",
+                "detail": "the build discharged no server-entrypoint obligation",
+            }
+        )
+    problem = _asgi_factory_problem(payload, package) if package else "no package name"
+    if problem is not None:
+        missing.append(
+            {"obligation": "node.asgi_factory", "field": ASGI_MODULE, "detail": problem}
+        )
+    for path in REQUIRED_BIRTH_ARTIFACTS:
+        if path not in artifacts or path not in payload:
+            missing.append(
+                {
+                    "obligation": "node.birth_artifact",
+                    "field": path,
+                    "detail": "the birth package does not carry this artifact",
+                }
+            )
+    distribution = _mapping(manifest.get("distribution"))
+    if not distribution.get("pyproject") or not distribution.get("name"):
+        missing.append(
+            {
+                "obligation": "node.distribution",
+                "field": "packaging.node_distribution",
+                "detail": "the node declares no installable distribution",
+            }
+        )
+    waiver = conformance_waiver(topology)
+    if waiver is not None:
+        missing.append({"obligation": "node.conformance_requirement", **waiver})
+    external = sorted(
+        {
+            str(entry.get("field"))
+            for entry in (_mapping(manifest.get("birth")).get("unknowns") or [])
+            if isinstance(entry, Mapping)
+            and str(entry.get("field")) in EXTERNALLY_OWNED_UNKNOWNS
+        }
+    )
+    return {
+        "schema": BIRTH_READY_SCHEMA,
+        "ready": not missing,
+        "status": "birth_ready" if not missing else "refused",
+        "package": package,
+        "generated": sorted(generated),
+        "birth_artifacts": sorted(artifacts),
+        "missing": missing,
+        "externally_owned_unknowns": external,
+        "conformance_classes": [
+            c
+            for c in _mapping(topology.get("conformance")).get("required_classes") or []
+            if isinstance(c, str)
+        ],
+        "grants_authority": False,
+    }
+
+
+__all__ = [
+    "ASGI_FACTORY",
+    "BIRTH_READY_SCHEMA",
+    "EXTERNALLY_OWNED_UNKNOWNS",
+    "REQUIRED_BIRTH_ARTIFACTS",
+    "SERVER_ENTRYPOINT_OBLIGATION",
+    "conformance_waiver",
+    "verify_birth_ready",
+]

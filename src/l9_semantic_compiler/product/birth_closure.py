@@ -63,6 +63,7 @@ from ..passes.birth_requirements import (
     birth_class,
     conformance_requirement,
 )
+from ..passes.birth_ready import verify_birth_ready
 from ..passes.driver_factory import resolve_driver_factory
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .compiler import (
@@ -166,6 +167,7 @@ def compile_birth_closure(
     source_revision: str | None,
     contract_catalog_path: Path | None = None,
     authority_root: Path | None = None,
+    strict: bool = False,
 ) -> BirthClosure:
     """Build the birth requirements and, when required, the conformance closure (in memory)."""
     topology = yaml.safe_load(Path(topology_path).read_text())
@@ -195,6 +197,22 @@ def compile_birth_closure(
         },
     }
     if not requirement["required"]:
+        if strict:
+            # A birth-ready claim binds the closure of the artifact it accepts. A product that
+            # declares no final conformance proof has no closure to bind, so the claim cannot be
+            # made honestly; the non-strict path keeps reporting the requirement as absent.
+            raise BirthClosureRefused(
+                "a birth-ready build requires a conformance closure, and this product declares none",
+                diagnostics={
+                    "product_ref": requirements["product_ref"],
+                    "field": "conformance.final_conformance_required",
+                    "declared_classes": requirement["required_classes"],
+                    "remedy": (
+                        "declare final_conformance_required: true, or run birth-closure without "
+                        "--birth-ready and keep the partial result"
+                    ),
+                },
+            )
         return BirthClosure(requirements)
 
     refusals: list[dict[str, str]] = []
@@ -309,6 +327,22 @@ def compile_birth_closure(
         )
     if refusals or node is None:
         raise _refused(refusals, requirements)
+    if strict:
+        verdict = verify_birth_ready(node, topology=topology)
+        requirements["birth_ready"] = verdict
+        if not verdict["ready"]:
+            raise _refused(
+                [
+                    {
+                        "stage": "birth_ready",
+                        "code": str(item.get("obligation")),
+                        "field": str(item.get("field")),
+                        "detail": str(item.get("detail") or item.get("reason") or ""),
+                    }
+                    for item in verdict["missing"]
+                ],
+                requirements,
+            )
 
     conformance_ir = artifacts["conformance_ir"]
     ir_bytes = _json_bytes(conformance_ir)

@@ -1,0 +1,1 @@
+/home/ubuntu/.cursor-governance/CANONICAL_LAW.md
