@@ -274,6 +274,21 @@ def resolve_node_runtime(
                     adapter_ref=adapter_ref,
                     implementation_ref=adapter["implementation_ref"],
                 )
+            # Exact implementation binding: the constructed callable IS the adapter's declared
+            # implementation, symbol included. Matching only the source file would let a graph
+            # declare one adapter and construct a different callable that happens to live beside
+            # it, so substitution could be reported in metadata while the target never changed.
+            # A product that wants another factory declares another adapter for the port; it does
+            # not get to reach a different symbol through this one.
+            _, adapter_symbol = split_coordinate(adapter["implementation_ref"])
+            if adapter_symbol is not None and target["symbol"] != adapter_symbol:
+                raise _refuse(
+                    "call is not the adapter's declared implementation symbol",
+                    f"{field}.call",
+                    adapter_ref=adapter_ref,
+                    implementation_ref=adapter["implementation_ref"],
+                    call=target["coordinate"],
+                )
         args = raw.get("args") or []
         kwargs = raw.get("kwargs") or {}
         if not isinstance(args, list) or not isinstance(kwargs, Mapping):
