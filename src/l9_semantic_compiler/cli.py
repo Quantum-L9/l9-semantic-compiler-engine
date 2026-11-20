@@ -492,6 +492,9 @@ def main(argv=None):
             conformance={"status": node.manifest["conformance"]["status"]},
             package=node.manifest["package"],
             generated=[g["path"] for g in node.manifest["generated"]],
+            # Generated files are composition; only these actions carry generated behavior.
+            generated_behavior=node.manifest["obligations"]["generated_behavior"],
+            behavior_contracts=node.manifest["behavior_contracts"],
             bound=[b["implementation"] for b in node.manifest["bound"]]
             + [b["registration"] for b in node.manifest["bound"]],
             included_bound_sources=[

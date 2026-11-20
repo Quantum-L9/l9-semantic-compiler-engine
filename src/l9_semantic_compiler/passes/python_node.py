@@ -307,6 +307,82 @@ def package_name(product_ref: str) -> str:
     return name
 
 
+# Behavior-contract kinds this lowering can execute, keyed by admitted kind. A kind enters this
+# table only together with (a) its admission by the canonical owner and (b) a target binding map
+# that determines its Python lowering. At every revision this compiler pins, no behavior-contract
+# kind is admitted (Quantum-L9/.github v3.30.0 RELEASE_VALIDATION; ADR-027) and
+# l9.binding/python-gate-node@1 maps no behavior construct, so the table is empty by authority,
+# not by omission: an entry added without both would generate behavior no semantics determine.
+SUPPORTED_BEHAVIOR_KINDS: Mapping[str, Any] = {}
+
+
+def behavior_dependencies(ir: Mapping[str, Any]) -> list[dict]:
+    """The exact behavior-contract dependency closure of *ir*: ``provenance.behavior_contracts``.
+
+    Returned as ``{ref, digest}`` pairs in IR order, so every target artifact can bind the same
+    coordinates its ImplementationIR was validated against (semantic_dependency_model.yaml
+    ``implementation_ir``: a changed contract digest makes target artifacts stale).
+    """
+    entries = (ir.get("provenance") or {}).get("behavior_contracts") or []
+    return [
+        {"ref": e.get("ref"), "digest": e.get("digest")}
+        for e in entries
+        if isinstance(e, Mapping)
+    ]
+
+
+def _refuse_undetermined_behavior(
+    ir: Mapping[str, Any],
+    binding: Mapping[str, Any],
+    behavior_contracts: Sequence[Mapping[str, Any]],
+) -> None:
+    """Refuse every generable action behavior whose Python lowering is not determined.
+
+    Generable behavior is lowered only for a behavior-contract kind in
+    ``SUPPORTED_BEHAVIOR_KINDS``. A generable action is never re-routed to a bound implementation:
+    the refusal names each action, its contract coordinate and digest, the binding, and exactly
+    what is missing, so the owner of the missing semantics is identifiable.
+    """
+    digests = {e["ref"]: e["digest"] for e in behavior_contracts}
+    generable = [
+        a
+        for a in ir["interfaces"]["actions"]
+        if a["behavior"]["disposition"] == "generable"
+    ]
+    if not generable:
+        return
+    refused = []
+    for action in generable:
+        ref = action["behavior"].get("behavior_contract_ref")
+        missing = []
+        if ref is None:
+            missing.append("behavior_contract_ref")
+        elif ref not in digests:
+            missing.append("provenance.behavior_contracts entry")
+        missing.append("admitted behavior-contract kind with a Python lowering")
+        refused.append(
+            {
+                "action_ref": action["action_ref"],
+                "behavior_contract_ref": ref,
+                "behavior_contract_digest": digests.get(ref),
+                "missing": missing,
+            }
+        )
+    raise LoweringUnavailable(
+        "generable action behavior is not determined for this target: no admitted "
+        "behavior-contract kind has a Python lowering under this binding, and a generable "
+        "action is never satisfied by a bound implementation",
+        diagnostics={
+            "binding_ref": (ir.get("target") or {}).get("binding_ref"),
+            "binding_semantic_profile": (binding.get("target") or {}).get(
+                "semantic_profile"
+            ),
+            "supported_behavior_kinds": sorted(SUPPORTED_BEHAVIOR_KINDS),
+            "actions": refused,
+        },
+    )
+
+
 def lower_python_node(
     ir: Mapping[str, Any],
     *,
@@ -349,15 +425,8 @@ def lower_python_node(
         raise UnsatisfiedPrecondition(
             "composition root is not generable", diagnostics={"root": dict(root)}
         )
-    generable_behavior = [
-        a["action_ref"] for a in actions if a["behavior"]["disposition"] == "generable"
-    ]
-    if generable_behavior:
-        # Executing a behavior contract is R5 territory; no lowering for it exists here.
-        raise LoweringUnavailable(
-            "generable action behavior has no Python lowering in this compiler",
-            diagnostics={"actions": generable_behavior},
-        )
+    behavior_contracts = behavior_dependencies(ir)
+    _refuse_undetermined_behavior(ir, binding, behavior_contracts)
     inbound: list[dict] = []
     for port_ref in [p["port_ref"] for p in ir["ports"] if p["direction"] == "inbound"]:
         routed = [a for a in actions if a["inbound_port_ref"] == port_ref]
@@ -371,7 +440,8 @@ def lower_python_node(
             )
         for action in routed:
             if (
-                action["behavior"].get("implementation_ref")
+                action["behavior"].get("disposition") != "bound"
+                or action["behavior"].get("implementation_ref")
                 != port["implementation_ref"]
             ):
                 raise UnsatisfiedPrecondition(
@@ -451,6 +521,7 @@ def lower_python_node(
             a["action_ref"] for a in actions if a["consequential"]
         ],
         "forbidden_actions": forbidden,
+        "behavior_contracts": behavior_contracts,
         "inbound": inbound,
     }
 

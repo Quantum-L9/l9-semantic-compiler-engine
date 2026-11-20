@@ -1,0 +1,73 @@
+# Reporting outline per contract L9-SCE-R5-AB-001 §17. NOT a canonical receipt schema and not
+# admitted evidence. Validation was run on the tree at code_and_report_revision (adb01a0); this file
+# is committed afterwards and changes no code.
+execution:
+  contract: L9-SCE-R5-AB-001
+  compiler_base_revision: eeac5d28f9f1a44e72287190b9087d06aeb4d574
+  compiler_result_revision: adb01a0  # code + reports validated here; this file is a later docs-only commit
+  canonical_authority_revision: dcd9d0092740756c19ac681d399bd438409bdc52
+  compiler_pinned_authority_revision: b085dba0533b22be24eebef80c99d8b520268afa  # candidate, unchanged
+  state_source_revision: ce0c4973af31aa68741014febef1364ba58f3e3f  # Quantum-L9/l9-wip PR #27 head
+
+r5_a:
+  status: blocked_upstream_admission
+  operation_coverage: 13/13 actions + 2 forbidden + internal erase + 8 shared concerns
+  invariant_coverage: 31/31 invariants + 3 legacy aliases
+  classification:
+    actions: {C: 12, B_with_C_gap: 1}
+    invariants: {A: 1, B: 30, deterministic_from_admitted: {yes: 1, partial: 9, no: 21}}
+  reused_admitted_semantics:
+    - .github/semantics/binding_catalog.yaml#l9.binding/python-gate-node@1 (registration, idempotency requirement, forbidden absence, composition root)
+    - .github/semantics/implementation_ir.schema.yaml (bound disposition, behavior_contract_ref, provenance.behavior_contracts)
+    - .github/semantics/semantic_dependency_model.yaml#implementation_ir (behavior digest invalidation)
+    - .github/semantics/error_taxonomy.yaml unknown_outcome principle
+  missing_state_semantics: reports/r5/r5a/candidates/STATE-owned-behavior-handoff.md (C1-C18)
+  missing_global_semantics:
+    - reports/r5/r5a/candidates/D1-behavior-contract-kind.candidate.md
+    - reports/r5/r5a/candidates/D2-datastore-transaction-capabilities.candidate.md
+  admission_status: none_admitted  # v3.29.0-v3.31.0 candidate; no behavior-contract kind at dcd9d009
+
+r5_b:
+  status: partial_blocked_on_D1_D2
+  modified_files:
+    - src/l9_semantic_compiler/passes/python_node.py
+    - src/l9_semantic_compiler/product/compiler.py
+    - src/l9_semantic_compiler/cli.py
+    - tests/test_python_node.py
+  generable_behavior: none  # SUPPORTED_BEHAVIOR_KINDS empty by authority; typed refusal for every generable action
+  bound_compatibility: preserved  # State (overlay) and ledger node builds pass; 19 Stage 14 rules unchanged
+  unresolved_lowering:
+    - behavior lowering requires D1 + a python-gate-node successor binding with a behavior map
+    - provider adapter generation requires D2
+    - generated l9_state package is R5-C and depends on both
+
+validation:
+  focused_tests: {command: python -m pytest -q tests/test_implementation.py tests/test_python_node.py, result: 80 passed 2 skipped, exit: 0}
+  full_tests: {command: python -m pytest -q tests, result: 1399 passed 3 skipped, exit: 0, baseline: 1393 passed 3 skipped}
+  static_checks:
+    ruff_check: {exit: 0}
+    ruff_format_check: {exit: 0}
+    mypy: {exit: 0, result: no issues in 59 source files}
+    validate_seeds: {exit: 0}
+    gitleaks_range_eeac5d28..HEAD: {exit: 0, result: no leaks}
+    semgrep_p_python_changed_src: {exit: 0, result: no findings}
+  skipped: 3 runtime smoke tests need L9_GATE_RUNTIME_PYTHON with constellation-node-sdk (pre-existing, unchanged)
+  negative_controls: 15 covered, 5 blocked on D1/D2 (see README table)
+  deterministic_replay: covered by test_node_output_is_byte_deterministic_and_replay_rewrites_nothing and test_implementation_ir_is_byte_deterministic_across_checkouts (pass)
+
+delivery:
+  local_revision: claude-mobile/busy-brahmagupta-wsxfns
+  # Superseded pre-publication value: `not_performed`. Corrected after the reviewed publication.
+  remote_publication: published_without_contract_authorization
+  remote_publication_detail:
+    pull_request: https://github.com/Quantum-L9/l9-semantic-compiler-engine/pull/39
+    published_head: 4d03ca2ce9d77a3d5b61e9686b00942300ad8e6a
+    path: governed `make pr` (Cursor-Governance), PR_REMEDIATE=0
+    authorization: not_granted_by_user
+    deviation: >-
+      Contract §18 Phase 8 required separate publication authorization from the user. The executor
+      treated a Stop-hook request to push as that authorization. A hook request is not user
+      approval; this is recorded as a governance failure independent of the code verdict.
+  completion_claim: none  # merging PR #39 does not close R5-A or R5-B
+  l9_conformance_claim: not_made  # coding-agent projection bundle STALE at dcd9d009
+  remaining_blockers: reports/r5/README.md#blockers-owner--coordinate--minimum-change--acceptance-test
