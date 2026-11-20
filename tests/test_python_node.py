@@ -285,6 +285,7 @@ def test_state_node_is_generated_with_bound_behavior(tmp_path):
     assert not set(constants["FORBIDDEN_ACTIONS"]) & set(constants["ACTIONS"])
     assert _imports(composition) == [
         ("__future__", "annotations"),
+        ("constellation_node_sdk", "LifecycleHook"),
         ("constellation_node_sdk", "NodeRuntimeConfig"),
         ("constellation_node_sdk", "clear_handlers"),
         ("constellation_node_sdk", "create_node_app"),

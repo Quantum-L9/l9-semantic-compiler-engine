@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 from dataclasses import asdict
+from typing import Any
 
 import yaml
 
@@ -17,7 +18,13 @@ from .engine.compiler import (
     SemanticCompiler,
     load_artifact_file,
 )
-from .engine.errors import InvalidRequest, OutputPathForbidden, SemanticCompilerError
+from .engine.errors import (
+    InvalidRequest,
+    InvalidSpec,
+    OutputPathForbidden,
+    RevisionMismatch,
+    SemanticCompilerError,
+)
 from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
@@ -38,6 +45,8 @@ from .product.compiler import (
     compile_product,
     compile_repo_contracts,
     generate_product_lock,
+    implementation_authority,
+    verify_node_build,
     write_implementation_build,
     write_node_build,
     write_product_build,
@@ -48,7 +57,136 @@ from .product.birth_closure import (
     compile_birth_closure,
     write_birth_closure,
 )
+from .passes.binding_selection import resolve_target_binding, select_target_binding
+from .passes.birth_ready import verify_birth_ready
 from .selfhost.reconcile import reconcile
+
+
+NODE_INPUT_FILES = {
+    "topology": "product-topology.yaml",
+    "repository_spec": "repository-spec.yaml",
+    "workflow_spec": "workflow-spec.yaml",
+    "authority_lock": "semantics.lock.yaml",
+    "contract_catalog": "contracts/compiler-core.yaml",
+}
+
+
+def _node_inputs(args) -> dict:
+    """Resolve the five source inputs, rebased on ``--source-root`` when it is supplied.
+
+    Without ``--source-root`` every default stays the bare filename it always was, so the existing
+    invocation (and its cwd-relative meaning) is unchanged. With it, the same command works from any
+    directory against one bounded, version-controlled source root.
+
+    ``--source-root`` is a *boundary*, not a default: an explicit path is resolved under the root,
+    and one that escapes it is refused. Otherwise one build could silently mix product or authority
+    inputs from outside the tree it advertises, which is exactly the drift the flag exists to stop.
+    """
+    root = Path(args.source_root).resolve() if args.source_root else None
+    resolved: dict[str, Path] = {}
+    for name, default in NODE_INPUT_FILES.items():
+        explicit = getattr(args, name, None)
+        if not explicit:
+            resolved[name] = (root / default) if root else Path(default)
+            continue
+        candidate = Path(explicit)
+        if root is None:
+            resolved[name] = candidate
+            continue
+        rebased = (candidate if candidate.is_absolute() else root / candidate).resolve()
+        if not rebased.is_relative_to(root):
+            raise InvalidSpec(
+                f"--{name.replace('_', '-')} escapes --source-root",
+                diagnostics={
+                    "field": f"--{name.replace('_', '-')}",
+                    "declared": str(candidate),
+                    "source_root": str(root),
+                },
+            )
+        resolved[name] = rebased
+    return resolved
+
+
+def _refusal(exc: SemanticCompilerError) -> dict:
+    """The one refusal document shape every command prints before exiting 2."""
+    return {
+        "status": "refused",
+        "typed_failure": exc.typed_ref,
+        "message": str(exc),
+        "diagnostics": exc.diagnostics,
+    }
+
+
+def _product_kind(topology_path: Path) -> Any:
+    """The declared product kind, read for target-binding selection only."""
+    document = yaml.safe_load(Path(topology_path).read_text()) or {}
+    return ((document.get("product") or {}) if isinstance(document, dict) else {}).get(
+        "kind"
+    )
+
+
+def _strict_birth_ready(
+    node,
+    *,
+    out: Path,
+    inputs: dict,
+    repo_root: Path,
+    target_binding: str,
+    source_revision: str | None,
+    authority_root: str | None,
+) -> dict:
+    """Birth-ready acceptance: verify the written package, then bind the same artifact closure.
+
+    The closure recompiles the node through the shared birth path; the two manifests must be the
+    same bytes, so the artifact conformance will examine is the artifact this command wrote.
+    """
+    verify_node_build(out / "node")
+    topology = yaml.safe_load(inputs["topology"].read_text()) or {}
+    verdict = verify_birth_ready(node, topology=topology)
+    report: dict[str, Any] = {
+        "birth_ready": verdict,
+        "status": "birth_ready" if verdict["ready"] else "refused",
+    }
+    if not verdict["ready"]:
+        report["typed_failure"] = "l9.semantic-compiler.error/BIRTH_NOT_READY"
+        return report
+    closure = compile_birth_closure(
+        topology_path=inputs["topology"],
+        repository_path=inputs["repository_spec"],
+        workflow_path=inputs["workflow_spec"],
+        authority_lock_path=inputs["authority_lock"],
+        target_binding=target_binding,
+        source_revision=source_revision,
+        contract_catalog_path=inputs["contract_catalog"],
+        authority_root=Path(authority_root) if authority_root else None,
+        strict=True,
+    )
+    # Two digests, two meanings: the receipt's output digest is the digest of the manifest
+    # document the closure binds, while ``manifest_digest`` is the field inside it. Both must
+    # agree with what this command wrote, or the closure describes another artifact.
+    bound = {
+        "artifact_manifest_digest": closure.node.receipt["output"]["digest"],
+        "node_manifest_digest": closure.node.manifest["manifest_digest"],
+    }
+    written_ = {
+        "artifact_manifest_digest": node.receipt["output"]["digest"],
+        "node_manifest_digest": node.manifest["manifest_digest"],
+    }
+    # Compare *before* persisting anything: a mismatch is a refusal, and a refusal must not leave
+    # a closure on disk that reads as evidence for an artifact this command did not produce.
+    if bound != written_:
+        clear_birth_closure(out)
+        raise RevisionMismatch(
+            "the closure bound a different node artifact than this command wrote",
+            diagnostics={"written": written_, "closure": bound},
+        )
+    written = write_birth_closure(closure, out, product_root=repo_root)
+    report.update(
+        conformance={"status": "closure_compiled", **bound},
+        closure_files=written,
+        closure_artifact_dir="conformance/node",
+    )
+    return report
 
 
 def main(argv=None):
@@ -96,16 +234,41 @@ def main(argv=None):
         ),
     )
     nb.add_argument("--output-dir", default="build")
-    nb.add_argument("--topology", default="product-topology.yaml")
-    nb.add_argument("--repository-spec", default="repository-spec.yaml")
-    nb.add_argument("--workflow-spec", default="workflow-spec.yaml")
-    nb.add_argument("--authority-lock", default="semantics.lock.yaml")
-    nb.add_argument("--contract-catalog", default="contracts/compiler-core.yaml")
+    nb.add_argument(
+        "--source-root",
+        default=None,
+        help=(
+            "bounded version-controlled product source root; the five declaration inputs "
+            "default to their names under it (ADR-0010)"
+        ),
+    )
+    nb.add_argument("--topology", default=None)
+    nb.add_argument("--repository-spec", default=None)
+    nb.add_argument("--workflow-spec", default=None)
+    nb.add_argument("--authority-lock", default=None)
+    nb.add_argument("--contract-catalog", default=None)
     nb.add_argument("--authority-root", default=None)
     nb.add_argument(
         "--target-binding",
-        required=True,
-        help="admitted target binding coordinate, e.g. l9.binding/python-gate-node@1",
+        default=None,
+        help=(
+            "admitted target binding coordinate, e.g. l9.binding/python-gate-node@1; optional "
+            "only when the pinned catalog declares exactly one binding for the product kind"
+        ),
+    )
+    nb.add_argument(
+        "--birth-ready",
+        action="store_true",
+        help=(
+            "strict acceptance: refuse any artifact missing a canonically applicable runtime, "
+            "packaging, registration, contract or conformance obligation, and bind the closure "
+            "of the same artifact (ADR-0010)"
+        ),
+    )
+    nb.add_argument(
+        "--source-revision",
+        default=None,
+        help="exact product source revision the birth-ready closure binds",
     )
     rc = sub.add_parser(
         "repo-contracts",
@@ -148,21 +311,37 @@ def main(argv=None):
         ),
     )
     bc.add_argument("--output-dir", required=True)
-    bc.add_argument("--topology", default="product-topology.yaml")
-    bc.add_argument("--repository-spec", default="repository-spec.yaml")
-    bc.add_argument("--workflow-spec", default="workflow-spec.yaml")
-    bc.add_argument("--authority-lock", default="semantics.lock.yaml")
-    bc.add_argument("--contract-catalog", default="contracts/compiler-core.yaml")
+    bc.add_argument(
+        "--source-root",
+        default=None,
+        help="bounded product source root the five declaration inputs default under",
+    )
+    bc.add_argument("--topology", default=None)
+    bc.add_argument("--repository-spec", default=None)
+    bc.add_argument("--workflow-spec", default=None)
+    bc.add_argument("--authority-lock", default=None)
+    bc.add_argument("--contract-catalog", default=None)
     bc.add_argument("--authority-root", default=None)
     bc.add_argument(
         "--target-binding",
-        required=True,
-        help="admitted target binding coordinate, e.g. l9.binding/python-gate-node@1",
+        default=None,
+        help=(
+            "admitted target binding coordinate; optional only when the pinned catalog declares "
+            "exactly one binding for the product kind"
+        ),
     )
     bc.add_argument(
         "--source-revision",
         default=None,
         help="exact product source revision the closure binds (required when conformance is)",
+    )
+    bc.add_argument(
+        "--birth-ready",
+        action="store_true",
+        help=(
+            "strict acceptance: refuse a closure that binds a node artifact missing any "
+            "canonically applicable runtime, packaging, registration or contract obligation"
+        ),
     )
     pl = sub.add_parser("product-lock")
     pl.add_argument("--topology", required=True)
@@ -417,7 +596,12 @@ def main(argv=None):
         return 0 if built.realizable else 2
     if args.cmd == "node-build":
         out = Path(args.output_dir)
-        repo_root = Path(args.repository_spec).resolve().parent
+        try:
+            inputs = _node_inputs(args)
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
+        repo_root = inputs["repository_spec"].resolve().parent
         if out.resolve() == repo_root or repo_root in out.resolve().parents:
             # Output inside the product source tree could shadow or overwrite bound code.
             print(
@@ -434,22 +618,33 @@ def main(argv=None):
         # A refusal must never leave an earlier run's evidence claiming this directory passed.
         clear_implementation_build(out / "implementation")
         clear_node_build(out / "node")
+        clear_birth_closure(out)
         report: dict = {}
         try:
             product = compile_product(
-                topology_path=args.topology,
-                repository_path=args.repository_spec,
-                workflow_path=args.workflow_spec,
-                authority_lock_path=args.authority_lock,
-                contract_catalog_path=args.contract_catalog,
+                topology_path=inputs["topology"],
+                repository_path=inputs["repository_spec"],
+                workflow_path=inputs["workflow_spec"],
+                authority_lock_path=inputs["authority_lock"],
+                contract_catalog_path=inputs["contract_catalog"],
                 authority_root=args.authority_root,
             )
             write_product_build(product, out / "product")
+            if args.target_binding:
+                target_binding = args.target_binding
+                binding_selection: dict = {"selection": "explicit"}
+            else:
+                selection = select_target_binding(
+                    implementation_authority(inputs["authority_lock"]),
+                    (product.product_manifest.get("product") or {}).get("kind"),
+                )
+                target_binding = selection["binding"]
+                binding_selection = selection
             built = compile_implementation(
                 product,
-                authority_lock_path=args.authority_lock,
-                repository_path=args.repository_spec,
-                target_binding=args.target_binding,
+                authority_lock_path=inputs["authority_lock"],
+                repository_path=inputs["repository_spec"],
+                target_binding=target_binding,
             )
             write_implementation_build(built, out / "implementation")
             report["unresolved"] = [
@@ -466,14 +661,28 @@ def main(argv=None):
             node = compile_node(
                 product,
                 built,
-                authority_lock_path=args.authority_lock,
-                repository_path=args.repository_spec,
+                authority_lock_path=inputs["authority_lock"],
+                repository_path=inputs["repository_spec"],
                 # Operator decision D-PKG (R5 campaign): include verified bound source.
                 packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
-                topology_path=args.topology,
-                workflow_path=args.workflow_spec,
+                topology_path=inputs["topology"],
+                workflow_path=inputs["workflow_spec"],
             )
             rewritten = write_node_build(node, out / "node")
+            report["target_binding"] = target_binding
+            report["target_binding_selection"] = binding_selection
+            if args.birth_ready:
+                report.update(
+                    _strict_birth_ready(
+                        node,
+                        out=out,
+                        inputs=inputs,
+                        repo_root=repo_root,
+                        target_binding=target_binding,
+                        source_revision=args.source_revision,
+                        authority_root=args.authority_root,
+                    )
+                )
         except SemanticCompilerError as exc:
             report.update(
                 status="refused",
@@ -483,6 +692,9 @@ def main(argv=None):
             )
             print(yaml.safe_dump(report, sort_keys=True))
             return 2
+        if args.birth_ready:
+            print(yaml.safe_dump(report, sort_keys=True))
+            return 0 if report.get("status") == "birth_ready" else 2
         report.update(
             # node-build never reports `realized` from its own run (operator decision, R5):
             # `realized` requires a final conformance receipt issued by l9-conformance and
@@ -514,7 +726,12 @@ def main(argv=None):
         return 0
     if args.cmd == "birth-closure":
         out = Path(args.output_dir)
-        repo_root = Path(args.repository_spec).resolve().parent
+        try:
+            inputs = _node_inputs(args)
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
+        repo_root = inputs["repository_spec"].resolve().parent
         try:
             if out.resolve() == repo_root or repo_root in out.resolve().parents:
                 raise OutputPathForbidden(
@@ -524,14 +741,19 @@ def main(argv=None):
             # A refusal must never leave an earlier run's closure claiming this product has one.
             clear_birth_closure(out)
             closure = compile_birth_closure(
-                topology_path=Path(args.topology),
-                repository_path=Path(args.repository_spec),
-                workflow_path=Path(args.workflow_spec),
-                authority_lock_path=Path(args.authority_lock),
-                target_binding=args.target_binding,
+                topology_path=inputs["topology"],
+                repository_path=inputs["repository_spec"],
+                workflow_path=inputs["workflow_spec"],
+                authority_lock_path=inputs["authority_lock"],
+                target_binding=args.target_binding
+                or resolve_target_binding(
+                    implementation_authority(inputs["authority_lock"]),
+                    _product_kind(inputs["topology"]),
+                ),
                 source_revision=args.source_revision,
-                contract_catalog_path=Path(args.contract_catalog),
+                contract_catalog_path=inputs["contract_catalog"],
                 authority_root=args.authority_root,
+                strict=args.birth_ready,
             )
             written = write_birth_closure(closure, out, product_root=repo_root)
         except SemanticCompilerError as exc:
@@ -560,6 +782,7 @@ def main(argv=None):
                         c["profile_ref"] or f"<undeclared:{c['conformance_class']}>"
                         for c in requirements["conformance"]["admission_candidates"]
                     ],
+                    "birth_ready": requirements.get("birth_ready"),
                     "files": written,
                 },
                 sort_keys=True,
