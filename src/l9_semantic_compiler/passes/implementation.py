@@ -269,17 +269,52 @@ def required_ports(manifest: Mapping[str, Any]) -> set[Any]:
     }
 
 
+# Stages this pass is the precondition of. ImplementationIR exists to be lowered into a node, so
+# an unknown that blocks either stage blocks this one; every other stage name is a later claim.
+BUILD_STAGES = frozenset({"implementation_build", "node_build"})
+
+
 def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[str]:
+    """Refusals that stop a build, as distinct from refusals that stop admission.
+
+    A manifest is ``resolved`` only when every gate passes and no material unknown remains, and
+    that stays the admission rule. Building is a narrower question: the artifact can be produced,
+    and must then say what it does not claim. So when the manifest carries structured
+    ``unresolved_unknowns``, only an unknown whose own ``blocks`` names a build stage refuses,
+    and the remaining gates are judged normally. A manifest without those records cannot say
+    which stage an unknown blocks, so the previous fail-closed rule stands unchanged.
+    """
     gate = manifest.get("resolved_manifest_gate")
-    failures = []
-    if not resolved:
-        failures.append("product_build_unresolved")
+    records = manifest.get("unresolved_unknowns")
+    structured = isinstance(records, list) and all(
+        isinstance(record, Mapping) for record in records
+    )
+    failures: list[str] = []
     if not isinstance(gate, Mapping) or not gate:
         failures.append("resolved_manifest_gate_missing")
     else:
-        failures.extend(sorted(k for k, passed in gate.items() if passed is not True))
-    if manifest.get("unresolved"):
-        failures.append("manifest_unresolved_not_empty")
+        failures.extend(
+            sorted(
+                key
+                for key, passed in gate.items()
+                if passed is not True and key != "unresolved_hard_semantic_gaps_empty"
+            )
+        )
+    if structured:
+        failures.extend(
+            f"unknown_blocks_stage:{record.get('id')}"
+            for record in records
+            if BUILD_STAGES & {str(stage) for stage in (record.get("blocks") or [])}
+        )
+    else:
+        if not resolved:
+            failures.append("product_build_unresolved")
+        if manifest.get("unresolved"):
+            failures.append("manifest_unresolved_not_empty")
+    if not resolved and not failures and not manifest.get("unresolved"):
+        # `resolved` is false with no failing gate and no unresolved entry to explain it: the
+        # manifest contradicts itself, and a build never proceeds on an incoherent claim.
+        failures.append("product_build_unresolved")
     return failures
 
 
