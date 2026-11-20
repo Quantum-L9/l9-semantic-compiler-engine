@@ -128,6 +128,7 @@ def _product_kind(topology_path: Path) -> Any:
 def _strict_birth_ready(
     node,
     *,
+    product_manifest: dict,
     out: Path,
     inputs: dict,
     repo_root: Path,
@@ -142,7 +143,9 @@ def _strict_birth_ready(
     """
     verify_node_build(out / "node")
     topology = yaml.safe_load(inputs["topology"].read_text()) or {}
-    verdict = verify_birth_ready(node, topology=topology)
+    verdict = verify_birth_ready(
+        node, topology=topology, product_manifest=product_manifest
+    )
     report: dict[str, Any] = {
         "birth_ready": verdict,
         "status": "birth_ready" if verdict["ready"] else "refused",
@@ -675,6 +678,7 @@ def main(argv=None):
                 report.update(
                     _strict_birth_ready(
                         node,
+                        product_manifest=product.product_manifest,
                         out=out,
                         inputs=inputs,
                         repo_root=repo_root,

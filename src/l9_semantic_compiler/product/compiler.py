@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import hashlib
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -1129,30 +1130,24 @@ def _material_unknowns(source: str, document: dict) -> list[str]:
 def _material_unknown_records(source: str, document: dict) -> list[dict[str, Any]]:
     """Every material unknown as the record a later stage needs in order to judge it.
 
-    ``blocks`` is the declaration's own statement of the stages the unknown prevents. It is
-    carried verbatim, normalised to a list, and never interpreted: a stage it does not name is
-    not blocked, and an unknown that names no stage blocks no build. Admission is unchanged --
-    ``unresolved_hard_semantic_gaps_empty`` still requires that none remain -- but a build may
-    proceed and carry the unknown into its evidence. That is the difference between "not
-    admitted" and "cannot be built", which the string form of ``unresolved`` could not express.
+    ``entry`` is the exact ``unresolved`` string :func:`_material_unknowns` emits for the same
+    item, so a build gate can prove each record explains one gap and no gap is left unexplained.
+    ``blocks`` is carried verbatim and never interpreted or defaulted here: a string-form unknown,
+    or a mapping without ``blocks``, gets no ``blocks`` key at all, because the source supplied no
+    stage evidence and an empty list would read as "blocks nothing". Admission is unchanged --
+    ``unresolved_hard_semantic_gaps_empty`` still requires that none remain.
     """
     records: list[dict[str, Any]] = []
     for item in document.get("unknowns", {}).get("material", []) or []:
-        if not isinstance(item, Mapping):
-            records.append({"source": source, "id": None, "blocks": []})
-            continue
-        blocks = item.get("blocks")
-        records.append(
-            {
-                "source": source,
-                "id": item.get("id"),
-                "subject": item.get("subject"),
-                "status": item.get("status"),
-                "blocks": [str(block) for block in blocks]
-                if isinstance(blocks, list)
-                else [],
-            }
-        )
+        record: dict[str, Any] = {"source": source, "entry": f"{source}: {item}"}
+        if isinstance(item, Mapping):
+            record["id"] = item.get("id")
+            for key in ("subject", "status", "blocks"):
+                if key in item:
+                    record[key] = copy.deepcopy(item[key])
+        else:
+            record["id"] = None
+        records.append(record)
     return records
 
 

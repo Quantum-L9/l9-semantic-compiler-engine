@@ -145,12 +145,15 @@ def verify_birth_ready(
     node: Any,
     *,
     topology: Mapping[str, Any],
+    product_manifest: Mapping[str, Any],
     files: Mapping[str, bytes] | None = None,
 ) -> dict[str, Any]:
     """The birth-ready verdict for one compiled NodeBuild.
 
-    *files* are the artifact bytes keyed by package-relative path; when omitted the rendered plan
-    is used. Nothing here mutates, writes or admits: the verdict is evidence about one build.
+        *files* are the artifact bytes keyed by package-relative path; when omitted the rendered plan
+        is used. *product_manifest* is the ProductManifest the node was lowered from: a node built past a
+    later-stage material unknown is still not birth-ready. Nothing here mutates, writes or admits: the
+    verdict is evidence about one build.
     """
     manifest = node.manifest
     birth = _mapping(manifest.get("birth"))
@@ -164,6 +167,30 @@ def verify_birth_ready(
         else {a.relative_path: a.content for a in node.plan.artifacts}
     )
     missing: list[dict[str, str]] = []
+    # A build may proceed past a material unknown that blocks only a later stage; birth readiness
+    # may not. Every gap the ProductManifest still names keeps the node from being born.
+    gaps = (
+        product_manifest.get("unresolved")
+        if isinstance(product_manifest, Mapping)
+        else None
+    )
+    if not isinstance(gaps, list):
+        missing.append(
+            {
+                "obligation": "product.manifest",
+                "field": "unresolved",
+                "detail": "the ProductManifest carries no well-formed unresolved list",
+            }
+        )
+    else:
+        missing.extend(
+            {
+                "obligation": "product.unresolved",
+                "field": str(gap),
+                "detail": "the ProductManifest is not resolved; a build does not discharge it",
+            }
+            for gap in gaps
+        )
     for entry in _blocking_unknowns(birth):
         missing.append({"obligation": "node.birth.unknown", **entry})
     if SERVER_ENTRYPOINT_OBLIGATION not in obligations:

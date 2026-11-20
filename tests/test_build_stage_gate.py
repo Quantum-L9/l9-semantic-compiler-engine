@@ -1,89 +1,380 @@
-"""Building is not admitting.
+"""Building is not admitting -- and building is not trusting incomplete evidence.
 
-A ProductManifest is `resolved` only when every gate passes and no material unknown remains.
-That is the admission rule and it does not move. But a build is a narrower question: can the
-artifact be produced, and will it then say what it does not claim? Before this, any material
-unknown refused `node-build`, including unknowns whose own `blocks` named only later stages --
-which made an unknown that blocks `node_build` impossible to retire, because the only evidence
-that retires it is a node build.
+A ProductManifest is ``resolved`` only when every gate passes and no material unknown remains.
+That is the admission rule and it does not move. A build is a narrower question: can the artifact
+be produced, and will it then say what it does not claim? A material unknown whose own ``blocks``
+names only stages after the build therefore no longer refuses ``implementation-build`` or
+``node-build``.
+
+The gate may set aside exactly one failed gate -- ``unresolved_hard_semantic_gaps_empty`` -- and
+only when stage-classified records completely explain every ``unresolved`` entry. Everything the
+records do not explain stays a hard gap: a missing authority revision, a string-form unknown with
+no stage evidence, a malformed or unrecognized classification, a contradiction between records,
+gate and ``resolved``. Each of those refuses here, first on a hand-built manifest and then through
+the real compiler.
 """
 
 from __future__ import annotations
 
-from l9_semantic_compiler.passes.implementation import manifest_gate_failures
+import copy
+import hashlib
+from pathlib import Path
 
-GATE_WITH_UNKNOWNS = {
+import pytest
+import yaml
+from test_birth_ready import STATE_RUNTIME, _catalog, _declared
+
+from l9_semantic_compiler.engine.errors import UnsatisfiedPrecondition
+from l9_semantic_compiler.passes.birth_ready import verify_birth_ready
+from l9_semantic_compiler.passes.implementation import (
+    BUILD_STAGES,
+    RECOGNIZED_STAGES,
+    UNKNOWNS_GATE,
+    manifest_gate_failures,
+)
+from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
+from l9_semantic_compiler.product.compiler import (
+    compile_implementation,
+    compile_node,
+    compile_product,
+    write_product_build,
+)
+
+LATER = {
+    "id": "CTR_FINAL_CONFORMANCE",
+    "subject": "conformance.profile_refs",
+    "status": "owner-admitted profiles not yet bound",
+    "blocks": ["final_conformance", "product_admission"],
+}
+BUILD_BLOCKER = {
+    "id": "CTR_IMPLEMENTATION_BINDINGS",
+    "subject": "ports_and_adapters_implementation_refs",
+    "status": "bound-adapter factories not yet implemented",
+    "blocks": ["implementation_build", "node_build"],
+}
+AUTHORITY_GAP = "authority-lock: authority.effective_revision"
+GATE = {
     "product_kind_resolved": True,
     "repository_structure_realized": True,
-    "unresolved_hard_semantic_gaps_empty": False,
+    UNKNOWNS_GATE: False,
 }
 
 
-def _manifest(records, *, gate=None, unresolved=("product-topology: {'id': 'X'}",)):
+# ─────────────────────────────────────────────────────────────────────────────
+# The predicate, on hand-built manifests shaped exactly as compile_product emits them
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _record(item, source="product-topology"):
+    record = {"source": source, "entry": f"{source}: {item}"}
+    if isinstance(item, dict):
+        record["id"] = item.get("id")
+        record.update(
+            {
+                k: copy.deepcopy(item[k])
+                for k in ("subject", "status", "blocks")
+                if k in item
+            }
+        )
+    else:
+        record["id"] = None
+    return record
+
+
+def _manifest(*items, extra_unresolved=(), gate=None, records=None):
+    built = [_record(item) for item in items] if records is None else records
+    unresolved = [_record(item)["entry"] for item in items] + list(extra_unresolved)
     return {
-        "resolved_manifest_gate": GATE_WITH_UNKNOWNS if gate is None else gate,
-        "unresolved": list(unresolved),
-        "unresolved_unknowns": records,
+        "resolved_manifest_gate": dict(GATE if gate is None else gate),
+        "unresolved": unresolved + [f"resolved_manifest_gate:{UNKNOWNS_GATE}"],
+        "unresolved_unknowns": built,
     }
 
 
-def test_an_unknown_that_blocks_only_a_later_stage_does_not_block_the_build():
-    manifest = _manifest(
-        [
-            {
-                "id": "CTR_FINAL_CONFORMANCE",
-                "source": "product-topology",
-                "blocks": ["final_conformance", "product_admission"],
-            }
-        ]
-    )
-    assert manifest_gate_failures(manifest, resolved=False) == []
+def test_a_later_stage_unknown_permits_the_build():
+    assert manifest_gate_failures(_manifest(LATER), resolved=False) == []
 
 
-def test_an_unknown_that_names_no_stage_blocks_no_build():
-    manifest = _manifest(
-        [{"id": "CTR_CANDIDATE_REPO", "source": "repository-spec", "blocks": []}]
-    )
-    assert manifest_gate_failures(manifest, resolved=False) == []
-
-
-def test_an_unknown_that_blocks_node_build_refuses_and_names_itself():
-    manifest = _manifest(
-        [
-            {
-                "id": "CTR_IMPLEMENTATION_BINDINGS",
-                "source": "product-topology",
-                "blocks": ["implementation_build", "node_build"],
-            }
-        ]
-    )
-    assert manifest_gate_failures(manifest, resolved=False) == [
+def test_an_explicit_node_build_blocker_refuses_and_names_itself():
+    assert manifest_gate_failures(_manifest(LATER, BUILD_BLOCKER), resolved=False) == [
         "unknown_blocks_stage:CTR_IMPLEMENTATION_BINDINGS"
     ]
 
 
-def test_a_failing_gate_other_than_the_unknowns_gate_still_refuses():
-    gate = dict(GATE_WITH_UNKNOWNS, repository_structure_realized=False)
-    manifest = _manifest([], gate=gate)
+def test_a_missing_authority_revision_refuses_even_beside_a_valid_staged_unknown():
+    """P1: the only failed gate was set aside while the authority revision was unbound."""
+    alone = manifest_gate_failures(
+        _manifest(extra_unresolved=[AUTHORITY_GAP]), resolved=False
+    )
+    assert f"unresolved_unaccounted:{AUTHORITY_GAP}" in alone
+    assert UNKNOWNS_GATE in alone
+    beside = _manifest(LATER, extra_unresolved=[AUTHORITY_GAP])
+    assert manifest_gate_failures(beside, resolved=False) == [
+        f"unresolved_unaccounted:{AUTHORITY_GAP}"
+    ]
+
+
+def test_a_string_form_unknown_without_stage_evidence_refuses():
+    """P1: a string unknown was recorded as ``blocks: []`` -- read as blocking nothing."""
+    item = "content access is unverified"
+    record = _record(item)
+    assert "blocks" not in record
+    assert manifest_gate_failures(_manifest(item), resolved=False) == [
+        "unknown_unidentified:0"
+    ]
+    # Even an identified record cannot place an unknown that names no stage.
+    named = dict(record, id="CTR_STRING")
+    assert manifest_gate_failures(_manifest(item, records=[named]), resolved=False) == [
+        "unknown_unclassified:CTR_STRING"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("blocks", "expected"),
+    [
+        (None, "unknown_unclassified:U"),
+        ([], "unknown_unclassified:U"),
+        ("node_build", "unknown_unclassified:U"),
+        (
+            ["final_conformance", "final_conformance"],
+            "unknown_classification_malformed:U",
+        ),
+        (["final_conformance", ""], "unknown_classification_malformed:U"),
+        (["final_conformance", 7], "unknown_classification_malformed:U"),
+        (["node-build"], "unknown_stage_unrecognized:U:node-build"),
+        (
+            ["live_write_enablement"],
+            "unknown_stage_unrecognized:U:live_write_enablement",
+        ),
+    ],
+)
+def test_a_malformed_or_unrecognized_classification_refuses(blocks, expected):
+    item: dict = {"id": "U", "subject": "s", "status": "t"}
+    if blocks is not None:
+        item["blocks"] = blocks
+    assert manifest_gate_failures(_manifest(item), resolved=False) == [expected]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        AUTHORITY_GAP,
+        "authority_lock:effective_revision",
+        "product_kind_exception:product_kind_resolved",
+        "resolved_manifest_gate:not_a_failing_gate",
+        "workflow-spec: an entry no record explains",
+    ],
+)
+def test_an_unaccounted_unresolved_entry_refuses(entry):
+    assert manifest_gate_failures(
+        _manifest(LATER, extra_unresolved=[entry]), resolved=False
+    ) == [f"unresolved_unaccounted:{entry}"]
+
+
+def test_contradictory_records_refuse():
+    twin = dict(LATER, status="a different claim")
+    assert "unknown_duplicate:CTR_FINAL_CONFORMANCE" in manifest_gate_failures(
+        _manifest(LATER, twin), resolved=False
+    )
+    unbound = _manifest(LATER)
+    unbound["unresolved_unknowns"][0]["entry"] = (
+        "product-topology: a gap that is not listed"
+    )
+    failures = manifest_gate_failures(unbound, resolved=False)
+    assert "unknown_record_unbound:CTR_FINAL_CONFORMANCE" in failures
+    assert f"unresolved_unaccounted:{_record(LATER)['entry']}" in failures
+    gate_says_none = _manifest(LATER, gate=dict(GATE, **{UNKNOWNS_GATE: True}))
+    assert "unknown_records_contradict_gate" in manifest_gate_failures(
+        gate_says_none, resolved=False
+    )
+    no_gate = _manifest(LATER, gate={"product_kind_resolved": True})
+    assert f"{UNKNOWNS_GATE}_missing" in manifest_gate_failures(no_gate, resolved=False)
+    assert "product_build_resolved_contradiction" in manifest_gate_failures(
+        _manifest(LATER), resolved=True
+    )
+    malformed = dict(_manifest(LATER), unresolved_unknowns={"id": "x"})
+    assert manifest_gate_failures(malformed, resolved=False) == [
+        "unknown_records_malformed"
+    ]
+    assert "unknown_record_malformed:1" in manifest_gate_failures(
+        _manifest(LATER, records=[_record(LATER), "x"]), resolved=False
+    )
+
+
+def test_a_failed_unknowns_gate_with_no_record_is_never_set_aside():
+    manifest = {
+        "resolved_manifest_gate": GATE,
+        "unresolved": [f"resolved_manifest_gate:{UNKNOWNS_GATE}"],
+        "unresolved_unknowns": [],
+    }
+    assert manifest_gate_failures(manifest, resolved=False) == [UNKNOWNS_GATE]
+
+
+def test_any_other_failing_gate_still_refuses():
+    manifest = _manifest(LATER, gate=dict(GATE, repository_structure_realized=False))
+    manifest["unresolved"].append(
+        "resolved_manifest_gate:repository_structure_realized"
+    )
     assert manifest_gate_failures(manifest, resolved=False) == [
         "repository_structure_realized"
     ]
 
 
-def test_a_manifest_without_structured_records_keeps_the_fail_closed_rule():
+def test_a_manifest_without_records_keeps_the_original_fail_closed_rule():
     """An older manifest cannot say which stage an unknown blocks, so nothing is assumed."""
     manifest = {
-        "resolved_manifest_gate": GATE_WITH_UNKNOWNS,
+        "resolved_manifest_gate": GATE,
         "unresolved": ["product-topology: {'id': 'X'}"],
     }
     assert manifest_gate_failures(manifest, resolved=False) == [
         "product_build_unresolved",
+        UNKNOWNS_GATE,
         "manifest_unresolved_not_empty",
     ]
 
 
 def test_a_missing_gate_still_refuses():
     manifest = {"unresolved": [], "unresolved_unknowns": []}
-    assert manifest_gate_failures(manifest, resolved=True) == [
-        "resolved_manifest_gate_missing"
+    assert "resolved_manifest_gate_missing" in manifest_gate_failures(
+        manifest, resolved=True
+    )
+
+
+def test_the_stage_vocabulary_is_closed_and_partitioned():
+    assert BUILD_STAGES <= RECOGNIZED_STAGES
+    assert RECOGNIZED_STAGES - BUILD_STAGES == {
+        "final_conformance",
+        "product_admission",
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Through the real compiler: the State specimen with a declared material unknown
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _with_unknowns(args, *material, drop_authority_revision=False):
+    topology_path = Path(args["topology_path"])
+    topology = yaml.safe_load(topology_path.read_text())
+    topology.setdefault("unknowns", {})["material"] = [
+        copy.deepcopy(m) for m in material
+    ]
+    raw = yaml.safe_dump(topology, sort_keys=False).encode()
+    topology_path.write_bytes(raw)
+    repository_path = Path(args["repository_path"])
+    repository = yaml.safe_load(repository_path.read_text())
+    repository["product_binding"]["topology"]["digest"] = (
+        "sha256:" + hashlib.sha256(raw).hexdigest()
+    )
+    repository_path.write_text(yaml.safe_dump(repository, sort_keys=False))
+    if drop_authority_revision:
+        lock_path = Path(args["authority_lock_path"])
+        lock = yaml.safe_load(lock_path.read_text())
+        lock["authority"].pop("effective_revision")
+        lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    return args
+
+
+def _product(args):
+    return compile_product(
+        topology_path=args["topology_path"],
+        repository_path=args["repository_path"],
+        workflow_path=args["workflow_path"],
+        authority_lock_path=args["authority_lock_path"],
+        contract_catalog_path=_catalog(args),
+    )
+
+
+def _implementation(args, product):
+    return compile_implementation(
+        product,
+        authority_lock_path=args["authority_lock_path"],
+        repository_path=args["repository_path"],
+        target_binding="l9.binding/python-gate-node@1",
+    )
+
+
+def _refusal(args, product):
+    with pytest.raises(UnsatisfiedPrecondition) as caught:
+        _implementation(args, product)
+    return caught.value.diagnostics["failed"]
+
+
+def test_compiled_records_bind_the_exact_unresolved_entries(tmp_path):
+    product = _product(_with_unknowns(_declared(tmp_path), LATER, "a string unknown"))
+    manifest = product.product_manifest
+    entries = [r["entry"] for r in manifest["unresolved_unknowns"]]
+    assert len(entries) == 2 and set(entries) <= set(manifest["unresolved"])
+    assert "blocks" not in manifest["unresolved_unknowns"][1]
+
+
+def test_compiled_later_stage_unknown_builds_but_stays_unresolved_and_visible(tmp_path):
+    args = _with_unknowns(_declared(tmp_path, runtime=STATE_RUNTIME), LATER)
+    product = _product(args)
+    assert product.resolved is False
+    assert product.product_manifest["resolved_manifest_gate"][UNKNOWNS_GATE] is False
+    node = compile_node(
+        product,
+        _implementation(args, product),
+        authority_lock_path=args["authority_lock_path"],
+        repository_path=args["repository_path"],
+        packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
+        topology_path=args["topology_path"],
+        workflow_path=args["workflow_path"],
+    )
+    # The unknown survives in the written evidence the build ships next to its artifact.
+    out = tmp_path / "out"
+    write_product_build(product, out)
+    written = yaml.safe_load((out / "product-manifest.yaml").read_text())
+    (record,) = written["unresolved_unknowns"]
+    assert record["id"] == "CTR_FINAL_CONFORMANCE"
+    assert record["blocks"] == ["final_conformance", "product_admission"]
+    assert record["entry"] in written["unresolved"]
+    # A build is not birth readiness, and never admission.
+    topology = yaml.safe_load(Path(args["topology_path"]).read_text())
+    verdict = verify_birth_ready(
+        node, topology=topology, product_manifest=product.product_manifest
+    )
+    assert verdict["ready"] is False
+    assert {
+        "obligation": "product.unresolved",
+        "field": record["entry"],
+        "detail": "the ProductManifest is not resolved; a build does not discharge it",
+    } in verdict["missing"]
+    assert verdict["grants_authority"] is False
+
+
+def test_compiled_node_build_blocker_refuses(tmp_path):
+    args = _with_unknowns(_declared(tmp_path), LATER, BUILD_BLOCKER)
+    assert _refusal(args, _product(args)) == [
+        "unknown_blocks_stage:CTR_IMPLEMENTATION_BINDINGS"
+    ]
+
+
+def test_compiled_missing_authority_revision_refuses(tmp_path):
+    args = _with_unknowns(_declared(tmp_path), LATER, drop_authority_revision=True)
+    product = _product(args)
+    assert AUTHORITY_GAP in product.product_manifest["unresolved"]
+    assert f"unresolved_unaccounted:{AUTHORITY_GAP}" in _refusal(args, product)
+
+
+def test_compiled_missing_authority_revision_refuses_with_no_unknown_at_all(tmp_path):
+    args = _with_unknowns(_declared(tmp_path), drop_authority_revision=True)
+    product = _product(args)
+    assert product.product_manifest["unresolved_unknowns"] == []
+    failed = _refusal(args, product)
+    assert f"unresolved_unaccounted:{AUTHORITY_GAP}" in failed
+    assert UNKNOWNS_GATE in failed
+
+
+def test_compiled_string_unknown_refuses(tmp_path):
+    args = _with_unknowns(_declared(tmp_path), "content access is unverified")
+    assert _refusal(args, _product(args)) == ["unknown_unidentified:0"]
+
+
+def test_compiled_unrecognized_stage_refuses(tmp_path):
+    item = dict(LATER, id="CTR_LIVE_WRITE", blocks=["live_write_enablement"])
+    args = _with_unknowns(_declared(tmp_path), item)
+    assert _refusal(args, _product(args)) == [
+        "unknown_stage_unrecognized:CTR_LIVE_WRITE:live_write_enablement"
     ]
