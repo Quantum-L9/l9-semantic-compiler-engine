@@ -410,7 +410,11 @@ def deployment_profile(
             "deployment.environment",
             names=clash,
         )
-    unused = sorted(set(declared_env) - set(plain))
+    # Consumption is judged against a declared graph. With no node_runtime there are no objects to
+    # consume anything, so "unused" is unknown rather than false: the profile is already withheld
+    # by the node_runtime Unknown above, and refusing here would turn an incomplete declaration
+    # into a hard error instead of the typed Unknown ADR-0009 promises.
+    unused = sorted(set(declared_env) - set(plain)) if runtime is not None else []
     if unused:
         raise _refuse(
             "deployment.environment values a variable no node_runtime object consumes",

@@ -8,9 +8,10 @@ Two claims are proven here, and kept apart:
   unchanged next to the strict one, and the artifact the closure binds is proven to be the
   artifact the command wrote.
 
-The specimen is the real ``l9-state`` source with the three declarations State owns (ADR-0010),
-never a compiler-side special case. ``l9.ledger`` is the independent second Node: a different
-package, action surface and environment, compiled by the same command with no State branch.
+The specimen is the real ``l9-state`` source with the declarations State owns (ADR-0010 and the
+deploy block of ADR-0009), never a compiler-side special case. ``l9.ledger`` is the independent
+second Node: a different package, action surface and environment, compiled by the same command
+with no State branch.
 """
 
 from __future__ import annotations
@@ -27,11 +28,12 @@ from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.errors import AmbiguousSemantics, UnresolvedReference
 from l9_semantic_compiler.passes.binding_selection import resolve_target_binding
 from l9_semantic_compiler.passes.birth_ready import (
-    EXTERNALLY_OWNED_UNKNOWNS,
     REQUIRED_BIRTH_ARTIFACTS,
     conformance_waiver,
+    is_externally_owned,
     verify_birth_ready,
 )
+from l9_semantic_compiler.passes.node_deploy import deployment_profile
 from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from l9_semantic_compiler.product.birth_closure import (
     BirthClosureRefused,
@@ -94,13 +96,15 @@ LEDGER_RUNTIME = {
 }
 
 
-def _declared(tmp_path, *, runtime=None, driver=True, final=True):
-    """The State specimen with the three declarations State itself owns (ADR-0010)."""
+def _declared(tmp_path, *, runtime=None, driver=True, final=True, deployment_env=None):
+    """The State specimen with the declarations State itself owns (ADR-0010, ADR-0009)."""
     args = _specimen_state(tmp_path, driver=DRIVER if driver else None, final=final)
     path = Path(args["repository_path"])
     repository = yaml.safe_load(path.read_text())
     if runtime is not None:
         repository["node_runtime"] = copy.deepcopy(runtime)
+    if deployment_env is not None:
+        repository["deployment"]["environment"] = dict(deployment_env)
     path.write_text(yaml.safe_dump(repository, sort_keys=False))
     return args
 
@@ -191,8 +195,10 @@ def test_a_complete_node_is_birth_ready_and_reports_only_external_unknowns(tmp_p
     assert verdict["missing"] == []
     assert verdict["package"] == "l9_state_node"
     assert "src/l9_state_node/asgi.py" in verdict["generated"]
-    assert set(verdict["birth_artifacts"]) == set(REQUIRED_BIRTH_ARTIFACTS)
-    assert set(verdict["externally_owned_unknowns"]) <= EXTERNALLY_OWNED_UNKNOWNS
+    assert set(REQUIRED_BIRTH_ARTIFACTS) <= set(verdict["birth_artifacts"])
+    # The declared deployment block determines both deploy artifacts (ADR-0009).
+    assert {".l9/deployment.yaml", "Dockerfile"} <= set(verdict["birth_artifacts"])
+    assert all(is_externally_owned(f) for f in verdict["externally_owned_unknowns"])
     assert verdict["conformance_classes"] == [
         "core",
         "capability",
@@ -272,6 +278,45 @@ def test_a_product_without_declared_classes_has_no_waiver():
         conformance_waiver({"conformance": {"final_conformance_required": False}})
         is None
     )
+
+
+def test_every_deploy_coordinate_the_emitter_reports_is_externally_owned():
+    """The vocabulary follows the emitter. A list frozen before ADR-0009 turned main red."""
+    runtime = {
+        "objects": [],
+        "inbound": ["service"],
+        "environment": [
+            {
+                "name": "L9_STATE_MONGO_DATABASE",
+                "secret": False,
+                "consumed_by": ["store"],
+            }
+        ],
+    }
+    coordinate = "Quantum-L9/l9-state"
+    declared, declared_unknowns = deployment_profile(
+        {
+            "deployment": {
+                "schema": "l9.node-deployment/v1",
+                "environment": {},
+            }
+        },
+        coordinate=coordinate,
+        runtime=runtime,
+        readiness_path="/v1/ready",
+    )
+    undeclared, undeclared_unknowns = deployment_profile(
+        {}, coordinate=coordinate, runtime=runtime, readiness_path="/v1/ready"
+    )
+    assert (declared, undeclared) == (None, None)
+    fields = {u["field"] for u in declared_unknowns + undeclared_unknowns}
+    assert fields == {
+        "deployment",
+        "deployment.owner_team",
+        "deployment.secrets_project_slug",
+        "deployment.environment.L9_STATE_MONGO_DATABASE",
+    }
+    assert all(is_externally_owned(field) for field in fields)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -370,11 +415,9 @@ def test_the_exploratory_command_still_reports_a_partial_build(tmp_path, capsys)
     assert _cli(args, out) == 0
     report = yaml.safe_load(capsys.readouterr().out)
     assert report["status"] == "built_unrealized"
-    assert [u["field"] for u in report["birth"]["unknowns"]] == [
-        "image build contract",
-        "l9-deploy deployment-profile/v2",
-        "node_runtime",
-    ]
+    # ADR-0009 removed the two undetermined-artifact Unknowns, and the deployment block is now
+    # declared, so the only coordinate left undetermined is the composition root itself.
+    assert [u["field"] for u in report["birth"]["unknowns"]] == ["node_runtime"]
     assert report["birth"]["artifacts"]
     assert not (out / "conformance").exists()
 
@@ -428,7 +471,9 @@ def test_the_same_command_accepts_a_completely_different_runtime_graph(
             },
         ],
     }
-    args = _declared(tmp_path, runtime=renamed)
+    # The declaration follows the graph: the database variable is renamed with it, which is the
+    # point of the test -- no branch anywhere knows the State variable's name.
+    args = _declared(tmp_path, runtime=renamed, deployment_env={"ALT_DB": "l9_state"})
     out = tmp_path / "build"
     assert _strict_cli(Path(args["repository_path"]).parent, out) == 0
     report = yaml.safe_load(capsys.readouterr().out)
