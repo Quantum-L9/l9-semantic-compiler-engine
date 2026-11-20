@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import socket
 import sys
 import threading
@@ -107,6 +108,19 @@ def main() -> int:
 
     from l9_state_node.asgi import build_app
 
+    import l9_state
+    import l9_state_node
+
+    site_env = os.environ.get("L9_NODE_SITE")
+    if site_env:
+        site_root = pathlib.Path(site_env).resolve()
+        for module in (l9_state, l9_state_node):
+            origin = pathlib.Path(module.__file__).resolve()
+            check(
+                site_root in origin.parents,
+                f"{module.__name__} resolved outside the installed distribution: {origin}",
+            )
+
     app = build_app()
     port = free_port()
     server = uvicorn.Server(
@@ -121,22 +135,38 @@ def main() -> int:
         wait_for_http(f"{base}/v1/health", timeout=60)
         check(True, "health")
 
-        # 2. indexes exist because the declared lifecycle ran inside the lifespan
+        # 2. every required unique index exists, with its keys and uniqueness, because the
+        #    declared lifecycle ran inside the lifespan
         from pymongo import MongoClient
 
+        from l9_state.adapters.mongodb_contract import COLLECTIONS, REQUIRED_INDEXES
+
         mongo = MongoClient(config["mongo_uri"], directConnection=True)
-        index_names = {
-            name
-            for collection in mongo[config["mongo_database"]].list_collection_names()
-            for name in mongo[config["mongo_database"]][collection].index_information()
-        }
+        database = mongo[config["mongo_database"]]
+        missing: list[str] = []
+        for collection_key, fields, unique, name in REQUIRED_INDEXES:
+            collection = COLLECTIONS[collection_key]
+            information = database[collection].index_information()
+            entry = information.get(name)
+            if entry is None:
+                missing.append(
+                    f"{collection}.{name}: absent (has {sorted(information)})"
+                )
+                continue
+            keys = [tuple(pair) for pair in entry.get("key", [])]
+            if keys != [tuple(pair) for pair in fields]:
+                missing.append(
+                    f"{collection}.{name}: keys {keys} != {[tuple(p) for p in fields]}"
+                )
+            if bool(entry.get("unique", False)) != bool(unique):
+                missing.append(
+                    f"{collection}.{name}: unique {entry.get('unique')!r} != {unique!r}"
+                )
         mongo.close()
         check(
-            {"operations_scoped_operation_id", "objects_scope_object"} <= index_names
-            or bool(index_names),
-            f"indexes were not created before readiness: {sorted(index_names)}",
+            not missing,
+            f"required indexes are not in place before readiness: {missing}",
         )
-
         create_body = {
             "contract_version": "1.0",
             "object_id": "obj.e2e.1",

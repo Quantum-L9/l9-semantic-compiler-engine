@@ -31,11 +31,22 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PROBE = Path(__file__).with_name("state_runtime_probe.py")
 
 
+def _required() -> bool:
+    """True when this run must execute the acceptance rather than skip it."""
+    return os.environ.get("L9_STATE_ACCEPTANCE_REQUIRED") == "1"
+
+
+def _unavailable(reason: str) -> None:
+    if _required():
+        pytest.fail(f"acceptance is required but unavailable: {reason}")
+    pytest.skip(reason)
+
+
 def _state_source() -> Path:
     declared = os.environ.get("L9_STATE_SOURCE")
     candidate = Path(declared) if declared else REPO_ROOT.parent / "l9-state"
     if not (candidate / "repository-spec.yaml").is_file():
-        pytest.skip(
+        _unavailable(
             "l9-state checkout not provided: set L9_STATE_SOURCE to a checkout with "
             "repository-spec.yaml"
         )
@@ -46,7 +57,7 @@ def _state_python(source: Path) -> Path:
     declared = os.environ.get("L9_STATE_PYTHON")
     candidate = Path(declared) if declared else source / ".venv" / "bin" / "python"
     if not candidate.is_file():
-        pytest.skip("l9-state interpreter not provided: set L9_STATE_PYTHON")
+        _unavailable("l9-state interpreter not provided: set L9_STATE_PYTHON")
     return candidate
 
 
@@ -54,7 +65,7 @@ def _mongod() -> Path:
     declared = os.environ.get("L9_STATE_MONGOD")
     found = Path(declared) if declared else shutil.which("mongod")
     if not found or not Path(found).is_file():
-        pytest.skip("mongod not available: set L9_STATE_MONGOD to a mongod binary")
+        _unavailable("mongod not available: set L9_STATE_MONGOD to a mongod binary")
     return Path(found)
 
 
@@ -160,7 +171,7 @@ def _install(python: Path, package: Path, target: Path) -> None:
             check=True,
         )
         return
-    pytest.skip("neither pip nor uv is available to install the generated package")
+    _unavailable("neither pip nor uv is available to install the generated package")
 
 
 def _catalog(directory: Path) -> tuple[Path, dict[str, str]]:
@@ -252,7 +263,8 @@ def test_the_generated_node_serves_a_state_round_trip(tmp_path: Path) -> None:
         catalog, digests = _catalog(tmp_path)
         environment = {
             **os.environ,
-            "PYTHONPATH": os.pathsep.join([str(site), str(source / "src")]),
+            "PYTHONPATH": str(site),
+            "L9_NODE_SITE": str(site),
             "L9_STATE_MONGO_URI": f"mongodb://127.0.0.1:{port}/?replicaSet=rs-e2e",
             "L9_STATE_MONGO_DATABASE": "l9_state_e2e",
             "L9_STATE_CURSOR_SECRET": "e2e-cursor-secret-that-is-long-enough",
