@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import hashlib
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -1126,6 +1127,30 @@ def _material_unknowns(source: str, document: dict) -> list[str]:
     ]
 
 
+def _material_unknown_records(source: str, document: dict) -> list[dict[str, Any]]:
+    """Every material unknown as the record a later stage needs in order to judge it.
+
+    ``entry`` is the exact ``unresolved`` string :func:`_material_unknowns` emits for the same
+    item, so a build gate can prove each record explains one gap and no gap is left unexplained.
+    ``blocks`` is carried verbatim and never interpreted or defaulted here: a string-form unknown,
+    or a mapping without ``blocks``, gets no ``blocks`` key at all, because the source supplied no
+    stage evidence and an empty list would read as "blocks nothing". Admission is unchanged --
+    ``unresolved_hard_semantic_gaps_empty`` still requires that none remain.
+    """
+    records: list[dict[str, Any]] = []
+    for item in document.get("unknowns", {}).get("material", []) or []:
+        record: dict[str, Any] = {"source": source, "entry": f"{source}: {item}"}
+        if isinstance(item, Mapping):
+            record["id"] = item.get("id")
+            for key in ("subject", "status", "blocks"):
+                if key in item:
+                    record[key] = copy.deepcopy(item[key])
+        else:
+            record["id"] = None
+        records.append(record)
+    return records
+
+
 def _load_yaml_mapping(path: str | Path, label: str) -> dict:
     document = yaml.safe_load(Path(path).read_text())
     if not isinstance(document, dict):
@@ -2033,6 +2058,11 @@ def compile_product(
     product_id = t["product"]["id"]
     kind = t["product"]["kind"]
     archetype = t["product"]["archetype_ref"]
+    unresolved_records = (
+        _material_unknown_records("product-topology", t)
+        + _material_unknown_records("repository-spec", r)
+        + _material_unknown_records("workflow-spec", w)
+    )
     unresolved = tuple(
         _material_unknowns("product-topology", t)
         + _material_unknowns("repository-spec", r)
@@ -2520,6 +2550,10 @@ def compile_product(
         },
         "resolved_manifest_gate": required_checks,
         "unresolved": manifest_unresolved,
+        # Stage-classified records exist only when there is a material unknown to classify. A
+        # manifest without one keeps its prior shape and digest, and the build gate judges it by
+        # the original fail-closed rule.
+        **({"unresolved_unknowns": unresolved_records} if unresolved_records else {}),
     }
     manifest["manifest_digest"] = digest(manifest)
     return ProductBuild(

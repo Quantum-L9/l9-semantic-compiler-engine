@@ -117,6 +117,14 @@ def _catalog(args):
 
 
 def _compile(args):
+    return _compile_both(args)[1]
+
+
+def _manifest(args):
+    return _compile_both(args)[0].product_manifest
+
+
+def _compile_both(args):
     product = compile_product(
         topology_path=args["topology_path"],
         repository_path=args["repository_path"],
@@ -130,7 +138,7 @@ def _compile(args):
         repository_path=args["repository_path"],
         target_binding="l9.binding/python-gate-node@1",
     )
-    return compile_node(
+    return product, compile_node(
         product,
         built,
         authority_lock_path=args["authority_lock_path"],
@@ -190,7 +198,9 @@ def _strict_cli(source_root, out, *, revision="a" * 40, extra=()):
 def test_a_complete_node_is_birth_ready_and_reports_only_external_unknowns(tmp_path):
     args = _declared(tmp_path, runtime=STATE_RUNTIME)
     node = _compile(args)
-    verdict = verify_birth_ready(node, topology=_topology(args))
+    verdict = verify_birth_ready(
+        node, topology=_topology(args), product_manifest=_manifest(args)
+    )
     assert verdict["ready"] is True
     assert verdict["missing"] == []
     assert verdict["package"] == "l9_state_node"
@@ -212,7 +222,9 @@ def test_a_complete_node_is_birth_ready_and_reports_only_external_unknowns(tmp_p
 def test_an_undeclared_node_runtime_is_refused_with_its_own_coordinate(tmp_path):
     args = _declared(tmp_path, runtime=None)
     node = _compile(args)
-    verdict = verify_birth_ready(node, topology=_topology(args))
+    verdict = verify_birth_ready(
+        node, topology=_topology(args), product_manifest=_manifest(args)
+    )
     assert verdict["ready"] is False
     fields = {entry.get("field") for entry in verdict["missing"]}
     assert "node_runtime" in fields
@@ -233,7 +245,9 @@ def test_a_missing_birth_artifact_is_named_exactly(tmp_path):
     node = _compile(args)
     kept = [a for a in node.plan.artifacts if a.relative_path != "Repo.mk"]
     trimmed = replace(node, plan=replace(node.plan, artifacts=tuple(kept)))
-    verdict = verify_birth_ready(trimmed, topology=_topology(args))
+    verdict = verify_birth_ready(
+        trimmed, topology=_topology(args), product_manifest=_manifest(args)
+    )
     assert verdict["ready"] is False
     assert {
         "obligation": "node.birth_artifact",
@@ -247,7 +261,9 @@ def test_a_server_entrypoint_without_the_factory_is_refused(tmp_path):
     node = _compile(args)
     payload = {a.relative_path: a.content for a in node.plan.artifacts}
     payload["src/l9_state_node/asgi.py"] = b"VALUE = 1\n"
-    verdict = verify_birth_ready(node, topology=_topology(args), files=payload)
+    verdict = verify_birth_ready(
+        node, topology=_topology(args), product_manifest=_manifest(args), files=payload
+    )
     assert verdict["ready"] is False
     assert any(
         entry["obligation"] == "node.asgi_factory" for entry in verdict["missing"]

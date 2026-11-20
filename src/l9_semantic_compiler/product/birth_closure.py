@@ -328,7 +328,9 @@ def compile_birth_closure(
     if refusals or node is None:
         raise _refused(refusals, requirements)
     if strict:
-        verdict = verify_birth_ready(node, topology=topology)
+        verdict = verify_birth_ready(
+            node, topology=topology, product_manifest=built_product.product_manifest
+        )
         requirements["birth_ready"] = verdict
         if not verdict["ready"]:
             raise _refused(

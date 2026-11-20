@@ -269,17 +269,141 @@ def required_ports(manifest: Mapping[str, Any]) -> set[Any]:
     }
 
 
+# Stage identifiers the build gate can place relative to this pass. This is the compiler's own
+# executable vocabulary for judging a material unknown's declared ``blocks``, not canonical
+# semantics: it names only stages this compiler already models -- its own two build commands, the
+# product's ``conformance.final_conformance_required`` proof, and the ``product_admission``
+# operation. An identifier outside it cannot be placed before or after the build, so it refuses.
+BUILD_STAGES = frozenset({"implementation_build", "node_build"})
+POST_BUILD_STAGES = frozenset({"final_conformance", "product_admission"})
+RECOGNIZED_STAGES = BUILD_STAGES | POST_BUILD_STAGES
+# The one gate a build may set aside, and only when staged records explain every gap behind it.
+UNKNOWNS_GATE = "unresolved_hard_semantic_gaps_empty"
+_GATE_ENTRY = "resolved_manifest_gate:"
+
+
+def _record_failures(index: int, record: Any, unresolved: list[Any]) -> list[str]:
+    """Why one ``unresolved_unknowns`` record cannot be trusted to place its unknown."""
+    if not isinstance(record, Mapping):
+        return [f"unknown_record_malformed:{index}"]
+    rid = record.get("id")
+    if not isinstance(rid, str) or not rid.strip():
+        return [f"unknown_unidentified:{index}"]
+    failures: list[str] = []
+    if not isinstance(record.get("entry"), str) or record["entry"] not in unresolved:
+        failures.append(f"unknown_record_unbound:{rid}")
+    blocks = record.get("blocks")
+    if not isinstance(blocks, list) or not blocks:
+        # A string-form unknown, or a mapping that names no stage, gives no evidence of which
+        # stage it blocks; the absence of evidence is never read as "blocks nothing".
+        return [*failures, f"unknown_unclassified:{rid}"]
+    if not all(isinstance(b, str) and b.strip() for b in blocks) or len(
+        set(blocks)
+    ) != len(blocks):
+        return [*failures, f"unknown_classification_malformed:{rid}"]
+    failures.extend(
+        f"unknown_stage_unrecognized:{rid}:{stage}"
+        for stage in blocks
+        if stage not in RECOGNIZED_STAGES
+    )
+    if BUILD_STAGES & set(blocks):
+        failures.append(f"unknown_blocks_stage:{rid}")
+    return failures
+
+
+def _staged_failures(
+    gate: Mapping[str, Any], unresolved: list[Any], records: Any, resolved: bool
+) -> list[str]:
+    """Build refusals for a manifest that carries stage-classified unknown records.
+
+    The unknowns gate is set aside only when every ``unresolved`` entry is accounted for: each is
+    either a failing gate already refused by name, or a material unknown whose record is valid,
+    bound to that exact entry, and classified only into recognized stages after the build. Any
+    other entry -- a missing authority revision, an authority-lock or kind-exception failure --
+    remains a hard semantic gap and refuses.
+    """
+    if not isinstance(records, list):
+        return ["unknown_records_malformed"]
+    failures: list[str] = []
+    for index, record in enumerate(records):
+        failures.extend(_record_failures(index, record, unresolved))
+    mappings = [r for r in records if isinstance(r, Mapping)]
+    for key, label in (
+        ("id", "unknown_duplicate"),
+        ("entry", "unknown_entry_duplicate"),
+    ):
+        values = [str(r.get(key)) for r in mappings if r.get(key) is not None]
+        failures.extend(
+            sorted(f"{label}:{v}" for v in {v for v in values if values.count(v) > 1})
+        )
+    accounted = {r.get("entry") for r in mappings if isinstance(r.get("entry"), str)}
+    for entry in unresolved:
+        if entry in accounted:
+            continue
+        if isinstance(entry, str) and entry.startswith(_GATE_ENTRY):
+            name = entry[len(_GATE_ENTRY) :]
+            if name == UNKNOWNS_GATE or (name in gate and gate[name] is not True):
+                continue
+        failures.append(f"unresolved_unaccounted:{entry}")
+    if UNKNOWNS_GATE not in gate:
+        failures.append(f"{UNKNOWNS_GATE}_missing")
+    elif records and gate[UNKNOWNS_GATE] is True:
+        # The gate says no material unknown remains while records say some do.
+        failures.append("unknown_records_contradict_gate")
+    elif not records and gate[UNKNOWNS_GATE] is not True:
+        # A failed unknowns gate with no staged record to explain it is never set aside.
+        failures.append(UNKNOWNS_GATE)
+    if resolved and (records or unresolved):
+        failures.append("product_build_resolved_contradiction")
+    return failures
+
+
 def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[str]:
+    """Refusals that stop a build, as distinct from refusals that stop admission.
+
+    A manifest is ``resolved`` only when every gate passes and no material unknown remains, and
+    that stays the admission rule. Building is a narrower question: the artifact can be produced,
+    and must then say what it does not claim. So when the manifest carries stage-classified
+    ``unresolved_unknowns``, the unknowns gate alone may be set aside, and only when those
+    records completely and validly explain every unresolved entry (:func:`_staged_failures`);
+    every other gate is judged normally. A manifest without those records cannot say which stage
+    an unknown blocks, so the original fail-closed rule stands unchanged for it.
+    """
     gate = manifest.get("resolved_manifest_gate")
-    failures = []
-    if not resolved:
-        failures.append("product_build_unresolved")
+    unresolved = manifest.get("unresolved")
+    records = manifest.get("unresolved_unknowns", None)
+    failures: list[str] = []
+    if "unresolved_unknowns" not in manifest:
+        if not resolved:
+            failures.append("product_build_unresolved")
+        if not isinstance(gate, Mapping) or not gate:
+            failures.append("resolved_manifest_gate_missing")
+        else:
+            failures.extend(
+                sorted(k for k, passed in gate.items() if passed is not True)
+            )
+        if unresolved:
+            failures.append("manifest_unresolved_not_empty")
+        return failures
     if not isinstance(gate, Mapping) or not gate:
         failures.append("resolved_manifest_gate_missing")
+        gate = {}
     else:
-        failures.extend(sorted(k for k, passed in gate.items() if passed is not True))
-    if manifest.get("unresolved"):
-        failures.append("manifest_unresolved_not_empty")
+        failures.extend(
+            sorted(
+                k
+                for k, passed in gate.items()
+                if passed is not True and k != UNKNOWNS_GATE
+            )
+        )
+    if not isinstance(unresolved, list):
+        failures.append("manifest_unresolved_malformed")
+        unresolved = []
+    failures.extend(_staged_failures(gate, unresolved, records, resolved))
+    if not resolved and not failures and not records:
+        # `resolved` is false with no failing gate and no record to explain it: the manifest
+        # contradicts itself, and a build never proceeds on an incoherent claim.
+        failures.append("product_build_unresolved")
     return failures
 
 
