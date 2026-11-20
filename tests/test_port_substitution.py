@@ -17,6 +17,7 @@ The law these tests lock:
 No product, specimen, or authority catalog is involved: this is the construction graph's own
 contract, exercised against a repository of three trivial modules.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -52,14 +53,9 @@ def _repository(tmp_path: Path) -> Path:
         "        self.setting = setting\n"
     )
     (package / "core.py").write_text(
-        "class Service:\n"
-        "    def __init__(self, port):\n"
-        "        self.port = port\n"
+        "class Service:\n    def __init__(self, port):\n        self.port = port\n"
     )
-    (package / "entry.py").write_text(
-        "def bind(service):\n"
-        "    return service\n"
-    )
+    (package / "entry.py").write_text("def bind(service):\n    return service\n")
     return tmp_path
 
 
@@ -112,7 +108,9 @@ def _graph(adapter_ref: str, *, also: str | None = None) -> dict:
             }
         )
         bind_args.append({"ref": "out_alt"})
-    objects.append({"id": "service", "call": "src/demo/core.py::Service", "args": [{"ref": "out"}]})
+    objects.append(
+        {"id": "service", "call": "src/demo/core.py::Service", "args": [{"ref": "out"}]}
+    )
     objects.append(
         {
             "id": "bind",
