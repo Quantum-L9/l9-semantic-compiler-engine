@@ -27,6 +27,7 @@ payload:
     subject: exact_product_topology
   architecture:
     required_pattern_refs:
+    - l9.pattern/authority-candidate-admission@1
     - l9.pattern/runnable-node@1
     - l9.pattern/semantic-core-gate-adapter@1
     - l9.pattern/semantic-core-provider-adapter@1
@@ -233,7 +234,7 @@ payload:
     versioning_family: semantic_version
   provenance:
     authority_ref: l9.content-to-record
-    current_revision: l9.content-to-record.root/product-topology@0.2.1
+    current_revision: l9.content-to-record.root/product-topology@0.2.2
     semantic_authority: Quantum-L9/.github@a0707293271809498cafcd983325479ac6bc5c8f
     source_repository: candidate_not_created
     source_revision: Unknown
@@ -353,4 +354,4 @@ payload:
       material_unknowns_block_admission: true
       unknowns_must_not_be_inferred: true
 schema: l9.product-topology-ir/v1
-source_digest: sha256:d7b0de14b3e324278dae6da70984548fa6085e9c251c1da7d1e41704f8b0f503
+source_digest: sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b

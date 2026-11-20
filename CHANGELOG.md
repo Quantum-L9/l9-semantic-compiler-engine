@@ -10,6 +10,11 @@
   binding stays current. The test asserts the product identity, the verified authority revision,
   the exact topology binding, and that the unresolved set is exactly the six unknowns the pack
   declares, so a candidate can compile without pretending to be resolved.
+  Two further corrections keep its false gates honest: the five domain contracts are each
+  declared as a digest-bound `coordinate` in its own file (the custom combined document indexed no
+  identity, so contract, port and adapter closure were false by accident), and the inherited
+  `l9.pattern/authority-candidate-admission@1` is declared (topology 0.2.2). The only false gates
+  left are `repository_structure_realized` (no implementation source) and the declared unknowns.
 - Birth-ready acceptance (ADR-0010). `node-build` and `birth-closure` gain `--birth-ready`, a
   strict mode that leaves every existing behaviour and exit status untouched when absent:
   - `passes/birth_ready.py` owns the predicate: no blocking Unknown outside the externally-owned

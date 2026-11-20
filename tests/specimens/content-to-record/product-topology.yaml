@@ -142,6 +142,7 @@ deployment:
   - hosted_runtime_separate_from_external_email_and_destination_services
 architecture:
   required_pattern_refs:
+  - l9.pattern/authority-candidate-admission@1
   - l9.pattern/runnable-node@1
   - l9.pattern/semantic-core-gate-adapter@1
   - l9.pattern/semantic-core-provider-adapter@1
@@ -311,7 +312,7 @@ provenance:
   # Required by the pinned product_topology schema and absent from the candidate: the product
   # repository does not exist yet, so there is no source revision to name.
   source_revision: Unknown
-  current_revision: l9.content-to-record.root/product-topology@0.2.1
+  current_revision: l9.content-to-record.root/product-topology@0.2.2
   semantic_authority: Quantum-L9/.github@a0707293271809498cafcd983325479ac6bc5c8f
   source_repository: candidate_not_created
 unknowns:

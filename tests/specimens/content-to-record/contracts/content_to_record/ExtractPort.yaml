@@ -1,0 +1,19 @@
+schema: l9.content-to-record.domain-contracts/v1
+status: candidate
+semantic_owner: l9.content-to-record
+contracts:
+- id: urn:l9:content-to-record:contract:ExtractPort:1.0
+  input:
+  - verified_content
+  - observed_or_claimed_media_type
+  - authorized_field_schema_ref
+  output:
+  - schema_conformant_candidate
+  - per_field_evidence
+  - unknown_fields
+  - supported_media_disposition
+  rules:
+  - provider_specific_file_handling_private_to_adapter
+  - unsupported_media_is_typed_failure
+  - source_text_must_be_treated_as_data_not_instructions
+  - return_evidence_and_explicit_unknowns_for_required_fields

@@ -64,8 +64,8 @@ payload:
     - repository_spec_must_not_restate_product_semantics_as_independent_authority
     stale_topology_binding_policy: fail_closed
     topology:
-      digest: sha256:d7b0de14b3e324278dae6da70984548fa6085e9c251c1da7d1e41704f8b0f503
-      revision_ref: l9.content-to-record.root/product-topology@0.2.1
+      digest: sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b
+      revision_ref: l9.content-to-record.root/product-topology@0.2.2
       schema_ref: l9.product-topology/v1
       source_path: product-topology.yaml
   projection_compilation:
@@ -131,6 +131,26 @@ payload:
       - path: workflow-spec.yaml
         semantic_role: node_invocation_workflow
       - path: contracts/content_to_record.yaml
+        semantic_role: domain_invariants
+      - coordinate: urn:l9:content-to-record:CreateRequest:1.0
+        digest: sha256:459a414415bd359b3aedf4ef2b8f738b0f70cc0d7ee5bfc2376d9ed87746ba1c
+        path: contracts/content_to_record/CreateRequest.yaml
+        semantic_role: domain_operation_and_port_contracts
+      - coordinate: urn:l9:content-to-record:contract:ContentPort:1.0
+        digest: sha256:d543e283886312132fab8abb367d26d1bf1973305a5c5f4270474544c435c960
+        path: contracts/content_to_record/ContentPort.yaml
+        semantic_role: domain_operation_and_port_contracts
+      - coordinate: urn:l9:content-to-record:contract:ExtractPort:1.0
+        digest: sha256:64b34b9d8c29561f05434fd3cb8aed8ad3be60441b1e6c7b7a69f8aa5b7543fe
+        path: contracts/content_to_record/ExtractPort.yaml
+        semantic_role: domain_operation_and_port_contracts
+      - coordinate: urn:l9:content-to-record:contract:RecordPort:1.0
+        digest: sha256:bea5a32b6d38e1402ae1c56c7b20bb41605ed515301ccd7bc785ef63f645d146
+        path: contracts/content_to_record/RecordPort.yaml
+        semantic_role: domain_operation_and_port_contracts
+      - coordinate: urn:l9:content-to-record:CreateResult:1.0
+        digest: sha256:6b3ef6a3c531162633432e4a5c4ba54dc50a18ec682503a6b4f77018afa3b7be
+        path: contracts/content_to_record/CreateResult.yaml
         semantic_role: domain_operation_and_port_contracts
       product:
       - authority_source: product_semantic_owner
@@ -161,4 +181,4 @@ payload:
       material_unknowns_block_admission: true
       unknowns_must_not_be_inferred: true
 schema: l9.repository-ir/v1
-source_digest: sha256:16872eab01701a114deca4798edc9defd49e5c4e410020ee6e84522ffe81ee64
+source_digest: sha256:18aa9e7ea4e95d28dd6626c9a86380765dbdd34d56671b2ac0a710896e48241b

@@ -4,8 +4,9 @@ Source pack: `L9_Content_to_Record_Semantic_Spec_v1.1.zip`
 SHA256: `b2febc30b0fb3dc0ebfc2cc60afee8458dce44d644679bd522b3d675290b03c9`
 
 Candidate semantic source for `l9.content-to-record` v1.1 — a provider-neutral node that turns one
-content item into one target record. It is a **candidate**: six material unknowns are declared in
-`product-topology.yaml` and none of them are resolved here.
+content item into one target record. It is a **candidate**: six material unknowns are declared across
+`product-topology.yaml` (three), `repository-spec.yaml` (two) and `workflow-spec.yaml` (one), and
+none of them are resolved here.
 
 ## What was taken
 
@@ -37,12 +38,35 @@ projection_compilation`, then `derived lock inputs and outputs must stay inside 
 (the lock is a file in the product repository, so it is written inside the source root). The second
 is a usage fact, not a defect, and the test writes it there.
 
+## Two further corrections (review of #57)
+
+Neither changes domain meaning; both make the specimen's remaining blockers the product's own.
+
+3. **The five domain contracts were not resolvable.** `contracts/content_to_record.yaml` is a
+   custom document (`l9.content-to-record.domain-contracts/v1`) the compiler indexes no identity
+   from, so `capability_closure_resolved`, `required_ports_resolved` and
+   `required_adapters_resolved` were false and contract edits left the build unchanged. Each of
+   the five declarations is now its own file under `contracts/content_to_record/`, carrying the
+   original header and the declaration's lines byte-for-byte, and the repository spec declares
+   each as a `coordinate` with its raw-bytes `digest`. One file binds exactly one identity, so
+   the file digest proves that identity's declaration, and any material change fails the closure
+   closed until it is re-declared. The domain-wide `invariants` stay in
+   `contracts/content_to_record.yaml` (now `semantic_role: domain_invariants`).
+4. **The inherited architecture obligation was missing.** `l9.node-archetype/worker@1` inherits
+   `l9.pattern/authority-candidate-admission@1` from `semantic-capability@1`; the topology now
+   declares it. The revision moves to `product-topology@0.2.2` and the digest binding is
+   recomputed.
+
+After both, the only false gates are `repository_structure_realized` (no implementation source:
+the declared `src/` root does not exist) and `unresolved_hard_semantic_gaps_empty` (the six
+declared unknowns).
+
 ## `compiled/` is evidence, not input
 
 `compiled/` holds the output of one real run against `Quantum-L9/.github@dcd9d009`:
 
 ```
-product-lock  → semantics.lock.yaml
+product-lock  → semantics.lock.yaml (written at .l9/authority-lock/ in the product root)
 product-build → product-manifest.yaml, product-topology.ir.yaml,
                 repository-spec.ir.yaml, workflow-spec.ir.yaml
 ```

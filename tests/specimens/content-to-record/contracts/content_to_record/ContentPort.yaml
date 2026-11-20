@@ -1,0 +1,19 @@
+schema: l9.content-to-record.domain-contracts/v1
+status: candidate
+semantic_owner: l9.content-to-record
+contracts:
+- id: urn:l9:content-to-record:contract:ContentPort:1.0
+  input:
+  - opaque_source_reference
+  - trusted_tenant_scope
+  - expected_content_sha256
+  output:
+  - authenticated_content_bytes_or_bounded_stream
+  - observed_media_type
+  - verified_content_sha256
+  - typed_access_failure
+  rules:
+  - validate_source_access_and_tenant_scope
+  - hash_actual_bytes_before_provider_extraction
+  - source_adapter_can_be_replaced_without_core_change
+  - no_source_provider_identifier_in_public_result

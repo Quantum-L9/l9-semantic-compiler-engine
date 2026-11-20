@@ -26,6 +26,7 @@ admission:
   subject: exact_product_topology
 architecture:
   required_pattern_refs:
+  - l9.pattern/authority-candidate-admission@1
   - l9.pattern/runnable-node@1
   - l9.pattern/semantic-core-gate-adapter@1
   - l9.pattern/semantic-core-provider-adapter@1
@@ -145,7 +146,7 @@ lifecycle:
   - superseded
   - retired
   family_ref: product_topology
-manifest_digest: sha256:d764af882492687fcf1a8f5be589f30e43f1518340b1045e8151ce8888bc3c0e
+manifest_digest: sha256:60d04c8e45292cf254e9cefab338d2bd5af2e4e0d2c26b8918b1c6cc8739a7bf
 ports:
   inbound:
   - capability_ref: l9.capability/content-to-record
@@ -178,14 +179,14 @@ product:
   id: l9.content-to-record
   kind: node
 provenance:
-  authority_lock_path: semantics.lock.yaml
+  authority_lock_path: .l9/authority-lock/semantics.lock.yaml
   authority_revision: Quantum-L9/.github@dcd9d0092740756c19ac681d399bd438409bdc52
   conformance_profile_path: null
   contract_catalog_digest: null
   contract_catalog_path: contracts/compiler-core.yaml
-  product_topology_digest: sha256:d7b0de14b3e324278dae6da70984548fa6085e9c251c1da7d1e41704f8b0f503
-  repository_spec_digest: sha256:16872eab01701a114deca4798edc9defd49e5c4e410020ee6e84522ffe81ee64
-  target_contract_closure_digest: sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
+  product_topology_digest: sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b
+  repository_spec_digest: sha256:18aa9e7ea4e95d28dd6626c9a86380765dbdd34d56671b2ac0a710896e48241b
+  target_contract_closure_digest: sha256:ebd2670036a93a1a86f166d853878fd7220c78566f5ebd331a4589571e241425
   workflow_spec_digest: sha256:22565e6d46192f2eec747b4469c1d1acf263ef282d2df3268c8b41985e09d5d6
 providers:
   allowed: []
@@ -234,9 +235,9 @@ requirements:
 resolved_manifest_gate:
   admission_authority_resolved: true
   admission_requirements_resolved: true
-  architecture_obligations_resolved: false
+  architecture_obligations_resolved: true
   authority_boundaries_valid: true
-  capability_closure_resolved: false
+  capability_closure_resolved: true
   conformance_requirements_resolved: true
   dependency_identity_dimensions_resolved: true
   derived_authority_lock_verified: true
@@ -252,14 +253,14 @@ resolved_manifest_gate:
   provider_bindings_admissible: true
   repository_source_surfaces_resolved: true
   repository_structure_realized: false
-  required_adapters_resolved: false
-  required_ports_resolved: false
+  required_adapters_resolved: true
+  required_ports_resolved: true
   self_host_current_root_revisions_resolved: true
   source_product_topology_valid: true
   unresolved_hard_semantic_gaps_empty: false
 schema: l9.product-manifest/v1
 source_topology:
-  digest: sha256:d7b0de14b3e324278dae6da70984548fa6085e9c251c1da7d1e41704f8b0f503
+  digest: sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b
   ref: product-topology.yaml
 state:
   cache_authority: none
@@ -290,9 +291,5 @@ unresolved:
 - 'workflow-spec: {''id'': ''CTR_OPERATIONAL_IDEMPOTENCY'', ''status'': ''Target destination
   adapter must prove durable idempotency or serialize and reconcile to safely execute
   repeated or concurrent requests; otherwise block.''}'
-- resolved_manifest_gate:architecture_obligations_resolved
-- resolved_manifest_gate:capability_closure_resolved
 - resolved_manifest_gate:repository_structure_realized
-- resolved_manifest_gate:required_adapters_resolved
-- resolved_manifest_gate:required_ports_resolved
 - resolved_manifest_gate:unresolved_hard_semantic_gaps_empty
