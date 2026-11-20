@@ -226,6 +226,18 @@ def test_undeclared_deployment_values_are_typed_unknowns_and_nothing_is_emitted(
     assert {u["blocks"] for u in unknowns} == {DEPLOYMENT_FILE}
 
 
+def test_a_declaration_without_a_runtime_graph_is_unknown_not_a_refusal():
+    """Consumption is unknowable with no graph: withhold the profile, never refuse the value."""
+    profile, unknowns = node_deploy.deployment_profile(
+        FIXTURE_REPOSITORY,
+        coordinate="Quantum-L9/l9-ledger",
+        runtime=None,
+        readiness_path="/v1/ready",
+    )
+    assert profile is None
+    assert [u["field"] for u in unknowns] == ["node_runtime"]
+
+
 @pytest.mark.parametrize(
     "deployment, field",
     [

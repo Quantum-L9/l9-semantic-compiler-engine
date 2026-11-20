@@ -12,10 +12,10 @@
   declares, so a candidate can compile without pretending to be resolved.
 - Birth-ready acceptance (ADR-0010). `node-build` and `birth-closure` gain `--birth-ready`, a
   strict mode that leaves every existing behaviour and exit status untouched when absent:
-  - `passes/birth_ready.py` owns the predicate: no blocking Unknown outside the four
-    externally-owned coordinates (`node_id`, `internal_url`, the l9-deploy deployment profile and
-    the image build contract), the `server_entrypoint` obligation discharged, `src/<package>/asgi.py`
-    defining `build_app`, all eleven birth artifacts present, an installable distribution with its
+  - `passes/birth_ready.py` owns the predicate: no blocking Unknown outside the externally-owned
+    coordinates (`node_id`, `internal_url`, and the `deployment` family of the l9-deploy deployment
+    profile), the `server_entrypoint` obligation discharged, `src/<package>/asgi.py` defining
+    `build_app`, all eleven birth artifacts present, an installable distribution with its
     `pyproject.toml`, and no product flag waiving declared conformance classes.
   - `node-build --birth-ready` verifies the written package byte-for-byte, then binds the closure of
     the same artifact; the two manifests must share a `manifest_digest`, and a refusal clears any
@@ -39,6 +39,18 @@
   for a different artifact.
 - `node-build` reports `target_binding_selection` (`explicit`, or `unique_applicable_catalog_entry`
   with the catalog revision and the single candidate), so an untyped coordinate is never silent.
+- The birth-ready vocabulary names the deploy coordinate the compiler actually emits. ADR-0009
+  replaced the two pre-0.18.0 literals (`l9-deploy deployment-profile/v2`, `image build contract`)
+  with one field family -- `deployment`, `deployment.<field>`, `deployment.environment.<NAME>` --
+  so `is_externally_owned()` recognises the family instead of a stale list. Without it a declared
+  deployment block was refused at birth for coordinates the compiler must never fabricate.
+- `deployment_profile` no longer refuses a declared `deployment.environment` value when no
+  `node_runtime` graph is declared: consumption is unknown, not false, so the profile is withheld
+  with the `node_runtime` Unknown instead of turning an incomplete declaration into a hard error.
+  A value no object consumes is still refused once a graph exists.
+- The State specimen overlays the `deployment` block State owns
+  (`environment.L9_STATE_MONGO_DATABASE: l9_state`) without touching the immutable 711da68 evidence
+  bytes, so the birth-ready and birth-closure paths compile the same declarations State must make.
 - No version bump: the compiler version is embedded in the conformance IR, so a release stamp is a
   release decision with its own re-pin, not part of this change.
 
