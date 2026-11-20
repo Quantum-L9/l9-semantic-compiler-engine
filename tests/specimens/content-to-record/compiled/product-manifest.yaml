@@ -146,7 +146,7 @@ lifecycle:
   - superseded
   - retired
   family_ref: product_topology
-manifest_digest: sha256:60d04c8e45292cf254e9cefab338d2bd5af2e4e0d2c26b8918b1c6cc8739a7bf
+manifest_digest: sha256:f60b8082fa75b07aeef40bf12a862cc1ff22845a8b737ac821cb6ebeaf132e01
 ports:
   inbound:
   - capability_ref: l9.capability/content-to-record
@@ -293,3 +293,60 @@ unresolved:
   repeated or concurrent requests; otherwise block.''}'
 - resolved_manifest_gate:repository_structure_realized
 - resolved_manifest_gate:unresolved_hard_semantic_gaps_empty
+unresolved_unknowns:
+- blocks:
+  - implementation_build
+  - node_build
+  entry: 'product-topology: {''id'': ''CTR_IMPLEMENTATION_BINDINGS'', ''subject'':
+    ''ports_and_adapters_implementation_refs'', ''status'': ''generic bound-adapter
+    factories and their source coordinates are proposed, not yet implemented or verified'',
+    ''blocks'': [''implementation_build'', ''node_build'']}'
+  id: CTR_IMPLEMENTATION_BINDINGS
+  source: product-topology
+  status: generic bound-adapter factories and their source coordinates are proposed,
+    not yet implemented or verified
+  subject: ports_and_adapters_implementation_refs
+- blocks:
+  - final_conformance
+  - product_admission
+  entry: 'product-topology: {''id'': ''CTR_FINAL_CONFORMANCE'', ''subject'': ''conformance_profile_refs'',
+    ''status'': ''owner-admitted profiles and independent runner not yet bound'',
+    ''blocks'': [''final_conformance'', ''product_admission'']}'
+  id: CTR_FINAL_CONFORMANCE
+  source: product-topology
+  status: owner-admitted profiles and independent runner not yet bound
+  subject: conformance_profile_refs
+- blocks:
+  - live_write_enablement
+  - claim_of_concurrency_safe_exactly_once_creation
+  entry: 'product-topology: {''id'': ''CTR_CONTENT_AND_DESTINATION_CAPABILITY'', ''subject'':
+    ''bound_content_access_and_destination_write_reconciliation'', ''status'': ''Bound
+    channel content access, tenant scoping, supporting-record reconciliation, destination
+    readback and collision-safe create are unverified'', ''blocks'': [''live_write_enablement'',
+    ''claim_of_concurrency_safe_exactly_once_creation'']}'
+  id: CTR_CONTENT_AND_DESTINATION_CAPABILITY
+  source: product-topology
+  status: Bound channel content access, tenant scoping, supporting-record reconciliation,
+    destination readback and collision-safe create are unverified
+  subject: bound_content_access_and_destination_write_reconciliation
+- entry: 'repository-spec: {''id'': ''CTR_CANDIDATE_REPO'', ''subject'': ''repository.id'',
+    ''status'': ''repository coordinate is proposed; no repository created or authorized''}'
+  id: CTR_CANDIDATE_REPO
+  source: repository-spec
+  status: repository coordinate is proposed; no repository created or authorized
+  subject: repository.id
+- entry: 'repository-spec: {''id'': ''CTR_PROFILE_STATUS'', ''subject'': ''first_experiment_provider_binding_profile'',
+    ''status'': ''v1 experiment binding is candidate, not an admitted compiler provider
+    binding; it is intentionally excluded from authoritative source surfaces''}'
+  id: CTR_PROFILE_STATUS
+  source: repository-spec
+  status: v1 experiment binding is candidate, not an admitted compiler provider binding;
+    it is intentionally excluded from authoritative source surfaces
+  subject: first_experiment_provider_binding_profile
+- entry: 'workflow-spec: {''id'': ''CTR_OPERATIONAL_IDEMPOTENCY'', ''status'': ''Target
+    destination adapter must prove durable idempotency or serialize and reconcile
+    to safely execute repeated or concurrent requests; otherwise block.''}'
+  id: CTR_OPERATIONAL_IDEMPOTENCY
+  source: workflow-spec
+  status: Target destination adapter must prove durable idempotency or serialize and
+    reconcile to safely execute repeated or concurrent requests; otherwise block.
