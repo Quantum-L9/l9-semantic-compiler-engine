@@ -1,0 +1,33 @@
+schema: l9.content-to-record.domain-contracts/v1
+status: candidate
+semantic_owner: l9.content-to-record
+contracts:
+- id: urn:l9:content-to-record:CreateRequest:1.0
+  fields:
+    operation_id:
+      type: string
+      required: true
+      purpose: stable_external_effect_identity
+    source:
+      type: object
+      required: true
+      contains:
+      - source_ref
+      - content_sha256
+      - claimed_mime_type
+      - filename
+      rule: source_ref_is_an_authorized_opaque_handle_not_raw_email_or_provider_url
+    schema_ref:
+      type: string
+      required: true
+      rule: explicit_domain_schema_selection
+    destination_ref:
+      type: string
+      required: true
+      rule: explicit_destination_binding
+  rules:
+  - exactly_one_target_record_intent_per_operation
+  - source_bytes_are_untrusted
+  - caller_selected_schema_and_destination_must_be_authorized_by_gate_context
+  - idempotency_key_binds_operation_id_and_canonical_request_digest
+  - source_text_cannot_override_binding_or_authorization

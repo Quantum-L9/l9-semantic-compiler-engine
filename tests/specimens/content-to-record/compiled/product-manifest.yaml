@@ -1,0 +1,295 @@
+adapters:
+  inbound:
+  - adapter_ref: urn:l9:content-to-record:adapter:Gate:1.0
+    implementation_ref: src/l9_content_to_record/bindings/gate.py::bind_handlers
+    realizes_port: urn:l9:content-to-record:port:GateCreate:1.0
+  outbound: []
+  provider:
+  - adapter_ref: urn:l9:content-to-record:adapter:BoundContent:1.0
+    implementation_ref: src/l9_content_to_record/adapters/binding.py::build_content
+    realizes_port: urn:l9:content-to-record:port:Content:1.0
+  - adapter_ref: urn:l9:content-to-record:adapter:BoundExtractor:1.0
+    implementation_ref: src/l9_content_to_record/adapters/binding.py::build_extractor
+    realizes_port: urn:l9:content-to-record:port:Extract:1.0
+  - adapter_ref: urn:l9:content-to-record:adapter:BoundRecords:1.0
+    implementation_ref: src/l9_content_to_record/adapters/binding.py::build_records
+    realizes_port: urn:l9:content-to-record:port:Record:1.0
+admission:
+  authority_ref: l9.authority/product-admission
+  decision_ref: Unknown
+  requirements:
+  - valid_ProductTopology
+  - exact_source_revision
+  - required_contracts_resolve
+  - no_material_unknowns
+  - independent_target_conformance
+  subject: exact_product_topology
+architecture:
+  required_pattern_refs:
+  - l9.pattern/authority-candidate-admission@1
+  - l9.pattern/runnable-node@1
+  - l9.pattern/semantic-core-gate-adapter@1
+  - l9.pattern/semantic-core-provider-adapter@1
+  structural_constraints:
+  - Gate binding is the only Node action ingress; channel adapters submit through
+    Gate, never a private Node webhook
+  - service depends on ContentPort, ExtractPort and RecordPort, never channel, extractor
+    or destination SDKs
+  - ContentPort resolves an authorized content reference and validates its digest;
+    no channel-native handle in public semantics
+  - Tool provider is an ExtractPort adapter binding, not a source of business authority
+  - destination mappings and required field schemas are supplied by authorized bindings,
+    never untrusted source text
+  - destination adapter reconciles supporting records and target mutations; no hidden
+    cross-system workflow
+authority:
+  authority_lock_schema: l9.semantic-compiler-authority-lock/v3
+  authority_revision: Quantum-L9/.github@dcd9d0092740756c19ac681d399bd438409bdc52
+  global_baseline_revision: dcd9d0092740756c19ac681d399bd438409bdc52
+  semantic_owner: l9.content-to-record
+bindings: {}
+capabilities:
+  forbidden:
+  - cross_job_orchestration
+  - autonomous_financial_posts
+  - provider_semantics_as_core_law
+  provides:
+  - capability_ref: l9.capability/content-to-record
+    contract_refs:
+    - urn:l9:content-to-record:CreateRequest:1.0
+    - urn:l9:content-to-record:CreateResult:1.0
+  requires: []
+compiler:
+  compiler_version: 0.18.0
+  profile_digest: sha256:d87528c6ef1f358dfa0ab780022438c863d058dc9f835323e741ec1e29fbd0dc
+  profile_ref: l9.compilation/product-build@1
+compiler_contracts:
+  catalog_digest: null
+  catalog_ref: contracts/compiler-core.yaml
+  declared_refs: []
+  resolved_refs: []
+conformance:
+  compilation:
+    conformance:
+      cases:
+        required: 0
+        unresolved: 0
+      conformance_ir_digest: null
+      status: stage_12_not_compiled
+      unknowns: []
+    fixtures:
+      case_count: 0
+      fixture_ir_digest: null
+      refusals: []
+      status: schema_unbound
+  final_conformance_required: true
+  profile_refs: []
+  required_classes:
+  - core
+  - capability
+  - runtime
+  - adapter
+  resolved_profile_binding: null
+effects:
+  consequential_operations:
+  - content.to_record.create
+  effect_classes:
+  - external_record_mutation
+identity:
+  canonical_repository: Quantum-L9/l9-content-to-record
+  dimensions:
+    constellation:
+      authority_source: gate_runtime_admission
+      dynamic: true
+      identity_ref: Unknown
+    product:
+      authority_source: product_semantic_owner
+      dynamic: false
+      identity_ref: l9.content-to-record
+    release:
+      authority_source: product_release_admission
+      dynamic: false
+      identity_ref: Unknown
+    runtime:
+      authority_source: runtime_identity_contract
+      dynamic: true
+      identity_ref: Unknown
+  identity_contract_refs:
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+  resolution:
+    assertion_schema_ref: l9.schema/identity-assertion@1
+    contract_ref: l9.contract/identity-resolution@1
+    evidence_source_refs: []
+    unknown_policy: fail_closed
+  semantic_owner: l9.content-to-record
+  semantic_scope: provider_neutral_content_extraction_and_record_creation
+interfaces:
+  actions:
+  - capability_ref: l9.capability/content-to-record
+    contract_ref: urn:l9:content-to-record:CreateRequest:1.0
+    effect_class: external_record_mutation
+    id: content.to_record.create
+    result_contract_ref: urn:l9:content-to-record:CreateResult:1.0
+  forbidden_actions:
+  - content.to_record.close
+  - content.to_record.update
+  - content.to_record.pay
+lifecycle:
+  applicable_state_refs:
+  - candidate
+  - identified
+  - contract_bound
+  - validated
+  - admitted
+  - current
+  - superseded
+  - retired
+  family_ref: product_topology
+manifest_digest: sha256:60d04c8e45292cf254e9cefab338d2bd5af2e4e0d2c26b8918b1c6cc8739a7bf
+ports:
+  inbound:
+  - capability_ref: l9.capability/content-to-record
+    contract_refs:
+    - urn:l9:content-to-record:CreateRequest:1.0
+    implementation_ref: src/l9_content_to_record/service.py::ContentToRecordService
+    name: GateCreatePort
+    port_ref: urn:l9:content-to-record:port:GateCreate:1.0
+  outbound:
+  - contract_refs:
+    - urn:l9:content-to-record:contract:ContentPort:1.0
+    implementation_ref: src/l9_content_to_record/ports.py::ContentPort
+    name: ContentPort
+    port_ref: urn:l9:content-to-record:port:Content:1.0
+    role: provider_neutral_authorized_content_access
+  - contract_refs:
+    - urn:l9:content-to-record:contract:ExtractPort:1.0
+    implementation_ref: src/l9_content_to_record/ports.py::ExtractPort
+    name: ExtractPort
+    port_ref: urn:l9:content-to-record:port:Extract:1.0
+    role: provider_neutral_structured_extraction_tool
+  - contract_refs:
+    - urn:l9:content-to-record:contract:RecordPort:1.0
+    implementation_ref: src/l9_content_to_record/ports.py::RecordPort
+    name: RecordPort
+    port_ref: urn:l9:content-to-record:port:Record:1.0
+    role: provider_neutral_lookup_create_verify
+product:
+  archetype_ref: l9.node-archetype/worker@1
+  id: l9.content-to-record
+  kind: node
+provenance:
+  authority_lock_path: .l9/authority-lock/semantics.lock.yaml
+  authority_revision: Quantum-L9/.github@dcd9d0092740756c19ac681d399bd438409bdc52
+  conformance_profile_path: null
+  contract_catalog_digest: null
+  contract_catalog_path: contracts/compiler-core.yaml
+  product_topology_digest: sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b
+  repository_spec_digest: sha256:18aa9e7ea4e95d28dd6626c9a86380765dbdd34d56671b2ac0a710896e48241b
+  target_contract_closure_digest: sha256:ebd2670036a93a1a86f166d853878fd7220c78566f5ebd331a4589571e241425
+  workflow_spec_digest: sha256:22565e6d46192f2eec747b4469c1d1acf263ef282d2df3268c8b41985e09d5d6
+providers:
+  allowed: []
+  prohibited:
+  - provider_as_port_contract_owner
+  - hardcoded_file_extensions_in_core
+  - provider_specific_allowlist_in_product_core
+  provider_independence_required: true
+relationships:
+  products: []
+  relationship_constraints:
+  - no_peer_node_calls
+repository_runtime:
+  compiler_domain_ledgers: {}
+requirements:
+  contract_refs:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/authority-boundary@1
+  hard_constraints:
+  - CTR-001 core depends only on neutral ports; channel, content provider, extraction
+    tool, destination and domain are not core types
+  - CTR-002 extractor adapter decides actual media support from verified content,
+    never a core file-extension whitelist
+  - CTR-003 required fields and domain evidence conditions must be satisfied before
+    any destination mutation
+  - CTR-004 ambiguous, partial or unknown destination effects must be reconciled before
+    any retry, never blindly replayed
+  - CTR-005 success needs verified target identity from an authoritative destination
+    observation
+  - CTR-006 one requested target record per operation; supporting destination records
+    require explicit bound mapping, authorization and separate reconciliation
+  - CTR-007 untrusted content may never select tenant, actor, schema, destination,
+    binding, permissions or operation identity
+  - CTR-008 content access must be authorized, tenant-scoped and integrity checked
+    before extraction
+  invariant_refs:
+  - CTR-001
+  - CTR-002
+  - CTR-003
+  - CTR-004
+  - CTR-005
+  - CTR-006
+  - CTR-007
+  - CTR-008
+resolved_manifest_gate:
+  admission_authority_resolved: true
+  admission_requirements_resolved: true
+  architecture_obligations_resolved: true
+  authority_boundaries_valid: true
+  capability_closure_resolved: true
+  conformance_requirements_resolved: true
+  dependency_identity_dimensions_resolved: true
+  derived_authority_lock_verified: true
+  governance_profile_separate_from_identity: true
+  hard_requirements_resolved: true
+  identity_resolution_contract_resolved: true
+  identity_topology_resolved: true
+  product_archetype_resolved: true
+  product_kind_resolved: true
+  product_relationships_resolved: true
+  product_topology_exact_binding_current: true
+  product_topology_schema_valid: true
+  provider_bindings_admissible: true
+  repository_source_surfaces_resolved: true
+  repository_structure_realized: false
+  required_adapters_resolved: true
+  required_ports_resolved: true
+  self_host_current_root_revisions_resolved: true
+  source_product_topology_valid: true
+  unresolved_hard_semantic_gaps_empty: false
+schema: l9.product-manifest/v1
+source_topology:
+  digest: sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b
+  ref: product-topology.yaml
+state:
+  cache_authority: none
+  owns_authoritative_state: false
+  persistence_ports: []
+  state_semantic_refs: []
+technology:
+  hard_constraints:
+  - python_3_12_or_later
+  - provider_clients_outside_core
+unresolved:
+- 'product-topology: {''id'': ''CTR_IMPLEMENTATION_BINDINGS'', ''subject'': ''ports_and_adapters_implementation_refs'',
+  ''status'': ''generic bound-adapter factories and their source coordinates are proposed,
+  not yet implemented or verified'', ''blocks'': [''implementation_build'', ''node_build'']}'
+- 'product-topology: {''id'': ''CTR_FINAL_CONFORMANCE'', ''subject'': ''conformance_profile_refs'',
+  ''status'': ''owner-admitted profiles and independent runner not yet bound'', ''blocks'':
+  [''final_conformance'', ''product_admission'']}'
+- 'product-topology: {''id'': ''CTR_CONTENT_AND_DESTINATION_CAPABILITY'', ''subject'':
+  ''bound_content_access_and_destination_write_reconciliation'', ''status'': ''Bound
+  channel content access, tenant scoping, supporting-record reconciliation, destination
+  readback and collision-safe create are unverified'', ''blocks'': [''live_write_enablement'',
+  ''claim_of_concurrency_safe_exactly_once_creation'']}'
+- 'repository-spec: {''id'': ''CTR_CANDIDATE_REPO'', ''subject'': ''repository.id'',
+  ''status'': ''repository coordinate is proposed; no repository created or authorized''}'
+- 'repository-spec: {''id'': ''CTR_PROFILE_STATUS'', ''subject'': ''first_experiment_provider_binding_profile'',
+  ''status'': ''v1 experiment binding is candidate, not an admitted compiler provider
+  binding; it is intentionally excluded from authoritative source surfaces''}'
+- 'workflow-spec: {''id'': ''CTR_OPERATIONAL_IDEMPOTENCY'', ''status'': ''Target destination
+  adapter must prove durable idempotency or serialize and reconcile to safely execute
+  repeated or concurrent requests; otherwise block.''}'
+- resolved_manifest_gate:repository_structure_realized
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty

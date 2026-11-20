@@ -1,0 +1,183 @@
+schema: l9.repository-semantics/v1
+repository:
+  id: Quantum-L9/l9-content-to-record
+  name: l9-content-to-record
+  canonical_repository: Quantum-L9/l9-content-to-record
+  status: candidate
+identity:
+  repo: Quantum-L9/l9-content-to-record
+  class: product-source-repository
+  semantic_owner: l9.content-to-record
+product_binding:
+  product_ref: l9.content-to-record
+  topology:
+    schema_ref: l9.product-topology/v1
+    source_path: product-topology.yaml
+    revision_ref: l9.content-to-record.root/product-topology@0.2.2
+    digest: sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b
+  exact_binding_required: true
+  stale_topology_binding_policy: fail_closed
+  inherit:
+  - product_identity
+  - product_kind
+  - product_archetype
+  - product_purpose
+  - semantic_boundary
+  - capabilities
+  - product_contracts
+  - identity_topology
+  - effects
+  - conformance_requirements
+  rules:
+  - product_topology_remains_authoritative_for_product_meaning
+  - repository_spec_must_not_restate_product_semantics_as_independent_authority
+mission:
+  summary: Hold the neutral content-to-target-record node contracts, provider-neutral core boundaries, candidate
+    adapter profiles and testable implementation source.
+  repository_responsibility: Hold domain semantic sources, implementation, adapter bindings and tests; compiler
+    emits derived node package.
+ownership:
+  owns:
+  - domain_operation_semantics
+  - domain_contracts
+  - application_source
+  - adapter_source
+  - conformance_fixtures
+  does_not_own:
+  - global_L9_semantics
+  - Gate_routing
+  - generic_semantic_compiler
+  - third_party_provider_truth
+  - external_business_record_authority
+authority_order:
+- global_admitted_l9_semantics
+- exact_bound_product_topology
+- domain_contracts
+- repository_spec_for_repository_scoped_semantics
+- implementation_source
+authority_rules:
+  scoped_authority_required: true
+  product_semantics_resolve_from: product_binding.topology
+  repository_semantics_resolve_from: this_repository_spec
+  conflicts:
+    product_topology_vs_repository_spec: product_topology_wins_for_product_semantics
+    unresolved_cross_scope_conflict: fail_closed
+source_surfaces:
+  authoritative:
+    product:
+    - path: product-topology.yaml
+      semantic_role: product_contract
+      authority_source: product_semantic_owner
+    domain:
+    - path: workflow-spec.yaml
+      semantic_role: node_invocation_workflow
+    - path: contracts/content_to_record.yaml
+      semantic_role: domain_invariants
+    - path: contracts/content_to_record/CreateRequest.yaml
+      coordinate: urn:l9:content-to-record:CreateRequest:1.0
+      digest: sha256:459a414415bd359b3aedf4ef2b8f738b0f70cc0d7ee5bfc2376d9ed87746ba1c
+      semantic_role: domain_operation_and_port_contracts
+    - path: contracts/content_to_record/ContentPort.yaml
+      coordinate: urn:l9:content-to-record:contract:ContentPort:1.0
+      digest: sha256:d543e283886312132fab8abb367d26d1bf1973305a5c5f4270474544c435c960
+      semantic_role: domain_operation_and_port_contracts
+    - path: contracts/content_to_record/ExtractPort.yaml
+      coordinate: urn:l9:content-to-record:contract:ExtractPort:1.0
+      digest: sha256:64b34b9d8c29561f05434fd3cb8aed8ad3be60441b1e6c7b7a69f8aa5b7543fe
+      semantic_role: domain_operation_and_port_contracts
+    - path: contracts/content_to_record/RecordPort.yaml
+      coordinate: urn:l9:content-to-record:contract:RecordPort:1.0
+      digest: sha256:bea5a32b6d38e1402ae1c56c7b20bb41605ed515301ccd7bc785ef63f645d146
+      semantic_role: domain_operation_and_port_contracts
+    - path: contracts/content_to_record/CreateResult.yaml
+      coordinate: urn:l9:content-to-record:CreateResult:1.0
+      digest: sha256:6b3ef6a3c531162633432e4a5c4ba54dc50a18ec682503a6b4f77018afa3b7be
+      semantic_role: domain_operation_and_port_contracts
+    repository:
+    - path: repository-spec.yaml
+      semantic_role: repository_contract
+      authority_source: repository_owner
+  rules:
+  - implementation_must_not_become_semantic_authority
+  - candidate_provider_profile_is_not_an_authoritative_product_contract
+repository_structure:
+  semantic_roots:
+  - contracts/
+  - profiles/
+  implementation_roots:
+  - src/
+  validation_roots:
+  - tests/
+  generated_roots:
+  - build/
+  provider_separation:
+    provider_neutral_core:
+    - src/l9_content_to_record/service.py
+    - src/l9_content_to_record/ports.py
+    gate_binding:
+    - src/l9_content_to_record/bindings/
+    provider_adapters:
+    - src/l9_content_to_record/adapters/
+    rule: provider APIs and provider-specific domain fields may not appear in service.py or ports.py
+capabilities:
+  source: product_topology
+  independently_declared_here: false
+  expected_product_capability_refs:
+  - l9.capability/content-to-record
+  rules:
+  - repository_spec_does_not_create_product_capabilities
+commands:
+  validate: Unknown
+  rules:
+  - validation_command_must_be_repository_local
+provenance:
+  semantic_owner: l9.content-to-record
+  repository: Quantum-L9/l9-content-to-record
+  current_revision: l9.content-to-record.root/repository-spec@0.2.0
+  source_repository: candidate_not_created
+unknowns:
+  material:
+  - id: CTR_CANDIDATE_REPO
+    subject: repository.id
+    status: repository coordinate is proposed; no repository created or authorized
+  - id: CTR_PROFILE_STATUS
+    subject: first_experiment_provider_binding_profile
+    status: v1 experiment binding is candidate, not an admitted compiler provider binding; it is intentionally excluded
+      from authoritative source surfaces
+  non_material:
+  - id: CTR_REPO_TEST_COMMAND
+    subject: commands.validate
+    status: No repository or test runner verified; select at implementation time from exact source
+  policy:
+    material_unknowns_block_admission: true
+    unknowns_must_not_be_inferred: true
+
+# Added to compile this candidate: l9.repository-semantics/v1 requires the block and the compiler
+# validates its presence, but no pass consumes it yet. Declares projection of the authored README
+# from these two semantic inputs; it does not add domain meaning.
+projection_compilation:
+  calculus_ref: l9.repository-projection/v1
+  semantic_inputs:
+    required:
+    - repository_spec
+    - product_topology
+    exact_revision_binding_required: true
+    exact_digest_binding_required: true
+  outputs:
+  - id: human.readme
+    target: README.md
+    mode: authored_shell_with_compiled_regions
+    compiler_owned_regions:
+    - identity
+    - mission
+    - architecture_summary
+    - capabilities
+    - status
+    preserve_unowned_content: true
+  target_bindings:
+  - markdown/v1
+  metadata_required_on_every_output:
+  - source_semantic_digest
+  - semantic_input_digests
+  - compiler_version
+  - projection_profile_ref

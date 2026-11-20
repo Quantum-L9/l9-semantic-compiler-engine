@@ -1,0 +1,12 @@
+schema: l9.content-to-record.domain-contracts/v1
+status: candidate
+semantic_owner: l9.content-to-record
+invariants:
+  CTR-001: core_only_depends_on_neutral_ports
+  CTR-002: supported_media_decided_by_tool_adapter_after_content_access
+  CTR-003: unproven_required_fields_block_target_mutation
+  CTR-004: ambiguous_or_partial_effects_require_reconciliation_before_retry
+  CTR-005: target_success_requires_authoritative_identity_evidence
+  CTR-006: one_target_per_operation_with_declared_authorized_supporting_effects
+  CTR-007: untrusted_source_may_not_select_bindings_or_privileges
+  CTR-008: source_reference_must_be_authorized_tenant_scoped_and_digest_verified

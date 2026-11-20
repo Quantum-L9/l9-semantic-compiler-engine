@@ -1,0 +1,30 @@
+schema: l9.content-to-record.domain-contracts/v1
+status: candidate
+semantic_owner: l9.content-to-record
+contracts:
+- id: urn:l9:content-to-record:CreateResult:1.0
+  fields:
+    outcome:
+      type: enum
+      values:
+      - created_verified
+      - preexisting_verified
+      - blocked
+      - write_unknown
+    operation_id:
+      type: string
+      required: true
+    record_ref:
+      type: nullable_string
+      required_when: created_verified_or_preexisting_verified
+    reason:
+      type: nullable_string
+      required_when: blocked_or_write_unknown
+    side_effect_status:
+      type: optional_enum
+      values:
+      - none
+      - verified_supporting_records
+      - partially_reconciled
+      - unknown
+      rule: does_not_change_target_success_semantics
