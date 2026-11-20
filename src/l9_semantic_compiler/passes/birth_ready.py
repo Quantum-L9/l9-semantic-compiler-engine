@@ -14,9 +14,9 @@ Three rules, each derived rather than hardcoded:
 
 1. **No blocking Unknown.** The node birth record carries a typed Unknown for every coordinate the
    inputs did not determine. A subset of those coordinates is *externally* owned -- runtime
-   identity, routing address, the l9-deploy deployment profile and the image build contract are
-   environment/release facts this compiler must never fabricate -- so they are permitted and
-   reported, not refused (``EXTERNALLY_OWNED_UNKNOWNS``). Every other Unknown blocks birth.
+   identity, routing address and the l9-deploy deployment profile are environment/release facts
+   this compiler must never fabricate -- so they are permitted and reported, not refused
+   (:func:`is_externally_owned`). Every other Unknown blocks birth.
 2. **The runnable composition root exists.** The server-entrypoint obligation must be discharged
    and the rendered ASGI module must expose the factory the package is served with.
 3. **Canonical conformance cannot be waived by a flag.** A product build only succeeds when the
@@ -37,14 +37,26 @@ SERVER_ENTRYPOINT_OBLIGATION = "server_entrypoint"
 ASGI_FACTORY = "build_app"
 ASGI_MODULE = "asgi.py"
 # Coordinates this compiler must not fabricate: they are environment, release or deploy facts.
-EXTERNALLY_OWNED_UNKNOWNS = frozenset(
-    {
-        "node_id",
-        "internal_url",
-        "l9-deploy deployment-profile/v2",
-        "image build contract",
-    }
-)
+EXTERNALLY_OWNED_UNKNOWNS = frozenset({"node_id", "internal_url"})
+# The l9-deploy deployment profile is one coordinate the deploy pass reports under a family of
+# field names (ADR-0009): the declaration itself (``deployment``), the fields a block leaves
+# undetermined (``deployment.owner_team``, ``deployment.secrets_project_slug``) and the non-secret
+# variables the node_runtime graph needs valued (``deployment.environment.<NAME>``). All of them
+# name that one externally owned coordinate, so the vocabulary is the family, never a list of
+# literal field names. The image build is binding-determined (ADR-0009): no Unknown carries it.
+DEPLOYMENT_COORDINATE = "l9-deploy deployment-profile/v2"
+DEPLOYMENT_FIELD = "deployment"
+
+
+def is_externally_owned(field: str) -> bool:
+    """Whether *field* names a coordinate this compiler must report, never fabricate."""
+    return (
+        field in EXTERNALLY_OWNED_UNKNOWNS
+        or field == DEPLOYMENT_FIELD
+        or field.startswith(f"{DEPLOYMENT_FIELD}.")
+    )
+
+
 # Birth artifacts whose absence leaves the package non-runnable or non-installable, as the node
 # birth binding (l9.binding/node-birth-package@1) emits them. Documents and Repo.mk are included:
 # a node repository without its execution facade or compiled documents is not a born node.
@@ -86,7 +98,7 @@ def _blocking_unknowns(birth: Mapping[str, Any]) -> list[dict[str, str]]:
         if not isinstance(entry, Mapping):
             continue
         field = str(entry.get("field") or "")
-        if field in EXTERNALLY_OWNED_UNKNOWNS:
+        if is_externally_owned(field):
             continue
         blocking.append(
             {
@@ -205,7 +217,7 @@ def verify_birth_ready(
             str(entry.get("field"))
             for entry in (_mapping(manifest.get("birth")).get("unknowns") or [])
             if isinstance(entry, Mapping)
-            and str(entry.get("field")) in EXTERNALLY_OWNED_UNKNOWNS
+            and is_externally_owned(str(entry.get("field")))
         }
     )
     return {
@@ -229,9 +241,12 @@ def verify_birth_ready(
 __all__ = [
     "ASGI_FACTORY",
     "BIRTH_READY_SCHEMA",
+    "DEPLOYMENT_COORDINATE",
+    "DEPLOYMENT_FIELD",
     "EXTERNALLY_OWNED_UNKNOWNS",
     "REQUIRED_BIRTH_ARTIFACTS",
     "SERVER_ENTRYPOINT_OBLIGATION",
     "conformance_waiver",
+    "is_externally_owned",
     "verify_birth_ready",
 ]

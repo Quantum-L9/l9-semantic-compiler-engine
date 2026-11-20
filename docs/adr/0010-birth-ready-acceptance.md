@@ -117,3 +117,24 @@ unaffected.
   candidate. The build never silently picks a coordinate; it says why no choice was made.
 * The lifecycle hook is the only startup mechanism the compiler knows. A product that needs
   initialization declares an object; the compiler does not grow per-product startup logic.
+
+## Amendment 2026-11-20: the deploy coordinate is a family
+
+ADR-0009 merged after this ADR was written and replaced the two deploy Unknowns it had recorded
+(`l9-deploy deployment-profile/v2`, `image build contract`) with one field family emitted by
+`deployment_profile`: `deployment`, `deployment.<field>` and `deployment.environment.<NAME>`. The
+closed literal therefore exempted names the compiler no longer emits and blocked the names it does,
+which is what turned `main` red once both decisions were on it.
+
+`is_externally_owned(field)` now recognises the family. The decision is unchanged -- a coordinate
+this compiler must never fabricate is reported, never refused -- but the vocabulary follows the
+emitter, and widening it further is still a visible change to that one function. The image build is
+binding-determined (ADR-0009), so no Unknown carries it any more. A declared but incomplete
+`deployment` block is therefore reported rather than refused at birth: whether the node is
+deployable is admitted by l9-deploy, not by this predicate.
+
+The same amendment records one emitter correction: `deployment_profile` withholds the profile when
+no `node_runtime` graph is declared instead of refusing a declared `deployment.environment` value.
+Consumption is unknown without a graph, the `node_runtime` Unknown already blocks the artifact, and
+a hard refusal turned an incomplete declaration into an error the ADR-0009 contract does not
+describe. A value no object consumes is still refused once a graph exists.
