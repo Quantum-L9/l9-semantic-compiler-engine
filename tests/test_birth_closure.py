@@ -1,14 +1,17 @@
 """Birth closure (ADR-0007): conformance closure + birth requirements for every factory birth.
 
 The positive path runs on the A10 State specimen (711da68: declared fixture cases, harness surface
-and State-owned driver factory) with two test overlays on a temporary copy, never on the specimen:
-the Gate registration coordinate (the modelled fix ``test_python_node`` uses) and a RepositorySpec
-``repository_structure.conformance_driver`` declaration. Nothing here executes State code or the
-suite; the closure is input to l9-conformance, never a verdict.
+and State-owned driver factory) with three test overlays on a temporary copy, never on the
+specimen: the Gate registration coordinate (the modelled fix ``test_python_node`` uses), a
+RepositorySpec ``repository_structure.conformance_driver`` declaration, and the ``deployment``
+block State owns for the deploy artifacts (ADR-0009). The specimen bytes are evidence at 711da68
+and stay immutable; the overlays are what State itself must declare. Nothing here executes State
+code or the suite; the closure is input to l9-conformance, never a verdict.
 """
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import shutil
@@ -42,6 +45,14 @@ F1 = Path(__file__).parent / "specimens" / "github-semantics-f1-v3.40.0" / "sema
 DRIVER = "l9_state_conformance_harness.driver:create_driver"
 BINDING = "l9.binding/python-gate-node@1"
 REVISION = "711da68"
+# State's own deploy declaration (ADR-0009): the database name is a product fact no other input
+# determines, so State declares it rather than the compiler guessing it.
+STATE_DEPLOYMENT = {
+    "schema": "l9.node-deployment/v1",
+    "owner_team": "l9-state",
+    "secrets_project_slug": "l9-state",
+    "environment": {"L9_STATE_MONGO_DATABASE": "l9_state"},
+}
 FACTORY_CLOSURE_KEYS = (
     "ir",
     "ir_digest",
@@ -96,6 +107,7 @@ def _state(
     repository["product_binding"]["topology"]["digest"] = (
         "sha256:" + hashlib.sha256(raw).hexdigest()
     )
+    repository["deployment"] = copy.deepcopy(STATE_DEPLOYMENT)
     if driver is not None:
         repository["repository_structure"]["conformance_driver"] = driver
     repository_path.write_text(yaml.safe_dump(repository, sort_keys=False))
