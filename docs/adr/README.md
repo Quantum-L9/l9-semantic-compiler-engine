@@ -10,3 +10,4 @@
 | [0006](0006-tooling-profile-from-declared-ecosystems.md) | Tooling profile from declared ecosystems | Proposed |
 | [0007](0007-birth-closure.md) | Birth closure: conformance closure and birth requirements | Proposed |
 | [0008](0008-per-class-conformance.md) | Per-class conformance: one profile and one fixture-case set per class | Proposed |
+| [0009](0009-node-deploy-artifacts.md) | Node deploy artifacts: deployment profile and image build from the birth pipeline | Proposed |

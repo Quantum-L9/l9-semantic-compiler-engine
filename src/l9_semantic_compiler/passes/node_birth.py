@@ -29,9 +29,9 @@ Emitted, each only when fully determined:
   compiled from these same inputs by :mod:`.node_docs` (ADR-0005, superseding ADR-0004's
   "AGENTS.md is product-authored prose").
 
-Not emitted, recorded as typed Unknowns: the l9-deploy deployment profile (its v2 schema is not an
-input of this compiler) and an image build contract (``python-gate-node@1`` does not determine a
-base image or build steps).
+The deploy artifacts (``.l9/deployment.yaml``, ``Dockerfile``) are emitted by :mod:`.node_deploy`
+(ADR-0009) against the pinned l9-deploy ``l9.deployment-profile/v2`` schema and the candidate
+``l9.binding/python-gate-node-image@1``, each only when fully determined.
 """
 
 from __future__ import annotations
@@ -96,6 +96,8 @@ SDK_PORT_ENV = "PORT"
 SDK_PORT_DEFAULT = 8000
 SDK_NODE_NAME_ENV = "L9_NODE_NAME"
 SDK_REQUIRE_SIGNATURE_ENV = "L9_REQUIRE_SIGNATURE"
+SDK_VERIFYING_KEYS_ENV = "L9_VERIFYING_KEYS_JSON"
+SDK_HOST_ENV = "HOST"
 # Core-owned file the Repo.mk setup leaf installs from (Core's ACTIVATION.md template).
 CORE_REQUIREMENTS = "requirements-ci.txt"
 # Files Core's ``tools.l9_repo stamp`` writes at birth; this package never emits them.
@@ -533,7 +535,10 @@ def runtime_contract(payload: Mapping[str, Any], runtime: Mapping[str, Any]) -> 
                 },
             ],
             "algorithm_env": "L9_SIGNING_ALGORITHM",
+            "verifying_keys": {"name": SDK_VERIFYING_KEYS_ENV, "secret": False},
         },
+        # Gate SDK runtime config: HOST defaults to loopback; a container must bind all interfaces.
+        "bind": {"env": SDK_HOST_ENV, "container_value": "0.0.0.0"},  # nosec B104
     }
 
 
@@ -566,24 +571,6 @@ def gate_registration(payload: Mapping[str, Any], owner: Any) -> dict:
             ),
         ],
     }
-
-
-def undetermined_artifacts() -> list[dict]:
-    """Birth artifacts this compiler cannot determine, as typed Unknowns (never placeholders)."""
-    return [
-        _unknown(
-            "l9-deploy deployment-profile/v2",
-            "the l9-deploy v2 deployment-profile schema is not an input of this compiler; the "
-            "product-determined section of .l9/deployment.yaml is not emitted until it is bound",
-            ".l9/deployment.yaml",
-        ),
-        _unknown(
-            "image build contract",
-            "l9.binding/python-gate-node@1 determines no base image, interpreter build or "
-            "serving command",
-            "Dockerfile",
-        ),
-    ]
 
 
 def render_repo_mk(payload: Mapping[str, Any]) -> bytes:

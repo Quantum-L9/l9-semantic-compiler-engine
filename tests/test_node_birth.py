@@ -140,6 +140,8 @@ def test_node_build_emits_the_state_birth_package(tmp_path, capsys):
         # ADR-0005: the four compiled root documents are part of the birth package.
         "AGENTS.md",
         "ARCHITECTURE.md",
+        # ADR-0009: the image build is fully determined for State.
+        "Dockerfile",
         "README.md",
         REPO_MK_FILE,
         "llm.txt",
@@ -213,13 +215,16 @@ def test_node_build_emits_the_state_birth_package(tmp_path, capsys):
     assert "\t@$(PYTHON) -m pytest" in text
     for forbidden in ("\nsetup:", "\nvalidate:", "\ncheck:", "\ntest:", "\nhelp:"):
         assert forbidden not in text
-    # (f)/(g) are typed Unknowns, never placeholders.
-    assert {u["blocks"] for u in birth["unknowns"]} == {
-        ".l9/deployment.yaml",
-        "Dockerfile",
+    # (f) the deployment profile stays a typed Unknown until State declares its deployment block
+    # (ADR-0009); (g) the Dockerfile is emitted. Never placeholders.
+    assert {u["blocks"] for u in birth["unknowns"]} == {".l9/deployment.yaml"}
+    assert {u["field"] for u in birth["unknowns"]} == {
+        "deployment",
+        "deployment.environment.L9_STATE_MONGO_DATABASE",
     }
     assert not (node / ".l9" / "deployment.yaml").exists()
-    assert not (node / "Dockerfile").exists()
+    assert (node / "Dockerfile").is_file()
+    assert birth["deploy"]["emitted"] == ["Dockerfile"]
     # Core-owned files are never emitted.
     for core in ("Makefile", ".l9/repo-workflow.json", "requirements-ci.txt"):
         assert not (node / core).exists()

@@ -54,6 +54,8 @@ The self-host repository projection uses the same target-observation mechanism a
 
 ## Adversarial hardening
 
+Version 0.18.0 emits each node's deploy artifacts (ADR-0009): the product-determined `.l9/deployment.yaml`, validated against the pinned l9-deploy `l9.deployment-profile/v2` schema (never `targets`), and a `Dockerfile` that serves the generated `asgi:build_app` composition root through the candidate binding `l9.binding/python-gate-node-image@1`. Values that no input determines stay typed Unknowns, and the file they block is not emitted.
+
 Version 0.17.0 adds per-class conformance (ADR-0008). A node with several conformance classes binds one verified profile coordinate per class in its lock (`product-lock --conformance-root/--conformance-revision`) and declares one fixture-case set per class. The sets are combined deterministically into one conformance closure that records each set and profile digest. Profiles stay `candidate_not_admitted`.
 
 Version 0.16.1 packages the full import closure of the declared conformance driver into the compiled node (harness source itself stays excluded), refusing when a harness-imported product module cannot be included.

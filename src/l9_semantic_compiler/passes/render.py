@@ -4,6 +4,7 @@ import yaml
 from ..engine.models import TargetIR
 from ..engine.errors import LoweringUnavailable
 from .node_birth import REPO_TARGET, render_repo_mk
+from .node_deploy import DOCKERFILE_TARGET, render_dockerfile
 from .node_docs import COMPILED_DOCUMENT_TARGET, render_compiled_document
 from .python_node import render_python
 from .repository_operations import render_makefile, render_pyproject
@@ -53,6 +54,9 @@ def render_target_ir(ir: TargetIR) -> bytes:
     if ir.target == REPO_TARGET:
         # node-birth-package@1 (candidate): make-v1 Repo.mk leaves, argv rendered with quoting.
         return render_repo_mk(ir.payload)
+    if ir.target == DOCKERFILE_TARGET:
+        # python-gate-node-image@1 (candidate, ADR-0009): the node image build.
+        return render_dockerfile(ir.payload)
     if ir.target == COMPILED_DOCUMENT_TARGET:
         # node-birth-package@1 (candidate, ADR-0005): a compiled root document from its facts.
         return render_compiled_document(ir.payload)

@@ -1,0 +1,466 @@
+"""Node deploy artifacts (campaign L9-NODE-PIPELINE-01, lane E; ADR-0009).
+
+``node-build`` emits the product-determined ``.l9/deployment.yaml`` against the pinned l9-deploy
+``l9.deployment-profile/v2`` schema, and the ``Dockerfile`` through the candidate binding
+``l9.binding/python-gate-node-image@1``. Three subjects:
+
+* a fixture product (a synthetic RepositorySpec and resolved runtime graph) exercising the
+  emitters directly;
+* the State specimen through the whole ``node-build`` with the test overlays of
+  ``test_node_birth`` plus a modelled ``deployment`` declaration;
+* State's own RepositorySpec at l9-wip 9c97188 (``tests/specimens/l9-state-9c97188``), recording
+  what State still has to declare.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+from importlib import resources
+from pathlib import Path
+
+import pytest
+import yaml
+from test_node_birth import _birth_args
+from test_python_node import _cli, _node
+
+from l9_semantic_compiler.engine.errors import RenderFailed, UnresolvedReference
+from l9_semantic_compiler.passes import node_deploy
+from l9_semantic_compiler.passes.node_deploy import (
+    DEPLOY_SCHEMA_PINS,
+    DEPLOY_SCHEMA_REVISION,
+    DEPLOYMENT_FILE,
+    DOCKERFILE,
+    IMAGE_BINDING,
+    deploy_schemas,
+    deployment_profile,
+    image_build,
+    profile_errors,
+    python_satisfies,
+    render_dockerfile,
+    verify_schema_bytes,
+)
+from l9_semantic_compiler.product.compiler import verify_node_build
+
+_SPECIMEN_9C97188 = Path("tests/specimens/l9-state-9c97188")
+_L9_DEPLOY = Path(__file__).resolve().parents[2] / "l9-deploy"
+
+# A human-owned target section: only ever added by a test, never by the compiler.
+FIXTURE_TARGETS = {
+    "staging": {
+        "server": {
+            "address": "staging.example.invalid",
+            "ssh": {"user": "deploy", "port": 22},
+            "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureFixtureFixtureFixtureFixture",
+        },
+        "host": {"docker": "managed", "backup_tools": "none"},
+        "ingress": {"mode": "none", "hostnames": []},
+        "allowed_source_refs": ["refs/heads/main"],
+        "secrets_environment": "staging",
+    }
+}
+STATE_DEPLOYMENT = {
+    "schema": "l9.node-deployment/v1",
+    "owner_team": "l9-state",
+    "secrets_project_slug": "l9-state",
+    "environment": {"L9_STATE_MONGO_DATABASE": "l9_state"},
+}
+
+# Fixture product: a ledger node whose runtime graph consumes one secret and one plain variable.
+FIXTURE_REPOSITORY = {
+    "repository": {"id": "Quantum-L9/l9-ledger"},
+    "deployment": {
+        "schema": "l9.node-deployment/v1",
+        "owner_team": "ledger",
+        "secrets_project_slug": "l9-ledger",
+        "environment": {"L9_LEDGER_REGION": "eu-1"},
+    },
+}
+FIXTURE_RUNTIME = {
+    "objects": [],
+    "inbound": ["service"],
+    "environment": [
+        {"name": "L9_LEDGER_DSN", "secret": True, "consumed_by": ["store"]},
+        {"name": "L9_LEDGER_REGION", "secret": False, "consumed_by": ["store"]},
+    ],
+}
+FIXTURE_DISTRIBUTION = {"status": "declared", "extras": ["server"]}
+FIXTURE_RESOLVED = {
+    "python_runtime_constraint": ">=3.12",
+    "dependency_intent": [
+        "constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1",
+        "pydantic>=2.9.0",
+    ],
+    "optional_dependency_groups": {"server": ["psycopg==3.2.3"]},
+}
+
+
+def _fixture_profile(**changes):
+    repository = copy.deepcopy(FIXTURE_REPOSITORY)
+    repository.update(changes)
+    return deployment_profile(
+        repository,
+        coordinate=repository["repository"]["id"],
+        runtime=FIXTURE_RUNTIME,
+        readiness_path="/v1/ready",
+    )
+
+
+def _fixture_image(**resolved):
+    return image_build(
+        package="l9_ledger_node",
+        asgi_factory="build_app",
+        runtime=FIXTURE_RUNTIME,
+        distribution=FIXTURE_DISTRIBUTION,
+        resolved={**FIXTURE_RESOLVED, **resolved},
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The pinned compiler input
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_deploy_schema_resources_equal_their_pins():
+    root = resources.files("l9_semantic_compiler.resources").joinpath("l9_deploy")
+    for name, (_, schema_id, blob_sha, sha256) in DEPLOY_SCHEMA_PINS.items():
+        raw = root.joinpath(name).read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == sha256
+        assert (
+            hashlib.sha1(
+                b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+            ).hexdigest()
+            == blob_sha
+        )
+    assert {s["$id"] for s in deploy_schemas().values()} == {
+        pin[1] for pin in DEPLOY_SCHEMA_PINS.values()
+    }
+
+
+@pytest.mark.skipif(
+    not (_L9_DEPLOY / ".git").exists(),
+    reason="cross-checks the owner bytes only when a Quantum-L9/l9-deploy checkout sits beside "
+    "this repository; the pins above are verified unconditionally",
+)
+def test_deploy_schema_pins_equal_the_owner_bytes_at_the_pinned_revision():
+    import subprocess
+
+    for name, (owner_path, _, blob_sha, _) in DEPLOY_SCHEMA_PINS.items():
+        observed = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(_L9_DEPLOY),
+                "rev-parse",
+                f"{DEPLOY_SCHEMA_REVISION}:{owner_path}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if observed.returncode != 0:
+            pytest.fail(
+                f"pinned revision not in the l9-deploy checkout: {observed.stderr}"
+            )
+        assert observed.stdout.strip() == blob_sha, name
+
+
+def test_altered_schema_bytes_are_refused():
+    name = "deployment-profile.v2.schema.json"
+    raw = (
+        resources.files("l9_semantic_compiler.resources")
+        .joinpath("l9_deploy", name)
+        .read_bytes()
+    )
+    with pytest.raises(UnresolvedReference) as raised:
+        verify_schema_bytes(name, raw.replace(b'"replace"', b'"rolling"'))
+    assert raised.value.diagnostics["revision"] == DEPLOY_SCHEMA_REVISION
+    with pytest.raises(UnresolvedReference):
+        verify_schema_bytes("unpinned.schema.json", raw)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Fixture product: .l9/deployment.yaml
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_fixture_profile_is_the_product_determined_part_and_validates_once_targets_are_added():
+    profile, unknowns = _fixture_profile()
+    assert unknowns == []
+    assert "targets" not in profile
+    assert profile["project"] == {
+        "id": "l9-ledger",
+        "repository": "Quantum-L9/l9-ledger",
+        "owner_team": "ledger",
+        "runtime_profile": "container-service",
+    }
+    assert profile["artifact"] == {
+        "registry": "ghcr.io",
+        "image": "ghcr.io/quantum-l9/l9-ledger",
+    }
+    assert profile["runtime"]["container_port"] == 8000
+    assert profile["runtime"]["user"] == "non_root"
+    # Plain variables are valued; secrets are never written, only rendered from Infisical.
+    assert profile["runtime"]["environment"] == {
+        "L9_LEDGER_REGION": "eu-1",
+        "L9_REQUIRE_SIGNATURE": "true",
+    }
+    assert profile["health"]["startup"]["path"] == "/v1/ready"
+    assert profile["migrations"] == {"enabled": False, "backup_required": False}
+    assert profile["secrets"]["project_slug"] == "l9-ledger"
+    # Without the human-owned targets the full schema refuses it; with a target it validates.
+    assert any("targets" in e for e in profile_errors(profile))
+    assert profile_errors({**profile, "targets": FIXTURE_TARGETS}) == []
+
+
+def test_undeclared_deployment_values_are_typed_unknowns_and_nothing_is_emitted():
+    profile, unknowns = _fixture_profile(
+        deployment={"schema": "l9.node-deployment/v1", "environment": {}}
+    )
+    assert profile is None
+    assert {u["field"] for u in unknowns} == {
+        "deployment.owner_team",
+        "deployment.secrets_project_slug",
+        "deployment.environment.L9_LEDGER_REGION",
+    }
+    assert {u["blocks"] for u in unknowns} == {DEPLOYMENT_FILE}
+
+
+@pytest.mark.parametrize(
+    "deployment, field",
+    [
+        ({"schema": "l9.node-deployment/v0"}, "deployment.schema"),
+        ({"schema": "l9.node-deployment/v1", "targets": {}}, "deployment"),
+        (
+            {"schema": "l9.node-deployment/v1", "owner_team": ""},
+            "deployment.owner_team",
+        ),
+        (
+            {"schema": "l9.node-deployment/v1", "environment": {"L9_LEDGER_DSN": "x"}},
+            "deployment.environment",
+        ),
+        (
+            {"schema": "l9.node-deployment/v1", "environment": {"L9_UNUSED": "x"}},
+            "deployment.environment",
+        ),
+        (
+            {
+                "schema": "l9.node-deployment/v1",
+                "environment": {"L9_REQUIRE_SIGNATURE": "0"},
+            },
+            "deployment.environment",
+        ),
+    ],
+)
+def test_malformed_or_overreaching_deployment_declarations_are_refused(
+    deployment, field
+):
+    with pytest.raises(UnresolvedReference) as raised:
+        _fixture_profile(deployment=deployment)
+    assert raised.value.diagnostics["field"] == field
+
+
+def test_a_value_the_schema_refuses_is_a_render_defect_not_a_repair():
+    with pytest.raises(RenderFailed):
+        node_deploy.deployment_profile(
+            {"deployment": FIXTURE_REPOSITORY["deployment"]},
+            coordinate="Quantum-L9/l9-ledger",
+            runtime=FIXTURE_RUNTIME,
+            readiness_path="v1/ready",  # not absolute: the health-probe schema refuses it
+        )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Fixture product: Dockerfile
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_fixture_dockerfile_serves_the_generated_composition_root():
+    image, unknowns = _fixture_image()
+    assert unknowns == []
+    text = render_dockerfile(image).decode()
+    assert text.startswith(
+        f"# Generated by l9-semantic-compiler through {IMAGE_BINDING}"
+    )
+    assert "FROM python:3.12-slim AS build\n" in text
+    # A git requirement needs git at build time only; the runtime stage never carries it.
+    assert text.count("apt-get install") == 1
+    assert "/opt/node/bin/python -m pip install --no-cache-dir '.[server]'" in text
+    assert "HOST=0.0.0.0 PORT=8000" in text
+    assert "USER 10001\n" in text
+    assert text.rstrip().endswith(
+        'CMD ["python", "-m", "uvicorn", "--factory", "l9_ledger_node.asgi:build_app", '
+        '"--host", "0.0.0.0", "--port", "8000"]'
+    )
+    assert render_dockerfile(image) == render_dockerfile(copy.deepcopy(image))
+
+
+def test_no_git_requirement_installs_no_build_tools():
+    image, _ = _fixture_image(dependency_intent=["constellation-node-sdk==1.3.2"])
+    assert image["build_tools"] == []
+    assert "apt-get" not in render_dockerfile(image).decode()
+
+
+@pytest.mark.parametrize(
+    "resolved, field",
+    [
+        ({"python_runtime_constraint": ">=3.13"}, "packaging.requires_python"),
+        ({"python_runtime_constraint": None}, "packaging.requires_python"),
+        ({"python_runtime_constraint": "~=3.12"}, "packaging.requires_python"),
+        ({"dependency_intent": ["pydantic>=2"]}, "packaging.runtime_dependencies"),
+    ],
+)
+def test_undeterminable_image_inputs_are_typed_unknowns(resolved, field):
+    image, unknowns = _fixture_image(**resolved)
+    assert image is None
+    assert [u["field"] for u in unknowns] == [field]
+    assert unknowns[0]["blocks"] == DOCKERFILE
+
+
+def test_no_runtime_or_distribution_emits_no_image():
+    image, unknowns = image_build(
+        package="p",
+        asgi_factory="build_app",
+        runtime=None,
+        distribution={"status": "not_declared"},
+        resolved=None,
+    )
+    assert image is None
+    assert {u["field"] for u in unknowns} == {
+        "node_runtime",
+        "packaging.node_distribution",
+    }
+
+
+def test_unsafe_dockerfile_token_is_refused():
+    image, _ = _fixture_image()
+    image["command"] = [*image["command"], "; rm -rf /"]
+    with pytest.raises(RenderFailed):
+        render_dockerfile(image)
+
+
+@pytest.mark.parametrize(
+    "constraint, expected",
+    [
+        (">=3.12", True),
+        (">=3.11,<3.13", True),
+        (">=3.13", False),
+        ("<3.12", False),
+        ("==3.12.*", True),
+        ("!=3.12.*", False),
+        ("~=3.12", None),
+        (">=3.12.1", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_requires_python_evaluation_never_guesses(constraint, expected):
+    assert python_satisfies(constraint) is expected
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# State specimen through node-build
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _with_deployment(args, deployment):
+    path = Path(args["repository_path"])
+    repository = yaml.safe_load(path.read_text())
+    repository["deployment"] = deployment
+    path.write_text(yaml.safe_dump(repository, sort_keys=False))
+    return args
+
+
+def test_state_with_a_deployment_declaration_emits_both_deploy_artifacts(tmp_path):
+    out = tmp_path / "build"
+    args = _with_deployment(
+        _birth_args(tmp_path / "state"), copy.deepcopy(STATE_DEPLOYMENT)
+    )
+    assert _cli(args, out) == 0
+    node = out / "node"
+    birth = verify_node_build(node)["birth"]
+    assert birth["deploy"]["emitted"] == [DEPLOYMENT_FILE, DOCKERFILE]
+    assert birth["deploy"]["schema_input"]["revision"] == DEPLOY_SCHEMA_REVISION
+    assert not [
+        u for u in birth["unknowns"] if u["blocks"] in (DEPLOYMENT_FILE, DOCKERFILE)
+    ]
+    profile = yaml.safe_load((node / DEPLOYMENT_FILE).read_text())
+    assert profile["project"]["id"] == "l9-state"
+    assert profile["artifact"]["image"] == "ghcr.io/quantum-l9/l9-state"
+    assert profile["runtime"]["environment"] == {
+        "L9_REQUIRE_SIGNATURE": "true",
+        "L9_STATE_MONGO_DATABASE": "l9_state",
+    }
+    assert "targets" not in profile
+    assert profile_errors({**profile, "targets": FIXTURE_TARGETS}) == []
+    dockerfile = (node / DOCKERFILE).read_text()
+    assert '"l9_state_node.asgi:build_app"' in dockerfile
+    assert "'.[server]'" in dockerfile
+    # The deployment profile is indexed as a repository contract and listed as compiler-derived.
+    contracts = yaml.safe_load((node / ".l9/repo-contracts.json").read_text())
+    assert {"path": DEPLOYMENT_FILE, "schema": "l9.deployment-profile/v2"} in contracts[
+        "contracts"
+    ]
+    ownership = yaml.safe_load((node / ".l9/ownership.yaml").read_text())
+    assert {DEPLOYMENT_FILE, DOCKERFILE} <= set(ownership["compiler_derived"])
+
+
+def test_state_deploy_artifacts_are_byte_deterministic(tmp_path):
+    args = _with_deployment(
+        _birth_args(tmp_path / "state"), copy.deepcopy(STATE_DEPLOYMENT)
+    )
+    first, second = _node(args), _node(args)
+    pick = {DEPLOYMENT_FILE, DOCKERFILE}
+    assert [a.content for a in first.plan.artifacts if a.relative_path in pick] == [
+        a.content for a in second.plan.artifacts if a.relative_path in pick
+    ]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# State at l9-wip 9c97188: what State still must declare
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_state_9c97188_specimen_is_the_recorded_bytes():
+    specimen = yaml.safe_load((_SPECIMEN_9C97188 / "SPECIMEN.yaml").read_text())
+    for path, blob_sha in specimen["git_blob_sha1"].items():
+        raw = (_SPECIMEN_9C97188 / path).read_bytes()
+        assert (
+            hashlib.sha1(
+                b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+            ).hexdigest()
+            == blob_sha
+        )
+
+
+def test_state_9c97188_determines_neither_deploy_artifact_and_names_what_it_must_declare():
+    repository = yaml.safe_load(
+        (_SPECIMEN_9C97188 / "repository-spec.yaml").read_text()
+    )
+    packaging = repository["packaging"]
+    # State declares no node_runtime and no deployment block at 9c97188.
+    assert "node_runtime" not in repository and "deployment" not in repository
+    profile, profile_unknowns = deployment_profile(
+        repository,
+        coordinate=repository["repository"]["id"],
+        runtime=None,
+        readiness_path="/v1/ready",
+    )
+    image, image_unknowns = image_build(
+        package="l9_state_node",
+        asgi_factory="build_app",
+        runtime=None,
+        distribution={
+            "status": "declared",
+            "extras": packaging["node_distribution"]["extras"],
+        },
+        resolved={
+            "python_runtime_constraint": packaging["requires_python"],
+            "dependency_intent": packaging["runtime_dependencies"],
+            "optional_dependency_groups": packaging["optional_dependencies"],
+        },
+    )
+    assert (profile, image) == (None, None)
+    assert {u["field"] for u in profile_unknowns} == {"node_runtime", "deployment"}
+    # Its packaging already determines the image: only the composition root is missing.
+    assert [u["field"] for u in image_unknowns] == ["node_runtime"]
