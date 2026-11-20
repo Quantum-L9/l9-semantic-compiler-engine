@@ -21,6 +21,7 @@ claim: a graph that declares ``Second`` and constructs ``First`` would otherwise
 substitution that never happened. The refusal is asserted here, against the same three-module
 repository, so the negative case cannot regress into a silent acceptance.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -39,7 +40,10 @@ FIRST = "urn:demo:adapter:First:1.0"
 SECOND = "urn:demo:adapter:Second:1.0"
 ROOTS = ["src"]
 SYMBOL = {FIRST: "First", SECOND: "Second"}
-COORDINATE = {FIRST: "src/demo/adapters.py::First", SECOND: "src/demo/adapters.py::Second"}
+COORDINATE = {
+    FIRST: "src/demo/adapters.py::First",
+    SECOND: "src/demo/adapters.py::Second",
+}
 
 
 def _repository(tmp_path: Path) -> Path:
@@ -58,14 +62,9 @@ def _repository(tmp_path: Path) -> Path:
         "        self.setting = setting\n"
     )
     (package / "core.py").write_text(
-        "class Service:\n"
-        "    def __init__(self, port):\n"
-        "        self.port = port\n"
+        "class Service:\n    def __init__(self, port):\n        self.port = port\n"
     )
-    (package / "entry.py").write_text(
-        "def bind(service):\n"
-        "    return service\n"
-    )
+    (package / "entry.py").write_text("def bind(service):\n    return service\n")
     return tmp_path
 
 
@@ -97,7 +96,9 @@ def _ir() -> dict:
     }
 
 
-def _graph(adapter_ref: str, *, also: str | None = None, call: str | None = None) -> dict:
+def _graph(
+    adapter_ref: str, *, also: str | None = None, call: str | None = None
+) -> dict:
     """Construct the adapter named by *adapter_ref*, unless *call* overrides the coordinate."""
     objects: list[dict] = [
         {
