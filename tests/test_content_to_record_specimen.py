@@ -303,6 +303,8 @@ def test_the_committed_compiled_evidence_matches_a_fresh_compile(
     )
     assert committed["resolved_manifest_gate"] == fresh["resolved_manifest_gate"]
     assert committed["unresolved"] == fresh["unresolved"]
+    assert committed.get("unresolved_unknowns") == fresh.get("unresolved_unknowns")
+    assert committed["manifest_digest"] == fresh["manifest_digest"]
     for key in (
         "product_topology_digest",
         "repository_spec_digest",
