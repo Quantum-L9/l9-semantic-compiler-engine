@@ -1,0 +1,164 @@
+payload:
+  authority_order:
+  - global_admitted_l9_semantics
+  - exact_bound_product_topology
+  - domain_contracts
+  - repository_spec_for_repository_scoped_semantics
+  - implementation_source
+  authority_rules:
+    conflicts:
+      product_topology_vs_repository_spec: product_topology_wins_for_product_semantics
+      unresolved_cross_scope_conflict: fail_closed
+    product_semantics_resolve_from: product_binding.topology
+    repository_semantics_resolve_from: this_repository_spec
+    scoped_authority_required: true
+  capabilities:
+    expected_product_capability_refs:
+    - l9.capability/content-to-record
+    independently_declared_here: false
+    rules:
+    - repository_spec_does_not_create_product_capabilities
+    source: product_topology
+  commands:
+    rules:
+    - validation_command_must_be_repository_local
+    validate: Unknown
+  identity:
+    class: product-source-repository
+    repo: Quantum-L9/l9-content-to-record
+    semantic_owner: l9.content-to-record
+  mission:
+    repository_responsibility: Hold domain semantic sources, implementation, adapter
+      bindings and tests; compiler emits derived node package.
+    summary: Hold the neutral content-to-target-record node contracts, provider-neutral
+      core boundaries, candidate adapter profiles and testable implementation source.
+  ownership:
+    does_not_own:
+    - global_L9_semantics
+    - Gate_routing
+    - generic_semantic_compiler
+    - third_party_provider_truth
+    - external_business_record_authority
+    owns:
+    - domain_operation_semantics
+    - domain_contracts
+    - application_source
+    - adapter_source
+    - conformance_fixtures
+  product_binding:
+    exact_binding_required: true
+    inherit:
+    - product_identity
+    - product_kind
+    - product_archetype
+    - product_purpose
+    - semantic_boundary
+    - capabilities
+    - product_contracts
+    - identity_topology
+    - effects
+    - conformance_requirements
+    product_ref: l9.content-to-record
+    rules:
+    - product_topology_remains_authoritative_for_product_meaning
+    - repository_spec_must_not_restate_product_semantics_as_independent_authority
+    stale_topology_binding_policy: fail_closed
+    topology:
+      digest: sha256:d7b0de14b3e324278dae6da70984548fa6085e9c251c1da7d1e41704f8b0f503
+      revision_ref: l9.content-to-record.root/product-topology@0.2.1
+      schema_ref: l9.product-topology/v1
+      source_path: product-topology.yaml
+  projection_compilation:
+    calculus_ref: l9.repository-projection/v1
+    metadata_required_on_every_output:
+    - source_semantic_digest
+    - semantic_input_digests
+    - compiler_version
+    - projection_profile_ref
+    outputs:
+    - compiler_owned_regions:
+      - identity
+      - mission
+      - architecture_summary
+      - capabilities
+      - status
+      id: human.readme
+      mode: authored_shell_with_compiled_regions
+      preserve_unowned_content: true
+      target: README.md
+    semantic_inputs:
+      exact_digest_binding_required: true
+      exact_revision_binding_required: true
+      required:
+      - repository_spec
+      - product_topology
+    target_bindings:
+    - markdown/v1
+  provenance:
+    current_revision: l9.content-to-record.root/repository-spec@0.2.0
+    repository: Quantum-L9/l9-content-to-record
+    semantic_owner: l9.content-to-record
+    source_repository: candidate_not_created
+  repository:
+    canonical_repository: Quantum-L9/l9-content-to-record
+    id: Quantum-L9/l9-content-to-record
+    name: l9-content-to-record
+    status: candidate
+  repository_structure:
+    generated_roots:
+    - build/
+    implementation_roots:
+    - src/
+    provider_separation:
+      gate_binding:
+      - src/l9_content_to_record/bindings/
+      provider_adapters:
+      - src/l9_content_to_record/adapters/
+      provider_neutral_core:
+      - src/l9_content_to_record/service.py
+      - src/l9_content_to_record/ports.py
+      rule: provider APIs and provider-specific domain fields may not appear in service.py
+        or ports.py
+    semantic_roots:
+    - contracts/
+    - profiles/
+    validation_roots:
+    - tests/
+  schema: l9.repository-semantics/v1
+  source_surfaces:
+    authoritative:
+      domain:
+      - path: workflow-spec.yaml
+        semantic_role: node_invocation_workflow
+      - path: contracts/content_to_record.yaml
+        semantic_role: domain_operation_and_port_contracts
+      product:
+      - authority_source: product_semantic_owner
+        path: product-topology.yaml
+        semantic_role: product_contract
+      repository:
+      - authority_source: repository_owner
+        path: repository-spec.yaml
+        semantic_role: repository_contract
+    rules:
+    - implementation_must_not_become_semantic_authority
+    - candidate_provider_profile_is_not_an_authoritative_product_contract
+  unknowns:
+    material:
+    - id: CTR_CANDIDATE_REPO
+      status: repository coordinate is proposed; no repository created or authorized
+      subject: repository.id
+    - id: CTR_PROFILE_STATUS
+      status: v1 experiment binding is candidate, not an admitted compiler provider
+        binding; it is intentionally excluded from authoritative source surfaces
+      subject: first_experiment_provider_binding_profile
+    non_material:
+    - id: CTR_REPO_TEST_COMMAND
+      status: No repository or test runner verified; select at implementation time
+        from exact source
+      subject: commands.validate
+    policy:
+      material_unknowns_block_admission: true
+      unknowns_must_not_be_inferred: true
+schema: l9.repository-ir/v1
+source_digest: sha256:16872eab01701a114deca4798edc9defd49e5c4e410020ee6e84522ffe81ee64

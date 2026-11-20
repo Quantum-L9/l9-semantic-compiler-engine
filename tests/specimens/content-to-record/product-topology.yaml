@@ -1,0 +1,344 @@
+schema: l9.product-topology/v1
+product:
+  id: l9.content-to-record
+  kind: node
+  archetype_ref: l9.node-archetype/worker@1
+  name: l9-content-to-record
+  versioning_family: semantic_version
+  status: candidate
+identity:
+  semantic_owner: l9.content-to-record
+  semantic_scope: provider_neutral_content_extraction_and_record_creation
+  canonical_repository: Quantum-L9/l9-content-to-record
+  dimensions:
+    product:
+      identity_ref: l9.content-to-record
+      authority_source: product_semantic_owner
+      dynamic: false
+    release:
+      identity_ref: Unknown
+      authority_source: product_release_admission
+      dynamic: false
+    runtime:
+      identity_ref: Unknown
+      authority_source: runtime_identity_contract
+      dynamic: true
+    constellation:
+      identity_ref: Unknown
+      authority_source: gate_runtime_admission
+      dynamic: true
+  resolution:
+    contract_ref: l9.contract/identity-resolution@1
+    assertion_schema_ref: l9.schema/identity-assertion@1
+    unknown_policy: fail_closed
+    evidence_source_refs: []
+  identity_contract_refs:
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+purpose:
+  statement: Accept an authorized content reference, retrieve and verify its bytes, extract a schema-bound record
+    candidate, and request one verified target-record creation through neutral ports.
+  primary_responsibility: Perform one bounded provider-neutral content-to-target-record operation. Channels, content
+    stores, extraction tools, destination systems and domain schemas remain replaceable adapter bindings.
+  capability_refs:
+  - l9.capability/content-to-record
+  objectives:
+  - source_channel_independence
+  - provider_and_media_format_independence
+  - verified_content_access_and_schema_bound_extraction
+  - one_authorized_target_record_outcome_with_explicit_prerequisite_side_effects
+  - no_unverified_success_or_blind_write_retry
+  non_goals:
+  - autonomous_contract_lifecycle_or_job_closeout
+  - general_agent_orchestrator
+  - inbox_polling_as_core_logic
+  - domain_specific_field_meaning
+  - browser_automation
+  - second_node_or_private_peer_routing
+  - signature_authenticity_attestation
+  - unbounded_content_storage
+boundary:
+  owns:
+  - operation_admission_and_execution_sequence
+  - provider_neutral_content_read_extract_record_port_contracts
+  - evidence_and_field_validation
+  - consequential_write_reconciliation_and_outcome_classification
+  does_not_own:
+  - channel_protocol_or_mailbox
+  - third_party_extraction_model
+  - destination_business_schema
+  - external_customer_or_job_truth
+  - credential_and_transport_authority
+  - Gate_routing
+  - global_L9_semantics
+  - source_mailbox_or_attachment_storage
+  - source_channel_delivery_and_scheduler
+  - record_identity_or_business_policy_at_destination
+  authority_boundary_refs:
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+requirements:
+  invariant_refs:
+  - CTR-001
+  - CTR-002
+  - CTR-003
+  - CTR-004
+  - CTR-005
+  - CTR-006
+  - CTR-007
+  - CTR-008
+  contract_refs:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/authority-boundary@1
+  hard_constraints:
+  - CTR-001 core depends only on neutral ports; channel, content provider, extraction tool, destination and domain
+    are not core types
+  - CTR-002 extractor adapter decides actual media support from verified content, never a core file-extension whitelist
+  - CTR-003 required fields and domain evidence conditions must be satisfied before any destination mutation
+  - CTR-004 ambiguous, partial or unknown destination effects must be reconciled before any retry, never blindly
+    replayed
+  - CTR-005 success needs verified target identity from an authoritative destination observation
+  - CTR-006 one requested target record per operation; supporting destination records require explicit bound mapping,
+    authorization and separate reconciliation
+  - CTR-007 untrusted content may never select tenant, actor, schema, destination, binding, permissions or operation
+    identity
+  - CTR-008 content access must be authorized, tenant-scoped and integrity checked before extraction
+capabilities:
+  provides:
+  - capability_ref: l9.capability/content-to-record
+    contract_refs:
+    - urn:l9:content-to-record:CreateRequest:1.0
+    - urn:l9:content-to-record:CreateResult:1.0
+  requires: []
+  forbidden:
+  - cross_job_orchestration
+  - autonomous_financial_posts
+  - provider_semantics_as_core_law
+consumption:
+  model: remote_invocation
+  public_entry_modes:
+  - gate_action
+  invocation_contract_refs:
+  - urn:l9:content-to-record:CreateRequest:1.0
+  consumer_requirements:
+  - authenticated_gate_invocation_with_operation_identity
+  - normalized_content_source_from_authorized_channel_adapter
+  - schema_and_destination_binding_selected_by_authorized_caller
+  forbidden_consumption_modes:
+  - direct_peer_routing
+  - untrusted_direct_external_ingress
+deployment:
+  model: independent_runtime
+  deployment_unit: gate_node_service
+  runtime_boundary: independent_node_process
+  scaling_boundary: node_owned
+  failure_boundary: node_owned
+  upgrade_boundary: product_release
+  artifact_forms:
+  - python_package
+  deployment_constraints:
+  - independently_healthy_and_ready
+  - hosted_runtime_separate_from_external_email_and_destination_services
+architecture:
+  required_pattern_refs:
+  - l9.pattern/runnable-node@1
+  - l9.pattern/semantic-core-gate-adapter@1
+  - l9.pattern/semantic-core-provider-adapter@1
+  structural_constraints:
+  - Gate binding is the only Node action ingress; channel adapters submit through Gate, never a private Node webhook
+  - service depends on ContentPort, ExtractPort and RecordPort, never channel, extractor or destination SDKs
+  - ContentPort resolves an authorized content reference and validates its digest; no channel-native handle in public
+    semantics
+  - Tool provider is an ExtractPort adapter binding, not a source of business authority
+  - destination mappings and required field schemas are supplied by authorized bindings, never untrusted source
+    text
+  - destination adapter reconciles supporting records and target mutations; no hidden cross-system workflow
+contracts:
+  public:
+  - urn:l9:content-to-record:CreateRequest:1.0
+  - urn:l9:content-to-record:CreateResult:1.0
+  required:
+  - urn:l9:content-to-record:contract:ContentPort:1.0
+  - urn:l9:content-to-record:contract:ExtractPort:1.0
+  - urn:l9:content-to-record:contract:RecordPort:1.0
+  consumed:
+  - l9.contract/product-topology@1
+  - l9.contract/authority-boundary@1
+interfaces:
+  actions:
+  - id: content.to_record.create
+    capability_ref: l9.capability/content-to-record
+    contract_ref: urn:l9:content-to-record:CreateRequest:1.0
+    result_contract_ref: urn:l9:content-to-record:CreateResult:1.0
+    effect_class: external_record_mutation
+  forbidden_actions:
+  - content.to_record.close
+  - content.to_record.update
+  - content.to_record.pay
+ports:
+  inbound:
+  - port_ref: urn:l9:content-to-record:port:GateCreate:1.0
+    name: GateCreatePort
+    capability_ref: l9.capability/content-to-record
+    contract_refs:
+    - urn:l9:content-to-record:CreateRequest:1.0
+    implementation_ref: src/l9_content_to_record/service.py::ContentToRecordService
+  outbound:
+  - port_ref: urn:l9:content-to-record:port:Content:1.0
+    name: ContentPort
+    role: provider_neutral_authorized_content_access
+    contract_refs:
+    - urn:l9:content-to-record:contract:ContentPort:1.0
+    implementation_ref: src/l9_content_to_record/ports.py::ContentPort
+  - port_ref: urn:l9:content-to-record:port:Extract:1.0
+    name: ExtractPort
+    role: provider_neutral_structured_extraction_tool
+    contract_refs:
+    - urn:l9:content-to-record:contract:ExtractPort:1.0
+    implementation_ref: src/l9_content_to_record/ports.py::ExtractPort
+  - port_ref: urn:l9:content-to-record:port:Record:1.0
+    name: RecordPort
+    role: provider_neutral_lookup_create_verify
+    contract_refs:
+    - urn:l9:content-to-record:contract:RecordPort:1.0
+    implementation_ref: src/l9_content_to_record/ports.py::RecordPort
+adapters:
+  inbound:
+  - adapter_ref: urn:l9:content-to-record:adapter:Gate:1.0
+    realizes_port: urn:l9:content-to-record:port:GateCreate:1.0
+    implementation_ref: src/l9_content_to_record/bindings/gate.py::bind_handlers
+  provider:
+  - adapter_ref: urn:l9:content-to-record:adapter:BoundContent:1.0
+    realizes_port: urn:l9:content-to-record:port:Content:1.0
+    implementation_ref: src/l9_content_to_record/adapters/binding.py::build_content
+  - adapter_ref: urn:l9:content-to-record:adapter:BoundExtractor:1.0
+    realizes_port: urn:l9:content-to-record:port:Extract:1.0
+    implementation_ref: src/l9_content_to_record/adapters/binding.py::build_extractor
+  - adapter_ref: urn:l9:content-to-record:adapter:BoundRecords:1.0
+    realizes_port: urn:l9:content-to-record:port:Record:1.0
+    implementation_ref: src/l9_content_to_record/adapters/binding.py::build_records
+  outbound: []
+relationships:
+  products: []
+  relationship_constraints:
+  - no_peer_node_calls
+providers:
+  allowed: []
+  prohibited:
+  - provider_as_port_contract_owner
+  - hardcoded_file_extensions_in_core
+  - provider_specific_allowlist_in_product_core
+  provider_independence_required: true
+technology:
+  hard_constraints:
+  - python_3_12_or_later
+  - provider_clients_outside_core
+state:
+  owns_authoritative_state: false
+  cache_authority: none
+  state_semantic_refs: []
+  persistence_ports: []
+runtime:
+  participation_model: gate_routed_constellation_node
+  process_model: independent_node_process
+  concurrency_model: bounded_requests
+  health_contract_refs: []
+  readiness_contract_refs: []
+communication:
+  constellation_boundary_required: true
+  transport_contract_refs: []
+  forbidden_paths:
+  - node_to_node_direct
+  - peer_url_resolution
+  - untrusted_direct_action_ingress
+effects:
+  effect_classes:
+  - external_record_mutation
+  consequential_operations:
+  - content.to_record.create
+receipts:
+  emits: []
+  canonicalization_ref: l9.receipt-canonicalization/v1
+failure:
+  fail_closed_conditions:
+  - unauthorized_or_tenant_mismatched_content_reference
+  - source_digest_mismatch
+  - unsupported_media_at_bound_extractor
+  - required_field_unknown_or_unproven
+  - untrusted_source_attempted_to_select_binding_or_permission
+  - ambiguous_destination_match
+  - unreconciled_partial_prerequisite_effect
+  - destination_write_unknown_or_unverifiable_target_record
+  unknown_outcome_rules:
+  - never_blind_retry_external_creation
+  - ambiguous_destination_outcome_has_no_success_projection
+  - destination_receipt_does_not_create_semantic_authority
+admission:
+  subject: exact_product_topology
+  authority_ref: l9.authority/product-admission
+  requirements:
+  - valid_ProductTopology
+  - exact_source_revision
+  - required_contracts_resolve
+  - no_material_unknowns
+  - independent_target_conformance
+  decision_ref: Unknown
+lifecycle:
+  family_ref: product_topology
+  applicable_state_refs:
+  - candidate
+  - identified
+  - contract_bound
+  - validated
+  - admitted
+  - current
+  - superseded
+  - retired
+conformance:
+  profile_refs: []
+  required_classes:
+  - core
+  - capability
+  - runtime
+  - adapter
+  final_conformance_required: true
+distribution:
+  artifact_forms:
+  - python_package
+provenance:
+  authority_ref: l9.content-to-record
+  # Required by the pinned product_topology schema and absent from the candidate: the product
+  # repository does not exist yet, so there is no source revision to name.
+  source_revision: Unknown
+  current_revision: l9.content-to-record.root/product-topology@0.2.1
+  semantic_authority: Quantum-L9/.github@a0707293271809498cafcd983325479ac6bc5c8f
+  source_repository: candidate_not_created
+unknowns:
+  material:
+  - id: CTR_IMPLEMENTATION_BINDINGS
+    subject: ports_and_adapters_implementation_refs
+    status: generic bound-adapter factories and their source coordinates are proposed, not yet implemented or verified
+    blocks:
+    - implementation_build
+    - node_build
+  - id: CTR_FINAL_CONFORMANCE
+    subject: conformance_profile_refs
+    status: owner-admitted profiles and independent runner not yet bound
+    blocks:
+    - final_conformance
+    - product_admission
+  - id: CTR_CONTENT_AND_DESTINATION_CAPABILITY
+    subject: bound_content_access_and_destination_write_reconciliation
+    status: Bound channel content access, tenant scoping, supporting-record reconciliation, destination readback
+      and collision-safe create are unverified
+    blocks:
+    - live_write_enablement
+    - claim_of_concurrency_safe_exactly_once_creation
+  non_material:
+  - id: CTR_DYNAMIC_IDENTITY
+    subject: identity.dimensions
+    status: release and runtime identities are resolved later, not fabricated in source
+  policy:
+    material_unknowns_block_admission: true
+    unknowns_must_not_be_inferred: true

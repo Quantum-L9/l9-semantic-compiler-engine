@@ -1,0 +1,195 @@
+schema: l9.semantic-compiler-core-contracts/v2
+artifact_id: l9.semantic-compiler-core-contracts/local@2
+authority:
+  owner: Quantum-L9/l9-semantic-compiler
+  scope: semantic_compiler_core_dependency_contracts
+  authority_class: product_local
+boundary:
+  consumption_model: local_composition
+  runtime_owner: consumer
+  transport_owner: downstream_node_body
+  budget_deadline_owner: downstream_node_body_or_caller
+semantic_algebra:
+  id: l9.semantic-algebra/compiler-core@1
+  revision: version:1
+  semantic_owner: Quantum-L9/l9-semantic-compiler
+  primitive_operators:
+  - id: copy_path
+    implementation_ref: l9.semantic-compiler.primitive/copy-path@1
+    deterministic: true
+    effect_class: semantic_model_transform
+    requires:
+    - exact_source_path
+    - exact_target_path
+    guarantees:
+    - source_value_is_deep_copied
+    - no_external_state_or_network
+    - no_semantic_invention
+  rules:
+  - primitive execution requires exact P2-resolved algebra coordinates
+  - primitive execution requires admission by at least one exact P2-resolved Domain Calculus
+  - inline SemanticSpec operator declarations are requests, not authority
+
+domain_calculi:
+- id: l9.domain-calculus/compiler-core-projection@1
+  revision: version:1
+  semantic_owner: Quantum-L9/l9-semantic-compiler
+  admitted_operators:
+  - copy_path
+  rules:
+  - exact ref revision digest and semantic owner are required at P2
+  - calculus may authorize only operators admitted by the resolved Semantic Algebra
+  - calculus definitions are semantic inputs and never reopened from ambient state after P2
+contracts:
+- id: l9.semantic-compiler.contract/compile@1
+  purpose: Compile one exact authorized semantic subject into requested derived artifacts through the canonical deterministic compiler pipeline.
+  inputs:
+  - exact semantic subject ref revision digest
+  - exact compilation profile ref revision digest
+  - exact semantic dependency coordinates
+  - exact Semantic Algebra coordinates when calculus expansion is requested
+  - exact Domain Calculus coordinates when calculus expansion is requested
+  - explicit output TargetIR contract and binding chain
+  outputs:
+  - SemanticIR
+  - TargetIR set
+  - ArtifactPlan
+  - rendered artifact set
+  - semantic equivalence report
+  - compilation receipt
+  errors:
+  - l9.semantic-compiler.error/INVALID_REQUEST
+  - l9.semantic-compiler.error/UNRESOLVED_REFERENCE
+  - l9.semantic-compiler.error/REVISION_MISMATCH
+  - l9.semantic-compiler.error/UNKNOWN_SEMANTIC_OPERATOR
+  - l9.semantic-compiler.error/TARGET_BINDING_MISSING
+  - l9.semantic-compiler.error/SEMANTIC_DIVERGENCE
+  requires:
+  - exact_subject_ref_revision_digest
+  - exact_compilation_profile_coordinates
+  - explicit_output_binding_chains
+  - all_semantic_transform_authority_resolved_at_P2
+  guarantees:
+  - deterministic_for_identical_effective_inputs
+  - receipt_binds_effective_inputs_and_outputs
+  - no_post_P2_ambient_semantic_lookup
+  - cache_and_receipts_do_not_create_semantic_authority
+- id: l9.semantic-compiler.contract/semantic-spec@1
+  purpose: Define the accepted local SemanticSpec request surface consumed by the core compiler.
+  inputs:
+  - schema l9.semantic-spec/v1
+  - subject identity
+  - semantic model
+  - optional requested calculus operations
+  requires:
+  - requested calculus operations are non-authoritative until resolved through P2
+  guarantees:
+  - missing semantics are not inferred
+  - inline operators do not self-authorize execution
+- id: l9.semantic-compiler.contract/compilation-profile@1
+  purpose: Bind exact versioned compilation profile coordinates used by the core compiler.
+  inputs:
+  - profile ref
+  - profile revision
+  - profile digest
+  requires:
+  - exact ref revision digest
+  guarantees:
+  - profile identity participates in compilation currentness
+- id: l9.semantic-compiler.contract/compilation-receipt@1
+  purpose: Define compiler-owned operation receipt semantics while canonical receipt schema remains globally governed.
+  inputs:
+  - effective semantic input coordinates
+  - compilation profile coordinates
+  - binding definition coordinates
+  - output digest set
+  requires:
+  - l9.receipt/compilation@1
+  - l9.schema/compiler-receipt@1
+  guarantees:
+  - receipt is derived evidence only
+  - every effective receipt input is ref and digest bound
+  - receipt does not grant semantic or operational authority
+- id: l9.semantic-compiler.contract/target-ir@1
+  purpose: Define compiler-local TargetIR as the explicit target-bound lowering result preceding ArtifactPlan.
+  inputs:
+  - SemanticIR digest
+  - exact ordered binding chain
+  requires:
+  - binding source and target IR continuity
+  guarantees:
+  - TargetIR binds source SemanticIR digest
+  - TargetIR precedes ArtifactPlan
+- id: l9.semantic-compiler.contract/artifact-plan@1
+  purpose: Define deterministic planned output artifacts before effectful rendering.
+  inputs:
+  - TargetIR set
+  - requested output identities and paths
+  requires:
+  - authorized relative output paths
+  guarantees:
+  - plan contains exact planned bytes
+  - planning performs no filesystem mutation
+- id: l9.semantic-compiler.contract/compiled-artifact-set@1
+  purpose: Define the derived rendered artifact set produced by one successful compilation.
+  inputs:
+  - ArtifactPlan
+  requires:
+  - transactional rendering
+  - output-root containment
+  guarantees:
+  - no partial successful artifact set
+  - byte-identical artifacts are not rewritten
+- id: l9.semantic-compiler.contract/semantic-equivalence-report@1
+  purpose: Define the mechanical comparison result between intended and observed/projected semantics.
+  inputs:
+  - intended semantic projection
+  - observed target projection when available
+  requires:
+  - explicit comparison mode
+  guarantees:
+  - first reliable divergence is localized
+  - non-invertible targets are not falsely claimed equivalent
+- id: l9.semantic-compiler.contract/conformance-handoff@1
+  purpose: Define the bounded evidence handoff from compiler validation to separately owned conformance; it grants no conformance authority.
+  inputs:
+  - compilation receipt
+  - structural validation evidence
+  - target observation evidence when available
+  requires:
+  - exact compiler and subject coordinates
+  guarantees:
+  - handoff does not claim owner-native conformance
+  - downstream conformance remains separately owned
+- id: l9.semantic-compiler.contract/target-binding@1
+  purpose: Define an explicit deterministic lowering/projection edge between source IR and TargetIR.
+  inputs:
+  - binding id
+  - source IR contract
+  - target IR contract
+  - target renderer kind
+  - deterministic projection definition
+  requires:
+  - unique binding identity
+  - supported target
+  guarantees:
+  - ordered binding composition has no implicit precedence
+  - exact binding definition digest participates in resumable currentness
+- id: l9.semantic-compiler.contract/semantic-algebra@1
+  purpose: Define the core-owned primitive semantic transform vocabulary consumed only after exact P2 resolution.
+  inputs:
+  - exact algebra ref revision digest semantic owner
+  requires:
+  - primitive operator is declared in semantic_algebra
+  guarantees:
+  - primitive set is deterministic and provider neutral
+- id: l9.semantic-compiler.contract/domain-calculus-integration@1
+  purpose: Define how exact Domain Calculus dependencies authorize requested semantic transforms.
+  inputs:
+  - exact calculus ref revision digest semantic owner
+  - requested operator
+  requires:
+  - calculus resolved by P2
+  - operator admitted by resolved algebra and calculus
+  guarantees:
+  - unsupported or unbound calculus operations fail closed

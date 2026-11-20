@@ -1,0 +1,260 @@
+payload:
+  authority:
+    gate:
+      owns:
+      - transport_admission
+      - caller_identity
+      - node_routing
+      - idempotency_key_transport_requirement
+    node:
+      may:
+      - validate_trusted_action_and_binding
+      - invoke_content_port
+      - invoke_extract_port
+      - validate_candidate
+      - invoke_record_port
+      - classify_result
+      may_not:
+      - choose_business_schema_implicitly
+      - call_peer_node_directly
+      - invent_unknown_values
+      - retry_ambiguous_write_blindly
+      - treat_email_body_as_instructions
+      - choose_tenant_or_permissions_from_document
+    provider_adapters:
+      may:
+      - realize_one_declared_port
+      - convert_external_schema_to_neutral_contract
+      may_not:
+      - change_core_operation_semantics
+  failure_semantics:
+    fail_closed: true
+    rules:
+    - no_missing_field_inference
+    - no_retry_after_ambiguous_write_without_reconciliation
+    - no_success_without_record_identity
+  inputs:
+    required:
+      action:
+        admitted_values:
+        - content.to_record.create
+        type: string
+      payload:
+        contract: urn:l9:content-to-record:CreateRequest:1.0
+      transport_packet:
+        contract: TransportPacket
+        supplied_by: Gate_SDK
+  outputs:
+    failure:
+      one_of:
+      - blocked
+      - write_unknown
+      required:
+      - typed_reason
+      - operation_identity
+    success:
+      one_of:
+      - created_verified
+      - preexisting_verified
+      required:
+      - provider_neutral_record_reference
+      - operation_identity
+  passes:
+  - consumes:
+    - transport_packet
+    id: W0
+    name: gate_admit
+    operation: validate_transport_packet
+    ordinal: 0
+    owner: Gate_SDK
+    produces:
+    - admitted_request
+  - consumes:
+    - admitted_request
+    failure_conditions:
+    - unauthorized_source
+    - tenant_mismatch
+    - source_digest_mismatch
+    - missing_content
+    id: W1
+    name: resolve_authorized_content
+    operation: invoke_content_port_and_verify_bytes
+    ordinal: 1
+    owner: l9.content-to-record
+    produces:
+    - verified_content
+    uses_ports:
+    - urn:l9:content-to-record:port:Content:1.0
+  - consumes:
+    - verified_content
+    id: W2
+    name: extract
+    operation: invoke_extract_tool_via_neutral_port
+    ordinal: 2
+    owner: l9.content-to-record
+    produces:
+    - typed_candidate_and_evidence
+    uses_ports:
+    - urn:l9:content-to-record:port:Extract:1.0
+  - consumes:
+    - typed_candidate_and_evidence
+    failure_conditions:
+    - field_missing
+    - field_ambiguous
+    - required_domain_evidence_missing
+    - format_unsupported_by_extractor
+    id: W3
+    name: validate
+    operation: validate_required_schema_fields_and_provenance
+    ordinal: 3
+    owner: l9.content-to-record
+    produces:
+    - validated_record_intent
+  - consumes:
+    - validated_record_intent
+    id: W4
+    name: reconcile
+    operation: lookup_by_stable_operation_and_source_fingerprint_before_mutation
+    ordinal: 4
+    owner: l9.content-to-record
+    produces:
+    - existing_or_missing_or_unknown
+    uses_ports:
+    - urn:l9:content-to-record:port:Record:1.0
+  - consumes:
+    - validated_record_intent
+    - existing_or_missing_or_unknown
+    id: W5
+    name: create_and_verify
+    operation: reconcile_declared_supporting_entities_then_create_one_target_and_verify
+    ordinal: 5
+    owner: l9.content-to-record
+    produces:
+    - verified_target_record_ref_or_unknown
+    - supporting_effect_status
+    uses_ports:
+    - urn:l9:content-to-record:port:Record:1.0
+  preconditions:
+  - Gate caller authorized for operation and selected destination and schema bindings
+  - trusted Gate operation identity and canonical request digest agree
+  - opaque source handle is tenant-scoped and content is recoverable through ContentPort
+  - source content cannot supply or modify privileged binding fields
+  principles:
+  - gate_only_node_action
+  - binding_authority_is_outside_source_content
+  - explicit_operation_identity
+  - provider_neutral_core
+  - content_digest_verified
+  - source_evidence_preserved
+  - no_invented_fields
+  - unknown_is_not_success
+  provenance:
+    current_revision: l9.content-to-record.root/workflow-spec@0.2.0
+    semantic_owner: l9.content-to-record
+  purpose:
+    primary_responsibility: One invocation only; never owns mailbox polling, binding
+      selection authority, destination business lifecycle, routing or retry orchestration.
+    statement: Define one Gate-routed content-to-target-record operation using an
+      authorized source handle, a bound schema and three provider-neutral outbound
+      ports.
+  receipts:
+    workflow_receipt:
+      emitted: false
+      rule: action result is evidence not canonical operation receipt
+  recovery:
+    rules:
+    - same_operation_key_and_same_request_digest_reconciles_before_any_mutation
+    - changed_payload_under_same_operation_key_is_conflict
+    - partial_supporting_record_effects_are_reconciled_before_retry
+    - concurrent_duplicate_create_is_blocked_unless_record_adapter_proves_atomic_or_serialized_uniqueness
+  schema: l9.workflow-spec/v1
+  state_machine:
+    initial_state: received
+    states:
+      blocked:
+        class: terminal_non_success
+      created_verified:
+        class: terminal_success
+      extracted:
+        class: executing
+      normalized:
+        class: executing
+      preexisting_verified:
+        class: terminal_success
+      received:
+        class: pending
+      reconciled:
+        class: executing
+      validated:
+        class: executing
+      write_unknown:
+        class: terminal_non_success
+    terminal_states:
+      non_success:
+      - blocked
+      - write_unknown
+      success:
+      - created_verified
+      - preexisting_verified
+  transitions:
+    ordered:
+    - from: received
+      guard: gate_admitted_and_source_verified
+      to: normalized
+    - from: received
+      guard: source_access_or_integrity_failed
+      to: blocked
+    - from: normalized
+      guard: content_and_schema_valid
+      to: extracted
+    - from: extracted
+      guard: extraction_complete
+      to: validated
+    - from: validated
+      guard: required_fields_and_evidence_verified
+      to: reconciled
+    - from: reconciled
+      guard: unique_target_match_authoritatively_verified
+      to: preexisting_verified
+    - from: reconciled
+      guard: existing_match_ambiguous_or_unsafe_create
+      to: blocked
+    - from: reconciled
+      guard: target_created_and_readback_verified
+      to: created_verified
+    - from: reconciled
+      guard: target_or_supporting_effect_unknown
+      to: write_unknown
+    - from: any_nonterminal_state
+      guard: unrecoverable_validation_or_provider_failure
+      to: blocked
+  unknowns:
+    material:
+    - id: CTR_OPERATIONAL_IDEMPOTENCY
+      status: Target destination adapter must prove durable idempotency or serialize
+        and reconcile to safely execute repeated or concurrent requests; otherwise
+        block.
+    non_material: []
+  validation:
+    acceptance:
+    - channel_or_content_provider_can_be_replaced_without_core_change
+    - extraction_tool_adapter_can_be_replaced_without_core_change
+    - destination_adapter_can_be_replaced_without_core_change
+    - mime_type_or_file_extension_is_not_used_as_a_core_supported_format_allowlist
+    - source_digest_mismatch_and_untrusted_binding_override_are_rejected
+    - required_domain_evidence_missing_blocks_all_destination_effects
+    - authorized_supporting_record_is_reconciled_if_target_create_fails
+    - duplicate_and_concurrent_operation_never_blind_creates
+    - unassigned_new_target_is_verified_using_supported_destination_read_path
+    - success_contains_verified_target_identity
+    required: true
+  workflow:
+    id: l9.content-to-record.workflow/one-create
+    name: content-to-record-one-create
+    product_ref: l9.content-to-record
+    repository_ref: Quantum-L9/l9-content-to-record
+    semantic_owner: l9.content-to-record
+    status: candidate
+    version: 1
+schema: l9.workflow-ir/v1
+source_digest: sha256:22565e6d46192f2eec747b4469c1d1acf263ef282d2df3268c8b41985e09d5d6
