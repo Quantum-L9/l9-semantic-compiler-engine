@@ -201,6 +201,13 @@ def test_contradictory_records_refuse():
     )
 
 
+def test_a_resolved_product_keeps_its_manifest_shape(tmp_path):
+    """No material unknown, no new field: every existing manifest digest is unchanged."""
+    product = _product(_declared(tmp_path))
+    assert product.resolved is True
+    assert "unresolved_unknowns" not in product.product_manifest
+
+
 def test_a_failed_unknowns_gate_with_no_record_is_never_set_aside():
     manifest = {
         "resolved_manifest_gate": GATE,
@@ -361,10 +368,13 @@ def test_compiled_missing_authority_revision_refuses(tmp_path):
 def test_compiled_missing_authority_revision_refuses_with_no_unknown_at_all(tmp_path):
     args = _with_unknowns(_declared(tmp_path), drop_authority_revision=True)
     product = _product(args)
-    assert product.product_manifest["unresolved_unknowns"] == []
-    failed = _refusal(args, product)
-    assert f"unresolved_unaccounted:{AUTHORITY_GAP}" in failed
-    assert UNKNOWNS_GATE in failed
+    # No material unknown: no records, so the original fail-closed rule judges the manifest.
+    assert "unresolved_unknowns" not in product.product_manifest
+    assert _refusal(args, product) == [
+        "product_build_unresolved",
+        UNKNOWNS_GATE,
+        "manifest_unresolved_not_empty",
+    ]
 
 
 def test_compiled_string_unknown_refuses(tmp_path):

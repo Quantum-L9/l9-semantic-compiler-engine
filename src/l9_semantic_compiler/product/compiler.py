@@ -2550,7 +2550,10 @@ def compile_product(
         },
         "resolved_manifest_gate": required_checks,
         "unresolved": manifest_unresolved,
-        "unresolved_unknowns": unresolved_records,
+        # Stage-classified records exist only when there is a material unknown to classify. A
+        # manifest without one keeps its prior shape and digest, and the build gate judges it by
+        # the original fail-closed rule.
+        **({"unresolved_unknowns": unresolved_records} if unresolved_records else {}),
     }
     manifest["manifest_digest"] = digest(manifest)
     return ProductBuild(
