@@ -109,6 +109,12 @@ def module_for_source(
 
 
 def _parse(repo_root: Path, path: str) -> ast.Module:
+    if not (repo_root / path).is_file():
+        # Absent source is a different owner action from unparsable source: say which.
+        raise UnresolvedReference(
+            "bound implementation source names no existing file",
+            diagnostics={"path": path, "missing": "file"},
+        )
     try:
         return ast.parse((repo_root / path).read_bytes(), filename=path)
     except (OSError, SyntaxError, ValueError) as exc:

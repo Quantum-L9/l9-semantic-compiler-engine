@@ -967,3 +967,21 @@ def test_r5_generated_package_never_shadows_a_bound_product_package(ledger):
     with pytest.raises(AmbiguousSemantics) as caught:
         _direct_lowering(args, product, ir)
     assert caught.value.diagnostics == {"package": "ledger_node"}
+
+
+def test_missing_bound_source_is_reported_as_missing_not_unparsable(tmp_path):
+    """A cold compile names absent source as absent; only real syntax errors are 'unparsable'."""
+    from l9_semantic_compiler.passes.python_node import _parse
+
+    with pytest.raises(UnresolvedReference) as missing:
+        _parse(tmp_path, "src/pkg/runtime.py")
+    assert str(missing.value) == "bound implementation source names no existing file"
+    assert missing.value.diagnostics == {
+        "path": "src/pkg/runtime.py",
+        "missing": "file",
+    }
+    (tmp_path / "broken.py").write_text("def (:\n")
+    with pytest.raises(UnresolvedReference) as broken:
+        _parse(tmp_path, "broken.py")
+    assert str(broken.value) == "bound implementation source cannot be parsed"
+    assert broken.value.diagnostics == {"path": "broken.py", "error": "SyntaxError"}
