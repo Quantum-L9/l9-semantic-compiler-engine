@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Generated request validation (ADR-0011). `python-gate-node@1` maps every action's request
+  contract to `handler_request_validation_against_the_declared_contract`, which the renderer never
+  lowered. The composition module now embeds each action's verified JSON Schema request contract
+  (and its `$ref` closure) and wraps every Gate handler so a non-conforming request raises
+  `RequestContractViolation` before bound code runs. A request contract that is not a target-owned
+  JSON Schema refuses the build by name (Content-to-Record's custom-format contracts do). A node
+  product must now declare `jsonschema` (and `referencing` for cross-document `$ref`). Port,
+  adapter and behavior generation remain `unresolved` under the admitted binding; ADR-0011 §2–§3
+  route the exact admissions `.github` would have to make.
 - Second real product through the compile path: `tests/specimens/content-to-record/` holds the
   `l9.content-to-record` v1.1 candidate (provider-neutral content to target record) and
   `tests/test_content_to_record_specimen.py` compiles it through `product-lock` and `product-build`

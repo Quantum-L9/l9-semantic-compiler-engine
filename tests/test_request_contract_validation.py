@@ -223,9 +223,8 @@ def test_an_invalid_request_is_refused_before_the_handler_runs(generated):
     )
     with pytest.raises(generated["RequestContractViolation"]) as caught:
         wrapped("org-1", {"object_id": 7, "unexpected": True})
-    assert isinstance(
-        caught.value, ValueError
-    )  # the SDK classifies it as invalid_request
+    # Typed, and a ValueError: never an opaque internal error in the SDK's runtime classifier.
+    assert isinstance(caught.value, ValueError)
     assert caught.value.contract_ref == "urn:l9:state:StateCreateRequest:1.0"
     assert any(e.startswith("object_id: ") for e in caught.value.errors)
     assert calls == []

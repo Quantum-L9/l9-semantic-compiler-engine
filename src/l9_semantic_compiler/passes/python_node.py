@@ -675,7 +675,9 @@ def _json_const(value: Any) -> ast.expr:
 # string: contracts reach it only as the ``REQUEST_CONTRACTS`` / ``CONTRACT_SCHEMAS`` literals.
 # A wrapper keeps the SDK's dispatch unchanged: ``functools.wraps`` exposes the bound handler's own
 # signature, from whose arity constellation_node_sdk chooses ``(packet)`` or ``(org, payload, ...)``.
-# A violation is a ValueError, which the SDK classifies as ``invalid_request`` (HTTP 400).
+# A violation raises RequestContractViolation (a ValueError) before the bound handler runs. On the
+# SDK's /v1/execute path it is returned as a ``failure`` packet naming that error type; how a
+# violation is *rendered* to the caller is not determined by the binding map (see ADR-0011).
 _REQUEST_VALIDATION_SOURCE = '''
 class RequestContractViolation(ValueError):
     """A Gate request payload does not satisfy its action's declared request contract."""
