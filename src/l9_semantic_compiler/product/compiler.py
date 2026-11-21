@@ -869,6 +869,33 @@ def target_contract_index(repository: dict, repo_root: Path) -> dict[str, str] |
     return _target_contract_index(repository, repo_root)
 
 
+def target_json_schema_documents(
+    repository: dict, repo_root: Path
+) -> dict[str, dict] | None:
+    """Every target-owned contract declared as a JSON Schema ``$id``, mapped to its document.
+
+    Only the identities :func:`_target_contract_index` admits through a schema's own ``$id`` are
+    returned, each with the exact content whose digest the index binds; catalog entries and raw
+    ``coordinate`` sources carry no schema semantics and are absent. None when the index fails
+    closed, so a caller never validates against contracts the closure did not verify.
+    """
+    index = _target_contract_index(repository, repo_root)
+    entries = _authoritative_source_entries(repository)
+    if index is None or entries is None:
+        return None
+    documents: dict[str, dict] = {}
+    for entry in entries:
+        declared = entry.get("path") if isinstance(entry, dict) else None
+        for path in _confined_source_files(declared, repo_root) or []:
+            document = load_document(path).document
+            if not isinstance(document, dict) or "$id" not in document:
+                continue
+            identity = document["$id"]
+            if index.get(identity) == digest(document):
+                documents[identity] = document
+    return documents
+
+
 def _entry_groups(container: dict, groups: tuple[str, ...]) -> list[Any] | None:
     """Entries of the named groups in declaration order; None when a declared group is not a list."""
     entries: list[Any] = []
@@ -2854,6 +2881,9 @@ def compile_node(
         implementation_roots=structure.get("implementation_roots") or [],
         ir_digest=digest(ir),
         compiler_version=SemanticCompiler.version,
+        contract_schemas=target_json_schema_documents(
+            product.repository_ir.get("payload") or {}, repo_root
+        ),
     )
     # Birth package (lane P3, ADR-0004): the declared node_runtime construction graph, if any.
     repository = product.repository_ir.get("payload") or {}

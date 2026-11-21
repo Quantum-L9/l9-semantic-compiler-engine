@@ -383,6 +383,94 @@ def _refuse_undetermined_behavior(
     )
 
 
+REQUEST_CONTRACT_MAP = "action_request_contract"
+
+
+def _schema_refs(value: Any) -> set[str]:
+    """Every ``$ref`` string a JSON Schema document carries, at any depth."""
+    if isinstance(value, Mapping):
+        found = {value["$ref"]} if isinstance(value.get("$ref"), str) else set()
+        for child in value.values():
+            found |= _schema_refs(child)
+        return found
+    if isinstance(value, list):
+        return (
+            set().union(*(_schema_refs(child) for child in value)) if value else set()
+        )
+    return set()
+
+
+def lower_request_contracts(
+    actions: Sequence[Mapping[str, Any]],
+    maps: Mapping[str, Any],
+    contract_schemas: Mapping[str, Mapping[str, Any]] | None,
+) -> tuple[list[list[str]], list[Mapping[str, Any]], bool]:
+    """The binding's ``action_request_contract`` map: validate each request against its contract.
+
+    Determined only where the action's declared request contract is a target-owned JSON Schema
+    document (its own ``$id``, verified by the target-contract closure) whose every ``$ref``
+    resolves inside that verified set. Then validation is the schema's own semantics and nothing
+    is invented. A contract in any other form names no validation semantics this binding can
+    execute, so every such action is refused together, naming the contract, rather than built
+    without the validation the binding requires. Returns ``(action, contract)`` pairs, the
+    schema closure ordered by ``$id``, and whether any cross-document ``$ref`` needs a registry.
+    """
+    if not maps.get(REQUEST_CONTRACT_MAP):
+        return [], [], False
+    schemas = contract_schemas or {}
+    pairs: list[list[str]] = []
+    closure: dict[str, Mapping[str, Any]] = {}
+    refused: list[dict[str, Any]] = []
+    cross_document = False
+    for action in actions:
+        ref = action["request_contract_ref"]
+        if ref not in schemas:
+            refused.append(
+                {
+                    "action_ref": action["action_ref"],
+                    "request_contract_ref": ref,
+                    "missing": "a target-owned JSON Schema document whose $id is this contract",
+                }
+            )
+            continue
+        pairs.append([action["action_ref"], ref])
+        pending = [ref]
+        while pending:
+            current = pending.pop()
+            if current in closure:
+                continue
+            closure[current] = schemas[current]
+            for target in sorted(_schema_refs(schemas[current])):
+                document = target.split("#", 1)[0]
+                if not document:
+                    continue
+                if document not in schemas:
+                    refused.append(
+                        {
+                            "action_ref": action["action_ref"],
+                            "request_contract_ref": ref,
+                            "missing": f"$ref {target!r} resolves to no verified target contract",
+                        }
+                    )
+                    continue
+                cross_document = True
+                pending.append(document)
+    if refused:
+        raise LoweringUnavailable(
+            "request contract validation is not determined for this target: the binding "
+            "requires every action request to be validated against its declared contract, and "
+            "these contracts carry no validation semantics the binding can execute",
+            diagnostics={
+                "binding_map": REQUEST_CONTRACT_MAP,
+                "binding_map_meaning": maps.get(REQUEST_CONTRACT_MAP),
+                "actions": refused,
+                "owner": "each contract's semantic owner (declare it as a JSON Schema with its "
+                "$id), or Quantum-L9/.github (admit validation semantics for its format)",
+            },
+        )
+    return pairs, [closure[k] for k in sorted(closure)], cross_document
+
+
 def lower_python_node(
     ir: Mapping[str, Any],
     *,
@@ -391,6 +479,7 @@ def lower_python_node(
     implementation_roots: Sequence[Any],
     ir_digest: str,
     compiler_version: str,
+    contract_schemas: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict:
     """The structured target payload for one Node package; refuses anything undetermined.
 
@@ -509,7 +598,13 @@ def lower_python_node(
             "generated package name collides with a bound product package",
             diagnostics={"package": package},
         )
+    request_contracts, contract_closure, contract_registry = lower_request_contracts(
+        actions, maps, contract_schemas
+    )
     return {
+        "request_contracts": request_contracts,
+        "contract_schemas": contract_closure,
+        "contract_registry": contract_registry,
         "package": package,
         "product_ref": product_ref,
         "binding_ref": ir["target"]["binding_ref"],
@@ -558,6 +653,127 @@ def _const(value: Any) -> ast.expr:
     )
 
 
+def _json_const(value: Any) -> ast.expr:
+    """A JSON value as a Python literal with its JSON types intact: arrays stay lists."""
+    if isinstance(value, Mapping):
+        if not all(isinstance(k, str) for k in value):
+            raise RenderFailed("refusing to render a non-string JSON object key")
+        return ast.Dict(
+            keys=[ast.Constant(value=k) for k in value],
+            values=[_json_const(v) for v in value.values()],
+        )
+    if isinstance(value, list):
+        return ast.List(elts=[_json_const(v) for v in value], ctx=ast.Load())
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return ast.Constant(value=value)
+    raise RenderFailed(
+        "unsupported JSON constant", diagnostics={"type": type(value).__name__}
+    )
+
+
+# Compiler-owned runtime for the binding's ``action_request_contract`` map. It carries no product
+# string: contracts reach it only as the ``REQUEST_CONTRACTS`` / ``CONTRACT_SCHEMAS`` literals.
+# A wrapper keeps the SDK's dispatch unchanged: ``functools.wraps`` exposes the bound handler's own
+# signature, from whose arity constellation_node_sdk chooses ``(packet)`` or ``(org, payload, ...)``.
+# A violation is a ValueError, which the SDK classifies as ``invalid_request`` (HTTP 400).
+_REQUEST_VALIDATION_SOURCE = '''
+class RequestContractViolation(ValueError):
+    """A Gate request payload does not satisfy its action's declared request contract."""
+
+    def __init__(self, action: str, contract_ref: str, errors: list[str]) -> None:
+        super().__init__(
+            f"request for {action!r} violates {contract_ref}: " + "; ".join(errors)
+        )
+        self.action = action
+        self.contract_ref = contract_ref
+        self.errors = errors
+
+
+def _request_validator(contract_ref: str) -> Any:
+    schema = _SCHEMAS[contract_ref]
+    cls = jsonschema.validators.validator_for(
+        schema, default=jsonschema.Draft202012Validator
+    )
+    cls.check_schema(schema)
+    return cls(schema, **_REGISTRY)
+
+
+def _validated(action: str, contract_ref: str, handler: Callable[..., Any]) -> Callable[..., Any]:
+    arity = len(inspect.signature(handler).parameters)
+    if arity == 0:
+        raise TypeError(
+            f"the handler for {action!r} accepts no request, so its declared request "
+            f"contract {contract_ref} cannot be enforced"
+        )
+    validator = _request_validator(contract_ref)
+
+    @functools.wraps(handler)
+    def validated(*args: Any) -> Any:
+        payload = args[0].payload if arity == 1 else args[1]
+        errors = sorted(
+            "/".join(str(part) for part in error.absolute_path) + ": " + error.message
+            for error in validator.iter_errors(payload)
+        )
+        if errors:
+            raise RequestContractViolation(action, contract_ref, errors)
+        return handler(*args)
+
+    return validated
+'''
+
+_REGISTRY_SOURCE = """
+_REGISTRY: dict[str, Any] = {
+    "registry": referencing.Registry().with_resources(
+        (
+            schema["$id"],
+            referencing.Resource.from_contents(
+                schema, default_specification=referencing.jsonschema.DRAFT202012
+            ),
+        )
+        for schema in CONTRACT_SCHEMAS
+    )
+}
+"""
+
+
+def _request_validation_body(
+    payload: Mapping[str, Any],
+) -> tuple[list[ast.stmt], list[ast.stmt]]:
+    """``(imports, definitions)`` realizing request validation; empty when none is required."""
+    if not payload.get("request_contracts"):
+        return [], []
+    imports: list[ast.stmt] = [
+        ast.Import(names=[ast.alias(name="functools")]),
+        ast.Import(names=[ast.alias(name="inspect")]),
+        ast.ImportFrom(
+            module="collections.abc", names=[ast.alias(name="Callable")], level=0
+        ),
+        ast.ImportFrom(module="typing", names=[ast.alias(name="Any")], level=0),
+        ast.Import(names=[ast.alias(name="jsonschema")]),
+    ]
+    if payload["contract_registry"]:
+        imports += [
+            ast.Import(names=[ast.alias(name="referencing")]),
+            ast.Import(names=[ast.alias(name="referencing.jsonschema")]),
+        ]
+    data: list[ast.stmt] = [
+        _assign("REQUEST_CONTRACTS", payload["request_contracts"]),
+        ast.Assign(
+            targets=[ast.Name(id="CONTRACT_SCHEMAS", ctx=ast.Store())],
+            value=_json_const(list(payload["contract_schemas"])),
+        ),
+        *ast.parse(
+            "_SCHEMAS: dict[str, Any] = {s['$id']: s for s in CONTRACT_SCHEMAS}"
+        ).body,
+    ]
+    registry = (
+        ast.parse(_REGISTRY_SOURCE).body
+        if payload["contract_registry"]
+        else ast.parse("_REGISTRY: dict[str, Any] = {}").body
+    )
+    return imports, [*data, *registry, *ast.parse(_REQUEST_VALIDATION_SOURCE).body]
+
+
 def _assign(name: str, value: Any) -> ast.Assign:
     return ast.Assign(targets=[ast.Name(id=name, ctx=ast.Store())], value=_const(value))
 
@@ -580,6 +796,16 @@ def _docstring(text: str) -> ast.Expr:
 
 def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
     inbound = payload["inbound"]
+    validation_imports, validation_defs = _request_validation_body(payload)
+    sdk_names = [
+        "LifecycleHook",
+        "NodeRuntimeConfig",
+        "clear_handlers",
+        "create_node_app",
+        "registered_actions",
+    ]
+    if validation_defs:
+        sdk_names += ["get_handler", "register_handler"]
     body: list[ast.stmt] = [
         _docstring(
             f"Gate Node composition root for {payload['product_ref']!r}.\n\n"
@@ -595,19 +821,11 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
         ),
         ast.ImportFrom(
             module=GATE_SDK_MODULE,
-            names=[
-                ast.alias(name=n)
-                for n in (
-                    "LifecycleHook",
-                    "NodeRuntimeConfig",
-                    "clear_handlers",
-                    "create_node_app",
-                    "registered_actions",
-                )
-            ],
+            names=[ast.alias(name=n) for n in sorted(sdk_names)],
             level=0,
         ),
         ast.Import(names=[ast.alias(name="fastapi")]),
+        *validation_imports,
     ]
     imports = []
     for index, entry in enumerate(inbound):
@@ -647,6 +865,7 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
                 for e in inbound
             ],
         ),
+        *validation_defs,
     ]
     # runtime_config(config): the binding owns the action surface and the idempotency requirement.
     body.append(
@@ -761,6 +980,15 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
                 ),
             ],
             orelse=[],
+        ),
+        # action_request_contract: every registered handler validates its request first.
+        *(
+            ast.parse(
+                "for _action, _contract in REQUEST_CONTRACTS:\n"
+                "    register_handler(_action, _validated(_action, _contract, get_handler(_action)))\n"
+            ).body
+            if validation_defs
+            else []
         ),
         ast.Return(
             value=_call(

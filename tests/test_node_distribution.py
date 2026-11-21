@@ -50,6 +50,9 @@ STATE_PACKAGING = {
         "fastapi>=0.115.0",
         "pydantic>=2.9.0",
         "rfc8785==0.1.4",
+        # The generated node validates each request against its JSON Schema contract
+        # (python-gate-node@1 action_request_contract), so the product declares the validator.
+        "jsonschema>=4.18",
     ],
     "optional_dependencies": {
         "server": ["pymongo==4.18.2"],

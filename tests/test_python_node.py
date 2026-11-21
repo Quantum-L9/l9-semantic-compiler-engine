@@ -285,14 +285,37 @@ def test_state_node_is_generated_with_bound_behavior(tmp_path):
     assert not set(constants["FORBIDDEN_ACTIONS"]) & set(constants["ACTIONS"])
     assert _imports(composition) == [
         ("__future__", "annotations"),
+        ("collections.abc", "Callable"),
         ("constellation_node_sdk", "LifecycleHook"),
         ("constellation_node_sdk", "NodeRuntimeConfig"),
         ("constellation_node_sdk", "clear_handlers"),
         ("constellation_node_sdk", "create_node_app"),
+        ("constellation_node_sdk", "get_handler"),
+        ("constellation_node_sdk", "register_handler"),
         ("constellation_node_sdk", "registered_actions"),
         ("l9_state.bindings.gate", "bind_handlers"),
         ("l9_state.service", "StateService"),
+        ("typing", "Any"),
     ]
+    # action_request_contract: every action is validated against exactly its declared request
+    # contract, and the schemas carried are the verified target-owned contract documents.
+    assert constants["REQUEST_CONTRACTS"] == tuple(
+        (a["action_ref"], a["request_contract_ref"])
+        for a in ir["interfaces"]["actions"]
+    )
+    schemas = {s["$id"]: s for s in constants["CONTRACT_SCHEMAS"]}
+    assert set(schemas) == {
+        a["request_contract_ref"] for a in ir["interfaces"]["actions"]
+    }
+    for ref, schema in schemas.items():
+        source = next(
+            p
+            for p in (Path(args["repository_path"]).parent / "contracts").rglob(
+                "*.json"
+            )
+            if json.loads(p.read_text()).get("$id") == ref
+        )
+        assert schema == json.loads(source.read_text())
     # Independent of the renderer: the standard compiler accepts every generated module.
     for artifact in build.plan.artifacts:
         if artifact.relative_path.endswith(".py"):

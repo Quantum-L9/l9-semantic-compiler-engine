@@ -41,6 +41,7 @@ from l9_semantic_compiler.product.birth_closure import (
 )
 
 SPECIMEN_A10 = Path(__file__).parent / "specimens" / "l9-state-711da68"
+REQUEST_VALIDATOR = "jsonschema>=4.18"
 F1 = Path(__file__).parent / "specimens" / "github-semantics-f1-v3.40.0" / "semantics"
 DRIVER = "l9_state_conformance_harness.driver:create_driver"
 BINDING = "l9.binding/python-gate-node@1"
@@ -108,6 +109,12 @@ def _state(
         "sha256:" + hashlib.sha256(raw).hexdigest()
     )
     repository["deployment"] = copy.deepcopy(STATE_DEPLOYMENT)
+    # A fourth declaration State owns: the generated node validates every request against its
+    # JSON Schema contract (python-gate-node@1 action_request_contract), and a generated import is
+    # covered only by a dependency the product declares.
+    packaging = repository.get("packaging")
+    if isinstance(packaging, dict):
+        packaging.setdefault("runtime_dependencies", []).append(REQUEST_VALIDATOR)
     if driver is not None:
         repository["repository_structure"]["conformance_driver"] = driver
     repository_path.write_text(yaml.safe_dump(repository, sort_keys=False))
