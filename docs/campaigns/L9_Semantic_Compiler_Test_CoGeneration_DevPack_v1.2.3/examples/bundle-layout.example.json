@@ -1,0 +1,30 @@
+{
+  "schema": "devpack.node-test-bundle-design-example/v1",
+  "example_only": true,
+  "status": "design_not_generated_artifact",
+  "existing_paths": [
+    "birth-requirements.json",
+    "node/evidence/artifact-manifest.yaml",
+    "node/evidence/compilation-receipt.yaml",
+    "conformance/closure.json",
+    "conformance/fixture-ir.json",
+    "conformance/conformance-ir.json",
+    "conformance/suite/l9_conformance_eval.py",
+    "conformance/suite/l9_conformance_cases.json",
+    "conformance/suite/conftest.py",
+    "conformance/suite/test_l9_conformance.py"
+  ],
+  "potential_minimal_addition": {
+    "path": "conformance/coverage.json",
+    "need": "only if IR+closure cannot already account for all laws without divergence",
+    "authority": "compiler_local_derived_diagnostic_not_new_canonical_IR"
+  },
+  "driver_binding": "l9.conformance-closure/v1 driver_factory and source identity; product-owned executable driver not invented by compiler",
+  "mutation_requirements": [
+    "any_missing_required_path_refuses",
+    "changed_source_refuses_stale_coverage",
+    "changed_suite_refuses_digest",
+    "nonmatching_driver_refuses"
+  ],
+  "currentness": "strict_same_product_manifest_digest_for_node_and_suite"
+}

@@ -1,0 +1,88 @@
+schema: devpack.compiler-test-generation.ownership/v2
+status: design_only_not_admitted
+writable_repositories:
+- Quantum-L9/l9-semantic-compiler-engine
+read_only_repositories:
+- Quantum-L9/.github
+- Quantum-L9/l9-conformance
+- Quantum-L9/l9-harness
+- Quantum-L9/l9-ci-core
+- Quantum-L9/l9-repo-template
+- Quantum-L9/Cursor-Governance
+owners:
+- owner: Quantum-L9/.github
+  owns:
+  - global_semantic_law
+  - fixture_and_conformance_schemas
+  - architect_projections
+  access: read_only
+  campaign_uses:
+  - fixture_ir@1
+  - conformance_ir@1
+  - birth_closure_contract
+  writes_allowed: false
+- owner: Quantum-L9/l9-semantic-compiler-engine
+  owns:
+  - compilation
+  - law_to_case_derivation
+  - suite_rendering
+  - closure_composition
+  - coverage_and_displacement_records
+  - product_hard_constraints
+  access: writable
+  writes_allowed: true
+- owner: Quantum-L9/l9-conformance
+  owns:
+  - fixture_identity
+  - fixture_admission
+  - profile_resolution
+  - executable_conformance
+  - conformance_receipts
+  access: read_only
+  campaign_uses:
+  - l9_conformance.runner.run_closure@b9d8153
+  - l9_conformance.receipt.verify_receipt@b9d8153
+  - receipt.birth_gate
+  writes_allowed: false
+- owner: product_semantic_owner_of_subject
+  owns:
+  - subject_laws
+  - subject_law_classification
+  - subject_interface_surface
+  - subject_driver
+  access: no_write_from_campaign
+  campaign_uses:
+  - law_index
+  - fixture_cases
+  - source.tar.gz
+  writes_allowed: false
+- owner: Quantum-L9/Cursor-Governance
+  owns:
+  - publication_governance
+  access: read_only
+  campaign_uses:
+  - make_pr
+  - make_campaign_check_input
+  writes_allowed: false
+boundaries:
+- the compiler decides how to derive, render, record and refuse
+- the compiler does not decide what is lawful, admitted, or conformant
+- law is never originated in repository-spec.yaml or in a compiler constant
+- a generated expectation is never read from the implementation under test
+- no new global schema and no second conformance runner
+forbidden:
+- new_SC_namespace_invariant_in_compiler
+- law_origination_in_repository_spec
+- second_conformance_runner
+- generated_oracle_from_SUT
+- editing_subject_laws_or_classification
+- writing_outside_the_writable_repository
+- workflow_or_secret_edits
+- merge_deploy_release
+authority_ceiling:
+  grade: candidate_authority_rehearsal
+  binding: resources/conformance/BINDING.yaml
+  binding_revision: 41df652bdbe6071feed06e8c21fdf1f4230bf38e
+  binding_status: candidate_not_admitted
+  lock_mode: assumed_admitted_bundle
+  lock_basis: explicit_user_instruction

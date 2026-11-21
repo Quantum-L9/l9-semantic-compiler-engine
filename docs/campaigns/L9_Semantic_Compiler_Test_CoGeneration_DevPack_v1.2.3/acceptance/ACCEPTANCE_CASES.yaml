@@ -1,0 +1,711 @@
+schema: devpack.compiler-test-cogeneration.acceptance-plan/v1
+status: proposed_test_requirements_not_executed
+pin: bfdb6bb66300a75942c949f18096d7b426cc063a
+verification_rule: Every executable claim needs known_good and known_bad witnesses on exact current code;
+  scenarios below are target-bound outcomes, not unverified commands.
+cases:
+- id: SOURCE-001
+  layer: authority
+  kind: source
+  given: resolve one product topology at exact revision
+  expected_good: source closure pins the correct owner and digest
+  bad_mutation: same file from different revision
+  expected_falsification: mismatched revision refused
+  status: not_run
+- id: SOURCE-002
+  layer: authority
+  kind: source
+  given: read compiler ProductTopology hard constraints
+  expected_good: Two compiler-local hard constraints are source-owned in product-topology.yaml; none borrows
+    the external SC namespace
+  bad_mutation: put the rule only in RepositorySpec
+  expected_falsification: authority boundary regression rejects duplicate product law
+  status: not_run
+- id: SOURCE-003
+  layer: authority
+  kind: source
+  given: resolve v3.40.0 fixture/conformance schema
+  expected_good: authority status remains candidate where so declared
+  bad_mutation: treat candidate schema as admitted
+  expected_falsification: independent admission claim not produced
+  status: not_run
+- id: SOURCE-004
+  layer: authority
+  kind: source
+  given: validate verified law_index against source coordinates
+  expected_good: statement and verification class match original source
+  bad_mutation: forge source-law digest
+  expected_falsification: typed source refusal
+  status: not_run
+- id: SOURCE-005
+  layer: authority
+  kind: source
+  given: compile with no executable law available
+  expected_good: every law has traced reason without synthesized expectation
+  bad_mutation: omit unsupported law entirely
+  expected_falsification: coverage/accounting refusal
+  status: not_run
+- id: SOURCE-006
+  layer: authority
+  kind: source
+  given: use attached Content-to-Record original semantic specimen
+  expected_good: proposed blocks are recorded as proposal, not admitted fact
+  bad_mutation: silently promote blocks to original authority
+  expected_falsification: provenance check refuses
+  status: not_run
+- id: SOURCE-007
+  layer: authority
+  kind: source
+  given: reference an external domain contract body not included in specimen
+  expected_good: missing contract stays unresolved with exact coordinate
+  bad_mutation: invent missing provider contract fields
+  expected_falsification: typed source refusal
+  status: not_run
+- id: STAGE-001
+  layer: integration
+  kind: stage8
+  given: provide exact conformance.fixture_case_refs
+  expected_good: Stage 8 resolves through declared source and raw-byte digest
+  bad_mutation: unrelated file in fixture_roots
+  expected_falsification: no implicit normativity from directory
+  status: not_run
+- id: STAGE-002
+  layer: integration
+  kind: stage8
+  given: compare production path with rehearsal on same declared fixtures
+  expected_good: identical FixtureIR after canonicalization
+  bad_mutation: production path drops one fixture
+  expected_falsification: comparison detects divergent lowering
+  status: not_run
+- id: STAGE-003
+  layer: integration
+  kind: stage12
+  given: derive ConformanceIR from fixture IR with 2 laws
+  expected_good: one obligation per law and correct case witness sets
+  bad_mutation: duplicate one law or drop one obligation
+  expected_falsification: IR validator rejects
+  status: not_run
+- id: STAGE-004
+  layer: integration
+  kind: stage8
+  given: product with no declared cases and no derivable law
+  expected_good: noncompiled state accurately recorded, not pass
+  bad_mutation: force compiled status from empty case set
+  expected_falsification: reported state invalid
+  status: not_run
+- id: STAGE-005
+  layer: integration
+  kind: stage8
+  given: bound schema absent in production lock
+  expected_good: schema_unbound remains recognizable and non-satisfied
+  bad_mutation: emit fake compiled without binding
+  expected_falsification: lock verification refuses
+  status: not_run
+- id: STAGE-006
+  layer: integration
+  kind: stage12
+  given: fixture lowerer returns typed refusal
+  expected_good: Stage 12 not reported compiled
+  bad_mutation: force downstream on refused stage8
+  expected_falsification: early gate refuses
+  status: not_run
+- id: STAGE-007
+  layer: integration
+  kind: merge
+  given: merge authored and generated cases
+  expected_good: authored bytes and semantics unchanged
+  bad_mutation: generated case overwrites authored ID
+  expected_falsification: conflict refused or safely deduped
+  status: not_run
+- id: STAGE-008
+  layer: integration
+  kind: merge
+  given: same sources in shuffled input order
+  expected_good: stable case table and digests
+  bad_mutation: tie ordering to filesystem order
+  expected_falsification: stable output check catches
+  status: not_run
+- id: STAGE-009
+  layer: integration
+  kind: binding
+  given: renderer consumes validated FixtureIR
+  expected_good: pytest/v2 maps expected constructs only
+  bad_mutation: renderer re-derives expected behavior
+  expected_falsification: output provenance or mutation check catches
+  status: not_run
+- id: DERIVE-001
+  layer: derivation
+  kind: positive
+  given: contract gives exact accepted request/output
+  expected_good: test invokes target and asserts declared success
+  bad_mutation: accepted request returns bad result
+  expected_falsification: generated test fails
+  status: not_run
+- id: DERIVE-002
+  layer: derivation
+  kind: negative
+  given: contract forbids unauthorized Gate action
+  expected_good: test verifies refusal and no effect
+  bad_mutation: action executes despite denial
+  expected_falsification: generated test fails
+  status: not_run
+- id: DERIVE-003
+  layer: derivation
+  kind: boundary
+  given: required request field is absent
+  expected_good: test records declared validation refusal
+  bad_mutation: target accepts missing required field
+  expected_falsification: generated test fails
+  status: not_run
+- id: DERIVE-004
+  layer: derivation
+  kind: boundary
+  given: explicit maximum boundary exists in schema
+  expected_good: min/limit and one beyond are derived
+  bad_mutation: compiler invents boundary 100
+  expected_falsification: unsupported arbitrary limit rejected
+  status: not_run
+- id: DERIVE-005
+  layer: derivation
+  kind: replay
+  given: operation_id+canonical_request_digest idempotence law declared
+  expected_good: repeat produces same external effect identity, no duplicate
+  bad_mutation: repeat creates a second target
+  expected_falsification: generated test fails
+  status: not_run
+- id: DERIVE-006
+  layer: derivation
+  kind: collision
+  given: same operation ID with changed canonical digest
+  expected_good: declared collision/no effect response
+  bad_mutation: same ID different request silently succeeds
+  expected_falsification: generated test fails
+  status: not_run
+- id: DERIVE-007
+  layer: derivation
+  kind: substitution
+  given: two declared compatible adapters for one ExtractPort
+  expected_good: changing adapter changes runtime selected symbol only
+  bad_mutation: runtime keeps former adapter symbol
+  expected_falsification: generated binding test fails
+  status: not_run
+- id: DERIVE-008
+  layer: derivation
+  kind: substitution
+  given: only one adapter per required port is allowed
+  expected_good: ambiguous pair receives typed refusal
+  bad_mutation: two competing factories both constructed
+  expected_falsification: ambiguity detected
+  status: not_run
+- id: DERIVE-009
+  layer: derivation
+  kind: failure
+  given: fault after destination partial effect is declared
+  expected_good: node never blindly replays external create
+  bad_mutation: injected failure causes blind retry
+  expected_falsification: generated test fails
+  status: not_run
+- id: DERIVE-010
+  layer: derivation
+  kind: metamorphic
+  given: verified law declares commutative transform
+  expected_good: lawful permutation retains expected relation
+  bad_mutation: permutation changes outcome
+  expected_falsification: generated test fails
+  status: not_run
+- id: DERIVE-011
+  layer: derivation
+  kind: metamorphic
+  given: no commutativity law present
+  expected_good: no assertion of commutativity is generated
+  bad_mutation: compiler infers commutativity from naming
+  expected_falsification: no_safe_derivation reason
+  status: not_run
+- id: DERIVE-012
+  layer: derivation
+  kind: version
+  given: contract references incompatible version
+  expected_good: incompatible binding gets typed refusal
+  bad_mutation: incompatible version accepted
+  expected_falsification: generated test fails
+  status: not_run
+- id: DERIVE-013
+  layer: derivation
+  kind: provenance
+  given: compile twice from identical exact source
+  expected_good: equal byte digests
+  bad_mutation: output includes wallclock timestamp
+  expected_falsification: determinism test fails
+  status: not_run
+- id: DERIVE-014
+  layer: derivation
+  kind: provenance
+  given: one source law changes and is rebound
+  expected_good: only dependent cases and outer closure change
+  bad_mutation: unrelated tests regenerated unnecessarily
+  expected_falsification: dependency closure check detects
+  status: not_run
+- id: DERIVE-015
+  layer: derivation
+  kind: property
+  given: unsupported law prose only says handle errors safely
+  expected_good: no precise collision/timeout oracle fabricated
+  bad_mutation: create invented error code on vague prose
+  expected_falsification: typed no_safe_derivation
+  status: not_run
+- id: DERIVE-016
+  layer: derivation
+  kind: property
+  given: law says output must never contain secrets
+  expected_good: generate controllable secret fixture only if harness declares it
+  bad_mutation: output leaks synthetic credential
+  expected_falsification: generated test fails
+  status: not_run
+- id: DERIVE-017
+  layer: derivation
+  kind: boolean
+  given: source predicate A and B required for execution
+  expected_good: derive satisfying and single-negation witnesses
+  bad_mutation: one conjunct ignored by SUT
+  expected_falsification: generated negative fails
+  status: not_run
+- id: DERIVE-018
+  layer: derivation
+  kind: boolean
+  given: no declared AND relationship exists
+  expected_good: do not generate conjunction truth table
+  bad_mutation: invent unnecessary 16-case matrix
+  expected_falsification: no_safe_derivation
+  status: not_run
+- id: DERIVE-019
+  layer: derivation
+  kind: port
+  given: request/result contract refs both declared
+  expected_good: test targets correct port/contract identity
+  bad_mutation: test fabricates undeclared contract ref
+  expected_falsification: FixtureIR validator refuses
+  status: not_run
+- id: DERIVE-020
+  layer: derivation
+  kind: context
+  given: tenant authorization context is declared
+  expected_good: context stays invocation context not request body
+  bad_mutation: inject context into untrusted request
+  expected_falsification: fixture validator rejects
+  status: not_run
+- id: RENDER-001
+  layer: render
+  kind: suite
+  given: FixtureIR has three executable cases
+  expected_good: suite contains 3 distinct mapped pytest functions
+  bad_mutation: one case missing from rendered suite
+  expected_falsification: case table vs function set mismatch
+  status: not_run
+- id: RENDER-002
+  layer: render
+  kind: suite
+  given: FixtureIR has unresolved case
+  expected_good: runner records unresolved never skip/pass
+  bad_mutation: render as pytest skip
+  expected_falsification: verdict validation refuses
+  status: not_run
+- id: RENDER-003
+  layer: render
+  kind: suite
+  given: given setup throws exception
+  expected_good: outcome is setup error
+  bad_mutation: convert setup exception to success
+  expected_falsification: runner records error
+  status: not_run
+- id: RENDER-004
+  layer: render
+  kind: suite
+  given: parallel steps in declared group
+  expected_good: execution is concurrent without invented ordering
+  bad_mutation: renderer serializes when group
+  expected_falsification: ordering-sensitive probe detects
+  status: not_run
+- id: RENDER-005
+  layer: render
+  kind: suite
+  given: result contract check is declared
+  expected_good: assert against declared result contract
+  bad_mutation: assert result equals itself
+  expected_falsification: oracle-independence probe rejects
+  status: not_run
+- id: RENDER-006
+  layer: render
+  kind: suite
+  given: suite uses only declared harness controls
+  expected_good: no hidden fault-injection API
+  bad_mutation: invoke undeclared fault hook
+  expected_falsification: fixture validator refuses
+  status: not_run
+- id: DRIVER-001
+  layer: driver
+  kind: binding
+  given: declared module:factory exists under harness root
+  expected_good: exact source identity is recorded and statically resolved
+  bad_mutation: factory missing
+  expected_falsification: required closure refuses
+  status: not_run
+- id: DRIVER-002
+  layer: driver
+  kind: binding
+  given: module name has correct factory but wrong path
+  expected_good: only declared source path is accepted
+  bad_mutation: ambient import of sibling package
+  expected_falsification: source containment refuses
+  status: not_run
+- id: DRIVER-003
+  layer: driver
+  kind: binding
+  given: driver altered after closure emitted
+  expected_good: runner detects module digest drift
+  bad_mutation: modify driver return method
+  expected_falsification: byte identity refusal
+  status: not_run
+- id: DRIVER-004
+  layer: driver
+  kind: binding
+  given: controlled driver actually invokes generated node
+  expected_good: test measures observed effect/response
+  bad_mutation: driver returns expected constant directly
+  expected_falsification: mutation falsifier detects bypass
+  status: not_run
+- id: DRIVER-005
+  layer: driver
+  kind: binding
+  given: driver lacks required protocol method
+  expected_good: execution fails rather than green
+  bad_mutation: omit port_fixture method
+  expected_falsification: typed error or failure
+  status: not_run
+- id: BUNDLE-001
+  layer: bundle
+  kind: strict
+  given: birth-ready emits real node plus all suite files
+  expected_good: closure hashes every required component
+  bad_mutation: remove generated test module
+  expected_falsification: strict bundle refuses
+  status: not_run
+- id: BUNDLE-002
+  layer: bundle
+  kind: strict
+  given: corrupt l9_conformance_cases.json byte
+  expected_good: digest mismatch fails before execution
+  bad_mutation: alter vector bytes
+  expected_falsification: closure verification refuses
+  status: not_run
+- id: BUNDLE-003
+  layer: bundle
+  kind: strict
+  given: omit required coverage record/derivable coverage
+  expected_good: strict completeness refuses
+  bad_mutation: drop one law in coverage table
+  expected_falsification: closure verification refuses
+  status: not_run
+- id: BUNDLE-004
+  layer: bundle
+  kind: strict
+  given: change node manifest after suite generation
+  expected_good: node+suite identities mismatch
+  bad_mutation: repackage wheel without rebind
+  expected_falsification: revision mismatch refuses
+  status: not_run
+- id: BUNDLE-005
+  layer: bundle
+  kind: strict
+  given: birth-ready absent driver
+  expected_good: strict fails with actual owner name
+  bad_mutation: omit factory
+  expected_falsification: no false birth-ready claim
+  status: not_run
+- id: BUNDLE-006
+  layer: bundle
+  kind: strict
+  given: rerun refused build with previously green output directory
+  expected_good: no stale old successful closure persists
+  bad_mutation: leave old closure intact
+  expected_falsification: refusal clean-up assertion fails
+  status: not_run
+- id: BUNDLE-007
+  layer: bundle
+  kind: partial
+  given: ordinary node-build lacks conformance-driver
+  expected_good: partial node build still usable with typed Unknown
+  bad_mutation: force globally strict default
+  expected_falsification: compatibility regression detected
+  status: not_run
+- id: BUNDLE-008
+  layer: bundle
+  kind: product_kind
+  given: dependency product with no node runtime
+  expected_good: not subject to node-specific package invariants
+  bad_mutation: force node artifact on dependency
+  expected_falsification: product-kind regression detected
+  status: not_run
+- id: BUNDLE-009
+  layer: bundle
+  kind: not_required
+  given: product whose conformance is legitimately not required
+  expected_good: requirements-only result retained
+  bad_mutation: force unneeded suite
+  expected_falsification: ADR-0007 regression detected
+  status: not_run
+- id: COVER-001
+  layer: coverage
+  kind: account
+  given: 'three laws: 1 fixture replay, 1 static, 1 external'
+  expected_good: all three counted, only eligible witness executable
+  bad_mutation: exclude external from denominator
+  expected_falsification: accounting verifier fails
+  status: not_run
+- id: COVER-002
+  layer: coverage
+  kind: truth
+  given: suite generated but never executed
+  expected_good: observed_pass=0 or unknown, never pass
+  bad_mutation: set passed_obligations=3
+  expected_falsification: false-evidence check fails
+  status: not_run
+- id: COVER-003
+  layer: coverage
+  kind: link
+  given: case claims law ID not in verified law_index
+  expected_good: typed invalid reference
+  bad_mutation: rewrite law ID in case table
+  expected_falsification: IR validator refuses
+  status: not_run
+- id: COVER-004
+  layer: coverage
+  kind: link
+  given: same law has authored and derived witnesses
+  expected_good: both counted without double law count
+  bad_mutation: duplicate law in denominator
+  expected_falsification: coverage invariants refuse
+  status: not_run
+- id: COVER-005
+  layer: coverage
+  kind: currentness
+  given: coverage from old semantic digest reused
+  expected_good: stale marker invalidates closure
+  bad_mutation: replace only coverage file
+  expected_falsification: source-binding refuses
+  status: not_run
+- id: RUN-001
+  layer: runner
+  kind: independent
+  given: exact closure+driver passed to l9-conformance
+  expected_good: external receipt verifies digest and actual cases
+  bad_mutation: simulate local pytest pass only
+  expected_falsification: independent evidence remains absent
+  status: not_run
+- id: RUN-002
+  layer: runner
+  kind: independent
+  given: one test fails in SUT
+  expected_good: verdict fail
+  bad_mutation: compiler overwrites runner fail as pass
+  expected_falsification: receipt verification refuses
+  status: not_run
+- id: RUN-003
+  layer: runner
+  kind: independent
+  given: case has missing outcome
+  expected_good: verdict unresolved/error, not pass
+  bad_mutation: drop a case from outcome table
+  expected_falsification: receipt cannot pass
+  status: not_run
+- id: RUN-004
+  layer: runner
+  kind: independent
+  given: runner checks wrong node artifact digest
+  expected_good: pre-execution refusal
+  bad_mutation: substitute alternate wheel
+  expected_falsification: digest mismatch caught
+  status: not_run
+- id: RUN-005
+  layer: runner
+  kind: independent
+  given: candidate v3.40.0 schema closure executes successfully
+  expected_good: status remains candidate-authority rehearsal
+  bad_mutation: claim admitted final conformance
+  expected_falsification: authority-status validator refuses
+  status: not_run
+- id: MUT-001
+  layer: mutation
+  kind: oracle
+  given: generated implementation has wrong stable output
+  expected_good: generated suite kills behavioral mutation
+  bad_mutation: generate tests from SUT returned value
+  expected_falsification: tautology test survives and acceptance fails
+  status: not_run
+- id: MUT-002
+  layer: mutation
+  kind: oracle
+  given: disable idempotence guard on controlled adapter
+  expected_good: replay test catches duplicate effect
+  bad_mutation: run duplicate create
+  expected_falsification: record count >1 fails
+  status: not_run
+- id: MUT-003
+  layer: mutation
+  kind: oracle
+  given: swap binding selected adapter symbol
+  expected_good: binding test catches mismatch
+  bad_mutation: construct old adapter
+  expected_falsification: selected-symbol assertion fails
+  status: not_run
+- id: MUT-004
+  layer: mutation
+  kind: oracle
+  given: change request validator to allow missing field
+  expected_good: negative fixture catches acceptance
+  bad_mutation: omit required field
+  expected_falsification: contract test fails
+  status: not_run
+- id: MUT-005
+  layer: mutation
+  kind: oracle
+  given: ignore cross-tenant authorization check
+  expected_good: negative fixture catches unlawful invocation
+  bad_mutation: caller tenant mismatch
+  expected_falsification: no-effect assertion fails
+  status: not_run
+- id: CROSS-001
+  layer: cross_domain
+  kind: generic
+  given: unrelated counter node has analogous contract law
+  expected_good: same operator compiles no product-specific switches
+  bad_mutation: compiler branches on Content-to-Record string
+  expected_falsification: neutrality test fails
+  status: not_run
+- id: CROSS-002
+  layer: cross_domain
+  kind: generic
+  given: second fixture uses different domain naming
+  expected_good: operator semantics stable across names
+  bad_mutation: hardcode State service API
+  expected_falsification: generic test fails
+  status: not_run
+- id: PUB-001
+  layer: publication
+  kind: governance
+  given: Current compiler has Repo.mk setup/test/validate but no local publication Make target
+  expected_good: PR published only through current Cursor-Governance make pr with WS and L4
+  bad_mutation: 'raw push or force-push old #61 branch'
+  expected_falsification: publication boundary denies
+  status: not_run
+- id: PUB-002
+  layer: publication
+  kind: ownership
+  given: CI Core Semgrep false positive raised during publish
+  expected_good: blocked with exact owner not locally waived
+  bad_mutation: modify read-only Core policy
+  expected_falsification: scope check rejects
+  status: not_run
+- id: D-001
+  layer: displacement
+  kind: coverage_accounting
+  given: the subject's 27 executable laws compiled with coverage recording enabled
+  expected_good: every executable law carries an assertion or a typed disposition with a searched surface
+    and an owner
+  bad_mutation: omit an uncovered law from the coverage record entirely
+  expected_falsification: coverage_record_incomplete names the missing law and refuses the closure
+  status: not_run
+- id: D-002
+  layer: displacement
+  kind: coverage_floor
+  given: the compiled coverage record for the subject
+  expected_good: d1_asserted is at least 24 of 27 and d1_accounted is 27 of 27
+  bad_mutation: count a case citation as an assertion
+  expected_falsification: the assertion table shows zero assertions for the law and d1_asserted falls
+    below floor
+  status: not_run
+- id: D-003
+  layer: displacement
+  kind: untraceable_padding
+  given: a rendered suite with two functions per case but only one carrying a case id
+  expected_good: suite_test_functions_traced equals suite_test_functions and the receipt is valid
+  bad_mutation: pad the suite with untraceable tests to raise the generated count
+  expected_falsification: displacement_receipt_invalid names the untraced functions
+  status: not_run
+- id: D-004
+  layer: displacement
+  kind: empty_mutant_set
+  given: a displacement run whose declared mutant list is empty
+  expected_good: d3 is null and the gate fails rather than passing at zero
+  bad_mutation: report d3 as 1.0 because no mutant survived
+  expected_falsification: the metric contract rejects an empty set before scoring
+  status: not_run
+- id: D-005
+  layer: displacement
+  kind: error_counted_as_kill
+  given: one mutant fails to import and nine run normally
+  expected_good: the import failure is recorded as error and excluded from the score
+  bad_mutation: count the import error as killed to inflate d3
+  expected_falsification: the scorer recomputes killed over killed-plus-survived and rejects the receipt
+  status: not_run
+- id: D-006
+  layer: displacement
+  kind: hollow_disposition
+  given: a law with no derivable assertion
+  expected_good: the disposition names a reason code, a searched surface and an owner
+  bad_mutation: emit no_derivable_assertion with an empty search record
+  expected_falsification: coverage record validation refuses a disposition without a searched surface
+  status: not_run
+- id: D-007
+  layer: birth
+  kind: gate_default
+  given: A produced and executed closure has a verified conformance receipt whose birth_passable is false
+  expected_good: The separately run post-build qualification refuses while the earlier structural compiled
+    closure remains intact
+  bad_mutation: Make passes/birth_ready.py require a nonexistent prebuild receipt or independently guess
+    passability
+  expected_falsification: The dependency cycle / local birth-gate rederivation violates the recorded phase
+    contract
+  status: not_run
+- id: D-008
+  layer: displacement
+  kind: instrument_boundary
+  given: the measurement instrument packaged or imported by src
+  expected_good: tools is excluded from the wheel and never imported by src
+  bad_mutation: import the probe from a product module to compute a metric at build time
+  expected_falsification: the packaging check fails and the boundary review rejects the change
+  status: not_run
+- id: EXEC-CYCLE-001
+  layer: architecture
+  kind: build_before_run
+  given: Structural birth compilation is started without any prior conformance receipt
+  expected_good: Node package, suite and immutable compiled closure materialize if all structural obligations
+    resolve
+  bad_mutation: Add receipt_absent failure to prebuild passes/birth_ready.py
+  expected_falsification: Regression rejects dependency cycle; test suite cannot be required before it
+    can be generated
+  status: not_run
+- id: SOURCE-COORD-001
+  layer: source
+  kind: coordinate
+  given: A fixture file exists at a likely path but RepositorySpec entry does not declare matching coordinate
+  expected_good: Exact coordinate resolution rejects with product_file_ref_unresolved
+  bad_mutation: Resolve by guessing matching path or fixture basename
+  expected_falsification: Typed refusal required; no inferred source authority
+  status: not_run
+- id: METRIC-AUTH-001
+  layer: measurement
+  kind: authored_case
+  given: Every compiled pytest test function corresponds to an existing authored fixture case
+  expected_good: D2 generated-function coverage can be 1.0, while authored fixture count remains nonzero
+    and no autonomous case creation is claimed
+  bad_mutation: Report D2=1.0 as zero human-authored semantic scenarios
+  expected_falsification: Metric provenance validator rejects false claim
+  status: not_run
+- id: PUB-OWNER-001
+  layer: publication
+  kind: command_owner
+  given: Compiler checkout has only make-v1 local setup/validate/check/test targets
+  expected_good: The only PR command is resolved at current Cursor-Governance Repo.mk / publish.mk
+  bad_mutation: Run nonexistent compiler Makefile pr target or raw push
+  expected_falsification: Publication ownership negative check fails
+  status: not_run

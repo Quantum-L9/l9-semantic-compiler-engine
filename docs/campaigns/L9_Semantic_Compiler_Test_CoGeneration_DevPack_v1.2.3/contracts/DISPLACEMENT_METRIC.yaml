@@ -1,0 +1,127 @@
+schema: devpack.compiler.displacement-metric/v1
+status: proposed_measurement_contract_not_admitted
+version: 1.2.3
+owner: Quantum-L9/l9-semantic-compiler-engine
+authority_ceiling: candidate_authority_rehearsal
+subject:
+  product: tests/specimens/l9-state-711da68
+  driver_specimen: tests/specimens/l9-state-711da68
+  baseline_comparator: tests/specimens/l9-state-202a630
+  law_index_source: fixtures/conformance/STATE_FIXTURE_CASES.yaml
+  read_only: true
+baseline_at_pin:
+  pin: bfdb6bb66300a75942c949f18096d7b426cc063a
+  laws_total: 31
+  laws_by_class:
+    fixture_replay: 27
+    static_inspection: 3
+    external_runtime_evidence: 1
+  cases_total: 74
+  cases_by_disposition:
+    executable: 73
+    unresolved: 1
+  laws_with_assertion: 22
+  laws_without_assertion:
+  - STATE-ATOMIC-001
+  - STATE-GATE-001
+  - STATE-EVENT-OPT-001
+  - STATE-OUTCOME-003
+  - STATE-AMBIGUITY-001
+  d1_asserted: 0.815
+  d1_accounted: 0.815
+  d2: null
+  d3: null
+metrics:
+- id: D1
+  name: executable_law_assertion_coverage
+  question: for every law whose verification class is fixture_replay, did the compiler emit an assertion
+    bound to it, or say why it could not?
+  formula: d1_asserted = laws_with_at_least_one_assertion / executable_laws; d1_accounted = (laws_with_assertion
+    + laws_with_typed_disposition) / executable_laws
+  numerator_sources:
+  - conformance_ir.assertion_table
+  - coverage.yaml.laws[].state
+  denominators: coverage.yaml.summary.executable_laws
+  floor:
+    d1_accounted: 1.0
+    d1_asserted: 0.889
+  target:
+    d1_accounted: 1.0
+    d1_asserted: 1.0
+  disposition_requires:
+  - reason_code from the closed set
+  - owner
+  - searched_surface
+  invalid_if:
+  - disposition without searched_surface
+  - not_executable applied to a fixture_replay law
+  - summary disagreeing with per-law rows
+- id: D2
+  name: generated_test_function_displacement_for_declared_cases
+  question: For every declared executable semantic fixture case, did the compiler create a runnable test
+    without manually authored Python test functions?
+  formula: d2 = 1 - (handwritten_tests_required / executable_tests_required)
+  numerator_sources:
+  - suite.case_table
+  - displacement.json.counts.handwritten_tests_required
+  denominators: count of fixture cases with disposition executable
+  floor: 1.0
+  target: 1.0
+  hard_gate: true
+  supporting_counts:
+  - suite_test_functions
+  - suite_test_functions_traced
+  - executable_cases
+  - authored_fixture_cases
+  - new_law_derived_cases
+  - new_law_derived_assertions
+  - handwritten_python_test_functions
+  invalid_if:
+  - suite_test_functions > suite_test_functions_traced
+  - a traced function whose case_id does not resolve
+  - executable_cases below the fixture IR count without a recorded exclusion
+  - a compiler-authored fixture is counted as independent semantic law
+  - D2 is represented as proof of autonomously authored fixture scenarios
+- id: D3
+  name: generated_suite_falsification
+  question: does the generated suite, alone, detect deliberately broken code?
+  formula: d3 = killed / (killed + survived); error is reported separately and never counted as killed
+  numerator_sources:
+  - displacement.json.mutants[].outcome
+  floor: 0.5
+  target: null
+  hard_gate: d3 must be non-null and greater than zero
+  mutant_set:
+    count: 10
+    declared_before_run: true
+    declared_in: acceptance/MUTATION_PROBES.yaml
+    digest_recorded_in_receipt: true
+    selection: deterministic, AST-level, one per participating SUT module
+    excluded:
+    - mutants that fail to import
+    - mutants that change a public signature
+  invalid_if:
+  - empty mutant set
+  - mutant list edited after the run
+  - error counted as killed
+  - hand-written tests included in the run
+anti_gaming:
+- metrics are recomputed by scripts/validate_pack.py from committed records
+- the instrument lives in tools/, is excluded from the wheel and never imported by src/
+- no expected value may be derived from the implementation under test
+- the subject specimen is byte-checked before and after every measurement run
+- changing a definition requires a new pack version, not a PR edit
+- a derived fixture with no independently source-grounded assertion is counted as unproven, not novel
+  coverage
+- a post-run execution receipt never becomes a precondition for generating its own suite
+claims_permitted:
+- rehearsal result under candidate authority
+claims_forbidden:
+- admission, conformance pass for the subject, release readiness, generalisation beyond one subject
+receipts:
+- docs/evidence/closure/coverage.yaml
+- docs/evidence/displacement/receipt.json
+- docs/evidence/execution/receipt.json (l9-conformance@b9d8153 run_closure, final suite)
+measurement_caveat: D2 measures generation of executable TEST FUNCTIONS for product-authored cases; it
+  does not prove the underlying semantic cases were authored by zero humans. Source-owned fixture_case
+  authorship is reported separately; no manual pytest functions are required for those cases.

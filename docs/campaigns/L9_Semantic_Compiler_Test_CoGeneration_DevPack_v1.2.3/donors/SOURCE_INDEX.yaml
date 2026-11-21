@@ -1,0 +1,75 @@
+schema: l9.dev-pack.source-index/v1
+observed_on: '2026-11-20'
+classification: pack_local_evidence_not_semantic_authority
+github:
+- repo: Quantum-L9/l9-semantic-compiler-engine
+  commit: bfdb6bb66300a75942c949f18096d7b426cc063a
+  role: writable_target_baseline
+  paths:
+  - product-topology.yaml
+  - repository-spec.yaml
+  - contracts/compiler-core.yaml
+  - src/l9_semantic_compiler/passes/conformance.py
+  - src/l9_semantic_compiler/passes/fixture_lowering.py
+  - src/l9_semantic_compiler/passes/fixture_ir.py
+  - src/l9_semantic_compiler/passes/conformance_ir.py
+  - src/l9_semantic_compiler/passes/pytest_suite.py
+  - src/l9_semantic_compiler/passes/birth_ready.py
+  - src/l9_semantic_compiler/product/birth_closure.py
+  - src/l9_semantic_compiler/product/rehearsal.py
+  - src/l9_semantic_compiler/passes/driver_factory.py
+  - docs/adr/0007-birth-closure.md
+  - docs/adr/0010-birth-ready-acceptance.md
+- repo: Quantum-L9/.github
+  commit: 08b2d072651083011a708c1ffd07497fc0d0e6b3
+  role: canonical_law_read_only
+  paths:
+  - semantics/compilation_profiles.yaml
+  - semantics/binding_catalog.yaml
+  - docs/semantic-foundation/v3.40.0/README.md
+- repo: Quantum-L9/l9-conformance
+  commit: b9d8153797f053712443e96b328cd49babe4f856
+  role: independent_runner_read_only
+  paths:
+  - README.md
+dropbox:
+- name: Fixture Compilation.md
+  path: /Downloads (DBOX)/Fixture Compilation.md
+  dropbox_id: id:AodXdp68OMMAAAAAADhvRA
+  url: https://www.dropbox.com/scl/fi/o72ntdqbqq9s9vpb2dk4z
+  role: primary_derivation_design
+- name: Primitives Dive.md
+  path: /Downloads (DBOX)/Primitives Dive.md
+  dropbox_id: id:AodXdp68OMMAAAAAADgjnQ
+  url: https://www.dropbox.com/scl/fi/wkpcrzxofxr3nq9yz2klo
+  role: collision_census
+- name: l9-testing-primitives.md
+  path: /Downloads (DBOX)/l9-testing-primitives.md
+  dropbox_id: id:AodXdp68OMMAAAAAADRrmg
+  url: https://www.dropbox.com/scl/fi/bp4z2bhdohys9wh9sca6j
+  role: historical_research
+- name: l9-testkit.md
+  path: /Downloads (DBOX)/9-16-26/l9-testkit.md
+  dropbox_id: id:AodXdp68OMMAAAAAADgjnw
+  url: https://www.dropbox.com/scl/fi/8q96m5wlzz0u5ro6gsf1j
+  role: primitive_boundary_research
+- name: DEV PACK - l9-testkit REPO.md
+  path: /Downloads (DBOX)/UnPack - NEW/Quantum-L9:l9-testkit/DEV PACK - l9-testkit
+    REPO.md
+  dropbox_id: id:AodXdp68OMMAAAAAADhCwA
+  url: https://www.dropbox.com/scl/fi/7cayxpf1emzohemu2nb5u
+  role: historical_candidate_development_pack
+archive_root: /Downloads (DBOX)/8-16-26/8-4-26/Perplexity Nuclear Code Harvest
+archive_files:
+- l9-platform-primitives.zip
+- l9-assurance-platform.zip
+- l9-testkit.tar.gz
+- l9-governance-completeness.zip
+- l9-cicd-platform.zip
+- l9-frontier-trust-layer.zip
+- l9-primitives.tar.gz
+- l9-cicd-platform 2.zip
+attached_spec:
+  path: source-inputs/l9-content-to-record.semantic-spec.yaml
+  sha256: 6f77548f2a983899dbecbfdd9ae6e9f1187fe875dfb2fb9715a773b3103abbf4
+  status: composite_extracted_proposed_blocks_not_original_full_contract_corpus

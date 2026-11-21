@@ -1,0 +1,235 @@
+{
+  "schema": "devpack.content-manifest/v1",
+  "pack": "L9_Semantic_Compiler_Test_CoGeneration_DevPack",
+  "version": "1.2.3",
+  "pin": "Quantum-L9/l9-semantic-compiler-engine@bfdb6bb66300a75942c949f18096d7b426cc063a",
+  "digest_algorithm": "sha256",
+  "file_count": 45,
+  "files": [
+    {
+      "path": "00_INTENT_AND_ACCEPTANCE.md",
+      "bytes": 6811,
+      "sha256": "c70f13fa759d7a48604ff2ad6d183fdf628ec0ce2c2349a703b1a6b124c0bee1"
+    },
+    {
+      "path": "01_DECISION_SCOPE.md",
+      "bytes": 5508,
+      "sha256": "d4cad25399e0b325904195f5e2894dd91cd82d7961273e4690792f96958e9df9"
+    },
+    {
+      "path": "02_REVISION_BOUND_EVIDENCE.md",
+      "bytes": 5434,
+      "sha256": "b55fe5bc05efe0a6668ef27556e9927defe6e3f29d0e132aac0532e022f3e44d"
+    },
+    {
+      "path": "03A_UNKNOWN_DISPOSITION_LEDGER.md",
+      "bytes": 3998,
+      "sha256": "af58e1b5a00cfe6c03f533bc3aab689c6343fbba07dd0fbe660b93c330c792ca"
+    },
+    {
+      "path": "03_AUTHORITY_OWNER_MAP.md",
+      "bytes": 4505,
+      "sha256": "7133628d8aa9cd3e22684ecf9f29f261dc1b7bfcea5e8cecc3d9dfc6004ce14d"
+    },
+    {
+      "path": "04_INVARIANT_PLACEMENT.md",
+      "bytes": 2355,
+      "sha256": "db359994723c1c571da9f7e7819813f7877fedd251516f7cb441fd1f8c07e37b"
+    },
+    {
+      "path": "05_TARGET_ARCHITECTURE.md",
+      "bytes": 4387,
+      "sha256": "2dfb6685d1c8b8b2d087a86743fad757e723986306fde3aa1cde2795fe33e25b"
+    },
+    {
+      "path": "06_FIXTURE_DERIVATION.md",
+      "bytes": 6198,
+      "sha256": "31e2c2e5b7da3fb8ba39cbac85751afc05ebbb2b303777610f7fba3631b79406"
+    },
+    {
+      "path": "07_PRIMITIVE_HARVEST.md",
+      "bytes": 4997,
+      "sha256": "1182f60f3586bc1185c15523b3a4a3d20eb7b4cf041bf67e2f643353f13838c8"
+    },
+    {
+      "path": "08_BIRTH_ARTIFACT_CONTRACT.md",
+      "bytes": 5084,
+      "sha256": "b1669ced06e791877b132aba1f54bb43654f5134c038e1e140e69674fbb26ee5"
+    },
+    {
+      "path": "09_DRIVER_ORACLES.md",
+      "bytes": 4262,
+      "sha256": "79362c92e52ca76289d1258df30d65a59a0a33d76db906d8c7206348700a1a82"
+    },
+    {
+      "path": "10_COVERAGE_MEASUREMENT.md",
+      "bytes": 5483,
+      "sha256": "07f4079085f220904a7be08c7f20074df2619b6bd428070acd6b37923284b6ef"
+    },
+    {
+      "path": "11_BACKWARD_COMPATIBILITY.md",
+      "bytes": 5109,
+      "sha256": "1807b424b508069cdee0ebb85fd2775c0b0e58888660b04b77357dc961b6cb96"
+    },
+    {
+      "path": "12_WORKSTREAMS.md",
+      "bytes": 4859,
+      "sha256": "ff66597f74689c97c662e78c57d20c0fc7659929d2726c6e402252385091eb2c"
+    },
+    {
+      "path": "13_VERIFICATION_PLAN.md",
+      "bytes": 5498,
+      "sha256": "1f5b5e5cc04c515508b9243329ec5b287acd890ca7251f9e439826de95b4b540"
+    },
+    {
+      "path": "14_DEFINITION_OF_DONE.md",
+      "bytes": 4363,
+      "sha256": "17bf469cb2ed69e91ee455e26831ca610189670c149a17315d5c5adad77be7aa"
+    },
+    {
+      "path": "15_SCOPE_RISK_AND_DECISIONS.md",
+      "bytes": 3420,
+      "sha256": "914b6a72bdeca56c44b02183db5a27407065693b541aa6f5708fb22dc89b5ea6"
+    },
+    {
+      "path": "16_EXECUTION_ENVELOPE.md",
+      "bytes": 8878,
+      "sha256": "56568a23007adab5d2864d4d281683b1440b62eacef51806aa5aeb3d4f530969"
+    },
+    {
+      "path": "17_ACTIVATION_READINESS.md",
+      "bytes": 3017,
+      "sha256": "84b9f2be4bf92f0f5004d044909976237588f169bcdca2d8e679cf62af6b148d"
+    },
+    {
+      "path": "README.md",
+      "bytes": 7801,
+      "sha256": "9d5301d80628cdd0d1a832921d9e9a8a44d8956149b41f13afbb4c3671655481"
+    },
+    {
+      "path": "REPAIR_v1.2.1.md",
+      "bytes": 3816,
+      "sha256": "0ea754adc8dd537bd05fed70c30f53cf55692417b86908016d09145be103031f"
+    },
+    {
+      "path": "REVISION_NOTES_v1.1.0.md",
+      "bytes": 3148,
+      "sha256": "4aa6462c149c1c32997b15b0221e616528243127d9389f4f5746f80edfc9aac4"
+    },
+    {
+      "path": "REVISION_NOTES_v1.2.0.md",
+      "bytes": 3490,
+      "sha256": "de189e01265297ab009ceee53d5f3eb3fd04481b9025e9ef0ef7ec1ff6cbb4f7"
+    },
+    {
+      "path": "REVISION_NOTES_v1.2.3.md",
+      "bytes": 2467,
+      "sha256": "9f3d9845b69cb6fd9e16c16179525fea47edc0b70bae8e81db3a6cce42968f05"
+    },
+    {
+      "path": "UNKNOWNS.yaml",
+      "bytes": 12265,
+      "sha256": "169164f0c125544e984fba37d281a4eb5bc4a236ac6d7d1b623afb5c5d32c003"
+    },
+    {
+      "path": "acceptance/ACCEPTANCE_CASES.yaml",
+      "bytes": 26848,
+      "sha256": "54e7f85ae456b43679f8d14e28485f999cd60452891a21963869843ad69aed0b"
+    },
+    {
+      "path": "acceptance/MUTATION_PROBES.yaml",
+      "bytes": 5671,
+      "sha256": "0aa297aed426490b5ae0e2c34eec55e782d1afdd731c2ae36e230b23c0f4c87d"
+    },
+    {
+      "path": "acceptance/REGRESSION_BUDGET_AND_PRIORITY.md",
+      "bytes": 1456,
+      "sha256": "b2c623e9698c17031b8617ff82322275bc90c38c72e7cb538a054d25719d2338"
+    },
+    {
+      "path": "acceptance/TEST_DATA_AND_ORACLE_BOUNDARY.md",
+      "bytes": 3939,
+      "sha256": "47a1cdb2cc9cc5ec62c6d0e422ab85dc70ef6a549322944be22b1093a70134b1"
+    },
+    {
+      "path": "campaign/CAMPAIGN_SOURCE.yaml",
+      "bytes": 71594,
+      "sha256": "99f83a6e25cd8480dbb23867699c139b49f5cc9cf21eaf3236025cd88cdecb54"
+    },
+    {
+      "path": "contracts/DERIVATION_MATRIX.yaml",
+      "bytes": 4307,
+      "sha256": "85ae998795b49541f7cdf07a7db46752e7b18efd2b6a5e53ae34f825af051c95"
+    },
+    {
+      "path": "contracts/DISPLACEMENT_METRIC.yaml",
+      "bytes": 4963,
+      "sha256": "cd45d6c32f418d32f014cad82f7608430210f6dce6fad6f16e1ccbc2e5a765d7"
+    },
+    {
+      "path": "contracts/OWNERSHIP.yaml",
+      "bytes": 2545,
+      "sha256": "cbdd60f98684648918b6e9ddfb440509197268dd013c3e1c8ec862637a130eab"
+    },
+    {
+      "path": "contracts/SC-TEST-BUNDLE-001.invariant-candidate.yaml",
+      "bytes": 3261,
+      "sha256": "0e5b97f44d1062a321a821fdf8fa754c452b2dc8a4a712cdff001753b301e012"
+    },
+    {
+      "path": "delegation/CTO_EXECUTION_CONTRACT.md",
+      "bytes": 5451,
+      "sha256": "20eabdf3e9bc4dbb7ffdd898adda3ba71cf5ba1126b67569e513d856d2929af7"
+    },
+    {
+      "path": "delivery/CLOSEOUT_TEMPLATE.md",
+      "bytes": 3467,
+      "sha256": "b78a0e48676c8c815c4987113d41ca61d3cbdc012c92ca484f1c99fd8c9f3a31"
+    },
+    {
+      "path": "donors/READING_GUIDE.md",
+      "bytes": 1720,
+      "sha256": "7afd7348f7f6f063998e1c7857113c470ba09b1fff1bff235f1a71115fa24e0d"
+    },
+    {
+      "path": "donors/SOURCE_INDEX.yaml",
+      "bytes": 2944,
+      "sha256": "f46afe7946654b10066c08625f001c921d17e450a24c3db45efd394133f391dd"
+    },
+    {
+      "path": "donors/TRIAGE.yaml",
+      "bytes": 1966,
+      "sha256": "5d09ead8a5da026038cf80a796888f7e9cd5af4b9550eed864e54bdb57b4b1e1"
+    },
+    {
+      "path": "examples/bundle-layout.example.json",
+      "bytes": 1216,
+      "sha256": "d250b30a5fa195f313fa2a779ff04a0f26e72708e87d237d7961d03b6a14f27e"
+    },
+    {
+      "path": "examples/coverage-record.example.json",
+      "bytes": 1721,
+      "sha256": "9c6b0d02afcc95ce443dcfcc4b08bedc2a212c893bd50597185c4df9546c853e"
+    },
+    {
+      "path": "program/READINESS_ROUTER.md",
+      "bytes": 2239,
+      "sha256": "599ac0ffb18a1e977f3a7d4e53a9966268403726e2ca60eb36821a3106c82d29"
+    },
+    {
+      "path": "program/WORKSTREAMS.yaml",
+      "bytes": 2932,
+      "sha256": "946d6592249dc19541414675314db726d8171582fc6522152fc2d4e200645dcc"
+    },
+    {
+      "path": "scripts/validate_pack.py",
+      "bytes": 17582,
+      "sha256": "6db2e4af2a1afb29e769f552e35613e2984cece8e3a543a5857973f7ef98cb73"
+    },
+    {
+      "path": "source-inputs/l9-content-to-record.semantic-spec.yaml",
+      "bytes": 11970,
+      "sha256": "6f77548f2a983899dbecbfdd9ae6e9f1187fe875dfb2fb9715a773b3103abbf4"
+    }
+  ]
+}

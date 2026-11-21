@@ -1,0 +1,93 @@
+schema: devpack.compiler-cotest.execution-lanes/v2
+status: candidate_plan_not_authorization
+writable_repos:
+- https://github.com/Quantum-L9/l9-semantic-compiler-engine
+read_only_repos:
+- https://github.com/Quantum-L9/.github
+- https://github.com/Quantum-L9/l9-conformance
+- https://github.com/Quantum-L9/l9-harness
+- https://github.com/Quantum-L9/l9-repo-template
+- https://github.com/Quantum-L9/l9-ci-core
+- https://github.com/Quantum-L9/Cursor-Governance
+measurement_subject:
+  product: tests/specimens/l9-state-711da68
+  driver_specimen: tests/specimens/l9-state-711da68
+  baseline_comparator: tests/specimens/l9-state-202a630
+  mutability: read_only
+  rationale: the compiler declares no law_index and no fixture_case_refs, so it cannot be its own subject
+lanes:
+- id: A
+  objective: product_requirements_split_and_placed
+  depends_on: []
+  task_ids:
+  - TASK-013
+  primary_paths:
+  - product-topology.yaml
+  - contracts/compiler-core.yaml
+  deliverable: two_hard_constraints_no_SC_token_invariant_refs_unchanged
+- id: B
+  objective: executable_conformance_on_the_subject
+  depends_on: []
+  task_ids:
+  - TASK-001
+  - TASK-003
+  - TASK-002
+  - TASK-004
+  - TASK-005
+  primary_paths:
+  - tools/
+  - src/l9_semantic_compiler/passes/conformance_ir.py
+  - src/l9_semantic_compiler/passes/pytest_suite.py
+  deliverable: suite_that_runs_and_every_test_traces_to_a_case
+- id: C
+  objective: derivation_coverage_and_displacement
+  depends_on:
+  - B
+  task_ids:
+  - TASK-006
+  - TASK-007
+  - TASK-008
+  - TASK-009
+  primary_paths:
+  - src/l9_semantic_compiler/passes/fixture_lowering.py
+  - tools/displacement_probe.py
+  - tools/law_coverage_report.py
+  deliverable: coverage_record_and_displacement_receipt_with_D1_D2_D3
+- id: D
+  objective: post_execution_receipt_qualification_and_compiled_closure_readback
+  depends_on:
+  - C
+  task_ids:
+  - TASK-010
+  - TASK-011
+  primary_paths:
+  - tools/execute_subject.py
+  - src/l9_semantic_compiler/product/birth_closure.py
+  - tests/test_conformance_receipt.py
+  deliverable: compiled_closure_immutable_and_independent_birth_gate_qualified_after_execution
+- id: E
+  objective: verify_exact_coordinate_source_resolution
+  depends_on:
+  - B
+  task_ids:
+  - TASK-012
+  primary_paths:
+  - src/l9_semantic_compiler/passes/declared_sources.py
+  - tests/test_declared_sources.py
+  deliverable: existing_coordinate_matching_preserved_with_missing_ambiguous_escape_and_digest_refusals
+- id: F
+  objective: publication
+  depends_on:
+  - A
+  - C
+  - D
+  - E
+  task_ids:
+  - TASK-014
+  primary_paths: []
+  deliverable: one_pr_open_checks_green_no_merge
+integration: All executed gate outcomes use a single compiler commit and exact immutable compiled closure.
+  Post-run runner/evidence receipts bind the compiled closure without rewriting it. Candidate authority
+  only.
+publication: Current Cursor-Governance SSOT make pr with WS and L4, one PR upon explicit campaign activation;
+  no merge or deploy.

@@ -1,0 +1,258 @@
+schema: devpack.compiler-cotest.unknowns/v1
+status: execution_ready_register_with_runtime_observations_pending
+authority_ceiling: candidate_authority_rehearsal
+note: Resolved means the design/source question is closed; open execution questions remain measured gate outcomes,
+  not missing pre-execution operator decisions. Deferred questions are outside this campaign and cannot be
+  claimed closed by green tests.
+unknowns:
+- id: UNK-001
+  statement: The subject's rendered suite has never been executed by the compiler, so it is unknown whether
+    the rehearsal venv and the declared driver can run all 73 executable cases.
+  owner: AUTH-002
+  status: open
+  class: runtime_observation
+  blocking_task_ids: []
+  resolution_method: TASK-003 creates the integration driver, runs it on the pinned 711da68 specimen using
+    isolated source extraction, records executed and per-case outcomes; if a real product/runtime failure occurs
+    classify and repair the bounded mechanism or issue an exact evidence blocker.
+  resolution_evidence_ids:
+  - EVID-003
+  why_open: The existing runner is present, but this exact run must be measured in the executor workspace;
+    no operator decision is required.
+  impact_if_unresolved: G2 and G3 cannot pass; the campaign stops as INCONCLUSIVE.
+  resolution_phase: execution
+  kind: runtime_observation
+  verification_task_ids:
+  - TASK-003
+  operator_action_required: false
+- id: UNK-002
+  statement: Three executable laws (STATE-GATE-001, STATE-EVENT-OPT-001, STATE-AMBIGUITY-001) appear misclassified
+    as fixture_replay; their correct verification class is the subject owner's decision, not the compiler's.
+  owner: AUTH-003
+  status: deferred
+  class: semantic_owner_classification
+  blocking_task_ids: []
+  resolution_method: Record the exact law statement and all declared actions, observations and existing witnesses.
+    Emit a source-owner finding if no legitimate assertion is derivable. Keep the original class and never
+    count an evidence-free disposition as an assertion; do not require external reclassification to perform
+    compiler work.
+  resolution_evidence_ids:
+  - EVID-002
+  - EVID-007
+  why_open: The source-owned fixture_replay classifications must not be changed from an external read-only
+    specimen, and an uncovered assertion alone does not prove the class is wrong.
+  impact_if_unresolved: No right to reclassify source-owned laws in read-only State. Preserve the original
+    class and report any uncovered assertions as such; D1 asserted target is independently measured.
+  resolution_phase: external_owner_only_if_claimed
+  kind: semantic_owner_classification
+  verification_task_ids:
+  - TASK-009
+  operator_action_required: false
+- id: UNK-003
+  statement: Whether ten eligible deterministic mutant sites exist in the subject's extracted source without
+    changing a public signature or failing to import.
+  owner: AUTH-002
+  status: open
+  class: mutation_inventory
+  blocking_task_ids: []
+  resolution_method: TASK-003 verifies/extracts the archive; TASK-002 declares eligible deterministic source
+    mutants before running any mutant. Count and distinct semantic targets are measured, not guessed. Insufficient
+    eligible mutants is a measured acceptance limitation, not a preflight question.
+  resolution_evidence_ids:
+  - EVID-003
+  - EVID-007
+  why_open: The subject code is supplied as a digest-bound source.tar.gz in the 711da68 specimen; eligible
+    AST sites cannot be certified until safely extracted and inspected.
+  impact_if_unresolved: D3 is null and G2 fails; the campaign reports INCONCLUSIVE.
+  resolution_phase: execution
+  kind: mutation_inventory
+  verification_task_ids:
+  - TASK-003
+  - TASK-002
+  - TASK-008
+  operator_action_required: false
+- id: UNK-004
+  statement: D2 has no hand-written baseline because the subject specimen carries no product test suite, so
+    displacement is measured against executable-case coverage rather than against a human-written suite that
+    does not exist.
+  owner: AUTH-001
+  status: resolved
+  class: measurement_definition
+  blocking_task_ids: []
+  resolution_method: Use the retained D2 formula against 73 declared executable cases; record fixture-case
+    authorship separately and forbid claiming every test scenario was autonomously derived from law. Distinguish
+    D1 test meaning and D3 discrimination.
+  resolution_evidence_ids:
+  - EVID-002
+  - EVID-004
+  why_open: 'CLOSED: D2 is explicitly bounded to generated executable TEST FUNCTIONS for already declared semantic
+    fixture cases. No nonexistent handwritten suite is fabricated. This is not a measure of autonomous fixture-case
+    invention.'
+  impact_if_unresolved: D2 is a bounded claim about one subject, stated as such.
+  resolution_phase: pack_decision
+  kind: measurement_definition
+  verification_task_ids:
+  - TASK-008
+  operator_action_required: false
+- id: UNK-005
+  statement: Generalisation beyond one subject is unproven; no second fixture-backed product with executable
+    source exists in the repository.
+  owner: AUTH-001
+  status: deferred
+  class: generalisation
+  blocking_task_ids: []
+  resolution_method: Closeout states single-subject evidence only. A second product must be admitted as a separately
+    authorized follow-up, not required to execute this campaign.
+  resolution_evidence_ids:
+  - EVID-002
+  why_open: Second independent product is outside this single-subject campaign and absent from its declared
+    inputs.
+  impact_if_unresolved: The result is a single-subject demonstration, never a general claim.
+  resolution_phase: phase_2
+  kind: generalisation
+  verification_task_ids: []
+  operator_action_required: false
+- id: UNK-006
+  statement: The compiler emits no birth_gate field anywhere in src, so the receipt it must consume may lack
+    the field until the runner produces it.
+  owner: AUTH-002
+  status: resolved
+  class: receipt_contract
+  blocking_task_ids: []
+  resolution_method: Do not add a receipt requirement to pre-build passes/birth_ready.py. TASK-010 verifies
+    the runner receipt AFTER node and suite materialization, using the producer-owned receipt verifier and
+    exact subject/closure digests; absent, false and mismatch cause typed post-run qualification refusals.
+  resolution_evidence_ids:
+  - EVID-005
+  - EVID-008
+  why_open: 'CLOSED as a contract unknown: l9-conformance has an explicit birth_gate producer and schema. Its
+    value is only observed after running the suite; it cannot be required to create its own build input.'
+  impact_if_unresolved: The producer contract is verified. An absent or false actual post-execution receipt
+    blocks only Phase B qualified evidence, not Phase A compilation.
+  resolution_phase: source_verification_and_design
+  kind: receipt_contract
+  verification_task_ids:
+  - TASK-010
+  operator_action_required: false
+- id: UNK-007
+  statement: Historical allegation that the State fixture, law and harness entries did not declare source coordinates.
+    Exact repository inspection shows that allegation was false at compiler main bfdb6bb.
+  owner: AUTH-001
+  status: resolved
+  class: false_premise
+  blocking_task_ids: []
+  resolution_method: Reject the proposed implicit path-fallback behavior. TASK-012 preserves exact coordinate-to-one-entry
+    resolution, digest checks, and typed missing/ambiguous/escape refusals. No .github schema edit is requested.
+  resolution_evidence_ids:
+  - EVID-007
+  why_open: 'CLOSED: the pinned 711da68 RepositorySpec already declares exact coordinate fields for fixture
+    cases, law sources and harness surface. The canonical ProductTopology schema requires coordinate equality
+    and the current compiler implements it.'
+  impact_if_unresolved: None for the resolved source identity premise; regression TASK-012 verifies and preserves
+    exact coordinate semantics.
+  resolution_phase: source_verification
+  kind: false_premise
+  verification_task_ids:
+  - TASK-012
+  operator_action_required: false
+- id: UNK-008
+  statement: v3.40.0 remains candidate_not_admitted and its admission timing is owned outside this campaign.
+  owner: AUTH-001
+  status: deferred
+  class: authority
+  blocking_task_ids: []
+  resolution_method: Run all proof as candidate_authority_rehearsal with the exact pinned schema/target identities.
+    Do not await global admission or infer it from green tests.
+  resolution_evidence_ids:
+  - EVID-001
+  - EVID-009
+  why_open: v3.40.0 candidate admission is controlled by .github and is not the authority of this compiler-only
+    campaign.
+  impact_if_unresolved: Every number is a rehearsal result and must be labelled as one.
+  resolution_phase: external_admission
+  kind: authority
+  verification_task_ids: []
+  operator_action_required: false
+- id: UNK-009
+  statement: PR 61 is merged; its squash merge is the pinned compiler main bfdb6bb. Its pre-squash head 3c640bf
+    is not an ancestor of the pin and must not be built on.
+  owner: AUTH-001
+  status: resolved
+  class: obsolete_claim
+  blocking_task_ids: []
+  resolution_method: 'Pin compiler baseline bfdb6bb and use a new branch; do not force-push the retired #61
+    branch or depend on pre-squash 3c640bf.'
+  resolution_evidence_ids:
+  - EVID-006
+  why_open: 'CLOSED: GitHub connector verified PR #61 merged at bfdb6bb66300a75942c949f18096d7b426cc063a, which
+    is the current main SHA used by this pack.'
+  impact_if_unresolved: No impact on the plan, because nothing depends on PR 61.
+  resolution_phase: source_verification
+  kind: obsolete_claim
+  verification_task_ids: []
+  operator_action_required: false
+- id: UNK-010
+  statement: Whether make pr can run in the execution environment (credentials, network, required checks) is
+    unverified.
+  owner: AUTH-001
+  status: open
+  class: external_capability
+  blocking_task_ids: []
+  resolution_method: At activation validate Cursor-Governance SSOT Makefile, Repo.mk, ops/make/publish.mk,
+    preflight, L4 and publisher. Publication from control-plane checkout with WS pointing at compiler worktree
+    and OPEN_PR=1. If denied, retain tested branch plus exact blocker; never raw-push or force-push.
+  resolution_evidence_ids:
+  - EVID-010
+  why_open: The controlling make pr target exists in Cursor-Governance; this session cannot prove the executor
+    workspace has valid credentials, L4 release state, network and repo write grants.
+  impact_if_unresolved: G5 is blocked and the work is handed back as a local branch.
+  resolution_phase: publication_preflight
+  kind: external_capability
+  verification_task_ids:
+  - TASK-014
+  operator_action_required: false
+- id: UNK-011
+  statement: Whether the compiler can ever be its own fixture-backed subject is a product question this campaign
+    does not answer.
+  owner: AUTH-001
+  status: deferred
+  class: scope
+  blocking_task_ids: []
+  resolution_method: Maintain the external 711da68 specimen as the acceptance subject. Do not mutate the compiler
+    topology merely to make it a test subject.
+  resolution_evidence_ids:
+  - EVID-002
+  why_open: Compiler self-as-subject is not required to demonstrate one fixture-backed node and would require
+    new authored compiler-domain law.
+  impact_if_unresolved: The compiler cannot self-demonstrate; the subject must be external.
+  resolution_phase: phase_2
+  kind: scope
+  verification_task_ids: []
+  operator_action_required: false
+- id: UNK-012
+  statement: The effect of executing generated suites on CI duration for a repository with 1,081 existing tests
+    is unmeasured.
+  owner: AUTH-002
+  status: open
+  class: performance
+  blocking_task_ids: []
+  resolution_method: Measure wall clock and case counts per run and compare to the baseline. Do not pre-block
+    code generation or make an unsupported CI-cost promise.
+  resolution_evidence_ids:
+  - EVID-003
+  why_open: Runtime costs cannot be known until the actual generated suite and mutation probes execute.
+  impact_if_unresolved: CI cost is unknown but not a correctness risk.
+  resolution_phase: execution_measurement
+  kind: performance
+  verification_task_ids:
+  - TASK-003
+  - TASK-008
+  operator_action_required: false
+summary:
+  total: 12
+  open: 4
+  resolved: 4
+  deferred: 4
+  blocking_pre_execution: 0
+  runtime_evidence_pending: 4
+  operator_decisions_required_before_local_work: 0

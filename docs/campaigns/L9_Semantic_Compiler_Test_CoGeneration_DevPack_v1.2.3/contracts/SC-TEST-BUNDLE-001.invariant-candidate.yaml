@@ -1,0 +1,61 @@
+schema: devpack.compiler-local-requirement-candidate/v2
+status: proposed_compiler_local_not_admitted
+admission_status: not_admitted
+namespace: compiler_local
+former_id: SC-TEST-BUNDLE-001
+retired_reason: SC-001..SC-028 are global semantic invariants referenced by requirements.invariant_refs. A
+  compiler-local product requirement must not borrow that namespace, must not be added to invariant_refs, and
+  must not fuse a structural claim with an evidence claim.
+owner: Quantum-L9/l9-semantic-compiler-engine
+placement:
+  file: product-topology.yaml
+  field: requirements.hard_constraints
+  field_kind: inline_constraint_list
+  invariant_refs_touched: false
+  count_effect: hard_constraints 16 -> 18; invariant_refs unchanged at 28
+clauses:
+- id: HC-BIRTH-CLOSURE-COMPLETE
+  kind: structural_completeness
+  statement: A node build claimed birth-ready MUST produce one structurally digest-verified artifact set consisting
+    of an installable node package, FixtureIR, ConformanceIR, a rendered executable pytest/v2 suite, fixture
+    vectors, an exact conformance driver binding or a typed refusal, static per-law coverage and compilation
+    provenance. All required members MUST be enumerated and sealed in the generated closure; missing, stale,
+    mismatched, or unauthenticated members MUST refuse structural birth readiness by name. No independent runtime
+    receipt or mutation result is required to produce this artifact set.
+  enforced_by:
+  - passes/birth_ready.py
+  - product/birth_closure.py
+  falsifiers:
+  - required_member_absent
+  - member_digest_mismatch
+  - stale_derived_fixture_in_closure
+- id: HC-BIRTH-EVIDENCE-STATE
+  kind: evidence_state
+  statement: An artifact MAY claim a generated, structurally ready suite before tests run, but MUST NOT claim
+    verified conformance or measured mutation discrimination until an independent owner-produced and cryptographically/structurally
+    verified post-run receipt binds the exact immutable compiled closure. The compiler MUST NOT rederive the
+    producer-owned birth_passable predicate and MUST NOT derive test expected values from SUT outputs. A post-run
+    refusal does not retroactively erase an otherwise valid structural build.
+  enforced_by:
+  - product/birth_closure.py
+  - tools/execute_subject.py
+  - tools/displacement_probe.py
+  - tools/verify_conformance_receipt.py
+  falsifiers:
+  - verified_claim_without_receipt
+  - birth_gate_defaulted_true
+  - generated_assertion_derived_from_SUT
+  clarification: Generated tests are not evidence that they executed. Independent receipt observation is post-build,
+    digest-bound, verified by producer; it must never block generating the suite it evaluates.
+scope:
+  applicable: node builds claimed birth-ready with an applicable conformance requirement
+  unaffected:
+  - ordinary partial node build
+  - non-node ProductKind semantics
+  - products with conformance_not_required
+authority_notes:
+- no new SC-* token may appear in product-topology.yaml
+- no entry may be added to requirements.invariant_refs by this campaign
+- v3.40.0 fixture and conformance contracts remain candidate_not_admitted
+- the requirement is compiler-local; promoting it to global law is a separate upstream request owned by Quantum-L9/.github
+version: 1.2.0

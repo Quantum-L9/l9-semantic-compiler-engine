@@ -1,0 +1,1961 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: compiler-test-cogeneration-v1-2-0
+  title: Compile tests from the spec alongside the code (compiler-only)
+  version: 1.2.2
+  created_at: '2026-11-21T00:00:00Z'
+  status: operator_intake
+  owner: operator
+  intended_drop_path: environment/program-execution/campaigns/compiler-test-cogeneration-v1-2-0/CAMPAIGN_SOURCE.yaml
+  repository_binding_note: 'Pinned baseline bfdb6bb is PR #61 squash merge; verify checkout and current governance
+    transport at activation. Read-only subject 711da68 already carries coordinate source declarations. v1.2.2
+    repair: B1 TASK-013 satisfiable; B2 independent runner is l9-conformance@b9d8153 run_closure (DEC-10, fallback
+    omits TASK-010); B3 final-suite re-execution ordering; B4 Gate_SDK pin bc1c74c (EVID-011); receipts committed
+    under docs/evidence; D2 hard 1.0; no handwritten test for any compiled product.'
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: Produce and measure law-grounded node tests from Stage 8/12, then hand a committed compiler-only
+    branch to the operator-authorized CTO coordinator for a separate governed make pr publication (PE worker
+    cannot publish).
+  mode: autonomous_local_execution_with_bounded_publication
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - targeted_validation
+  - deterministic_runtime_measurement
+  - owned_source_remediation
+  - complete_local_publication_handoff
+  pause_only_for:
+  - proved_missing_semantic_authority_material_to_an_intended_claim
+  - cross_repository_mutation_not_authorized
+  - security_or_secret_boundary
+  - governance_denies_publication_and_cannot_be_repaired_locally
+program:
+  id: compiler-test-cogeneration-v1-2-0
+  name: Compiler Test Co-Generation
+  version: 1.2.2
+  owner: operator
+  definition_status: activation_candidate
+  snapshot_at: '2026-11-21'
+  target_repository_id: Quantum-L9/l9-semantic-compiler-engine
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: Generate executable node tests from verified declared semantics so that no test for a compiled
+    product, node, component or other compiler output is ever handwritten; measure assertion coverage, generated-test-function
+    displacement and mutation discrimination on the existing State specimen; preserve independent post-build
+    conformance proof by the pinned l9-conformance runner.
+  problem_statement: Runtime test derivation and law coverage are not yet materialized together with the node
+    in normal build; the earlier plan conflated generated tests with product-authored cases and introduced
+    a prebuild runner receipt cycle.
+  target_state: 'Build first: installable node+FixtureIR+ConformanceIR+suite+vectors+driver-binding+compiled-law
+    coverage. Execute second: independent runner receipt+observed coverage+displacement+mutation evidence bound
+    to the immutable first-stage closure. All runtime unknowns are measured during the campaign, not demanded
+    before task creation. Native Program Execution ends at local handoff; outside Program Execution the same
+    authorized CTO may publish using governed make pr.'
+  scope:
+    include:
+    - src/l9_semantic_compiler/passes/
+    - src/l9_semantic_compiler/product/
+    - tools/
+    - product-topology.yaml
+    - docs/measurement/
+    - docs/evidence/
+    - CHANGELOG.md
+    - tests/test_*.py
+    exclude:
+    - any write to .github, l9-conformance, l9-harness, l9-ci-core, l9-repo-template
+    - any write to tests/specimens/**
+    - new global schema
+    - second conformance runner
+    - merge, release, deploy, migrate
+    - product_authored_source_or_fixture_mutation
+    - compiler_rederiving_external_birth_gate
+    - coordinate_fallback_from_filename_or_path
+    - handwritten_test_asserting_behavior_of_the_subject_compiled_node_or_generated_output
+    - receipts_or_metrics_stored_only_under_gitignored_.l9
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_require_explicit_operator_approval
+  - measurement_subject_is_read_only
+  - no_prebuild_runner_receipt_dependency
+  - execution_probes_run_only_after_task_implementation
+  - coordinate_match_requires_explicit_repository_source_entry
+  - metric_D2_is_generated_test_functions_not_autonomous_scenario_origin
+  - no_SUT_derived_expected_values
+  - program_execution_worker_does_not_push_or_open_PRs
+  - post_PEC_CTO_publication_is_separate_authorized_action
+  - no_handwritten_test_exercises_a_compiled_product_node_component_or_compiler_output_behavior
+  - only_the_compiler_emitted_suite_executes_against_the_subject_or_its_compiled_node
+  - handwritten_tests_may_verify_compiler_mechanics_only_never_product_behavior_expectations
+  - D2_is_a_hard_1_0_gate_with_no_floor
+  - independent_runner_is_l9_conformance_b9d8153_in_the_rehearsal_venv_never_the_compiler_venv
+  - rehearsal_venv_pins_gate_sdk_bc1c74c_by_commit
+  - campaign_receipts_are_committed_under_docs_evidence_never_gitignored_paths
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+targets:
+- id: TARGET-001
+  name: L9 semantic compiler engine
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-semantic-compiler-engine
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-semantic-compiler-engine
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: bfdb6bb66300a75942c949f18096d7b426cc063a
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: operator
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+- id: AUTH-003
+  responsibility: measurement_subject_read_only_custody
+  owner: product_semantic_owner_of_subject
+  scope:
+  - subject_laws
+  - subject_classification
+  - subject_interface_surface
+decisions:
+- id: DEC-01
+  statement: Only Quantum-L9/l9-semantic-compiler-engine is writable.
+  owner: AUTH-001
+  options:
+  - id: OPT-01A
+    description: Write only the compiler and treat every other repository as read-only evidence.
+  - id: OPT-01B
+    description: Include the conformance repository so runner gaps can be fixed in place.
+  selected_option_id: OPT-01A
+  question: Which repositories may this campaign write?
+  status: accepted
+  authority_id: AUTH-001
+- id: DEC-02
+  statement: The single executable test subject is the pinned, read-only State 711da68 specimen; 202a630 is
+    baseline comparator, with identical fixture case bytes at review time. Do not combine mutable trees.
+  owner: AUTH-001
+  options:
+  - id: OPT-02A
+    description: Execute on the 711da68 specimen with its own source.tar.gz and driver; compare authored fixture
+      law/case bytes to 202a630.
+  - id: OPT-02B
+    description: Measure on the compiler itself by declaring a law index for its own build.
+  selected_option_id: OPT-02A
+  question: What is the measurement subject?
+  status: accepted
+  authority_id: AUTH-001
+- id: DEC-03
+  statement: Displacement D1/D2/D3 is the terminal value; a rendered suite is a milestone.
+  owner: AUTH-001
+  options:
+  - id: OPT-03A
+    description: Require a measured displacement receipt before any convergence verdict.
+  - id: OPT-03B
+    description: Accept a rendered suite and a green conformance run as the result.
+  selected_option_id: OPT-03A
+  question: What counts as the terminal result?
+  status: accepted
+  authority_id: AUTH-001
+- id: DEC-04
+  statement: Generated tests must execute against the subject's real source in this campaign.
+  owner: AUTH-001
+  options:
+  - id: OPT-04A
+    description: Execute the compiler-emitted suite through the pinned independent l9-conformance runner (run_closure
+      over the Phase A birth-closure) on extracted source.
+  - id: OPT-04B
+    description: Treat rendering plus static checks as sufficient evidence of executability.
+  selected_option_id: OPT-04A
+  question: Must generated tests execute in this campaign?
+  status: accepted
+  authority_id: AUTH-001
+- id: DEC-05
+  statement: Phase A static compiled law-coverage belongs in the immutable birth closure. Phase B execution
+    verdicts, displacement/mutation results and conformance receipt belong to a separate digest-bound evidence
+    layer over that closure, never create a readback/hash cycle.
+  owner: AUTH-001
+  options:
+  - id: OPT-05A
+    description: Write derived coverage into the immutable closure; append independently verified runtime evidence
+      into a detached, digest-bound qualification envelope, referenced by closure digest.
+  - id: OPT-05B
+    description: Keep both records as campaign logs outside the artifact.
+  selected_option_id: OPT-05A
+  question: Where do coverage and displacement records live?
+  status: accepted
+  authority_id: AUTH-001
+- id: DEC-06
+  statement: Build-ready structural checks precede execution; after-run qualification consumes the independently
+    verified conformance birth_gate without re-derivation.
+  owner: AUTH-001
+  options:
+  - id: OPT-06A
+    description: After materialization and runner execution, verify the producer-owned receipt and birth_gate
+      with exact closure digest; no prebuild circular dependency.
+  - id: OPT-06B
+    description: Require an execution receipt before generating the node/suite or recompute birth_passable
+      inside the compiler.
+  selected_option_id: OPT-06A
+  question: How is independent birth passability consumed without a build-execution dependency cycle?
+  status: accepted
+  authority_id: AUTH-001
+- id: DEC-07
+  statement: Authority ceiling is candidate_authority_rehearsal on the v3.40.0 candidate binding.
+  owner: AUTH-001
+  options:
+  - id: OPT-07A
+    description: Report every number as a rehearsal under candidate authority.
+  - id: OPT-07B
+    description: Treat the assumed_admitted_bundle lock as sufficient for admitted-authority claims.
+  selected_option_id: OPT-07A
+  question: Under what authority ceiling are results reported?
+  status: accepted
+  authority_id: AUTH-001
+- id: DEC-08
+  statement: Use already-supported exact RepositorySpec coordinate resolution; forbid path or filename fallback
+    and keep schema owners read-only.
+  owner: AUTH-001
+  options:
+  - id: OPT-08A
+    description: Retain declared coordinate matching plus digest/path containment; test negative cases and
+      do not change global schema.
+  - id: OPT-08B
+    description: Add implicit path-only matching, violating the exact global source-ref contract.
+  selected_option_id: OPT-08A
+  question: How do fixture refs resolve under the existing admitted or candidate law?
+  status: accepted
+  authority_id: AUTH-001
+- id: DEC-09
+  statement: The PE worker is local-commit-only. It prepares a governed publication handoff without pushing;
+    immediately after it terminates the authorized CTO/coordinator uses current Cursor-Governance make pr,
+    subject to L4 and actual permissions, without extra discretionary pause.
+  owner: AUTH-001
+  options:
+  - id: OPT-09A
+    description: PE creates a complete scope-bound handoff and committed branch; the same CTO/coordinator completes
+      a separate governed PR publication call after local execution, if host authority permits.
+  - id: OPT-09B
+    description: Stop for a redundant human review checkpoint after every local wave or use raw push.
+  selected_option_id: OPT-09A
+  question: How does the work reach the repository?
+  status: accepted
+  authority_id: AUTH-001
+- id: DEC-10
+  statement: The independent runner and receipt producer is Quantum-L9/l9-conformance at b9d8153797f053712443e96b328cd49babe4f856
+    (its main at review), installed by commit into the rehearsal venv only and invoked as l9_conformance.runner.run_closure
+    over the compiler's Phase A conformance closure; receipts are verified with l9_conformance.receipt.verify_receipt.
+    If that exact pin cannot be installed in the executor, the live birth_gate claim is omitted from scope.
+  owner: AUTH-001
+  options:
+  - id: OPT-10A
+    description: Install l9-conformance@b9d8153 into the rehearsal venv and consume its real receipt and producer-owned
+      birth_gate.
+  - id: OPT-10B
+    description: Fallback only on a recorded install failure of the exact pin; TASK-010 is superseded, GATE-004
+      evaluates TASK-011 alone, and no independent-qualification or birth_gate claim is made.
+  selected_option_id: OPT-10A
+  question: Which runner produces the independent receipt and birth_gate, and what happens if it cannot be installed?
+  status: accepted
+  authority_id: AUTH-001
+unknowns:
+- id: UNK-001
+  statement: The subject's rendered suite has never been executed by the compiler, so it is unknown whether
+    the rehearsal venv and the declared driver can run all 73 executable cases.
+  owner: AUTH-002
+  status: open
+  blocking_task_ids: []
+  resolution_method: TASK-003 builds the rehearsal venv with Gate_SDK pinned to bc1c74c (EVID-011) and l9-conformance
+    pinned to b9d8153 (DEC-10), compiles the Phase A closure, runs l9-conformance run_closure on the pinned 711da68
+    specimen using isolated source extraction, and records per-case verdicts. A known all-error outcome (EVID-012)
+    is classified, not masked; a compiler-owned closure omission is repaired in scope, a product-owned gap is an
+    AUTH-003 finding.
+  resolution_evidence_ids:
+  - EVID-003
+  verification_task_ids:
+  - TASK-003
+  resolution_phase: execution
+- id: UNK-002
+  statement: Three executable laws (STATE-GATE-001, STATE-EVENT-OPT-001, STATE-AMBIGUITY-001) appear misclassified
+    as fixture_replay; their correct verification class is the subject owner's decision, not the compiler's.
+  owner: AUTH-003
+  status: accepted_risk
+  blocking_task_ids: []
+  resolution_method: Record the exact law statement and all declared actions, observations and existing witnesses.
+    Emit a source-owner finding if no legitimate assertion is derivable. Keep the original class and never
+    count an evidence-free disposition as an assertion; do not require external reclassification to perform
+    compiler work. Native Program Execution status accepted_risk represents explicitly accepted out-of-scope
+    nonclaim; it does not establish evidence or admission.
+  resolution_evidence_ids:
+  - EVID-002
+  - EVID-007
+  verification_task_ids:
+  - TASK-009
+  resolution_phase: external_owner_only_if_claimed
+  impact_if_unresolved: No right to reclassify source-owned laws in read-only State. Preserve the original
+    class and report any uncovered assertions as such; D1 asserted target is independently measured.
+  why_open: The source-owned fixture_replay classifications must not be changed from an external read-only
+    specimen, and an uncovered assertion alone does not prove the class is wrong.
+- id: UNK-003
+  statement: Whether ten eligible deterministic mutant sites exist in the subject's extracted source without
+    changing a public signature or failing to import.
+  owner: AUTH-002
+  status: open
+  blocking_task_ids: []
+  resolution_method: TASK-003 verifies/extracts the archive; TASK-002 declares eligible deterministic source
+    mutants before running any mutant. Count and distinct semantic targets are measured, not guessed. Insufficient
+    eligible mutants is a measured acceptance limitation, not a preflight question.
+  resolution_evidence_ids:
+  - EVID-003
+  - EVID-007
+  verification_task_ids:
+  - TASK-003
+  - TASK-002
+  - TASK-008
+  resolution_phase: execution
+- id: UNK-004
+  statement: D2 has no hand-written baseline because the subject specimen carries no product test suite, so
+    displacement is measured against executable-case coverage rather than against a human-written suite that
+    does not exist.
+  owner: AUTH-001
+  status: resolved
+  blocking_task_ids: []
+  resolution_method: Use the retained D2 formula against 73 declared executable cases; record fixture-case
+    authorship separately and forbid claiming every test scenario was autonomously derived from law. Distinguish
+    D1 test meaning and D3 discrimination.
+  resolution_evidence_ids:
+  - EVID-002
+  - EVID-004
+  verification_task_ids:
+  - TASK-008
+  resolution_phase: pack_decision
+- id: UNK-005
+  statement: Generalisation beyond one subject is unproven; no second fixture-backed product with executable
+    source exists in the repository.
+  owner: AUTH-001
+  status: accepted_risk
+  blocking_task_ids: []
+  resolution_method: Closeout states single-subject evidence only. A second product must be admitted as a separately
+    authorized follow-up, not required to execute this campaign. Native Program Execution status accepted_risk
+    represents explicitly accepted out-of-scope nonclaim; it does not establish evidence or admission.
+  resolution_evidence_ids:
+  - EVID-002
+  verification_task_ids: []
+  resolution_phase: phase_2
+  why_open: Second independent product is outside this single-subject campaign and absent from its declared
+    inputs.
+- id: UNK-006
+  statement: The compiler emits no birth_gate field anywhere in src, so the receipt it must consume may lack
+    the field until the runner produces it.
+  owner: AUTH-002
+  status: resolved
+  blocking_task_ids: []
+  resolution_method: Do not add a receipt requirement to pre-build passes/birth_ready.py. TASK-010 verifies
+    the final runner receipt AFTER node and suite materialization, using the producer-owned verifier l9_conformance.receipt.verify_receipt
+    at b9d8153 and exact subject/closure digests; absent, false and mismatch cause typed post-run qualification
+    refusals. If the pin cannot be installed, DEC-10 OPT-10B omits the claim.
+  resolution_evidence_ids:
+  - EVID-005
+  - EVID-008
+  verification_task_ids:
+  - TASK-010
+  resolution_phase: source_verification_and_design
+  impact_if_unresolved: The producer contract is verified. An absent or false actual post-execution receipt
+    blocks only Phase B qualified evidence, not Phase A compilation.
+- id: UNK-007
+  statement: Historical allegation that the State fixture, law and harness entries did not declare source coordinates.
+    Exact repository inspection shows that allegation was false at compiler main bfdb6bb.
+  owner: AUTH-001
+  status: resolved
+  blocking_task_ids: []
+  resolution_method: Reject the proposed implicit path-fallback behavior. TASK-012 preserves exact coordinate-to-one-entry
+    resolution, digest checks, and typed missing/ambiguous/escape refusals. No .github schema edit is requested.
+  resolution_evidence_ids:
+  - EVID-007
+  verification_task_ids:
+  - TASK-012
+  resolution_phase: source_verification
+  impact_if_unresolved: None for the resolved source identity premise; regression TASK-012 verifies and preserves
+    exact coordinate semantics.
+- id: UNK-008
+  statement: v3.40.0 remains candidate_not_admitted and its admission timing is owned outside this campaign.
+  owner: AUTH-001
+  status: accepted_risk
+  blocking_task_ids: []
+  resolution_method: Run all proof as candidate_authority_rehearsal with the exact pinned schema/target identities.
+    Do not await global admission or infer it from green tests. Native Program Execution status accepted_risk
+    represents explicitly accepted out-of-scope nonclaim; it does not establish evidence or admission.
+  resolution_evidence_ids:
+  - EVID-001
+  - EVID-009
+  verification_task_ids: []
+  resolution_phase: external_admission
+  why_open: v3.40.0 candidate admission is controlled by .github and is not the authority of this compiler-only
+    campaign.
+- id: UNK-009
+  statement: PR 61 is merged; its squash merge is the pinned compiler main bfdb6bb. Its pre-squash head 3c640bf
+    is not an ancestor of the pin and must not be built on.
+  owner: AUTH-001
+  status: resolved
+  blocking_task_ids: []
+  resolution_method: 'Pin compiler baseline bfdb6bb and use a new branch; do not force-push the retired #61
+    branch or depend on pre-squash 3c640bf.'
+  resolution_evidence_ids:
+  - EVID-006
+  verification_task_ids: []
+  resolution_phase: source_verification
+- id: UNK-010
+  statement: Whether make pr can run in the execution environment (credentials, network, required checks) is
+    unverified.
+  owner: AUTH-001
+  status: open
+  blocking_task_ids: []
+  resolution_method: At activation validate Cursor-Governance SSOT Makefile, Repo.mk, ops/make/publish.mk,
+    preflight, L4 and publisher. Publication from control-plane checkout with WS pointing at compiler worktree
+    and OPEN_PR=1. If denied, retain tested branch plus exact blocker; never raw-push or force-push.
+  resolution_evidence_ids:
+  - EVID-010
+  verification_task_ids:
+  - TASK-014
+  resolution_phase: publication_preflight
+- id: UNK-011
+  statement: Whether the compiler can ever be its own fixture-backed subject is a product question this campaign
+    does not answer.
+  owner: AUTH-001
+  status: accepted_risk
+  blocking_task_ids: []
+  resolution_method: Maintain the external 711da68 specimen as the acceptance subject. Do not mutate the compiler
+    topology merely to make it a test subject. Native Program Execution status accepted_risk represents explicitly
+    accepted out-of-scope nonclaim; it does not establish evidence or admission.
+  resolution_evidence_ids:
+  - EVID-002
+  verification_task_ids: []
+  resolution_phase: phase_2
+  why_open: Compiler self-as-subject is not required to demonstrate one fixture-backed node and would require
+    new authored compiler-domain law.
+- id: UNK-012
+  statement: The effect of executing generated suites on CI duration for a repository with 1,081 existing tests
+    is unmeasured.
+  owner: AUTH-002
+  status: open
+  blocking_task_ids: []
+  resolution_method: Measure wall clock and case counts per run and compare to the baseline. Do not pre-block
+    code generation or make an unsupported CI-cost promise.
+  resolution_evidence_ids:
+  - EVID-003
+  verification_task_ids:
+  - TASK-003
+  - TASK-008
+  resolution_phase: execution_measurement
+evidence_requirements:
+- id: EVID-001
+  claim: The target repository identity and pre-execution revision are recorded at admission, and the authority
+    ceiling is declared.
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-semantic-compiler-engine
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  - GATE-006
+  contradicts: []
+- id: EVID-002
+  claim: The subject's law index, case dispositions and per-law assertions are counted from the pinned specimen.
+  source_type: repository_inspection
+  source_location: tests/specimens/l9-state-711da68/fixtures/conformance/STATE_FIXTURE_CASES.yaml (sha256 90e55346e9c3f258a1c631bb77a533f47a4a918c45c8edf63f12d2e3175fb1e8,
+    byte-identical to the 202a630 comparator)
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  - GATE-003
+  contradicts: []
+- id: EVID-003
+  claim: The compiler-emitted suite, compiled from the final Phase A closure, executes against the extracted
+    subject through l9-conformance@b9d8153 run_closure and produces per-case verdicts; the W0 run is retained
+    separately as the baseline.
+  source_type: execution_receipt
+  source_location: docs/evidence/execution/receipt.json (final); docs/evidence/execution/baseline-receipt.json
+    (W0)
+  collection_method: command_execution
+  freshness: collect_at_gate
+  producer: controller
+  supports:
+  - GATE-002
+  - GATE-003
+  contradicts: []
+- id: EVID-004
+  claim: Coverage and displacement records are present in the closure and recomputable from committed artifacts.
+  source_type: artifact_digest
+  source_location: docs/evidence/closure/coverage.yaml, docs/evidence/closure/manifest.json and docs/evidence/displacement/receipt.json
+  collection_method: command_execution
+  freshness: collect_at_gate
+  producer: controller
+  supports:
+  - GATE-003
+  contradicts: []
+- id: EVID-005
+  claim: Birth-ready consumes birth_gate and refuses absent, false and mismatched receipts.
+  source_type: test_result
+  source_location: tests/test_conformance_receipt.py
+  collection_method: command_execution
+  freshness: collect_at_gate
+  producer: controller
+  supports:
+  - GATE-004
+  contradicts: []
+- id: EVID-006
+  claim: 'GitHub PR #61 is merged and its merge commit is the pinned compiler main revision bfdb6bb66300a75942c949f18096d7b426cc063a.'
+  source_type: repository_inspection
+  source_location: https://github.com/Quantum-L9/l9-semantic-compiler-engine/pull/61
+  collection_method: read_only_inspection
+  freshness: verified_2026-11-21
+  producer: architect_source_read
+  supports:
+  - GATE-001
+  contradicts: []
+- id: EVID-007
+  claim: State 711da68 RepositorySpec already has authoritative source entries with exact coordinate fields;
+    compiler declared_sources and global product_topology require coordinate equality.
+  source_type: repository_inspection
+  source_location: compiler@bfdb6bb/tests/specimens/l9-state-711da68/repository-spec.yaml; src/l9_semantic_compiler/passes/declared_sources.py;
+    .github@08b2d072/semantics/product_topology.schema.yaml
+  collection_method: read_only_inspection
+  freshness: verified_2026-11-21
+  producer: architect_source_read
+  supports:
+  - GATE-005
+  contradicts: []
+- id: EVID-008
+  claim: l9-conformance publishes a receipt schema with observation_or_outcome.birth_gate.birth_passable; the
+    compiler should consume it after build/runner execution rather than before birth-ready compilation.
+  source_type: repository_inspection
+  source_location: https://github.com/Quantum-L9/l9-conformance/blob/b9d8153797f053712443e96b328cd49babe4f856/schemas/conformance-receipt-1.schema.json;
+    https://github.com/Quantum-L9/l9-conformance/blob/b9d8153797f053712443e96b328cd49babe4f856/l9_conformance/receipt.py
+    (birth_gate, verify_receipt); https://github.com/Quantum-L9/l9-conformance/blob/b9d8153797f053712443e96b328cd49babe4f856/l9_conformance/runner.py
+    (ClosureRunRequest, run_closure)
+  collection_method: read_only_inspection
+  freshness: verified_2026-11-21
+  producer: architect_source_read
+  supports:
+  - GATE-004
+  contradicts: []
+- id: EVID-009
+  claim: Global fixture and conformance IR v3.40.0 are candidate authority, so all evidence retains candidate_authority_rehearsal
+    ceiling.
+  source_type: repository_inspection
+  source_location: https://github.com/Quantum-L9/.github/blob/main/docs/semantic-foundation/v3.40.0/README.md
+  collection_method: read_only_inspection
+  freshness: verified_2026-11-21
+  producer: architect_source_read
+  supports:
+  - GATE-003
+  contradicts: []
+- id: EVID-010
+  claim: The governed PR target lives in Cursor-Governance Repo.mk / ops/make/publish.mk; the compiler Makefile
+    implements setup validate check test and has no local pr target.
+  source_type: repository_inspection
+  source_location: https://github.com/Quantum-L9/Cursor-Governance/blob/main/ops/make/publish.mk; https://github.com/Quantum-L9/l9-semantic-compiler-engine/blob/main/Repo.mk
+  collection_method: read_only_inspection
+  freshness: verified_2026-11-21
+  producer: architect_source_read
+  supports:
+  - GATE-006
+  contradicts: []
+- id: EVID-011
+  claim: The 711da68 subject's movable dependency constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1
+    was built against Gate_SDK commit bc1c74c06d70126e82eba73c47df8f2f2af4bc2b; the rehearsal venv pins it with
+    --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b.
+  source_type: repository_inspection
+  source_location: compiler@bfdb6bb/tests/specimens/l9-state-711da68/repository-spec.yaml packaging.gate_sdk_constraint.observed_resolution
+    (commit bc1c74c, observed 2026-11-11, clean uv install); git ls-remote Gate_SDK refs/tags/v1 = bc1c74c (2026-11-21);
+    compiler@bfdb6bb/tests/test_build_rehearsal_venv.py SHA constant
+  collection_method: read_only_inspection
+  freshness: verified_2026-11-21
+  producer: architect_source_read
+  supports:
+  - GATE-001
+  contradicts: []
+- id: EVID-012
+  claim: The l9-conformance@b9d8153 compiled-closure fixture for l9-state-711da68 (compiler 57f91c0) records that
+    a run over the closure yields error for every executable case because the node artifact omits l9_state/retention.py
+    and the driver reads product data files the closure does not declare, while the same suite against product
+    source passes 73 and leaves 1 unresolved.
+  source_type: repository_inspection
+  source_location: https://github.com/Quantum-L9/l9-conformance/blob/b9d8153797f053712443e96b328cd49babe4f856/testdata/compiled-closures/l9-state-711da68/PROVENANCE.md
+  collection_method: read_only_inspection
+  freshness: verified_2026-11-21
+  producer: architect_source_read
+  supports:
+  - GATE-001
+  - GATE-004
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: baseline_and_instrument
+  objective: Reproduce the baseline and build the measurement instrument without changing compiler behaviour.
+  owner: AUTH-002
+  target_id: TARGET-001
+- id: WS-02
+  name: executable_traceable_suite
+  objective: Make the rendered suite execute and trace every test to a case.
+  owner: AUTH-002
+  target_id: TARGET-001
+- id: WS-03
+  name: derivation_and_measurement
+  objective: Add derivation identity, coverage and displacement records, and derive every law-grounded assertion
+    the verified semantics permit.
+  owner: AUTH-002
+  target_id: TARGET-001
+- id: WS-04
+  name: post_execution_receipt_and_readback
+  objective: Consume the independent conformance birth gate after artifact creation, and verify the compiled
+    closure after write.
+  owner: AUTH-002
+  target_id: TARGET-001
+- id: WS-05
+  name: coordinate_resolution_and_requirements
+  objective: Preserve exact coordinate source resolution, negative checks and compiler-local build/test evidence
+    requirements.
+  owner: AUTH-002
+  target_id: TARGET-001
+- id: WS-06
+  name: governed_publication_handoff
+  objective: Write and verify the PR publication handoff record, limited to local commit; external CTO publication
+    is out of PE worker authority.
+  owner: AUTH-001
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-001
+  to: TASK-003
+  kind: requires
+- from: TASK-003
+  to: TASK-002
+  kind: requires
+- from: TASK-003
+  to: TASK-004
+  kind: requires
+- from: TASK-004
+  to: TASK-005
+  kind: requires
+- from: TASK-005
+  to: TASK-006
+  kind: requires
+- from: TASK-006
+  to: TASK-009
+  kind: requires
+- from: TASK-005
+  to: TASK-007
+  kind: requires
+- from: TASK-009
+  to: TASK-007
+  kind: requires
+- from: TASK-009
+  to: TASK-008
+  kind: requires
+- from: TASK-009
+  to: TASK-011
+  kind: requires
+- from: TASK-002
+  to: TASK-008
+  kind: requires
+- from: TASK-003
+  to: TASK-008
+  kind: requires
+- from: TASK-007
+  to: TASK-008
+  kind: requires
+- from: TASK-008
+  to: TASK-010
+  kind: requires
+- from: TASK-007
+  to: TASK-011
+  kind: requires
+- from: TASK-012
+  to: TASK-014
+  kind: requires
+- from: TASK-013
+  to: TASK-014
+  kind: requires
+- from: TASK-010
+  to: TASK-014
+  kind: requires
+- from: TASK-011
+  to: TASK-014
+  kind: requires
+waves:
+- id: W0
+  name: baseline_and_instrument
+  task_ids:
+  - TASK-001
+  - TASK-003
+  - TASK-002
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+- id: W1
+  name: traceability
+  task_ids:
+  - TASK-004
+  - TASK-005
+  predecessor_wave_ids:
+  - W0
+  exit_gate_ids:
+  - GATE-002
+- id: W2
+  name: derivation_and_measurement
+  task_ids:
+  - TASK-006
+  - TASK-009
+  - TASK-007
+  - TASK-008
+  predecessor_wave_ids:
+  - W1
+  exit_gate_ids:
+  - GATE-003
+- id: W3
+  name: birth
+  task_ids:
+  - TASK-010
+  - TASK-011
+  predecessor_wave_ids:
+  - W2
+  exit_gate_ids:
+  - GATE-004
+- id: W4
+  name: resolution_and_requirements
+  task_ids:
+  - TASK-012
+  - TASK-013
+  predecessor_wave_ids:
+  - W1
+  exit_gate_ids:
+  - GATE-005
+- id: W5
+  name: governed_publication_handoff
+  task_ids:
+  - TASK-014
+  predecessor_wave_ids:
+  - W3
+  - W4
+  exit_gate_ids:
+  - GATE-006
+tasks:
+- id: TASK-001
+  title: Reproduce the law coverage baseline
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: Create the reporter, measure 202a630 historical authoring baseline and verify the 711da68 law
+    index and case bytes are equivalent, then bind all subsequent runtime tests to 711da68 alone.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-02
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-002
+  paths:
+  - tools/law_coverage_report.py
+  - docs/measurement/BASELINE.md
+  - tests/test_law_coverage_report.py
+  consumers:
+  - controller
+  - operator
+  entrypoints:
+  - python tools/law_coverage_report.py
+  actions:
+  - count_laws_cases_and_assertions_from_the_pinned_subject
+  - record_the_baseline_with_the_command_that_produced_it
+  acceptance:
+  - id: AC-001
+    statement: The reporter reproduces 22/27 asserted, 31 laws and 74 cases, and names the five laws without
+      an assertion.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-001
+    method: command
+    command_or_inspection: python tools/law_coverage_report.py --subject tests/specimens/l9-state-202a630 --assert
+      d1_asserted=22/27
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - subject_path_absent
+  - law_index_missing
+  - case_citing_unknown_law
+  rollback:
+    strategy: delete_added_paths
+    trigger: validation_failure
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: two_new_paths
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-002
+  title: Declare ten deterministic mutants
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: After TASK-003 has safely exposed the digest-verified source, declare deterministic eligible mutants
+    and their byte identities before running a single mutant; record any lack of eligible distinct sites rather
+    than invent sites.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-03
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-002
+  paths:
+  - tools/displacement_probe.py
+  - tests/test_displacement_probe.py
+  - docs/evidence/displacement/mutants.json
+  consumers:
+  - controller
+  entrypoints:
+  - python tools/displacement_probe.py
+  actions:
+  - implement_deterministic_mutant_selection
+  - write_the_declared_mutant_list_with_digests
+  acceptance:
+  - id: AC-002
+    statement: Ten eligible, distinct, reproducibly predeclared mutants if the verified subject supplies that
+      many; otherwise report actual eligible count as a failed numerical acceptance gate without inventing
+      a mutation.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-002
+    method: command
+    command_or_inspection: python tools/displacement_probe.py declare --subject tests/specimens/l9-state-711da68
+      --count 10 --out docs/evidence/displacement/mutants.json --require-deterministic
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - fewer_than_ten_eligible_sites
+  - mutant_failing_to_import
+  - mutant_changing_public_signature
+  rollback:
+    strategy: remove_subcommand_and_output
+    trigger: validation_failure
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: one_tool_and_one_scratch_directory
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-003
+  title: Execute the rendered suite end to end
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: Create the execution integration, verify/read-only extract 711da68 source.tar.gz in an isolated
+    workspace, build the rehearsal venv with tools/build_rehearsal_venv.py --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b
+    --with pytest==9.1.1 plus l9-conformance @ git+https://github.com/Quantum-L9/l9-conformance.git@b9d8153797f053712443e96b328cd49babe4f856
+    (network needed for this build only), compile the Phase A birth-closure, run l9_conformance.runner.run_closure
+    with the rehearsal interpreter, and record the W0 baseline receipt with per-case verdicts. The compiler-owned
+    tools/run_conformance_suite.py is not the qualifying runner. The tool is authored by this task BEFORE its
+    validation command is invoked. On an install failure of the l9-conformance pin record the exact error and
+    apply DEC-10 OPT-10B.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-04
+  - DEC-10
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-002
+  paths:
+  - tools/execute_subject.py
+  - tests/test_execute_subject.py
+  - docs/evidence/execution/baseline-receipt.json
+  - docs/evidence/execution/rehearsal-venv-receipt.json
+  consumers:
+  - controller
+  entrypoints:
+  - python tools/execute_subject.py
+  actions:
+  - extract_the_subject_into_a_temporary_root
+  - build_rehearsal_venv_with_commit_pins_from_EVID_011_and_DEC_10
+  - compile_phase_a_closure_and_invoke_l9_conformance_run_closure
+  - retain_the_receipt_with_per_case_verdicts
+  - create_runner_wrapper_before_validation
+  - verify_archive_digest_before_extraction
+  - do_not_import_subject_in_compiler_core
+  acceptance:
+  - id: AC-003
+    statement: The l9-conformance receipt assigns a verdict to all 73 executable cases (pass/fail/error/unresolved
+      counted separately; error is never reported as executed-and-passing), records both pins, and the specimen
+      tree digest is unchanged before and after the run.
+    required_evidence_types:
+    - execution_receipt
+  validation:
+  - id: VAL-003
+    method: command
+    command_or_inspection: python tools/execute_subject.py --subject tests/specimens/l9-state-711da68 --out
+      docs/evidence/execution/baseline-receipt.json --require-verdicts 73
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - suite_renders_but_collects_zero_tests
+  - runner_returns_only_unresolved
+  - specimen_modified_during_run
+  - moving_ref_dependency_installed_without_commit_pin
+  - handwritten_test_collected_against_the_subject
+  rollback:
+    strategy: remove_tool_and_scratch_output
+    trigger: validation_failure_or_stop_condition
+    validation: git status --short
+  risk:
+    tier: T3
+    reversibility: reversible
+    blast_radius: one_tool_and_one_scratch_directory
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-004
+  title: Trace every rendered test to a case
+  definition_status: ready
+  workstream_id: WS-02
+  wave_id: W1
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: CHANGE
+  objective: Emit the case id on every rendered test function and refuse to render an untraceable test.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-03
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-002
+  paths:
+  - src/l9_semantic_compiler/passes/pytest_suite.py
+  - tests/test_pytest_suite.py
+  consumers:
+  - controller
+  entrypoints:
+  - python -m pytest -q tests/test_pytest_suite.py
+  actions:
+  - bind_each_rendered_test_to_its_case_id
+  - refuse_untraceable_emission
+  acceptance:
+  - id: AC-004
+    statement: Every rendered test function carries a resolvable case id and an untraceable test is refused.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-004
+    method: command
+    command_or_inspection: python -m pytest -q tests/test_pytest_suite.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - case_without_id
+  - test_outside_case_table
+  - duplicate_case_id_for_distinct_tests
+  rollback:
+    strategy: revert_commit
+    trigger: validation_failure
+    validation: git diff --stat
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: one_pass
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-002
+- id: TASK-005
+  title: Emit the per-law assertion table
+  definition_status: ready
+  workstream_id: WS-02
+  wave_id: W1
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: CHANGE
+  objective: Carry, per case, the assertions actually bound with their law refs, so coverage is computed from
+    the IR rather than by re-parsing source documents.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-05
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-002
+  paths:
+  - src/l9_semantic_compiler/passes/conformance_ir.py
+  - tests/test_conformance_ir.py
+  consumers:
+  - controller
+  entrypoints:
+  - python -m pytest -q tests/test_conformance_ir.py
+  actions:
+  - emit_assertion_table_per_case
+  - surface_executable_cases_with_zero_assertions
+  acceptance:
+  - id: AC-005
+    statement: The IR exposes every bound assertion with its law ref, and an executable case with zero assertions
+      is visible rather than dropped.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-005
+    method: command
+    command_or_inspection: python -m pytest -q tests/test_conformance_ir.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - assertion_citing_unknown_law
+  - duplicate_assertion_id
+  - executable_case_with_zero_assertions
+  rollback:
+    strategy: revert_commit
+    trigger: validation_failure
+    validation: git diff --stat
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: one_pass
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-002
+- id: TASK-006
+  title: Give derived fixtures a derivation identity
+  definition_status: ready
+  workstream_id: WS-03
+  wave_id: W2
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: Generate semantic-source-traced fixtures and missing assertions where approved law forms and declared
+    surfaces determine the behavior, using existing FixtureIR rather than adding a new schema; record exact
+    derivation profile and digest and refuse invented expectations.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-05
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-002
+  paths:
+  - src/l9_semantic_compiler/passes/fixture_lowering.py
+  - tests/test_fixture_lowering.py
+  consumers:
+  - controller
+  entrypoints:
+  - python -m pytest -q tests/test_fixture_lowering.py
+  actions:
+  - carry_profile_ref_and_digest
+  - refuse_unresolved_and_stale_derivations
+  - independently_derive_assertion_expected_values_from_contracts
+  - do_not_treat_authored_fixture_cases_as_automatically_synthesised
+  acceptance:
+  - id: AC-006
+    statement: A derived fixture names its profile and digest, and a changed input digest marks it stale and
+      blocks the closure.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-006
+    method: command
+    command_or_inspection: python -m pytest -q tests/test_fixture_lowering.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - profile_path_escaping_repository
+  - digest_over_normalised_bytes
+  - stale_fixture_entering_closure
+  rollback:
+    strategy: revert_commit
+    trigger: validation_failure
+    validation: git diff --stat
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: one_pass
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-003
+- id: TASK-007
+  title: Write the coverage record into the closure
+  definition_status: ready
+  workstream_id: WS-03
+  wave_id: W2
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: Compute coverage.yaml from the assertion table with per-law rows and a summary that is recomputed,
+    never asserted.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-05
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-002
+  paths:
+  - src/l9_semantic_compiler/product/birth_closure.py
+  - tools/law_coverage_report.py
+  - tests/test_birth_closure.py
+  - docs/evidence/closure/coverage.yaml
+  - docs/evidence/closure/manifest.json
+  consumers:
+  - controller
+  entrypoints:
+  - python tools/law_coverage_report.py
+  actions:
+  - compute_per_law_rows_from_the_assertion_table
+  - write_coverage_record_into_the_closure
+  acceptance:
+  - id: AC-007
+    statement: The closure carries coverage.yaml whose summary is recomputable from its rows and which names
+      every executable law.
+    required_evidence_types:
+    - artifact_digest
+  validation:
+  - id: VAL-007
+    method: command
+    command_or_inspection: python tools/law_coverage_report.py --closure docs/evidence/closure --assert coverage_record_present=true
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - summary_disagreeing_with_rows
+  - disposition_without_owner
+  - not_executable_on_fixture_replay_law
+  rollback:
+    strategy: remove_member_and_writer_call
+    trigger: validation_failure
+    validation: git diff --stat
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: one_writer_and_one_member
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-003
+- id: TASK-008
+  title: Measure displacement and mutation kill
+  definition_status: ready
+  workstream_id: WS-03
+  wave_id: W2
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: After TASK-006/009 have changed lowering, recompile the final Phase A closure and suite, re-execute
+    it through l9-conformance run_closure to produce the final receipt bound to that closure digest, then run the
+    previously frozen deterministic mutants against the generated suite alone; measure D1 D2 D3. D2 means tests
+    rendered from authored fixture cases, not autonomous authoring of new semantic scenarios. Report mutation
+    errors separately.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-03
+  - DEC-10
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-003
+  paths:
+  - tools/displacement_probe.py
+  - tests/test_displacement_probe.py
+  - docs/evidence/execution/receipt.json
+  - docs/evidence/displacement/receipt.json
+  consumers:
+  - controller
+  - operator
+  entrypoints:
+  - python tools/displacement_probe.py
+  actions:
+  - re_execute_the_final_suite_and_bind_receipt_to_final_closure_digest
+  - run_the_suite_per_mutant_with_hand_written_tests_excluded
+  - emit_the_displacement_receipt_with_counts_and_mutants
+  acceptance:
+  - id: AC-008
+    statement: D2 equals 1.0 with handwritten_tests_required 0 and suite_test_functions_traced equal to suite_test_functions,
+      D3 is at least 0.50 and not null, every mutant outcome is recorded with killed, survived or error, and the
+      final receipt's closure digest equals the final Phase A closure.
+    required_evidence_types:
+    - artifact_digest
+    - test_result
+  validation:
+  - id: VAL-008
+    method: command
+    command_or_inspection: python tools/displacement_probe.py measure --subject tests/specimens/l9-state-711da68
+      --mutants docs/evidence/displacement/mutants.json --out docs/evidence/displacement/receipt.json --require
+      d2=1.0 --require-min d3=0.5
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - mutant_import_error_counted_as_kill
+  - suite_collection_error
+  - hand_edited_receipt
+  - receipt_bound_to_a_pre_derivation_suite
+  rollback:
+    strategy: remove_subcommand_and_member
+    trigger: validation_failure_or_stop_condition
+    validation: git diff --stat
+  risk:
+    tier: T3
+    reversibility: reversible
+    blast_radius: one_tool_and_one_closure_member
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-003
+- id: TASK-009
+  title: Derive law-grounded assertions for uncovered laws and record findings
+  definition_status: ready
+  workstream_id: WS-03
+  wave_id: W2
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: For each of the five unasserted executable laws, derive an assertion only where the law statement
+    and declared interface surface determine it; for every other law retain the original verification_class
+    and issue a reasoned, search-recorded source-owner finding rather than asserting it is misclassified. The
+    count of derivable assertions is measured, never pre-committed.
+  authority_basis_ids:
+  - AUTH-002
+  - AUTH-003
+  required_decision_ids:
+  - DEC-02
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-002
+  paths:
+  - src/l9_semantic_compiler/passes/fixture_lowering.py
+  - tests/test_fixture_lowering.py
+  consumers:
+  - controller
+  - product_semantic_owner_of_subject
+  entrypoints:
+  - python tools/law_coverage_report.py
+  actions:
+  - implement_law_grounded_derivation_operators_only_where_semantics_determine_the_expectation
+  - record_mismatch_dispositions_with_searched_surface
+  acceptance:
+  - id: AC-009
+    statement: D1_accounted is 27/27; D1_asserted is at least 24/27 counting only independently law-grounded
+      assertions, otherwise GATE-003 fails without relaxation; uncovered source laws preserve their real class
+      and retain evidence-backed dispositions.
+    required_evidence_types:
+    - artifact_digest
+    - inspection
+  validation:
+  - id: VAL-009
+    method: command
+    command_or_inspection: python tools/law_coverage_report.py --subject tests/specimens/l9-state-711da68 --assert
+      d1_accounted=27/27 --assert d1_asserted=24/27
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - operator_applied_to_non_executable_law
+  - disposition_with_empty_search_record
+  - reclassifying_the_subject_law
+  rollback:
+    strategy: remove_operators_keep_findings
+    trigger: validation_failure
+    validation: git diff --stat
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: one_pass_and_one_matrix
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-003
+- id: TASK-010
+  title: Consume independent birth gate after execution, never before node build
+  definition_status: ready
+  workstream_id: WS-04
+  wave_id: W3
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: CHANGE
+  objective: After structural compilation and independent conformance execution, verify the final receipt
+    (docs/evidence/execution/receipt.json) identity and producer-owned birth_gate with l9_conformance.receipt.verify_receipt
+    from l9-conformance@b9d8153, invoked in the rehearsal interpreter so compiler core never imports l9_conformance,
+    without rederiving verdicts or modifying birth_ready.py. Superseded under DEC-10 OPT-10B only on a recorded
+    install failure of the pin.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-06
+  - DEC-10
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-003
+  paths:
+  - tools/execute_subject.py
+  - tests/test_conformance_receipt.py
+  consumers:
+  - controller
+  entrypoints:
+  - python -m pytest -q tests/test_conformance_receipt.py
+  actions:
+  - verify_receipt_with_producer_owned_contract
+  - check_birth_gate_post_run_only
+  - test_prebuild_no_receipt_required
+  acceptance:
+  - id: AC-010
+    statement: Generated node and suite can build without execution receipt; after execution, receipt absent/false/mismatched/forged
+      birth gates refuse qualification, and producer birth_gate is not re-derived.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-010
+    method: command
+    command_or_inspection: python -m pytest -q tests/test_conformance_receipt.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - false_gate_with_all_obligations_unresolved
+  - receipt_with_different_closure_digest
+  - malformed_gate_field
+  rollback:
+    strategy: revert_commit
+    trigger: validation_failure
+    validation: git diff --stat
+  risk:
+    tier: T3
+    reversibility: reversible
+    blast_radius: one_predicate
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-004
+- id: TASK-011
+  title: Verify the closure after write
+  definition_status: ready
+  workstream_id: WS-04
+  wave_id: W3
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: CHANGE
+  objective: Verify the immutable compiled closure on bytes read back AFTER write; record the resulting source-bound
+    verification separately without mutating it. A later runner appends a distinct evidence/qualification layer.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-05
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-004
+  paths:
+  - src/l9_semantic_compiler/product/birth_closure.py
+  - tests/test_birth_closure.py
+  consumers:
+  - controller
+  entrypoints:
+  - python -m pytest -q tests/test_birth_closure.py
+  actions:
+  - re_read_written_bytes_and_recompute_digests
+  - refuse_on_any_mismatch_without_repair
+  acceptance:
+  - id: AC-011
+    statement: A truncated, CRLF-converted, permission-denied or extra file is refused with path and both digests.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-011
+    method: command
+    command_or_inspection: python -m pytest -q tests/test_birth_closure.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - truncated_file
+  - crlf_conversion
+  - extra_file_absent_from_manifest
+  rollback:
+    strategy: revert_commit
+    trigger: validation_failure
+    validation: git diff --stat
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: one_writer
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-004
+- id: TASK-012
+  title: Preserve exact coordinate resolution and negative source-ref tests
+  definition_status: ready
+  workstream_id: WS-05
+  wave_id: W4
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: CHANGE
+  objective: Test and preserve exact semantic coordinate resolution through RepositorySpec authoritative entries.
+    Do not implement an implicit path-based fallback, even if a filename looks like a fixture reference.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-08
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - src/l9_semantic_compiler/passes/declared_sources.py
+  - tests/test_declared_sources.py
+  consumers:
+  - controller
+  entrypoints:
+  - python -m pytest -q tests/test_declared_sources.py
+  actions:
+  - keep_global_coordinate_resolution_unchanged
+  - add_positive_and_negative_regression_tests
+  acceptance:
+  - id: AC-012
+    statement: Exactly one authoritative entry with matching coordinate and verified digest resolves; zero/two
+      matches, escapes and mismatch refuse. No path-only heuristic is added.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-012
+    method: command
+    command_or_inspection: python -m pytest -q tests/test_declared_sources.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - zero_matches
+  - two_matches
+  - digest_mismatch
+  rollback:
+    strategy: revert_commit
+    trigger: validation_failure
+    validation: git diff --stat
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: one_resolver
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-005
+- id: TASK-013
+  title: Place two compiler-local hard constraints
+  definition_status: ready
+  workstream_id: WS-05
+  wave_id: W4
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: CHANGE
+  objective: Place two compiler-local source constraints on structural birth bundle completeness and truthful
+    post-run evidence state. Never demand a future runner receipt as a precondition to producing the suite.
+  authority_basis_ids:
+  - AUTH-002
+  required_decision_ids:
+  - DEC-08
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-002
+  paths:
+  - product-topology.yaml
+  - tools/check_product_requirements.py
+  - tests/test_seed_validation.py
+  consumers:
+  - controller
+  entrypoints:
+  - python tools/check_product_requirements.py
+  actions:
+  - add_two_inline_hard_constraints
+  - author_the_requirements_checker_before_its_validation
+  - verify_no_sc_token_in_the_two_new_clauses_and_invariant_refs_unchanged
+  acceptance:
+  - id: AC-013
+    statement: Both clauses are present once as inline hard constraints, neither new clause contains an SC- token,
+      invariant_refs stays at exactly the 28 existing SC-0NN entries, and pre-existing text is unchanged.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-013
+    method: command
+    command_or_inspection: python tools/check_product_requirements.py --topology product-topology.yaml --require
+      HC-BIRTH-CLOSURE-COMPLETE,HC-BIRTH-EVIDENCE-STATE --forbid-token-in-required SC- --invariant-ref-count 28
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - clause_added_to_invariant_refs
+  - duplicate_clause
+  - sc_token_present_in_a_new_clause
+  - invariant_refs_count_changed
+  rollback:
+    strategy: remove_two_entries
+    trigger: validation_failure
+    validation: git diff --stat
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: one_file
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-005
+- id: TASK-014
+  title: Prepare the scoped PR publication handoff
+  definition_status: ready
+  workstream_id: WS-06
+  wave_id: W5
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: CHANGE
+  objective: 'Write a committed, tested publication handoff for the same CTO session, naming compiler commit/revisions,
+    completed gates, artifacts, exact evidence, authorization ceiling and current Cursor-Governance SSOT target.
+    Do not call make pr from Program Execution: this worker is local-commit-only.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids:
+  - DEC-09
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-003
+  - EVID-004
+  - EVID-005
+  paths:
+  - docs/measurement/PUBLICATION_HANDOFF.md
+  - tests/test_publication_handoff.py
+  consumers:
+  - operator
+  entrypoints:
+  - python -m pytest -q tests/test_publication_handoff.py
+  actions:
+  - write_scope_bound_publication_handoff
+  - validate_claims_and_source_digests
+  - commit_with_pe_local_commit_owner
+  - exclude_push_and_open_PR_from_worker
+  - publish_after_PE_completion_via_CTO_coordinator
+  acceptance:
+  - id: AC-014
+    statement: 'An executable test validates the committed PR handoff: bounded changed-file set, compiler revision,
+      D1/D2/D3 receipt coordinates, completed gate table, candidate_authority_rehearsal, no merge and explicit
+      separate external publication ownership.'
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-014
+    method: command
+    command_or_inspection: python -m pytest -q tests/test_publication_handoff.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - claim_of_PR_without_GitHub_URL
+  - omitted_authority_ceiling
+  - out_of_scope_changed_path
+  - invented_L4_auth
+  - unbound_evidence_digest
+  rollback:
+    strategy: revert_added_local_handoff_and_test
+    trigger: validation_failure
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible_local_commit
+    blast_radius: one_handoff_file_and_regression
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-006
+gates:
+- id: GATE-001
+  name: runner_integrated_and_source_verified
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids:
+  - TASK-001
+  - TASK-002
+  - TASK-003
+  required_evidence_ids:
+  - EVID-002
+  - EVID-003
+  pass_criteria:
+  - The baseline reporter reproduces all source-owned fixture counts before change.
+  - The runner wrapper has been created before invocation; l9-conformance@b9d8153 run_closure assigns verdicts
+    to all 73 executable cases against a source.tar.gz verified from the read-only 711da68 specimen, in a rehearsal
+    venv whose receipt records Gate_SDK bc1c74c and l9-conformance b9d8153 by commit.
+  - The deterministic mutant declaration is frozen before any mutation run; no import failures are counted
+    as kills.
+  failure_effect: BLOCKED
+- id: GATE-002
+  name: traceable_suite
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids:
+  - TASK-004
+  - TASK-005
+  required_evidence_ids:
+  - EVID-003
+  pass_criteria:
+  - suite_test_functions_traced equals suite_test_functions.
+  - The assertion table exposes every bound assertion and every zero-assertion executable case.
+  failure_effect: BLOCKED
+- id: GATE-003
+  name: displacement_measured
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids:
+  - TASK-006
+  - TASK-007
+  - TASK-008
+  - TASK-009
+  required_evidence_ids:
+  - EVID-004
+  pass_criteria:
+  - D1_accounted is 27/27 with evidenced dispositions; D1_asserted is at least 24/27 from source-grounded derivation,
+    or GATE-003 FAILS without numerical relaxation.
+  - D2=1.0 exactly (no floor) with handwritten_tests_required=0, meaning generated test functions for declared
+    cases, not automatic origination of every case. D3 is non-null, >0 and at least 0.50 over the predeclared
+    eligible set.
+  - No handwritten test exercises the subject, its compiled node or generated output behavior; only the compiler-emitted
+    suite is collected against the subject.
+  - Every metric is recomputable from committed files under docs/evidence/.
+  - A law-to-derived-assertion delta is source-digest bound; three unresolved source-owner findings remain
+    named rather than silently relabelled.
+  failure_effect: BLOCKED
+- id: GATE-004
+  name: post_run_receipt_and_immutable_closure
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids:
+  - TASK-010
+  - TASK-011
+  required_evidence_ids:
+  - EVID-003
+  - EVID-005
+  pass_criteria:
+  - Node/suite compile produces complete closure WITHOUT any prior conformance execution receipt.
+  - The consumed receipt is the final one, verified by l9_conformance.receipt.verify_receipt at b9d8153, and
+    its closure digest equals the final Phase A closure; under DEC-10 OPT-10B this criterion is reported not
+    claimed rather than passed.
+  - The independent runner receipt is consumed only after execution; absent/false/mismatched/forged birth_gate
+    refuses a verified qualification.
+  - Immutable compiled closure is verified byte-for-byte after write; a later evidence-layer record does not
+    mutate its files.
+  failure_effect: BLOCKED
+- id: GATE-005
+  name: exact_coordinate_resolution_and_product_constraints
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids:
+  - TASK-012
+  - TASK-013
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - A declared exact coordinate with matching digest resolves; zero/two entries, path escapes and digest mismatch
+    refuse.
+  - No implicit fallback by path or name is introduced.
+  - Both compiler-local hard constraints are present without an SC- token, invariant_refs remains at the 28
+    existing entries, and build does not require post-run receipt.
+  failure_effect: BLOCKED
+- id: GATE-006
+  name: publication_handoff_locally_verified
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-001
+  task_ids:
+  - TASK-014
+  required_evidence_ids:
+  - EVID-003
+  - EVID-004
+  - EVID-005
+  pass_criteria:
+  - The committed handoff records current compiler branch/head SHA, all gate/metric evidence refs, bound source
+    files, candidate_authority_rehearsal, forbidden actions and bounded changed files.
+  - Program Execution performs ZERO pushes or PR creations; the coordinator separately performs exactly one
+    governed make pr publication after PE completion if current L4 and permission gates authorize it.
+  - No future external PR URL is fabricated. A real PR URL and CI evidence are required for the overall mission
+    to claim published, and are not native PE GATE-006 prerequisites.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: The subject's suite may not execute in the rehearsal environment.
+  owner: AUTH-002
+  likelihood: possible
+  impact: high
+  mitigations:
+  - TASK-003 runs first and stops the campaign early.
+  - INCONCLUSIVE is an accepted terminal verdict.
+  acceptance_status: accepted
+- id: RISK-002
+  statement: Three laws may be misclassified, limiting D1_asserted to 24/27.
+  owner: AUTH-003
+  likelihood: likely
+  impact: medium
+  mitigations:
+  - Dispositions are the deliverable and carry a searched surface.
+  - D1_accounted still reaches 1.0.
+  acceptance_status: accepted
+- id: RISK-003
+  statement: Mutation probing may be slow or flaky.
+  owner: AUTH-002
+  likelihood: possible
+  impact: medium
+  mitigations:
+  - Ten mutants, per-mutant timeout, error never counted as kill.
+  - D3 null fails the gate honestly.
+  acceptance_status: accepted
+- id: RISK-004
+  statement: A reviewer may read candidate_authority_rehearsal as an admission.
+  owner: AUTH-001
+  likelihood: unlikely
+  impact: high
+  mitigations:
+  - Ceiling stated in pack, PR description and closeout.
+  - Admission language forbidden.
+  acceptance_status: accepted
+- id: RISK-005
+  statement: A run over the 711da68 closure may error every executable case (EVID-012), because the node artifact
+    omits l9_state/retention.py and the driver reads undeclared product data files.
+  owner: AUTH-002
+  likelihood: likely
+  impact: high
+  mitigations:
+  - TASK-003 measures it first; error is never counted as executed-and-passing or as a kill.
+  - A compiler-owned closure omission is repaired in scope under HC-BIRTH-CLOSURE-COMPLETE; a product-owned undeclared
+    read is an AUTH-003 finding. Neither is masked.
+  acceptance_status: accepted
+- id: RISK-006
+  statement: l9-conformance@b9d8153 or Gate_SDK@bc1c74c may be unreachable from the executor network.
+  owner: AUTH-001
+  likelihood: possible
+  impact: high
+  mitigations:
+  - Exact install error recorded in docs/evidence/execution/rehearsal-venv-receipt.json.
+  - DEC-10 OPT-10B omits the live birth_gate claim; no substitute runner and no unpinned install.
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: tests/specimens/**
+  rationale: The measurement subject is read-only input; mutating it invalidates every number.
+- id: DNB-002
+  statement: .github/**
+  rationale: Workflows and CI authority belong to l9-ci-core and are out of scope.
+- id: DNB-003
+  statement: src/l9_semantic_compiler/resources/conformance/**
+  rationale: Candidate conformance schemas are consumed, never edited, by the compiler.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+  - metric_table
+  - open_runtime_measurements
+  - resolution_register_status
+  - compiled_closure_digest
+  - independent_runner_receipt_digest
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_local_commits_when_a_gate_fails
+  - close_the_pr_without_merge_on_operator_rejection

@@ -1,0 +1,149 @@
+schema: devpack.compiler-mutation-probes/v1
+status: planned_not_executed
+minimum_evidence: 'for each probe: exact original binary/source hash, mutation delta, expected law basis, runner
+  invocation, observed failure and restored-good baseline'
+probes:
+- id: MX-01
+  class: wrong_output
+  mutation: replace source-grounded result with wrong constant
+  expected: contract-backed functional case fails
+  guardrail: both generated implementation and test still agree on wrong result
+  state: not_run
+- id: MX-02
+  class: tautology
+  mutation: replace assertion with SUT-output equals itself
+  expected: suite rejected as non-oracular or mutation survives and fails acceptance
+  guardrail: test has no independent law basis
+  state: not_run
+- id: MX-03
+  class: idempotency
+  mutation: disable idempotency key check in controlled record adapter
+  expected: replay fixture sees duplicated effect
+  guardrail: real provider side effect prohibited
+  state: not_run
+- id: MX-04
+  class: collision
+  mutation: make changed request digest succeed with same operation ID
+  expected: collision fixture observes wrong outcome
+  guardrail: source contract must explicitly assert collision semantics
+  state: not_run
+- id: MX-05
+  class: auth
+  mutation: ignore tenant authorization context
+  expected: denial fixture observes external effect
+  guardrail: product contract must provide tenant rule
+  state: not_run
+- id: MX-06
+  class: digest
+  mutation: alter fixture vector byte after closure
+  expected: bundle validator refuses before runner
+  guardrail: tool must not auto-fix changed digest silently
+  state: not_run
+- id: MX-07
+  class: driver
+  mutation: change imported factory symbol
+  expected: factory/driver digest check refuses
+  guardrail: product-owned driver still required
+  state: not_run
+- id: MX-08
+  class: adapter
+  mutation: construct old adapter after declared selection changed
+  expected: adapter substitution test observes wrong symbol
+  guardrail: no product-specific compiler branch
+  state: not_run
+- id: MX-09
+  class: source
+  mutation: edit governing law without recompile
+  expected: old generated suite detected stale
+  guardrail: cannot keep old passing suite as current
+  state: not_run
+- id: MX-10
+  class: coverage
+  mutation: drop external law from coverage denominator
+  expected: accounting checker refuses
+  guardrail: external law not silently ignored
+  state: not_run
+- id: MX-11
+  class: false_pass
+  mutation: convert unresolved law to pass before independent execution
+  expected: verdict/closure check refuses
+  guardrail: never rewrite evaluator verdict
+  state: not_run
+- id: MX-12
+  class: partial
+  mutation: make ordinary node-build require mandatory birth closure
+  expected: existing partial-build regression detects
+  guardrail: strictness only for birth-ready
+  state: not_run
+- id: MX-13
+  class: cross_domain
+  mutation: hardcode Content-to-Record ref in derivation
+  expected: second unrelated law specimen fails
+  guardrail: compiler remains domain neutral
+  state: not_run
+- id: MX-14
+  class: secret
+  mutation: untrusted document tries to set expected output
+  expected: oracle independence/fixture validation refuses
+  guardrail: no normativity from untrusted text
+  state: not_run
+- id: MX-15
+  class: execution
+  mutation: driver always returns declared expected value without calling node
+  expected: mutation killed by driver invocation proof or acceptance remains blocked
+  guardrail: testing a fake response not a node
+  state: not_run
+- id: MX-16
+  class: missing_file
+  mutation: delete conformance suite module while wheel stays
+  expected: required closure refuses missing path
+  guardrail: must not accept wheel-only birth-ready
+  state: not_run
+- id: MX-17
+  class: renderer
+  mutation: edit one suite test function after render
+  expected: suite_files SHA-256 catches drift
+  guardrail: no manual edits to generated code
+  state: not_run
+- id: MX-18
+  class: status
+  mutation: label candidate fixture binding as admitted
+  expected: authority pin/status validation refuses
+  guardrail: run success not admission
+  state: not_run
+- id: MX-19
+  class: measurement
+  mutation: edit the declared mutant list after the run to remove a survivor
+  expected: the receipt digest no longer matches the declaration and the run is invalid
+  guardrail: mutant list is committed before the run
+  state: not_run
+- id: MX-20
+  class: measurement
+  mutation: count a hand-written test as generated to raise D2
+  expected: the test carries no case id and displacement_receipt_invalid refuses
+  guardrail: every counted function must resolve to a case id
+  state: not_run
+- id: MX-21
+  class: birth
+  mutation: default a missing birth_gate to passable
+  expected: birth_gate_absent refusal fires and the claim is denied
+  guardrail: absence is never permission
+  state: not_run
+- id: MX-22
+  class: coverage
+  mutation: hand-write a coverage summary that disagrees with its per-law rows
+  expected: the reader recomputes the summary and refuses the record
+  guardrail: summaries are derived, never authored
+  state: not_run
+- id: MX-23
+  class: phase_dependency
+  mutation: require independent conformance runner receipt as input to suite generation
+  expected: structural birth-ready test rejects run-before-build cycle
+  guardrail: compiled suite must exist before runner can evaluate it
+  state: not_run
+- id: MX-24
+  class: source_identity
+  mutation: resolve fixture ref by path or filename with no exact RepositorySpec coordinate
+  expected: source resolver rejects a missing coordinate as product_file_ref_unresolved
+  guardrail: no implicit promotion of arbitrary product files into semantic source
+  state: not_run

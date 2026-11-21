@@ -1,0 +1,232 @@
+# l9-content-to-record — node semantic spec
+#
+# Emitted from the real product source, not reconstructed. Every value below is read from the
+# repository at the revision named in `provenance`; nothing is inferred, and no contract obligation
+# has been added that the authored sources do not already state.
+#
+# One section is explicitly a PROPOSAL rather than a reading: `unknowns[].blocks` is the stage
+# classification the merged compiler now requires, and the source currently declares none (or, for
+# one entry, declares stage names the compiler does not recognize). That is the only difference
+# between this document and the repository. See `pending_source_correction`.
+schema: l9.node-semantic-spec/v1
+provenance:
+  product: l9-content-to-record
+  product_revision: 6a67471
+  source_repository: candidate_not_created   # Quantum-L9/l9-content-to-record does not exist
+  compiler_main: bfdb6bb                      # #59, #60, #57, #61 merged
+  authority_pin: dcd9d0092740756c19ac681d399bd438409bdc52
+  target_binding: l9.binding/python-gate-node@1
+  authority_status: candidate_not_admitted
+  documents_read:
+    - product-topology.yaml
+    - repository-spec.yaml
+    - workflow-spec.yaml
+    - contracts/content_to_record.yaml
+    - contracts/domain/{create-request,create-result,content-port,extract-port,record-port}.yaml
+
+identity:
+  product_ref: urn:l9:content-to-record
+  product_kind: node
+  participation_model: gate_routed_constellation_node
+  process_model: independent_node_process
+  concurrency_model: bounded_requests
+  technology:
+    - python_3_12_or_later
+    - provider_clients_outside_core
+
+# One inbound action, three outbound provider ports. The node is software- and input-agnostic:
+# adapters are declarations that plug into these ports, and the construction graph selects one
+# implementation per port. Substituting an adapter changes a declaration, never the port or core.
+ports:
+  inbound:
+    - port_ref: urn:l9:content-to-record:port:GateCreate:1.0
+      name: GateCreate
+      role: gate_routed_creation_action
+      contract_refs: [urn:l9:content-to-record:CreateRequest:1.0]
+      capability_ref: l9.capability/content-to-record
+      implementation_ref: src/l9_content_to_record/ports.py::ContentPort
+  outbound:
+    - port_ref: urn:l9:content-to-record:port:Content:1.0
+      name: ContentPort
+      role: provider_neutral_authorized_content_access
+      contract_refs: [urn:l9:content-to-record:contract:ContentPort:1.0]
+      implementation_ref: src/l9_content_to_record/ports.py::ContentPort
+    - port_ref: urn:l9:content-to-record:port:Extract:1.0
+      name: ExtractPort
+      role: provider_neutral_structured_extraction_tool
+      contract_refs: [urn:l9:content-to-record:contract:ExtractPort:1.0]
+      implementation_ref: src/l9_content_to_record/ports.py::ExtractPort
+    - port_ref: urn:l9:content-to-record:port:Record:1.0
+      name: RecordPort
+      role: provider_neutral_lookup_create_verify
+      contract_refs: [urn:l9:content-to-record:contract:RecordPort:1.0]
+      implementation_ref: src/l9_content_to_record/ports.py::RecordPort
+
+# Five domain contract identities, resolved by authoritative coordinate with raw-byte digest binding
+# in `repository-spec.yaml:source_surfaces.authoritative.domain_contracts`. They are the product's
+# own contracts, never compiler-core catalog entries.
+domain_contracts:
+  - coordinate: urn:l9:content-to-record:CreateRequest:1.0
+    path: contracts/domain/create-request.yaml
+  - coordinate: urn:l9:content-to-record:CreateResult:1.0
+    path: contracts/domain/create-result.yaml
+  - coordinate: urn:l9:content-to-record:contract:ContentPort:1.0
+    path: contracts/domain/content-port.yaml
+  - coordinate: urn:l9:content-to-record:contract:ExtractPort:1.0
+    path: contracts/domain/extract-port.yaml
+  - coordinate: urn:l9:content-to-record:contract:RecordPort:1.0
+    path: contracts/domain/record-port.yaml
+
+capabilities:
+  provides:
+    - capability_ref: l9.capability/content-to-record
+      contract_refs:
+        - urn:l9:content-to-record:CreateRequest:1.0
+        - urn:l9:content-to-record:CreateResult:1.0
+  requires: []
+  forbidden:
+    - cross_job_orchestration
+    - autonomous_financial_posts
+    - provider_semantics_as_core_law
+
+patterns:
+  - l9.pattern/authority-candidate-admission@1
+  - l9.pattern/runnable-node@1
+  - l9.pattern/semantic-core-gate-adapter@1
+  - l9.pattern/semantic-core-provider-adapter@1
+
+# Adapter identity is a declaration; exact implementation binding means the symbol the construction
+# graph calls IS the symbol declared here. A different factory is a different adapter.
+adapters:
+  inbound:
+    - adapter_ref: urn:l9:content-to-record:adapter:Gate:1.0
+      realizes_port: urn:l9:content-to-record:port:GateCreate:1.0
+      implementation_ref: src/l9_content_to_record/bindings/gate.py::bind_handlers
+  provider:
+    - adapter_ref: urn:l9:content-to-record:adapter:BoundContent:1.0
+      realizes_port: urn:l9:content-to-record:port:Content:1.0
+      implementation_ref: src/l9_content_to_record/adapters/binding.py::build_email_content
+      provider: email_attachment
+    - adapter_ref: urn:l9:content-to-record:adapter:BoundExtractor:1.0
+      realizes_port: urn:l9:content-to-record:port:Extract:1.0
+      implementation_ref: src/l9_content_to_record/adapters/binding.py::build_deepseek_extractor
+      provider: deepseek
+    - adapter_ref: urn:l9:content-to-record:adapter:BoundRecords:1.0
+      realizes_port: urn:l9:content-to-record:port:Record:1.0
+      implementation_ref: src/l9_content_to_record/adapters/binding.py::build_acculynx_records
+      provider: acculynx
+  substitution:
+    rule: declare another adapter for the same port and construct it instead
+    unchanged_by_substitution: [port_ref, contract_refs, service, gate binding]
+    refused: constructing two adapters for one required port (ambiguous)
+    refused_also: an adapter whose constructed callable is not its declared symbol
+
+# 11 objects. Three port objects carry adapter_ref; the service takes ports by reference; the Gate
+# binding is the lifecycle root, so registration runs at startup before readiness.
+runtime:
+  schema: l9.node-runtime/v1
+  objects:
+    - {id: email_config, call: src/l9_content_to_record/runtime.py::email_config}
+    - {id: gmail_fetcher, call: src/l9_content_to_record/runtime.py::gmail_fetcher}
+    - {id: content_port, call: src/l9_content_to_record/adapters/binding.py::build_email_content, adapter_ref: urn:l9:content-to-record:adapter:BoundContent:1.0}
+    - {id: deepseek_config, call: src/l9_content_to_record/runtime.py::deepseek_config}
+    - {id: deepseek_transport, call: src/l9_content_to_record/runtime.py::deepseek_transport}
+    - {id: extract_port, call: src/l9_content_to_record/adapters/binding.py::build_deepseek_extractor, adapter_ref: urn:l9:content-to-record:adapter:BoundExtractor:1.0}
+    - {id: acculynx_config, call: src/l9_content_to_record/runtime.py::acculynx_config}
+    - {id: acculynx_transport, call: src/l9_content_to_record/runtime.py::acculynx_transport}
+    - {id: record_port, call: src/l9_content_to_record/adapters/binding.py::build_acculynx_records, adapter_ref: urn:l9:content-to-record:adapter:BoundRecords:1.0}
+    - {id: service, call: src/l9_content_to_record/service.py::ContentToRecordService}
+    - {id: gate, call: src/l9_content_to_record/bindings/gate.py::bind_handlers}
+  inbound:
+    urn:l9:content-to-record:port:GateCreate:1.0: service
+  lifecycle: gate
+  environment: 13 variables, 3 secret (Gmail token, DeepSeek key, AccuLynx key)
+
+packaging:
+  distribution_name: l9-content-to-record
+  node_distribution_name: l9-content-to-record-node
+  version: 0.1.0
+  version_source: packaging.version
+  requires_python: '>=3.12'
+  build_system: {requires: ['setuptools>=68'], backend: setuptools.build_meta}
+  runtime_dependencies: [constellation-node-sdk, fastapi, uvicorn]
+  commands: {validate: python -m pytest -q tests}
+
+effects:
+  effect_classes: [external_record_mutation]
+  consequential_operations: [content.to_record.create]
+  fail_closed_conditions:
+    - unauthorized_or_tenant_mismatched_content_reference
+    - source_digest_mismatch
+    - unsupported_media_at_bound_extractor
+    - required_field_unknown_or_unproven
+    - untrusted_source_attempted_to_select_binding_or_permission
+    - ambiguous_destination_match
+    - unreconciled_partial_prerequisite_effect
+    - destination_write_unknown_or_unverifiable_target_record
+  unknown_outcome_rules:
+    - never_blind_retry_external_creation
+    - ambiguous_destination_outcome_has_no_success_projection
+    - destination_receipt_does_not_create_semantic_authority
+
+# PROPOSED CLASSIFICATION. The compiler recognises exactly four stages:
+# implementation_build, node_build, final_conformance, product_admission. An unknown naming any
+# other identifier is refused, and an unknown naming none is refused, because absent evidence is
+# never read as "blocks nothing". The source declares no `blocks` for four of these five, and
+# declares two identifiers the compiler does not recognise for the fifth. The mapping below is the
+# smallest honest one: nothing here blocks a build, and everything here is a claim that can only be
+# settled after the artifact exists.
+unknowns:
+  material:
+    - id: CTR_FINAL_CONFORMANCE
+      source: product-topology
+      subject: conformance_profile_refs
+      status: owner-admitted profiles and independent runner not yet bound
+      blocks: [final_conformance, product_admission]
+      basis: conformance cannot precede the artifact it judges
+    - id: CTR_CONTENT_AND_DESTINATION_CAPABILITY
+      source: product-topology
+      subject: bound_content_access_and_destination_write_reconciliation
+      status: bound channel content access, tenant scoping, supporting-record reconciliation,
+        destination readback and collision-safe create are unverified
+      blocks: [product_admission]
+      basis: requires live bound-channel credentials; the build is credential-free by design
+      superseded_stage_names:
+        - live_write_enablement
+        - claim_of_concurrency_safe_exactly_once_creation
+    - id: CTR_OPERATIONAL_IDEMPOTENCY
+      source: workflow-spec
+      status: destination adapter must prove durable idempotency or serialize and reconcile to
+        execute repeated or concurrent requests safely; otherwise block
+      blocks: [final_conformance, product_admission]
+      basis: an idempotency claim is proven by conformance evidence, not asserted at build time
+    - id: CTR_CANDIDATE_REPO
+      source: repository-spec
+      subject: repository.id
+      status: repository coordinate is proposed; no repository created or authorized
+      blocks: [product_admission]
+      basis: birth is a post-build act and is separately authorized
+    - id: CTR_PROFILE_STATUS
+      source: repository-spec
+      subject: first_experiment_provider_binding_profile
+      status: v1 experiment binding is candidate, not an admitted compiler provider binding
+      blocks: [product_admission]
+      basis: admission is where a candidate binding is either admitted or refused
+
+pending_source_correction:
+  why: >-
+    node-build against compiler main bfdb6bb refuses the product with
+    unknown_stage_unrecognized (live_write_enablement,
+    claim_of_concurrency_safe_exactly_once_creation) and unknown_unclassified
+    (CTR_CANDIDATE_REPO, CTR_PROFILE_STATUS, CTR_OPERATIONAL_IDEMPOTENCY).
+  what: >-
+    Add `blocks` to each material unknown in the authored sources, using the mapping above, and
+    replace the two unrecognised identifiers. No unknown is deleted and no status is softened.
+  where:
+    - product-topology.yaml:unknowns.material
+    - repository-spec.yaml:unknowns.material
+    - workflow-spec.yaml:unknowns.material
+  effect: >-
+    The unknowns gate may then be set aside for a build while all five remain material and still
+    block final conformance and product admission. Build, realization, conformance and admission
+    stay distinct.

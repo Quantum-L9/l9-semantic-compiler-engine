@@ -1,0 +1,97 @@
+schema: devpack.fixture-derivation-operator-matrix/v1
+status: candidate_algorithm_design_not_global_law
+principle: Every derived case needs exact lawful expected observable; missing semantic
+  oracle yields no_safe_derivation, never invented success.
+operators:
+- id: POSITIVE
+  trigger: source_declares_success_observation
+  verification_class_condition: fixture_replay
+  required_semantics: explicit_contract_success
+  given_when: valid_request_and_observed_result
+  expect: source_defined_success_assertion
+  initial_scope_priority: first_slice
+- id: NEGATIVE
+  trigger: source_declares_forbidden_action_or_rejection
+  verification_class_condition: fixture_replay
+  required_semantics: declared_precondition_and_rejection
+  given_when: input_violates_one_named_precondition
+  expect: typed_refusal_or_no_external_effect
+  initial_scope_priority: first_slice
+- id: BOUNDARY
+  trigger: source_contract_has_min_max_required_optional
+  verification_class_condition: fixture_replay
+  required_semantics: explicit_schema_bounds
+  given_when: at_and_across_declared_bound
+  expect: accepted_or_rejected_shape
+  initial_scope_priority: first_slice
+- id: REPLAY
+  trigger: source_declares_repeat_operation_identity_invariant
+  verification_class_condition: fixture_replay
+  required_semantics: operation_id_and_digest_rule
+  given_when: same_key_same_digest_two_calls
+  expect: same_effect_identity_no_duplicate
+  initial_scope_priority: later_only_when_source_supports
+- id: COLLISION
+  trigger: source_declares_identity_collision_rule
+  verification_class_condition: fixture_replay
+  required_semantics: same_operation_key_different_digest_rule
+  given_when: same_key_different_request_digest
+  expect: declared_collision_no_double_write
+  initial_scope_priority: later_only_when_source_supports
+- id: SUBSTITUTION
+  trigger: source_declares_compatible_adapter_port_substitution
+  verification_class_condition: fixture_replay
+  required_semantics: port_contract_and_adapter_identity
+  given_when: replace_one_adapter_implementation
+  expect: same_port_contract_no_product_core_edit
+  initial_scope_priority: first_slice
+- id: FAULT_INJECTION
+  trigger: law_and_harness_expose_declared_fault_point
+  verification_class_condition: fixture_replay
+  required_semantics: declared_failure_result_and_harness_control
+  given_when: inject_before_or_after_declared_effect
+  expect: no_unsanctioned_duplicate_or_false_success
+  initial_scope_priority: later_only_when_source_supports
+- id: METAMORPHIC
+  trigger: law_declares_equivalent_transform
+  verification_class_condition: fixture_replay
+  required_semantics: lawful_transform_and_relation
+  given_when: apply_transform_to_input
+  expect: prescribed_relational_observation
+  initial_scope_priority: later_only_when_source_supports
+- id: VERSION_MISMATCH
+  trigger: contract_declares_supported_versions
+  verification_class_condition: fixture_replay
+  required_semantics: allowed_version_identity
+  given_when: present_incompatible_ref
+  expect: typed_compatibility_refusal
+  initial_scope_priority: later_only_when_source_supports
+- id: PROVENANCE
+  trigger: source_requires_exact_revision_and_digest_binding
+  verification_class_condition: static_inspection
+  required_semantics: hash_and_source_revision_contract
+  given_when: change_source_without_rebind
+  expect: stale_digest_refusal
+  initial_scope_priority: first_slice
+- id: DETERMINISM
+  trigger: source_requires_identical_effective_inputs_produce_identical_bytes
+  verification_class_condition: static_inspection
+  required_semantics: fixed_revision_and_target
+  given_when: compile_twice_clean_workspaces
+  expect: equal_byte_hashes
+  initial_scope_priority: first_slice
+- id: NO_EFFECT
+  trigger: source_forbids_specific_external_effect
+  verification_class_condition: fixture_replay
+  required_semantics: explicit_forbidden_effect
+  given_when: issue_forbidden_request
+  expect: no_observable_effect
+  initial_scope_priority: later_only_when_source_supports
+mapping_constraints:
+- binding_never_derives_law
+- every_case_has_nonempty_source_law_refs
+- authored_cases_are_preserved
+- missing_driver_never_treated_as_pass
+- external_runtime_evidence_not_compiled_into_fake_fixture_replay
+- source_predicates_do_not_read_SUT_generated_code
+unsupported_rule_result: no_safe_derivation_with_traceable_reason

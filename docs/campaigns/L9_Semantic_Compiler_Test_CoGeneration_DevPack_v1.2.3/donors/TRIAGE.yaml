@@ -1,0 +1,50 @@
+schema: devpack.test-primitives.harvest-triage/v1
+classification: proposed_without_source_code_execution
+archive: /Downloads (DBOX)/8-16-26/8-4-26/Perplexity Nuclear Code Harvest
+priorities:
+- primitive: semantic_law_fixture_derivation
+  source: Fixture Compilation.md
+  decision: reexpress_at_existing_compiler_stage8
+  basis: no separate TestIR needed
+  gate: verified source law and no invented expected value
+- primitive: deterministic_clock_and_rng
+  source: l9-primitives.tar.gz
+  decision: inspect_current_python_harness_first
+  basis: test mechanics; not semantic authority
+  gate: existing implementation missing and port proof
+- primitive: contract_validation
+  source: l9-primitives.tar.gz
+  decision: reuse_compiler_existing_validator
+  basis: fixture_ir/conformance_ir already enforce schemas
+  gate: known-bad contract shape rejected
+- primitive: temp_workspace_and_fs_diff
+  source: l9-primitives.tar.gz
+  decision: reuse_existing_pytest_tmp_path_or_equivalent
+  basis: target Python suite
+  gate: no leaked environment or stale outputs
+- primitive: adversarial_corpus
+  source: l9-platform-primitives.zip
+  decision: harvest_falsifier_cases_only
+  basis: real product law still defines oracle
+  gate: mutation kills a defect
+- primitive: eval_framework
+  source: l9-assurance-platform.zip
+  decision: defer
+  basis: probabilistic quality evaluation separate from deterministic node birth
+  gate: future product owner approval
+- primitive: workflow_and_ci_policy
+  source: l9-primitives.tar.gz
+  decision: reject_for_this_pack
+  basis: current CI Core owns required workflow and policy
+  gate: none
+- primitive: TypeScript_testkit_dependency
+  source: l9-testkit.tar.gz
+  decision: reject_initially
+  basis: Python compiler and pytest/v2 target
+  gate: only if future cross-runtime requirement justified
+review_required_for_code_reuse:
+- license
+- exact_original_path_and_revision
+- test_proven_correct
+- current_owner_gap
+- known_good_and_bad_probes
