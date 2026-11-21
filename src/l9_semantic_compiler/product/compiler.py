@@ -97,6 +97,11 @@ from ..passes.node_docs import (
     document_payload,
 )
 from ..passes.plan import construct_artifact_plan
+from ..passes.port_interfaces import (
+    declared_port_interfaces,
+    port_interfaces_report,
+    render_port_interfaces,
+)
 from ..repo_contracts import REPO_CONTRACTS_FILE
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
@@ -3657,3 +3662,44 @@ def write_product_build(build: ProductBuild, output_dir="build/product"):
         )
         paths.append(p)
     return tuple(paths)
+
+
+PORT_INTERFACES_MODULE = "ports.py"
+PORT_INTERFACES_REPORT = "port-interfaces.yaml"
+
+
+def compile_port_interfaces(*, topology_path, repository_path) -> tuple[bytes, dict]:
+    """Port interfaces from the product's port-interface declaration contracts (ADR-0012).
+
+    Both seeds are validated first; contracts are read only through the verified target-contract
+    closure, so an unverified or drifted declaration never renders. Returns the module bytes and
+    the evidence report. Candidate output: it does not discharge python-gate-node@1's port
+    obligation and node-build does not consume it.
+    """
+    _, topology = _normalized(topology_path)
+    _, repository = _normalized(repository_path)
+    repo_root = Path(repository_path).resolve().parent
+    schemas = target_json_schema_documents(repository, repo_root)
+    if schemas is None:
+        raise UnresolvedReference(
+            "the target-contract closure fails closed, so no declaration is verified",
+            diagnostics={"repository_spec": str(repository_path)},
+        )
+    ports = [
+        p for group in (topology.get("ports") or {}).values() for p in (group or [])
+    ]
+    interfaces, skipped = declared_port_interfaces(ports, schemas)
+    module, unresolved = render_port_interfaces(interfaces)
+    return module, port_interfaces_report(interfaces, skipped, unresolved, module)
+
+
+def write_port_interfaces(module: bytes, report: dict, output_dir) -> tuple[Path, Path]:
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    module_path, report_path = (
+        out / PORT_INTERFACES_MODULE,
+        out / PORT_INTERFACES_REPORT,
+    )
+    atomic_write_if_changed_text(module_path, module.decode())
+    atomic_write_if_changed_text(report_path, yaml.safe_dump(report, sort_keys=True))
+    return module_path, report_path

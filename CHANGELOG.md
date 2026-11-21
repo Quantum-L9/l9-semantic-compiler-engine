@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Port interfaces from declaration contracts (ADR-0012, candidate). `l9-semantic-compiler
+  port-interfaces` renders a `typing.Protocol` for every port whose contract is a port-interface
+  declaration (port ref, methods, call kind, parameters, returns, all by `const`). Proven on State
+  711da68: 20 of 20 generated methods equal the authored `ports.py`, signature for signature.
+  Undefined annotation types become explicit `Any` aliases, never guessed imports. Output is
+  `candidate_not_admitted` and node-build does not consume it until `.github` admits the form and a
+  binding that generates port interfaces.
 - Generated request validation (ADR-0011). `python-gate-node@1` maps every action's request
   contract to `handler_request_validation_against_the_declared_contract`, which the renderer never
   lowered. The composition module now embeds each action's verified JSON Schema request contract

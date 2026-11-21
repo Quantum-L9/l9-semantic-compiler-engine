@@ -12,3 +12,4 @@
 | [0008](0008-per-class-conformance.md) | Per-class conformance: one profile and one fixture-case set per class | Proposed |
 | [0009](0009-node-deploy-artifacts.md) | Node deploy artifacts: deployment profile and image build from the birth pipeline | Proposed |
 | [0011](0011-generated-request-validation-and-port-generation-boundary.md) | Generated request validation, and the boundary of port and adapter generation | Accepted (§1); §2–§3 admission requests |
+| [0012](0012-port-interfaces-from-declaration-contracts.md) | Port interfaces generated from port-interface declaration contracts | Candidate; §3 admission request |

@@ -42,6 +42,7 @@ from .product.compiler import (
     clear_node_build,
     compile_implementation,
     compile_node,
+    compile_port_interfaces,
     compile_product,
     compile_repo_contracts,
     generate_product_lock,
@@ -49,6 +50,7 @@ from .product.compiler import (
     verify_node_build,
     write_implementation_build,
     write_node_build,
+    write_port_interfaces,
     write_product_build,
     write_repo_contracts,
 )
@@ -363,6 +365,14 @@ def main(argv=None):
         default=None,
         help="exact conformance owner commit the profile bindings are read at",
     )
+    pi = sub.add_parser(
+        "port-interfaces",
+        help="candidate (ADR-0012): render typing.Protocol port interfaces from the product's "
+        "port-interface declaration contracts; does not discharge the binding's port obligation",
+    )
+    pi.add_argument("--topology", required=True)
+    pi.add_argument("--repository-spec", required=True)
+    pi.add_argument("--output-dir", required=True)
     sh = sub.add_parser("self-host")
     sh.add_argument("--root", default=".")
     pj = sub.add_parser("project")
@@ -900,6 +910,22 @@ def main(argv=None):
         print(
             yaml.safe_dump(
                 {"status": "generated", "lock": args.output, "content": lock},
+                sort_keys=True,
+            )
+        )
+        return 0
+    if args.cmd == "port-interfaces":
+        try:
+            module, report = compile_port_interfaces(
+                topology_path=args.topology, repository_path=args.repository_spec
+            )
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
+        written = write_port_interfaces(module, report, args.output_dir)
+        print(
+            yaml.safe_dump(
+                {"status": "generated", "files": [str(p) for p in written], **report},
                 sort_keys=True,
             )
         )
