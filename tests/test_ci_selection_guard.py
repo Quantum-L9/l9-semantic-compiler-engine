@@ -279,3 +279,19 @@ def test_audit_every_module_pytest_collects_is_classified(
     (tmp_path / "b_test.py").write_text("")
     monkeypatch.setattr(sys.modules[__name__], "TESTS", tmp_path)
     assert "tests/b_test.py" in _modules()
+
+
+# -- auditor findings (PR #81 audit at 029dd19) -----------------------------
+# Options that make pytest run no listed test (and exit 0 even when a test would fail) are not in
+# the deselecting denylist; each file must still run whole. Builder: do not edit, move or delete.
+
+
+@pytest.mark.parametrize(
+    "option", ["--co", "--collect-only", "--setup-only", "--setup-plan"]
+)
+def test_audit_option_that_runs_no_test_is_refused(option) -> None:
+    text = _FIXTURE.replace(
+        "pytest -q tests/test_a.py", f"pytest -q {option} tests/test_a.py"
+    )
+    with pytest.raises(SelectionError):
+        fast_selection(text)
