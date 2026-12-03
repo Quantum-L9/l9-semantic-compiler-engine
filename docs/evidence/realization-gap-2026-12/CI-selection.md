@@ -148,6 +148,9 @@ They are #79's own auditor tests, committed in `1e3aec2`: a product defect
 also show the guard working as intended: those tests are now collected by the
 required check.
 
+After merging #79's fix `9389155`, `make test-fast` gives 1271 passed,
+2 skipped and 0 failed.
+
 ## Known parent-lane state
 
 At #79's earlier head `388a8a5`, `tests/test_authority_pin_move.py` ran
