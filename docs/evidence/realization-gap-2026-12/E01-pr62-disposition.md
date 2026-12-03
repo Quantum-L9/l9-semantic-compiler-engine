@@ -14,7 +14,7 @@ not copy, recreate or modify the DevPack or anything under `docs/campaigns/`.
 |---|---|---|
 | Campaign base revision (DevPack pin) | `bfdb6bb66300a75942c949f18096d7b426cc063a` | revision every claim is cited against; the DevPack's pinned compiler main (`MANIFEST.json` `pin`; = PR #61 squash merge) |
 | Current main | `b7e3f829aa2d62659a73614dfcdac2aaa47b3133` | `refs/heads/main`; the "on main" comparison target |
-| Worktree HEAD / contract `base_sha` | `d2cec3166192de908ea058a6f61b2bd47e0d4aff` | `main` + three evidence-only commits (`f628a94`, `49e547e`, `d2cec31`); compiler code identical to main |
+| Derivation worktree (container-local, not cited) | — | The worker derived this record in a container worktree whose HEAD and contract `base_sha` were container-local commits that do not exist on origin. No claim cites a container-local commit. The compiler-repository revisions this record cites are `bfdb6bb`, `b7e3f82`, `020c6304`, `ffb692d` (row C1, baseline note) and `4816abd` (§6), all on origin; the other ids it names are pins in other repositories quoted from in-repo files (Gate_SDK `bc1c74c`, `l9-conformance` `b9d8153`, State `711da68`, `.github` `dcd9d009` / `31b4f4f6` / `41df652b`). Its compiler code was identical to `b7e3f82` |
 | PR #62 head | `020c6304c81f24ccdd640d836679ea3f39fd6a72` | `refs/remotes/origin/claude-mobile/ecstatic-ptolemy-gggprl`; the contract's "local ref `refs/heads/pr62-devpack`" is not present in this worktree, so the pack is read with `git show 020c6304:<path>` |
 | Subject runtime replay anchor | `bc1c74c06d70126e82eba73c47df8f2f2af4bc2b` | Gate_SDK commit the 711da68 subject resolves (`EVID-011` / repair B4); the "historical replay at bc1c74c" anchor, together with `l9-conformance@b9d8153` and compiler `bfdb6bb` |
 
