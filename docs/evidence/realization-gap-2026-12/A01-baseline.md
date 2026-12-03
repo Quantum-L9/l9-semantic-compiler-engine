@@ -9,8 +9,8 @@ writable artifact of this task.
 
 | Item | Value | Evidence |
 |---|---|---|
-| Campaign base revision | `bfdb6bb66300a75942c949f18096d7b426cc063a` | `git rev-parse HEAD` in this worktree; equals the contract `base_sha` |
-| Short form | `bfdb6bb` | same |
+| Campaign base revision | `fb5fadc1b53995c0d62b10dedfabfffa7826152d` | `git rev-parse HEAD` in this worktree; equals the contract `base_sha` |
+| Short form | `fb5fadc` | same |
 | Working tree at base | clean (no tracked modifications) | `git status --porcelain` returns empty |
 
 ## 2. Admitted authority identities
@@ -98,7 +98,7 @@ as `(artifact_id, git blob sha, semantic digest)`, each required at
 ## 4. Full-suite baseline result
 
 - Command: `python3 -m pytest -q tests` (the `repo-test` leaf, `Repo.mk:40`).
-- Result at campaign base `bfdb6bb`: **Unknown — not established from this repository.**
+- Result at campaign base `fb5fadc`: **Unknown — not established from this repository.**
   - The full test catalog belongs to CI and is refused for in-session execution by the repository
     governance hook; the override `L9_FULL_PYTEST_AUTHORIZED` is human/ops-only, and setting it here
     would widen authority (forbidden by this task). Targeted in-session runs are permitted, but a
@@ -112,7 +112,7 @@ as `(artifact_id, git blob sha, semantic digest)`, each required at
 
 ## 5. Limits / Unknowns
 
-- Full-suite baseline result at `bfdb6bb` is Unknown (§4); external owner is Quantum-L9 CI
-  (`l9-ci-core`). No full-suite result is recorded in this repository at `bfdb6bb`.
-- Every other claim above is provable from this repository at `bfdb6bb` via the cited
+- Full-suite baseline result at `fb5fadc` is Unknown (§4); external owner is Quantum-L9 CI
+  (`l9-ci-core`). No full-suite result is recorded in this repository at `fb5fadc`.
+- Every other claim above is provable from this repository at `fb5fadc` via the cited
   `path:line` references.
