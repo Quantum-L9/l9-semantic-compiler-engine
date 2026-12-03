@@ -8,6 +8,13 @@ DevPack `TASK-003`, `TASK-008` and `TASK-010` as **Replay** at Gate_SDK
 `b9d8153797f053712443e96b328cd49babe4f856`; this E02 record is the first half of
 that replay — the W0 baseline observation.
 
+Specimen provenance: `tests/specimens/l9-state-711da68` is an l9-state product
+snapshot carried from `Quantum-L9/l9-wip`, not a revision of `Quantum-L9/l9-state`.
+Its `SPECIMEN.yaml` records `provenance.source_repository: Quantum-L9/l9-wip`,
+`source_pull_request: Quantum-L9/l9-wip#39` and `source_revision:
+711da6842378eea88d5dace26ffa48bedd632a7b`; `711da68` in this record always means
+that l9-wip commit.
+
 The DevPack `TASK-003` objective (read with `git show
 020c6304c81f24ccdd640d836679ea3f39fd6a72:docs/campaigns/L9_Semantic_Compiler_Test_CoGeneration_DevPack_v1.2.3/campaign/CAMPAIGN_SOURCE.yaml`,
 never checked out, never modified) is: build the rehearsal venv with
@@ -67,9 +74,15 @@ or not any case was observed.
 
 ## Counting rule (never applied here)
 
-A `baseline_observed` record counts **every case the runner attempted**, counted
-at the revision the run was performed against, never a worktree carrying
-unmerged commits. Because this record is `blocked`, the executed-case count is
+A `baseline_observed` record classifies **every case the runner collected** into
+exactly one of the seven classes above, counted at the revision the run was
+performed against, never a worktree carrying unmerged commits. The seven counts
+sum to `case_total`. A `skip` is collected but never executed, so
+`executed_cases == case_total - skip`; every other class (including
+`compile_error` and `dependency_install_refusal`) counts as executed. A run in
+which every case was skipped therefore has zero executed cases and is refused.
+`tools/suite_baseline.py` enforces this equation. Because this record is
+`blocked`, the executed-case count is
 zero and is not claimed; no revision is cited as "counted at" for a count that
 was never taken. The denominator (73 executable cases of the specimen, 74
 fixture cases minus 1 unresolved) is stated by `E01-pr62-disposition.md` §2.3
@@ -80,13 +93,23 @@ and is not re-derived here.
 - `docs/evidence/realization-gap-2026-12/E02/baseline.json` — the committed
   baseline record (`status: blocked`).
 - `tools/suite_baseline.py` — stdlib-only checker. It accepts a well-formed
-  `blocked` record (exit 0, printing `BLOCKED`, never `PASS`) and refuses (exit
-  1) a `baseline_observed` record with zero executed cases, a receipt whose
-  installed Gate_SDK or l9-conformance commit differs from the declared pins, a
-  record whose counts do not sum to the case total, or a receipt whose recorded
-  suite/closure digest does not match the record (stale).
-- `tests/test_suite_baseline.py` — proves each refusal and one acceptance using
-  small synthetic records.
+  `blocked` record (exit 0, printing `BLOCKED`, never `PASS`). It refuses (exit
+  1) any record, `blocked` or `baseline_observed`, whose declared
+  `pins.gate_sdk` is not `bc1c74c06d70126e82eba73c47df8f2f2af4bc2b` or whose
+  `pins.l9_conformance` is not `b9d8153797f053712443e96b328cd49babe4f856`, even
+  when a receipt agrees with the wrong pin. It also refuses a
+  `baseline_observed` record with zero executed cases, an `executed_cases` that
+  breaks the counting rule above, counts that do not sum to the case total, a
+  receipt whose installed Gate_SDK or l9-conformance commit differs from the
+  pins, a `suite_digest` or `closure_digest` that is missing, empty or not
+  `sha256:` + 64 lowercase hex on either the record or the receipt, and a
+  receipt digest that does not match the record (stale).
+- `tests/test_suite_baseline.py` — proves each refusal with its own synthetic
+  record, one acceptance, and that the committed `E02/baseline.json` evaluates
+  to `BLOCKED`.
+- `E02/LANE-SPEC.md` — the acceptance list this lane is held to.
+- `E02/scope-disjointness-a04b-e02.json` — the A04b/E02 scope-disjointness proof,
+  re-checked against base `42b06ca`.
 
 ## Revision provenance
 

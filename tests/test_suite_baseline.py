@@ -48,8 +48,8 @@ def _observed_record(**overrides: Any) -> dict[str, Any]:
         "subject": "tests/specimens/l9-state-711da68",
         "pins": {"gate_sdk": GATE_SDK, "l9_conformance": CONFORMANCE},
         "case_total": 73,
-        "executed_cases": 73,
-        "counting_rule": "synthetic: every case the runner attempted, classified exactly once",
+        "executed_cases": 72,
+        "counting_rule": "every collected case classified once; executed = total - skip",
         "counted_at_revision": "synthetic",
         "venv_receipt": "venv-receipt.json",
         "suite_digest": SUITE_DIGEST,
@@ -84,15 +84,21 @@ def test_observed_record_prints_pass_and_exits_zero(tmp_path):
     assert err == ""
 
 
-def test_blocked_record_prints_blocked_and_exits_zero(tmp_path):
-    record = {
+def _blocked_record(**overrides: Any) -> dict[str, Any]:
+    record: dict[str, Any] = {
         "schema": tool.SCHEMA,
         "status": "blocked",
         "subject": "tests/specimens/l9-state-711da68",
+        "pins": {"gate_sdk": GATE_SDK, "l9_conformance": CONFORMANCE},
         "command": "python3 tools/build_rehearsal_venv.py ...",
         "error": "the pinned install was refused",
     }
-    code, out, err = tool.evaluate(_write(tmp_path, record))
+    record.update(overrides)
+    return record
+
+
+def test_blocked_record_prints_blocked_and_exits_zero(tmp_path):
+    code, out, err = tool.evaluate(_write(tmp_path, _blocked_record()))
     assert code == 0
     assert out.strip() == "BLOCKED"
     assert "PASS" not in out
@@ -147,3 +153,161 @@ def test_stale_closure_digest_is_refused(tmp_path):
     assert code == 1
     assert "closure_digest" in err
     assert "stale" in err
+
+
+def test_committed_blocked_record_evaluates_blocked_never_pass():
+    record = _ROOT / "docs/evidence/realization-gap-2026-12/E02/baseline.json"
+    code, out, err = tool.evaluate(record)
+    assert code == 0
+    assert out.strip() == "BLOCKED"
+    assert "PASS" not in out
+    assert err == ""
+
+
+def test_contract_pins_are_the_e02_pins():
+    assert tool.EXPECTED_PINS == {"gate_sdk": GATE_SDK, "l9_conformance": CONFORMANCE}
+
+
+# -- digests must be present and well-formed on both sides ------------------
+
+
+def test_digests_absent_on_both_sides_are_refused(tmp_path):
+    record = _observed_record()
+    receipt = _receipt()
+    for field in ("suite_digest", "closure_digest"):
+        del record[field]
+        del receipt[field]
+    code, out, err = tool.evaluate(_write(tmp_path, record, receipt))
+    assert code == 1
+    assert out == ""
+    assert "suite_digest" in err
+    assert "well-formed" in err
+
+
+def test_closure_digest_absent_on_both_sides_is_refused(tmp_path):
+    record = _observed_record()
+    receipt = _receipt()
+    del record["closure_digest"]
+    del receipt["closure_digest"]
+    code, _, err = tool.evaluate(_write(tmp_path, record, receipt))
+    assert code == 1
+    assert "record closure_digest" in err
+
+
+def test_empty_digests_on_both_sides_are_refused(tmp_path):
+    record = _observed_record(suite_digest="")
+    receipt = _receipt(suite_digest="")
+    code, _, err = tool.evaluate(_write(tmp_path, record, receipt))
+    assert code == 1
+    assert "record suite_digest" in err
+
+
+def test_malformed_matching_digests_are_refused(tmp_path):
+    for bad in ("sha256:abc", "a" * 64, "sha256:" + "A" * 64, "sha1:" + "a" * 40):
+        record = _observed_record(closure_digest=bad)
+        receipt = _receipt(closure_digest=bad)
+        code, _, err = tool.evaluate(_write(tmp_path, record, receipt))
+        assert code == 1, bad
+        assert "closure_digest" in err
+        assert "well-formed" in err
+
+
+def test_receipt_digest_absent_is_refused(tmp_path):
+    receipt = _receipt()
+    del receipt["suite_digest"]
+    code, _, err = tool.evaluate(_write(tmp_path, _observed_record(), receipt))
+    assert code == 1
+    assert "receipt suite_digest" in err
+    assert "well-formed" in err
+
+
+def test_receipt_digest_null_is_refused(tmp_path):
+    receipt = _receipt(closure_digest=None)
+    code, _, err = tool.evaluate(_write(tmp_path, _observed_record(), receipt))
+    assert code == 1
+    assert "receipt closure_digest" in err
+
+
+# -- executed_cases must agree with the counting rule -----------------------
+
+
+def test_executed_cases_with_empty_classification_is_refused(tmp_path):
+    counts = {key: 0 for key in tool.COUNT_KEYS}
+    record = _observed_record(executed_cases=1, case_total=0, counts=counts)
+    code, out, err = tool.evaluate(_write(tmp_path, record, _receipt()))
+    assert code == 1
+    assert out == ""
+    assert "executed_cases is inconsistent" in err
+
+
+def test_executed_cases_counting_skips_is_refused(tmp_path):
+    # 73 collected, 1 skipped: a skip is never executed, so 73 is wrong.
+    record = _observed_record(executed_cases=73)
+    code, _, err = tool.evaluate(_write(tmp_path, record, _receipt()))
+    assert code == 1
+    assert "executed_cases is inconsistent" in err
+
+
+def test_executed_cases_below_rule_is_refused(tmp_path):
+    record = _observed_record(executed_cases=71)
+    code, _, err = tool.evaluate(_write(tmp_path, record, _receipt()))
+    assert code == 1
+    assert "executed_cases is inconsistent" in err
+
+
+def test_all_skip_run_is_refused_as_zero_executed(tmp_path):
+    counts = dict({key: 0 for key in tool.COUNT_KEYS}, skip=73)
+    record = _observed_record(executed_cases=0, counts=counts)
+    code, _, err = tool.evaluate(_write(tmp_path, record, _receipt()))
+    assert code == 1
+    assert "zero executed cases" in err
+
+
+def test_boolean_executed_cases_is_refused(tmp_path):
+    record = _observed_record(executed_cases=True)
+    code, _, err = tool.evaluate(_write(tmp_path, record, _receipt()))
+    assert code == 1
+    assert "zero executed cases" in err
+
+
+# -- declared pins must be the E02 contract pins ----------------------------
+
+
+def test_observed_wrong_gate_sdk_pin_is_refused_even_when_receipt_agrees(tmp_path):
+    wrong = "1" * 40
+    record = _observed_record(pins={"gate_sdk": wrong, "l9_conformance": CONFORMANCE})
+    code, out, err = tool.evaluate(_write(tmp_path, record, _receipt(gate_sdk=wrong)))
+    assert code == 1
+    assert out == ""
+    assert "pins.gate_sdk is not the E02 contract pin" in err
+
+
+def test_observed_wrong_conformance_pin_is_refused_even_when_receipt_agrees(tmp_path):
+    wrong = "2" * 40
+    record = _observed_record(pins={"gate_sdk": GATE_SDK, "l9_conformance": wrong})
+    code, _, err = tool.evaluate(_write(tmp_path, record, _receipt(conformance=wrong)))
+    assert code == 1
+    assert "pins.l9_conformance is not the E02 contract pin" in err
+
+
+def test_blocked_wrong_gate_sdk_pin_is_refused(tmp_path):
+    record = _blocked_record(pins={"gate_sdk": "1" * 40, "l9_conformance": CONFORMANCE})
+    code, out, err = tool.evaluate(_write(tmp_path, record))
+    assert code == 1
+    assert out == ""
+    assert "pins.gate_sdk is not the E02 contract pin" in err
+
+
+def test_blocked_wrong_conformance_pin_is_refused(tmp_path):
+    record = _blocked_record(pins={"gate_sdk": GATE_SDK, "l9_conformance": "2" * 40})
+    code, _, err = tool.evaluate(_write(tmp_path, record))
+    assert code == 1
+    assert "pins.l9_conformance is not the E02 contract pin" in err
+
+
+def test_blocked_record_without_pins_is_refused(tmp_path):
+    record = _blocked_record()
+    del record["pins"]
+    code, _, err = tool.evaluate(_write(tmp_path, record))
+    assert code == 1
+    assert "no 'pins' object" in err

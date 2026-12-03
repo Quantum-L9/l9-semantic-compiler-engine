@@ -5,11 +5,23 @@ Stdlib only. Reads one committed baseline record (JSON) and, for a
 acceptance rules:
 
 * a well-formed ``blocked`` record prints ``BLOCKED`` and exits 0 (never PASS);
+* any record (``blocked`` or ``baseline_observed``) is refused when its declared
+  ``pins.gate_sdk`` or ``pins.l9_conformance`` is not the E02 contract pin, even
+  when a receipt agrees with the wrong pin;
 * a ``baseline_observed`` record is refused (exit 1) when it reports zero
-  executed cases, when the receipt's installed Gate_SDK or l9-conformance commit
-  differs from the declared pins, when its per-class counts do not sum to the
-  case total, or when the receipt's recorded suite/closure digest does not match
-  the record (stale).
+  executed cases, when ``executed_cases`` disagrees with the counting rule
+  below, when the receipt's installed Gate_SDK or l9-conformance commit differs
+  from the declared pins, when its per-class counts do not sum to the case
+  total, when the record or the receipt lacks a well-formed ``suite_digest`` or
+  ``closure_digest`` (``sha256:`` + 64 lowercase hex), or when the receipt's
+  digest does not match the record (stale).
+
+Counting rule: every case the runner collected is classified into exactly one
+of ``COUNT_KEYS`` and those counts sum to ``case_total``. A ``skip`` is
+collected but never executed, so ``executed_cases == case_total - skip``; every
+other class (including ``compile_error`` and ``dependency_install_refusal``)
+counts as executed. An all-skip run therefore has zero executed cases and is
+refused.
 """
 
 from __future__ import annotations
@@ -24,6 +36,11 @@ SCHEMA = "l9.suite-baseline/candidate-1"
 RECEIPT_SCHEMA = "l9.rehearsal-venv-receipt/candidate-1"
 GATE_SDK_DISTRIBUTION = "constellation-node-sdk"
 L9_CONFORMANCE_DISTRIBUTION = "l9-conformance"
+GATE_SDK_PIN = "bc1c74c06d70126e82eba73c47df8f2f2af4bc2b"
+L9_CONFORMANCE_PIN = "b9d8153797f053712443e96b328cd49babe4f856"
+EXPECTED_PINS = {"gate_sdk": GATE_SDK_PIN, "l9_conformance": L9_CONFORMANCE_PIN}
+DIGEST_PATTERN = re.compile(r"sha256:[0-9a-f]{64}")
+DIGEST_FIELDS = ("suite_digest", "closure_digest")
 COUNT_KEYS = (
     "compile_error",
     "dependency_install_refusal",
@@ -54,6 +71,29 @@ def _refusal(reason: str) -> tuple[int, str, str]:
     return (1, "", reason + "\n")
 
 
+def _is_count(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _digest(value: Any) -> str | None:
+    if isinstance(value, str) and DIGEST_PATTERN.fullmatch(value):
+        return value
+    return None
+
+
+def _pins_problem(record: dict[str, Any]) -> str | None:
+    pins = record.get("pins")
+    if not isinstance(pins, dict):
+        return "record declares no 'pins' object"
+    for key, expected in EXPECTED_PINS.items():
+        if pins.get(key) != expected:
+            return (
+                f"declared pins.{key} is not the E02 contract pin: "
+                f"{pins.get(key)!r} != {expected!r}"
+            )
+    return None
+
+
 def _blocked_problem(record: dict[str, Any]) -> str | None:
     command = record.get("command")
     error = record.get("error")
@@ -63,15 +103,6 @@ def _blocked_problem(record: dict[str, Any]) -> str | None:
         return "blocked record has no non-empty 'error'"
     if any(key in record for key in ("executed_cases", "counts", "cases")):
         return "blocked record claims a case outcome"
-    return None
-
-
-def _pin(pins: Any, key: str) -> str | None:
-    if not isinstance(pins, dict):
-        return None
-    value = pins.get(key)
-    if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value):
-        return value
     return None
 
 
@@ -88,25 +119,33 @@ def _installed_commits(receipt: dict[str, Any]) -> dict[str, Any]:
 
 def _observed_problem(path: Path, record: dict[str, Any]) -> str | None:
     executed = record.get("executed_cases")
-    if not isinstance(executed, int) or executed <= 0:
+    if not _is_count(executed) or executed == 0:
         return "baseline_observed record reports zero executed cases"
 
     counts = record.get("counts")
     case_total = record.get("case_total")
     if not isinstance(counts, dict):
         return "baseline_observed record has no 'counts' object"
-    if not isinstance(case_total, int) or case_total < 0:
+    if not _is_count(case_total):
         return "baseline_observed record has no integer 'case_total'"
     for key in COUNT_KEYS:
-        if not isinstance(counts.get(key), int) or counts[key] < 0:
+        if not _is_count(counts.get(key)):
             return f"count {key!r} is missing or not a non-negative integer"
     if sum(counts[key] for key in COUNT_KEYS) != case_total:
         return "counts do not sum to the case total"
+    if executed != case_total - counts["skip"]:
+        return (
+            "executed_cases is inconsistent with the counting rule "
+            "(executed_cases == case_total - skip): "
+            f"{executed} != {case_total} - {counts['skip']}"
+        )
 
-    gate_sdk_pin = _pin(record.get("pins"), "gate_sdk")
-    conformance_pin = _pin(record.get("pins"), "l9_conformance")
-    if gate_sdk_pin is None or conformance_pin is None:
-        return "record has no declared Gate_SDK or l9-conformance pin"
+    for field in DIGEST_FIELDS:
+        if _digest(record.get(field)) is None:
+            return (
+                f"record {field} is missing or not a well-formed sha256 digest: "
+                f"{record.get(field)!r}"
+            )
 
     receipt_name = record.get("venv_receipt")
     if not isinstance(receipt_name, str) or not receipt_name.strip():
@@ -121,19 +160,25 @@ def _observed_problem(path: Path, record: dict[str, Any]) -> str | None:
 
     commits = _installed_commits(receipt)
     gate_sdk_commit = commits.get(_canonical(GATE_SDK_DISTRIBUTION))
-    if gate_sdk_commit != gate_sdk_pin:
+    # The declared pins already equal EXPECTED_PINS (checked in evaluate()).
+    if gate_sdk_commit != GATE_SDK_PIN:
         return (
             "receipt installed Gate_SDK commit differs from the declared pin: "
-            f"{gate_sdk_commit!r} != {gate_sdk_pin!r}"
+            f"{gate_sdk_commit!r} != {GATE_SDK_PIN!r}"
         )
     conformance_commit = commits.get(_canonical(L9_CONFORMANCE_DISTRIBUTION))
-    if conformance_commit != conformance_pin:
+    if conformance_commit != L9_CONFORMANCE_PIN:
         return (
             "receipt installed l9-conformance commit differs from the declared pin: "
-            f"{conformance_commit!r} != {conformance_pin!r}"
+            f"{conformance_commit!r} != {L9_CONFORMANCE_PIN!r}"
         )
 
-    for field in ("suite_digest", "closure_digest"):
+    for field in DIGEST_FIELDS:
+        if _digest(receipt.get(field)) is None:
+            return (
+                f"receipt {field} is missing or not a well-formed sha256 digest: "
+                f"{receipt.get(field)!r}"
+            )
         if receipt.get(field) != record.get(field):
             return (
                 f"receipt {field} does not match the record (stale): "
@@ -152,6 +197,10 @@ def evaluate(record_path: str | Path) -> tuple[int, str, str]:
     if record.get("schema") != SCHEMA:
         return _refusal(f"{path}: schema is not {SCHEMA!r}")
     status = record.get("status")
+    if status in ("blocked", "baseline_observed"):
+        problem = _pins_problem(record)
+        if problem is not None:
+            return _refusal(problem)
     if status == "blocked":
         problem = _blocked_problem(record)
         if problem is not None:

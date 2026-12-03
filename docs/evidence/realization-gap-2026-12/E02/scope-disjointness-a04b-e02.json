@@ -40,5 +40,15 @@
   "intersection_existing_files": [],
   "intersection_patterns": [],
   "disjoint": true,
-  "note": "Recorded by the sub-CTO before running E02 in parallel with A04b, per the coordinator's standing order: scopes expanded against the base tree and intersected; empty intersection => separate parallel campaigns."
+  "note": "Recorded by the sub-CTO before running E02 in parallel with A04b, per the coordinator's standing order: scopes expanded against the base tree and intersected; empty intersection => separate parallel campaigns.",
+  "recheck": {
+    "base_sha": "42b06ca02b72f3beaaa37a672d68a6312167a1a0",
+    "method": "git ls-tree -r --name-only <base_sha>, each path matched against each scope with the declared matcher; pattern-vs-pattern cross-match also checked",
+    "campaign_a_existing_files_matched": 46,
+    "campaign_b_existing_files_matched": 0,
+    "intersection_existing_files": [],
+    "intersection_patterns": [],
+    "result": "confirmed: lists, counts and empty intersection unchanged; no correction needed",
+    "caveat": "PurePosixPath.match anchors relative patterns on the right, so campaign_a's bare 'README.md' matches all 8 README.md files in the tree (7 outside the root) and 'semantics.lock.yaml' matches 4 lock files (3 outside the root); an E02 file with either basename would intersect, and E02 adds none"
+  }
 }
