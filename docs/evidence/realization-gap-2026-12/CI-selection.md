@@ -125,6 +125,29 @@ none hides a failure:
 | `test_node_deploy.py` | 1 | a sibling `l9-deploy` checkout |
 | `test_candidate_authority.py` (already fast-selected) | 1 | `L9_CANDIDATE_AUTHORITY_ROOT` (real candidate not vendored) |
 
+## Audit round 1 (auditor commit `4e8e64b`)
+
+The auditor committed two failing tests to the guard module. Both were real
+defects, and both are fixed in the guard's implementation; the auditor's tests
+are unchanged, byte for byte.
+
+| Finding | Fix |
+|---|---|
+| `--ignore=tests/...` in the fast recipe still counted the module as fast-selected, though pytest would not collect it | `fast_selection` now reads the arguments after `pytest` and refuses any deselecting option (`--ignore`, `--ignore-glob`, `--deselect`, `-k`, `-m`) and any option that names a test path |
+| The guard only globbed `tests/test_*.py`, but pytest's default `python_files` is `test_*.py *_test.py`, applied recursively | `_modules` now finds both patterns recursively under `tests/`, and the literal-path rule accepts both names |
+
+Grounding: pytest documentation (`/pytest-dev/pytest`, test discovery and
+collection options). No `*_test.py` and no nested test module is tracked today,
+so the module classification is unchanged.
+
+After merging #79's head `1e3aec2`, `make test-fast` gives 1248 passed,
+2 skipped and 3 failed. The 3 failures are
+`tests/test_authority_pin_move.py::test_audit_historical_lock_under_a_respelled_current_label_is_not_current[abbreviated|upper_case|padded]`.
+They are #79's own auditor tests, committed in `1e3aec2`: a product defect
+(rule-95 class 1) that #79's lane is fixing, not a failure in this lane. They
+also show the guard working as intended: those tests are now collected by the
+required check.
+
 ## Known parent-lane state
 
 At #79's earlier head `388a8a5`, `tests/test_authority_pin_move.py` ran
