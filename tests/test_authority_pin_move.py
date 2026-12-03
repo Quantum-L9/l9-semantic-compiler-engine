@@ -170,3 +170,77 @@ def test_mixed_revisions_are_refused(tmp_path):
     )
     failures = _lock_failures(args)
     assert "source_revision:product_kinds.yaml" in failures
+
+
+# ── Auditor findings (PR #79 audit at 91b0435) ───────────────────────────────
+# compiler.py states that a historical replay resolves "never as current authority and never mixed
+# with the current revision". The per-catalog source_revision guard removed from _pinned_catalog was
+# what enforced that on paths that do not run verify_product_lock (implementation_authority,
+# compile_product without authority_root). Builder: do not edit, move or delete these tests.
+
+
+def _audit_implementation_lock(tmp_path: Path, revisions: dict[str, str]) -> Path:
+    import yaml
+
+    from l9_semantic_compiler.product.compiler import (
+        _IMPLEMENTATION_AUTHORITY_CATALOGS,
+    )
+
+    sources = {}
+    for name in _IMPLEMENTATION_AUTHORITY_CATALOGS:
+        revision = revisions[name]
+        overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV]
+        if revision == _REPLAY_REV and name in overrides:
+            _, blob_sha, semantic_digest = overrides[name]
+            origin = _REPLAY / name
+        else:
+            _, blob_sha, semantic_digest = _CANONICAL_CATALOG_PINS[name]
+            origin = _ADMITTED / name
+        (tmp_path / name).write_bytes(origin.read_bytes())
+        sources[name] = {
+            "blob_sha": blob_sha,
+            "semantic_digest": semantic_digest,
+            "source_revision": revision,
+            "path": name,
+        }
+    lock_path = tmp_path / "semantics.lock.yaml"
+    lock_path.write_text(
+        yaml.safe_dump({"authority": {"current_global_sources": sources}})
+    )
+    return lock_path
+
+
+def test_audit_historical_lock_is_never_current_implementation_authority(tmp_path):
+    from l9_semantic_compiler.engine.errors import SemanticCompilerError
+    from l9_semantic_compiler.product.compiler import (
+        _IMPLEMENTATION_AUTHORITY_CATALOGS,
+        implementation_authority,
+    )
+
+    lock_path = _audit_implementation_lock(
+        tmp_path, {name: _REPLAY_REV for name in _IMPLEMENTATION_AUTHORITY_CATALOGS}
+    )
+    try:
+        authority = implementation_authority(lock_path)
+    except SemanticCompilerError:
+        return
+    # Resolving dcd9d009 bytes and reporting them as the acbd296b authority is the defect.
+    assert authority.revision != _ADMITTED_REV
+
+
+def test_audit_mixed_revision_lock_does_not_resolve_implementation_authority(
+    tmp_path,
+):
+    from l9_semantic_compiler.engine.errors import SemanticCompilerError
+    from l9_semantic_compiler.product.compiler import implementation_authority
+
+    lock_path = _audit_implementation_lock(
+        tmp_path,
+        {
+            "binding_catalog.yaml": _REPLAY_REV,
+            "implementation_ir.schema.yaml": _ADMITTED_REV,
+            "technology_capabilities.yaml": _ADMITTED_REV,
+        },
+    )
+    with pytest.raises(SemanticCompilerError):
+        implementation_authority(lock_path)
