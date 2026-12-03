@@ -1,0 +1,34 @@
+/tmp/claude-0/-home-user-Cursor-Governance/f46f2c73-9f2f-5722-9358-8febe5d54a4c/scratchpad/e02/venv/bin/python -m pytest -q -p no:cacheprovider /tmp/tmp31q4gk9a/suite
+........F............................................................... [ 97%]
+..                                                                       [100%]
+=================================== FAILURES ===================================
+_______ test_state_create_transport_idempotency_key_must_match_operation _______
+
+l9_run = None
+
+    @_case('state.create.transport_idempotency_key_must_match_operation')
+    def test_state_create_transport_idempotency_key_must_match_operation(l9_run):
+>       _check('state.create.transport_idempotency_key_must_match_operation', l9_run)
+
+test_l9_conformance.py:182:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+case_id = 'state.create.transport_idempotency_key_must_match_operation'
+run = None
+
+    def _check(case_id, run):
+        case = _CASES[case_id]
+        if case["disposition"] != "executable":
+>           raise L9Unresolved(f"{case_id}: {case.get('blocked_by')}")
+E           conftest.L9Unresolved: state.create.transport_idempotency_key_must_match_operation: ['urn:l9:state:unknown:FixtureContextTransportIdempotencyKey']
+
+test_l9_conformance.py:112: L9Unresolved
+=============================== warnings summary ===============================
+test_l9_conformance.py::test_state_create_commits_revision_zero
+  /tmp/claude-0/-home-user-Cursor-Governance/f46f2c73-9f2f-5722-9358-8febe5d54a4c/scratchpad/e02/venv/lib/python3.13/site-packages/pythonjsonlogger/jsonlogger.py:11: DeprecationWarning: pythonjsonlogger.jsonlogger has been moved to pythonjsonlogger.json
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test_l9_conformance.py::test_state_create_transport_idempotency_key_must_match_operation
+1 failed, 73 passed, 1 warning in 3.76s
