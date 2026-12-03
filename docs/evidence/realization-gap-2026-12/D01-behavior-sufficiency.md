@@ -138,3 +138,16 @@ permitted but not yet defined), and the global effect-class model is owned by `Q
 
 Every other claim above is provable from this repository at
 `49e547ebb3eac328d1a208f69a0d0c798e0fa781` via the cited `path:line` references.
+
+## Publication note — revision binding (added at publication)
+
+The worker cited `49e547e`, the campaign integration commit. That commit was not merged; this
+document was published on `main` after PR #70 (A04). Neither A04 (`engine/registry.py`,
+`engine/candidate_authority.py`) nor C05 (`passes/realization_closure.py`, `product/compiler.py`)
+changes any line this record cites. Every `authority/admitted/.github/**` citation describes the
+authority bytes this compiler pins (`.github` `dcd9d009`, v3.36.0,
+`src/l9_semantic_compiler/product/compiler.py:129`), not current `.github` main. The same holds for
+the A02 delta D2 and the B01 citations. Per-token provider-compatibility semantics are admitted on
+current `.github` main (v3.44.0), but this compiler does not consume them until its pin moves. Read
+"no pass consumes it" and "tokens without definitions" (C2, C10 and C16 above) as statements about
+the pinned revision.
