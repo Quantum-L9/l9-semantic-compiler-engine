@@ -99,7 +99,9 @@ and is not re-derived here.
   `pins.l9_conformance` is not `b9d8153797f053712443e96b328cd49babe4f856`, even
   when a receipt agrees with the wrong pin. It also refuses a
   `baseline_observed` record with zero executed cases, an `executed_cases` that
-  breaks the counting rule above, counts that do not sum to the case total, a
+  breaks the counting rule above, a count under any class outside the seven
+  above, counts that do not sum to the case total, a receipt that lists the same
+  distribution more than once (names compared after PEP 503 normalisation), a
   receipt whose installed Gate_SDK or l9-conformance commit differs from the
   pins, a `suite_digest` or `closure_digest` that is missing, empty or not
   `sha256:` + 64 lowercase hex on either the record or the receipt, and a

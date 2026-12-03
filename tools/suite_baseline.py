@@ -106,15 +106,23 @@ def _blocked_problem(record: dict[str, Any]) -> str | None:
     return None
 
 
-def _installed_commits(receipt: dict[str, Any]) -> dict[str, Any]:
+def _installed_commits(receipt: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """Map canonical distribution name to commit; refuse a name listed twice."""
     installed = receipt.get("installed")
     if not isinstance(installed, list):
-        return {}
-    return {
-        _canonical(str(entry.get("name"))): entry.get("commit")
-        for entry in installed
-        if isinstance(entry, dict)
-    }
+        return {}, None
+    commits: dict[str, Any] = {}
+    for entry in installed:
+        if not isinstance(entry, dict):
+            continue
+        name = _canonical(str(entry.get("name")))
+        if name in commits:
+            return {}, (
+                f"receipt lists distribution {name!r} more than once "
+                "(conflicting install evidence)"
+            )
+        commits[name] = entry.get("commit")
+    return commits, None
 
 
 def _observed_problem(path: Path, record: dict[str, Any]) -> str | None:
@@ -128,6 +136,9 @@ def _observed_problem(path: Path, record: dict[str, Any]) -> str | None:
         return "baseline_observed record has no 'counts' object"
     if not _is_count(case_total):
         return "baseline_observed record has no integer 'case_total'"
+    unknown = sorted(str(key) for key in counts if key not in COUNT_KEYS)
+    if unknown:
+        return f"counts carry unclassified class(es) outside COUNT_KEYS: {unknown}"
     for key in COUNT_KEYS:
         if not _is_count(counts.get(key)):
             return f"count {key!r} is missing or not a non-negative integer"
@@ -158,7 +169,9 @@ def _observed_problem(path: Path, record: dict[str, Any]) -> str | None:
     if receipt.get("schema") != RECEIPT_SCHEMA:
         return f"venv receipt {receipt_path} has wrong schema"
 
-    commits = _installed_commits(receipt)
+    commits, conflict = _installed_commits(receipt)
+    if conflict is not None:
+        return conflict
     gate_sdk_commit = commits.get(_canonical(GATE_SDK_DISTRIBUTION))
     # The declared pins already equal EXPECTED_PINS (checked in evaluate()).
     if gate_sdk_commit != GATE_SDK_PIN:
