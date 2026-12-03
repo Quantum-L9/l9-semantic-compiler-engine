@@ -25,15 +25,59 @@ constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d
 compile the Phase A birth-closure, run l9-conformance `run_closure` with the
 rehearsal interpreter, and record the W0 baseline receipt with per-case verdicts.
 
-## Status: `blocked` (run performed; the record cannot be `baseline_observed`)
+## Status: `blocked` (the exact l9-conformance pin does not install)
 
-Owner decision D6 ("yes authorize the E02 rehearsal run") authorized the run. It
-was performed at `main` `10421e66b1f0b80b1a6a9250e6ae1b43d5c0f924` (the merge of
-PR #78), with the venv, receipt and rehearsal output in a scratch directory
-outside the worktree. No file under `tools/**` or `src/**` was changed.
+Two runs were performed, both at `main` `10421e66b1f0b80b1a6a9250e6ae1b43d5c0f924`
+(the merge of PR #78), with every venv, receipt and output in a scratch directory
+outside the worktree. Gate_SDK is `bc1c74c` in both.
+
+- **Run 1** (owner decision D6, "yes authorize the E02 rehearsal run"): the
+  recorded command, which carries no harness. The suite ran; counts are below.
+  Its receipt records no l9-conformance harness, so `tools/suite_baseline.py`
+  keeps a record built from it `BLOCKED`.
+- **Run 2** (the E02-rehearsal-v2 scope change): the same build with
+  `--harness-pin l9-conformance@b9d8153797f053712443e96b328cd49babe4f856`
+  (added to `tools/build_rehearsal_venv.py` by this PR). The install of that
+  exact pin was refused, so no venv carries the harness and the suite never ran
+  against it. This is the blocker the committed record names.
 
 An earlier attempt (before D6) was refused by a worker permission ceiling before
 any command ran; that attempt fetched nothing and claimed nothing.
+
+### Run 2: the harness pin is refused at install
+
+```
+python3 tools/build_rehearsal_venv.py <scratch>/venv2 tests/specimens/l9-state-711da68/repository-spec.yaml <scratch>/venv2-receipt.json --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b --with pytest==9.1.1 --harness-pin l9-conformance@b9d8153797f053712443e96b328cd49babe4f856
+```
+
+Exit 1, no receipt written. `E02/rehearsal/harness-install.log` is the full pip
+output (trailing whitespace stripped; the as-run log's sha256 was
+`ab28cea1cd4fb6dcf8ba9ffe701c84605cd6f7ef657ff8479ee0395e320661a6`). pip resolved
+the harness to exactly the pin (`Resolved
+https://github.com/Quantum-L9/l9-conformance.git to commit
+b9d8153797f053712443e96b328cd49babe4f856`), then failed at `Getting requirements
+to build wheel`:
+
+```
+error: Multiple top-level packages discovered in a flat-layout: ['catalog', 'schemas', 'receipts', 'testdata', 'l9_conformance'].
+```
+
+Cause, read from the pin (`pyproject.toml` at `b9d8153`, fetched read-only): it
+declares `[project]` but no `[build-system]` and no package discovery, so pip
+falls back to setuptools, whose automatic discovery refuses a flat layout with
+several top-level packages. Classification: `dependency_install_refusal`, owner
+`Quantum-L9/l9-conformance`. This is not a defect of the harness pin mechanism:
+the pin resolved to the requested commit, and the build of that commit's source
+failed.
+
+This is a recorded install failure of the exact l9-conformance pin, the
+condition under which `E01-pr62-disposition.md` names DEC-10 OPT-10B as the
+amendment path. Choosing that amendment is not this record's decision; it is
+reported here and not exercised.
+
+### Run 1: the suite without a harness
+
+The rest of this section describes run 1.
 
 ### What ran, exactly
 
@@ -120,31 +164,49 @@ to `E02/rehearsal/fixture-ir.json`. It is bound to the run, not assumed:
 So `suite_digest = sha256:110ab24c…f5a7` and
 `closure_digest = sha256:7ba97451…fd8f` are available to an observed record.
 
-### Why the committed record is still `blocked`
+### Why run 1 cannot be `baseline_observed`
+
+Run 1's command cannot install l9-conformance at all: `l9-conformance` is not in
+the specimen's `packaging.runtime_dependencies`, and `--pin` (which stays
+strict) refuses a pin that replaces no declared requirement. Its receipt
+therefore records no harness. The rendered suite imports no l9-conformance
+module, and no rehearsal tool calls l9-conformance's `run_closure` (which exists
+at `b9d8153`, `l9_conformance/runner.py`).
 
 A `baseline_observed` record carrying exactly the counts and digests above, the
-copied receipt and the copied fixture IR was evaluated with
-`tools/suite_baseline.py` and refused for exactly one reason:
+copied receipt and the copied fixture IR was evaluated. Before this PR's checker
+change, `tools/suite_baseline.py` refused it (`receipt installed l9-conformance
+commit differs from the declared pin: None != 'b9d8153797f053712443e96b328cd49babe4f856'`).
+With the checker as changed here, the same record passes every rule and is kept
+`BLOCKED` (exit 0, never `PASS`):
 
 ```
-receipt installed l9-conformance commit differs from the declared pin: None != 'b9d8153797f053712443e96b328cd49babe4f856'
+BLOCKED
+the venv receipt records no l9-conformance harness, so the declared pins.l9_conformance 'b9d8153797f053712443e96b328cd49babe4f856' is not evidenced (build the venv with --harness-pin l9-conformance@b9d8153797f053712443e96b328cd49babe4f856)
 ```
 
-The cause is that the recorded command cannot install l9-conformance:
+Run 2 is that build, and its install was refused (above). The committed record
+is therefore `blocked` with run 2's command and refusal, and claims no count.
+Every number in this section comes from the committed evidence files under
+`E02/rehearsal/`.
 
-- `l9-conformance` is not in the specimen's `packaging.runtime_dependencies`.
-- `tools/build_rehearsal_venv.py` refuses a `--pin` that replaces no declared
-  requirement, and accepts `--with` only as `name==version`, never a VCS URL.
-- No rehearsal tool calls l9-conformance's `run_closure` (it exists at
-  `b9d8153`, `l9_conformance/runner.py`), and the rendered suite imports no
-  l9-conformance module.
+### The harness pin (this PR's tool change)
 
-The DevPack `TASK-003` objective includes l9-conformance `run_closure`, so the
-gap is between that objective and this repository's rehearsal toolchain. Closing
-it needs either a tool change under `tools/**` or a changed checker contract,
-and both are outside this lane. The record is therefore `blocked` with that
-command and refusal, and claims no count. Every number in this section comes
-from the committed evidence files under `E02/rehearsal/`.
+- `tools/build_rehearsal_venv.py --harness-pin NAME@<40-hex commit>` installs a
+  known harness (`HARNESS_SOURCES`, today only `l9-conformance` from
+  `git+https://github.com/Quantum-L9/l9-conformance.git`) at exactly that
+  commit, in the same `pip install --report` as the runtime requirements. It is
+  recorded under the receipt's own `harness` field (name, source, pinned commit,
+  installed commit, version, URL) and never in `requirements`. It is refused if
+  it is malformed, unknown, pinned twice, declared by the product as a runtime
+  requirement, absent from the install report, or installed at any other
+  commit. `--pin` is unchanged.
+- `tools/suite_baseline.py` reads the l9-conformance commit from the receipt's
+  `harness` entry. A receipt that predates the field is read from `installed`,
+  which keeps the existing synthetic receipts valid. A commit that differs from
+  `pins.l9_conformance`, or a harness entry that disagrees with its `installed`
+  row, is refused. A receipt that records no harness keeps an otherwise valid
+  observed record `BLOCKED`, never `PASS`; any other refusal still wins.
 
 ## Classification taxonomy and owner routing
 
@@ -180,8 +242,10 @@ record is `blocked`, the record itself carries no count.
 
 - `docs/evidence/realization-gap-2026-12/E02/baseline.json` — the committed
   baseline record (`status: blocked`), naming its evidence files.
-- `docs/evidence/realization-gap-2026-12/E02/rehearsal/` holds the D6 run's
-  evidence, copied from the scratch output. File sha256 digests as committed:
+- `docs/evidence/realization-gap-2026-12/E02/rehearsal/` holds both runs'
+  evidence, copied from the scratch output. `harness-install.log` is run 2's
+  (sha256 `9dc8bce8783bc61307c07c2df6e53d5cae148e9623d9ab3859db87b4f863c30e`
+  as committed). The rest are run 1's. File sha256 digests as committed:
   - `venv-receipt.json`: `0037587a99993b0d622df11fe37b063ec1b5d78f36c05974eb3a810aaf52b3ff`
     (byte-identical to the run's receipt)
   - `fixture-ir.json` (regenerated, bound as above): `7d2df8efa86b1c0d7244aed7a6b81f7a935e00432b4112e9f07c9ab257438d72`
@@ -229,7 +293,21 @@ record is `blocked`, the record itself carries no count.
   conformance IR binds as `fixture_ir_digest`.
 - `tests/test_suite_baseline.py` — proves each refusal with its own synthetic
   record, one acceptance, and that the committed `E02/baseline.json` evaluates
-  to `BLOCKED`.
+  to `BLOCKED`. The harness tests are appended after the existing ones, which
+  are byte-identical: a harness at the pin passes; a harness commit differing
+  from the pin, a harness disagreeing with its installed row, and a harness
+  recorded twice are refused; a receipt with an empty harness, or with neither
+  a harness field nor an l9-conformance row, stays `BLOCKED`; a missing harness
+  does not mask another refusal.
+- `tests/test_build_rehearsal_venv_harness.py` — the builder without the
+  network. `build` runs its commands through a stub that stands in only for the
+  processes; requirement composition, report parsing and the receipt are the
+  builder's own code. The tests cover: a `--pin` replacing no requirement is
+  still refused; a harness pin is installed at its commit and recorded under
+  `harness`, not in `requirements`; a build without one records an empty
+  harness; a harness installed at another commit, or missing from the report,
+  is refused; and malformed, unknown, repeated or product-declared harness
+  pins are refused.
 - `E02/LANE-SPEC.md` — the acceptance list this lane is held to.
 - `E02/scope-disjointness-a04b-e02.json` — the A04b/E02 scope-disjointness proof,
   re-checked against base `42b06ca`.
