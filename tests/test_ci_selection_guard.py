@@ -222,3 +222,31 @@ def test_non_literal_fast_path_is_refused() -> None:
 def test_missing_fast_rule_is_refused() -> None:
     with pytest.raises(SelectionError, match="exactly one"):
         fast_selection(_FIXTURE.replace("repo-test-fast:", "repo-test-quick:"))
+
+
+# -- auditor findings (PR #81 audit at d83e4ac) -----------------------------
+# Builder: do not edit, move or delete these tests.
+
+
+def test_audit_option_naming_a_test_path_in_the_fast_recipe_is_refused() -> None:
+    # pytest --ignore drops a listed module from collection; the guard must not count it as
+    # fast-selected ("each file runs whole; nothing is skipped or deselected").
+    text = _FIXTURE.replace(
+        "pytest -q tests/test_a.py",
+        "pytest -q --ignore=tests/test_b.py tests/test_a.py",
+    )
+    with pytest.raises(SelectionError):
+        fast_selection(text)
+
+
+def test_audit_every_module_pytest_collects_is_classified(
+    tmp_path, monkeypatch
+) -> None:
+    # pytest's default python_files is "test_*.py *_test.py" and pyproject.toml does not narrow
+    # it, so `pytest tests` collects tests/x_test.py; the guard must see such a module too.
+    import sys
+
+    (tmp_path / "test_a.py").write_text("")
+    (tmp_path / "b_test.py").write_text("")
+    monkeypatch.setattr(sys.modules[__name__], "TESTS", tmp_path)
+    assert "tests/b_test.py" in _modules()
