@@ -231,8 +231,7 @@ def test_a_complete_node_reports_each_blocked_obligation_with_its_owner(tmp_path
     blocked = {entry["obligation"]: entry for entry in verdict["blocked"]}
     assert set(blocked) == {entry["obligation"] for entry in BLOCKED_BIRTH_OBLIGATIONS}
     assert all(
-        isinstance(entry["owner"], str) and entry["owner"]
-        for entry in blocked.values()
+        isinstance(entry["owner"], str) and entry["owner"] for entry in blocked.values()
     )
     # Recording the boundary never turns readiness into a refusal.
     assert verdict["missing"] == []
@@ -240,7 +239,9 @@ def test_a_complete_node_reports_each_blocked_obligation_with_its_owner(tmp_path
 
 def test_blocked_birth_obligations_name_each_c01_section_3_item():
     """C01 section 3 lists nine unchecked obligations; each is recorded with its external owner."""
-    owners = {entry["obligation"]: entry["owner"] for entry in BLOCKED_BIRTH_OBLIGATIONS}
+    owners = {
+        entry["obligation"]: entry["owner"] for entry in BLOCKED_BIRTH_OBLIGATIONS
+    }
     assert owners == {
         "node.conformance_suite_run": "l9-conformance",
         "node.installability_executed": "Core",
