@@ -355,14 +355,42 @@ def compile_realization_closure(node: Any) -> dict[str, Any]:
             )
             continue
         entrypoints.append({"kind": REGISTRATION_ENTRYPOINT_KIND, "ref": registration})
-        module_path = f"src/{module.replace('.', '/')}.py"
-        if module_path not in artifacts:
+        # python_node.module_for_source names src/<pkg>/__init__.py as "<pkg>", so a module
+        # coordinate resolves to exactly one of the plain module or the package initializer.
+        stem = f"src/{module.replace('.', '/')}"
+        present = [
+            path for path in (f"{stem}.py", f"{stem}/__init__.py") if path in artifacts
+        ]
+        if not present:
             refusals.append(
                 _refusal(
                     "registration_entrypoint_undeclared",
-                    module_path,
+                    f"{stem}.py",
                     "a registration entrypoint names a module the package does not "
                     "declare",
+                    candidates=[f"{stem}.py", f"{stem}/__init__.py"],
+                )
+            )
+            continue
+        if len(present) > 1:
+            refusals.append(
+                _refusal(
+                    "registration_entrypoint_ambiguous",
+                    stem,
+                    "a registration module coordinate resolves to both a module file and "
+                    "a package initializer",
+                    candidates=present,
+                )
+            )
+            continue
+        (module_path,) = present
+        if callable_name not in _top_level_defs(artifacts[module_path]):
+            refusals.append(
+                _refusal(
+                    "registration_entrypoint_callable_undeclared",
+                    module_path,
+                    "the registration module does not define the registration callable",
+                    callable=callable_name,
                 )
             )
 

@@ -135,3 +135,90 @@ def test_an_entrypoint_the_package_does_not_declare_is_refused(tmp_path):
         compile_realization_closure(tampered)
     codes = {refusal["code"] for refusal in exc.value.diagnostics["refusals"]}
     assert "server_entrypoint_factory_undeclared" in codes
+
+
+def _registration_coordinate(node):
+    """The first bound registration of a declared node, split into module and callable."""
+    bound = [entry for entry in node.manifest["bound"] if entry.get("registration")]
+    assert bound, "the declared fixture binds at least one registration entrypoint"
+    module, _, callable_name = bound[0]["registration"].rpartition(".")
+    return module, callable_name
+
+
+def _with_artifacts(node, artifacts):
+    return replace(node, plan=replace(node.plan, artifacts=tuple(artifacts)))
+
+
+def _rehomed(node, module, callable_name, new_module):
+    """Move the registration module's content to ``new_module`` and repoint the coordinate."""
+    old_path = f"src/{module.replace('.', '/')}.py"
+    content = next(
+        a.content for a in node.plan.artifacts if a.relative_path == old_path
+    )
+    template = next(a for a in node.plan.artifacts if a.relative_path == old_path)
+    new_path = f"src/{new_module.replace('.', '/')}/__init__.py"
+    artifacts = [a for a in node.plan.artifacts if a.relative_path != old_path]
+    artifacts.append(replace(template, relative_path=new_path, content=content))
+    bound = [dict(entry) for entry in node.manifest["bound"]]
+    for entry in bound:
+        if entry.get("registration") == f"{module}.{callable_name}":
+            entry["registration"] = f"{new_module}.{callable_name}"
+    manifest = dict(node.manifest, bound=bound)
+    return replace(_with_artifacts(node, artifacts), manifest=manifest)
+
+
+def test_a_package_initializer_registration_coordinate_is_accepted(tmp_path):
+    node = _compile(_declared(tmp_path, runtime=STATE_RUNTIME))
+    module, callable_name = _registration_coordinate(node)
+    rehomed = _rehomed(node, module, callable_name, module)
+    record = compile_realization_closure(rehomed)
+    refs = {entry["ref"] for entry in record["entrypoints"]}
+    assert f"{module}.{callable_name}" in refs
+
+
+def test_a_missing_registration_callable_is_refused(tmp_path):
+    node = _compile(_declared(tmp_path, runtime=STATE_RUNTIME))
+    module, callable_name = _registration_coordinate(node)
+    path = f"src/{module.replace('.', '/')}.py"
+    artifacts = [
+        replace(a, content=b"def renamed(app):\n    return app\n")
+        if a.relative_path == path
+        else a
+        for a in node.plan.artifacts
+    ]
+    with pytest.raises(RealizationClosureRefused) as exc:
+        compile_realization_closure(_with_artifacts(node, artifacts))
+    refusals = [
+        r
+        for r in exc.value.diagnostics["refusals"]
+        if r["code"] == "registration_entrypoint_callable_undeclared"
+    ]
+    assert refusals and refusals[0]["field"] == path
+    assert refusals[0]["callable"] == callable_name
+
+
+def test_a_module_and_package_initializer_together_are_refused(tmp_path):
+    node = _compile(_declared(tmp_path, runtime=STATE_RUNTIME))
+    module, _ = _registration_coordinate(node)
+    path = f"src/{module.replace('.', '/')}.py"
+    template = next(a for a in node.plan.artifacts if a.relative_path == path)
+    extra = replace(
+        template, relative_path=f"src/{module.replace('.', '/')}/__init__.py"
+    )
+    with pytest.raises(RealizationClosureRefused) as exc:
+        compile_realization_closure(
+            _with_artifacts(node, [*node.plan.artifacts, extra])
+        )
+    codes = {r["code"] for r in exc.value.diagnostics["refusals"]}
+    assert "registration_entrypoint_ambiguous" in codes
+
+
+def test_a_missing_registration_module_is_refused(tmp_path):
+    node = _compile(_declared(tmp_path, runtime=STATE_RUNTIME))
+    module, _ = _registration_coordinate(node)
+    path = f"src/{module.replace('.', '/')}.py"
+    artifacts = [a for a in node.plan.artifacts if a.relative_path != path]
+    with pytest.raises(RealizationClosureRefused) as exc:
+        compile_realization_closure(_with_artifacts(node, artifacts))
+    codes = {r["code"] for r in exc.value.diagnostics["refusals"]}
+    assert "registration_entrypoint_undeclared" in codes
