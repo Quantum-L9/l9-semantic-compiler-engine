@@ -61,6 +61,11 @@ def test_undeclared_runtime_dependencies_are_refused():
         tool.requirements({"packaging": {}}, [], [])
 
 
+def test_the_sdk_moving_ref_refusal_names_the_owner_not_a_guess():
+    with pytest.raises(tool.RefusedRequirements, match="owner Gate_SDK"):
+        tool.requirements(REPOSITORY, [], [])
+
+
 def test_the_receipt_records_versions_hashes_and_commits():
     report = {
         "install": [

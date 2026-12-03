@@ -28,6 +28,7 @@ from l9_semantic_compiler.engine.errors import (
 from l9_semantic_compiler.passes.node_distribution import (
     NOT_DECLARED,
     PYPROJECT_FILE,
+    dependency_identity,
     import_coverage,
     node_distribution,
     package_layout,
@@ -35,6 +36,9 @@ from l9_semantic_compiler.passes.node_distribution import (
 )
 from l9_semantic_compiler.product.compiler import verify_node_build, write_node_build
 
+# The Gate SDK's immutable commit the product declares (not chosen by the compiler). The product's
+# own repository-spec records this exact resolution; a moving ref is never pinned here.
+GATE_SDK_COMMIT = "bc1c74c06d70126e82eba73c47df8f2f2af4bc2b"
 STATE_PACKAGING = {
     "status": "declared",
     "distribution_name": "l9-state",
@@ -46,7 +50,7 @@ STATE_PACKAGING = {
         "requires": ["setuptools>=75.0.0", "wheel"],
     },
     "runtime_dependencies": [
-        "constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1",
+        f"constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@{GATE_SDK_COMMIT}",
         "fastapi>=0.115.0",
         "pydantic>=2.9.0",
         "rfc8785==0.1.4",
@@ -128,6 +132,78 @@ def test_uncovered_import_is_refused_naming_the_module(module, runtime):
     with pytest.raises(UnresolvedReference) as exc:
         import_coverage([module], runtime=runtime, extras={})
     assert exc.value.diagnostics["module"] == module
+
+
+# ── exact artifact identity ──────────────────────────────────────────────────
+
+
+def test_index_requirement_identity_is_the_declared_intent():
+    assert dependency_identity("pydantic>=2.9.0") == {
+        "name": "pydantic",
+        "requirement": "pydantic>=2.9.0",
+        "kind": "index",
+        "commit": None,
+        "owner": None,
+    }
+
+
+def test_direct_url_requirement_identity_is_its_immutable_commit():
+    requirement = (
+        f"constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@{GATE_SDK_COMMIT}"
+    )
+    assert dependency_identity(requirement) == {
+        "name": "constellation_node_sdk",
+        "requirement": requirement,
+        "kind": "direct",
+        "commit": GATE_SDK_COMMIT,
+        "owner": None,
+    }
+
+
+@pytest.mark.parametrize(
+    "requirement, name, owner",
+    [
+        (
+            "constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1",
+            "constellation_node_sdk",
+            "Gate_SDK",
+        ),
+        (
+            "other-sdk @ git+https://github.com/example/sdk.git@main",
+            "other_sdk",
+            "product_owner",
+        ),
+    ],
+)
+def test_a_moving_ref_records_the_owner_that_must_pin_it(requirement, name, owner):
+    """A moving ref is never pinned or re-channelled: its identity is the named owner's to pin."""
+    assert dependency_identity(requirement) == {
+        "name": name,
+        "requirement": requirement,
+        "kind": "direct",
+        "commit": None,
+        "owner": owner,
+    }
+
+
+def test_a_declared_moving_ref_is_recorded_unresolved_not_guessed():
+    packaging = copy.deepcopy(STATE_PACKAGING)
+    packaging["runtime_dependencies"][0] = (
+        "constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1"
+    )
+    distribution = node_distribution(
+        {"packaging": packaging}, layout=LAYOUT, modules=["constellation_node_sdk"]
+    )
+    (sdk,) = distribution.record["dependency_identities"][:1]
+    assert sdk == {
+        "name": "constellation_node_sdk",
+        "requirement": (
+            "constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1"
+        ),
+        "kind": "direct",
+        "commit": None,
+        "owner": "Gate_SDK",
+    }
 
 
 # ── explicit layout ──────────────────────────────────────────────────────────
@@ -257,6 +333,49 @@ def test_state_node_pyproject_is_rendered_from_declared_values_only(tmp_path):
     assert coverage["pymongo"]["group"] == "extra"
     assert coverage["pymongo"]["extras"] == ["server"]
     assert distribution["extras"] == ["server"]
+    assert distribution["dependency_identities"] == [
+        {
+            "name": "constellation_node_sdk",
+            "requirement": (
+                f"constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@{GATE_SDK_COMMIT}"
+            ),
+            "kind": "direct",
+            "commit": GATE_SDK_COMMIT,
+            "owner": None,
+        },
+        {
+            "name": "fastapi",
+            "requirement": "fastapi>=0.115.0",
+            "kind": "index",
+            "commit": None,
+            "owner": None,
+        },
+        {
+            "name": "pydantic",
+            "requirement": "pydantic>=2.9.0",
+            "kind": "index",
+            "commit": None,
+            "owner": None,
+        },
+        {
+            "name": "rfc8785",
+            "requirement": "rfc8785==0.1.4",
+            "kind": "index",
+            "commit": None,
+            "owner": None,
+        },
+    ]
+    assert distribution["optional_dependency_identities"] == {
+        "server": [
+            {
+                "name": "pymongo",
+                "requirement": "pymongo==4.18.2",
+                "kind": "index",
+                "commit": None,
+                "owner": None,
+            }
+        ]
+    }
     assert not {"l9_state", "l9_state_node", "json"} & set(coverage)
 
 

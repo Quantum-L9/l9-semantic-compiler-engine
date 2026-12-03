@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..engine.errors import LoweringUnavailable, UnresolvedReference
+from .python_node import GATE_SDK_DISTRIBUTION, GATE_SDK_OWNER
 
 NOT_DECLARED = "not_declared"
 DECLARED = "declared"
@@ -32,6 +33,10 @@ PYPROJECT_FILE = "pyproject.toml"
 _VERSION_SOURCES = {"packaging.version": "version"}
 _STDLIB = frozenset(sys.stdlib_module_names)
 _REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
+# A direct-URL requirement's ref must be an immutable 40-hex commit, never a moving ref (branch or
+# tag). This compiler never chooses an SDK channel or pins the commit itself: a moving ref is
+# recorded with the owner that must pin it, and the rehearsal venv fails closed until it is pinned.
+_COMMIT_REF = re.compile(r"@([0-9a-f]{40})$")
 
 
 def _normalized(name: str) -> str:
@@ -53,6 +58,53 @@ def requirement_module(requirement: Any) -> str:
 
 def _index(requirements: Iterable[Any]) -> dict[str, str]:
     return {requirement_module(r): r for r in requirements}
+
+
+def dependency_identity(requirement: Any) -> dict[str, Any]:
+    """The artifact identity one declared runtime dependency binds to, exact where determinable.
+
+    An index requirement (``name`` plus optional specifier) is its own declared identity: the
+    index resolves it and the rehearsal receipt attests the installed hashes. A direct-URL
+    requirement (``name @ URL``) binds to its immutable 40-hex commit. A moving ref (branch or
+    tag, e.g. ``@v1``) is recorded with no commit and the owner that must pin it — the Gate
+    SDK's owner when the requirement is ``constellation-node-sdk``. Nothing here is guessed,
+    re-channelled or pinned: the exact identity a moving ref hides is resolved by the named
+    owner's policy, and the rehearsal venv fails closed until it is.
+    """
+    if not isinstance(requirement, str) or not requirement.strip():
+        raise UnresolvedReference(
+            "declared runtime dependency is not a requirement string",
+            diagnostics={"requirement": requirement},
+        )
+    name = requirement_module(requirement)
+    if " @ " not in requirement:
+        return {
+            "name": name,
+            "requirement": requirement,
+            "kind": "index",
+            "commit": None,
+            "owner": None,
+        }
+    commit = _COMMIT_REF.search(requirement)
+    if commit is None:
+        return {
+            "name": name,
+            "requirement": requirement,
+            "kind": "direct",
+            "commit": None,
+            "owner": (
+                GATE_SDK_OWNER
+                if name == _normalized(GATE_SDK_DISTRIBUTION)
+                else "product_owner"
+            ),
+        }
+    return {
+        "name": name,
+        "requirement": requirement,
+        "kind": "direct",
+        "commit": commit.group(1),
+        "owner": None,
+    }
 
 
 def import_coverage(
@@ -220,6 +272,10 @@ def node_distribution(
             },
         )
     node_extras = {e: list(extras[e]) for e in sorted(carried)}
+    identities = [dependency_identity(r) for r in runtime]
+    extra_identities = {
+        e: [dependency_identity(r) for r in reqs] for e, reqs in node_extras.items()
+    }
     coverage = import_coverage(modules, runtime=runtime, extras=node_extras)
     resolved = {
         "package_identity": name,
@@ -247,5 +303,8 @@ def node_distribution(
         "extras": sorted(carried),
         "packages": list(layout["packages"]),
         "import_coverage": coverage,
+        "dependency_identities": identities,
     }
+    if extra_identities:
+        record["optional_dependency_identities"] = extra_identities
     return NodeDistribution(resolved, record)
