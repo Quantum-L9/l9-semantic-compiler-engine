@@ -1,153 +1,155 @@
-# D01 — State-owned behavior concerns C1–C18: operation law, compiler binding, and lowering sufficiency
+# D01 — State-owned behavior concerns C1–C18: operation law, compiler binding, lowering sufficiency
 
-This record maps each of the eighteen State-owned behavior concerns C1–C18 (listed in
-`reports/r5/r5a/candidates/STATE-owned-behavior-handoff.md:7-26`) to five facts: the operation law
-that currently governs it, the compiler implementation binding that would realize it, the expected
-observable, a counterexample that would falsify a lowering, and a sufficiency verdict.
+This record maps each State-owned behavior concern C1–C18 to five facts:
 
-Every claim is cited as a repo-relative `path:line` at the campaign base revision
-`49e547ebb3eac328d1a208f69a0d0c798e0fa781` (this worktree's `HEAD`, equal to the contract
-`base_sha`). Anything not provable from this repository is marked **Unknown** and its external
-owner is named. This file changes no code; it is the only writable artifact of this task.
+- the State rule that governs it;
+- the compiler binding that consumes it;
+- the expected observable;
+- a counterexample that would falsify a lowering;
+- a sufficiency verdict.
 
-## Method note — what this repository can and cannot prove about State
+The concerns are listed in
+`reports/r5/r5a/candidates/STATE-owned-behavior-handoff.md:7-26`. This record is research only and
+changes no code.
 
-State's authoritative surfaces are carried into this repository only as a digest-bound specimen at
-`tests/specimens/l9-state/`, whose provenance is pinned to `Quantum-L9/l9-wip@ce0c4973`
-(`tests/specimens/l9-state/SPECIMEN.yaml:12-16`) and whose bytes are explicitly
-"evidence not semantic authority" (`tests/specimens/l9-state/SPECIMEN.yaml:8`). The carried subset
-is root contracts, the invariant catalog, the reason-code catalog and the public JSON Schemas; the
-implementation, docs and fixtures are **not** carried
-(`tests/specimens/l9-state/SPECIMEN.yaml:22-24`). Therefore:
+Every citation is a repo-relative `path:line` on `main` at publication. Paths inside a specimen's
+`source.tar.gz` are written `<specimen>/source.tar.gz!<member>:<line>`. Anything this repository
+cannot prove is **Unknown**, with its owner named.
 
-- Where a governing law lives in a carried authoritative surface, this record cites that surface's
-  repo-relative `path:line` and names its semantic owner (`l9-state`); the specimen is evidence of
-  that law, not an independent restatement of it.
-- Where a governing detail lives only in State source code (`svc`, `mem`, `mdb`, `cursor.py`,
-  `digests.py`, `execution.py`, `lifecycle.py`) or non-authoritative docs, it is **Unknown** from
-  this repository and the owner is `l9-state` (source `Quantum-L9/l9-wip@ce0c4973`).
+## 1. Which State snapshot governs
 
-## Shared binding surface (cited compactly in the table)
+All State evidence in this repository is a copy carried under `tests/specimens/`. The candidates are
+ordered by what this repository records about them.
 
-The compiler's Stage 14/15 machinery fixes, once for every row, what "realize" can mean here:
+| Specimen | Source revision (l9-wip) | Carries operation semantics? | Order evidence |
+|---|---|---|---|
+| `l9-state` | `ce0c4973` (#27) | no (contracts subset only, `l9-state/SPECIMEN.yaml:13-24`) | first carried revision |
+| `l9-state-implementation` | `ce0c4973` (#27) | no (20 `src/` files only, `l9-state-implementation/SPECIMEN.yaml:17-25`) | same revision as `l9-state` |
+| `l9-state-281712e` | `281712e4` (#39) | yes | "State before A9" (`tests/test_rehearsal_state.py:3`) |
+| `l9-state-202a630` | `202a6304` (#39) | yes | "State after A9" (`tests/test_rehearsal_state.py:4`) |
+| **`l9-state-711da68`** | **`711da684`** (#39) | **yes** | "State after A10" (`tests/test_rehearsal_state.py:7`) |
+| `l9-state-ae0c3f8` | `ae0c3f89` | no (topology, specs, authority only) | added 2026-11-14 |
+| `l9-state-ec92985` | `ec92985b` (#40) | no (topology, specs, authority only) | added 2026-11-14 |
+| `l9-state-9c97188` | `9c97188f` | no (`repository-spec.yaml` only, `l9-state-9c97188/SPECIMEN.yaml:20`) | added 2026-11-19 |
 
-- No behavior-contract kind is admitted at any revision this compiler pins, so
-  `ImplementationAuthority.behavior_contracts` is empty and a reference outside it never supports
-  `generable` — `src/l9_semantic_compiler/passes/implementation.py:56-58`. The canonical
-  classification is `generable` only via an admitted behavior contract, else `bound` through a
-  bound inbound port, else `unresolved` — `implementation.py:629-648`.
-- The Python target's behavior-kind table is empty by authority, not omission —
-  `src/l9_semantic_compiler/passes/python_node.py:317-323` — and a generable action is refused,
-  never re-routed to a bound implementation — `python_node.py:341-390`.
-- `l9.binding/python-gate-node@1` maps registration, request-contract validation, the
-  consequential→idempotency requirement, forbidden-action absence, and the composition root; its
-  rule `behavior_code_is_emitted_only_where_an_admitted_behavior_contract_determines_it` —
-  `authority/admitted/.github/binding_catalog.yaml:130-146` — and it emits no auth/routing logic —
-  `binding_catalog.yaml:149`.
-- The ImplementationIR dispositions and rules — `authority/admitted/.github/implementation_ir.schema.yaml:23-29`,
-  `:117-130`, `:304-312` (in particular `implementation_ir_adds_no_product_meaning_and_is_never_semantic_authority`, `:312`).
-- Provider compatibility (`RequiredCapabilities ⊆ ProviderCapabilities`) is declared but no pass
-  consumes it — `authority/admitted/.github/binding_catalog.yaml:162-167`,
-  `authority/admitted/.github/technology_capabilities.yaml:161-179`; the `mongodb` registration
-  carries only bare tokens with no isolation/durability semantics and
-  `semantic_ownership.implied: false` — `technology_capabilities.yaml:61-72` (see
-  `docs/evidence/realization-gap-2026-12/B01-provider-closure.md:119-127`).
+**Binding.** This record is bound to `tests/specimens/l9-state-711da68`. It is the newest specimen
+that carries `contracts/STATE_OPERATION_SEMANTICS.yaml`. That file has git blob `079960d9…`
+(`l9-state-711da68/SPECIMEN.yaml:29`) and sha256
+`042e4ca09a69bd219268b03633c283f368b6594728778529d2703d66a38be493`. The specimen's source archive
+has sha256 `afb9ac30…76c8` (`l9-state-711da68/SPECIMEN.yaml:22-24`).
 
-Consequence: for every C-item, the compiler has **no** behavior lowering (the binding column is
-`none`); the only realizable disposition is `bound` via the product's `implementation_ref`
-(`tests/specimens/l9-state/product-topology.yaml:320` names
-`src/l9_state/service.py::StateService`). The verdict "needs authority" therefore means: the
-concern can only enter compilation once the named owner authors an authoritative surface (State
-contract, or a global behavior-contract kind for `generable`).
+- The three #39 snapshots carry three different blobs of this file. 711da68 is the latest of the
+  three (A10 after A9).
+- The later specimens ae0c3f8, ec92985 and 9c97188 carry no contracts. Their topologies still name
+  the same contract identity `urn:l9:state:contract:OperationSemantics:1.0`
+  (`l9-state-ec92985/product-topology.yaml:278`, `:329`). Whether its content changed after 711da68
+  is **Unknown**, and the owner is `Quantum-L9/l9-state`.
+- The older snapshots, and the `ce0c4973` specimen the first version of this record used, are
+  history only.
 
-## C1–C18 table
+**Status of the governing rule.** `STATE_OPERATION_SEMANTICS.yaml` declares the following
+(`l9-state-711da68/contracts/STATE_OPERATION_SEMANTICS.yaml:3-17`):
 
-Legend: `topo` = `tests/specimens/l9-state/product-topology.yaml`; `INV` = `tests/specimens/l9-state/invariants.yaml`;
-`ERR` = `tests/specimens/l9-state/contracts/ERRORS_AND_REASON_CODES.yaml`; `wf` = `tests/specimens/l9-state/workflow-spec.yaml`.
+- `status: candidate`;
+- `authority: state_owned_product_semantics`;
+- owner `Quantum-L9/l9-state`;
+- every rule names a realizing symbol and a witness;
+- it "closes R5-A handoff items C1-C18".
 
-| id | Current operation law (repo path:line, or Unknown + owner) | Compiler implementation binding | Expected observable | Falsifying counterexample | Sufficiency verdict |
+The decision records are dated 2026-11-11 and say "No decision is pending" (`:9`, `:488-491`).
+Every specimen in this repository is evidence, not semantic authority
+(`l9-state-711da68/SPECIMEN.yaml:7-10`). So no row below upgrades a candidate rule to admitted law.
+
+Below, `SOS` = `tests/specimens/l9-state-711da68/contracts/STATE_OPERATION_SEMANTICS.yaml` and
+`SRC` = `tests/specimens/l9-state-711da68/source.tar.gz`. Fixture witnesses are the cases in
+`l9-state-711da68/fixtures/conformance/STATE_FIXTURE_CASES.yaml`. Every `state.*.*` case id that
+SOS names exists in that file. Witnesses named `tests/*.py` are not carried
+(`l9-state-711da68/SPECIMEN.yaml:21`) and are Unknown here.
+
+## 2. The compiler side of every row
+
+Three facts hold for every row.
+
+- **Generation: none.** No behavior-contract kind is admitted at the revision this compiler pins
+  (`src/l9_semantic_compiler/passes/implementation.py:56-58`). The Python target's behavior table
+  is empty by authority (`src/l9_semantic_compiler/passes/python_node.py:317-323`). The binding
+  emits behavior code only where an admitted behavior contract determines it
+  (`authority/admitted/.github/binding_catalog.yaml:146`). The compiler emits no behavior code for
+  any C-item.
+- **Realization: bound.** Each rule is realized by a State symbol inside the specimen's own source,
+  reached through the product's `implementation_ref`
+  (`l9-state-711da68/product-topology.yaml:322`). Section 3 lists each symbol with a line number.
+  Each one was verified by parsing `SRC`, not by executing it.
+- **Verification: compiled.** The fixture cases are compiled into conformance obligations by the
+  Stage 8/12 passes (`src/l9_semantic_compiler/passes/fixture_ir.py:792-795`). The 711da68 rehearsal
+  produces 0 refusals (`tests/test_rehearsal_state.py:7-10`). The suite itself runs outside the
+  compiler.
+
+The verdicts mean the following.
+
+- **specified (candidate), bound.** State specifies the behavior and realizes it in its own source,
+  and the compiler binds and verifies it. Generating that behavior would still need an admitted
+  behavior-contract kind, so generation stays "needs authority".
+- **provider-bound.** The rule cannot be decided mechanically until the global datastore capability
+  model exists.
+
+## 3. C1–C18
+
+| id | Governing rule (SOS, candidate) | Realizing symbol (SRC) and compiler binding | Expected observable | Falsifying counterexample | Verdict |
 |---|---|---|---|---|---|
-| C1 | **Unknown** — owner `l9-state` (`Quantum-L9/l9-wip@ce0c4973`). Ordered guard sequences live only in `mem`/`mdb` code, not carried (`SPECIMEN.yaml:22-24`); `ERR:40-112` lists terminal reasons but no per-action guard order. | `none` — no behavior-contract kind encodes ordered guards (`implementation.py:56-58`, `python_node.py:317-323`); action is only `bound` (`implementation.py:641-648`). | A table-driven test asserts the first failing guard's reason code for each of the 13 actions plus internal erase. | A request failing two guards at once (e.g. revision mismatch + stale fence on `transition`) returning the second guard's code instead of the first. | needs authority |
-| C2 | Partial: `INV:18` (STATE-ATOMIC-001), `INV:25` (STATE-JOURNAL-001 "journal is the sole authoritative mutation-event/outbox source"), `topo:153-154` (every mutation commits projection+revision+event+receipt atomically). The four-unit partition and the JournalEvent↔OutboxIntent identity are **Unknown** — owner `l9-state`. | `none` for the unit partition. The atomic *commit* capability is provider-bound (D2): `technology_capabilities.yaml:61-72` (bare `transactions` token), `binding_catalog.yaml:162-167` (subset rule, no provider entry consumes it). | Each unit commits all of its records or none under a fault injected between writes; journal event realizes OutboxIntent. | A fault between the revision insert and the receipt insert leaving the revision visible with no receipt. | needs authority (provider commit fact stays provider-bound, D2) |
-| C3 | Partial: `topo:381` (RFC 8785 JCS + SHA-256 digests). The per-action projection and null-omission policy are **Unknown** — owner `l9-state` (`digests.py`/`svc`, not carried). | `none` — no compiler representation of the request-digest projection; the IR binds only behavior-contract digests (`implementation_ir.schema.yaml:274-286`). | `fixtures/DIGEST_VECTORS.json` covers every action; `operation_id` excluded, null fields omitted per the declared per-action policy. | A `transition` with an explicit null optional field yielding a digest that differs from its vector (or collides with a non-null value). | needs authority |
-| C4 | Partial: `INV:26` (STATE-CURSOR-001 "cursors are State-issued and provider-independent"). Purposes, claims, HMAC-SHA256, secret length, 512-char bound, rotation, and canonicalization are **Unknown** — owner `l9-state` (`cursor.py`, not carried). | `none` — no global cursor construct and no admitted behavior-contract kind. | Vectors per cursor purpose; opaque token ≤512 chars, fail-closed, HMAC-SHA256 with secret ≥32 bytes. | A cursor canonical form that differs between `json.dumps(sort_keys)` and JCS for the same claims (e.g. a float or `\u` escape) verifying on one codec and failing on the other. | needs authority |
-| C5 | Partial: `ERR:25` defines `CURSOR_RESYNC_REQUIRED` (`retry_class: cold_resync`); the code-side `coverage=resync_required` page is **Unknown** — owner `l9-state` (`svc` L891-905, not carried). The choice between the two is an owner decision. | `none`. | Exactly one representation survives: either the problem code or the page-coverage page, pinned by a test; the brand-new-consumer rule (`retained_from-1`) is stated. | A stale consumer after retention receiving both a `CURSOR_RESYNC_REQUIRED` problem and a `coverage=resync_required` page (or neither). | needs authority |
-| C6 | **Unknown** — owner `l9-state` (`svc` L1060-1099 + `docs/CURSOR_RUNTIME.md`, not carried). | `none`. | One test per predicate: `complete`, `bounded`, `history_unavailable`. | `history` with `after_revision < oldest_available-1` returning `bounded` instead of `history_unavailable`. | needs authority |
-| C7 | **Unknown** — owner `l9-state` (`svc` L402-420, not carried). `INV:45` (STATE-LIFECYCLE-001) does not state read suppression. | `none`. | Get on a current tombstoned object ⇒ `OBJECT_NOT_FOUND`; on a current erased object ⇒ `payload_status=erased`; named revisions unrestricted. | A current read of a tombstoned object returning its payload, or a named-revision read being suppressed. | needs authority |
-| C8 | Partial: `INV:27` (STATE-CLAIM-001), `INV:20` (STATE-FENCE-001). Tombstoned-claimable, fence=highest+1, TTL 1–3600 s, time authority, and expired-release outcome are **Unknown** — owner `l9-state` (`mem::claim`/`mdb::claim`, not carried). | `none`. | Claim on a tombstoned object succeeds; fence is monotonic highest+1; TTL outside [1,3600] refused; expired release ⇒ `CLAIM_EXPIRED`. | Two claims succeeding with the same fence value, or a claim on an erased object succeeding. | needs authority |
-| C9 | Partial, provable here: `ERR:40-112` (`terminal_receipt_recovery`). The gaps are visible in the same file: `INVALID_REQUEST` appears only as a problem code (`ERR:19`), not in the terminal list; `OBJECT_ALREADY_EXISTS` guidance is `inspect_existing_object` (`ERR:57-60`), not "restore on active"; `ACK_REGRESSION` is problem-only (`ERR:26`). Completing the catalogue is **Unknown** — owner `l9-state`. | `none` — the reason-code catalogue is product content; no compiler map consumes it. | Catalogue ⇔ emitted-reason-set equality. | `state.create` with a catalog refusal recording a durable `refused` receipt whose reason `INVALID_REQUEST` is absent from `terminal_receipt_recovery`. | needs authority |
-| C10 | **Unknown** — owner `l9-state`. No authoritative rule states whether a negative terminal receipt may carry a claim-lineage guard write; the adapter divergence lives in `mdb::_run_mutation`/`mem` (not carried). | `none`. The Mongo-side commit-within-transaction behavior is provider-bound (D2; `technology_capabilities.yaml:61-72`). | The same scenario on both adapters yields identical persisted state. | A logical refusal on `transition` advancing `guard_version` in Mongo but not in memory for the same inputs. | needs authority (underlying Mongo txn behavior provider-bound) |
-| C11 | Partial: `INV:36` (STATE-BUDGET-001), `INV:37` (STATE-BUDGET-002). The reserve partition (500/100/50/25 ms) and `retryWrites` policy are **Unknown** — owner `l9-state` (`execution.py`/`mdb`, not carried). Gate timeout ownership is external (`wf:29-35`). | `none`. | Budget exhaustion gives a typed `DEADLINE_EXCEEDED` with no extra retry beyond the declared reserves. | A driver-level `retryWrites` completing a commit after the ExecutionBudget expired and still producing a durable receipt. | needs authority |
-| C12 | **Unknown** — owner `l9-state`. The policy coordinate `l9.state.authorization/tenant-base@1` is minted in `gate.py` (not carried) and appears in no ledger; auth-before-replay and inspect visibility are code-only. | `none` — the binding emits no auth/routing logic (`binding_catalog.yaml:149`). | Unauthorized replay is refused; cross-principal inspect follows the declared visibility rule. | An exact-retry replay succeeding for a now-unauthorized principal (auth not before replay). | needs authority |
-| C13 | **Unknown** — owner `l9-state`. Timestamp sources (`issued_at`/`committed_at` service clock, claim `$$NOW` storage) live only in code (not carried). | `none`. | Timestamps sourced exactly as declared per timestamp kind. | A `committed_at` bearing storage server time instead of the declared service clock (or vice versa) for the same mutation. | needs authority |
-| C14 | **Unknown** — owner `l9-state` (`lifecycle.py` L43-69, not carried). `INV:45` (STATE-LIFECYCLE-001) is silent on `reason_code` persistence. | `none`. | Round-trip test pins either "persist it" or "digest-only". | A tombstone whose `reason_code` is requested but absent from event/receipt after round-trip while the digest still differs between two different reason codes. | needs authority |
-| C15 | Partial, provable here: the names and their exact partition are pinned — `topo:282-295` (13 actions with `effect_class`), `topo:412-415` (`effect_classes: [state_mutation, read_observation]`), `topo:416-424` (8 consequential operations), `wf:158-182` (mutation vs read branches; reads `binds_operation_identity: false`), `INV:29` (STATE-READ-001: reads write no receipt). The authoritative *definition* in the global effect-class model is **Unknown** — owner `l9-state` (State content) and `Quantum-L9/.github` (`effect_class_model`). | The compiler already consumes the names deterministically: it validates each action's `effect_class` against `effects.effect_classes` (`implementation.py:513-523`), copies it into the IR (`:735`), and derives `consequential` from `effects.consequential_operations` (`:205-207`, `:736`) — but it never defines the classes. | `state_mutation` ⇔ the 8 consequential, idempotency-required, receipt-emitting actions; `read_observation` ⇔ the 5 read actions with no receipt. | An action declared `read_observation` yet listed in `effects.consequential_operations` (so the compiler emits a consequential read). | needs authority (named as the deterministic pilot, § below) |
-| C16 | Partial: the port's provider-neutral boundary is prose-only — `contracts/schemas/StateStorePort.schema.json:710-718` (no capability tokens; the schema itself "does not independently validate ... runtime behavior", `:5`); port ref at `topo:322-327`. The `required_capabilities` token list is **Unknown** — owner `l9-state` (the port-catalog entry template is global, owner `Quantum-L9/.github`). | Declared but unconsumed compatibility model: `binding_catalog.yaml:162` (`RequiredCapabilities ⊆ ProviderCapabilities`), `technology_capabilities.yaml:161-179`; no pass evaluates it (per `B01-provider-closure.md:119-127`). | `RequiredCapabilities(StateStorePort) ⊆ ProviderCapabilities(mongodb)` evaluable against provider-neutral tokens (atomic multi-record commit, snapshot reads, majority-durable commit, conditional update, unique constraint, commit-outcome-unknown signal, server-time predicates). | A provider lacking `conditional_updates` yet admitted as satisfying StateStorePort. | needs authority (provider fact side stays provider-bound, D2) |
-| C17 | Fully observable here: `INV:4-7` (INV pins `.github@08912f39…`), `topo:484` (topo `semantic_authority` pins `.github@976eedb5…`), `INV:13-16` (legacy aliases L9-008/009/010), `wf:10` (`calculus_ref: l9.workflow-calculus/global@1`, dangling). The re-pin target is **Unknown** — owner `l9-state` (the `l9.workflow-calculus/global@1` coordinate is owner `Quantum-L9/.github`). | `none` — authority-pin hygiene is product metadata; the compiler never re-pins authority. | Lock verification at one revision; no legacy aliases; no dangling `calculus_ref`. | A State revision whose INV and topo pins name two different global revisions yet pass "single-revision" verification. | needs authority |
-| C18 | Partial: `INV:47` (STATE-ERASE-001: scrub retained payload bytes while preserving identity, revision continuity, fence lineage, journal metadata and replay safety), `INV:48` (STATE-RETENTION-002). The retention-decision contract is externally owned — `topo:509-519` (`RETENTION_EXECUTION_POLICY_INTERFACE`, owner `external_retention_or_policy_authority`). Whether a `state_digest` over scrubbed payload counts as retained bytes is **Unknown** — owner `l9-state` + external retention authority. | `none`. | An erase test asserting the chosen rule for digest-vs-bytes. | A hard-erased object whose prior revision still carries a `state_digest` computed over the scrubbed payload while the chosen rule says digests count as retained bytes (or its inverse). | needs authority |
+| C1 | Ordered guards. The first failing guard decides; the common mutation and read prefix, then per-action guards, `SOS:77-192` (`common_prefix` `:81-97`, `claim_guard` `:174-186`). | `StateService` `SRC!src/l9_state/service.py:64`; `_parse_request` `SRC!src/l9_state/bindings/gate.py:131`; `InProcessStateStore` `SRC!src/l9_state/adapters/memory.py:46`; `MongoStateStore` `SRC!src/l9_state/adapters/mongodb.py:67`. Bound; witnessed by the fixture cases. | For each action, the reason code of the first failing guard in declared order. | A request that fails both scope and replay returns `IDEMPOTENCY_COLLISION` where `SCOPE_FORBIDDEN` is declared first (`SOS:85-86`). | specified (candidate), bound; generation needs authority |
+| C2 | Atomic units: payload_lifecycle, claim, ack and terminal_refusal; all records commit or none. The journal is the outbox. `SOS:39-75`. | `_run_mutation` `SRC!src/l9_state/adapters/mongodb.py:584` (one transaction per unit); memory adapter single lock section. Bound. | Each unit's record set present in full, or entirely absent. | A committed revision without its journal event or receipt. Live-Mongo fault injection is recorded as external debt (`SOS:75`). | specified (candidate), bound; live atomicity provider-bound (C16) |
+| C3 | `request_digest = SHA-256(JCS({action, domain_request}))`, with the null-omission and principal-exclusion rules, `SOS:195-212`; `state_digest`, `SOS:214-217`. | `request_digest` `SRC!src/l9_state/digests.py:30`; `state_digest` `SRC!src/l9_state/digests.py:17`; `prepare_hard_erase_plan` `SRC!src/l9_state/retention.py:38`. Bound; `fixtures/DIGEST_VECTORS.json` is carried. | The digest vectors reproduce byte for byte. | A null optional field changes the digest, against `SOS:198`. | specified (candidate), bound; **deterministically lowerable** once a behavior kind is admitted |
+| C4 | Cursor format: HMAC-SHA256 over canonical claims; secret ≥ 32 bytes; no rotation in v1; max length 512; purposes and binding digests, `SOS:220-238`. | `CursorCodec` `SRC!src/l9_state/cursor.py:34`. Bound; `fixtures/CURSOR_VECTORS.json` is carried. | The cursor vectors round-trip; a tampered cursor gives `CURSOR_INVALID`. | A 513-character cursor is accepted. | specified (candidate), bound; lowerable except the secret, which is runtime configuration |
+| C5 | Event start position, decision C5 = `A_page`: a retention gap is page coverage, and `CURSOR_RESYNC_REQUIRED` is removed, `SOS:241-252`, `:492-496`. | `StateService.events` `SRC!src/l9_state/service.py:851`. Bound; witnesses `state.events.retention_gap_requires_cold_resync`, `state.events.new_consumer_starts_at_retained_floor`. | A new consumer starts at the retained floor; a gap is a coverage value, not a problem. | A retention gap raises a `CURSOR_RESYNC_REQUIRED` problem. | specified (candidate), bound |
+| C6 | History coverage predicates over `after_revision`, `oldest_available_revision` and `latest_revision`, `SOS:255-262`. | `StateService.history` `SRC!src/l9_state/service.py:1036`. Bound; three witness cases. | Coverage is `complete`, `bounded` or `history_unavailable`, exactly per the predicates. | A gap below the oldest available revision reports `bounded`. | specified (candidate), bound |
+| C7 | Read visibility for current reads, named-revision reads and lists, including tombstoned and erased objects, `SOS:265-275`. | `StateService.get` `SRC!src/l9_state/service.py:389`. Bound; three witness cases. | A tombstone suppresses the current read only; an erased object keeps identity with its payload scrubbed. | A named-revision read of a tombstoned object is refused. | specified (candidate), bound |
+| C8 | Claims: fence = highest + 1; TTL 1–3600 s; storage-authoritative time; expiry rules; tombstoned objects claimable (decision C8 = `A_claimable`), `SOS:278-290`, `:512-516`. | `InProcessStateStore.claim` `SRC!src/l9_state/adapters/memory.py:890`; `MongoStateStore.claim` `SRC!src/l9_state/adapters/mongodb.py:1410`. Bound; five witness cases. | The first fence is 1; reassignment increments it; an expired renew or release gives `CLAIM_EXPIRED`. | A fence that decreases after release. | specified (candidate), bound; time authority provider-bound (C16) |
+| C9 | Reason-code catalogue `l9.state.reason-codes/v3`, dual register (decision C9 = `A_dual_register`), `SOS:170-173`, `:497-501`. | Catalogue `l9-state-711da68/contracts/ERRORS_AND_REASON_CODES.yaml`; guards in `StateService`. Bound; four witness cases. | `INVALID_REQUEST` is durable for a schema-rejected payload on create/transition and non-durable otherwise. | A schema-rejected create returns a non-durable problem. | specified (candidate), bound |
+| C10 | A terminal refusal commits the receipt only; effect writes are discarded (decision C10 = `A_receipt_only`), `SOS:54-63`, `:502-507`. | `_persist_terminal_receipt` `SRC!src/l9_state/adapters/mongodb.py:543`; `_persist_state_terminal` `SRC!src/l9_state/adapters/memory.py:190`. Bound; the witness `tests/test_mongodb_terminal_receipts.py` is not carried. | A conflict receipt with no claim-lineage guard write. | A refused mutation that advanced `guard_version`. The live replica set is external debt (`:507`). | specified (candidate), bound; live behavior provider-bound |
+| C11 | Execution budget: Gate `timeout_ms` is the sole budget; the partition is runtime configuration (C11a); driver retries are allowed only inside the budget (C11b); all store reads are bounded (F03), `SOS:293-330`, `:517-526`, `:539-544`. | `ExecutionBudget` `SRC!src/l9_state/execution.py:36`; `_bounded_read` `SRC!src/l9_state/adapters/mongodb.py:225`; `_run_mutation` `:584`. Bound; five read-deadline witness cases. | A read timeout is `DEADLINE_EXCEEDED` with `retry_class later`; no wait runs outside the budget. | A driver retry that outlives `timeout_ms`. | specified (candidate), bound; live timing provider-bound (`:526`) |
+| C12 | Authorization base policy `l9.state.authorization/tenant-base@1`; authorization precedes replay; cross-principal replay visibility is accepted current semantics with a v2 revisit, `SOS:333-347`, `:535-538`. | `StateService._authorize` `SRC!src/l9_state/service.py:105`; `TENANT_BASE_AUTHORIZATION_POLICY` `SRC!src/l9_state/bindings/gate.py:38`. Bound; four witness cases. The binding catalog emits no auth logic (`authority/admitted/.github/binding_catalog.yaml:149`). | An unauthorized exact retry gets `SCOPE_FORBIDDEN`, never the stored receipt. | A stored receipt is returned to an unauthorized principal. | specified (candidate), bound; auth generation is out of compiler scope by binding rule |
+| C13 | Clock authority per timestamp: service clock for `issued_at`, `committed_at`, `recorded_at` and `observed_at`; storage `$$NOW` for claims; monotonic clock for the budget, `SOS:350-357`. | `StateService._now` `SRC!src/l9_state/service.py:79`; `execution.py`; `adapters/mongodb_contract.py`. Bound; no witness is named. | Each timestamp is taken from its declared clock. | A claim expiry computed from the caller's clock. | specified (candidate), bound; **no named witness** |
+| C14 | `reason_code` is part of the tombstone request digest only, not persisted (decision C14 = `A_digest_only`), `SOS:360-362`, `:527-530`. | Request digest `SRC!src/l9_state/digests.py:30`. Bound; no witness is named. | Two tombstones differing only in `reason_code` are distinct OperationKeys; no event carries it. | A tombstone event carrying `reason_code`. | specified (candidate), bound; **no named witness** |
+| C15 | Effect classes: `state_mutation` (8 actions plus internal hard erase) and `read_observation` (5 actions), `SOS:20-36`. | Consumed by the compiler: effect-class membership is validated and `effect_class`/`consequential` are emitted (`src/l9_semantic_compiler/passes/implementation.py:513-523`, `:735-736`). Witness `state.read.observations_create_no_receipt`. | Reads create no receipt, event or checkpoint. | A read that writes a receipt. | specified (candidate); **already consumed deterministically** (see §4) |
+| C16 | StateStorePort required capabilities, `status: declared_pending_D2`; until D2 the check is "evaluated by live conformance only, never mechanically", `SOS:388-411`. | Mongo and memory realizations are described at `SOS:404-411`. The compiler's pinned catalogs register bare datastore tokens only (`authority/admitted/.github/technology_capabilities.yaml:61-72`). | RequiredCapabilities ⊆ ProviderCapabilities. | A provider lacking `commit_outcome_unknown_signal` is accepted. | **provider-bound**. The provider-side semantics need A03 (`.github` stage projection) and the B02 consumer. |
+| C17 | Not a SOS section. Resolved in the specimen's own pins: invariants re-pinned to `.github@dcd9d009` (v3.36.0) from `08912f39` (`l9-state-711da68/invariants.yaml:5-9`); topology `semantic_authority` is the same revision (`l9-state-711da68/product-topology.yaml:493`); legacy aliases L9-008/009/010 retired (`l9-state-711da68/invariants.yaml:16-24`); no `calculus_ref` remains in `workflow-spec.yaml`. | The compiler pins the same `.github` revision (`src/l9_semantic_compiler/product/compiler.py:129`). Lock verification is A04's identity (`src/l9_semantic_compiler/engine/registry.py`). | One authority revision across invariants, topology and compiler. | Invariants and topology pinning different `.github` revisions. | resolved at 711da68; re-opens when the compiler pin moves (proposed A04b) |
+| C18 | Hard-erase residue: `state_digest` is a one-way commitment, not retained payload (decision C18 = `A_commitment_not_payload`). The low-entropy guessing risk is accepted by the operator, with a salted v2 deferred, `SOS:365-375`, `:531-534`. | `prepare_hard_erase_plan` `SRC!src/l9_state/retention.py:38`; `state_digest` `SRC!src/l9_state/digests.py:17`. Bound; witness `state.erase.scrubs_payload_preserves_identity_and_replay`. | Prior revisions keep their `state_digest` while their payload bytes are scrubbed. | Payload bytes recoverable from storage after erase. | specified (candidate), bound; accepted residual risk recorded |
 
-## D1 treatment — historical statement only
+## 4. Deterministic pilot
 
-The D1 candidate (`reports/r5/r5a/candidates/D1-behavior-contract-kind.candidate.md`) records that no
-behavior-contract coordinate kind was admitted at the time it was written. This record treats that
-as a **historical statement**, not as a proof of current exhaustive absence.
+**C15.** Its meaning, as this compiler consumes it, is fully determined by repository facts. The
+compiler already validates effect-class membership and emits `effect_class` and the derived
+`consequential` flag (`src/l9_semantic_compiler/passes/implementation.py:513-523`, `:735-736`). The
+partition is fixed in State's candidate rule (`SOS:20-36`) and in the topology
+(`l9-state-711da68/product-topology.yaml:284-297`, `:416`).
 
-What this repository **does** prove: at the authority revision this compiler pins, no
-behavior-contract kind is admitted and none is consumable — `implementation.py:56-58`,
-`python_node.py:317-323`, and the binding rule at `binding_catalog.yaml:146`.
+**C3** is the strongest candidate for the first *generated* behavior. Its rule is a closed formula
+with carried test vectors (`SOS:195-217`, `fixtures/DIGEST_VECTORS.json`). It still needs an
+admitted behavior-contract kind, and its rule is a candidate.
 
-What this repository does **not** prove: whether a behavior-contract kind has since been admitted
-anywhere current outside the pinned revision. That is **Unknown** — owner `Quantum-L9/.github`
-(canonical owner of the kind, its `l9.schema/behavior-contract@1` content schema, and the ADR-027
-admission mechanism, per `D1-behavior-contract-kind.candidate.md:11-17`).
+## 5. D1 — historical statement only
 
-## Deterministic pilot concern
+The D1 candidate (`reports/r5/r5a/candidates/D1-behavior-contract-kind.candidate.md`) records that
+no behavior-contract kind was admitted when it was written. This repository proves the same for the
+revision the compiler pins (`implementation.py:56-58`, `python_node.py:317-323`). Whether a kind has
+been admitted anywhere since is **Unknown**, and the owner is `Quantum-L9/.github`.
 
-At most one concern qualifies, and it is **C15** (definitions of the effect classes
-`state_mutation` / `read_observation`). Reason: its meaning, *as this compiler consumes it*, is
-fully determined by repository facts with no further product input:
+## 6. Unknowns and owners
 
-- the two class names and their exact partition of the 13 actions are pinned —
-  `topo:282-295`, `topo:412-424`;
-- the operational consequence of the partition is pinned — the 8 consequential mutations require
-  gate idempotency (`binding_catalog.yaml:133`, `wf:159-171`) and the 5 reads bind no operation
-  identity and write no receipt (`wf:179-180`, `INV:29`);
-- the compiler already consumes these facts deterministically — it validates effect-class
-  membership (`implementation.py:513-523`) and emits `effect_class` plus the derived `consequential`
-  flag (`implementation.py:735-736`).
+- Changes to `STATE_OPERATION_SEMANTICS` after `711da684`, and its promotion beyond
+  `status: candidate`: owner `Quantum-L9/l9-state`.
+- The witnesses named as `tests/*.py`, which are not carried: owner `Quantum-L9/l9-state`.
+- Live MongoDB behavior for C2, C10 and C11, which SOS itself records as external validation debt:
+  owner `Quantum-L9/l9-state` together with the provider.
+- Datastore capability token semantics and the stage provider-binding projection (C16): owner
+  `Quantum-L9/.github` (A03).
+- Admission of a behavior-contract kind (§5): owner `Quantum-L9/.github`.
 
-A behavior-contract kind therefore needs no new State input merely to know which actions are
-mutations and which are reads. The row verdict stays **needs authority** because the *authoritative*
-definition of the two classes still must be authored by `l9-state` (owner-scoped classes are
-permitted but not yet defined), and the global effect-class model is owned by `Quantum-L9/.github`.
+## 7. Revision binding
 
-## Unknowns and external owners (summary)
-
-- State operation code and non-authoritative docs (`svc`, `mem`, `mdb`, `cursor.py`, `digests.py`,
-  `execution.py`, `lifecycle.py`, `docs/*`) are not carried in this repository
-  (`SPECIMEN.yaml:22-24`); every detail that lives only there is **Unknown — owner `l9-state`**
-  (source `Quantum-L9/l9-wip@ce0c4973`, `SPECIMEN.yaml:12-16`).
-- Whether a behavior-contract kind has been admitted anywhere current is **Unknown — owner
-  `Quantum-L9/.github`** (§ D1 above).
-- The provider transaction facts behind C2/C10/C16 (multi-document ACID, snapshot isolation,
-  commit-ambiguity signaling, server time) are **Unknown — owner `Quantum-L9/.github`** for the
-  token semantics and the provider itself for the runtime facts; the compiler's pinned catalogs
-  register the tokens without definitions (`technology_capabilities.yaml:61-72`).
-- The retention-decision contract behind C18 is **Unknown — owner `external_retention_or_policy_authority`**
-  (`topo:509-519`).
-
-Every other claim above is provable from this repository at
-`49e547ebb3eac328d1a208f69a0d0c798e0fa781` via the cited `path:line` references.
-
-## Publication note — revision binding (added at publication)
-
-The worker cited `49e547e`, the campaign integration commit. That commit was not merged; this
-document was published on `main` after PR #70 (A04). Neither A04 (`engine/registry.py`,
-`engine/candidate_authority.py`) nor C05 (`passes/realization_closure.py`, `product/compiler.py`)
-changes any line this record cites. Every `authority/admitted/.github/**` citation describes the
-authority bytes this compiler pins (`.github` `dcd9d009`, v3.36.0,
-`src/l9_semantic_compiler/product/compiler.py:129`), not current `.github` main. The same holds for
-the A02 delta D2 and the B01 citations. Per-token provider-compatibility semantics are admitted on
-current `.github` main (v3.44.0), but this compiler does not consume them until its pin moves. Read
-"no pass consumes it" and "tokens without definitions" (C2, C10 and C16 above) as statements about
-the pinned revision.
+All `authority/admitted/.github/**` citations describe the bytes this compiler pins (`.github`
+`dcd9d009`, v3.36.0, `src/l9_semantic_compiler/product/compiler.py:129`), not current `.github`
+main. The same holds for the A02 delta D2 and the B01 citations. Per-token provider-compatibility
+semantics are admitted on current `.github` main (v3.44.0), but this compiler does not consume them
+until its pin moves.
