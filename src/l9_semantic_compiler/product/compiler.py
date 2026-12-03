@@ -1419,6 +1419,39 @@ def _effective_authority_revision(revision: str) -> str:
     return f"{_CANONICAL_AUTHORITY_REPOSITORY}@{revision}"
 
 
+def _revision_label_problem(lock: dict, label: Any) -> str | None:
+    """Why *lock*'s revision labels misname the revision its catalogs are bound at, else None.
+
+    The labels are *label* (``Quantum-L9/.github@<rev>``, normally the lock's
+    ``effective_revision``) and the lock's ``baseline_revision``. A label that names a revision
+    this compiler resolves catalogs at (the current revision or a historical-replay revision) is a
+    claim about the catalogs' bytes, so it must equal the lock's one source revision
+    (:func:`_lock_source_revision`): historical-replay bytes are never labelled as the current
+    revision, and current bytes never as a replay. A label that names no such revision (an
+    admitted-bundle label, or a revision with no pin table) binds no catalog bytes and is not
+    judged here; its catalogs still resolve only under the coherence rule of :func:`_pinned_catalog`.
+    """
+    known = {_CANONICAL_AUTHORITY_REVISION, *_HISTORICAL_REPLAY_CATALOG_PINS}
+    prefix = f"{_CANONICAL_AUTHORITY_REPOSITORY}@"
+    authority = lock.get("authority")
+    claims = {
+        "effective_revision": label[len(prefix) :]
+        if isinstance(label, str) and label.startswith(prefix)
+        else None,
+        "baseline_revision": authority.get("baseline_revision")
+        if isinstance(authority, dict)
+        else None,
+    }
+    source_revision = _lock_source_revision(lock)
+    for field, claimed in claims.items():
+        if claimed in known and claimed != source_revision:
+            return (
+                f"{field} names {claimed!r}; the catalogs are bound at "
+                f"{source_revision!r}"
+            )
+    return None
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Per-class conformance profile bindings (ADR-0008)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2115,6 +2148,13 @@ def compile_product(
         authority_revision_missing = (
             not isinstance(authority_revision, str) or not authority_revision.strip()
         )
+    # A revision label must name the revision the lock's sources are bound at: a lock whose
+    # sources are historical-replay bytes is never labelled as another (e.g. the current) revision.
+    # An incoherent lock is refused, so nothing is labelled from it.
+    label_incoherent = _revision_label_problem(lock, authority_revision) is not None
+    if label_incoherent:
+        lock = {}
+        authority_revision = None
 
     # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
     # and only from the exact path it declares.
@@ -2158,6 +2198,14 @@ def compile_product(
         + (
             ["authority-lock: authority.effective_revision"]
             if authority_revision_missing
+            else []
+        )
+        + (
+            [
+                "authority-lock: revision label disagrees with the source revision"
+                " of its catalogs"
+            ]
+            if label_incoherent
             else []
         )
     )
