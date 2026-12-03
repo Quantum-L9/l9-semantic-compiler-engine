@@ -32,9 +32,14 @@ _MODULE_GLOBS = ("test_*.py", "*_test.py")
 _TEST_PATH = re.compile(
     r"^tests/(?:[A-Za-z0-9_]+/)*(?:test_[A-Za-z0-9_]+|[A-Za-z0-9_]+_test)\.py$"
 )
-# pytest options that drop tests a listed module would otherwise run (``--ignore`` also
-# covers ``--ignore-glob``).
-_DESELECTING_OPTIONS = ("--ignore", "--deselect", "-k", "-m")
+# The only pytest options the fast recipe may pass. Every other option is refused, because
+# each listed module must run whole: an option can deselect tests (``--ignore``,
+# ``--deselect``, ``-k``, ``-m``) or run none and still exit 0 (``--collect-only``,
+# ``--setup-only``, ``--setup-plan``), and a denylist cannot keep up with pytest's options or
+# its plugins'. Output verbosity changes nothing that runs; ``-p`` is allowed only to disable
+# the cache provider, never to load a plugin.
+_ALLOWED_FLAGS = frozenset({"-q", "-v"})
+_ALLOWED_PLUGIN_ARGS = frozenset({"no:cacheprovider"})
 
 
 class SelectionError(ValueError):
@@ -74,18 +79,26 @@ def fast_selection(text: str) -> list[str]:
     if "pytest" not in tokens:
         raise SelectionError(f"{FAST_TARGET} recipe does not run pytest")
     paths: list[str] = []
-    for tok in tokens[tokens.index("pytest") + 1 :]:
-        if tok.startswith("-"):
-            # A listed module must run whole: an option that deselects tests, or one that
-            # names a test path (``--ignore=tests/...``), would make the list overstate what
-            # pytest collects.
-            if tok.startswith(_DESELECTING_OPTIONS) or "tests/" in tok:
+    args = iter(tokens[tokens.index("pytest") + 1 :])
+    for tok in args:
+        if tok in _ALLOWED_FLAGS:
+            continue
+        if tok == "-p":
+            plugin = next(args, None)
+            if plugin not in _ALLOWED_PLUGIN_ARGS:
                 raise SelectionError(
-                    f"{FAST_TARGET} passes a deselecting option: {tok!r}"
+                    f"{FAST_TARGET} passes an option outside the allowlist: -p {plugin!r}"
                 )
             continue
-        if tok.startswith("tests/"):
-            paths.append(tok)
+        if tok.startswith("-"):
+            raise SelectionError(
+                f"{FAST_TARGET} passes an option outside the allowlist: {tok!r}"
+            )
+        if not tok.startswith("tests/"):
+            raise SelectionError(
+                f"{FAST_TARGET} passes a pytest argument that is not a test path: {tok!r}"
+            )
+        paths.append(tok)
     if not paths:
         raise SelectionError(f"{FAST_TARGET} recipe names no test path")
     for path in paths:
