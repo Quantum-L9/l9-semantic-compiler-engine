@@ -24,10 +24,38 @@ is named. This file changes no code; it is the only writable artifact of this ta
 | # | Specimen | Repository path | Git id at base revision (`6154e4f`) | Present here? |
 |---|---|---|---|---|
 | 1 | original State tree | none — not carried (external) | **Unknown** — external object store; only the source revision is recorded | no |
-| 2 | current State specimen | `tests/specimens/l9-state` | tree `254e0f6f2b009e64c65446563528f1715ecfb13f`; `SPECIMEN.yaml` blob `a30f0d26f3822b94ee5bb80acb7a2e860bd64245` | yes |
+| 2 | first carried State specimen (`ce0c4973`; not the current one, see §2a) | `tests/specimens/l9-state` | tree `254e0f6f2b009e64c65446563528f1715ecfb13f`; `SPECIMEN.yaml` blob `a30f0d26f3822b94ee5bb80acb7a2e860bd64245` | yes |
 | 3 | native l9-state 711da68 fixture denominator | `tests/specimens/l9-state-711da68` | tree `3c483be104a3acd2ca0c219bbd3d1c06cc8adbdd`; `SPECIMEN.yaml` blob `dc6d15681e05f191303443d22f3d6d407362bc2e` | yes |
 | 4 | content-to-record negative control | `tests/specimens/content-to-record` | tree `6d7b93642ed1942464ce3ed26e07c8af0fd58ec2` | yes |
 | 5 | eligible generic positive control (F1 candidate corpus) | `tests/specimens/github-semantics-f1-v3.40.0` | tree `fff38b0dd93974800eae216751ae6bcf4b9c1f98`; `SPECIMEN.yaml` blob `8134c17cfcc4465e15ea53a50d13fa77059cea38`; recorded `source_tree` `9f702ddc7fdc7461da09e81a205e3ce572d8238e` | yes |
+
+## 2a. Correction: the current State specimen (added at publication)
+
+The worker labelled `tests/specimens/l9-state` as "current". In fact it is the first carried State
+revision, `ce0c4973` from `l9-wip#27` (`tests/specimens/l9-state/SPECIMEN.yaml:13-16`). The same
+ordering error was found and corrected in D01 (PR #72, §1 of `D01-behavior-sufficiency.md`).
+
+Ordered by what this repository records, the State specimens run:
+
+`ce0c4973` (#27) → `281712e` / `202a630` / `711da68` (#39; before A9, after A9, after A10;
+`tests/test_rehearsal_state.py:3-7`) → `ae0c3f8` → `ec92985` (#40 head) → `9c97188` (the
+birth-payload branch head, added last).
+
+For the later lanes, "current State" therefore has three rows. Each covers what its specimen
+carries:
+
+| # | Specimen | Repository path | Git tree id (`main` at publication) | What it carries | Measured compiler result |
+|---|---|---|---|---|---|
+| 2b | current State: operation semantics and source | `tests/specimens/l9-state-711da68` | `3c483be1…` (row 3) | contracts including `STATE_OPERATION_SEMANTICS.yaml`, fixtures, `source.tar.gz` | rehearsal: 31 obligations, 0 refusals, execution pending (§3.3) |
+| 2c | current State: declared compiler inputs | `tests/specimens/l9-state-ec92985` | `92dc7fcc2dcc02c5044df1b658f720f9fe936273` | topology, repository/workflow specs, authority; no source (`l9-state-ec92985/SPECIMEN.yaml:2-6`) | `repo-contracts` reproduces the four golden documents byte for byte (`tests/golden/l9-state-ec92985/{AGENTS.md,ARCHITECTURE.md,README.md,llm.txt}`, `tests/test_node_docs.py:118-124`); node-build refuses this revision because its inbound adapter `implementation_ref` names a module, not a registration callable (`SPECIMEN.yaml:4-6`) |
+| 2d | current State: birth-payload RepositorySpec | `tests/specimens/l9-state-9c97188` | `291c6ba6ea28a3de5808e1097a813ea4e5ceb532` | `repository-spec.yaml` only (`l9-state-9c97188/SPECIMEN.yaml:20`) | Neither deploy artifact is determined. Unresolved: `node_runtime` and `deployment` (profile), `node_runtime` (image) (`tests/test_node_deploy.py:497-530`) |
+
+Rows 2b–2d are the comparison baseline for "current State". Rows 1–2 are history. No specimen newer
+than `9c97188` exists in this repository. Whether State has moved past it is **Unknown**, and the
+owner is `Quantum-L9/l9-state`.
+
+The worker's base revision `6154e4f` is the campaign integration commit, not a commit on `main`.
+None of the cited specimen or test files differs between it and `main` at publication.
 
 ## 3. Per-specimen rows
 
