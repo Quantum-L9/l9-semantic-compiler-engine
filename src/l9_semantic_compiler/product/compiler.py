@@ -1430,13 +1430,17 @@ def _revision_label_problem(lock: dict, label: Any) -> str | None:
     revision, and current bytes never as a replay. A label that names no such revision (an
     admitted-bundle label, or a revision with no pin table) binds no catalog bytes and is not
     judged here; its catalogs still resolve only under the coherence rule of :func:`_pinned_catalog`.
+
+    A respelling of a known revision is still a claim about it: the revision part of a label
+    (everything after its last ``@``) names a known revision when, stripped and lower-cased, it is
+    at least 7 characters and a prefix of that revision (an abbreviation, an upper-case spelling,
+    surrounding whitespace). Such a claim holds only when the label spells the lock's source
+    revision exactly; any other spelling is refused, never read as the revision it abbreviates.
     """
-    known = {_CANONICAL_AUTHORITY_REVISION, *_HISTORICAL_REPLAY_CATALOG_PINS}
-    prefix = f"{_CANONICAL_AUTHORITY_REPOSITORY}@"
     authority = lock.get("authority")
     claims = {
-        "effective_revision": label[len(prefix) :]
-        if isinstance(label, str) and label.startswith(prefix)
+        "effective_revision": label.rpartition("@")[2]
+        if isinstance(label, str) and "@" in label
         else None,
         "baseline_revision": authority.get("baseline_revision")
         if isinstance(authority, dict)
@@ -1444,11 +1448,26 @@ def _revision_label_problem(lock: dict, label: Any) -> str | None:
     }
     source_revision = _lock_source_revision(lock)
     for field, claimed in claims.items():
-        if claimed in known and claimed != source_revision:
+        if _names_known_revision(claimed) is None:
+            continue
+        if claimed != source_revision:
             return (
                 f"{field} names {claimed!r}; the catalogs are bound at "
                 f"{source_revision!r}"
             )
+    return None
+
+
+def _names_known_revision(claimed: Any) -> str | None:
+    """The known revision *claimed* spells (exactly or respelled), else None."""
+    if not isinstance(claimed, str):
+        return None
+    normalized = claimed.strip().lower()
+    if len(normalized) < 7:
+        return None
+    for revision in (_CANONICAL_AUTHORITY_REVISION, *_HISTORICAL_REPLAY_CATALOG_PINS):
+        if revision.startswith(normalized):
+            return revision
     return None
 
 

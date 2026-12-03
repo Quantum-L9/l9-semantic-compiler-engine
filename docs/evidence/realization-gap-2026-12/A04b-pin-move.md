@@ -91,7 +91,11 @@ holds on every path:
   the manifest carries no authority revision, and `unresolved` records
   `authority-lock: revision label disagrees with the source revision of its catalogs`. Historical
   bytes are therefore never labelled acbd296b on any path. A label naming a revision with no pin
-  table binds no catalog bytes and is not judged; its catalogs still resolve only by the coherence
+  table binds no catalog bytes and is not judged. A respelling of a known revision is still a claim
+  on it: after its last `@`, a label that, stripped and lower-cased, is at least 7 characters and a
+  prefix of a known revision names that revision. Examples are an abbreviation, upper case, or
+  surrounding whitespace (audit at 780a24d). Such a claim holds only in the exact spelling of the
+  lock's source revision; any other spelling is refused; its catalogs still resolve only by the coherence
   rule above. One example is the root lock's assumed baseline 31b4f4f, which the l9-state fixtures
   reuse as their label —
   `src/l9_semantic_compiler/product/compiler.py:1422-1452`, `:2155-2161`.
