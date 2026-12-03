@@ -565,3 +565,18 @@ def test_harness_recorded_twice_is_refused(tmp_path):
     code, _, err = tool.evaluate(_write(tmp_path, _observed_record(), receipt))
     assert code == 1
     assert "more than once" in err
+
+
+# -- auditor findings (PR #80 audit at a171851) -----------------------------
+# A receipt whose harness field records no l9-conformance entry while its installed set carries
+# l9-conformance at another commit is conflicting install evidence, refused exactly as it is
+# without a harness field; it is not "no harness recorded" (BLOCKED, exit 0).
+# Builder: do not edit, move or delete this test.
+
+
+def test_audit_empty_harness_with_wrong_installed_conformance_is_refused(tmp_path):
+    receipt = _receipt(conformance="0" * 40, harness=[])
+    code, out, err = tool.evaluate(_write(tmp_path, _observed_record(), receipt))
+    assert code == 1
+    assert out == ""
+    assert "l9-conformance" in err
