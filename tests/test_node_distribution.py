@@ -148,9 +148,7 @@ def test_index_requirement_identity_is_the_declared_intent():
 
 
 def test_direct_url_requirement_identity_is_its_immutable_commit():
-    requirement = (
-        f"constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@{GATE_SDK_COMMIT}"
-    )
+    requirement = f"constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@{GATE_SDK_COMMIT}"
     assert dependency_identity(requirement) == {
         "name": "constellation_node_sdk",
         "requirement": requirement,
