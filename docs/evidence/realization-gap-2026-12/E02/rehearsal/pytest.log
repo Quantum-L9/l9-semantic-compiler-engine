@@ -10,8 +10,8 @@ l9_run = None
     def test_state_create_transport_idempotency_key_must_match_operation(l9_run):
 >       _check('state.create.transport_idempotency_key_must_match_operation', l9_run)
 
-test_l9_conformance.py:182: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_l9_conformance.py:182:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 case_id = 'state.create.transport_idempotency_key_must_match_operation'
 run = None

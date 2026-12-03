@@ -181,12 +181,24 @@ record is `blocked`, the record itself carries no count.
 - `docs/evidence/realization-gap-2026-12/E02/baseline.json` — the committed
   baseline record (`status: blocked`), naming its evidence files.
 - `docs/evidence/realization-gap-2026-12/E02/rehearsal/` holds the D6 run's
-  evidence, copied unchanged from the scratch output. File sha256 digests:
+  evidence, copied from the scratch output. File sha256 digests as committed:
   - `venv-receipt.json`: `0037587a99993b0d622df11fe37b063ec1b5d78f36c05974eb3a810aaf52b3ff`
+    (byte-identical to the run's receipt)
   - `fixture-ir.json` (regenerated, bound as above): `7d2df8efa86b1c0d7244aed7a6b81f7a935e00432b4112e9f07c9ab257438d72`
-  - `conformance_ir.json`: `bb134165f981c665431078d9bad5992be347a143f810ec3f0d7e30a6a7c73503`
   - `rehearsal_record.json`: `8c9b08fb7e74235a028126cd2bd88c622ac91e8108fdf09b75d3c82089fa3458`
-  - `pytest.log`: `2db41680fb91623711403c376c59388f74498f8e2548f39a847e35dd6ef37126`
+    (byte-identical to the run's output)
+  - `conformance_ir.json`: `770e96c4d09f16543bbe318b2595d6cd7daeebc9aad50506ba0503be4dd74267`
+  - `pytest.log`: `3f5b94770a21b70bc1228af82e22356356de7132b1625df9435bf99761b776f4`
+
+  The last two are whitespace-normalised by this repository's
+  `end-of-file-fixer` and `trailing-whitespace` hooks: a final newline was added
+  to `conformance_ir.json`, and the trailing space was removed from two
+  `pytest.log` lines. As written by the run, their digests were
+  `bb134165f981c665431078d9bad5992be347a143f810ec3f0d7e30a6a7c73503` and
+  `2db41680fb91623711403c376c59388f74498f8e2548f39a847e35dd6ef37126`. The
+  conformance IR's semantic digest is unchanged by this normalisation:
+  `sha256:3efc6e59dd51ad86af18b5ce4a96ced2d284938e21116851564e062449d162db`,
+  equal to the run's `digests.conformance_ir`.
 - `tools/suite_baseline.py` — stdlib-only checker. It accepts a well-formed
   `blocked` record (exit 0, printing `BLOCKED`, never `PASS`). It refuses (exit
   1) any record, `blocked` or `baseline_observed`, whose declared
