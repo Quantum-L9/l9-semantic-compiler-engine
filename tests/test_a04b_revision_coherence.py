@@ -440,3 +440,63 @@ def test_proof4_current_compilation_consumes_the_acbd296b_admitted_authority(tmp
         assert consumed == (_ADMITTED / name).read_bytes(), name
         assert _git_blob_sha(consumed) == blob_sha, name
         assert _pinned_catalog(lock, lock_path.parent, name) is not None, name
+
+
+# ── respelled labels: an abbreviation or case/space variant still names the revision ──
+
+_RESPELLINGS = {
+    "abbreviated": lambda rev: rev[:8],
+    "abbreviated_7": lambda rev: rev[:7],
+    "upper_case": str.upper,
+    "padded": lambda rev: rev + " ",
+    "leading_space": lambda rev: " " + rev,
+}
+
+
+@pytest.mark.parametrize("spell", sorted(_RESPELLINGS))
+@pytest.mark.parametrize("field", ["effective_revision", "baseline_revision"])
+def test_respelled_current_label_over_historical_sources_is_refused(
+    tmp_path, spell, field
+):
+    respelled = _RESPELLINGS[spell](_CANONICAL_AUTHORITY_REVISION)
+    lock = _labelled(_lock(tmp_path, _all(_REPLAY_REV)), _REPLAY_REV, _REPLAY_REV)
+    label = lock["authority"]["effective_revision"]
+    if field == "effective_revision":
+        label = f"Quantum-L9/.github@{respelled}"
+    else:
+        lock["authority"]["baseline_revision"] = respelled
+    assert _revision_label_problem(lock, label) is not None
+
+
+@pytest.mark.parametrize("spell", sorted(_RESPELLINGS))
+def test_respelled_label_is_refused_even_over_matching_sources(tmp_path, spell):
+    # A known revision is claimed only in its exact spelling; a variant is never read as it.
+    respelled = _RESPELLINGS[spell](_CANONICAL_AUTHORITY_REVISION)
+    lock = _lock(tmp_path, _all(_CANONICAL_AUTHORITY_REVISION))
+    assert _revision_label_problem(lock, f"Quantum-L9/.github@{respelled}") is not None
+
+
+def test_respelled_repository_part_does_not_hide_the_claim(tmp_path):
+    lock = _lock(tmp_path, _all(_REPLAY_REV))
+    label = f"quantum-l9/.GITHUB@{_CANONICAL_AUTHORITY_REVISION}"
+    assert _revision_label_problem(lock, label) is not None
+
+
+@pytest.mark.parametrize("short", ["acbd29", "", "   "])
+def test_too_short_to_name_a_revision_is_not_a_claim(tmp_path, short):
+    lock = _lock(tmp_path, _all(_CANONICAL_AUTHORITY_REVISION))
+    assert _revision_label_problem(lock, f"Quantum-L9/.github@{short}") is None
+
+
+def test_compile_product_refuses_a_respelled_current_label_over_replay_bytes(tmp_path):
+    args = _historical_derived_args(tmp_path, _REPLAY_REV, _REPLAY_REV)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    short = _CANONICAL_AUTHORITY_REVISION[:8]
+    lock["authority"]["effective_revision"] = f"Quantum-L9/.github@{short}"
+    lock["authority"]["baseline_revision"] = short
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=True))
+    build = compile_product(**args)
+    assert build.resolved is False
+    assert _manifest_label(build) is None
+    assert any("revision label disagrees" in item for item in build.unresolved)
