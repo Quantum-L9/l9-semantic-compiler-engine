@@ -133,13 +133,31 @@ campaign.
 | S11 | Gate_SDK subject dependency pinned to `bc1c74c` (EVID-011 / B4) | `tests/specimens/l9-state-711da68/repository-spec.yaml:202-204` (`observed_resolution` `bc1c74c`); `tests/test_build_rehearsal_venv.py:17` (`SHA`) | identical, and reinforced: `tools/build_rehearsal_venv.py:46-47,92-99` refuses the moving `@v1` ref by name "owner Gate_SDK"; `tests/test_node_distribution.py:41` (`GATE_SDK_COMMIT`) | SATISFIED |
 | S12 | PR #61 merged; its squash merge is `bfdb6bb` (EVID-006) | `git show bfdb6bb` commit message "…with the merged compiler (#61)" | unchanged history | SATISFIED |
 | S13 | "No coverage artifact exists anywhere in `product/`" | `src/l9_semantic_compiler/product/` = `__init__.py`, `rehearsal.py`, `birth_closure.py`, `compiler.py` | identical | SATISFIED |
-| C1 | Hand-written baseline "71 test modules, 1,081 `def test_` functions, 31,252 lines under `tests/`" (02 §2.2) | baseline count at `bfdb6bb` | main: 73 `tests/test_*.py` modules, 1,105 `def test_` functions (`tests/test_birth_ready.py` and `tests/test_node_distribution.py` added by main) | CONTRADICTED (superseded) — amendment updates the closeout baseline |
+| C1 | Hand-written baseline "71 test modules, 1,081 `def test_` functions, 31,252 lines under `tests/`" (02 §2.2) | reproduced exactly at `bfdb6bb`: 71 modules, 1,081 functions, 31,252 lines | `b7e3f82`: 71 modules, 1,091 functions, 31,467 lines. `tests/test_birth_ready.py` and `tests/test_node_distribution.py` already exist at `bfdb6bb` and are *modified*, not added. `ffb692d` (main after #70–#72): 73 modules, 1,113 functions, 32,002 lines; the two added modules are `tests/test_authority_identity.py` (A04) and `tests/test_realization_closure.py` (C05). Counting rule and the baseline to use are in the note below. | CONTRADICTED (superseded) — amendment updates the closeout baseline |
 | O1 | UNK-001: whether the rehearsal venv runs all 73 executable cases | — (runtime) | no receipt on main; nothing executed | STILL OPEN |
 | O2 | UNK-003: whether ten eligible deterministic mutants exist | — (runtime) | no mutant set declared | STILL OPEN |
 | O3 | UNK-010: publisher entitlement / `make pr` | — (external runtime) | not measured | STILL OPEN (owner Cursor-Governance) |
 | O4 | UNK-012: CI duration effect | — (runtime) | not measured | STILL OPEN |
 | O5 | D1/D2/D3 results and every acceptance case `AC-001…AC-014` | — | all `not_run`; the campaign has not been executed on main | STILL OPEN |
 | O6 | Terminal sentence: a birth-ready node generates executable tests with no handwritten pytest | — | no compiled node/suite produced on main | STILL OPEN |
+
+**Test-baseline counting rule (row C1).** All three counts are taken at the named revision from the
+git object store, not from a working tree:
+
+- **Modules:** `git ls-tree --name-only <rev> tests/` filtered to `^tests/test_[^/]*\.py$`.
+- **Functions:** lines matching `^def test_` (top-level only) summed over those modules. Counting
+  indented and `async def test_` as well gives the same number at all three revisions; this
+  repository has no class-based or async tests.
+- **Lines:** `wc -l` summed over every `*.py` under `tests/`.
+
+This rule reproduces the DevPack's own `bfdb6bb` figures exactly (71 / 1,081 / 31,252), so it is the
+rule the DevPack used. The earlier 73 / 1,105 figure was counted in the campaign worktree, which
+already carried the unmerged A04 and C05 tests. It was not `b7e3f82`.
+
+**Which baseline.** An amendment re-anchors the compiler base to the `main` it is executed against
+(§3, §6), so the close-out baseline is that `main`, recounted with this rule when the amendment
+runs. At publication that is `ffb692d` (73 / 1,113 / 32,002). `b7e3f82` (71 / 1,091 / 31,467) is
+recorded only as the revision this record was derived against.
 
 ## 5. Unknown — not provable from this repository (external owners)
 
