@@ -26,7 +26,15 @@ TESTS = ROOT / "tests"
 
 FAST_TARGET = "repo-test-fast"
 EXCLUSION_VARIABLE = "REPO_TEST_SLOW"
-_TEST_PATH = re.compile(r"^tests/test_[A-Za-z0-9_]+\.py$")
+# pytest's default ``python_files`` is ``test_*.py *_test.py`` (pyproject.toml does not narrow
+# it), and ``pytest tests`` recurses into subdirectories.
+_MODULE_GLOBS = ("test_*.py", "*_test.py")
+_TEST_PATH = re.compile(
+    r"^tests/(?:[A-Za-z0-9_]+/)*(?:test_[A-Za-z0-9_]+|[A-Za-z0-9_]+_test)\.py$"
+)
+# pytest options that drop tests a listed module would otherwise run (``--ignore`` also
+# covers ``--ignore-glob``).
+_DESELECTING_OPTIONS = ("--ignore", "--deselect", "-k", "-m")
 
 
 class SelectionError(ValueError):
@@ -58,11 +66,26 @@ def fast_selection(text: str) -> list[str]:
         raise SelectionError(
             f"expected exactly one {FAST_TARGET} rule, found {len(starts)}"
         )
-    paths: list[str] = []
+    tokens: list[str] = []
     for line in lines[starts[0] + 1 :]:
         if not line.startswith("\t"):
             break
-        paths.extend(tok for tok in line.split() if tok.startswith("tests/"))
+        tokens.extend(line.split())
+    if "pytest" not in tokens:
+        raise SelectionError(f"{FAST_TARGET} recipe does not run pytest")
+    paths: list[str] = []
+    for tok in tokens[tokens.index("pytest") + 1 :]:
+        if tok.startswith("-"):
+            # A listed module must run whole: an option that deselects tests, or one that
+            # names a test path (``--ignore=tests/...``), would make the list overstate what
+            # pytest collects.
+            if tok.startswith(_DESELECTING_OPTIONS) or "tests/" in tok:
+                raise SelectionError(
+                    f"{FAST_TARGET} passes a deselecting option: {tok!r}"
+                )
+            continue
+        if tok.startswith("tests/"):
+            paths.append(tok)
     if not paths:
         raise SelectionError(f"{FAST_TARGET} recipe names no test path")
     for path in paths:
@@ -133,7 +156,13 @@ def unclassified(text: str, modules: list[str]) -> dict[str, list[str]]:
 
 
 def _modules() -> list[str]:
-    return sorted(f"tests/{p.name}" for p in TESTS.glob("test_*.py"))
+    found = {
+        f"tests/{p.relative_to(TESTS).as_posix()}"
+        for pattern in _MODULE_GLOBS
+        for p in TESTS.rglob(pattern)
+        if "__pycache__" not in p.parts
+    }
+    return sorted(found)
 
 
 def test_every_test_module_is_selected_or_excluded_with_reason() -> None:
