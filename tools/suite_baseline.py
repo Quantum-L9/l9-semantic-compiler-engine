@@ -165,6 +165,13 @@ def _harness_commit(
             "(conflicting install evidence)"
         )
     if not entries:
+        # No harness recorded; an installed l9-conformance row is still install evidence, and a
+        # commit other than the pin is a refusal exactly as it is without a harness field.
+        if name in installed and installed[name] != L9_CONFORMANCE_PIN:
+            return None, (
+                "receipt installed l9-conformance commit differs from the declared pin: "
+                f"{installed[name]!r} != {L9_CONFORMANCE_PIN!r}"
+            )
         return None, None
     commit = entries[0].get("commit")
     if name in installed and installed[name] != commit:
