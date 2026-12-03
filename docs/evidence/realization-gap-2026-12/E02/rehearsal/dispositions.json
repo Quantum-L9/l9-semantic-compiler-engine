@@ -1,0 +1,902 @@
+{
+ "schema": "l9.e02-bounded-dispositions/candidate-1",
+ "scope": "bounded evidence of run 1: the rendered pytest/v2 suite executed by tools/run_conformance_suite.py in a venv with no l9-conformance harness; not an l9-conformance runner verdict and not a conformance receipt",
+ "run": {
+  "revision": "10421e66b1f0b80b1a6a9250e6ae1b43d5c0f924",
+  "gate_sdk": "bc1c74c06d70126e82eba73c47df8f2f2af4bc2b",
+  "l9_conformance": null,
+  "l9_conformance_note": "no harness in run 1; run 2's install of the exact pin was refused"
+ },
+ "bound_to": {
+  "venv-receipt.json": "sha256:0037587a99993b0d622df11fe37b063ec1b5d78f36c05974eb3a810aaf52b3ff",
+  "rehearsal_record.json": "sha256:8c9b08fb7e74235a028126cd2bd88c622ac91e8108fdf09b75d3c82089fa3458",
+  "pytest.log": "sha256:3f5b94770a21b70bc1228af82e22356356de7132b1625df9435bf99761b776f4",
+  "suite_digest": "sha256:110ab24c2b8fafadeec2a07476d29c5b5ab5f2a24946ce04eafcb6d4d1e8f5a7",
+  "closure_digest": "sha256:7ba974518f3c4a2a35bb32c7d848583e56c3584ca8fe617204bc960e5534fd8f",
+  "conformance_ir_digest": "sha256:3efc6e59dd51ad86af18b5ce4a96ced2d284938e21116851564e062449d162db",
+  "outcomes_digest": "sha256:06f818b2cceaf86c72307f4a2edfb9bd31e02db2fb27818485220515e73179f7"
+ },
+ "devpack_denominator": {
+  "source": "E01-pr62-disposition.md section 2.3 (PR #62 DevPack v1.2.3, unchanged)",
+  "D1": "27 executable fixture_replay laws (law_index 31 = 27 fixture_replay + 3 static_inspection + 1 external_runtime_evidence); D1_accounted target 27/27; D1_asserted baseline 22/27 (0.815), target >= 24/27",
+  "D2": "74 fixture cases = 73 executable + 1 unresolved (state.create.transport_idempotency_key_must_match_operation); D2 = 1 - (handwritten_tests_required / 73); hard gate 1.0, no floor",
+  "D3": "killed / (killed + survived); floor 0.50 and D3 > 0 is a hard gate; error counted separately, never a kill"
+ },
+ "devpack_tasks": {
+  "TASK-003": "execute the rendered suite end to end (W0; replay at bc1c74c)",
+  "TASK-008": "measure displacement and mutation kill (W2; replay at bc1c74c)",
+  "TASK-010": "consume independent birth gate after execution (W3; replay at bc1c74c; OPT-10B is the only amendment path, triggered by a recorded install failure of the exact pin)"
+ },
+ "totals": {
+  "cases": {
+   "observed_pass_bounded": 73,
+   "unresolved": 1
+  },
+  "obligations": {
+   "observed_pass_bounded": 24,
+   "unresolved": 7
+  }
+ },
+ "cases": [
+  {
+   "case": "state.ack.commits_checkpoint_used_for_resume",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.ack.regression_is_nondurable_problem",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.claim.acquires_first_fence",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.claim.active_claim_requires_exact_fence",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.claim.expired_claim_cannot_authorize_writes",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.claim.foreign_holder_is_refused",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.claim.holder_without_scope_authorization_is_refused",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.claim.lease_reassignment_increments_fence",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.claim.missing_object_conflicts",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.claim.second_claim_while_active_conflicts",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.claim.stale_expected_revision_conflicts",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.claim.tombstoned_object_is_claimable_and_fences_restore",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.ambiguous_commit_reconciles_by_receipt",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.commits_revision_zero",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.exact_replay_returns_original_receipt",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.existing_object_is_sticky_conflict",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.malformed_request_is_nondurable_problem",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.operation_collision_has_no_effect",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.precommit_deadline_has_no_durable_receipt",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.schema_digest_mismatch_is_refused",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.schema_rejected_payload_is_durable_refusal",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.storage_unavailable_precommit_is_same_operation_retry",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.tenants_are_isolated",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.transport_idempotency_key_must_match_operation",
+   "observed": "unresolved",
+   "class": "skip",
+   "disposition": "unresolved",
+   "reason": "the case needs a Gate transport idempotency_key that differs from request.operation_id; fixture_ir@1 invocation context declares tenant_ref, principal_ref, authorization_ref and budget_ms only, so the transport key is not expressible. The behavior is witnessed outside this document by tests/test_architecture.py::test_gate_ingress_validation_returns_canonical_invalid_request_problem",
+   "owner": "Quantum-L9/l9-state",
+   "pytest_report": "FAILED via conftest.L9Unresolved (non-executable disposition; never executed)"
+  },
+  {
+   "case": "state.create.unadmitted_retention_is_refused",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.create.unadmitted_schema_is_refused",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.erase.is_not_a_gate_action",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.erase.scrubs_payload_preserves_identity_and_replay",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.events.bounded_paging_always_returns_cursor",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.events.cursor_is_consumer_bound",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.events.cursor_is_scope_bound",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.events.foreign_consumer_requires_authorization",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.events.new_consumer_starts_at_retained_floor",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.events.read_deadline_is_retry_later",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.events.retention_gap_requires_cold_resync",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.events.tampered_cursor_is_invalid",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.events.total_order_within_scope",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.get.current_and_named_revisions",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.get.missing_object_is_problem",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.get.read_deadline_is_retry_later",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.get.storage_unavailable_read_is_retry_later",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.history.bounded_paging",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.history.missing_object_is_problem",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.history.read_deadline_is_retry_later",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.history.retention_gap_is_history_unavailable",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.list.cursor_filter_must_match",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.list.read_deadline_is_retry_later",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.list.then_events_cold_resume",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.operation.inspect.authorization_precedes_replay",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.operation.inspect.cross_principal_visibility",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.operation.inspect.read_deadline_is_retry_later",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.operation.inspect.reports_found_and_not_found",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.read.observations_create_no_receipt",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.release.ends_claim_and_fence_stays_monotonic",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.release.expired_claim_conflicts",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.release.foreign_holder_is_refused",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.renew.expired_claim_conflicts",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.renew.extends_lease_with_same_fence",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.renew.stale_fence_conflicts",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.restore.active_object_conflicts",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.restore.creates_new_active_revision",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.restore.source_must_be_retained_prior_revision",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.tombstone.already_tombstoned_is_refused",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.tombstone.object_identity_is_not_reusable",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.tombstone.suppresses_current_read_only",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.transition.changed_world_retry_needs_new_operation",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.transition.commits_next_revision_with_event",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.transition.concurrent_cas_writers_exactly_one_commits",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.transition.missing_object_is_durable_conflict",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.transition.schema_binding_is_immutable_and_refusal_sticky",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.transition.schema_rejected_payload_is_durable_refusal",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.transition.stale_revision_is_sticky_conflict",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.transition.state_digest_conflict",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "case": "state.transition.tombstoned_object_is_refused",
+   "observed": "pass",
+   "class": "valid_pass",
+   "disposition": "observed_pass_bounded"
+  }
+ ],
+ "obligations": [
+  {
+   "obligation": "obl.STATE-AMBIGUITY-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.ambiguous_commit_reconciles_by_receipt"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-ATOMIC-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.commits_revision_zero",
+    "state.transition.commits_next_revision_with_event"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-BIRTH-001",
+   "verification_class": "static_inspection",
+   "observed": "unresolved",
+   "witness_cases": [],
+   "disposition": "unresolved",
+   "reason": "verification class static_inspection is never proven by fixture replay",
+   "owner": "Quantum-L9/l9-state (static inspection evidence; never proven by fixture replay)"
+  },
+  {
+   "obligation": "obl.STATE-BUDGET-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.precommit_deadline_has_no_durable_receipt",
+    "state.get.read_deadline_is_retry_later",
+    "state.list.read_deadline_is_retry_later",
+    "state.events.read_deadline_is_retry_later",
+    "state.history.read_deadline_is_retry_later",
+    "state.operation.inspect.read_deadline_is_retry_later"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-BUDGET-002",
+   "verification_class": "external_runtime_evidence",
+   "observed": "unresolved",
+   "witness_cases": [],
+   "disposition": "unresolved",
+   "reason": "verification class external_runtime_evidence is never proven by fixture replay",
+   "owner": "Quantum-L9/l9-state (external runtime evidence; never proven by fixture replay)"
+  },
+  {
+   "obligation": "obl.STATE-CLAIM-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.claim.acquires_first_fence",
+    "state.claim.active_claim_requires_exact_fence",
+    "state.claim.foreign_holder_is_refused",
+    "state.claim.expired_claim_cannot_authorize_writes",
+    "state.claim.holder_without_scope_authorization_is_refused",
+    "state.release.ends_claim_and_fence_stays_monotonic",
+    "state.release.foreign_holder_is_refused",
+    "state.claim.tombstoned_object_is_claimable_and_fences_restore"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-CURSOR-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.list.then_events_cold_resume",
+    "state.list.cursor_filter_must_match",
+    "state.events.bounded_paging_always_returns_cursor",
+    "state.events.cursor_is_scope_bound",
+    "state.events.cursor_is_consumer_bound",
+    "state.events.tampered_cursor_is_invalid",
+    "state.events.foreign_consumer_requires_authorization",
+    "state.ack.commits_checkpoint_used_for_resume",
+    "state.history.bounded_paging",
+    "state.events.retention_gap_requires_cold_resync"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-DOMAIN-001",
+   "verification_class": "static_inspection",
+   "observed": "unresolved",
+   "witness_cases": [],
+   "disposition": "unresolved",
+   "reason": "verification class static_inspection is never proven by fixture replay",
+   "owner": "Quantum-L9/l9-state (static inspection evidence; never proven by fixture replay)"
+  },
+  {
+   "obligation": "obl.STATE-ERASE-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.erase.scrubs_payload_preserves_identity_and_replay"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-EVENT-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.events.total_order_within_scope"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-EVENT-OPT-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.list.then_events_cold_resume"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-FENCE-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.transition.concurrent_cas_writers_exactly_one_commits",
+    "state.claim.acquires_first_fence",
+    "state.claim.active_claim_requires_exact_fence",
+    "state.claim.foreign_holder_is_refused",
+    "state.claim.second_claim_while_active_conflicts",
+    "state.claim.lease_reassignment_increments_fence",
+    "state.claim.expired_claim_cannot_authorize_writes",
+    "state.renew.extends_lease_with_same_fence",
+    "state.renew.stale_fence_conflicts",
+    "state.renew.expired_claim_conflicts",
+    "state.release.ends_claim_and_fence_stays_monotonic",
+    "state.release.expired_claim_conflicts",
+    "state.claim.tombstoned_object_is_claimable_and_fences_restore"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-GATE-001",
+   "verification_class": "fixture_replay",
+   "observed": "unresolved",
+   "witness_cases": [
+    "state.create.transport_idempotency_key_must_match_operation",
+    "state.erase.is_not_a_gate_action"
+   ],
+   "disposition": "unresolved",
+   "reason": "a witness case is unresolved or none is executable",
+   "owner": "Quantum-L9/l9-state (the unresolved witness case)"
+  },
+  {
+   "obligation": "obl.STATE-IDEMP-001",
+   "verification_class": "fixture_replay",
+   "observed": "unresolved",
+   "witness_cases": [
+    "state.create.exact_replay_returns_original_receipt",
+    "state.create.operation_collision_has_no_effect",
+    "state.create.transport_idempotency_key_must_match_operation",
+    "state.ack.commits_checkpoint_used_for_resume",
+    "state.operation.inspect.authorization_precedes_replay",
+    "state.operation.inspect.cross_principal_visibility"
+   ],
+   "disposition": "unresolved",
+   "reason": "a witness case is unresolved or none is executable",
+   "owner": "Quantum-L9/l9-state (the unresolved witness case)"
+  },
+  {
+   "obligation": "obl.STATE-JOURNAL-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.commits_revision_zero",
+    "state.transition.commits_next_revision_with_event",
+    "state.list.then_events_cold_resume",
+    "state.events.total_order_within_scope",
+    "state.events.bounded_paging_always_returns_cursor",
+    "state.ack.commits_checkpoint_used_for_resume",
+    "state.events.retention_gap_requires_cold_resync",
+    "state.events.new_consumer_starts_at_retained_floor",
+    "state.ack.regression_is_nondurable_problem"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-LIFECYCLE-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.transition.tombstoned_object_is_refused",
+    "state.tombstone.suppresses_current_read_only",
+    "state.tombstone.already_tombstoned_is_refused",
+    "state.tombstone.object_identity_is_not_reusable",
+    "state.restore.creates_new_active_revision",
+    "state.erase.scrubs_payload_preserves_identity_and_replay"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-OUTCOME-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.exact_replay_returns_original_receipt",
+    "state.create.ambiguous_commit_reconciles_by_receipt",
+    "state.transition.concurrent_cas_writers_exactly_one_commits",
+    "state.operation.inspect.reports_found_and_not_found",
+    "state.operation.inspect.cross_principal_visibility"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-OUTCOME-002",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.commits_revision_zero",
+    "state.create.existing_object_is_sticky_conflict",
+    "state.create.unadmitted_schema_is_refused",
+    "state.create.unadmitted_retention_is_refused",
+    "state.transition.stale_revision_is_sticky_conflict",
+    "state.transition.state_digest_conflict",
+    "state.transition.schema_binding_is_immutable_and_refusal_sticky",
+    "state.transition.missing_object_is_durable_conflict",
+    "state.claim.missing_object_conflicts",
+    "state.create.schema_rejected_payload_is_durable_refusal",
+    "state.transition.schema_rejected_payload_is_durable_refusal"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-OUTCOME-003",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.exact_replay_returns_original_receipt",
+    "state.create.existing_object_is_sticky_conflict",
+    "state.transition.stale_revision_is_sticky_conflict",
+    "state.transition.changed_world_retry_needs_new_operation",
+    "state.transition.schema_binding_is_immutable_and_refusal_sticky",
+    "state.create.schema_rejected_payload_is_durable_refusal"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-PROBLEM-001",
+   "verification_class": "fixture_replay",
+   "observed": "unresolved",
+   "witness_cases": [
+    "state.create.operation_collision_has_no_effect",
+    "state.create.malformed_request_is_nondurable_problem",
+    "state.create.transport_idempotency_key_must_match_operation",
+    "state.create.precommit_deadline_has_no_durable_receipt",
+    "state.create.storage_unavailable_precommit_is_same_operation_retry",
+    "state.get.missing_object_is_problem",
+    "state.get.storage_unavailable_read_is_retry_later",
+    "state.history.missing_object_is_problem",
+    "state.ack.regression_is_nondurable_problem",
+    "state.get.read_deadline_is_retry_later",
+    "state.list.read_deadline_is_retry_later",
+    "state.events.read_deadline_is_retry_later",
+    "state.history.read_deadline_is_retry_later",
+    "state.operation.inspect.read_deadline_is_retry_later"
+   ],
+   "disposition": "unresolved",
+   "reason": "a witness case is unresolved or none is executable",
+   "owner": "Quantum-L9/l9-state (the unresolved witness case)"
+  },
+  {
+   "obligation": "obl.STATE-PROVIDER-001",
+   "verification_class": "static_inspection",
+   "observed": "unresolved",
+   "witness_cases": [],
+   "disposition": "unresolved",
+   "reason": "verification class static_inspection is never proven by fixture replay",
+   "owner": "Quantum-L9/l9-state (static inspection evidence; never proven by fixture replay)"
+  },
+  {
+   "obligation": "obl.STATE-READ-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.get.current_and_named_revisions",
+    "state.read.observations_create_no_receipt"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-RECOVERY-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.ambiguous_commit_reconciles_by_receipt",
+    "state.operation.inspect.reports_found_and_not_found"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-RESTORE-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.restore.creates_new_active_revision",
+    "state.restore.active_object_conflicts",
+    "state.restore.source_must_be_retained_prior_revision",
+    "state.claim.tombstoned_object_is_claimable_and_fences_restore"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-RETENTION-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.claim.lease_reassignment_increments_fence",
+    "state.claim.expired_claim_cannot_authorize_writes",
+    "state.renew.expired_claim_conflicts",
+    "state.release.expired_claim_conflicts",
+    "state.history.retention_gap_is_history_unavailable",
+    "state.events.retention_gap_requires_cold_resync",
+    "state.events.new_consumer_starts_at_retained_floor"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-RETENTION-002",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.unadmitted_retention_is_refused",
+    "state.erase.scrubs_payload_preserves_identity_and_replay",
+    "state.erase.is_not_a_gate_action"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-RETRY-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.malformed_request_is_nondurable_problem",
+    "state.create.precommit_deadline_has_no_durable_receipt",
+    "state.create.storage_unavailable_precommit_is_same_operation_retry",
+    "state.get.storage_unavailable_read_is_retry_later",
+    "state.get.read_deadline_is_retry_later",
+    "state.list.read_deadline_is_retry_later",
+    "state.events.read_deadline_is_retry_later",
+    "state.history.read_deadline_is_retry_later",
+    "state.operation.inspect.read_deadline_is_retry_later"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-RETRY-002",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.existing_object_is_sticky_conflict",
+    "state.transition.changed_world_retry_needs_new_operation"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-REV-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.commits_revision_zero",
+    "state.get.current_and_named_revisions",
+    "state.transition.commits_next_revision_with_event",
+    "state.transition.stale_revision_is_sticky_conflict",
+    "state.transition.state_digest_conflict",
+    "state.transition.concurrent_cas_writers_exactly_one_commits",
+    "state.claim.stale_expected_revision_conflicts",
+    "state.tombstone.suppresses_current_read_only",
+    "state.tombstone.object_identity_is_not_reusable",
+    "state.restore.creates_new_active_revision",
+    "state.history.bounded_paging",
+    "state.history.retention_gap_is_history_unavailable"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-SCHEMA-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.unadmitted_schema_is_refused",
+    "state.create.schema_digest_mismatch_is_refused",
+    "state.transition.schema_binding_is_immutable_and_refusal_sticky",
+    "state.create.schema_rejected_payload_is_durable_refusal",
+    "state.transition.schema_rejected_payload_is_durable_refusal"
+   ],
+   "disposition": "observed_pass_bounded"
+  },
+  {
+   "obligation": "obl.STATE-TENANT-001",
+   "verification_class": "fixture_replay",
+   "observed": "pass",
+   "witness_cases": [
+    "state.create.tenants_are_isolated",
+    "state.claim.holder_without_scope_authorization_is_refused",
+    "state.events.cursor_is_scope_bound",
+    "state.events.foreign_consumer_requires_authorization",
+    "state.operation.inspect.authorization_precedes_replay"
+   ],
+   "disposition": "observed_pass_bounded"
+  }
+ ]
+}

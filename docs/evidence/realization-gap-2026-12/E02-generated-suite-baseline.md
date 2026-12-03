@@ -25,35 +25,280 @@ constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d
 compile the Phase A birth-closure, run l9-conformance `run_closure` with the
 rehearsal interpreter, and record the W0 baseline receipt with per-case verdicts.
 
-## Status: `blocked`
+## Status: `blocked` (the exact l9-conformance pin does not install, and the runner's closure cannot be built for this specimen as declared)
 
-The run did not start. The first command of the pipeline was refused by this
-worker window's permission ceiling before it could build a venv or fetch any pin:
+This record serves PR #62 DevPack v1.2.3's native tasks `TASK-003` (execute the
+rendered suite end to end), `TASK-008` (measure displacement and mutation kill)
+and `TASK-010` (consume the independent birth gate after execution), all three
+**Replay at bc1c74c** (`E01-pr62-disposition.md` §3). Their denominator is kept
+unchanged from `E01-pr62-disposition.md` §2.3:
+
+- **D1** over the subject's 27 executable `fixture_replay` laws (law_index 31 =
+  27 `fixture_replay` + 3 `static_inspection` + 1 `external_runtime_evidence`);
+  `D1_accounted` target 27/27, `D1_asserted` baseline 22/27, target ≥ 24/27.
+- **D2** over 74 fixture cases = **73 executable** + 1 unresolved
+  (`state.create.transport_idempotency_key_must_match_operation`);
+  `D2 = 1 − (handwritten_tests_required / 73)`, hard gate 1.0.
+- **D3** = `killed / (killed + survived)`, floor 0.50, `D3 > 0` hard gate.
+
+None of the three tasks is satisfied by this record. TASK-003 requires execution
+through the pinned l9-conformance runner, and that runner can be neither
+installed at its pin nor fed a closure for this specimen (below). TASK-008 and
+TASK-010 depend on TASK-003's receipt.
+
+Two runs were performed, both at `main` `10421e66b1f0b80b1a6a9250e6ae1b43d5c0f924`
+(the merge of PR #78), with every venv, receipt and output in a scratch directory
+outside the worktree. Gate_SDK is `bc1c74c` in both.
+
+- **Run 1** (owner decision D6, "yes authorize the E02 rehearsal run"): the
+  recorded command, which carries no harness. The suite ran; counts are below.
+  Its receipt records no l9-conformance harness, so `tools/suite_baseline.py`
+  keeps a record built from it `BLOCKED`.
+- **Run 2** (the E02-rehearsal-v2 scope change): the same build with
+  `--harness-pin l9-conformance@b9d8153797f053712443e96b328cd49babe4f856`
+  (added to `tools/build_rehearsal_venv.py` by this PR). The install of that
+  exact pin was refused, so no venv carries the harness and the suite never ran
+  against it. This is the blocker the committed record names.
+
+An earlier attempt (before D6) was refused by a worker permission ceiling before
+any command ran; that attempt fetched nothing and claimed nothing.
+
+### Run 2: the harness pin is refused at install
 
 ```
-python3 tools/build_rehearsal_venv.py /tmp/l9-e02-rehearsal/venv tests/specimens/l9-state-711da68/repository-spec.yaml /tmp/l9-e02-rehearsal/venv-receipt.json --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b --with pytest==9.1.1
+python3 tools/build_rehearsal_venv.py <scratch>/venv2 tests/specimens/l9-state-711da68/repository-spec.yaml <scratch>/venv2-receipt.json --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b --with pytest==9.1.1 --harness-pin l9-conformance@b9d8153797f053712443e96b328cd49babe4f856
 ```
 
-The refusal: Claude Code's permission mode returned `"This command requires
-approval"` and did not execute it. `tools/build_rehearsal_venv.py`,
-`tools/rehearse_product.py` and `tools/run_conformance_suite.py` are not among
-this contract's pre-authorized validation commands, so a Program Execution
-worker cannot run them. The scratch directory `/tmp/l9-e02-rehearsal` (outside
-the worktree, as the contract requires) was itself refused for the same reason.
+Exit 1, no receipt written. `E02/rehearsal/harness-install.log` is the full pip
+output (trailing whitespace stripped; the as-run log's sha256 was
+`ab28cea1cd4fb6dcf8ba9ffe701c84605cd6f7ef657ff8479ee0395e320661a6`). pip resolved
+the harness to exactly the pin (`Resolved
+https://github.com/Quantum-L9/l9-conformance.git to commit
+b9d8153797f053712443e96b328cd49babe4f856`), then failed at `Getting requirements
+to build wheel`:
 
-Consequences, stated exactly:
+```
+error: Multiple top-level packages discovered in a flat-layout: ['catalog', 'schemas', 'receipts', 'testdata', 'l9_conformance'].
+```
 
-- No rehearsal venv was built, so there is no `venv-receipt.json` and no
-  interpreter / pip / installed-set receipt.
-- No Gate_SDK commit and no l9-conformance commit was fetched or installed.
-- No case was executed, so this record claims **no case outcome** and carries
-  **no executed-case count**. The per-case classification below is the taxonomy
-  the observation would have used; every count in it is zero and unclaimed.
+Cause, read from the pin (`pyproject.toml` at `b9d8153`, fetched read-only): it
+declares `[project]` but no `[build-system]` and no package discovery, so pip
+falls back to setuptools, whose automatic discovery refuses a flat layout with
+several top-level packages. Classification: `dependency_install_refusal`, owner
+`Quantum-L9/l9-conformance`. This is not a defect of the harness pin mechanism:
+the pin resolved to the requested commit, and the build of that commit's source
+failed.
 
-The blocker is recorded verbatim in `E02/baseline.json` (`status: blocked`,
-`command`, `error`). Per the contract, a blocked record is not a fabricated
-outcome and does not exercise OPT-10B: OPT-10B applies only when the exact pin
-is recorded as refused *by the install*, which never happened here.
+This is a recorded install failure of the exact l9-conformance pin, the
+condition under which `E01-pr62-disposition.md` names DEC-10 OPT-10B as the
+amendment path. Choosing that amendment is not this record's decision; it is
+reported here and not exercised.
+
+### The l9-conformance runner: entrypoint, contract, and why it cannot run here
+
+Read-only from `Quantum-L9/l9-conformance@b9d8153797f053712443e96b328cd49babe4f856`:
+
+- **Entrypoint.** `scripts/run_conformance.py` (no path arguments; only
+  `--timeout`) runs `l9_conformance.runner.run_closure(ClosureRunRequest)`. Its
+  inputs live in fixed places under the checkout's `work/`: the compiler's
+  `<out>/conformance/` directory at `work/closure/` (`closure.json`), and the
+  product checkout holding the conformance driver harness at `work/product/`. It
+  writes `work/receipt.json` (`l9-conformance/conformance-receipt@1`). Exit 0 is
+  a pass receipt, 1 a non-pass receipt, and 2 a refusal with no receipt.
+- **Contract.** `ClosureRunRequest(closure_path, product_root, source_revision,
+  timeout_seconds, python_executable, catalog_index)` (`runner.py:105-114`).
+  `verify_closure` checks the `l9.conformance-closure/v1` (`closure.py`): the IR
+  raw digest, the fixture IR, the `law_index`, the byte-exact suite file table,
+  the node artifact manifest, the ruling-D5 harness binding, and the driver
+  digest. Only then does `run` execute each case in a fresh process with
+  `python_executable`.
+- **The runner runs from its source tree.** `runner.py` resolves
+  `REPO_ROOT = Path(__file__).resolve().parents[1]`, `CATALOG_INDEX =
+  REPO_ROOT/catalog/INDEX.yaml` and `SCHEMA_FILE =
+  REPO_ROOT/schemas/conformance-receipt-1.schema.json`. `catalog/` and
+  `schemas/` sit outside the `l9_conformance` package, so the runner needs a
+  checkout at the pin. A wheel install would not carry those directories even
+  if it could be built, which at `b9d8153` it cannot (run 2).
+- **The closure.** The producer is `l9-semantic-compiler birth-closure`
+  (`src/l9_semantic_compiler/product/birth_closure.py`, ADR-0007). It was run on
+  this specimen as committed (copied and prepared exactly as
+  `tools/rehearse_product.py` prepares it, with no declaration changed):
+
+  ```
+  python3 -m l9_semantic_compiler birth-closure --output-dir <scratch>/bc-out --source-root <scratch>/bc/l9-state-711da68
+  ```
+
+  It exited 2 (`UNSATISFIED_PRECONDITION`, "the product requires a conformance
+  closure that cannot be built") with three typed refusals:
+
+  | Refusal | Field | What is missing | Who corrects it |
+  |---|---|---|---|
+  | `source_revision_not_supplied` | `--source-revision` | the run supplied no source revision | the caller; the specimen's provenance `711da6842378eea88d5dace26ffa48bedd632a7b` supplies it |
+  | `conformance_driver_not_declared` | `repository_structure.conformance_driver` | the RepositorySpec declares no driver factory (`module:factory`); `tools/rehearse_product.py` takes it as `--driver`, which `birth-closure` does not | `Quantum-L9/l9-state`: declare `l9_state_conformance_harness.driver:create_driver` in `repository-spec.yaml` |
+  | `l9.semantic-compiler.error/UNRESOLVED_REFERENCE` | node-build | the inbound adapter's `implementation_ref` is `src/l9_state/bindings/gate.py`, a module, not the callable that registers its Gate handlers | `Quantum-L9/l9-state`: name the callable (e.g. `src/l9_state/bindings/gate.py::bind_handlers`) in `product-topology.yaml`, with the RepositorySpec's topology digest updated |
+
+  `tests/test_birth_closure.py` reaches a closure only by patching a copy with
+  exactly these declarations, plus a deployment block. A rehearsal that did the
+  same would assert product declarations the owner has not made, and l9-state is
+  read-only here. So the runner was not run over a patched specimen, and no
+  runner receipt exists.
+
+Consequently the execution evidence below never went through the conformance
+runner. It is bounded, per-case and per-obligation evidence from run 1, and it
+is not a conformance receipt.
+
+### Run 1: the suite without a harness
+
+The rest of this section describes run 1. Each case and obligation is
+dispositioned individually in `E02/rehearsal/dispositions.json`. That file is
+derived deterministically from run 1's `rehearsal_record.json`,
+`conformance_ir.json` and `fixture-ir.json`, and it is digest-bound to the
+receipt, record, log, suite, closure, conformance IR and outcomes. Nothing in
+it is collapsed into a PASS: 73 cases are `observed_pass_bounded`, 1 is
+`unresolved`, 24 obligations are `observed_pass_bounded` and 7 are
+`unresolved`, each with its reason and owner.
+
+### What ran, exactly
+
+1. Venv build, the recorded command (scratch paths shown as `<scratch>`), exit 0:
+
+   ```
+   python3 tools/build_rehearsal_venv.py <scratch>/venv tests/specimens/l9-state-711da68/repository-spec.yaml <scratch>/venv-receipt.json --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b --with pytest==9.1.1
+   ```
+
+   Receipt `E02/rehearsal/venv-receipt.json`, file digest
+   `sha256:0037587a99993b0d622df11fe37b063ec1b5d78f36c05974eb3a810aaf52b3ff`:
+   Python 3.13.18, pip 26.2.2, 35 installed distributions. Its requirement list is
+   the specimen's five declared runtime dependencies (the Gate_SDK one replaced by
+   the pin) plus `pytest==9.1.1`. The only VCS install is `constellation-node-sdk`
+   1.3.2 at commit `bc1c74c06d70126e82eba73c47df8f2f2af4bc2b`, which equals the pin.
+   **No `l9-conformance` distribution is installed.**
+
+2. Rehearsal with execution (the run of record in `tools/rehearse_product.py`'s
+   docstring), printed `rehearsal_failed`, exit 0:
+
+   ```
+   python3 tools/rehearse_product.py tests/specimens/l9-state-711da68 --compiler-root . --schemas tests/specimens/github-semantics-f1-v3.40.0/semantics --authority-revision Quantum-L9/.github@44e02a090ea0e27f91c8fe3c245e2033ad80699f --driver l9_state_conformance_harness.driver:create_driver --python <scratch>/venv/bin/python --venv-receipt <scratch>/venv-receipt.json --timeout 900 --out <scratch>/out
+   ```
+
+   `tools/rehearse_product.py` executes the suite through
+   `tools/run_conformance_suite.py` (`run_suite`), so the suite runner ran inside
+   this command and was not invoked separately. The T5-E check found the
+   interpreter's installed set equal to the receipt (`refusals: []`), and the
+   record's `venv_receipt_sha256` equals the receipt digest above.
+
+### What it observed
+
+From `E02/rehearsal/rehearsal_record.json` (`stages.execution.status: completed`)
+and `E02/rehearsal/pytest.log` (`1 failed, 73 passed, 1 warning in 3.76s`):
+
+| Quantity | Value |
+|---|---|
+| Fixture cases collected (`case_total`) | 74 |
+| `valid_pass` | 73 |
+| `skip` (unresolved) | 1 |
+| `compile_error`, `dependency_install_refusal`, `runner_error`, `fixture_setup_error`, `assertion_failure` | 0 each |
+| Executed cases (`case_total - skip`) | 73 |
+| Obligations in `conformance_ir` (31): `pass` / `unresolved` | 24 / 7 |
+
+The 73 executed cases equal the denominator that `E01-pr62-disposition.md` §2.3
+states (74 fixture cases minus 1 unresolved).
+
+The one non-passing case, classified per rule 95:
+
+- `state.create.transport_idempotency_key_must_match_operation` is class `skip`
+  (unresolved, never executed). pytest reports it `FAILED` because the rendered
+  suite raises `conftest.L9Unresolved` for a non-executable disposition
+  (`blocked_by: urn:l9:state:unknown:FixtureContextTransportIdempotencyKey`). The
+  fixture IR's `unresolved` entry gives the cause: the `fixture_ir@1` invocation
+  context declares only `tenant_ref`, `principal_ref`, `authorization_ref` and
+  `budget_ms`, so a Gate transport `idempotency_key` that differs from
+  `request.operation_id` cannot be expressed. Owner: `Quantum-L9/l9-state` (the
+  specimen's single unresolved case); the expressibility limit is the
+  `fixture_ir@1` context surface. This is the expected outcome of an unresolved
+  case, not a product defect.
+
+The seven `unresolved` obligations are the rehearsal's obligation-level
+aggregation and are not case counts. Each is dispositioned here; the reasons
+are the conformance IR's own:
+
+| Obligation | Verification class | Disposition and reason | Owner |
+|---|---|---|---|
+| `obl.STATE-BIRTH-001` | `static_inspection` | unresolved: static inspection is never proven by fixture replay | `Quantum-L9/l9-state` (static evidence) |
+| `obl.STATE-DOMAIN-001` | `static_inspection` | unresolved: same | `Quantum-L9/l9-state` (static evidence) |
+| `obl.STATE-PROVIDER-001` | `static_inspection` | unresolved: same | `Quantum-L9/l9-state` (static evidence) |
+| `obl.STATE-BUDGET-002` | `external_runtime_evidence` | unresolved: external runtime evidence is never proven by fixture replay | `Quantum-L9/l9-state` (runtime evidence) |
+| `obl.STATE-GATE-001` | `fixture_replay` | unresolved: a witness case is unresolved (the transport-idempotency case) | `Quantum-L9/l9-state` |
+| `obl.STATE-IDEMP-001` | `fixture_replay` | unresolved: same witness case | `Quantum-L9/l9-state` |
+| `obl.STATE-PROBLEM-001` | `fixture_replay` | unresolved: same witness case | `Quantum-L9/l9-state` |
+
+These 3 + 1 non-fixture obligations are the 4 laws that D1's denominator
+excludes (31 = 27 + 3 + 1). The other 24 obligations are
+`observed_pass_bounded`, listed in `dispositions.json`.
+
+### Digests bound from the executed suite
+
+`tools/rehearse_product.py` writes no fixture IR file. The executed suite's
+fixture IR was therefore regenerated by the same in-process stages 1-6
+(`l9_semantic_compiler.product.rehearsal.rehearse`, with the same specimen copy,
+schemas, authority revision and driver; no product code is imported) and written
+to `E02/rehearsal/fixture-ir.json`. It is bound to the run, not assumed:
+
+- its semantic digest is
+  `sha256:110ab24c2b8fafadeec2a07476d29c5b5ab5f2a24946ce04eafcb6d4d1e8f5a7`,
+  equal to the run's `digests.fixture_ir` and to `conformance_ir.json`
+  `subject.fixture_ir_digest` and `provenance.fixture_ir_digest`;
+- its `subject.closure_digest` and `provenance.closure_digest` are both
+  `sha256:7ba974518f3c4a2a35bb32c7d848583e56c3584ca8fe617204bc960e5534fd8f`,
+  equal to the run's `digests.product_manifest_closure`;
+- the suite it renders is byte-identical to the four executed suite files.
+
+So `suite_digest = sha256:110ab24c…f5a7` and
+`closure_digest = sha256:7ba97451…fd8f` are available to an observed record.
+
+### Why run 1 cannot be `baseline_observed`
+
+Run 1's command cannot install l9-conformance at all: `l9-conformance` is not in
+the specimen's `packaging.runtime_dependencies`, and `--pin` (which stays
+strict) refuses a pin that replaces no declared requirement. Its receipt
+therefore records no harness. The rendered suite imports no l9-conformance
+module, and no rehearsal tool calls l9-conformance's `run_closure` (which exists
+at `b9d8153`, `l9_conformance/runner.py`).
+
+A `baseline_observed` record carrying exactly the counts and digests above, the
+copied receipt and the copied fixture IR was evaluated. Before this PR's checker
+change, `tools/suite_baseline.py` refused it (`receipt installed l9-conformance
+commit differs from the declared pin: None != 'b9d8153797f053712443e96b328cd49babe4f856'`).
+With the checker as changed here, the same record passes every rule and is kept
+`BLOCKED` (exit 0, never `PASS`):
+
+```
+BLOCKED
+the venv receipt records no l9-conformance harness, so the declared pins.l9_conformance 'b9d8153797f053712443e96b328cd49babe4f856' is not evidenced (build the venv with --harness-pin l9-conformance@b9d8153797f053712443e96b328cd49babe4f856)
+```
+
+Run 2 is that build, and its install was refused (above). The committed record
+is therefore `blocked` with run 2's command and refusal, and claims no count.
+Every number in this section comes from the committed evidence files under
+`E02/rehearsal/`.
+
+### The harness pin (this PR's tool change)
+
+- `tools/build_rehearsal_venv.py --harness-pin NAME@<40-hex commit>` installs a
+  known harness (`HARNESS_SOURCES`, today only `l9-conformance` from
+  `git+https://github.com/Quantum-L9/l9-conformance.git`) at exactly that
+  commit, in the same `pip install --report` as the runtime requirements. It is
+  recorded under the receipt's own `harness` field (name, source, pinned commit,
+  installed commit, version, URL) and never in `requirements`. It is refused if
+  it is malformed, unknown, pinned twice, declared by the product as a runtime
+  requirement, absent from the install report, or installed at any other
+  commit. `--pin` is unchanged.
+- `tools/suite_baseline.py` reads the l9-conformance commit from the receipt's
+  `harness` entry. A receipt that predates the field is read from `installed`,
+  which keeps the existing synthetic receipts valid. A commit that differs from
+  `pins.l9_conformance`, or a harness entry that disagrees with its `installed`
+  row, is refused. A receipt that records no harness keeps an otherwise valid
+  observed record `BLOCKED`, never `PASS`; any other refusal still wins.
 
 ## Classification taxonomy and owner routing
 
@@ -72,7 +317,7 @@ or not any case was observed.
 | `valid_pass` | A case ran and every bound assertion passed. | none (no failure) |
 | `skip` | A case was collected but skipped (unresolved or runner skip policy). | `Quantum-L9/l9-conformance` (skip policy); the specimen's single unresolved case is owned by `Quantum-L9/l9-state` |
 
-## Counting rule (never applied here)
+## Counting rule
 
 A `baseline_observed` record classifies **every case the runner collected** into
 exactly one of the seven classes above, counted at the revision the run was
@@ -81,17 +326,36 @@ sum to `case_total`. A `skip` is collected but never executed, so
 `executed_cases == case_total - skip`; every other class (including
 `compile_error` and `dependency_install_refusal`) counts as executed. A run in
 which every case was skipped therefore has zero executed cases and is refused.
-`tools/suite_baseline.py` enforces this equation. Because this record is
-`blocked`, the executed-case count is
-zero and is not claimed; no revision is cited as "counted at" for a count that
-was never taken. The denominator (73 executable cases of the specimen, 74
-fixture cases minus 1 unresolved) is stated by `E01-pr62-disposition.md` §2.3
-and is not re-derived here.
+`tools/suite_baseline.py` enforces this equation. The observed run above,
+counted at `10421e66`, satisfies it (73 = 74 − 1), but because the committed
+record is `blocked`, the record itself carries no count.
 
 ## Record layout
 
 - `docs/evidence/realization-gap-2026-12/E02/baseline.json` — the committed
-  baseline record (`status: blocked`).
+  baseline record (`status: blocked`), naming its evidence files.
+- `docs/evidence/realization-gap-2026-12/E02/rehearsal/` holds both runs'
+  evidence, copied from the scratch output. `harness-install.log` is run 2's
+  (sha256 `9dc8bce8783bc61307c07c2df6e53d5cae148e9623d9ab3859db87b4f863c30e`
+  as committed). `dispositions.json` is derived from run 1's files (above).
+  The rest are run 1's. File sha256 digests as committed:
+  - `venv-receipt.json`: `0037587a99993b0d622df11fe37b063ec1b5d78f36c05974eb3a810aaf52b3ff`
+    (byte-identical to the run's receipt)
+  - `fixture-ir.json` (regenerated, bound as above): `7d2df8efa86b1c0d7244aed7a6b81f7a935e00432b4112e9f07c9ab257438d72`
+  - `rehearsal_record.json`: `8c9b08fb7e74235a028126cd2bd88c622ac91e8108fdf09b75d3c82089fa3458`
+    (byte-identical to the run's output)
+  - `conformance_ir.json`: `770e96c4d09f16543bbe318b2595d6cd7daeebc9aad50506ba0503be4dd74267`
+  - `pytest.log`: `3f5b94770a21b70bc1228af82e22356356de7132b1625df9435bf99761b776f4`
+
+  The last two are whitespace-normalised by this repository's
+  `end-of-file-fixer` and `trailing-whitespace` hooks: a final newline was added
+  to `conformance_ir.json`, and the trailing space was removed from two
+  `pytest.log` lines. As written by the run, their digests were
+  `bb134165f981c665431078d9bad5992be347a143f810ec3f0d7e30a6a7c73503` and
+  `2db41680fb91623711403c376c59388f74498f8e2548f39a847e35dd6ef37126`. The
+  conformance IR's semantic digest is unchanged by this normalisation:
+  `sha256:3efc6e59dd51ad86af18b5ce4a96ced2d284938e21116851564e062449d162db`,
+  equal to the run's `digests.conformance_ir`.
 - `tools/suite_baseline.py` — stdlib-only checker. It accepts a well-formed
   `blocked` record (exit 0, printing `BLOCKED`, never `PASS`). It refuses (exit
   1) any record, `blocked` or `baseline_observed`, whose declared
@@ -122,7 +386,21 @@ and is not re-derived here.
   conformance IR binds as `fixture_ir_digest`.
 - `tests/test_suite_baseline.py` — proves each refusal with its own synthetic
   record, one acceptance, and that the committed `E02/baseline.json` evaluates
-  to `BLOCKED`.
+  to `BLOCKED`. The harness tests are appended after the existing ones, which
+  are byte-identical: a harness at the pin passes; a harness commit differing
+  from the pin, a harness disagreeing with its installed row, and a harness
+  recorded twice are refused; a receipt with an empty harness, or with neither
+  a harness field nor an l9-conformance row, stays `BLOCKED`; a missing harness
+  does not mask another refusal.
+- `tests/test_build_rehearsal_venv_harness.py` — the builder without the
+  network. `build` runs its commands through a stub that stands in only for the
+  processes; requirement composition, report parsing and the receipt are the
+  builder's own code. The tests cover: a `--pin` replacing no requirement is
+  still refused; a harness pin is installed at its commit and recorded under
+  `harness`, not in `requirements`; a build without one records an empty
+  harness; a harness installed at another commit, or missing from the report,
+  is refused; and malformed, unknown, repeated or product-declared harness
+  pins are refused.
 - `E02/LANE-SPEC.md` — the acceptance list this lane is held to.
 - `E02/scope-disjointness-a04b-e02.json` — the A04b/E02 scope-disjointness proof,
   re-checked against base `42b06ca`.
@@ -134,7 +412,7 @@ checked by its own owner (the contract pins `bc1c74c06d70126e82eba73c47df8f2f2af
 `b9d8153797f053712443e96b328cd49babe4f856` and `711da6842378eea88d5dace26ffa48bedd632a7b`
 are commits of `Quantum-L9/Gate_SDK`, `Quantum-L9/l9-conformance` and
 `Quantum-L9/l9-wip` respectively and are not objects of this repository).
-The two in-repository commits, and the ref each was checked against:
+The in-repository commits, and the ref each was checked against:
 
 - `42b06ca02b72f3beaaa37a672d68a6312167a1a0` is the contract base. Checked
   against `origin/main`: the GitHub compare API reports `42b06ca...main` as
@@ -147,5 +425,9 @@ The two in-repository commits, and the ref each was checked against:
   `42b06ca` 44 commits ahead of `020c630` and 1 commit behind it. It is read
   here only with `git show 020c630:<path>` from the PR's ref.
 
-No commit of this worktree is cited, and no compiler source was changed by this
-record.
+- `10421e66b1f0b80b1a6a9250e6ae1b43d5c0f924` is the revision the D6 run was
+  performed against: `origin/main` when the run was performed (the merge of
+  PR #78).
+
+No unmerged commit of this worktree is cited, and no compiler source was changed
+by this record.
