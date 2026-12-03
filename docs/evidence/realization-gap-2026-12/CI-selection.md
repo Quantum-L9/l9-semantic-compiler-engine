@@ -1,0 +1,134 @@
+# CI test-selection guard (sce-realization-gap-w3)
+
+Closes finding `sce-ci-fast-selection-omits-new-tests`. Stacked on PR #79
+(`campaign/sce-realization-gap-w3-a04b-r4`); #79 merges first.
+
+## Problem
+
+Core's required check runs `make test-fast`, i.e. the `repo-test-fast` recipe
+in `Repo.mk`: a literal file list. A new `tests/test_*.py` that is not added to
+that list is never collected on a pull request. At #79's head `388a8a5`, 34 of
+75 test modules were outside the list, including
+`tests/test_authority_pin_move.py` (2 failing auditor tests) and
+`tests/test_suite_baseline.py`, while CI reported green.
+
+## Decision: option (a), guard plus explicit exclusion list
+
+Option (b), collecting `tests` outright, is not used, for two measured reasons:
+
+- The whole suite costs about 11 minutes run serially (fast selection 91 s,
+  plus 566 s for the excluded modules, measured below), against about 1.5 min
+  for the bounded selection.
+- The `Repo.mk` header states that Core's expense judge accepts only literal
+  test paths in `repo-test-fast`, and treats `pytest tests` as REPO_TEST_FULL.
+
+So the recipe stays a literal list, and `tests/test_ci_selection_guard.py`,
+which is itself in that list, enforces the classification. The exclusion list
+is the `REPO_TEST_SLOW` make variable. It sits outside the recipe, which keeps
+the recipe literal.
+
+## Acceptance
+
+| # | Criterion | Evidence |
+|---|---|---|
+| 1 | Guard parses the `repo-test-fast` recipe and fails on any `tests/test_*.py` that is in neither it nor `REPO_TEST_SLOW` | `test_every_test_module_is_selected_or_excluded_with_reason` |
+| 2 | Each exclusion carries a reason (the comment line directly above it) | `exclusions()` refuses an entry without one; `test_exclusion_without_reason_is_refused` |
+| 3 | Guard is itself fast-selected | `test_guard_is_itself_fast_selected` |
+| 4 | `test_authority_pin_move.py` and `test_suite_baseline.py` are collected | `test_parent_lane_modules_are_collected` |
+| 5 | Negative test: fixture Repo.mk text that omits a module makes the guard fail | `test_module_omitted_from_both_lists_fails`; also overlap, stale entry, non-literal path and missing rule |
+| 6 | Every module missing from the fast list is either added or excluded with a reason | 8 added, 25 excluded (below); 76 modules on disk = 51 fast + 25 excluded |
+| 7 | `make test-fast` green at this head, after merging #79's fixed head `d18cfb6` | 1227 passed, 2 skipped in 90.9 s |
+| 8 | ruff check and ruff format --check clean on changed files | clean |
+
+The guard also refuses a module that is listed in both places, a listed module
+that no longer exists, a duplicate fast entry, and a non-literal fast path. It
+reads `Repo.mk` and the files on disk and changes neither (L9-VALIDATION-001).
+The governing criterion is the `Repo.mk` text, not the guard's own view of
+which tests are slow (L9-CORRECTNESS-001).
+
+## Classification
+
+Rule: a module that runs in under about 6 s and needs no external runtime is
+fast-selected. Everything else is listed in `REPO_TEST_SLOW`, with its measured
+cost and category, and runs in `repo-test`.
+
+Added to `repo-test-fast`, with wall time measured at `388a8a5`:
+
+| Module | Wall time |
+|---|---|
+| `test_ci_selection_guard.py` | new in this lane |
+| `test_build_rehearsal_venv.py` | 0.4 s |
+| `test_suite_baseline.py` | 0.7 s |
+| `test_node_deploy.py` | 3.2 s |
+| `test_content_to_record_specimen.py` | 3.6 s |
+| `test_node_packaging.py` | 4.8 s |
+| `test_node_output_attestation.py` | 5.2 s |
+| `test_rehearse_product.py` | 5.6 s |
+| `test_node_docs.py` | 5.8 s |
+
+#79 itself added `test_authority_pin_move.py` and
+`test_a04b_revision_coherence.py`.
+
+Excluded (`REPO_TEST_SLOW`). Each module was run as its own targeted
+invocation at this lane's head `9878953`, which is the merge of #79's
+`d18cfb6`:
+
+| Module | Wall s | Result |
+|---|---|---|
+| `tests/test_acceptance_l9_state.py` | 12.1 | 20 passed in 11.63s |
+| `tests/test_authority_identity.py` | 13.5 | 26 passed in 13.09s |
+| `tests/test_birth_closure.py` | 27.0 | 17 passed in 26.64s |
+| `tests/test_birth_ready.py` | 41.2 | 22 passed in 40.78s |
+| `tests/test_candidate_synthesis_cli.py` | 7.4 | 97 passed in 7.05s |
+| `tests/test_candidate_typed_boundaries.py` | 12.6 | 35 passed in 12.23s |
+| `tests/test_composition_provenance.py` | 25.4 | 20 passed in 24.97s |
+| `tests/test_harness_roots.py` | 14.9 | 35 passed in 14.53s |
+| `tests/test_implementation.py` | 17.3 | 42 passed in 16.94s |
+| `tests/test_node_birth.py` | 14.5 | 18 passed, 1 skipped in 14.15s |
+| `tests/test_node_distribution.py` | 6.4 | 32 passed in 6.05s |
+| `tests/test_node_lifecycle.py` | 15.3 | 7 passed in 14.88s |
+| `tests/test_node_repo_contracts.py` | 10.7 | 25 passed in 10.31s |
+| `tests/test_payload_validation_protocol.py` | 29.3 | 36 passed in 28.92s |
+| `tests/test_per_class_conformance.py` | 17.3 | 28 passed in 16.81s |
+| `tests/test_product.py` | 67.1 | 164 passed in 66.66s |
+| `tests/test_projection.py` | 62.9 | 82 passed in 62.53s |
+| `tests/test_projection_source_classes.py` | 7.1 | 5 passed in 6.65s |
+| `tests/test_python_node.py` | 21.9 | 38 passed, 2 skipped in 21.54s |
+| `tests/test_realization_closure.py` | 12.1 | 8 passed in 11.65s |
+| `tests/test_rehearsal_state.py` | 13.1 | 12 passed in 12.74s |
+| `tests/test_schema_synthesis_binding.py` | 76.1 | 85 passed in 75.67s |
+| `tests/test_schema_synthesis_diagnostic.py` | 19.8 | 33 passed in 19.34s |
+| `tests/test_schema_synthesis_end_to_end.py` | 19.5 | 45 passed in 19.11s |
+| `tests/test_state_runtime_acceptance.py` | 1.9 | 1 skipped in 1.54s |
+
+## Full-selection totals at this head
+
+| Part | Passed | Skipped | Failed | Wall |
+|---|---|---|---|---|
+| `make test-fast` (51 modules) | 1227 | 2 | 0 | 90.9 s |
+| `REPO_TEST_SLOW` (25 modules, run one at a time) | 932 | 4 | 0 | 566.4 s |
+| **All 76 modules** | **2159** | **6** | **0** | about 11 min |
+
+A single `python -m pytest -q -p no:cacheprovider tests` invocation was
+**NOT RUN**. The governance execution gate refuses a full-catalog pytest in a
+chat turn. With the CTO's approval, the same 76 modules were covered by the two
+runs above instead.
+
+The 6 skips are external-runtime conditions that the tests themselves declare;
+none hides a failure:
+
+| Module | Skipped cases | Needs |
+|---|---|---|
+| `test_state_runtime_acceptance.py` | 1 | `L9_STATE_SOURCE`, its interpreter and `mongod` |
+| `test_node_birth.py` | 1 | `L9_GATE_RUNTIME_PYTHON` |
+| `test_python_node.py` | 2 | `L9_GATE_RUNTIME_PYTHON` |
+| `test_node_deploy.py` | 1 | a sibling `l9-deploy` checkout |
+| `test_candidate_authority.py` (already fast-selected) | 1 | `L9_CANDIDATE_AUTHORITY_ROOT` (real candidate not vendored) |
+
+## Known parent-lane state
+
+At #79's earlier head `388a8a5`, `tests/test_authority_pin_move.py` ran
+2 failed, 10 passed. Those 2 failures are the auditor's A04b tests and belong to
+#79's lane, not this one. After merging #79's fixed head `d18cfb6`,
+`test_authority_pin_move.py` and `test_a04b_revision_coherence.py` together give
+34 passed. No failing test was found in this lane.
