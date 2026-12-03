@@ -232,3 +232,80 @@ def test_candidate_and_legacy_identities_agree(authority):
         CandidateCanonicalAuthority, authority, authority.revision, mode="current"
     )
     assert legacy.identity == hardened.identity
+
+
+@pytest.mark.parametrize("cls", AUTHORITIES)
+def test_expected_identity_without_documents_is_refused(cls, authority):
+    observed = _open(cls, authority, authority.revision, mode="current")
+    expected = {
+        "repository": REPOSITORY,
+        "revision": authority.revision,
+        "mode": "current",
+    }
+    with pytest.raises(InvalidRequest) as caught:
+        _open(
+            cls,
+            authority,
+            authority.revision,
+            mode="current",
+            expected_identity=expected,
+        )
+    assert caught.value.diagnostics["missing_documents"] == sorted(
+        observed.identity.document_digests
+    )
+
+
+@pytest.mark.parametrize("cls", AUTHORITIES)
+def test_partial_document_mapping_is_refused(cls, authority):
+    observed = _open(cls, authority, authority.revision, mode="current")
+    omitted = observed.identity.documents[0][0]
+    expected = AuthorityIdentity(
+        REPOSITORY,
+        authority.revision,
+        "current",
+        tuple(item for item in observed.identity.documents if item[0] != omitted),
+    )
+    with pytest.raises(InvalidRequest) as caught:
+        _open(
+            cls,
+            authority,
+            authority.revision,
+            mode="current",
+            expected_identity=expected,
+        )
+    assert caught.value.diagnostics["missing_documents"] == [omitted]
+
+
+@pytest.mark.parametrize("cls", AUTHORITIES)
+def test_complete_mapping_with_extra_path_is_refused(cls, authority):
+    observed = _open(cls, authority, authority.revision, mode="current")
+    extra = ("semantics/not_loaded.yaml", "sha256:" + "0" * 64)
+    expected = AuthorityIdentity(
+        REPOSITORY,
+        authority.revision,
+        "current",
+        tuple(sorted((*observed.identity.documents, extra))),
+    )
+    with pytest.raises(UnresolvedReference) as caught:
+        _open(
+            cls,
+            authority,
+            authority.revision,
+            mode="current",
+            expected_identity=expected,
+        )
+    assert caught.value.diagnostics["extra_documents"] == [extra[0]]
+    assert caught.value.diagnostics["missing_documents"] == []
+
+
+@pytest.mark.parametrize("cls", AUTHORITIES)
+def test_complete_matching_identity_is_accepted(cls, authority):
+    observed = _open(cls, authority, authority.revision, mode="current")
+    again = _open(
+        cls,
+        authority,
+        authority.revision,
+        mode="current",
+        expected_identity=observed.identity,
+    )
+    assert again.identity == observed.identity

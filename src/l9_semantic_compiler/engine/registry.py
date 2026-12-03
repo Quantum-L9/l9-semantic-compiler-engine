@@ -685,12 +685,24 @@ class CanonicalAuthority:
                 },
             )
         observed = self.identity.document_digests
+        declared_paths = {path for path, _ in expected.documents}
+        extra = sorted(declared_paths - observed.keys())
+        missing = sorted(observed.keys() - declared_paths)
+        if extra:
+            raise UnresolvedReference(
+                "expected identity declares a document the authority did not load",
+                diagnostics={
+                    "document": extra[0],
+                    "extra_documents": extra,
+                    "missing_documents": missing,
+                },
+            )
+        if missing:
+            raise InvalidRequest(
+                "expected identity omits documents the authority loaded",
+                diagnostics={"missing_documents": missing},
+            )
         for path, declared_digest in expected.documents:
-            if path not in observed:
-                raise UnresolvedReference(
-                    "expected identity declares a document the authority did not load",
-                    diagnostics={"document": path},
-                )
             if declared_digest != observed[path]:
                 raise InvalidRequest(
                     "expected document digest does not match the loaded document",
