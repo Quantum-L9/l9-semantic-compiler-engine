@@ -1,8 +1,8 @@
 """Check a committed generated-suite baseline record and its venv receipt (E02).
 
 Stdlib only. Reads one committed baseline record (JSON) and, for a
-``baseline_observed`` record, the venv receipt it names, then enforces the E02
-acceptance rules:
+``baseline_observed`` record, the venv receipt and the suite IR it names, then
+enforces the E02 acceptance rules:
 
 * a well-formed ``blocked`` record prints ``BLOCKED`` and exits 0 (never PASS);
 * any record (``blocked`` or ``baseline_observed``) is refused when its declared
@@ -10,11 +10,21 @@ acceptance rules:
   when a receipt agrees with the wrong pin;
 * a ``baseline_observed`` record is refused (exit 1) when it reports zero
   executed cases, when ``executed_cases`` disagrees with the counting rule
-  below, when the receipt's installed Gate_SDK or l9-conformance commit differs
-  from the declared pins, when its per-class counts do not sum to the case
-  total, when the record or the receipt lacks a well-formed ``suite_digest`` or
-  ``closure_digest`` (``sha256:`` + 64 lowercase hex), or when the receipt's
-  digest does not match the record (stale).
+  below, when its counts carry a class outside ``COUNT_KEYS`` or do not sum to
+  the case total, when the receipt lists a distribution twice or its installed
+  Gate_SDK or l9-conformance commit differs from the declared pins, when the
+  record lacks a well-formed ``suite_digest`` or ``closure_digest`` (``sha256:``
+  + 64 lowercase hex), or when those digests do not match the suite IR (stale).
+
+Digest source: the venv receipt (``tools/build_rehearsal_venv.py``) binds only
+the installed commits; it emits no suite or closure digest. Both digests are
+bound from the evidence of what was executed, the compiler-emitted fixture IR
+of the rendered suite (``<out>/conformance/fixture-ir.json``,
+``l9.fixture-ir/v1``) that the record names as ``suite_ir``:
+``closure_digest`` is its ``subject.closure_digest`` (the consumed
+ProductManifest closure digest, equal to ``provenance.closure_digest``) and
+``suite_digest`` is its semantic digest, the value the conformance IR binds as
+``fixture_ir_digest``.
 
 Counting rule: every case the runner collected is classified into exactly one
 of ``COUNT_KEYS`` and those counts sum to ``case_total``. A ``skip`` is
@@ -26,6 +36,7 @@ refused.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -34,6 +45,7 @@ from typing import Any
 
 SCHEMA = "l9.suite-baseline/candidate-1"
 RECEIPT_SCHEMA = "l9.rehearsal-venv-receipt/candidate-1"
+SUITE_IR_SCHEMA = "l9.fixture-ir/v1"
 GATE_SDK_DISTRIBUTION = "constellation-node-sdk"
 L9_CONFORMANCE_DISTRIBUTION = "l9-conformance"
 GATE_SDK_PIN = "bc1c74c06d70126e82eba73c47df8f2f2af4bc2b"
@@ -186,18 +198,60 @@ def _observed_problem(path: Path, record: dict[str, Any]) -> str | None:
             f"{conformance_commit!r} != {L9_CONFORMANCE_PIN!r}"
         )
 
+    bound, problem = _suite_ir_digests(path, record)
+    if problem is not None:
+        return problem
     for field in DIGEST_FIELDS:
-        if _digest(receipt.get(field)) is None:
+        if bound[field] != record[field]:
             return (
-                f"receipt {field} is missing or not a well-formed sha256 digest: "
-                f"{receipt.get(field)!r}"
-            )
-        if receipt.get(field) != record.get(field):
-            return (
-                f"receipt {field} does not match the record (stale): "
-                f"{receipt.get(field)!r} != {record.get(field)!r}"
+                f"suite IR {field} does not match the record (stale): "
+                f"{bound[field]!r} != {record[field]!r}"
             )
     return None
+
+
+def semantic_digest(value: Any) -> str:
+    """The compiler's semantic digest of a JSON value (``engine.canonical.digest``)."""
+    canonical = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(canonical).hexdigest()
+
+
+def _suite_ir_digests(
+    path: Path, record: dict[str, Any]
+) -> tuple[dict[str, str], str | None]:
+    """Bind ``suite_digest`` and ``closure_digest`` from the executed suite's fixture IR."""
+    ir_name = record.get("suite_ir")
+    if not isinstance(ir_name, str) or not ir_name.strip():
+        return (
+            {},
+            "baseline_observed record names no 'suite_ir' (the executed fixture IR)",
+        )
+    ir_path = path.parent / ir_name
+    try:
+        suite_ir = _load(ir_path)
+    except (OSError, ValueError) as exc:
+        return {}, f"cannot read suite IR {ir_path}: {exc}"
+    if suite_ir.get("schema") != SUITE_IR_SCHEMA:
+        return {}, f"suite IR {ir_path} schema is not {SUITE_IR_SCHEMA!r}"
+    subject = suite_ir.get("subject")
+    provenance = suite_ir.get("provenance")
+    closure = subject.get("closure_digest") if isinstance(subject, dict) else None
+    if _digest(closure) is None:
+        return {}, (
+            "suite IR subject.closure_digest is missing or not a well-formed "
+            f"sha256 digest: {closure!r}"
+        )
+    recorded = (
+        provenance.get("closure_digest") if isinstance(provenance, dict) else None
+    )
+    if recorded != closure:
+        return {}, (
+            "suite IR provenance.closure_digest differs from subject.closure_digest: "
+            f"{recorded!r} != {closure!r}"
+        )
+    return {"suite_digest": semantic_digest(suite_ir), "closure_digest": closure}, None
 
 
 def evaluate(record_path: str | Path) -> tuple[int, str, str]:

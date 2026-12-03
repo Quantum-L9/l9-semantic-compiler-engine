@@ -103,9 +103,23 @@ and is not re-derived here.
   above, counts that do not sum to the case total, a receipt that lists the same
   distribution more than once (names compared after PEP 503 normalisation), a
   receipt whose installed Gate_SDK or l9-conformance commit differs from the
-  pins, a `suite_digest` or `closure_digest` that is missing, empty or not
-  `sha256:` + 64 lowercase hex on either the record or the receipt, and a
-  receipt digest that does not match the record (stale).
+  pins, a record `suite_digest` or `closure_digest` that is missing, empty or
+  not `sha256:` + 64 lowercase hex, a missing, unreadable, wrongly-typed or
+  internally inconsistent suite IR (below), and a record digest that does not
+  match the one bound from the suite IR (stale).
+
+  **Digest source.** The venv receipt binds only the installed Gate_SDK and
+  l9-conformance commits: `tools/build_rehearsal_venv.py` emits no suite or
+  closure digest, so requiring digests on the receipt would make every real
+  observed run fail. Both digests are bound instead from the evidence of what
+  was executed, the compiler-emitted fixture IR of the rendered suite
+  (`<out>/conformance/fixture-ir.json`, `l9.fixture-ir/v1`), which an observed
+  record names as `suite_ir`. `closure_digest` is that IR's
+  `subject.closure_digest`, the consumed ProductManifest closure digest (see
+  `FixtureEvidence` in `src/l9_semantic_compiler/passes/fixture_ir.py`), and it
+  must equal the IR's `provenance.closure_digest`. `suite_digest` is the IR's
+  semantic digest as `engine/canonical.py` computes it, the value the
+  conformance IR binds as `fixture_ir_digest`.
 - `tests/test_suite_baseline.py` — proves each refusal with its own synthetic
   record, one acceptance, and that the committed `E02/baseline.json` evaluates
   to `BLOCKED`.
@@ -120,8 +134,18 @@ checked by its own owner (the contract pins `bc1c74c06d70126e82eba73c47df8f2f2af
 `b9d8153797f053712443e96b328cd49babe4f856` and `711da6842378eea88d5dace26ffa48bedd632a7b`
 are commits of `Quantum-L9/Gate_SDK`, `Quantum-L9/l9-conformance` and
 `Quantum-L9/l9-wip` respectively and are not objects of this repository).
-`020c6304c81f24ccdd640d836679ea3f39fd6a72` (PR #62 head) and
-`42b06ca02b72f3beaaa37a672d68a6312167a1a0` (the contract base, this worktree's
-current HEAD) are on `origin` and were verified with
-`git merge-base --is-ancestor`. No commit of this worktree is cited, and no
-compiler source was changed by this record.
+The two in-repository commits, and the ref each was checked against:
+
+- `42b06ca02b72f3beaaa37a672d68a6312167a1a0` is the contract base. Checked
+  against `origin/main`: the GitHub compare API reports `42b06ca...main` as
+  `identical` (0 ahead, 0 behind) at the time of this record, so it is
+  `origin/main`'s tip and lies on `main`.
+- `020c6304c81f24ccdd640d836679ea3f39fd6a72` is the head of open PR #62 (branch
+  `claude-mobile/ecstatic-ptolemy-gggprl`). Checked against that PR's head ref,
+  not against `main`: it is **not** an ancestor of `42b06ca`. The compare API
+  reports `42b06ca...020c630` as `diverged` from merge base `bfdb6bb`, with
+  `42b06ca` 44 commits ahead of `020c630` and 1 commit behind it. It is read
+  here only with `git show 020c630:<path>` from the PR's ref.
+
+No commit of this worktree is cited, and no compiler source was changed by this
+record.

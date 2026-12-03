@@ -14,11 +14,22 @@ is an owner decision, so the committed record stays `status: blocked`.
 
 ## Acceptance
 
-1. A `baseline_observed` record whose receipt and record both omit, or carry an
-   empty or invalid, `suite_digest` or `closure_digest` is refused. Digests must
-   be present, non-empty and well-formed (`sha256:` + 64 hex) on both sides
-   before they are compared (Codex thread 4790558282: `None == None` used to
-   pass).
+1. A `baseline_observed` record whose `suite_digest` or `closure_digest` is
+   absent, empty or not well-formed (`sha256:` + 64 hex) is refused, and so is
+   one whose digests cannot be bound from, or do not match, the evidence of the
+   executed suite (Codex thread 4790558282: `None == None` used to pass). The
+   evidence is the compiler-emitted fixture IR of the rendered suite
+   (`conformance/fixture-ir.json`, `l9.fixture-ir/v1`), which the record names
+   as `suite_ir`: `closure_digest` is its `subject.closure_digest` (the consumed
+   ProductManifest closure digest, equal to its `provenance.closure_digest`)
+   and `suite_digest` is its semantic digest. The checker refuses a record that
+   names no suite IR, and a suite IR that is absent, unreadable, of another
+   schema, carries a malformed closure digest, or whose provenance disagrees
+   with its subject. The venv receipt binds only the installed commits.
+   Reason (CTO decision at the cede6c2 audit): `tools/build_rehearsal_venv.py`
+   emits no `suite_digest` or `closure_digest`, so requiring them on the venv
+   receipt would make every real observed run fail; the digests belong to the
+   evidence that records the executed suite and closure.
 2. A `baseline_observed` record whose `executed_cases` is inconsistent with the
    classified total is refused, under one documented counting rule that states
    explicitly how `skip` is treated (Codex thread 4790558293: `executed_cases: 1`,
@@ -55,3 +66,11 @@ is an owner decision, so the committed record stays `status: blocked`.
   (`EXPECTED_PINS`) and are checked before any status-specific rule, so a
   `blocked` record with wrong or missing pins is refused too.
 - Boolean `executed_cases` / counts are rejected as non-integers.
+- Audit at cede6c2 (auditor tests in 6fd2868): a receipt listing one
+  distribution twice after PEP 503 name normalisation is refused as conflicting
+  evidence, and a count under any class outside the seven is refused, naming
+  the class.
+- `suite_digest` is recomputed by the stdlib checker with the same canonical
+  JSON as `engine/canonical.py` (`sort_keys`, `(",", ":")` separators,
+  `ensure_ascii=False`, UTF-8), so the checker stays stdlib-only and imports no
+  compiler code.
