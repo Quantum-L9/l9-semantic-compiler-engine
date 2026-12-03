@@ -44,7 +44,7 @@ route and port facts in `node_birth.py` are fixed:
 
 | Fact | Value | Basis |
 | --- | --- | --- |
-| base image | `python:3.12-slim` (interpreter 3.12) | refused (Unknown) unless the declared `requires_python` admits 3.12 |
+| base image | `python:3.12-slim` pinned by digest `sha256:5b5fe805…5016` (interpreter 3.12) | refused (Unknown) unless the declared `requires_python` admits 3.12 |
 | build | two-stage: install `.[<node extras>]` into `/opt/node` venv, copy the venv into the runtime stage | same install target as the generated `Repo.mk` `repo-setup` |
 | build tools | `git`, build stage only, and only when a declared requirement is a `git+` URL | declared dependencies |
 | user | uid 10001, `non_root` | — |

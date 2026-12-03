@@ -175,7 +175,12 @@ BASE_IMAGE = "python:3.12-slim"
 # and never moves, so the Dockerfile builds from exactly one image instead of a tag that can change
 # underneath it. This is a fact of the candidate binding (like the schema pins above), never a
 # product input, and never a moving tag.
-BASE_IMAGE_DIGEST = "sha256:8f0f0f7a1d1e2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"
+# Resolved from Docker Hub on 2026-12-03 (``docker pull python:3.12-slim``; RepoDigests).
+# It is the multi-architecture index digest. Re-pin it deliberately when the base image
+# must move.
+BASE_IMAGE_DIGEST = (
+    "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+)
 BASE_PYTHON = (3, 12)
 IMAGE_ARCHITECTURE = "linux/amd64"
 IMAGE_USER = "non_root"
@@ -557,10 +562,11 @@ def image_build(
     if unknowns:
         return None, unknowns
     target = "." + (f"[{','.join(extras)}]" if extras else "")
-    # The exact dependency closure the image installs: every declared base dependency plus the
-    # requirements of every carried extra, deduplicated and sorted. The Dockerfile installs this
-    # closure verbatim instead of `pip install .` re-resolving the package's dependency ranges
-    # against the live index (the "open install").
+    # The declared requirements the image installs: every declared base dependency plus the
+    # requirements of every carried extra, deduplicated and sorted. The Dockerfile names these
+    # explicitly instead of leaving `pip install .` to derive them. They are the declared
+    # specifiers, not a lock: pip still resolves ranges and transitive dependencies against the
+    # live index at build time.
     closure = sorted({r for r in requirements if isinstance(r, str)})
     return {
         "binding": IMAGE_BINDING,
@@ -612,7 +618,8 @@ def render_dockerfile(payload: Mapping[str, Any]) -> bytes:
         )
     requirements = payload["requirements"]
     unsafe_reqs = [
-        r for r in requirements
+        r
+        for r in requirements
         if not isinstance(r, str) or not _REQUIREMENT_SAFE.fullmatch(r)
     ]
     if unsafe_reqs:
@@ -637,9 +644,8 @@ def render_dockerfile(payload: Mapping[str, Any]) -> bytes:
         f"--no-deps '{payload['install_target']}'"
     )
     if requirements:
-        install += (
-            f" && {venv}/bin/python -m pip install --no-cache-dir "
-            + " ".join(f"'{r}'" for r in requirements)
+        install += f" && {venv}/bin/python -m pip install --no-cache-dir " + " ".join(
+            f"'{r}'" for r in requirements
         )
     lines += [
         "WORKDIR /src",
