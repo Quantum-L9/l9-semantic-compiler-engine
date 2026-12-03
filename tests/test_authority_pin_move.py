@@ -324,3 +324,54 @@ def test_audit_historical_lock_under_a_respelled_current_label_is_not_current(
     label = str(build.product_manifest["authority"]["authority_revision"])
     # dcd9d009 bytes reported under any spelling of the acbd296b revision is the defect.
     assert not (build.resolved and _audit_names_current(label)), label
+
+
+# ── Auditor findings (PR #79 audit at 9389155) ───────────────────────────────
+# (1) git resolves a 4-character prefix of a commit id; acbd and acbd29 resolve to acbd296b in
+# Quantum-L9/.github, so a 4-6 character abbreviation still names the current revision.
+# (2) Owner acceptance (ii): a mixed-revision lock is refused. Under a label naming an unpinned
+# revision, compile_product (no authority_root) resolves a mixed lock whose historical catalog it
+# does not consume. Builder: do not edit, move or delete these tests.
+
+
+def _audit_lock_with(tmp_path, historical: list[str] | None, label: str) -> dict:
+    import yaml
+
+    args = _derived_state(tmp_path)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    sources = lock["authority"]["current_global_sources"]
+    overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV]
+    for name in sources if historical is None else historical:
+        source = sources[name]
+        source["source_revision"] = _REPLAY_REV
+        if name in overrides:
+            (lock_path.parent / source["path"]).write_bytes(
+                (_REPLAY / name).read_bytes()
+            )
+            source["blob_sha"] = overrides[name][1]
+            source["semantic_digest"] = overrides[name][2]
+    lock["authority"]["effective_revision"] = "Quantum-L9/.github@" + label
+    lock["authority"]["baseline_revision"] = label
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=True))
+    return {k: v for k, v in args.items() if k != "authority_root"}
+
+
+@pytest.mark.parametrize("length", [4, 6], ids=["four", "six"])
+def test_audit_short_abbreviation_of_current_is_still_judged(tmp_path, length):
+    from l9_semantic_compiler.product.compiler import compile_product
+
+    build = compile_product(**_audit_lock_with(tmp_path, None, _ADMITTED_REV[:length]))
+    label = str(build.product_manifest["authority"]["authority_revision"])
+    claimed = label.rpartition("@")[2].strip().lower()
+    assert not (build.resolved and _ADMITTED_REV.startswith(claimed)), label
+
+
+def test_audit_mixed_lock_under_an_unpinned_label_is_refused(tmp_path):
+    from l9_semantic_compiler.product.compiler import compile_product
+
+    unpinned = "31b4f4f699becb1437b4804c308650bbad60c00e"
+    build = compile_product(
+        **_audit_lock_with(tmp_path, ["binding_catalog.yaml"], unpinned)
+    )
+    assert build.resolved is False
