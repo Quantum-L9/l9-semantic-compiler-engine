@@ -80,7 +80,7 @@ holds on every path:
 - **Labelling.** `implementation_authority` requires its three catalogs at one revision and labels
   the authority with that revision. A coherent dcd9d009 lock is reported as dcd9d009, never as
   acbd296b. A mixed Stage 14 lock is refused —
-  `src/l9_semantic_compiler/product/compiler.py:2730-2762`.
+  `src/l9_semantic_compiler/product/compiler.py:2734-2760`.
 - **Revision labels.** `compile_product` without an authority root labels the manifest with the
   lock's `effective_revision`. The audit at d18cfb6 found a lock whose sources were all dcd9d009
   replay bytes, with `baseline_revision` and `effective_revision` left at acbd296b; it resolved and
@@ -94,7 +94,20 @@ holds on every path:
   table binds no catalog bytes and is not judged; its catalogs still resolve only by the coherence
   rule above. One example is the root lock's assumed baseline 31b4f4f, which the l9-state fixtures
   reuse as their label —
-  `src/l9_semantic_compiler/product/compiler.py:1422-1452`, `:2151-2157`.
+  `src/l9_semantic_compiler/product/compiler.py:1422-1452`, `:2155-2161`.
+
+**One helper on every path.** `_lock_source_revision` is the single source of a lock's revision.
+`_pinned_catalog` uses it, and so do `implementation_authority` (its label), `compile_product`
+without an authority root (via `_revision_label_problem`), and `compile_product` with an authority
+root: `verify_product_lock` adds `source_revision_incoherent_or_not_current` unless that helper
+returns the current revision. `tests/test_a04b_revision_coherence.py` names one test per
+acceptance:
+`test_proof1_historical_replay_never_reports_as_current_on_any_path`,
+`test_proof2_mixed_revision_lock_is_refused_on_every_path`,
+`test_proof3_dcd9d009_historical_specimen_reproduces_byte_for_byte` (the dcd9d009-pinned ec92985
+specimen against its committed golden, with no specimen or golden change),
+`test_proof3_l9_state_acceptance_compile_stays_resolved`, and
+`test_proof4_current_compilation_consumes_the_acbd296b_admitted_authority`.
 
 The rule is generic: no State- or specimen-specific branch. The dcd9d009-pinned l9-state specimens
 keep passing `tests/test_acceptance_l9_state.py`. `tests/test_a04b_revision_coherence.py` proves

@@ -254,7 +254,15 @@ def test_label_with_no_pin_table_binds_no_bytes_and_is_not_judged(tmp_path):
     )
 
 
-def _historical_derived_args(tmp_path: Path, label_rev: str, baseline_rev: str):
+def _historical_derived_args(
+    tmp_path: Path,
+    label_rev: str,
+    baseline_rev: str,
+    *,
+    historical: tuple[str, ...] | None = None,
+    with_root: bool = False,
+):
+    """A derived l9-state lock whose *historical* sources (default: all) are dcd9d009 replay bytes."""
     from test_product import _derived_state
 
     args = _derived_state(tmp_path)
@@ -262,6 +270,8 @@ def _historical_derived_args(tmp_path: Path, label_rev: str, baseline_rev: str):
     lock = yaml.safe_load(lock_path.read_text())
     overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV]
     for name, source in lock["authority"]["current_global_sources"].items():
+        if historical is not None and name not in historical:
+            continue
         source["source_revision"] = _REPLAY_REV
         if name in overrides:
             (lock_path.parent / source["path"]).write_bytes(
@@ -271,6 +281,8 @@ def _historical_derived_args(tmp_path: Path, label_rev: str, baseline_rev: str):
             source["semantic_digest"] = overrides[name][2]
     _labelled(lock, label_rev, baseline_rev)
     lock_path.write_text(yaml.safe_dump(lock, sort_keys=True))
+    if with_root:
+        return args
     return {k: v for k, v in args.items() if k != "authority_root"}
 
 
@@ -303,3 +315,128 @@ def test_compile_product_labels_a_coherent_historical_lock_with_its_own_revision
     label = build.product_manifest["authority"]["authority_revision"]
     assert label == _effective_authority_revision(_REPLAY_REV)
     assert not any("revision label disagrees" in item for item in build.unresolved)
+
+
+# ── CTO DIRECTIVE 79: the four acceptance proofs, one named test each ────────
+
+
+def _current_label() -> str:
+    return _effective_authority_revision(_CANONICAL_AUTHORITY_REVISION)
+
+
+def _manifest_label(build) -> object:
+    return build.product_manifest["authority"]["authority_revision"]
+
+
+@pytest.mark.parametrize(
+    ("label_rev", "baseline_rev"),
+    [
+        (_REPLAY_REV, _REPLAY_REV),
+        (_CANONICAL_AUTHORITY_REVISION, _CANONICAL_AUTHORITY_REVISION),
+        (_REPLAY_REV, _CANONICAL_AUTHORITY_REVISION),
+        (_CANONICAL_AUTHORITY_REVISION, _REPLAY_REV),
+    ],
+    ids=[
+        "labelled_replay",
+        "labelled_current",
+        "baseline_current",
+        "effective_current",
+    ],
+)
+def test_proof1_historical_replay_never_reports_as_current_on_any_path(
+    tmp_path, label_rev, baseline_rev
+):
+    """(1) dcd9d009 bytes are never reported as acbd296b, whatever the lock's labels claim."""
+    # Path A: compile_product without authority_root.
+    build = compile_product(
+        **_historical_derived_args(tmp_path / "a", label_rev, baseline_rev)
+    )
+    assert not (build.resolved and _manifest_label(build) == _current_label())
+    assert _manifest_label(build) != _current_label()
+    # Path B: compile_product with authority_root (verify_product_lock refuses the lock).
+    build = compile_product(
+        **_historical_derived_args(
+            tmp_path / "b", label_rev, baseline_rev, with_root=True
+        )
+    )
+    assert build.resolved is False
+    assert not (build.resolved and _manifest_label(build) == _current_label())
+    # Path C: Stage 14 implementation_authority, labelled with the lock's own revision.
+    lock = _labelled(_lock(tmp_path, _all(_REPLAY_REV)), label_rev, baseline_rev)
+    authority = implementation_authority(_write(tmp_path, lock))
+    assert authority.revision == _REPLAY_REV != _CANONICAL_AUTHORITY_REVISION
+
+
+def test_proof2_mixed_revision_lock_is_refused_on_every_path(tmp_path):
+    """(2) One catalog at dcd9d009, the rest at acbd296b: no path resolves it as authority."""
+    mixed = ("binding_catalog.yaml",)
+    # Path A: compile_product without authority_root, labelled current.
+    current = _CANONICAL_AUTHORITY_REVISION
+    build = compile_product(
+        **_historical_derived_args(tmp_path / "a", current, current, historical=mixed)
+    )
+    assert build.resolved is False
+    assert _manifest_label(build) is None
+    assert any("revision label disagrees" in item for item in build.unresolved)
+    # Path B: compile_product with authority_root.
+    build = compile_product(
+        **_historical_derived_args(
+            tmp_path / "b", current, current, historical=mixed, with_root=True
+        )
+    )
+    assert build.resolved is False
+    # Path C: implementation_authority.
+    revisions = _all(current)
+    revisions["binding_catalog.yaml"] = _REPLAY_REV
+    with pytest.raises(SemanticCompilerError):
+        implementation_authority(_write(tmp_path, _lock(tmp_path, revisions)))
+    # The shared helper: the lock has no single revision.
+    assert _lock_source_revision(_lock(tmp_path, revisions)) is None
+
+
+def test_proof3_dcd9d009_historical_specimen_reproduces_byte_for_byte(tmp_path, capsys):
+    """(3) The dcd9d009-pinned ec92985 specimen still compiles to its committed golden, unchanged."""
+    from test_node_docs import _EC9, _GOLDEN, _bytes, _repo_contracts
+
+    specimen_lock = yaml.safe_load((_EC9 / "semantics.lock.yaml").read_text())
+    assert _lock_source_revision(specimen_lock) == _REPLAY_REV
+    before = _bytes(_EC9)
+    out = tmp_path / "out"
+    assert _repo_contracts(_EC9, out) == 0
+    capsys.readouterr()
+    assert _bytes(out) == _bytes(_GOLDEN)
+    assert _bytes(_EC9) == before
+
+
+def test_proof3_l9_state_acceptance_compile_stays_resolved(tmp_path):
+    """(3) The l9-state acceptance fixture (test_acceptance_l9_state) still resolves unchanged."""
+    from test_acceptance_l9_state import _specimen_args
+
+    build = compile_product(**_specimen_args(tmp_path))
+    assert build.resolved is True, build.unresolved
+
+
+def test_proof4_current_compilation_consumes_the_acbd296b_admitted_authority(tmp_path):
+    """(4) A current lock resolves, is labelled acbd296b, and binds authority/admitted bytes."""
+    from test_product import _derived_state
+
+    from l9_semantic_compiler.product.compiler import _git_blob_sha
+
+    args = _derived_state(tmp_path)
+    build = compile_product(**args)
+    assert build.resolved is True, build.unresolved
+    assert _manifest_label(build) == _current_label()
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    assert _lock_source_revision(lock) == _CANONICAL_AUTHORITY_REVISION
+    assert lock["authority"]["baseline_revision"] == _CANONICAL_AUTHORITY_REVISION
+    for name, source in lock["authority"]["current_global_sources"].items():
+        _, blob_sha, semantic_digest = _CANONICAL_CATALOG_PINS[name]
+        assert (source["blob_sha"], source["semantic_digest"]) == (
+            blob_sha,
+            semantic_digest,
+        ), name
+        consumed = (lock_path.parent / source["path"]).read_bytes()
+        assert consumed == (_ADMITTED / name).read_bytes(), name
+        assert _git_blob_sha(consumed) == blob_sha, name
+        assert _pinned_catalog(lock, lock_path.parent, name) is not None, name

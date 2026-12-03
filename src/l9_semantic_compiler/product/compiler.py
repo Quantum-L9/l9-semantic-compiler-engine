@@ -2006,6 +2006,10 @@ def verify_product_lock(
     sources = authority.get("current_global_sources")
     if not isinstance(sources, dict):
         return [*failures, "current_global_sources"]
+    # The same revision-coherence helper every other resolution path uses: a verified lock is
+    # bound at exactly one revision, and that revision is the current one.
+    if _lock_source_revision(lock) != _CANONICAL_AUTHORITY_REVISION:
+        failures.append("source_revision_incoherent_or_not_current")
     store: _GitObjectStore | None
     tree: str | None
     try:
@@ -2736,26 +2740,20 @@ def implementation_authority(authority_lock_path) -> ImplementationAuthority:
         for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
     }
     missing = sorted(name for name, document in documents.items() if document is None)
-    sources = lock.get("authority", {}).get("current_global_sources", {}) or {}
-    revisions = {
-        sources[name].get("source_revision")
-        for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
-        if documents[name] is not None
-    }
-    if missing or len(revisions) != 1:
+    lock_revision = _lock_source_revision(lock)
+    if missing or lock_revision is None:
         raise UnresolvedReference(
             "implementation authority catalogs are not bound at one pinned revision",
             diagnostics={
                 "catalogs": missing,
-                "revisions": sorted(str(r) for r in revisions),
+                "lock_revision": lock_revision,
                 "revision": _CANONICAL_AUTHORITY_REVISION,
             },
         )
-    # The authority is labelled with the revision its catalogs are bound at: a historical replay
-    # (a lock coherent at a prior revision) is never labelled as the current revision.
-    (revision,) = revisions
+    # The authority is labelled with the lock's one source revision: a historical replay (a lock
+    # coherent at a prior revision) is never labelled as the current revision.
     return ImplementationAuthority(
-        revision=revision,
+        revision=lock_revision,
         schema=documents[_IMPLEMENTATION_IR_SCHEMA_CATALOG] or {},
         binding_catalog=documents[_BINDING_CATALOG] or {},
         technology_catalog=documents[_TECHNOLOGY_CAPABILITIES_CATALOG] or {},
