@@ -253,6 +253,34 @@ def _git_blob_sha(raw: bytes) -> str:
     ).hexdigest()
 
 
+def _lock_source_revision(lock: dict) -> str | None:
+    """The one ``source_revision`` every consumed catalog of *lock* is bound at, else None.
+
+    Revision coherence: a lock resolves only when every one of its ``current_global_sources`` that
+    is bound to a canonical revision (carries ``source_revision``) names the same non-empty
+    revision. Sources that carry no ``source_revision`` are not revision-bound and do not count;
+    a pinned catalog among them resolves nothing anyway (see :func:`_pinned_catalog`). A lock with
+    no revision-bound source, a malformed revision, or catalogs at different revisions (for example
+    one catalog at a historical revision and the rest at the current one) has no single revision
+    and resolves no catalog on any path.
+    """
+    authority = lock.get("authority")
+    sources = (
+        authority.get("current_global_sources") if isinstance(authority, dict) else None
+    )
+    if not isinstance(sources, dict):
+        return None
+    revisions = set()
+    for source in sources.values():
+        if not isinstance(source, dict) or source.get("source_revision") is None:
+            continue
+        revision = source["source_revision"]
+        if not isinstance(revision, str) or not revision:
+            return None
+        revisions.add(revision)
+    return revisions.pop() if len(revisions) == 1 else None
+
+
 def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
     if not isinstance(name, str):
         return None
@@ -261,6 +289,14 @@ def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
     ) or {}
     source_revision = source.get("source_revision")
     if not isinstance(source_revision, str) or not source_revision:
+        return None
+    # Never mixed: a catalog at the current revision is current authority on its own (a stale or
+    # foreign sibling is refused individually); a catalog at any other revision is a historical
+    # replay and resolves only when the whole lock is coherent at that one revision.
+    if (
+        source_revision != _CANONICAL_AUTHORITY_REVISION
+        and source_revision != _lock_source_revision(lock)
+    ):
         return None
     pins = _catalog_pins_for_revision(source_revision)
     if pins is None:
@@ -2652,16 +2688,26 @@ def implementation_authority(authority_lock_path) -> ImplementationAuthority:
         for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
     }
     missing = sorted(name for name, document in documents.items() if document is None)
-    if missing:
+    sources = lock.get("authority", {}).get("current_global_sources", {}) or {}
+    revisions = {
+        sources[name].get("source_revision")
+        for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
+        if documents[name] is not None
+    }
+    if missing or len(revisions) != 1:
         raise UnresolvedReference(
-            "implementation authority catalogs are not bound at the pinned canonical revision",
+            "implementation authority catalogs are not bound at one pinned revision",
             diagnostics={
                 "catalogs": missing,
+                "revisions": sorted(str(r) for r in revisions),
                 "revision": _CANONICAL_AUTHORITY_REVISION,
             },
         )
+    # The authority is labelled with the revision its catalogs are bound at: a historical replay
+    # (a lock coherent at a prior revision) is never labelled as the current revision.
+    (revision,) = revisions
     return ImplementationAuthority(
-        revision=_CANONICAL_AUTHORITY_REVISION,
+        revision=revision,
         schema=documents[_IMPLEMENTATION_IR_SCHEMA_CATALOG] or {},
         binding_catalog=documents[_BINDING_CATALOG] or {},
         technology_catalog=documents[_TECHNOLOGY_CAPABILITIES_CATALOG] or {},

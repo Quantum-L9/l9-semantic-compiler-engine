@@ -49,15 +49,49 @@ historical replay:
 - `_catalog_pins_for_revision` returns the current pins for `_CANONICAL_AUTHORITY_REVISION` and the
   current pins overlaid with the historical overrides for a known historical revision —
   `src/l9_semantic_compiler/product/compiler.py:227-236`.
-- `_pinned_catalog` resolves a catalog against the pins of the lock's own `source_revision`, so a
-  dcd9d009 lock keeps resolving while a mixed or unknown revision fails closed —
-  `src/l9_semantic_compiler/product/compiler.py:254-276`.
+- `_pinned_catalog` resolves a catalog against the pins of its own `source_revision`, subject to the
+  revision-coherence rule below, so a dcd9d009 lock keeps resolving while a mixed or unknown
+  revision fails closed — `src/l9_semantic_compiler/product/compiler.py:284-333`.
 - The authority mode that names this replay is `HISTORICAL_REPLAY_MODE` (`"historical_replay"`) —
   `src/l9_semantic_compiler/engine/registry.py:227`.
 
+### Revision coherence (never current, never mixed)
+
+`_pinned_catalog` serves every lock-resolution path, including the ones that never run
+`verify_product_lock`: `compile_product` without an authority root, Stage 14
+`implementation_authority`, and the kind and registry lookups. The audit at 91b0435 (Codex thread
+4792552506) found that after the per-catalog `source_revision` guard was removed, a lock whose
+catalogs were all at dcd9d009, or mixed (`binding_catalog.yaml` at dcd9d009, the rest at acbd296b),
+resolved through `implementation_authority` and was labelled revision acbd296b. The rule that now
+holds on every path:
+
+- **The lock's revision.** `_lock_source_revision` returns the one `source_revision` that every
+  revision-bound source of the lock names (a source with no `source_revision`, such as
+  `canonical_sources.yaml`, is not revision-bound and does not count). A malformed revision, or
+  sources at two or more revisions, leaves the lock with no revision —
+  `src/l9_semantic_compiler/product/compiler.py:256-281`.
+- **Current catalogs.** A catalog bound at `_CANONICAL_AUTHORITY_REVISION` is current authority on
+  its own bytes. A sibling at a stale or foreign revision is refused individually and does not
+  refuse the current catalogs. This is the pre-move per-catalog behaviour that
+  `tests/test_product.py::test_stale_registry_binding_refuses_the_claim[mixed_revision]` relies on.
+- **Historical catalogs.** A catalog bound at any other revision is a historical replay. It
+  resolves only when the whole lock is coherent at that one revision. In a mixed lock it resolves
+  nothing, so historical bytes are never mixed with the current revision.
+- **Labelling.** `implementation_authority` requires its three catalogs at one revision and labels
+  the authority with that revision. A coherent dcd9d009 lock is reported as dcd9d009, never as
+  acbd296b. A mixed Stage 14 lock is refused —
+  `src/l9_semantic_compiler/product/compiler.py:2682-2714`.
+
+The rule is generic: no State- or specimen-specific branch. The dcd9d009-pinned l9-state specimens
+keep passing `tests/test_acceptance_l9_state.py`. `tests/test_a04b_revision_coherence.py` proves
+each case. The auditor's two tests in `tests/test_authority_pin_move.py` (from line 175) prove the
+historical-as-current and mixed-revision cases. Both files are in `repo-test-fast`
+(`Repo.mk`), so CI's required `make test-fast` enforces this acceptance.
+
 The replay is not current authority: `verify_product_lock` still requires every current lock source
 to be at `_CANONICAL_AUTHORITY_REVISION`, and `generate_product_lock` refuses a stale revision
-(`src/l9_semantic_compiler/product/compiler.py:1869-1897`, `:1810-1819`).
+(`src/l9_semantic_compiler/product/compiler.py:1967`, `:1993` in `verify_product_lock` and
+`:1853-1860` in `generate_product_lock`).
 
 ## 4. Consumed artifacts updated
 
