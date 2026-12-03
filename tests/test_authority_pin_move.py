@@ -279,3 +279,48 @@ def test_audit_historical_lock_is_never_reported_as_current_by_compile_product(
     label = build.product_manifest["authority"]["authority_revision"]
     # Resolving dcd9d009 bytes under an acbd296b label is the defect.
     assert not (build.resolved and label.endswith("@" + _ADMITTED_REV)), label
+
+
+# ── Auditor findings (PR #79 audit at 780a24d) ───────────────────────────────
+# _revision_label_problem judges a label only when it equals a known revision exactly, so a label
+# that still names the current revision in another spelling (abbreviated, upper case, padded) is
+# "not judged" and a dcd9d009 replay is reported under it. Builder: do not edit, move or delete.
+
+
+def _audit_names_current(label: str) -> bool:
+    claimed = label.rpartition("@")[2].strip().lower()
+    return len(claimed) >= 7 and _ADMITTED_REV.startswith(claimed)
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    [_ADMITTED_REV[:8], _ADMITTED_REV.upper(), _ADMITTED_REV + " "],
+    ids=["abbreviated", "upper_case", "padded"],
+)
+def test_audit_historical_lock_under_a_respelled_current_label_is_not_current(
+    tmp_path, spelling
+):
+    import yaml
+
+    from l9_semantic_compiler.product.compiler import compile_product
+
+    args = _derived_state(tmp_path)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV]
+    for name, source in lock["authority"]["current_global_sources"].items():
+        source["source_revision"] = _REPLAY_REV
+        if name in overrides:
+            (lock_path.parent / source["path"]).write_bytes(
+                (_REPLAY / name).read_bytes()
+            )
+            source["blob_sha"] = overrides[name][1]
+            source["semantic_digest"] = overrides[name][2]
+    lock["authority"]["effective_revision"] = "Quantum-L9/.github@" + spelling
+    lock["authority"]["baseline_revision"] = spelling
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=True))
+
+    build = compile_product(**{k: v for k, v in args.items() if k != "authority_root"})
+    label = str(build.product_manifest["authority"]["authority_revision"])
+    # dcd9d009 bytes reported under any spelling of the acbd296b revision is the defect.
+    assert not (build.resolved and _audit_names_current(label)), label
