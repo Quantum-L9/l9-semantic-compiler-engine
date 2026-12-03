@@ -118,17 +118,17 @@ from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 
 # The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
-# meaning it implements. Every consumed catalog must be bound at exactly this revision: a lock that
-# mixes revisions, or names any other one, resolves nothing.
+# meaning it implements. Every consumed catalog of a *current* lock must be bound at exactly this
+# revision: a lock that mixes revisions, or names any other revision as current, resolves nothing.
+# A lock pinned to a prior canonical revision still resolves, but only through the historical-replay
+# pin table below (authority mode ``historical_replay``), never as current authority.
 #
-# This revision is Quantum-L9/.github main at dcd9d009 (2026-11-11, #239: Semantic Foundation
-# v3.36.0, ADR-033). The repository owner directed that the engine admit it ("update the engine to
-# admit dcd9d009", 2026-11-13); it replaces the prior pin b085dba0, an ancestor of it. Every catalog
-# pinned below is byte-identical at both revisions (same semantics/ path, git blob and semantic
-# digest), so the meaning this compiler implements is unchanged; only the bound revision moves.
-# Selecting this revision is the owner's decision, not evidence that any particular release in its
-# history is admitted.
-_CANONICAL_AUTHORITY_REVISION = "dcd9d0092740756c19ac681d399bd438409bdc52"
+# This revision is Quantum-L9/.github main at acbd296b (admitted v3.46.0). It replaces the prior pin
+# dcd9d009 (v3.36.0). Four consumed catalogs change bytes at this revision (binding_catalog.yaml,
+# product_topology.schema.yaml, repository_registry.yaml, technology_capabilities.yaml); the other
+# pinned catalogs are byte-identical at dcd9d009 and keep their coordinates. Selecting this revision
+# is the owner's decision, not evidence that any particular release in its history is admitted.
+_CANONICAL_AUTHORITY_REVISION = "acbd296b0714d83000e4262c737e4aa34ace32d3"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -165,20 +165,20 @@ _CANONICAL_CATALOG_PINS = {
     ),
     _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
         "l9.schema/product-topology@1",
-        "a0aecfddae89425f54ed55340f3a71dd18e73c17",
-        "sha256:3bf12a6549b45c804d24c87c5f4599becbbe1115c254de31adebb89032e70598",
+        "2902124623f9c5eb60bfcd2390f052ac466dd848",
+        "sha256:0dd59467ce6a22d6eb18b9be5386bc34b2ade305a24a94d5da088016b0175a82",
     ),
     _REPOSITORY_REGISTRY_CATALOG: (
         "l9.repository-registry/global@1",
-        "25e281d388d9acb92f563426756e1b0e15571ba6",
-        "sha256:cb8a9b0f27d3b7dce453cb92bb2dfd833d63de91252c64c9a42142ae0aab04df",
+        "5f00e5211dc8b10ef2e497733ad44fdc9d8003a9",
+        "sha256:5b6d6ba951420d887e5f5eb422f84c0719808480e74e5ca044e6b1536428e4aa",
     ),
     # Stage 14 (implementation) authority: the target-binding catalog, the ImplementationIR
     # structural contract, and the technology registry the binding's technologies must resolve in.
     _BINDING_CATALOG: (
         "l9.binding-catalog/global@1",
-        "b759261ad9484ec94a86e206cc3875008a29e546",
-        "sha256:c0d8c06da3409bf056e3219e78c073ab0d933407eec1c28901d31b6c2835b839",
+        "55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1",
+        "sha256:443642128db793f544d1340ac9adff64a8f51e31af1e97a506640b9ffa9eb75c",
     ),
     _IMPLEMENTATION_IR_SCHEMA_CATALOG: (
         "l9.schema/implementation-ir@1",
@@ -187,10 +187,53 @@ _CANONICAL_CATALOG_PINS = {
     ),
     _TECHNOLOGY_CAPABILITIES_CATALOG: (
         "l9.technology-capabilities/global@1",
-        "6925c6963b60b1fd1d631da37229e82a7d28bb28",
-        "sha256:93dbcfcb6416416e93cfedb6d14a1c0fb70e57a1403e2ae2e4af4db73e8521f7",
+        "153ae7e7af5a89965990e061e5d94180b6d3a9b6",
+        "sha256:849867e49f8b219aa47d9421bec18fc92e25162f2099d06756ec8e30352dbb20",
     ),
 }
+
+# Historical replay pins: for each prior canonical revision whose derived locks this compiler still
+# resolves, the catalog coordinates whose bytes changed when the pin moved. A lock whose
+# ``source_revision`` is a historical revision resolves only against these overrides (authority mode
+# ``historical_replay``, see engine/registry.py), never as current authority and never mixed with the
+# current revision. The catalogs absent from a revision's overrides are byte-identical to the current
+# pin, so the current coordinates apply.
+_HISTORICAL_REPLAY_CATALOG_PINS = {
+    "dcd9d0092740756c19ac681d399bd438409bdc52": {
+        _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
+            "l9.schema/product-topology@1",
+            "a0aecfddae89425f54ed55340f3a71dd18e73c17",
+            "sha256:3bf12a6549b45c804d24c87c5f4599becbbe1115c254de31adebb89032e70598",
+        ),
+        _REPOSITORY_REGISTRY_CATALOG: (
+            "l9.repository-registry/global@1",
+            "25e281d388d9acb92f563426756e1b0e15571ba6",
+            "sha256:cb8a9b0f27d3b7dce453cb92bb2dfd833d63de91252c64c9a42142ae0aab04df",
+        ),
+        _BINDING_CATALOG: (
+            "l9.binding-catalog/global@1",
+            "b759261ad9484ec94a86e206cc3875008a29e546",
+            "sha256:c0d8c06da3409bf056e3219e78c073ab0d933407eec1c28901d31b6c2835b839",
+        ),
+        _TECHNOLOGY_CAPABILITIES_CATALOG: (
+            "l9.technology-capabilities/global@1",
+            "6925c6963b60b1fd1d631da37229e82a7d28bb28",
+            "sha256:93dbcfcb6416416e93cfedb6d14a1c0fb70e57a1403e2ae2e4af4db73e8521f7",
+        ),
+    },
+}
+
+
+def _catalog_pins_for_revision(revision: str) -> dict | None:
+    """Catalog coordinates for a lock's ``source_revision``, or None when the revision is unknown."""
+    if revision == _CANONICAL_AUTHORITY_REVISION:
+        return _CANONICAL_CATALOG_PINS
+    overrides = _HISTORICAL_REPLAY_CATALOG_PINS.get(revision)
+    if overrides is None:
+        return None
+    return {**_CANONICAL_CATALOG_PINS, **overrides}
+
+
 # ProductManifest sections carried exactly when the source topology declares them
 # (product_manifest.schema.yaml, v3.29.0).
 _MANIFEST_DECLARED_SECTIONS = ("interfaces", "effects")
@@ -211,18 +254,25 @@ def _git_blob_sha(raw: bytes) -> str:
 
 
 def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
-    pin = _CANONICAL_CATALOG_PINS.get(name) if isinstance(name, str) else None
-    if pin is None:
+    if not isinstance(name, str):
         return None
-    artifact_id, blob_sha, semantic_digest = pin
     source = (lock.get("authority", {}).get("current_global_sources", {}) or {}).get(
         name, {}
     ) or {}
+    source_revision = source.get("source_revision")
+    if not isinstance(source_revision, str) or not source_revision:
+        return None
+    pins = _catalog_pins_for_revision(source_revision)
+    if pins is None:
+        return None
+    pin = pins.get(name)
+    if pin is None:
+        return None
+    artifact_id, blob_sha, semantic_digest = pin
     path = source.get("path")
     if (
         source.get("blob_sha") != blob_sha
         or source.get("semantic_digest") != semantic_digest
-        or source.get("source_revision") != _CANONICAL_AUTHORITY_REVISION
     ):
         return None
     if not isinstance(path, str) or not path.strip():

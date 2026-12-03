@@ -1,0 +1,172 @@
+"""A04b: the canonical Quantum-L9/.github pin moved dcd9d009 -> acbd296b.
+
+The compiler admits v3.46.0 (acbd296b) as ``_CANONICAL_AUTHORITY_REVISION``. Four consumed
+catalogs change bytes at that revision (binding_catalog.yaml, product_topology.schema.yaml,
+repository_registry.yaml, technology_capabilities.yaml); the other pinned catalogs are byte-identical
+to the prior pin dcd9d009. The dcd9d009 bytes the move overwrites are preserved verbatim under
+``authority/replay/dcd9d009/``, and a lock pinned to dcd9d009 still resolves only through that
+historical-replay path, never as current authority.
+
+Every assertion below is computed from the committed bytes or the pinned coordinates; no digest,
+revision or blob is invented.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from test_product import _derived_state, _edit_derived_lock, _lock_failures
+
+from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.errors import RevisionMismatch
+from l9_semantic_compiler.engine.loader import load_document_bytes
+from l9_semantic_compiler.product.compiler import (
+    _CANONICAL_AUTHORITY_REVISION,
+    _CANONICAL_CATALOG_PINS,
+    _HISTORICAL_REPLAY_CATALOG_PINS,
+    _catalog_pins_for_revision,
+    _git_blob_sha,
+    _pinned_catalog,
+    generate_product_lock,
+)
+
+_ADMITTED = Path("authority/admitted/.github")
+_REPLAY = Path("authority/replay/dcd9d009")
+_ADMITTED_REV = "acbd296b0714d83000e4262c737e4aa34ace32d3"
+_REPLAY_REV = "dcd9d0092740756c19ac681d399bd438409bdc52"
+_CHANGED = (
+    "binding_catalog.yaml",
+    "product_topology.schema.yaml",
+    "repository_registry.yaml",
+    "technology_capabilities.yaml",
+)
+
+
+# ── Known good ────────────────────────────────────────────────────────────────
+
+
+def test_v3_46_0_is_the_canonical_pin():
+    assert _CANONICAL_AUTHORITY_REVISION == _ADMITTED_REV
+
+
+def test_every_admitted_catalog_binds_at_the_new_pin():
+    for name, (_, blob_sha, semantic_digest) in _CANONICAL_CATALOG_PINS.items():
+        raw = (_ADMITTED / name).read_bytes()
+        document = load_document_bytes(name, raw).document
+        assert _git_blob_sha(raw) == blob_sha, name
+        assert digest(document) == semantic_digest, name
+
+
+def test_the_replay_preserves_exactly_the_changed_catalogs_at_dcd9d009():
+    overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV]
+    assert {p.name for p in _REPLAY.iterdir() if p.is_file()} == set(overrides)
+    assert set(overrides) == set(_CHANGED)
+    for name, (_, blob_sha, semantic_digest) in overrides.items():
+        raw = (_REPLAY / name).read_bytes()
+        document = load_document_bytes(name, raw).document
+        assert _git_blob_sha(raw) == blob_sha, name
+        assert digest(document) == semantic_digest, name
+
+
+def test_historical_replay_overrides_only_the_changed_catalogs():
+    pins = _catalog_pins_for_revision(_REPLAY_REV)
+    assert pins is not None
+    # A catalog byte-identical at both revisions keeps the current coordinate.
+    assert pins["product_kinds.yaml"] == _CANONICAL_CATALOG_PINS["product_kinds.yaml"]
+    assert (
+        pins["authority_model.yaml"] == _CANONICAL_CATALOG_PINS["authority_model.yaml"]
+    )
+    # A catalog whose bytes moved resolves at the historical coordinate.
+    assert (
+        pins["binding_catalog.yaml"]
+        == _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV]["binding_catalog.yaml"]
+    )
+    assert (
+        pins["binding_catalog.yaml"] != _CANONICAL_CATALOG_PINS["binding_catalog.yaml"]
+    )
+
+
+def test_a_historical_lock_resolves_through_the_replay(tmp_path):
+    # A lock whose source_revision is dcd9d009 still pins through the historical replay.
+    root = tmp_path / "replay"
+    root.mkdir()
+    for name in _CHANGED:
+        (root / name).write_bytes((_REPLAY / name).read_bytes())
+    lock = {
+        "authority": {
+            "current_global_sources": {
+                name: {
+                    "blob_sha": _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV][name][1],
+                    "semantic_digest": _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV][
+                        name
+                    ][2],
+                    "source_revision": _REPLAY_REV,
+                    "path": str(root / name),
+                }
+                for name in _CHANGED
+            }
+        }
+    }
+    for name in _CHANGED:
+        assert _pinned_catalog(lock, root, name) is not None, name
+
+
+# ── Known bad ─────────────────────────────────────────────────────────────────
+
+
+def _pin_with(name: str, **overrides) -> dict | None:
+    _, blob_sha, semantic_digest = _CANONICAL_CATALOG_PINS[name]
+    lock = {
+        "authority": {
+            "current_global_sources": {
+                name: {
+                    "blob_sha": blob_sha,
+                    "semantic_digest": semantic_digest,
+                    "source_revision": _ADMITTED_REV,
+                    "path": str(_ADMITTED / name),
+                    **overrides,
+                }
+            }
+        }
+    }
+    return _pinned_catalog(lock, Path("."), name)
+
+
+def test_wrong_blob_sha_does_not_bind():
+    assert _pin_with("binding_catalog.yaml", blob_sha="0" * 40) is None
+
+
+def test_wrong_semantic_digest_does_not_bind():
+    assert (
+        _pin_with("binding_catalog.yaml", semantic_digest="sha256:" + "0" * 64) is None
+    )
+
+
+def test_an_unknown_revision_does_not_bind():
+    assert _catalog_pins_for_revision("f" * 40) is None
+
+
+def test_stale_dcd9d009_pin_is_refused(tmp_path):
+    args = _derived_state(tmp_path)
+    with pytest.raises(RevisionMismatch):
+        generate_product_lock(
+            topology_path=args["topology_path"],
+            repository_path=args["repository_path"],
+            workflow_path=args["workflow_path"],
+            authority_root=args["authority_root"],
+            authority_revision=_REPLAY_REV,
+            lock_path=args["authority_lock_path"],
+        )
+
+
+def test_mixed_revisions_are_refused(tmp_path):
+    args = _derived_state(tmp_path)
+    _edit_derived_lock(
+        args,
+        lambda lock: lock["authority"]["current_global_sources"][
+            "product_kinds.yaml"
+        ].update(source_revision=_REPLAY_REV),
+    )
+    failures = _lock_failures(args)
+    assert "source_revision:product_kinds.yaml" in failures

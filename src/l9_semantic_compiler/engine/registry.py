@@ -220,7 +220,12 @@ class CanonicalDocument:
         return {"ref": str(self.artifact_id), "digest": self.digest, "path": self.path}
 
 
-_AUTHORITY_MODES = ("current", "historical_replay")
+# Authority modes. ``current`` loads the live canonical pin; ``historical_replay`` loads a prior
+# canonical revision whose bytes are replayed verbatim (e.g. the dcd9d009 replay kept under
+# authority/replay/dcd9d009/ when the pin moved to a later revision). A historical replay resolves
+# for its own locked artifacts, never as current authority and never mixed with the current revision.
+HISTORICAL_REPLAY_MODE = "historical_replay"
+_AUTHORITY_MODES = ("current", HISTORICAL_REPLAY_MODE)
 _SHA256_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 

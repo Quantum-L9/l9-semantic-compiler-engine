@@ -63,7 +63,7 @@ declared unknowns).
 
 ## `compiled/` is evidence, not input
 
-`compiled/` holds the output of one real run against `Quantum-L9/.github@dcd9d009`:
+`compiled/` holds the output of one real run against `Quantum-L9/.github@acbd296b0714d83000e4262c737e4aa34ace32d3`:
 
 ```
 product-lock  → semantics.lock.yaml (written at .l9/authority-lock/ in the product root)
