@@ -159,3 +159,22 @@ campaign.
 
 Everything else in §4 is provable from this repository at `bfdb6bb` (base) and re-verified at `b7e3f82`
 (main) via the cited `path:line` references. No code is changed by this record.
+
+## 6. Publication note — main moved after this record was derived (added at publication)
+
+This record compares against `b7e3f82`. By publication, `main` also carried PR #70 (A04) and PR #71
+(C05) (`git diff --stat b7e3f82 4816abd`: six files). A04 touches
+`src/l9_semantic_compiler/engine/registry.py` and `engine/candidate_authority.py`. C05 adds
+`src/l9_semantic_compiler/passes/realization_closure.py` and a single fail-closed call in
+`product/compiler.py` `compile_node`.
+
+None of the files cited in §3 or §4 is touched: `passes/pytest_suite.py`, `passes/conformance_ir.py`,
+`passes/fixture_lowering.py`, `product/birth_closure.py`, `passes/birth_ready.py`,
+`passes/declared_sources.py`, `resources/conformance/BINDING.yaml`, `semantics.lock.yaml` and
+`tests/specimens/**`. So every disposition above stands, and amendment tasks re-anchor to the
+then-current `main`, not to `b7e3f82`.
+
+One behavior change applies to any amended task that runs `compile_node` on a subject with a
+declared node distribution and a rendered Dockerfile. That build must now also pass the Phase A
+realization closure: its install set, entrypoints and pins must agree. The State-runtime positive
+fixture passes it (`tests/test_realization_closure.py`).
