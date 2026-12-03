@@ -41,6 +41,10 @@ _NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 _DIRECT = re.compile(r"@\s*(\S+)$")
 _COMMIT = re.compile(r"@([0-9a-f]{40})$")
 _EXACT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9.+!_-]+$")
+# The Gate SDK's moving ref is refused by name: its owner's policy pins the immutable commit, and
+# this tool never chooses an SDK channel or a commit itself.
+GATE_SDK_DISTRIBUTION = "constellation-node-sdk"
+GATE_SDK_OWNER = "Gate_SDK"
 
 
 class RefusedRequirements(ValueError):
@@ -86,8 +90,14 @@ def requirements(
             continue
         direct = _DIRECT.search(requirement) if " @ " in requirement else None
         if direct is not None and not _COMMIT.search(requirement):
+            owner = (
+                f" (owner {GATE_SDK_OWNER})"
+                if name == _canonical(GATE_SDK_DISTRIBUTION)
+                else ""
+            )
             raise RefusedRequirements(
-                f"declared requirement {requirement!r} names a moving ref; pin it with --pin"
+                f"declared requirement {requirement!r} names a moving ref; "
+                f"pin it with --pin{owner}"
             )
         result.append(requirement)
     unused = sorted(set(by_pin) - used)
