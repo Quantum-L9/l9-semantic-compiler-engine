@@ -1,0 +1,44 @@
+{
+  "schema": "l9.campaign-scope-disjointness.v1",
+  "repository": "Quantum-L9/l9-semantic-compiler-engine",
+  "base_sha": "42b06ca02b72f3beaaa37a672d68a6312167a1a0",
+  "campaign_a": {
+    "source": "sce-realization-gap-w3d (A04b, narrowed test scope)",
+    "scope": [
+      "src/l9_semantic_compiler/product/compiler.py",
+      "src/l9_semantic_compiler/engine/registry.py",
+      "semantics.lock.yaml",
+      "authority/admitted/.github/**",
+      "authority/replay/**",
+      "README.md",
+      "tests/test_authority_pin_move.py",
+      "tests/_a04b_helper.py",
+      "tests/test_authority_identity.py",
+      "tests/test_schema_pins.py",
+      "tests/test_product.py",
+      "tests/test_seeds.py",
+      "tests/test_implementation.py",
+      "tests/test_acceptance_l9_state.py",
+      "tests/test_content_to_record_specimen.py",
+      "tests/specimens/content-to-record/**",
+      "docs/evidence/realization-gap-2026-12/A04b-pin-move.md",
+      "docs/evidence/realization-gap-2026-12/D01-behavior-sufficiency.md"
+    ],
+    "existing_files_matched": 46
+  },
+  "campaign_b": {
+    "source": "sce-realization-gap-w3-e02 (E02)",
+    "scope": [
+      "tools/suite_baseline.py",
+      "tests/test_suite_baseline.py",
+      "docs/evidence/realization-gap-2026-12/E02/**",
+      "docs/evidence/realization-gap-2026-12/E02-generated-suite-baseline.md"
+    ],
+    "existing_files_matched": 0
+  },
+  "matcher": "fnmatchcase | PurePosixPath.match | dir/ prefix (PEC contracts.path_allowed)",
+  "intersection_existing_files": [],
+  "intersection_patterns": [],
+  "disjoint": true,
+  "note": "Recorded by the sub-CTO before running E02 in parallel with A04b, per the coordinator's standing order: scopes expanded against the base tree and intersected; empty intersection => separate parallel campaigns."
+}
