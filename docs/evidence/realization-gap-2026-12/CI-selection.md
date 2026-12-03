@@ -151,6 +151,26 @@ required check.
 After merging #79's fix `9389155`, `make test-fast` gives 1271 passed,
 2 skipped and 0 failed.
 
+## Audit round 2 (auditor commit `c93135f`)
+
+| Finding | Fix |
+|---|---|
+| `--collect-only`, `--setup-only` and `--setup-plan` run no listed test and exit 0, yet were not on the round-1 denylist | The denylist is replaced by an allowlist. The fast recipe may pass only `-q`, `-v`, and `-p` with the argument `no:cacheprovider`. Every other argument after `pytest` must be a literal test path. |
+
+A denylist cannot keep up with pytest's options or those of its plugins; the
+allowlist refuses anything not reviewed. The guard now passes 16 tests,
+including the auditor's, whose blocks are unchanged.
+
+After merging #79's head `ffdea06`, `make test-fast` gives 1275 passed,
+2 skipped and 3 failed. All 3 are #79's new auditor tests:
+
+- `tests/test_authority_pin_move.py::test_audit_short_abbreviation_of_current_is_still_judged[four]`
+- `tests/test_authority_pin_move.py::test_audit_short_abbreviation_of_current_is_still_judged[six]`
+- `tests/test_authority_pin_move.py::test_audit_mixed_lock_under_an_unpinned_label_is_refused`
+
+They are #79's open product defects (rule-95 class 1), awaiting #79's builder
+fix, and are not failures in this lane.
+
 ## Known parent-lane state
 
 At #79's earlier head `388a8a5`, `tests/test_authority_pin_move.py` ran
