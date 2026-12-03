@@ -311,3 +311,49 @@ def test_blocked_record_without_pins_is_refused(tmp_path):
     code, _, err = tool.evaluate(_write(tmp_path, record))
     assert code == 1
     assert "no 'pins' object" in err
+
+
+# -- auditor findings (PR #78 audit at cede6c2) -----------------------------
+# Conflicting or unclassified inputs must be refused, never silently reconciled
+# (L9-UNKNOWN-001). Builder: do not edit, move or delete these tests.
+
+
+def test_audit_duplicate_gate_sdk_install_entries_are_refused(tmp_path):
+    # A receipt naming the Gate_SDK distribution twice, once at a wrong commit,
+    # is conflicting evidence; last-entry-wins must not turn it into PASS.
+    receipt = _receipt()
+    receipt["installed"] = [
+        {"name": "constellation-node-sdk", "version": "0.1.0", "commit": "0" * 40},
+        {"name": "constellation_node_sdk", "version": "0.1.0", "commit": GATE_SDK},
+        {"name": "l9-conformance", "version": "0.1.0", "commit": CONFORMANCE},
+    ]
+    code, out, err = tool.evaluate(_write(tmp_path, _observed_record(), receipt))
+    assert code == 1
+    assert out == ""
+    assert "constellation-node-sdk" in err or "Gate_SDK" in err
+
+
+def test_audit_duplicate_conformance_install_entries_are_refused(tmp_path):
+    receipt = _receipt()
+    receipt["installed"] = [
+        {"name": "constellation-node-sdk", "version": "0.1.0", "commit": GATE_SDK},
+        {"name": "l9-conformance", "version": "0.1.0", "commit": "0" * 40},
+        {"name": "L9_Conformance", "version": "0.1.0", "commit": CONFORMANCE},
+    ]
+    code, out, err = tool.evaluate(_write(tmp_path, _observed_record(), receipt))
+    assert code == 1
+    assert out == ""
+    assert "l9-conformance" in err
+
+
+def test_audit_unknown_count_class_is_refused(tmp_path):
+    # Every collected case is classified into exactly one of the seven classes;
+    # a count under any other key is an unclassified case the checker would
+    # otherwise drop from case_total without notice.
+    counts = dict(_observed_record()["counts"], timeout=4)
+    code, out, err = tool.evaluate(
+        _write(tmp_path, _observed_record(counts=counts), _receipt())
+    )
+    assert code == 1
+    assert out == ""
+    assert "timeout" in err
