@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from l9_semantic_compiler.engine.canonical import digest as compiler_digest
+
 _ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location(
     "suite_baseline", _ROOT / "tools" / "suite_baseline.py"
@@ -329,7 +331,15 @@ def test_changed_suite_ir_makes_suite_digest_stale(tmp_path):
 
 
 def test_suite_digest_is_the_compiler_semantic_digest():
-    assert tool.semantic_digest(_suite_ir()) == SUITE_DIGEST
+    # The oracle is the compiler's own engine.canonical.digest, imported from the package, not a
+    # copy of its algorithm: the stdlib-only tool must equal the compiler on the same inputs.
+    for value in (
+        _suite_ir(),
+        {"b": [1, 2.5, None, True], "a": {"z": "é", "y": ["ü", {"k": "→"}]}},
+        ["café", {"nested": {"order": [3, 1, 2]}}],
+    ):
+        assert tool.semantic_digest(value) == compiler_digest(value)
+    assert SUITE_DIGEST == compiler_digest(_suite_ir())
 
 
 def test_receipt_digests_do_not_substitute_for_the_suite_ir(tmp_path):
