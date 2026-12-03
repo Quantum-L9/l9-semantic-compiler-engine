@@ -473,3 +473,95 @@ def test_audit_unknown_count_class_is_refused(tmp_path):
     assert code == 1
     assert out == ""
     assert "timeout" in err
+
+
+# -- the l9-conformance harness (tools/build_rehearsal_venv.py --harness-pin) --
+# The builder records the harness under the receipt's own ``harness`` field. A
+# receipt without that field predates it; its harness is read from ``installed``.
+
+
+def _harness_receipt(commit: str = CONFORMANCE, **overrides: Any) -> dict[str, Any]:
+    """A receipt in the builder's current shape: the harness recorded under ``harness``."""
+    receipt = _receipt(conformance=commit)
+    receipt["harness"] = [
+        {
+            "name": "l9-conformance",
+            "source": "git+https://github.com/Quantum-L9/l9-conformance.git",
+            "pinned_commit": commit,
+            "commit": commit,
+            "version": "0.2.0",
+            "url": "https://github.com/Quantum-L9/l9-conformance.git",
+        }
+    ]
+    receipt.update(overrides)
+    return receipt
+
+
+def _without_conformance_row(receipt: dict[str, Any]) -> dict[str, Any]:
+    receipt["installed"] = [
+        row for row in receipt["installed"] if row["name"] != "l9-conformance"
+    ]
+    return receipt
+
+
+def test_harness_recorded_at_the_pin_passes(tmp_path):
+    code, out, err = tool.evaluate(
+        _write(tmp_path, _observed_record(), _harness_receipt())
+    )
+    assert (code, out.strip(), err) == (0, "PASS", "")
+
+
+def test_harness_commit_differing_from_the_declared_pin_is_refused(tmp_path):
+    code, out, err = tool.evaluate(
+        _write(tmp_path, _observed_record(), _harness_receipt(commit="0" * 40))
+    )
+    assert code == 1
+    assert out == ""
+    assert "receipt harness l9-conformance commit differs from the declared pin" in err
+
+
+def test_receipt_with_an_empty_harness_stays_blocked_never_pass(tmp_path):
+    receipt = _without_conformance_row(_receipt())
+    receipt["harness"] = []
+    code, out, err = tool.evaluate(_write(tmp_path, _observed_record(), receipt))
+    assert code == 0
+    assert out.splitlines()[0] == "BLOCKED"
+    assert "PASS" not in out
+    assert "records no l9-conformance harness" in out
+    assert err == ""
+
+
+def test_receipt_without_a_harness_field_or_row_stays_blocked_never_pass(tmp_path):
+    # The pre---harness-pin receipt shape the first E02 run produced.
+    receipt = _without_conformance_row(_receipt())
+    code, out, _ = tool.evaluate(_write(tmp_path, _observed_record(), receipt))
+    assert code == 0
+    assert out.splitlines()[0] == "BLOCKED"
+    assert "PASS" not in out
+    assert "--harness-pin l9-conformance@" + CONFORMANCE in out
+
+
+def test_missing_harness_does_not_mask_a_refusal(tmp_path):
+    receipt = _without_conformance_row(_receipt())
+    receipt["harness"] = []
+    code, out, err = tool.evaluate(
+        _write(tmp_path, _observed_record(executed_cases=0), receipt)
+    )
+    assert (code, out) == (1, "")
+    assert "zero executed cases" in err
+
+
+def test_harness_disagreeing_with_its_installed_row_is_refused(tmp_path):
+    receipt = _harness_receipt()
+    receipt["installed"][1]["commit"] = "0" * 40
+    code, out, err = tool.evaluate(_write(tmp_path, _observed_record(), receipt))
+    assert (code, out) == (1, "")
+    assert "conflicting install evidence" in err
+
+
+def test_harness_recorded_twice_is_refused(tmp_path):
+    receipt = _harness_receipt()
+    receipt["harness"] = receipt["harness"] * 2
+    code, _, err = tool.evaluate(_write(tmp_path, _observed_record(), receipt))
+    assert code == 1
+    assert "more than once" in err

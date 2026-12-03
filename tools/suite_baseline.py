@@ -14,7 +14,18 @@ enforces the E02 acceptance rules:
   the case total, when the receipt lists a distribution twice or its installed
   Gate_SDK or l9-conformance commit differs from the declared pins, when the
   record lacks a well-formed ``suite_digest`` or ``closure_digest`` (``sha256:``
-  + 64 lowercase hex), or when those digests do not match the suite IR (stale).
+  + 64 lowercase hex), or when those digests do not match the suite IR (stale);
+* a ``baseline_observed`` record that passes every rule above but whose receipt
+  records no l9-conformance harness prints ``BLOCKED`` with the reason and exits
+  0: it is never ``PASS``.
+
+Harness source: the receipt's ``harness`` field (``tools/build_rehearsal_venv.py
+--harness-pin``) is where the l9-conformance commit is read. When it holds an
+l9-conformance entry, that entry's ``commit`` is checked against
+``pins.l9_conformance`` and must agree with any l9-conformance row in
+``installed``. A receipt with no ``harness`` field at all predates that field;
+its l9-conformance commit is read from ``installed``, as before. Either way, a
+receipt that records no l9-conformance commit records no harness.
 
 Digest source: the venv receipt (``tools/build_rehearsal_venv.py``) binds only
 the installed commits; it emits no suite or closure digest. Both digests are
@@ -137,7 +148,35 @@ def _installed_commits(receipt: dict[str, Any]) -> tuple[dict[str, Any], str | N
     return commits, None
 
 
+def _harness_commit(
+    receipt: dict[str, Any], installed: dict[str, Any]
+) -> tuple[Any, str | None]:
+    """The recorded l9-conformance harness commit (None = no harness recorded), or a refusal."""
+    name = _canonical(L9_CONFORMANCE_DISTRIBUTION)
+    if "harness" not in receipt:
+        return installed.get(name), None
+    harness = receipt["harness"]
+    if not isinstance(harness, list) or not all(isinstance(h, dict) for h in harness):
+        return None, "receipt 'harness' is not a list of objects"
+    entries = [h for h in harness if _canonical(str(h.get("name"))) == name]
+    if len(entries) > 1:
+        return None, (
+            f"receipt records harness {name!r} more than once "
+            "(conflicting install evidence)"
+        )
+    if not entries:
+        return None, None
+    commit = entries[0].get("commit")
+    if name in installed and installed[name] != commit:
+        return None, (
+            f"receipt harness {name!r} commit {commit!r} disagrees with its "
+            f"installed row {installed[name]!r} (conflicting install evidence)"
+        )
+    return commit, None
+
+
 def _observed_problem(path: Path, record: dict[str, Any]) -> str | None:
+    """A refusal, or None when every rule holds (the harness is judged separately)."""
     executed = record.get("executed_cases")
     if not _is_count(executed) or executed == 0:
         return "baseline_observed record reports zero executed cases"
@@ -191,10 +230,14 @@ def _observed_problem(path: Path, record: dict[str, Any]) -> str | None:
             "receipt installed Gate_SDK commit differs from the declared pin: "
             f"{gate_sdk_commit!r} != {GATE_SDK_PIN!r}"
         )
-    conformance_commit = commits.get(_canonical(L9_CONFORMANCE_DISTRIBUTION))
-    if conformance_commit != L9_CONFORMANCE_PIN:
+    conformance_commit, conflict = _harness_commit(receipt, commits)
+    if conflict is not None:
+        return conflict
+    # None means no harness recorded: not a refusal, but evaluate() never passes it.
+    if conformance_commit is not None and conformance_commit != L9_CONFORMANCE_PIN:
+        where = "harness" if "harness" in receipt else "installed"
         return (
-            "receipt installed l9-conformance commit differs from the declared pin: "
+            f"receipt {where} l9-conformance commit differs from the declared pin: "
             f"{conformance_commit!r} != {L9_CONFORMANCE_PIN!r}"
         )
 
@@ -254,6 +297,25 @@ def _suite_ir_digests(
     return {"suite_digest": semantic_digest(suite_ir), "closure_digest": closure}, None
 
 
+def _missing_harness(path: Path, record: dict[str, Any]) -> str | None:
+    """Why an otherwise valid observed record stays BLOCKED: its receipt records no harness.
+
+    Called only after ``_observed_problem`` accepted the record, so the receipt is readable and
+    free of conflicting install evidence.
+    """
+    receipt = _load(path.parent / record["venv_receipt"])
+    commits, _ = _installed_commits(receipt)
+    commit, _ = _harness_commit(receipt, commits)
+    if commit is not None:
+        return None
+    return (
+        "the venv receipt records no l9-conformance harness, so the declared "
+        f"pins.l9_conformance {L9_CONFORMANCE_PIN!r} is not evidenced "
+        "(build the venv with --harness-pin "
+        f"{L9_CONFORMANCE_DISTRIBUTION}@{L9_CONFORMANCE_PIN})"
+    )
+
+
 def evaluate(record_path: str | Path) -> tuple[int, str, str]:
     """Return ``(exit_code, stdout, stderr)`` for one committed baseline record."""
     path = Path(record_path)
@@ -277,6 +339,9 @@ def evaluate(record_path: str | Path) -> tuple[int, str, str]:
         problem = _observed_problem(path, record)
         if problem is not None:
             return _refusal(problem)
+        reason = _missing_harness(path, record)
+        if reason is not None:
+            return _ok(f"BLOCKED\n{reason}")
         return _ok("PASS")
     return _refusal(f"{path}: unknown status {status!r}")
 
