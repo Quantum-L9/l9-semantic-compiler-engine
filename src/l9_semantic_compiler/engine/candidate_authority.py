@@ -36,6 +36,7 @@ from .errors import (
 from .loader import load_document_bytes
 from .registry import (
     DEFAULT_COMPILER_MANIFEST_PATH,
+    AuthorityIdentity,
     CanonicalAuthority,
     CanonicalDocument,
     ResolvedSource,
@@ -462,10 +463,17 @@ class CandidateCanonicalAuthority(CanonicalAuthority):
         *,
         repository: str,
         manifest_path: str = DEFAULT_COMPILER_MANIFEST_PATH,
+        mode: str = "current",
+        expected_identity: AuthorityIdentity | dict[str, Any] | None = None,
     ) -> None:
         try:
             super().__init__(
-                root, revision, repository=repository, manifest_path=manifest_path
+                root,
+                revision,
+                repository=repository,
+                manifest_path=manifest_path,
+                mode=mode,
+                expected_identity=expected_identity,
             )
         except SemanticCompilerError:
             raise

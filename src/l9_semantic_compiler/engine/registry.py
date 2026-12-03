@@ -220,6 +220,91 @@ class CanonicalDocument:
         return {"ref": str(self.artifact_id), "digest": self.digest, "path": self.path}
 
 
+_AUTHORITY_MODES = ("current", "historical_replay")
+_SHA256_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+@dataclass(frozen=True)
+class AuthorityIdentity:
+    """Typed identity of one canonical authority load.
+
+    ``documents`` binds the sha256 of every document the authority loaded during
+    initialization, keyed by repo-relative path in sorted path order, so a
+    replayed historical revision yields a byte-identical identity.
+    """
+
+    repository: str
+    revision: str
+    mode: str
+    documents: tuple[tuple[str, str], ...]
+
+    @property
+    def document_digests(self) -> dict[str, str]:
+        return dict(self.documents)
+
+    @classmethod
+    def declared(
+        cls, value: Any, *, field: str = "expected_identity"
+    ) -> "AuthorityIdentity":
+        """Coerce a caller-declared identity into the typed identity, naming each bad field.
+
+        Accepts an ``AuthorityIdentity`` (trusted by construction) or a mapping with
+        ``repository``, ``revision``, ``mode`` and a ``documents`` mapping of path to
+        sha256 digest.
+        """
+        if isinstance(value, AuthorityIdentity):
+            return value
+        if not isinstance(value, dict):
+            raise InvalidRequest(
+                f"{field} must be a mapping of repository, revision, mode and documents",
+                diagnostics={field: type(value).__name__},
+            )
+        repository = value.get("repository")
+        revision = value.get("revision")
+        mode = value.get("mode")
+        documents = value.get("documents", {})
+        if not isinstance(repository, str) or not repository:
+            raise InvalidRequest(
+                f"{field}.repository must be a non-empty string",
+                diagnostics={f"{field}.repository": repository},
+            )
+        if not isinstance(revision, str) or not _FULL_SHA.match(revision):
+            raise InvalidRequest(
+                f"{field}.revision must be a full 40-hex commit id",
+                diagnostics={f"{field}.revision": revision},
+            )
+        if not isinstance(mode, str) or mode not in _AUTHORITY_MODES:
+            raise InvalidRequest(
+                f"{field}.mode must be 'current' or 'historical_replay'",
+                diagnostics={f"{field}.mode": mode},
+            )
+        if not isinstance(documents, dict):
+            raise InvalidRequest(
+                f"{field}.documents must be a mapping of path to sha256 digest",
+                diagnostics={f"{field}.documents": type(documents).__name__},
+            )
+        pairs: list[tuple[str, str]] = []
+        for path, declared_digest in documents.items():
+            if not isinstance(path, str) or not path:
+                raise InvalidRequest(
+                    f"{field}.documents keys must be repo-relative paths",
+                    diagnostics={f"{field}.documents.path": path},
+                )
+            if (
+                not isinstance(declared_digest, str)
+                or _SHA256_DIGEST.fullmatch(declared_digest) is None
+            ):
+                raise InvalidRequest(
+                    f"{field}.documents digests must be sha256 hex digests",
+                    diagnostics={
+                        f"{field}.documents.digest": declared_digest,
+                        "document": path,
+                    },
+                )
+            pairs.append((path, declared_digest))
+        return cls(repository, revision, mode, tuple(sorted(pairs)))
+
+
 @dataclass(frozen=True)
 class ResolvedProfile:
     ref: str
@@ -498,6 +583,8 @@ class CanonicalAuthority:
         *,
         repository: str,
         manifest_path: str = DEFAULT_COMPILER_MANIFEST_PATH,
+        mode: str = "current",
+        expected_identity: AuthorityIdentity | dict[str, Any] | None = None,
     ) -> None:
         if not isinstance(revision, str) or not _FULL_SHA.match(revision):
             raise InvalidRequest(
@@ -506,9 +593,15 @@ class CanonicalAuthority:
             )
         if not isinstance(repository, str) or not repository:
             raise InvalidRequest("authority repository identity required")
+        if not isinstance(mode, str) or mode not in _AUTHORITY_MODES:
+            raise InvalidRequest(
+                "authority mode must be 'current' or 'historical_replay'",
+                diagnostics={"mode": mode},
+            )
         self.root = Path(root)
         self.revision = revision
         self.repository = repository
+        self.mode = mode
         self._cache: dict[str, CanonicalDocument] = {}
         self._objects = _GitObjectStore(self.root)
         self._tree = self._objects.commit_tree(revision)
@@ -549,6 +642,76 @@ class CanonicalAuthority:
             self.load(_sibling(self.compiler_contract.path, name))
             for name in profile_names
         )
+        self.identity = AuthorityIdentity(
+            repository=self.repository,
+            revision=self.revision,
+            mode=self.mode,
+            documents=tuple(
+                sorted((path, doc.digest) for path, doc in self._cache.items())
+            ),
+        )
+        self._verify_expected_identity(expected_identity)
+
+    def _verify_expected_identity(self, expected_identity: Any) -> None:
+        """Refuse a caller-declared identity that the loaded authority does not realize."""
+        if expected_identity is None:
+            return
+        expected = AuthorityIdentity.declared(expected_identity)
+        if expected.repository != self.repository:
+            raise InvalidRequest(
+                "expected identity repository does not match the loaded authority",
+                diagnostics={
+                    "repository": {
+                        "expected": expected.repository,
+                        "observed": self.repository,
+                    }
+                },
+            )
+        if expected.revision != self.revision:
+            raise InvalidRequest(
+                "expected identity revision does not match the loaded authority",
+                diagnostics={
+                    "revision": {
+                        "expected": expected.revision,
+                        "observed": self.revision,
+                    }
+                },
+            )
+        if expected.mode != self.mode:
+            raise InvalidRequest(
+                "expected identity mode does not match the loaded authority",
+                diagnostics={
+                    "mode": {"expected": expected.mode, "observed": self.mode}
+                },
+            )
+        observed = self.identity.document_digests
+        declared_paths = {path for path, _ in expected.documents}
+        extra = sorted(declared_paths - observed.keys())
+        missing = sorted(observed.keys() - declared_paths)
+        if extra:
+            raise UnresolvedReference(
+                "expected identity declares a document the authority did not load",
+                diagnostics={
+                    "document": extra[0],
+                    "extra_documents": extra,
+                    "missing_documents": missing,
+                },
+            )
+        if missing:
+            raise InvalidRequest(
+                "expected identity omits documents the authority loaded",
+                diagnostics={"missing_documents": missing},
+            )
+        for path, declared_digest in expected.documents:
+            if declared_digest != observed[path]:
+                raise InvalidRequest(
+                    "expected document digest does not match the loaded document",
+                    diagnostics={
+                        "document": path,
+                        "expected_digest": declared_digest,
+                        "observed_digest": observed[path],
+                    },
+                )
 
     @staticmethod
     def _names(document: dict[str, Any], key: str) -> list[str]:
