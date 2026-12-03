@@ -171,6 +171,20 @@ After merging #79's head `ffdea06`, `make test-fast` gives 1275 passed,
 They are #79's open product defects (rule-95 class 1), awaiting #79's builder
 fix, and are not failures in this lane.
 
+## Main merged after #80 (`3439cc8`)
+
+#80 added `tests/test_build_rehearsal_venv_harness.py`. On the merge, the guard
+failed with `unselected: ['tests/test_build_rehearsal_venv_harness.py']`, which
+is the gap this lane closes, now caught by the required check.
+
+| Module | Measured | Classification |
+|---|---|---|
+| `tests/test_build_rehearsal_venv_harness.py` | 10 passed, 0.4 s, no external runtime | added to `repo-test-fast` |
+| `tests/test_suite_baseline.py` (with #80's new tests) | 46 passed, 2.0 s | already in `repo-test-fast` |
+
+At this merge, `make test-fast` gives 1293 passed, 2 skipped and 3 failed.
+The 3 failures are the same #79 auditor tests listed above.
+
 ## Known parent-lane state
 
 At #79's earlier head `388a8a5`, `tests/test_authority_pin_move.py` ran
