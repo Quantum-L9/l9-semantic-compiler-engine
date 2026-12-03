@@ -28,6 +28,7 @@ from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.errors import AmbiguousSemantics, UnresolvedReference
 from l9_semantic_compiler.passes.binding_selection import resolve_target_binding
 from l9_semantic_compiler.passes.birth_ready import (
+    BLOCKED_BIRTH_OBLIGATIONS,
     REQUIRED_BIRTH_ARTIFACTS,
     conformance_waiver,
     is_externally_owned,
@@ -217,6 +218,47 @@ def test_a_complete_node_is_birth_ready_and_reports_only_external_unknowns(tmp_p
     ]
     # A verdict is evidence about one build; it is never admission.
     assert verdict["grants_authority"] is False
+
+
+def test_a_complete_node_reports_each_blocked_obligation_with_its_owner(tmp_path):
+    """The verdict is the honest handoff: it names what it does not discharge, never hides it."""
+    args = _declared(tmp_path, runtime=STATE_RUNTIME)
+    node = _compile(args)
+    verdict = verify_birth_ready(
+        node, topology=_topology(args), product_manifest=_manifest(args)
+    )
+    assert verdict["ready"] is True
+    blocked = {entry["obligation"]: entry for entry in verdict["blocked"]}
+    assert set(blocked) == {entry["obligation"] for entry in BLOCKED_BIRTH_OBLIGATIONS}
+    assert all(
+        isinstance(entry["owner"], str) and entry["owner"] for entry in blocked.values()
+    )
+    # Recording the boundary never turns readiness into a refusal.
+    assert verdict["missing"] == []
+
+
+def test_blocked_birth_obligations_name_each_c01_section_3_item():
+    """C01 section 3 lists nine unchecked obligations; each is recorded with its external owner."""
+    owners = {
+        entry["obligation"]: entry["owner"] for entry in BLOCKED_BIRTH_OBLIGATIONS
+    }
+    assert owners == {
+        "node.conformance_suite_run": "l9-conformance",
+        "node.installability_executed": "Core",
+        "node.image_built": "l9-deploy",
+        "node.deployment_targets": "l9-deploy",
+        "node.external_unknowns_resolved": "Gate",
+        "node.secrets_provisioned": "Gate",
+        "node.core_files_stamped": "Core",
+        "node.driver_factory_runtime": "l9-conformance",
+        "node.product_behavior_executed": "l9-conformance",
+    }
+    assert {entry["owner"] for entry in BLOCKED_BIRTH_OBLIGATIONS} == {
+        "l9-conformance",
+        "l9-deploy",
+        "Core",
+        "Gate",
+    }
 
 
 def test_an_undeclared_node_runtime_is_refused_with_its_own_coordinate(tmp_path):

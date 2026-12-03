@@ -24,6 +24,14 @@ Three rules, each derived rather than hardcoded:
    (``conformance_requirements_resolved`` in :func:`..product.compiler.compile_product`). So a
    non-empty declared class set at a successful build *is* the canonical obligation, and
    ``final_conformance_required: false`` against it is an unauthorized opt-out, not a choice.
+
+The obligations strict birth does **not** discharge are recorded, not guessed. Each is an
+execution, environment, release or Core-owned fact that only its owner's repository or runtime can
+establish; no compiler-side check has a repository fact that would discharge it, so this predicate
+reports them with their owner (:data:`BLOCKED_BIRTH_OBLIGATIONS`, surfaced as the verdict's
+``blocked`` field) instead of pretending to have closed them. ``birth_ready`` means "every
+obligation a compiler-side check can discharge from repository facts alone is satisfied", never
+"every obligation of a born node is discharged".
 """
 
 from __future__ import annotations
@@ -72,6 +80,66 @@ REQUIRED_BIRTH_ARTIFACTS = (
     "README.md",
     "Repo.mk",
     "llm.txt",
+)
+
+# The strict-birth obligations this predicate deliberately does not discharge (C01 "What strict
+# birth leaves unchecked", in its order). Each is a fact no repository input can establish: the
+# suite/pip/image/driver/product-behaviour items need execution, and the node identity, secrets,
+# deployment-targets and Core-stamp items are owned by another repository or runtime. They are the
+# handoff, not a defect to paper over: the verdict reports each with its owner and still says
+# "birth_ready" only about what it can actually discharge. The set is a closed literal precisely so
+# that widening it is a visible, reviewable change (as with :data:`EXTERNALLY_OWNED_UNKNOWNS`).
+BLOCKED_BIRTH_OBLIGATIONS = (
+    {
+        "obligation": "node.conformance_suite_run",
+        "owner": "l9-conformance",
+        "detail": "the conformance suite is compiled, never run; only l9-conformance issues the "
+        "final conformance receipt",
+    },
+    {
+        "obligation": "node.installability_executed",
+        "owner": "Core",
+        "detail": "installability is declared, not executed; pip install of the node distribution "
+        "is never run by this compiler",
+    },
+    {
+        "obligation": "node.image_built",
+        "owner": "l9-deploy",
+        "detail": "the Docker image is never built and the container is never run, so the serving "
+        "command is never exercised",
+    },
+    {
+        "obligation": "node.deployment_targets",
+        "owner": "l9-deploy",
+        "detail": "the deployment targets section is human-owned and never emitted or checked",
+    },
+    {
+        "obligation": "node.external_unknowns_resolved",
+        "owner": "Gate",
+        "detail": "node_id, internal_url and the deployment family stay open at birth; they are "
+        "reported, never fabricated",
+    },
+    {
+        "obligation": "node.secrets_provisioned",
+        "owner": "Gate",
+        "detail": "secrets and signing material are named, never verified as provisioned",
+    },
+    {
+        "obligation": "node.core_files_stamped",
+        "owner": "Core",
+        "detail": ".l9/repo-workflow.json, Makefile and requirements-ci.txt are written by Core's "
+        "tools.l9_repo stamp at birth, never by this compiler",
+    },
+    {
+        "obligation": "node.driver_factory_runtime",
+        "owner": "l9-conformance",
+        "detail": "the driver factory is statically checked, never imported or run",
+    },
+    {
+        "obligation": "node.product_behavior_executed",
+        "owner": "l9-conformance",
+        "detail": "product behavior is bound, never executed by the compiler",
+    },
 )
 
 
@@ -255,6 +323,9 @@ def verify_birth_ready(
         "generated": sorted(generated),
         "birth_artifacts": sorted(artifacts),
         "missing": missing,
+        # The handoff: obligations this predicate never discharges, with their external owners.
+        # Recording them keeps the verdict honest without turning readiness into a refusal.
+        "blocked": [dict(entry) for entry in BLOCKED_BIRTH_OBLIGATIONS],
         "externally_owned_unknowns": external,
         "conformance_classes": [
             c
@@ -268,6 +339,7 @@ def verify_birth_ready(
 __all__ = [
     "ASGI_FACTORY",
     "BIRTH_READY_SCHEMA",
+    "BLOCKED_BIRTH_OBLIGATIONS",
     "DEPLOYMENT_COORDINATE",
     "DEPLOYMENT_FIELD",
     "EXTERNALLY_OWNED_UNKNOWNS",
