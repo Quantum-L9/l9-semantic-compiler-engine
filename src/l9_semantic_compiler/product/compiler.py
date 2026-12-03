@@ -57,6 +57,7 @@ from ..passes.node_deploy import (
     image_build,
 )
 from ..passes.node_distribution import (
+    DECLARED,
     NOT_DECLARED,
     PYPROJECT_FILE,
     node_distribution,
@@ -97,6 +98,7 @@ from ..passes.node_docs import (
     document_payload,
 )
 from ..passes.plan import construct_artifact_plan
+from ..passes.realization_closure import compile_realization_closure
 from ..repo_contracts import REPO_CONTRACTS_FILE
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
@@ -3097,7 +3099,13 @@ def compile_node(
     check_packaged_paths(paths, harness)
     if len(paths) != len(set(paths)):
         raise InvalidRequest("duplicate output path", diagnostics={"paths": paths})
-    return NodeBuild(plan, manifest, receipt)
+    build = NodeBuild(plan, manifest, receipt)
+    # Phase A structural closure (fail-closed): only a build that carries both a declared
+    # distribution and a rendered Dockerfile can be sealed, so partial builds keep the
+    # exploratory ABI. A sealed build is refused when its artifacts disagree.
+    if distribution.get("status") == DECLARED and DOCKERFILE in paths:
+        compile_realization_closure(build)
+    return build
 
 
 _BIRTH_FILES = (
