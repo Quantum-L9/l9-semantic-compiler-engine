@@ -244,3 +244,38 @@ def test_audit_mixed_revision_lock_does_not_resolve_implementation_authority(
     )
     with pytest.raises(SemanticCompilerError):
         implementation_authority(lock_path)
+
+
+# ── Auditor findings (PR #79 audit at d18cfb6) ───────────────────────────────
+# compile_product without authority_root labels the manifest with the lock's own
+# effective_revision. A lock coherent at dcd9d009 (every source the replay bytes) that still
+# declares baseline/effective revision acbd296b resolves and is reported as current authority.
+# Builder: do not edit, move or delete this test.
+
+
+def test_audit_historical_lock_is_never_reported_as_current_by_compile_product(
+    tmp_path,
+):
+    import yaml
+
+    from l9_semantic_compiler.product.compiler import compile_product
+
+    args = _derived_state(tmp_path)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV]
+    for name, source in lock["authority"]["current_global_sources"].items():
+        source["source_revision"] = _REPLAY_REV
+        if name in overrides:
+            (lock_path.parent / source["path"]).write_bytes(
+                (_REPLAY / name).read_bytes()
+            )
+            source["blob_sha"] = overrides[name][1]
+            source["semantic_digest"] = overrides[name][2]
+    assert lock["authority"]["baseline_revision"] == _ADMITTED_REV
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=True))
+
+    build = compile_product(**{k: v for k, v in args.items() if k != "authority_root"})
+    label = build.product_manifest["authority"]["authority_revision"]
+    # Resolving dcd9d009 bytes under an acbd296b label is the defect.
+    assert not (build.resolved and label.endswith("@" + _ADMITTED_REV)), label
