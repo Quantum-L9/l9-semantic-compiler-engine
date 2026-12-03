@@ -6,22 +6,22 @@ records, from the repository's own tests and tools (never estimated): which arti
 generates, which are bound to a provider or an external owner, and which are unresolved. Where a
 specimen is not present in this repository it says so and names the owner; nothing is fabricated.
 
-Every claim is cited as a repo-relative `path:line` at the campaign base revision
-`6154e4f8fab50a8d17baade4d6491c3a3c97aace` (this worktree's `HEAD`, equal to the contract
-`base_sha`). Anything not provable from this repository is marked **Unknown** and its external owner
-is named. This file changes no code; it is the only writable artifact of this task.
+Every claim is cited as a repo-relative `path:line` at the citation revision
+`4816abd138f38e8aa0d4a7364096e7464a030217`. That is `main` after PR #71, the revision this
+record's PR branch was cut from, and it is retained on origin. Anything not provable from this
+repository is marked **Unknown** and its external owner is named. This file changes no code.
 
 ## 1. Bases
 
 | Name | Value | Evidence |
 |---|---|---|
-| Campaign base revision (contract `base_sha`) | `6154e4f8fab50a8d17baade4d6491c3a3c97aace` | `git rev-parse HEAD` in this worktree; equals the contract `base_sha` |
-| Working tree before this record | clean (no tracked modifications) | `git status --porcelain` returns empty |
-| Tree/blob ids | read with `git rev-parse 6154e4f:<path>` | in-repo git object store at the base revision |
+| Citation revision | `4816abd138f38e8aa0d4a7364096e7464a030217` | parent of this record's first commit on its PR branch; retained on origin (`main`) |
+| Tree/blob ids | read with `git rev-parse 4816abd:<path>` | git object store at the citation revision |
+| Derivation note | The worker derived this record in a container at campaign commit `6154e4f`. That commit is container-local and does not exist on origin, so no claim is cited against it. Every tree/blob id and every cited `path:line` below was recomputed or compared at `4816abd` and is identical there. | `git rev-parse 6154e4f:<p>` = `git rev-parse 4816abd:<p>` for every specimen path in §2/§2a; `git diff 6154e4f 4816abd` over every cited specimen, test and tool path is empty |
 
 ## 2. Specimen freeze table
 
-| # | Specimen | Repository path | Git id at base revision (`6154e4f`) | Present here? |
+| # | Specimen | Repository path | Git id at citation revision (`4816abd`) | Present here? |
 |---|---|---|---|---|
 | 1 | original State tree | none — not carried (external) | **Unknown** — external object store; only the source revision is recorded | no |
 | 2 | first carried State specimen (`ce0c4973`; not the current one, see §2a) | `tests/specimens/l9-state` | tree `254e0f6f2b009e64c65446563528f1715ecfb13f`; `SPECIMEN.yaml` blob `a30f0d26f3822b94ee5bb80acb7a2e860bd64245` | yes |
@@ -54,8 +54,7 @@ Rows 2b–2d are the comparison baseline for "current State". Rows 1–2 are his
 than `9c97188` exists in this repository. Whether State has moved past it is **Unknown**, and the
 owner is `Quantum-L9/l9-state`.
 
-The worker's base revision `6154e4f` is the campaign integration commit, not a commit on `main`.
-None of the cited specimen or test files differs between it and `main` at publication.
+All ids in §2 and §2a are taken at the citation revision `4816abd` (§1).
 
 ## 3. Per-specimen rows
 
@@ -79,7 +78,7 @@ None of the cited specimen or test files differs between it and `main` at public
   (`Quantum-L9/l9-wip@ce0c4973`, `SPECIMEN.yaml:13,15`).
 - **Unresolved:** not evaluable here; **Unknown** — owner `l9-state`.
 
-### 3.2 Current State specimen — `tests/specimens/l9-state`
+### 3.2 Historical State specimen (first carried, `ce0c4973`) — `tests/specimens/l9-state`
 
 Provenance: `Quantum-L9/l9-wip#27` at `ce0c4973…`, carried as a digest-bound evidence specimen whose
 bytes are "evidence not semantic authority" — `tests/specimens/l9-state/SPECIMEN.yaml:5-9,14-15`.
@@ -216,8 +215,8 @@ named" — `tests/test_fixture_ir.py:26-29`.
 - The original State tree's git tree id (and the tree itself) is **Unknown — not provable from this
   repository**; owner `Quantum-L9/l9-wip` (source revision `ce0c4973…`,
   `tests/specimens/l9-state/SPECIMEN.yaml:13-16`).
-- The State implementation, docs, fixtures, build_state and pack history behind the current State
-  specimen are **not carried** — `tests/specimens/l9-state/SPECIMEN.yaml:22-24` — owner `l9-state`
+- The State implementation, docs, fixtures, build_state and pack history behind the historical first-carried
+  State specimen are **not carried** — `tests/specimens/l9-state/SPECIMEN.yaml:22-24` — owner `l9-state`
   (`Quantum-L9/l9-wip`).
 - Whether the 711da68 conformance suite actually passes at runtime is **Unknown — not provable from
   this repository** (the rehearsal stops at `execution: pending`,
@@ -229,5 +228,5 @@ named" — `tests/test_fixture_ir.py:26-29`.
 - Whether the F1 candidate bytes are admitted (they are `candidate_not_admitted`,
   `SPECIMEN.yaml:8`) is **Unknown — not provable from this repository**; owner `Quantum-L9/.github`.
 
-Every other claim above is provable from this repository at `6154e4f` via the cited `path:line`
+Every other claim above is provable from this repository at `4816abd` via the cited `path:line`
 references. No code is changed by this record.
