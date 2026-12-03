@@ -6,6 +6,13 @@
   "gate_sdk": "bc1c74c06d70126e82eba73c47df8f2f2af4bc2b",
   "l9_conformance": "b9d8153797f053712443e96b328cd49babe4f856"
  },
- "command": "python3 tools/build_rehearsal_venv.py /tmp/l9-e02-rehearsal/venv tests/specimens/l9-state-711da68/repository-spec.yaml /tmp/l9-e02-rehearsal/venv-receipt.json --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b --with pytest==9.1.1",
- "error": "refused by the worker window's permission ceiling: Claude Code's permission mode returned \"This command requires approval\" and did not execute it. The rehearsal toolchain (tools/build_rehearsal_venv.py, tools/rehearse_product.py, tools/run_conformance_suite.py) is not among this contract's pre-authorized validation commands, so no rehearsal venv was built, no Gate_SDK or l9-conformance commit was fetched, and no case outcome is claimed."
+ "command": "python3 tools/build_rehearsal_venv.py <scratch>/venv tests/specimens/l9-state-711da68/repository-spec.yaml <scratch>/venv-receipt.json --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b --with pytest==9.1.1",
+ "error": "the recorded command installs no l9-conformance distribution, so its venv receipt (rehearsal/venv-receipt.json, sha256:0037587a99993b0d622df11fe37b063ec1b5d78f36c05974eb3a810aaf52b3ff) cannot carry the l9-conformance pin. l9-conformance is not among the specimen's packaging.runtime_dependencies, tools/build_rehearsal_venv.py refuses a --pin that replaces no declared requirement and a --with that is not name==version, and no rehearsal tool calls l9-conformance run_closure. The venv was built (exit 0), the rehearsal ran (rehearsal_failed) and the rendered suite executed; an observed record built from that run is refused by tools/suite_baseline.py with exactly: receipt installed l9-conformance commit differs from the declared pin: None != 'b9d8153797f053712443e96b328cd49babe4f856'. The observed run is reported in E02-generated-suite-baseline.md, not claimed here.",
+ "evidence": [
+  "rehearsal/venv-receipt.json",
+  "rehearsal/fixture-ir.json",
+  "rehearsal/conformance_ir.json",
+  "rehearsal/rehearsal_record.json",
+  "rehearsal/pytest.log"
+ ]
 }
