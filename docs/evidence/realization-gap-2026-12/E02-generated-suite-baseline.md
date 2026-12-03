@@ -25,7 +25,26 @@ constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d
 compile the Phase A birth-closure, run l9-conformance `run_closure` with the
 rehearsal interpreter, and record the W0 baseline receipt with per-case verdicts.
 
-## Status: `blocked` (the exact l9-conformance pin does not install)
+## Status: `blocked` (the exact l9-conformance pin does not install, and the runner's closure cannot be built for this specimen as declared)
+
+This record serves PR #62 DevPack v1.2.3's native tasks `TASK-003` (execute the
+rendered suite end to end), `TASK-008` (measure displacement and mutation kill)
+and `TASK-010` (consume the independent birth gate after execution), all three
+**Replay at bc1c74c** (`E01-pr62-disposition.md` §3). Their denominator is kept
+unchanged from `E01-pr62-disposition.md` §2.3:
+
+- **D1** over the subject's 27 executable `fixture_replay` laws (law_index 31 =
+  27 `fixture_replay` + 3 `static_inspection` + 1 `external_runtime_evidence`);
+  `D1_accounted` target 27/27, `D1_asserted` baseline 22/27, target ≥ 24/27.
+- **D2** over 74 fixture cases = **73 executable** + 1 unresolved
+  (`state.create.transport_idempotency_key_must_match_operation`);
+  `D2 = 1 − (handwritten_tests_required / 73)`, hard gate 1.0.
+- **D3** = `killed / (killed + survived)`, floor 0.50, `D3 > 0` hard gate.
+
+None of the three tasks is satisfied by this record. TASK-003 requires execution
+through the pinned l9-conformance runner, and that runner can be neither
+installed at its pin nor fed a closure for this specimen (below). TASK-008 and
+TASK-010 depend on TASK-003's receipt.
 
 Two runs were performed, both at `main` `10421e66b1f0b80b1a6a9250e6ae1b43d5c0f924`
 (the merge of PR #78), with every venv, receipt and output in a scratch directory
@@ -75,9 +94,69 @@ condition under which `E01-pr62-disposition.md` names DEC-10 OPT-10B as the
 amendment path. Choosing that amendment is not this record's decision; it is
 reported here and not exercised.
 
+### The l9-conformance runner: entrypoint, contract, and why it cannot run here
+
+Read-only from `Quantum-L9/l9-conformance@b9d8153797f053712443e96b328cd49babe4f856`:
+
+- **Entrypoint.** `scripts/run_conformance.py` (no path arguments; only
+  `--timeout`) runs `l9_conformance.runner.run_closure(ClosureRunRequest)`. Its
+  inputs live in fixed places under the checkout's `work/`: the compiler's
+  `<out>/conformance/` directory at `work/closure/` (`closure.json`), and the
+  product checkout holding the conformance driver harness at `work/product/`. It
+  writes `work/receipt.json` (`l9-conformance/conformance-receipt@1`). Exit 0 is
+  a pass receipt, 1 a non-pass receipt, and 2 a refusal with no receipt.
+- **Contract.** `ClosureRunRequest(closure_path, product_root, source_revision,
+  timeout_seconds, python_executable, catalog_index)` (`runner.py:105-114`).
+  `verify_closure` checks the `l9.conformance-closure/v1` (`closure.py`): the IR
+  raw digest, the fixture IR, the `law_index`, the byte-exact suite file table,
+  the node artifact manifest, the ruling-D5 harness binding, and the driver
+  digest. Only then does `run` execute each case in a fresh process with
+  `python_executable`.
+- **The runner runs from its source tree.** `runner.py` resolves
+  `REPO_ROOT = Path(__file__).resolve().parents[1]`, `CATALOG_INDEX =
+  REPO_ROOT/catalog/INDEX.yaml` and `SCHEMA_FILE =
+  REPO_ROOT/schemas/conformance-receipt-1.schema.json`. `catalog/` and
+  `schemas/` sit outside the `l9_conformance` package, so the runner needs a
+  checkout at the pin. A wheel install would not carry those directories even
+  if it could be built, which at `b9d8153` it cannot (run 2).
+- **The closure.** The producer is `l9-semantic-compiler birth-closure`
+  (`src/l9_semantic_compiler/product/birth_closure.py`, ADR-0007). It was run on
+  this specimen as committed (copied and prepared exactly as
+  `tools/rehearse_product.py` prepares it, with no declaration changed):
+
+  ```
+  python3 -m l9_semantic_compiler birth-closure --output-dir <scratch>/bc-out --source-root <scratch>/bc/l9-state-711da68
+  ```
+
+  It exited 2 (`UNSATISFIED_PRECONDITION`, "the product requires a conformance
+  closure that cannot be built") with three typed refusals:
+
+  | Refusal | Field | What is missing | Who corrects it |
+  |---|---|---|---|
+  | `source_revision_not_supplied` | `--source-revision` | the run supplied no source revision | the caller; the specimen's provenance `711da6842378eea88d5dace26ffa48bedd632a7b` supplies it |
+  | `conformance_driver_not_declared` | `repository_structure.conformance_driver` | the RepositorySpec declares no driver factory (`module:factory`); `tools/rehearse_product.py` takes it as `--driver`, which `birth-closure` does not | `Quantum-L9/l9-state`: declare `l9_state_conformance_harness.driver:create_driver` in `repository-spec.yaml` |
+  | `l9.semantic-compiler.error/UNRESOLVED_REFERENCE` | node-build | the inbound adapter's `implementation_ref` is `src/l9_state/bindings/gate.py`, a module, not the callable that registers its Gate handlers | `Quantum-L9/l9-state`: name the callable (e.g. `src/l9_state/bindings/gate.py::bind_handlers`) in `product-topology.yaml`, with the RepositorySpec's topology digest updated |
+
+  `tests/test_birth_closure.py` reaches a closure only by patching a copy with
+  exactly these declarations, plus a deployment block. A rehearsal that did the
+  same would assert product declarations the owner has not made, and l9-state is
+  read-only here. So the runner was not run over a patched specimen, and no
+  runner receipt exists.
+
+Consequently the execution evidence below never went through the conformance
+runner. It is bounded, per-case and per-obligation evidence from run 1, and it
+is not a conformance receipt.
+
 ### Run 1: the suite without a harness
 
-The rest of this section describes run 1.
+The rest of this section describes run 1. Each case and obligation is
+dispositioned individually in `E02/rehearsal/dispositions.json`. That file is
+derived deterministically from run 1's `rehearsal_record.json`,
+`conformance_ir.json` and `fixture-ir.json`, and it is digest-bound to the
+receipt, record, log, suite, closure, conformance IR and outcomes. Nothing in
+it is collapsed into a PASS: 73 cases are `observed_pass_bounded`, 1 is
+`unresolved`, 24 obligations are `observed_pass_bounded` and 7 are
+`unresolved`, each with its reason and owner.
 
 ### What ran, exactly
 
@@ -139,10 +218,23 @@ The one non-passing case, classified per rule 95:
   `fixture_ir@1` context surface. This is the expected outcome of an unresolved
   case, not a product defect.
 
-The seven `unresolved` obligation verdicts (`STATE-BIRTH-001`, `STATE-BUDGET-002`,
-`STATE-DOMAIN-001`, `STATE-GATE-001`, `STATE-IDEMP-001`, `STATE-PROBLEM-001`,
-`STATE-PROVIDER-001`) are the rehearsal's obligation-level aggregation. They are
-reported as observed and are not case counts.
+The seven `unresolved` obligations are the rehearsal's obligation-level
+aggregation and are not case counts. Each is dispositioned here; the reasons
+are the conformance IR's own:
+
+| Obligation | Verification class | Disposition and reason | Owner |
+|---|---|---|---|
+| `obl.STATE-BIRTH-001` | `static_inspection` | unresolved: static inspection is never proven by fixture replay | `Quantum-L9/l9-state` (static evidence) |
+| `obl.STATE-DOMAIN-001` | `static_inspection` | unresolved: same | `Quantum-L9/l9-state` (static evidence) |
+| `obl.STATE-PROVIDER-001` | `static_inspection` | unresolved: same | `Quantum-L9/l9-state` (static evidence) |
+| `obl.STATE-BUDGET-002` | `external_runtime_evidence` | unresolved: external runtime evidence is never proven by fixture replay | `Quantum-L9/l9-state` (runtime evidence) |
+| `obl.STATE-GATE-001` | `fixture_replay` | unresolved: a witness case is unresolved (the transport-idempotency case) | `Quantum-L9/l9-state` |
+| `obl.STATE-IDEMP-001` | `fixture_replay` | unresolved: same witness case | `Quantum-L9/l9-state` |
+| `obl.STATE-PROBLEM-001` | `fixture_replay` | unresolved: same witness case | `Quantum-L9/l9-state` |
+
+These 3 + 1 non-fixture obligations are the 4 laws that D1's denominator
+excludes (31 = 27 + 3 + 1). The other 24 obligations are
+`observed_pass_bounded`, listed in `dispositions.json`.
 
 ### Digests bound from the executed suite
 
@@ -245,7 +337,8 @@ record is `blocked`, the record itself carries no count.
 - `docs/evidence/realization-gap-2026-12/E02/rehearsal/` holds both runs'
   evidence, copied from the scratch output. `harness-install.log` is run 2's
   (sha256 `9dc8bce8783bc61307c07c2df6e53d5cae148e9623d9ab3859db87b4f863c30e`
-  as committed). The rest are run 1's. File sha256 digests as committed:
+  as committed). `dispositions.json` is derived from run 1's files (above).
+  The rest are run 1's. File sha256 digests as committed:
   - `venv-receipt.json`: `0037587a99993b0d622df11fe37b063ec1b5d78f36c05974eb3a810aaf52b3ff`
     (byte-identical to the run's receipt)
   - `fixture-ir.json` (regenerated, bound as above): `7d2df8efa86b1c0d7244aed7a6b81f7a935e00432b4112e9f07c9ab257438d72`
