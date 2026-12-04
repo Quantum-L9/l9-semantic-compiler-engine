@@ -118,17 +118,17 @@ from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 
 # The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
-# meaning it implements. Every consumed catalog must be bound at exactly this revision: a lock that
-# mixes revisions, or names any other one, resolves nothing.
+# meaning it implements. Every consumed catalog of a *current* lock must be bound at exactly this
+# revision: a lock that mixes revisions, or names any other revision as current, resolves nothing.
+# A lock pinned to a prior canonical revision still resolves, but only through the historical-replay
+# pin table below (authority mode ``historical_replay``), never as current authority.
 #
-# This revision is Quantum-L9/.github main at dcd9d009 (2026-11-11, #239: Semantic Foundation
-# v3.36.0, ADR-033). The repository owner directed that the engine admit it ("update the engine to
-# admit dcd9d009", 2026-11-13); it replaces the prior pin b085dba0, an ancestor of it. Every catalog
-# pinned below is byte-identical at both revisions (same semantics/ path, git blob and semantic
-# digest), so the meaning this compiler implements is unchanged; only the bound revision moves.
-# Selecting this revision is the owner's decision, not evidence that any particular release in its
-# history is admitted.
-_CANONICAL_AUTHORITY_REVISION = "dcd9d0092740756c19ac681d399bd438409bdc52"
+# This revision is Quantum-L9/.github main at acbd296b (admitted v3.46.0). It replaces the prior pin
+# dcd9d009 (v3.36.0). Four consumed catalogs change bytes at this revision (binding_catalog.yaml,
+# product_topology.schema.yaml, repository_registry.yaml, technology_capabilities.yaml); the other
+# pinned catalogs are byte-identical at dcd9d009 and keep their coordinates. Selecting this revision
+# is the owner's decision, not evidence that any particular release in its history is admitted.
+_CANONICAL_AUTHORITY_REVISION = "acbd296b0714d83000e4262c737e4aa34ace32d3"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -165,20 +165,20 @@ _CANONICAL_CATALOG_PINS = {
     ),
     _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
         "l9.schema/product-topology@1",
-        "a0aecfddae89425f54ed55340f3a71dd18e73c17",
-        "sha256:3bf12a6549b45c804d24c87c5f4599becbbe1115c254de31adebb89032e70598",
+        "2902124623f9c5eb60bfcd2390f052ac466dd848",
+        "sha256:0dd59467ce6a22d6eb18b9be5386bc34b2ade305a24a94d5da088016b0175a82",
     ),
     _REPOSITORY_REGISTRY_CATALOG: (
         "l9.repository-registry/global@1",
-        "25e281d388d9acb92f563426756e1b0e15571ba6",
-        "sha256:cb8a9b0f27d3b7dce453cb92bb2dfd833d63de91252c64c9a42142ae0aab04df",
+        "5f00e5211dc8b10ef2e497733ad44fdc9d8003a9",
+        "sha256:5b6d6ba951420d887e5f5eb422f84c0719808480e74e5ca044e6b1536428e4aa",
     ),
     # Stage 14 (implementation) authority: the target-binding catalog, the ImplementationIR
     # structural contract, and the technology registry the binding's technologies must resolve in.
     _BINDING_CATALOG: (
         "l9.binding-catalog/global@1",
-        "b759261ad9484ec94a86e206cc3875008a29e546",
-        "sha256:c0d8c06da3409bf056e3219e78c073ab0d933407eec1c28901d31b6c2835b839",
+        "55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1",
+        "sha256:443642128db793f544d1340ac9adff64a8f51e31af1e97a506640b9ffa9eb75c",
     ),
     _IMPLEMENTATION_IR_SCHEMA_CATALOG: (
         "l9.schema/implementation-ir@1",
@@ -187,10 +187,53 @@ _CANONICAL_CATALOG_PINS = {
     ),
     _TECHNOLOGY_CAPABILITIES_CATALOG: (
         "l9.technology-capabilities/global@1",
-        "6925c6963b60b1fd1d631da37229e82a7d28bb28",
-        "sha256:93dbcfcb6416416e93cfedb6d14a1c0fb70e57a1403e2ae2e4af4db73e8521f7",
+        "153ae7e7af5a89965990e061e5d94180b6d3a9b6",
+        "sha256:849867e49f8b219aa47d9421bec18fc92e25162f2099d06756ec8e30352dbb20",
     ),
 }
+
+# Historical replay pins: for each prior canonical revision whose derived locks this compiler still
+# resolves, the catalog coordinates whose bytes changed when the pin moved. A lock whose
+# ``source_revision`` is a historical revision resolves only against these overrides (authority mode
+# ``historical_replay``, see engine/registry.py), never as current authority and never mixed with the
+# current revision. The catalogs absent from a revision's overrides are byte-identical to the current
+# pin, so the current coordinates apply.
+_HISTORICAL_REPLAY_CATALOG_PINS = {
+    "dcd9d0092740756c19ac681d399bd438409bdc52": {
+        _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
+            "l9.schema/product-topology@1",
+            "a0aecfddae89425f54ed55340f3a71dd18e73c17",
+            "sha256:3bf12a6549b45c804d24c87c5f4599becbbe1115c254de31adebb89032e70598",
+        ),
+        _REPOSITORY_REGISTRY_CATALOG: (
+            "l9.repository-registry/global@1",
+            "25e281d388d9acb92f563426756e1b0e15571ba6",
+            "sha256:cb8a9b0f27d3b7dce453cb92bb2dfd833d63de91252c64c9a42142ae0aab04df",
+        ),
+        _BINDING_CATALOG: (
+            "l9.binding-catalog/global@1",
+            "b759261ad9484ec94a86e206cc3875008a29e546",
+            "sha256:c0d8c06da3409bf056e3219e78c073ab0d933407eec1c28901d31b6c2835b839",
+        ),
+        _TECHNOLOGY_CAPABILITIES_CATALOG: (
+            "l9.technology-capabilities/global@1",
+            "6925c6963b60b1fd1d631da37229e82a7d28bb28",
+            "sha256:93dbcfcb6416416e93cfedb6d14a1c0fb70e57a1403e2ae2e4af4db73e8521f7",
+        ),
+    },
+}
+
+
+def _catalog_pins_for_revision(revision: str) -> dict | None:
+    """Catalog coordinates for a lock's ``source_revision``, or None when the revision is unknown."""
+    if revision == _CANONICAL_AUTHORITY_REVISION:
+        return _CANONICAL_CATALOG_PINS
+    overrides = _HISTORICAL_REPLAY_CATALOG_PINS.get(revision)
+    if overrides is None:
+        return None
+    return {**_CANONICAL_CATALOG_PINS, **overrides}
+
+
 # ProductManifest sections carried exactly when the source topology declares them
 # (product_manifest.schema.yaml, v3.29.0).
 _MANIFEST_DECLARED_SECTIONS = ("interfaces", "effects")
@@ -210,19 +253,62 @@ def _git_blob_sha(raw: bytes) -> str:
     ).hexdigest()
 
 
-def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
-    pin = _CANONICAL_CATALOG_PINS.get(name) if isinstance(name, str) else None
-    if pin is None:
+def _lock_source_revision(lock: dict) -> str | None:
+    """The one ``source_revision`` every consumed catalog of *lock* is bound at, else None.
+
+    Revision coherence: a lock resolves only when every one of its ``current_global_sources`` that
+    is bound to a canonical revision (carries ``source_revision``) names the same non-empty
+    revision. Sources that carry no ``source_revision`` are not revision-bound and do not count;
+    a pinned catalog among them resolves nothing anyway (see :func:`_pinned_catalog`). A lock with
+    no revision-bound source, a malformed revision, or catalogs at different revisions (for example
+    one catalog at a historical revision and the rest at the current one) has no single revision
+    and resolves no catalog on any path.
+    """
+    authority = lock.get("authority")
+    sources = (
+        authority.get("current_global_sources") if isinstance(authority, dict) else None
+    )
+    if not isinstance(sources, dict):
         return None
-    artifact_id, blob_sha, semantic_digest = pin
+    revisions = set()
+    for source in sources.values():
+        if not isinstance(source, dict) or source.get("source_revision") is None:
+            continue
+        revision = source["source_revision"]
+        if not isinstance(revision, str) or not revision:
+            return None
+        revisions.add(revision)
+    return revisions.pop() if len(revisions) == 1 else None
+
+
+def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
+    if not isinstance(name, str):
+        return None
     source = (lock.get("authority", {}).get("current_global_sources", {}) or {}).get(
         name, {}
     ) or {}
+    source_revision = source.get("source_revision")
+    if not isinstance(source_revision, str) or not source_revision:
+        return None
+    # Never mixed: a catalog at the current revision is current authority on its own (a stale or
+    # foreign sibling is refused individually); a catalog at any other revision is a historical
+    # replay and resolves only when the whole lock is coherent at that one revision.
+    if (
+        source_revision != _CANONICAL_AUTHORITY_REVISION
+        and source_revision != _lock_source_revision(lock)
+    ):
+        return None
+    pins = _catalog_pins_for_revision(source_revision)
+    if pins is None:
+        return None
+    pin = pins.get(name)
+    if pin is None:
+        return None
+    artifact_id, blob_sha, semantic_digest = pin
     path = source.get("path")
     if (
         source.get("blob_sha") != blob_sha
         or source.get("semantic_digest") != semantic_digest
-        or source.get("source_revision") != _CANONICAL_AUTHORITY_REVISION
     ):
         return None
     if not isinstance(path, str) or not path.strip():
@@ -1333,6 +1419,125 @@ def _effective_authority_revision(revision: str) -> str:
     return f"{_CANONICAL_AUTHORITY_REPOSITORY}@{revision}"
 
 
+def _revision_label_problem(lock: dict, label: Any) -> str | None:
+    """Why *lock*'s revision labels may not stand over its catalogs' bytes, else None.
+
+    The bytes decide; a label never grants authority. The labels are *label* (normally the lock's
+    ``effective_revision``, judged by its part after the last ``@``) and the lock's
+    ``baseline_revision``. With the lock's one source revision R (:func:`_lock_source_revision`):
+
+    * a label that names a pinned revision (:func:`_names_pinned_revision`: canonical, or a
+      stripped and lower-cased prefix of at least 7 characters) must name R itself;
+    * a lock coherent at a historical pinned R resolves only when its ``effective_revision`` names
+      R exactly (:func:`_names_revision_exactly`): canonical 40-hex or a lowercase prefix of at
+      least 7 characters;
+    * any other label (an unpinned revision, a non-revision label, an abbreviation shorter than 7
+      characters) names no pinned revision and is accepted only over bytes coherent at the current
+      pin, where the manifest's revision comes from the bytes (:func:`_byte_authority_revision`).
+
+    Coherence of the bytes themselves (mixed or unpinned) is :func:`_lock_coherence_problem`.
+    """
+    source_revision = _lock_source_revision(lock)
+    authority = lock.get("authority")
+    claims = {
+        "effective_revision": label.rpartition("@")[2]
+        if isinstance(label, str) and "@" in label
+        else None,
+        "baseline_revision": authority.get("baseline_revision")
+        if isinstance(authority, dict)
+        else None,
+    }
+    for field, claimed in claims.items():
+        named = _names_pinned_revision(claimed)
+        if named is not None and named != source_revision:
+            return (
+                f"{field} names {named!r}; the catalogs are bound at "
+                f"{source_revision!r}"
+            )
+    if (
+        source_revision is not None
+        and source_revision != _CANONICAL_AUTHORITY_REVISION
+        and source_revision in _HISTORICAL_REPLAY_CATALOG_PINS
+    ):
+        for field, claimed in claims.items():
+            if field == "baseline_revision" and claimed is None:
+                continue
+            if not _names_revision_exactly(claimed, source_revision):
+                return (
+                    f"a lock at historical revision {source_revision!r} resolves only under "
+                    f"labels naming it exactly; {field} is {claimed!r}"
+                )
+    return None
+
+
+def _byte_authority_revision(lock: dict, label: Any) -> Any:
+    """The manifest's authority revision for a consumed, coherent lock whose labels passed.
+
+    Always derived from the bytes: ``Quantum-L9/.github@<the lock's one pinned source revision>``,
+    whatever the label says (an unpinned revision, a non-revision label, an abbreviation, another
+    case). The label itself is never authority; compile_product keeps a differing one only in the
+    non-authoritative ``declared_labels`` provenance field. A lock with no single pinned revision
+    has no derivable revision and keeps *label* (it is refused elsewhere).
+    """
+    source_revision = _lock_source_revision(lock)
+    if source_revision is None or _catalog_pins_for_revision(source_revision) is None:
+        return label
+    return _effective_authority_revision(source_revision)
+
+
+# The shortest abbreviation that names a pinned revision. Shorter spellings name none and are
+# accepted only over bytes coherent at the current pin (never over historical or mixed bytes).
+_MIN_REVISION_ABBREVIATION = 7
+
+
+def _names_pinned_revision(claimed: Any) -> str | None:
+    """The pinned revision *claimed* names (exactly, or stripped/lower-cased 7+ prefix), else None."""
+    if not isinstance(claimed, str):
+        return None
+    normalized = claimed.strip().lower()
+    if len(normalized) < _MIN_REVISION_ABBREVIATION:
+        return None
+    for revision in (_CANONICAL_AUTHORITY_REVISION, *_HISTORICAL_REPLAY_CATALOG_PINS):
+        if revision.startswith(normalized):
+            return revision
+    return None
+
+
+def _names_revision_exactly(claimed: Any, revision: str) -> bool:
+    """True when *claimed* is *revision* in canonical form or a lowercase prefix of 7+ of it."""
+    return (
+        isinstance(claimed, str)
+        and len(claimed) >= _MIN_REVISION_ABBREVIATION
+        and claimed == claimed.strip().lower()
+        and revision.startswith(claimed)
+    )
+
+
+def _lock_coherence_problem(lock: dict) -> str | None:
+    """Why *lock*'s bytes are not bound at one pinned revision, whatever its labels say, else None.
+
+    A lock with revision-bound catalogs must carry one ``source_revision`` across all of them
+    (:func:`_lock_source_revision`), and that revision must have a pin table. A mixed lock, or one
+    at an unpinned revision, is refused on every path; labels cannot make it coherent.
+    """
+    authority = lock.get("authority")
+    sources = (
+        authority.get("current_global_sources") if isinstance(authority, dict) else None
+    )
+    if not isinstance(sources, dict) or not any(
+        isinstance(source, dict) and source.get("source_revision") is not None
+        for source in sources.values()
+    ):
+        return None
+    source_revision = _lock_source_revision(lock)
+    if source_revision is None or _catalog_pins_for_revision(source_revision) is None:
+        return (
+            "the lock's catalogs are not bound at one pinned revision: "
+            f"{source_revision!r}"
+        )
+    return None
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Per-class conformance profile bindings (ADR-0008)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1887,6 +2092,10 @@ def verify_product_lock(
     sources = authority.get("current_global_sources")
     if not isinstance(sources, dict):
         return [*failures, "current_global_sources"]
+    # The same revision-coherence helper every other resolution path uses: a verified lock is
+    # bound at exactly one revision, and that revision is the current one.
+    if _lock_source_revision(lock) != _CANONICAL_AUTHORITY_REVISION:
+        failures.append("source_revision_incoherent_or_not_current")
     store: _GitObjectStore | None
     tree: str | None
     try:
@@ -2029,6 +2238,34 @@ def compile_product(
         authority_revision_missing = (
             not isinstance(authority_revision, str) or not authority_revision.strip()
         )
+    # Coherence comes from the bytes: a consumed lock with revision-bound catalogs is bound at one
+    # pinned revision, whatever its labels say; a mixed or unpinned lock is refused (its stray
+    # catalogs are still refused one by one by _pinned_catalog, so their own diagnostics remain).
+    lock_incoherent = bool(lock) and _lock_coherence_problem(lock) is not None
+    # A label naming a known revision (in any spelling) must name exactly that one revision. A lock
+    # that mislabels its bytes is not consumed and nothing is labelled from it.
+    label_incoherent = (
+        bool(lock) and _revision_label_problem(lock, authority_revision) is not None
+    )
+    if label_incoherent:
+        lock = {}
+        authority_revision = None
+    # Every authority field of the manifest carries the revision derived from the bytes. A label
+    # the lock declared differently survives only in the non-authoritative `declared_labels`
+    # provenance field, which no resolution path reads.
+    declared_labels: dict[str, Any] = {}
+    byte_baseline: Any = (lock.get("authority", {}) or {}).get("baseline_revision")
+    if lock and not lock_incoherent and not authority_revision_missing:
+        # A lock that states no revision label at all stays unresolved
+        # (authority.effective_revision is required).
+        derived = _byte_authority_revision(lock, authority_revision)
+        source_revision = _lock_source_revision(lock)
+        if derived != authority_revision:
+            declared_labels["effective_revision"] = authority_revision
+        if source_revision is not None and byte_baseline != source_revision:
+            declared_labels["baseline_revision"] = byte_baseline
+            byte_baseline = source_revision
+        authority_revision = derived
 
     # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
     # and only from the exact path it declares.
@@ -2072,6 +2309,22 @@ def compile_product(
         + (
             ["authority-lock: authority.effective_revision"]
             if authority_revision_missing
+            else []
+        )
+        + (
+            [
+                "authority-lock: revision label disagrees with the source revision"
+                " of its catalogs"
+            ]
+            if label_incoherent
+            else []
+        )
+        + (
+            [
+                "authority-lock: catalogs are not bound at one pinned source revision"
+                " (mixed or unpinned lock)"
+            ]
+            if lock_incoherent
             else []
         )
     )
@@ -2460,9 +2713,10 @@ def compile_product(
             "semantic_owner": t["identity"]["semantic_owner"],
             "authority_revision": authority_revision,
             "authority_lock_schema": lock.get("schema"),
-            "global_baseline_revision": lock.get("authority", {}).get(
-                "baseline_revision"
-            ),
+            "global_baseline_revision": byte_baseline,
+            # Non-authoritative provenance: what the lock declared where it differs from the
+            # bytes. Absent when the lock's labels already name its bytes' revision.
+            **({"declared_labels": declared_labels} if declared_labels else {}),
         },
         "identity": t.get("identity", {}),
         "requirements": t.get("requirements", {}),
@@ -2602,16 +2856,20 @@ def implementation_authority(authority_lock_path) -> ImplementationAuthority:
         for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
     }
     missing = sorted(name for name, document in documents.items() if document is None)
-    if missing:
+    lock_revision = _lock_source_revision(lock)
+    if missing or lock_revision is None:
         raise UnresolvedReference(
-            "implementation authority catalogs are not bound at the pinned canonical revision",
+            "implementation authority catalogs are not bound at one pinned revision",
             diagnostics={
                 "catalogs": missing,
+                "lock_revision": lock_revision,
                 "revision": _CANONICAL_AUTHORITY_REVISION,
             },
         )
+    # The authority is labelled with the lock's one source revision: a historical replay (a lock
+    # coherent at a prior revision) is never labelled as the current revision.
     return ImplementationAuthority(
-        revision=_CANONICAL_AUTHORITY_REVISION,
+        revision=lock_revision,
         schema=documents[_IMPLEMENTATION_IR_SCHEMA_CATALOG] or {},
         binding_catalog=documents[_BINDING_CATALOG] or {},
         technology_catalog=documents[_TECHNOLOGY_CAPABILITIES_CATALOG] or {},

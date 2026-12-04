@@ -49,7 +49,7 @@ from test_product import _DERIVED_LOCK, _canonical_authority_store
 
 _SPECIMEN = Path(__file__).parent / "specimens" / "content-to-record"
 
-_AUTHORITY_REVISION = "dcd9d0092740756c19ac681d399bd438409bdc52"
+_AUTHORITY_REVISION = "acbd296b0714d83000e4262c737e4aa34ace32d3"
 
 # The pack's own declared unknowns (product-topology `unknowns.material` + repository-spec +
 # workflow-spec). Every one of these is an owner action, not a compiler defect.
