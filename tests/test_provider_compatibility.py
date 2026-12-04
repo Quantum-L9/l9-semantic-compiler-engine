@@ -13,6 +13,7 @@ convention, so it lives here in the test harness and not in the evaluator.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import hashlib
 import inspect
 import os
@@ -114,14 +115,8 @@ def _run(doc: dict, technology_capabilities, ledger_bindings) -> dict:
     admission = case.get("admission", pc.ADMITTED)
     semantics = pc.admitted_semantics(technology_capabilities, admission=admission)
     if case.get("token_definitions") != "@ledger":
-        semantics = pc.CapabilitySemantics(
-            definitions=case.get("token_definitions") or {},
-            aliases=semantics.aliases,
-            rule_order=semantics.rule_order,
-            overall=semantics.overall,
-            empty_result=semantics.empty_result,
-            outcomes=semantics.outcomes,
-            receipt_family=semantics.receipt_family,
+        semantics = dataclasses.replace(
+            semantics, definitions=case.get("token_definitions") or {}
         )
     ref = case.get("provider_binding")
     if isinstance(ref, str) and ref.startswith("@ledger:"):
@@ -429,3 +424,69 @@ def test_the_binding_digest_is_the_canonical_registered_entry(ledger_bindings):
         pc.digest(ledger_bindings["l9.binding/provider/mongodb@1"])
         == "sha256:02e256c0f406552a503e19fbf155f12e8579a3d3b375bf1d138b236af133c8ca"
     )
+
+
+# ---------------------------------------------------------------------------
+# Review finding (#87): a receipt binds an explicit, declared deployment profile
+# ---------------------------------------------------------------------------
+
+
+def _p01_case_with_receipt(deployment, receipt_deployment):
+    doc = copy.deepcopy(
+        _load(
+            FIXTURES
+            / "positive/p01_admitted_facts_without_receipt_are_semantic_only.yaml"
+        )
+    )
+    case = doc["case"]
+    case["required_capabilities"] = ["conditional_updates"]
+    case["deployment_profile"] = deployment
+    receipt = {
+        "family": "l9.receipt/conformance@1",
+        "provider_binding_id": case["provider_binding"]["id"],
+        "provider_binding_digest_sha256": "@binding",
+        "token": "conditional_updates",
+        "probe_id": "l9.probe/datastore/conditional-updates@1",
+        "provider_server_version": case["server_version"],
+        "verdict": "pass",
+        "executed_at": "2026-11-11T00:00:00Z",
+        "executor_identity": "l9.actor-registry/global@1#claude-code",
+        "subject_kind": "live_deployment",
+    }
+    if receipt_deployment is not None:
+        receipt["deployment_profile"] = receipt_deployment
+    case["receipts"] = [receipt]
+    return doc
+
+
+@pytest.mark.parametrize(
+    ("deployment", "receipt_deployment"),
+    [(None, None), ("unknown", "unknown"), ("replica_set", None)],
+    ids=["both_missing", "both_unknown", "receipt_missing"],
+)
+def test_a_receipt_without_an_explicit_deployment_never_qualifies(
+    deployment, receipt_deployment, technology_capabilities, ledger_bindings
+):
+    # conditional_updates declares no requires_deployment, so only the receipt can tie the
+    # qualification to a deployment; a missing or unknown one leaves the token semantic.
+    doc = _p01_case_with_receipt(deployment, receipt_deployment)
+    token = _run(doc, technology_capabilities, ledger_bindings)["tokens"][
+        "conditional_updates"
+    ]
+    assert token["result"] == pc.SEMANTIC
+    assert token["receipts_ignored"] == 1
+
+
+def test_a_receipt_with_the_declared_deployment_still_qualifies(
+    technology_capabilities, ledger_bindings
+):
+    doc = _p01_case_with_receipt("replica_set", "replica_set")
+    token = _run(doc, technology_capabilities, ledger_bindings)["tokens"][
+        "conditional_updates"
+    ]
+    assert token == {
+        "canonical": "conditional_updates",
+        "result": pc.RUNTIME,
+        "rule": "D2-EVAL-08",
+        "receipts_ignored": 0,
+    }

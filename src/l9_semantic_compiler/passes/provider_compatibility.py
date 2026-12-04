@@ -60,6 +60,10 @@ class CapabilitySemantics:
     empty_result: Any
     outcomes: Mapping[str, str]
     receipt_family: Any
+    # capability_definitions.runtime_receipt.additional_bound_coordinates
+    receipt_coordinates: tuple[str, ...] = ()
+    # capability_definitions.deployment_profiles
+    deployment_profiles: tuple[str, ...] = ()
 
 
 def admitted_semantics(
@@ -96,6 +100,10 @@ def admitted_semantics(
             empty_result=tiers.get("empty_required_capabilities"),
             outcomes=dict(tiers.get("technology_binding_outcomes") or {}),
             receipt_family=receipt.get("family"),
+            receipt_coordinates=tuple(
+                receipt.get("additional_bound_coordinates") or ()
+            ),
+            deployment_profiles=tuple(block.get("deployment_profiles") or ()),
         )
     )
 
@@ -218,6 +226,18 @@ class _Context:
     ) -> bool:
         """D2-EVAL-09, inverted: True only for a receipt that is not ignored."""
         if receipt.get("family") != self.semantics.receipt_family:
+            return False
+        # Every admitted bound coordinate must be present: a receipt that omits one binds
+        # nothing, even when the evaluation's own value is missing too.
+        for coordinate in self.semantics.receipt_coordinates:
+            if not str(receipt.get(coordinate) or "").strip():
+                return False
+        # The deployment profile a receipt binds must be a known, declared one.
+        if (
+            self.deployment in (None, "unknown")
+            or receipt.get("deployment_profile")
+            not in self.semantics.deployment_profiles
+        ):
             return False
         if not str(receipt.get("executor_identity") or "").strip():
             return False
@@ -400,6 +420,13 @@ def _checked(semantics: CapabilitySemantics) -> CapabilitySemantics:
     if semantics.empty_result not in results:
         raise UnresolvedReference(
             f"{TIERS_REF}: empty_required_capabilities {semantics.empty_result!r} is not a result"
+        )
+    if "deployment_profile" not in semantics.receipt_coordinates or not (
+        semantics.deployment_profiles
+    ):
+        raise UnresolvedReference(
+            "capability_definitions.runtime_receipt.additional_bound_coordinates and "
+            "deployment_profiles must declare the deployment a receipt binds"
         )
     if not isinstance(semantics.receipt_family, str) or not semantics.receipt_family:
         raise UnresolvedReference(
