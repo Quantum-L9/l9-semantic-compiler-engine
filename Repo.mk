@@ -37,6 +37,65 @@ repo-check: ## ruff check, ruff format --check, mypy
 	@$(PYTHON) -m ruff format --check .
 	@$(PYTHON) -m mypy
 
+# Test modules deliberately NOT in repo-test-fast; each still runs in repo-test.
+# tests/test_ci_selection_guard.py (itself fast-selected) fails when a
+# tests/test_*.py is in neither list, so a new module cannot silently drop out
+# of the required check. Every entry carries its reason on the comment line
+# directly above it; the time is its own measured wall time on 2026-12-03
+# (whole suite ~11 min serial; repo-test-fast ~1.5 min). A module under ~6 s
+# with no external runtime belongs in repo-test-fast instead.
+REPO_TEST_SLOW :=
+# Expense, 10.9 s: cross-repository acceptance: compiles the l9-state candidate product end to end.
+REPO_TEST_SLOW += tests/test_acceptance_l9_state.py
+# Expense, 12.6 s: authority identity regressions.
+REPO_TEST_SLOW += tests/test_authority_identity.py
+# Expense, 24.5 s: node-birth closure: conformance closure for every factory birth.
+REPO_TEST_SLOW += tests/test_birth_closure.py
+# Expense, 40.7 s: node-birth acceptance: the strict birth-ready predicate and one-command CLI.
+REPO_TEST_SLOW += tests/test_birth_ready.py
+# Expense, 7.0 s: synthesis suite: candidate CLI end to end.
+REPO_TEST_SLOW += tests/test_candidate_synthesis_cli.py
+# Expense, 11.5 s: synthesis suite: typed-failure boundaries.
+REPO_TEST_SLOW += tests/test_candidate_typed_boundaries.py
+# Expense, 24.4 s: end-to-end product: catalog-declared provenance over compiled products.
+REPO_TEST_SLOW += tests/test_composition_provenance.py
+# Expense, 14.2 s: node-birth: conformance harness roots over generated nodes.
+REPO_TEST_SLOW += tests/test_harness_roots.py
+# Expense, 17.2 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.
+REPO_TEST_SLOW += tests/test_implementation.py
+# Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
+REPO_TEST_SLOW += tests/test_node_birth.py
+# Expense, 6.2 s: node-birth: distribution pyproject over generated nodes.
+REPO_TEST_SLOW += tests/test_node_distribution.py
+# Expense, 14.2 s: node-birth: declared lifecycle and CLI boundaries over generated nodes.
+REPO_TEST_SLOW += tests/test_node_lifecycle.py
+# Expense, 9.6 s: node-birth: emitted repository contracts of the birth package.
+REPO_TEST_SLOW += tests/test_node_repo_contracts.py
+# Expense, 28.6 s: end-to-end product: source-class dispatch over compiled products.
+REPO_TEST_SLOW += tests/test_payload_validation_protocol.py
+# Expense, 16.8 s: end-to-end product: per-class conformance profiles and fixture cases.
+REPO_TEST_SLOW += tests/test_per_class_conformance.py
+# Expense, 68.8 s: end-to-end product: the full product build suite.
+REPO_TEST_SLOW += tests/test_product.py
+# Expense, 62.7 s: end-to-end product: the projection suite.
+REPO_TEST_SLOW += tests/test_projection.py
+# Expense, 7.1 s: end-to-end product: source-class-scoped projection compiles.
+REPO_TEST_SLOW += tests/test_projection_source_classes.py
+# Expense, 21.4 s: node-birth: Stage 15 Python Gate Node package; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
+REPO_TEST_SLOW += tests/test_python_node.py
+# Expense, 11.9 s: end-to-end product: sealed structural closure over compile_node output.
+REPO_TEST_SLOW += tests/test_realization_closure.py
+# Expense, 12.8 s: rehearsal suite: conformance rehearsal on published l9-state candidates.
+REPO_TEST_SLOW += tests/test_rehearsal_state.py
+# Expense, 75.3 s: synthesis suite: non-admitted candidate binding.
+REPO_TEST_SLOW += tests/test_schema_synthesis_binding.py
+# Expense, 21.1 s: synthesis suite: schema-synthesis diagnostics.
+REPO_TEST_SLOW += tests/test_schema_synthesis_diagnostic.py
+# Expense, 19.9 s: synthesis suite: synthesis prototype end to end.
+REPO_TEST_SLOW += tests/test_schema_synthesis_end_to_end.py
+# External runtime: needs an l9-state checkout (L9_STATE_SOURCE), its interpreter and mongod; the repository's most expensive test when provisioned (skips without it, 1.7 s).
+REPO_TEST_SLOW += tests/test_state_runtime_acceptance.py
+
 # make-v2's bounded pull-request selection. Core's required check runs this,
 # not repo-test, on pull requests, merge groups and pushes; its expense judge
 # accepts only literal test paths here (`pytest tests` is REPO_TEST_FULL).
@@ -44,11 +103,12 @@ repo-check: ## ruff check, ruff format --check, mypy
 # incremental passes, guards and the failure taxonomy, seeds and self-hosting,
 # recovery and hardening, reference integrity, the authority and stage gates,
 # schema pins/capabilities/candidate grammar, conformance and fixture IR, and
-# packaging. Each file runs whole; nothing is skipped or deselected. The
-# end-to-end product, node-birth, synthesis and rehearsal suites (most of the
-# ~10 minute wall time) run only in repo-test.
+# packaging, plus the cheap node-output and rehearsal-plumbing modules and the
+# CI selection guard. Each file runs whole; nothing is skipped or deselected.
+# Every other test module is listed, with its reason, in REPO_TEST_SLOW above
+# and runs only in repo-test.
 repo-test-fast: ## Run the bounded pull-request test selection
-	@$(PYTHON) -m pytest -q -p no:cacheprovider tests/test_core.py tests/test_compile.py tests/test_incremental.py tests/test_guards.py tests/test_failures.py tests/test_seeds.py tests/test_selfhost.py tests/test_observation.py tests/test_recovery.py tests/test_hardening.py tests/test_reference_integrity.py tests/test_declared_sources.py tests/test_driver_factory.py tests/test_target_contract_index.py tests/test_tooling_profile.py tests/test_packaging.py tests/test_repository_operations.py tests/test_candidate_authority.py tests/test_build_stage_gate.py tests/test_conformance_ir.py tests/test_conformance_stages.py tests/test_fixture_ir.py tests/test_fixture_lowering.py tests/test_f1_corpus.py tests/test_pytest_suite.py tests/test_port_substitution.py tests/test_operator_source_projection.py tests/test_schema_pins.py tests/test_schema_capabilities.py tests/test_schema_selection_soundness.py tests/test_schema_derivation.py tests/test_schema_coordinate_mutations.py tests/test_schema_candidate_v2.py tests/test_schema_candidate_dispatch.py tests/test_schema_candidate_synthesis.py tests/test_build_schema_grammar_candidate.py tests/test_candidate_grammar_openness.py tests/test_candidate_kernel_additions.py tests/test_candidate_legacy_collision.py tests/test_candidate_projection_work_budget.py tests/test_experimental_grammar_projection.py tests/test_authority_pin_move.py tests/test_a04b_revision_coherence.py
+	@$(PYTHON) -m pytest -q -p no:cacheprovider tests/test_core.py tests/test_compile.py tests/test_incremental.py tests/test_guards.py tests/test_failures.py tests/test_seeds.py tests/test_selfhost.py tests/test_observation.py tests/test_recovery.py tests/test_hardening.py tests/test_reference_integrity.py tests/test_declared_sources.py tests/test_driver_factory.py tests/test_target_contract_index.py tests/test_tooling_profile.py tests/test_packaging.py tests/test_repository_operations.py tests/test_candidate_authority.py tests/test_build_stage_gate.py tests/test_conformance_ir.py tests/test_conformance_stages.py tests/test_fixture_ir.py tests/test_fixture_lowering.py tests/test_f1_corpus.py tests/test_pytest_suite.py tests/test_port_substitution.py tests/test_operator_source_projection.py tests/test_schema_pins.py tests/test_schema_capabilities.py tests/test_schema_selection_soundness.py tests/test_schema_derivation.py tests/test_schema_coordinate_mutations.py tests/test_schema_candidate_v2.py tests/test_schema_candidate_dispatch.py tests/test_schema_candidate_synthesis.py tests/test_build_schema_grammar_candidate.py tests/test_candidate_grammar_openness.py tests/test_candidate_kernel_additions.py tests/test_candidate_legacy_collision.py tests/test_candidate_projection_work_budget.py tests/test_experimental_grammar_projection.py tests/test_authority_pin_move.py tests/test_a04b_revision_coherence.py tests/test_ci_selection_guard.py tests/test_suite_baseline.py tests/test_build_rehearsal_venv.py tests/test_content_to_record_specimen.py tests/test_node_deploy.py tests/test_node_output_attestation.py tests/test_node_packaging.py tests/test_node_docs.py tests/test_rehearse_product.py tests/test_build_rehearsal_venv_harness.py tests/test_behavior_pilot_c3.py
 
 # The whole suite. Core's required check runs it only on events it does not
 # judge for expense (workflow_dispatch); run it locally before a release.
