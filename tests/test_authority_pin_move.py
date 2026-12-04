@@ -375,3 +375,52 @@ def test_audit_mixed_lock_under_an_unpinned_label_is_refused(tmp_path):
         **_audit_lock_with(tmp_path, ["binding_catalog.yaml"], unpinned)
     )
     assert build.resolved is False
+
+
+# ── Auditor findings (PR #79 audit at 7a5b991) ───────────────────────────────
+# CTO rule A' (3): a label naming no pinned revision is accepted only over bytes coherent at
+# acbd296b, and the manifest's authority revision is acbd296b derived from the bytes, never from
+# the label. (4): the root semantics.lock.yaml and the l9-state _specimen_args fixture resolve as
+# acbd296b from their bytes. Builder: do not edit, move or delete these tests.
+
+_AUDIT_CURRENT_LABEL = "Quantum-L9/.github@" + _ADMITTED_REV
+
+
+def test_audit_specimen_args_reports_the_bytes_revision(tmp_path):
+    from test_acceptance_l9_state import _specimen_args
+
+    from l9_semantic_compiler.product.compiler import compile_product
+
+    build = compile_product(**_specimen_args(tmp_path))
+    assert build.resolved is True, build.unresolved
+    authority = build.product_manifest["authority"]
+    assert authority["authority_revision"] == _AUDIT_CURRENT_LABEL, authority
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "31b4f4f699becb1437b4804c308650bbad60c00e",
+        _ADMITTED_REV[:4],
+        "l9-semantic-compiler-product-closure@1",
+    ],
+    ids=["unpinned", "short", "non_revision"],
+)
+def test_audit_unjudged_label_over_current_bytes_reports_the_bytes(tmp_path, label):
+    from l9_semantic_compiler.product.compiler import compile_product
+
+    args = _audit_lock_with(tmp_path, [], label)
+    build = compile_product(**args)
+    assert build.resolved is True, build.unresolved
+    authority = build.product_manifest["authority"]
+    assert authority["authority_revision"] == _AUDIT_CURRENT_LABEL, authority
+
+
+def test_audit_root_lock_reports_the_bytes_revision():
+    import yaml
+
+    from l9_semantic_compiler.product.compiler import _byte_authority_revision
+
+    lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
+    label = lock["authority"]["effective_revision"]
+    assert _byte_authority_revision(lock, label) == _AUDIT_CURRENT_LABEL, label

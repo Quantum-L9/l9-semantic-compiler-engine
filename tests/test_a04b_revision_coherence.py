@@ -24,6 +24,7 @@ from l9_semantic_compiler.product.compiler import (
     _CANONICAL_CATALOG_PINS,
     _HISTORICAL_REPLAY_CATALOG_PINS,
     _IMPLEMENTATION_AUTHORITY_CATALOGS,
+    _byte_authority_revision,
     _effective_authority_revision,
     _lock_source_revision,
     _pinned_catalog,
@@ -447,6 +448,7 @@ def test_proof4_current_compilation_consumes_the_acbd296b_admitted_authority(tmp
 _RESPELLINGS = {
     "abbreviated": lambda rev: rev[:8],
     "abbreviated_7": lambda rev: rev[:7],
+    "abbreviated_4": lambda rev: rev[:4],
     "upper_case": str.upper,
     "padded": lambda rev: rev + " ",
     "leading_space": lambda rev: " " + rev,
@@ -469,11 +471,31 @@ def test_respelled_current_label_over_historical_sources_is_refused(
 
 
 @pytest.mark.parametrize("spell", sorted(_RESPELLINGS))
-def test_respelled_label_is_refused_even_over_matching_sources(tmp_path, spell):
-    # A known revision is claimed only in its exact spelling; a variant is never read as it.
+def test_any_label_over_current_bytes_is_accepted_and_reported_from_the_bytes(
+    tmp_path, spell
+):
+    # CTO rule (A'): over bytes coherent at the current pin, a label is accepted; a label that
+    # claims a pinned revision is reported as the bytes' revision in canonical form.
     respelled = _RESPELLINGS[spell](_CANONICAL_AUTHORITY_REVISION)
     lock = _lock(tmp_path, _all(_CANONICAL_AUTHORITY_REVISION))
-    assert _revision_label_problem(lock, f"Quantum-L9/.github@{respelled}") is not None
+    label = f"Quantum-L9/.github@{respelled}"
+    assert _revision_label_problem(lock, label) is None
+    # Whatever the spelling, the reported revision is the bytes' revision, never the label.
+    reported = _byte_authority_revision(lock, label)
+    assert reported == _effective_authority_revision(_CANONICAL_AUTHORITY_REVISION)
+
+
+@pytest.mark.parametrize("spell", sorted(_RESPELLINGS))
+def test_historical_lock_under_a_respelled_replay_label_is_refused(tmp_path, spell):
+    # A historical lock resolves only under its own revision spelled canonically or as a
+    # lowercase 7+ prefix; case and whitespace variants, and short abbreviations, are refused.
+    respelled = _RESPELLINGS[spell](_REPLAY_REV)
+    lock = _labelled(_lock(tmp_path, _all(_REPLAY_REV)), _REPLAY_REV, _REPLAY_REV)
+    problem = _revision_label_problem(lock, f"Quantum-L9/.github@{respelled}")
+    if spell in ("abbreviated", "abbreviated_7"):
+        assert problem is None
+    else:
+        assert problem is not None
 
 
 def test_respelled_repository_part_does_not_hide_the_claim(tmp_path):
@@ -482,7 +504,7 @@ def test_respelled_repository_part_does_not_hide_the_claim(tmp_path):
     assert _revision_label_problem(lock, label) is not None
 
 
-@pytest.mark.parametrize("short", ["acbd29", "", "   "])
+@pytest.mark.parametrize("short", ["acb", "", "   "])
 def test_too_short_to_name_a_revision_is_not_a_claim(tmp_path, short):
     lock = _lock(tmp_path, _all(_CANONICAL_AUTHORITY_REVISION))
     assert _revision_label_problem(lock, f"Quantum-L9/.github@{short}") is None
@@ -500,3 +522,142 @@ def test_compile_product_refuses_a_respelled_current_label_over_replay_bytes(tmp
     assert build.resolved is False
     assert _manifest_label(build) is None
     assert any("revision label disagrees" in item for item in build.unresolved)
+
+
+# ── coherence from the bytes: a mixed lock is refused whatever its label ────
+
+
+@pytest.mark.parametrize(
+    "label_rev",
+    [
+        _CANONICAL_AUTHORITY_REVISION,
+        _REPLAY_REV,
+        "31b4f4f699becb1437b4804c308650bbad60c00e",
+    ],
+    ids=["current_label", "replay_label", "unpinned_label"],
+)
+def test_mixed_lock_is_refused_whatever_its_label(tmp_path, label_rev):
+    args = _historical_derived_args(
+        tmp_path, label_rev, label_rev, historical=("binding_catalog.yaml",)
+    )
+    build = compile_product(**args)
+    assert build.resolved is False
+    assert any(
+        "not bound at one pinned source revision" in item
+        or "revision label disagrees" in item
+        for item in build.unresolved
+    )
+
+
+def test_mixed_lock_under_unpinned_label_names_the_coherence_refusal(tmp_path):
+    unpinned = "31b4f4f699becb1437b4804c308650bbad60c00e"
+    args = _historical_derived_args(
+        tmp_path, unpinned, unpinned, historical=("binding_catalog.yaml",)
+    )
+    build = compile_product(**args)
+    assert build.resolved is False
+    assert any(
+        "not bound at one pinned source revision" in item for item in build.unresolved
+    )
+
+
+@pytest.mark.parametrize("length", [4, 5, 6])
+def test_short_abbreviation_of_current_over_replay_bytes_is_refused(tmp_path, length):
+    short = _CANONICAL_AUTHORITY_REVISION[:length]
+    args = _historical_derived_args(tmp_path, _REPLAY_REV, _REPLAY_REV)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    lock["authority"]["effective_revision"] = f"Quantum-L9/.github@{short}"
+    lock["authority"]["baseline_revision"] = short
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=True))
+    build = compile_product(**args)
+    assert build.resolved is False
+    assert _manifest_label(build) is None
+
+
+# ── CTO DIRECTIVE 79: unpinned-label locks resolve because of their bytes ───
+
+
+def _replay_the_bytes(lock: dict) -> dict:
+    """The same lock with every revision-bound catalog moved to the dcd9d009 replay bytes."""
+    import copy
+
+    swapped = copy.deepcopy(lock)
+    overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV]
+    for name, source in swapped["authority"]["current_global_sources"].items():
+        if not isinstance(source, dict) or source.get("source_revision") is None:
+            continue
+        source["source_revision"] = _REPLAY_REV
+        if name in overrides:
+            source["blob_sha"] = overrides[name][1]
+            source["semantic_digest"] = overrides[name][2]
+    return swapped
+
+
+def test_unpinned_label_locks_resolve_because_their_bytes_are_at_acbd296b(tmp_path):
+    """Root semantics.lock.yaml and the l9-state `_specimen_args` lock: read, never modified.
+
+    Both carry acbd296b catalogs under labels naming no pinned revision. They resolve because
+    their bytes are coherent at the current pin: the bytes' revision is acbd296b, the label claims
+    none, and the identical label over dcd9d009 bytes is refused.
+    """
+    from test_acceptance_l9_state import _specimen_args
+
+    root_lock = yaml.safe_load((_ROOT / "semantics.lock.yaml").read_text())
+    args = _specimen_args(tmp_path)
+    fixture_lock = yaml.safe_load(Path(args["authority_lock_path"]).read_text())
+    for lock in (root_lock, fixture_lock):
+        label = lock["authority"]["effective_revision"]
+        # The bytes, not the label, are at the current pin.
+        assert _lock_source_revision(lock) == _CANONICAL_AUTHORITY_REVISION
+        assert _CANONICAL_AUTHORITY_REVISION[:7] not in label
+        assert _revision_label_problem(lock, label) is None
+        # The same label over historical bytes is refused: the label alone grants nothing.
+        assert _revision_label_problem(_replay_the_bytes(lock), label) is not None
+
+    # Both compile resolved (the root lock through the self-host defaults).
+    fixture_build = compile_product(**args)
+    assert fixture_build.resolved is True, fixture_build.unresolved
+    root_build = compile_product()
+    assert root_build.resolved is True, root_build.unresolved
+    for build, lock in ((fixture_build, fixture_lock), (root_build, root_lock)):
+        authority = build.product_manifest["authority"]
+        # CTO ANSWER 79: every authority field carries the bytes' revision, never the label.
+        assert _manifest_label(build) == _current_label()
+        assert _manifest_label(build) == _effective_authority_revision(
+            _lock_source_revision(lock)
+        )
+        assert authority["global_baseline_revision"] == _CANONICAL_AUTHORITY_REVISION
+        assert build.product_manifest["provenance"]["authority_revision"] == (
+            _current_label()
+        )
+        # The declared label survives only as non-authoritative provenance.
+        assert (
+            authority["declared_labels"]["effective_revision"]
+            == lock["authority"]["effective_revision"]
+        )
+
+
+def test_declared_labels_are_absent_when_the_label_already_names_the_bytes(tmp_path):
+    """A lock whose labels already name its bytes' revision carries no declared_labels."""
+    from test_product import _derived_state
+
+    args = _derived_state(tmp_path)
+    build = compile_product(**{k: v for k, v in args.items() if k != "authority_root"})
+    assert build.resolved is True, build.unresolved
+    assert _manifest_label(build) == _current_label()
+    assert "declared_labels" not in build.product_manifest["authority"]
+
+
+def test_historical_lock_reports_its_own_revision_in_every_authority_field(tmp_path):
+    args = _historical_derived_args(tmp_path, _REPLAY_REV[:7], _REPLAY_REV)
+    build = compile_product(**args)
+    authority = build.product_manifest["authority"]
+    replay_label = _effective_authority_revision(_REPLAY_REV)
+    assert authority["authority_revision"] == replay_label
+    assert authority["global_baseline_revision"] == _REPLAY_REV
+    assert build.product_manifest["provenance"]["authority_revision"] == replay_label
+    # The abbreviation the lock declared is provenance only.
+    assert authority["declared_labels"]["effective_revision"] == (
+        f"Quantum-L9/.github@{_REPLAY_REV[:7]}"
+    )
