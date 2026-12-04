@@ -45,7 +45,7 @@
  },
  "decision": "DEC-10 OPT-10B: harness pin amended to l9-conformance@af00129c",
  "evidence": {
-  "birth-closure.log": "sha256:b53abfc33cd0a08cb25c5f660ab556c019b48abcd4516349834504c79e823360",
+  "birth-closure.log": "sha256:1d4d6877930fba79373f15ced55467329e39296393ee71400787444533234b80",
   "harness-install.log": "sha256:8972520095f07eed93c5bff58c3d7b6442cbf36eb8efb64f0088a845f2c5b512",
   "runner.log": "sha256:94773d060126b90ee82422cc1f4bb6abf0f6bc74673553dc5034ebc9c7a93d4f",
   "venv-receipt.json": "sha256:cc18eaeccfc6afe7ea24935e1afc3f0437c5e503dd624fa4d19b6136fec4df58"

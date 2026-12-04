@@ -84,7 +84,11 @@ Run 1's no-harness outcomes are not counted here.
 - the sha256 of every carried log (`harness-install.log`, `birth-closure.log`,
   `runner.log`).
 
-The logs are carried byte-identical to the as-run logs.
+`harness-install.log` and `runner.log` are carried byte-identical to the as-run
+logs. `birth-closure.log` differs from its as-run bytes by one trailing blank
+line, which the repository's end-of-file hook removed. Its as-run sha256 is kept
+in `as_run_log_sha256` (`sha256:b53abfc33cd0a08cb25c5f660ab556c019b48abcd4516349834504c79e823360`),
+and `evidence` binds the carried file.
 
 The install blocker of run 2 (`b9d8153`, owner `Quantum-L9/l9-conformance`) is
 cleared by DEC-10 OPT-10B. `baseline.json` stays `blocked`, naming the closure

@@ -15,4 +15,3 @@ diagnostics:
 message: the product requires a conformance closure that cannot be built
 status: refused
 typed_failure: l9.semantic-compiler.error/UNSATISFIED_PRECONDITION
-
