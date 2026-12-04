@@ -182,12 +182,28 @@ every specimen except `content-to-record`, explained in §3.3.
 
 ### 4.1 Correction of two rows
 
-The first measurement of `l9-state-711da68` (52 files, `sha256:07497f47…`) and `content-to-record`
-(16 files, `sha256:dca73205…`) did not hash the committed tree: the git tree `3c483be1` holds 50
-files, and neither digest is reproducible from the committed bytes (audit finding 1 on #90 at
-`ff8ede3`). The hashed directories held content outside the committed tree; which files is
-**Unknown**, because that run recorded no per-file listing. Its before = after result therefore
-shows only that this content did not change during the runs. The two original values are kept in
+Under the construction stated above (sha256 over the sorted lines), the first measurement of
+`l9-state-711da68` (52 files, `sha256:07497f47…`) and `content-to-record` (16 files,
+`sha256:dca73205…`) does not reproduce from the committed tree (audit finding 1 on #90 at
+`ff8ede3`). The two rows differ for two different reasons, both since identified by recomputing
+from a `git archive 11bc428` export:
+
+- **`l9-state-711da68`: two files outside the committed tree.** The working tree hashed in the
+  first run held `.ruff_cache/.gitignore` and `.ruff_cache/CACHEDIR.TAG`, a gitignored ruff cache
+  left in that specimen by earlier lint runs in the same checkout. The specimen has its own
+  `pyproject.toml`, so ruff places a cache there. The other 50 files are byte-identical to the
+  committed tree.
+- **`content-to-record`: the committed bytes, in a different order.** All 16 files are
+  byte-identical to the committed tree. The first run's driver ordered files by path component (a
+  sorted list of `pathlib.Path`), not by line, as the stated rule says. This specimen is the only one
+  where the two orders differ: path-component order puts `contracts/content_to_record/…` before
+  `contracts/content_to_record.yaml`, and line order reverses them (`.` sorts before `/`).
+  Recomputed from the export, path-component order gives `sha256:dca73205…`, the original value,
+  and line order gives `sha256:5209367c…`.
+
+So the `711da68` row hashed two extra cache files, and the `content-to-record` row hashed the
+committed tree under a different line order. The first run's before = after result shows that the
+hashed content did not change during the runs. The two original values are kept in
 `F02/results.json` under `source_hashes_before`/`source_hashes_after` as measured.
 
 Both rows are recomputed from a `git archive 11bc428` export, so they hash the committed tree by
