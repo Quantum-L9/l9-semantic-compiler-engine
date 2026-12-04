@@ -160,6 +160,15 @@ the auditor block is otherwise byte-identical to main.
   `mypy` 2.3.0 reports no issues in 83 source files; `git diff --check origin/main HEAD` is clean.
 - **Diff against main:** 16 files changed.
 
+### After merging main `95ff14e` (#87, B02a)
+
+Main `95ff14e3` was merged (no rebase). The only conflict was the `repo-test-fast` line in
+`Repo.mk`: each side added one module and removed none. The resolution is main's line plus
+`tests/test_authority_pin_move_v3_47.py`, so B02a's `tests/test_provider_compatibility.py` and this
+lane's module are both listed. B02a's
+`test_the_read_catalogs_are_identical_at_the_pin_and_at_v3_47_0` passes at this head.
+`make test-fast`: `1404 passed, 2 skipped`, 0 failed.
+
 ### Environment: `tests/test_node_distribution.py::test_built_wheel_contains_exactly_the_planned_packages_and_modules`
 
 This test fails in this container at the GATE and at this branch alike. The container's system
