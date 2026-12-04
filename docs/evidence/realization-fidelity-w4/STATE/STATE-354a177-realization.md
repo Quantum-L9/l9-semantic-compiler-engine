@@ -102,12 +102,14 @@ carry them (`closure/closure.json`; `l9_conformance/closure.py:140-152`).
 | G6 | `tools/suite_baseline.py` prints `PASS` for a `baseline_observed` record whose counts are all `fixture_setup_error`, with 0 `valid_pass`. It checks record form, pins and digests, never outcomes. Fixed separately in W4-STATE-A1 PR-2; this record predates the fix. | compiler defect | Quantum-L9/l9-semantic-compiler-engine | `tools/suite_baseline.py:326-353`; `suite-baseline.log`; `baseline.json` |
 | G7 | The rehearsal copy's closure records `authority_revision` `31b4f4f6` (lock `baseline_revision`), while the authority bytes it resolved are from `95015fcb`. Fixed separately in W4-STATE-A1 PR-3; this closure predates the fix. | compiler defect | Quantum-L9/l9-semantic-compiler-engine | `tools/rehearse_product.py:122-124`; `closure/closure.json` `authority_revision`; `semantics.lock.yaml:4,17` |
 | G8 | The product declares no fixture profile (`unk.fixture-profile`), and closure `profile_refs` is empty. The 4 admission candidates are unclaimed, which caps the grade at `candidate_authority_rehearsal`. | missing product declaration | Quantum-L9/l9-state | `closure/conformance-ir.json` `unknowns`; `closure/birth-requirements.json` `admission_candidates` |
+| G9 | Core's pip-audit job (`Organization CI (Core)`, l9-ci-core `.github/workflows/org-ci.yml@a52254e4`) treats this PR's immutable specimen manifest `tests/specimens/l9-state-354a177/pyproject.toml` as a changed dependency manifest (trigger regex at line 781). It then audits the repository root, which has no `uv.lock`, `requirements.txt` or `requirements/*.lock`, and fails "audit incomplete" (line 855). The check is not required on this repository. Ruled by the CTO (W4-STATE, answer on #98): recorded here and routed to Core; no root lock is added and Core is not changed. | external dependency limitation | Quantum-L9/l9-ci-core (Core workflow) | engine#98 run 47449925002, job 145448796791; https://github.com/Quantum-L9/l9-semantic-compiler-engine/pull/98#issuecomment-7427567133 |
 
 Routing:
 - **G1** goes to l9-conformance and to the closure contract's semantic owner, routed by the CTO.
 - **G3** goes to the `.github` fixture-IR owner.
 - **G4/G5** go to l9-conformance.
 - **G8** goes to l9-state.
+- **G9** goes to Quantum-L9/l9-ci-core. The routing issue is drafted; filing it awaits permission in this session.
 - **G6 and G7** are fixed in their own compiler PRs (W4-STATE-A1 PR-2 and PR-3), separate from this evidence.
   The closure and baseline recorded here predate those fixes and are left as recorded. Until G7 lands, the
   `authority_revision` in `rehearsal-354a177/closure/closure.json` is the pre-fix `31b4f4f6` value.
