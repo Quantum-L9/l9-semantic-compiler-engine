@@ -24,6 +24,7 @@ from .engine.errors import (
     OutputPathForbidden,
     RevisionMismatch,
     SemanticCompilerError,
+    UnsatisfiedPrecondition,
 )
 from .engine.failures import build_failure
 from .engine.loader import load_document
@@ -68,6 +69,8 @@ NODE_INPUT_FILES = {
     "authority_lock": "semantics.lock.yaml",
     "contract_catalog": "contracts/compiler-core.yaml",
 }
+# Inputs a product may omit: absent unless its RepositorySpec declares the matching source surface.
+OPTIONAL_NODE_INPUTS = frozenset({"contract_catalog"})
 
 
 def _node_inputs(args) -> dict:
@@ -103,7 +106,33 @@ def _node_inputs(args) -> dict:
                 },
             )
         resolved[name] = rebased
+    # A missing required input is a typed refusal naming every absent file, never a traceback from
+    # whichever reader happens to open it first. The contract catalog is optional: the compiler
+    # consumes it only when the RepositorySpec declares a compiler_core_contract_catalog surface.
+    missing = {
+        name: path
+        for name, path in resolved.items()
+        if name not in OPTIONAL_NODE_INPUTS and not path.is_file()
+    }
+    if missing:
+        labels = {name: _input_label(path, root) for name, path in missing.items()}
+        raise UnsatisfiedPrecondition(
+            "required declaration inputs are missing: " + ", ".join(labels.values()),
+            diagnostics={
+                "missing": list(labels.values()),
+                "inputs": labels,
+                "source_root": str(root) if root else None,
+            },
+        )
     return resolved
+
+
+def _input_label(path: Path, root: Path | None) -> str:
+    """The input as the caller can find it: relative to ``--source-root`` when it lies under it."""
+    resolved = path.resolve()
+    if root is not None and resolved.is_relative_to(root):
+        return resolved.relative_to(root).as_posix()
+    return str(path)
 
 
 def _refusal(exc: SemanticCompilerError) -> dict:
