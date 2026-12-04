@@ -131,9 +131,11 @@ RepositorySpec binds the import roots that W3's refs resolve under. W6 precedes 
 
 ## 6. Off-limits check
 
-`cto_claims.py check` could not run (REST 403: CEG and EIE are attached for git reads only; CTO-QUESTION open).
-In its place, the product CTOs' off-limits lists (relayed 2026-12-04) are applied to every path this order
-proposes.
+`cto_claims.py check`: **NOT RUN**. It reads the claim registry over REST
+(`repos/<repo>/issues?labels=l9-cto-registry`). Both repositories were re-attached with `access: read`
+(2026-12-04, per the campaign CTO). That grants anonymous git reads only, and the REST read is still refused
+(`403 not enabled for this session`) for CEG and EIE alike. The product CTOs' off-limits lists (relayed
+2026-12-04) take precedence and are applied to every path this order proposes.
 
 | Proposed path | CEG off-limits rule hit | Result |
 |---|---|---|
@@ -153,7 +155,7 @@ No `lanes/VERIFY/**` file was read.
 **Overlap count: 0** under the relayed lists. One live coupling, not an overlap: `pyproject.toml:84` (SDK source)
 is cited by the CEG campaign. W4 reads it and proposes no change to it.
 
-## 7. Compiler defect found during the baseline (routed, not fixed here)
+## 7. Compiler defect found during the baseline (fixed separately)
 
 `birth-closure` on a source root without `semantics.lock.yaml` exits **1** with an uncaught `FileNotFoundError`
 (`src/l9_semantic_compiler/cli.py:753` → `product/compiler.py:2859` → `:1250`). It should refuse with exit 2 and
@@ -168,10 +170,11 @@ mkdir empty && python -m l9_semantic_compiler birth-closure --output-dir out --s
   --source-revision 0000000000000000000000000000000000000000   # exit 1, FileNotFoundError
 ```
 
-This lane may not change `src/`, so the defect is raised to the campaign CTO.
+The campaign CTO assigned the fix to this lane (D7). It ships separately as PR #97, independent of this
+work order.
 
 ## 8. Not done
 
 - Nothing written to CEG or EIE; no Memory writes (D3).
 - No rehearsal (W10 waits on W2-W8).
-- `cto_claims.py check` not run (§6).
+- `cto_claims.py check`: NOT RUN (§6).
