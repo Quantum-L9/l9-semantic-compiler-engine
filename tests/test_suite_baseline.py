@@ -18,7 +18,7 @@ tool = importlib.util.module_from_spec(_SPEC)  # type: ignore[arg-type]
 _SPEC.loader.exec_module(tool)  # type: ignore[union-attr]
 
 GATE_SDK = "bc1c74c06d70126e82eba73c47df8f2f2af4bc2b"
-CONFORMANCE = "b9d8153797f053712443e96b328cd49babe4f856"
+CONFORMANCE = "af00129cd6163be41c8fe858baf964fd4424a0f2"
 CLOSURE_DIGEST = "sha256:" + "b" * 64
 _DEFAULT = object()
 
