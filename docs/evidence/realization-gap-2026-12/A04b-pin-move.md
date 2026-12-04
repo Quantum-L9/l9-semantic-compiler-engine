@@ -81,24 +81,44 @@ holds on every path:
   the authority with that revision. A coherent dcd9d009 lock is reported as dcd9d009, never as
   acbd296b. A mixed Stage 14 lock is refused —
   `src/l9_semantic_compiler/product/compiler.py:2734-2760`.
-- **Revision labels.** `compile_product` without an authority root labels the manifest with the
-  lock's `effective_revision`. The audit at d18cfb6 found a lock whose sources were all dcd9d009
-  replay bytes, with `baseline_revision` and `effective_revision` left at acbd296b; it resolved and
-  was labelled acbd296b. Now `_revision_label_problem` judges both labels: `effective_revision`
-  (`Quantum-L9/.github@<rev>`) and `baseline_revision`. Any label that names a revision this
-  compiler resolves catalogs at — the current revision, or one in the historical-replay table —
-  must equal the lock's one source revision. Otherwise the lock is refused: it is not consumed,
-  the manifest carries no authority revision, and `unresolved` records
-  `authority-lock: revision label disagrees with the source revision of its catalogs`. Historical
-  bytes are therefore never labelled acbd296b on any path. A label naming a revision with no pin
-  table binds no catalog bytes and is not judged. A respelling of a known revision is still a claim
-  on it: after its last `@`, a label that, stripped and lower-cased, is at least 7 characters and a
-  prefix of a known revision names that revision. Examples are an abbreviation, upper case, or
-  surrounding whitespace (audit at 780a24d). Such a claim holds only in the exact spelling of the
-  lock's source revision; any other spelling is refused; its catalogs still resolve only by the coherence
-  rule above. One example is the root lock's assumed baseline 31b4f4f, which the l9-state fixtures
-  reuse as their label —
-  `src/l9_semantic_compiler/product/compiler.py:1422-1452`, `:2155-2161`.
+- **Bytes decide; a label never grants authority** (CTO rule A′, after the audits at d18cfb6,
+  780a24d and 9389155). The audits found three ways a historical or mixed lock could resolve under
+  a current label: dcd9d009 replay bytes left labelled acbd296b; respellings of acbd296b
+  (abbreviated to 4–8 characters, upper case, padded); and a mixed lock under a label naming an
+  unpinned revision. The rule, on every path of `compile_product`:
+  1. **Coherent bytes.** A lock whose revision-bound catalogs do not share one pinned
+     `source_revision` is refused whatever its labels say (`_lock_coherence_problem`; `unresolved`
+     records `authority-lock: catalogs are not bound at one pinned source revision`). The lock stays
+     consumed, so a stray catalog's own refusal diagnostic is kept.
+  2. **Historical bytes need their own label.** A lock coherent at a historical pinned revision
+     (dcd9d009) resolves only when `effective_revision` names that revision exactly: canonical
+     40-hex, or a lowercase prefix of at least 7 characters. `baseline_revision` must do the same
+     where the lock declares one. The manifest then carries `Quantum-L9/.github@<that revision>`.
+  3. **A claim must name the bytes' revision.** A label that names a pinned revision must name the
+     lock's source revision. A label names one when, stripped and lower-cased, it is that revision
+     or a 7+ character prefix of it. Otherwise the lock is refused, not consumed, and the manifest
+     carries no revision (`authority-lock: revision label disagrees with the source revision of its
+     catalogs`).
+  4. **Other labels only over current bytes.** A label that names no pinned revision is accepted
+     only when the bytes are coherent at the current pin acbd296b. Such labels include an unpinned
+     revision like the root lock's 31b4f4f, a non-revision label like
+     `l9-semantic-compiler-product-closure@1`, and an abbreviation shorter than 7 characters. Over
+     historical or mixed bytes the same label is refused by (1) or (2). A current-pin label that
+     names a pinned revision is reported in canonical form, derived from the bytes
+     (`_byte_authority_revision`).
+
+  The root `semantics.lock.yaml` and the `_specimen_args` l9-state fixture (acbd296b catalogs under
+  unpinned labels) keep compiling unchanged under (4).
+  — `src/l9_semantic_compiler/product/compiler.py` (`_revision_label_problem`,
+  `_byte_authority_revision`, `_names_pinned_revision`, `_names_revision_exactly`,
+  `_lock_coherence_problem`, and their use in `compile_product`).
+- **Residual for the CTO (open).** Under (4), an unpinned or non-revision label over current bytes
+  is kept as written in the manifest rather than replaced by acbd296b. It claims no revision, so it
+  can never report a historical or mixed lock as current. It is kept because
+  `tests/test_selfhost.py::test_manifest_change_invalidates_implementation_artifacts_but_not_generic_seeds`,
+  which is outside this lane, edits only the root lock's `effective_revision` and asserts
+  `second.compiler_statuses["repository_projection"] == "succeeded"`. If the manifest always
+  reported acbd296b, that label change could not change the manifest.
 
 **One helper on every path.** `_lock_source_revision` is the single source of a lock's revision.
 `_pinned_catalog` uses it, and so do `implementation_authority` (its label), `compile_product`

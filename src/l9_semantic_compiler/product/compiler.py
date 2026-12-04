@@ -1420,15 +1420,22 @@ def _effective_authority_revision(revision: str) -> str:
 
 
 def _revision_label_problem(lock: dict, label: Any) -> str | None:
-    """Why *lock*'s revision labels misname the one revision its catalogs are bound at, else None.
+    """Why *lock*'s revision labels may not stand over its catalogs' bytes, else None.
 
-    The labels are *label* (normally the lock's ``effective_revision``) and the lock's
-    ``baseline_revision``. The revision part of a label (after its last ``@``) names a known
-    revision (the current one or a historical-replay one) when, stripped and lower-cased, it is a
-    prefix of at least 4 characters of it, as git resolves an abbreviation. Such a claim holds only
-    in the exact spelling of the lock's source revision (:func:`_lock_source_revision`); any other
-    spelling, or a claim over a lock with no single revision, is refused. Coherence of the bytes
-    themselves is :func:`_lock_coherence_problem`.
+    The bytes decide; a label never grants authority. The labels are *label* (normally the lock's
+    ``effective_revision``, judged by its part after the last ``@``) and the lock's
+    ``baseline_revision``. With the lock's one source revision R (:func:`_lock_source_revision`):
+
+    * a label that names a pinned revision (:func:`_names_pinned_revision`: canonical, or a
+      stripped and lower-cased prefix of at least 7 characters) must name R itself;
+    * a lock coherent at a historical pinned R resolves only when its ``effective_revision`` names
+      R exactly (:func:`_names_revision_exactly`): canonical 40-hex or a lowercase prefix of at
+      least 7 characters;
+    * any other label (an unpinned revision, a non-revision label, an abbreviation shorter than 7
+      characters) names no pinned revision and is accepted only over bytes coherent at the current
+      pin, where the manifest's revision comes from the bytes (:func:`_byte_authority_revision`).
+
+    Coherence of the bytes themselves (mixed or unpinned) is :func:`_lock_coherence_problem`.
     """
     source_revision = _lock_source_revision(lock)
     authority = lock.get("authority")
@@ -1441,12 +1448,77 @@ def _revision_label_problem(lock: dict, label: Any) -> str | None:
         else None,
     }
     for field, claimed in claims.items():
-        if _names_known_revision(claimed) is not None and claimed != source_revision:
+        named = _names_pinned_revision(claimed)
+        if named is not None and named != source_revision:
             return (
-                f"{field} names {claimed!r}; the catalogs are bound at "
+                f"{field} names {named!r}; the catalogs are bound at "
                 f"{source_revision!r}"
             )
+    if (
+        source_revision is not None
+        and source_revision != _CANONICAL_AUTHORITY_REVISION
+        and source_revision in _HISTORICAL_REPLAY_CATALOG_PINS
+    ):
+        for field, claimed in claims.items():
+            if field == "baseline_revision" and claimed is None:
+                continue
+            if not _names_revision_exactly(claimed, source_revision):
+                return (
+                    f"a lock at historical revision {source_revision!r} resolves only under "
+                    f"labels naming it exactly; {field} is {claimed!r}"
+                )
     return None
+
+
+def _byte_authority_revision(lock: dict, label: Any) -> Any:
+    """The manifest's authority revision for a consumed, coherent lock whose labels passed.
+
+    Derived from the bytes wherever a label claims a revision: a lock at a historical pinned
+    revision reports that revision, and a current lock whose label names a pinned revision reports
+    the current revision in canonical form, whatever abbreviation or case the label used. A label
+    that names no pinned revision is accepted only over current bytes and is kept as written (it
+    claims no revision, so it can never report a historical or mixed lock as current).
+    """
+    source_revision = _lock_source_revision(lock)
+    if source_revision is None or _catalog_pins_for_revision(source_revision) is None:
+        return label
+    claimed = (
+        label.rpartition("@")[2] if isinstance(label, str) and "@" in label else None
+    )
+    if (
+        source_revision != _CANONICAL_AUTHORITY_REVISION
+        or _names_pinned_revision(claimed) is not None
+    ):
+        return _effective_authority_revision(source_revision)
+    return label
+
+
+# The shortest abbreviation that names a pinned revision. Shorter spellings name none and are
+# accepted only over bytes coherent at the current pin (never over historical or mixed bytes).
+_MIN_REVISION_ABBREVIATION = 7
+
+
+def _names_pinned_revision(claimed: Any) -> str | None:
+    """The pinned revision *claimed* names (exactly, or stripped/lower-cased 7+ prefix), else None."""
+    if not isinstance(claimed, str):
+        return None
+    normalized = claimed.strip().lower()
+    if len(normalized) < _MIN_REVISION_ABBREVIATION:
+        return None
+    for revision in (_CANONICAL_AUTHORITY_REVISION, *_HISTORICAL_REPLAY_CATALOG_PINS):
+        if revision.startswith(normalized):
+            return revision
+    return None
+
+
+def _names_revision_exactly(claimed: Any, revision: str) -> bool:
+    """True when *claimed* is *revision* in canonical form or a lowercase prefix of 7+ of it."""
+    return (
+        isinstance(claimed, str)
+        and len(claimed) >= _MIN_REVISION_ABBREVIATION
+        and claimed == claimed.strip().lower()
+        and revision.startswith(claimed)
+    )
 
 
 def _lock_coherence_problem(lock: dict) -> str | None:
@@ -1471,24 +1543,6 @@ def _lock_coherence_problem(lock: dict) -> str | None:
             "the lock's catalogs are not bound at one pinned revision: "
             f"{source_revision!r}"
         )
-    return None
-
-
-# Git resolves a commit id from a prefix of 4 or more hex characters, so any spelling that
-# normalizes to such a prefix of a known revision names that revision.
-_MIN_REVISION_ABBREVIATION = 4
-
-
-def _names_known_revision(claimed: Any) -> str | None:
-    """The known revision *claimed* spells (exactly or respelled), else None."""
-    if not isinstance(claimed, str):
-        return None
-    normalized = claimed.strip().lower()
-    if len(normalized) < _MIN_REVISION_ABBREVIATION:
-        return None
-    for revision in (_CANONICAL_AUTHORITY_REVISION, *_HISTORICAL_REPLAY_CATALOG_PINS):
-        if revision.startswith(normalized):
-            return revision
     return None
 
 
@@ -2204,6 +2258,11 @@ def compile_product(
     if label_incoherent:
         lock = {}
         authority_revision = None
+    elif lock and not lock_incoherent and not authority_revision_missing:
+        # A revision claim in the manifest comes from the bytes, never from the label. A lock that
+        # states no revision label at all stays unresolved (authority.effective_revision is
+        # required).
+        authority_revision = _byte_authority_revision(lock, authority_revision)
 
     # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
     # and only from the exact path it declares.

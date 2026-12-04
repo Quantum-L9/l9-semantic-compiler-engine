@@ -24,6 +24,7 @@ from l9_semantic_compiler.product.compiler import (
     _CANONICAL_CATALOG_PINS,
     _HISTORICAL_REPLAY_CATALOG_PINS,
     _IMPLEMENTATION_AUTHORITY_CATALOGS,
+    _byte_authority_revision,
     _effective_authority_revision,
     _lock_source_revision,
     _pinned_catalog,
@@ -470,11 +471,33 @@ def test_respelled_current_label_over_historical_sources_is_refused(
 
 
 @pytest.mark.parametrize("spell", sorted(_RESPELLINGS))
-def test_respelled_label_is_refused_even_over_matching_sources(tmp_path, spell):
-    # A known revision is claimed only in its exact spelling; a variant is never read as it.
+def test_any_label_over_current_bytes_is_accepted_and_reported_from_the_bytes(
+    tmp_path, spell
+):
+    # CTO rule (A'): over bytes coherent at the current pin, a label is accepted; a label that
+    # claims a pinned revision is reported as the bytes' revision in canonical form.
     respelled = _RESPELLINGS[spell](_CANONICAL_AUTHORITY_REVISION)
     lock = _lock(tmp_path, _all(_CANONICAL_AUTHORITY_REVISION))
-    assert _revision_label_problem(lock, f"Quantum-L9/.github@{respelled}") is not None
+    label = f"Quantum-L9/.github@{respelled}"
+    assert _revision_label_problem(lock, label) is None
+    reported = _byte_authority_revision(lock, label)
+    if len(respelled.strip()) >= 7:
+        assert reported == _effective_authority_revision(_CANONICAL_AUTHORITY_REVISION)
+    else:
+        assert reported == label  # names no pinned revision: kept, claims nothing
+
+
+@pytest.mark.parametrize("spell", sorted(_RESPELLINGS))
+def test_historical_lock_under_a_respelled_replay_label_is_refused(tmp_path, spell):
+    # A historical lock resolves only under its own revision spelled canonically or as a
+    # lowercase 7+ prefix; case and whitespace variants, and short abbreviations, are refused.
+    respelled = _RESPELLINGS[spell](_REPLAY_REV)
+    lock = _labelled(_lock(tmp_path, _all(_REPLAY_REV)), _REPLAY_REV, _REPLAY_REV)
+    problem = _revision_label_problem(lock, f"Quantum-L9/.github@{respelled}")
+    if spell in ("abbreviated", "abbreviated_7"):
+        assert problem is None
+    else:
+        assert problem is not None
 
 
 def test_respelled_repository_part_does_not_hide_the_claim(tmp_path):
