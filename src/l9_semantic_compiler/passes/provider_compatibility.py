@@ -203,7 +203,8 @@ class _Context:
         definition = self.semantics.definitions.get(canonical)
         facts = self.binding.get("facts")
         fact = facts.get(canonical) if isinstance(facts, Mapping) else None
-        trace = self.traces.setdefault(token, _Trace())
+        # A fresh trace per decision: a repeated token must not re-append the same receipts.
+        trace = self.traces[token] = _Trace()
         for rule in self.semantics.rule_order:
             result = _TOKEN_RULES[rule](self, canonical, definition, fact, trace)
             if result is not None:

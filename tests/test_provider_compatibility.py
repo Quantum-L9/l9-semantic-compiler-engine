@@ -793,3 +793,21 @@ def test_currentness_is_binding_identity_only_and_no_expiry_is_invented(
     source = inspect.getsource(pc).lower()
     for invented in ("max_age", "expires", "timedelta", "ttl"):
         assert invented not in source, invented
+
+
+def test_a_repeated_required_token_is_reported_once(
+    technology_capabilities, ledger_bindings
+):
+    # Review finding (#89): deciding a repeated token must not re-append its receipts.
+    doc = copy.deepcopy(
+        _load(FIXTURES / "negative/n10_receipt_from_an_in_memory_subject.yaml")
+    )
+    single = _run(doc, technology_capabilities, ledger_bindings)
+    doc["case"]["required_capabilities"] = ["transactions", "transactions"]
+    repeated = _run(doc, technology_capabilities, ledger_bindings)
+    assert repeated["tokens"]["transactions"] == single["tokens"]["transactions"]
+    assert repeated["tokens"]["transactions"]["receipts_ignored"] == 1
+    assert (
+        repeated["runtime_evidence"]["transactions"]
+        == single["runtime_evidence"]["transactions"]
+    )
