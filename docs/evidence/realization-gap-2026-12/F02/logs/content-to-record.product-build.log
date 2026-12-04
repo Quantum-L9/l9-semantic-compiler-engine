@@ -1,0 +1,28 @@
+files:
+- <work>/runs/content-to-record/run1/build/product-topology.ir.yaml
+- <work>/runs/content-to-record/run1/build/repository-spec.ir.yaml
+- <work>/runs/content-to-record/run1/build/workflow-spec.ir.yaml
+- <work>/runs/content-to-record/run1/build/product-manifest.yaml
+resolved: false
+unresolved:
+- 'product-topology: {''id'': ''CTR_IMPLEMENTATION_BINDINGS'', ''subject'': ''ports_and_adapters_implementation_refs'',
+  ''status'': ''generic bound-adapter factories and their source coordinates are proposed,
+  not yet implemented or verified'', ''blocks'': [''implementation_build'', ''node_build'']}'
+- 'product-topology: {''id'': ''CTR_FINAL_CONFORMANCE'', ''subject'': ''conformance_profile_refs'',
+  ''status'': ''owner-admitted profiles and independent runner not yet bound'', ''blocks'':
+  [''final_conformance'', ''product_admission'']}'
+- 'product-topology: {''id'': ''CTR_CONTENT_AND_DESTINATION_CAPABILITY'', ''subject'':
+  ''bound_content_access_and_destination_write_reconciliation'', ''status'': ''Bound
+  channel content access, tenant scoping, supporting-record reconciliation, destination
+  readback and collision-safe create are unverified'', ''blocks'': [''live_write_enablement'',
+  ''claim_of_concurrency_safe_exactly_once_creation'']}'
+- 'repository-spec: {''id'': ''CTR_CANDIDATE_REPO'', ''subject'': ''repository.id'',
+  ''status'': ''repository coordinate is proposed; no repository created or authorized''}'
+- 'repository-spec: {''id'': ''CTR_PROFILE_STATUS'', ''subject'': ''first_experiment_provider_binding_profile'',
+  ''status'': ''v1 experiment binding is candidate, not an admitted compiler provider
+  binding; it is intentionally excluded from authoritative source surfaces''}'
+- 'workflow-spec: {''id'': ''CTR_OPERATIONAL_IDEMPOTENCY'', ''status'': ''Target destination
+  adapter must prove durable idempotency or serialize and reconcile to safely execute
+  repeated or concurrent requests; otherwise block.''}'
+- resolved_manifest_gate:repository_structure_realized
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty

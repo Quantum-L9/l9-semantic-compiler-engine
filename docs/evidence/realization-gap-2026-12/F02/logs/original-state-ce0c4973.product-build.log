@@ -1,0 +1,7 @@
+files:
+- <work>/runs/original-state-ce0c4973/run1/build/product-topology.ir.yaml
+- <work>/runs/original-state-ce0c4973/run1/build/repository-spec.ir.yaml
+- <work>/runs/original-state-ce0c4973/run1/build/workflow-spec.ir.yaml
+- <work>/runs/original-state-ce0c4973/run1/build/product-manifest.yaml
+resolved: true
+unresolved: []
