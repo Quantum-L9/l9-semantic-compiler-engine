@@ -429,3 +429,54 @@ def test_the_binding_digest_is_the_canonical_registered_entry(ledger_bindings):
         pc.digest(ledger_bindings["l9.binding/provider/mongodb@1"])
         == "sha256:02e256c0f406552a503e19fbf155f12e8579a3d3b375bf1d138b236af133c8ca"
     )
+
+
+# -- auditor findings (PR #87 audit at 94d6f68) -----------------------------
+# capability_definitions.runtime_receipt.additional_bound_coordinates lists deployment_profile:
+# a receipt binds the deployment it tested. A receipt with no deployment_profile, evaluated with
+# no (or an unknown) deployment, must not runtime-qualify a token, even one whose fact declares
+# no requires_deployment (None == None is not a binding). Builder: do not edit, move or delete.
+
+
+def _audit_receipt(semantics, binding, token, version, **overrides):
+    receipt = {
+        "family": semantics.receipt_family,
+        "executor_identity": "ci",
+        "executed_at": "2026-12-01T00:00:00Z",
+        "provider_server_version": version,
+        "provider_binding_id": binding["id"],
+        "provider_binding_digest_sha256": pc.digest(binding),
+        "token": token,
+        "probe_id": semantics.definitions[token]["probe_id"],
+        "verdict": "pass",
+    }
+    receipt.update(overrides)
+    return receipt
+
+
+@pytest.mark.parametrize(
+    ("deployment", "receipt_deployment"),
+    [(None, None), ("unknown", "unknown"), (None, "absent")],
+    ids=["both_missing", "both_unknown", "receipt_missing"],
+)
+def test_audit_receipt_without_a_bound_deployment_never_runtime_qualifies(
+    technology_capabilities, ledger_bindings, deployment, receipt_deployment
+):
+    semantics = pc.admitted_semantics(technology_capabilities)
+    binding = ledger_bindings["l9.binding/provider/mongodb@1"]
+    token = "conditional_updates"
+    assert not binding["facts"][token].get("requires_deployment")
+    version = binding["server_version_range"]["min_inclusive"]
+    receipt = _audit_receipt(semantics, binding, token, version)
+    if receipt_deployment != "absent":
+        receipt["deployment_profile"] = receipt_deployment
+    got = pc.evaluate(
+        [token],
+        semantics=semantics,
+        binding=binding,
+        binding_admission=pc.ADMITTED,
+        deployment_profile=deployment,
+        server_version=version,
+        receipts=[receipt],
+    )
+    assert got["tokens"][token]["result"] != pc.RUNTIME, got["tokens"][token]
