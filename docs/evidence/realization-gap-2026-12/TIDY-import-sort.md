@@ -95,3 +95,32 @@ PR #81 (CI selection) edits `Repo.mk` and adds `tests/test_ci_selection_guard.py
 It was open and unmerged when this branch was cut. If it merges first, main is
 merged into this branch (never rebased), and the I-fix is re-run so that file is
 covered too.
+
+## Re-verification at GATE `bb56fa6` (after #81 and #85 merged)
+
+`origin/main` `bb56fa6723bcede46402d6443ec9ca8d79437c5e` was merged into this
+branch (merge commit `a36cc83`, no rebase, no conflicts). It brought
+`tests/test_ci_selection_guard.py` (#81, now in `repo-test-fast`) and
+`tests/test_behavior_pilot_c3.py` (#85).
+
+- **Import sort.** On the merged tree, `ruff check --select I --statistics .`
+  reports `All checks passed!`, and `ruff check --select I` on the two new
+  modules passes. Both already have sorted imports, so the re-run of
+  `ruff check --select I --fix .` changed no file.
+- **Import-only, against the GATE.** The branch differs from `bb56fa6` in
+  exactly the same 65 `.py` files, plus `ruff.toml` and this document. The AST
+  check against `bb56fa6` finds 65 of 65 equivalent apart from import order and
+  grouping, and 0 with any other change.
+- **Ruff.** At `bb56fa6`, `ruff check --select I --statistics .` still reports
+  72 `I001`, since main does not carry the fix. On the branch, `ruff check .`
+  (selection now including `I`) passes. `ruff format --check .` reports no file
+  to reformat in either tree, and both trees contain the same 172 tracked
+  Python files.
+- **Fast test set** (`make test-fast`, now including the #81 guard):
+
+  | Revision | Result |
+  |---|---|
+  | GATE `bb56fa6` (`git archive` extract) | `1327 passed, 2 skipped in 94.55s` |
+  | this branch (merged, tidied) | `1327 passed, 2 skipped in 99.72s` |
+
+  Pass, fail and skip totals are identical (1327 / 0 / 2).
