@@ -1,0 +1,203 @@
+{
+ "as_run_log_sha256": {
+  "birth-closure.log": "sha256:b53abfc33cd0a08cb25c5f660ab556c019b48abcd4516349834504c79e823360",
+  "harness-install.log": "sha256:8972520095f07eed93c5bff58c3d7b6442cbf36eb8efb64f0088a845f2c5b512",
+  "runner.log": "sha256:94773d060126b90ee82422cc1f4bb6abf0f6bc74673553dc5034ebc9c7a93d4f"
+ },
+ "closure_refusals": [
+  {
+   "code": "conformance_driver_not_declared",
+   "correction": "declare the driver factory (module:factory) under the declared conformance harness root in repository-spec.yaml",
+   "field": "repository_structure.conformance_driver",
+   "owner": "Quantum-L9/l9-state",
+   "stage": "driver"
+  },
+  {
+   "code": "l9.semantic-compiler.error/UNRESOLVED_REFERENCE",
+   "correction": "name the callable that registers the inbound adapter's Gate handlers in product-topology.yaml implementation_ref (it is path-only)",
+   "field": "node-build",
+   "owner": "Quantum-L9/l9-state",
+   "stage": "node"
+  }
+ ],
+ "commands": {
+  "closure": "python3 -m l9_semantic_compiler birth-closure --output-dir <scratch>/bc-out --source-root <scratch>/bc/l9-state-711da68 --source-revision 711da6842378eea88d5dace26ffa48bedd632a7b",
+  "prepare": "tools/rehearse_product.py _product_copy(tests/specimens/l9-state-711da68, <compiler root>, <scratch>/bc), unchanged",
+  "runner": "cd <scratch>/run && <scratch>/venv/bin/l9-conformance-run --timeout 60 (closure/ empty, product -> the prepared specimen copy)",
+  "venv": "python3 tools/build_rehearsal_venv.py <scratch>/venv tests/specimens/l9-state-711da68/repository-spec.yaml <scratch>/venv-receipt.json --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b --with pytest==9.1.1 --harness-pin l9-conformance@af00129cd6163be41c8fe858baf964fd4424a0f2"
+ },
+ "compiler_revision": "fd4c3981c1ded27c5760e25c6435c23a0ba58484",
+ "counted_at_revision": "fd4c3981c1ded27c5760e25c6435c23a0ba58484",
+ "counting_rule": "Denominators are the run-1 conformance IR's, unchanged (E01 section 2.3): 74 fixture cases and 31 obligations. Each case and each obligation is counted exactly once, in exactly one of pass, fail, error or unresolved, from the l9-conformance-run receipt only. A case or obligation the runner did not execute is unresolved, owned by the owner of the refusal that prevented execution. Run-1 (no-harness) outcomes are not counted here.",
+ "counts": {
+  "cases": {
+   "error": 0,
+   "fail": 0,
+   "pass": 0,
+   "unresolved": 74
+  },
+  "obligations": {
+   "error": 0,
+   "fail": 0,
+   "pass": 0,
+   "unresolved": 31
+  }
+ },
+ "decision": "DEC-10 OPT-10B: harness pin amended to l9-conformance@af00129c",
+ "evidence": {
+  "birth-closure.log": "sha256:b53abfc33cd0a08cb25c5f660ab556c019b48abcd4516349834504c79e823360",
+  "harness-install.log": "sha256:8972520095f07eed93c5bff58c3d7b6442cbf36eb8efb64f0088a845f2c5b512",
+  "runner.log": "sha256:94773d060126b90ee82422cc1f4bb6abf0f6bc74673553dc5034ebc9c7a93d4f",
+  "venv-receipt.json": "sha256:cc18eaeccfc6afe7ea24935e1afc3f0437c5e503dd624fa4d19b6136fec4df58"
+ },
+ "exits": {
+  "closure": 2,
+  "runner": 2,
+  "venv": 0
+ },
+ "gate_sdk": {
+  "commit": "bc1c74c06d70126e82eba73c47df8f2f2af4bc2b",
+  "name": "constellation-node-sdk"
+ },
+ "harness": {
+  "entry_point": "l9-conformance-run",
+  "installed_commit": "af00129cd6163be41c8fe858baf964fd4424a0f2",
+  "name": "l9-conformance",
+  "pinned_commit": "af00129cd6163be41c8fe858baf964fd4424a0f2",
+  "source": "git+https://github.com/Quantum-L9/l9-conformance.git",
+  "version": "0.2.0",
+  "wheel": {
+   "built_from": "source at the pinned commit, by pip (wheel cache), not downloaded",
+   "filename": "l9_conformance-0.2.0-py3-none-any.whl",
+   "sha256": "sha256:51615f85c54b399b43b87b36e02c7e517b0d4f5001908a87fe391e744a00737a"
+  }
+ },
+ "runner": {
+  "exit": 2,
+  "message": "REFUSED: no closure at <scratch>/run/closure/closure.json",
+  "receipt_written": false
+ },
+ "schema": "l9.e02-harness-run/candidate-1",
+ "status": "blocked",
+ "subject": "tests/specimens/l9-state-711da68",
+ "subject_source_revision": "711da6842378eea88d5dace26ffa48bedd632a7b",
+ "unresolved": {
+  "cases": [
+   "state.ack.commits_checkpoint_used_for_resume",
+   "state.ack.regression_is_nondurable_problem",
+   "state.claim.acquires_first_fence",
+   "state.claim.active_claim_requires_exact_fence",
+   "state.claim.expired_claim_cannot_authorize_writes",
+   "state.claim.foreign_holder_is_refused",
+   "state.claim.holder_without_scope_authorization_is_refused",
+   "state.claim.lease_reassignment_increments_fence",
+   "state.claim.missing_object_conflicts",
+   "state.claim.second_claim_while_active_conflicts",
+   "state.claim.stale_expected_revision_conflicts",
+   "state.claim.tombstoned_object_is_claimable_and_fences_restore",
+   "state.create.ambiguous_commit_reconciles_by_receipt",
+   "state.create.commits_revision_zero",
+   "state.create.exact_replay_returns_original_receipt",
+   "state.create.existing_object_is_sticky_conflict",
+   "state.create.malformed_request_is_nondurable_problem",
+   "state.create.operation_collision_has_no_effect",
+   "state.create.precommit_deadline_has_no_durable_receipt",
+   "state.create.schema_digest_mismatch_is_refused",
+   "state.create.schema_rejected_payload_is_durable_refusal",
+   "state.create.storage_unavailable_precommit_is_same_operation_retry",
+   "state.create.tenants_are_isolated",
+   "state.create.transport_idempotency_key_must_match_operation",
+   "state.create.unadmitted_retention_is_refused",
+   "state.create.unadmitted_schema_is_refused",
+   "state.erase.is_not_a_gate_action",
+   "state.erase.scrubs_payload_preserves_identity_and_replay",
+   "state.events.bounded_paging_always_returns_cursor",
+   "state.events.cursor_is_consumer_bound",
+   "state.events.cursor_is_scope_bound",
+   "state.events.foreign_consumer_requires_authorization",
+   "state.events.new_consumer_starts_at_retained_floor",
+   "state.events.read_deadline_is_retry_later",
+   "state.events.retention_gap_requires_cold_resync",
+   "state.events.tampered_cursor_is_invalid",
+   "state.events.total_order_within_scope",
+   "state.get.current_and_named_revisions",
+   "state.get.missing_object_is_problem",
+   "state.get.read_deadline_is_retry_later",
+   "state.get.storage_unavailable_read_is_retry_later",
+   "state.history.bounded_paging",
+   "state.history.missing_object_is_problem",
+   "state.history.read_deadline_is_retry_later",
+   "state.history.retention_gap_is_history_unavailable",
+   "state.list.cursor_filter_must_match",
+   "state.list.read_deadline_is_retry_later",
+   "state.list.then_events_cold_resume",
+   "state.operation.inspect.authorization_precedes_replay",
+   "state.operation.inspect.cross_principal_visibility",
+   "state.operation.inspect.read_deadline_is_retry_later",
+   "state.operation.inspect.reports_found_and_not_found",
+   "state.read.observations_create_no_receipt",
+   "state.release.ends_claim_and_fence_stays_monotonic",
+   "state.release.expired_claim_conflicts",
+   "state.release.foreign_holder_is_refused",
+   "state.renew.expired_claim_conflicts",
+   "state.renew.extends_lease_with_same_fence",
+   "state.renew.stale_fence_conflicts",
+   "state.restore.active_object_conflicts",
+   "state.restore.creates_new_active_revision",
+   "state.restore.source_must_be_retained_prior_revision",
+   "state.tombstone.already_tombstoned_is_refused",
+   "state.tombstone.object_identity_is_not_reusable",
+   "state.tombstone.suppresses_current_read_only",
+   "state.transition.changed_world_retry_needs_new_operation",
+   "state.transition.commits_next_revision_with_event",
+   "state.transition.concurrent_cas_writers_exactly_one_commits",
+   "state.transition.missing_object_is_durable_conflict",
+   "state.transition.schema_binding_is_immutable_and_refusal_sticky",
+   "state.transition.schema_rejected_payload_is_durable_refusal",
+   "state.transition.stale_revision_is_sticky_conflict",
+   "state.transition.state_digest_conflict",
+   "state.transition.tombstoned_object_is_refused"
+  ],
+  "obligations": [
+   "obl.STATE-AMBIGUITY-001",
+   "obl.STATE-ATOMIC-001",
+   "obl.STATE-BIRTH-001",
+   "obl.STATE-BUDGET-001",
+   "obl.STATE-BUDGET-002",
+   "obl.STATE-CLAIM-001",
+   "obl.STATE-CURSOR-001",
+   "obl.STATE-DOMAIN-001",
+   "obl.STATE-ERASE-001",
+   "obl.STATE-EVENT-001",
+   "obl.STATE-EVENT-OPT-001",
+   "obl.STATE-FENCE-001",
+   "obl.STATE-GATE-001",
+   "obl.STATE-IDEMP-001",
+   "obl.STATE-JOURNAL-001",
+   "obl.STATE-LIFECYCLE-001",
+   "obl.STATE-OUTCOME-001",
+   "obl.STATE-OUTCOME-002",
+   "obl.STATE-OUTCOME-003",
+   "obl.STATE-PROBLEM-001",
+   "obl.STATE-PROVIDER-001",
+   "obl.STATE-READ-001",
+   "obl.STATE-RECOVERY-001",
+   "obl.STATE-RESTORE-001",
+   "obl.STATE-RETENTION-001",
+   "obl.STATE-RETENTION-002",
+   "obl.STATE-RETRY-001",
+   "obl.STATE-RETRY-002",
+   "obl.STATE-REV-001",
+   "obl.STATE-SCHEMA-001",
+   "obl.STATE-TENANT-001"
+  ],
+  "owner": "Quantum-L9/l9-state",
+  "reason": "birth-closure refused: conformance_driver_not_declared and the path-only implementation_ref (owner Quantum-L9/l9-state)"
+ },
+ "venv_receipt": {
+  "path": "venv-receipt.json",
+  "python": "3.13.18",
+  "schema": "l9.rehearsal-venv-receipt/candidate-1",
+  "sha256": "sha256:cc18eaeccfc6afe7ea24935e1afc3f0437c5e503dd624fa4d19b6136fec4df58"
+ }
+}

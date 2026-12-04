@@ -25,7 +25,73 @@ constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d
 compile the Phase A birth-closure, run l9-conformance `run_closure` with the
 rehearsal interpreter, and record the W0 baseline receipt with per-case verdicts.
 
-## Status: `blocked` (the exact l9-conformance pin does not install, and the runner's closure cannot be built for this specimen as declared)
+## Status: `blocked` (the harness now installs at `af00129c` and its runner runs, but the runner's closure cannot be built for this specimen as declared; owner `Quantum-L9/l9-state`)
+
+### Run 3 (DEC-10 OPT-10B): harness `l9-conformance@af00129c` installs; the closure is refused
+
+The owner decided DEC-10 OPT-10B: the harness pin is
+`l9-conformance@af00129cd6163be41c8fe858baf964fd4424a0f2`, the merge of #8 on
+`Quantum-L9/l9-conformance` `main`. At that commit the harness ships a
+pip-installable wheel, its packaged catalog and schemas, and the
+`l9-conformance-run` entry point. Run 3 was performed at `main`
+`fd4c3981c1ded27c5760e25c6435c23a0ba58484` with every venv and output in a
+scratch directory outside the worktree. Gate_SDK is `bc1c74c` (read only through
+its pin).
+
+| Step | Command | Exit | Result |
+|---|---|---|---|
+| venv | `python3 tools/build_rehearsal_venv.py <scratch>/venv tests/specimens/l9-state-711da68/repository-spec.yaml <scratch>/venv-receipt.json --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b --with pytest==9.1.1 --harness-pin l9-conformance@af00129cd6163be41c8fe858baf964fd4424a0f2` | 0 | the harness installs: the receipt's `harness` records `l9-conformance` 0.2.0, pinned and installed commit `af00129c…`; the wheel pip built from that commit is `l9_conformance-0.2.0-py3-none-any.whl`, `sha256:51615f85c54b399b43b87b36e02c7e517b0d4f5001908a87fe391e744a00737a` |
+| closure | the specimen prepared by `tools/rehearse_product.py`'s `_product_copy`, unchanged, then `python3 -m l9_semantic_compiler birth-closure --output-dir <scratch>/bc-out --source-root <scratch>/bc/l9-state-711da68 --source-revision 711da6842378eea88d5dace26ffa48bedd632a7b` | 2 | refused, `UNSATISFIED_PRECONDITION`, with two refusals (below); no closure written |
+| runner | `cd <scratch>/run && <scratch>/venv/bin/l9-conformance-run --timeout 60` (`closure/` empty, `product` is the prepared specimen) | 2 | `REFUSED: no closure at <scratch>/run/closure/closure.json`; no receipt |
+
+`l9-conformance-run` takes no path arguments. It runs `<cwd>/closure/closure.json`
+against `<cwd>/product` and writes `<cwd>/receipt.json`. `--harness-pin` is an
+argument of the venv build, which records the harness in the venv receipt.
+
+The two closure refusals are the remaining gaps #80 named. Supplying
+`--source-revision` (from the specimen's `SPECIMEN.yaml`) cleared #80's third
+refusal.
+
+| Refusal | Field | Owner | Correction |
+|---|---|---|---|
+| `conformance_driver_not_declared` | `repository_structure.conformance_driver` | `Quantum-L9/l9-state` | declare the driver factory (`module:factory`) under the declared conformance harness root in `repository-spec.yaml` |
+| `l9.semantic-compiler.error/UNRESOLVED_REFERENCE` | `node-build` | `Quantum-L9/l9-state` | name the callable that registers the inbound adapter's Gate handlers in `product-topology.yaml` (`implementation_ref` is path-only) |
+
+**Measured result.** The runner executed nothing, so no receipt exists. Counting
+rule: the denominators are run 1's conformance IR, unchanged
+(`E01-pr62-disposition.md` §2.3), 74 fixture cases and 31 obligations. Each is
+counted exactly once, in exactly one of pass, fail, error or unresolved, from the
+`l9-conformance-run` receipt only. A case or obligation the runner did not
+execute is unresolved, owned by the owner of the refusal that prevented
+execution. Counted at revision `fd4c3981c1ded27c5760e25c6435c23a0ba58484`:
+
+| | pass | fail | error | unresolved |
+|---|---|---|---|---|
+| cases (74) | 0 | 0 | 0 | 74 |
+| obligations (31) | 0 | 0 | 0 | 31 |
+
+Every unresolved case and obligation is named, with owner `Quantum-L9/l9-state`
+and the blocking refusals as reason, in `E02/rehearsal-af00129c/run-record.json`.
+Run 1's no-harness outcomes are not counted here.
+
+**Digest-bound receipt.** `E02/rehearsal-af00129c/run-record.json` records:
+- the exact harness commit, pinned and installed;
+- the wheel's filename and sha256, and that pip built it from source at the pin
+  rather than downloading it;
+- the venv receipt with its sha256 (`sha256:cc18eaeccfc6afe7ea24935e1afc3f0437c5e503dd624fa4d19b6136fec4df58`);
+- the commands, the exit codes and the two refusals;
+- the counts and the counting rule;
+- the sha256 of every carried log (`harness-install.log`, `birth-closure.log`,
+  `runner.log`).
+
+The logs are carried byte-identical to the as-run logs.
+
+The install blocker of run 2 (`b9d8153`, owner `Quantum-L9/l9-conformance`) is
+cleared by DEC-10 OPT-10B. `baseline.json` stays `blocked`, naming the closure
+refusals, and records the amended harness in its `harness` block.
+`baseline.json`'s `pins.l9_conformance` remains `b9d8153`, the contract pin
+`tools/suite_baseline.py` enforces (`EXPECTED_PINS`). Moving that pin is a change
+to the checker, outside this record's paths.
 
 This record serves PR #62 DevPack v1.2.3's native tasks `TASK-003` (execute the
 rendered suite end to end), `TASK-008` (measure displacement and mutation kill)
