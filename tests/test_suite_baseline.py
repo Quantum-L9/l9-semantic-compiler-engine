@@ -110,11 +110,64 @@ def _write(
     return tmp_path / "baseline.json"
 
 
-def test_observed_record_prints_pass_and_exits_zero(tmp_path):
+#: The synthetic acceptance record's outcome: one assertion failure, so never an outcome PASS.
+_ACCEPTED_OUTCOME = (
+    "OUTCOME: FAIL (valid_pass 71 of 72 executed; "
+    "assertion_failure=1, valid_pass=71, skip=1)"
+)
+
+
+def test_observed_record_states_structure_and_outcome_and_exits_zero(tmp_path):
     code, out, err = tool.evaluate(_write(tmp_path, _observed_record(), _receipt()))
     assert code == 0
-    assert out.strip() == "PASS"
+    assert out.splitlines() == ["STRUCTURE: PASS", _ACCEPTED_OUTCOME]
     assert err == ""
+
+
+def _counts(**nonzero: int) -> dict[str, int]:
+    return {key: nonzero.get(key, 0) for key in tool.COUNT_KEYS}
+
+
+def _outcome(tmp_path: Path, counts: dict[str, int]) -> tuple[int, list[str]]:
+    total = sum(counts.values())
+    record = _observed_record(
+        counts=counts, case_total=total, executed_cases=total - counts["skip"]
+    )
+    code, out, err = tool.evaluate(_write(tmp_path, record, _receipt()))
+    assert err == ""
+    return code, out.splitlines()
+
+
+def test_all_setup_errors_never_print_pass(tmp_path):
+    # G6 (W4-STATE): 70 fixture-setup errors and 0 valid passes printed a bare PASS.
+    code, lines = _outcome(tmp_path, _counts(fixture_setup_error=70))
+    assert code == 0
+    assert "PASS" not in lines
+    assert lines == [
+        "STRUCTURE: PASS",
+        "OUTCOME: FAIL (valid_pass 0 of 70 executed; fixture_setup_error=70)",
+    ]
+
+
+def test_zero_valid_passes_is_outcome_fail(tmp_path):
+    _, lines = _outcome(tmp_path, _counts(assertion_failure=3, skip=2))
+    assert lines[1] == (
+        "OUTCOME: FAIL (valid_pass 0 of 3 executed; assertion_failure=3, skip=2)"
+    )
+
+
+def test_one_setup_error_among_passes_is_outcome_fail(tmp_path):
+    _, lines = _outcome(tmp_path, _counts(valid_pass=9, fixture_setup_error=1))
+    assert lines[1].startswith("OUTCOME: FAIL (valid_pass 9 of 10 executed;")
+
+
+def test_every_executed_case_passing_is_outcome_pass(tmp_path):
+    code, lines = _outcome(tmp_path, _counts(valid_pass=5, skip=1))
+    assert code == 0
+    assert lines == [
+        "STRUCTURE: PASS",
+        "OUTCOME: PASS (valid_pass 5 of 5 executed; valid_pass=5, skip=1)",
+    ]
 
 
 def _blocked_record(**overrides: Any) -> dict[str, Any]:
@@ -518,7 +571,11 @@ def test_harness_recorded_at_the_pin_passes(tmp_path):
     code, out, err = tool.evaluate(
         _write(tmp_path, _observed_record(), _harness_receipt())
     )
-    assert (code, out.strip(), err) == (0, "PASS", "")
+    assert (code, out.splitlines(), err) == (
+        0,
+        ["STRUCTURE: PASS", _ACCEPTED_OUTCOME],
+        "",
+    )
 
 
 def test_harness_commit_differing_from_the_declared_pin_is_refused(tmp_path):
