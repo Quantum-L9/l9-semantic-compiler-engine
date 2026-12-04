@@ -49,7 +49,7 @@ The comparator definitions and the historical baseline are F01
 | Wheel sha256 (build 1) | `sha256:2c2bf13a615692a736efc6b465f8737b3882387b8e09b23dcb5c6a14f921a061` |
 | Wheel sha256 (rebuild) | `sha256:27963f88dbe06d8bd8c5b8eedd869b86f17fb2614bd62517a7baa8897086ee0e` |
 | Wheel `RECORD` sha256 (both builds) | `sha256:1622124ad77b7c21740b05d8b78f49c83c48a7bb1963d9103b7fd7617dcebd38` |
-| Installed `RECORD` sha256 | `sha256:0d4a4538b7b75243d87baf52759ab23f444317299ff9918eb25f25434885475c` (copy: `F02/installed-RECORD`) |
+| Installed `RECORD` copy sha256 | `sha256:0d4a4538b7b75243d87baf52759ab23f444317299ff9918eb25f25434885475c`: the digest of the committed copy `F02/installed-RECORD` (LF line endings), not of the as-installed file. Its 91 package entries are install-independent; the `bin/l9-semantic-compiler` and `direct_url.json` entries embed the venv and wheel paths, so the as-installed digest differs per install |
 | Installed `RECORD` verification | 100 entries; 99 hashed entries verify against the installed bytes, 0 mismatch (the 100th is `RECORD` itself, unhashed by design) |
 | Installed package vs source at `11bc428` | 91 installed `l9_semantic_compiler/` files, 0 differ from `src/` in the `git archive 11bc428` export |
 | Runtime | PyYAML 6.0.4, jsonschema 4.26.0, Python 3.13.18 |
@@ -171,14 +171,31 @@ clean).
 | Benchmark | Git tree at `11bc428` | Files | Content-manifest digest | Before = after | `git status` |
 |---|---|---|---|---|---|
 | `l9-state` | `254e0f6f2b009e64c65446563528f1715ecfb13f` | 35 | `sha256:1ec8e9dae960be296ff83365caa4a780d460180b6aceab4f20312226c85a38c6` | yes | clean |
-| `l9-state-711da68` | `3c483be104a3acd2ca0c219bbd3d1c06cc8adbdd` | 52 | `sha256:07497f4768fd426661a7a451c548b8d965bfaa6ad747d2e3bebbdbf379b5630f` | yes | clean |
+| `l9-state-711da68` | `3c483be104a3acd2ca0c219bbd3d1c06cc8adbdd` | 50 | `sha256:78866a41436cf248820e86ae464a263923de22cefa6d69c6c339420f02b401ad` | committed tree (corrected, §4.1) | clean |
 | `l9-state-ec92985` | `92dc7fcc2dcc02c5044df1b658f720f9fe936273` | 12 | `sha256:e44bd91af8ff6f748dbae9325386b118a30f04561812bfa50e902805c758bc97` | yes | clean |
 | `l9-state-9c97188` | `291c6ba6ea28a3de5808e1097a813ea4e5ceb532` | 2 | `sha256:91c251cf6e5f6f4adcb44b65dd35a228b99ac7cf709b385ff96042defe73b4ab` | yes | clean |
-| `content-to-record` | `eddab600ef47f701ae54d28f4bdf90719e817044` | 16 | `sha256:dca73205a2f1da4e0d98456ee0c031ab38b144b84ae8b35580c0b600541e78ba` | yes | clean |
+| `content-to-record` | `eddab600ef47f701ae54d28f4bdf90719e817044` | 16 | `sha256:5209367cbd004612a6407bb7cc03b5236cb0c834a78c31cb5b22b97193e781fb` | committed tree (corrected, §4.1) | clean |
 | `github-semantics-f1-v3.40.0` | `fff38b0dd93974800eae216751ae6bcf4b9c1f98` | 125 | `sha256:be252c0f835adc368ac6fb3e4cc7629ba4de2a6101bbb0fb1c26f5b4c26f3f7e` | yes | clean |
 
 All six are identical before and after, and the git tree ids at `11bc428` match F01 §2/§2a for
 every specimen except `content-to-record`, explained in §3.3.
+
+### 4.1 Correction of two rows
+
+The first measurement of `l9-state-711da68` (52 files, `sha256:07497f47…`) and `content-to-record`
+(16 files, `sha256:dca73205…`) did not hash the committed tree: the git tree `3c483be1` holds 50
+files, and neither digest is reproducible from the committed bytes (audit finding 1 on #90 at
+`ff8ede3`). The hashed directories held content outside the committed tree; which files is
+**Unknown**, because that run recorded no per-file listing. Its before = after result therefore
+shows only that this content did not change during the runs. The two original values are kept in
+`F02/results.json` under `source_hashes_before`/`source_hashes_after` as measured.
+
+Both rows are recomputed from a `git archive 11bc428` export, so they hash the committed tree by
+construction. The same construction reproduces the other four rows exactly. The per-file lines
+behind every digest are in `F02/results.json` `source_hashes_committed_at_sce_revision`, so each
+digest can be recomputed. The compile results in §3 do not depend on these hashes: each comparator
+was re-run from the same export with the installed wheel (RECORD `1622124a…`) and gave the same exit
+codes, manifest digests, lock digest and output digests.
 
 ## 5. What the B02b block affects (BLK-1)
 
