@@ -33,40 +33,45 @@ CANONICAL_REPOSITORY = "Quantum-L9/.github"
 CANONICAL_REVISION = "95015fcb19fa5125073d38b1f706088676853598"
 CANONICAL_DIR = "ops/fixtures/datastore-capability-compatibility"
 
-# The canonical fixture set at CANONICAL_REVISION: path -> git blob sha.
+# The canonical fixture set at CANONICAL_REVISION, in `git ls-tree` order of fields:
+# `<blob sha> <path>` per line, the path relative to CANONICAL_DIR.
+CANONICAL_LS_TREE = """\
+ecf50735c1c124a4e1c695ddbf848f608c093b35 negative/n01_undefined_token.yaml
+2bbd1a4c760aae5da6bfa09fae97281bfeee85ad negative/n02_candidate_definition_is_not_admitted.yaml
+d67112989bb08f64a349ec002db0593ab6f12bf4 negative/n03_provider_fact_missing.yaml
+580746f560b75d1f739692e45aec0964b0f98cca negative/n04_candidate_fact_with_passing_receipt.yaml
+f053d45b2cf69b5c9095cf46bbc9f14e65a0588e negative/n05_uncited_fact.yaml
+79e873ff5aaf2121628682abba6b6f9182e3c162 negative/n06_deployment_unknown.yaml
+186779c00d4efead653767b986f0db72b179eff9 negative/n07_standalone_deployment.yaml
+cd740454d6315feec3ef62753e47de6183507b82 negative/n08_not_provided.yaml
+18e1640b405f2c5e47e12bfc52cbd4eb520e68be negative/n09_receipt_for_another_binding_digest.yaml
+eb37cabbdea113f32d29dea334b38cecc150a5f8 negative/n10_receipt_from_an_in_memory_subject.yaml
+b5c24e89f2dd2511e52155ac17b0ac9a939ba010 negative/n11_receipt_from_another_deployment.yaml
+b0409b98f67efc0e46073291e05a9fa479deb66c negative/n12_newer_failing_receipt.yaml
+8568c0b39526b0fb0d14d9e15dc71c8c08bd5113 negative/n13_empty_requirements.yaml
+b1d9807843a4624d08dbeb16479b01e964119669 negative/n14_server_version_outside_range.yaml
+d82136d311eed8082323a5d2beee540095336f47 negative/n15_server_version_unknown.yaml
+ae6310e7336abf33efaa217ba3d1635ee14223db negative/n16_ledger_mongodb_candidate_satisfies_nothing.yaml
+b9d53e1975693500b555db94cdb1af753a0d5be6 negative/n17_ledger_mongodb_state_requirements_fail_closed_on_query_filters.yaml
+39775a2f472335e8ecfbca097b8dca628ef1266e negative/n18_ledger_mongodb_standalone_transactions.yaml
+a764fd3df11b328b6f2b19d3dd39921cbe72a2f5 negative/n19_ledger_mongodb_server_8_0.yaml
+3fd18929b7ef93cc56d4e0b8545afe6a99d957d4 negative/n20_ledger_mongodb_serializable_is_unknown.yaml
+57ca4c2ab7376bcfe9c070b8ab2a5999d51c5d80 negative/n21_receipt_from_another_server_version.yaml
+5da1f37609c713b12cd6f5a7f3f0567590a3fe4a negative/n22_receipt_without_server_version.yaml
+a21f6eac0021df058c312a35797bafef2a0beae4 negative/n23_receipt_of_another_family.yaml
+cc4ee721e5793a37678b9fb966dcf5f685fcedca negative/n24_receipt_without_executor_identity.yaml
+b6cc5827cd30e6cfde151f52127198d46e47b961 negative/n25_receipt_with_unparseable_execution_time.yaml
+48cfb435b9d9b97afff2c35489e6ddbd6c8ac1d4 negative/n26_receipts_ordered_by_instant_not_text.yaml
+7790e50892865cab02268b9a87cae157d745c7a7 positive/p01_admitted_facts_without_receipt_are_semantic_only.yaml
+2f3ca0ca71ce4d4475dd24a3e0116c6370cfd696 positive/p02_passing_receipts_for_every_token_are_runtime_qualified.yaml
+5dd6017c9f7f9b9fbf48cb1b2bb404b85b7fc294 positive/p03_partial_receipts_stay_semantic.yaml
+85c64dc17bfb5d81dfbfc60894a90092611320fb positive/p04_ledger_mongodb_alias_resolves_to_unique_key.yaml
+511c84b0f6d2af5c79e593be13f11f9aa965807f positive/p05_ledger_mongodb_replica_set_cited_tokens.yaml
+e2ae738cb4979e57299e693288a825c739add15c positive/p06_ledger_mongodb_receipt_bound_to_canonical_digest.yaml
+"""
 CANONICAL_BLOBS = {
-    "negative/n01_undefined_token.yaml": "ecf50735c1c124a4e1c695ddbf848f608c093b35",
-    "negative/n02_candidate_definition_is_not_admitted.yaml": "2bbd1a4c760aae5da6bfa09fae97281bfeee85ad",
-    "negative/n03_provider_fact_missing.yaml": "d67112989bb08f64a349ec002db0593ab6f12bf4",
-    "negative/n04_candidate_fact_with_passing_receipt.yaml": "580746f560b75d1f739692e45aec0964b0f98cca",
-    "negative/n05_uncited_fact.yaml": "f053d45b2cf69b5c9095cf46bbc9f14e65a0588e",
-    "negative/n06_deployment_unknown.yaml": "79e873ff5aaf2121628682abba6b6f9182e3c162",
-    "negative/n07_standalone_deployment.yaml": "186779c00d4efead653767b986f0db72b179eff9",
-    "negative/n08_not_provided.yaml": "cd740454d6315feec3ef62753e47de6183507b82",
-    "negative/n09_receipt_for_another_binding_digest.yaml": "18e1640b405f2c5e47e12bfc52cbd4eb520e68be",
-    "negative/n10_receipt_from_an_in_memory_subject.yaml": "eb37cabbdea113f32d29dea334b38cecc150a5f8",
-    "negative/n11_receipt_from_another_deployment.yaml": "b5c24e89f2dd2511e52155ac17b0ac9a939ba010",
-    "negative/n12_newer_failing_receipt.yaml": "b0409b98f67efc0e46073291e05a9fa479deb66c",
-    "negative/n13_empty_requirements.yaml": "8568c0b39526b0fb0d14d9e15dc71c8c08bd5113",
-    "negative/n14_server_version_outside_range.yaml": "b1d9807843a4624d08dbeb16479b01e964119669",
-    "negative/n15_server_version_unknown.yaml": "d82136d311eed8082323a5d2beee540095336f47",
-    "negative/n16_ledger_mongodb_candidate_satisfies_nothing.yaml": "ae6310e7336abf33efaa217ba3d1635ee14223db",
-    "negative/n17_ledger_mongodb_state_requirements_fail_closed_on_query_filters.yaml": "b9d53e1975693500b555db94cdb1af753a0d5be6",
-    "negative/n18_ledger_mongodb_standalone_transactions.yaml": "39775a2f472335e8ecfbca097b8dca628ef1266e",
-    "negative/n19_ledger_mongodb_server_8_0.yaml": "a764fd3df11b328b6f2b19d3dd39921cbe72a2f5",
-    "negative/n20_ledger_mongodb_serializable_is_unknown.yaml": "3fd18929b7ef93cc56d4e0b8545afe6a99d957d4",
-    "negative/n21_receipt_from_another_server_version.yaml": "57ca4c2ab7376bcfe9c070b8ab2a5999d51c5d80",
-    "negative/n22_receipt_without_server_version.yaml": "5da1f37609c713b12cd6f5a7f3f0567590a3fe4a",
-    "negative/n23_receipt_of_another_family.yaml": "a21f6eac0021df058c312a35797bafef2a0beae4",
-    "negative/n24_receipt_without_executor_identity.yaml": "cc4ee721e5793a37678b9fb966dcf5f685fcedca",
-    "negative/n25_receipt_with_unparseable_execution_time.yaml": "b6cc5827cd30e6cfde151f52127198d46e47b961",
-    "negative/n26_receipts_ordered_by_instant_not_text.yaml": "48cfb435b9d9b97afff2c35489e6ddbd6c8ac1d4",
-    "positive/p01_admitted_facts_without_receipt_are_semantic_only.yaml": "7790e50892865cab02268b9a87cae157d745c7a7",
-    "positive/p02_passing_receipts_for_every_token_are_runtime_qualified.yaml": "2f3ca0ca71ce4d4475dd24a3e0116c6370cfd696",
-    "positive/p03_partial_receipts_stay_semantic.yaml": "5dd6017c9f7f9b9fbf48cb1b2bb404b85b7fc294",
-    "positive/p04_ledger_mongodb_alias_resolves_to_unique_key.yaml": "85c64dc17bfb5d81dfbfc60894a90092611320fb",
-    "positive/p05_ledger_mongodb_replica_set_cited_tokens.yaml": "511c84b0f6d2af5c79e593be13f11f9aa965807f",
-    "positive/p06_ledger_mongodb_receipt_bound_to_canonical_digest.yaml": "e2ae738cb4979e57299e693288a825c739add15c",
+    path: blob
+    for blob, path in (line.split(" ", 1) for line in CANONICAL_LS_TREE.splitlines())
 }
 
 # The two catalogs the evaluator reads, at CANONICAL_REVISION (v3.47.0).
@@ -77,7 +82,10 @@ CANONICAL_CATALOG_BLOBS = {
 
 
 def _git_blob(data: bytes) -> str:
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+    # A git object id, used for byte identity only.
+    return hashlib.sha1(
+        b"blob %d\0" % len(data) + data, usedforsecurity=False
+    ).hexdigest()
 
 
 def _load(path: Path):
