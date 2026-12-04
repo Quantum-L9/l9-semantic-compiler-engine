@@ -38,6 +38,7 @@ _TEST_PATH = re.compile(
 # ``--setup-only``, ``--setup-plan``), and a denylist cannot keep up with pytest's options or
 # its plugins'. Output verbosity changes nothing that runs; ``-p`` is allowed only to disable
 # the cache provider, never to load a plugin.
+_COMMAND = ("@$(PYTHON)", "-m", "pytest")
 _ALLOWED_FLAGS = frozenset({"-q", "-v"})
 _ALLOWED_PLUGIN_ARGS = frozenset({"no:cacheprovider"})
 
@@ -71,15 +72,27 @@ def fast_selection(text: str) -> list[str]:
         raise SelectionError(
             f"expected exactly one {FAST_TARGET} rule, found {len(starts)}"
         )
-    tokens: list[str] = []
+    if "PYTEST_ADDOPTS" in text:
+        # Options injected through the environment never reach the allowlist below.
+        raise SelectionError("Repo.mk sets PYTEST_ADDOPTS")
+    recipe: list[str] = []
     for line in lines[starts[0] + 1 :]:
         if not line.startswith("\t"):
             break
-        tokens.extend(line.split())
-    if "pytest" not in tokens:
-        raise SelectionError(f"{FAST_TARGET} recipe does not run pytest")
+        recipe.append(line)
+    if len(recipe) != 1:
+        raise SelectionError(
+            f"{FAST_TARGET} recipe must be one pytest command, found {len(recipe)} lines"
+        )
+    tokens = recipe[0].split()
+    # The command itself is fixed: make's ``-`` prefix would ignore pytest's exit status, and
+    # an environment assignment or wrapper in front of it would change what runs.
+    if tokens[: len(_COMMAND)] != list(_COMMAND):
+        raise SelectionError(
+            f"{FAST_TARGET} recipe must start with {' '.join(_COMMAND)!r}: {recipe[0].strip()!r}"
+        )
     paths: list[str] = []
-    args = iter(tokens[tokens.index("pytest") + 1 :])
+    args = iter(tokens[len(_COMMAND) :])
     for tok in args:
         if tok in _ALLOWED_FLAGS:
             continue

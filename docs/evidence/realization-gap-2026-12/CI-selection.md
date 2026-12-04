@@ -171,6 +171,19 @@ After merging #79's head `ffdea06`, `make test-fast` gives 1275 passed,
 They are #79's open product defects (rule-95 class 1), awaiting #79's builder
 fix, and are not failures in this lane.
 
+## Audit round 3 (auditor commit `be518d9`)
+
+| Finding | Fix |
+|---|---|
+| The round-2 allowlist judged only the tokens after `pytest`. In front of it, make's `-` prefix ignores pytest's exit status, so a failing selection still passes CI. A `PYTEST_ADDOPTS=...` assignment injects options the allowlist never sees. | The `repo-test-fast` recipe must be a single command that starts with exactly `@$(PYTHON) -m pytest`. `PYTEST_ADDOPTS` appearing anywhere in `Repo.mk` is refused. |
+
+The guard now passes 18 tests, and all three auditor blocks are unchanged.
+
+Residual, outside this lane's paths: pytest options can still arrive from
+outside `Repo.mk`, via an `addopts` key in `pyproject.toml` or an environment
+set by Core's workflow or the generated root `Makefile`. Today `pyproject.toml`
+sets only `pythonpath` and `testpaths`.
+
 ## Main merged after #80 (`3439cc8`)
 
 #80 added `tests/test_build_rehearsal_venv_harness.py`. On the merge, the guard
