@@ -308,3 +308,20 @@ def test_audit_option_that_runs_no_test_is_refused(option) -> None:
     )
     with pytest.raises(SelectionError):
         fast_selection(text)
+
+
+# -- auditor findings (PR #81 audit at 99db0d1) -----------------------------
+# The allowlist judges only tokens after `pytest`. Before it, make's `-` prefix ignores pytest's
+# exit status (a failing selection passes CI), and a PYTEST_ADDOPTS assignment injects options the
+# allowlist never sees (e.g. --co). Builder: do not edit, move or delete these tests.
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    ["\t-@$(PYTHON) -m pytest", "\t@PYTEST_ADDOPTS=--co $(PYTHON) -m pytest"],
+    ids=["make_ignore_errors", "pytest_addopts"],
+)
+def test_audit_recipe_prefix_that_hides_or_skips_tests_is_refused(prefix) -> None:
+    text = _FIXTURE.replace("\t@$(PYTHON) -m pytest", prefix)
+    with pytest.raises(SelectionError):
+        fast_selection(text)
