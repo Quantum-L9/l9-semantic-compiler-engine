@@ -6,6 +6,9 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+import yaml
+
 _ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location(
     "rehearse_product", _ROOT / "tools" / "rehearse_product.py"
@@ -33,8 +36,11 @@ def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tm
         "revision": "711da6842378eea88d5dace26ffa48bedd632a7b",
         "specimen": "tests/specimens/l9-state-711da68",
     }
+    # G7: the copy's lock now labels the revision its bytes are bound at, so the manifest no longer
+    # carries a disagreeing declared_labels.effective_revision and its closure digest (bound into
+    # this IR) moved from sha256:83d68717...12f8a4; obligations and cases are unchanged.
     assert document["digests"]["conformance_ir"] == (
-        "sha256:83d687170d2db25cfb7a569d551bada063e83d07482cf306d0f993a19412f8a4"
+        "sha256:2dec3b1c6f5f8fbccae8fb2a9dcce313bdf803888e2dbdaeacc2b22c1a217b0e"
     )
     assert sorted(p.name for p in (tmp_path / "suite").iterdir()) == [
         "conftest.py",
@@ -101,3 +107,48 @@ def test_a_mismatched_venv_receipt_is_refused_and_nothing_executes(
     assert {r["code"] for r in document["refusals"]} == {"venv_receipt_mismatch"}
     assert document["stages"]["execution"] == {"status": "pending"}
     assert not (tmp_path / "out" / "pytest.log").exists()
+
+
+def _compiler_lock_authority() -> dict:
+    return yaml.safe_load((_ROOT / "semantics.lock.yaml").read_text())["authority"]
+
+
+def test_product_copy_records_the_revision_of_the_authority_bytes(tmp_path):
+    # G7 (W4-STATE): the copy's effective_revision named the lock's baseline_revision (31b4f4f6)
+    # while every revision-bound source it copies is at another revision (95015fcb), so the
+    # closure birth-closure built from it recorded an authority the bytes did not come from.
+    authority = _compiler_lock_authority()
+    bound = {
+        s["source_revision"]
+        for s in authority["current_global_sources"].values()
+        if s.get("source_revision") is not None
+    }
+    assert len(bound) == 1
+    (revision,) = bound
+    root = tool._product_copy(
+        _ROOT / "tests/specimens/l9-state-711da68", _ROOT, tmp_path
+    )
+    copied = yaml.safe_load((root / "semantics.lock.yaml").read_text())["authority"]
+    assert copied["effective_revision"] == f"Quantum-L9/.github@{revision}"
+    assert copied["current_global_sources"] == authority["current_global_sources"]
+    if authority["baseline_revision"] != revision:
+        assert authority["baseline_revision"] not in copied["effective_revision"]
+
+
+@pytest.mark.parametrize(
+    "sources",
+    [
+        {
+            "a.yaml": {"source_revision": "1" * 40},
+            "b.yaml": {"source_revision": "2" * 40},
+        },
+        {"a.yaml": {"blob_sha": "0" * 40}},
+        {},
+    ],
+    ids=["mixed", "unbound", "empty"],
+)
+def test_a_lock_without_one_source_revision_is_refused(sources):
+    with pytest.raises(ValueError, match="exactly one source_revision"):
+        tool.authority_source_revision(
+            {"repository": "Quantum-L9/.github", "current_global_sources": sources}
+        )

@@ -102,6 +102,29 @@ def installed_set_mismatch(python: str, receipt: dict[str, Any]) -> list[str]:
     ]
 
 
+def authority_source_revision(authority: dict[str, Any]) -> str:
+    """The one revision the copied authority bytes are bound at (G7, W4-STATE).
+
+    The rehearsal copy's ``effective_revision`` is what birth-closure records as the closure's
+    ``authority_revision``, so it must name the revision of the bytes actually resolved: the single
+    ``source_revision`` shared by every revision-bound ``current_global_sources`` entry. It is never
+    ``baseline_revision``, which can predate the sources (31b4f4f6 under a 95015fcb lock). A lock
+    with no revision-bound source, or sources at more than one revision, has no such revision and
+    is refused rather than labelled.
+    """
+    revisions = {
+        source["source_revision"]
+        for source in (authority.get("current_global_sources") or {}).values()
+        if isinstance(source, dict) and source.get("source_revision") is not None
+    }
+    if len(revisions) != 1:
+        raise ValueError(
+            "the compiler lock's current_global_sources are not bound at exactly one "
+            f"source_revision: {sorted(map(str, revisions))}"
+        )
+    return revisions.pop()
+
+
 def _product_copy(specimen: Path, compiler_root: Path, into: Path) -> Path:
     root = into / specimen.name
     shutil.copytree(specimen, root)
@@ -121,7 +144,7 @@ def _product_copy(specimen: Path, compiler_root: Path, into: Path) -> Path:
         for k in ("repository", "baseline_revision", "current_global_sources")
     }
     authority["effective_revision"] = (
-        f"Quantum-L9/.github@{lock['authority']['baseline_revision']}"
+        f"{authority['repository']}@{authority_source_revision(authority)}"
     )
     (root / "semantics.lock.yaml").write_text(
         yaml.safe_dump(
