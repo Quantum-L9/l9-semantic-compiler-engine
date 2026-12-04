@@ -1,0 +1,13 @@
+# Reviewed gitleaks false positives: one exact finding fingerprint (commit:file:rule:line) per line.
+#
+# eb236685dcd2 (PR #87, lane B02a), tests/test_provider_compatibility.py lines 38, 67 and 68.
+# Each match is a 40-hex git blob SHA-1 of a committed fixture under
+# tests/fixtures/datastore-capability-compatibility/, a public content address and not a credential.
+# generic-api-key fired only because the fixture filename on the same line contains "token" or
+# "key" (n01_undefined_token, p04_..._unique_key, p05_..._cited_tokens). The test file has stored
+# that listing in git's own "<blob> <path>" form since 94d6f68, so these fingerprints exist only in
+# history. Triaged by the campaign CTO; listed fingerprint by fingerprint, with no rule or path
+# disabled.
+eb236685dcd2cb77e1505c0047c01325ba7dcf34:tests/test_provider_compatibility.py:generic-api-key:38
+eb236685dcd2cb77e1505c0047c01325ba7dcf34:tests/test_provider_compatibility.py:generic-api-key:67
+eb236685dcd2cb77e1505c0047c01325ba7dcf34:tests/test_provider_compatibility.py:generic-api-key:68
