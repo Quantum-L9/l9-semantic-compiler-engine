@@ -18,6 +18,17 @@ from pathlib import Path
 import pytest
 import yaml
 
+from l9_semantic_compiler.product.birth_closure import (
+    CONFORMANCE_DIR,
+    REQUIREMENTS_FILE,
+)
+from l9_semantic_compiler.product.compiler import (
+    _IMPLEMENTATION_IR_FILE,
+    _IMPLEMENTATION_RECEIPT_FILE,
+    _NODE_MANIFEST_FILE,
+    _NODE_RECEIPT_FILE,
+)
+
 REQUIRED = {
     "topology": "product-topology.yaml",
     "repository_spec": "repository-spec.yaml",
@@ -71,3 +82,58 @@ def test_each_missing_required_input_is_named(tmp_path, command, absent):
             (root / filename).write_text("{}\n")
     result = _run(command, root, tmp_path / "out")
     _assert_refused(result, [REQUIRED[absent]])
+
+
+def test_birth_closure_refusal_clears_a_previous_successful_closure(tmp_path):
+    """A missing input on a rerun must not leave the earlier run's closure beside the refusal."""
+    from test_birth_closure import BINDING, _state  # the suite's State product fixture
+
+    good = _state(tmp_path / "good")
+    out = tmp_path / "out"
+    argv = [
+        "birth-closure",
+        "--output-dir",
+        str(out),
+        "--topology",
+        str(good["topology_path"]),
+        "--repository-spec",
+        str(good["repository_path"]),
+        "--workflow-spec",
+        str(good["workflow_path"]),
+        "--authority-lock",
+        str(good["authority_lock_path"]),
+        "--target-binding",
+        BINDING,
+        "--source-revision",
+        REVISION,
+    ]
+    ok = _cli(*argv)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert (out / CONFORMANCE_DIR / "closure.json").is_file()
+    assert (out / REQUIREMENTS_FILE).is_file()
+    Path(good["topology_path"]).unlink()
+    refused = _cli(*argv)
+    _assert_refused(refused, [str(good["topology_path"])])
+    assert not (out / CONFORMANCE_DIR).exists()
+    assert not (out / REQUIREMENTS_FILE).exists()
+
+
+def test_node_build_refusal_clears_previous_build_evidence(tmp_path):
+    """Every evidence file node-build clears on a refusal is gone after a missing-input refusal."""
+    root = tmp_path / "product"
+    root.mkdir()
+    out = tmp_path / "out"
+    stale = [
+        out / "implementation" / _IMPLEMENTATION_IR_FILE,
+        out / "implementation" / _IMPLEMENTATION_RECEIPT_FILE,
+        out / "node" / _NODE_MANIFEST_FILE,
+        out / "node" / _NODE_RECEIPT_FILE,
+        out / REQUIREMENTS_FILE,
+        out / CONFORMANCE_DIR / "closure.json",
+    ]
+    for path in stale:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("stale\n")
+    result = _run("node-build", root, out)
+    _assert_refused(result, list(REQUIRED.values()))
+    assert [p for p in stale if p.exists()] == []

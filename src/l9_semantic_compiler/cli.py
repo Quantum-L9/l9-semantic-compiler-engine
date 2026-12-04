@@ -106,12 +106,21 @@ def _node_inputs(args) -> dict:
                 },
             )
         resolved[name] = rebased
-    # A missing required input is a typed refusal naming every absent file, never a traceback from
-    # whichever reader happens to open it first. The contract catalog is optional: the compiler
-    # consumes it only when the RepositorySpec declares a compiler_core_contract_catalog surface.
+    return resolved
+
+
+def _require_node_inputs(inputs: dict, source_root: str | None) -> None:
+    """Refuse, naming every absent file, when a required declaration input is missing.
+
+    Never a traceback from whichever reader happens to open it first. Callers run this only after
+    clearing earlier evidence in the output directory, so a refusal never sits beside a stale build.
+    The contract catalog is optional: the compiler consumes it only when the RepositorySpec declares
+    a compiler_core_contract_catalog surface.
+    """
+    root = Path(source_root).resolve() if source_root else None
     missing = {
         name: path
-        for name, path in resolved.items()
+        for name, path in inputs.items()
         if name not in OPTIONAL_NODE_INPUTS and not path.is_file()
     }
     if missing:
@@ -124,7 +133,6 @@ def _node_inputs(args) -> dict:
                 "source_root": str(root) if root else None,
             },
         )
-    return resolved
 
 
 def _input_label(path: Path, root: Path | None) -> str:
@@ -650,6 +658,11 @@ def main(argv=None):
         clear_implementation_build(out / "implementation")
         clear_node_build(out / "node")
         clear_birth_closure(out)
+        try:
+            _require_node_inputs(inputs, args.source_root)
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
         report: dict = {}
         try:
             product = compile_product(
@@ -772,6 +785,7 @@ def main(argv=None):
                 )
             # A refusal must never leave an earlier run's closure claiming this product has one.
             clear_birth_closure(out)
+            _require_node_inputs(inputs, args.source_root)
             closure = compile_birth_closure(
                 topology_path=inputs["topology"],
                 repository_path=inputs["repository_spec"],
