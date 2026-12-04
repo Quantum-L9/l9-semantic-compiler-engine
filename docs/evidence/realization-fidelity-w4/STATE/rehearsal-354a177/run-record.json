@@ -1,0 +1,272 @@
+{
+ "schema": "w4-state.run-record/1",
+ "subject": "tests/specimens/l9-state-354a177",
+ "subject_source_revision": "354a177e0fa7e3e50d7954df00ea9b5f796fccf7",
+ "compiler": {
+  "revision": "11bc428681a0abe1200ce1e0d85389b4a0d20e90",
+  "version": "0.18.0",
+  "install_record": "compiler-install.json"
+ },
+ "authority": {
+  "rehearsal_copy": "compiler semantics.lock.yaml: current_global_sources at Quantum-L9/.github 95015fcb (v3.47.0); the copy's effective_revision is written by tools/rehearse_product.py _product_copy from baseline_revision 31b4f4f6, so the closure records Quantum-L9/.github@31b4f4f699becb1437b4804c308650bbad60c00e",
+  "own_lock": "l9-state semantics.lock.yaml at 354a177: baseline dcd9d0092740756c19ac681d399bd438409bdc52; the closure records Quantum-L9/.github@dcd9d0092740756c19ac681d399bd438409bdc52"
+ },
+ "pins": {
+  "gate_sdk": "bc1c74c06d70126e82eba73c47df8f2f2af4bc2b",
+  "l9_conformance": "af00129cd6163be41c8fe858baf964fd4424a0f2"
+ },
+ "steps": [
+  {
+   "step": "compiler-install",
+   "cwd": "/tmp/claude-0/s/154261918441/scratchpad/w4",
+   "command": [
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/cvenv/bin/pip",
+    "install",
+    "--no-cache-dir",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/src-base"
+   ],
+   "exit": 0,
+   "wall_seconds": 3.48
+  },
+  {
+   "step": "rehearsal-venv",
+   "cwd": "/home/user/l9-semantic-compiler-engine",
+   "command": [
+    "python3",
+    "tools/build_rehearsal_venv.py",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/venv",
+    "tests/specimens/l9-state-354a177/repository-spec.yaml",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/venv-receipt.json",
+    "--pin",
+    "constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b",
+    "--with",
+    "pytest==9.1.1",
+    "--harness-pin",
+    "l9-conformance@af00129cd6163be41c8fe858baf964fd4424a0f2"
+   ],
+   "exit": 0,
+   "wall_seconds": 11.06
+  },
+  {
+   "step": "prepare",
+   "cwd": "/home/user/l9-semantic-compiler-engine",
+   "command": [
+    "python3",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/prepare.py",
+    "/home/user/l9-semantic-compiler-engine",
+    "tests/specimens/l9-state-354a177",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/bc"
+   ],
+   "exit": 0,
+   "wall_seconds": 0.08
+  },
+  {
+   "step": "birth-closure",
+   "cwd": "/tmp/claude-0/s/154261918441/scratchpad/w4",
+   "command": [
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/cvenv/bin/python",
+    "-m",
+    "l9_semantic_compiler",
+    "birth-closure",
+    "--output-dir",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/bc-out",
+    "--source-root",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/bc/l9-state-354a177",
+    "--source-revision",
+    "354a177e0fa7e3e50d7954df00ea9b5f796fccf7"
+   ],
+   "exit": 0,
+   "wall_seconds": 3.32
+  },
+  {
+   "step": "conformance-run",
+   "cwd": "/tmp/claude-0/s/154261918441/scratchpad/w4/run",
+   "command": [
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/venv/bin/l9-conformance-run",
+    "--timeout",
+    "60"
+   ],
+   "exit": 1,
+   "wall_seconds": 185.45
+  },
+  {
+   "step": "rehearse-product",
+   "cwd": "/home/user/l9-semantic-compiler-engine",
+   "command": [
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/cvenv/bin/python",
+    "tools/rehearse_product.py",
+    "tests/specimens/l9-state-354a177",
+    "--compiler-root",
+    ".",
+    "--schemas",
+    "tests/specimens/github-semantics-f1-v3.40.0/semantics",
+    "--authority-revision",
+    "Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598",
+    "--driver",
+    "l9_state_conformance_harness.driver:create_driver",
+    "--python",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/venv/bin/python",
+    "--venv-receipt",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/venv-receipt.json",
+    "--timeout",
+    "900",
+    "--out",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/rehearse-out"
+   ],
+   "exit": 0,
+   "wall_seconds": 6.11
+  },
+  {
+   "step": "own-lock-birth-closure",
+   "cwd": "/tmp/claude-0/s/154261918441/scratchpad/w4/own",
+   "command": [
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/cvenv/bin/python",
+    "-m",
+    "l9_semantic_compiler",
+    "birth-closure",
+    "--output-dir",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/own/bc-out",
+    "--source-root",
+    "/tmp/claude-0/s/154261918441/scratchpad/w4/own/l9-state",
+    "--source-revision",
+    "354a177e0fa7e3e50d7954df00ea9b5f796fccf7"
+   ],
+   "exit": 0,
+   "wall_seconds": 3.33
+  },
+  {
+   "step": "suite-baseline",
+   "cwd": "/home/user/l9-semantic-compiler-engine",
+   "command": [
+    "python3",
+    "tools/suite_baseline.py",
+    "docs/evidence/realization-fidelity-w4/STATE/rehearsal-354a177/baseline.json"
+   ],
+   "exit": 0,
+   "wall_seconds": 0.06
+  }
+ ],
+ "historical_refusals": {
+  "conformance_driver_not_declared": {
+   "cleared": true,
+   "evidence": [
+    "birth-closure.log (status closure_compiled, exit 0)",
+    "closure/closure.json driver_factory.driver l9_state_conformance_harness.driver:create_driver"
+   ]
+  },
+  "UNRESOLVED_REFERENCE (path-only Gate implementation_ref)": {
+   "cleared": true,
+   "evidence": [
+    "birth-closure.log (no node-stage refusal; conformance/node/ built)",
+    "closure/node-evidence/compilation-receipt.yaml"
+   ]
+  }
+ },
+ "fixture_cases": {
+  "total": 74,
+  "by_disposition": {
+   "executable": 73,
+   "unresolved": 1
+  }
+ },
+ "laws": {
+  "total": 31,
+  "by_verification_class": {
+   "fixture_replay": 27,
+   "static_inspection": 3,
+   "external_runtime_evidence": 1
+  }
+ },
+ "independent_runner": {
+  "exit": 1,
+  "receipt": "conformance-receipt.json",
+  "receipt_digest": "sha256:c362eb931a4a5738ab385d064c7bc95b8953887ffc66c9dcedf4b2d2e1c7a17a",
+  "overall_verdict": "error",
+  "evidence_grade": "candidate_authority_rehearsal",
+  "birth_passable": false,
+  "cases": {
+   "pass": 0,
+   "fail": 0,
+   "error": 70,
+   "unresolved_not_executed": [
+    "state.create.operation_collision_has_no_effect",
+    "state.create.transport_idempotency_key_must_match_operation",
+    "state.get.missing_object_is_problem",
+    "state.history.missing_object_is_problem"
+   ]
+  },
+  "case_runs": 131,
+  "obligations": {
+   "error": 24,
+   "unresolved": 7
+  },
+  "obligations_unresolved_by_class": {
+   "static_inspection": 3,
+   "fixture_replay": 3,
+   "external_runtime_evidence": 1
+  },
+  "cause": "every case run errors in fixture setup: the product driver reads <harness-root>/../../product-topology.yaml (driver.py:56-59,170); the runner lays out only the harness root because the closure route passes no data_files (runner-diagnostic/summary.json)"
+ },
+ "compiler_rehearsal": {
+  "tool": "tools/rehearse_product.py",
+  "status": "rehearsal_failed",
+  "cases": {
+   "pass": 73,
+   "unresolved": 1
+  },
+  "obligations": {
+   "pass": 24,
+   "unresolved": 7
+  },
+  "record": "rehearse-product/rehearsal_record.json",
+  "note": "the compiler's own runner (tools/run_conformance_suite.py), from the full product copy; not independent verification"
+ },
+ "own_lock_birth_closure": {
+  "exit": 0,
+  "status": "closure_compiled",
+  "evidence": [
+   "own-lock-birth-closure.log",
+   "own-lock/closure.json"
+  ],
+  "conformance_ir_differs_from_rehearsal_copy_only_in": [
+   "authority",
+   "provenance",
+   "subject"
+  ]
+ },
+ "suite_baseline": {
+  "record": "baseline.json",
+  "exit": 0,
+  "stdout": "PASS",
+  "log": "suite-baseline.log"
+ },
+ "evidence_sha256": {
+  "baseline.json": "sha256:6fea504ae65bfae628e8d06d2ba451455cf5dd7d9eb16d44352e4c0b787f3d90",
+  "birth-closure.log": "sha256:5a9c2e1d921e1e3f6bd21b405bd93ee1151029f4783eed11048f5d0aefef5eda",
+  "closure/birth-requirements.json": "sha256:dd31de5715f8d33a3ca47c0d04a7c7fb363fca9b7776b69af47b631ec6e9408c",
+  "closure/closure.json": "sha256:667f0423132f7c4f0807fe19119cd76fee421c7fa2d27a6d1635b7205bcee452",
+  "closure/conformance-ir.json": "sha256:a36be0d3414a685c0e6c2dead110aa876a38c645674291b61ed6614d7624153e",
+  "closure/fixture-ir.json": "sha256:bcb7eaee8b1426c59b13c0d99dfacbba15162293f35bdbc516624149fe52c057",
+  "closure/node-evidence/artifact-manifest.yaml": "sha256:d68bb538e519966b6ad872b5248caa63fce5436a41391b21dec823b4a35d0b54",
+  "closure/node-evidence/compilation-receipt.yaml": "sha256:9ee08f87351caef1ae7db142f8b315785754c5cdaa7a1bbd8e9147ea2a97121e",
+  "compiler-install.json": "sha256:548ddfee9ad8e1036e8e309047f5286799a783cd87d51d267c2858d63e99372c",
+  "compiler-install.log": "sha256:2538ef9782b8c58df7141ed00d3faa5235374263286400b0b3a863d26ae2d15c",
+  "conformance-receipt.json": "sha256:9d20f920fcc7288740baa5716f3b705a25a2c2600568b58a99f61ad7339c8911",
+  "conformance-run.log": "sha256:69ffcf5031f4fc1663a23d447b3cc76a873e2d6733ae41c74a912a2c72c7a367",
+  "own-lock-birth-closure.log": "sha256:5a9c2e1d921e1e3f6bd21b405bd93ee1151029f4783eed11048f5d0aefef5eda",
+  "own-lock/birth-requirements.json": "sha256:dd31de5715f8d33a3ca47c0d04a7c7fb363fca9b7776b69af47b631ec6e9408c",
+  "own-lock/closure.json": "sha256:be239463f5d532270f06a05a5230caf8ae2a305512270b3ae59ca34ba202320b",
+  "own-lock/conformance-ir.json": "sha256:3abbfa83a288fe3a74d02e6b615c676d73028833c3330feafef82e1f33cc0671",
+  "prepare.log": "sha256:3d38ab5b1f4ae2d18385139381049c5344fcdd382dee34b2ee6a5bfcea73c128",
+  "rehearsal-venv.log": "sha256:64d2cbbe37c1d457a2b4b9c15680b9d9202a64cd43da2b667371e929e9666ec0",
+  "rehearse-product.log": "sha256:b441029f06f0329d732d436417275148bdf5dbcd2ba12e1f2ae12c11a071ad50",
+  "rehearse-product/conformance_ir.json": "sha256:7a60905b060aad7a88a7e9cf4d32853e4bfbed775201766d1f002532ea8c62b9",
+  "rehearse-product/pytest.log": "sha256:84fa9c41db4501729e6b744b813a45e98f7aad7445730deb2697481865533826",
+  "rehearse-product/rehearsal_record.json": "sha256:bd5740823e3fccf8747a92c6904a27b3e849ef251a523fce5ee27e02253d384f",
+  "runner-diagnostic/case-000-pytest-output.txt": "sha256:7e833d7d0ba2c73d5d26ad0bd4b5a6e9a325b16af14aa8b179e97934c4cbf91b",
+  "runner-diagnostic/summary.json": "sha256:43cf56043041ed36efb46bec353e80c045c46118509c2012b790fe7fd10e4248",
+  "steps.jsonl": "sha256:09991bbe1bf266df5b6ea322823a0458e8e5848f740ca241813be24839a7a644",
+  "suite-baseline.log": "sha256:c26de83abdc9496cd1301470918ec39ecca1cf389ef0ae1c6504da1800d1c431",
+  "venv-receipt.json": "sha256:f2d0f876bcad0929fef21f1755e1541c182f7ed497f23586dd74712d79d338cf"
+ }
+}

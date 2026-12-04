@@ -1,0 +1,84 @@
+/tmp/claude-0/s/154261918441/scratchpad/w4/venv/bin/python -B -m pytest -c /tmp/l9-conformance-run-oxglxze2/case-jhjaemjp/pytest.ini --rootdir /tmp/l9-conformance-run-oxglxze2/case-jhjaemjp/suite -p no:cacheprovider -q --junitxml=/tmp/l9-conformance-run-oxglxze2/case-jhjaemjp/junit.xml /tmp/l9-conformance-run-oxglxze2/case-jhjaemjp/suite/test_l9_conformance.py::test_state_create_commits_revision_zero
+--stdout--
+E                                                                        [100%]
+==================================== ERRORS ====================================
+__________ ERROR at setup of test_state_create_commits_revision_zero ___________
+
+request = <SubRequest 'l9_run' for <Function test_state_create_commits_revision_zero>>
+
+    @pytest.fixture
+    def l9_run(request):
+        case = _CASES[request.function.l9_case]
+        if case["disposition"] != "executable":
+            return None
+>       driver = request.getfixturevalue("l9_driver")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_l9_conformance.py:100: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/_pytest/fixtures.py:630: in getfixturevalue
+    fixturedef = self._get_active_fixturedef(argname)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/_pytest/fixtures.py:726: in _get_active_fixturedef
+    fixturedef.execute(request=subrequest)
+/tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/_pytest/fixtures.py:1232: in execute
+    result: FixtureValue = ihook.pytest_fixture_setup(
+/tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/pluggy/_caller.py:197: in __call__
+    return self._hookexec(
+/tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/pluggy/_manager.py:183: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/_pytest/setuponly.py:36: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+/tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/_pytest/fixtures.py:1328: in pytest_fixture_setup
+    result = call_fixture_func(fixturefunc, request, kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/_pytest/fixtures.py:998: in call_fixture_func
+    fixture_result = next(generator)
+                     ^^^^^^^^^^^^^^^
+conftest.py:32: in l9_driver
+    driver = getattr(importlib.import_module(module), factory)()
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../harness/src/l9_state_conformance_harness/driver.py:316: in create_driver
+    return Driver()
+           ^^^^^^^^
+../harness/src/l9_state_conformance_harness/driver.py:170: in __init__
+    topology = _load(TOPOLOGY_PATH)
+               ^^^^^^^^^^^^^^^^^^^^
+../harness/src/l9_state_conformance_harness/driver.py:78: in _load
+    with path.open("r", encoding="utf-8") as handle:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/l9-conformance-run-oxglxze2/case-jhjaemjp/harness/product-topology.yaml')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/l9-conformance-run-oxglxze2/case-jhjaemjp/harness/product-topology.yaml'
+
+/usr/local/lib/python3.13/pathlib/_local.py:537: FileNotFoundError
+=============================== warnings summary ===============================
+test_l9_conformance.py::test_state_create_commits_revision_zero
+  /tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py:10: DeprecationWarning: The opentelemetry._logs module is deprecated since version 1.46.0 and will be removed in a future release. Use opentelemetry.logs instead.
+    from opentelemetry._logs import Logger, LoggerProvider, SeverityNumber
+
+test_l9_conformance.py::test_state_create_commits_revision_zero
+  /tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/pythonjsonlogger/jsonlogger.py:11: DeprecationWarning: pythonjsonlogger.jsonlogger has been moved to pythonjsonlogger.json
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+ERROR test_l9_conformance.py::test_state_create_commits_revision_zero - FileN...
+2 warnings, 1 error in 0.89s
+
+--stderr--
