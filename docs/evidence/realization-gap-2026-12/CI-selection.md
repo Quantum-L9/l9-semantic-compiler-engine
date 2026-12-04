@@ -198,6 +198,30 @@ is the gap this lane closes, now caught by the required check.
 At this merge, `make test-fast` gives 1293 passed, 2 skipped and 3 failed.
 The 3 failures are the same #79 auditor tests listed above.
 
+## Retargeted to main after #79 merged (`8974f78`)
+
+#79's 3 auditor failures are gone. One new failure appears:
+
+`tests/test_rehearse_product.py::test_the_state_711da68_document_stops_at_execution_pending_without_a_venv`
+asserts the pinned `conformance_ir` digest
+`sha256:3efc6e59dd51ad86af18b5ce4a96ced2d284938e21116851564e062449d162db`,
+but gets `sha256:9db235d787e05b0cacdce7efc0b57997078a9d32a1ad9f16d70e0f08f71f0ea5`.
+
+- It reproduces on a pristine export of main `8974f78`, without this lane's
+  changes.
+- It passed at every earlier merge in this lane, up to #79's `ffdea06`.
+- The digest changed with #79's later `compiler.py` commits (`b12ca19`..`84b9417`,
+  "every manifest authority field carries the bytes' revision").
+- Main's required check never collected `test_rehearse_product.py`, so #79
+  merged green over it. This lane adds the module to `repo-test-fast`, so the
+  failure now surfaces: it is the finding this lane closes, observed live.
+
+Rule-95 class: unresolved, either way. It is a test defect (a stale pin after
+an intended IR change) if #79 meant the IR to change, and a product defect
+otherwise. That intent belongs to #79's lane, and neither
+`tests/test_rehearse_product.py` nor `src/` is within this lane's write paths.
+The test is neither skipped nor weakened, and it stays in the fast list.
+
 ## Known parent-lane state
 
 At #79's earlier head `388a8a5`, `tests/test_authority_pin_move.py` ran
