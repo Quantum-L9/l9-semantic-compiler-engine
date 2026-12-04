@@ -14,8 +14,8 @@ request = <SubRequest 'l9_run' for <Function test_state_create_commits_revision_
 >       driver = request.getfixturevalue("l9_driver")
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-test_l9_conformance.py:100: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_l9_conformance.py:100:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 /tmp/claude-0/s/154261918441/scratchpad/w4/venv/lib/python3.13/site-packages/_pytest/fixtures.py:630: in getfixturevalue
     fixturedef = self._get_active_fixturedef(argname)
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -49,7 +49,7 @@ conftest.py:32: in l9_driver
 ../harness/src/l9_state_conformance_harness/driver.py:78: in _load
     with path.open("r", encoding="utf-8") as handle:
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 self = PosixPath('/tmp/l9-conformance-run-oxglxze2/case-jhjaemjp/harness/product-topology.yaml')
 mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None

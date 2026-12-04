@@ -242,7 +242,7 @@
  },
  "evidence_sha256": {
   "baseline.json": "sha256:6fea504ae65bfae628e8d06d2ba451455cf5dd7d9eb16d44352e4c0b787f3d90",
-  "birth-closure.log": "sha256:5a9c2e1d921e1e3f6bd21b405bd93ee1151029f4783eed11048f5d0aefef5eda",
+  "birth-closure.log": "sha256:ee235b640534a13c80d291d1b92f872e562612998db78b3e92ecd5a53cd2e654",
   "closure/birth-requirements.json": "sha256:dd31de5715f8d33a3ca47c0d04a7c7fb363fca9b7776b69af47b631ec6e9408c",
   "closure/closure.json": "sha256:667f0423132f7c4f0807fe19119cd76fee421c7fa2d27a6d1635b7205bcee452",
   "closure/conformance-ir.json": "sha256:a36be0d3414a685c0e6c2dead110aa876a38c645674291b61ed6614d7624153e",
@@ -253,20 +253,28 @@
   "compiler-install.log": "sha256:2538ef9782b8c58df7141ed00d3faa5235374263286400b0b3a863d26ae2d15c",
   "conformance-receipt.json": "sha256:9d20f920fcc7288740baa5716f3b705a25a2c2600568b58a99f61ad7339c8911",
   "conformance-run.log": "sha256:69ffcf5031f4fc1663a23d447b3cc76a873e2d6733ae41c74a912a2c72c7a367",
-  "own-lock-birth-closure.log": "sha256:5a9c2e1d921e1e3f6bd21b405bd93ee1151029f4783eed11048f5d0aefef5eda",
+  "own-lock-birth-closure.log": "sha256:ee235b640534a13c80d291d1b92f872e562612998db78b3e92ecd5a53cd2e654",
   "own-lock/birth-requirements.json": "sha256:dd31de5715f8d33a3ca47c0d04a7c7fb363fca9b7776b69af47b631ec6e9408c",
   "own-lock/closure.json": "sha256:be239463f5d532270f06a05a5230caf8ae2a305512270b3ae59ca34ba202320b",
   "own-lock/conformance-ir.json": "sha256:3abbfa83a288fe3a74d02e6b615c676d73028833c3330feafef82e1f33cc0671",
   "prepare.log": "sha256:3d38ab5b1f4ae2d18385139381049c5344fcdd382dee34b2ee6a5bfcea73c128",
   "rehearsal-venv.log": "sha256:64d2cbbe37c1d457a2b4b9c15680b9d9202a64cd43da2b667371e929e9666ec0",
   "rehearse-product.log": "sha256:b441029f06f0329d732d436417275148bdf5dbcd2ba12e1f2ae12c11a071ad50",
-  "rehearse-product/conformance_ir.json": "sha256:7a60905b060aad7a88a7e9cf4d32853e4bfbed775201766d1f002532ea8c62b9",
-  "rehearse-product/pytest.log": "sha256:84fa9c41db4501729e6b744b813a45e98f7aad7445730deb2697481865533826",
+  "rehearse-product/conformance_ir.json": "sha256:72fae76310fccbe91239755b109824dc44f28363d31dffc7a16920f7cf95afb2",
+  "rehearse-product/pytest.log": "sha256:7fdb63ab42cc4e16c94bd07e56c890ea41944ce8d63c97a613dbd5e0958e8785",
   "rehearse-product/rehearsal_record.json": "sha256:bd5740823e3fccf8747a92c6904a27b3e849ef251a523fce5ee27e02253d384f",
-  "runner-diagnostic/case-000-pytest-output.txt": "sha256:7e833d7d0ba2c73d5d26ad0bd4b5a6e9a325b16af14aa8b179e97934c4cbf91b",
+  "runner-diagnostic/case-000-pytest-output.txt": "sha256:a86da06eb7775227d6bddfe35b91583839fa6be75188c53bfe5075c3fd99b414",
   "runner-diagnostic/summary.json": "sha256:43cf56043041ed36efb46bec353e80c045c46118509c2012b790fe7fd10e4248",
   "steps.jsonl": "sha256:09991bbe1bf266df5b6ea322823a0458e8e5848f740ca241813be24839a7a644",
   "suite-baseline.log": "sha256:c26de83abdc9496cd1301470918ec39ecca1cf389ef0ae1c6504da1800d1c431",
   "venv-receipt.json": "sha256:f2d0f876bcad0929fef21f1755e1541c182f7ed497f23586dd74712d79d338cf"
- }
+ },
+ "as_run_sha256": {
+  "birth-closure.log": "sha256:5a9c2e1d921e1e3f6bd21b405bd93ee1151029f4783eed11048f5d0aefef5eda",
+  "own-lock-birth-closure.log": "sha256:5a9c2e1d921e1e3f6bd21b405bd93ee1151029f4783eed11048f5d0aefef5eda",
+  "rehearse-product/conformance_ir.json": "sha256:7a60905b060aad7a88a7e9cf4d32853e4bfbed775201766d1f002532ea8c62b9",
+  "rehearse-product/pytest.log": "sha256:84fa9c41db4501729e6b744b813a45e98f7aad7445730deb2697481865533826",
+  "runner-diagnostic/case-000-pytest-output.txt": "sha256:7e833d7d0ba2c73d5d26ad0bd4b5a6e9a325b16af14aa8b179e97934c4cbf91b"
+ },
+ "as_run_note": "the publication gate's end-of-file-fixer and trailing-whitespace hooks normalized whitespace in these files (no other change: git diff --ignore-all-space --ignore-blank-lines is empty); as_run_sha256 is each file's digest as produced, evidence_sha256 the committed bytes"
 }
