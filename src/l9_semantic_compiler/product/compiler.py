@@ -1420,23 +1420,17 @@ def _effective_authority_revision(revision: str) -> str:
 
 
 def _revision_label_problem(lock: dict, label: Any) -> str | None:
-    """Why *lock*'s revision labels misname the revision its catalogs are bound at, else None.
+    """Why *lock*'s revision labels misname the one revision its catalogs are bound at, else None.
 
-    The labels are *label* (``Quantum-L9/.github@<rev>``, normally the lock's
-    ``effective_revision``) and the lock's ``baseline_revision``. A label that names a revision
-    this compiler resolves catalogs at (the current revision or a historical-replay revision) is a
-    claim about the catalogs' bytes, so it must equal the lock's one source revision
-    (:func:`_lock_source_revision`): historical-replay bytes are never labelled as the current
-    revision, and current bytes never as a replay. A label that names no such revision (an
-    admitted-bundle label, or a revision with no pin table) binds no catalog bytes and is not
-    judged here; its catalogs still resolve only under the coherence rule of :func:`_pinned_catalog`.
-
-    A respelling of a known revision is still a claim about it: the revision part of a label
-    (everything after its last ``@``) names a known revision when, stripped and lower-cased, it is
-    at least 7 characters and a prefix of that revision (an abbreviation, an upper-case spelling,
-    surrounding whitespace). Such a claim holds only when the label spells the lock's source
-    revision exactly; any other spelling is refused, never read as the revision it abbreviates.
+    The labels are *label* (normally the lock's ``effective_revision``) and the lock's
+    ``baseline_revision``. The revision part of a label (after its last ``@``) names a known
+    revision (the current one or a historical-replay one) when, stripped and lower-cased, it is a
+    prefix of at least 4 characters of it, as git resolves an abbreviation. Such a claim holds only
+    in the exact spelling of the lock's source revision (:func:`_lock_source_revision`); any other
+    spelling, or a claim over a lock with no single revision, is refused. Coherence of the bytes
+    themselves is :func:`_lock_coherence_problem`.
     """
+    source_revision = _lock_source_revision(lock)
     authority = lock.get("authority")
     claims = {
         "effective_revision": label.rpartition("@")[2]
@@ -1446,11 +1440,8 @@ def _revision_label_problem(lock: dict, label: Any) -> str | None:
         if isinstance(authority, dict)
         else None,
     }
-    source_revision = _lock_source_revision(lock)
     for field, claimed in claims.items():
-        if _names_known_revision(claimed) is None:
-            continue
-        if claimed != source_revision:
+        if _names_known_revision(claimed) is not None and claimed != source_revision:
             return (
                 f"{field} names {claimed!r}; the catalogs are bound at "
                 f"{source_revision!r}"
@@ -1458,12 +1449,42 @@ def _revision_label_problem(lock: dict, label: Any) -> str | None:
     return None
 
 
+def _lock_coherence_problem(lock: dict) -> str | None:
+    """Why *lock*'s bytes are not bound at one pinned revision, whatever its labels say, else None.
+
+    A lock with revision-bound catalogs must carry one ``source_revision`` across all of them
+    (:func:`_lock_source_revision`), and that revision must have a pin table. A mixed lock, or one
+    at an unpinned revision, is refused on every path; labels cannot make it coherent.
+    """
+    authority = lock.get("authority")
+    sources = (
+        authority.get("current_global_sources") if isinstance(authority, dict) else None
+    )
+    if not isinstance(sources, dict) or not any(
+        isinstance(source, dict) and source.get("source_revision") is not None
+        for source in sources.values()
+    ):
+        return None
+    source_revision = _lock_source_revision(lock)
+    if source_revision is None or _catalog_pins_for_revision(source_revision) is None:
+        return (
+            "the lock's catalogs are not bound at one pinned revision: "
+            f"{source_revision!r}"
+        )
+    return None
+
+
+# Git resolves a commit id from a prefix of 4 or more hex characters, so any spelling that
+# normalizes to such a prefix of a known revision names that revision.
+_MIN_REVISION_ABBREVIATION = 4
+
+
 def _names_known_revision(claimed: Any) -> str | None:
     """The known revision *claimed* spells (exactly or respelled), else None."""
     if not isinstance(claimed, str):
         return None
     normalized = claimed.strip().lower()
-    if len(normalized) < 7:
+    if len(normalized) < _MIN_REVISION_ABBREVIATION:
         return None
     for revision in (_CANONICAL_AUTHORITY_REVISION, *_HISTORICAL_REPLAY_CATALOG_PINS):
         if revision.startswith(normalized):
@@ -2171,10 +2192,15 @@ def compile_product(
         authority_revision_missing = (
             not isinstance(authority_revision, str) or not authority_revision.strip()
         )
-    # A revision label must name the revision the lock's sources are bound at: a lock whose
-    # sources are historical-replay bytes is never labelled as another (e.g. the current) revision.
-    # An incoherent lock is refused, so nothing is labelled from it.
-    label_incoherent = _revision_label_problem(lock, authority_revision) is not None
+    # Coherence comes from the bytes: a consumed lock with revision-bound catalogs is bound at one
+    # pinned revision, whatever its labels say; a mixed or unpinned lock is refused (its stray
+    # catalogs are still refused one by one by _pinned_catalog, so their own diagnostics remain).
+    lock_incoherent = bool(lock) and _lock_coherence_problem(lock) is not None
+    # A label naming a known revision (in any spelling) must name exactly that one revision. A lock
+    # that mislabels its bytes is not consumed and nothing is labelled from it.
+    label_incoherent = (
+        bool(lock) and _revision_label_problem(lock, authority_revision) is not None
+    )
     if label_incoherent:
         lock = {}
         authority_revision = None
@@ -2229,6 +2255,14 @@ def compile_product(
                 " of its catalogs"
             ]
             if label_incoherent
+            else []
+        )
+        + (
+            [
+                "authority-lock: catalogs are not bound at one pinned source revision"
+                " (mixed or unpinned lock)"
+            ]
+            if lock_incoherent
             else []
         )
     )

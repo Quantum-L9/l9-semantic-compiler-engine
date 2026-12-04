@@ -447,6 +447,7 @@ def test_proof4_current_compilation_consumes_the_acbd296b_admitted_authority(tmp
 _RESPELLINGS = {
     "abbreviated": lambda rev: rev[:8],
     "abbreviated_7": lambda rev: rev[:7],
+    "abbreviated_4": lambda rev: rev[:4],
     "upper_case": str.upper,
     "padded": lambda rev: rev + " ",
     "leading_space": lambda rev: " " + rev,
@@ -482,7 +483,7 @@ def test_respelled_repository_part_does_not_hide_the_claim(tmp_path):
     assert _revision_label_problem(lock, label) is not None
 
 
-@pytest.mark.parametrize("short", ["acbd29", "", "   "])
+@pytest.mark.parametrize("short", ["acb", "", "   "])
 def test_too_short_to_name_a_revision_is_not_a_claim(tmp_path, short):
     lock = _lock(tmp_path, _all(_CANONICAL_AUTHORITY_REVISION))
     assert _revision_label_problem(lock, f"Quantum-L9/.github@{short}") is None
@@ -500,3 +501,54 @@ def test_compile_product_refuses_a_respelled_current_label_over_replay_bytes(tmp
     assert build.resolved is False
     assert _manifest_label(build) is None
     assert any("revision label disagrees" in item for item in build.unresolved)
+
+
+# ── coherence from the bytes: a mixed lock is refused whatever its label ────
+
+
+@pytest.mark.parametrize(
+    "label_rev",
+    [
+        _CANONICAL_AUTHORITY_REVISION,
+        _REPLAY_REV,
+        "31b4f4f699becb1437b4804c308650bbad60c00e",
+    ],
+    ids=["current_label", "replay_label", "unpinned_label"],
+)
+def test_mixed_lock_is_refused_whatever_its_label(tmp_path, label_rev):
+    args = _historical_derived_args(
+        tmp_path, label_rev, label_rev, historical=("binding_catalog.yaml",)
+    )
+    build = compile_product(**args)
+    assert build.resolved is False
+    assert any(
+        "not bound at one pinned source revision" in item
+        or "revision label disagrees" in item
+        for item in build.unresolved
+    )
+
+
+def test_mixed_lock_under_unpinned_label_names_the_coherence_refusal(tmp_path):
+    unpinned = "31b4f4f699becb1437b4804c308650bbad60c00e"
+    args = _historical_derived_args(
+        tmp_path, unpinned, unpinned, historical=("binding_catalog.yaml",)
+    )
+    build = compile_product(**args)
+    assert build.resolved is False
+    assert any(
+        "not bound at one pinned source revision" in item for item in build.unresolved
+    )
+
+
+@pytest.mark.parametrize("length", [4, 5, 6])
+def test_short_abbreviation_of_current_over_replay_bytes_is_refused(tmp_path, length):
+    short = _CANONICAL_AUTHORITY_REVISION[:length]
+    args = _historical_derived_args(tmp_path, _REPLAY_REV, _REPLAY_REV)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    lock["authority"]["effective_revision"] = f"Quantum-L9/.github@{short}"
+    lock["authority"]["baseline_revision"] = short
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=True))
+    build = compile_product(**args)
+    assert build.resolved is False
+    assert _manifest_label(build) is None
