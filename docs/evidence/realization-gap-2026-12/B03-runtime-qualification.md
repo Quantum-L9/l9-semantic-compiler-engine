@@ -52,9 +52,12 @@ The checks run in the same order as B02a's, and `qualifies()` is now
 
 **Checks run:**
 
-- `tests/test_provider_compatibility.py`: 113 passed.
-- `make test-fast`: 1440 passed, 2 skipped.
-- ruff check, ruff format --check and mypy: clean.
+- At `8472fbb`: `tests/test_provider_compatibility.py` 113 passed; `make test-fast` 1440 passed,
+  2 skipped; ruff check, ruff format --check and mypy clean.
+- `fcc5ddb` added `test_a_repeated_required_token_is_reported_once`. At `fcc5ddb` and at the merge
+  head `30fb216`, `python -m pytest tests/test_provider_compatibility.py`: 114 passed (re-run by
+  the W4-REC lane, `docs/evidence/realization-fidelity-w4/REC/RECONCILIATION.md`). `make test-fast`
+  was not re-run at those heads; CI is the record for the full suite.
 
 ## B03b: blocked
 
