@@ -22,7 +22,7 @@ What it does not do:
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -148,6 +148,7 @@ def evaluate(
             "decided_by": EMPTY_RULE,
             "outcome": semantics.outcomes[semantics.empty_result],
             "tokens": {},
+            "runtime_evidence": {},
         }
     context = _Context(
         semantics=semantics,
@@ -166,12 +167,24 @@ def evaluate(
         "decided_by": "overall",
         "outcome": semantics.outcomes[overall],
         "tokens": tokens,
+        "runtime_evidence": {
+            token: context.runtime_evidence(token, tokens[token]) for token in required
+        },
     }
 
 
 # ---------------------------------------------------------------------------
 # The admitted rules
 # ---------------------------------------------------------------------------
+
+
+@dataclass
+class _Trace:
+    """What D2-EVAL-08 saw for one token; explanation only, never an input to a result."""
+
+    reached: bool = False
+    rejected: list[tuple[Mapping[str, Any], str]] = field(default_factory=list)
+    qualifying: list[Mapping[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -183,25 +196,77 @@ class _Context:
     deployment: Any
     server_version: Any
     receipts: list[Mapping[str, Any]]
+    traces: dict[str, _Trace] = field(default_factory=dict)
 
     def decide(self, token: str) -> dict[str, Any]:
         canonical = self.semantics.aliases.get(token, token)
         definition = self.semantics.definitions.get(canonical)
         facts = self.binding.get("facts")
         fact = facts.get(canonical) if isinstance(facts, Mapping) else None
-        ignored: list[Mapping[str, Any]] = []
+        trace = self.traces.setdefault(token, _Trace())
         for rule in self.semantics.rule_order:
-            result = _TOKEN_RULES[rule](self, canonical, definition, fact, ignored)
+            result = _TOKEN_RULES[rule](self, canonical, definition, fact, trace)
             if result is not None:
                 return {
                     "canonical": canonical,
                     "result": result,
                     "rule": rule,
-                    "receipts_ignored": len(ignored),
+                    "receipts_ignored": len(trace.rejected),
                 }
         raise UnresolvedReference(
             f"{TIERS_REF}: no rule in rule_order decided token {token!r}"
         )
+
+    def runtime_evidence(
+        self, token: str, decided: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Runtime qualification as separate evidence: the receipt that decided it, or the gap.
+
+        Status ``qualified`` binds the newest qualifying receipt. Status ``gap`` names why the
+        token is not runtime-qualified: ``no_receipt``, ``all_receipts_rejected`` (each receipt
+        with the coordinate it failed) or ``newest_qualifying_verdict_negative`` (binding that
+        receipt). ``not_reached`` means a rule before D2-EVAL-08 decided the token, so no receipt
+        was considered. Currentness is checked only through the binding identity and digest; the
+        conformance family's subject and fixture-closure coordinates are not carried by this
+        receipt shape (B03 evidence, BLK-4), and no time-based expiry is admitted.
+        """
+        trace = self.traces[token]
+        rejected = [
+            {"executed_at": r.get("executed_at"), "reason": reason}
+            for r, reason in trace.rejected
+        ]
+        if not trace.reached:
+            return {"status": "not_reached", "decided_by": decided["rule"]}
+        evidence: dict[str, Any] = {
+            "currentness_basis": [
+                "provider_binding_id",
+                "provider_binding_digest_sha256",
+            ],
+            "rejected": rejected,
+        }
+        if decided["result"] == RUNTIME:
+            return {
+                "status": "qualified",
+                "receipt": self.bound(_newest(trace.qualifying)),
+                **evidence,
+            }
+        if trace.qualifying:
+            gap = "newest_qualifying_verdict_negative"
+            evidence["receipt"] = self.bound(_newest(trace.qualifying))
+        elif trace.rejected:
+            gap = "all_receipts_rejected"
+        else:
+            gap = "no_receipt"
+        return {"status": "gap", "gap": gap, **evidence}
+
+    def bound(self, receipt: Mapping[str, Any]) -> dict[str, Any]:
+        """The receipt's family and every admitted bound coordinate, with the parsed instant."""
+        instant = _instant(receipt.get("executed_at"))
+        return {
+            "family": receipt.get("family"),
+            **{c: receipt.get(c) for c in self.semantics.receipt_coordinates},
+            "executed_at_instant": instant.isoformat() if instant else None,
+        }
 
     def in_range(self, version: Any) -> bool | None:
         """True inside the binding's server range, False outside, None when unknown."""
@@ -225,46 +290,53 @@ class _Context:
         self, receipt: Mapping[str, Any], canonical: str, probe_id: Any
     ) -> bool:
         """D2-EVAL-09, inverted: True only for a receipt that is not ignored."""
+        return self.rejection(receipt, canonical, probe_id) is None
+
+    def rejection(
+        self, receipt: Mapping[str, Any], canonical: str, probe_id: Any
+    ) -> str | None:
+        """D2-EVAL-09: the first coordinate a receipt fails, or None when it qualifies."""
         if receipt.get("family") != self.semantics.receipt_family:
-            return False
+            return "family"
         # Every admitted bound coordinate must be present: a receipt that omits one binds
         # nothing, even when the evaluation's own value is missing too.
         for coordinate in self.semantics.receipt_coordinates:
             if not str(receipt.get(coordinate) or "").strip():
-                return False
+                return f"missing:{coordinate}"
         # The deployment profile a receipt binds must be a known, declared one.
-        if (
-            self.deployment in (None, "unknown")
-            or receipt.get("deployment_profile")
-            not in self.semantics.deployment_profiles
-        ):
-            return False
+        if self.deployment in (None, "unknown"):
+            return "deployment_unknown"
+        if receipt.get("deployment_profile") not in self.semantics.deployment_profiles:
+            return "deployment_not_declared"
         if not str(receipt.get("executor_identity") or "").strip():
-            return False
+            return "executor_identity"
         if _instant(receipt.get("executed_at")) is None:
-            return False
+            return "executed_at"
         if str(receipt.get("subject_kind", "")).lower() in _NON_LIVE_SUBJECTS:
-            return False
+            return "non_live_subject"
         version = receipt.get("provider_server_version")
         if _version(version) is None or _version(version) != _version(
             self.server_version
         ):
-            return False
+            return "server_version"
         if isinstance(
             self.binding.get("server_version_range"), Mapping
         ) and not self.in_range(version):
-            return False
-        return (
-            receipt.get("provider_binding_id") == self.binding.get("id")
-            and receipt.get("provider_binding_digest_sha256") == self.binding_digest
-            and receipt.get("token") == canonical
-            and receipt.get("probe_id") == probe_id
-            and receipt.get("deployment_profile") == self.deployment
-        )
+            return "server_version_outside_range"
+        for coordinate, expected in (
+            ("provider_binding_id", self.binding.get("id")),
+            ("provider_binding_digest_sha256", self.binding_digest),
+            ("token", canonical),
+            ("probe_id", probe_id),
+            ("deployment_profile", self.deployment),
+        ):
+            if receipt.get(coordinate) != expected:
+                return coordinate
+        return None
 
 
 _Rule = Callable[
-    [_Context, str, Mapping[str, Any] | None, Mapping[str, Any] | None, list],
+    [_Context, str, Mapping[str, Any] | None, Mapping[str, Any] | None, _Trace],
     str | None,
 ]
 
@@ -339,18 +411,17 @@ def _rule_08(c, canonical, definition, fact, ignored):
     # the newest receipt, ordered by parsed execution instant, bound to the exact binding id and
     # digest, token, probe, deployment profile and deployed server version passes
     probe_id = definition.get("probe_id") if isinstance(definition, Mapping) else None
-    qualifying = []
+    ignored.reached = True
     for receipt in c.receipts:
         if receipt.get("token") != canonical:
             continue
-        if c.qualifies(receipt, canonical, probe_id):
-            qualifying.append(receipt)
+        reason = c.rejection(receipt, canonical, probe_id)
+        if reason is None:
+            ignored.qualifying.append(receipt)
         else:
-            ignored.append(receipt)
-    if qualifying:
-        newest = max(qualifying, key=lambda r: _instant(r.get("executed_at")))
-        if newest.get("verdict") == "pass":
-            return RUNTIME
+            ignored.rejected.append((receipt, reason))
+    if ignored.qualifying and _newest(ignored.qualifying).get("verdict") == "pass":
+        return RUNTIME
     return None
 
 
@@ -442,6 +513,20 @@ def _version(value: Any) -> tuple[int, ...] | None:
         return tuple(int(part) for part in str(value).split("."))
     except ValueError:
         return None
+
+
+def _newest(receipts: list[Mapping[str, Any]]) -> Mapping[str, Any]:
+    """The newest receipt by parsed execution instant (D2-EVAL-08); only qualifying ones."""
+
+    def instant(receipt: Mapping[str, Any]) -> datetime:
+        stamp = _instant(receipt.get("executed_at"))
+        if stamp is None:  # rejection() refuses such a receipt before it can qualify
+            raise UnresolvedReference(
+                "a qualifying receipt has no parseable executed_at"
+            )
+        return stamp
+
+    return max(receipts, key=instant)
 
 
 def _instant(value: Any) -> datetime | None:
