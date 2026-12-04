@@ -44,8 +44,8 @@ architecture:
     cross-system workflow
 authority:
   authority_lock_schema: l9.semantic-compiler-authority-lock/v3
-  authority_revision: Quantum-L9/.github@acbd296b0714d83000e4262c737e4aa34ace32d3
-  global_baseline_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+  authority_revision: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
+  global_baseline_revision: 95015fcb19fa5125073d38b1f706088676853598
   semantic_owner: l9.content-to-record
 bindings: {}
 capabilities:
@@ -61,7 +61,7 @@ capabilities:
   requires: []
 compiler:
   compiler_version: 0.18.0
-  profile_digest: sha256:fa4de0ada05c02645bf96910d2e849e6e10cd120250c4e13291f72c8ed80d8e4
+  profile_digest: sha256:250bea58953f0f63550e2cb6835fb2e4b8ad932315fac3a30455d6618ce47dc7
   profile_ref: l9.compilation/product-build@1
 compiler_contracts:
   catalog_digest: null
@@ -146,7 +146,7 @@ lifecycle:
   - superseded
   - retired
   family_ref: product_topology
-manifest_digest: sha256:4e7845f2b699f2a8c7da172a083b5e7755142371666ed44f83910636d3945f47
+manifest_digest: sha256:9634da1e30a1fb321d4e95882f361c998aa4153d26030b9d76053ed309dc4be2
 ports:
   inbound:
   - capability_ref: l9.capability/content-to-record
@@ -180,7 +180,7 @@ product:
   kind: node
 provenance:
   authority_lock_path: .l9/authority-lock/semantics.lock.yaml
-  authority_revision: Quantum-L9/.github@acbd296b0714d83000e4262c737e4aa34ace32d3
+  authority_revision: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
   conformance_profile_path: null
   contract_catalog_digest: null
   contract_catalog_path: contracts/compiler-core.yaml
