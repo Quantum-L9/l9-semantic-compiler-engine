@@ -480,11 +480,9 @@ def test_any_label_over_current_bytes_is_accepted_and_reported_from_the_bytes(
     lock = _lock(tmp_path, _all(_CANONICAL_AUTHORITY_REVISION))
     label = f"Quantum-L9/.github@{respelled}"
     assert _revision_label_problem(lock, label) is None
+    # Whatever the spelling, the reported revision is the bytes' revision, never the label.
     reported = _byte_authority_revision(lock, label)
-    if len(respelled.strip()) >= 7:
-        assert reported == _effective_authority_revision(_CANONICAL_AUTHORITY_REVISION)
-    else:
-        assert reported == label  # names no pinned revision: kept, claims nothing
+    assert reported == _effective_authority_revision(_CANONICAL_AUTHORITY_REVISION)
 
 
 @pytest.mark.parametrize("spell", sorted(_RESPELLINGS))
@@ -623,8 +621,43 @@ def test_unpinned_label_locks_resolve_because_their_bytes_are_at_acbd296b(tmp_pa
     root_build = compile_product()
     assert root_build.resolved is True, root_build.unresolved
     for build, lock in ((fixture_build, fixture_lock), (root_build, root_lock)):
-        reported = _manifest_label(build)
-        # Residual (open CTO-QUESTION): a label claiming no revision is kept as written; it can
-        # never name a historical revision, and the resolution rests on the bytes above.
-        assert reported == lock["authority"]["effective_revision"]
-        assert _REPLAY_REV[:7] not in str(reported)
+        authority = build.product_manifest["authority"]
+        # CTO ANSWER 79: every authority field carries the bytes' revision, never the label.
+        assert _manifest_label(build) == _current_label()
+        assert _manifest_label(build) == _effective_authority_revision(
+            _lock_source_revision(lock)
+        )
+        assert authority["global_baseline_revision"] == _CANONICAL_AUTHORITY_REVISION
+        assert build.product_manifest["provenance"]["authority_revision"] == (
+            _current_label()
+        )
+        # The declared label survives only as non-authoritative provenance.
+        assert (
+            authority["declared_labels"]["effective_revision"]
+            == lock["authority"]["effective_revision"]
+        )
+
+
+def test_declared_labels_are_absent_when_the_label_already_names_the_bytes(tmp_path):
+    """A lock whose labels already name its bytes' revision carries no declared_labels."""
+    from test_product import _derived_state
+
+    args = _derived_state(tmp_path)
+    build = compile_product(**{k: v for k, v in args.items() if k != "authority_root"})
+    assert build.resolved is True, build.unresolved
+    assert _manifest_label(build) == _current_label()
+    assert "declared_labels" not in build.product_manifest["authority"]
+
+
+def test_historical_lock_reports_its_own_revision_in_every_authority_field(tmp_path):
+    args = _historical_derived_args(tmp_path, _REPLAY_REV[:7], _REPLAY_REV)
+    build = compile_product(**args)
+    authority = build.product_manifest["authority"]
+    replay_label = _effective_authority_revision(_REPLAY_REV)
+    assert authority["authority_revision"] == replay_label
+    assert authority["global_baseline_revision"] == _REPLAY_REV
+    assert build.product_manifest["provenance"]["authority_revision"] == replay_label
+    # The abbreviation the lock declared is provenance only.
+    assert authority["declared_labels"]["effective_revision"] == (
+        f"Quantum-L9/.github@{_REPLAY_REV[:7]}"
+    )

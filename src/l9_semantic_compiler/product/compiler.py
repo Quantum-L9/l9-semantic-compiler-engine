@@ -1473,24 +1473,16 @@ def _revision_label_problem(lock: dict, label: Any) -> str | None:
 def _byte_authority_revision(lock: dict, label: Any) -> Any:
     """The manifest's authority revision for a consumed, coherent lock whose labels passed.
 
-    Derived from the bytes wherever a label claims a revision: a lock at a historical pinned
-    revision reports that revision, and a current lock whose label names a pinned revision reports
-    the current revision in canonical form, whatever abbreviation or case the label used. A label
-    that names no pinned revision is accepted only over current bytes and is kept as written (it
-    claims no revision, so it can never report a historical or mixed lock as current).
+    Always derived from the bytes: ``Quantum-L9/.github@<the lock's one pinned source revision>``,
+    whatever the label says (an unpinned revision, a non-revision label, an abbreviation, another
+    case). The label itself is never authority; compile_product keeps a differing one only in the
+    non-authoritative ``declared_labels`` provenance field. A lock with no single pinned revision
+    has no derivable revision and keeps *label* (it is refused elsewhere).
     """
     source_revision = _lock_source_revision(lock)
     if source_revision is None or _catalog_pins_for_revision(source_revision) is None:
         return label
-    claimed = (
-        label.rpartition("@")[2] if isinstance(label, str) and "@" in label else None
-    )
-    if (
-        source_revision != _CANONICAL_AUTHORITY_REVISION
-        or _names_pinned_revision(claimed) is not None
-    ):
-        return _effective_authority_revision(source_revision)
-    return label
+    return _effective_authority_revision(source_revision)
 
 
 # The shortest abbreviation that names a pinned revision. Shorter spellings name none and are
@@ -2258,11 +2250,22 @@ def compile_product(
     if label_incoherent:
         lock = {}
         authority_revision = None
-    elif lock and not lock_incoherent and not authority_revision_missing:
-        # A revision claim in the manifest comes from the bytes, never from the label. A lock that
-        # states no revision label at all stays unresolved (authority.effective_revision is
-        # required).
-        authority_revision = _byte_authority_revision(lock, authority_revision)
+    # Every authority field of the manifest carries the revision derived from the bytes. A label
+    # the lock declared differently survives only in the non-authoritative `declared_labels`
+    # provenance field, which no resolution path reads.
+    declared_labels: dict[str, Any] = {}
+    byte_baseline: Any = (lock.get("authority", {}) or {}).get("baseline_revision")
+    if lock and not lock_incoherent and not authority_revision_missing:
+        # A lock that states no revision label at all stays unresolved
+        # (authority.effective_revision is required).
+        derived = _byte_authority_revision(lock, authority_revision)
+        source_revision = _lock_source_revision(lock)
+        if derived != authority_revision:
+            declared_labels["effective_revision"] = authority_revision
+        if source_revision is not None and byte_baseline != source_revision:
+            declared_labels["baseline_revision"] = byte_baseline
+            byte_baseline = source_revision
+        authority_revision = derived
 
     # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
     # and only from the exact path it declares.
@@ -2710,9 +2713,10 @@ def compile_product(
             "semantic_owner": t["identity"]["semantic_owner"],
             "authority_revision": authority_revision,
             "authority_lock_schema": lock.get("schema"),
-            "global_baseline_revision": lock.get("authority", {}).get(
-                "baseline_revision"
-            ),
+            "global_baseline_revision": byte_baseline,
+            # Non-authoritative provenance: what the lock declared where it differs from the
+            # bytes. Absent when the lock's labels already name its bytes' revision.
+            **({"declared_labels": declared_labels} if declared_labels else {}),
         },
         "identity": t.get("identity", {}),
         "requirements": t.get("requirements", {}),
