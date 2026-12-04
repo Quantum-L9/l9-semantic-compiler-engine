@@ -28,12 +28,12 @@ import yaml
 from yaml.nodes import MappingNode
 from yaml.tokens import AliasToken
 
-from ..engine.canonical import digest_bytes
 from ..engine.candidate_authority import (
     CandidateCanonicalAuthority,
     safe_candidate_blob_at,
     strict_candidate_preflight,
 )
+from ..engine.canonical import digest_bytes
 from ..engine.errors import (
     AmbiguousSemantics,
     InvalidProfile,
@@ -51,8 +51,8 @@ from ..engine.schema_grammar_projection import (
 )
 from .projection import (
     _NAMESPACED_MERGE,
-    _require_selector_language,
     SELECTOR_MODEL_REF,
+    _require_selector_language,
     resolve_composition_profile,
     resolve_projection_profile,
 )

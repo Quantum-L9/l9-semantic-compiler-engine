@@ -17,6 +17,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_projection import REPOSITORY, Authority
+from test_schema_candidate_synthesis import _repin_profile, _resolved
+from test_schema_synthesis_binding import fixture  # noqa: F401 - pytest fixture
 
 from l9_semantic_compiler import candidate_synthesis_cli as candidate_cli
 from l9_semantic_compiler.engine import candidate_authority
@@ -39,9 +42,6 @@ from l9_semantic_compiler.passes.schema_candidate_synthesis import (
 from l9_semantic_compiler.passes.schema_synthesis_binding import (
     resolve_candidate_inputs,
 )
-from test_projection import REPOSITORY, Authority
-from test_schema_candidate_synthesis import _repin_profile, _resolved
-from test_schema_synthesis_binding import fixture  # noqa: F401 - pytest fixture
 
 SOURCE_DIR = Path(__file__).resolve().parents[1] / "src"
 

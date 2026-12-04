@@ -1,5 +1,7 @@
 from __future__ import annotations
+
 from typing import Any
+
 from ..engine.canonical import digest
 from ..engine.models import PassObservation
 

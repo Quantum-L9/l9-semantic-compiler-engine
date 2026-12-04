@@ -1,14 +1,16 @@
 from __future__ import annotations
+
 from pathlib import Path
 from typing import Any
+
 import yaml
 
+from ..engine.canonical import digest
 from ..engine.errors import (
     InvalidProfile,
     TargetBindingMissing,
     TargetCapabilityInsufficient,
 )
-from ..engine.canonical import digest
 from .lower import SUPPORTED_TARGETS
 
 DEFAULT_BINDINGS_PATH = (

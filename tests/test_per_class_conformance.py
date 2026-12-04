@@ -22,6 +22,13 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_birth_closure import REVISION, _state
+from test_product import (
+    _CANONICAL_AUTHORITY_REVISION,
+    _derived_state,
+    _edit_derived_lock,
+    _lock_failures,
+)
 
 from l9_semantic_compiler.engine.errors import InvalidRequest, UnresolvedReference
 from l9_semantic_compiler.product.birth_closure import (
@@ -32,13 +39,6 @@ from l9_semantic_compiler.product.compiler import compile_product, generate_prod
 from l9_semantic_compiler.product.rehearsal import (
     _keyed_fixture_sets,
     combine_fixture_sets,
-)
-from test_birth_closure import REVISION, _state
-from test_product import (
-    _CANONICAL_AUTHORITY_REVISION,
-    _derived_state,
-    _edit_derived_lock,
-    _lock_failures,
 )
 
 CONFORMANCE = Path(__file__).parent / "specimens" / "l9-conformance-e273995"

@@ -20,8 +20,29 @@ from ..engine.canonical import (
     digest_bytes,
     normalize,
 )
+from ..engine.compiler import SemanticCompiler, _render_transactionally
+from ..engine.errors import (
+    InvalidRequest,
+    OutputPathForbidden,
+    RevisionMismatch,
+    SemanticCompilerError,
+    StructuralValidationFailed,
+    UnresolvedReference,
+    UnsatisfiedPrecondition,
+)
+from ..engine.loader import load_document, load_document_bytes
 from ..engine.models import ArtifactPlan, TargetIR
 from ..engine.receipts import emit_receipt, validate_receipt_document
+from ..engine.registry import _GitObjectStore
+from ..passes.conformance import COMPILED, compile_conformance_stages
+from ..passes.declared_sources import coordinate_contract_index
+from ..passes.driver_factory import resolve_driver_factory
+from ..passes.harness_roots import (
+    check_disjoint,
+    check_packaged_paths,
+    declared_harness_roots,
+    require_declared_for_surface,
+)
 from ..passes.implementation import (
     COMPILATION_PROFILE,
     IMPLEMENTATION_IR_SCHEMA,
@@ -31,22 +52,33 @@ from ..passes.implementation import (
     lower_implementation_ir,
     realization_blockers,
 )
-from ..passes.conformance import COMPILED, compile_conformance_stages
-from ..passes.declared_sources import coordinate_contract_index
-from ..passes.driver_factory import resolve_driver_factory
-from ..passes.packaging import (
-    bound_import_closure,
-    bound_source_artifacts,
-    collect_bound_sources,
-    included_manifest_entries,
-    require_packaging_mode,
-    verify_included_sources,
-)
-from ..passes.harness_roots import (
-    check_disjoint,
-    check_packaged_paths,
-    declared_harness_roots,
-    require_declared_for_surface,
+from ..passes.node_birth import (
+    ARCHITECTURE_FILE,
+    ASGI_FACTORY,
+    AUTHORITY_LOCK,
+    CANDIDATE,
+    CI_FILE,
+    GATE_REGISTRATION_FILE,
+    NODE_BIRTH_BINDING,
+    OWNERSHIP_FILE,
+    REPO_MK_FILE,
+    REPO_TARGET,
+    RUNTIME_CONTRACT_FILE,
+    SDK_HEALTH_PATH,
+    SDK_PORT_DEFAULT,
+    SDK_PORT_ENV,
+    SDK_READY_PATH,
+    DocumentsFor,
+    authority_sources,
+    ci_consumer,
+    gate_registration,
+    repo_mk,
+    repository_contract_documents,
+    repository_coordinate,
+    resolve_node_runtime,
+    runtime_contract,
+    runtime_seeds,
+    upstream_authority,
 )
 from ..passes.node_deploy import (
     DEPLOYMENT_FILE,
@@ -63,59 +95,27 @@ from ..passes.node_distribution import (
     node_distribution,
     package_layout,
 )
-from ..passes.node_birth import (
-    ARCHITECTURE_FILE,
-    OWNERSHIP_FILE,
-    AUTHORITY_LOCK,
-    CANDIDATE,
-    CI_FILE,
-    GATE_REGISTRATION_FILE,
-    NODE_BIRTH_BINDING,
-    REPO_MK_FILE,
-    REPO_TARGET,
-    RUNTIME_CONTRACT_FILE,
-    authority_sources,
-    ci_consumer,
-    gate_registration,
-    repo_mk,
-    repository_contract_documents,
-    repository_coordinate,
-    upstream_authority,
-    resolve_node_runtime,
-    runtime_contract,
-    runtime_seeds,
-    DocumentsFor,
-    SDK_HEALTH_PATH,
-    SDK_PORT_DEFAULT,
-    SDK_PORT_ENV,
-    SDK_READY_PATH,
-    ASGI_FACTORY,
-)
 from ..passes.node_docs import (
     COMPILED_DOCUMENT_FILES,
     declared_prose,
     document_facts,
     document_payload,
 )
-from ..passes.plan import construct_artifact_plan
-from ..passes.realization_closure import compile_realization_closure
-from ..repo_contracts import REPO_CONTRACTS_FILE
-from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
-from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
-from ..engine.compiler import SemanticCompiler, _render_transactionally
-from ..engine.errors import (
-    InvalidRequest,
-    OutputPathForbidden,
-    RevisionMismatch,
-    SemanticCompilerError,
-    StructuralValidationFailed,
-    UnresolvedReference,
-    UnsatisfiedPrecondition,
+from ..passes.packaging import (
+    bound_import_closure,
+    bound_source_artifacts,
+    collect_bound_sources,
+    included_manifest_entries,
+    require_packaging_mode,
+    verify_included_sources,
 )
-from ..engine.loader import load_document, load_document_bytes
-from ..engine.registry import _GitObjectStore
+from ..passes.plan import construct_artifact_plan
+from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
+from ..passes.realization_closure import compile_realization_closure
+from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
 from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
+from ..repo_contracts import REPO_CONTRACTS_FILE
 
 # The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
 # meaning it implements. Every consumed catalog of a *current* lock must be bound at exactly this

@@ -12,13 +12,13 @@ from __future__ import annotations
 from copy import deepcopy
 
 import pytest
+from test_schema_synthesis_end_to_end import _synthetic_fixture
 
 from l9_semantic_compiler.engine.errors import SemanticCompilerError
 from l9_semantic_compiler.passes.schema_candidate_synthesis import (
     candidate_bytes,
     synthesize_candidate,
 )
-from test_schema_synthesis_end_to_end import _synthetic_fixture
 
 _NOT_COORDINATES = {".authority.root", ".governance.root"}
 # Identities the request asserts and the operation cannot fully verify. Changing

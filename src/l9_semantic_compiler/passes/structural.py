@@ -1,8 +1,11 @@
 from __future__ import annotations
+
 import json
+
 import yaml
-from ..engine.models import ArtifactPlan
+
 from ..engine.errors import StructuralValidationFailed
+from ..engine.models import ArtifactPlan
 
 
 def structurally_validate(plan: ArtifactPlan) -> None:

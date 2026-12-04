@@ -18,7 +18,11 @@ import yaml
 from test_node_birth import _birth_args
 from test_python_node import _cli
 
-from l9_semantic_compiler.engine.errors import AmbiguousSemantics, UnresolvedReference
+from l9_semantic_compiler.engine.errors import (
+    AmbiguousSemantics,
+    RevisionMismatch,
+    UnresolvedReference,
+)
 from l9_semantic_compiler.passes.node_docs import (
     PROSE_BEGIN,
     PROSE_END,
@@ -26,7 +30,6 @@ from l9_semantic_compiler.passes.node_docs import (
     declared_prose,
 )
 from l9_semantic_compiler.product.compiler import verify_node_build
-from l9_semantic_compiler.engine.errors import RevisionMismatch
 from l9_semantic_compiler.repo_contracts import (
     COMPILED_DOCUMENTS,
     REPO_CONTRACTS_FILE,

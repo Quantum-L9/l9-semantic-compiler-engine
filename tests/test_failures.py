@@ -1,6 +1,7 @@
 import pytest
 
 from l9_semantic_compiler.engine.compiler import CompilationRequest, SemanticCompiler
+from l9_semantic_compiler.engine.errors import SemanticDivergence
 from l9_semantic_compiler.engine.loader import load_document
 from l9_semantic_compiler.engine.models import (
     ArtifactPlan,
@@ -8,7 +9,6 @@ from l9_semantic_compiler.engine.models import (
     CompilationFailure,
 )
 from l9_semantic_compiler.engine.registry import SemanticRegistry
-from l9_semantic_compiler.engine.errors import SemanticDivergence
 from l9_semantic_compiler.passes.equivalence import compare
 
 

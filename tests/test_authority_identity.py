@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 
 import pytest
+from test_projection import REPOSITORY, Authority
 
 from l9_semantic_compiler.engine.candidate_authority import (
     CandidateCanonicalAuthority,
@@ -21,7 +22,6 @@ from l9_semantic_compiler.engine.registry import (
     AuthorityIdentity,
     CanonicalAuthority,
 )
-from test_projection import REPOSITORY, Authority
 
 AUTHORITIES = [CanonicalAuthority, CandidateCanonicalAuthority]
 

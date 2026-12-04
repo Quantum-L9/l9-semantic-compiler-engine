@@ -40,7 +40,6 @@ from l9_semantic_compiler.passes.schema_synthesis_binding import (
     resolve_candidate_inputs,
 )
 
-
 REPOSITORY = "Quantum-L9/.github"
 GOVERNANCE_REPOSITORY = "example.test/synthetic-governance"
 OWNER = "example.test/synthetic-owner"

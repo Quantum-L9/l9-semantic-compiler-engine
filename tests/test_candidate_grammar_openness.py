@@ -3,6 +3,7 @@
 from copy import deepcopy
 
 import pytest
+from test_schema_candidate_synthesis import _repin_profile, _resolved
 
 from l9_semantic_compiler.engine.errors import (
     StructuralValidationFailed,
@@ -19,7 +20,6 @@ from l9_semantic_compiler.passes.schema_candidate_synthesis import (
 from l9_semantic_compiler.passes.schema_candidate_v2 import (
     validate_candidate_projection,
 )
-from test_schema_candidate_synthesis import _repin_profile, _resolved
 
 
 def _one_source(document, grammar, selectors=None):

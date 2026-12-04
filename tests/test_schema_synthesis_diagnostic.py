@@ -26,7 +26,6 @@ from l9_semantic_compiler.engine.errors import (
 )
 from l9_semantic_compiler.passes.schema_synthesis import inspect_synthesis
 
-
 PROJECTION = "l9.projection/schema-diagnostic-test@1"
 COMPOSITION = "l9.compose/schema-diagnostic-test@1"
 PROJECTION_SCHEMA = "l9.projection.schema-diagnostic-test/v1"

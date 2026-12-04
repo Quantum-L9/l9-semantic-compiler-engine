@@ -44,11 +44,11 @@ from ..passes.conformance_ir import (
     derive_conformance_ir,
     obligation_verdict,
 )
-from ..passes.driver_factory import resolve_driver_factory
 from ..passes.declared_sources import (
     coordinate_contract_index,
     resolve_declared_source,
 )
+from ..passes.driver_factory import resolve_driver_factory
 from ..passes.fixture_ir import FixtureEvidence, fixture_ir_violations
 from ..passes.fixture_lowering import lower_fixture_ir, refusal_records
 from ..passes.harness_surface import harness_surface_violations
