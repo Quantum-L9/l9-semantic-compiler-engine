@@ -17,7 +17,14 @@ enforces the E02 acceptance rules:
   + 64 lowercase hex), or when those digests do not match the suite IR (stale);
 * a ``baseline_observed`` record that passes every rule above but whose receipt
   records no l9-conformance harness prints ``BLOCKED`` with the reason and exits
-  0: it is never ``PASS``.
+  0: it is never ``PASS``;
+* a ``baseline_observed`` record that passes every rule above and records the
+  harness exits 0 and prints two separate verdicts, never a bare ``PASS``:
+  ``STRUCTURE: PASS`` (the record is well-formed, pin-bound and digest-bound)
+  and ``OUTCOME: PASS`` or ``OUTCOME: FAIL`` with every non-zero count class.
+  ``OUTCOME: PASS`` requires at least one executed case and every executed case
+  a ``valid_pass``; a setup error, any other non-pass class or zero valid passes
+  is ``OUTCOME: FAIL``. The exit code judges the record's structure only.
 
 Harness source: the receipt's ``harness`` field (``tools/build_rehearsal_venv.py
 --harness-pin``) is where the l9-conformance commit is read. When it holds an
@@ -349,8 +356,27 @@ def evaluate(record_path: str | Path) -> tuple[int, str, str]:
         reason = _missing_harness(path, record)
         if reason is not None:
             return _ok(f"BLOCKED\n{reason}")
-        return _ok("PASS")
+        return _ok(
+            "STRUCTURE: PASS\n"
+            + outcome_line(record["counts"], record["executed_cases"])
+        )
     return _refusal(f"{path}: unknown status {status!r}")
+
+
+def outcome_line(counts: dict[str, Any], executed: int) -> str:
+    """The record's outcome, stated apart from its structural validity (never a bare PASS).
+
+    ``OUTCOME: PASS`` only when at least one case executed and every executed case is a
+    ``valid_pass``. Any compile, install, runner, fixture-setup or assertion outcome, or zero
+    valid passes, is ``OUTCOME: FAIL``. Every non-zero class is named; skips are collected but
+    not executed (counting rule), so they are reported and never judged.
+    """
+    tally = ", ".join(f"{key}={counts[key]}" for key in COUNT_KEYS if counts[key])
+    passed = executed > 0 and counts["valid_pass"] == executed
+    return (
+        f"OUTCOME: {'PASS' if passed else 'FAIL'} "
+        f"(valid_pass {counts['valid_pass']} of {executed} executed; {tally})"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
