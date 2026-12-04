@@ -21,7 +21,7 @@ output with the timing stripped and says so; otherwise it is over the raw bytes.
 | PR | Lane | Head when adopted | Live head after this lane | Defect fixed on the PR's branch | Obligations |
 |---|---|---|---|---|---|
 | #89 | B03a | `30fb216aeb31d8830c32d09506546ec7766323d1` | `1cc1a9eb13ea20971aadff6b0344e994e482aba4` | yes: stale test counts in the evidence doc | 9 MET, 1 NOT RUN |
-| #90 | F02 | `ff8ede3336d71a82a68b92d7c8cd54d57a523946` | `157dc7ae95a552fef86ca5976aac24c6f1eae765` | yes: the two audit findings (§2.3) | 3 MET |
+| #90 | F02 | `ff8ede3336d71a82a68b92d7c8cd54d57a523946` | `bebf946037be898fbb3e2c2922163a4c16716893` | yes: the two audit findings (§2.3) | 3 MET |
 | #91 | A04c AC-03 | `16c7b8c5e0068dc6d413aee55a793e3a21f8b00a` | unchanged | none | 1 MET; byte identity diverges on one timing field (§3) |
 
 CI at each adopted head: every check run is `success` or `skipped`, except `SonarCloud Code
@@ -117,7 +117,7 @@ All three successful locks have digest
 | 2 | Content-to-Record baseline: candidate manifest and IR, exit 2, exactly the six declared unknowns and exactly the historical two false gates | MET |
 | 3 | Cross-domain executable realization is not claimed | MET: the doc claims none, and nothing in this run executes product code |
 
-### 2.3 Defect found and fixed on #90's branch (`157dc7a`)
+### 2.3 Defect found and fixed on #90's branch (`157dc7a`, then `bebf946`)
 
 At `ff8ede3`, #90 carried an AUDIT FAIL with two findings. Both are real; this lane reproduced them.
 
@@ -141,7 +141,20 @@ At `ff8ede3`, #90 carried an AUDIT FAIL with two findings. Both are real; this l
 - The `RECORD` row now states the scope of its digest.
 
 None of the §3 compile results depends on these hashes, and §2.2 reproduces every one of them.
-The PR needs a fresh audit at `157dc7a`.
+**Follow-up by another session (`bebf946`).** Three minutes after `157dc7a`, another session
+pushed `bebf946` to #90, touching `F02-shadow-compile.md` only. It replaces this lane's **Unknown**
+cause with two named causes:
+
+- the `711da68` row also hashed a gitignored `.ruff_cache/` (2 files);
+- the `content-to-record` row hashed the committed bytes ordered by path component rather than by
+  line.
+
+This lane checked the second cause. Applied to the `git archive 11bc428` export, path-component
+order gives `sha256:dca73205a2f1da4e0d98456ee0c031ab38b144b84ae8b35580c0b600541e78ba`, the original
+value, exactly. The first cause is consistent with the file count (52 = 50 + 2) but was not
+reproduced here. The cache is not in the export, and the first run's working tree is not available.
+
+The PR needs a fresh audit at its live head `bebf946`.
 
 ## 3. #91 — A04c AC-03 downstream admission receipt
 

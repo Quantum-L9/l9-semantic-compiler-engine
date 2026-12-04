@@ -126,7 +126,7 @@ merged. **Blocked** means the lane cannot proceed until a named owner acts. Evid
 | E01 | 4 | On main: disposition of the PR #62 DevPack tasks into compatibility amendment or immutable historical replay | `E01-pr62-disposition.md` |
 | E02 | 4 | On main (#78, #80, #82, #86), outcome blocked. The harness installs at l9-conformance `af00129c` and its runner runs, but the runner's closure cannot be built for the specimen as declared (owner `Quantum-L9/l9-state`) | `E02-generated-suite-baseline.md`, `E02/` |
 | F01 | 4 | On main: frozen comparison specimens, with what each generates, binds and leaves unresolved | `F01-comparison-baseline.md` |
-| F02 | 4 | Open (#90, head `157dc7a`): every comparator shadow-compiled from the installed wheel. It gives **compile-time outcome classes only**: F02 measures toward level 4 and does not reach it | `F02-shadow-compile.md` on #90; `REC/RECONCILIATION.md` §2 |
+| F02 | 4 | Open (#90, head `bebf946`): every comparator shadow-compiled from the installed wheel. It gives **compile-time outcome classes only**: F02 measures toward level 4 and does not reach it | `F02-shadow-compile.md` on #90; `REC/RECONCILIATION.md` §2 |
 
 A lane on level 4 measures product realization. Being on that level does not mean any product has
 reached it.
@@ -149,7 +149,7 @@ The open blockers above, classified by this lane:
 | D02 (a): no behavior-contract kind is admitted at the pin | unresolved shared semantics | `Quantum-L9/.github` |
 | D02 (b): SOS C3's rule is still `status: candidate` | product-owned behavior | `Quantum-L9/l9-state` |
 | E02: the runner closure cannot be built for the specimen as declared | missing product declaration | `Quantum-L9/l9-state` |
-| F02 §4 source hashes (fixed on #90 at `157dc7a`) | not a realization gap: it was an evidence defect in the record, and is fixed | — |
+| F02 §4 source hashes (fixed on #90 at `157dc7a` and `bebf946`) | not a realization gap: it was an evidence defect in the record, and is fixed | — |
 
 No compiler defect is open in this ladder. A compiler defect found by a later lane is entered here,
 at the level where it was found.
