@@ -94,18 +94,59 @@ carry them (`closure/closure.json`; `l9_conformance/closure.py:140-152`).
 
 | # | Gap | Taxonomy class | Owner repository | Evidence |
 |---|---|---|---|---|
-| G1 | `l9.conformance-closure/v1` defines no carriage for the harness's product data files. Its `driver_factory` holds driver, module_path, digest, harness_root and import_root only. A declared harness that reads product files cannot run under any closure consumer. | unresolved shared semantics | Quantum-L9/l9-semantic-compiler-engine (closure shape: `docs/adr/0007-birth-closure.md`, `src/l9_semantic_compiler/product/birth_closure.py:78`) | `rehearsal-354a177/closure/closure.json`; `runner-diagnostic/summary.json` |
-| G2 | The l9-conformance@af00129c closure route drops `data_files`, although its harness API supports them for this State pattern, so all 70 collected cases error in setup. | external dependency limitation | Quantum-L9/l9-conformance | `l9_conformance/closure.py:369-375`, `harness.py:12-16,159-171` (installed wheel); `conformance-run.log`; `conformance-receipt.json` |
+| G1 | Harness data files never reach the independent runner. `l9.conformance-closure/v1` `driver_factory` has no `data_files` field, and the l9-conformance@af00129c closure route (`closure.harness_request`) builds the `HarnessRequest` without them, although its harness API supports them for this State pattern. So all 70 collected cases error in setup. Minimal witness: §4.1. | external dependency limitation | Quantum-L9/l9-conformance, plus the closure contract's semantic owner (routed by the CTO, W4-STATE-A1 item 4; not patched here) | `g1-witness/g1-witness-output.json`; `l9_conformance/closure.py:360-375`, `harness.py:12-16,159-171` (installed wheel); `closure/closure.json`; `conformance-receipt.json` |
+| G2 | Merged into G1 (W4-STATE-A1 reclassified the runner and contract halves as one external dependency limitation). | — | — | — |
 | G3 | One fixture case is not expressible: `state.create.transport_idempotency_key_must_match_operation` is blocked by `urn:l9:state:unknown:FixtureContextTransportIdempotencyKey`. That leaves STATE-IDEMP-001, STATE-GATE-001 and STATE-PROBLEM-001 unresolved. *Inference:* the fixture-IR has no fixture-context term for a transport idempotency key. | unresolved shared semantics | Quantum-L9/.github (`l9.fixture-ir/v1`; closure `schema_binding.source`) | `tests/specimens/l9-state-354a177/fixtures/conformance/STATE_FIXTURE_CASES.yaml:1276`; `rehearse-product/pytest.log` |
 | G4 | Static-inspection laws STATE-DOMAIN-001, STATE-PROVIDER-001 and STATE-BIRTH-001 have no independent qualifier. The runner lists them as open evidence obligations. | independent qualification gap | Quantum-L9/l9-conformance | `conformance-receipt.json` `birth_gate.open_evidence_obligations` |
 | G5 | External-runtime-evidence law STATE-BUDGET-002 has no independent qualifier and no evidence input. | independent qualification gap | Quantum-L9/l9-conformance | `conformance-receipt.json` `birth_gate.open_evidence_obligations` |
-| G6 | `tools/suite_baseline.py` prints `PASS` for a `baseline_observed` record whose counts are all `fixture_setup_error`, with 0 `valid_pass`. It checks record form, pins and digests, never outcomes. This is not patched (non-goal). | compiler defect | Quantum-L9/l9-semantic-compiler-engine | `tools/suite_baseline.py:326-353`; `suite-baseline.log`; `baseline.json` |
-| G7 | The rehearsal copy's closure records `authority_revision` `31b4f4f6` (lock `baseline_revision`), while the authority bytes it resolved are from `95015fcb`. This is not patched (non-goal). | compiler defect | Quantum-L9/l9-semantic-compiler-engine | `tools/rehearse_product.py:122-124`; `closure/closure.json` `authority_revision`; `semantics.lock.yaml:4,17` |
+| G6 | `tools/suite_baseline.py` prints `PASS` for a `baseline_observed` record whose counts are all `fixture_setup_error`, with 0 `valid_pass`. It checks record form, pins and digests, never outcomes. Fixed separately in W4-STATE-A1 PR-2; this record predates the fix. | compiler defect | Quantum-L9/l9-semantic-compiler-engine | `tools/suite_baseline.py:326-353`; `suite-baseline.log`; `baseline.json` |
+| G7 | The rehearsal copy's closure records `authority_revision` `31b4f4f6` (lock `baseline_revision`), while the authority bytes it resolved are from `95015fcb`. Fixed separately in W4-STATE-A1 PR-3; this closure predates the fix. | compiler defect | Quantum-L9/l9-semantic-compiler-engine | `tools/rehearse_product.py:122-124`; `closure/closure.json` `authority_revision`; `semantics.lock.yaml:4,17` |
 | G8 | The product declares no fixture profile (`unk.fixture-profile`), and closure `profile_refs` is empty. The 4 admission candidates are unclaimed, which caps the grade at `candidate_authority_rehearsal`. | missing product declaration | Quantum-L9/l9-state | `closure/conformance-ir.json` `unknowns`; `closure/birth-requirements.json` `admission_candidates` |
 
-Routing: G1 and G6/G7 are raised to the CTO, and none is patched here. G2 goes to l9-conformance, G3 to the
-`.github` fixture-IR owner, G4/G5 to l9-conformance, and G8 to l9-state. No local stand-in fills any gap. The
-diagnostic re-run only observes; it is not counted.
+Routing:
+- **G1** goes to l9-conformance and to the closure contract's semantic owner, routed by the CTO.
+- **G3** goes to the `.github` fixture-IR owner.
+- **G4/G5** go to l9-conformance.
+- **G8** goes to l9-state.
+- **G6 and G7** are fixed in their own compiler PRs (W4-STATE-A1 PR-2 and PR-3), separate from this evidence.
+  The closure and baseline recorded here predate those fixes and are left as recorded. Until G7 lands, the
+  `authority_revision` in `rehearsal-354a177/closure/closure.json` is the pre-fix `31b4f4f6` value.
+
+No local stand-in fills any gap. The diagnostic re-run and the G1 witness only observe; neither is counted.
+
+### 4.1 G1 minimal witness
+
+[`g1-witness/g1_witness.py`](g1-witness/g1_witness.py) reproduces G1 with one driver construction. That is the
+step every case's `l9_run` fixture performs. It uses only the runner's own public functions, exactly as
+`run_case` does (`closure.load`, `node_artifact.load`/`python_path`, `closure.harness_request`, `harness.bind`,
+`harness.lay_out`). Nothing is patched. It was run with
+`<venv>/bin/python -I -B g1_witness.py <scratch>/run` over the run directory of record. Its output,
+[`g1-witness/g1-witness-output.json`](g1-witness/g1-witness-output.json), shows:
+
+- `request_data_files` and `binding_data_files` are both `[]`;
+- the laid-out tree holds only the four files of `src/l9_state_conformance_harness/`, and
+  `product_topology_in_layout` is `false`;
+- `create_driver()` exits 1 with `FileNotFoundError: '<tmp>/harness/product-topology.yaml'`. That is the same
+  error the 131 case runs end in (`runner-diagnostic/summary.json`).
+
+### 4.2 Secret-scan triage (W4-STATE-A1)
+
+`make pr`'s gitleaks step flagged `generic-api-key` at two places:
+
+- **`tests/specimens/l9-state-354a177/contracts/STATE_HARNESS_CONTRACTS.yaml:142`** (`cursor_secret`). This is the
+  conformance harness's fixture environment value, which the harness driver feeds to its cursor codec (l9-state
+  `src/l9_state_conformance_harness/driver.py:217`).
+- **`tests/specimens/l9-state-354a177/fixtures/CURSOR_VECTORS.json:4`** (`secret_utf8`). This is the HMAC key of
+  the published cursor test vectors.
+
+Production reads its secret from `L9_STATE_CURSOR_SECRET` (`repository-spec.yaml` `node_runtime`), so neither is
+a credential. Both values are byte-identical to those in the 711da68 specimen already on main. The CTO triaged
+them; I verified the claim independently.
+
+They are recorded in `.gitleaksignore` by exact fingerprint, in both forms: `commit:file:rule:line` for CI git
+mode and `file:rule:line` for the changed-files dir scan. No rule or path is disabled. The local gate applies a
+workspace `.gitleaksignore` only with the Cursor-Governance fix in Quantum-L9/Cursor-Governance#1513 (W4-STATE-A1
+PR-4).
 
 ## 5. Suite baseline
 
