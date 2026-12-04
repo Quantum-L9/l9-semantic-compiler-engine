@@ -222,6 +222,58 @@ otherwise. That intent belongs to #79's lane, and neither
 `tests/test_rehearse_product.py` nor `src/` is within this lane's write paths.
 The test is neither skipped nor weakened, and it stays in the fast list.
 
+### Resolution: repin, with proof (CTO-approved scope)
+
+The CTO widened this lane's write paths to cover the `conformance_ir` digest
+literal in `tests/test_rehearse_product.py`, and nothing else, on condition
+that every changed field is first attributed to #79's stated intent.
+
+To compute the attribution, the test's exact inputs (`rehearse_specimen` on
+`tests/specimens/l9-state-711da68`, the same schemas directory, authority
+revision and driver) were run from three `git archive` exports, each using its
+own `src/`:
+
+| Revision | What it is | `conformance_ir` digest |
+|---|---|---|
+| `42b06ca` | pre-#79, as the CTO named it | `sha256:3efc6e59…162db` (the old pin) |
+| `96b5d23` | main just before the #79 merge, after #80 and #82 | `sha256:3efc6e59…162db` |
+| `8974f78` | the #79 merge on main | `sha256:9db235d7…0ea5` |
+
+So the change comes entirely from #79's commits (`96b5d23..8974f78`).
+
+**Root: the product manifest (6 fields).**
+
+| Field | Before (`96b5d23`) | After (`8974f78`) | Attribution |
+|---|---|---|---|
+| `authority/authority_revision` | `Quantum-L9/.github@31b4f4f6…` (the lock's label) | `Quantum-L9/.github@acbd296b…` (the bytes' revision) | A′: bytes decide the revision (`b12ca19`, `84b9417`) |
+| `provenance/authority_revision` | `…@31b4f4f6…` | `…@acbd296b…` | A′, same |
+| `authority/global_baseline_revision` | `31b4f4f6…` | `acbd296b…` | A′: every manifest authority field carries the bytes' revision (`84b9417`) |
+| `authority/declared_labels` | absent | `{baseline_revision: 31b4f4f6…, effective_revision: …@31b4f4f6…}` | A′: labels are kept as declared labels and never grant authority (`b12ca19`) |
+| `compiler/profile_digest` | `sha256:85f2af3c…cf51` | `sha256:fa4de0ad…d8e4` | `digest({ref: "l9.compilation/product-build@1", authority_revision})` in `product/compiler.py`. Recomputing it from the two revisions reproduces both values exactly, so it follows from `authority_revision`. |
+| `manifest_digest` | `sha256:8419a841…b272` | `sha256:87feb57d…a8ac` | digest of the fields above |
+
+The bytes' revision `acbd296b` is the authority pin #79 itself moved to, in
+`91b0435`: `semantics.lock.yaml` goes from `dcd9d009` to `acbd296b`, and four
+admitted catalogs change bytes. `31b4f4f6` is the label that
+`tools/rehearse_product.py` writes into the specimen's lock.
+
+**Downstream of the manifest (11 rehearsal fields).** Every other changed field
+is a digest that follows from the manifest. Nothing else in any IR document
+changed.
+
+| Fields | Before | After |
+|---|---|---|
+| `digests/product_manifest_closure`; `closure_digest` in the fixture IR (subject, provenance), the conformance IR (subject, provenance) and the suite's `l9_conformance_cases.json` | `7ba97451…` | `8d00381d…` |
+| `digests/fixture_ir`; `fixture_ir_digest` in the conformance IR (subject, provenance) | `110ab24c…` | `5dd0589f…` |
+| `digests/conformance_ir` | `3efc6e59…` | `9db235d7…` |
+
+Every differing field is explained by #79's A′ change, so the pin moves to
+`sha256:9db235d787e05b0cacdce7efc0b57997078a9d32a1ad9f16d70e0f08f71f0ea5`.
+That digest literal is the only edit to `tests/test_rehearse_product.py`.
+
+With the repin, the 25 excluded modules re-run on main `8974f78` give
+932 passed, 4 skipped and 0 failed.
+
 ## Known parent-lane state
 
 At #79's earlier head `388a8a5`, `tests/test_authority_pin_move.py` ran
