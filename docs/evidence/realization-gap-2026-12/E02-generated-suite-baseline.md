@@ -92,10 +92,11 @@ and `evidence` binds the carried file.
 
 The install blocker of run 2 (`b9d8153`, owner `Quantum-L9/l9-conformance`) is
 cleared by DEC-10 OPT-10B. `baseline.json` stays `blocked`, naming the closure
-refusals, and records the amended harness in its `harness` block.
-`baseline.json`'s `pins.l9_conformance` remains `b9d8153`, the contract pin
-`tools/suite_baseline.py` enforces (`EXPECTED_PINS`). Moving that pin is a change
-to the checker, outside this record's paths.
+refusals, and records the amended harness in its `harness` block. Under DEC-10
+OPT-10B the contract pin itself moved to `af00129c`. `tools/suite_baseline.py`'s
+`L9_CONFORMANCE_PIN` now names it, and `baseline.json`'s `pins.l9_conformance`
+was set from that tool's `EXPECTED_PINS`, not hand-edited. The record and its
+checker therefore name the same harness that was installed and run.
 
 This record serves PR #62 DevPack v1.2.3's native tasks `TASK-003` (execute the
 rendered suite end to end), `TASK-008` (measure displacement and mutation kill)
@@ -430,7 +431,8 @@ record is `blocked`, the record itself carries no count.
   `blocked` record (exit 0, printing `BLOCKED`, never `PASS`). It refuses (exit
   1) any record, `blocked` or `baseline_observed`, whose declared
   `pins.gate_sdk` is not `bc1c74c06d70126e82eba73c47df8f2f2af4bc2b` or whose
-  `pins.l9_conformance` is not `b9d8153797f053712443e96b328cd49babe4f856`, even
+  `pins.l9_conformance` is not `af00129cd6163be41c8fe858baf964fd4424a0f2` (DEC-10
+  OPT-10B; `b9d8153797f053712443e96b328cd49babe4f856` before it), even
   when a receipt agrees with the wrong pin. It also refuses a
   `baseline_observed` record with zero executed cases, an `executed_cases` that
   breaks the counting rule above, a count under any class outside the seven
