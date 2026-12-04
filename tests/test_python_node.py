@@ -25,7 +25,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from test_implementation import _BINDING, _ledger, _rewrite_topology, _state
 
 from l9_semantic_compiler.cli import main
@@ -44,6 +43,7 @@ from l9_semantic_compiler.engine.errors import (
 )
 from l9_semantic_compiler.engine.models import TargetIR
 from l9_semantic_compiler.passes import python_node
+from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from l9_semantic_compiler.passes.plan import construct_artifact_plan
 from l9_semantic_compiler.passes.python_node import lower_python_node, module_for_source
 from l9_semantic_compiler.product import compiler as product_compiler

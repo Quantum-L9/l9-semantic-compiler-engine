@@ -40,8 +40,8 @@ from l9_semantic_compiler.passes.node_birth import (
     REPO_MK_FILE,
     RUNTIME_CONTRACT_FILE,
 )
-from l9_semantic_compiler.repo_contracts import REPO_CONTRACTS_FILE
 from l9_semantic_compiler.product.compiler import verify_node_build, write_node_build
+from l9_semantic_compiler.repo_contracts import REPO_CONTRACTS_FILE
 
 _GATE_PORT = "urn:l9:state:port:GateActions:1.0"
 _STATE_MUTATIONS = {

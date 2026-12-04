@@ -42,10 +42,10 @@ from .selectors import (
     _FILTER,
     _SEGMENT,
     _WHOLE,
-    _Present,
     _mask,
     _merge_mask,
     _parse,
+    _Present,
     select_records,
 )
 

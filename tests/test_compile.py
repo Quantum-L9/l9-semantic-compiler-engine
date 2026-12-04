@@ -1,9 +1,11 @@
 from dataclasses import asdict
 from pathlib import Path
+
 import yaml
-from l9_semantic_compiler.engine.compiler import SemanticCompiler, CompilationRequest
-from l9_semantic_compiler.engine.registry import SemanticRegistry
+
+from l9_semantic_compiler.engine.compiler import CompilationRequest, SemanticCompiler
 from l9_semantic_compiler.engine.loader import load_document
+from l9_semantic_compiler.engine.registry import SemanticRegistry
 
 
 def _req(tmp_path, prior=None):
@@ -184,6 +186,7 @@ def test_calculus_operator_executes_only_with_resolved_algebra_and_calculus(tmp_
 
 def test_registry_rejects_spoofed_source_declared_calculus_coordinates():
     import pytest
+
     from l9_semantic_compiler.engine.errors import RevisionMismatch
 
     catalog_path = Path("contracts/compiler-core.yaml")
@@ -297,6 +300,7 @@ def test_cli_hydrates_algebra_and_calculi_dependencies(tmp_path, capsys):
 
 def test_core_calculus_cannot_be_impersonated_by_self_declared_file(tmp_path):
     import pytest
+
     from l9_semantic_compiler.engine.errors import RevisionMismatch
 
     spoof = {
@@ -334,6 +338,7 @@ def test_core_calculus_cannot_be_impersonated_by_self_declared_file(tmp_path):
 
 def test_core_calculus_cannot_use_unverified_in_memory_document():
     import pytest
+
     from l9_semantic_compiler.engine.errors import RevisionMismatch
 
     registry = SemanticRegistry()

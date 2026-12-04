@@ -1,12 +1,11 @@
 """Synthetic, non-authoritative tests for the candidate synthesis pass."""
 
-from copy import deepcopy
 import hashlib
 import json
+from copy import deepcopy
 
 import pytest
 
-from l9_semantic_compiler.passes import schema_candidate_synthesis as synthesis_pass
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.errors import (
     AmbiguousSemantics,
@@ -16,16 +15,16 @@ from l9_semantic_compiler.engine.errors import (
     UnknownSemanticOperator,
 )
 from l9_semantic_compiler.engine.selectors import select_records
+from l9_semantic_compiler.passes import schema_candidate_synthesis as synthesis_pass
 from l9_semantic_compiler.passes.schema_candidate_synthesis import (
-    candidate_bytes,
     _synthesize_candidate_pair,
+    candidate_bytes,
     verify_candidate_pair,
 )
 from l9_semantic_compiler.passes.schema_candidate_v2 import (
     validate_candidate_composition,
     validate_candidate_projection,
 )
-
 
 SELECTOR_FINGERPRINT = (
     "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56"

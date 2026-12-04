@@ -104,12 +104,10 @@ def main() -> int:
         config["retention_digest"],
     )
 
-    import uvicorn
-
-    from l9_state_node.asgi import build_app
-
     import l9_state
     import l9_state_node
+    import uvicorn
+    from l9_state_node.asgi import build_app
 
     site_env = os.environ.get("L9_NODE_SITE")
     if site_env:
@@ -137,9 +135,8 @@ def main() -> int:
 
         # 2. every required unique index exists, with its keys and uniqueness, because the
         #    declared lifecycle ran inside the lifespan
-        from pymongo import MongoClient
-
         from l9_state.adapters.mongodb_contract import COLLECTIONS, REQUIRED_INDEXES
+        from pymongo import MongoClient
 
         mongo = MongoClient(config["mongo_uri"], directConnection=True)
         database = mongo[config["mongo_database"]]

@@ -17,6 +17,7 @@ from ..engine.errors import (
     UnresolvedReference,
 )
 from ..engine.models import SemanticIR
+from ..engine.receipts import validate_receipt_document
 from ..engine.registry import CanonicalAuthority, CanonicalDocument, ResolvedProfile
 from ..engine.selectors import (
     select,
@@ -24,7 +25,6 @@ from ..engine.selectors import (
     selections_overlap,
     selects_content,
 )
-from ..engine.receipts import validate_receipt_document
 from .equivalence import _first_divergence
 from .payload_validation import (
     PAYLOAD_VALIDATION_FIELD,

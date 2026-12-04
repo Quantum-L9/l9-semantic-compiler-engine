@@ -41,11 +41,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from test_product import _DERIVED_LOCK, _canonical_authority_store
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.product.compiler import target_contract_index
-from test_product import _DERIVED_LOCK, _canonical_authority_store
 
 _SPECIMEN = Path(__file__).parent / "specimens" / "content-to-record"
 

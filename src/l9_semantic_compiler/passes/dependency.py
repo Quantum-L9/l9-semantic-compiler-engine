@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from ..ir.dependency import DependencyGraph
 from .resolve import ResolvedDependencySet
 

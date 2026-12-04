@@ -162,8 +162,9 @@ def test_runtime_divergence_report_binds_observed_digest():
 
 
 def test_observation_profile_change_reruns_verification_without_rewrite(tmp_path):
-    import yaml
     from dataclasses import asdict
+
+    import yaml
 
     compiler = SemanticCompiler()
     first = compiler.compile(_request(tmp_path), registry=SemanticRegistry())

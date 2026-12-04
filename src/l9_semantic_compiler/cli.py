@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import argparse
-import re
 import hashlib
 import json
+import re
 import sys
-from pathlib import Path
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -29,13 +29,20 @@ from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
 from .engine.registry import CanonicalAuthority, SemanticRegistry
+from .passes.binding_selection import resolve_target_binding, select_target_binding
+from .passes.birth_ready import verify_birth_ready
+from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .passes.projection import (
     projection_coordinates,
     result_from_criteria,
     verify_projection_artifact,
 )
 from .passes.validate import validate_seed
-from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
+from .product.birth_closure import (
+    clear_birth_closure,
+    compile_birth_closure,
+    write_birth_closure,
+)
 from .product.compiler import (
     check_repo_contracts,
     clear_implementation_build,
@@ -52,15 +59,7 @@ from .product.compiler import (
     write_product_build,
     write_repo_contracts,
 )
-from .product.birth_closure import (
-    clear_birth_closure,
-    compile_birth_closure,
-    write_birth_closure,
-)
-from .passes.binding_selection import resolve_target_binding, select_target_binding
-from .passes.birth_ready import verify_birth_ready
 from .selfhost.reconcile import reconcile
-
 
 NODE_INPUT_FILES = {
     "topology": "product-topology.yaml",

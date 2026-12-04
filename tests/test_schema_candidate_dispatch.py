@@ -11,6 +11,7 @@ from __future__ import annotations
 from copy import deepcopy
 
 import pytest
+from test_schema_candidate_synthesis import _coord, _repin_profile, _resolved
 
 from l9_semantic_compiler.engine.errors import (
     RevisionMismatch,
@@ -31,7 +32,6 @@ from l9_semantic_compiler.passes.schema_candidate_dispatch import (
 from l9_semantic_compiler.passes.schema_candidate_synthesis import (
     _synthesize_candidate_pair,
 )
-from test_schema_candidate_synthesis import _coord, _repin_profile, _resolved
 
 SCHEMA_LIKE = [
     "strategic_plan_graph_schema",

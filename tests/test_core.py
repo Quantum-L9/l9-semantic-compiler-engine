@@ -1,15 +1,16 @@
 import pytest
 import yaml
+
 from l9_semantic_compiler.engine.canonical import digest
-from l9_semantic_compiler.engine.registry import SemanticRegistry
-from l9_semantic_compiler.engine.selectors import select
-from l9_semantic_compiler.ir.dependency import DependencyGraph
 from l9_semantic_compiler.engine.errors import (
     DependencyCycle,
     InvalidProfile,
     TargetBindingMissing,
 )
-from l9_semantic_compiler.passes.bind import BindingRegistry, DEFAULT_BINDINGS_PATH
+from l9_semantic_compiler.engine.registry import SemanticRegistry
+from l9_semantic_compiler.engine.selectors import select
+from l9_semantic_compiler.ir.dependency import DependencyGraph
+from l9_semantic_compiler.passes.bind import DEFAULT_BINDINGS_PATH, BindingRegistry
 
 
 def test_digest_deterministic_mapping_order():

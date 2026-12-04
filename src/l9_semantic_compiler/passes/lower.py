@@ -1,7 +1,8 @@
 from __future__ import annotations
-from ..engine.models import SemanticIR, TargetIR
+
 from ..engine.canonical import digest
 from ..engine.errors import LoweringUnavailable, TargetCapabilityInsufficient
+from ..engine.models import SemanticIR, TargetIR
 from .projection import project_for_binding
 
 SUPPORTED_TARGETS = frozenset(

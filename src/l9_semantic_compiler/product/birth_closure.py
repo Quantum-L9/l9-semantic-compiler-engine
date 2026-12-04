@@ -57,13 +57,13 @@ from ..engine.errors import (
     SemanticCompilerError,
     UnsatisfiedPrecondition,
 )
+from ..passes.birth_ready import verify_birth_ready
 from ..passes.birth_requirements import (
     BIRTH_REQUIREMENTS_SCHEMA,
     admission_candidates,
     birth_class,
     conformance_requirement,
 )
-from ..passes.birth_ready import verify_birth_ready
 from ..passes.driver_factory import resolve_driver_factory
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .compiler import (

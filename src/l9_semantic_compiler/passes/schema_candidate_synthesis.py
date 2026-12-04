@@ -27,13 +27,17 @@ from ..engine.selectors import select_records
 from .projection import SELECTOR_MODEL_REF
 from .schema_candidate_v2 import (
     CANDIDATE_DIALECT_REF,
-    _candidate as _validate_candidate_structure,
     validate_candidate_composition,
     validate_candidate_projection,
+)
+from .schema_candidate_v2 import (
+    _candidate as _validate_candidate_structure,
 )
 from .schema_synthesis import _require_json_value
 from .schema_synthesis_binding import (
     _SUPPORTED_SELECTOR_MODEL_DIGESTS,
+)
+from .schema_synthesis_binding import (
     resolve_candidate_inputs as _resolve_candidate_inputs,
 )
 
