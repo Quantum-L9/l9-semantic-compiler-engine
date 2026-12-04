@@ -137,17 +137,28 @@ fixture-case-refs digests. The new literal is the head conformance-IR digest
   `test_node_distribution`, `test_node_deploy`, `test_ci_selection_guard`, `test_rehearse_product`,
   `test_behavior_pilot_c3`, `test_authority_pin_move`, plus `test_a04b_revision_coherence`): green
   except the two items below.
-- **`make test-fast`:** GATE `1327 passed, 2 skipped`; this branch
-  `7 failed, 1333 passed, 2 skipped`. 1333 = 1327 + 13 new − 7. The 7 failures are the item below.
+- **`make test-fast`:** GATE `fd4c398` gives `1327 passed, 2 skipped`. This branch, before the
+  authorized line, gave `7 failed, 1333 passed, 2 skipped` (the 7 are the item below); the final
+  result is recorded under "Final validation".
 
-### Open: `tests/test_authority_pin_move.py` encodes acbd296b as the current pin
+### `tests/test_authority_pin_move.py`: one CTO-authorized line
 
-Seven tests in that file fail: `test_v3_46_0_is_the_canonical_pin` and six `test_audit_*` tests in
-its locked auditor block. Line 36 defines `_ADMITTED_REV = "acbd296b…"`, and those tests use it to
-mean "the current pin". The file is outside this lane's write paths, so it is unchanged. A copy run
-outside the repository, with only line 36 set to `95015fcb…`, passes 24 of 24. Whether to make
-that one-line change is a CTO decision (CTO-QUESTION raised); until then the branch carries these
-7 failures.
+That file encodes the current pin as line 36, `_ADMITTED_REV = "acbd296b…"`. Seven of its tests use
+it to mean "the current pin" (`test_v3_46_0_is_the_canonical_pin` and six `test_audit_*` tests in
+the locked auditor block), so the pin move failed them. A copy run outside the repository with only
+line 36 set to `95015fcb…` passed 24 of 24. By CTO ANSWER option (a), the file joined this lane's
+write paths for that one line only. The line is changed in its own commit, which names the
+authorization; no other line of the file changes (`git diff --numstat` against main: `1 1`), and
+the auditor block is otherwise byte-identical to main.
+
+### Final validation (after merging main `ac44230` and the authorized line)
+
+- **`make test-fast`:** `1340 passed, 2 skipped` (1340 = 1327 + 13 new), 0 failed.
+- **Validate set** (the brief's list): `1 failed, 440 passed, 1 skipped`. The one failure is the
+  environment defect below.
+- **Lint and types:** `ruff check .` passes; `ruff format --check .` passes (256 files);
+  `mypy` 2.3.0 reports no issues in 83 source files; `git diff --check origin/main HEAD` is clean.
+- **Diff against main:** 16 files changed.
 
 ### Environment: `tests/test_node_distribution.py::test_built_wheel_contains_exactly_the_planned_packages_and_modules`
 
