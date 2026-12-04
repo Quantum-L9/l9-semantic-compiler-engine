@@ -29,6 +29,19 @@ Analysis`, which is `cancelled` on all three. Operator decision D1 says SonarClo
 required check. Unresolved review threads at adoption: none on any of the three. #89 had one
 thread, already resolved and outdated.
 
+## Disposition after this reconciliation
+
+| PR | Outcome | Merge commit on `main` | Audited head |
+|---|---|---|---|
+| #89 | merged on auditor PASS | `d75106f9a1fb065dbe747a415e9faeb8b4998797` | `1cc1a9e` |
+| #90 | merged on auditor PASS | `11fb69d33ba9ac8e88edb2251694bf6c0238fd64` | `bebf946` |
+| #91 | open; owned by this lane | — | audit pending at `16c7b8c` |
+
+#89's `B03-runtime-qualification.md`, now on `main`, cites this file
+(`docs/evidence/realization-fidelity-w4/REC/RECONCILIATION.md`) for its 114-pass re-run. That citation
+resolves once this PR lands; until then this PR's branch is its only location. Under operator decision
+D5, this PR is reconciliation and campaign documentation only. No other PR depends on it.
+
 ## 1. #89 — B03a runtime qualification as separate evidence
 
 **Source of the obligations:** `docs/evidence/realization-gap-2026-12/B03-runtime-qualification.md`
@@ -141,8 +154,8 @@ At `ff8ede3`, #90 carried an AUDIT FAIL with two findings. Both are real; this l
 - The `RECORD` row now states the scope of its digest.
 
 None of the §3 compile results depends on these hashes, and §2.2 reproduces every one of them.
-**Follow-up by another session (`bebf946`).** Three minutes after `157dc7a`, another session
-pushed `bebf946` to #90, touching `F02-shadow-compile.md` only. It replaces this lane's **Unknown**
+**Follow-up commit (`bebf946`).** `bebf946` followed `157dc7a` on #90's branch, touching
+`F02-shadow-compile.md` only. It replaces this lane's **Unknown**
 cause with two named causes:
 
 - the `711da68` row also hashed a gitignored `.ruff_cache/` (2 files);
@@ -208,5 +221,5 @@ not the raw sha256.
   is downstream admission for one projection subject only; #90 is compile-time outcome classes.
   See `../LADDER.md`.
 - **Readiness.** Merge readiness is not decided here. Under D1 each PR merges only with required CI
-  green and an auditor PASS at the same live head. #89 and #90 moved heads in this lane and need a
-  fresh audit.
+  green and an auditor PASS at the same live head. #89 and #90 moved heads in this lane. Both were
+  re-audited at their new heads and merged (see the disposition above).

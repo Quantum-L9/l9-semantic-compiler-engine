@@ -118,15 +118,15 @@ merged. **Blocked** means the lane cannot proceed until a named owner acts. Evid
 | B01 | 2 | On main: the compiler checks provider independence and name membership, never per-token compatibility | `B01-provider-closure.md` |
 | B02a | 2 | On main (#87): one admitted provider-compatibility evaluator, proven on 32 canonical fixtures; no manifest result changed | `B02-provider-compatibility.md` |
 | B02b | 2 | Blocked (BLK-1): no admitted product-side source for required capabilities, deployment profile and server version, so no ProductManifest field can carry the result | `B02-provider-compatibility.md` §B02b |
-| B03a | 2 | Open (#89, head `1cc1a9e`): runtime qualification carried as evidence separate from the compatibility result; obligations reconciled in `REC/RECONCILIATION.md` §1 | `B03-runtime-qualification.md` on #89 |
-| B03b | 2 | Blocked (BLK-1, BLK-3, BLK-4; GAP-Q, GAP-V): no channel of owner-verified receipts, and the consumption shape lacks the receipt-kernel coordinates | `B03-runtime-qualification.md` §B03b on #89 |
+| B03a | 2 | On main (#89, merge `d75106f`): runtime qualification carried as evidence separate from the compatibility result; obligations reconciled in `REC/RECONCILIATION.md` §1 | `B03-runtime-qualification.md` |
+| B03b | 2 | Blocked (BLK-1, BLK-3, BLK-4; GAP-Q, GAP-V): no channel of owner-verified receipts, and the consumption shape lacks the receipt-kernel coordinates | `B03-runtime-qualification.md` §B03b |
 | C01 | 4 | On main: census of what a born Node must carry, and which obligations strict birth enforces or leaves unchecked | `C01-artifact-obligations.md` |
 | D01 | 2 | On main: C1–C18 State-owned behavior concerns, each with its compiler binding and a lowering-sufficiency verdict | `D01-behavior-sufficiency.md` |
 | D02 | 2 | On main (#85), outcome blocked. The C3 lowering pilot took branch 2b (not admitted): no behavior-contract kind is admitted at the pin, and SOS C3 is still `candidate` | `D02/D02-behavior-pilot.md` |
 | E01 | 4 | On main: disposition of the PR #62 DevPack tasks into compatibility amendment or immutable historical replay | `E01-pr62-disposition.md` |
 | E02 | 4 | On main (#78, #80, #82, #86), outcome blocked. The harness installs at l9-conformance `af00129c` and its runner runs, but the runner's closure cannot be built for the specimen as declared (owner `Quantum-L9/l9-state`) | `E02-generated-suite-baseline.md`, `E02/` |
 | F01 | 4 | On main: frozen comparison specimens, with what each generates, binds and leaves unresolved | `F01-comparison-baseline.md` |
-| F02 | 4 | Open (#90, head `bebf946`): every comparator shadow-compiled from the installed wheel. It gives **compile-time outcome classes only**: F02 measures toward level 4 and does not reach it | `F02-shadow-compile.md` on #90; `REC/RECONCILIATION.md` §2 |
+| F02 | 4 | On main (#90, merge `11fb69d`): every comparator shadow-compiled from the installed wheel. It gives **compile-time outcome classes only**: F02 measures toward level 4 and does not reach it | `F02-shadow-compile.md`; `REC/RECONCILIATION.md` §2 |
 
 A lane on level 4 measures product realization. Being on that level does not mean any product has
 reached it.
@@ -149,7 +149,7 @@ The open blockers above, classified by this lane:
 | D02 (a): no behavior-contract kind is admitted at the pin | unresolved shared semantics | `Quantum-L9/.github` |
 | D02 (b): SOS C3's rule is still `status: candidate` | product-owned behavior | `Quantum-L9/l9-state` |
 | E02: the runner closure cannot be built for the specimen as declared | missing product declaration | `Quantum-L9/l9-state` |
-| F02 §4 source hashes (fixed on #90 at `157dc7a` and `bebf946`) | not a realization gap: it was an evidence defect in the record, and is fixed | — |
+| F02 §4 source hashes (fixed on #90 at `157dc7a` and `bebf946`, merged as `11fb69d`) | not a realization gap: it was an evidence defect in the record, and is fixed | — |
 
 No compiler defect is open in this ladder. A compiler defect found by a later lane is entered here,
 at the level where it was found.

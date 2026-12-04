@@ -85,6 +85,8 @@ lines generated" (line 905).
 ## Campaign lanes and records
 
 - W4-REC (this PR) reconciles the adopted PRs #89, #90 and #91 (`REC/RECONCILIATION.md`) and defines
-  the ladder (`LADDER.md`).
+  the ladder (`LADDER.md`). #89 merged as `d75106f` and #90 as `11fb69d`; #91 is open. Under operator
+  decision D5, this PR is reconciliation and campaign documentation only, and no other PR depends on
+  it.
 - `FRONTIER.md` is assigned later by CTO ASSIGN and is not part of this PR.
 - W4-STATE and W4-WIT2 are this campaign's level-4 lanes (`LADDER.md`).
