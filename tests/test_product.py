@@ -569,6 +569,10 @@ def test_node_product_kind_resolves_from_canonical_catalogs(tmp_path):
     assert build.product_manifest["conformance"]["resolved_profile_binding"] is None
     assert (
         build.product_manifest["authority"]["authority_revision"]
+        == "Quantum-L9/.github@acbd296b0714d83000e4262c737e4aa34ace32d3"
+    )
+    assert (
+        build.product_manifest["authority"]["declared_labels"]["effective_revision"]
         == "l9-semantic-compiler-product-closure@1"
     )
 
@@ -739,6 +743,10 @@ def test_self_build_gate_keeps_full_self_host_closure():
     assert _SELF_HOST_GATES <= set(gate)
     assert (
         build.product_manifest["authority"]["authority_revision"]
+        == "Quantum-L9/.github@acbd296b0714d83000e4262c737e4aa34ace32d3"
+    )
+    assert (
+        build.product_manifest["authority"]["declared_labels"]["effective_revision"]
         == "l9-semantic-compiler-product-closure@1"
     )
     assert (
