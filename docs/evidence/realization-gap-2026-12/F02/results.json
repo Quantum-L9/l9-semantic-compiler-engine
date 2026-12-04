@@ -1,0 +1,311 @@
+{
+ "authority_clone_has_pin": true,
+ "authority_pin": "95015fcb19fa5125073d38b1f706088676853598",
+ "authority_root": "read-only clone of Quantum-L9/.github",
+ "comparators": {
+  "content-to-record": {
+   "frozen_repeat_identical": true,
+   "run1": {
+    "contract_catalog_present": true,
+    "derived_lock_sha256": "sha256:652d2783c5e58114b45210e8160541ebb4ad8199f922886d9c0622587c02d829",
+    "manifest": {
+     "authority_revision": "Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598",
+     "false_gates": [
+      "repository_structure_realized",
+      "unresolved_hard_semantic_gaps_empty"
+     ],
+     "gate_count": 25,
+     "global_baseline_revision": "95015fcb19fa5125073d38b1f706088676853598",
+     "manifest_digest": "sha256:9634da1e30a1fb321d4e95882f361c998aa4153d26030b9d76053ed309dc4be2",
+     "product": {
+      "archetype_ref": "l9.node-archetype/worker@1",
+      "id": "l9.content-to-record",
+      "kind": "node"
+     },
+     "provenance": {
+      "product_topology_digest": "sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b",
+      "repository_spec_digest": "sha256:18aa9e7ea4e95d28dd6626c9a86380765dbdd34d56671b2ac0a710896e48241b",
+      "target_contract_closure_digest": "sha256:ebd2670036a93a1a86f166d853878fd7220c78566f5ebd331a4589571e241425",
+      "workflow_spec_digest": "sha256:22565e6d46192f2eec747b4469c1d1acf263ef282d2df3268c8b41985e09d5d6"
+     },
+     "unresolved": [
+      "product-topology: {'id': 'CTR_IMPLEMENTATION_BINDINGS', 'subject': 'ports_and_adapters_implementation_refs', 'status': 'generic bound-adapter factories and their source coordinates are proposed, not yet implemented or verified', 'blocks': ['implementation_build', 'node_build']}",
+      "product-topology: {'id': 'CTR_FINAL_CONFORMANCE', 'subject': 'conformance_profile_refs', 'status': 'owner-admitted profiles and independent runner not yet bound', 'blocks': ['final_conformance', 'product_admission']}",
+      "product-topology: {'id': 'CTR_CONTENT_AND_DESTINATION_CAPABILITY', 'subject': 'bound_content_access_and_destination_write_reconciliation', 'status': 'Bound channel content access, tenant scoping, supporting-record reconciliation, destination readback and collision-safe create are unverified', 'blocks': ['live_write_enablement', 'claim_of_concurrency_safe_exactly_once_creation']}",
+      "repository-spec: {'id': 'CTR_CANDIDATE_REPO', 'subject': 'repository.id', 'status': 'repository coordinate is proposed; no repository created or authorized'}",
+      "repository-spec: {'id': 'CTR_PROFILE_STATUS', 'subject': 'first_experiment_provider_binding_profile', 'status': 'v1 experiment binding is candidate, not an admitted compiler provider binding; it is intentionally excluded from authoritative source surfaces'}",
+      "workflow-spec: {'id': 'CTR_OPERATIONAL_IDEMPOTENCY', 'status': 'Target destination adapter must prove durable idempotency or serialize and reconcile to safely execute repeated or concurrent requests; otherwise block.'}",
+      "resolved_manifest_gate:repository_structure_realized",
+      "resolved_manifest_gate:unresolved_hard_semantic_gaps_empty"
+     ],
+     "unresolved_unknowns": [
+      {
+       "blocks": [
+        "implementation_build",
+        "node_build"
+       ],
+       "entry": "product-topology: {'id': 'CTR_IMPLEMENTATION_BINDINGS', 'subject': 'ports_and_adapters_implementation_refs', 'status': 'generic bound-adapter factories and their source coordinates are proposed, not yet implemented or verified', 'blocks': ['implementation_build', 'node_build']}",
+       "id": "CTR_IMPLEMENTATION_BINDINGS",
+       "source": "product-topology",
+       "status": "generic bound-adapter factories and their source coordinates are proposed, not yet implemented or verified",
+       "subject": "ports_and_adapters_implementation_refs"
+      },
+      {
+       "blocks": [
+        "final_conformance",
+        "product_admission"
+       ],
+       "entry": "product-topology: {'id': 'CTR_FINAL_CONFORMANCE', 'subject': 'conformance_profile_refs', 'status': 'owner-admitted profiles and independent runner not yet bound', 'blocks': ['final_conformance', 'product_admission']}",
+       "id": "CTR_FINAL_CONFORMANCE",
+       "source": "product-topology",
+       "status": "owner-admitted profiles and independent runner not yet bound",
+       "subject": "conformance_profile_refs"
+      },
+      {
+       "blocks": [
+        "live_write_enablement",
+        "claim_of_concurrency_safe_exactly_once_creation"
+       ],
+       "entry": "product-topology: {'id': 'CTR_CONTENT_AND_DESTINATION_CAPABILITY', 'subject': 'bound_content_access_and_destination_write_reconciliation', 'status': 'Bound channel content access, tenant scoping, supporting-record reconciliation, destination readback and collision-safe create are unverified', 'blocks': ['live_write_enablement', 'claim_of_concurrency_safe_exactly_once_creation']}",
+       "id": "CTR_CONTENT_AND_DESTINATION_CAPABILITY",
+       "source": "product-topology",
+       "status": "Bound channel content access, tenant scoping, supporting-record reconciliation, destination readback and collision-safe create are unverified",
+       "subject": "bound_content_access_and_destination_write_reconciliation"
+      },
+      {
+       "entry": "repository-spec: {'id': 'CTR_CANDIDATE_REPO', 'subject': 'repository.id', 'status': 'repository coordinate is proposed; no repository created or authorized'}",
+       "id": "CTR_CANDIDATE_REPO",
+       "source": "repository-spec",
+       "status": "repository coordinate is proposed; no repository created or authorized",
+       "subject": "repository.id"
+      },
+      {
+       "entry": "repository-spec: {'id': 'CTR_PROFILE_STATUS', 'subject': 'first_experiment_provider_binding_profile', 'status': 'v1 experiment binding is candidate, not an admitted compiler provider binding; it is intentionally excluded from authoritative source surfaces'}",
+       "id": "CTR_PROFILE_STATUS",
+       "source": "repository-spec",
+       "status": "v1 experiment binding is candidate, not an admitted compiler provider binding; it is intentionally excluded from authoritative source surfaces",
+       "subject": "first_experiment_provider_binding_profile"
+      },
+      {
+       "entry": "workflow-spec: {'id': 'CTR_OPERATIONAL_IDEMPOTENCY', 'status': 'Target destination adapter must prove durable idempotency or serialize and reconcile to safely execute repeated or concurrent requests; otherwise block.'}",
+       "id": "CTR_OPERATIONAL_IDEMPOTENCY",
+       "source": "workflow-spec",
+       "status": "Target destination adapter must prove durable idempotency or serialize and reconcile to safely execute repeated or concurrent requests; otherwise block."
+      }
+     ]
+    },
+    "outputs": {
+     "product-manifest.yaml": "sha256:5ceab1de1cd01b8fe4ca95162f9511dfe158f54309344267544cee57c8b6e172",
+     "product-topology.ir.yaml": "sha256:3f65dfe847bc35a28b9dc9e0e53e68e80056319febb9565ed1edee1f3c59e453",
+     "repository-spec.ir.yaml": "sha256:da36f129f69869c61cfe652b07fececb2cd6e81d6aee6f3b914622d2f4cc83a8",
+     "workflow-spec.ir.yaml": "sha256:485654a7d198ad4dde710b69f66ac717214351bb332a94d357b9209c550c27cf"
+    },
+    "product_build_exit": 2,
+    "product_lock_exit": 0,
+    "run": 1
+   },
+   "run2_differences": {},
+   "specimen": "tests/specimens/content-to-record"
+  },
+  "current-state-711da68": {
+   "frozen_repeat_identical": true,
+   "run1": {
+    "contract_catalog_present": false,
+    "derived_lock_sha256": "sha256:652d2783c5e58114b45210e8160541ebb4ad8199f922886d9c0622587c02d829",
+    "manifest": {
+     "authority_revision": "Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598",
+     "false_gates": [
+      "repository_structure_realized"
+     ],
+     "gate_count": 25,
+     "global_baseline_revision": "95015fcb19fa5125073d38b1f706088676853598",
+     "manifest_digest": "sha256:0a675d4a42eabc8573466109546a22f77df623d1d398455443eb7811d545d22a",
+     "product": {
+      "archetype_ref": "l9.node-archetype/authoritative-state@1",
+      "id": "l9.state",
+      "kind": "node"
+     },
+     "provenance": {
+      "product_topology_digest": "sha256:e0a10a71d9762478c516c38bbebf241cc7c2405613f5ab34424404ee1af9ae97",
+      "repository_spec_digest": "sha256:85bf7ef8e4711d2170014bcb382fbb82c1cdd98faee5c7d8ad79c18cc170257b",
+      "target_contract_closure_digest": "sha256:0d4c8370dfa7d5a94bf55e2293534eaa54fae006185487b898319d75034149bb",
+      "workflow_spec_digest": "sha256:10b45bb2a58231a91ffbae1699f5536092819a77c04118f414f76c11e5567bac"
+     },
+     "unresolved": [
+      "resolved_manifest_gate:repository_structure_realized"
+     ],
+     "unresolved_unknowns": null
+    },
+    "outputs": {
+     "product-manifest.yaml": "sha256:9640490c75efb04cb819e718a80b1b01a2471de3703de70bd14649428e3333a3",
+     "product-topology.ir.yaml": "sha256:e4827717258c1610e1a4eebb40b0e6c90414d182e5060f526db3634f6528d296",
+     "repository-spec.ir.yaml": "sha256:060d5a5e66d32cd2ccacbcd381e8e481a8a79a266768750a9279553deaecdb4c",
+     "workflow-spec.ir.yaml": "sha256:c331deb4e205c2f0accf29284abd7de6de8b6614226347e5c0d24f95bfd63f8d"
+    },
+    "product_build_exit": 2,
+    "product_lock_exit": 0,
+    "run": 1
+   },
+   "run2_differences": {},
+   "specimen": "tests/specimens/l9-state-711da68"
+  },
+  "current-state-ec92985": {
+   "frozen_repeat_identical": true,
+   "run1": {
+    "contract_catalog_present": false,
+    "product_lock_exit": 2,
+    "product_lock_output": "diagnostics:\n  missing:\n  - contracts/schemas/\n  - contracts/ERRORS_AND_REASON_CODES.yaml\n  - invariants.yaml\n  - contracts/STATE_OPERATION_SEMANTICS.yaml\n  - fixtures/conformance/STATE_FIXTURE_CASES.yaml\n  - contracts/STATE_HARNESS_SURFACE.yaml\n  - contracts/STATE_HARNESS_CONTRACTS.yaml\nmessage: target-declared authoritative input is missing or escapes the target root\nstatus: refused\ntyped_failure: l9.semantic-compiler.error/UNRESOLVED_REFERENCE\n\n",
+    "run": 1
+   },
+   "run2_differences": {},
+   "specimen": "tests/specimens/l9-state-ec92985"
+  },
+  "original-state-ce0c4973": {
+   "frozen_repeat_identical": true,
+   "run1": {
+    "contract_catalog_present": false,
+    "derived_lock_sha256": "sha256:652d2783c5e58114b45210e8160541ebb4ad8199f922886d9c0622587c02d829",
+    "manifest": {
+     "authority_revision": "Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598",
+     "false_gates": [],
+     "gate_count": 25,
+     "global_baseline_revision": "95015fcb19fa5125073d38b1f706088676853598",
+     "manifest_digest": "sha256:448995bd2f96f48dc2d931d24e0b50a46a72ac1955e3bb69a3fe4dfc344a1fd2",
+     "product": {
+      "archetype_ref": "l9.node-archetype/authoritative-state@1",
+      "id": "l9.state",
+      "kind": "node"
+     },
+     "provenance": {
+      "product_topology_digest": "sha256:2bb63927e3c1d0c15fe1117f310aea576514bee9407c6bba91c6f9abc733713a",
+      "repository_spec_digest": "sha256:dbed3d8cb449b05ee0fcc78e8ea0205a79d720457ee3565ed7cd389aa489c212",
+      "target_contract_closure_digest": "sha256:0f73e589eb1f2db3d6d58d2681a79b7baf0854103a5dffda85438f74e7c2f70e",
+      "workflow_spec_digest": "sha256:0411e187040385cff11880c5110d8ef17e88f32093736c422d2e7a212b1572e8"
+     },
+     "unresolved": [],
+     "unresolved_unknowns": null
+    },
+    "outputs": {
+     "product-manifest.yaml": "sha256:836a7e74693386ff2505e4b3479a16beb239a4f877f4b06d0f097ea91c240e65",
+     "product-topology.ir.yaml": "sha256:c97035a5ad0b07230a2af3844726a526b9f9c2ccae26980767ab358cace06c39",
+     "repository-spec.ir.yaml": "sha256:0ca5a76e7f1cb6fcced8a4f8b1861def9770a9d3c1b4500ac4f826c53aa0af96",
+     "workflow-spec.ir.yaml": "sha256:b22bfb94551405fdbaa001a73acff354c490878c794c250471129e4bebe8b300"
+    },
+    "product_build_exit": 0,
+    "product_lock_exit": 0,
+    "run": 1
+   },
+   "run2_differences": {},
+   "specimen": "tests/specimens/l9-state"
+  }
+ },
+ "installed_artifact": {
+  "build": "pip wheel --no-deps from `git archive 11bc428` (build isolation: setuptools>=75)",
+  "cli": "venv/bin/l9-semantic-compiler",
+  "installed_files_mismatching_record": [],
+  "installed_files_verified_against_record": 99,
+  "installed_package_files": 91,
+  "installed_package_files_differing_from_source_at_rev": [],
+  "installed_record_entries": 100,
+  "installed_record_sha256": "sha256:0d4a4538b7b75243d87baf52759ab23f444317299ff9918eb25f25434885475c",
+  "rebuild_wheel_sha256": "sha256:27963f88dbe06d8bd8c5b8eedd869b86f17fb2614bd62517a7baa8897086ee0e",
+  "source_revision": "11bc428681a0abe1200ce1e0d85389b4a0d20e90",
+  "wheel": "l9_semantic_compiler-0.18.0-py3-none-any.whl",
+  "wheel_bytes_reproducible": false,
+  "wheel_record_identical_across_rebuild": true,
+  "wheel_record_package_entries": 91,
+  "wheel_record_sha256": "sha256:1622124ad77b7c21740b05d8b78f49c83c48a7bb1963d9103b7fd7617dcebd38",
+  "wheel_sha256": "sha256:2c2bf13a615692a736efc6b465f8737b3882387b8e09b23dcb5c6a14f921a061"
+ },
+ "sce_head_checked_out": "11bc428681a0abe1200ce1e0d85389b4a0d20e90",
+ "sce_revision": "11bc428681a0abe1200ce1e0d85389b4a0d20e90",
+ "source_hashes_after": {
+  "content-to-record": {
+   "content_manifest_digest": "sha256:dca73205a2f1da4e0d98456ee0c031ab38b144b84ae8b35580c0b600541e78ba",
+   "file_count": 16,
+   "git_status": "",
+   "git_tree_at_head": "eddab600ef47f701ae54d28f4bdf90719e817044",
+   "path": "tests/specimens/content-to-record"
+  },
+  "current-state-711da68": {
+   "content_manifest_digest": "sha256:07497f4768fd426661a7a451c548b8d965bfaa6ad747d2e3bebbdbf379b5630f",
+   "file_count": 52,
+   "git_status": "",
+   "git_tree_at_head": "3c483be104a3acd2ca0c219bbd3d1c06cc8adbdd",
+   "path": "tests/specimens/l9-state-711da68"
+  },
+  "current-state-9c97188": {
+   "content_manifest_digest": "sha256:91c251cf6e5f6f4adcb44b65dd35a228b99ac7cf709b385ff96042defe73b4ab",
+   "file_count": 2,
+   "git_status": "",
+   "git_tree_at_head": "291c6ba6ea28a3de5808e1097a813ea4e5ceb532",
+   "path": "tests/specimens/l9-state-9c97188"
+  },
+  "current-state-ec92985": {
+   "content_manifest_digest": "sha256:e44bd91af8ff6f748dbae9325386b118a30f04561812bfa50e902805c758bc97",
+   "file_count": 12,
+   "git_status": "",
+   "git_tree_at_head": "92dc7fcc2dcc02c5044df1b658f720f9fe936273",
+   "path": "tests/specimens/l9-state-ec92985"
+  },
+  "f1-positive-control": {
+   "content_manifest_digest": "sha256:be252c0f835adc368ac6fb3e4cc7629ba4de2a6101bbb0fb1c26f5b4c26f3f7e",
+   "file_count": 125,
+   "git_status": "",
+   "git_tree_at_head": "fff38b0dd93974800eae216751ae6bcf4b9c1f98",
+   "path": "tests/specimens/github-semantics-f1-v3.40.0"
+  },
+  "original-state-ce0c4973": {
+   "content_manifest_digest": "sha256:1ec8e9dae960be296ff83365caa4a780d460180b6aceab4f20312226c85a38c6",
+   "file_count": 35,
+   "git_status": "",
+   "git_tree_at_head": "254e0f6f2b009e64c65446563528f1715ecfb13f",
+   "path": "tests/specimens/l9-state"
+  }
+ },
+ "source_hashes_before": {
+  "content-to-record": {
+   "content_manifest_digest": "sha256:dca73205a2f1da4e0d98456ee0c031ab38b144b84ae8b35580c0b600541e78ba",
+   "file_count": 16,
+   "git_status": "",
+   "git_tree_at_head": "eddab600ef47f701ae54d28f4bdf90719e817044",
+   "path": "tests/specimens/content-to-record"
+  },
+  "current-state-711da68": {
+   "content_manifest_digest": "sha256:07497f4768fd426661a7a451c548b8d965bfaa6ad747d2e3bebbdbf379b5630f",
+   "file_count": 52,
+   "git_status": "",
+   "git_tree_at_head": "3c483be104a3acd2ca0c219bbd3d1c06cc8adbdd",
+   "path": "tests/specimens/l9-state-711da68"
+  },
+  "current-state-9c97188": {
+   "content_manifest_digest": "sha256:91c251cf6e5f6f4adcb44b65dd35a228b99ac7cf709b385ff96042defe73b4ab",
+   "file_count": 2,
+   "git_status": "",
+   "git_tree_at_head": "291c6ba6ea28a3de5808e1097a813ea4e5ceb532",
+   "path": "tests/specimens/l9-state-9c97188"
+  },
+  "current-state-ec92985": {
+   "content_manifest_digest": "sha256:e44bd91af8ff6f748dbae9325386b118a30f04561812bfa50e902805c758bc97",
+   "file_count": 12,
+   "git_status": "",
+   "git_tree_at_head": "92dc7fcc2dcc02c5044df1b658f720f9fe936273",
+   "path": "tests/specimens/l9-state-ec92985"
+  },
+  "f1-positive-control": {
+   "content_manifest_digest": "sha256:be252c0f835adc368ac6fb3e4cc7629ba4de2a6101bbb0fb1c26f5b4c26f3f7e",
+   "file_count": 125,
+   "git_status": "",
+   "git_tree_at_head": "fff38b0dd93974800eae216751ae6bcf4b9c1f98",
+   "path": "tests/specimens/github-semantics-f1-v3.40.0"
+  },
+  "original-state-ce0c4973": {
+   "content_manifest_digest": "sha256:1ec8e9dae960be296ff83365caa4a780d460180b6aceab4f20312226c85a38c6",
+   "file_count": 35,
+   "git_status": "",
+   "git_tree_at_head": "254e0f6f2b009e64c65446563528f1715ecfb13f",
+   "path": "tests/specimens/l9-state"
+  }
+ },
+ "source_hashes_unchanged": true
+}
