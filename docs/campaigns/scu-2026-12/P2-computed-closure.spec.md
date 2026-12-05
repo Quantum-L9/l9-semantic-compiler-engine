@@ -75,6 +75,7 @@ I_effective = I_explicit ∪ I_required
 | C10 | Candidate `auditor-execution@2` derives @1's 23 invariants; candidate `strategic-planner-value@2` derives its 12 plus L9-DERIVED-001. Both are refused without the switch. | `test_candidate_auditor_execution_derives_the_same_23_invariants_as_its_predecessor`, `test_candidate_strategic_planner_value_derives_its_12_plus_l9_derived_001`, `test_candidate_successors_are_refused_without_the_pending_admission_switch` |
 | C11 | PROJECTION-014 succession with closure: a dropped exact-id invariant selector counts as kept only while the closure still selects that record. A record the closure does not reach (`L9-SCOPE-001`) remains a declared removal. | `test_candidate_successors_preserve_their_predecessor_selections`, `test_a_dropped_selection_the_closure_does_not_reach_is_still_a_removal` |
 | C12 | The compiler renders the `/v2` payload schemas (ADR-043 D7 route) and they reproduce byte for byte. `strategic-planner-value@2` projects and its `@2` composition composes against them end to end. | `test_rendered_v2_schemas_are_reproduced_byte_identically`, `test_candidate_strategic_planner_value_v2_projects_and_composes` |
+| C13 | `/v2` carries every v1 NORMATIVE const at its v1 site (F117-1/F117-2), and refuses a closure that pulls in a non-global invariant. | `test_rendered_v2_carries_v1_normative_consts_at_their_sites`, `test_v2_refuses_a_closure_that_pulls_in_a_non_global_invariant`, `tests/scu_2026_12_audit/test_audit_117_*` |
 
 ## F1 candidate binding and `/v2` rendering
 
@@ -87,19 +88,24 @@ I_effective = I_explicit ∪ I_required
   - The engine identity is caller-asserted, as synthesis requires: `986bfef` (`sha256:6494577f…` over `git archive src`).
   - Outputs are `rendered/strategic_planner_value_{projection,composition}_v2.schema.yaml`. Both are candidate, not registered, not admitted.
 - **Not rendered: `l9.projection.auditor-execution/v2`.** The D7 route renders projection+composition pairs, and `auditor-execution@2` has no composition (ADR-043 D2, RC-037). Open CTO-QUESTION.
-- **NORMATIVE carry-forward (CTO decision on F117-1).**
-  - The decision: carry v1's NORMATIVE consts into the rendered `/v2`. Membership enums and consts stay out of scope, because P1 classes them SELECTION-MEMBERSHIP.
-  - Mechanism: `tools/build_schema_grammar_candidate.py` `OVERLAY["l9.projection/strategic-planner-value@2"]`, cited to the admitted v1 schema. The tool gains a minimal `[*]` path step into array items.
-  - Carried in both `/v2` files, with the same values as v1:
-    - `contracts[*].scope: const global` and `contracts[*].owner: const Quantum-L9/.github`;
+- **NORMATIVE carry-forward (CTO decisions on F117-1 and F117-2).**
+  - **Decision.** The rendered `/v2` carries every v1 NORMATIVE const at its v1 site and fails closed. It must keep refusing what v1 refuses and never weaken. Membership enums and consts stay out of scope, because P1 classes them SELECTION-MEMBERSHIP.
+  - **Carried in both `/v2` files, with the same values as v1:**
+    - `invariants[*].scope: const global`, `invariants[*].owner: const Quantum-L9/.github`;
+    - `contracts[*].scope: const global`, `contracts[*].owner: const Quantum-L9/.github`;
     - `strategic_cognition_authority.global_semantics_owner: const Quantum-L9/.github`;
     - `strategic_plan_owner: const plan_keeper`;
     - `strategic_plan_reasoning_analysis_owner: const strategic_plan_metacognitive_reasoner`.
-  - **Residual, not carried: `invariants[*].scope: const global` and `invariants[*].owner: const Quantum-L9/.github`.**
-    - The D7 route states constraints in a grammar of the whole source ledger, and synthesis validates the full source against it.
-    - `invariants.yaml` holds `INV-VALIDATION-MONOTONICITY` (`scope: semantic_foundation_release`, no `owner`). The grammar const therefore fails `source_const_mismatch` (`document/invariants/30/scope`), and synthesis refuses it.
-    - v1 enforces these consts on the selected payload, not on the source. The candidate grammar dialect has no payload-only constraint. Adding one is an engine dialect change, and that is a CTO-QUESTION.
-    - `test_audit_117_*` passes because it compares `(field, value)` pairs per document, and the contract records now carry both pairs. That pass does not cover the invariant records, so this residual is stated here and not hidden behind the green test.
+  - **Mechanism.**
+    - `tools/build_schema_grammar_candidate.py` `OVERLAY["l9.projection/strategic-planner-value@2"]`, each entry cited to the admitted v1 schema. The tool gains a minimal `[*]` path step into array items.
+    - The contract and authority consts are grammar `const`s, true of the whole source ledger.
+    - The invariant-record consts cannot be grammar `const`s: `invariants.yaml` holds `INV-VALIDATION-MONOTONICITY` (`scope: semantic_foundation_release`, no `owner`), and a grammar const must hold on the whole source (`source_const_mismatch`). They use **`selection_const`** instead.
+  - **`selection_const`** (`src/l9_semantic_compiler/engine/schema_grammar_projection.py`).
+    - The constraint is compiler-local; no `.github` record defines the source-conformance rule. `.github` `semantics/vocabulary.yaml:1354-1361` only describes the candidate dialect, as compiler configuration that stays a candidate in each grammar pack.
+    - A payload-scoped scalar keyword. It is not checked against the source ledger. Projection lowers it to the descriptor's `const`. The existing selected-payload check (`_validate_source(selected, result)`) then holds every selected record to it, failing closed.
+    - Synthesis traces the lowered `const` to its grammar keyword (`derivation: lowered_from_selection_const`).
+    - Grammars that do not declare the key are unchanged: the synthesis and grammar suites pass (510), and admitted outputs are byte-identical (C2).
+  - **Fail-closed proof.** `test_v2_refuses_a_closure_that_pulls_in_a_non_global_invariant` makes a selected contract cite `INV-VALIDATION-MONOTONICITY`. The closure pulls it in, and the `/v2` schema refuses the payload with nothing emitted, as v1 does.
 
 ## Fixture
 

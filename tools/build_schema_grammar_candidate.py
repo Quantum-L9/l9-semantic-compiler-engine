@@ -137,11 +137,21 @@ _RECORD_CONSTS = [
     for collection in ("contracts",)
     for field, value in (("scope", "global"), ("owner", "Quantum-L9/.github"))
 ]
-# A grammar constrains the whole source ledger, so only constraints the whole source satisfies
-# can be carried this way. The invariant-record consts are not: invariants.yaml holds
-# INV-VALIDATION-MONOTONICITY (scope semantic_foundation_release, no owner), so they are left
-# out here rather than misstated (open question in the P2 spec).
+# A grammar ``const`` constrains the whole source ledger. invariants.yaml holds
+# INV-VALIDATION-MONOTONICITY (scope semantic_foundation_release, no owner), so the
+# invariant-record consts use ``selection_const`` (F117-2): not checked against the source,
+# lowered to ``const`` in the descriptor, and binding on every selected record, so a closure
+# that pulls in a non-global invariant fails closed exactly as v1 refuses it.
 OVERLAY["l9.projection/strategic-planner-value@2"] = {
+    "invariants": [
+        (
+            ("invariants", "[*]", field),
+            "selection_const",
+            value,
+            f"{_SPV_V1}: properties.invariants.items.properties.{field}.const {value}",
+        )
+        for field, value in (("scope", "global"), ("owner", "Quantum-L9/.github"))
+    ],
     "contracts": _RECORD_CONSTS,
     "authority_model": [
         (

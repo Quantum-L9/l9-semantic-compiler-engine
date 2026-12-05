@@ -38,6 +38,7 @@ from l9_semantic_compiler.engine.compiler import (
 from l9_semantic_compiler.engine.errors import (
     InvalidProfile,
     InvalidRequest,
+    SemanticCompilerError,
     StructuralValidationFailed,
     UnknownSemanticOperator,
 )
@@ -818,11 +819,8 @@ def test_candidate_strategic_planner_value_v2_projects_and_composes(
 
 @pytest.mark.parametrize("kind", ["projection", "composition"])
 def test_rendered_v2_carries_v1_normative_consts_at_their_sites(kind: str) -> None:
-    """CTO decision on F117-1, location-precise: each carried const is on its v1 field.
-
-    The invariant-record scope/owner consts are not carried (the source ledger holds a
-    non-global invariant, so a source grammar cannot state them); see the spec's residual.
-    """
+    """CTO decisions on F117-1/F117-2, location-precise: each v1 NORMATIVE const is on its v1
+    field in /v2, the invariant and contract record scope/owner consts included."""
     rendered = yaml.safe_load(
         (RENDERED_DIR / f"strategic_planner_value_{kind}_v2.schema.yaml").read_text(
             "utf-8"
@@ -842,4 +840,46 @@ def test_rendered_v2_carries_v1_normative_consts_at_their_sites(kind: str) -> No
         == "strategic_plan_metacognitive_reasoner"
     )
     invariant = shapes["invariants"]["fields"]["invariants"]["items"]["fields"]
-    assert "const" not in invariant["scope"] and "const" not in invariant["owner"]
+    assert invariant["scope"]["const"] == "global"
+    assert invariant["owner"]["const"] == "Quantum-L9/.github"
+
+
+def test_v2_refuses_a_closure_that_pulls_in_a_non_global_invariant(
+    authority: Authority, tmp_path: Path
+) -> None:
+    """F117-2: the successor keeps refusing what v1 refuses. Fail closed, never weaken.
+
+    INV-VALIDATION-MONOTONICITY (pinned archive: scope semantic_foundation_release, no owner)
+    is made a citation of l9.contract/projection@1, a contract strategic-planner-value@2
+    selects. reference_closure then pulls it into the selection, and the rendered /v2
+    schema's invariant-record scope/owner consts refuse the payload: nothing is emitted.
+    """
+    monotonicity = "INV-VALIDATION-MONOTONICITY"
+    (record,) = [
+        i for i in _ledger("invariants.yaml")["invariants"] if i["id"] == monotonicity
+    ]
+    assert record["scope"] != "global" and "owner" not in record
+    _apply_candidate(authority)
+    _register_rendered(authority)
+
+    def cite(document: dict[str, Any]) -> None:
+        (contract,) = [
+            c for c in document["contracts"] if c["id"] == "l9.contract/projection@1"
+        ]
+        contract["source_invariants"] = [*contract["source_invariants"], monotonicity]
+
+    authority.edit("contracts.yaml", cite)
+    with pending_admission_membership_closure():
+        opened = authority.open()
+        members = projection_pass.membership_closure(
+            opened,
+            projection_pass.resolve_projection_profile(opened, CANDIDATE_PLANNER_VALUE),
+        )["members"]
+        assert {
+            "id": monotonicity,
+            "provenance": "required_by:l9.contract/projection@1",
+        } in (members)
+        with pytest.raises(SemanticCompilerError) as raised:
+            authority.project(CANDIDATE_PLANNER_VALUE, tmp_path / "out")
+    assert "const" in json.dumps(raised.value.diagnostics)
+    assert not (tmp_path / "out").exists()

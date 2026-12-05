@@ -57,11 +57,11 @@ rendered:
   route: ADR-043 D7 (grammars G1, catalog G2, synthesis, payload_validation.registered_schema_documents),
     run in-process by render_v2.py under the pending-admission switch
   engine:
-    revision: 986bfef5af7797e3c7707b486e9dd986b771c4c0
-    executable_digest: sha256:6494577f79cc0185771f07bcb9de7561400dabbceb132c9bc91008fbe993500b
+    revision: dfa63c4bb46d2912dc843df31f4675cd38e6bf38
+    executable_digest: sha256:7f6113d56fd59fa451b1b6271f03566bf74d54c7dfdb87439d97413571a4c23a
   files:
-    strategic_planner_value_projection_v2.schema.yaml: c9a4330c23da04190ac652e781663cc5b22d1e6d31b376fece2945f7fc06555a
-    strategic_planner_value_composition_v2.schema.yaml: 9ab3a4d7619108f82dd9fb8de9b422c5db1e213040a66421b8515be6271f5238
+    strategic_planner_value_projection_v2.schema.yaml: a8a6a53bd4ff34415cba1b12f7ad295e4705aebd196cc9f096164d10688df2d3
+    strategic_planner_value_composition_v2.schema.yaml: b7cd989a89b28d996c3946c166c1b68814cc1b3ff34b9ff57cfc998073593789
   not_rendered:
     l9.projection.auditor-execution/v2: the D7 route renders projection+composition pairs, and
       auditor-execution@2 has no composition (ADR-043 D2, RC-037); open CTO question

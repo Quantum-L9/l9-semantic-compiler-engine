@@ -32,9 +32,9 @@ REPO = HERE.parents[3]
 OWNER = "Quantum-L9/.github"
 #: The engine commit that rendered the committed files, and sha256 of ``git archive <it> src``.
 RENDER_ENGINE = {
-    "revision": "986bfef5af7797e3c7707b486e9dd986b771c4c0",
+    "revision": "dfa63c4bb46d2912dc843df31f4675cd38e6bf38",
     "executable_digest": (
-        "sha256:6494577f79cc0185771f07bcb9de7561400dabbceb132c9bc91008fbe993500b"
+        "sha256:7f6113d56fd59fa451b1b6271f03566bf74d54c7dfdb87439d97413571a4c23a"
     ),
 }
 #: Registration pairs to render: (projection, composition, artifact stem, file stem).

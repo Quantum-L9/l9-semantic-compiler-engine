@@ -735,8 +735,10 @@ source_shapes:
             id:
               type: string
             owner:
+              const: Quantum-L9/.github
               type: string
             scope:
+              const: global
               type: string
             severity:
               type: string
@@ -978,5 +980,5 @@ source_shapes:
     type: object
 derivation:
   method: l9.schema-candidate-synthesis
-  candidate_digest: sha256:fd71ebf6426ec2640d9f15b451c6811dbeb03094bc94903b2c997e8cead7611d
+  candidate_digest: sha256:7eeb4b1bcc4348c44f58b4c04cd1c05693b30cc16d6b18640202e1ace4a4b088
 admission: not_granted
