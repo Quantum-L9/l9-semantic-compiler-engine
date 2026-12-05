@@ -478,6 +478,30 @@ def main(argv=None):
         "--observations-out",
         help="optional new file for the non-normative observation report (JSON)",
     )
+    ppo = sub.add_parser(
+        "pattern-port-obligations",
+        help="derive pending-admission port_obligation_ir from explicitly selected patterns",
+        description=(
+            "Lower explicitly selected, admitted architecture patterns through "
+            "l9.derivation/pattern-to-port-obligations@1 using the lock's pinned catalogs. "
+            "port_obligation_ir is a pending Foundation candidate: output is produced only "
+            "with --pending-admission-gate and never claims admitted status. A selection is "
+            "never inferred: it is --selection, else the topology's "
+            "architecture.required_pattern_refs, else refused."
+        ),
+    )
+    ppo.add_argument("--authority-lock", default="semantics.lock.yaml")
+    ppo.add_argument(
+        "--topology", help="ProductTopology whose declared selection is used"
+    )
+    ppo.add_argument(
+        "--selection",
+        action="append",
+        default=None,
+        help="selected pattern id (repeatable)",
+    )
+    ppo.add_argument("--pending-admission-gate", default=None)
+    ppo.add_argument("--out", help="optional new file for the IR (JSON)")
     args = p.parse_args(argv)
     if args.cmd == "schema-synthesize":
         from .candidate_synthesis_cli import schema_synthesize_command
@@ -491,6 +515,8 @@ def main(argv=None):
         return _schema_synthesis_diagnose_command(args)
     if args.cmd == "schema-derive":
         return _schema_derive_command(args)
+    if args.cmd == "pattern-port-obligations":
+        return _pattern_port_obligations_command(args)
     if args.cmd in (
         "project",
         "compose",
@@ -990,6 +1016,44 @@ def _emit_failure(
     )
     print(yaml.safe_dump(asdict(failure), sort_keys=True))
     return 2
+
+
+def _pattern_port_obligations_command(args) -> int:
+    """Derive pending-admission port_obligation_ir; refuse without an explicit selection."""
+    from .passes.pattern_port_obligations import (
+        derive_from_lock,
+        selection_from_topology,
+    )
+
+    try:
+        lock_path = Path(args.authority_lock)
+        lock = load_document(lock_path).document
+        topology = (
+            load_document(args.topology).document if args.topology is not None else None
+        )
+        selection = (
+            args.selection
+            if args.selection is not None
+            else selection_from_topology(topology)
+        )
+        subject = None
+        if isinstance(topology, dict) and isinstance(topology.get("product"), dict):
+            subject = {"product_ref": topology["product"].get("id")}
+        ir = derive_from_lock(
+            lock=lock if isinstance(lock, dict) else {},
+            lock_root=lock_path.resolve().parent,
+            selection=selection,
+            subject=subject,
+            pending_admission_gate=args.pending_admission_gate,
+        )
+    except SemanticCompilerError as exc:
+        return _emit_failure(exc, "pattern-port-obligations")
+    raw = json.dumps(ir, sort_keys=True, indent=1) + "\n"
+    if args.out:
+        Path(args.out).write_text(raw, encoding="utf-8")
+    else:
+        sys.stdout.write(raw)
+    return 0
 
 
 def _schema_synthesis_diagnose_command(args) -> int:
