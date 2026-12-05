@@ -66,11 +66,31 @@ I_effective = I_explicit ∪ I_required
 | C1 | One hop over every selected contract root. A second hop is not pulled in, whether through the ledger or through an edge carried by a member. Roots include whole-collection selections. | `test_closure_does_not_follow_a_second_hop[False/True]`, `test_whole_collection_contract_selection_supplies_every_root` |
 | C2 | Every admitted profile the compiler compiles today produces byte-identical artifacts, digests and receipts, or the identical typed failure. That is every projection (58) and composition (29) profile at `Quantum-L9/.github@95015fcb`, 74 of which compile. Compared against a baseline captured from compiler `main` `08e7f34`, which reproduced byte-identically across two independent runs. | `test_every_admitted_profile_compiles_byte_identically` |
 | C3 | Receipts still carry selector equivalence, source currentness and projection digest, and list each closure member with its provenance. | `test_receipt_keeps_its_criteria_and_names_every_member_with_provenance` |
-| C4 | The auditor-admission subject needs zero manual membership edits. The operation over `contracts-conformance@1`'s own selectors equals the admitted hand-edited `contracts-conformance@2` selection byte for byte. `auditor-execution@2` (= @1 + the operation) compiles end to end. | `test_closure_reproduces_the_admitted_hand_edited_auditor_successor`, `test_auditor_execution_successor_compiles_through_the_operation`, `test_without_closure_the_auditor_subject_has_the_recorded_gap` |
+| C4 | The auditor-admission subject needs zero manual membership edits. The operation over `contracts-conformance@1`'s own selectors equals the admitted hand-edited `contracts-conformance@2` selection byte for byte. A fixture-only `auditor-execution@3` (= @1 + the operation) compiles end to end. | `test_closure_reproduces_the_admitted_hand_edited_auditor_successor`, `test_auditor_execution_successor_compiles_through_the_operation`, `test_without_closure_the_auditor_subject_has_the_recorded_gap` |
 | C5 | Over all 35 admitted profiles with both classes, the operation reproduces every closed selection exactly. It reports exactly two as not closed: `strategic-planner-value@1` {L9-DERIVED-001} and `contracts-conformance@1` {L9-AUDIT-001}. | `test_operation_reproduces_every_closed_admitted_selection_exactly`, `test_operation_reports_strategic_planner_value_as_not_closed` |
 | C6 | No admitted schema's `enum`/`const`/`min_items` is deleted or relaxed. `strategic-planner-value@2` adds L9-DERIVED-001, and the unchanged v1 enum refuses it (P1 Q1). | `test_closure_does_not_relax_an_admitted_schema_enum` |
 | C7 | Reachable only through the pending-admission switch, and no admitted profile uses the operation. | `test_operation_is_refused_outside_the_pending_admission_switch`, `test_operation_outside_the_invariants_selectors_is_refused`, `test_no_admitted_profile_uses_the_operation` |
 | C8 | Determinism and fail-closed edges. | `test_closure_output_is_deterministic`, `test_a_cited_invariant_absent_from_the_ledger_fails_closed`, `test_a_non_string_citation_fails_closed`, `test_a_closure_target_is_never_projected_without_its_root_source` |
+| C9 | The compiler binds exactly the F1 candidate names, pinned by revision and bytes. | `test_candidate_files_are_the_pinned_candidate_bytes`, `test_compiler_names_are_the_candidate_binding_names` |
+| C10 | Candidate `auditor-execution@2` derives @1's 23 invariants; candidate `strategic-planner-value@2` derives its 12 plus L9-DERIVED-001. Both are refused without the switch. | `test_candidate_auditor_execution_derives_the_same_23_invariants_as_its_predecessor`, `test_candidate_strategic_planner_value_derives_its_12_plus_l9_derived_001`, `test_candidate_successors_are_refused_without_the_pending_admission_switch` |
+| C11 | PROJECTION-014 succession with closure: a dropped exact-id invariant selector counts as kept only while the closure still selects that record. A record the closure does not reach (`L9-SCOPE-001`) remains a declared removal. | `test_candidate_successors_preserve_their_predecessor_selections`, `test_a_dropped_selection_the_closure_does_not_reach_is_still_a_removal` |
+| C12 | The compiler renders the `/v2` payload schemas (ADR-043 D7 route) and they reproduce byte for byte. `strategic-planner-value@2` projects and its `@2` composition composes against them end to end. | `test_rendered_v2_schemas_are_reproduced_byte_identically`, `test_candidate_strategic_planner_value_v2_projects_and_composes` |
+
+## F1 candidate binding and `/v2` rendering
+
+- **Synthesis path.**
+  - Schema synthesis now executes `reference_closure` as its closure-expanded selectors in both places it evaluates selectors: binding grammar pre-projection, and candidate synthesis.
+  - The declared selectors remain the provenance identity.
+  - `closure_execution_selectors` is the single helper. Profiles without the operation are unchanged, and the existing synthesis suites pass.
+- **Render.**
+  - `tests/fixtures/scu_2026_12/p2/render_v2.py` runs grammars, catalog and request (`tools/build_schema_grammar_candidate.py`), then synthesis and `registered_schema_documents`. It runs in-process because the switch is context-local.
+  - The engine identity is caller-asserted, as synthesis requires: `986bfef` (`sha256:6494577f…` over `git archive src`).
+  - Outputs are `rendered/strategic_planner_value_{projection,composition}_v2.schema.yaml`. Both are candidate, not registered, not admitted.
+- **Not rendered: `l9.projection.auditor-execution/v2`.** The D7 route renders projection+composition pairs, and `auditor-execution@2` has no composition (ADR-043 D2, RC-037). Open CTO-QUESTION.
+- **NORMATIVE carry-forward gap.**
+  - The rendered `/v2` descriptors are structural only, as the admitted `contracts-conformance@2` `/v2` schemas are. Synthesis infers no `enum`, `const` or `min_items`, and the grammar tool's NORMATIVE layer (`OVERLAY`, in `tools/`) declares nothing for these profiles.
+  - So the v1 `scope: const global` / `owner: const Quantum-L9/.github` record constraints (P1 census §6, NORMATIVE) are not carried into `strategic-planner-value/v2`.
+  - Nothing admitted is weakened: v1 is unchanged and `/v2` is a candidate. But a `/v2` admission would drop those consts unless an OVERLAY entry adds them. That entry lives in `tools/`, outside this lane's write paths. Open CTO-QUESTION.
 
 ## Fixture
 
@@ -79,6 +99,8 @@ I_effective = I_explicit ∪ I_required
 - `FIXTURE.yaml`: provenance, digests and the closure census.
 - `baseline.json`: the byte-identity baseline.
 - `compile_all.py`: the shared compile-everything helper.
+- `candidate/`: the two F1 candidate files, byte-exact, pinned in `FIXTURE.yaml#candidate`.
+- `render_v2.py`, `rendered/`: the `/v2` render driver and its outputs, pinned in `FIXTURE.yaml#rendered`.
 
 The archive is committed into a temporary repository with a fixed identity and fixed dates, so the authority revision, and every receipt, is reproducible.
 
@@ -91,7 +113,7 @@ The archive is committed into a temporary repository with a fixed identity and f
 ## Non-goals
 
 - No `.github` record is written. These are CTO-QUESTIONs:
-  - the admitted operation id and field (F1);
+  - admission of the F1 operation and successors (operator batch decision);
   - a projection-engine pipeline step, if wanted (P1 Q2);
   - the `strategic-planner-value` schema decision (P1 Q1).
 - No schema is edited.
