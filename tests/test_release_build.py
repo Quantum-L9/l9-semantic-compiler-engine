@@ -137,3 +137,20 @@ def test_a_backend_that_does_not_hold_the_pins_is_refused(backend: Path) -> None
 def test_the_repository_backend_is_pinned_exactly() -> None:
     requirements = release_build.backend_requirements(_ROOT)
     assert all("==" in r for r in requirements)
+
+
+def test_a_relative_backend_path_is_anchored_before_the_build_changes_directory(
+    backend: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(backend.parents[2])
+    relative = backend.relative_to(backend.parents[2])
+    assert not relative.is_absolute()
+    record = release_build.release_build(_ROOT, "HEAD", tmp_path / "r.json", relative)
+    assert record["identical"] is True
+
+
+def test_a_missing_backend_interpreter_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(release_build.ReleaseBuildError, match="does not exist"):
+        release_build.release_build(
+            _ROOT, "HEAD", tmp_path / "r.json", tmp_path / "no" / "python"
+        )

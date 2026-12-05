@@ -243,7 +243,16 @@ def release_build(
         requirements = backend_requirements(trees[0])
         version = project_version(trees[0])
         revision_of_authority = authority_revision(trees[0])
-        python = backend_python or create_backend(work, requirements)
+        # absolute(), not resolve(): the builds run with cwd set to the exported tree, so a
+        # relative path must be anchored here, and resolving would follow a venv's symlink
+        # to the base interpreter, which does not hold the pinned backend.
+        python = (
+            backend_python.absolute()
+            if backend_python is not None
+            else create_backend(work, requirements)
+        )
+        if not python.is_file():
+            raise ReleaseBuildError(f"backend interpreter {python} does not exist")
         tools = verify_backend(python, requirements)
         builds = []
         for index, tree in enumerate(trees, start=1):
