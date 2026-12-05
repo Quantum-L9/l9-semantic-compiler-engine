@@ -134,6 +134,18 @@ specimen. It is not the commit CEG resolves. CEG's `uv.lock` already pinned `con
 `pyproject.toml` at each commit. The defect escaped the review of #94 and was reported by the CEG CTO under
 D-7. W4 and W10 now name the locked commit. D-7 still decides what the declaration itself pins.
 
+**Correction (2026-12-05): W4 omits the invariant catalog's coordinate.** W6's laws are verified against
+their declared source. The RepositorySpec must therefore declare the invariant catalog as a source surface
+with a `coordinate`, as State does (`tests/specimens/l9-state-711da68/repository-spec.yaml:90-92`, `path:
+invariants.yaml`, `coordinate: l9.state/invariants.yaml`). The W4 row does not list that entry. The CEG CTO
+flagged the gap, and CEG is adding the entry in CEG #681. W4's acceptance test is unchanged.
+
+**Ruling (2026-12-05): W2 lock catalogs are committed as generated files.** The `semantics.lock.yaml` catalogs
+(about 1272 lines of product-lock output) are committed in CEG as generated files, each carrying its
+provenance (option A). Option C would have the compiler resolve the catalogs by blob SHA instead. It was
+rejected because the compiler has no such resolution, and building one is outside this campaign's scope.
+W2's row and acceptance test are unchanged.
+
 Order: W1 gates everything. W2 and W4 come before W3, because the lock resolves the target binding and the
 RepositorySpec binds the import roots that W3's refs resolve under. W6 precedes W7. W7 and W8 precede W10.
 
