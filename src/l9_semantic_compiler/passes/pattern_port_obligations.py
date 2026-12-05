@@ -68,17 +68,19 @@ DERIVATION_PROFILES_CATALOG = "derivation_profiles.yaml"
 
 # Exact admitted Quantum-L9/.github coordinates of the two inputs, at the compiler's canonical
 # authority revision (both blobs are byte-identical at .github main 7ed3ac5): lock key ->
-# (artifact_id, git blob sha, semantic digest).
+# (artifact_id, git blob sha, semantic digest, raw-bytes sha256).
 PATTERN_DERIVATION_CATALOG_PINS = {
     PATTERN_CATALOG: (
         PATTERN_CATALOG_ARTIFACT,
         "34514b74f464b52133ce2d58c33416a9bf967c5d",
         "sha256:47d50782aeddef1e30584f9b6985113a29cdb3f291ae50349571f16751c71952",
+        "c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323",
     ),
     DERIVATION_PROFILES_CATALOG: (
         DERIVATION_PROFILES_ARTIFACT,
         "7f35ecfbdd921bbf817bfa325e6ad4f04c3bac15",
         "sha256:0872e140194dc3d54f55ea3e8a2bbc53d4156be03a0ff7dec12338128afc0655",
+        "98c3d74473f099d68d777e0934d4fb8eab9b8daebc69b873a2273aafea0f169b",
     ),
 }
 
@@ -157,7 +159,9 @@ def load_pinned_inputs(
         )
     documents: list[dict] = []
     for name in (PATTERN_CATALOG, DERIVATION_PROFILES_CATALOG):
-        artifact_id, blob_sha, semantic_digest = PATTERN_DERIVATION_CATALOG_PINS[name]
+        artifact_id, blob_sha, semantic_digest, sha256 = (
+            PATTERN_DERIVATION_CATALOG_PINS[name]
+        )
         source = sources.get(name)
         problem = None
         if not isinstance(source, Mapping):
@@ -167,6 +171,7 @@ def load_pinned_inputs(
         elif (
             source.get("blob_sha") != blob_sha
             or source.get("semantic_digest") != semantic_digest
+            or source.get("sha256") != sha256
         ):
             problem = "catalog_coordinates_differ_from_the_compiler_pin"
         elif not _nonempty_str(source.get("path")):
@@ -184,6 +189,7 @@ def load_pinned_inputs(
             else:
                 if (
                     _git_blob_sha(raw) != blob_sha
+                    or hashlib.sha256(raw).hexdigest() != sha256
                     or digest(document) != semantic_digest
                 ):
                     problem = "catalog_bytes_differ_from_the_pin"

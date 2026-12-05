@@ -87,13 +87,17 @@ def test_the_lock_pins_the_pattern_catalog_and_derivation_profiles_at_the_admitt
         _,
         blob_sha,
         semantic_digest,
+        sha256,
     ) in ppo.PATTERN_DERIVATION_CATALOG_PINS.items():
         source = sources[name]
         assert source["source_revision"] == _CANONICAL_AUTHORITY_REVISION, name
-        assert (source["blob_sha"], source["semantic_digest"]) == (
-            blob_sha,
-            semantic_digest,
-        ), name
+        assert (
+            source["blob_sha"],
+            source["semantic_digest"],
+            source["sha256"],
+        ) == (blob_sha, semantic_digest, sha256), name
+        raw_bytes = (ROOT / source["path"]).read_bytes()
+        assert hashlib.sha256(raw_bytes).hexdigest() == sha256, name
     raw = (ROOT / sources[ppo.PATTERN_CATALOG]["path"]).read_bytes()
     assert hashlib.sha256(raw).hexdigest() == PATTERN_CATALOG_SHA256
     # The new pins keep the lock coherent at one revision.
@@ -111,6 +115,7 @@ def test_the_lock_pins_the_pattern_catalog_and_derivation_profiles_at_the_admitt
     [
         ("blob_sha", "0" * 40),
         ("semantic_digest", "sha256:" + "0" * 64),
+        ("sha256", "0" * 64),
         ("source_revision", "7ed3ac561c24443b4d687511beab8be940ef527f"),
         ("path", "authority/admitted/.github/node_archetypes.yaml"),
     ],

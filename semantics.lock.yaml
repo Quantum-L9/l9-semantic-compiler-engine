@@ -13,6 +13,7 @@ authority:
     architecture_patterns.yaml:
       blob_sha: 34514b74f464b52133ce2d58c33416a9bf967c5d
       path: authority/admitted/.github/architecture_patterns.yaml
+      sha256: c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323
       semantic_digest: sha256:47d50782aeddef1e30584f9b6985113a29cdb3f291ae50349571f16751c71952
       source_revision: 95015fcb19fa5125073d38b1f706088676853598
       admission_note: Byte-exact from Quantum-L9/.github main at 95015fcb (admitted v3.47.0); the
@@ -42,6 +43,7 @@ authority:
     derivation_profiles.yaml:
       blob_sha: 7f35ecfbdd921bbf817bfa325e6ad4f04c3bac15
       path: authority/admitted/.github/derivation_profiles.yaml
+      sha256: 98c3d74473f099d68d777e0934d4fb8eab9b8daebc69b873a2273aafea0f169b
       semantic_digest: sha256:0872e140194dc3d54f55ea3e8a2bbc53d4156be03a0ff7dec12338128afc0655
       source_revision: 95015fcb19fa5125073d38b1f706088676853598
       admission_note: Byte-exact from Quantum-L9/.github main at 95015fcb (admitted v3.47.0); the

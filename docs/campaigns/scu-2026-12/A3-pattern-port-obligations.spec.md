@@ -12,7 +12,8 @@ the A5 comparative witness census (PR #113, `docs/campaigns/scu-2026-12/A5-compa
 |---|---|
 | Authority revision | `Quantum-L9/.github` `95015fcb19fa5125073d38b1f706088676853598` (admitted v3.47.0, the compiler's `_CANONICAL_AUTHORITY_REVISION`). Both blobs below are identical at `.github` `main` `7ed3ac5`. |
 | `semantics/architecture_patterns.yaml` | `l9.architecture-patterns/global@1`, blob `34514b74f464b52133ce2d58c33416a9bf967c5d`, raw sha256 `c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323`, semantic digest `sha256:47d50782aeddef1e30584f9b6985113a29cdb3f291ae50349571f16751c71952` |
-| `semantics/derivation_profiles.yaml` | `l9.derivation-profiles/global@1`, blob `7f35ecfbdd921bbf817bfa325e6ad4f04c3bac15`, semantic digest `sha256:0872e140194dc3d54f55ea3e8a2bbc53d4156be03a0ff7dec12338128afc0655` |
+| `semantics/derivation_profiles.yaml` | `l9.derivation-profiles/global@1`, blob `7f35ecfbdd921bbf817bfa325e6ad4f04c3bac15`, raw sha256 `98c3d74473f099d68d777e0934d4fb8eab9b8daebc69b873a2273aafea0f169b`, semantic digest `sha256:0872e140194dc3d54f55ea3e8a2bbc53d4156be03a0ff7dec12338128afc0655` |
+| Pinned copies | `authority/admitted/.github/architecture_patterns.yaml` and `authority/admitted/.github/derivation_profiles.yaml`, byte-exact from `95015fcb`. That is the revision every other `.github` pin in `semantics.lock.yaml` is bound at, so the lock stays coherent at one revision (`_lock_source_revision`). Each lock entry records `sha256`, and the loader verifies it alongside blob sha and semantic digest. |
 | Profile | `l9.derivation/pattern-to-port-obligations@1`: `architecture_pattern` → `port_obligation`, operators `structural_requirement`, `capability_requirement`, `forbidden_surface`; requires `admitted_pattern`, `selected_pattern_identity`; produces `port_obligation_ir` |
 
 ## Acceptance criteria
