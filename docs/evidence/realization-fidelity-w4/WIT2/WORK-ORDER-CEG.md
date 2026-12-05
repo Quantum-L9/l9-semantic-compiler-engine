@@ -146,6 +146,22 @@ provenance (option A). Option C would have the compiler resolve the catalogs by 
 rejected because the compiler has no such resolution, and building one is outside this campaign's scope.
 W2's row and acceptance test are unchanged.
 
+**Status (2026-12-05), from the CEG CTO's handoff of 2026-12-05.** CEG paused all compiler work by operator
+directive at about 20:40 ET on 2026-12-04. It does not resume without the operator's explicit authorization.
+
+| Item | State | Where |
+|---|---|---|
+| W1 | done | CEG #678 (`a591f907`) |
+| W4 | done | CEG #680 (`37769cba`) |
+| W5 | completing under audit; adds `calculus_ref` | CEG #682 (`b8bb739`) |
+| W6 | completing under audit | CEG #681 (`64a037e`) |
+| W2 | stopped, unpublished | — |
+| W3, W7, W8 | not started; D-1 and D-3 unanswered | — |
+| W10 | held by SCE (this compiler lane) | — |
+
+The W2 ruling (option A) and the W4 coordinate correction above are part of this status. This lane has not
+verified these CEG states independently; they are as the CEG CTO reported them.
+
 Order: W1 gates everything. W2 and W4 come before W3, because the lock resolves the target binding and the
 RepositorySpec binds the import roots that W3's refs resolve under. W6 precedes W7. W7 and W8 precede W10.
 
