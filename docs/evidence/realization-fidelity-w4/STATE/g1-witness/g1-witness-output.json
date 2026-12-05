@@ -1,0 +1,15 @@
+{
+ "binding_data_files": [],
+ "driver_ref": "l9_state_conformance_harness.driver:create_driver",
+ "factory_error": "FileNotFoundError: [Errno 2] No such file or directory: '<tmp>/harness/product-topology.yaml'",
+ "factory_exit": 1,
+ "harness_root": "src/l9_state_conformance_harness",
+ "laid_out_files": [
+  "src/l9_state_conformance_harness/__init__.py",
+  "src/l9_state_conformance_harness/controls.py",
+  "src/l9_state_conformance_harness/driver.py",
+  "src/l9_state_conformance_harness/observations.py"
+ ],
+ "product_topology_in_layout": false,
+ "request_data_files": []
+}

@@ -1,0 +1,63 @@
+{
+  "schema": "l9.state.cursor-vectors/v1",
+  "algorithm": "base64url(canonical_json_sort_keys) '.' base64url(HMAC-SHA256)",
+  "secret_utf8": "cursor-vector-secret-0123456789abcdef",
+  "bindings": {
+    "scope": {
+      "tenant_org_id": "tenant-a",
+      "scope_ref": "scope.1",
+      "binding": "nHQdSz2xOYPsIxcH9a4O1A"
+    },
+    "consumer": {
+      "consumer_ref": "consumer.1",
+      "binding": "SQ7ARfQWqyIUtc1837qfRA"
+    },
+    "object": {
+      "object_id": "object.1",
+      "binding": "KmnTpwns53qlALOwsQLkiA"
+    },
+    "filter": {
+      "schema_refs": ["urn:example:work:v1"],
+      "lifecycle": "active",
+      "digest": "DVGGEsAjH_hscoZOEgVl0g"
+    }
+  },
+  "vectors": [
+    {
+      "id": "events-cursor-v1",
+      "purpose": "events",
+      "claims": {
+        "purpose": "events",
+        "scope_binding": "nHQdSz2xOYPsIxcH9a4O1A",
+        "position": 7,
+        "consumer_binding": "SQ7ARfQWqyIUtc1837qfRA"
+      },
+      "cursor": "eyJiIjoibkhRZFN6MnhPWVBzSXhjSDlhNE8xQSIsImMiOiJTUTdBUmZRV3F5SVV0YzE4MzdxZlJBIiwibiI6NywicCI6ImV2ZW50cyIsInYiOjF9.Jh3YhW8Ax5SnaQvDK80xsc-1d8gT27WKwH-XcnVxoFc"
+    },
+    {
+      "id": "list-cursor-v1",
+      "purpose": "list",
+      "claims": {
+        "purpose": "list",
+        "scope_binding": "nHQdSz2xOYPsIxcH9a4O1A",
+        "position": 0,
+        "consumer_binding": "SQ7ARfQWqyIUtc1837qfRA",
+        "filter_digest": "DVGGEsAjH_hscoZOEgVl0g",
+        "resume_seq": 12,
+        "last_object_id": "object.9"
+      },
+      "cursor": "eyJiIjoibkhRZFN6MnhPWVBzSXhjSDlhNE8xQSIsImMiOiJTUTdBUmZRV3F5SVV0YzE4MzdxZlJBIiwiZiI6IkRWR0dFc0FqSF9oc2NvWk9FZ1ZsMGciLCJsIjoib2JqZWN0LjkiLCJuIjowLCJwIjoibGlzdCIsInIiOjEyLCJ2IjoxfQ.Wy5R6PiNJDvDi4uSn_OAca2ncWSJ8m5Byojyi_c9irU"
+    },
+    {
+      "id": "history-cursor-v1",
+      "purpose": "history",
+      "claims": {
+        "purpose": "history",
+        "scope_binding": "nHQdSz2xOYPsIxcH9a4O1A",
+        "position": 3,
+        "object_binding": "KmnTpwns53qlALOwsQLkiA"
+      },
+      "cursor": "eyJiIjoibkhRZFN6MnhPWVBzSXhjSDlhNE8xQSIsIm4iOjMsIm8iOiJLbW5UcHduczUzcWxBTE93c1FMa2lBIiwicCI6Imhpc3RvcnkiLCJ2IjoxfQ.5JPhHMvHO8acR4OXlkzOibyDzHoHUyTgAwlpNXfyvCE"
+    }
+  ]
+}

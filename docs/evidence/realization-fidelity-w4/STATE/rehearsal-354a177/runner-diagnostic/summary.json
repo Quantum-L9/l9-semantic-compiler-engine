@@ -1,0 +1,11 @@
+{
+ "command": "cd <scratch>/diag && <scratch>/venv/bin/python -I diag-run.py <scratch>/diag/out  (runner.main with --timeout 60; wrapper writes each pytest subprocess's argv/stdout/stderr)",
+ "diagnostic_overall_verdict": "error",
+ "diagnostic_receipt_digest": "sha256:e109b248dab7a8305434530d1603d37f5590b9b0009322cc2b43915057115923",
+ "distinct_terminal_errors": [
+  "FileNotFoundError: [Errno 2] No such file or directory: '<case-dir>/harness/product-topology.yaml' (raised from l9_state_conformance_harness/driver.py:170 via _load, driver.py:78)"
+ ],
+ "purpose": "diagnostic only, not of record: the same l9-conformance-run over a copy of the run directory, with subprocess.run wrapped to keep each case's pytest output (the runner deletes its case dirs). The receipt of record is ../conformance-receipt.json.",
+ "pytest_invocations": 131,
+ "sample": "case-000-pytest-output.txt"
+}

@@ -1,0 +1,105 @@
+schema: l9.semantic-compiler-acceptance-specimen/v1
+purpose: 'The l9-state product repository at main 354a177 (Quantum-L9/l9-state#3, ADR-015: declares the
+  conformance driver, the callable Gate implementation_ref and node_runtime) carried as evidence for the W4-STATE
+  fresh realization rehearsal: topology, repository and workflow specs, invariant catalog, contracts and fixtures
+  as plain files; src/ (product and conformance-harness source) as one deterministic source.tar.gz (USTAR, mtime
+  0, uid/gid 0, sorted members, gzip mtime 0) so repository formatters can never alter it. Data only: compiler
+  tests never import or execute it; only the rehearsal runner executes it, in a temporary copy, offline.'
+authority_class: evidence
+semantic_owner: l9-state
+rules:
+- specimen_is_evidence_not_semantic_authority
+- specimen_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- compiler_tests_must_not_mutate_the_specimen_in_place
+- specimen_does_not_make_the_compiler_a_state_semantic_owner
+- carried_source_is_executed_only_by_the_rehearsal_runner_in_a_temporary_offline_copy
+provenance:
+  source_repository: Quantum-L9/l9-state
+  source_pull_request: Quantum-L9/l9-state#3
+  source_revision: 354a177e0fa7e3e50d7954df00ea9b5f796fccf7
+  source_root: .
+  retrieval: git show <source_revision>:<source_root>/<path> (object store, not a working tree)
+  not_carried: .coderabbit.yaml, .gitattributes, .github, .gitignore, .gitleaks.toml, .l9, .l9-template-version,
+    .pre-commit-config.yaml, .python-version, .semgrep, .vscode, AGENTS.md, ARCHITECTURE.md, CLAUDE.md,
+    CONTRIBUTING.md, INVARIANTS.md, LICENSE, Makefile, README.md, Repo.mk, SECURITY.md, SUPPORT.md, authority,
+    docs, filetree.md, llm.txt, mypy.ini, pytest.ini, requirements-ci.txt, ruff.toml, scripts, semantics.lock.yaml,
+    tests, uv.lock, uv.toml
+archive:
+  path: source.tar.gz
+  sha256: sha256:e4c4eed9787ed5498972e88fa69954d04c8217f18cc824ffeeb4c8d107ea0355
+git_blob_sha1:
+  contracts/ERRORS_AND_REASON_CODES.yaml: f34fa45cfa60143e48fe65ac486348ef5ca3e519
+  contracts/STATE_HARNESS_CONTRACTS.yaml: 7330a66658e96c134a8d78cd1a511cf0cf261e07
+  contracts/STATE_HARNESS_SURFACE.yaml: 38d135f913c4c36cab0b9c1c088ccaf7e5a7efae
+  contracts/STATE_OPERATION_SEMANTICS.yaml: 079960d982b9ebcad23abfeb2b123e098b97ece2
+  contracts/schemas/ContractCatalogPort.schema.json: 05d54135e006692be9811b07ad3435afde324c8b
+  contracts/schemas/ScopeAuthorizationPort.schema.json: d2cfe8a2732b51fe93d2ea994ac7ed3a983a479a
+  contracts/schemas/StateAckReceipt.schema.json: ab1cdb9fa0f19550fa4ecb70a98f9285656ae1c8
+  contracts/schemas/StateAckRequest.schema.json: 4bdcba1d180bb5545bc50e1e1f7a28f8199ad068
+  contracts/schemas/StateClaimReceipt.schema.json: 9e9ae26c6acbbc8e0a61a5ad02f4e08a84ef9770
+  contracts/schemas/StateClaimRequest.schema.json: ae97a76da6f4b8dfc66182e0edb95cfc6abdf897
+  contracts/schemas/StateCreateRequest.schema.json: 87205c93c68f254a42c07b189a41d805ac2f9a6e
+  contracts/schemas/StateEventPage.schema.json: c2cc096022515237e4e8873728523186102e00f4
+  contracts/schemas/StateEventReadRequest.schema.json: 1be2d7bb03574822f31eb92e16263116c367c9dd
+  contracts/schemas/StateHistoryPage.schema.json: f41655173ae6471667b6e0ebce82759ef8cb1bbf
+  contracts/schemas/StateHistoryRequest.schema.json: f3bb08d8363d8de4c0b688a053a49da5adcf942c
+  contracts/schemas/StateListPage.schema.json: 63948e48b635c1029862c074c2150258bf859a13
+  contracts/schemas/StateListRequest.schema.json: b9393d80cf5809af5fd87ffb4cf7145222f0d7ab
+  contracts/schemas/StateOperationInspectRequest.schema.json: 6c2592edf4da75fa5bcb84594d8d816688449ecc
+  contracts/schemas/StateOperationInspectResult.schema.json: 074d07e647ceaa874ccb57db72e04d11d94bb995
+  contracts/schemas/StateProblem.schema.json: 88c6038b54d3b435cce090d8362f40eedc6f8c7c
+  contracts/schemas/StateReadRequest.schema.json: 30f533084e9d0554f6a3421de451dfbcea6137d5
+  contracts/schemas/StateReadResult.schema.json: 095a188be5f3380a3c51861d3d1c110f429ec22c
+  contracts/schemas/StateReceipt.schema.json: e5357e071984e27587b559e4d01177e78d55daac
+  contracts/schemas/StateRef.schema.json: 7a7aa9c6464b39d603fcef9cf1ad8b46c89b5c38
+  contracts/schemas/StateReleaseRequest.schema.json: adfa4df06ec4fe25d92be06530cb64e6344ab397
+  contracts/schemas/StateRenewRequest.schema.json: fae50174780729ff053e0ef56548bb2904ccfd63
+  contracts/schemas/StateRestoreRequest.schema.json: 6f1d4082ac47e20299e749806acc8b7a609009d4
+  contracts/schemas/StateStorePort.schema.json: 0e8f88ce836d98c553daaa0097a6632558d70bc1
+  contracts/schemas/StateTombstoneRequest.schema.json: ddc1f8c495a9840196594d6bee398eae45761859
+  contracts/schemas/StateTransitionEvent.schema.json: b9752cb4308c77589b394faa249e434e1cda2e54
+  contracts/schemas/StateTransitionRequest.schema.json: 8709875fe642edd6d2347dbbf03b74d4fc0ba1f6
+  fixtures/CURSOR_VECTORS.json: 3c645b8978d176a3ddf315cd0c0078deb3358fbd
+  fixtures/DIGEST_VECTORS.json: 67ec3363f9828c18b1bb5d480c1d2701e5cc2e23
+  fixtures/SEMANTIC_CASES.yaml: e21e8e385f480e117c0500d7a8d6ad6cde8b9f61
+  fixtures/claim_receipt_missing_fence_invalid.json: 083d062ad8ea7f579659423c96d1819aa5d8e562
+  fixtures/claim_receipt_valid.json: 0a567bb1cac56d61cb2fb02b359b347d66bfe9a5
+  fixtures/conformance/STATE_FIXTURE_CASES.yaml: dc904a27840de2a64dd5f2bb0e5874ea5b898909
+  fixtures/create_provider_field_invalid.json: 7748ee791d805e5a0340fff3e96a0bef8214474d
+  fixtures/create_valid.json: 69941edb0e9d8aa09d8febc74c30548ccf514175
+  fixtures/state_receipt_missing_event_invalid.json: 923b2ca22f8e69a0b3f2d00304915114e0ca61c8
+  fixtures/state_receipt_valid.json: bf71f171f4e3a12a790c0215e519eb00d31d3178
+  fixtures/transition_claim_without_fence_invalid.json: acddc2965be6940cc0ec9e4b0f8e196e9489ec2b
+  fixtures/transition_valid.json: 5478bfccda11c0905cd6d507a939c42c71b762d4
+  invariants.yaml: 84c1dbd52618ac75043778a9649a5471148f396b
+  product-topology.yaml: ec06f85c953c806aa2e35b5b8657c2dfd71207d4
+  pyproject.toml: db5ee53e96085ca50034d84779422d1ad9163025
+  repository-spec.yaml: 2f39d9e703ff3426719e28d161a1c7181754a24c
+  workflow-spec.yaml: 4781dd00022a752111c4a446f4535ad09f0aedee
+  src/l9_state/__init__.py: d346324cd71b5e22b9c4a221c29e6ec317b8706e
+  src/l9_state/adapters/__init__.py: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+  src/l9_state/adapters/memory.py: 4916b5f6a479bf1a8371d24464246c9402c03463
+  src/l9_state/adapters/mongodb.py: 8c4e0e506f932065620f9378c930c12cc830f955
+  src/l9_state/adapters/mongodb_contract.py: 0f1b60826e97ce295f1be786d4b2ad3ef42c92f8
+  src/l9_state/admission.py: 55fecb32143cab79359f59d462d073ecd2c10dbd
+  src/l9_state/bindings/__init__.py: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+  src/l9_state/bindings/gate.py: 7b864773b4dbc978c5601b26c56dc75647e1d558
+  src/l9_state/catalog.py: 8033cbf96b21dfd56ffcae0d6e2b08639467bb01
+  src/l9_state/client.py: d79c1e5740b897aff1c34f6299e6f9c8a0ba0337
+  src/l9_state/cursor.py: 17b9156841916a024ea5ab5413f50e6d8b53a8bd
+  src/l9_state/digests.py: 5c3266d43de031b4321f24592a21eaaaaa60e930
+  src/l9_state/errors.py: 45ceb7ce5733088a670464093cb0f123222e7908
+  src/l9_state/execution.py: 0352ff6b906d676aff0a6821d5fe2f498fbae38c
+  src/l9_state/internal_models.py: 1c01f2b0949c60394e1a011474107ba3a599dbdf
+  src/l9_state/lifecycle.py: 8868f8ba0690a8ae4d021e2905ab9db870821092
+  src/l9_state/models.py: 6f58795bfe2e4454ff658416a34e3a90b549f435
+  src/l9_state/outcomes.py: fe2ef22b81cb27c513289e25437e46db63a6cd4c
+  src/l9_state/ports.py: 61a861689168d19955168466393613646940564b
+  src/l9_state/retention.py: c8222220d8fdec48c64d241c6b4bda86465a4e93
+  src/l9_state/service.py: 096fae117e1aa7a9f3d03929665eedf82c0ed764
+  src/l9_state/startup.py: 288513123f0b99ebbe34f20950861177e1c81d24
+  src/l9_state/timestamps.py: 9a3f3a46168ef784c8227d7daa9008f173e926d9
+  src/l9_state_conformance_harness/__init__.py: 5e5585b712ed696f633f77e9ec6d0b6e814a9fe5
+  src/l9_state_conformance_harness/controls.py: 953fa55893b2098c6d3b37f21de009752d7d0bda
+  src/l9_state_conformance_harness/driver.py: f4e9f7463ed07db23ad056d1e836805b36e15990
+  src/l9_state_conformance_harness/observations.py: 0c115927b588dfe904bf1a295999c8073286c3ce
