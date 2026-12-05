@@ -1,0 +1,375 @@
+{
+  "base": {
+    "commit": "6fa635d948d5ed39fc6a23b5a7ff463418ca725c",
+    "version": "0.18.0"
+  },
+  "cases": [
+    "state-node-build",
+    "state-node-build-birth-ready",
+    "state-ec92985-repo-contracts",
+    "content-to-record-product-build"
+  ],
+  "head": {
+    "commit": "ccd130099cafd7c39f6f8aa07d0e4bcebfe70569",
+    "version": "0.19.0"
+  },
+  "head_exit_status": {
+    "content-to-record-product-build": "2",
+    "state-ec92985-repo-contracts": "0",
+    "state-node-build": "0",
+    "state-node-build-birth-ready": "0"
+  },
+  "raw": {
+    "differ": [
+      "content-to-record-product-build/build/product-manifest.yaml",
+      "state-node-build-birth-ready/_step0.stdout",
+      "state-node-build-birth-ready/build/birth-requirements.json",
+      "state-node-build-birth-ready/build/conformance/closure.json",
+      "state-node-build-birth-ready/build/conformance/conformance-ir.json",
+      "state-node-build-birth-ready/build/conformance/fixture-ir.json",
+      "state-node-build-birth-ready/build/conformance/node/.l9/node-runtime.json",
+      "state-node-build-birth-ready/build/conformance/node/evidence/artifact-manifest.yaml",
+      "state-node-build-birth-ready/build/conformance/node/evidence/compilation-receipt.yaml",
+      "state-node-build-birth-ready/build/conformance/node/src/l9_state_node/asgi.py",
+      "state-node-build-birth-ready/build/conformance/node/src/l9_state_node/composition.py",
+      "state-node-build-birth-ready/build/conformance/suite/l9_conformance_cases.json",
+      "state-node-build-birth-ready/build/implementation/implementation-ir.receipt.yaml",
+      "state-node-build-birth-ready/build/implementation/implementation-ir.yaml",
+      "state-node-build-birth-ready/build/node/.l9/node-runtime.json",
+      "state-node-build-birth-ready/build/node/evidence/artifact-manifest.yaml",
+      "state-node-build-birth-ready/build/node/evidence/compilation-receipt.yaml",
+      "state-node-build-birth-ready/build/node/src/l9_state_node/asgi.py",
+      "state-node-build-birth-ready/build/node/src/l9_state_node/composition.py",
+      "state-node-build-birth-ready/build/product/product-manifest.yaml",
+      "state-node-build/build/implementation/implementation-ir.receipt.yaml",
+      "state-node-build/build/implementation/implementation-ir.yaml",
+      "state-node-build/build/node/.l9/node-runtime.json",
+      "state-node-build/build/node/evidence/artifact-manifest.yaml",
+      "state-node-build/build/node/evidence/compilation-receipt.yaml",
+      "state-node-build/build/node/src/l9_state_node/asgi.py",
+      "state-node-build/build/node/src/l9_state_node/composition.py",
+      "state-node-build/build/product/product-manifest.yaml"
+    ],
+    "fields": {
+      "content-to-record-product-build/build/product-manifest.yaml": {
+        "derived": [
+          "manifest_digest"
+        ],
+        "unclassified": [],
+        "version": [
+          "compiler_version"
+        ]
+      },
+      "state-node-build-birth-ready/_step0.stdout": {
+        "derived": [
+          "artifact_manifest_digest",
+          "node_manifest_digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build-birth-ready/build/birth-requirements.json": {
+        "derived": [],
+        "unclassified": [
+          "\"code\": \"harness_data_files_undeclared\",",
+          "\"contracts/STATE_HARNESS_SURFACE.yaml\"",
+          "\"declared\": [",
+          "\"unknowns\": [",
+          "<line count 154 != 164>",
+          "],",
+          "{"
+        ],
+        "version": [
+          "version"
+        ]
+      },
+      "state-node-build-birth-ready/build/conformance/closure.json": {
+        "derived": [
+          "artifact_manifest_digest"
+        ],
+        "unclassified": [
+          "\"authority_status\": \"candidate_not_admitted\",",
+          "\"binding_ref\": \"l9.binding/conformance-closure@1\",",
+          "\"conformance_ir\": {",
+          "\"data_files\": [",
+          "\"digest\": \"sha256:8d9443ba1222171c06464af7279081e19f79be5e0ce2e172e22c08e18dff4a",
+          "\"digest\": \"sha256:d944cd322867327198671abc6ff302d132929d2f9fde56f21fe49816b207a8",
+          "\"digest\": \"sha256:e7182acefd2d28b25bf057b70a3c034c3be5bff22c86bc0ca919d5737a0efe",
+          "\"digest\": \"sha256:efa18eeb555631c0b5dc3fe793dd01c8eb5ef1ae1200ed4bac69329c7bb466",
+          "\"driver\": \"l9_state_conformance_harness.driver:create_driver\",",
+          "\"fixture_ir\": \"fixture-ir.json\",",
+          "\"fixture_ir\": {",
+          "\"fixture_ir_digest\": \"sha256:5ce6549b1dc0cf10d6d6a51a5ee714997457c5d75751f5cadd1",
+          "\"harness_root\": \"src/l9_state_conformance_harness\",",
+          "\"harness_surface\": {",
+          "\"import_root\": \"src\",",
+          "\"ir\": \"conformance-ir.json\",",
+          "\"ir_digest\": \"sha256:d7a7156e0578c727fe1e845ba22504f123f39c7df1f57e40ea32e472123",
+          "\"module_path\": \"src/l9_state_conformance_harness/driver.py\"",
+          "\"path\": \"conftest.py\",",
+          "\"path\": \"contracts/STATE_HARNESS_SURFACE.yaml\",",
+          "\"path\": \"l9_conformance_cases.json\",",
+          "\"path\": \"l9_conformance_eval.py\",",
+          "\"product_manifest_closure_digest\": \"sha256:eba1643eb892ceadd510594ba8d82608ceecc",
+          "\"product_ref\": \"l9.state\",",
+          "\"profile_refs\": [],",
+          "\"ref\": \"l9.conformance-ir/v1\"",
+          "\"ref\": \"l9.fixture-ir/v1\"",
+          "\"ref\": \"l9.harness-surface/v1\"",
+          "\"release\": \"v3.40.0\",",
+          "\"release_status\": \"ADDITIVE SUCCESSOR CANDIDATE\",",
+          "\"repository\": \"Quantum-L9/.github\",",
+          "\"revision\": \"41df652bdbe6071feed06e8c21fdf1f4230bf38e\"",
+          "\"schema\": \"l9.conformance-closure/v1\",",
+          "\"schema_binding\": {",
+          "\"schemas\": {",
+          "\"sha256\": \"sha256:004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f81",
+          "\"sha256\": \"sha256:138ac82ae125359633769a81dea6f65cc683ac7f49feba6f020bbb40af0456",
+          "\"sha256\": \"sha256:5cde44cda60d86c1045a85c54c55a2d7141300dbc17da70867e35bd62f25b1",
+          "\"sha256\": \"sha256:de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb",
+          "\"source\": {",
+          "\"source_revision\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",",
+          "\"suite_binding\": \"pytest/v2\",",
+          "\"suite_dir\": \"suite\",",
+          "\"suite_files\": [",
+          "<line count 71 != 77>",
+          "],",
+          "{",
+          "}",
+          "},"
+        ],
+        "version": [
+          "version"
+        ]
+      },
+      "state-node-build-birth-ready/build/conformance/conformance-ir.json": {
+        "derived": [
+          "closure_digest",
+          "fixture_ir_digest"
+        ],
+        "unclassified": [],
+        "version": [
+          "compiler_version"
+        ]
+      },
+      "state-node-build-birth-ready/build/conformance/fixture-ir.json": {
+        "derived": [
+          "closure_digest"
+        ],
+        "unclassified": [],
+        "version": [
+          "compiler_version"
+        ]
+      },
+      "state-node-build-birth-ready/build/conformance/node/.l9/node-runtime.json": {
+        "derived": [
+          "implementation_ir_digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build-birth-ready/build/conformance/node/evidence/artifact-manifest.yaml": {
+        "derived": [
+          "digest",
+          "implementation_ir_digest",
+          "manifest_digest",
+          "target_ir_digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build-birth-ready/build/conformance/node/evidence/compilation-receipt.yaml": {
+        "derived": [
+          "digest",
+          "receipt_digest",
+          "receipt_identity"
+        ],
+        "unclassified": [],
+        "version": [
+          "version"
+        ]
+      },
+      "state-node-build-birth-ready/build/conformance/node/src/l9_state_node/asgi.py": {
+        "derived": [
+          "generated-header ImplementationIR digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build-birth-ready/build/conformance/node/src/l9_state_node/composition.py": {
+        "derived": [
+          "IMPLEMENTATION_IR_DIGEST",
+          "generated-header ImplementationIR digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build-birth-ready/build/conformance/suite/l9_conformance_cases.json": {
+        "derived": [
+          "closure_digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build-birth-ready/build/implementation/implementation-ir.receipt.yaml": {
+        "derived": [
+          "digest",
+          "receipt_digest",
+          "receipt_identity"
+        ],
+        "unclassified": [],
+        "version": [
+          "version"
+        ]
+      },
+      "state-node-build-birth-ready/build/implementation/implementation-ir.yaml": {
+        "derived": [
+          "manifest_digest"
+        ],
+        "unclassified": [],
+        "version": [
+          "compiler_version"
+        ]
+      },
+      "state-node-build-birth-ready/build/node/.l9/node-runtime.json": {
+        "derived": [
+          "implementation_ir_digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build-birth-ready/build/node/evidence/artifact-manifest.yaml": {
+        "derived": [
+          "digest",
+          "implementation_ir_digest",
+          "manifest_digest",
+          "target_ir_digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build-birth-ready/build/node/evidence/compilation-receipt.yaml": {
+        "derived": [
+          "digest",
+          "receipt_digest",
+          "receipt_identity"
+        ],
+        "unclassified": [],
+        "version": [
+          "version"
+        ]
+      },
+      "state-node-build-birth-ready/build/node/src/l9_state_node/asgi.py": {
+        "derived": [
+          "generated-header ImplementationIR digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build-birth-ready/build/node/src/l9_state_node/composition.py": {
+        "derived": [
+          "IMPLEMENTATION_IR_DIGEST",
+          "generated-header ImplementationIR digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build-birth-ready/build/product/product-manifest.yaml": {
+        "derived": [
+          "manifest_digest"
+        ],
+        "unclassified": [],
+        "version": [
+          "compiler_version"
+        ]
+      },
+      "state-node-build/build/implementation/implementation-ir.receipt.yaml": {
+        "derived": [
+          "digest",
+          "receipt_digest",
+          "receipt_identity"
+        ],
+        "unclassified": [],
+        "version": [
+          "version"
+        ]
+      },
+      "state-node-build/build/implementation/implementation-ir.yaml": {
+        "derived": [
+          "manifest_digest"
+        ],
+        "unclassified": [],
+        "version": [
+          "compiler_version"
+        ]
+      },
+      "state-node-build/build/node/.l9/node-runtime.json": {
+        "derived": [
+          "implementation_ir_digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build/build/node/evidence/artifact-manifest.yaml": {
+        "derived": [
+          "digest",
+          "implementation_ir_digest",
+          "manifest_digest",
+          "target_ir_digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build/build/node/evidence/compilation-receipt.yaml": {
+        "derived": [
+          "digest",
+          "receipt_digest",
+          "receipt_identity"
+        ],
+        "unclassified": [],
+        "version": [
+          "version"
+        ]
+      },
+      "state-node-build/build/node/src/l9_state_node/asgi.py": {
+        "derived": [
+          "generated-header ImplementationIR digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build/build/node/src/l9_state_node/composition.py": {
+        "derived": [
+          "IMPLEMENTATION_IR_DIGEST",
+          "generated-header ImplementationIR digest"
+        ],
+        "unclassified": [],
+        "version": []
+      },
+      "state-node-build/build/product/product-manifest.yaml": {
+        "derived": [
+          "manifest_digest"
+        ],
+        "unclassified": [],
+        "version": [
+          "compiler_version"
+        ]
+      }
+    },
+    "files": 158,
+    "identical": false,
+    "only_left": [],
+    "only_right": []
+  },
+  "schema": "l9.semantic-compiler.node-identity/v1",
+  "version_restamped": {
+    "differ": [
+      "state-node-build-birth-ready/build/birth-requirements.json",
+      "state-node-build-birth-ready/build/conformance/closure.json"
+    ],
+    "files": 158,
+    "identical": false,
+    "only_left": [],
+    "only_right": []
+  }
+}

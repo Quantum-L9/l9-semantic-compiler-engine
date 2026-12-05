@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 (2026-12-05)
+
+First formal release (operator decision D12, campaign sce-realization-fidelity-w4). Earlier
+versions were never tagged; consumers pinned exact commits, and the factory's interim pin is
+`6fa635d`. Release notes: `docs/release/v0.19.0/RELEASE-NOTES.md`.
+
+Authority revision: `Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598`
+
+- Version 0.19.0 in `pyproject.toml` and `SemanticCompiler.version`; `tests/test_release_identity.py`
+  fails when the package version, the runtime `__version__`, this heading or the claimed authority
+  revision disagree, and refuses an undated heading when the release is tagged.
+- Reproducible release artifacts. The build backend is pinned exactly
+  (`setuptools==80.9.0`, `wheel==0.45.1`). `tools/release_build.py` builds the wheel and sdist twice
+  from `git archive` exports of one commit with `SOURCE_DATE_EPOCH` set to the commit time, writes
+  the sdist as a canonical archive (sorted members, clamped times, neutral ownership, fixed gzip
+  header), and records both builds' sha256 (`l9.semantic-compiler.release-build/v1`). This replaces
+  the F02 finding that wheel zip bytes differed between rebuilds.
 - Dependency realization seam (DEP-C, ADR-0007 amendment 2026-12-05). Target-binding selection is
   product-kind aware: a binding applies when its `applies_to.product_kind` is the product's kind,
   and its technology and transport come from the binding, not from constants. `birth-closure` runs
@@ -73,8 +89,6 @@
 - The State specimen overlays the `deployment` block State owns
   (`environment.L9_STATE_MONGO_DATABASE: l9_state`) without touching the immutable 711da68 evidence
   bytes, so the birth-ready and birth-closure paths compile the same declarations State must make.
-- No version bump: the compiler version is embedded in the conformance IR, so a release stamp is a
-  release decision with its own re-pin, not part of this change.
 
 Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") and `docs/adr/`.
 

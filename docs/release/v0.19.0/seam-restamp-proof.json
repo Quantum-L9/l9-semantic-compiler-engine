@@ -1,0 +1,39 @@
+{
+  "head_0_19_0": {
+    "files": {
+      "closure.json": "6a5db6b94908564dba3945605b381a0943dac3e638e6062909ec46a50ca2e7f9",
+      "conformance-ir.json": "b407537518f1a15ed468e265d0e04fa491a362385cced90e7b78090f7a964b3d",
+      "fixture-ir.json": "ebb90aaf4caba8477ac59bb4db2efd13fa3b3ac0fb9a54133a2e388dd5f90350",
+      "suite/conftest.py": "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07",
+      "suite/l9_conformance_cases.json": "7c89f037fd5f489e962cf3828b30ac301d0256b98fe8b1f72ea8c8cdacd6b4c7",
+      "suite/l9_conformance_eval.py": "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f",
+      "suite/test_l9_conformance.py": "ad645da60715cee739865172f86b7486258f6cc241b27bb1431057df3d1639e1"
+    },
+    "manifest": "sha256:a8c0e81027037c6b3f420c9e5f8a4600e76e2037b53bc665ee97fbd333073880",
+    "pinned_files_match": false,
+    "pinned_manifest_match": false,
+    "pinned_requirements_match": false,
+    "requirements": "4aca09514ac50ef195f5979f2d22c8e49d50c85a272859d2cc578a9495489b64",
+    "version": "0.19.0"
+  },
+  "method": "compile_birth_closure over the test's own State inputs at the release head, once with SemanticCompiler.version = 0.18.0 (only that literal changed) and once at 0.19.0",
+  "restamped_0_18_0": {
+    "files": {
+      "closure.json": "b9574025c4e2901a240a3ecc9de70e72464482cd2c2699ea5be45bc960941e2c",
+      "conformance-ir.json": "d19ecbea9de292c8c19464140327a01d2b9729c0560f9996d93465de4af73c45",
+      "fixture-ir.json": "e541272bb884cb0090720685b38c1004f196fee1bca09f3640680da5be6d776a",
+      "suite/conftest.py": "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07",
+      "suite/l9_conformance_cases.json": "b939cdfdafa24cbb2d7e682b2812e6affb35a6c3a912c1f3ce04851ffbf8340c",
+      "suite/l9_conformance_eval.py": "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f",
+      "suite/test_l9_conformance.py": "ad645da60715cee739865172f86b7486258f6cc241b27bb1431057df3d1639e1"
+    },
+    "manifest": "sha256:6b0dc4c95107a4f6eff8f9295a90cabcf3e84f6f406dc40f3e7ff75e143ee539",
+    "pinned_files_match": true,
+    "pinned_manifest_match": true,
+    "pinned_requirements_match": true,
+    "requirements": "9217c85efa3ab353e402e317274fce774df6a07b3a955ce0ad2bed15edd54ebd",
+    "version": "0.18.0"
+  },
+  "schema": "l9.semantic-compiler.version-restamp-proof/v1",
+  "subject": "tests/test_dependency_realization_seam.py::test_1_node_closure_is_byte_identical_to_before"
+}
