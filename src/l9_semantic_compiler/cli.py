@@ -24,6 +24,7 @@ from .engine.errors import (
     OutputPathForbidden,
     RevisionMismatch,
     SemanticCompilerError,
+    UnsatisfiedPrecondition,
 )
 from .engine.failures import build_failure
 from .engine.loader import load_document
@@ -68,6 +69,8 @@ NODE_INPUT_FILES = {
     "authority_lock": "semantics.lock.yaml",
     "contract_catalog": "contracts/compiler-core.yaml",
 }
+# Inputs a product may omit: absent unless its RepositorySpec declares the matching source surface.
+OPTIONAL_NODE_INPUTS = frozenset({"contract_catalog"})
 
 
 def _node_inputs(args) -> dict:
@@ -104,6 +107,40 @@ def _node_inputs(args) -> dict:
             )
         resolved[name] = rebased
     return resolved
+
+
+def _require_node_inputs(inputs: dict, source_root: str | None) -> None:
+    """Refuse, naming every absent file, when a required declaration input is missing.
+
+    Never a traceback from whichever reader happens to open it first. Callers run this only after
+    clearing earlier evidence in the output directory, so a refusal never sits beside a stale build.
+    The contract catalog is optional: the compiler consumes it only when the RepositorySpec declares
+    a compiler_core_contract_catalog surface.
+    """
+    root = Path(source_root).resolve() if source_root else None
+    missing = {
+        name: path
+        for name, path in inputs.items()
+        if name not in OPTIONAL_NODE_INPUTS and not path.is_file()
+    }
+    if missing:
+        labels = {name: _input_label(path, root) for name, path in missing.items()}
+        raise UnsatisfiedPrecondition(
+            "required declaration inputs are missing: " + ", ".join(labels.values()),
+            diagnostics={
+                "missing": list(labels.values()),
+                "inputs": labels,
+                "source_root": str(root) if root else None,
+            },
+        )
+
+
+def _input_label(path: Path, root: Path | None) -> str:
+    """The input as the caller can find it: relative to ``--source-root`` when it lies under it."""
+    resolved = path.resolve()
+    if root is not None and resolved.is_relative_to(root):
+        return resolved.relative_to(root).as_posix()
+    return str(path)
 
 
 def _refusal(exc: SemanticCompilerError) -> dict:
@@ -621,6 +658,11 @@ def main(argv=None):
         clear_implementation_build(out / "implementation")
         clear_node_build(out / "node")
         clear_birth_closure(out)
+        try:
+            _require_node_inputs(inputs, args.source_root)
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
         report: dict = {}
         try:
             product = compile_product(
@@ -743,6 +785,7 @@ def main(argv=None):
                 )
             # A refusal must never leave an earlier run's closure claiming this product has one.
             clear_birth_closure(out)
+            _require_node_inputs(inputs, args.source_root)
             closure = compile_birth_closure(
                 topology_path=inputs["topology"],
                 repository_path=inputs["repository_spec"],
