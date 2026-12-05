@@ -281,18 +281,18 @@ def resolve_binding_satisfaction(
 
     records = []
     for obligation in port_obligation_ir.get("obligations") or []:
-        token = normalize_token(obligation.get("value"))
+        obligation_token = normalize_token(obligation.get("value"))
         record: dict[str, Any] = {
             "obligation_id": obligation["id"],
             "operator": obligation["operator"],
-            "token": token,
+            "token": obligation_token,
         }
-        if token is None:
+        if obligation_token is None:
             record.update(
                 status=UNRESOLVED, reason="obligation_value_not_a_token", evidence=[]
             )
         elif obligation["operator"] == _FORBIDDEN_OPERATOR:
-            record.update(_forbidden_status(token, topology_index))
+            record.update(_forbidden_status(obligation_token, topology_index))
         elif not applicable:
             record.update(
                 status=UNSATISFIED,
@@ -307,7 +307,7 @@ def resolve_binding_satisfaction(
                     "json_pointer": f"/bindings/{position}",
                 }
                 for binding_id, position, tokens in applicable
-                for path in tokens.get(token, [])
+                for path in tokens.get(obligation_token, [])
             ]
             if matches:
                 record.update(
