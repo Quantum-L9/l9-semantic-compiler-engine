@@ -200,6 +200,45 @@ def compare(left: Path, right: Path) -> dict[str, Any]:
     }
 
 
+_FIELD = re.compile(r'^\s*(?:-\s*)?"?([A-Za-z_][A-Za-z0-9_]*)"?\s*[:=]')
+
+
+def field_changes(
+    left: Path, right: Path, files: list[str], base_version: str, head_version: str
+) -> dict[str, dict[str, list[str]]]:
+    """Name, per differing file, each changed field and whether it is a version stamp.
+
+    A changed line is a ``version`` change when replacing the base version with the head version
+    turns it into the head line, and a ``derived`` change otherwise (a digest or identity that
+    covers a version field). A line with no recognizable field name, or a file whose line count
+    differs, is reported under ``unclassified`` rather than coerced into either class.
+    """
+    out: dict[str, dict[str, list[str]]] = {}
+    for name in files:
+        a = (left / name).read_text().splitlines()
+        b = (right / name).read_text().splitlines()
+        entry: dict[str, set[str]] = {
+            "version": set(),
+            "derived": set(),
+            "unclassified": set(),
+        }
+        if len(a) != len(b):
+            entry["unclassified"].add(f"<line count {len(a)} != {len(b)}>")
+        for x, y in zip(a, b, strict=False):
+            if x == y:
+                continue
+            match = _FIELD.match(y)
+            if match is None:
+                entry["unclassified"].add(y.strip()[:80])
+                continue
+            kind = (
+                "version" if x.replace(base_version, head_version) == y else "derived"
+            )
+            entry[kind].add(match.group(1))
+        out[name] = {k: sorted(v) for k, v in entry.items()}
+    return out
+
+
 def prove(repo: Path, base: str, head: str, work: Path) -> dict[str, Any]:
     work.mkdir(parents=True, exist_ok=False)
     base_commit, base_tree = export(repo, base, work / "base")
@@ -225,13 +264,22 @@ def prove(repo: Path, base: str, head: str, work: Path) -> dict[str, Any]:
         .strip()
         for case in cases
     }
+    raw = compare(work / "result-base", work / "result-head")
+    base_version = compiler_version(base_tree)
+    raw["fields"] = field_changes(
+        work / "result-base",
+        work / "result-head",
+        raw["differ"],
+        base_version,
+        head_version,
+    )
     return {
         "schema": "l9.semantic-compiler.node-identity/v1",
-        "base": {"commit": base_commit, "version": compiler_version(base_tree)},
+        "base": {"commit": base_commit, "version": base_version},
         "head": {"commit": head_commit, "version": head_version},
         "cases": [case["id"] for case in cases],
         "head_exit_status": exits,
-        "raw": compare(work / "result-base", work / "result-head"),
+        "raw": raw,
         "version_restamped": compare(
             work / "result-base-restamped", work / "result-head"
         ),
