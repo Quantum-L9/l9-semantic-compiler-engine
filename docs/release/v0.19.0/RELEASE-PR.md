@@ -51,7 +51,11 @@ Full suite: NOT RUN locally (gate). CI owns it. CI run: see the checks on this P
 - [ ] Full CI green on the release branch
 - [x] Upgrade or migration notes written for every breaking change (none for Node; Dependency refusal in RELEASE-NOTES)
 - [x] Artifacts build reproducibly (wheel and sdist: `tools/release_build.py`, `identical: true`)
-- [ ] Docs and README reflect the new behavior (the generated root docs still carry `compiler_version: 0.18.0`; see the open CTO question)
+- [x] Docs and README reflect the new behavior. The generated root docs were regenerated, never hand-edited:
+  - `AGENTS.md`, `CLAUDE.md`: `python -m l9_semantic_compiler self-host` (fixed_point PASS).
+  - `tests/specimens/content-to-record/compiled/product-manifest.yaml`: the documented run (`PROVENANCE.md`) at the release head, `product-lock --authority-root <canonical store> --authority-revision 95015fcb…` then `product-build --authority-lock <that lock> --contract-catalog contracts/compiler-core.yaml` (exit 2, compiled not resolved). Only `compiler_version` and `manifest_digest` changed; the other four compiled files are byte-identical.
+  - `README.md` carries no generated version field. Its `Version 0.18.0 …` line is release history.
+  - Pending after T2 (#104) and T3 merge: the `tests/test_rehearse_product.py:72-74` conformance_ir pin, regenerated, per CTO ANSWER 2(c).
 - [ ] Consumers notified or bump PRs opened (after the tag, by the CTO)
 
 ## Reviewer focus
