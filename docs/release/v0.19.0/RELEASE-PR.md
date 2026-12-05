@@ -1,7 +1,7 @@
 ## Release
 
 Version: `v0.19.0` (previous: none. This is the first formal release. `6fa635d` is the interim exact-commit factory pin.)
-Bump rationale: minor, because DEP-C adds kind-aware binding selection and birth closure with a typed Dependency refusal. The change is additive: Node output is byte-identical to 0.18.0 apart from the version stamp.
+Bump rationale: minor, because DEP-C adds kind-aware binding selection and birth closure with a typed Dependency refusal. The change is additive: the realized Node is byte-identical to 0.18.0 apart from the version stamp, and birth-closure evidence gains the additive G1-C `data_files` field and its typed unknown (NODE-IDENTITY.md).
 
 ## Changelog
 
@@ -53,13 +53,14 @@ Full suite: NOT RUN locally (gate). CI owns it. CI run: see the checks on this P
 - [x] Artifacts build reproducibly (wheel and sdist: `tools/release_build.py`, `identical: true`)
 - [x] Docs and README reflect the new behavior. The generated root docs were regenerated, never hand-edited:
   - `AGENTS.md`, `CLAUDE.md`: `python -m l9_semantic_compiler self-host` (fixed_point PASS).
-  - `tests/specimens/content-to-record/compiled/product-manifest.yaml`: the documented run (`PROVENANCE.md`) at the release head, `product-lock --authority-root <canonical store> --authority-revision 95015fcb…` then `product-build --authority-lock <that lock> --contract-catalog contracts/compiler-core.yaml` (exit 2, compiled not resolved). Only `compiler_version` and `manifest_digest` changed; the other four compiled files are byte-identical.
+  - `tests/specimens/content-to-record/compiled/product-manifest.yaml`: the documented run (`PROVENANCE.md`), `product-lock --authority-root <canonical store> --authority-revision 95015fcb…` then `product-build --authority-lock <that lock> --contract-catalog contracts/compiler-core.yaml` (exit 2, compiled not resolved), with the 0.19.0 compiler at `bbf5c2d` on the raw specimen. Only `compiler_version` and `manifest_digest` changed; the other four compiled files are byte-identical. At the merged head, G10 refuses the raw WorkflowSpec at Stage 1, so the command no longer reproduces there. The merged evidence test needs exactly this file: the compiler block equal to a fresh compile, and the raw `workflow_spec_digest`.
   - `README.md` carries no generated version field. Its `Version 0.18.0 …` line is release history.
-  - Pending after T2 (#104) and T3 merge: the `tests/test_rehearse_product.py:72-74` conformance_ir pin, regenerated, per CTO ANSWER 2(c).
+  - `tests/test_rehearse_product.py`: the `conformance_ir` pin, taken from the test's own output at the merged head (CTO ANSWER 2(c)).
+  - Open: `tests/test_dependency_realization_seam.py::test_1_node_closure_is_byte_identical_to_before` pins 0.18.0 digests. This is a version-only failure, and its file is outside this lane's write paths (CTO-QUESTION).
 - [ ] Consumers notified or bump PRs opened (after the tag, by the CTO)
 
 ## Reviewer focus
 
 - `tools/release_build.py` `canonicalize_sdist`: it re-serializes the sdist without changing member bytes. Check that this is the only post-build step, and that the wheel is untouched.
 - `docs/release/v0.19.0/NODE-IDENTITY.md`: the version_restamped method, and the named version and derived fields.
-- The RELEASE-NOTES section 1 claims are re-checked against the merged DEP-C diff before ready-to-merge.
+- RELEASE-NOTES section 1 was written from the merged DEP-C code and tests. Section 4 states the exact identity scope, including the G1-C closure fields.

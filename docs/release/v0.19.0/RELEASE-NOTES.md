@@ -1,10 +1,8 @@
-# l9-semantic-compiler v0.19.0: release notes (draft)
+# l9-semantic-compiler v0.19.0: release notes
 
-Status: **DRAFT.** This is prepared before lane DEP-C merges. Section 1 states what DEP-C's lane
-brief specifies. Each claim in it is checked against the merged DEP-C diff and its tests when
-`main` is merged into the release branch, and this status line is removed then. The tag, the
-GitHub release and any package publication belong to the CTO after audit PASS and required CI at
-the exact merged revision. This document authorizes none of them.
+This document is not authority. The tag, the GitHub release and any package publication belong to
+the CTO, after audit PASS and required CI at the exact merged revision. Nothing here authorizes
+them.
 
 Version: `0.19.0` (`pyproject.toml`, `SemanticCompiler.version`)
 Previous formal release: none. This is the first. Consumers have pinned exact commits; the
@@ -18,17 +16,33 @@ disagree.
 
 ## 1. Dependency machinery implemented in this release
 
-Implemented by lane DEP-C (`passes/binding_selection.py`, `product/birth_closure.py`), per its
-brief:
+Lane DEP-C (#107, ADR-0007 amendment 2026-12-05), checked against the merged code
+(`passes/binding_selection.py`, `product/birth_closure.py`) and `tests/test_dependency_realization_seam.py`:
 
-- **Kind-aware binding selection.** Target-binding selection is keyed on the product kind. A
-  `node` product selects exactly as in 0.18.0. A `dependency` product is resolved against the
-  bindings the pinned catalog declares for that kind.
-- **Kind-aware birth closure.** `birth-closure` computes its requirement record per product kind
-  instead of assuming a Node.
-- **Typed refusal shape.** A `dependency` product with no applicable target binding is refused
-  with a typed refusal. It is not resolved, defaulted or born. Its fields are recorded here from
-  the merged DEP-C code: _filled at DEP-C merge_.
+- **Kind-aware binding selection.** A catalog binding applies to a product when its
+  `applies_to.product_kind` equals the product's kind. Technology and transport are read from the
+  binding, not from constants (`TARGET_TECHNOLOGY` / `TARGET_TRANSPORT` no longer exist). With
+  `--target-binding` omitted, exactly one applicable binding is selected and reported as
+  `unique_applicable_catalog_entry` with the catalog revision and candidates. Several applicable
+  bindings are refused as `AMBIGUOUS_SEMANTICS` with the candidate list, unless one is named
+  explicitly. An explicitly supplied binding for another kind is refused, never used
+  (`test_2_a_*_binding_supplied_for_*_is_refused_not_used`).
+- **Kind-aware birth closure.** `birth-closure` runs the Node stage, strict birth-ready and the node
+  artifact fields only for kind `node`. Any other kind is lowered under its own binding, without
+  `node-build`, Gate transport or constellation identity, and is refused if it declares Gate
+  actions.
+- **Typed refusal shape.** A `dependency` against the admitted catalog (`95015fcb`) has no
+  applicable binding and is refused at the binding stage. That is frozen for the l9-repo-template
+  peer by `test_cli_dependency_refusal_shape_is_frozen`:
+  - exit status `2`, `status: refused`;
+  - `typed_failure: l9.semantic-compiler.error/UNRESOLVED_REFERENCE`;
+  - `diagnostics` keys exactly `field` (`--target-binding`), `product_kind` (`dependency`),
+    `revision` and `catalog_revision` (the catalog revision), and `pending_admission`
+    (`Quantum-L9/.github#305`);
+  - no `stage` key, and no `required_target`.
+  The message names the kind, the revision and `Quantum-L9/.github#305`.
+- The only Dependency binding the tests use is a test-only `synthetic_*` fixture. A test asserts it
+  is unreachable from `src/`.
 
 ## 2. NOT admitted
 
@@ -46,39 +60,36 @@ evidence that the Dependency path works end to end:
   `Quantum-L9/l9-repo-template#82` and `#83`.
 - Core conformance for the Dependency kind is tracked at `Quantum-L9/l9-conformance#13`.
 
-## 4. Node realization is byte-identical to 0.18.0
+## 4. Node realization is byte-identical to 0.18.0; birth-closure evidence gains G1-C fields
 
-Node output is unchanged apart from the compiler version stamp. This is proven in
-[`NODE-IDENTITY.md`](NODE-IDENTITY.md), with the record in [`node-identity.json`](node-identity.json).
+Proof: [`NODE-IDENTITY.md`](NODE-IDENTITY.md), record [`node-identity.json`](node-identity.json), run
+at the merged release head. Four node cases (State `node-build`, State `node-build --birth-ready`,
+State ec92985 `repo-contracts`, content-to-record `product-lock` + `product-build`) run over one
+frozen input set with the `6fa635d` compiler, the head compiler, and the `6fa635d` compiler with only
+its version literal set to `0.19.0`. All write into the same output path, and the trees are compared
+byte for byte, including exit statuses, stdout and stderr.
 
-Method: four node cases (State `node-build`, State `node-build --birth-ready`, State ec92985
-`repo-contracts`, content-to-record `product-lock` + `product-build`) run over one frozen input set
-with the `6fa635d` compiler and the release-head compiler, into the same output path. The outputs,
-exit statuses, stdout and stderr are compared byte for byte.
-
-- With the base's `SemanticCompiler.version` literal set to `0.19.0`, all 158 compared files are
-  byte-identical.
-- Without that change, 28 files differ. Every changed line is either a version field or a digest
-  that differs and nothing else (lines equal once digests are masked). Zero lines change for any
-  other reason. By field:
-  - version fields: `compiler_version` (product manifest, ImplementationIR, conformance IR,
-    fixture IR) and `version` (compilation and ImplementationIR receipts, `birth-requirements.json`,
-    `closure.json`);
-  - derived digests and identities: `manifest_digest`, `digest`, `receipt_digest`,
-    `receipt_identity`, `implementation_ir_digest`, `target_ir_digest`,
-    `artifact_manifest_digest`, `node_manifest_digest`, `ir_digest`, `fixture_ir_digest`,
-    `closure_digest`, `product_manifest_closure_digest`, the closure entry `sha256`, and in the
-    emitted `composition.py` / `asgi.py` the `IMPLEMENTATION_IR_DIGEST` constant and the
-    `Generated by …` provenance line.
-  The per-artifact table is in `NODE-IDENTITY.md`. No clock field exists on these paths.
-- The same version-only change appears in the committed outputs regenerated for this release:
-  `tests/specimens/content-to-record/compiled/product-manifest.yaml` (`compiler_version`,
-  `manifest_digest`), and the root `AGENTS.md` / `CLAUDE.md` (`compiler_version` and the
-  `l9.product-manifest/l9.semantic-compiler` input digest), all regenerated by the compiler
-  (`product-lock`/`product-build`, `self-host`). None was hand-edited.
-
-The draft run is at pre-DEP-C head `0475a36`. It is re-run after DEP-C merges, and this section
-then cites that run.
+- **The realized Node is byte-identical apart from the version stamp.** That covers the package
+  (`build/node/**` and the generated Python), the ProductManifest, ImplementationIR and receipts,
+  the conformance and fixture IR, the suite, and the ec92985 repo contracts. With the version equal,
+  156 of 158 files are byte-identical.
+- **Fields that change only through `compiler_version`:**
+  - the version fields themselves: `compiler_version` (product manifest, ImplementationIR,
+    conformance IR, fixture IR) and `version` (compilation and ImplementationIR receipts,
+    `birth-requirements.json`, `closure.json`);
+  - digests and identities whose preimage includes them, each equal once digests are masked:
+    `manifest_digest`, `digest`, `receipt_digest`, `receipt_identity`, `implementation_ir_digest`,
+    `target_ir_digest`, `artifact_manifest_digest`, `node_manifest_digest`, `ir_digest`,
+    `fixture_ir_digest`, `closure_digest`, `product_manifest_closure_digest`, the closure entry
+    `sha256`, and in `composition.py` / `asgi.py` the `IMPLEMENTATION_IR_DIGEST` constant and the
+    `Generated by …` line.
+  The per-artifact table is in NODE-IDENTITY.md. No clock field exists on these paths.
+- **Not byte-identical: the two remaining files are birth-closure evidence, not the Node.** They are
+  `closure.json` and `birth-requirements.json` of a `--birth-ready` build. W4-STATE G1-C (#106) adds
+  `driver_factory.data_files` to the first and the typed unknown `harness_data_files_undeclared` to
+  the second. Nothing else in them differs.
+- DEP-C itself leaves Node selection and the node closure byte-identical (its own
+  `test_1_node_*` tests, at equal compiler versions).
 
 ## 5. Reproducible artifacts
 
