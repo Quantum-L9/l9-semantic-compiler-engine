@@ -50,6 +50,24 @@ collected but never executed, so ``executed_cases == case_total - skip``; every
 other class (including ``compile_error`` and ``dependency_install_refusal``)
 counts as executed. An all-skip run therefore has zero executed cases and is
 refused.
+
+Transcription (``transcribe``, lane T3 M6): writes a ``baseline_observed`` record
+from an l9-conformance receipt (``l9-conformance/conformance-receipt@1``), never
+by hand. A case's receipt verdict is one of ``pass`` / ``fail`` / ``error`` /
+``unresolved``, and must agree across every obligation that ran the case. Only
+``pass`` (``valid_pass``) and ``fail`` (``assertion_failure``) determine a count
+class. An ``error`` or ``unresolved`` case takes its class only from a
+structured per-case diagnostic (``--diagnostic``, schema ``DIAGNOSTIC_SCHEMA``,
+``case_classes: {case_id: class}``), which is recorded with its sha256 and can
+never override a determined verdict. Without one, transcription is refused
+(``UNDETERMINED_COUNT_CLASS``) naming the cases; no guessed record is written.
+``--command``, ``--counting-basis``, ``--note`` and ``--subject`` are prose the
+receipt does not carry. They are taken as given and listed in
+``caller_supplied``. The supplied suite IR must be the one the receipt executed
+(its semantic and closure digests equal the receipt's ``governing_coordinates``),
+or the transcription is refused (``SUITE_IR_MISMATCH``). The record is judged by
+``evaluate`` unchanged as a candidate beside the destination, which it replaces
+only on success; a refusal leaves any existing record untouched.
 """
 
 from __future__ import annotations
@@ -69,6 +87,11 @@ L9_CONFORMANCE_DISTRIBUTION = "l9-conformance"
 GATE_SDK_PIN = "bc1c74c06d70126e82eba73c47df8f2f2af4bc2b"
 L9_CONFORMANCE_PIN = "af00129cd6163be41c8fe858baf964fd4424a0f2"
 EXPECTED_PINS = {"gate_sdk": GATE_SDK_PIN, "l9_conformance": L9_CONFORMANCE_PIN}
+CONFORMANCE_RECEIPT_SCHEMA = "l9-conformance/conformance-receipt@1"
+DIAGNOSTIC_SCHEMA = "l9.suite-baseline-diagnostic/candidate-1"
+RECEIPT_VERDICTS = ("pass", "fail", "error", "unresolved")
+# The only receipt verdicts that determine a count class by themselves.
+DETERMINED_CLASS = {"pass": "valid_pass", "fail": "assertion_failure"}
 DIGEST_PATTERN = re.compile(r"sha256:[0-9a-f]{64}")
 DIGEST_FIELDS = ("suite_digest", "closure_digest")
 COUNT_KEYS = (
@@ -379,11 +402,227 @@ def outcome_line(counts: dict[str, Any], executed: int) -> str:
     )
 
 
+class TranscriptionRefused(ValueError):
+    """A receipt that cannot be transcribed without guessing; ``code`` names why."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(f"{code}: {message}")
+        self.code = code
+
+
+def case_counts(
+    receipt: dict[str, Any], classes: dict[str, Any] | None
+) -> tuple[dict[str, int], int]:
+    """Count classes per distinct case from the receipt, completed only by *classes*."""
+    outcome = receipt.get("observation_or_outcome")
+    obligations = outcome.get("obligations") if isinstance(outcome, dict) else None
+    if not isinstance(obligations, list):
+        raise TranscriptionRefused(
+            "MALFORMED_RECEIPT", "receipt has no observation_or_outcome.obligations"
+        )
+    verdicts: dict[str, set[str]] = {}
+    for obligation in obligations:
+        for case in (
+            (obligation.get("cases") or []) if isinstance(obligation, dict) else []
+        ):
+            case_id, verdict = case.get("case_id"), case.get("verdict")
+            if not isinstance(case_id, str) or verdict not in RECEIPT_VERDICTS:
+                raise TranscriptionRefused(
+                    "MALFORMED_RECEIPT",
+                    f"case record {case_id!r} has verdict {verdict!r} outside {RECEIPT_VERDICTS}",
+                )
+            verdicts.setdefault(case_id, set()).add(verdict)
+    conflicting = sorted(c for c, v in verdicts.items() if len(v) > 1)
+    if conflicting:
+        raise TranscriptionRefused(
+            "CONFLICTING_CASE_VERDICTS",
+            f"{len(conflicting)} case(s) have conflicting verdicts across obligations: "
+            + ", ".join(conflicting),
+        )
+    counts = {key: 0 for key in COUNT_KEYS}
+    undetermined: list[str] = []
+    for case_id in sorted(verdicts):
+        (verdict,) = verdicts[case_id]
+        supplied = (classes or {}).get(case_id)
+        if supplied is not None and supplied not in COUNT_KEYS:
+            raise TranscriptionRefused(
+                "INVALID_DIAGNOSTIC",
+                f"diagnostic class {supplied!r} for {case_id} is outside COUNT_KEYS",
+            )
+        determined = DETERMINED_CLASS.get(verdict)
+        if determined is not None:
+            if supplied is not None and supplied != determined:
+                raise TranscriptionRefused(
+                    "INVALID_DIAGNOSTIC",
+                    f"diagnostic class {supplied!r} for {case_id} contradicts its receipt "
+                    f"verdict {verdict!r} ({determined})",
+                )
+            counts[determined] += 1
+        elif supplied is None:
+            undetermined.append(case_id)
+        else:
+            counts[supplied] += 1
+    if undetermined:
+        raise TranscriptionRefused(
+            "UNDETERMINED_COUNT_CLASS",
+            f"{len(undetermined)} case(s) have an error/unresolved receipt verdict and no "
+            "per-case diagnostic class (pass --diagnostic): " + ", ".join(undetermined),
+        )
+    return counts, len(verdicts)
+
+
+def _diagnostic_classes(path: Path) -> tuple[dict[str, Any], dict[str, str]]:
+    raw = path.read_bytes()
+    try:
+        document = json.loads(raw)
+    except ValueError as exc:
+        raise TranscriptionRefused("INVALID_DIAGNOSTIC", f"{path}: {exc}") from exc
+    classes = document.get("case_classes") if isinstance(document, dict) else None
+    if not isinstance(classes, dict):
+        raise TranscriptionRefused(
+            "INVALID_DIAGNOSTIC",
+            f"{path} has no per-case 'case_classes' (a class for each case), so it "
+            "cannot determine any count class",
+        )
+    if document.get("schema") != DIAGNOSTIC_SCHEMA:
+        raise TranscriptionRefused(
+            "INVALID_DIAGNOSTIC", f"{path} schema is not {DIAGNOSTIC_SCHEMA!r}"
+        )
+    return classes, {"sha256": "sha256:" + hashlib.sha256(raw).hexdigest()}
+
+
+def transcribe(
+    out: Path,
+    *,
+    receipt: str,
+    venv_receipt: str,
+    suite_ir: str,
+    subject: str,
+    command: str,
+    counting_basis: str,
+    note: str,
+    diagnostic: str | None = None,
+) -> dict[str, Any]:
+    """Write the baseline record transcribed from a receipt; paths are relative to *out*'s dir."""
+    base = out.parent
+    document = _load(base / receipt)
+    if document.get("schema") != CONFORMANCE_RECEIPT_SCHEMA:
+        raise TranscriptionRefused(
+            "MALFORMED_RECEIPT",
+            f"{receipt} schema is not {CONFORMANCE_RECEIPT_SCHEMA!r}",
+        )
+    classes, diagnostic_record = None, None
+    if diagnostic is not None:
+        classes, digest = _diagnostic_classes(base / diagnostic)
+        diagnostic_record = {"path": diagnostic, **digest}
+    counts, case_total = case_counts(document, classes)
+    bound, problem = _suite_ir_digests(out, {"suite_ir": suite_ir})
+    if problem is not None:
+        raise TranscriptionRefused("SUITE_IR", problem)
+    # The suite IR must be the one the receipt executed (Codex P1, #108): its semantic digest and
+    # closure digest are the receipt's bound coordinates, or the outcomes would be attributed to a
+    # closure that never ran.
+    coordinates = document.get("governing_coordinates") or {}
+    executed = {
+        "suite_digest": (coordinates.get("fixture_ir") or {}).get("semantic_digest"),
+        "closure_digest": (coordinates.get("conformance_closure") or {}).get(
+            "product_manifest_closure_digest"
+        ),
+    }
+    mismatched = {k: (bound[k], v) for k, v in executed.items() if bound[k] != v}
+    if mismatched:
+        raise TranscriptionRefused(
+            "SUITE_IR_MISMATCH",
+            f"{suite_ir} is not the fixture IR the receipt executed: "
+            + "; ".join(
+                f"{k} {a!r} != receipt {b!r}" for k, (a, b) in mismatched.items()
+            ),
+        )
+    implementation = (document.get("exact_subject_ref") or {}).get(
+        "implementation"
+    ) or {}
+    outcome = document["observation_or_outcome"]
+    record: dict[str, Any] = {
+        "schema": SCHEMA,
+        "status": "baseline_observed",
+        "subject": subject,
+        "subject_source_revision": implementation.get("source_revision"),
+        "pins": dict(EXPECTED_PINS),
+        "command": command,
+        "counting_basis": counting_basis,
+        "case_total": case_total,
+        "executed_cases": case_total - counts["skip"],
+        "counts": counts,
+        "conformance_receipt": {
+            "path": receipt,
+            "receipt_digest": document.get("receipt_digest"),
+            "overall_verdict": outcome.get("overall_verdict"),
+            "birth_passable": (outcome.get("birth_gate") or {}).get("birth_passable"),
+        },
+        "note": note,
+        "suite_ir": suite_ir,
+        "suite_digest": bound["suite_digest"],
+        "closure_digest": bound["closure_digest"],
+        "venv_receipt": venv_receipt,
+    }
+    if diagnostic_record is not None:
+        record["diagnostic"] = diagnostic_record
+    record["caller_supplied"] = ["command", "counting_basis", "note", "subject"]
+    # Judge a candidate beside the destination (relative paths resolve the same way), and replace
+    # the destination only once it passes: a refusal never touches existing evidence (Codex P2).
+    candidate = out.with_name(f".{out.name}.candidate")
+    candidate.write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n")
+    try:
+        code, _, err = evaluate(candidate)
+        if code != 0:
+            raise TranscriptionRefused("CHECKER_REFUSED", err.strip())
+        candidate.replace(out)
+    finally:
+        candidate.unlink(missing_ok=True)
+    return record
+
+
+def _transcribe_main(argv: list[str]) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="suite_baseline.py transcribe")
+    parser.add_argument("out", type=Path)
+    for flag in ("--receipt", "--venv-receipt", "--suite-ir", "--subject"):
+        parser.add_argument(flag, required=True)
+    for flag in ("--command", "--counting-basis", "--note"):
+        parser.add_argument(flag, required=True)
+    parser.add_argument("--diagnostic")
+    args = parser.parse_args(argv)
+    try:
+        transcribe(
+            args.out,
+            receipt=args.receipt,
+            venv_receipt=args.venv_receipt,
+            suite_ir=args.suite_ir,
+            subject=args.subject,
+            command=args.command,
+            counting_basis=args.counting_basis,
+            note=args.note,
+            diagnostic=args.diagnostic,
+        )
+    except TranscriptionRefused as exc:
+        sys.stderr.write(f"REFUSED: {exc}\n")
+        return 1
+    sys.stdout.write(f"WROTE {args.out}\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv
+    if argv[1:2] == ["transcribe"]:
+        return _transcribe_main(argv[2:])
     if len(argv) != 2:
-        sys.stderr.write("usage: python tools/suite_baseline.py RECORD\n")
+        sys.stderr.write(
+            "usage: python tools/suite_baseline.py RECORD\n"
+            "       python tools/suite_baseline.py transcribe OUT --receipt ... "
+            "(see module docstring)\n"
+        )
         return 2
     code, out, err = evaluate(argv[1])
     if out:
