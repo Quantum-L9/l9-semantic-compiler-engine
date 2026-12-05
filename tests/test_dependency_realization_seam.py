@@ -344,3 +344,38 @@ def test_2_a_node_binding_supplied_for_a_dependency_is_refused_not_used(
     assert SYNTHETIC_ID in binding[0]["detail"]
     assert not [r for r in _refusal(caught) if r["stage"] in ("node", "implementation")]
     assert node_stage_forbidden == []
+
+
+# --- interface freeze (CTO DIRECTIVE DEP-C): the factory peer keys on this refusal shape --------
+
+
+def test_cli_dependency_refusal_shape_is_frozen(tmp_path: Path) -> None:
+    """``birth-closure`` with ``--target-binding`` omitted: kind + catalog resolution refuses.
+
+    Pinned for the l9-repo-template peer: exit 2, ``status: refused``, ``typed_failure``
+    UNRESOLVED_REFERENCE and ``diagnostics.field``/``product_kind``/``revision``; the hard-coded
+    ``required_target`` is gone. No ``stage`` key: the refusal comes from binding resolution.
+    """
+    args = _dependency()
+    argv = tbc._cli_args(args, tmp_path / "out")
+    at = argv.index("--target-binding")
+    del argv[at : at + 2]
+    result = tbc._cli(*argv, "--source-revision", "6fa635d")
+    assert result.returncode == 2, result.stderr
+    report = yaml.safe_load(result.stdout)
+    assert report["status"] == "refused"
+    assert report["typed_failure"] == "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
+    diagnostics = report["diagnostics"]
+    assert diagnostics["field"] == "--target-binding"
+    assert diagnostics["product_kind"] == "dependency"
+    assert diagnostics["revision"] == ADMITTED_REVISION
+    assert "required_target" not in diagnostics
+    assert "stage" not in report and "stage" not in diagnostics
+    assert set(diagnostics) == {
+        "field",
+        "product_kind",
+        "revision",
+        "catalog_revision",
+        "pending_admission",
+    }
+    assert diagnostics["pending_admission"] == PENDING
