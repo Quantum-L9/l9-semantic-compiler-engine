@@ -54,9 +54,11 @@ REPOSITORY = MANIFEST["provenance"]["source_repository"]
 CONFORMANCE_V1 = "l9.projection/contracts-conformance@1"
 CONFORMANCE_V2 = "l9.projection/contracts-conformance@2"
 AUDITOR_V1 = "l9.projection/auditor-execution@1"
-AUDITOR_V2 = "l9.projection/auditor-execution@2"
+AUDITOR_PROBE = "l9.projection/auditor-execution@3"  # fixture-only, v1 schema
 PLANNER_VALUE_V1 = "l9.projection/strategic-planner-value@1"
-PLANNER_VALUE_V2 = "l9.projection/strategic-planner-value@2"
+PLANNER_VALUE_PROBE = (
+    "l9.projection/strategic-planner-value@3"  # fixture-only, v1 schema
+)
 AUDIT_INVARIANT = "L9-AUDIT-001"
 AUDIT_CONTRACT = "l9.contract/independent-audit@1"
 PROBE = "l9.projection/scu-p2-closure-probe@1"
@@ -255,9 +257,9 @@ def test_no_admitted_profile_uses_the_operation() -> None:
 def test_operation_is_refused_outside_the_pending_admission_switch(
     authority: Authority, tmp_path: Path
 ) -> None:
-    authority.add_closure_successor(AUDITOR_V1, AUDITOR_V2)
+    authority.add_closure_successor(AUDITOR_V1, AUDITOR_PROBE)
     with pytest.raises(UnknownSemanticOperator) as raised:
-        authority.project(AUDITOR_V2, tmp_path / "out")
+        authority.project(AUDITOR_PROBE, tmp_path / "out")
     assert raised.value.diagnostics["operation"] == MEMBERSHIP_CLOSURE_OPERATION
     assert "pending_admission" in raised.value.diagnostics
     assert not (tmp_path / "out").exists()
@@ -267,13 +269,13 @@ def test_operation_outside_the_invariants_selectors_is_refused(
     authority: Authority, tmp_path: Path
 ) -> None:
     record = copy.deepcopy(_admitted_profiles()[AUDITOR_V1])
-    record["id"] = AUDITOR_V2
+    record["id"] = AUDITOR_PROBE
     record["successor_of"] = AUDITOR_V1
     record["sources"]["contracts"]["selectors"].append(MEMBERSHIP_CLOSURE_SELECTOR)
     authority.add_profile(record)
     with pending_admission_membership_closure():
         with pytest.raises(InvalidProfile):
-            authority.project(AUDITOR_V2, tmp_path / "out")
+            authority.project(AUDITOR_PROBE, tmp_path / "out")
 
 
 # -- the operation reproduces closed admitted selections, and names the open ones -----------------
@@ -349,15 +351,15 @@ def test_closure_reproduces_the_admitted_hand_edited_auditor_successor(
 def test_auditor_execution_successor_compiles_through_the_operation(
     authority: Authority, tmp_path: Path
 ) -> None:
-    """End to end on a CTO-named first candidate: auditor-execution@2 = @1 + the operation.
+    """End to end on a CTO-named first candidate: auditor-execution@3 = @1 + the operation (a fixture-only probe; the candidate @2 is tested below).
 
     auditor-execution@1 is closed, so its successor projects the same invariants, now proven
     by the operation rather than by hand enumeration.
     """
     own = _payloads(authority.project(AUDITOR_V1, tmp_path / "v1"))
-    authority.add_closure_successor(AUDITOR_V1, AUDITOR_V2)
+    authority.add_closure_successor(AUDITOR_V1, AUDITOR_PROBE)
     with pending_admission_membership_closure():
-        result = authority.project(AUDITOR_V2, tmp_path / "v2")
+        result = authority.project(AUDITOR_PROBE, tmp_path / "v2")
     assert result.result == "pass"
     payloads = _payloads(result)
     assert payloads["l9.source/invariants@1"] == own["l9.source/invariants@1"]
@@ -547,17 +549,171 @@ def test_a_closure_target_is_never_projected_without_its_root_source(
 def test_closure_does_not_relax_an_admitted_schema_enum(
     authority: Authority, tmp_path: Path
 ) -> None:
-    """strategic-planner-value@2 = @1 + the operation: closure adds L9-DERIVED-001.
+    """strategic-planner-value@3 = @1 + the operation (fixture-only, keeps the v1 schema): closure adds L9-DERIVED-001.
 
     The admitted v1 payload schema it shares with @1 pins the invariant ids by ``enum``. The
     unchanged schema refuses the closed selection: membership is computed, the schema check
     stays, and the projection fails closed instead of either being dropped (P1 census Q1).
     """
     schema = "semantics/strategic_planner_value_projection.schema.yaml"
-    authority.add_closure_successor(PLANNER_VALUE_V1, PLANNER_VALUE_V2)
+    authority.add_closure_successor(PLANNER_VALUE_V1, PLANNER_VALUE_PROBE)
     with pending_admission_membership_closure():
         with pytest.raises(StructuralValidationFailed) as raised:
-            authority.project(PLANNER_VALUE_V2, tmp_path / "out")
+            authority.project(PLANNER_VALUE_PROBE, tmp_path / "out")
     assert "enum" in json.dumps(raised.value.diagnostics)
     assert (authority.root / schema).read_bytes() == _members()[schema]
     assert not (tmp_path / "out").exists()
+
+
+# -- the F1 candidate (Quantum-L9/.github#312 @31e848d, NOT admitted) -----------------------------
+
+CANDIDATE_DIR = FIXTURE / "candidate"
+CANDIDATE_SELECTOR_MODEL = "F1-selector-model-successor.candidate.yaml"
+CANDIDATE_PROFILES = "F1-successor-profiles.candidate.yaml"
+CANDIDATE_AUDITOR = "l9.projection/auditor-execution@2"
+CANDIDATE_PLANNER_VALUE = "l9.projection/strategic-planner-value@2"
+CANDIDATE_PLANNER_VALUE_COMPOSE = "l9.compose/strategic-planner-value@2"
+
+
+def _candidate(name: str) -> dict[str, Any]:
+    return yaml.safe_load((CANDIDATE_DIR / name).read_text("utf-8"))
+
+
+def _apply_candidate(authority: Authority) -> None:
+    """Append the candidate's successor entries, exactly as the candidate lists them."""
+    append = _candidate(CANDIDATE_PROFILES)["append"]
+    authority.edit(
+        "projection_profiles.yaml",
+        lambda document: document["projection_profiles"].extend(
+            copy.deepcopy(append["projection_profiles"])
+        ),
+    )
+    authority.edit(
+        "composition_profiles.yaml",
+        lambda document: document["profiles"].extend(
+            copy.deepcopy(append["composition_profiles"])
+        ),
+    )
+
+
+def test_candidate_files_are_the_pinned_candidate_bytes() -> None:
+    pin = projection_pass.MEMBERSHIP_CLOSURE_CANDIDATE
+    assert pin["status"] == "candidate_pending_admission"
+    assert pin["revision"] == MANIFEST["candidate"]["revision"]
+    for path, expected in pin["files"].items():
+        data = (CANDIDATE_DIR / Path(path).name).read_bytes()
+        assert "sha256:" + hashlib.sha256(data).hexdigest() == expected, path
+    for name in (CANDIDATE_SELECTOR_MODEL, CANDIDATE_PROFILES):
+        document = _candidate(name)
+        assert document["canonical"] is False
+        assert document["admission"] == "not_granted"
+
+
+def test_compiler_names_are_the_candidate_binding_names() -> None:
+    """The names the compiler binds to are exactly the candidate's, and nothing else."""
+    model = _candidate(CANDIDATE_SELECTOR_MODEL)
+    names = model["binding_names"]
+    assert names["operation_id"] == MEMBERSHIP_CLOSURE_OPERATION
+    assert names["opt_in"] == {
+        "field": "sources.invariants.selectors",
+        "value": MEMBERSHIP_CLOSURE_SELECTOR,
+    }
+    successor = model["successor_document"]
+    assert successor["artifact_id"] == "l9.selector-model/global@2"
+    assert MEMBERSHIP_CLOSURE_OPERATION in successor["operations"]
+    assert (
+        projection_pass.MEMBERSHIP_CLOSURE_CANDIDATE["selector_model"]
+        == successor["artifact_id"]
+    )
+
+
+def _candidate_members(authority: Authority, ref: str) -> list[dict[str, str]]:
+    opened = authority.open()
+    profile = projection_pass.resolve_projection_profile(opened, ref)
+    closure = projection_pass.membership_closure(opened, profile)
+    assert closure is not None
+    return closure["members"]
+
+
+def test_candidate_auditor_execution_derives_the_same_23_invariants_as_its_predecessor(
+    authority: Authority,
+) -> None:
+    _apply_candidate(authority)
+    predecessor = _admitted_profiles()[AUDITOR_V1]["sources"]["invariants"]["selectors"]
+    own, _ = select_records(_ledger("invariants.yaml"), predecessor)
+    with pending_admission_membership_closure():
+        members = _candidate_members(authority, CANDIDATE_AUDITOR)
+    assert [m["id"] for m in members] == [i["id"] for i in own["invariants"]]
+    assert len(members) == 23
+    explicit = sorted(m["id"] for m in members if m["provenance"] == "explicit")
+    assert explicit == ["L9-INTEGRATION-001", "L9-SCOPE-001"]
+
+
+def test_candidate_strategic_planner_value_derives_its_12_plus_l9_derived_001(
+    authority: Authority,
+) -> None:
+    _apply_candidate(authority)
+    predecessor = _admitted_profiles()[PLANNER_VALUE_V1]["sources"]["invariants"]
+    own, _ = select_records(_ledger("invariants.yaml"), predecessor["selectors"])
+    with pending_admission_membership_closure():
+        members = _candidate_members(authority, CANDIDATE_PLANNER_VALUE)
+    derived = [m["id"] for m in members]
+    assert len(own["invariants"]) == 12 and len(derived) == 13
+    assert set(derived) == {i["id"] for i in own["invariants"]} | {"L9-DERIVED-001"}
+    ledger = [i["id"] for i in _ledger("invariants.yaml")["invariants"]]
+    assert derived == [i for i in ledger if i in set(derived)]
+    (added,) = [m for m in members if m["id"] == "L9-DERIVED-001"]
+    assert added["provenance"] == "required_by:l9.contract/projection@1"
+
+
+def test_candidate_successors_preserve_their_predecessor_selections(
+    authority: Authority,
+) -> None:
+    """PROJECTION-014: dropping enumerated selectors the closure derives removes no selection.
+
+    The candidate @2 entries drop exact-id invariant selectors and declare no breaking_changes.
+    That holds because every dropped record is still selected, by the closure.
+    """
+    _apply_candidate(authority)
+    opened = authority.open()
+    with pending_admission_membership_closure():
+        for ref in (CANDIDATE_AUDITOR, CANDIDATE_PLANNER_VALUE):
+            profile = projection_pass.resolve_projection_profile(opened, ref)
+            assert "breaking_changes" not in profile.record
+        composition = projection_pass.resolve_composition_profile(
+            opened, CANDIDATE_PLANNER_VALUE_COMPOSE
+        )
+    assert (
+        composition.record["composes"]["projection_profile"] == CANDIDATE_PLANNER_VALUE
+    )
+
+
+def test_a_dropped_selection_the_closure_does_not_reach_is_still_a_removal(
+    authority: Authority,
+) -> None:
+    """Dropping L9-SCOPE-001 (cited by no selected contract) still requires breaking_changes."""
+    _apply_candidate(authority)
+
+    def drop(document: dict[str, Any]) -> None:
+        (record,) = [
+            p for p in document["projection_profiles"] if p["id"] == CANDIDATE_AUDITOR
+        ]
+        record["sources"]["invariants"]["selectors"].remove(
+            '$.invariants[?(@.id=="L9-SCOPE-001")]'
+        )
+
+    authority.edit("projection_profiles.yaml", drop)
+    with pending_admission_membership_closure():
+        with pytest.raises(InvalidProfile, match="breaking_changes"):
+            projection_pass.resolve_projection_profile(
+                authority.open(), CANDIDATE_AUDITOR
+            )
+
+
+def test_candidate_successors_are_refused_without_the_pending_admission_switch(
+    authority: Authority,
+) -> None:
+    _apply_candidate(authority)
+    for ref in (CANDIDATE_AUDITOR, CANDIDATE_PLANNER_VALUE):
+        with pytest.raises(UnknownSemanticOperator):
+            projection_pass.resolve_projection_profile(authority.open(), ref)

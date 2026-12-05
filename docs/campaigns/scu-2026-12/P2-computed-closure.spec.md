@@ -14,12 +14,12 @@
 
 ## The operation
 
-Closure is **one named selector operation**. It is a placeholder for the operation that the Foundation's successor of `l9.selector-model/global@1` will name.
+Closure is **one named selector operation**: `reference_closure` in the candidate successor `l9.selector-model/global@2`, from Foundation lane F1 at `Quantum-L9/.github#312` @`31e848d`. That candidate is not admitted.
 
-| Item | Placeholder value (`src/l9_semantic_compiler/passes/projection.py`) |
+| Item | Candidate name (`src/l9_semantic_compiler/passes/projection.py`) |
 |---|---|
-| Operation id | `MEMBERSHIP_CLOSURE_OPERATION = "l9.selector/closure-over-source-invariants@pending"` |
-| Selector token | `MEMBERSHIP_CLOSURE_SELECTOR = "$.invariants[?(@.id in $.contracts[*].source_invariants)]"` |
+| Operation id | `MEMBERSHIP_CLOSURE_OPERATION = "reference_closure"` |
+| Selector token | `MEMBERSHIP_CLOSURE_SELECTOR = "$.invariants[?(@.id in $sources.contracts[*].source_invariants)]"` |
 
 A profile uses the operation by listing the token among its `invariants` selectors. For such a profile:
 
@@ -57,7 +57,7 @@ I_effective = I_explicit ∪ I_required
   - The CTO's first candidates are `auditor-execution@2` and `strategic-planner-value@2`.
 - **Gate.** Until the operation is admitted, a profile using it is refused (`UnknownSemanticOperator`, with `operation`, `selector` and `pending_admission` diagnostics) unless the caller is inside `pending_admission_membership_closure()`.
   - That is a context-local switch. No CLI path or request field sets it; only tests and fixtures enter it.
-- **Rename.** When Foundation lane F1 names the operation id and profile field, the placeholder constants change in one commit.
+- **Candidate pin.** `MEMBERSHIP_CLOSURE_CANDIDATE` binds the names to the two F1 candidate files by revision `31e848d` and sha256, with status `candidate_pending_admission`. The files are vendored byte-exact under `tests/fixtures/scu_2026_12/p2/candidate/`. The pin is carried into every closure receipt criterion. Admission is the operator's batch decision.
 
 ## Acceptance criteria
 

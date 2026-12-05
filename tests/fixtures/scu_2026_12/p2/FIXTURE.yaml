@@ -36,3 +36,19 @@ closure_census:
   not_closed_at_source_revision:
     l9.projection/strategic-planner-value@1: [L9-DERIVED-001]
     l9.projection/contracts-conformance@1: [L9-AUDIT-001]
+candidate:
+  status: candidate_pending_admission (canonical false, admission not_granted)
+  repository: Quantum-L9/.github
+  pull_request: 312
+  revision: 31e848d8b07770261a456f12e7cb9c15b5ed3343
+  retrieval: git fetch --depth=1 of the revision into a temporary bare repository, then git show (the sanctioned
+    org_dotgithub git transport, at a named commit)
+  files:
+    candidate/F1-selector-model-successor.candidate.yaml:
+      source_path: docs/candidates/scu-2026-12/F1-selector-model-successor.candidate.yaml
+      git_blob_sha1: 068aa6751376156c5262b551bdc897af15cd4278
+      sha256: 18e2e22e3b411bdd74d6be98725844670c306f8eb054d8a55b5cef421580a137
+    candidate/F1-successor-profiles.candidate.yaml:
+      source_path: docs/candidates/scu-2026-12/F1-successor-profiles.candidate.yaml
+      git_blob_sha1: 633e495c561ed89bb231bd1a225dc46058e47cb1
+      sha256: fc8064ae4295fe003b7d8d3d78ba0f622dcf9a5bc53dddcf36969256abc7160e

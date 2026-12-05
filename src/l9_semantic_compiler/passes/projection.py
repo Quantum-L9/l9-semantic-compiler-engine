@@ -306,8 +306,9 @@ _PROJECTION_MECHANICAL = frozenset(
 _PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
 
 # -- computed membership closure (SCU P2, pending admission) -----------------------------------
-# I_effective = I_explicit ∪ I_required_by_selected_contracts, as ONE selector operation (the
-# Foundation's successor of l9.selector-model/global@1 will name it; this is its placeholder).
+# I_effective = I_explicit ∪ I_required_by_selected_contracts, as ONE selector operation:
+# ``reference_closure`` in the candidate successor ``l9.selector-model/global@2`` (Foundation lane
+# F1, ``MEMBERSHIP_CLOSURE_CANDIDATE``; not admitted).
 # A profile uses it by listing ``MEMBERSHIP_CLOSURE_SELECTOR`` among its ``invariants``
 # selectors. The operation takes exactly one hop: the roots are every contract record the
 # profile's ``contracts`` selectors select (exact id, whole collection, wildcard or filter
@@ -324,14 +325,31 @@ _PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
 # caller explicitly enters ``pending_admission_membership_closure()``, which only tests and
 # fixtures do. No admitted profile uses it, so admitted output is unchanged. The opt-in is a
 # successor profile entry whose selector uses the operation, never a field on an admitted one.
-MEMBERSHIP_CLOSURE_OPERATION = "l9.selector/closure-over-source-invariants@pending"
+MEMBERSHIP_CLOSURE_OPERATION = "reference_closure"
 MEMBERSHIP_CLOSURE_SELECTOR = (
-    "$.invariants[?(@.id in $.contracts[*].source_invariants)]"
+    "$.invariants[?(@.id in $sources.contracts[*].source_invariants)]"
 )
 MEMBERSHIP_CLOSURE_PENDING_ADMISSION = (
-    "scu-2026-12 P2: the membership-closure selector operation awaits its Foundation "
-    "successor of l9.selector-model/global@1 in Quantum-L9/.github"
+    "scu-2026-12 P2: reference_closure is a candidate operation of l9.selector-model/global@2 "
+    "(Quantum-L9/.github#312, not admitted); admission is the operator's batch decision"
 )
+# The candidate the names above bind to, pinned by revision and bytes. Candidate status only:
+# canonical: false, admission: not_granted. Never read as admitted authority.
+MEMBERSHIP_CLOSURE_CANDIDATE = {
+    "status": "candidate_pending_admission",
+    "repository": "Quantum-L9/.github",
+    "pull_request": 312,
+    "revision": "31e848d8b07770261a456f12e7cb9c15b5ed3343",
+    "files": {
+        "docs/candidates/scu-2026-12/F1-selector-model-successor.candidate.yaml": (
+            "sha256:18e2e22e3b411bdd74d6be98725844670c306f8eb054d8a55b5cef421580a137"
+        ),
+        "docs/candidates/scu-2026-12/F1-successor-profiles.candidate.yaml": (
+            "sha256:fc8064ae4295fe003b7d8d3d78ba0f622dcf9a5bc53dddcf36969256abc7160e"
+        ),
+    },
+    "selector_model": "l9.selector-model/global@2",
+}
 _CLOSURE_ROOTS = "contracts"
 _CLOSURE_EDGE = "source_invariants"
 _CLOSURE_TARGET = "invariants"
@@ -875,9 +893,24 @@ def _succession_criterion(
                 },
             )
 
+    # A successor using reference_closure keeps a predecessor's exact-id invariant selector when
+    # the closure selects that record: the selection is preserved, now computed instead of
+    # enumerated. Only records the effective selection still carries count as kept, so a
+    # record the closure does not reach is still a removal that must be declared.
+    closure = membership_closure(authority, profile)
+    derived = (
+        {
+            f'$.{closure["target_source_class"]}[?(@.id=="{member["id"]}")]'
+            for member in closure["members"]
+        }
+        if closure is not None
+        else set()
+    )
     removed: list[dict[str, Any]] = []
     for source_class, spec in predecessor_sources.items():
         kept = set((record["sources"].get(source_class) or {}).get("selectors") or [])
+        if closure is not None and source_class == closure["target_source_class"]:
+            kept |= derived
         removed.extend(
             {"source_class": source_class, "selector": selector}
             for selector in (spec or {}).get("selectors") or []
@@ -1219,6 +1252,10 @@ def membership_closure(
     return {
         "operation": MEMBERSHIP_CLOSURE_OPERATION,
         "pending_admission": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+        "candidate": {
+            key: MEMBERSHIP_CLOSURE_CANDIDATE[key]
+            for key in ("status", "repository", "revision", "selector_model")
+        },
         "target_source_class": _CLOSURE_TARGET,
         "roots": {
             "source_class": _CLOSURE_ROOTS,
@@ -1585,6 +1622,7 @@ def verify_projection_artifact(
             "pass",
             operation=closure["operation"],
             pending_admission=closure["pending_admission"],
+            candidate=closure["candidate"],
             roots={
                 key: closure["roots"][key]
                 for key in ("source_class", "ref", "digest", "selected")
