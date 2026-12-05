@@ -647,3 +647,225 @@ def test_audit_empty_harness_with_wrong_installed_conformance_is_refused(tmp_pat
     assert code == 1
     assert out == ""
     assert "l9-conformance" in err
+
+
+# M6 (lane T3): transcribe an l9-conformance receipt into a baseline record, never by hand. A
+# receipt verdict is mapped only where it determines the count class (pass -> valid_pass,
+# fail -> assertion_failure); `error` / `unresolved` take their class only from a structured
+# per-case diagnostic, recorded with its digest, or the transcription is refused naming them.
+
+import shutil  # noqa: E402
+
+import pytest  # noqa: E402
+
+_STATE = _ROOT / "docs/evidence/realization-fidelity-w4/STATE/rehearsal-354a177"
+_STRUCTURAL = (
+    "schema",
+    "status",
+    "subject",
+    "subject_source_revision",
+    "pins",
+    "case_total",
+    "executed_cases",
+    "counts",
+    "conformance_receipt",
+    "suite_ir",
+    "suite_digest",
+    "closure_digest",
+    "venv_receipt",
+)
+
+
+def _state_run(tmp_path: Path) -> Path:
+    run = tmp_path / "run"
+    (run / "closure").mkdir(parents=True)
+    for name in ("conformance-receipt.json", "venv-receipt.json"):
+        shutil.copy(_STATE / name, run / name)
+    shutil.copy(_STATE / "closure/fixture-ir.json", run / "closure/fixture-ir.json")
+    return run
+
+
+def _state_case_ids() -> list[str]:
+    receipt = json.loads((_STATE / "conformance-receipt.json").read_text())
+    return sorted(
+        {
+            case["case_id"]
+            for obligation in receipt["observation_or_outcome"]["obligations"]
+            for case in obligation.get("cases") or []
+        }
+    )
+
+
+def _transcribe(run: Path, *extra: str) -> int:
+    committed = json.loads((_STATE / "baseline.json").read_text())
+    return tool.main(
+        [
+            "suite_baseline.py",
+            "transcribe",
+            str(run / "baseline.json"),
+            "--receipt",
+            "conformance-receipt.json",
+            "--venv-receipt",
+            "venv-receipt.json",
+            "--suite-ir",
+            "closure/fixture-ir.json",
+            "--subject",
+            committed["subject"],
+            "--command",
+            committed["command"],
+            "--counting-basis",
+            committed["counting_basis"],
+            "--note",
+            committed["note"],
+            *extra,
+        ]
+    )
+
+
+def test_transcribe_refuses_a_receipt_alone_naming_the_undeterminable_cases(
+    tmp_path, capsys
+):
+    run = _state_run(tmp_path)
+    assert _transcribe(run) == 1
+    err = capsys.readouterr().err
+    assert "UNDETERMINED_COUNT_CLASS" in err
+    assert "70 case(s)" in err
+    assert "state.create.commits_revision_zero" in err
+    assert not (run / "baseline.json").exists()
+
+
+def test_transcribe_refuses_the_committed_unstructured_diagnostic(tmp_path, capsys):
+    """runner-diagnostic/summary.json names one terminal error, not a class per case."""
+    run = _state_run(tmp_path)
+    shutil.copy(_STATE / "runner-diagnostic/summary.json", run / "summary.json")
+    assert _transcribe(run, "--diagnostic", "summary.json") == 1
+    err = capsys.readouterr().err
+    assert "no per-case 'case_classes'" in err
+    assert not (run / "baseline.json").exists()
+
+
+def test_transcribe_reproduces_every_structural_field_of_the_state_baseline(
+    tmp_path, capsys
+):
+    run = _state_run(tmp_path)
+    diagnostic = {
+        "schema": tool.DIAGNOSTIC_SCHEMA,
+        "case_classes": {case: "fixture_setup_error" for case in _state_case_ids()},
+    }
+    (run / "diagnostic.json").write_text(json.dumps(diagnostic))
+    assert _transcribe(run, "--diagnostic", "diagnostic.json") == 0
+    written = json.loads((run / "baseline.json").read_text())
+    committed = json.loads((_STATE / "baseline.json").read_text())
+    assert {k: written[k] for k in _STRUCTURAL} == {
+        k: committed[k] for k in _STRUCTURAL
+    }
+    assert written["diagnostic"] == {
+        "path": "diagnostic.json",
+        "sha256": "sha256:"
+        + hashlib.sha256((run / "diagnostic.json").read_bytes()).hexdigest(),
+    }
+    assert written["caller_supplied"] == [
+        "command",
+        "counting_basis",
+        "note",
+        "subject",
+    ]
+    for field in ("command", "counting_basis", "note"):
+        assert written[field] == committed[field]
+    # The existing checker judges the transcription, unchanged.
+    capsys.readouterr()
+    code, out, _ = tool.evaluate(run / "baseline.json")
+    assert code == 0
+    assert out.startswith("STRUCTURE: PASS")
+
+
+def test_transcribe_maps_only_determined_verdicts_without_a_diagnostic(tmp_path):
+    receipt = json.loads((_STATE / "conformance-receipt.json").read_text())
+    obligations = receipt["observation_or_outcome"]["obligations"]
+    for obligation in obligations:
+        for case in obligation.get("cases") or []:
+            case["verdict"] = "pass" if case["case_id"] < "state.m" else "fail"
+    assert tool.case_counts(receipt, None) == (
+        {
+            **{k: 0 for k in tool.COUNT_KEYS},
+            "valid_pass": sum(1 for c in _state_case_ids() if c < "state.m"),
+            "assertion_failure": sum(1 for c in _state_case_ids() if c >= "state.m"),
+        },
+        len(_state_case_ids()),
+    )
+
+
+def test_transcribe_refuses_a_case_with_conflicting_verdicts():
+    receipt = json.loads((_STATE / "conformance-receipt.json").read_text())
+    obligations = [
+        o for o in receipt["observation_or_outcome"]["obligations"] if o.get("cases")
+    ]
+    case_id = obligations[0]["cases"][0]["case_id"]
+    seen = 0
+    for obligation in obligations:
+        for case in obligation["cases"]:
+            if case["case_id"] == case_id:
+                case["verdict"] = "pass" if seen == 0 else "fail"
+                seen += 1
+    assert seen > 1
+    with pytest.raises(tool.TranscriptionRefused, match="conflicting verdicts"):
+        tool.case_counts(receipt, None)
+
+
+def test_transcribe_refuses_a_diagnostic_class_outside_count_keys():
+    receipt = json.loads((_STATE / "conformance-receipt.json").read_text())
+    classes = {case: "fixture_setup_error" for case in _state_case_ids()}
+    classes[_state_case_ids()[0]] = "flaky"
+    with pytest.raises(tool.TranscriptionRefused, match="outside COUNT_KEYS"):
+        tool.case_counts(receipt, classes)
+
+
+def _state_diagnostic(run: Path) -> None:
+    (run / "diagnostic.json").write_text(
+        json.dumps(
+            {
+                "schema": tool.DIAGNOSTIC_SCHEMA,
+                "case_classes": {c: "fixture_setup_error" for c in _state_case_ids()},
+            }
+        )
+    )
+
+
+def test_transcribe_refuses_a_suite_ir_the_receipt_did_not_execute(tmp_path, capsys):
+    """Codex P1 (#108): the supplied fixture IR must be the one the receipt is bound to."""
+    run = _state_run(tmp_path)
+    _state_diagnostic(run)
+    ir_path = run / "closure/fixture-ir.json"
+    ir = json.loads(ir_path.read_text())
+    other = "sha256:" + "0" * 64
+    ir["subject"]["closure_digest"] = other
+    ir["provenance"]["closure_digest"] = other
+    ir_path.write_text(json.dumps(ir))
+    assert _transcribe(run, "--diagnostic", "diagnostic.json") == 1
+    err = capsys.readouterr().err
+    assert "SUITE_IR_MISMATCH" in err
+    assert not (run / "baseline.json").exists()
+
+
+def test_a_refused_transcription_leaves_an_existing_baseline_intact(tmp_path):
+    """Codex P2 (#108): a refusal never overwrites or deletes evidence already on disk."""
+    run = _state_run(tmp_path)
+    _state_diagnostic(run)
+    existing = b'{"existing": "baseline"}\n'
+    (run / "baseline.json").write_bytes(existing)
+    receipt = json.loads((run / "venv-receipt.json").read_text())
+    for row in receipt["installed"]:
+        if row.get("name") == "constellation-node-sdk":
+            row["commit"] = "f" * 40
+    (run / "venv-receipt.json").write_text(json.dumps(receipt))
+    assert _transcribe(run, "--diagnostic", "diagnostic.json") == 1
+    assert (run / "baseline.json").read_bytes() == existing
+    assert sorted(p.name for p in run.iterdir()) == sorted(
+        [
+            "baseline.json",
+            "closure",
+            "conformance-receipt.json",
+            "diagnostic.json",
+            "venv-receipt.json",
+        ]
+    )

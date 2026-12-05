@@ -177,6 +177,101 @@ def test_a_lock_without_one_source_revision_is_refused(sources):
         )
 
 
+# M4 (lane T3): --schemas and --authority-revision are derived, never chosen by hand. The schemas are
+# the compiler's digest-verified conformance-closure binding (the bytes birth-closure uses); the
+# authority revision is the one revision the copied lock's bytes are bound at (its effective_revision).
+
+
+def _binding_digests() -> dict:
+    binding = yaml.safe_load(
+        (
+            _ROOT / "src/l9_semantic_compiler/resources/conformance/BINDING.yaml"
+        ).read_text()
+    )
+    return binding, {k: v["digest"] for k, v in binding["schemas"].items()}
+
+
+def _lock_revision() -> str:
+    authority = _compiler_lock_authority()
+    return f"{authority['repository']}@{tool.authority_source_revision(authority)}"
+
+
+def test_inputs_are_derived_from_the_lock_and_the_binding(tmp_path):
+    binding, digests = _binding_digests()
+    document = tool.rehearse_specimen(
+        _ROOT / "tests/specimens/l9-state-711da68",
+        compiler_root=_ROOT,
+        driver="l9_state_conformance_harness.driver:create_driver",
+        out=tmp_path,
+    )
+    assert document["authority_revision"] == _lock_revision()
+    assert document["inputs"] == {
+        "authority_revision": {"source": "lock", "path": "semantics.lock.yaml"},
+        "schemas": {
+            "source": "binding",
+            "binding_ref": binding["binding_ref"],
+            "digests": digests,
+        },
+    }
+    assert document["refusals"] == []
+    assert document["stages"]["execution"] == {"status": "pending"}
+
+
+def test_explicit_inputs_are_labelled_as_explicit(tmp_path):
+    document = tool.rehearse_specimen(
+        _ROOT / "tests/specimens/l9-state-711da68",
+        compiler_root=_ROOT,
+        schemas_dir=_ROOT / "tests/specimens/github-semantics-f1-v3.40.0/semantics",
+        authority_revision="Quantum-L9/.github@44e02a090ea0e27f91c8fe3c245e2033ad80699f",
+        driver="l9_state_conformance_harness.driver:create_driver",
+        out=tmp_path,
+    )
+    assert document["inputs"]["schemas"]["source"] == "explicit"
+    assert document["inputs"]["authority_revision"] == {"source": "explicit"}
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        ["--schemas", "tests/specimens/github-semantics-f1-v3.40.0/semantics"],
+        ["--authority-revision", "Quantum-L9/.github@" + "0" * 40],
+    ],
+    ids=["schemas", "authority-revision"],
+)
+def test_the_cli_offers_no_manual_schema_or_authority_choice(tmp_path, flag):
+    argv = [
+        str(_ROOT / "tests/specimens/l9-state-711da68"),
+        "--compiler-root",
+        str(_ROOT),
+        "--driver",
+        "l9_state_conformance_harness.driver:create_driver",
+        "--out",
+        str(tmp_path),
+        *flag,
+    ]
+    with pytest.raises(SystemExit) as refused:
+        tool.main(argv)
+    assert refused.value.code == 2
+
+
+def test_the_cli_rehearses_with_derived_inputs(tmp_path, capsys):
+    code = tool.main(
+        [
+            str(_ROOT / "tests/specimens/l9-state-711da68"),
+            "--compiler-root",
+            str(_ROOT),
+            "--driver",
+            "l9_state_conformance_harness.driver:create_driver",
+            "--out",
+            str(tmp_path),
+        ]
+    )
+    assert code == 0
+    record = json.loads((tmp_path / "rehearsal_record.json").read_text())
+    assert record["authority_revision"] == _lock_revision()
+    assert record["inputs"]["schemas"]["source"] == "binding"
+
+
 def _tree(root: Path) -> dict[str, bytes]:
     return {
         p.relative_to(root).as_posix(): p.read_bytes()
