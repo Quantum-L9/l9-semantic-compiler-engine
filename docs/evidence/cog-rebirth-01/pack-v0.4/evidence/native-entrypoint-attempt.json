@@ -1,0 +1,9 @@
+{
+  "scope": "attempt to enter native product-lock CLI; no engine code ran; no authority object store mounted",
+  "requested_engine_revision": "6bc49d8036de663f6baa2c405c0e4347829fd45e",
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "/opt/pyvenv/bin/python: No module named l9_semantic_compiler\n",
+  "status": "BLOCKED_BEFORE_EXECUTION",
+  "native_product_build": "NOT_RUN"
+}
