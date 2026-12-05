@@ -90,6 +90,11 @@ def prepare(head_tree: Path, inputs: Path) -> list[dict[str, Any]]:
     shutil.copytree(head_tree / "tests/specimens/l9-state-ec92985", ec9)
     ctr_root = inputs / "content-to-record"
     shutil.copytree(ctr._SPECIMEN, ctr_root)
+    # G10: the raw WorkflowSpec omits workflow.calculus_ref; the head's tests compile the
+    # overlaid copy, so both compilers get that same overlaid input.
+    overlay = getattr(ctr, "overlay_calculus_ref", None)
+    if overlay is not None:
+        overlay(ctr_root / "workflow-spec.yaml")
     authority = ctr._canonical_authority_store(inputs / "ctr-authority")
 
     def declared_inputs(args: dict[str, Any]) -> list[str]:
