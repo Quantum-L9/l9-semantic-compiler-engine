@@ -108,8 +108,12 @@ Additive; nothing above changes for `product.kind: node`.
   - refuses a product that exposes Gate actions through an inbound adapter or a transport contract
     (stage `kind`, `dependency_declares_gate_actions`; basis: `product_kinds.yaml` forbids implicit
     Gate registration and remote invocation as canonical consumption for a dependency);
-  - refuses at stage `binding` with the typed refusal above when no admitted binding applies, or
-    when the supplied binding is not one of the kind's;
+  - checks the binding first (`check_target_binding`, run for every kind before any other stage)
+    and raises a typed error, never an aggregate refusal: the `UNRESOLVED_REFERENCE` above when
+    no admitted binding applies to a non-node kind, `TARGET_CAPABILITY_INSUFFICIENT` when an
+    explicit binding applies to another kind (for `node` too), `TARGET_BINDING_MISSING` when a
+    non-node kind names a binding the catalog does not hold. Each carries `field:
+    --target-binding` and `product_kind`, the keys the factory caller keys on;
   - otherwise lowers the product (Stages 13-14) under its binding and refuses on any realization
     blocker (stage `implementation`);
   - refuses `--birth-ready` (stage `birth_ready`), because ADR-0010 acceptance is defined over a
@@ -121,6 +125,8 @@ Additive; nothing above changes for `product.kind: node`.
   in-memory catalog by `tests/test_dependency_realization_seam.py`; the CLI and every real compile
   never read it.
 - **Evidence:** `tests/test_dependency_realization_seam.py`. The node selection and node closure
-  files are byte-identical to digests captured at base `6fa635d`. With the synthetic binding, the
+  files are byte-identical to digests captured at base `6fa635d`, and `birth-closure` for a node
+  writes identical bytes with `--target-binding l9.binding/python-gate-node@1` and with the flag
+  omitted. With the synthetic binding, the
   compiler's own `dependency` topology is lowered and then refused for genuine product facts (no
   declared conformance driver; its compile port has no bound implementation), never at a node stage.

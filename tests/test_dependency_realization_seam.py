@@ -29,7 +29,10 @@ from typing import Any
 import pytest
 import yaml
 
-from l9_semantic_compiler.engine.errors import UnresolvedReference
+from l9_semantic_compiler.engine.errors import (
+    TargetCapabilityInsufficient,
+    UnresolvedReference,
+)
 from l9_semantic_compiler.passes import binding_selection
 from l9_semantic_compiler.product import birth_closure as bc
 from l9_semantic_compiler.product import compiler as product_compiler
@@ -183,17 +186,15 @@ def test_2_dependency_never_falls_back_to_a_node_binding() -> None:
 def test_2_dependency_closure_refuses_at_the_binding_stage(
     node_stage_forbidden: list[str],
 ) -> None:
-    with pytest.raises(bc.BirthClosureRefused) as caught:
+    # Binding stage: the typed UNRESOLVED_REFERENCE itself, before any other stage runs.
+    with pytest.raises(UnresolvedReference) as caught:
         bc.compile_birth_closure(target_binding=NODE_BINDING, **_dependency())
-    refusals = _refusal(caught)
-    binding = [r for r in refusals if r["stage"] == "binding"]
-    assert (
-        binding
-        and binding[0]["code"] == "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
-    )
+    diagnostics = caught.value.diagnostics
+    assert diagnostics["field"] == "--target-binding"
+    assert diagnostics["product_kind"] == "dependency"
+    assert diagnostics["revision"] == ADMITTED_REVISION
     for token in ("dependency", ADMITTED_REVISION, PENDING):
-        assert token in binding[0]["detail"]
-    assert not [r for r in refusals if r["stage"] == "node"]
+        assert token in str(caught.value)
     assert node_stage_forbidden == []
 
 
@@ -335,14 +336,29 @@ def test_5_the_compilers_own_dependency_declares_no_gate_actions() -> None:
 def test_2_a_node_binding_supplied_for_a_dependency_is_refused_not_used(
     node_stage_forbidden: list[str],
 ) -> None:
-    with pytest.raises(bc.BirthClosureRefused) as caught:
+    with pytest.raises(TargetCapabilityInsufficient) as caught:
         bc.compile_birth_closure(target_binding=NODE_BINDING, **_dependency())
-    binding = [r for r in _refusal(caught) if r["stage"] == "binding"]
-    assert [r["code"] for r in binding] == [
-        "target_binding_not_applicable_to_product_kind"
-    ]
-    assert SYNTHETIC_ID in binding[0]["detail"]
-    assert not [r for r in _refusal(caught) if r["stage"] in ("node", "implementation")]
+    diagnostics = caught.value.diagnostics
+    assert diagnostics["field"] == "--target-binding"
+    assert diagnostics["product_kind"] == "dependency"
+    assert diagnostics["binding_product_kind"] == "node"
+    assert SYNTHETIC_ID in str(caught.value)
+    assert node_stage_forbidden == []
+
+
+@pytest.mark.usefixtures("synthetic_catalog")
+def test_2_a_dependency_binding_supplied_for_a_node_is_refused_not_used(
+    tmp_path: Path, node_stage_forbidden: list[str]
+) -> None:
+    with pytest.raises(TargetCapabilityInsufficient) as caught:
+        bc.compile_birth_closure(
+            source_revision=tbc.REVISION,
+            **{**tbc._state(tmp_path), "target_binding": SYNTHETIC_ID},
+        )
+    diagnostics = caught.value.diagnostics
+    assert diagnostics["field"] == "--target-binding"
+    assert diagnostics["product_kind"] == "node"
+    assert diagnostics["binding_product_kind"] == "dependency"
     assert node_stage_forbidden == []
 
 
@@ -379,3 +395,51 @@ def test_cli_dependency_refusal_shape_is_frozen(tmp_path: Path) -> None:
         "pending_admission",
     }
     assert diagnostics["pending_admission"] == PENDING
+
+
+def _tree(directory: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(directory).as_posix(): p.read_bytes()
+        for p in sorted(directory.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_cli_explicit_node_binding_is_byte_identical_to_the_omitted_flag(
+    tmp_path: Path,
+) -> None:
+    """The factory peer passes --target-binding for node and omits it otherwise; both agree."""
+    args = tbc._state(tmp_path / "state")
+    out = tmp_path / "out"
+    explicit = tbc._cli(*tbc._cli_args(args, out), "--source-revision", tbc.REVISION)
+    assert explicit.returncode == 0, explicit.stdout + explicit.stderr
+    explicit_tree = _tree(out)
+    argv = tbc._cli_args(args, out)
+    at = argv.index("--target-binding")
+    del argv[at : at + 2]
+    omitted = tbc._cli(*argv, "--source-revision", tbc.REVISION)
+    assert omitted.returncode == 0, omitted.stdout + omitted.stderr
+    assert omitted.stdout == explicit.stdout
+    assert _tree(out) == explicit_tree
+    assert explicit_tree
+
+
+def test_cli_explicit_node_binding_for_a_dependency_is_a_typed_refusal(
+    tmp_path: Path,
+) -> None:
+    """The node binding named for a dependency is never used.
+
+    Against the admitted catalog the kind has no binding at all, so the binding stage refuses with
+    the frozen UNRESOLVED_REFERENCE first; with a dependency binding admitted (the synthetic
+    catalog, API-level tests above) the same explicit node binding is TARGET_CAPABILITY_INSUFFICIENT.
+    """
+    argv = tbc._cli_args(_dependency(), tmp_path / "out")
+    assert NODE_BINDING in argv
+    result = tbc._cli(*argv, "--source-revision", "6fa635d")
+    assert result.returncode == 2, result.stderr
+    report = yaml.safe_load(result.stdout)
+    assert report["status"] == "refused"
+    assert report["typed_failure"] == "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
+    assert report["diagnostics"]["field"] == "--target-binding"
+    assert report["diagnostics"]["product_kind"] == "dependency"
+    assert report["diagnostics"]["pending_admission"] == PENDING

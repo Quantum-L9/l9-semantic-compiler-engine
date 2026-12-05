@@ -60,6 +60,8 @@ from ..engine.canonical import digest, digest_bytes
 from ..engine.errors import (
     OutputPathForbidden,
     SemanticCompilerError,
+    TargetBindingMissing,
+    TargetCapabilityInsufficient,
     UnsatisfiedPrecondition,
 )
 from ..passes.binding_selection import applicable_bindings, select_target_binding
@@ -185,35 +187,46 @@ def gate_exposure(topology: Mapping[str, Any]) -> list[str]:
     return exposed
 
 
-def _binding_refusals(
+def check_target_binding(
     authority_lock_path: Path, kind: Any, target_binding: str
-) -> list[dict[str, str]]:
-    """Binding stage for a non-node kind: an admitted binding for the kind, never another kind's."""
-    try:
-        authority = _compiler.implementation_authority(authority_lock_path)
-        select_or_refuse = select_target_binding(authority, kind)
-    except SemanticCompilerError as exc:
-        return [
-            {
-                "stage": "binding",
-                "code": exc.typed_ref,
-                "field": "--target-binding",
-                "detail": str(exc),
-            }
-        ]
-    applicable = sorted(str(e.get("id")) for e in applicable_bindings(authority, kind))
-    if target_binding not in applicable:
-        return [
-            {
-                "stage": "binding",
-                "code": "target_binding_not_applicable_to_product_kind",
-                "field": "--target-binding",
-                "detail": f"{target_binding} does not apply to product kind {kind!r}; "
-                f"applicable at {select_or_refuse['catalog_revision']}: "
-                f"{', '.join(applicable)}",
-            }
-        ]
-    return []
+) -> None:
+    """Binding stage: the binding the closure lowers under must be one of the product kind's.
+
+    Raises a typed error whose diagnostics carry ``field: --target-binding`` and ``product_kind``
+    (the keys the factory caller keys on), never an aggregate refusal:
+
+    * a non-node kind with no applicable binding in the pinned catalog: the
+      ``UNRESOLVED_REFERENCE`` of :func:`..passes.binding_selection.select_target_binding`;
+    * an explicit binding whose ``applies_to.product_kind`` is another kind:
+      ``TARGET_CAPABILITY_INSUFFICIENT``; it is never silently used;
+    * a non-node kind naming a binding the catalog does not hold: ``TARGET_BINDING_MISSING``.
+
+    A ``node`` naming an unknown binding keeps its existing node-stage refusal from lowering.
+    """
+    authority = _compiler.implementation_authority(authority_lock_path)
+    if kind != NODE_KIND:
+        select_target_binding(authority, kind)
+    entry = authority.binding(target_binding)
+    diagnostics: dict[str, Any] = {
+        "field": "--target-binding",
+        "product_kind": kind,
+        "binding_ref": target_binding,
+        "revision": authority.revision,
+    }
+    if entry is None:
+        if kind == NODE_KIND:
+            return
+        raise TargetBindingMissing(
+            f"{target_binding} is not a binding of the pinned catalog at {authority.revision}",
+            diagnostics=diagnostics,
+        )
+    applies = (entry.get("applies_to") or {}).get("product_kind")
+    if applies != kind:
+        raise TargetCapabilityInsufficient(
+            f"{target_binding} applies to product kind {applies!r}, not {kind!r}; "
+            f"applicable: {', '.join(sorted(str(e.get('id')) for e in applicable_bindings(authority, kind))) or 'none'}",
+            diagnostics={**diagnostics, "binding_product_kind": applies},
+        )
 
 
 def _lower_without_node(
@@ -318,6 +331,11 @@ def compile_birth_closure(
             )
         return BirthClosure(requirements)
 
+    # Binding stage, before any other: a typed error, never a fallback to another kind's binding.
+    check_target_binding(
+        Path(authority_lock_path), requirements["product_kind"], target_binding
+    )
+
     refusals: list[dict[str, str]] = []
     if not isinstance(source_revision, str) or not source_revision.strip():
         refusals.append(
@@ -370,11 +388,7 @@ def compile_birth_closure(
                     "is invoked through Gate",
                 }
             )
-        binding_refusals = _binding_refusals(
-            Path(authority_lock_path), kind, target_binding
-        )
-        refusals.extend(binding_refusals)
-        lowerable = not exposed and not binding_refusals
+        lowerable = not exposed
 
     binding, schemas = bound_schemas()
     lock = yaml.safe_load(Path(authority_lock_path).read_text()) or {}
