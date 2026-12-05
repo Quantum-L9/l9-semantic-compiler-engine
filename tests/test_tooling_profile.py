@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from workflow_calculus_overlay import overlay_calculus_ref
 from test_node_birth import _birth_args
 from test_python_node import _cli
 
@@ -53,6 +54,9 @@ def _repo_contracts(root: Path, out: Path) -> int:
 def _state(tmp_path: Path) -> Path:
     root = tmp_path / "state"
     shutil.copytree(_EC9, root)
+    overlay_calculus_ref(
+        root / "workflow-spec.yaml"
+    )  # G10: temporary copy only (tests/workflow_calculus_overlay.py)
     (root / "SPECIMEN.yaml").unlink()
     return root
 

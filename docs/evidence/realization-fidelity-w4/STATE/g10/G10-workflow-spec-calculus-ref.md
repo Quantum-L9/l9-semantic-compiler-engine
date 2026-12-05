@@ -64,7 +64,7 @@ the compiler's rehearsal executes anything:
 | birth-closure | exit 0, `closure_compiled` | exit 2, refused at Stage 1 (`workflow.calculus_ref`) |
 | Independent runner: cases | 0 pass, 70 error, 4 not executed | 0 executed; all 74 unresolved |
 | Independent runner: obligations | 24 error, 7 unresolved | all 31 unresolved |
-| Owner of the blocking refusal | Quantum-L9/l9-conformance + closure contract (G1) | Quantum-L9/l9-state (G10) |
+| Owner of the blocking refusal | Quantum-L9/l9-conformance + closure contract (G1) | Quantum-L9/l9-state (G10-P) |
 
 The recorded `rehearsal-354a177/` evidence is left as run. It predates this fix, and its closure compiled only
 because Stage 1 did not enforce the admitted schema.
@@ -73,7 +73,7 @@ because Stage 1 did not enforce the admitted schema.
 
 | # | Gap | Taxonomy class | Owner repository | Evidence |
 |---|---|---|---|---|
-| G10 | l9-state 354a177's `workflow-spec.yaml` omits `workflow.calculus_ref`, which the admitted `l9.schema/workflow-spec@1` requires (rules `calculus_ref_must_resolve`, `blank_or_omitted_values_must_not_be_silently_defaulted`). With Stage 1 enforcing the schema, the product refuses before any later stage runs. | missing product declaration | Quantum-L9/l9-state | `tests/specimens/l9-state-354a177/workflow-spec.yaml:2-9`; `authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml:31-37,85,87`; `g10/birth-closure-after-fix.log` |
+| G10-P | l9-state 354a177's `workflow-spec.yaml` omits `workflow.calculus_ref`, which the admitted `l9.schema/workflow-spec@1` requires (rules `calculus_ref_must_resolve`, `blank_or_omitted_values_must_not_be_silently_defaulted`). With Stage 1 enforcing the schema, the product refuses before any later stage runs. | missing product declaration | Quantum-L9/l9-state | `tests/specimens/l9-state-354a177/workflow-spec.yaml:2-9`; `authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml:31-37,85,87`; `g10/birth-closure-after-fix.log` |
 
 ## Routing issue draft (for Quantum-L9/l9-state; the CTO files it)
 
@@ -99,26 +99,32 @@ because Stage 1 did not enforce the admitted schema.
 >
 > Evidence: `Quantum-L9/l9-semantic-compiler-engine` `docs/evidence/realization-fidelity-w4/STATE/g10/`.
 
-## Test impact of the fix
+## How the existing tests are carried (CTO ruling A)
 
-72 existing tests in 13 modules compile immutable specimens that omit `calculus_ref`. Each now refuses at Stage 1
-with `WorkflowSpec workflow.calculus_ref: required field missing`, and all 72 pass at the base validator. They
-are:
+Enforcing the admitted schema made 72 existing tests in 13 modules refuse at Stage 1, with one message:
+`WorkflowSpec workflow.calculus_ref: required field missing`. All 72 pass at the base validator. The CTO ruled
+this a **fixture defect**: the immutable specimens lack a field that the admitted schema requires.
 
-| Module | Tests |
-|---|---|
-| `tests/test_birth_ready.py` | 12 |
-| `tests/test_rehearsal_state.py` | 9 |
-| `tests/test_birth_closure.py` | 8 |
-| `tests/test_build_stage_gate.py` | 8 |
-| `tests/test_realization_closure.py` | 7 |
-| `tests/test_content_to_record_specimen.py` | 6 |
-| `tests/test_node_docs.py` | 6 |
-| `tests/test_tooling_profile.py` | 6 |
-| `tests/test_node_repo_contracts.py` | 3 |
-| `tests/test_per_class_conformance.py` | 3 |
-| `tests/test_rehearse_product.py` | 2 |
-| `tests/test_a04b_revision_coherence.py` | 1 |
-| `tests/test_missing_node_inputs.py` | 1 |
+- **One shared overlay.** `tests/workflow_calculus_overlay.py` adds `workflow.calculus_ref` to **temporary
+  copies only**, and refuses a path under `tests/specimens`.
+- **The overlay value is not chosen.** It is the compiler's own admitted self-host declaration
+  (`workflow-spec.yaml:10`), read at import and checked against the admitted foundation's
+  `semantic_compiler.yaml:137` `workflow_semantics.workflow_calculus_ref`. Both are `l9.workflow-calculus/global@1`.
+- **Where it applies.** At each module's existing copy point. The `repo-contracts` helpers get an overlaid
+  whole-tree temporary copy, so root-relative paths are unchanged.
+- **Negative tests.** `tests/test_workflow_spec_seed_schema.py` pins the set of committed specimens lacking
+  `calculus_ref` (`content-to-record`, `l9-state-202a630`, `-281712e`, `-354a177`, `-711da68`, `-ae0c3f8`,
+  `-ec92985`). Each raw specimen refuses at Stage 1 with `INVALID_SPEC` naming `workflow.calculus_ref`, and its
+  bytes are unchanged.
+- **Two assertions that move, both explained in the tests:**
+  - `test_content_to_record_specimen.py`: the committed `compiled/` evidence was compiled from the raw specimen,
+    and the fresh compile is overlaid. Everything still matches except `provenance.workflow_spec_digest` (shown
+    to equal the raw vs the overlaid document digest) and the `manifest_digest` that binds it. The committed
+    evidence is not regenerated.
+  - `test_rehearse_product.py`: the pinned 711da68 conformance-IR digest moved. Only the subject/provenance
+    closure and fixture-IR digests differ; obligations and cases are equal.
+- **Result.** The 35 modules that touch specimens, WorkflowSpecs or the compile path: 1058 passed, 4 skipped
+  (the 4 skips are unchanged from base).
 
-How to carry them is raised to the CTO and is not decided here.
+**No overlaid run is presented as a real specimen's result.** The real l9-state @354a177 refuses at Stage 1
+(G10-P).

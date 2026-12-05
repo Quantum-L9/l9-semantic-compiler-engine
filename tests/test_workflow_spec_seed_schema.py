@@ -122,3 +122,55 @@ def test_the_l9_state_354a177_specimen_is_refused_at_stage_1():
     )
     error = _refusal(yaml.safe_load(raw))
     assert error.diagnostics["field"] == "workflow.calculus_ref"
+
+
+# G10 condition 4: every committed specimen whose WorkflowSpec omits workflow.calculus_ref is
+# refused, raw and untouched, at Stage 1 with a typed refusal naming the field. The set is
+# discovered, then pinned, so a specimen cannot silently join or leave it.
+_SPECIMENS = ROOT / "tests" / "specimens"
+_LACKING = sorted(
+    p.parent.name
+    for p in _SPECIMENS.glob("*/workflow-spec.yaml")
+    if "calculus_ref" not in (yaml.safe_load(p.read_text())["workflow"] or {})
+)
+
+
+def test_the_specimens_lacking_calculus_ref_are_exactly_the_known_set():
+    assert _LACKING == [
+        "content-to-record",
+        "l9-state-202a630",
+        "l9-state-281712e",
+        "l9-state-354a177",
+        "l9-state-711da68",
+        "l9-state-ae0c3f8",
+        "l9-state-ec92985",
+    ]
+
+
+@pytest.mark.parametrize("name", _LACKING)
+def test_each_raw_specimen_lacking_calculus_ref_refuses_at_stage_1(name):
+    path = _SPECIMENS / name / "workflow-spec.yaml"
+    before = path.read_bytes()
+    error = _refusal(yaml.safe_load(before))
+    assert isinstance(error, InvalidSpec)
+    assert error.typed_ref == "l9.semantic-compiler.error/INVALID_SPEC"
+    assert error.diagnostics["field"] == "workflow.calculus_ref"
+    assert "calculus_ref" in str(error)
+    assert path.read_bytes() == before
+
+
+def test_the_overlay_refuses_a_committed_specimen():
+    from workflow_calculus_overlay import overlay_calculus_ref
+
+    path = _SPECIMENS / "l9-state-354a177" / "workflow-spec.yaml"
+    before = path.read_bytes()
+    with pytest.raises(AssertionError, match="committed specimen"):
+        overlay_calculus_ref(path)
+    assert path.read_bytes() == before
+
+
+def test_the_overlay_value_is_the_admitted_self_host_declaration():
+    from workflow_calculus_overlay import CALCULUS_REF
+
+    own = yaml.safe_load((ROOT / "workflow-spec.yaml").read_text())
+    assert CALCULUS_REF == own["workflow"]["calculus_ref"]
