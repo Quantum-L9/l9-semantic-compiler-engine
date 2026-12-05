@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import deepcopy
 from typing import Any
 
@@ -301,6 +304,44 @@ _PROJECTION_MECHANICAL = frozenset(
     }
 )
 _PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
+
+# -- computed membership closure (SCU P2, pending admission) -----------------------------------
+# I_effective = I_explicit ∪ I_required_by_selected_contracts. The closure follows exactly one
+# declared reference edge: from the contract records the profile's own selectors select (the
+# roots), through each root's ``source_invariants``, into the invariant ledger. It never walks
+# further (no invariant -> contract -> invariant second hop, no contract -> contract edge), and
+# its members keep canonical ledger order. It is evaluated inside selector execution by adding
+# one exact-id selector per required invariant the profile does not already select, so the
+# result is still a selection of the canonical source and selection equivalence re-proves it.
+#
+# The profile-level opt-in is pending admission: the Foundation successor that names the field
+# and protocol has not been relayed. Until it is, a profile carrying the field is refused unless
+# the caller explicitly enters ``pending_admission_membership_closure()``, which only tests and
+# fixtures do. No admitted profile declares the field, so admitted output is unchanged.
+MEMBERSHIP_CLOSURE_FIELD = "membership_closure"
+MEMBERSHIP_CLOSURE_PROTOCOL = "l9.membership-closure/contract-source-invariants@1"
+MEMBERSHIP_CLOSURE_PENDING_ADMISSION = (
+    "scu-2026-12 P2: the profile-level membership-closure opt-in awaits its Foundation "
+    "successor candidate in Quantum-L9/.github"
+)
+_CLOSURE_ROOTS = "contracts"
+_CLOSURE_EDGE = "source_invariants"
+_CLOSURE_TARGET = "invariants"
+_closure_switch: ContextVar[bool] = ContextVar(
+    "l9_membership_closure_pending_admission", default=False
+)
+
+
+@contextmanager
+def pending_admission_membership_closure() -> Iterator[None]:
+    """Enable the pending-admission closure opt-in for this context only (tests and fixtures)."""
+    token = _closure_switch.set(True)
+    try:
+        yield
+    finally:
+        _closure_switch.reset(token)
+
+
 # A profile's ``forbidden`` categories are evaluated only through criteria its catalog declares
 # in this language; a category the catalog leaves undefined stays unresolved.
 FORBIDDEN_CRITERION_LANGUAGE = {"name": "l9.forbidden-constraint", "version": 1}
@@ -1009,12 +1050,184 @@ def _check_profile_fields(
         )
 
 
+def _check_closure_opt_in(record: dict[str, Any], profile_ref: str) -> None:
+    """Admit the closure opt-in only under the pending-admission switch, in its one shape."""
+    if not _closure_switch.get():
+        raise UnknownSemanticOperator(
+            "membership closure is pending admission and is not realizable for this profile",
+            diagnostics={
+                "profile_ref": profile_ref,
+                "field": MEMBERSHIP_CLOSURE_FIELD,
+                "pending_admission": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+            },
+        )
+    declaration = record[MEMBERSHIP_CLOSURE_FIELD]
+    if declaration != {"protocol": MEMBERSHIP_CLOSURE_PROTOCOL}:
+        raise UnknownSemanticOperator(
+            "membership closure declares a protocol this compiler cannot realize",
+            diagnostics={
+                "profile_ref": profile_ref,
+                "declared": declaration,
+                "supported": {"protocol": MEMBERSHIP_CLOSURE_PROTOCOL},
+            },
+        )
+    sources = record.get("sources")
+    missing = [
+        cls
+        for cls in (_CLOSURE_ROOTS, _CLOSURE_TARGET)
+        if not isinstance(sources, dict) or cls not in sources
+    ]
+    if missing:
+        raise InvalidProfile(
+            "membership closure requires the profile to declare its root and target classes",
+            diagnostics={"profile_ref": profile_ref, "undeclared": missing},
+        )
+
+
+def _closure_reference(value: Any, root: Any) -> str:
+    # An id is spliced into an exact-id selector, so it must be a plain selector string literal.
+    if not isinstance(value, str) or not value or '"' in value or "\\" in value:
+        raise InvalidProfile(
+            "membership closure root cites a reference that is not an exact identifier",
+            diagnostics={"root": root, "edge": _CLOSURE_EDGE, "reference": value},
+        )
+    return value
+
+
+def _record_ids(payload: Any, collection: str, context: str) -> list[str]:
+    records = payload.get(collection) if isinstance(payload, dict) else None
+    if not isinstance(records, list):
+        raise InvalidProfile(
+            "membership closure selection carries no record collection",
+            diagnostics={"collection": collection, "context": context},
+        )
+    ids = []
+    for record in records:
+        identity = record.get("id") if isinstance(record, dict) else None
+        if not isinstance(identity, str) or not identity:
+            raise InvalidProfile(
+                "membership closure requires every selected record to carry its id",
+                diagnostics={"collection": collection, "context": context},
+            )
+        ids.append(identity)
+    return ids
+
+
+def membership_closure(
+    authority: CanonicalAuthority, profile: ResolvedProfile
+) -> dict[str, Any] | None:
+    """The computed closure of a profile that opts in, or None for every other profile.
+
+    Bounded to one edge: the roots are the contract records the profile's own selectors
+    select; each root contributes the ids in its canonical ``source_invariants``; nothing those
+    invariants reference is followed. Returns the effective target selectors (the declared ones,
+    then one exact-id selector per required invariant not already selected, in root order) and
+    every member of the effective target selection in canonical ledger order, each with its
+    provenance: ``explicit`` or ``required_by:<first selected root that cites it>``.
+    """
+    if MEMBERSHIP_CLOSURE_FIELD not in profile.record:
+        return None
+    _check_closure_opt_in(profile.record, profile.ref)
+    sources = profile.record["sources"]
+    roots_source = authority.resolve_source(profile.catalog, _CLOSURE_ROOTS)
+    target_source = authority.resolve_source(profile.catalog, _CLOSURE_TARGET)
+    roots_payload, _ = select_records(
+        roots_source.document.document, sources[_CLOSURE_ROOTS]["selectors"]
+    )
+    root_ids = _record_ids(roots_payload, _CLOSURE_ROOTS, "roots")
+    # The edge is read from the canonical root record, not from the selected fields, so a
+    # profile selecting only some contract fields still closes over the whole citation.
+    canonical_roots = {
+        record.get("id"): record
+        for record in (roots_source.document.document.get(_CLOSURE_ROOTS) or [])
+        if isinstance(record, dict)
+    }
+    explicit_payload, _ = select_records(
+        target_source.document.document, sources[_CLOSURE_TARGET]["selectors"]
+    )
+    explicit = set(_record_ids(explicit_payload, _CLOSURE_TARGET, "explicit"))
+    required_by: dict[str, str] = {}
+    for root in root_ids:
+        cited = canonical_roots[root].get(_CLOSURE_EDGE) or []
+        if not isinstance(cited, list):
+            raise InvalidProfile(
+                "membership closure edge is not a list of references",
+                diagnostics={"root": root, "edge": _CLOSURE_EDGE},
+            )
+        for value in cited:
+            required_by.setdefault(_closure_reference(value, root), root)
+    added = [ref for ref in required_by if ref not in explicit]
+    selectors = list(sources[_CLOSURE_TARGET]["selectors"]) + [
+        f'$.{_CLOSURE_TARGET}[?(@.id=="{ref}")]' for ref in added
+    ]
+    # A cited invariant absent from the ledger fails here, closed, as a missing selector result.
+    effective, _ = select_records(target_source.document.document, selectors)
+    members = [
+        {
+            "id": ref,
+            "provenance": "explicit"
+            if ref in explicit
+            else f"required_by:{required_by[ref]}",
+        }
+        for ref in _record_ids(effective, _CLOSURE_TARGET, "effective")
+    ]
+    return {
+        "protocol": MEMBERSHIP_CLOSURE_PROTOCOL,
+        "pending_admission": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+        "target_source_class": _CLOSURE_TARGET,
+        "roots": {
+            "source_class": _CLOSURE_ROOTS,
+            "ref": roots_source.ref,
+            "digest": roots_source.document.digest,
+            "path": roots_source.document.path,
+            "selected": root_ids,
+        },
+        "edge": _CLOSURE_EDGE,
+        "selectors": selectors,
+        "members": members,
+    }
+
+
+def _selectors_for(
+    profile: ResolvedProfile, source_class: str, closure: dict[str, Any] | None
+) -> list[str]:
+    if closure is not None and source_class == closure["target_source_class"]:
+        return closure["selectors"]
+    return profile.record["sources"][source_class]["selectors"]
+
+
+def membership_closure_inputs(
+    authority: CanonicalAuthority, profile_ref: str, source_ref: str
+) -> list[dict[str, str]]:
+    """Extra receipt inputs for a closure target artifact: the roots source it was closed over."""
+    profile = resolve_projection_profile(authority, profile_ref)
+    closure = membership_closure(authority, profile)
+    if closure is None:
+        return []
+    target = authority.resolve_source(profile.catalog, closure["target_source_class"])
+    if target.ref != source_ref:
+        return []
+    roots = closure["roots"]
+    return [
+        {
+            "ref": roots["ref"],
+            "digest": roots["digest"],
+            "revision": authority.revision,
+            "path": roots["path"],
+        }
+    ]
+
+
 def resolve_projection_profile(
     authority: CanonicalAuthority, profile_ref: str
 ) -> ResolvedProfile:
     profile = authority.resolve_profile(profile_ref)
     record = profile.record
-    _check_profile_fields(record, _PROJECTION_MECHANICAL, _PROJECTION_DECLARED)
+    mechanical = _PROJECTION_MECHANICAL
+    if MEMBERSHIP_CLOSURE_FIELD in record:
+        _check_closure_opt_in(record, profile_ref)
+        mechanical = mechanical | {MEMBERSHIP_CLOSURE_FIELD}
+    _check_profile_fields(record, mechanical, _PROJECTION_DECLARED)
     declared_protocol(record, profile_ref)
     sources = record.get("sources")
     if not isinstance(sources, dict) or not sources:
@@ -1160,6 +1373,21 @@ def project_profile(
         if declared_protocol(profile.record, profile.ref) is not None
         else None
     )
+    closure = membership_closure(authority, profile)
+    if closure is not None and closure["target_source_class"] in classes:
+        # The target's bytes depend on the roots source, so the request must pin it too.
+        roots = closure["roots"]
+        if roots["source_class"] not in classes:
+            raise InvalidRequest(
+                "a membership-closure target is projected only with its pinned root source",
+                diagnostics={
+                    "profile_ref": profile.ref,
+                    "target_source_class": closure["target_source_class"],
+                    "root_source_class": roots["source_class"],
+                    "source_classes": classes,
+                },
+            )
+        _verify_pin("source", roots["ref"], source_pins[roots["ref"]], roots["digest"])
     artifacts = []
     for source in resolved:
         _verify_pin(
@@ -1167,7 +1395,7 @@ def project_profile(
         )
         payload, _ = select_records(
             source.document.document,
-            profile.record["sources"][source.source_class]["selectors"],
+            _selectors_for(profile, source.source_class, closure),
         )
         if registered is not None:
             # validate_projected_payload: the verified source class selects the descriptor.
@@ -1289,8 +1517,11 @@ def verify_projection_artifact(
     criteria["source_currentness"] = _criterion(
         "pass", digest=source.document.digest, revision=authority.revision
     )
+    closure = membership_closure(authority, profile)
+    if closure is not None and source_class != closure["target_source_class"]:
+        closure = None
     expected_payload, coverage = select_records(
-        source.document.document, profile.record["sources"][source_class]["selectors"]
+        source.document.document, _selectors_for(profile, source_class, closure)
     )
     if not _selection_matches(normalize(expected_payload), artifact["payload"]):
         raise SemanticDivergence(
@@ -1304,6 +1535,20 @@ def verify_projection_artifact(
             ),
         )
     criteria["selection_equivalence"] = _criterion("pass", selectors=len(coverage))
+    if closure is not None:
+        # Re-derived from the governing authority, so a changed root source refutes the
+        # artifact through selection equivalence above rather than being receipted here.
+        criteria["membership_closure"] = _criterion(
+            "pass",
+            protocol=closure["protocol"],
+            pending_admission=closure["pending_admission"],
+            roots={
+                key: closure["roots"][key]
+                for key in ("source_class", "ref", "digest", "selected")
+            },
+            edge=closure["edge"],
+            members=closure["members"],
+        )
     if declared_protocol(profile.record, profile.ref) is None:
         criteria["payload_schema"] = _payload_schema_criterion(
             authority, profile.record, artifact["payload"]

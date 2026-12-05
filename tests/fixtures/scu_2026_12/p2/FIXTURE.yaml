@@ -1,0 +1,33 @@
+schema: l9.semantic-compiler.scu-witness-fixture/v1
+purpose: 'Exact Quantum-L9/.github semantics bytes at the admitted revision this compiler pins
+  (product/compiler.py _CANONICAL_AUTHORITY_REVISION, v3.47.0, ADR-044). Evidence for SCU P2
+  (computed membership closure) and its byte-identity regression, never semantic authority.'
+authority_class: evidence
+semantic_owner: Quantum-L9/.github
+campaign: scu-2026-12
+lane: P2
+rules:
+- fixture_is_evidence_not_semantic_authority
+- fixture_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- tests_must_not_mutate_the_fixture_in_place
+- tests_commit_the_fixture_into_a_temporary_repository_with_a_fixed_identity_and_fixed_dates
+- every_edit_a_test_makes_is_a_new_commit_in_that_temporary_repository
+provenance:
+  source_repository: Quantum-L9/.github
+  source_revision: 95015fcb19fa5125073d38b1f706088676853598
+  source_root: semantics
+  source_root_tree: c2780e75b6707d4a3e71322bfde05ae79812c786
+  retrieved: '2026-12-05'
+  retrieval: git archive <source_revision> semantics (object store, not a working tree)
+archive:
+  path: semantics.tar.gz
+  sha256: 490762ba3aa3c7ebf02bda50d8352577ab4c2af8ec5fb476410b386ddf33aedf
+  members: 121
+  format: gzip (mtime 0, no name) of a ustar tar; members sorted by path, mode 0644, uid/gid 0, mtime 0
+baseline:
+  path: baseline.json
+  captured_with: compiler main 08e7f3422d4ab6a21e56cec21bea1d61cf84b325 (v0.19.0), src exported with git
+    archive, before any P2 change
+  command: PYTHONPATH=<main src> python3 tests/fixtures/scu_2026_12/p2/compile_all.py
+    tests/fixtures/scu_2026_12/p2/semantics.tar.gz <empty workdir>
+  compiled_profiles: 74
