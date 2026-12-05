@@ -114,7 +114,7 @@ merged. **Blocked** means the lane cannot proceed until a named owner acts. Evid
 | A01 | 1 | On main: baseline of the pinned revision (`dcd9d009` at the time), the nine catalog pins and the full-suite baseline | `A01-baseline.md` |
 | A02 | 1 | On main: delta between the pinned authority, what the passes consume, and the historical specimens | `A02-authority-delta.md` |
 | A04b | 1 | On main (#79): pin `dcd9d009` (v3.36.0) → `acbd296b` (v3.46.0), bytes proven; replays kept distinct | `A04b-pin-move.md` |
-| A04c | 1 | On main (#88): pin `acbd296b` → `95015fcb` (v3.47.0). Its AC-03 receipt is the level-3 evidence; it is a sub-obligation of this lane, not a separate lane (#91, open) | `A04c-pin-move.md`; AC-03: `A04c-admission-closure.md` on #91 |
+| A04c | 1 | On main (#88): pin `acbd296b` → `95015fcb` (v3.47.0). Its AC-03 receipt is the level-3 evidence; it is a sub-obligation of this lane, not a separate lane (#91, merged as `e3a7e4a`) | `A04c-pin-move.md`; AC-03: `A04c-admission-closure.md` |
 | B01 | 2 | On main: the compiler checks provider independence and name membership, never per-token compatibility | `B01-provider-closure.md` |
 | B02a | 2 | On main (#87): one admitted provider-compatibility evaluator, proven on 32 canonical fixtures; no manifest result changed | `B02-provider-compatibility.md` |
 | B02b | 2 | Blocked (BLK-1): no admitted product-side source for required capabilities, deployment profile and server version, so no ProductManifest field can carry the result | `B02-provider-compatibility.md` §B02b |

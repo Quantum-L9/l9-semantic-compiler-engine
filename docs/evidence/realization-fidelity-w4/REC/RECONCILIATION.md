@@ -35,7 +35,7 @@ thread, already resolved and outdated.
 |---|---|---|---|
 | #89 | merged on auditor PASS | `d75106f9a1fb065dbe747a415e9faeb8b4998797` | `1cc1a9e` |
 | #90 | merged on auditor PASS | `11fb69d33ba9ac8e88edb2251694bf6c0238fd64` | `bebf946` |
-| #91 | open; owned by this lane | — | audit pending at `16c7b8c` |
+| #91 | merged on auditor PASS | `e3a7e4a527a749a667b21200c34c6057b8d2a9ba` | `16c7b8c` |
 
 #89's `B03-runtime-qualification.md`, now on `main`, cites this file
 (`docs/evidence/realization-fidelity-w4/REC/RECONCILIATION.md`) for its 114-pass re-run. That citation
@@ -132,7 +132,8 @@ All three successful locks have digest
 
 ### 2.3 Defect found and fixed on #90's branch (`157dc7a`, then `bebf946`)
 
-At `ff8ede3`, #90 carried an AUDIT FAIL with two findings. Both are real; this lane reproduced them.
+At `ff8ede3`, #90 carried an AUDIT FAIL with two findings (the posted verdict is issue comment
+7412177266). Both are real; this lane reproduced them.
 
 1. **§4 source-hash rows.** The rows for `l9-state-711da68` (52 files, `sha256:07497f47…`) and
    `content-to-record` (`sha256:dca73205…`) are not the hash of the committed tree. The doc's own
