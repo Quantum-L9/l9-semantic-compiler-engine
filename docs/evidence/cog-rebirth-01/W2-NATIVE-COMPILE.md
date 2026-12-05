@@ -103,13 +103,13 @@ Dispositions: **G** generated (emitted by the compiler from the roots and admitt
 |---|---|---|---|
 | `resolved_manifest_gate:repository_structure_realized` | local spec gap (product-owned residual) | Declared roots do not exist in a semantic-only seed. The compiler is right to refuse, and it fakes nothing. | W4 realization |
 | U02R (RS) | local spec gap: publication-only fact | Name availability and identity continuity are factory and owner facts, not compile facts | factory / W6 |
-| U03 (PT, RS, WS) | binding gap: owner scope | WorkflowSpec/RepositorySpec schema comes from the compiler's assumed-admitted bundle, and admitted `.github` does not own it | .github semantic owner + compiler CTO |
+| U03 (PT, RS, WS) | global meaning gap: schema owner not admitted (corrected from "binding gap: owner scope" at audit F103-1) | The schema meaning has no admitted owner, so there is nothing for a binding to bind to. `.github@95015fcb semantics/product_topology.schema.yaml:546-548` disclaims the RepositorySpec schema, and `l9.schema/workflow-spec@1` / `l9.workflow-calculus/global@1` exist only in the compiler's `assumed_admitted_bundle` (engine `semantics.lock.yaml:2-10,85-86`). See UNKNOWNS.md. | .github semantic owner (admission) + compiler CTO |
 | U04 (PT) | conformance gap | No independent `core` profile is declared or bound for this dependency | l9-conformance owner |
 | U04 (WS) | binding gap | No admitted executable binding for the workflow's predicates | binding owner / compiler CTO |
 | U05 (RS) | local spec gap (+ factory compatibility, see W3) | `build_system: unknown` is declared by the product | Cog owner; factory |
 | `birth-closure` UNRESOLVED_REFERENCE (run4) | **binding gap** (primary) and **compiler-owned capability gap** (secondary): RW-1 | Catalog at `95015fcb` has exactly one target binding, `l9.binding/python-gate-node@1`, `applies_to.product_kind: node`. Separately, `passes/binding_selection.py:22-23,38-42` admits only `technology: python` + `transport_technology: gate-sdk` as a lowering, so a future dependency binding of another transport would not be selected either. | .github binding owner; compiler CTO |
 
-No refusal is classified as a global meaning gap: no representation-loss counterexample was found. No compiler output contradicted the roots.
+U03 is the only global meaning gap. It concerns admission of schemas that already exist (an owner is missing), not new meaning: no representation-loss counterexample was found, and no new global primitive is proposed. No compiler output contradicted the roots.
 
 ## RW-1 — red witness (recorded, not fixed in this PR)
 
