@@ -24,13 +24,15 @@ def _g10_overlay(monkeypatch):
     Stage 1 (tests/test_workflow_spec_seed_schema.py). These tests exercise the later stages,
     so the rehearsal's own temporary product copy gets the shared overlay; the committed
     specimen bytes are never touched (tests/workflow_calculus_overlay.py)."""
-    product_copy = tool._product_copy
+    product_copy = tool.product_copy
 
     def overlaid(specimen, compiler_root, into):
         root = product_copy(specimen, compiler_root, into)
         overlay_calculus_ref(root / "workflow-spec.yaml")
         return root
 
+    # Both names: `_product_copy` is the alias of the public `product_copy` (T2, M2).
+    monkeypatch.setattr(tool, "product_copy", overlaid)
     monkeypatch.setattr(tool, "_product_copy", overlaid)
 
 
@@ -173,3 +175,76 @@ def test_a_lock_without_one_source_revision_is_refused(sources):
         tool.authority_source_revision(
             {"repository": "Quantum-L9/.github", "current_global_sources": sources}
         )
+
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(root).as_posix(): p.read_bytes()
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_prepare_into_is_the_public_cli_over_the_product_copy(tmp_path, capsys):
+    # M2 (W4-EVO FRONTIER): the rehearsal copy had no CLI, so W4-STATE called _product_copy
+    # through a hand-written shim. --prepare-into is that copy, through the tool's own CLI.
+    specimen = _ROOT / "tests/specimens/l9-state-354a177"
+    code = tool.main(
+        [
+            str(specimen),
+            "--compiler-root",
+            str(_ROOT),
+            "--prepare-into",
+            str(tmp_path / "cli"),
+        ]
+    )
+    assert code == 0
+    printed = Path(capsys.readouterr().out.strip())
+    assert printed == tmp_path / "cli" / specimen.name
+    direct = tool.product_copy(specimen, _ROOT, tmp_path / "direct")
+    assert _tree(printed) == _tree(direct)
+    assert (printed / "semantics.lock.yaml").is_file()
+    assert (printed / "tests").is_dir()
+    assert tool._product_copy is tool.product_copy
+
+
+def test_prepare_into_takes_no_rehearsal_flags(tmp_path):
+    with pytest.raises(SystemExit) as raised:
+        tool.main(
+            [
+                str(_ROOT / "tests/specimens/l9-state-354a177"),
+                "--compiler-root",
+                str(_ROOT),
+                "--prepare-into",
+                str(tmp_path),
+                "--out",
+                str(tmp_path / "out"),
+            ]
+        )
+    assert raised.value.code == 2
+    assert not (tmp_path / "l9-state-354a177").exists()
+
+
+def test_a_rehearsal_still_requires_its_flags(tmp_path):
+    with pytest.raises(SystemExit) as raised:
+        tool.main(
+            [
+                str(_ROOT / "tests/specimens/l9-state-354a177"),
+                "--compiler-root",
+                str(_ROOT),
+                "--out",
+                str(tmp_path / "out"),
+            ]
+        )
+    assert raised.value.code == 2
+
+
+def test_prepare_into_refuses_an_existing_copy(tmp_path, capsys):
+    specimen = _ROOT / "tests/specimens/l9-state-354a177"
+    (tmp_path / specimen.name).mkdir()
+    code = tool.main(
+        [str(specimen), "--compiler-root", str(_ROOT), "--prepare-into", str(tmp_path)]
+    )
+    assert code == 2
+    assert "already exists" in capsys.readouterr().err
+    assert list((tmp_path / specimen.name).iterdir()) == []
