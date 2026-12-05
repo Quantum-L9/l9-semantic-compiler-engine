@@ -54,6 +54,7 @@ from .projection import (
     MEMBERSHIP_CLOSURE_SELECTOR,
     SELECTOR_MODEL_REF,
     _require_selector_language,
+    closure_execution_selectors,
     resolve_composition_profile,
     resolve_projection_profile,
 )
@@ -732,6 +733,14 @@ def _resolve_candidate_inputs(request: dict[str, Any]) -> dict[str, Any]:
     grammar_by_ref = {item["ref"]: item for item in grammar_pins}
     used_grammars: set[str] = set()
     results = []
+    # reference_closure executes as its closure-expanded selectors; unchanged otherwise.
+    execution = closure_execution_selectors(
+        {
+            source["source_class"]: selectors
+            for source, _, selectors in resolved_sources
+        },
+        {source["source_class"]: document for source, document, _ in resolved_sources},
+    )
     for source, document, selectors in resolved_sources:
         matches = [
             item
@@ -783,7 +792,9 @@ def _resolve_candidate_inputs(request: dict[str, Any]) -> dict[str, Any]:
                 diagnostics={"source_class": source["source_class"]},
             )
         # Prove source/grammar scope and selector support without returning a schema.
-        project_selected_grammar(document, selectors, grammar_doc["grammar"])
+        project_selected_grammar(
+            document, execution[source["source_class"]], grammar_doc["grammar"]
+        )
         results.append(
             {
                 **source,
