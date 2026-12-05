@@ -117,6 +117,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_failures.py \
 		tests/test_seeds.py \
 		tests/test_selfhost.py \
+		tests/scu_2026_12_audit/test_audit_112_a0_census_citations.py \
 		tests/test_observation.py \
 		tests/test_recovery.py \
 		tests/test_hardening.py \
