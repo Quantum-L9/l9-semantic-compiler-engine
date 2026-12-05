@@ -234,8 +234,8 @@ def test_4_synthetic_dependency_drives_lowering_and_the_closure_without_a_node_s
 
     def _spy(*args: Any, **kwargs: Any) -> Any:
         implementation = real(*args, **kwargs)
-        lowered.append(implementation.ir["target"]["binding_ref"])
-        assert implementation.ir["target"] == {
+        lowered.append(implementation.implementation_ir["target"]["binding_ref"])
+        assert implementation.implementation_ir["target"] == {
             "binding_ref": SYNTHETIC_ID,
             "technology": "python",
         }
@@ -329,3 +329,18 @@ def test_5_a_dependency_that_declares_gate_actions_is_refused(
 def test_5_the_compilers_own_dependency_declares_no_gate_actions() -> None:
     topology = yaml.safe_load((ROOT / "product-topology.yaml").read_text("utf-8"))
     assert bc.gate_exposure(topology) == []
+
+
+@pytest.mark.usefixtures("synthetic_catalog")
+def test_2_a_node_binding_supplied_for_a_dependency_is_refused_not_used(
+    node_stage_forbidden: list[str],
+) -> None:
+    with pytest.raises(bc.BirthClosureRefused) as caught:
+        bc.compile_birth_closure(target_binding=NODE_BINDING, **_dependency())
+    binding = [r for r in _refusal(caught) if r["stage"] == "binding"]
+    assert [r["code"] for r in binding] == [
+        "target_binding_not_applicable_to_product_kind"
+    ]
+    assert SYNTHETIC_ID in binding[0]["detail"]
+    assert not [r for r in _refusal(caught) if r["stage"] in ("node", "implementation")]
+    assert node_stage_forbidden == []

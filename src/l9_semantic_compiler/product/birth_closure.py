@@ -17,9 +17,14 @@ One command, ``l9-semantic-compiler birth-closure``, run for every product the f
    * the conformance driver factory the RepositorySpec declares
      (``repository_structure.conformance_driver``, ``module:factory``), checked statically by
      :func:`..passes.driver_factory.resolve_driver_factory`; never imported;
-   * Stages 13-15 (``node-build``): the node artifact and its evidence
-     (``evidence/artifact-manifest.yaml`` + ``evidence/compilation-receipt.yaml``), the exact subject
-     the conformance runner binds.
+   * Stages 13-15 (``node-build``), for ``product.kind: node`` only: the node artifact and its
+     evidence (``evidence/artifact-manifest.yaml`` + ``evidence/compilation-receipt.yaml``), the
+     exact subject the conformance runner binds;
+   * for any other kind (DEP-C): no Node stage, no Gate transport, no constellation identity. The
+     kind may not expose Gate actions (an inbound adapter or a transport contract), the target
+     binding must be an admitted binding for that kind (otherwise the typed refusal of
+     :mod:`..passes.binding_selection`, at the ``binding`` stage), and the product is lowered
+     (Stages 13-14) under that binding; the conformance closure is still built in full or refused.
 
    Any refusal of any step refuses the whole closure (exit 2), listing every typed refusal met.
 
@@ -34,7 +39,7 @@ Output (``<out>`` must lie outside the product source tree)::
     <out>/conformance/conformance-ir.json    l9.conformance-ir/v1
     <out>/conformance/fixture-ir.json        l9.fixture-ir/v1 (lowered)
     <out>/conformance/suite/*                pytest/v2 rendered suite
-    <out>/conformance/node/**                node-build output (package + evidence)
+    <out>/conformance/node/**                node-build output (package + evidence; node only)
 
 A refused run removes every file a previous run wrote there, so no stale closure survives.
 """
@@ -57,6 +62,7 @@ from ..engine.errors import (
     SemanticCompilerError,
     UnsatisfiedPrecondition,
 )
+from ..passes.binding_selection import applicable_bindings, select_target_binding
 from ..passes.birth_ready import verify_birth_ready
 from ..passes.birth_requirements import (
     BIRTH_REQUIREMENTS_SCHEMA,
@@ -66,6 +72,7 @@ from ..passes.birth_requirements import (
 )
 from ..passes.driver_factory import resolve_driver_factory
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
+from . import compiler as _compiler
 from .compiler import (
     SemanticCompiler,
     compile_implementation,
@@ -87,6 +94,7 @@ NODE_DIR = "node"
 NODE_MANIFEST = "evidence/artifact-manifest.yaml"
 NODE_RECEIPT = "evidence/compilation-receipt.yaml"
 DRIVER_FIELD = "repository_structure.conformance_driver"
+NODE_KIND = "node"
 _SCHEMA_KEYS = ("fixture_ir", "conformance_ir", "harness_surface")
 
 
@@ -155,6 +163,101 @@ def _refused(
             "refusals": refusals,
         },
     )
+
+
+def gate_exposure(topology: Mapping[str, Any]) -> list[str]:
+    """The declarations by which a product exposes Gate actions (empty when it exposes none).
+
+    A product's interface actions reach Gate through an inbound adapter or a declared transport
+    contract. A ``dependency`` is consumed by local composition and forbids implicit Gate
+    registration and remote invocation as canonical consumption (``product_kinds.yaml``), so
+    either declaration on a non-node product is refused.
+    """
+    exposed = []
+    adapters = topology.get("adapters") or {}
+    if isinstance(adapters, Mapping) and adapters.get("inbound"):
+        exposed.append("adapters.inbound")
+    communication = topology.get("communication") or {}
+    if isinstance(communication, Mapping) and communication.get(
+        "transport_contract_refs"
+    ):
+        exposed.append("communication.transport_contract_refs")
+    return exposed
+
+
+def _binding_refusals(
+    authority_lock_path: Path, kind: Any, target_binding: str
+) -> list[dict[str, str]]:
+    """Binding stage for a non-node kind: an admitted binding for the kind, never another kind's."""
+    try:
+        authority = _compiler.implementation_authority(authority_lock_path)
+        select_or_refuse = select_target_binding(authority, kind)
+    except SemanticCompilerError as exc:
+        return [
+            {
+                "stage": "binding",
+                "code": exc.typed_ref,
+                "field": "--target-binding",
+                "detail": str(exc),
+            }
+        ]
+    applicable = sorted(str(e.get("id")) for e in applicable_bindings(authority, kind))
+    if target_binding not in applicable:
+        return [
+            {
+                "stage": "binding",
+                "code": "target_binding_not_applicable_to_product_kind",
+                "field": "--target-binding",
+                "detail": f"{target_binding} does not apply to product kind {kind!r}; "
+                f"applicable at {select_or_refuse['catalog_revision']}: "
+                f"{', '.join(applicable)}",
+            }
+        ]
+    return []
+
+
+def _lower_without_node(
+    *,
+    topology_path: Path,
+    repository_path: Path,
+    workflow_path: Path,
+    authority_lock_path: Path,
+    target_binding: str,
+    compile_args: Mapping[str, Any],
+) -> list[dict[str, str]]:
+    """Stages 13-14 for a non-node kind: the product and its ImplementationIR, never a node."""
+    try:
+        built_product = compile_product(
+            topology_path=topology_path,
+            repository_path=repository_path,
+            workflow_path=workflow_path,
+            authority_lock_path=authority_lock_path,
+            **compile_args,
+        )
+        implementation = compile_implementation(
+            built_product,
+            authority_lock_path=authority_lock_path,
+            repository_path=repository_path,
+            target_binding=target_binding,
+        )
+    except SemanticCompilerError as exc:
+        return [
+            {
+                "stage": "implementation",
+                "code": exc.typed_ref,
+                "field": "implementation",
+                "detail": str(exc),
+            }
+        ]
+    return [
+        {
+            "stage": "implementation",
+            "code": "implementation_not_realizable",
+            "field": str(b["obligation_ref"]),
+            "detail": "a realization blocker leaves the product unrealized under its binding",
+        }
+        for b in implementation.blockers
+    ]
 
 
 def compile_birth_closure(
@@ -251,6 +354,28 @@ def compile_birth_closure(
             for r in driver_refusals
         )
 
+    kind = requirements["product_kind"]
+    lowerable = True
+    if kind != NODE_KIND:
+        exposed = gate_exposure(topology)
+        if exposed:
+            refusals.append(
+                {
+                    "stage": "kind",
+                    "code": "dependency_declares_gate_actions"
+                    if kind == "dependency"
+                    else "non_node_declares_gate_actions",
+                    "field": ", ".join(exposed),
+                    "detail": f"product kind {kind!r} may not expose Gate actions; only a node "
+                    "is invoked through Gate",
+                }
+            )
+        binding_refusals = _binding_refusals(
+            Path(authority_lock_path), kind, target_binding
+        )
+        refusals.extend(binding_refusals)
+        lowerable = not exposed and not binding_refusals
+
     binding, schemas = bound_schemas()
     lock = yaml.safe_load(Path(authority_lock_path).read_text()) or {}
     authority_revision = str(
@@ -282,69 +407,96 @@ def compile_birth_closure(
         )
 
     node = None
-    try:
-        built_product = compile_product(
-            topology_path=topology_path,
-            repository_path=repository_path,
-            workflow_path=workflow_path,
-            authority_lock_path=authority_lock_path,
-            **compile_args,
-        )
-        implementation = compile_implementation(
-            built_product,
-            authority_lock_path=authority_lock_path,
-            repository_path=repository_path,
-            target_binding=target_binding,
-        )
-        if not implementation.realizable:
+    if kind != NODE_KIND:
+        if lowerable:
             refusals.extend(
-                {
-                    "stage": "node",
-                    "code": "implementation_not_realizable",
-                    "field": str(b["obligation_ref"]),
-                    "detail": "a realization blocker leaves no node artifact to bind",
-                }
-                for b in implementation.blockers
+                _lower_without_node(
+                    topology_path=topology_path,
+                    repository_path=repository_path,
+                    workflow_path=workflow_path,
+                    authority_lock_path=authority_lock_path,
+                    target_binding=target_binding,
+                    compile_args=compile_args,
+                )
             )
-        else:
-            node = compile_node(
+        if strict:
+            refusals.append(
+                {
+                    "stage": "birth_ready",
+                    "code": "birth_ready_not_defined_for_product_kind",
+                    "field": "--birth-ready",
+                    "detail": f"birth-ready acceptance (ADR-0010) is defined over a node artifact; "
+                    f"product kind {kind!r} has none",
+                }
+            )
+        if refusals:
+            raise _refused(refusals, requirements)
+    else:
+        try:
+            built_product = compile_product(
+                topology_path=topology_path,
+                repository_path=repository_path,
+                workflow_path=workflow_path,
+                authority_lock_path=authority_lock_path,
+                **compile_args,
+            )
+            implementation = compile_implementation(
                 built_product,
-                implementation,
                 authority_lock_path=authority_lock_path,
                 repository_path=repository_path,
-                packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
-                topology_path=topology_path,
-                workflow_path=workflow_path,
+                target_binding=target_binding,
             )
-    except SemanticCompilerError as exc:
-        refusals.append(
-            {
-                "stage": "node",
-                "code": exc.typed_ref,
-                "field": "node-build",
-                "detail": str(exc),
-            }
-        )
-    if refusals or node is None:
-        raise _refused(refusals, requirements)
-    if strict:
-        verdict = verify_birth_ready(
-            node, topology=topology, product_manifest=built_product.product_manifest
-        )
-        requirements["birth_ready"] = verdict
-        if not verdict["ready"]:
-            raise _refused(
-                [
+            if not implementation.realizable:
+                refusals.extend(
                     {
-                        "stage": "birth_ready",
-                        "code": str(item.get("obligation")),
-                        "field": str(item.get("field")),
-                        "detail": str(item.get("detail") or item.get("reason") or ""),
+                        "stage": "node",
+                        "code": "implementation_not_realizable",
+                        "field": str(b["obligation_ref"]),
+                        "detail": "a realization blocker leaves no node artifact to bind",
                     }
-                    for item in verdict["missing"]
-                ],
-                requirements,
+                    for b in implementation.blockers
+                )
+            else:
+                node = compile_node(
+                    built_product,
+                    implementation,
+                    authority_lock_path=authority_lock_path,
+                    repository_path=repository_path,
+                    packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
+                    topology_path=topology_path,
+                    workflow_path=workflow_path,
+                )
+        except SemanticCompilerError as exc:
+            refusals.append(
+                {
+                    "stage": "node",
+                    "code": exc.typed_ref,
+                    "field": "node-build",
+                    "detail": str(exc),
+                }
             )
+        if refusals or node is None:
+            raise _refused(refusals, requirements)
+        if strict:
+            verdict = verify_birth_ready(
+                node, topology=topology, product_manifest=built_product.product_manifest
+            )
+            requirements["birth_ready"] = verdict
+            if not verdict["ready"]:
+                raise _refused(
+                    [
+                        {
+                            "stage": "birth_ready",
+                            "code": str(item.get("obligation")),
+                            "field": str(item.get("field")),
+                            "detail": str(
+                                item.get("detail") or item.get("reason") or ""
+                            ),
+                        }
+                        for item in verdict["missing"]
+                    ],
+                    requirements,
+                )
 
     conformance_ir = artifacts["conformance_ir"]
     ir_bytes = _json_bytes(conformance_ir)
@@ -368,9 +520,6 @@ def compile_birth_closure(
             for name, content in sorted(suite.items())
         ],
         "suite_binding": "pytest/v2",
-        "artifact_dir": NODE_DIR,
-        "artifact_manifest": f"{NODE_DIR}/{NODE_MANIFEST}",
-        "artifact_manifest_digest": node.receipt["output"]["digest"],
         "source_revision": str(source_revision).strip(),
         "driver_factory": record.get("driver_factory"),
         "profile_refs": requirement["profile_refs"],
@@ -385,6 +534,11 @@ def compile_birth_closure(
             "version": SemanticCompiler.version,
         },
     }
+    if node is not None:
+        # The node artifact is the runner's subject for a node; a non-node closure carries none.
+        closure["artifact_dir"] = NODE_DIR
+        closure["artifact_manifest"] = f"{NODE_DIR}/{NODE_MANIFEST}"
+        closure["artifact_manifest_digest"] = node.receipt["output"]["digest"]
     sets = record.get("fixture_case_sets")
     if sets:
         # Per-class conformance (ADR-0008): one digest-bound fixture-case set and one bound profile
