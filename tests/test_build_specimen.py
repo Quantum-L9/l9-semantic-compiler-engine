@@ -420,3 +420,34 @@ def test_cli_build_and_copy(tmp_path: Path) -> None:
         )
         == 2
     )
+
+
+@pytest.mark.parametrize(
+    "reserved", ["SPECIMEN.yaml", "source.tar.gz", "SPECIMEN.yaml/inner.txt"]
+)
+def test_a_carried_path_colliding_with_a_generated_file_is_refused(
+    tmp_path: Path, reserved: str
+) -> None:
+    # PR #102 review: a carried SPECIMEN.yaml or source.tar.gz would be overwritten by the
+    # generated file while its blob sha1 stayed recorded.
+    _directory, text, doc = _golden("l9-state-354a177")
+    repo, _commit = _product_repo(tmp_path, "l9-state-354a177")
+    (repo / reserved).parent.mkdir(parents=True, exist_ok=True)
+    (repo / reserved).write_text("tracked\n")
+    git(repo, "add", reserved)
+    git(
+        repo,
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-qm",
+        "r",
+    )
+    spec = _spec_from_golden(text, doc, explicit_not_carried=False)
+    spec["plain"] = [*spec["plain"], reserved.split("/")[0]]
+    out = tmp_path / "out"
+    with pytest.raises(build_specimen.SpecimenError, match="reserved"):
+        build_specimen.build(repo, git(repo, "rev-parse", "HEAD"), spec, out)
+    assert not out.exists() or not any(out.iterdir())

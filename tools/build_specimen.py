@@ -276,7 +276,6 @@ def build(repo: Path, revision: str, spec: dict[str, Any], out: Path) -> dict[st
     """Write the specimen for *repo* at *revision* into *out*; return a summary."""
     _check_spec(spec)
     commit = _commit(repo, revision)
-    _prepare_out(repo, out)
     treeish = _treeish(commit, spec["provenance"]["source_root"])
     entries = _ls_tree(repo, treeish, recursive=True)
     plain = _select(entries, spec["plain"])
@@ -284,6 +283,18 @@ def build(repo: Path, revision: str, spec: dict[str, Any], out: Path) -> dict[st
     overlap = sorted(set(plain) & set(archived))
     if overlap:
         raise SpecimenError(f"paths both plain and archived: {', '.join(overlap)}")
+    reserved = sorted(
+        rel
+        for rel in plain
+        if PurePosixPath(rel).parts[0] in (SPECIMEN_FILE, ARCHIVE_FILE)
+    )
+    if reserved:
+        # The generated SPECIMEN.yaml and source.tar.gz would overwrite these while their
+        # blob sha1s stayed recorded.
+        raise SpecimenError(
+            f"carried paths collide with reserved specimen outputs: {', '.join(reserved)}"
+        )
+    _prepare_out(repo, out)
 
     for rel, entry in plain.items():
         target = out / rel
