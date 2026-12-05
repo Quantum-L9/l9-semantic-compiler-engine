@@ -118,6 +118,16 @@ Everything under `## 0.19.0` in `CHANGELOG.md`: birth-ready acceptance (ADR-0010
 lifecycle, `--source-root` bounding, the deploy-coordinate vocabulary, the content-to-record
 specimen.
 
+## Known non-required check results
+
+- `pip-audit` (non-required) fails: Core G9,
+  [Quantum-L9/l9-ci-core#432](https://github.com/Quantum-L9/l9-ci-core/issues/432). The audit runs
+  when a pull request changes a dependency manifest, and it reports "audit incomplete" for a
+  changed `pyproject.toml` in a repository with no root lock. This release changes `pyproject.toml`
+  only for the version and the exact build-backend pin; `[project].dependencies` is unchanged. Per
+  the campaign ruling (#98), no root lock is added and Core is not changed here.
+- The required check, `Analyze (central Core)`, is green.
+
 ## Downstream
 
 - `Quantum-L9/l9-repo-template`: move from the `6fa635d` exact-commit pin to tag `v0.19.0`. Its
