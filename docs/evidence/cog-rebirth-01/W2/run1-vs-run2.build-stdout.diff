@@ -1,0 +1,11 @@
+2,5c2,5
+< - /tmp/claude-0/s/588001548113/scratchpad/w2/run1/build/product-topology.ir.yaml
+< - /tmp/claude-0/s/588001548113/scratchpad/w2/run1/build/repository-spec.ir.yaml
+< - /tmp/claude-0/s/588001548113/scratchpad/w2/run1/build/workflow-spec.ir.yaml
+< - /tmp/claude-0/s/588001548113/scratchpad/w2/run1/build/product-manifest.yaml
+---
+> - /tmp/claude-0/s/588001548113/scratchpad/w2/run2/build/product-topology.ir.yaml
+> - /tmp/claude-0/s/588001548113/scratchpad/w2/run2/build/repository-spec.ir.yaml
+> - /tmp/claude-0/s/588001548113/scratchpad/w2/run2/build/workflow-spec.ir.yaml
+> - /tmp/claude-0/s/588001548113/scratchpad/w2/run2/build/product-manifest.yaml
+exit=1
