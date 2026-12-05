@@ -15,7 +15,8 @@ The auditor admission (ADR-043, `Quantum-L9/.github#299`, Semantic Foundation v3
 | `test_fixture_tree_is_the_source_revision_tree` | pass | pass |
 | `test_fixture_reproduces_the_pre_edit_subject` | pass | pass |
 | `test_fixture_pre_edit_profile_enumerates_without_the_cited_invariant` | pass | pass |
-| `test_projection_carries_the_citing_contract` | pass | pass (precondition) |
+| `test_projection_carries_the_citing_contract` | pass: 33 projected invariants, the enumerated 33 | pass (precondition): asserts that the 33 enumerated ids are a subset of the projected invariants, so P2's closed output (34, adding `L9-AUDIT-001`) still passes |
+| `tests/audit/test_audit_115_precondition_after_p2.py` (auditor, F115-1) | pass | pass |
 | `test_witness_projected_invariants_close_over_projected_contracts` | **xfail (strict)**, raising `MembershipClosureGap(['L9-AUDIT-001'])` | passes, so the strict marker fails the run until the marker is removed |
 
 ## The regression
@@ -85,15 +86,18 @@ Related authored enumeration (not an edit): `l9.projection/auditor-execution@1` 
 |---|---|
 | Condition | `test_witness_projected_invariants_close_over_projected_contracts` raises `MembershipClosureGap(['L9-AUDIT-001'])` because the compiler does not compute invariant closure for a profile that selects `$.contracts` whole. |
 | Why no fixture or mock | The failure is the defect being witnessed. Mocking it away would remove the witness. |
-| Narrowness | `xfail(strict=True, raises=MembershipClosureGap)`. Setup errors, compiler errors, a projection that does not pass, or a different gap (the test asserts the missing set equals the recorded `['L9-AUDIT-001']`) all fail for real. Five companion tests pass without any marker. |
+| Narrowness | `xfail(strict=True, raises=MembershipClosureGap)`. Setup errors, compiler errors, a projection that does not pass, or a different gap (the test asserts the missing set equals the recorded `['L9-AUDIT-001']`) all fail for real. Five companion tests pass without any marker, and the precondition among them tolerates closure (audit finding F115-1). |
 | Owner / removal trigger | Lane P2 (computed closure), on merge. With P2 the test passes; `strict=True` turns that into a failure until the marker is removed. |
 | Evidence | Checked in a scratch copy. With the enumerated list closed by adding the `L9-AUDIT-001` selector, the witness reports `XPASS(strict)` and the run fails. The digest tests also refuse the altered bytes. |
 
-## Open questions
+## Test selection
 
-- CTO-QUESTION (P2 interface): the witness assumes P2 computes closure for the existing whole-catalog profile `contracts-conformance@1`. If P2 instead needs a closure selector in a `.github` profile successor (ADR-043 "option C"), the witness must target that profile.
-- CTO-QUESTION (scope): `tests/test_ci_selection_guard.py` requires every `tests/test_*.py` to be listed in `Repo.mk`, either in `repo-test-fast` or in `REPO_TEST_SLOW`. `Repo.mk` is outside this lane's write paths. The module runs in about 4 s, which fits the fast selection.
+Both modules run in `Repo.mk` `repo-test-fast` (CTO REMEDIATE 115 grants): `tests/test_scu_p0_auditor_admission_witness.py` and the auditor's `tests/audit/test_audit_115_precondition_after_p2.py`. Running on every pull request is what lets the strict witness flip when P2 lands.
+
+## Assumption
+
+The witness assumes that P2 computes closure for the existing whole-catalog profile `contracts-conformance@1`. If P2 instead needs a closure selector in a `.github` profile successor (ADR-043 "option C"), the witness must target that profile.
 
 ## Verification
 
-`python -m pytest -q -p no:cacheprovider tests/test_scu_p0_auditor_admission_witness.py` gives 5 passed and 1 xfailed, in about 3.7 s. The full suite was NOT RUN; CI owns it.
+`python -m pytest -q -p no:cacheprovider tests/test_scu_p0_auditor_admission_witness.py tests/audit/test_audit_115_precondition_after_p2.py` gives 6 passed and 1 xfailed. Adding `tests/test_ci_selection_guard.py` gives 24 passed and 1 xfailed. The full suite was NOT RUN; CI owns it.

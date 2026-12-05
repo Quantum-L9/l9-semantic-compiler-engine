@@ -228,7 +228,20 @@ def test_projection_carries_the_citing_contract(
     contracts = {c["id"]: c for c in projected["l9.source/contracts@1"]["contracts"]}
     assert AUDIT_CONTRACT in contracts
     assert AUDIT_INVARIANT in contracts[AUDIT_CONTRACT]["source_invariants"]
-    assert len(projected["l9.source/invariants@1"]["invariants"]) == 33
+    # Every enumerated invariant is projected. Closure may add cited ones (P2), never drop these.
+    profile = _records("semantics/projection_profiles.yaml", "projection_profiles")[
+        PROFILE["ref"]
+    ]
+    enumerated = {
+        selector.split('"')[1]
+        for selector in profile["sources"]["invariants"]["selectors"]
+    }
+    assert len(enumerated) == 33
+    projected_ids = {
+        invariant["id"]
+        for invariant in projected["l9.source/invariants@1"]["invariants"]
+    }
+    assert enumerated <= projected_ids, sorted(enumerated - projected_ids)
 
 
 # -- the witness ---------------------------------------------------------------------------------
