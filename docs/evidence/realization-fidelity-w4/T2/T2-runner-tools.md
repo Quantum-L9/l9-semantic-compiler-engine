@@ -44,12 +44,12 @@ not changed. G1 stays routed as l9-conformance#10.
 - `tests/test_rehearse_product.py`, 4 new tests: the CLI copy equals a direct `product_copy` call file
   for file; rehearsal flags are refused; rehearsal flags are still required without it; an existing copy
   is refused.
-- `tests/test_runner_workdir.py`, 9 tests: the layout and copies; a refused existing work dir that is
-  left untouched; a missing `closure.json`; a wrong schema; a missing, an escaping and an absolute closure
+- `tests/test_runner_workdir.py`, 11 tests: the layout and copies; a refused existing work dir that is
+  left untouched; a work dir inside the product root or the closure directory (Codex P2 on #104); a missing `closure.json`; a wrong schema; a missing, an escaping and an absolute closure
   path; a missing harness root.
 
 Result: `tests/test_rehearse_product.py`, `tests/test_runner_workdir.py` and
-`tests/test_ci_selection_guard.py` give 38 passed. Ruff, ruff format and mypy are clean on the changed
+`tests/test_ci_selection_guard.py` give 40 passed. Ruff, ruff format and mypy are clean on the changed
 files.
 
 ## 2. Acceptance: the l9-state 354a177 rehearsal, re-run with the new commands

@@ -30,7 +30,8 @@ Usage::
 that birth closure was compiled from (for a specimen, ``tools/rehearse_product.py --prepare-into``);
 ``WORK`` must not exist. ``closure/`` is a byte copy of ``BIRTH_CLOSURE_OUT/conformance`` and
 ``product/`` a byte copy of ``PRODUCT_ROOT``: copies, never links, so the runner's containment
-checks see the files themselves. Every check runs before anything is written; a refusal exits 2 and
+checks see the files themselves. ``WORK`` must not lie inside either source
+tree. Every check runs before anything is written; a refusal exits 2 and
 writes nothing. This tool imports neither l9-conformance nor product code, and it checks only the
 layout. The runner still verifies every digest itself.
 """
@@ -100,6 +101,14 @@ def check(birth_closure_out: Path, product_root: Path, work: Path) -> Path:
         raise Refused(
             f"closure.driver_factory.harness_root: {harness_root} is not a directory"
         )
+    target = work.resolve()
+    for name, source in (
+        ("product root", product_root),
+        ("closure directory", closure_dir),
+    ):
+        if target.is_relative_to(source.resolve()):
+            # copytree would copy the destination into itself until RecursionError.
+            raise Refused(f"work directory {work} is inside the {name} {source}")
     return closure_dir
 
 

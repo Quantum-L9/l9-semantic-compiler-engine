@@ -155,3 +155,18 @@ def test_a_product_without_the_declared_harness_root_is_refused(tmp_path, capsys
     assert tool.main([str(_birth_closure_out(tmp_path)), str(product), str(work)]) == 2
     assert "harness_root" in capsys.readouterr().err
     assert not work.exists()
+
+
+@pytest.mark.parametrize("inside", ["product", "closure"])
+def test_a_work_dir_inside_a_source_tree_is_refused_before_anything_is_written(
+    tmp_path, capsys, inside
+):
+    # Codex P2 on #104: a WORK inside PRODUCT_ROOT (or the closure directory) passed the checks,
+    # then copytree copied its own destination into itself until RecursionError.
+    out = _birth_closure_out(tmp_path)
+    product = _product(tmp_path)
+    source = product if inside == "product" else out / "conformance"
+    work = source / "run"
+    assert tool.main([str(out), str(product), str(work)]) == 2
+    assert "inside" in capsys.readouterr().err
+    assert not work.exists()
