@@ -1,0 +1,16 @@
+{
+ "request_data_files": [
+  "contracts/STATE_HARNESS_SURFACE.yaml"
+ ],
+ "binding_data_files": [
+  "contracts/STATE_HARNESS_SURFACE.yaml"
+ ],
+ "check_driver": "ok",
+ "laid_out": [
+  "contracts/STATE_HARNESS_SURFACE.yaml",
+  "src/l9_state_conformance_harness/__init__.py",
+  "src/l9_state_conformance_harness/controls.py",
+  "src/l9_state_conformance_harness/driver.py",
+  "src/l9_state_conformance_harness/observations.py"
+ ]
+}
