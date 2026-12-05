@@ -1,0 +1,376 @@
+schema: l9.invariants/v1
+artifact_id: l9.invariants/global@1
+status: active
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_global_constitutional_invariants
+  authority_class: canonical
+canonical_source:
+  format: yaml
+  artifact: invariants.yaml
+invariants:
+- id: L9-AUTH-001
+  statement: 'No component may expand its own authority.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-AUTH-002
+  statement: 'Capability to perform a function does not confer authority over the governing decision or action.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-OWNER-001
+  statement: 'Within a given semantic scope and revision, each canonical concept has one authoritative owner; mirroring,
+    projection, consumption, implementation, dependency, co-location, or execution by another component does not
+    by itself transfer ownership or create a competing canonical source.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-SEM-001
+  statement: 'Provider identity does not imply semantic ownership.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-SCOPE-001
+  statement: 'Global admission of a generalized law does not transfer ownership of the originating domain semantics;
+    the admitted global law and the originating domain semantics remain separately owned.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-MONOTONIC-001
+  statement: 'Where canonical law permits subordinate extension, a subordinate policy may narrow permissions or
+    strengthen applicable constraints within its delegated scope; it must not weaken, bypass, reinterpret, shadow,
+    or replace canonical law except through authority explicitly delegated by the canonical owner.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-PROMOTION-001
+  statement: 'A semantic artifact or result does not acquire a stronger semantic or authority class merely by being
+    produced, consumed, repeated, or validated; promotion requires explicit admission by the authority that owns
+    the target semantic or authority class.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-DERIVED-001
+  statement: 'Derived artifacts do not become canonical authority automatically.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-EVIDENCE-001
+  statement: 'Evidence and receipts attest only to the observations or outcomes declared by their contracts; they
+    confer neither semantic nor execution authority.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-ASSURANCE-001
+  statement: 'Normative requirement, implementation state, and assurance state are distinct. A claim that a requirement
+    or control is implemented, verified, blocking, conformant, or complete requires current, independently verifiable
+    evidence appropriate to that claim; missing, stale, or unverifiable required evidence leaves the claim unverified
+    or unknown.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-UNKNOWN-001
+  statement: 'Missing, unknown, unresolved, conflicting, unavailable, or unproven inputs, claims, or results remain
+    explicit; they must not be silently coerced, reconciled, or treated as establishing a value, compatibility,
+    validity, authorization, or success. An applicable authoritative rule may resolve a conflict, but authority
+    does not manufacture missing evidence or establish an unproven claim.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-HARD-001
+  statement: 'An applicable hard constraint is non-compensable; confidence, probability, utility, ranking, optimization,
+    or other soft objectives cannot override it.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-DEGRADE-001
+  statement: 'Unavailability of one semantic capability does not authorize another to impersonate or substitute
+    its semantics; substitution requires an explicit compatibility contract and applicable authority.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-PROV-001
+  statement: 'Every derived semantic artifact must preserve enough provenance to resolve its authoritative inputs
+    and the declared transformations and coordinates that produced it.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-COORD-001
+  statement: 'A derived result is valid only against its declared governing coordinates; a material coordinate change
+    makes it non-current until compatibility is proven or it is recomputed.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-IDENTITY-001
+  statement: 'A change of representation, provider, implementation, transport, or storage does not by itself change
+    semantic identity.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-COMPAT-001
+  statement: 'Semantic equivalence and compatibility must be declared by the applicable type or contract; similarity,
+    convenience, or successful execution must not substitute for them.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-REVISION-001
+  statement: 'The semantic content of an admitted revision is immutable; correction or change creates a successor
+    or supersession rather than rewriting prior meaning.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-ADMISSION-001
+  statement: 'Authority and admission decisions are bound to the exact subject revision they evaluate; a material
+    change to that subject requires a new decision unless an explicit governing contract preserves compatibility.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-PROJECTION-001
+  statement: 'A projection is a bounded view of existing source semantics; it may select or reshape representation
+    but may not invent, reconcile, reinterpret, or expand source meaning or authority. A transformation that introduces
+    semantic consequences is not projection and must be classified under another applicable governed operation.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-VALIDATION-001
+  statement: 'Validation and conformance are observational and non-mutating; they may evaluate a subject and emit
+    evidence, but may not mutate or repair the subject or alter, relax, substitute, or reinterpret the governing
+    criteria used to evaluate it.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-CORRECTNESS-001
+  statement: 'A candidate, implementation, or generated artifact cannot define or establish its own correctness;
+    correctness must be evaluated against governing criteria whose authority does not derive from the candidate
+    or the process that produced it.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-CAPABILITY-001
+  statement: 'Declared, admitted, available, authorized, and invocable are distinct capability states; no state
+    implies another unless a canonical contract explicitly defines that implication.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-GLOBALIZATION-001
+  statement: 'Recurrence or pattern recognition may justify a globalization candidate but never creates global law;
+    global law requires explicit admission by the global authority.
+
+    '
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-IDENTITY-002
+  statement: Identity dimensions including product, release, runtime, constellation, actor, and surface identity
+    have distinct semantics; equality of string representation does not make two identity kinds equivalent.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-IDENTITY-003
+  statement: Governance profile, adapter identity, provider identity, transport identity, and surface identity must
+    not be substituted for ActorIdentity or used as consequential operation authorship.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-IDENTITY-004
+  statement: Dynamic identity resolution must be evidence-bound and canonical for its scope; downstream consumers
+    must consume a valid IdentityAssertion rather than independently re-derive identity from the same runtime evidence.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-IDENTITY-005
+  statement: Unknown or ambiguous ActorIdentity must remain explicit and fail closed when consequential authorship,
+    authorization, memory attribution, or receipt attribution requires a resolved actor.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-IDENTITY-006
+  statement: IdentityAssertion must preserve the exact evidence, resolver, governing coordinates, and provenance
+    supporting the resolved identity dimensions; material evidence or coordinate change invalidates currentness.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-STRATEGY-001
+  statement: Plan Keeper owns the Strategic Plan. Strategic Plan Metacognitive Reasoner owns analysis of the reasoning
+    processes that produce the Strategic Plan. The latter may teach the former but may never modify, supersede, or
+    become strategic authority.
+  scope: global
+  owner: Quantum-L9/.github
+- id: INV-VALIDATION-MONOTONICITY
+  statement: A successor semantic-foundation release MUST preserve every still-applicable mechanically enforced
+    predecessor closure property unless an explicit authoritative supersession retires it.
+  scope: semantic_foundation_release
+  severity: constitutional
+- id: L9-SV-001
+  statement: For an assessment asserting quantified Strategic Value, declare the objective, compatible utility units, feasible counterfactual baseline,
+    bounded horizon, applicable discount and utility-flow basis, model/evidence coordinates and material uncertainty. Unknown or incompatible inputs cannot
+    establish a complete Strategic Value ranking. For a Strategic Value claim, a counterfactual comparison must identify the same decision-relevant initial
+    conditions, utility measure, exogenous context and time basis across intervention and baseline worlds, or explicitly quantify their divergence. A convenient
+    scenario pairing or historical correlation is not evidence of an identifiable causal intervention effect.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-SV-002
+  statement: For an assessment asserting quantified Strategic Value, every material consequence must have an exhaustive, mutually exclusive accounting partition
+    across IEV, SFV, DC, ERL and OC. Reconcile gross and net utility, common causal/time identities, separately subtracted versus embedded costs and losses,
+    overlaps, attribution and probability weighting; conflicting or missing coverage remains Unknown or conditional, not zero.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-GT-001
+  statement: For an assessment that asserts strategic interaction, model other actors' consequential responses
+    as conditional on the focal action, their information available at each decision point, incentives and
+    version-bound response assumptions, or preserve missing conditional behavior as Unknown. A passive-world
+    approximation is only an explicit model assumption, never silently equivalent to adaptive response. This
+    obligation does not by itself assert a quantified Strategic Value claim.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-SVQ-001
+  statement: >-
+    When a consumer asserts a qualitative Strategic Value appraisal for a discretionary
+    option, it must state the objective, beneficiary, feasible comparison or baseline,
+    causal rationale, material beneficial and adverse effects (including displaced
+    burdens on other affected beneficiaries), and which claims are observed,
+    hypothesized, contradicted, or Unknown. An unquantified appraisal may express
+    conditional direction or potential but must not be passed off as a computed
+    Strategic Value, complete ranking, independently verified result, or action
+    permission. Applicable mandatory obligations and hard constraints remain binding.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-SVQ-002
+  statement: >-
+    A claim of realized Strategic Value compounding requires evidence that an
+    attributable durable effect of an earlier intervention was consumed by a
+    later authorized action or decision and produced a supported additional net objective improvement relative to
+    a stated later comparison. Potential reuse, stored
+    records, duplicated transmissions, feedback traffic, connectivity, or
+    an unchanged repeated effect do not establish realized compounding;
+    material offsetting consequences and Unknown attribution remain explicit.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-SIGNAL-001
+  statement: >-
+    When evidence-bearing information crosses a semantic or participant boundary,
+    a consequential signal claim must preserve or resolvably reference the
+    producer, pertinent evidence and lineage, material context and uncertainty,
+    and governing meaning needed by its authorized eligible consumer.
+    Signal movement does not confer truth, ownership, authority, permission,
+    or positive Strategic Value; an ineligible destination is not a valid route.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-SIGNAL-002
+  statement: >-
+    A claim of stronger evidence through signal fan-out, reciprocal paths, or
+    reconvergence must retain original-source dependence and distinguish
+    nonredundant corroboration, interpretation, validation or resilience from
+    repeated or correlated copies. Added branches and hops require a justified
+    eligible consumer or distinct protective purpose; duplicate deliveries,
+    message volume, and topology labels are not independent evidence.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-SIGNAL-003
+  statement: >-
+    A signal feedback episode claimed to produce learning must identify an
+    evidenced changed state consumable by a later eligible consumer; an
+    unaccepted challenge remains a challenge, not completed learning. Such
+    loops must use controls appropriate to their risks that prevent
+    unbounded replay or unjustified convergence claims. Echoes, acknowledgments,
+    finite hop limits, and cyclic routing alone do not establish learning,
+    fixed-point convergence, or realized Strategic Value; no universal
+    constellation-wide synchronization lap is required.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-SIGNAL-004
+  statement: >-
+    A consequential signal outcome claim must distinguish production,
+    attempted delivery, verified delivery, recipient acceptance, durable
+    retention, actual later consumption, and any observed change in behavior
+    or result. Evidence of an earlier stage does not establish a later one;
+    a delivery or consumption observation alone is not a positive Strategic
+    Value finding, and material failures or Unknown stages remain explicit.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-INTEGRATION-001
+  statement: >-
+    When independently produced contributions jointly determine one
+    consequential artifact or acceptance subject, an accountable integration
+    responsibility must be explicitly assigned for that subject and scope
+    before integrated acceptance is claimed. A claim of integrated correctness
+    or completion requires verification of the exact combined subject against
+    its applicable contracts; evidence that individual contributions passed
+    independently does not establish that their combination is correct.
+    Integration responsibility does not transfer canonical semantic ownership
+    or confer strategic, execution, publication, admission, or other governing
+    decision authority.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-AUTONOMY-001
+  statement: >-
+    When current authorization and applicable policy permit autonomous
+    decision resolution, an agent must resolve decisions determined by
+    authoritative evidence or governing policy without requesting a new
+    discretionary approval. The agent may independently choose and verify a
+    reversible realization among compliant alternatives when the choice
+    preserves the accepted objective, architecture, contracts, scope,
+    constraints, and authorization ceiling. This discretion does not grant
+    capability invocation authority, establish missing facts, alter accepted
+    semantics, or authorize new risk acceptance.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-AUTONOMY-002
+  statement: >-
+    A request for a governing decision must identify the smallest material
+    unresolved authority question, required fact, contractual conflict, or
+    boundary change that prevents an authorized consequence. The blocker
+    applies to its affected dependency closure. Independent work whose
+    prerequisites and authorization remain satisfied may continue. Novelty,
+    model confidence, or non-authoritative implementation preference alone
+    does not require a higher-authority decision. This rule does not suppress
+    mandatory incident, safety, security, or operational notifications.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-AUTONOMY-003
+  statement: >-
+    An autonomous revision to future execution work must remain within its
+    accepted objective, architecture, public contracts, permission ceiling,
+    risk acceptance, and mandatory convergence gates. Material replanning
+    requires an evidence-backed trigger and verification under the applicable
+    governing contract. Historical outcomes and receipts must not be rewritten
+    to justify the new plan.
+  scope: global
+  owner: Quantum-L9/.github
+- id: L9-AUDIT-001
+  statement: >-
+    An audit of a candidate change is performed by a party that did not
+    produce the change and never audits its own work, against correctness
+    criteria whose authority is independent of the candidate, and is bound to
+    the exact subject: the repository, the change, and its exact revision or
+    head. Every audit finding is expressed as an executable correctness
+    criterion (a test) contributed to the subject's verification criteria, never to
+    its product implementation, that fails on the audited revision. The
+    producer resolves a finding only by changing the candidate until that
+    criterion passes and never weakens, skips, or deletes it. The auditor
+    never produces product implementation and never merges the change. An
+    audit verdict is evidence bound to its exact subject and becomes stale
+    when the subject changes; a missing, stale, or unresolved verdict
+    precludes integration of the audited change. A verdict confers no
+    merge, publication, admission, or execution authority.
+  scope: global
+  owner: Quantum-L9/.github
