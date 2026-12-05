@@ -1,65 +1,70 @@
 # Node byte-identity: 6fa635d (0.18.0) against the v0.19.0 release head
 
-Status: **DRAFT, pre-DEP-C.** The record below was taken at release-branch head `0475a36`, before
-lane DEP-C merged. The proof is re-run at the release head after `main` (with DEP-C) is merged
-into this branch, and this file and `node-identity.json` are replaced with that run.
+Record: [`node-identity.json`](node-identity.json) (`l9.semantic-compiler.node-identity/v1`). Run at release-branch head
+`ccd1300`, which contains DEP-C (#107), G10 (#105), G1-C (#106), T2 (#104) and T3 merged from `main@4bd4a71`.
+
+## Result
+
+| Comparison | Files compared | Identical | Differ |
+|---|---|---|---|
+| version_restamped (base with `SemanticCompiler.version = "0.19.0"` vs head) | 158 | 156 | 2: the two G1-C closure files below |
+| raw (base as committed vs head) | 158 | 130 | 28: 26 version-coupled only, plus the same 2 G1-C files |
+
+What is byte-identical to 0.18.0 apart from the compiler version stamp:
+
+- the realized Node package (`build/node/**`), including the generated `asgi.py` and `composition.py`;
+- the ProductManifest, the ImplementationIR and its receipt, and the node artifact manifest and compilation receipt;
+- the conformance IR, the fixture IR, the conformance suite and the node copy under `conformance/node/**`;
+- the State ec92985 `repo-contracts` output (it embeds no version and changes no byte);
+- every step's exit status, stdout and stderr. Head exits: `state-node-build` 0, `state-node-build-birth-ready` 0,
+  `state-ec92985-repo-contracts` 0, `content-to-record-product-build` 2 (exit 2 is "compiled, not resolved", for its six declared Unknowns).
+
+What is **not** byte-identical, and why: the birth-closure evidence of a Node built with `--birth-ready`. W4-STATE G1-C
+(#106, CHANGELOG "Closure harness data files") makes two additive changes:
+
+| File | Change at head (with the version equal) |
+|---|---|
+| `conformance/closure.json` | new `driver_factory.data_files: [{path: contracts/STATE_HARNESS_SURFACE.yaml, sha256: sha256:138ac82a…}]` |
+| `birth-requirements.json` | new `unknowns: [{code: harness_data_files_undeclared, field: driver_factory.data_files, declared: [contracts/STATE_HARNESS_SURFACE.yaml], detail: …}]` |
+
+No other line differs in either file. These are closure and requirement evidence, not the realized Node: the closure's
+`artifact_manifest_digest`, `ir_digest` and `fixture_ir_digest` are unchanged with the version equal. The harness does not
+waive them: it reports them as `unclassified` and exits 1, and this section is the explanation.
 
 ## Method
 
 `docs/release/v0.19.0/node_identity.py prove --base 6fa635d --head HEAD` does the following:
 
-1. Exports `6fa635d` and the head commit with `git archive`. The repository is only read.
-2. Freezes one input set under `<work>/inputs` using the head's own test helpers. The cases
-   (all products of kind `node`):
+1. Exports both commits with `git archive`. The repository is only read.
+2. Freezes one input set using the head's own test helpers:
 
    | Case | Command | Inputs |
    |---|---|---|
-   | `state-node-build` | `node-build --target-binding l9.binding/python-gate-node@1` | State implementation specimen with the birth overlays (`test_node_birth._birth_args`) |
+   | `state-node-build` | `node-build --target-binding l9.binding/python-gate-node@1` | State with the birth overlays (`test_node_birth._birth_args`) |
    | `state-node-build-birth-ready` | `node-build --birth-ready --source-revision aaaa…` | State with the declarations State owns (`test_birth_ready._declared`, `STATE_RUNTIME`) |
    | `state-ec92985-repo-contracts` | `repo-contracts` | `tests/specimens/l9-state-ec92985` |
    | `content-to-record-product-build` | `product-lock` then `product-build` | `tests/specimens/content-to-record` and its canonical authority store |
 
-3. Runs each compiler (`python -m l9_semantic_compiler` from its own `src/`) over those identical
-   inputs into the same output path, then moves the result aside. Output paths in stdout therefore
-   never differ.
-4. Compares the result trees byte for byte: every output file, plus each step's exit status, stdout
-   and stderr.
+   For the last two, the WorkflowSpec gets the head's `overlay_calculus_ref`, exactly as the head's tests apply it. G10
+   made `workflow.calculus_ref` required, and the raw specimens omit it. Both compilers get the overlaid bytes, so the
+   inputs are identical.
+3. Runs the base, the head, and the version-restamped base (the base export with only its `SemanticCompiler.version`
+   literal set to `0.19.0`), each over the same inputs and into the same output path. No output path can differ.
+4. Compares the trees byte for byte, and classifies each changed line of the raw comparison:
+   - `version`: equal once `0.18.0` becomes `0.19.0`;
+   - `derived`: equal once sha256 digests are masked;
+   - `unclassified`: anything else, never coerced.
 
-Two comparisons are recorded:
+## Every artifact whose bytes change only through `compiler_version`, by field
 
-- **raw**: 6fa635d as committed against head.
-- **version_restamped**: the 6fa635d export with one change, its `SemanticCompiler.version`
-  literal set to the head's `0.19.0`, against head. The version is a compiler input that every
-  receipt, manifest and IR embeds, so this run isolates the version stamp. Any remaining
-  difference would be a behaviour change.
-
-## Result (run at head `0475a36`, pre-DEP-C)
-
-| Comparison | Files compared | Differ | Only in one side | Identical |
-|---|---|---|---|---|
-| version_restamped | 158 | 0 | 0 | **yes** |
-| raw | 158 | 28 | 0 | no: version-coupled fields only (table below) |
-
-Head exit status per case: `state-node-build` 0, `state-node-build-birth-ready` 0,
-`state-ec92985-repo-contracts` 0, `content-to-record-product-build` 2 (exit 2 is "compiled, not
-resolved", the expected verdict for the candidate's six declared Unknowns). Every step's exit status, stdout and stderr is a compared
-file, so the exits are identical in both runs.
-
-### Every artifact whose bytes change, by field
-
-The harness classifies each changed line (`raw.fields` in the record):
-
-- **version**: the line becomes the head line when `0.18.0` is replaced by `0.19.0`.
-- **derived**: the two lines are equal once every sha256 digest is masked, so only a digest moved. For the emitted Python modules
-  this includes the `Generated by …` provenance line, which quotes the ImplementationIR digest.
-- **unclassified**: anything else, and any line-count change. **This set is empty.** No line changed for any other reason.
+The G1-C files above are excluded here. For every file listed, every changed line is a version field, or a digest or
+identity that is equal once digests are masked. The unclassified set is empty. The version_restamped comparison shows
+that each of these files is byte-identical once the version input is equal.
 
 | Artifact (case/path) | Version fields | Fields derived from them |
 |---|---|---|
 | `content-to-record-product-build/build/product-manifest.yaml` | `compiler_version` | `manifest_digest` |
 | `state-node-build-birth-ready/_step0.stdout` | - | `artifact_manifest_digest`, `node_manifest_digest` |
-| `state-node-build-birth-ready/build/birth-requirements.json` | `version` | - |
-| `state-node-build-birth-ready/build/conformance/closure.json` | `version` | `artifact_manifest_digest`, `fixture_ir_digest`, `ir_digest`, `product_manifest_closure_digest`, `sha256` |
 | `state-node-build-birth-ready/build/conformance/conformance-ir.json` | `compiler_version` | `closure_digest`, `fixture_ir_digest` |
 | `state-node-build-birth-ready/build/conformance/fixture-ir.json` | `compiler_version` | `closure_digest` |
 | `state-node-build-birth-ready/build/conformance/node/.l9/node-runtime.json` | - | `implementation_ir_digest` |
@@ -85,25 +90,23 @@ The harness classifies each changed line (`raw.fields` in the record):
 | `state-node-build/build/node/src/l9_state_node/composition.py` | - | `IMPLEMENTATION_IR_DIGEST`, `generated-header ImplementationIR digest` |
 | `state-node-build/build/product/product-manifest.yaml` | `compiler_version` | `manifest_digest` |
 
-`state-ec92985-repo-contracts` changes no byte. Its outputs embed no compiler version.
+**Clock fields: none.** No compared output carries a wall-clock value. `executed_at_instant`
+(`passes/provider_compatibility.py`) is not on any node path exercised here.
 
-**Clock fields: none.** No compared output carries a wall-clock value. The compiler's one clock-bearing field,
-`executed_at_instant` (`passes/provider_compatibility.py`), is not on any node path exercised here.
+### Committed outputs regenerated for the version, outside this harness
 
-### Why the derived fields move only because of the version
-
-The version_restamped run is the 6fa635d export with one change: its `SemanticCompiler.version` literal is set to `0.19.0`.
-Compared with the head, all 158 files are byte-identical, including every derived digest and the
-generated Python sources. With the version input equal, nothing differs. So every derived change in the table above is caused by
-the version stamp and by nothing else.
-
-Machine record: [`node-identity.json`](node-identity.json) (`l9.semantic-compiler.node-identity/v1`).
+- `AGENTS.md`, `CLAUDE.md`: `compiler_version` and the `l9.product-manifest/l9.semantic-compiler` input digest, from
+  `python -m l9_semantic_compiler self-host` (fixed_point PASS; re-run at the merged head: no change).
+- `tests/specimens/content-to-record/compiled/product-manifest.yaml`: `compiler_version` and `manifest_digest`, from
+  `product-lock` then `product-build` with the 0.19.0 compiler at `bbf5c2d` on the raw specimen. That command is no
+  longer reproducible at the head: G10 refuses the raw WorkflowSpec at Stage 1. The merged evidence test requires the
+  committed `compiler` block to equal a fresh compile and the committed `workflow_spec_digest` to be the raw specimen's,
+  and this file satisfies both.
+- `tests/test_rehearse_product.py`: the `conformance_ir` pin, taken from the test's own output at the head.
 
 ## Reproduce
 
 ```bash
 python docs/release/v0.19.0/node_identity.py prove --base 6fa635d --head HEAD \
-  --work "$(mktemp -d)/w" --record /tmp/node-identity.json
+  --work "$(mktemp -d)/w" --record /tmp/node-identity.json   # exits 1: the two G1-C files above
 ```
-
-Exit 0 means the version_restamped comparison is byte-identical.
