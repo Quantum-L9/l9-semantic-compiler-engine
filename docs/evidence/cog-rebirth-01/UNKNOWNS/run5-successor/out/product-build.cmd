@@ -1,0 +1,1 @@
+/tmp/claude-0/s/588001548113/scratchpad/w2/venv/bin/l9-semantic-compiler product-build --topology product-topology.yaml --repository-spec repository-spec.yaml --workflow-spec workflow-spec.yaml --authority-lock semantics.lock.yaml --authority-root /tmp/claude-0/s/588001548113/scratchpad/w2/authority --output-dir /tmp/claude-0/s/588001548113/scratchpad/w2/run5-successor/build
