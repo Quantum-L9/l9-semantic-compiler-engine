@@ -78,6 +78,27 @@ one-per-line list, appended at the end in main's order, and no entry is dropped.
 The argv proof above is then re-run against the new merge base, and this
 section records the new base and digest.
 
+### Re-proof after merging main @ `42d2f10` (2026-12-05)
+
+Main at `42d2f10` includes #115 (`2b9ea51`), which appended two modules:
+`tests/test_scu_p0_auditor_admission_witness.py` and
+`tests/audit/test_audit_115_precondition_after_p2.py`. To resolve the merge, I
+took main's `Repo.mk` verbatim and re-applied the same one-per-line transform.
+Both modules are carried at the end of the list, in main's order. No entry was
+dropped. The list now has 71 modules.
+
+| | Arguments | Test modules | sha256 of the argv JSON |
+|---|---|---|---|
+| main `Repo.mk` @ `42d2f10` | 76 | 71 | `5f300a00b3b5dc3382dea928ae54c02e38a58e02d58c36d9ac40b9f95cdd2bd7` |
+| this branch after the merge | 76 | 71 | `5f300a00b3b5dc3382dea928ae54c02e38a58e02d58c36d9ac40b9f95cdd2bd7` (`cmp`: identical) |
+
+`make -n`: main's raw output is `9ab4ea0c…a026ad` and the branch's raw output is
+`731d4df4…0132b`. With continuations normalized, the branch output equals
+main's (True).
+
+`git diff origin/main -- Repo.mk` touches only the comment and the recipe. The
+guard test `tests/test_ci_selection_guard.py` passes (18) and is unedited.
+
 ## Publication
 
 `PR_OVERLAP=ignore PR_REMEDIATE=0 l9 pr`. PR_OVERLAP=ignore: sole overlap is Repo.mk repo-test-fast; this PR removes that overlap class (CTO compiler, scu-2026-12).

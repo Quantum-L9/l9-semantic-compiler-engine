@@ -178,7 +178,9 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/audit/test_audit_107_gate_entry_mode.py \
 		tests/audit/test_audit_103_unknowns_classification.py \
 		tests/test_release_identity.py \
-		tests/test_release_build.py
+		tests/test_release_build.py \
+		tests/test_scu_p0_auditor_admission_witness.py \
+		tests/audit/test_audit_115_precondition_after_p2.py
 
 # The whole suite. Core's required check runs it only on events it does not
 # judge for expense (workflow_dispatch); run it locally before a release.
