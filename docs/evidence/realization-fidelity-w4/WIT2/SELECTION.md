@@ -115,36 +115,61 @@ is a vitest suite, not an l9-conformance driver.
 | Provider families | MongoDB document store, private (`product-topology.yaml:354`) | none (in-process `NodeRegistry`, `routing/node_registry.py:99`) | PostgreSQL (SQLAlchemy async), Redis, Perplexity (`app/services/pg_store.py:51`, `app/services/idempotency.py:29`, `app/services/providers/transport.py:3`) | Neo4j, PostgreSQL (asyncpg), OpenAI (`engine/graph/driver.py:23`, `engine/boot.py:109`) | UNKNOWN (`platform_state_service.yaml:22` `concrete_storage_engine` unknown) | none (`pyproject.toml:16`, pydantic only) | none | PostgreSQL (drizzle), Redis/BullMQ (`src/services/submission-receipt-store.ts:17`) |
 | Persistence | durable revisioned state, provider-neutral port | none durable | relational + Alembic migrations | property graph + relational | UNKNOWN | none | none | relational (`src/core/database/schema-extensions.ts:25`) |
 | Transport | Gate TransportPacket inbound only (`product-topology.yaml:246`) | TransportPacket routing + HTTP ingress | TransportPacket `/v1/execute` + REST (`app/main.py:9`) | TransportPacket via SDK (`engine/config/settings.py:323`) | UNKNOWN (`platform_state_service.yaml:23` `concrete_event_bus`) | none | defines TransportPacket (`src/constellation_node_sdk/transport/packet.py:26`) | HTTP (Fastify), no TransportPacket |
-| Runtime shape | independent node process (`product-topology.yaml:226-228`) | independent service (router) | node process + migration step | node process + cron scheduler (`engine/gds/cron.py:49`) | UNKNOWN | library | library | service + queue workers |
+| Runtime shape | one independent long-running process (`product-topology.yaml:226-228`) | one independent process (`constellation-gate/scripts/entrypoint.sh:9` `exec uvicorn`) | one independent process; migration is an operator release step outside it (`Dockerfile.prod:68-70`) | one independent process; GDS scheduler started inside it (`engine/boot.py:256` at `f33e91e`) | UNKNOWN | library (no process) | library (no process) | one independent process; BullMQ workers inside it (`package.json` `start: node dist/index.js`; `src/core/scheduler.ts:349`) |
 | Data model | revisioned state records, events, cursors (`contracts/schemas/*.schema.json`) | node registry, routing tables (`contracts/transport-packet.schema.json`) | enrichment / convergence records (`contracts/converge_request.json`) | graph entities and inference rules (`contracts/contract_01.yaml`) | UNKNOWN | telemetry events (`schemas/v1/attempt-event.schema.json`) | packet envelope | website / content intelligence (`contracts/WEBSITE_INTELLIGENCE_LOCK.json`) |
 | Language | Python | Python (`constellation-gate/pyproject.toml:10`) | Python (`pyproject.toml:10`) | Python (`pyproject.toml:7`) | none (YAML spec) | Python (`pyproject.toml:10`) | Python (`pyproject.toml:10`) | TypeScript (`package.json`) |
 
-Same-as-State cells: Gate language; EIE language, runtime shape; CEG
-transport, language; observability-core language; Gate_SDK transport family,
-language.
+**Runtime-shape criterion.** The dimension compares the process model of the
+deployed unit: how many independent long-running processes the product runs,
+or none for a library. An in-process component (a scheduler or queue worker
+started inside the same process) does not change the shape. Neither does an
+out-of-band operator step (a release-time migration). The router/node role is
+scored under port kinds, not here.
+
+Same-as-State cells: Gate language, runtime shape; EIE language, runtime shape;
+CEG transport, language, runtime shape; observability-core language; Gate_SDK
+transport family, language; SEO-Bot runtime shape.
 
 ### 4.3 Scores
 
 | Candidate | missing (of 7) | eligible | R (of 7) | P (of 6) |
 |---|---|---|---|---|
-| Constellation.Gate | 7 | no | 6 | 5 (P1 P2 P4 P5 P6) |
+| Constellation.Gate | 7 | no | 5 | 5 (P1 P2 P4 P5 P6) |
 | Enrichment.Inference.Engine | 7 | no | 5 | 6 |
-| Cognitive.Engine.Graphs | 7 | no | 5 | 6 |
+| Cognitive.Engine.Graphs | 7 | no | 4 | 6 |
 | platform-state-service | 7 | no | 0 + 6 UNKNOWN | 0 |
 | l9-observability-core | 7 | no | 6 | 4 (P1 P2 P4 P6) |
 | Gate_SDK | 7 | no | 5 | 4 (P1 P2 P4 P6) |
-| SEO-Bot | 7 | no | 7 | 3 (P4 P5 P6) |
+| SEO-Bot | 7 | no | 6 | 3 (P4 P5 P6) |
 
-Gate scores R 6 (runtime shape counted as differing: router service rather than
-a node). No candidate passes the sufficiency gate, so rule 3 selects nothing.
-SEO-Bot has the highest R but no Python import root, so even with declarations
-it would need a non-Python rehearsal path this repository's runner does not
-provide; that is recorded, not scored.
+No candidate passes the sufficiency gate, so rule 3 selects nothing.
+SEO-Bot ties observability-core for the highest R but has no Python import
+root, so even with declarations it would need a non-Python rehearsal path this
+repository's runner does not provide; that is recorded, not scored.
+
+**Correction (audit F92-1).** The first version of this table (head `eb04081`)
+scored runtime shape without a stated criterion. It counted EIE as same-as-State
+and CEG, Gate and SEO-Bot as different. Under the criterion above, all four are
+one independent process, so their runtime shape matches State's. R changes for
+Gate (6 → 5), CEG (5 → 4) and SEO-Bot (7 → 6); EIE stays at 5.
 
 ## 5. Closest candidates and missing declarations (rule 4)
 
 All seven tie on `missing` = 7. On `P`, Enrichment.Inference.Engine and
-Cognitive.Engine.Graphs tie at 6; on `R` they tie at 5. Both are named.
+Cognitive.Engine.Graphs tie at 6. On `R`, EIE has 5 and CEG has 4.
+**Rule 4 names Enrichment.Inference.Engine alone.** The `eb04081` version
+reported an EIE/CEG tie; audit F92-1 showed that tie came from scoring runtime
+shape inconsistently (§4.3). CEG's column is kept below as the runner-up's
+evidence.
+
+**Selector outcome vs. the chosen product.** This selector names EIE. The
+product actually prepared is CEG, and that choice did not come from this
+selector. It came from the operator directive D6, which made CEG the strategic
+tie-breaker when the selector reported a tie. The CEG work order (#94) was
+written and merged on that basis, and CEG accepted it under its operator's D14.
+Both facts stand as recorded; neither is rewritten here. Whether to revisit the
+D6 choice now that the selector no longer reports a tie is for the campaign
+CTO.
 
 | Missing declaration | Owner | Enrichment.Inference.Engine precursor | Cognitive.Engine.Graphs precursor |
 |---|---|---|---|
@@ -165,5 +190,5 @@ admitted.
 
 - No specimen `tests/specimens/witness2-*`, no `rehearsal-<sha7>/` and no
   `WITNESS2-realization.md`: each depends on a selected witness.
-- The State comparison is proxied (§1) pending the CTO-QUESTION on
-  `Quantum-L9/l9-state`.
+- The State comparison is proxied (§1); the campaign CTO declined attaching
+  `Quantum-L9/l9-state`. The auditor checked the proxy against `354a177e`: it matches on every scored dimension.
