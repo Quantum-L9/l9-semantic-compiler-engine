@@ -33,7 +33,8 @@ Engine side:
 - Pinned engine `f3883cbb`, `src/l9_semantic_compiler/product/birth_closure.py:266-311`: the required closure always runs `compile_implementation(..., target_binding=…)` then `compile_node(...)`, and raises with `"stage": "node"` when no node artifact results.
 - Engine main `61236699` keeps the same coupling, at `birth_closure.py:302-328`.
 - With no target binding passed, engine main refuses a `dependency` with `UNRESOLVED_REFERENCE`, "the pinned binding catalog declares no target binding for this product kind". It requires `python` / `gate-sdk` (W2 RW-1, `passes/binding_selection.py:22-23,63-75`).
-- The admitted catalog at `95015fcb` offers only `l9.binding/python-gate-node@1` (`applies_to.product_kind: node`).
+- The admitted catalog at `95015fcb` has six `class: target` entries. Only `:154` `l9.binding/python-gate-node@1` carries an `applies_to.product_kind` (`node`).
+- The engine-side coupling described above (RW-1) is **closed at `4bd4a711`** (DEP-C #107: kind-aware selection, Dependency closure without the Node stage). The factory-side hardwiring (#83) and the missing dependency binding (`.github#305`) are unchanged.
 
 So for Cog (`kind: dependency`, `final_conformance_required: true`), the factory's activation would pass `python-gate-node@1` for a non-Node product. If the engine refuses the kind mismatch, activation fails. If it does not, it lowers a Gate Node. Neither outcome is a lawful dependency birth.
 
@@ -49,4 +50,4 @@ I did not run the factory activation path. The pack's runbook calls for a local 
 |---|---|---|
 | Pin mismatch | l9-repo-template | move `semantic-compiler.pin.json` to a released engine whose `_CANONICAL_AUTHORITY_REVISION` is admitted v3.47.0, through `make pins-update` and review |
 | Hardwired `NODE_TARGET_BINDING` in activation | l9-repo-template | select the closure target from the product's kind and catalog instead of a constant; regression probes: dependency topology, node topology, topology without conformance |
-| No dependency lowering in birth closure | compiler CTO + .github binding owner | RW-1: a dependency-kind closure lowering, or a typed dependency refusal that does not name Gate, gated on an admitted binding |
+| No dependency lowering in birth closure | compiler CTO + .github binding owner | RW-1: compiler part **closed at `4bd4a711`** (DEP-C #107). The admitted dependency binding remains open at `.github#305`. |

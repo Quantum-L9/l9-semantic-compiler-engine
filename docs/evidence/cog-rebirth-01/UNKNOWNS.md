@@ -60,16 +60,16 @@ This lane cannot settle these. No fourth semantic root and no global edit is pro
 
 | Part | Evidence | Owner |
 |---|---|---|
-| PT U04: native target-binding closure for `dependency` | `.github@95015fcb semantics/binding_catalog.yaml:154`: the only target binding is `l9.binding/python-gate-node@1` (`applies_to.product_kind: node`). The W2 run4 `birth-closure` refuses with `UNRESOLVED_REFERENCE` (RW-1). | `.github` binding owner |
+| PT U04: native target-binding closure for `dependency` | `.github@95015fcb semantics/binding_catalog.yaml` has six `class: target` entries. `:154` `l9.binding/python-gate-node@1` (`applies_to.product_kind: node`) is the only one with an `applies_to.product_kind`, so no target binding applies to `dependency`. The W2 run4 `birth-closure` refuses with `UNRESOLVED_REFERENCE`. Since DEP-C #107 (`4bd4a711`), the engine names this admission as pending: `passes/binding_selection.py` `PENDING_ADMISSION = {"dependency": "Quantum-L9/.github#305"}`. | `.github` binding owner |
 | WS U04: executable predicate and realization bindings | No admitted binding lowers WorkflowSpec predicates for a dependency. `workflow-spec.ir.yaml` is IR only (W2 row 15). | `.github` binding owner; compiler CTO |
 
 The routing to `.github#305` is the CTO's. This session cannot read `Quantum-L9/.github` issues (REST 403, "not enabled for this session"), so the issue's text is **UNKNOWN** here.
 
-### Compiler-owned defect / capability gap — RW-1 (item 2)
+### Compiler-owned defect / capability gap — RW-1 (item 2): **CLOSED at `4bd4a711` (DEP-C #107)**
 
 | Part | Evidence | Owner |
 |---|---|---|
-| PT U04: closure selection knows only Gate lowering | `passes/binding_selection.py:22-23,38-42` select only `technology: python` + `transport_technology: gate-sdk`. `product/birth_closure.py:302-328` always lowers through `compile_node`. Even an admitted dependency binding on another transport would not be selected. | compiler CTO (recorded, not fixed in this PR) |
+| PT U04: closure selection knew only Gate lowering | At `61236699`, `passes/binding_selection.py:22-23,38-42` selected only `technology: python` + `transport_technology: gate-sdk`, and `product/birth_closure.py:302-328` always lowered through `compile_node`. **Closed** by DEP-C #107, squash-merged as `4bd4a711`: selection is now product-kind aware (`binding_selection.py` docstring lines 13-17: a binding applies when it is a `class: target` entry whose `applies_to.product_kind` is the product's kind, with no fallback to another kind's binding), and `birth_closure.py` realizes a Dependency without the Node stage (commit title). This is no longer an open gap. The binding gap above (`.github#305`) remains open. | compiler CTO (closed) |
 
 ### Conformance gap — l9-conformance#13 (+#10) (items 2, 7)
 

@@ -107,11 +107,13 @@ Dispositions: **G** generated (emitted by the compiler from the roots and admitt
 | U04 (PT) | conformance gap | No independent `core` profile is declared or bound for this dependency | l9-conformance owner |
 | U04 (WS) | binding gap | No admitted executable binding for the workflow's predicates | binding owner / compiler CTO |
 | U05 (RS) | local spec gap (+ factory compatibility, see W3) | `build_system: unknown` is declared by the product | Cog owner; factory |
-| `birth-closure` UNRESOLVED_REFERENCE (run4) | **binding gap** (primary) and **compiler-owned capability gap** (secondary): RW-1 | Catalog at `95015fcb` has exactly one target binding, `l9.binding/python-gate-node@1`, `applies_to.product_kind: node`. Separately, `passes/binding_selection.py:22-23,38-42` admits only `technology: python` + `transport_technology: gate-sdk` as a lowering, so a future dependency binding of another transport would not be selected either. | .github binding owner; compiler CTO |
+| `birth-closure` UNRESOLVED_REFERENCE (run4) | **binding gap** (primary) and **compiler-owned capability gap** (secondary): RW-1, the compiler part **closed at `4bd4a711`** (DEP-C #107) | The catalog at `95015fcb` has six `class: target` entries. Only `:154` `l9.binding/python-gate-node@1` carries an `applies_to.product_kind` (`node`). Separately, `passes/binding_selection.py:22-23,38-42` admits only `technology: python` + `transport_technology: gate-sdk` as a lowering, so a future dependency binding of another transport would not be selected either. | .github binding owner; compiler CTO |
 
 U03 is the only global meaning gap. It concerns admission of schemas that already exist (an owner is missing), not new meaning: no representation-loss counterexample was found, and no new global primitive is proposed. No compiler output contradicted the roots.
 
-## RW-1 — red witness (recorded, not fixed in this PR)
+## RW-1 — red witness (recorded at `61236699`; **closed at `4bd4a711`** by DEP-C #107)
+
+Status: closed. DEP-C #107 (squash `4bd4a711`) made target-binding selection product-kind aware and lets birth closure realize a Dependency without the Node stage. RW-1 is no longer an open gap. The remaining refusal, that no admitted target binding exists for `dependency`, is the binding gap `.github#305`. A rerun of this compile at the new main is the next lane, in its own PR. The record below is kept as observed at `61236699`.
 
 A dependency product that declares `final_conformance_required: true` cannot obtain a required birth closure from the engine at `61236699`.
 
