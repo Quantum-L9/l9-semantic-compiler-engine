@@ -1,0 +1,24 @@
+# SYNTHETIC, TEST-ONLY target binding for ProductKind `dependency` (lane DEP-C, directive D11).
+#
+# It is NOT admitted authority. No dependency target binding exists in the admitted catalog
+# (Quantum-L9/.github @ 95015fcb); its admission is pending at Quantum-L9/.github#305.
+# Only tests/test_dependency_realization_seam.py reads this file, by appending this entry to an
+# in-memory copy of the admitted catalog. The CLI and every real compile never read it
+# (asserted by test_the_synthetic_fixture_is_never_reachable_from_src).
+id: l9.binding/synthetic-python-dependency@1
+class: target
+source_ir: implementation_ir
+target_ir: target_ir
+target:
+  technology: python
+applies_to:
+  product_kind: dependency
+maps:
+  inbound_interface_action: python_public_callable
+  action_request_contract: callable_argument_validation_against_the_declared_contract
+  consequential_operation: caller_owned_idempotency
+  forbidden_action: absent_export
+  inbound_port_implementation: bound_implementation_reference
+  outbound_port: bound_port_interface_reference
+  adapter_requirement: bound_adapter_implementation_reference
+  composition_root: consumer_composed_package

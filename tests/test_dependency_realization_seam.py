@@ -1,0 +1,479 @@
+"""DEP-C: the compiler can realize an ordinary Dependency without Node realization (directive D11).
+
+Binding selection and birth-closure become product-kind aware:
+
+1. node: selection and the birth closure are byte-identical to before (digests captured at the stack
+   base 085a58c over the existing l9-state-711da68 fixture);
+2. dependency against the admitted catalog @95015fcb: a typed UNRESOLVED_REFERENCE naming the kind,
+   the catalog revision and Quantum-L9/.github#305, never a fallback to a Node binding;
+3. a dependency closure never calls ``compile_node``;
+4. a TEST-ONLY ``synthetic_*`` dependency binding drives the dependency path through lowering and
+   the closure with no node stage;
+5. a dependency that declares Gate actions (an inbound adapter or a transport contract) is refused.
+
+The dependency product is the compiler's own committed ``product-topology.yaml`` (kind
+``dependency``), read unmodified except in test 5, which adds a Gate adapter to a temporary copy.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import shutil
+import sys
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from l9_semantic_compiler.engine.errors import (
+    AmbiguousSemantics,
+    TargetCapabilityInsufficient,
+    UnresolvedReference,
+)
+from l9_semantic_compiler.passes import binding_selection
+from l9_semantic_compiler.product import birth_closure as bc
+from l9_semantic_compiler.product import compiler as product_compiler
+
+sys.path.insert(0, str(Path(__file__).parent))
+import test_birth_closure as tbc  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCK = ROOT / "semantics.lock.yaml"
+ADMITTED_REVISION = "95015fcb19fa5125073d38b1f706088676853598"
+PENDING = "Quantum-L9/.github#305"
+NODE_BINDING = "l9.binding/python-gate-node@1"
+SYNTHETIC = (
+    ROOT
+    / "tests/fixtures/synthetic_dependency_catalog/synthetic_dependency_binding.yaml"
+)
+SYNTHETIC_ID = "l9.binding/synthetic-python-dependency@1"
+
+# Captured at the stack base 085a58c (G1-C on G10 on T2; before this change) by building the
+# existing node fixture twice in different temporary directories; both runs were identical.
+BASE_NODE_SELECTION = {
+    "binding": NODE_BINDING,
+    "candidates": [NODE_BINDING],
+    "catalog_revision": ADMITTED_REVISION,
+    "product_kind": "node",
+    "selection": "unique_applicable_catalog_entry",
+}
+BASE_NODE_CLOSURE_FILES = {
+    "closure.json": (
+        "b9574025c4e2901a240a3ecc9de70e72464482cd2c2699ea5be45bc960941e2c"
+    ),
+    "conformance-ir.json": (
+        "d19ecbea9de292c8c19464140327a01d2b9729c0560f9996d93465de4af73c45"
+    ),
+    "fixture-ir.json": (
+        "e541272bb884cb0090720685b38c1004f196fee1bca09f3640680da5be6d776a"
+    ),
+    "suite/conftest.py": (
+        "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07"
+    ),
+    "suite/l9_conformance_cases.json": (
+        "b939cdfdafa24cbb2d7e682b2812e6affb35a6c3a912c1f3ce04851ffbf8340c"
+    ),
+    "suite/l9_conformance_eval.py": (
+        "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
+    ),
+    "suite/test_l9_conformance.py": (
+        "ad645da60715cee739865172f86b7486258f6cc241b27bb1431057df3d1639e1"
+    ),
+}
+BASE_NODE_REQUIREMENTS = (
+    "9217c85efa3ab353e402e317274fce774df6a07b3a955ce0ad2bed15edd54ebd"
+)
+BASE_NODE_MANIFEST = (
+    "sha256:6b0dc4c95107a4f6eff8f9295a90cabcf3e84f6f406dc40f3e7ff75e143ee539"
+)
+
+
+def _admitted() -> Any:
+    return product_compiler.implementation_authority(LOCK)
+
+
+def _synthetic_entry() -> dict[str, Any]:
+    return yaml.safe_load(SYNTHETIC.read_text("utf-8"))
+
+
+def _with_synthetic(authority: Any) -> Any:
+    catalog = copy.deepcopy(dict(authority.binding_catalog))
+    catalog["bindings"] = [*catalog["bindings"], _synthetic_entry()]
+    return replace(authority, binding_catalog=catalog)
+
+
+@pytest.fixture
+def synthetic_catalog(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The admitted authority plus the test-only synthetic dependency binding, in memory only."""
+    real = product_compiler.implementation_authority
+    monkeypatch.setattr(
+        product_compiler,
+        "implementation_authority",
+        lambda lock: _with_synthetic(real(lock)),
+    )
+
+
+@pytest.fixture
+def node_stage_forbidden(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    calls: list[str] = []
+
+    def _forbidden(*_a: Any, **_k: Any) -> Any:
+        calls.append("compile_node")
+        raise AssertionError("compile_node must not run for a non-node product")
+
+    monkeypatch.setattr(bc, "compile_node", _forbidden)
+    return calls
+
+
+def _dependency(**overrides: Any) -> dict[str, Any]:
+    args = {
+        "topology_path": ROOT / "product-topology.yaml",
+        "repository_path": ROOT / "repository-spec.yaml",
+        "workflow_path": ROOT / "workflow-spec.yaml",
+        "authority_lock_path": LOCK,
+        "source_revision": "6fa635d",
+    }
+    args.update(overrides)
+    return args
+
+
+def _refusal(exc: pytest.ExceptionInfo[bc.BirthClosureRefused]) -> list[dict[str, str]]:
+    return exc.value.diagnostics["refusals"]
+
+
+# --- 1. node: byte-identical to before -----------------------------------------------------
+
+
+def test_1_node_selection_is_unchanged() -> None:
+    assert (
+        binding_selection.select_target_binding(_admitted(), "node")
+        == BASE_NODE_SELECTION
+    )
+
+
+def test_1_node_selection_still_reads_the_binding_not_a_constant() -> None:
+    entry = _admitted().binding(NODE_BINDING)
+    assert entry["target"] == {
+        "technology": "python",
+        "transport_technology": "gate-sdk",
+        "semantic_profile": "gate_node_shell",
+    }
+    assert not hasattr(binding_selection, "TARGET_TECHNOLOGY")
+    assert not hasattr(binding_selection, "TARGET_TRANSPORT")
+
+
+def test_1_node_closure_is_byte_identical_to_before(tmp_path: Path) -> None:
+    closure = bc.compile_birth_closure(
+        source_revision=tbc.REVISION, **tbc._state(tmp_path)
+    )
+    files = {k: hashlib.sha256(v).hexdigest() for k, v in sorted(closure.files.items())}
+    assert files == BASE_NODE_CLOSURE_FILES
+    requirements = json.dumps(closure.requirements, sort_keys=True).encode()
+    assert hashlib.sha256(requirements).hexdigest() == BASE_NODE_REQUIREMENTS
+    assert closure.node.receipt["output"]["digest"] == BASE_NODE_MANIFEST
+
+
+# --- 2. dependency against the admitted catalog: the typed refusal -------------------------
+
+
+def test_2_dependency_selection_is_a_typed_refusal_naming_kind_revision_and_305() -> (
+    None
+):
+    with pytest.raises(UnresolvedReference) as caught:
+        binding_selection.select_target_binding(_admitted(), "dependency")
+    exc = caught.value
+    assert exc.typed_ref == "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
+    assert exc.diagnostics["product_kind"] == "dependency"
+    assert exc.diagnostics["catalog_revision"] == ADMITTED_REVISION
+    assert exc.diagnostics["pending_admission"] == PENDING
+    for token in ("dependency", ADMITTED_REVISION, PENDING):
+        assert token in str(exc)
+
+
+def test_2_dependency_never_falls_back_to_a_node_binding() -> None:
+    assert binding_selection.applicable_bindings(_admitted(), "dependency") == []
+
+
+def test_2_dependency_closure_refuses_at_the_binding_stage(
+    node_stage_forbidden: list[str],
+) -> None:
+    # Binding stage: the typed UNRESOLVED_REFERENCE itself, before any other stage runs.
+    with pytest.raises(UnresolvedReference) as caught:
+        bc.compile_birth_closure(target_binding=NODE_BINDING, **_dependency())
+    diagnostics = caught.value.diagnostics
+    assert diagnostics["field"] == "--target-binding"
+    assert diagnostics["product_kind"] == "dependency"
+    assert diagnostics["revision"] == ADMITTED_REVISION
+    for token in ("dependency", ADMITTED_REVISION, PENDING):
+        assert token in str(caught.value)
+    assert node_stage_forbidden == []
+
+
+# --- 3. a dependency closure never calls compile_node ---------------------------------------
+
+
+@pytest.mark.usefixtures("synthetic_catalog")
+def test_3_dependency_closure_never_calls_compile_node(
+    node_stage_forbidden: list[str],
+) -> None:
+    with pytest.raises(bc.BirthClosureRefused) as caught:
+        bc.compile_birth_closure(target_binding=SYNTHETIC_ID, **_dependency())
+    assert node_stage_forbidden == []
+    assert not [r for r in _refusal(caught) if r["stage"] in ("node", "binding")]
+
+
+# --- 4. the synthetic dependency binding drives lowering and the closure, no node stage ------
+
+
+@pytest.mark.usefixtures("synthetic_catalog")
+def test_4_synthetic_dependency_selection_takes_technology_from_the_binding() -> None:
+    authority = product_compiler.implementation_authority(LOCK)
+    selected = binding_selection.select_target_binding(authority, "dependency")
+    assert selected["binding"] == SYNTHETIC_ID
+    assert selected["candidates"] == [SYNTHETIC_ID]
+    assert (
+        binding_selection.select_target_binding(authority, "node")
+        == BASE_NODE_SELECTION
+    )
+
+
+@pytest.mark.usefixtures("synthetic_catalog")
+def test_4_synthetic_dependency_drives_lowering_and_the_closure_without_a_node_stage(
+    monkeypatch: pytest.MonkeyPatch, node_stage_forbidden: list[str]
+) -> None:
+    lowered: list[str] = []
+    real = bc.compile_implementation
+
+    def _spy(*args: Any, **kwargs: Any) -> Any:
+        implementation = real(*args, **kwargs)
+        lowered.append(implementation.implementation_ir["target"]["binding_ref"])
+        assert implementation.implementation_ir["target"] == {
+            "binding_ref": SYNTHETIC_ID,
+            "technology": "python",
+        }
+        return implementation
+
+    monkeypatch.setattr(bc, "compile_implementation", _spy)
+    with pytest.raises(bc.BirthClosureRefused) as caught:
+        bc.compile_birth_closure(target_binding=SYNTHETIC_ID, **_dependency())
+    refusals = _refusal(caught)
+    assert lowered == [SYNTHETIC_ID]
+    assert node_stage_forbidden == []
+    stages = {r["stage"] for r in refusals}
+    # The compiler's own topology declares no conformance driver and its compile port has no bound
+    # implementation: genuine product facts, refused, never omitted, never a node-stage refusal.
+    assert "node" not in stages and "binding" not in stages
+    assert "implementation" in stages
+    assert "driver" in stages
+    assert all(
+        "gate" not in r["detail"].lower()
+        for r in refusals
+        if r["stage"] == "implementation"
+    )
+
+
+@pytest.mark.usefixtures("synthetic_catalog")
+def test_4_a_dependency_closure_emits_no_node_artifact_or_constellation_identity(
+    monkeypatch: pytest.MonkeyPatch, node_stage_forbidden: list[str], tmp_path: Path
+) -> None:
+    # Strict birth-ready is a node claim (verify_birth_ready reads node evidence): refused, not run.
+    monkeypatch.setattr(
+        bc, "verify_birth_ready", lambda *a, **k: pytest.fail("verify_birth_ready ran")
+    )
+    with pytest.raises(bc.BirthClosureRefused) as caught:
+        bc.compile_birth_closure(
+            target_binding=SYNTHETIC_ID, strict=True, **_dependency()
+        )
+    refusals = _refusal(caught)
+    ready = [r for r in refusals if r["stage"] == "birth_ready"]
+    assert ready and ready[0]["code"] == "birth_ready_not_defined_for_product_kind"
+    text = json.dumps(refusals)
+    assert "gate-registration" not in text and "constellation" not in text
+    assert node_stage_forbidden == []
+
+
+def test_the_synthetic_fixture_is_never_reachable_from_src() -> None:
+    sources = "\n".join(p.read_text("utf-8") for p in (ROOT / "src").rglob("*.py"))
+    assert "synthetic_dependency" not in sources
+    assert SYNTHETIC_ID not in sources
+    assert "#305" in SYNTHETIC.read_text("utf-8")
+
+
+# --- 5. a dependency that declares Gate actions is refused ----------------------------------
+
+
+def _gate_exposed_dependency(tmp_path: Path, how: str) -> Path:
+    topology = yaml.safe_load((ROOT / "product-topology.yaml").read_text("utf-8"))
+    if how == "inbound_adapter":
+        topology.setdefault("adapters", {})["inbound"] = [
+            {
+                "adapter_ref": "urn:l9:test:adapter:GateSDK:1.0",
+                "realizes_port": topology["ports"]["inbound"][0]["port_ref"],
+                "implementation_ref": "src/l9_semantic_compiler/cli.py::main",
+            }
+        ]
+    else:
+        topology.setdefault("communication", {})["transport_contract_refs"] = [
+            "urn:l9:test:contract:GateTransport:1.0"
+        ]
+    path = tmp_path / "product-topology.yaml"
+    path.write_text(yaml.safe_dump(topology, sort_keys=False), "utf-8")
+    for name in ("repository-spec.yaml", "workflow-spec.yaml"):
+        shutil.copy(ROOT / name, tmp_path / name)
+    return path
+
+
+@pytest.mark.parametrize("how", ["inbound_adapter", "transport_contract"])
+@pytest.mark.usefixtures("synthetic_catalog")
+def test_5_a_dependency_that_declares_gate_actions_is_refused(
+    tmp_path: Path, how: str, node_stage_forbidden: list[str]
+) -> None:
+    topology = _gate_exposed_dependency(tmp_path, how)
+    with pytest.raises(bc.BirthClosureRefused) as caught:
+        bc.compile_birth_closure(
+            target_binding=SYNTHETIC_ID, **_dependency(topology_path=topology)
+        )
+    kind = [r for r in _refusal(caught) if r["stage"] == "kind"]
+    assert kind and kind[0]["code"] == "dependency_declares_gate_actions"
+    assert node_stage_forbidden == []
+
+
+def test_5_the_compilers_own_dependency_declares_no_gate_actions() -> None:
+    topology = yaml.safe_load((ROOT / "product-topology.yaml").read_text("utf-8"))
+    assert bc.gate_exposure(topology) == []
+
+
+@pytest.mark.usefixtures("synthetic_catalog")
+def test_2_a_node_binding_supplied_for_a_dependency_is_refused_not_used(
+    node_stage_forbidden: list[str],
+) -> None:
+    with pytest.raises(TargetCapabilityInsufficient) as caught:
+        bc.compile_birth_closure(target_binding=NODE_BINDING, **_dependency())
+    diagnostics = caught.value.diagnostics
+    assert diagnostics["field"] == "--target-binding"
+    assert diagnostics["product_kind"] == "dependency"
+    assert diagnostics["binding_product_kind"] == "node"
+    assert SYNTHETIC_ID in str(caught.value)
+    assert node_stage_forbidden == []
+
+
+@pytest.mark.usefixtures("synthetic_catalog")
+def test_2_a_dependency_binding_supplied_for_a_node_is_refused_not_used(
+    tmp_path: Path, node_stage_forbidden: list[str]
+) -> None:
+    with pytest.raises(TargetCapabilityInsufficient) as caught:
+        bc.compile_birth_closure(
+            source_revision=tbc.REVISION,
+            **{**tbc._state(tmp_path), "target_binding": SYNTHETIC_ID},
+        )
+    diagnostics = caught.value.diagnostics
+    assert diagnostics["field"] == "--target-binding"
+    assert diagnostics["product_kind"] == "node"
+    assert diagnostics["binding_product_kind"] == "dependency"
+    assert node_stage_forbidden == []
+
+
+def test_2_an_explicit_binding_is_honoured_when_several_apply_to_the_kind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review #107: two applicable bindings make an omitted binding ambiguous, never an explicit one."""
+    second = {**_synthetic_entry(), "id": "l9.binding/synthetic-python-dependency-b@1"}
+    real = product_compiler.implementation_authority
+
+    def _two(lock: Any) -> Any:
+        authority = _with_synthetic(real(lock))
+        catalog = copy.deepcopy(dict(authority.binding_catalog))
+        catalog["bindings"] = [*catalog["bindings"], second]
+        return replace(authority, binding_catalog=catalog)
+
+    monkeypatch.setattr(product_compiler, "implementation_authority", _two)
+    bc.check_target_binding(LOCK, "dependency", SYNTHETIC_ID)
+    with pytest.raises(AmbiguousSemantics):
+        binding_selection.select_target_binding(_two(LOCK), "dependency")
+
+
+# --- interface freeze (CTO DIRECTIVE DEP-C): the factory peer keys on this refusal shape --------
+
+
+def test_cli_dependency_refusal_shape_is_frozen(tmp_path: Path) -> None:
+    """``birth-closure`` with ``--target-binding`` omitted: kind + catalog resolution refuses.
+
+    Pinned for the l9-repo-template peer: exit 2, ``status: refused``, ``typed_failure``
+    UNRESOLVED_REFERENCE and ``diagnostics.field``/``product_kind``/``revision``; the hard-coded
+    ``required_target`` is gone. No ``stage`` key: the refusal comes from binding resolution.
+    """
+    args = _dependency()
+    argv = tbc._cli_args(args, tmp_path / "out")
+    at = argv.index("--target-binding")
+    del argv[at : at + 2]
+    result = tbc._cli(*argv, "--source-revision", "6fa635d")
+    assert result.returncode == 2, result.stderr
+    report = yaml.safe_load(result.stdout)
+    assert report["status"] == "refused"
+    assert report["typed_failure"] == "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
+    diagnostics = report["diagnostics"]
+    assert diagnostics["field"] == "--target-binding"
+    assert diagnostics["product_kind"] == "dependency"
+    assert diagnostics["revision"] == ADMITTED_REVISION
+    assert "required_target" not in diagnostics
+    assert "stage" not in report and "stage" not in diagnostics
+    assert set(diagnostics) == {
+        "field",
+        "product_kind",
+        "revision",
+        "catalog_revision",
+        "pending_admission",
+    }
+    assert diagnostics["pending_admission"] == PENDING
+
+
+def _tree(directory: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(directory).as_posix(): p.read_bytes()
+        for p in sorted(directory.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_cli_explicit_node_binding_is_byte_identical_to_the_omitted_flag(
+    tmp_path: Path,
+) -> None:
+    """The factory peer passes --target-binding for node and omits it otherwise; both agree."""
+    args = tbc._state(tmp_path / "state")
+    out = tmp_path / "out"
+    explicit = tbc._cli(*tbc._cli_args(args, out), "--source-revision", tbc.REVISION)
+    assert explicit.returncode == 0, explicit.stdout + explicit.stderr
+    explicit_tree = _tree(out)
+    argv = tbc._cli_args(args, out)
+    at = argv.index("--target-binding")
+    del argv[at : at + 2]
+    omitted = tbc._cli(*argv, "--source-revision", tbc.REVISION)
+    assert omitted.returncode == 0, omitted.stdout + omitted.stderr
+    assert omitted.stdout == explicit.stdout
+    assert _tree(out) == explicit_tree
+    assert explicit_tree
+
+
+def test_cli_explicit_node_binding_for_a_dependency_is_a_typed_refusal(
+    tmp_path: Path,
+) -> None:
+    """The node binding named for a dependency is never used.
+
+    Against the admitted catalog the kind has no binding at all, so the binding stage refuses with
+    the frozen UNRESOLVED_REFERENCE first; with a dependency binding admitted (the synthetic
+    catalog, API-level tests above) the same explicit node binding is TARGET_CAPABILITY_INSUFFICIENT.
+    """
+    argv = tbc._cli_args(_dependency(), tmp_path / "out")
+    assert NODE_BINDING in argv
+    result = tbc._cli(*argv, "--source-revision", "6fa635d")
+    assert result.returncode == 2, result.stderr
+    report = yaml.safe_load(result.stdout)
+    assert report["status"] == "refused"
+    assert report["typed_failure"] == "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
+    assert report["diagnostics"]["field"] == "--target-binding"
+    assert report["diagnostics"]["product_kind"] == "dependency"
+    assert report["diagnostics"]["pending_admission"] == PENDING
