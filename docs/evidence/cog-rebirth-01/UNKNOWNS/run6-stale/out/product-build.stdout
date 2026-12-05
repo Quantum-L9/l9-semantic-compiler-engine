@@ -1,0 +1,25 @@
+files:
+- /tmp/claude-0/s/588001548113/scratchpad/w2/run6-stale/build/product-topology.ir.yaml
+- /tmp/claude-0/s/588001548113/scratchpad/w2/run6-stale/build/repository-spec.ir.yaml
+- /tmp/claude-0/s/588001548113/scratchpad/w2/run6-stale/build/workflow-spec.ir.yaml
+- /tmp/claude-0/s/588001548113/scratchpad/w2/run6-stale/build/product-manifest.yaml
+resolved: false
+unresolved:
+- 'product-topology: U03: WorkflowSpec/RepositorySpec schema owner authority (no admitted
+  Quantum-L9/.github owner at 95015fcb) and factory engine-pin compatibility (Quantum-L9/l9-repo-template#82).'
+- 'product-topology: U04: Independent core conformance profile for the dependency
+  kind (Quantum-L9/l9-conformance#13) and native target-binding closure for the dependency
+  kind (Quantum-L9/.github#305, Quantum-L9/l9-repo-template#83).'
+- 'repository-spec: U03: RepositorySpec schema owner (Quantum-L9/.github@95015fcb
+  product_topology.schema.yaml disclaims it) and factory engine-pin compatibility
+  (Quantum-L9/l9-repo-template#82).'
+- 'repository-spec: U05: Packaging build system (operator decision pending), realized
+  payload and factory regular-product activation compatibility (Quantum-L9/l9-repo-template#83).'
+- 'workflow-spec: U03: WorkflowSpec and calculus owner scope must be verified; the
+  observed compiler bundle is assumed-admitted for its own build.'
+- 'workflow-spec: U04: Exact executable predicate and realization bindings (Quantum-L9/.github#305)
+  and independent conformance profile (Quantum-L9/l9-conformance#13).'
+- resolved_manifest_gate:product_topology_exact_binding_current
+- resolved_manifest_gate:repository_structure_realized
+- resolved_manifest_gate:source_product_topology_valid
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty

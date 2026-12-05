@@ -1,0 +1,249 @@
+adapters:
+  inbound: []
+  outbound: []
+admission:
+  authority_ref: l9.authority/product-admission
+  decision_ref: null
+  requirements:
+  - Explicit operator acceptance of identity and local-composition ProductKind; exact
+    owner semantics; resolved ProductManifest; compatible local package; independently
+    verified conformance; explicit admission by applicable authority.
+  subject: exact_product_topology
+architecture:
+  optional_pattern_refs:
+  - l9.pattern/reference-model-conformance@1
+  required_pattern_refs:
+  - l9.pattern/dependency-package@1
+  structural_constraints:
+  - Pure semantic core; public local API; caller supplies verified records and fulfills
+    demand externally.
+  - No new capability resolver, projection compiler, registry, control plane, scheduler,
+    agent framework or context acquisition service.
+  - Do not choose a deployment topology to justify retaining the donor.
+authority:
+  authority_lock_schema: l9.semantic-compiler-authority-lock/v3
+  authority_revision: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
+  global_baseline_revision: 95015fcb19fa5125073d38b1f706088676853598
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+bindings: {}
+capabilities:
+  provides:
+  - capability_ref: l9.cognitive-runtime.capability/mission-demand
+    contract_refs:
+    - l9.cognitive-runtime.contract/mission-demand@1
+  requires: []
+compiler:
+  compiler_version: 0.18.0
+  profile_digest: sha256:250bea58953f0f63550e2cb6835fb2e4b8ad932315fac3a30455d6618ce47dc7
+  profile_ref: l9.compilation/product-build@1
+compiler_contracts:
+  catalog_digest: null
+  catalog_ref: contracts/compiler-core.yaml
+  declared_refs: []
+  resolved_refs: []
+conformance:
+  compilation:
+    conformance:
+      cases:
+        required: 0
+        unresolved: 0
+      conformance_ir_digest: null
+      status: stage_12_not_compiled
+      unknowns: []
+    fixtures:
+      case_count: 0
+      fixture_ir_digest: null
+      refusals: []
+      status: schema_unbound
+  final_conformance_required: true
+  profile_refs: []
+  required_classes:
+  - core
+  resolved_profile_binding: null
+effects:
+  consequential_operations: []
+  effect_classes:
+  - derived_artifact_production
+identity:
+  canonical_repository: Quantum-L9/l9-cognitive-runtime-next
+  dimensions:
+    product:
+      identity_ref: l9.product/l9-cognitive-runtime
+    release:
+      identity_ref: l9.release/l9-cognitive-runtime
+  identity_contract_refs:
+  - l9.contract/identity-topology@1
+  - l9.contract/identity-resolution@1
+  resolution:
+    assertion_schema_ref: l9.schema/identity-assertion@1
+    contract_ref: l9.contract/identity-resolution@1
+    evidence_source_refs: []
+    unknown_policy: fail_closed
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  semantic_scope: mission_bound_cognitive_demand
+interfaces:
+  actions: []
+  public_programmatic_surfaces:
+  - capability_ref: l9.cognitive-runtime.capability/mission-demand
+    contract_ref: l9.cognitive-runtime.contract/mission-demand@1
+    id: mission_demand
+lifecycle:
+  applicable_state_refs:
+  - candidate
+  - admission_evaluated
+  - awaiting_authority
+  - admitted
+  - published
+  - current
+  - superseded
+  - retired
+  family_ref: product_topology
+manifest_digest: sha256:20e65370d59cb0eeaea1160bddd2acb28eafa4359595ddee468c2b80a06ef6d5
+ports:
+  inbound:
+  - capability_ref: l9.cognitive-runtime.capability/mission-demand
+    contract_refs:
+    - l9.cognitive-runtime.contract/mission-demand@1
+    port_ref: l9.cognitive-runtime.port/mission-demand
+  outbound: []
+product:
+  archetype_ref: l9.dependency-archetype/semantic-subsystem@1
+  id: l9.cognitive-runtime
+  kind: dependency
+provenance:
+  authority_lock_path: semantics.lock.yaml
+  authority_revision: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
+  conformance_profile_path: null
+  contract_catalog_digest: null
+  contract_catalog_path: contracts/compiler-core.yaml
+  product_topology_digest: sha256:176829c4f982d1e3eb2ddf00c8607b9cb0c3cf18aa05bc50275d7a1db14dec1b
+  repository_spec_digest: sha256:ed0615abfed3bd3039ade6606f006dd71f40686cf0ccbb99c2326836edcea82a
+  target_contract_closure_digest: sha256:4e2f3efefc45677cb570bd159b157861e95d4d2fd629f9ffded687856e31a89f
+  workflow_spec_digest: sha256:408345d6c99114a761ca1f457575e5a3a117ec82b21dc17a62bbf05832fd6093
+providers:
+  allowed: []
+  prohibited:
+  - llm_in_deterministic_core
+  - provider_as_semantic_owner
+  - external_context_acquisition_inside_core
+  provider_independence_required: true
+relationships:
+  products: []
+  relationship_constraints:
+  - Existing semantic and evidence sources are supplied externally; no new runtime
+    dependency on their providers is asserted.
+  - Build-time Semantic Compiler consumption is not runtime ownership or a mandatory
+    Cog-to-compiler network call.
+repository_runtime:
+  compiler_domain_ledgers: {}
+requirements:
+  contract_refs:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/requirement-resolution@1
+  - l9.contract/semantic-resolution@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  - l9.contract/unknown-and-degradation@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/hard-constraint@1
+  - l9.contract/derived-artifact@1
+  hard_constraints:
+  - Cog consumes existing verified records and applicable resolution results; it does
+    not treat untrusted labels, raw memory, a provider name, or its own deterministic
+    output as proof of authority or permission.
+  - Use existing requirement, capability and resolution semantics; do not create global
+    meaning.
+  - Mandatory baseline and hard requirements are non-compensable; explicit missing
+    applicability cannot be ignored.
+  - No side effects or network, LLM, ambient mutable state, provider SDK, scheduler,
+    or persistent store in the deterministic core.
+  - Same exact effective semantic inputs produce equivalent canonical outputs; preserve
+    requirement provenance.
+  - Preparation is not permission, invocation, completion, semantic admission, or
+    independent acceptance.
+  - Do not register Gate actions or deploy an independent runtime.
+  - Do not copy or reactivate historical constitutional kernels.
+  soft_objectives:
+  - Minimize incremental cognitive preparation cost after hard requirements are met
+  - Reuse existing mechanisms before adding local code or global law
+resolved_manifest_gate:
+  admission_authority_resolved: true
+  admission_requirements_resolved: true
+  architecture_obligations_resolved: true
+  authority_boundaries_valid: true
+  capability_closure_resolved: true
+  conformance_requirements_resolved: true
+  dependency_identity_dimensions_resolved: true
+  derived_authority_lock_verified: true
+  governance_profile_separate_from_identity: true
+  hard_requirements_resolved: true
+  identity_resolution_contract_resolved: true
+  identity_topology_resolved: true
+  product_archetype_resolved: true
+  product_kind_resolved: true
+  product_relationships_resolved: true
+  product_topology_exact_binding_current: true
+  product_topology_schema_valid: true
+  provider_bindings_admissible: true
+  repository_source_surfaces_resolved: true
+  repository_structure_realized: false
+  required_adapters_resolved: true
+  required_ports_resolved: true
+  self_host_current_root_revisions_resolved: true
+  source_product_topology_valid: true
+  unresolved_hard_semantic_gaps_empty: false
+schema: l9.product-manifest/v1
+source_topology:
+  digest: sha256:176829c4f982d1e3eb2ddf00c8607b9cb0c3cf18aa05bc50275d7a1db14dec1b
+  ref: product-topology.yaml
+state:
+  cache_authority: none
+  owns_authoritative_state: false
+  persistence_ports: []
+technology: {}
+unresolved:
+- 'product-topology: U03: WorkflowSpec/RepositorySpec schema owner authority (no admitted
+  Quantum-L9/.github owner at 95015fcb) and factory engine-pin compatibility (Quantum-L9/l9-repo-template#82).'
+- 'product-topology: U04: Independent core conformance profile for the dependency
+  kind (Quantum-L9/l9-conformance#13) and native target-binding closure for the dependency
+  kind (Quantum-L9/.github#305, Quantum-L9/l9-repo-template#83).'
+- 'repository-spec: U03: RepositorySpec schema owner (Quantum-L9/.github@95015fcb
+  product_topology.schema.yaml disclaims it) and factory engine-pin compatibility
+  (Quantum-L9/l9-repo-template#82).'
+- 'repository-spec: U05: Packaging build system (operator decision pending), realized
+  payload and factory regular-product activation compatibility (Quantum-L9/l9-repo-template#83).'
+- 'workflow-spec: U03: WorkflowSpec and calculus owner scope must be verified; the
+  observed compiler bundle is assumed-admitted for its own build.'
+- 'workflow-spec: U04: Exact executable predicate and realization bindings (Quantum-L9/.github#305)
+  and independent conformance profile (Quantum-L9/l9-conformance#13).'
+- resolved_manifest_gate:repository_structure_realized
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty
+unresolved_unknowns:
+- entry: 'product-topology: U03: WorkflowSpec/RepositorySpec schema owner authority
+    (no admitted Quantum-L9/.github owner at 95015fcb) and factory engine-pin compatibility
+    (Quantum-L9/l9-repo-template#82).'
+  id: null
+  source: product-topology
+- entry: 'product-topology: U04: Independent core conformance profile for the dependency
+    kind (Quantum-L9/l9-conformance#13) and native target-binding closure for the
+    dependency kind (Quantum-L9/.github#305, Quantum-L9/l9-repo-template#83).'
+  id: null
+  source: product-topology
+- entry: 'repository-spec: U03: RepositorySpec schema owner (Quantum-L9/.github@95015fcb
+    product_topology.schema.yaml disclaims it) and factory engine-pin compatibility
+    (Quantum-L9/l9-repo-template#82).'
+  id: null
+  source: repository-spec
+- entry: 'repository-spec: U05: Packaging build system (operator decision pending),
+    realized payload and factory regular-product activation compatibility (Quantum-L9/l9-repo-template#83).'
+  id: null
+  source: repository-spec
+- entry: 'workflow-spec: U03: WorkflowSpec and calculus owner scope must be verified;
+    the observed compiler bundle is assumed-admitted for its own build.'
+  id: null
+  source: workflow-spec
+- entry: 'workflow-spec: U04: Exact executable predicate and realization bindings
+    (Quantum-L9/.github#305) and independent conformance profile (Quantum-L9/l9-conformance#13).'
+  id: null
+  source: workflow-spec
