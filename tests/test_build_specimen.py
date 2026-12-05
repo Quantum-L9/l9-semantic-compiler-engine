@@ -21,6 +21,7 @@ import importlib.util
 import io
 import os
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 from typing import Any
@@ -29,9 +30,12 @@ import pytest
 import yaml
 
 _ROOT = Path(__file__).resolve().parents[1]
-_SPEC = importlib.util.spec_from_file_location("build_specimen", _ROOT / "tools" / "build_specimen.py")
+_SPEC = importlib.util.spec_from_file_location(
+    "build_specimen", _ROOT / "tools" / "build_specimen.py"
+)
 assert _SPEC is not None and _SPEC.loader is not None
 build_specimen = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = build_specimen
 _SPEC.loader.exec_module(build_specimen)
 
 SPECIMENS = _ROOT / "tests" / "specimens"
@@ -81,11 +85,16 @@ def _not_carried(doc: dict[str, Any]) -> list[str]:
     return [n.strip() for n in doc["provenance"]["not_carried"].split(",")]
 
 
-def _spec_from_golden(text: str, doc: dict[str, Any], *, explicit_not_carried: bool) -> dict[str, Any]:
+def _spec_from_golden(
+    text: str, doc: dict[str, Any], *, explicit_not_carried: bool
+) -> dict[str, Any]:
     """Only the prose and provenance a tool cannot derive; never a digest, sha1 or file list."""
-    directory_tops = sorted({p.split("/")[0] for p in doc["git_blob_sha1"] if not p.startswith("src/")})
+    directory_tops = sorted(
+        {p.split("/")[0] for p in doc["git_blob_sha1"] if not p.startswith("src/")}
+    )
     provenance = {
-        k: doc["provenance"][k] for k in ("source_repository", "source_pull_request", "source_root")
+        k: doc["provenance"][k]
+        for k in ("source_repository", "source_pull_request", "source_root")
     }
     if explicit_not_carried:
         provenance["not_carried"] = doc["provenance"]["not_carried"]
@@ -116,7 +125,16 @@ def _product_repo(tmp: Path, name: str) -> tuple[Path, str]:
         (root / entry).write_text(f"stub {entry}\n")
     git(repo, "init", "-q")
     git(repo, "add", "-A")
-    git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "fixture")
+    git(
+        repo,
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-qm",
+        "fixture",
+    )
     return repo, git(repo, "rev-parse", "HEAD")
 
 
@@ -138,7 +156,9 @@ def _snapshot(repo: Path) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("name", GOLDEN)
-def test_reproduces_the_committed_specimen_byte_for_byte(tmp_path: Path, name: str) -> None:
+def test_reproduces_the_committed_specimen_byte_for_byte(
+    tmp_path: Path, name: str
+) -> None:
     directory, text, doc = _golden(name)
     repo, commit = _product_repo(tmp_path, name)
     # 354a177 carries a sorted, derivable not_carried list; 711da68's was written by hand.
@@ -146,12 +166,16 @@ def test_reproduces_the_committed_specimen_byte_for_byte(tmp_path: Path, name: s
     out = tmp_path / "out"
     build_specimen.build(repo, commit, spec, out)
 
-    assert (out / "source.tar.gz").read_bytes() == (directory / "source.tar.gz").read_bytes()
+    assert (out / "source.tar.gz").read_bytes() == (
+        directory / "source.tar.gz"
+    ).read_bytes()
     assert _plain_files(out) == _plain_files(directory)
     recorded = doc["provenance"]["source_revision"]
     assert text.count(recorded) == 1
     assert (out / "SPECIMEN.yaml").read_text("utf-8") == text.replace(recorded, commit)
-    assert sorted(p.name for p in out.iterdir()) == sorted(p.name for p in directory.iterdir())
+    assert sorted(p.name for p in out.iterdir()) == sorted(
+        p.name for p in directory.iterdir()
+    )
 
 
 def test_not_carried_is_derived_from_the_tree_when_not_given(tmp_path: Path) -> None:
@@ -169,7 +193,9 @@ def test_blob_sha1s_come_from_git_objects(tmp_path: Path) -> None:
     _directory, text, doc = _golden("l9-state-354a177")
     repo, commit = _product_repo(tmp_path, "l9-state-354a177")
     out = tmp_path / "out"
-    build_specimen.build(repo, commit, _spec_from_golden(text, doc, explicit_not_carried=False), out)
+    build_specimen.build(
+        repo, commit, _spec_from_golden(text, doc, explicit_not_carried=False), out
+    )
     built = yaml.safe_load((out / "SPECIMEN.yaml").read_text("utf-8"))
     for path, sha1 in built["git_blob_sha1"].items():
         assert git(repo, "rev-parse", f"{commit}:{path}") == sha1
@@ -192,15 +218,24 @@ def test_the_build_reads_objects_not_the_working_tree(tmp_path: Path) -> None:
     repo, commit = _product_repo(tmp_path, "l9-state-354a177")
     (repo / "invariants.yaml").write_text("uncommitted edit\n")
     out = tmp_path / "out"
-    build_specimen.build(repo, commit, _spec_from_golden(text, doc, explicit_not_carried=False), out)
-    assert (out / "invariants.yaml").read_bytes() == git(repo, "show", f"{commit}:invariants.yaml").encode() + b"\n"
+    build_specimen.build(
+        repo, commit, _spec_from_golden(text, doc, explicit_not_carried=False), out
+    )
+    assert (out / "invariants.yaml").read_bytes() == git(
+        repo, "show", f"{commit}:invariants.yaml"
+    ).encode() + b"\n"
 
 
 def test_the_source_repository_is_never_written(tmp_path: Path) -> None:
     _directory, text, doc = _golden("l9-state-354a177")
     repo, commit = _product_repo(tmp_path, "l9-state-354a177")
     before = _snapshot(repo)
-    build_specimen.build(repo, commit, _spec_from_golden(text, doc, explicit_not_carried=False), tmp_path / "s")
+    build_specimen.build(
+        repo,
+        commit,
+        _spec_from_golden(text, doc, explicit_not_carried=False),
+        tmp_path / "s",
+    )
     build_specimen.copy_tree(repo, commit, tmp_path / "c")
     assert _snapshot(repo) == before
 
@@ -212,9 +247,13 @@ def test_an_output_inside_the_source_repository_is_refused(tmp_path: Path) -> No
     _directory, text, doc = _golden("l9-state-354a177")
     repo, commit = _product_repo(tmp_path, "l9-state-354a177")
     spec = _spec_from_golden(text, doc, explicit_not_carried=False)
-    with pytest.raises(build_specimen.SpecimenError, match="inside the source repository"):
+    with pytest.raises(
+        build_specimen.SpecimenError, match="inside the source repository"
+    ):
         build_specimen.build(repo, commit, spec, repo / "specimen")
-    with pytest.raises(build_specimen.SpecimenError, match="inside the source repository"):
+    with pytest.raises(
+        build_specimen.SpecimenError, match="inside the source repository"
+    ):
         build_specimen.copy_tree(repo, commit, repo / "copy")
 
 
@@ -225,7 +264,9 @@ def test_a_non_empty_output_is_refused(tmp_path: Path) -> None:
     out.mkdir()
     (out / "keep").write_text("x")
     with pytest.raises(build_specimen.SpecimenError, match="not empty"):
-        build_specimen.build(repo, commit, _spec_from_golden(text, doc, explicit_not_carried=False), out)
+        build_specimen.build(
+            repo, commit, _spec_from_golden(text, doc, explicit_not_carried=False), out
+        )
     assert (out / "keep").read_text() == "x"
 
 
@@ -243,7 +284,10 @@ def test_an_unknown_revision_is_refused(tmp_path: Path) -> None:
     repo, _commit = _product_repo(tmp_path, "l9-state-354a177")
     with pytest.raises(build_specimen.SpecimenError, match="revision"):
         build_specimen.build(
-            repo, "0" * 40, _spec_from_golden(text, doc, explicit_not_carried=False), tmp_path / "out"
+            repo,
+            "0" * 40,
+            _spec_from_golden(text, doc, explicit_not_carried=False),
+            tmp_path / "out",
         )
 
 
@@ -265,19 +309,34 @@ def test_copy_writes_the_whole_tree_at_the_revision(tmp_path: Path) -> None:
     script.write_text("#!/bin/sh\necho ok\n")
     script.chmod(0o755)
     git(repo, "add", "run.sh")
-    git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "exec")
+    git(
+        repo,
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-qm",
+        "exec",
+    )
     head = git(repo, "rev-parse", "HEAD")
-    (repo / "run.sh").write_text("#!/bin/sh\necho dirty\n")  # working tree differs from the commit
+    (repo / "run.sh").write_text(
+        "#!/bin/sh\necho dirty\n"
+    )  # working tree differs from the commit
 
     out = tmp_path / "copy"
     build_specimen.copy_tree(repo, head, out)
 
     listed = git(repo, "ls-tree", "-r", "--name-only", head).splitlines()
-    copied = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
+    copied = sorted(
+        p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()
+    )
     assert copied == sorted(listed)
     for rel in listed:
         assert (out / rel).read_bytes() == subprocess.run(
-            ["git", "-C", str(repo), "show", f"{head}:{rel}"], check=True, capture_output=True
+            ["git", "-C", str(repo), "show", f"{head}:{rel}"],
+            check=True,
+            capture_output=True,
         ).stdout
     assert os.access(out / "run.sh", os.X_OK)
     assert (out / "run.sh").read_text() == "#!/bin/sh\necho ok\n"
@@ -288,7 +347,16 @@ def test_copy_of_an_earlier_revision_excludes_later_files(tmp_path: Path) -> Non
     repo, first = _product_repo(tmp_path, "l9-state-711da68")
     (repo / "later.txt").write_text("later\n")
     git(repo, "add", "later.txt")
-    git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "later")
+    git(
+        repo,
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-qm",
+        "later",
+    )
     out = tmp_path / "copy"
     build_specimen.copy_tree(repo, first, out)
     assert not (out / "later.txt").exists()
@@ -301,11 +369,54 @@ def test_cli_build_and_copy(tmp_path: Path) -> None:
     directory, text, doc = _golden("l9-state-354a177")
     repo, commit = _product_repo(tmp_path, "l9-state-354a177")
     spec_path = tmp_path / "spec.yaml"
-    spec_path.write_text(yaml.safe_dump(_spec_from_golden(text, doc, explicit_not_carried=False)))
-    assert build_specimen.main(
-        ["build", "--repo", str(repo), "--revision", commit, "--spec", str(spec_path), "--out", str(tmp_path / "s")]
-    ) == 0
-    assert (tmp_path / "s" / "source.tar.gz").read_bytes() == (directory / "source.tar.gz").read_bytes()
-    assert build_specimen.main(["copy", "--repo", str(repo), "--revision", commit, "--out", str(tmp_path / "c")]) == 0
+    spec_path.write_text(
+        yaml.safe_dump(_spec_from_golden(text, doc, explicit_not_carried=False))
+    )
+    assert (
+        build_specimen.main(
+            [
+                "build",
+                "--repo",
+                str(repo),
+                "--revision",
+                commit,
+                "--spec",
+                str(spec_path),
+                "--out",
+                str(tmp_path / "s"),
+            ]
+        )
+        == 0
+    )
+    assert (tmp_path / "s" / "source.tar.gz").read_bytes() == (
+        directory / "source.tar.gz"
+    ).read_bytes()
+    assert (
+        build_specimen.main(
+            [
+                "copy",
+                "--repo",
+                str(repo),
+                "--revision",
+                commit,
+                "--out",
+                str(tmp_path / "c"),
+            ]
+        )
+        == 0
+    )
     assert (tmp_path / "c" / "invariants.yaml").exists()
-    assert build_specimen.main(["copy", "--repo", str(repo), "--revision", commit, "--out", str(repo / "x")]) == 2
+    assert (
+        build_specimen.main(
+            [
+                "copy",
+                "--repo",
+                str(repo),
+                "--revision",
+                commit,
+                "--out",
+                str(repo / "x"),
+            ]
+        )
+        == 2
+    )
