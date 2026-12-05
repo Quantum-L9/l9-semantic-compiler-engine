@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.19.0 (DATE-AT-TAG)
+## 0.19.0 (2026-12-05)
 
 First formal release (operator decision D12, campaign sce-realization-fidelity-w4). Earlier
 versions were never tagged; consumers pinned exact commits, and the factory's interim pin is
