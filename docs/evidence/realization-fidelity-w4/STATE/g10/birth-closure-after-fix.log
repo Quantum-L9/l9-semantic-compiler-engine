@@ -1,0 +1,8 @@
+diagnostics:
+  field: workflow.calculus_ref
+  rule: required
+  schema_ref: l9.schema/workflow-spec@1
+message: 'WorkflowSpec workflow.calculus_ref: required field missing (l9.schema/workflow-spec@1)'
+status: refused
+typed_failure: l9.semantic-compiler.error/INVALID_SPEC
+
