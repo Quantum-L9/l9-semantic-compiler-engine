@@ -818,3 +818,54 @@ def test_transcribe_refuses_a_diagnostic_class_outside_count_keys():
     classes[_state_case_ids()[0]] = "flaky"
     with pytest.raises(tool.TranscriptionRefused, match="outside COUNT_KEYS"):
         tool.case_counts(receipt, classes)
+
+
+def _state_diagnostic(run: Path) -> None:
+    (run / "diagnostic.json").write_text(
+        json.dumps(
+            {
+                "schema": tool.DIAGNOSTIC_SCHEMA,
+                "case_classes": {c: "fixture_setup_error" for c in _state_case_ids()},
+            }
+        )
+    )
+
+
+def test_transcribe_refuses_a_suite_ir_the_receipt_did_not_execute(tmp_path, capsys):
+    """Codex P1 (#108): the supplied fixture IR must be the one the receipt is bound to."""
+    run = _state_run(tmp_path)
+    _state_diagnostic(run)
+    ir_path = run / "closure/fixture-ir.json"
+    ir = json.loads(ir_path.read_text())
+    other = "sha256:" + "0" * 64
+    ir["subject"]["closure_digest"] = other
+    ir["provenance"]["closure_digest"] = other
+    ir_path.write_text(json.dumps(ir))
+    assert _transcribe(run, "--diagnostic", "diagnostic.json") == 1
+    err = capsys.readouterr().err
+    assert "SUITE_IR_MISMATCH" in err
+    assert not (run / "baseline.json").exists()
+
+
+def test_a_refused_transcription_leaves_an_existing_baseline_intact(tmp_path):
+    """Codex P2 (#108): a refusal never overwrites or deletes evidence already on disk."""
+    run = _state_run(tmp_path)
+    _state_diagnostic(run)
+    existing = b'{"existing": "baseline"}\n'
+    (run / "baseline.json").write_bytes(existing)
+    receipt = json.loads((run / "venv-receipt.json").read_text())
+    for row in receipt["installed"]:
+        if row.get("name") == "constellation-node-sdk":
+            row["commit"] = "f" * 40
+    (run / "venv-receipt.json").write_text(json.dumps(receipt))
+    assert _transcribe(run, "--diagnostic", "diagnostic.json") == 1
+    assert (run / "baseline.json").read_bytes() == existing
+    assert sorted(p.name for p in run.iterdir()) == sorted(
+        [
+            "baseline.json",
+            "closure",
+            "conformance-receipt.json",
+            "diagnostic.json",
+            "venv-receipt.json",
+        ]
+    )

@@ -63,8 +63,11 @@ never override a determined verdict. Without one, transcription is refused
 (``UNDETERMINED_COUNT_CLASS``) naming the cases; no guessed record is written.
 ``--command``, ``--counting-basis``, ``--note`` and ``--subject`` are prose the
 receipt does not carry. They are taken as given and listed in
-``caller_supplied``. The written record must pass ``evaluate`` unchanged, or it
-is removed and the transcription refused.
+``caller_supplied``. The supplied suite IR must be the one the receipt executed
+(its semantic and closure digests equal the receipt's ``governing_coordinates``),
+or the transcription is refused (``SUITE_IR_MISMATCH``). The record is judged by
+``evaluate`` unchanged as a candidate beside the destination, which it replaces
+only on success; a refusal leaves any existing record untouched.
 """
 
 from __future__ import annotations
@@ -516,6 +519,25 @@ def transcribe(
     bound, problem = _suite_ir_digests(out, {"suite_ir": suite_ir})
     if problem is not None:
         raise TranscriptionRefused("SUITE_IR", problem)
+    # The suite IR must be the one the receipt executed (Codex P1, #108): its semantic digest and
+    # closure digest are the receipt's bound coordinates, or the outcomes would be attributed to a
+    # closure that never ran.
+    coordinates = document.get("governing_coordinates") or {}
+    executed = {
+        "suite_digest": (coordinates.get("fixture_ir") or {}).get("semantic_digest"),
+        "closure_digest": (coordinates.get("conformance_closure") or {}).get(
+            "product_manifest_closure_digest"
+        ),
+    }
+    mismatched = {k: (bound[k], v) for k, v in executed.items() if bound[k] != v}
+    if mismatched:
+        raise TranscriptionRefused(
+            "SUITE_IR_MISMATCH",
+            f"{suite_ir} is not the fixture IR the receipt executed: "
+            + "; ".join(
+                f"{k} {a!r} != receipt {b!r}" for k, (a, b) in mismatched.items()
+            ),
+        )
     implementation = (document.get("exact_subject_ref") or {}).get(
         "implementation"
     ) or {}
@@ -546,11 +568,17 @@ def transcribe(
     if diagnostic_record is not None:
         record["diagnostic"] = diagnostic_record
     record["caller_supplied"] = ["command", "counting_basis", "note", "subject"]
-    out.write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n")
-    code, _, err = evaluate(out)
-    if code != 0:
-        out.unlink()
-        raise TranscriptionRefused("CHECKER_REFUSED", err.strip())
+    # Judge a candidate beside the destination (relative paths resolve the same way), and replace
+    # the destination only once it passes: a refusal never touches existing evidence (Codex P2).
+    candidate = out.with_name(f".{out.name}.candidate")
+    candidate.write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n")
+    try:
+        code, _, err = evaluate(candidate)
+        if code != 0:
+            raise TranscriptionRefused("CHECKER_REFUSED", err.strip())
+        candidate.replace(out)
+    finally:
+        candidate.unlink(missing_ok=True)
     return record
 
 
