@@ -89,3 +89,20 @@ is the semantic digest the conformance IR's `subject.fixture_ir_digest` binds.
 - `tests/test_birth_closure.py`: the A10 State specimen with a modelled registration coordinate and
   a declared driver builds a complete, byte-deterministic closure; an undeclared driver, a missing
   source revision and an unbuildable node each refuse; a non-required product gets requirements only.
+
+## Additive note (2026-12-05, W4-STATE G1-C): harness data files
+
+- **New optional field.** `driver_factory.data_files: [{path, sha256}]`. It names the product files outside
+  `harness_root` that the conformance harness reads. `path` is product-relative and contained, with no symlink on
+  it. `sha256` is `sha256:<hex>` of the raw bytes, the same basis as `suite_files`. Entries are sorted and unique,
+  and the field is omitted when there are none, so such closures are byte-identical to before. The shape matches
+  l9-conformance@42dcd69a (#12: `closure.harness_request`, `harness.lay_out`).
+- **Where entries come from.** Only admitted product declarations, today `conformance.harness_surface_ref`,
+  resolved through the RepositorySpec's authoritative `source_surfaces` (`product_file_resolution`). No admitted
+  declaration names the other files a harness reads. So every closure's birth requirements record
+  `conformance.unknowns: [harness_data_files_undeclared]`, which names only declared files. The compiler never reads
+  a driver's source to infer its inputs.
+- **Consequence for State.** State's driver also reads `product-topology.yaml` and
+  `contracts/STATE_HARNESS_CONTRACTS.yaml`, which nothing declares, so it still fails at the runner. A generic
+  RepositorySpec declaration of harness data files is routed to `Quantum-L9/.github`; its consumer is a later
+  lane. A real l9-state closure also requires l9-state to declare `workflow.calculus_ref` (G10-P).
