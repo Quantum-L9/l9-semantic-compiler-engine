@@ -1,0 +1,35 @@
+Processing ./src-base
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Collecting PyYAML>=6.0 (from l9-semantic-compiler==0.18.0)
+  Downloading pyyaml-6.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.3 kB)
+Collecting jsonschema>=4.20 (from l9-semantic-compiler==0.18.0)
+  Downloading jsonschema-4.26.0-py3-none-any.whl.metadata (7.6 kB)
+Collecting attrs>=22.2.0 (from jsonschema>=4.20->l9-semantic-compiler==0.18.0)
+  Downloading attrs-26.1.0-py3-none-any.whl.metadata (8.8 kB)
+Collecting jsonschema-specifications>=2023.03.6 (from jsonschema>=4.20->l9-semantic-compiler==0.18.0)
+  Downloading jsonschema_specifications-2025.9.1-py3-none-any.whl.metadata (2.9 kB)
+Collecting referencing>=0.28.4 (from jsonschema>=4.20->l9-semantic-compiler==0.18.0)
+  Downloading referencing-0.37.0-py3-none-any.whl.metadata (2.8 kB)
+Collecting rpds-py>=0.25.0 (from jsonschema>=4.20->l9-semantic-compiler==0.18.0)
+  Downloading rpds_py-2026.9.1-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (4.1 kB)
+Downloading jsonschema-4.26.0-py3-none-any.whl (90 kB)
+Downloading attrs-26.1.0-py3-none-any.whl (67 kB)
+Downloading jsonschema_specifications-2025.9.1-py3-none-any.whl (18 kB)
+Downloading pyyaml-6.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (838 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 838.5/838.5 kB 41.3 MB/s  0:00:00
+Downloading referencing-0.37.0-py3-none-any.whl (26 kB)
+Downloading rpds_py-2026.9.1-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (370 kB)
+Building wheels for collected packages: l9-semantic-compiler
+  Building wheel for l9-semantic-compiler (pyproject.toml): started
+  Building wheel for l9-semantic-compiler (pyproject.toml): finished with status 'done'
+  Created wheel for l9-semantic-compiler: filename=l9_semantic_compiler-0.18.0-py3-none-any.whl size=352817 sha256=3e51bcbea2f5d896b0931a6259dd0656162c161c6fcb556af013bddb263dc4f6
+  Stored in directory: /tmp/pip-ephem-wheel-cache-zli6d433/wheels/27/4a/80/2eb35228e5ec919197417b1b2cee1c636abc0aa273c1c8496d
+Successfully built l9-semantic-compiler
+Installing collected packages: rpds-py, PyYAML, attrs, referencing, jsonschema-specifications, jsonschema, l9-semantic-compiler
+
+Successfully installed PyYAML-6.0.4 attrs-26.1.0 jsonschema-4.26.0 jsonschema-specifications-2025.9.1 l9-semantic-compiler-0.18.0 referencing-0.37.0 rpds-py-2026.9.1

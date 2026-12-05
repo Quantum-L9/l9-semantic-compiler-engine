@@ -1,0 +1,34 @@
+{
+ "schema": "l9.suite-baseline/candidate-1",
+ "status": "baseline_observed",
+ "subject": "tests/specimens/l9-state-354a177",
+ "subject_source_revision": "354a177e0fa7e3e50d7954df00ea9b5f796fccf7",
+ "pins": {
+  "gate_sdk": "bc1c74c06d70126e82eba73c47df8f2f2af4bc2b",
+  "l9_conformance": "af00129cd6163be41c8fe858baf964fd4424a0f2"
+ },
+ "command": "python3 tools/build_rehearsal_venv.py <scratch>/venv tests/specimens/l9-state-354a177/repository-spec.yaml <scratch>/venv-receipt.json --pin constellation-node-sdk=git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b --with pytest==9.1.1 --harness-pin l9-conformance@af00129cd6163be41c8fe858baf964fd4424a0f2; <scratch>/cvenv/bin/python -m l9_semantic_compiler birth-closure --output-dir <scratch>/bc-out --source-root <scratch>/bc/l9-state-354a177 --source-revision 354a177e0fa7e3e50d7954df00ea9b5f796fccf7; cd <scratch>/run && <scratch>/venv/bin/l9-conformance-run --timeout 60",
+ "counting_basis": "the independent runner's receipt (conformance-receipt.json): it collected the 70 distinct cases named by the 24 executable obligations' execution plans (131 per-obligation case runs, every one exit 1). Each of the 70 errors in fixture setup (the l9_run fixture constructs the product driver, which raises FileNotFoundError for harness/product-topology.yaml; runner-diagnostic/summary.json). Not collected: the 1 unresolved fixture case and 3 executable cases witnessed only by unresolved obligations (STATE-IDEMP-001, STATE-PROBLEM-001).",
+ "case_total": 70,
+ "executed_cases": 70,
+ "counts": {
+  "compile_error": 0,
+  "dependency_install_refusal": 0,
+  "runner_error": 0,
+  "fixture_setup_error": 70,
+  "assertion_failure": 0,
+  "valid_pass": 0,
+  "skip": 0
+ },
+ "conformance_receipt": {
+  "path": "conformance-receipt.json",
+  "receipt_digest": "sha256:c362eb931a4a5738ab385d064c7bc95b8953887ffc66c9dcedf4b2d2e1c7a17a",
+  "overall_verdict": "error",
+  "birth_passable": false
+ },
+ "note": "suite_baseline.py PASS on this record attests only that it is a well-formed, pin-bound, digest-bound observed baseline; it is not a conformance pass. The conformance verdict is the receipt's: error.",
+ "suite_ir": "closure/fixture-ir.json",
+ "suite_digest": "sha256:213f2173468018f19a9229fd1799f5ed193baaefb8fd0c1cd8bd3199f381187a",
+ "closure_digest": "sha256:4156a20458f3615ed902c5a53896e9627a195a7bafe1e9a75f421e2eca009b4e",
+ "venv_receipt": "venv-receipt.json"
+}

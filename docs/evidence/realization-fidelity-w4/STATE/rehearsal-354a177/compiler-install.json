@@ -1,0 +1,13 @@
+{
+ "command": "<scratch>/cvenv/bin/pip install --no-cache-dir <scratch>/src-base",
+ "distribution": "l9-semantic-compiler",
+ "exit": 0,
+ "installed_version": "0.18.0",
+ "log": "compiler-install.log",
+ "python": "3.13.18",
+ "record_path": "l9_semantic_compiler-0.18.0.dist-info/RECORD",
+ "record_sha256": "sha256:7064e3bbedcc6bdb1ff524075bc4479682ea5dda49ca377bdb6dd2c59b74a903",
+ "schema": "w4-state.compiler-install/1",
+ "source": "git archive of Quantum-L9/l9-semantic-compiler-engine@11bc428681a0abe1200ce1e0d85389b4a0d20e90 (lane base = origin/main)",
+ "venv": "fresh: python3.13 -m venv <scratch>/cvenv"
+}

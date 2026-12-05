@@ -541,3 +541,273 @@ def test_audit_receipt_without_a_bound_deployment_never_runtime_qualifies(
         receipts=[receipt],
     )
     assert got["tokens"][token]["result"] != pc.RUNTIME, got["tokens"][token]
+
+
+# ---------------------------------------------------------------------------
+# B03a: runtime qualification carried as separate evidence
+# ---------------------------------------------------------------------------
+
+BOUND = {
+    "family",
+    "provider_binding_id",
+    "provider_binding_digest_sha256",
+    "token",
+    "probe_id",
+    "deployment_profile",
+    "provider_server_version",
+    "verdict",
+    "executed_at",
+    "executor_identity",
+    "executed_at_instant",
+}
+
+
+def _evidence(name, technology_capabilities, ledger_bindings):
+    return _run(_load(FIXTURES / name), technology_capabilities, ledger_bindings)
+
+
+@pytest.mark.parametrize("name", sorted(CANONICAL_BLOBS))
+def test_runtime_evidence_is_separate_and_agrees_with_the_result(
+    name, technology_capabilities, ledger_bindings
+):
+    got = _evidence(name, technology_capabilities, ledger_bindings)
+    assert set(got["runtime_evidence"]) == set(got["tokens"])
+    for token, decided in got["tokens"].items():
+        evidence = got["runtime_evidence"][token]
+        assert (evidence["status"] == "qualified") == (decided["result"] == pc.RUNTIME)
+        if evidence["status"] == "not_reached":
+            assert decided["rule"] not in {"D2-EVAL-07", "D2-EVAL-08"}
+        else:
+            assert len(evidence["rejected"]) == decided["receipts_ignored"]
+
+
+@pytest.mark.parametrize(
+    ("name", "token", "gap", "reasons"),
+    [
+        (
+            "positive/p01_admitted_facts_without_receipt_are_semantic_only.yaml",
+            "transactions",
+            "no_receipt",
+            [],
+        ),
+        (
+            "negative/n09_receipt_for_another_binding_digest.yaml",
+            "transactions",
+            "all_receipts_rejected",
+            ["provider_binding_digest_sha256"],
+        ),
+        (
+            "negative/n10_receipt_from_an_in_memory_subject.yaml",
+            "transactions",
+            "all_receipts_rejected",
+            ["non_live_subject"],
+        ),
+        (
+            "negative/n11_receipt_from_another_deployment.yaml",
+            "transactions",
+            "all_receipts_rejected",
+            ["deployment_profile"],
+        ),
+        (
+            "negative/n21_receipt_from_another_server_version.yaml",
+            "transactions",
+            "all_receipts_rejected",
+            ["server_version"],
+        ),
+        (
+            "negative/n22_receipt_without_server_version.yaml",
+            "transactions",
+            "all_receipts_rejected",
+            ["missing:provider_server_version"],
+        ),
+        (
+            "negative/n23_receipt_of_another_family.yaml",
+            "transactions",
+            "all_receipts_rejected",
+            ["family"],
+        ),
+        (
+            "negative/n24_receipt_without_executor_identity.yaml",
+            "transactions",
+            "all_receipts_rejected",
+            ["missing:executor_identity"],
+        ),
+        (
+            "negative/n25_receipt_with_unparseable_execution_time.yaml",
+            "transactions",
+            "all_receipts_rejected",
+            ["executed_at"],
+        ),
+        (
+            "negative/n12_newer_failing_receipt.yaml",
+            "transactions",
+            "newest_qualifying_verdict_negative",
+            [],
+        ),
+        (
+            "negative/n26_receipts_ordered_by_instant_not_text.yaml",
+            "transactions",
+            "newest_qualifying_verdict_negative",
+            [],
+        ),
+    ],
+    ids=[
+        "no_receipt",
+        "wrong_digest",
+        "fake_subject",
+        "wrong_deployment",
+        "wrong_version",
+        "absent_version",
+        "wrong_family",
+        "no_executor",
+        "naive_time",
+        "newer_fail",
+        "newer_fail_by_instant",
+    ],
+)
+def test_the_proof_gap_names_why_a_token_is_not_runtime_qualified(
+    name, token, gap, reasons, technology_capabilities, ledger_bindings
+):
+    got = _evidence(name, technology_capabilities, ledger_bindings)
+    assert got["tokens"][token]["result"] == pc.SEMANTIC
+    evidence = got["runtime_evidence"][token]
+    assert evidence["status"] == "gap"
+    assert evidence["gap"] == gap
+    assert [r["reason"] for r in evidence["rejected"]] == reasons
+    if gap == "newest_qualifying_verdict_negative":
+        assert set(evidence["receipt"]) == BOUND
+        assert evidence["receipt"]["verdict"] == "fail"
+
+
+def test_a_token_decided_before_d2_eval_08_considers_no_receipt(
+    technology_capabilities, ledger_bindings
+):
+    got = _evidence(
+        "negative/n17_ledger_mongodb_state_requirements_fail_closed_on_query_filters.yaml",
+        technology_capabilities,
+        ledger_bindings,
+    )
+    assert got["runtime_evidence"]["server_authoritative_time_in_query_filters"] == {
+        "status": "not_reached",
+        "decided_by": "D2-EVAL-02",
+    }
+
+
+def test_the_qualifying_receipt_is_bound_by_every_coordinate(
+    technology_capabilities, ledger_bindings
+):
+    name = "positive/p06_ledger_mongodb_receipt_bound_to_canonical_digest.yaml"
+    doc = _load(FIXTURES / name)
+    got = _run(doc, technology_capabilities, ledger_bindings)
+    evidence = got["runtime_evidence"]["transactions"]
+    assert evidence["status"] == "qualified"
+    assert set(evidence["receipt"]) == BOUND
+    source = doc["case"]["receipts"][0]
+    for key in BOUND - {"executed_at_instant"}:
+        assert evidence["receipt"][key] == source[key], key
+    assert evidence["receipt"]["executed_at_instant"] == "2026-11-11T00:00:00+00:00"
+    assert (
+        evidence["receipt"]["provider_binding_digest_sha256"] == got["binding_digest"]
+    )
+
+
+def test_a_newer_nonqualifying_receipt_does_not_supersede_an_older_pass(
+    technology_capabilities, ledger_bindings
+):
+    doc = copy.deepcopy(
+        _load(
+            FIXTURES
+            / "positive/p02_passing_receipts_for_every_token_are_runtime_qualified.yaml"
+        )
+    )
+    older_pass = next(
+        r for r in doc["case"]["receipts"] if r["token"] == "transactions"
+    )
+    newer_fail = dict(
+        older_pass,
+        verdict="fail",
+        executed_at="2026-11-12T00:00:00Z",
+        subject_kind="in_memory",
+    )
+    doc["case"]["receipts"].append(newer_fail)
+    got = _run(doc, technology_capabilities, ledger_bindings)
+    assert got["tokens"]["transactions"]["result"] == pc.RUNTIME
+    evidence = got["runtime_evidence"]["transactions"]
+    assert evidence["status"] == "qualified"
+    assert evidence["receipt"]["verdict"] == "pass"
+    assert evidence["receipt"]["executed_at"] == older_pass["executed_at"]
+    assert evidence["rejected"] == [
+        {"executed_at": "2026-11-12T00:00:00Z", "reason": "non_live_subject"}
+    ]
+
+
+def test_a_newer_qualifying_failure_does_supersede_an_older_pass(
+    technology_capabilities, ledger_bindings
+):
+    # The other side of the distinction: the same newer fail, but from a live subject.
+    doc = copy.deepcopy(
+        _load(
+            FIXTURES
+            / "positive/p02_passing_receipts_for_every_token_are_runtime_qualified.yaml"
+        )
+    )
+    older_pass = next(
+        r for r in doc["case"]["receipts"] if r["token"] == "transactions"
+    )
+    doc["case"]["receipts"].append(
+        dict(older_pass, verdict="fail", executed_at="2026-11-12T00:00:00Z")
+    )
+    got = _run(doc, technology_capabilities, ledger_bindings)
+    assert got["tokens"]["transactions"]["result"] == pc.SEMANTIC
+    evidence = got["runtime_evidence"]["transactions"]
+    assert evidence["gap"] == "newest_qualifying_verdict_negative"
+    assert evidence["receipt"]["executed_at"] == "2026-11-12T00:00:00Z"
+    assert evidence["rejected"] == []
+
+
+def test_no_receipt_never_blocks_the_build(technology_capabilities, ledger_bindings):
+    # Runtime qualification is not an admission precondition: zero receipts leave the
+    # admitted, cited tokens semantically_compatible, which resolves.
+    got = _evidence(
+        "positive/p05_ledger_mongodb_replica_set_cited_tokens.yaml",
+        technology_capabilities,
+        ledger_bindings,
+    )
+    assert got["outcome"] == pc.RESOLVED
+    assert {e["gap"] for e in got["runtime_evidence"].values()} == {"no_receipt"}
+
+
+def test_currentness_is_binding_identity_only_and_no_expiry_is_invented(
+    technology_capabilities, ledger_bindings
+):
+    got = _evidence(
+        "positive/p02_passing_receipts_for_every_token_are_runtime_qualified.yaml",
+        technology_capabilities,
+        ledger_bindings,
+    )
+    for evidence in got["runtime_evidence"].values():
+        assert evidence["currentness_basis"] == [
+            "provider_binding_id",
+            "provider_binding_digest_sha256",
+        ]
+    source = inspect.getsource(pc).lower()
+    for invented in ("max_age", "expires", "timedelta", "ttl"):
+        assert invented not in source, invented
+
+
+def test_a_repeated_required_token_is_reported_once(
+    technology_capabilities, ledger_bindings
+):
+    # Review finding (#89): deciding a repeated token must not re-append its receipts.
+    doc = copy.deepcopy(
+        _load(FIXTURES / "negative/n10_receipt_from_an_in_memory_subject.yaml")
+    )
+    single = _run(doc, technology_capabilities, ledger_bindings)
+    doc["case"]["required_capabilities"] = ["transactions", "transactions"]
+    repeated = _run(doc, technology_capabilities, ledger_bindings)
+    assert repeated["tokens"]["transactions"] == single["tokens"]["transactions"]
+    assert repeated["tokens"]["transactions"]["receipts_ignored"] == 1
+    assert (
+        repeated["runtime_evidence"]["transactions"]
+        == single["runtime_evidence"]["transactions"]
+    )
