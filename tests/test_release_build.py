@@ -69,7 +69,9 @@ def test_same_commit_twice_gives_identical_artifacts_and_record(
     assert first["version"] == release_build.project_version(tree)
     assert first["authority_revision"] == release_build.authority_revision(tree)
     assert first["source_date_epoch"] == release_build.commit_epoch(_ROOT, head)
-    assert first["toolchain"]["backend_requires"] == release_build.backend_requirements(tree)
+    assert first["toolchain"]["backend_requires"] == release_build.backend_requirements(
+        tree
+    )
     for build in first["builds"]:
         assert build["wheel"]["file"].endswith("-py3-none-any.whl")
         assert build["sdist"]["file"].endswith(".tar.gz")
@@ -89,7 +91,9 @@ def test_a_tampered_input_changes_both_digests(backend: Path, tmp_path: Path) ->
 
     digests = {}
     for name, tree in (("clean", clean), ("tampered", tampered)):
-        artifacts = release_build.build_artifacts(backend, tree, tmp_path / f"{name}-dist", epoch)
+        artifacts = release_build.build_artifacts(
+            backend, tree, tmp_path / f"{name}-dist", epoch
+        )
         digests[name] = {k: release_build.sha256_file(p) for k, p in artifacts.items()}
     assert digests["clean"]["wheel"] != digests["tampered"]["wheel"]
     assert digests["clean"]["sdist"] != digests["tampered"]["sdist"]
@@ -101,7 +105,9 @@ def test_the_canonical_sdist_is_sorted_clamped_and_owner_neutral(
     head = release_build.resolve_commit(_ROOT, "HEAD")
     epoch = release_build.commit_epoch(_ROOT, head)
     tree = release_build.export_tree(_ROOT, head, tmp_path / "src")
-    sdist = release_build.build_artifacts(backend, tree, tmp_path / "dist", epoch)["sdist"]
+    sdist = release_build.build_artifacts(backend, tree, tmp_path / "dist", epoch)[
+        "sdist"
+    ]
 
     raw = sdist.read_bytes()
     assert int.from_bytes(raw[4:8], "little") == epoch  # gzip header mtime

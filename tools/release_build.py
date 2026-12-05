@@ -92,7 +92,9 @@ def _git(repo: Path, *args: str) -> bytes:
 
 
 def resolve_commit(repo: Path, revision: str) -> str:
-    return _git(repo, "rev-parse", "--verify", f"{revision}^{{commit}}").decode().strip()
+    return (
+        _git(repo, "rev-parse", "--verify", f"{revision}^{{commit}}").decode().strip()
+    )
 
 
 def commit_epoch(repo: Path, commit: str) -> int:
@@ -149,7 +151,16 @@ def create_backend(workdir: Path, requirements: Sequence[str]) -> Path:
     subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
     python = venv / "bin" / "python"
     subprocess.run(
-        [str(python), "-m", "pip", "install", "--quiet", "--only-binary", ":all:", *requirements],
+        [
+            str(python),
+            "-m",
+            "pip",
+            "install",
+            "--quiet",
+            "--only-binary",
+            ":all:",
+            *requirements,
+        ],
         check=True,
     )
     return python
@@ -196,7 +207,9 @@ def sha256_file(path: Path) -> str:
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_artifacts(python: Path, tree: Path, out_dir: Path, epoch: int) -> dict[str, Path]:
+def build_artifacts(
+    python: Path, tree: Path, out_dir: Path, epoch: int
+) -> dict[str, Path]:
     """Build the sdist and wheel of ``tree`` into ``out_dir`` with the pinned backend."""
     out_dir.mkdir(parents=True, exist_ok=False)
     env = {**os.environ, "SOURCE_DATE_EPOCH": str(epoch), "PYTHONHASHSEED": "0"}
@@ -223,21 +236,20 @@ def release_build(
     epoch = commit_epoch(repo, commit)
     with tempfile.TemporaryDirectory(prefix="l9-release-build-") as tmp:
         work = Path(tmp)
+        trees = [
+            export_tree(repo, commit, work / f"build-{index}" / "src")
+            for index in (1, 2)
+        ]
+        requirements = backend_requirements(trees[0])
+        version = project_version(trees[0])
+        revision_of_authority = authority_revision(trees[0])
+        python = backend_python or create_backend(work, requirements)
+        tools = verify_backend(python, requirements)
         builds = []
-        version = revision_of_authority = ""
-        requirements: list[str] = []
-        python = backend_python
-        for index in (1, 2):
-            tree = export_tree(repo, commit, work / f"build-{index}" / "src")
-            if index == 1:
-                requirements = backend_requirements(tree)
-                version = project_version(tree)
-                revision_of_authority = authority_revision(tree)
-                if python is None:
-                    python = create_backend(work, requirements)
-                tools = verify_backend(python, requirements)
-            assert python is not None
-            artifacts = build_artifacts(python, tree, work / f"build-{index}" / "dist", epoch)
+        for index, tree in enumerate(trees, start=1):
+            artifacts = build_artifacts(
+                python, tree, work / f"build-{index}" / "dist", epoch
+            )
             builds.append(
                 {
                     kind: {"file": path.name, "sha256": sha256_file(path)}
@@ -260,7 +272,7 @@ def release_build(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     parser.add_argument("--repo", type=Path, default=REPO_ROOT)
     parser.add_argument("--revision", default="HEAD")
     parser.add_argument("--output", type=Path, required=True)
@@ -271,7 +283,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        record = release_build(args.repo, args.revision, args.output, args.backend_python)
+        record = release_build(
+            args.repo, args.revision, args.output, args.backend_python
+        )
     except (ReleaseBuildError, subprocess.CalledProcessError) as exc:
         print(f"release_build: refused: {exc}", file=sys.stderr)
         return 2

@@ -1,0 +1,66 @@
+{
+  "base": {
+    "commit": "6fa635d948d5ed39fc6a23b5a7ff463418ca725c",
+    "version": "0.18.0"
+  },
+  "cases": [
+    "state-node-build",
+    "state-node-build-birth-ready",
+    "state-ec92985-repo-contracts",
+    "content-to-record-product-build"
+  ],
+  "head": {
+    "commit": "bc19c3fbb051b1621dc7e68ff3f0c41fb7527df5",
+    "version": "0.19.0"
+  },
+  "head_exit_status": {
+    "content-to-record-product-build": "2",
+    "state-ec92985-repo-contracts": "0",
+    "state-node-build": "0",
+    "state-node-build-birth-ready": "0"
+  },
+  "raw": {
+    "differ": [
+      "content-to-record-product-build/build/product-manifest.yaml",
+      "state-node-build-birth-ready/_step0.stdout",
+      "state-node-build-birth-ready/build/birth-requirements.json",
+      "state-node-build-birth-ready/build/conformance/closure.json",
+      "state-node-build-birth-ready/build/conformance/conformance-ir.json",
+      "state-node-build-birth-ready/build/conformance/fixture-ir.json",
+      "state-node-build-birth-ready/build/conformance/node/.l9/node-runtime.json",
+      "state-node-build-birth-ready/build/conformance/node/evidence/artifact-manifest.yaml",
+      "state-node-build-birth-ready/build/conformance/node/evidence/compilation-receipt.yaml",
+      "state-node-build-birth-ready/build/conformance/node/src/l9_state_node/asgi.py",
+      "state-node-build-birth-ready/build/conformance/node/src/l9_state_node/composition.py",
+      "state-node-build-birth-ready/build/conformance/suite/l9_conformance_cases.json",
+      "state-node-build-birth-ready/build/implementation/implementation-ir.receipt.yaml",
+      "state-node-build-birth-ready/build/implementation/implementation-ir.yaml",
+      "state-node-build-birth-ready/build/node/.l9/node-runtime.json",
+      "state-node-build-birth-ready/build/node/evidence/artifact-manifest.yaml",
+      "state-node-build-birth-ready/build/node/evidence/compilation-receipt.yaml",
+      "state-node-build-birth-ready/build/node/src/l9_state_node/asgi.py",
+      "state-node-build-birth-ready/build/node/src/l9_state_node/composition.py",
+      "state-node-build-birth-ready/build/product/product-manifest.yaml",
+      "state-node-build/build/implementation/implementation-ir.receipt.yaml",
+      "state-node-build/build/implementation/implementation-ir.yaml",
+      "state-node-build/build/node/.l9/node-runtime.json",
+      "state-node-build/build/node/evidence/artifact-manifest.yaml",
+      "state-node-build/build/node/evidence/compilation-receipt.yaml",
+      "state-node-build/build/node/src/l9_state_node/asgi.py",
+      "state-node-build/build/node/src/l9_state_node/composition.py",
+      "state-node-build/build/product/product-manifest.yaml"
+    ],
+    "files": 158,
+    "identical": false,
+    "only_left": [],
+    "only_right": []
+  },
+  "schema": "l9.semantic-compiler.node-identity/v1",
+  "version_restamped": {
+    "differ": [],
+    "files": 158,
+    "identical": true,
+    "only_left": [],
+    "only_right": []
+  }
+}

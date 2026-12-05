@@ -118,4 +118,6 @@ def test_claimed_authority_revision_is_the_compiler_canonical_revision() -> None
         (f"CHANGELOG.md ## {version}", _release_section(version)),
     ):
         claims = set(_AUTHORITY_CLAIM.findall(text))
-        assert claims == {canonical}, f"{label} claims {sorted(claims)}, compiler is {canonical}"
+        assert claims == {canonical}, (
+            f"{label} claims {sorted(claims)}, compiler is {canonical}"
+        )
