@@ -32,9 +32,10 @@ This census relies on the lane brief alone.
 3. **The selector is the authoritative side**, but only prose says so (§4.1).
    - Selectors execute before validation, and the payload schema's own `purpose` says "the schema adds no authority".
    - No machine rule decides which side wins if the two diverge.
-4. **One profile already fails contract closure today.**
-   - `l9.projection/strategic-planner-value@1` selects `l9.contract/projection@1`, whose `source_invariants` include `L9-DERIVED-001` (`contracts.yaml:467`).
-   - The profile does not select `L9-DERIVED-001` (PP:2694-2705).
+4. **Two profiles already fail contract closure today** (§7.1).
+   - `l9.projection/strategic-planner-value@1` selects `l9.contract/projection@1`, whose `source_invariants` include `L9-DERIVED-001` (`contracts.yaml:467`). The profile does not select `L9-DERIVED-001` (PP:2694-2705).
+   - `l9.projection/contracts-conformance@1` selects the whole contract catalog (`$.contracts`, 32 contracts). That catalog includes `l9.contract/independent-audit@1`, whose `source_invariants` cite `L9-AUDIT-001`. None of the profile's 33 exact-id invariant selectors names it. This is the gap P0 (#115) witnesses.
+   - `l9.projection/contracts-conformance@2` already selects `L9-AUDIT-001` explicitly; it is the hand-edited successor.
 5. **Under P2 the duplicated schema enum is not merely redundant: it blocks the closure.**
    - Probe: adding the `L9-DERIVED-001` record that P2 would compute to the real projected payload fails the v1 schema with `$.invariants[12].id: value not in declared enum` (§7.2).
    - So for that profile P2 cannot ship without a successor schema.
@@ -190,9 +191,13 @@ Run evidence:
 ### 7.1 Closure arithmetic
 
 Definitions, per profile, at `7ed3ac5`:
-- `I_explicit` = the selector's exact-id invariants.
-- `C` = the selector's exact-id contracts.
+- `I_explicit` = the invariant ids the profile's `invariants` selectors select.
+- `C` = the contract ids the profile's `contracts` selectors select.
 - `I_req` = ∪ `contracts.yaml[c].source_invariants` for c in C.
+
+Every selector form is evaluated, not only exact-id: exact-id, whole collection (`$.contracts`), `[*].field` wildcard, and `scope` filter. Each profile's selectors were executed over the canonical ledgers with the compiler's own `engine/selectors.py:select_records`. An earlier revision of this table counted only exact-id contract selectors, which hid `contracts-conformance@1` (audit finding F114-1).
+
+The table covers every profile that declares a `contracts` source class.
 
 | Profile | \|I_explicit\| | \|C\| | \|I_req\| | `I_req \ I_explicit` (P2 adds) | `I_explicit \ I_req` (explicit-only) |
 |---|---|---|---|---|---|
@@ -217,14 +222,20 @@ Definitions, per profile, at `7ed3ac5`:
 | capabilities-dependencies@1 | 8 | 2 | 6 | — | L9-PROJECTION-001, L9-PROV-001 |
 | identity-attribution@1 | 13 | 2 | 8 | — | L9-AUTH-001, L9-COMPAT-001, L9-EVIDENCE-001, L9-IDENTITY-001, L9-PROJECTION-001 |
 | technical-coordination@1 | 22 | 5 | 14 | — | L9-AUTONOMY-001/002, L9-CAPABILITY-001, L9-HARD-001, L9-INTEGRATION-001, L9-MONOTONIC-001, L9-SIGNAL-004, L9-STRATEGY-001 |
+| **contracts-conformance@1** | 33 (exact-id) | 32 (whole `$.contracts`) | 34 | **L9-AUDIT-001** (via `l9.contract/independent-audit@1`) | — |
+| contracts-conformance@2 | 34 (exact-id, `L9-AUDIT-001` hand-added) | 32 (whole `$.contracts`) | 34 | — | — |
+| gar-architecture-observer@1, conformance-system@1, architecture-intelligence@1, stage-laws@1 | 45 (whole collection or `[*]` wildcard) | 32 (whole or `[*]`) | 34 | — | 11 (`INV-VALIDATION-MONOTONICITY`, `L9-SVQ-*`, `L9-SIGNAL-*`, `L9-INTEGRATION-001`, `L9-AUTONOMY-*`) |
+| cursor-governance-operating-plane@1, @2, stage-global-baseline@1, stage-project-contracts@1 | 44 (`scope=="global"` filter) | 32 (whole, `[*]` or `scope` filter) | 34 | — | 10 (`L9-SVQ-*`, `L9-SIGNAL-*`, `L9-INTEGRATION-001`, `L9-AUTONOMY-*`) |
+| stage-requirement-resolution@1 | 45 (whole `$.invariants`) | 1 | 6 | — (whole collection ⊇) | 39 |
 | stage-product-topology@1, @2 | 0 (no `invariants` source class) | 2 | 13 | 13 (no invariants class to add them to) | — |
 | stage-semantic-resolution@1, @2 | 0 (no `invariants` class) | 1 | 8 | 8 (same) | — |
 | stage-product-manifest@1 | 0 (no `invariants` class) | 1 | 7 | 7 (same) | — |
-| stage-requirement-resolution@1 | whole `$.invariants` | 1 | 6 | — (whole collection ⊇) | — |
+| stage-ports@1 | 0 (no `invariants` class) | 32 (whole) | 34 | 34 (same) | — |
 
 How to read this:
 - An explicit-only column is not a defect. `I_explicit` is kept under P2; it carries profile-specific law.
-- The only profile that **changes membership** under P2 is `strategic-planner-value@1`.
+- Exactly two profiles **change membership** under P2 at `7ed3ac5`: `strategic-planner-value@1` (adds `L9-DERIVED-001`) and `contracts-conformance@1` (adds `L9-AUDIT-001`). `contracts-conformance@2` already carries `L9-AUDIT-001` explicitly.
+- P2's root set must therefore be every contract the profile's selectors select, whatever the selector form, not only exact-id contract selectors.
 - The `stage-*` rows are out of P2's arithmetic until their profiles declare an `invariants` source class. That is a profile successor (Q4).
 
 ### 7.2 Probe: the v1 enum rejects the P2 closure
@@ -302,8 +313,8 @@ Each item names the record and the evidence. All are decisions for the Foundatio
 - Note: three of these lines already have `@2` dispatch successors (identity-assurance, strategic-planning-context, strategic-metacognition). The question is whether the remaining `@1` lines are succeeded or retired in favour of them.
 
 **Q4. `stage-*` profiles that select contracts but declare no `invariants` source class.**
-- Records: `l9.projection/stage-product-topology@1`, `@2` (PP:1171, 1212); `stage-semantic-resolution@1`, `@2` (PP:1287, 1332); `stage-product-manifest@1` (PP:1379).
-- Evidence: §7.1 (13 / 8 / 7 required invariants with no class to receive them).
+- Records: `l9.projection/stage-product-topology@1`, `@2` (PP:1171, 1212); `stage-semantic-resolution@1`, `@2` (PP:1287, 1332); `stage-product-manifest@1` (PP:1379); `stage-ports@1` (PP:960).
+- Evidence: §7.1 (13 / 8 / 7 / 34 required invariants with no class to receive them).
 - Decision: are they in P2 scope (a successor adding an `invariants` class) or explicitly exempt?
 
 **Q5. A machine-checkable rule naming the selector as the authoritative membership side.**
