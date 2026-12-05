@@ -30,6 +30,7 @@ import pytest
 import yaml
 
 from l9_semantic_compiler.engine.errors import (
+    AmbiguousSemantics,
     TargetCapabilityInsufficient,
     UnresolvedReference,
 )
@@ -374,6 +375,25 @@ def test_2_a_dependency_binding_supplied_for_a_node_is_refused_not_used(
     assert diagnostics["product_kind"] == "node"
     assert diagnostics["binding_product_kind"] == "dependency"
     assert node_stage_forbidden == []
+
+
+def test_2_an_explicit_binding_is_honoured_when_several_apply_to_the_kind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review #107: two applicable bindings make an omitted binding ambiguous, never an explicit one."""
+    second = {**_synthetic_entry(), "id": "l9.binding/synthetic-python-dependency-b@1"}
+    real = product_compiler.implementation_authority
+
+    def _two(lock: Any) -> Any:
+        authority = _with_synthetic(real(lock))
+        catalog = copy.deepcopy(dict(authority.binding_catalog))
+        catalog["bindings"] = [*catalog["bindings"], second]
+        return replace(authority, binding_catalog=catalog)
+
+    monkeypatch.setattr(product_compiler, "implementation_authority", _two)
+    bc.check_target_binding(LOCK, "dependency", SYNTHETIC_ID)
+    with pytest.raises(AmbiguousSemantics):
+        binding_selection.select_target_binding(_two(LOCK), "dependency")
 
 
 # --- interface freeze (CTO DIRECTIVE DEP-C): the factory peer keys on this refusal shape --------

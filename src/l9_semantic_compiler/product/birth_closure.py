@@ -200,6 +200,7 @@ def check_target_binding(
 
     * a non-node kind with no applicable binding in the pinned catalog: the
       ``UNRESOLVED_REFERENCE`` of :func:`..passes.binding_selection.select_target_binding`;
+    * several applicable bindings are not refused here: an explicit binding names one of them;
     * an explicit binding whose ``applies_to.product_kind`` is another kind:
       ``TARGET_CAPABILITY_INSUFFICIENT``; it is never silently used;
     * a non-node kind naming a binding the catalog does not hold: ``TARGET_BINDING_MISSING``.
@@ -207,7 +208,9 @@ def check_target_binding(
     A ``node`` naming an unknown binding keeps its existing node-stage refusal from lowering.
     """
     authority = _compiler.implementation_authority(authority_lock_path)
-    if kind != NODE_KIND:
+    if kind != NODE_KIND and not applicable_bindings(authority, kind):
+        # No candidate at all: the frozen UNRESOLVED_REFERENCE. Several candidates are not a
+        # refusal here: the caller named one, and uniqueness only matters when it did not.
         select_target_binding(authority, kind)
     entry = authority.binding(target_binding)
     diagnostics: dict[str, Any] = {
