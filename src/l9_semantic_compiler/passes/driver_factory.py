@@ -34,8 +34,15 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from ..engine.canonical import digest_bytes
-from ..engine.errors import InvalidSpec
+from ..engine.errors import InvalidSpec, SemanticCompilerError
+from .declared_sources import resolve_declared_source
 from .harness_roots import declared_harness_roots, harness_root_of
+
+# G1-C: a harness may read product files outside its harness root. Only admitted declarations name
+# them (today ``conformance.harness_surface_ref``); everything else a driver reads is undeclared and
+# is recorded as this typed unknown, never inferred from the driver's source.
+DATA_FILES_UNDECLARED = "harness_data_files_undeclared"
+_DECLARED_DATA_FILE_FIELDS = ("harness_surface_ref",)
 
 _SPEC = re.compile(r"^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*):([A-Za-z_]\w*)$")
 
@@ -142,3 +149,63 @@ def resolve_driver_factory(
         "import_root": import_root,
         "digest": digest_bytes(content),
     }, []
+
+
+def declared_harness_data_files(
+    topology: Mapping[str, Any],
+    repository: Mapping[str, Any],
+    repo_root: Path,
+    harness_root: str,
+) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+    """The closure's ``driver_factory.data_files`` and the unknown that bounds them (G1-C).
+
+    Entries are the admitted declared product files (``conformance.harness_surface_ref``),
+    resolved through the RepositorySpec's authoritative ``source_surfaces`` on raw bytes
+    (``product_file_resolution``: contained, no symlink on the path, digest verified). Each entry
+    is ``{path, sha256}``: a product-relative path outside *harness_root* (files inside it are
+    bound with the harness itself) and ``sha256:<hex>`` of the raw bytes. A declaration that does
+    not resolve yields no entry; the rehearsal stage already reports it as a typed refusal.
+    Entries are sorted by path and unique; none means the closure omits the field.
+
+    No admitted declaration names any other file a harness reads, so one
+    ``harness_data_files_undeclared`` unknown is always returned. It names only what was
+    declared: the compiler never reads a driver's source to infer its inputs.
+    """
+    conformance = topology.get("conformance")
+    conformance = conformance if isinstance(conformance, Mapping) else {}
+    harness = PurePosixPath(harness_root)
+    entries: dict[str, dict[str, str]] = {}
+    for field in _DECLARED_DATA_FILE_FIELDS:
+        ref = conformance.get(field)
+        if not isinstance(ref, Mapping):
+            continue
+        try:
+            source = resolve_declared_source(
+                repository,
+                repo_root,
+                ref.get("ref"),
+                expected_digest=ref.get("digest"),
+                basis="raw_bytes",
+            )
+        except SemanticCompilerError:
+            continue
+        path = PurePosixPath(source.path)
+        if path == harness or harness in path.parents:
+            continue
+        entries[path.as_posix()] = {
+            "path": path.as_posix(),
+            "sha256": digest_bytes(source.content),
+        }
+    declared = sorted(entries)
+    unknown = {
+        "code": DATA_FILES_UNDECLARED,
+        "field": "driver_factory.data_files",
+        "declared": declared,
+        "detail": (
+            "no admitted product declaration names the files a conformance harness reads; "
+            "data_files carries only the admitted declared files "
+            f"({', '.join('conformance.' + f for f in _DECLARED_DATA_FILE_FIELDS)}), and any "
+            "other file the driver reads is undeclared and is not laid out by the runner"
+        ),
+    }
+    return [entries[p] for p in declared], [unknown]

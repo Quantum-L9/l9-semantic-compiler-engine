@@ -2,8 +2,8 @@
 
 Binding selection and birth-closure become product-kind aware:
 
-1. node: selection and the birth closure are byte-identical to before (digests captured at base
-   6fa635d over the existing l9-state-711da68 fixture);
+1. node: selection and the birth closure are byte-identical to before (digests captured at the stack
+   base 085a58c over the existing l9-state-711da68 fixture);
 2. dependency against the admitted catalog @95015fcb: a typed UNRESOLVED_REFERENCE naming the kind,
    the catalog revision and Quantum-L9/.github#305, never a fallback to a Node binding;
 3. a dependency closure never calls ``compile_node``;
@@ -51,8 +51,8 @@ SYNTHETIC = (
 )
 SYNTHETIC_ID = "l9.binding/synthetic-python-dependency@1"
 
-# Captured at base 6fa635d (before this change) by building the existing node fixture twice in
-# different temporary directories; both runs were identical.
+# Captured at the stack base 085a58c (G1-C on G10 on T2; before this change) by building the
+# existing node fixture twice in different temporary directories; both runs were identical.
 BASE_NODE_SELECTION = {
     "binding": NODE_BINDING,
     "candidates": [NODE_BINDING],
@@ -61,19 +61,33 @@ BASE_NODE_SELECTION = {
     "selection": "unique_applicable_catalog_entry",
 }
 BASE_NODE_CLOSURE_FILES = {
-    "closure.json": "9702247f0414792ea364a64c52ec37acbf73fb8ddc31f11232e149ed41f6e4a3",
-    "conformance-ir.json": "9ae12930407e2f1d47a9733cdb4798b2cf10aeea7988201e0274e0cf6479d056",
-    "fixture-ir.json": "2e3e876782eea40259d6eb3bca20a03f8531e138f76b3632acc3f64f4e4b6410",
-    "suite/conftest.py": "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07",
-    "suite/l9_conformance_cases.json": "776f118e12a41dfd07bb59b6c8ff0fd5c64662fb7737b25e6a6c1100e310f888",
-    "suite/l9_conformance_eval.py": "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f",
-    "suite/test_l9_conformance.py": "ad645da60715cee739865172f86b7486258f6cc241b27bb1431057df3d1639e1",
+    "closure.json": (
+        "b9574025c4e2901a240a3ecc9de70e72464482cd2c2699ea5be45bc960941e2c"
+    ),
+    "conformance-ir.json": (
+        "d19ecbea9de292c8c19464140327a01d2b9729c0560f9996d93465de4af73c45"
+    ),
+    "fixture-ir.json": (
+        "e541272bb884cb0090720685b38c1004f196fee1bca09f3640680da5be6d776a"
+    ),
+    "suite/conftest.py": (
+        "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07"
+    ),
+    "suite/l9_conformance_cases.json": (
+        "b939cdfdafa24cbb2d7e682b2812e6affb35a6c3a912c1f3ce04851ffbf8340c"
+    ),
+    "suite/l9_conformance_eval.py": (
+        "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
+    ),
+    "suite/test_l9_conformance.py": (
+        "ad645da60715cee739865172f86b7486258f6cc241b27bb1431057df3d1639e1"
+    ),
 }
 BASE_NODE_REQUIREMENTS = (
-    "3223f22929ac975e01ff23cfd2b2cd5d086228f3a2f4b01a50131ba79dfbc7fa"
+    "9217c85efa3ab353e402e317274fce774df6a07b3a955ce0ad2bed15edd54ebd"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:cb9261869a05ebf68e32bd552ddc4144108b9e47e65e37a8c34bbdcd2fda70da"
+    "sha256:6b0dc4c95107a4f6eff8f9295a90cabcf3e84f6f406dc40f3e7ff75e143ee539"
 )
 
 

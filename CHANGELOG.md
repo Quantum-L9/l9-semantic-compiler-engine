@@ -11,6 +11,13 @@
   the revision and `Quantum-L9/.github#305`. Node selection and the node closure are byte-identical
   to before. No dependency binding is admitted; the one used by
   `tests/test_dependency_realization_seam.py` is a test-only `synthetic_*` fixture.
+- Closure harness data files (W4-STATE G1-C, ADR-0007 additive note). The emitted
+  `l9.conformance-closure/v1` `driver_factory` carries an optional `data_files: [{path, sha256}]`,
+  matching l9-conformance@42dcd69a. Entries are only admitted product declarations, today
+  `conformance.harness_surface_ref`. They are product-relative, outside `harness_root`, raw-bytes
+  `sha256:`, sorted and unique, and the field is omitted when empty. Birth requirements record the
+  typed unknown `harness_data_files_undeclared`, because no admitted declaration names the other
+  files a harness reads.
 - Second real product through the compile path: `tests/specimens/content-to-record/` holds the
   `l9.content-to-record` v1.1 candidate (provider-neutral content to target record) and
   `tests/test_content_to_record_specimen.py` compiles it through `product-lock` and `product-build`

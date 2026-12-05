@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from workflow_calculus_overlay import overlay_calculus_ref
 
 _ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location(
@@ -15,6 +16,24 @@ _SPEC = importlib.util.spec_from_file_location(
 )
 tool = importlib.util.module_from_spec(_SPEC)  # type: ignore[arg-type]
 _SPEC.loader.exec_module(tool)  # type: ignore[union-attr]
+
+
+@pytest.fixture(autouse=True)
+def _g10_overlay(monkeypatch):
+    """G10: the 711da68 WorkflowSpec omits workflow.calculus_ref, so the raw specimen refuses at
+    Stage 1 (tests/test_workflow_spec_seed_schema.py). These tests exercise the later stages,
+    so the rehearsal's own temporary product copy gets the shared overlay; the committed
+    specimen bytes are never touched (tests/workflow_calculus_overlay.py)."""
+    product_copy = tool.product_copy
+
+    def overlaid(specimen, compiler_root, into):
+        root = product_copy(specimen, compiler_root, into)
+        overlay_calculus_ref(root / "workflow-spec.yaml")
+        return root
+
+    # Both names: `_product_copy` is the alias of the public `product_copy` (T2, M2).
+    monkeypatch.setattr(tool, "product_copy", overlaid)
+    monkeypatch.setattr(tool, "_product_copy", overlaid)
 
 
 def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tmp_path):
@@ -36,11 +55,15 @@ def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tm
         "revision": "711da6842378eea88d5dace26ffa48bedd632a7b",
         "specimen": "tests/specimens/l9-state-711da68",
     }
+    # G10: the rehearsal now compiles the overlaid copy (the raw 711da68 WorkflowSpec omits
+    # workflow.calculus_ref and refuses at Stage 1), so the WorkflowSpec digest bound by the
+    # manifest closure moved this digest from sha256:2dec3b1c...a217b0e; only the
+    # subject/provenance closure and fixture-IR digests differ, obligations and cases are equal.
     # G7: the copy's lock now labels the revision its bytes are bound at, so the manifest no longer
     # carries a disagreeing declared_labels.effective_revision and its closure digest (bound into
     # this IR) moved from sha256:83d68717...12f8a4; obligations and cases are unchanged.
     assert document["digests"]["conformance_ir"] == (
-        "sha256:2dec3b1c6f5f8fbccae8fb2a9dcce313bdf803888e2dbdaeacc2b22c1a217b0e"
+        "sha256:2f1dea221b34ae7c4aa595513e424b758786d8f586baebb1e4b78aa5db7f637b"
     )
     assert sorted(p.name for p in (tmp_path / "suite").iterdir()) == [
         "conftest.py",
@@ -152,3 +175,107 @@ def test_a_lock_without_one_source_revision_is_refused(sources):
         tool.authority_source_revision(
             {"repository": "Quantum-L9/.github", "current_global_sources": sources}
         )
+
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(root).as_posix(): p.read_bytes()
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_prepare_into_is_the_public_cli_over_the_product_copy(tmp_path, capsys):
+    # M2 (W4-EVO FRONTIER): the rehearsal copy had no CLI, so W4-STATE called _product_copy
+    # through a hand-written shim. --prepare-into is that copy, through the tool's own CLI.
+    specimen = _ROOT / "tests/specimens/l9-state-354a177"
+    code = tool.main(
+        [
+            str(specimen),
+            "--compiler-root",
+            str(_ROOT),
+            "--prepare-into",
+            str(tmp_path / "cli"),
+        ]
+    )
+    assert code == 0
+    printed = Path(capsys.readouterr().out.strip())
+    assert printed == tmp_path / "cli" / specimen.name
+    direct = tool.product_copy(specimen, _ROOT, tmp_path / "direct")
+    assert _tree(printed) == _tree(direct)
+    assert (printed / "semantics.lock.yaml").is_file()
+    assert (printed / "tests").is_dir()
+    assert tool._product_copy is tool.product_copy
+
+
+def test_prepare_into_takes_no_rehearsal_flags(tmp_path):
+    with pytest.raises(SystemExit) as raised:
+        tool.main(
+            [
+                str(_ROOT / "tests/specimens/l9-state-354a177"),
+                "--compiler-root",
+                str(_ROOT),
+                "--prepare-into",
+                str(tmp_path),
+                "--out",
+                str(tmp_path / "out"),
+            ]
+        )
+    assert raised.value.code == 2
+    assert not (tmp_path / "l9-state-354a177").exists()
+
+
+def test_a_rehearsal_still_requires_its_flags(tmp_path):
+    with pytest.raises(SystemExit) as raised:
+        tool.main(
+            [
+                str(_ROOT / "tests/specimens/l9-state-354a177"),
+                "--compiler-root",
+                str(_ROOT),
+                "--out",
+                str(tmp_path / "out"),
+            ]
+        )
+    assert raised.value.code == 2
+
+
+def test_prepare_into_refuses_an_existing_copy(tmp_path, capsys):
+    specimen = _ROOT / "tests/specimens/l9-state-354a177"
+    (tmp_path / specimen.name).mkdir()
+    code = tool.main(
+        [str(specimen), "--compiler-root", str(_ROOT), "--prepare-into", str(tmp_path)]
+    )
+    assert code == 2
+    assert "already exists" in capsys.readouterr().err
+    assert list((tmp_path / specimen.name).iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "lock",
+    [
+        "authority: [unclosed\n",
+        "schema: x\nauthority:\n  repository: r\n  baseline_revision: b\n  current_global_sources: {}\n",
+    ],
+    ids=["unparseable", "no-source-revision"],
+)
+def test_prepare_into_refuses_a_bad_compiler_lock_before_copying(
+    tmp_path, capsys, lock
+):
+    # F104-1 class on the M2 path: a bad input is a typed refusal, and nothing is written.
+    compiler_root = tmp_path / "compiler"
+    (compiler_root / "authority/admitted/.github").mkdir(parents=True)
+    (compiler_root / "semantics.lock.yaml").write_text(lock)
+    specimen = _ROOT / "tests/specimens/l9-state-354a177"
+    into = tmp_path / "prep"
+    code = tool.main(
+        [
+            str(specimen),
+            "--compiler-root",
+            str(compiler_root),
+            "--prepare-into",
+            str(into),
+        ]
+    )
+    assert code == 2
+    assert capsys.readouterr().err.startswith("REFUSED:")
+    assert not (into / specimen.name).exists()

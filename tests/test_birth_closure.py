@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from workflow_calculus_overlay import overlay_calculus_ref
 
 from l9_semantic_compiler.engine.canonical import digest, digest_bytes
 from l9_semantic_compiler.engine.errors import InvalidSpec, UnsatisfiedPrecondition
@@ -75,6 +76,9 @@ def _state(
     )
     with tarfile.open(root / "source.tar.gz") as tar:
         tar.extractall(root, filter="data")
+    overlay_calculus_ref(
+        root / "workflow-spec.yaml"
+    )  # G10: temporary copy only (tests/workflow_calculus_overlay.py)
     (root / "tests").mkdir(exist_ok=True)
     lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
     authority = {
