@@ -120,6 +120,48 @@ OVERLAY: dict[str, dict[str, list[tuple[tuple[str, ...], str, Any, str]]]] = {
     },
 }
 
+# SCU P2 (CTO decision on F117-1): the /v2 successor of strategic-planner-value carries the
+# NORMATIVE consts its admitted v1 payload schema declares (P1 census §6). Membership enums
+# and consts are not carried: P1 classes them SELECTION-MEMBERSHIP, which closure computes.
+_SPV_V1 = (
+    "Quantum-L9/.github semantics/strategic_planner_value_projection.schema.yaml "
+    "(l9.schema/strategic-planner-value-projection@1, admitted; @95015fcb)"
+)
+_RECORD_CONSTS = [
+    (
+        (collection, "[*]", field),
+        "const",
+        value,
+        f"{_SPV_V1}: properties.{collection}.items.properties.{field}.const {value}",
+    )
+    for collection in ("contracts",)
+    for field, value in (("scope", "global"), ("owner", "Quantum-L9/.github"))
+]
+# A grammar constrains the whole source ledger, so only constraints the whole source satisfies
+# can be carried this way. The invariant-record consts are not: invariants.yaml holds
+# INV-VALIDATION-MONOTONICITY (scope semantic_foundation_release, no owner), so they are left
+# out here rather than misstated (open question in the P2 spec).
+OVERLAY["l9.projection/strategic-planner-value@2"] = {
+    "contracts": _RECORD_CONSTS,
+    "authority_model": [
+        (
+            ("strategic_cognition_authority", field),
+            "const",
+            value,
+            f"{_SPV_V1}: properties.strategic_cognition_authority.properties.{field}.const "
+            f"{value}",
+        )
+        for field, value in (
+            ("global_semantics_owner", "Quantum-L9/.github"),
+            ("strategic_plan_owner", "plan_keeper"),
+            (
+                "strategic_plan_reasoning_analysis_owner",
+                "strategic_plan_metacognitive_reasoner",
+            ),
+        )
+    ],
+}
+
 
 class Pair(NamedTuple):
     """One source-namespaced projection/composition pair and its pack identity."""
@@ -338,11 +380,13 @@ def _apply_overlay(
     ):
         node = grammar
         for key in path:
-            node = node["fields"][key]
+            # "[*]" steps into an array descriptor's items (a per-record constraint).
+            node = node["items"] if key == "[*]" else node["fields"][key]
         node[keyword] = deepcopy(value)
         applied.append(
             {
-                "descriptor_path": "$" + "".join(f".{k}" for k in path),
+                "descriptor_path": "$"
+                + "".join("[*]" if k == "[*]" else f".{k}" for k in path),
                 "keyword": keyword,
                 "value": deepcopy(value),
                 "citation": citation,

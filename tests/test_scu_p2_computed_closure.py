@@ -814,3 +814,32 @@ def test_candidate_strategic_planner_value_v2_projects_and_composes(
             )
         )
     assert composed.result == "pass"
+
+
+@pytest.mark.parametrize("kind", ["projection", "composition"])
+def test_rendered_v2_carries_v1_normative_consts_at_their_sites(kind: str) -> None:
+    """CTO decision on F117-1, location-precise: each carried const is on its v1 field.
+
+    The invariant-record scope/owner consts are not carried (the source ledger holds a
+    non-global invariant, so a source grammar cannot state them); see the spec's residual.
+    """
+    rendered = yaml.safe_load(
+        (RENDERED_DIR / f"strategic_planner_value_{kind}_v2.schema.yaml").read_text(
+            "utf-8"
+        )
+    )
+    shapes = {s["source_class"]: s["descriptor"] for s in rendered["source_shapes"]}
+    record = shapes["contracts"]["fields"]["contracts"]["items"]["fields"]
+    assert record["scope"]["const"] == "global"
+    assert record["owner"]["const"] == "Quantum-L9/.github"
+    authority = shapes["authority_model"]["fields"]["strategic_cognition_authority"][
+        "fields"
+    ]
+    assert authority["global_semantics_owner"]["const"] == "Quantum-L9/.github"
+    assert authority["strategic_plan_owner"]["const"] == "plan_keeper"
+    assert (
+        authority["strategic_plan_reasoning_analysis_owner"]["const"]
+        == "strategic_plan_metacognitive_reasoner"
+    )
+    invariant = shapes["invariants"]["fields"]["invariants"]["items"]["fields"]
+    assert "const" not in invariant["scope"] and "const" not in invariant["owner"]

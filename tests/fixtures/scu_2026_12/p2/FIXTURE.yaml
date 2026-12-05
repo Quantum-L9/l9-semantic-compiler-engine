@@ -60,8 +60,8 @@ rendered:
     revision: 986bfef5af7797e3c7707b486e9dd986b771c4c0
     executable_digest: sha256:6494577f79cc0185771f07bcb9de7561400dabbceb132c9bc91008fbe993500b
   files:
-    strategic_planner_value_projection_v2.schema.yaml: a4e0cfa0cce13d4ef922996202e927461646996b219c8c7b8619161ce0fe0b96
-    strategic_planner_value_composition_v2.schema.yaml: 42d4a509affddc17e8379955690d661f6c1fc20e0959ec3c75a612a9f21dd54b
+    strategic_planner_value_projection_v2.schema.yaml: c9a4330c23da04190ac652e781663cc5b22d1e6d31b376fece2945f7fc06555a
+    strategic_planner_value_composition_v2.schema.yaml: 9ab3a4d7619108f82dd9fb8de9b422c5db1e213040a66421b8515be6271f5238
   not_rendered:
     l9.projection.auditor-execution/v2: the D7 route renders projection+composition pairs, and
       auditor-execution@2 has no composition (ADR-043 D2, RC-037); open CTO question

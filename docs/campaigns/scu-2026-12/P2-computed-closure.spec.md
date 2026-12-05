@@ -87,10 +87,19 @@ I_effective = I_explicit ∪ I_required
   - The engine identity is caller-asserted, as synthesis requires: `986bfef` (`sha256:6494577f…` over `git archive src`).
   - Outputs are `rendered/strategic_planner_value_{projection,composition}_v2.schema.yaml`. Both are candidate, not registered, not admitted.
 - **Not rendered: `l9.projection.auditor-execution/v2`.** The D7 route renders projection+composition pairs, and `auditor-execution@2` has no composition (ADR-043 D2, RC-037). Open CTO-QUESTION.
-- **NORMATIVE carry-forward gap.**
-  - The rendered `/v2` descriptors are structural only, as the admitted `contracts-conformance@2` `/v2` schemas are. Synthesis infers no `enum`, `const` or `min_items`, and the grammar tool's NORMATIVE layer (`OVERLAY`, in `tools/`) declares nothing for these profiles.
-  - So the v1 `scope: const global` / `owner: const Quantum-L9/.github` record constraints (P1 census §6, NORMATIVE) are not carried into `strategic-planner-value/v2`.
-  - Nothing admitted is weakened: v1 is unchanged and `/v2` is a candidate. But a `/v2` admission would drop those consts unless an OVERLAY entry adds them. That entry lives in `tools/`, outside this lane's write paths. Open CTO-QUESTION.
+- **NORMATIVE carry-forward (CTO decision on F117-1).**
+  - The decision: carry v1's NORMATIVE consts into the rendered `/v2`. Membership enums and consts stay out of scope, because P1 classes them SELECTION-MEMBERSHIP.
+  - Mechanism: `tools/build_schema_grammar_candidate.py` `OVERLAY["l9.projection/strategic-planner-value@2"]`, cited to the admitted v1 schema. The tool gains a minimal `[*]` path step into array items.
+  - Carried in both `/v2` files, with the same values as v1:
+    - `contracts[*].scope: const global` and `contracts[*].owner: const Quantum-L9/.github`;
+    - `strategic_cognition_authority.global_semantics_owner: const Quantum-L9/.github`;
+    - `strategic_plan_owner: const plan_keeper`;
+    - `strategic_plan_reasoning_analysis_owner: const strategic_plan_metacognitive_reasoner`.
+  - **Residual, not carried: `invariants[*].scope: const global` and `invariants[*].owner: const Quantum-L9/.github`.**
+    - The D7 route states constraints in a grammar of the whole source ledger, and synthesis validates the full source against it.
+    - `invariants.yaml` holds `INV-VALIDATION-MONOTONICITY` (`scope: semantic_foundation_release`, no `owner`). The grammar const therefore fails `source_const_mismatch` (`document/invariants/30/scope`), and synthesis refuses it.
+    - v1 enforces these consts on the selected payload, not on the source. The candidate grammar dialect has no payload-only constraint. Adding one is an engine dialect change, and that is a CTO-QUESTION.
+    - `test_audit_117_*` passes because it compares `(field, value)` pairs per document, and the contract records now carry both pairs. That pass does not cover the invariant records, so this residual is stated here and not hidden behind the green test.
 
 ## Fixture
 

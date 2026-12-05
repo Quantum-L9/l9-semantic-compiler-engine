@@ -851,12 +851,14 @@ source_shapes:
                   type: string
               type: object
             owner:
+              const: Quantum-L9/.github
               type: string
             purpose:
               type: string
             requires:
               type: string_list
             scope:
+              const: global
               type: string
             source_invariants:
               type: string_list
@@ -954,6 +956,7 @@ source_shapes:
           detailed_model:
             type: string
           global_semantics_owner:
+            const: Quantum-L9/.github
             type: string
           invariant_ref:
             type: string
@@ -966,12 +969,14 @@ source_shapes:
           strategic_plan_authority_source:
             type: string
           strategic_plan_owner:
+            const: plan_keeper
             type: string
           strategic_plan_reasoning_analysis_owner:
+            const: strategic_plan_metacognitive_reasoner
             type: string
         type: object
     type: object
 derivation:
   method: l9.schema-candidate-synthesis
-  candidate_digest: sha256:be9c69ce59c711d611d27d17ee11f874772b9eed8dc74f49a01c1f4ea46f77c1
+  candidate_digest: sha256:158f4df2b592f48d071284dcdd18f589aade0ccd3d6b70186ae7fa379b2bac84
 admission: not_granted
