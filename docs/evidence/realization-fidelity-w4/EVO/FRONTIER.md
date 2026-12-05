@@ -12,9 +12,10 @@ Evidence base (merged unless marked):
 | engine #89 B03a | `d75106f9a1` | runtime qualification carried as separate evidence (`docs/evidence/realization-gap-2026-12/B03-runtime-qualification.md`) |
 | engine #90 F02 | `11fb69d33b` | shadow compile of each comparator, outcome classes |
 | engine #91 A04c AC-03 | `e3a7e4a527` | v3.47.0 downstream admission receipt (`docs/evidence/realization-gap-2026-12/A04c-admission-closure.json`) |
-| engine #92 W4-WIT2 | **open** (head `b9dca16c22`) | second-witness selection; not cited for numbers |
+| engine #92 W4-WIT2 | `0a69585cba` (head `a960694d4e`) | second-witness selection ([`WIT2/SELECTION.md`](../WIT2/SELECTION.md)); carries the F92-1 fix |
 | engine #93 W4-REC | **open** (head `0412025ffc`) | reconciliation and realization ladder; not cited for numbers |
 | engine #94 W4-WIT2b | `7dc6635ffa` | CEG product-owner work order ([`WIT2/WORK-ORDER-CEG.md`](../WIT2/WORK-ORDER-CEG.md)) |
+| engine #100 W4-WIT2 | `e0f9e67eb0` | corrects the work order's stale Gate SDK pin and State-reference notes |
 | engine #95 G6 | `2a98375761` | `suite_baseline` separates structural validity from outcome |
 | engine #96 G7 | `a09056653b` | rehearsal copy labels the authority revision its bytes are bound at |
 | engine #97 | `bdee94535f` | typed refusal for a missing declaration input (`src/l9_semantic_compiler/cli.py`) |
@@ -114,9 +115,10 @@ lane.
 
 | Id | What escaped (Fact) | Class | Found by | Fixed in | State |
 |---|---|---|---|---|---|
-| F90-1 | **UNKNOWN.** No commit message, PR comment, review or search result in this repository or Cursor-Governance names it. #90's history shows two later corrections to §4 source-hash rows (`157dc7ae95`, `bebf946037`); whether those are F90-1 is not established. | — | — | — | UNKNOWN |
-| F92-1 | EIE and CEG runtime shape scored inconsistently in the second-witness selection | lane evidence defect | audit (failing test, blob `10c8485b`, red at `eb04081`) | `b9dca16c22` on **open** #92: runtime shape now compares the deployed unit's process model; scores Gate 6→5, CEG 5→4, SEO-Bot 7→6, EIE 5 | open PR, not merged |
-| F93-1 | **UNKNOWN.** Not found in #93's commits, comments or reviews, nor by search. | — | — | — | UNKNOWN |
+| F90-1 | Two §4 source-hash rows of the F02 evidence (`F02-shadow-compile.md:174` l9-state-711da68 and `:177` content-to-record) were not the hash of the committed specimen they cited (Finding 1), plus a nit: the "Installed RECORD sha256" was the digest of an LF copy, not of the installed CRLF bytes (Finding 2). The id "F90-1" was never posted on GitHub; the primary record is [#90 comment 7412177266](https://github.com/Quantum-L9/l9-semantic-compiler-engine/pull/90#issuecomment-7412177266) (AUDIT FAIL at `ff8ede3`). | lane evidence defect | audit (auditor session `session_01FYrDGWc6v86wNXbzquoTmK`) | `157dc7ae95`, `bebf946037`; merged in #90 `11fb69d33b` | merged |
+| F92-1 | EIE and CEG runtime shape scored inconsistently in the second-witness selection | lane evidence defect | audit (failing test `tests/audit/test_audit_92_runtime_shape.py`, blob `10c8485b`, red at `eb04081`) | `b9dca16c22`: runtime shape now compares the deployed unit's process model; scores Gate 6→5, CEG 5→4, SEO-Bot 7→6, EIE 5; merged in #92 `0a69585cba` | merged |
+| F93-1 | **Retracted audit finding.** The auditor asserted the #90 audit had one finding; it had two (comment 7412177266, unknown to the auditor). F93-1 and its patch `728c048` were withdrawn on 2026-12-05. The record exists only in the AUDIT session's verdicts, never on GitHub. | auditor defect (false premise) | the auditor, on review | withdrawn; no change to #93 | retracted |
+| A94-1 | The #94 audit PASS missed a stale Gate SDK pin: the work order's W4 and W10 named `bc1c74c0` (v1.3.2), while CEG's `uv.lock` pins `5c1cfc20` (v1.3.4). No GitHub id was assigned; this row's id is local to this record. | auditor escape | the CEG CTO, under D-7 | #100 `e0f9e67eb0` | merged |
 | F97-1 | `tests/test_missing_node_inputs.py` ran in no CI-selected suite | CI selection gap | audit; CI red at `dde47f9` (1 failed, 1452 passed) | `f9e8768589` (Repo.mk fast-select), in #97 `bdee94535f` | merged |
 | G1 | Harness data files never reach the independent runner: `l9.conformance-closure/v1` `driver_factory` has no `data_files`, and the l9-conformance closure route omits them, so 70/70 cases error in setup | external dependency limitation | W4-STATE realization, minimal witness `STATE/g1-witness/` | routed to l9-conformance and the closure contract's semantic owner | open (routed) |
 | G6 | `tools/suite_baseline.py` printed `PASS` over 70 `fixture_setup_error`, 0 `valid_pass` | compiler defect | W4-STATE realization | #95 `2a98375761` | merged |
@@ -128,9 +130,11 @@ an entry id `content` (Codex review, #1511); two BASELINE prose counts contradic
 (audit F1511-1/2); test files collected by no required check (#1511, the same class as F97-1); a reuse
 key that omitted transitive verifier code (Codex review, #1515). Each was fixed before merge.
 
-**Inference.** Two classes recur: (a) evidence that reports a form check as an outcome (G6, F1511-1/2,
-F92-1), and (b) new tests that no required CI job runs (F97-1, #1511). Class (b) is now caught by the
-selection guards in both repositories; class (a) is caught only by audit.
+**Inference.** Three classes recur: (a) evidence that reports a form check as an outcome, or a number
+the cited source does not reproduce (G6, F90-1, F1511-1/2, F92-1); (b) new tests that no required CI job
+runs (F97-1, #1511); (c) the audit itself escaping or erring (F93-1, a false premise; A94-1, a PASS that
+missed a stale pin). Class (b) is now caught by the selection guards in both repositories; classes (a)
+and (c) have no mechanical check, and (c) leaves no GitHub record when the finding is retracted.
 
 ## 5. Ordered next increments
 
@@ -139,9 +143,9 @@ Ordered by what each unblocks. Each is a proposal for the CTO; none is started b
 1. **Close G1 at its owners** (l9-conformance; closure-contract semantic owner). Until the runner lays
    out declared data files, every independent run of a State-pattern product scores 0 verified
    behaviors (§1.1). Highest leverage: it turns 185 s of compute into evidence.
-2. **Settle the open campaign PRs**: merge or close #92 (carries the F92-1 fix, whose rule 4 now names
-   EIE while #94 chose CEG under directive D6) and #93 (realization ladder). Their numbers cannot be
-   cited until they merge.
+2. **Settle #93** (realization ladder), the one campaign PR still open; its numbers cannot be cited
+   until it merges. #92 has merged (`0a69585cba`); its rule 4 names EIE while #94 chose CEG under
+   operator directive D6, and #92 records that choice separately.
 3. **Turn M1–M4 and M6 into compiler tools** (engine): specimen builder, a public CLI over
    `_product_copy`, runner layout, lock-derived `--schemas`/`--authority-revision`, receipt-to-baseline
    transcription. Removes 5 of the 7 manual steps.
