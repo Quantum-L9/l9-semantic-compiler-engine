@@ -134,6 +134,50 @@ specimen. It is not the commit CEG resolves. CEG's `uv.lock` already pinned `con
 `pyproject.toml` at each commit. The defect escaped the review of #94 and was reported by the CEG CTO under
 D-7. W4 and W10 now name the locked commit. D-7 still decides what the declaration itself pins.
 
+**Correction (2026-12-05): W4 omits the invariant catalog's coordinate.** W6's laws are verified against
+their declared source. The RepositorySpec must therefore declare the invariant catalog as a source surface
+with a `coordinate`, as State does (`tests/specimens/l9-state-711da68/repository-spec.yaml:90-92`, `path:
+invariants.yaml`, `coordinate: l9.state/invariants.yaml`). The W4 row does not list that entry. The CEG CTO
+flagged the gap, and CEG is adding the entry in CEG #681. W4's acceptance test is unchanged.
+
+**Ruling (2026-12-05): W2 lock catalogs are committed as generated files.** The `semantics.lock.yaml` catalogs
+(about 1272 lines of product-lock output) are committed in CEG as generated files, each carrying its
+provenance (option A). Option C would have the compiler resolve the catalogs by blob SHA instead. It was
+rejected because the compiler has no such resolution, and building one is outside this campaign's scope.
+W2's row and acceptance test are unchanged.
+
+**Status (2026-12-05), from the CEG CTO's handoff of 2026-12-05.** CEG paused all compiler work by operator
+directive at about 20:40 ET on 2026-12-04. It does not resume without the operator's explicit authorization.
+
+| Item | State | Where |
+|---|---|---|
+| W1 | done | CEG #678 (`a591f907`) |
+| W4 | done | CEG #680 (`37769cba`) |
+| W5 | done; `calculus_ref: l9.workflow-calculus/global@1` (`workflow-spec.yaml:28`) | CEG #682 (`625350373eacef96033d89ce18bd31c130420442`) |
+| W6 | done; `invariants.yaml` (56 laws, reported verifying via `_verify_law` at SCE `6bc49d8`), `CEG_HARNESS_SURFACE`/`CONTRACTS`, `tests/conformance/harness.py`, RepositorySpec conformance coordinates; U-W6-2 (fault injection) stays a typed Unknown | CEG #681 (`975ff5fdc547c768386ada6be7dd515d57c29fa5`) |
+| W2 | HELD by operator directive D10; stopped unpublished; not owed by CEG | — |
+| W3, W7, W8 | HELD by operator directive D10; not started; not owed by CEG | — |
+| W10 | HELD by operator directive D10 (was held by this compiler lane) | — |
+
+Verified by this lane at CEG `975ff5f`: both merge commits are on CEG `main`. `birth-closure` (compiler `main`
+`6bc49d8`) exits 2 with `UNSATISFIED_PRECONDITION` and names the two missing inputs, `product-topology.yaml` (W3)
+and `semantics.lock.yaml` (W2). The W2 branch coordinates are still to come from CEG. The W2 ruling (option A) and the W4 coordinate correction above are part of this status. Apart from that check, the states
+are as the CEG CTO reported them.
+
+**Closing record (2026-12-05), operator directive D10.** The CEG witness exercise is paused and closed.
+CEG capacity is released back to the CEG CTO. Nothing further is requested from CEG under this work order.
+
+- **Merged in CEG:** W1 (#678, `a591f907`), W4 (#680, `37769cba`), W5 (#682, `625350373eacef96033d89ce18bd31c130420442`)
+  and W6 (#681, `975ff5fdc547c768386ada6be7dd515d57c29fa5`).
+- **Held by D10, not owed by CEG:** W2, W3, W7, W8 and W10.
+- **Owner decisions unanswered and held:** D-1 and D-3.
+- **Corrections made to this order:** the stale Gate SDK pin (W4, W10; correction dated 2026-12-05 above), the
+  missing invariant-catalog coordinate in W4, and the W2 ruling (option A).
+- **Compiler defects found through CEG:**
+  - the stale SDK pin in this work order, found by CEG under D-7;
+  - a Stage 1 gap in handling the WorkflowSpec `calculus_ref`, which W5 surfaced. It is routed to compiler lane G10,
+    as the campaign CTO reported it. This lane did not reproduce it.
+
 Order: W1 gates everything. W2 and W4 come before W3, because the lock resolves the target binding and the
 RepositorySpec binds the import roots that W3's refs resolve under. W6 precedes W7. W7 and W8 precede W10.
 
