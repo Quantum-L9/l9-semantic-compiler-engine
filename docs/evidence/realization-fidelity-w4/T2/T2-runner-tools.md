@@ -113,6 +113,41 @@ line (`effective_revision: Quantum-L9/.github@31b4f4f6…`), and changed nothing
 So `--prepare-into` and `tools/runner_workdir.py` reproduce #98's inputs exactly. Everything else the
 receipt records is equal, field for field.
 
+### 2.1 Field-level proof
+
+[`receipt_diff.py`](receipt_diff.py) diffs two receipts leaf by leaf, keeping list indices. It can
+exclude two named field classes, each a fixed list of path patterns:
+
+- **clock:** `emitted_at`, the 131 `junit_digest` and 131 `record_digest` values, and
+  `receipt_digest`/`receipt_identity`;
+- **g7:** the authority revision label and the closure-bound digests derived from it.
+
+Both receipts this lane produced are committed under [`receipts/`](receipts/).
+
+| Diff | Excluded | Differing fields |
+|---|---|---|
+| re-run `874107534e…` vs #98 `c362eb93…` | none | 282 |
+| re-run vs #98 | clock | **17**, every one a g7-class field ([`receipts/rerun-vs-98-excluding-clock.tsv`](receipts/rerun-vs-98-excluding-clock.tsv)) |
+| re-run vs #98 | clock + g7 | **0** |
+| pre-G7 diagnostic `7eab077b…` vs #98 | none | 265 (all clock-class) |
+| pre-G7 diagnostic vs #98 | clock | **0** |
+
+The 17 fields, each the re-run's value against #98's, with its cause:
+
+| Field | Cause |
+|---|---|
+| `governing_coordinates.canonical_authority.revision`: `95015fcb…` vs `31b4f4f6…` | G7 label (#96): the copy's lock `effective_revision` is now the revision of the copied bytes |
+| `governing_coordinates.conformance_closure.digest`: `2a2feb3f…` vs `667f0423…` | `closure.json` records `authority_revision` |
+| `governing_coordinates.conformance_closure.product_manifest_closure_digest` | the product manifest binds the lock's `effective_revision` |
+| `governing_coordinates.conformance_ir.digest`, `.semantic_digest` | the conformance IR binds the manifest closure |
+| `governing_coordinates.fixture_ir.digest`, `.semantic_digest` | the fixture IR binds the closure digest |
+| `governing_coordinates.rendered_suite.digest`, `.files[1].sha256` | the suite's case table binds the IR closure digest |
+| `exact_subject_ref.node_artifact.manifest_digest`, `.files[3,11,12,38,39].sha256`, `.compilation_receipt.receipt_digest`, `.receipt_identity` | the node artifact carries the manifest and lock it was built from |
+
+The per-field causes trace the closure's dependency chain. The diagnostic proves them together: it
+restores only the G7 label, and those same 17 fields then equal #98's. Every other field is identical: verdict, grade, birth gate, open obligations, every case's id and exit
+code, and every obligation's verdict.
+
 ## 3. What remains manual
 
 These steps are unchanged by this lane:
