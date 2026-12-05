@@ -89,3 +89,38 @@ is the semantic digest the conformance IR's `subject.fixture_ir_digest` binds.
 - `tests/test_birth_closure.py`: the A10 State specimen with a modelled registration coordinate and
   a declared driver builds a complete, byte-deterministic closure; an undeclared driver, a missing
   source revision and an unbuildable node each refuse; a non-required product gets requirements only.
+
+## Amendment 2026-12-05: the Node stage is for `node` only (DEP-C, directive D11)
+
+Additive; nothing above changes for `product.kind: node`.
+
+- **Binding selection is product-kind aware** (`passes/binding_selection.py`). A binding applies
+  when it is a `class: target` entry whose `applies_to.product_kind` is the product's kind; its
+  target technology and transport are the binding's own, never a compiler constant. For `node` the
+  admitted catalog still resolves exactly `l9.binding/python-gate-node@1`. A kind with no applicable
+  binding is a typed `UNRESOLVED_REFERENCE` naming the kind and the catalog revision; for
+  `dependency` against the admitted catalog @95015fcb it also names `Quantum-L9/.github#305`, where
+  the dependency binding is pending admission. There is no fallback to another kind's binding.
+- **Birth closure is product-kind aware.** Stages 13-15 (`compile_node`), strict birth-ready and
+  the closure's `artifact_*` fields run or appear only for `node`. For any other kind the closure:
+  - never invokes node-build, never requires Gate transport and never emits constellation identity
+    (no Gate registration, no `node_id`);
+  - refuses a product that exposes Gate actions through an inbound adapter or a transport contract
+    (stage `kind`, `dependency_declares_gate_actions`; basis: `product_kinds.yaml` forbids implicit
+    Gate registration and remote invocation as canonical consumption for a dependency);
+  - refuses at stage `binding` with the typed refusal above when no admitted binding applies, or
+    when the supplied binding is not one of the kind's;
+  - otherwise lowers the product (Stages 13-14) under its binding and refuses on any realization
+    blocker (stage `implementation`);
+  - refuses `--birth-ready` (stage `birth_ready`), because ADR-0010 acceptance is defined over a
+    node artifact.
+- **Required conformance is unchanged.** When `final_conformance_required` is true the closure is
+  still built in full or refused, for every kind; it is never omitted.
+- **No dependency binding is admitted here.** The only dependency binding is a test-only fixture,
+  `tests/fixtures/synthetic_dependency_catalog/synthetic_dependency_binding.yaml`, appended to an
+  in-memory catalog by `tests/test_dependency_realization_seam.py`; the CLI and every real compile
+  never read it.
+- **Evidence:** `tests/test_dependency_realization_seam.py`. The node selection and node closure
+  files are byte-identical to digests captured at base `6fa635d`. With the synthetic binding, the
+  compiler's own `dependency` topology is lowered and then refused for genuine product facts (no
+  declared conformance driver; its compile port has no bound implementation), never at a node stage.

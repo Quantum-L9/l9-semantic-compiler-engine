@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Dependency realization seam (DEP-C, ADR-0007 amendment 2026-12-05). Target-binding selection is
+  product-kind aware: a binding applies when its `applies_to.product_kind` is the product's kind,
+  and its technology and transport come from the binding, not from constants. `birth-closure` runs
+  the Node stage, strict birth-ready and the node artifact fields only for `node`; any other kind is
+  lowered under its own binding without node-build, Gate transport or constellation identity, and is
+  refused if it exposes Gate actions. With the admitted catalog (@95015fcb) a `dependency` has no
+  binding and is refused at the binding stage with a typed `UNRESOLVED_REFERENCE` naming the kind,
+  the revision and `Quantum-L9/.github#305`. Node selection and the node closure are byte-identical
+  to before. No dependency binding is admitted; the one used by
+  `tests/test_dependency_realization_seam.py` is a test-only `synthetic_*` fixture.
 - Second real product through the compile path: `tests/specimens/content-to-record/` holds the
   `l9.content-to-record` v1.1 candidate (provider-neutral content to target record) and
   `tests/test_content_to_record_specimen.py` compiles it through `product-lock` and `product-build`
