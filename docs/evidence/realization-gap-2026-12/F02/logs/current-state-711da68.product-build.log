@@ -1,0 +1,8 @@
+files:
+- <work>/runs/current-state-711da68/run1/build/product-topology.ir.yaml
+- <work>/runs/current-state-711da68/run1/build/repository-spec.ir.yaml
+- <work>/runs/current-state-711da68/run1/build/workflow-spec.ir.yaml
+- <work>/runs/current-state-711da68/run1/build/product-manifest.yaml
+resolved: false
+unresolved:
+- resolved_manifest_gate:repository_structure_realized

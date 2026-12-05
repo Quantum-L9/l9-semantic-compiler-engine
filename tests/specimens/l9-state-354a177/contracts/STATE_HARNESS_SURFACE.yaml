@@ -1,0 +1,47 @@
+# State harness surface — l9.harness-surface/v1 (Quantum-L9/.github agent/r5/F1 15faa58,
+# semantics/harness_surface.schema.yaml sha256 e7182acefd2d28b25bf057b70a3c034c3be5bff22c86bc0ca919d5737a0efe7b).
+#
+# Named by product-topology.yaml conformance.harness_surface_ref {ref, digest}; the digest is
+# "sha256:" + the sha256 of this file's raw bytes. The fixture IR's interface_surface
+# harness_controls / harness_observations are exactly these entries without implementation_ref.
+#
+# A harness control is never a Gate action and grants none. HardErase is the retention executor's
+# internal mechanics (STATE-RETENTION-002): StateStorePort internals only, never registered with
+# Gate. Every implementation_ref names code in src/l9_state_conformance_harness/, a
+# conformance-only package excluded from every State wheel (repository-spec.yaml). Request and
+# result shapes: contracts/STATE_HARNESS_CONTRACTS.yaml. Nothing here is admitted.
+schema: l9.harness-surface/v1
+product_ref: l9.state
+owner: Quantum-L9/l9-state
+revision: urn:l9:state:harness:Surface:1.0
+harness_controls:
+- control_ref: urn:l9:state:harness:control:Clock:1.0
+  kind: clock
+  contract_ref: urn:l9:state:harness:contract:ClockAdvance:1.0
+  implementation_ref: src/l9_state_conformance_harness/controls.py::FixtureClock
+- control_ref: urn:l9:state:harness:control:JournalRetention:1.0
+  kind: journal_retention
+  contract_ref: urn:l9:state:harness:contract:JournalTrim:1.0
+  implementation_ref: src/l9_state_conformance_harness/controls.py::trim_journal
+- control_ref: urn:l9:state:harness:control:StoreFault:1.0
+  kind: fault_injection
+  target_port_ref: urn:l9:state:port:StateStore:1.0
+  contract_ref: urn:l9:state:harness:contract:StoreFault:1.0
+  implementation_ref: src/l9_state_conformance_harness/controls.py::FaultInjectingStore
+- control_ref: urn:l9:state:harness:control:AuthorizationPolicy:1.0
+  kind: authorization_policy
+  contract_ref: urn:l9:state:harness:contract:AuthorizationPolicy:1.0
+  implementation_ref: src/l9_state_conformance_harness/controls.py::PolicyAuthorization
+- control_ref: urn:l9:state:harness:control:HardErase:1.0
+  kind: internal_setup
+  target_port_ref: urn:l9:state:port:StateStore:1.0
+  contract_ref: urn:l9:state:harness:contract:HardEraseSetup:1.0
+  result_contract_ref: urn:l9:state:harness:contract:HardEraseResult:1.0
+  implementation_ref: src/l9_state_conformance_harness/controls.py::hard_erase_current_revision
+harness_observations:
+- observation_ref: urn:l9:state:harness:observation:OperationReceiptCount:1.0
+  result_contract_ref: urn:l9:state:harness:contract:OperationReceiptCount:1.0
+  implementation_ref: src/l9_state_conformance_harness/observations.py::operation_receipt_count
+- observation_ref: urn:l9:state:harness:observation:GateRegistration:1.0
+  result_contract_ref: urn:l9:state:harness:contract:GateRegistration:1.0
+  implementation_ref: src/l9_state_conformance_harness/observations.py::gate_registration

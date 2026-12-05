@@ -1,0 +1,301 @@
+actions:
+- state.create
+- state.get
+- state.transition
+- state.tombstone
+- state.restore
+- state.claim
+- state.renew
+- state.release
+- state.list
+- state.events
+- state.ack
+- state.history
+- state.operation.inspect
+authority_revision: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
+authority_status: candidate_not_admitted
+behavior_contracts: []
+birth:
+  artifacts:
+  - digest: sha256:233cfa832e603f32034eac7cbc79745b417e3af06a7b9360c3773fe9a7129fe1
+    path: .l9/architecture.yaml
+  - digest: sha256:7e74fa2a3247ff0d175f8343f62492cf3e2c81691373236cd12fd0fa31756a2c
+    path: .l9/ci.json
+  - digest: sha256:368e2194594ce7b1f91b84696d51833045c907358ec8c28ecc0b083b3826b118
+    path: .l9/gate-registration.json
+  - digest: sha256:2463814b89cac04bb9b270596b93ef2ed5eb30edc42e8629ba339b4b612bba2c
+    path: .l9/node-runtime.json
+  - digest: sha256:7e318120ac4813bd4c945e31fdb954ca0918106f2a0cc54214423028df8133d2
+    path: .l9/ownership.yaml
+  - digest: sha256:67f7388c1bc064a4d5d8a9a7e09003a89caad68f1ce9954f734a761a761a81b3
+    path: .l9/repo-contracts.json
+  - digest: sha256:3cb2c69a661244dfb2804e69024193401267767f751717444a8434364edb91ff
+    path: AGENTS.md
+  - digest: sha256:5b54ffac6a151ea36a1fe90a97662ccc931348680df95fb9a6adcd81d5a2c396
+    path: ARCHITECTURE.md
+  - digest: sha256:a34b39bb7945b1fa74b7261d3a3e6459bf476ab822d2c32b62c76a468477754f
+    path: Dockerfile
+  - digest: sha256:b89bfc62cb148db7f61c14a0c16717e75db748f90b2370360fda1e39c342ec39
+    path: README.md
+  - digest: sha256:48bd71b90042d92f74106974cab16b759e2d29f8776165dcc12c842a0804d29c
+    path: Repo.mk
+  - digest: sha256:c932ca6b1137eb596b437d3fa5d956d12786d5fb3a37c2a3c19633d15d5923b2
+    path: llm.txt
+  authority_status: candidate_not_admitted
+  binding: l9.binding/node-birth-package@1
+  deploy:
+    authority_status: candidate_not_admitted
+    binding: l9.binding/python-gate-node-image@1
+    emitted:
+    - Dockerfile
+    extends: l9.binding/python-gate-node@1
+    schema_input:
+      files:
+      - blob_sha: 1f78b18147c8fa6a0c1e7d233e30c076a726761d
+        path: schemas/v2/deployment-profile.schema.json
+        sha256: sha256:e69f7146a8035b9e8e000f4cb41726ebd8c9b218f99d66feb947f90662d4d14f
+      - blob_sha: 2999b848001f19140d99650a0f9a78cbdb1cb053
+        path: schemas/v1/health-probe.schema.json
+        sha256: sha256:72d94cccb68a23c5bb48e6e5e13c7553a01109334847fde471890ff0e6b20900
+      owner: Quantum-L9/l9-deploy
+      revision: 6a9573145619d4febc7e3337e543903d8b9f60aa
+      schema: l9.deployment-profile/v2
+  generated_obligations:
+  - server_entrypoint
+  unknowns:
+  - blocks: .l9/deployment.yaml
+    field: deployment
+    reason: the RepositorySpec declares no deployment (l9.node-deployment/v1) block,
+      so owner_team and secrets_project_slug are undetermined
+  - blocks: .l9/deployment.yaml
+    field: deployment.environment.L9_STATE_MONGO_DATABASE
+    reason: the node_runtime graph consumes this non-secret variable and the RepositorySpec
+      deployment block declares no value for it
+bound:
+- actions:
+  - state.create
+  - state.get
+  - state.transition
+  - state.tombstone
+  - state.restore
+  - state.claim
+  - state.renew
+  - state.release
+  - state.list
+  - state.events
+  - state.ack
+  - state.history
+  - state.operation.inspect
+  adapter_ref: urn:l9:state:adapter:GateSDK:1.0
+  implementation: l9_state.service.StateService
+  implementation_ref: src/l9_state/service.py::StateService
+  port_ref: urn:l9:state:port:GateActions:1.0
+  registration: l9_state.bindings.gate.bind_handlers
+  registration_ref: src/l9_state/bindings/gate.py::bind_handlers
+conformance:
+  status: stage_12_not_compiled
+consequential_actions:
+- state.create
+- state.transition
+- state.tombstone
+- state.restore
+- state.claim
+- state.renew
+- state.release
+- state.ack
+distribution:
+  dependency_identities:
+  - commit: null
+    kind: direct
+    name: constellation_node_sdk
+    owner: Gate_SDK
+    requirement: constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1
+  - commit: null
+    kind: index
+    name: fastapi
+    owner: null
+    requirement: fastapi>=0.115.0
+  - commit: null
+    kind: index
+    name: jsonschema
+    owner: null
+    requirement: jsonschema>=4.23.0
+  - commit: null
+    kind: index
+    name: pydantic
+    owner: null
+    requirement: pydantic>=2.9.0
+  - commit: null
+    kind: index
+    name: pyyaml
+    owner: null
+    requirement: pyyaml>=6.0.2
+  - commit: null
+    kind: index
+    name: rfc8785
+    owner: null
+    requirement: rfc8785==0.1.4
+  extras:
+  - server
+  import_coverage:
+    constellation_node_sdk:
+      group: base
+      requirement: constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1
+    fastapi:
+      group: base
+      requirement: fastapi>=0.115.0
+    jsonschema:
+      group: base
+      requirement: jsonschema>=4.23.0
+    pydantic:
+      group: base
+      requirement: pydantic>=2.9.0
+    pymongo:
+      extras:
+      - server
+      group: extra
+      requirements:
+      - pymongo==4.18.2
+    rfc8785:
+      group: base
+      requirement: rfc8785==0.1.4
+  name: l9-state-node
+  name_status: owner_confirmed
+  optional_dependency_identities:
+    server:
+    - commit: null
+      kind: index
+      name: pymongo
+      owner: null
+      requirement: pymongo==4.18.2
+  packages:
+  - l9_state
+  - l9_state.adapters
+  - l9_state.bindings
+  - l9_state_node
+  pyproject:
+    digest: sha256:f17b74e2a2b79412808520bad37ce7b45fe9901236460958af72fe11bacea6a4
+    path: pyproject.toml
+  status: declared
+  version: 0.1.0
+  version_source: packaging.version
+  version_source_status: owner_confirmed
+forbidden_actions:
+- state.hard_erase
+- state.hard_delete
+generated:
+- artifact_ref: l9.binding/python-gate-node@1#src/l9_state_node/__init__.py
+  digest: sha256:af7780bdb3a75adf9ed1aefa91adbf67d6fb525e901811a505f4fd956daafddf
+  path: src/l9_state_node/__init__.py
+  target_ir_digest: sha256:9eeebddbe4b5b3115a11f63146391e32ef418a5aa5bf6b6343b512bb931edd0e
+- artifact_ref: l9.binding/python-gate-node@1#src/l9_state_node/composition.py
+  digest: sha256:a824679d5f4a612a802b4b0718a2c68b27f2270712a6b4d4b876c1c9063af089
+  path: src/l9_state_node/composition.py
+  target_ir_digest: sha256:53851a713c5d7de3d179c2a4c1ff04c66dce509c19d5d9394e5f6c0d86be39ec
+- artifact_ref: l9.binding/python-gate-node@1#src/l9_state_node/asgi.py
+  digest: sha256:ba0930863dda2d10a35cff5807d251224a2c8ecd675c64fe0af55f11ad7ef8e8
+  path: src/l9_state_node/asgi.py
+  target_ir_digest: sha256:16e88787512e277a7dbe115bc28357b974375c4efc334c72119ea8b2b4a692e5
+implementation_ir_digest: sha256:91dbd5a36072d639fdce5859fd502484a4f8fe80240b1e7408cf84b8eee1e9f3
+manifest_digest: sha256:f666a5794172e251d72e1f6e5151620e5413ac30755a987bca1100ee24655d1a
+obligations:
+  bound:
+  - state.create
+  - state.get
+  - state.transition
+  - state.tombstone
+  - state.restore
+  - state.claim
+  - state.renew
+  - state.release
+  - state.list
+  - state.events
+  - state.ack
+  - state.history
+  - state.operation.inspect
+  generated:
+  - composition_root
+  - runtime_configuration
+  generated_behavior: []
+  unresolved_optional:
+  - urn:l9:state:port:ScopeAuthorization:1.0
+package: l9_state_node
+packaging:
+  closure: static_import
+  conformance_driver_seeds:
+  - src/l9_state_conformance_harness/driver.py
+  excluded_harness_roots:
+  - src/l9_state_conformance_harness/
+  external_modules:
+  - __future__
+  - asyncio
+  - base64
+  - collections
+  - constellation_node_sdk
+  - copy
+  - dataclasses
+  - datetime
+  - fastapi
+  - hashlib
+  - hmac
+  - json
+  - jsonschema
+  - os
+  - pathlib
+  - pydantic
+  - pymongo
+  - rfc8785
+  - secrets
+  - time
+  - typing
+  - uuid
+  included_bound_sources:
+  - digest: sha256:cfa08333b82465bf45c23cfdba335ba0779baefb004e2c2f0ce32ff8eb95ebd7
+    path: src/l9_state/__init__.py
+  - digest: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+    path: src/l9_state/adapters/__init__.py
+  - digest: sha256:99cf1b1d07e4cb134d339b53570dd2b3a5c52e5fa6eab02ade78188f2c1c6ce5
+    path: src/l9_state/adapters/memory.py
+  - digest: sha256:f818710eb8ec80b5fddb1d36585ace57e8b37943ec1c9cb079c508584331b52d
+    path: src/l9_state/adapters/mongodb.py
+  - digest: sha256:b0695cdd7e8b8b58f25fca71d270d04412e54383ad4c841edcc3cbd53f4b8fe7
+    path: src/l9_state/adapters/mongodb_contract.py
+  - digest: sha256:b887f8cc12a31a4f803dcb107b83142cbc86c86f697b3f979908eb10963c6044
+    path: src/l9_state/admission.py
+  - digest: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+    path: src/l9_state/bindings/__init__.py
+  - digest: sha256:a7c90e1525a6e7dbb38042b1ffaca30886ef945b4d01cfcb322b14f78e27755b
+    path: src/l9_state/bindings/gate.py
+  - digest: sha256:2d1327193e64b27e6f2f42d01624698ddae8a988cbdd57c01b51aaae9cad9aea
+    path: src/l9_state/catalog.py
+  - digest: sha256:2f839377ce7e73389b3e2fc59acca312486262a1fba8a94cfc23d0c4a172df94
+    path: src/l9_state/cursor.py
+  - digest: sha256:0abb2a7b99cf88f8ee23f5776861f2edcbe1e552753b01acf042a424bcdbcf5c
+    path: src/l9_state/digests.py
+  - digest: sha256:ba77dc1498a3094e20aed290df7f4bd52454d98e01c11423733754c72218f92a
+    path: src/l9_state/errors.py
+  - digest: sha256:680c4fddb328a5b22475365053f093347a37b1aa6d885e2f1380a3d0c01a0209
+    path: src/l9_state/execution.py
+  - digest: sha256:059d6535c9b1a8f6da66160eaa559cfe790ddd353597ee42dcb912efe38b735b
+    path: src/l9_state/internal_models.py
+  - digest: sha256:868f3ebcd5c3bf1fa904ccbca7e7a87d2507f351243e343ecae68c973da65769
+    path: src/l9_state/lifecycle.py
+  - digest: sha256:7262ddcb3fd840e1d145b4a8f96c5f9e8c6598c62ab2daa6b5786bdc4baa5e17
+    path: src/l9_state/models.py
+  - digest: sha256:8c8cdf27df496973aece2acad2a4a1a35c080da42f2340129892c2b324757829
+    path: src/l9_state/outcomes.py
+  - digest: sha256:a734082e411ef1fe25f8235ededf850e45993d997c7fd115bed0f4d08615ed07
+    path: src/l9_state/ports.py
+  - digest: sha256:79ce597df5884f3d0a91e6815ef51bf9d8e74c5e1937f24aa29e06312198a94d
+    path: src/l9_state/retention.py
+  - digest: sha256:ed92eae9fa14ef40cad4bc6b797d88bb652a32d985ace6177867bd9d7096caaa
+    path: src/l9_state/service.py
+  - digest: sha256:bc7212faf0c75a62332d8fbada01aec7c440a7207e320fa80f1184d7213d0c4f
+    path: src/l9_state/startup.py
+  - digest: sha256:841480d2a5aaa17df57963b9cfb8322509478d47ae9b90701ac264e9aa1cf9ea
+    path: src/l9_state/timestamps.py
+  mode: INCLUDE_VERIFIED_BOUND_SOURCE
+product_ref: l9.state
+realized: false
+schema: l9.semantic-compiler.node-artifact-manifest/v1
+target_binding: l9.binding/python-gate-node@1

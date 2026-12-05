@@ -1,0 +1,603 @@
+{
+ "authority_clone_has_pin": true,
+ "authority_pin": "95015fcb19fa5125073d38b1f706088676853598",
+ "authority_root": "read-only clone of Quantum-L9/.github",
+ "comparators": {
+  "content-to-record": {
+   "frozen_repeat_identical": true,
+   "run1": {
+    "contract_catalog_present": true,
+    "derived_lock_sha256": "sha256:652d2783c5e58114b45210e8160541ebb4ad8199f922886d9c0622587c02d829",
+    "manifest": {
+     "authority_revision": "Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598",
+     "false_gates": [
+      "repository_structure_realized",
+      "unresolved_hard_semantic_gaps_empty"
+     ],
+     "gate_count": 25,
+     "global_baseline_revision": "95015fcb19fa5125073d38b1f706088676853598",
+     "manifest_digest": "sha256:9634da1e30a1fb321d4e95882f361c998aa4153d26030b9d76053ed309dc4be2",
+     "product": {
+      "archetype_ref": "l9.node-archetype/worker@1",
+      "id": "l9.content-to-record",
+      "kind": "node"
+     },
+     "provenance": {
+      "product_topology_digest": "sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b",
+      "repository_spec_digest": "sha256:18aa9e7ea4e95d28dd6626c9a86380765dbdd34d56671b2ac0a710896e48241b",
+      "target_contract_closure_digest": "sha256:ebd2670036a93a1a86f166d853878fd7220c78566f5ebd331a4589571e241425",
+      "workflow_spec_digest": "sha256:22565e6d46192f2eec747b4469c1d1acf263ef282d2df3268c8b41985e09d5d6"
+     },
+     "unresolved": [
+      "product-topology: {'id': 'CTR_IMPLEMENTATION_BINDINGS', 'subject': 'ports_and_adapters_implementation_refs', 'status': 'generic bound-adapter factories and their source coordinates are proposed, not yet implemented or verified', 'blocks': ['implementation_build', 'node_build']}",
+      "product-topology: {'id': 'CTR_FINAL_CONFORMANCE', 'subject': 'conformance_profile_refs', 'status': 'owner-admitted profiles and independent runner not yet bound', 'blocks': ['final_conformance', 'product_admission']}",
+      "product-topology: {'id': 'CTR_CONTENT_AND_DESTINATION_CAPABILITY', 'subject': 'bound_content_access_and_destination_write_reconciliation', 'status': 'Bound channel content access, tenant scoping, supporting-record reconciliation, destination readback and collision-safe create are unverified', 'blocks': ['live_write_enablement', 'claim_of_concurrency_safe_exactly_once_creation']}",
+      "repository-spec: {'id': 'CTR_CANDIDATE_REPO', 'subject': 'repository.id', 'status': 'repository coordinate is proposed; no repository created or authorized'}",
+      "repository-spec: {'id': 'CTR_PROFILE_STATUS', 'subject': 'first_experiment_provider_binding_profile', 'status': 'v1 experiment binding is candidate, not an admitted compiler provider binding; it is intentionally excluded from authoritative source surfaces'}",
+      "workflow-spec: {'id': 'CTR_OPERATIONAL_IDEMPOTENCY', 'status': 'Target destination adapter must prove durable idempotency or serialize and reconcile to safely execute repeated or concurrent requests; otherwise block.'}",
+      "resolved_manifest_gate:repository_structure_realized",
+      "resolved_manifest_gate:unresolved_hard_semantic_gaps_empty"
+     ],
+     "unresolved_unknowns": [
+      {
+       "blocks": [
+        "implementation_build",
+        "node_build"
+       ],
+       "entry": "product-topology: {'id': 'CTR_IMPLEMENTATION_BINDINGS', 'subject': 'ports_and_adapters_implementation_refs', 'status': 'generic bound-adapter factories and their source coordinates are proposed, not yet implemented or verified', 'blocks': ['implementation_build', 'node_build']}",
+       "id": "CTR_IMPLEMENTATION_BINDINGS",
+       "source": "product-topology",
+       "status": "generic bound-adapter factories and their source coordinates are proposed, not yet implemented or verified",
+       "subject": "ports_and_adapters_implementation_refs"
+      },
+      {
+       "blocks": [
+        "final_conformance",
+        "product_admission"
+       ],
+       "entry": "product-topology: {'id': 'CTR_FINAL_CONFORMANCE', 'subject': 'conformance_profile_refs', 'status': 'owner-admitted profiles and independent runner not yet bound', 'blocks': ['final_conformance', 'product_admission']}",
+       "id": "CTR_FINAL_CONFORMANCE",
+       "source": "product-topology",
+       "status": "owner-admitted profiles and independent runner not yet bound",
+       "subject": "conformance_profile_refs"
+      },
+      {
+       "blocks": [
+        "live_write_enablement",
+        "claim_of_concurrency_safe_exactly_once_creation"
+       ],
+       "entry": "product-topology: {'id': 'CTR_CONTENT_AND_DESTINATION_CAPABILITY', 'subject': 'bound_content_access_and_destination_write_reconciliation', 'status': 'Bound channel content access, tenant scoping, supporting-record reconciliation, destination readback and collision-safe create are unverified', 'blocks': ['live_write_enablement', 'claim_of_concurrency_safe_exactly_once_creation']}",
+       "id": "CTR_CONTENT_AND_DESTINATION_CAPABILITY",
+       "source": "product-topology",
+       "status": "Bound channel content access, tenant scoping, supporting-record reconciliation, destination readback and collision-safe create are unverified",
+       "subject": "bound_content_access_and_destination_write_reconciliation"
+      },
+      {
+       "entry": "repository-spec: {'id': 'CTR_CANDIDATE_REPO', 'subject': 'repository.id', 'status': 'repository coordinate is proposed; no repository created or authorized'}",
+       "id": "CTR_CANDIDATE_REPO",
+       "source": "repository-spec",
+       "status": "repository coordinate is proposed; no repository created or authorized",
+       "subject": "repository.id"
+      },
+      {
+       "entry": "repository-spec: {'id': 'CTR_PROFILE_STATUS', 'subject': 'first_experiment_provider_binding_profile', 'status': 'v1 experiment binding is candidate, not an admitted compiler provider binding; it is intentionally excluded from authoritative source surfaces'}",
+       "id": "CTR_PROFILE_STATUS",
+       "source": "repository-spec",
+       "status": "v1 experiment binding is candidate, not an admitted compiler provider binding; it is intentionally excluded from authoritative source surfaces",
+       "subject": "first_experiment_provider_binding_profile"
+      },
+      {
+       "entry": "workflow-spec: {'id': 'CTR_OPERATIONAL_IDEMPOTENCY', 'status': 'Target destination adapter must prove durable idempotency or serialize and reconcile to safely execute repeated or concurrent requests; otherwise block.'}",
+       "id": "CTR_OPERATIONAL_IDEMPOTENCY",
+       "source": "workflow-spec",
+       "status": "Target destination adapter must prove durable idempotency or serialize and reconcile to safely execute repeated or concurrent requests; otherwise block."
+      }
+     ]
+    },
+    "outputs": {
+     "product-manifest.yaml": "sha256:5ceab1de1cd01b8fe4ca95162f9511dfe158f54309344267544cee57c8b6e172",
+     "product-topology.ir.yaml": "sha256:3f65dfe847bc35a28b9dc9e0e53e68e80056319febb9565ed1edee1f3c59e453",
+     "repository-spec.ir.yaml": "sha256:da36f129f69869c61cfe652b07fececb2cd6e81d6aee6f3b914622d2f4cc83a8",
+     "workflow-spec.ir.yaml": "sha256:485654a7d198ad4dde710b69f66ac717214351bb332a94d357b9209c550c27cf"
+    },
+    "product_build_exit": 2,
+    "product_lock_exit": 0,
+    "run": 1
+   },
+   "run2_differences": {},
+   "specimen": "tests/specimens/content-to-record"
+  },
+  "current-state-711da68": {
+   "frozen_repeat_identical": true,
+   "run1": {
+    "contract_catalog_present": false,
+    "derived_lock_sha256": "sha256:652d2783c5e58114b45210e8160541ebb4ad8199f922886d9c0622587c02d829",
+    "manifest": {
+     "authority_revision": "Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598",
+     "false_gates": [
+      "repository_structure_realized"
+     ],
+     "gate_count": 25,
+     "global_baseline_revision": "95015fcb19fa5125073d38b1f706088676853598",
+     "manifest_digest": "sha256:0a675d4a42eabc8573466109546a22f77df623d1d398455443eb7811d545d22a",
+     "product": {
+      "archetype_ref": "l9.node-archetype/authoritative-state@1",
+      "id": "l9.state",
+      "kind": "node"
+     },
+     "provenance": {
+      "product_topology_digest": "sha256:e0a10a71d9762478c516c38bbebf241cc7c2405613f5ab34424404ee1af9ae97",
+      "repository_spec_digest": "sha256:85bf7ef8e4711d2170014bcb382fbb82c1cdd98faee5c7d8ad79c18cc170257b",
+      "target_contract_closure_digest": "sha256:0d4c8370dfa7d5a94bf55e2293534eaa54fae006185487b898319d75034149bb",
+      "workflow_spec_digest": "sha256:10b45bb2a58231a91ffbae1699f5536092819a77c04118f414f76c11e5567bac"
+     },
+     "unresolved": [
+      "resolved_manifest_gate:repository_structure_realized"
+     ],
+     "unresolved_unknowns": null
+    },
+    "outputs": {
+     "product-manifest.yaml": "sha256:9640490c75efb04cb819e718a80b1b01a2471de3703de70bd14649428e3333a3",
+     "product-topology.ir.yaml": "sha256:e4827717258c1610e1a4eebb40b0e6c90414d182e5060f526db3634f6528d296",
+     "repository-spec.ir.yaml": "sha256:060d5a5e66d32cd2ccacbcd381e8e481a8a79a266768750a9279553deaecdb4c",
+     "workflow-spec.ir.yaml": "sha256:c331deb4e205c2f0accf29284abd7de6de8b6614226347e5c0d24f95bfd63f8d"
+    },
+    "product_build_exit": 2,
+    "product_lock_exit": 0,
+    "run": 1
+   },
+   "run2_differences": {},
+   "specimen": "tests/specimens/l9-state-711da68"
+  },
+  "current-state-ec92985": {
+   "frozen_repeat_identical": true,
+   "run1": {
+    "contract_catalog_present": false,
+    "product_lock_exit": 2,
+    "product_lock_output": "diagnostics:\n  missing:\n  - contracts/schemas/\n  - contracts/ERRORS_AND_REASON_CODES.yaml\n  - invariants.yaml\n  - contracts/STATE_OPERATION_SEMANTICS.yaml\n  - fixtures/conformance/STATE_FIXTURE_CASES.yaml\n  - contracts/STATE_HARNESS_SURFACE.yaml\n  - contracts/STATE_HARNESS_CONTRACTS.yaml\nmessage: target-declared authoritative input is missing or escapes the target root\nstatus: refused\ntyped_failure: l9.semantic-compiler.error/UNRESOLVED_REFERENCE\n\n",
+    "run": 1
+   },
+   "run2_differences": {},
+   "specimen": "tests/specimens/l9-state-ec92985"
+  },
+  "original-state-ce0c4973": {
+   "frozen_repeat_identical": true,
+   "run1": {
+    "contract_catalog_present": false,
+    "derived_lock_sha256": "sha256:652d2783c5e58114b45210e8160541ebb4ad8199f922886d9c0622587c02d829",
+    "manifest": {
+     "authority_revision": "Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598",
+     "false_gates": [],
+     "gate_count": 25,
+     "global_baseline_revision": "95015fcb19fa5125073d38b1f706088676853598",
+     "manifest_digest": "sha256:448995bd2f96f48dc2d931d24e0b50a46a72ac1955e3bb69a3fe4dfc344a1fd2",
+     "product": {
+      "archetype_ref": "l9.node-archetype/authoritative-state@1",
+      "id": "l9.state",
+      "kind": "node"
+     },
+     "provenance": {
+      "product_topology_digest": "sha256:2bb63927e3c1d0c15fe1117f310aea576514bee9407c6bba91c6f9abc733713a",
+      "repository_spec_digest": "sha256:dbed3d8cb449b05ee0fcc78e8ea0205a79d720457ee3565ed7cd389aa489c212",
+      "target_contract_closure_digest": "sha256:0f73e589eb1f2db3d6d58d2681a79b7baf0854103a5dffda85438f74e7c2f70e",
+      "workflow_spec_digest": "sha256:0411e187040385cff11880c5110d8ef17e88f32093736c422d2e7a212b1572e8"
+     },
+     "unresolved": [],
+     "unresolved_unknowns": null
+    },
+    "outputs": {
+     "product-manifest.yaml": "sha256:836a7e74693386ff2505e4b3479a16beb239a4f877f4b06d0f097ea91c240e65",
+     "product-topology.ir.yaml": "sha256:c97035a5ad0b07230a2af3844726a526b9f9c2ccae26980767ab358cace06c39",
+     "repository-spec.ir.yaml": "sha256:0ca5a76e7f1cb6fcced8a4f8b1861def9770a9d3c1b4500ac4f826c53aa0af96",
+     "workflow-spec.ir.yaml": "sha256:b22bfb94551405fdbaa001a73acff354c490878c794c250471129e4bebe8b300"
+    },
+    "product_build_exit": 0,
+    "product_lock_exit": 0,
+    "run": 1
+   },
+   "run2_differences": {},
+   "specimen": "tests/specimens/l9-state"
+  }
+ },
+ "installed_artifact": {
+  "build": "pip wheel --no-deps from `git archive 11bc428` (build isolation: setuptools>=75)",
+  "cli": "venv/bin/l9-semantic-compiler",
+  "installed_files_mismatching_record": [],
+  "installed_files_verified_against_record": 99,
+  "installed_package_files": 91,
+  "installed_package_files_differing_from_source_at_rev": [],
+  "installed_record_entries": 100,
+  "installed_record_sha256": "sha256:0d4a4538b7b75243d87baf52759ab23f444317299ff9918eb25f25434885475c",
+  "installed_record_sha256_scope": "digest of the committed LF copy F02/installed-RECORD; the bin/l9-semantic-compiler and direct_url.json entries depend on the install location, so the as-installed digest differs per install",
+  "rebuild_wheel_sha256": "sha256:27963f88dbe06d8bd8c5b8eedd869b86f17fb2614bd62517a7baa8897086ee0e",
+  "source_revision": "11bc428681a0abe1200ce1e0d85389b4a0d20e90",
+  "wheel": "l9_semantic_compiler-0.18.0-py3-none-any.whl",
+  "wheel_bytes_reproducible": false,
+  "wheel_record_identical_across_rebuild": true,
+  "wheel_record_package_entries": 91,
+  "wheel_record_sha256": "sha256:1622124ad77b7c21740b05d8b78f49c83c48a7bb1963d9103b7fd7617dcebd38",
+  "wheel_sha256": "sha256:2c2bf13a615692a736efc6b465f8737b3882387b8e09b23dcb5c6a14f921a061"
+ },
+ "sce_head_checked_out": "11bc428681a0abe1200ce1e0d85389b4a0d20e90",
+ "sce_revision": "11bc428681a0abe1200ce1e0d85389b4a0d20e90",
+ "source_hashes_after": {
+  "content-to-record": {
+   "content_manifest_digest": "sha256:dca73205a2f1da4e0d98456ee0c031ab38b144b84ae8b35580c0b600541e78ba",
+   "file_count": 16,
+   "git_status": "",
+   "git_tree_at_head": "eddab600ef47f701ae54d28f4bdf90719e817044",
+   "path": "tests/specimens/content-to-record"
+  },
+  "current-state-711da68": {
+   "content_manifest_digest": "sha256:07497f4768fd426661a7a451c548b8d965bfaa6ad747d2e3bebbdbf379b5630f",
+   "file_count": 52,
+   "git_status": "",
+   "git_tree_at_head": "3c483be104a3acd2ca0c219bbd3d1c06cc8adbdd",
+   "path": "tests/specimens/l9-state-711da68"
+  },
+  "current-state-9c97188": {
+   "content_manifest_digest": "sha256:91c251cf6e5f6f4adcb44b65dd35a228b99ac7cf709b385ff96042defe73b4ab",
+   "file_count": 2,
+   "git_status": "",
+   "git_tree_at_head": "291c6ba6ea28a3de5808e1097a813ea4e5ceb532",
+   "path": "tests/specimens/l9-state-9c97188"
+  },
+  "current-state-ec92985": {
+   "content_manifest_digest": "sha256:e44bd91af8ff6f748dbae9325386b118a30f04561812bfa50e902805c758bc97",
+   "file_count": 12,
+   "git_status": "",
+   "git_tree_at_head": "92dc7fcc2dcc02c5044df1b658f720f9fe936273",
+   "path": "tests/specimens/l9-state-ec92985"
+  },
+  "f1-positive-control": {
+   "content_manifest_digest": "sha256:be252c0f835adc368ac6fb3e4cc7629ba4de2a6101bbb0fb1c26f5b4c26f3f7e",
+   "file_count": 125,
+   "git_status": "",
+   "git_tree_at_head": "fff38b0dd93974800eae216751ae6bcf4b9c1f98",
+   "path": "tests/specimens/github-semantics-f1-v3.40.0"
+  },
+  "original-state-ce0c4973": {
+   "content_manifest_digest": "sha256:1ec8e9dae960be296ff83365caa4a780d460180b6aceab4f20312226c85a38c6",
+   "file_count": 35,
+   "git_status": "",
+   "git_tree_at_head": "254e0f6f2b009e64c65446563528f1715ecfb13f",
+   "path": "tests/specimens/l9-state"
+  }
+ },
+ "source_hashes_before": {
+  "content-to-record": {
+   "content_manifest_digest": "sha256:dca73205a2f1da4e0d98456ee0c031ab38b144b84ae8b35580c0b600541e78ba",
+   "file_count": 16,
+   "git_status": "",
+   "git_tree_at_head": "eddab600ef47f701ae54d28f4bdf90719e817044",
+   "path": "tests/specimens/content-to-record"
+  },
+  "current-state-711da68": {
+   "content_manifest_digest": "sha256:07497f4768fd426661a7a451c548b8d965bfaa6ad747d2e3bebbdbf379b5630f",
+   "file_count": 52,
+   "git_status": "",
+   "git_tree_at_head": "3c483be104a3acd2ca0c219bbd3d1c06cc8adbdd",
+   "path": "tests/specimens/l9-state-711da68"
+  },
+  "current-state-9c97188": {
+   "content_manifest_digest": "sha256:91c251cf6e5f6f4adcb44b65dd35a228b99ac7cf709b385ff96042defe73b4ab",
+   "file_count": 2,
+   "git_status": "",
+   "git_tree_at_head": "291c6ba6ea28a3de5808e1097a813ea4e5ceb532",
+   "path": "tests/specimens/l9-state-9c97188"
+  },
+  "current-state-ec92985": {
+   "content_manifest_digest": "sha256:e44bd91af8ff6f748dbae9325386b118a30f04561812bfa50e902805c758bc97",
+   "file_count": 12,
+   "git_status": "",
+   "git_tree_at_head": "92dc7fcc2dcc02c5044df1b658f720f9fe936273",
+   "path": "tests/specimens/l9-state-ec92985"
+  },
+  "f1-positive-control": {
+   "content_manifest_digest": "sha256:be252c0f835adc368ac6fb3e4cc7629ba4de2a6101bbb0fb1c26f5b4c26f3f7e",
+   "file_count": 125,
+   "git_status": "",
+   "git_tree_at_head": "fff38b0dd93974800eae216751ae6bcf4b9c1f98",
+   "path": "tests/specimens/github-semantics-f1-v3.40.0"
+  },
+  "original-state-ce0c4973": {
+   "content_manifest_digest": "sha256:1ec8e9dae960be296ff83365caa4a780d460180b6aceab4f20312226c85a38c6",
+   "file_count": 35,
+   "git_status": "",
+   "git_tree_at_head": "254e0f6f2b009e64c65446563528f1715ecfb13f",
+   "path": "tests/specimens/l9-state"
+  }
+ },
+ "source_hashes_committed_at_sce_revision": {
+  "content-to-record": {
+   "content_manifest_digest": "sha256:5209367cbd004612a6407bb7cc03b5236cb0c834a78c31cb5b22b97193e781fb",
+   "file_count": 16,
+   "files": [
+    "PROVENANCE.md sha256:3579627825df256e52c3de78606c0fb9af2f8739a8801da4e2c78077e32a6c27",
+    "compiled/product-manifest.yaml sha256:5ceab1de1cd01b8fe4ca95162f9511dfe158f54309344267544cee57c8b6e172",
+    "compiled/product-topology.ir.yaml sha256:3f65dfe847bc35a28b9dc9e0e53e68e80056319febb9565ed1edee1f3c59e453",
+    "compiled/repository-spec.ir.yaml sha256:da36f129f69869c61cfe652b07fececb2cd6e81d6aee6f3b914622d2f4cc83a8",
+    "compiled/semantics.lock.yaml sha256:652d2783c5e58114b45210e8160541ebb4ad8199f922886d9c0622587c02d829",
+    "compiled/workflow-spec.ir.yaml sha256:485654a7d198ad4dde710b69f66ac717214351bb332a94d357b9209c550c27cf",
+    "contracts/compiler-core.yaml sha256:bf22bf976737bd132e94ac7344a60fa3c5156b6fe7914cc5d4805693062c60da",
+    "contracts/content_to_record.yaml sha256:b1c9b3d424b2da660dfc9f515350a266073fb8c4ffae12a0dcda6038e962cc6f",
+    "contracts/content_to_record/ContentPort.yaml sha256:d543e283886312132fab8abb367d26d1bf1973305a5c5f4270474544c435c960",
+    "contracts/content_to_record/CreateRequest.yaml sha256:459a414415bd359b3aedf4ef2b8f738b0f70cc0d7ee5bfc2376d9ed87746ba1c",
+    "contracts/content_to_record/CreateResult.yaml sha256:6b3ef6a3c531162633432e4a5c4ba54dc50a18ec682503a6b4f77018afa3b7be",
+    "contracts/content_to_record/ExtractPort.yaml sha256:64b34b9d8c29561f05434fd3cb8aed8ad3be60441b1e6c7b7a69f8aa5b7543fe",
+    "contracts/content_to_record/RecordPort.yaml sha256:bea5a32b6d38e1402ae1c56c7b20bb41605ed515301ccd7bc785ef63f645d146",
+    "product-topology.yaml sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b",
+    "repository-spec.yaml sha256:18aa9e7ea4e95d28dd6626c9a86380765dbdd34d56671b2ac0a710896e48241b",
+    "workflow-spec.yaml sha256:22565e6d46192f2eec747b4469c1d1acf263ef282d2df3268c8b41985e09d5d6"
+   ],
+   "git_tree_at_head": "eddab600ef47f701ae54d28f4bdf90719e817044",
+   "path": "tests/specimens/content-to-record"
+  },
+  "current-state-711da68": {
+   "content_manifest_digest": "sha256:78866a41436cf248820e86ae464a263923de22cefa6d69c6c339420f02b401ad",
+   "file_count": 50,
+   "files": [
+    "SPECIMEN.yaml sha256:3a756550294f594d1f003b300ce2efd3c7e6c05b3e95bc86bb61c280c527e39b",
+    "contracts/ERRORS_AND_REASON_CODES.yaml sha256:fcabd3cbaa31e4b77685335ffaaeb12fd7fb63a4861e2ad54c918d8aa3337aa6",
+    "contracts/STATE_HARNESS_CONTRACTS.yaml sha256:479614a01e2414f3359da8a5a3d8e4ee4ffe287eb834b8adc3727f48e5caab5c",
+    "contracts/STATE_HARNESS_SURFACE.yaml sha256:138ac82ae125359633769a81dea6f65cc683ac7f49feba6f020bbb40af045630",
+    "contracts/STATE_OPERATION_SEMANTICS.yaml sha256:042e4ca09a69bd219268b03633c283f368b6594728778529d2703d66a38be493",
+    "contracts/schemas/ContractCatalogPort.schema.json sha256:067c62d6edb2e02ceb6a0b148a89e9b744df57c93d49d232aed856bb6f1a804e",
+    "contracts/schemas/ScopeAuthorizationPort.schema.json sha256:4f514fe9164edda801a5148c2578d1a7596518cc0ca6b21f2ddfa6138d471271",
+    "contracts/schemas/StateAckReceipt.schema.json sha256:e04996d153ed99d97c1c66a657d301ea4ba462cda4ec25d01d10f07b94722449",
+    "contracts/schemas/StateAckRequest.schema.json sha256:696922671673ec08416d8e45b8a77103dbf4d3ed901cec45c587d0516593711c",
+    "contracts/schemas/StateClaimReceipt.schema.json sha256:addce1f258b7d94a4079dd89a4395669f244fb227d36cca24879d46ff785e878",
+    "contracts/schemas/StateClaimRequest.schema.json sha256:9b1f041f916506359d5032fc34b67156eaf38e115678d374e4288017d3d905e6",
+    "contracts/schemas/StateCreateRequest.schema.json sha256:b281504404b40835ca6c4c48464dbd72fa20012cd4cd7e8f77569d8a5ce64308",
+    "contracts/schemas/StateEventPage.schema.json sha256:0cd49c251963c7e18d06719569f81a79388d288ab67e38b368205b8768f8efea",
+    "contracts/schemas/StateEventReadRequest.schema.json sha256:9e660a9d421b0ade161d3b78f538f0197d4f5f4833f8022fbf10e3eb89e5e715",
+    "contracts/schemas/StateHistoryPage.schema.json sha256:dae87ece6fd258c8283386d766d34738e3b6d40a6e2e8318386fe3707c278c04",
+    "contracts/schemas/StateHistoryRequest.schema.json sha256:a1d99818a634ec3e8a6ba63cf47d28aefc79d398ee18b4abcbb028432864da6a",
+    "contracts/schemas/StateListPage.schema.json sha256:f867f07f2a3c2f68d631a1883e6a6f9a51e2e371284d8a2b4fa901210a951178",
+    "contracts/schemas/StateListRequest.schema.json sha256:0ad36ae3b9bfcce192baa2047655be6c0f4263b3e78c51d5c5c5b8cd11dabe89",
+    "contracts/schemas/StateOperationInspectRequest.schema.json sha256:c9bd686748db67d59185dbd554c9a42f285f13a7606a8d64fc675063ca1de51d",
+    "contracts/schemas/StateOperationInspectResult.schema.json sha256:c8f0bd81e57c8acff1951478b34de6fb802c741c62ea3daef506b1ee5de9a1b5",
+    "contracts/schemas/StateProblem.schema.json sha256:322cab1480b935e3dd22c80fb8398527f01f65fa63ec565bb4bfd627422efe88",
+    "contracts/schemas/StateReadRequest.schema.json sha256:b06e511c92d1699b02b194998c8630db8db752ad970789329402092f1ff2abf7",
+    "contracts/schemas/StateReadResult.schema.json sha256:b7a1f9f630252a3a4e6722e55c27a18e87c346bb370dfe69242af59120033e2f",
+    "contracts/schemas/StateReceipt.schema.json sha256:b9b3bc7a84e24400c74f8157098206e145a32f461db06664e162950d20b40fce",
+    "contracts/schemas/StateRef.schema.json sha256:24f53b21e9f2dd5ba9f7e5d98278e47bd34bcc534b2798bf5273e64b83d56483",
+    "contracts/schemas/StateReleaseRequest.schema.json sha256:2e1e8e8dec1fb55386d83db9e616333eac7f798faeb30ebaf9847b3a4426ce40",
+    "contracts/schemas/StateRenewRequest.schema.json sha256:6e55556329d512598aa5ec59c9dc4fbabcdb4bc91e82ae6f6a16a9f73bf1cea0",
+    "contracts/schemas/StateRestoreRequest.schema.json sha256:4080334f16f3843e81f0fac9465ec39f72d973768dada0f6cb63ba178acd2ae8",
+    "contracts/schemas/StateStorePort.schema.json sha256:bdf28a2a66ddcf4d45746e165fb77df476346c8e571cf9005fbb100509b0d63e",
+    "contracts/schemas/StateTombstoneRequest.schema.json sha256:92af769f5592c9491b9029b963c3463eb40d2752af595f79a38a6889d243c7eb",
+    "contracts/schemas/StateTransitionEvent.schema.json sha256:217f1bff0b626cb6c1d70bc21d9b276804ac6f720bbe47f0e4bd6e3d4bc65269",
+    "contracts/schemas/StateTransitionRequest.schema.json sha256:6c84405d295064e130acd6f7f665b233c3b03d75cc6049fbbb4ec155d64aa656",
+    "fixtures/CURSOR_VECTORS.json sha256:8f54883f7f01750d3402c12c407d1e083e0649fc0e3c5d0ded1e6fbeccd961fc",
+    "fixtures/DIGEST_VECTORS.json sha256:3b5adabb5568b3545af752d5a761e028c072f00790eb11e3620846918e8c0cfc",
+    "fixtures/SEMANTIC_CASES.yaml sha256:f70f358f5cc87051e68d435f7e81e195cd6192186a6f05ae8a9d11bd6aaf6a41",
+    "fixtures/claim_receipt_missing_fence_invalid.json sha256:f0794e8078911073f98f82110bde58187cd9ae259574e3d52fb2a64664ad2c9d",
+    "fixtures/claim_receipt_valid.json sha256:44f771d1c67c28af9e401cfe38cd71af281ac91b913831606a6a8143628fee65",
+    "fixtures/conformance/STATE_FIXTURE_CASES.yaml sha256:90e55346e9c3f258a1c631bb77a533f47a4a918c45c8edf63f12d2e3175fb1e8",
+    "fixtures/create_provider_field_invalid.json sha256:4ee858f0a6ec6697364195275e3ec9e0b139668e74093a3eb1580961b7dcc1ce",
+    "fixtures/create_valid.json sha256:a99eabafba6cdf52ca847235a36bb7a2b15101138e387cb4b40caeaabe3308aa",
+    "fixtures/state_receipt_missing_event_invalid.json sha256:4f4d398caea9bffd75784ac6fe92a4d23f0484d3f4fa4db209eb6970998e2a6e",
+    "fixtures/state_receipt_valid.json sha256:d8b2d652b8640d9b9c158ae8a9cb12acbb4630e8e03156d52a965f33315dbb56",
+    "fixtures/transition_claim_without_fence_invalid.json sha256:e922feb65788bc414cdc0dbfa5b06f24e2013099d27c1aa513d0b54dc37537c9",
+    "fixtures/transition_valid.json sha256:9d5dddffb94f5ae81a39e64d0eddceee27c757809b549fad363c0c41c53cdd22",
+    "invariants.yaml sha256:f6fc5abb88b9418339474247fc8a556c8a61a1d700f6184c76fe72feb2934af9",
+    "product-topology.yaml sha256:e0a10a71d9762478c516c38bbebf241cc7c2405613f5ab34424404ee1af9ae97",
+    "pyproject.toml sha256:bd66a0d2ce94e2e71a2ea95d45f93f1ec53ca342ca3417abcb8d798b16869f1c",
+    "repository-spec.yaml sha256:85bf7ef8e4711d2170014bcb382fbb82c1cdd98faee5c7d8ad79c18cc170257b",
+    "source.tar.gz sha256:afb9ac302c8514573305b93ce072ebe6bafeb990781954f2d627bed1995c76c8",
+    "workflow-spec.yaml sha256:10b45bb2a58231a91ffbae1699f5536092819a77c04118f414f76c11e5567bac"
+   ],
+   "git_tree_at_head": "3c483be104a3acd2ca0c219bbd3d1c06cc8adbdd",
+   "path": "tests/specimens/l9-state-711da68"
+  },
+  "current-state-9c97188": {
+   "content_manifest_digest": "sha256:91c251cf6e5f6f4adcb44b65dd35a228b99ac7cf709b385ff96042defe73b4ab",
+   "file_count": 2,
+   "files": [
+    "SPECIMEN.yaml sha256:634d3161cf547ae87ec8e05dbf6acfeb3f4138c903021065f63e6d3a7a48bc13",
+    "repository-spec.yaml sha256:45c3be550115e1f90a429251a5dda17cdc5a38bdc5f32a9e30211a226fe87050"
+   ],
+   "git_tree_at_head": "291c6ba6ea28a3de5808e1097a813ea4e5ceb532",
+   "path": "tests/specimens/l9-state-9c97188"
+  },
+  "current-state-ec92985": {
+   "content_manifest_digest": "sha256:e44bd91af8ff6f748dbae9325386b118a30f04561812bfa50e902805c758bc97",
+   "file_count": 12,
+   "files": [
+    "SPECIMEN.yaml sha256:45d7d7f3c60ef8e86f9d28dedb8f042e4767d9ea36393d7423b947bfd68df35d",
+    "authority/authority_model.yaml sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+    "authority/binding_catalog.yaml sha256:8c9a3cd4370feed7118835cbaffa34f99372f8696ccf07917906501368c65eb9",
+    "authority/implementation_ir.schema.yaml sha256:ecd8423b052edbf5496249464d3d1f567b328b1a37c0fceb40af93dfdccb08d6",
+    "authority/node_archetypes.yaml sha256:57bb49405e9b888ad5bcfbc3d580755fb7c330e45983bb99821113bf930132bc",
+    "authority/product_kinds.yaml sha256:294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13",
+    "authority/product_topology.schema.yaml sha256:a2510f4fc80b755d25b66c08f0d723e2f14b65966d6689b8b426ea23e5c3abf4",
+    "authority/technology_capabilities.yaml sha256:d2172c439b1fc221e9a599220065830187054747f263567e4061d8c95845ad0b",
+    "product-topology.yaml sha256:e0a10a71d9762478c516c38bbebf241cc7c2405613f5ab34424404ee1af9ae97",
+    "repository-spec.yaml sha256:a95656e423549f635d2aabe0e34eed8d03410206be6a2c4928bff1f8b4de2478",
+    "semantics.lock.yaml sha256:8d9bc2c5e6deba9629dcfbffe803c8353e614b7c8a9bcde4c9a83695f85c66d8",
+    "workflow-spec.yaml sha256:10b45bb2a58231a91ffbae1699f5536092819a77c04118f414f76c11e5567bac"
+   ],
+   "git_tree_at_head": "92dc7fcc2dcc02c5044df1b658f720f9fe936273",
+   "path": "tests/specimens/l9-state-ec92985"
+  },
+  "f1-positive-control": {
+   "content_manifest_digest": "sha256:be252c0f835adc368ac6fb3e4cc7629ba4de2a6101bbb0fb1c26f5b4c26f3f7e",
+   "file_count": 125,
+   "files": [
+    "SPECIMEN.yaml sha256:f3e6c9d3dbdf8f9ab4153c9efa436f27fe12722450e305e03d6adaff799fecce",
+    "ops/fixtures/fixture-conformance-ir/negative/c01_witness_not_a_case.yaml sha256:ef983ce094863ae6d670c7cd1770625275b31e5eb89fc00c6a70e7d93429adae",
+    "ops/fixtures/fixture-conformance-ir/negative/c02_untraced_obligation.yaml sha256:58146748bf9c7773e2b950efb79e1516cf6e0b895c478e13d4477fc929539332",
+    "ops/fixtures/fixture-conformance-ir/negative/c03_unresolved_witness_marked_executable.yaml sha256:02aea3aa5d84600bfb33498a6559817f1baab618210145eb4ff01ce506fc703f",
+    "ops/fixtures/fixture-conformance-ir/negative/c04_unresolved_obligation_not_listed.yaml sha256:3a058ea911fd7219365d4842a388b3bd2117e4c3d14db9038907cb9db2d523f4",
+    "ops/fixtures/fixture-conformance-ir/negative/c05_plan_drops_a_witness.yaml sha256:6bb7ac9d2eeeedc160ac142f739e3dd0041788982435c8916889ccc520555bc1",
+    "ops/fixtures/fixture-conformance-ir/negative/c06_plan_names_technology.yaml sha256:2696e283840ffbbb76fc8d6fa6a8fee5a6fee88860f5c297ced0696787adb8be",
+    "ops/fixtures/fixture-conformance-ir/negative/c07_duplicate_obligation_id.yaml sha256:617710f01608a5ad63dc0076e77b3925f6e8ce7613e9821f90c1a96fd590d589",
+    "ops/fixtures/fixture-conformance-ir/negative/c08_stale_fixture_ir_digest.yaml sha256:42c4e976c5f1a460ff586fb1af318b487efa040c635fd8b37ddaa550db440952",
+    "ops/fixtures/fixture-conformance-ir/negative/c09_manifest_digest_mismatch.yaml sha256:b4afefa86a096b2e596a5f2308624965c12722fa2cfd02d64830ed4c843c05ba",
+    "ops/fixtures/fixture-conformance-ir/negative/c10_obligation_carries_expected_result.yaml sha256:9401c8cd17ef92378a8e608d4521fbf9a0a95fbdcda9907a8d46d85eeffae99a",
+    "ops/fixtures/fixture-conformance-ir/negative/c11_missing_verification_class.yaml sha256:85f54ed0c3e0e43f9927e7f42cc114e5421670df495c4a61a7184809a19af4b4",
+    "ops/fixtures/fixture-conformance-ir/negative/c12_unresolved_obligation_reported_pass.yaml sha256:df1c38875ea00f1e8e9413071eb1206d40e64f72ed4cc251a224603046c02c79",
+    "ops/fixtures/fixture-conformance-ir/negative/c13_absent_profile_without_typed_unknown.yaml sha256:24bf899ef9f554ef2628895849b5de42f98b0e01616cafc2464ac19fbaa2df33",
+    "ops/fixtures/fixture-conformance-ir/negative/c14_absent_profile_claimed_by_profile_hint.yaml sha256:068d61626df2f540096a04acdbafa4e6e92b0ca9591025fc6a6fca095547a4b9",
+    "ops/fixtures/fixture-conformance-ir/negative/c15_declared_profile_without_refs.yaml sha256:9fdbd361cbec6ce9580ce4d25b7a213ed1fdc4d9cbd2cd31994fcbe3c2b6cd40",
+    "ops/fixtures/fixture-conformance-ir/negative/c16_executable_witnesses_marked_unresolved.yaml sha256:2fdf02e7a9bc30ee0ac72200db973ad20177c14e25efa9945de76c38dabc70ac",
+    "ops/fixtures/fixture-conformance-ir/negative/c17_two_obligations_for_one_law.yaml sha256:b2e2ab385cbee46440ff41d600d240c6b0afabe3aa4863efc659fdcc9ae3557d",
+    "ops/fixtures/fixture-conformance-ir/negative/c18_law_without_obligation.yaml sha256:c40d1d841ccbeb4079d61f60bf5ffb9033c511a01ed7caf22404ccff06ffa9ad",
+    "ops/fixtures/fixture-conformance-ir/negative/c19_obligation_governs_two_laws.yaml sha256:0158c304917a2d3c7344421591747d421183480629fc08533e249d660227a547",
+    "ops/fixtures/fixture-conformance-ir/negative/c20_witnesses_drop_a_citing_case.yaml sha256:e3070fc01d50fae4cbc36a8b8d1f92e8f5aa5b9465898d1d28b8915c82ccdb8d",
+    "ops/fixtures/fixture-conformance-ir/negative/c21_observable_semantics_not_the_law_statement.yaml sha256:fc39a1dfd4774f8c98f109e0c7c787b9ee31f79d2506d932aacc30f639db37f7",
+    "ops/fixtures/fixture-conformance-ir/negative/c22_subject_class_not_the_law_kind.yaml sha256:6806022bd4b1e58414b49ae99890c223ffc768aed15eddb04f1fc87d17b215e3",
+    "ops/fixtures/fixture-conformance-ir/negative/c23_static_obligation_marked_executable.yaml sha256:4e98439a2321e957a06be00181916d676e4565bb04f0cd7f8cac7a8d4fd0d266",
+    "ops/fixtures/fixture-conformance-ir/negative/c24_static_obligation_with_execution_plan.yaml sha256:20569a1398591566019a59bad2f6e390fd4ea2f6dda5ccf829ccf1ccd20339ed",
+    "ops/fixtures/fixture-conformance-ir/negative/c25_executable_obligation_without_plan.yaml sha256:f9a2895f0e561aec1dfb4e5078ace750e2cc0eeb93d859e4c02802dc8c05c9fa",
+    "ops/fixtures/fixture-conformance-ir/negative/c26_static_obligation_never_passes.yaml sha256:5e382bd6c2794b87c985faa1490ef5ac9d7c801f2a7c2ae7a5a0a860aa9fe82d",
+    "ops/fixtures/fixture-conformance-ir/negative/c27_unresolved_case_outcome_never_passes.yaml sha256:42894904c39c1fb795f8b279b49b00f980ec335e1efe85b38281cfb660a94813",
+    "ops/fixtures/fixture-conformance-ir/negative/c28_empty_plan_never_passes.yaml sha256:75cec993c94d995fc48a9dec697f0519d519685aee9c599a89cf7594f64fb01b",
+    "ops/fixtures/fixture-conformance-ir/negative/c29_unknown_case_outcome_fails_closed.yaml sha256:61c1d1d3c1d8a266eb05a2dc7776ad89e545fd26a907c38be0038b453c959093",
+    "ops/fixtures/fixture-conformance-ir/negative/e01_target_path_absent_is_error.yaml sha256:658fabf7fcb304253f9974231845dc519ea256df32938a7e82b3c89ad52ec63e",
+    "ops/fixtures/fixture-conformance-ir/negative/e02_observed_path_absent_is_error.yaml sha256:dbdd953116c7354627a3900a996117b84774849934f5220a6eb41f19fb29b1d0",
+    "ops/fixtures/fixture-conformance-ir/negative/e03_is_absent_on_present_path_fails.yaml sha256:625dd5bc7d32e006a0778b75f9faa47fc8f59b570eb739713ce11cedd894dbd7",
+    "ops/fixtures/fixture-conformance-ir/negative/e04_is_null_on_absent_path_fails_not_error.yaml sha256:c6a5e1ea740664c72174cbe3d4a2d40bc4c3c4537ba862dbff2abbb76064fdd8",
+    "ops/fixtures/fixture-conformance-ir/negative/e05_is_present_on_absent_path_fails_not_error.yaml sha256:6eccb96b244672861f3830c323edd79788df40c8f776bc7f881c839b08bdf01e",
+    "ops/fixtures/fixture-conformance-ir/negative/e06_count_where_is_exact_not_at_least.yaml sha256:6a4624f6e52208844f6fe356dd2e64775bb0cc4eff94c21b48577b5bca720d2b",
+    "ops/fixtures/fixture-conformance-ir/negative/e07_count_where_absent_clause_path_does_not_satisfy.yaml sha256:c6d2e39ae495e6f5300f7812d624abdac019849a98bca8bc37afbffa1a8b450d",
+    "ops/fixtures/fixture-conformance-ir/negative/f01_assertion_law_not_cited.yaml sha256:08b682680699ced5ef450d49dd119f6cf1f4846e12c6a23d9eec747c49d82684",
+    "ops/fixtures/fixture-conformance-ir/negative/f02_single_when_with_steps.yaml sha256:6dfbf49972022b553c1517baf375505896fb4798769199499c8a4c36e3e71aac",
+    "ops/fixtures/fixture-conformance-ir/negative/f03_parallel_group_of_one.yaml sha256:7a88fc1846378bd415e93dedd7895246d3120a1004667c3312eb2c7836131b78",
+    "ops/fixtures/fixture-conformance-ir/negative/f04_undeclared_when_operation.yaml sha256:b905136719b9deb5ca3ba0a288b82741183616ac6e94e6344541a7e28a624e45",
+    "ops/fixtures/fixture-conformance-ir/negative/f05_port_fixture_undeclared_contract.yaml sha256:8421c951c4b7946bd156e720689f0e64ad1de83be57f0c962df09331f8333cca",
+    "ops/fixtures/fixture-conformance-ir/negative/f06_observation_is_a_mutation.yaml sha256:68f9d18ea4da5a67a37feddb5e38ac24d446a9216f2a1b26bacd4c0413d60fa7",
+    "ops/fixtures/fixture-conformance-ir/negative/f07_assertion_targets_given_step.yaml sha256:f678b40239543308611e8e36cdfce50da1c15386adc1119566275a6091bb1fbf",
+    "ops/fixtures/fixture-conformance-ir/negative/f08_count_where_on_step.yaml sha256:5852493c245d8a83de432c7332f6d51a4752222735a7410e5107da51bc00102e",
+    "ops/fixtures/fixture-conformance-ir/negative/f09_wrong_result_contract.yaml sha256:62f6a3cc07c5e21f1c23b195b32b300bbf59120515a1e213d688c9be6a7c2e39",
+    "ops/fixtures/fixture-conformance-ir/negative/f10_expected_value_from_sut_result.yaml sha256:137655cf51744c7e075fe971d531074483be2ffd53343b8d4b00b6fb0f32e6c2",
+    "ops/fixtures/fixture-conformance-ir/negative/f11_observed_self_reference.yaml sha256:531c0e7bb615601cff026be10937d4f3749c67902b41e5705219b6f31be1e048",
+    "ops/fixtures/fixture-conformance-ir/negative/f12_observed_in_non_relational_predicate.yaml sha256:cb1995c651a7e96fbcf1f5a3a06a3e24c155e345c742154b68dae3a1d29d5b2d",
+    "ops/fixtures/fixture-conformance-ir/negative/f13_from_reference_within_parallel_group.yaml sha256:ff1136bf2bd5aa4dc22b4c0deb2ad5fbfd10d89f0399151741800241695a69a1",
+    "ops/fixtures/fixture-conformance-ir/negative/f14_duplicate_step_id.yaml sha256:cbfd8478413bc8db5591cd7ba84eb596d968a266612bf608e6141814992e40ba",
+    "ops/fixtures/fixture-conformance-ir/negative/f15_unresolved_case_not_listed.yaml sha256:5bcb68b8ecd539c7413d47d575aa0af17129742836e50dbb7f96aa19874abb2a",
+    "ops/fixtures/fixture-conformance-ir/negative/f16_executable_case_with_blocker.yaml sha256:663b5c16cb6c5f5e1fcf0c070558184c770f7f96ad08b5c65fc871ce952f729d",
+    "ops/fixtures/fixture-conformance-ir/negative/f17_manifest_digest_mismatch.yaml sha256:580a54a2807e335628a54ad4e7d49343c920b00cd6b35a0d470abc4562b441d9",
+    "ops/fixtures/fixture-conformance-ir/negative/f18_empty_source_law_refs.yaml sha256:118fff1b2e583a5cef0fe035e1aba4177574f4cb8aa14fdcba6d3f8a848dce07",
+    "ops/fixtures/fixture-conformance-ir/negative/f19_unknown_when_mode.yaml sha256:683d8585499e0649587c524d82f1516178f78fe566cb055eb35ee9116b776493",
+    "ops/fixtures/fixture-conformance-ir/negative/f20_wrong_stage.yaml sha256:ec26a0ebbfd95ee612be3e5e8782f52d0942ce08928e34b8de813499cbe248af",
+    "ops/fixtures/fixture-conformance-ir/negative/f21_source_law_ref_unresolvable.yaml sha256:558cc7bfcf979b814c27c72564861955a2835ebffed566c6ef9b74d13220ce81",
+    "ops/fixtures/fixture-conformance-ir/negative/f22_duplicate_law_index_ref.yaml sha256:80258e893f6fc61329b3d816d9c68956c3975777c58d1dba80cb3ce7945859a2",
+    "ops/fixtures/fixture-conformance-ir/negative/f23_stale_law_index_digest.yaml sha256:ed6b24b8ab61eb17b17da5e6b9cbe0a69573ee8548046d83d8c89a85810f1fcf",
+    "ops/fixtures/fixture-conformance-ir/negative/f24_law_index_entry_without_provenance.yaml sha256:e537ae7081ff40158e989edec0770ec71cec074fa179b4c9a546c78e57b919fd",
+    "ops/fixtures/fixture-conformance-ir/negative/f25_undeclared_harness_observation.yaml sha256:49b8c8ce5eed936bd81eaf5b4957b2f6616f922e370957ecb3c1b9f855f4cbc0",
+    "ops/fixtures/fixture-conformance-ir/negative/f26_undeclared_harness_control.yaml sha256:7c3f703abf419b29dadf8aacf79a640df4a13dbd8d7473cae978cd224eab0127",
+    "ops/fixtures/fixture-conformance-ir/negative/f27_fault_without_after_effect_phase.yaml sha256:4b1502a21b00152882357179878f503572ece37989389bfc1956eb06765fb325",
+    "ops/fixtures/fixture-conformance-ir/negative/f28_fault_control_without_target_port.yaml sha256:ab68350181f3a8236fffeac2da4df32fb65e0d24826818fdba065effc7205d86",
+    "ops/fixtures/fixture-conformance-ir/negative/f29_policy_control_targets_a_port.yaml sha256:436e45f0eb8c3d38739e2faec83d14679ca36b4b74bd9525100a2fabaa45f1b3",
+    "ops/fixtures/fixture-conformance-ir/negative/f30_context_value_from_result.yaml sha256:0824c7704a886c4c16bf7d80057a47911a669dcac48499b892026531074eadf2",
+    "ops/fixtures/fixture-conformance-ir/negative/f31_negative_budget.yaml sha256:1db62eb7d6335e612ffa64d990164c4eed83ac44b8323d3da0ec2bd8c6eec174",
+    "ops/fixtures/fixture-conformance-ir/negative/f32_context_on_harness_control.yaml sha256:695e21e966279d64069d44b6cc51d2f517a3c1400b167c90cf0529f50112c55b",
+    "ops/fixtures/fixture-conformance-ir/negative/f33_forbidden_action_as_when_operation.yaml sha256:7d56a8989e30d5a5c3481e660a02526156d3bb2e6eb77d419cf733c9b190994e",
+    "ops/fixtures/fixture-conformance-ir/negative/f34_internal_setup_control_as_when_operation.yaml sha256:bac4c34fb3849895249bcf7e0b668d7c212f228061f7c5fbd6de285def06a0f0",
+    "ops/fixtures/fixture-conformance-ir/negative/f35_forbidden_action_declared_as_interface_action.yaml sha256:c04ed73e98018592abbfd83fca204bfb559e0feb6ab45c1879e0f5c137d91bf8",
+    "ops/fixtures/fixture-conformance-ir/negative/f36_observation_without_kind.yaml sha256:cf6beea0c7dbe98f27b4d41070b22272dd63951b9dd832c52c7821c61b91c7c0",
+    "ops/fixtures/fixture-conformance-ir/negative/f37_observed_names_unknown_step.yaml sha256:753b111643defe01d9980868fa5430685c47d286c221a91d31aaaf2f56cc8ae6",
+    "ops/fixtures/fixture-conformance-ir/negative/f38_from_control_without_result_contract.yaml sha256:82d31ec6ce0d8dfa2cde248445202a72c7f016fa809fe961fb3d21a55f8dd5f9",
+    "ops/fixtures/fixture-conformance-ir/negative/f39_from_names_harness_observation.yaml sha256:c6acf04f1711bc27e1bf855d9fb6862acfc2507b8b5988a89fc6e8cc87395efc",
+    "ops/fixtures/fixture-conformance-ir/negative/f40_harness_ref_is_interface_action.yaml sha256:d8e5134b223100cfa0ca02e4b2c607ef54b962e54e9349d5cb3d1ed89c2be3e0",
+    "ops/fixtures/fixture-conformance-ir/negative/f41_count_where_legacy_operand.yaml sha256:66628846101f95334d4e02d41211bcd5dd3a31444944f5903e2182c378c7c487",
+    "ops/fixtures/fixture-conformance-ir/negative/f42_count_where_clause_observed_operand.yaml sha256:f191d649566cac2de52c344a9fb8ef0ce1f3482d8754d84407aab469333c4077",
+    "ops/fixtures/fixture-conformance-ir/negative/f43_count_where_negative_count.yaml sha256:9cd072281138ec59f7f02c7a9b4e717ffe44e03ad3e519e251bc883c92cac3e6",
+    "ops/fixtures/fixture-conformance-ir/negative/f44_count_where_result_contract_clause.yaml sha256:25e71bea3b44078ba18f7c38607d33ed0fe2cafa1317689803088570a0fc7c7a",
+    "ops/fixtures/fixture-conformance-ir/negative/f45_count_where_empty_where.yaml sha256:f5eb7b349acd1433b116cb37a93b6f741166a5b862f44dd69f4bc83ea15c6016",
+    "ops/fixtures/fixture-conformance-ir/negative/f46_count_where_operand_free_clause_with_operand.yaml sha256:16f2430840a82c49d23423140c5f904d80af48df2e19cf0e2f9aa77b2ae908a7",
+    "ops/fixtures/fixture-conformance-ir/negative/f47_precondition_nested_mapping.yaml sha256:70dc50507e8287d27e34450f4e0aa52100f1af482846b501a5b385604025ff3d",
+    "ops/fixtures/fixture-conformance-ir/negative/f48_precondition_value_reference.yaml sha256:d71760d5080a36c78a5b0e370964002bf6f24e19d8c69c1a93bd21d1407c1ef3",
+    "ops/fixtures/fixture-conformance-ir/negative/f49_context_on_harness_observation.yaml sha256:1ff0bff486d342647660fa73023e23f5c313d69f00f6597ce25fb3c7b9571b66",
+    "ops/fixtures/fixture-conformance-ir/negative/f50_observation_context_value_from_result.yaml sha256:b57ba4fb408dac23402d77385bbecc96a10d05049248e62fae959d4f31f54c05",
+    "ops/fixtures/fixture-conformance-ir/negative/h01_duplicate_control_ref.yaml sha256:c5fe7c05389a3b8fc40d99273a1ee0449cddee3992371ff4c5d3fa1ef8d0fb60",
+    "ops/fixtures/fixture-conformance-ir/negative/h02_observation_reuses_a_control_ref.yaml sha256:ebeb70fd0d6005315a8931e811290d8afffeb4a001c269e27c318568e761c7b3",
+    "ops/fixtures/fixture-conformance-ir/negative/h03_fault_control_without_target_port.yaml sha256:cec18d267feb89f38ceb224844b8e6f55cc67177f8dc4b8cbbfe3d1327272b73",
+    "ops/fixtures/fixture-conformance-ir/negative/h04_policy_control_names_a_port.yaml sha256:3c85eeb413dd0f8125fa0df17708eb7adce9c7d58556cfb391900955f767e61b",
+    "ops/fixtures/fixture-conformance-ir/negative/h05_implementation_ref_escapes_repository.yaml sha256:0e60be79117bb7a976300e014039255ab6ecba1889b000d86715eca236f83190",
+    "ops/fixtures/fixture-conformance-ir/negative/h06_implementation_ref_absolute.yaml sha256:3a3e68ca76d6f60fe7ffc340e27da3cd9fb425563ec22162bcb8ba1e61e3ad71",
+    "ops/fixtures/fixture-conformance-ir/negative/h07_implementation_ref_bad_symbol.yaml sha256:95d766f6a0a5fb892763f9552b28dccccb8d4674384686a02b7a058040d88cfe",
+    "ops/fixtures/fixture-conformance-ir/negative/p01_ref_matches_no_entry.yaml sha256:2ab46097b621cb62b4153ccbfbfaca5ebbb04a53c7509c55a5b9e27b66c27552",
+    "ops/fixtures/fixture-conformance-ir/negative/p02_two_entries_share_a_coordinate.yaml sha256:3ac1230a74ff42691ab06b8933fcb4b6df183eb936592a3032c7b05fff13b660",
+    "ops/fixtures/fixture-conformance-ir/negative/p03_matched_path_escapes_repository.yaml sha256:c80b8fa902584cd78bf01a0601d29161297a4021b3ee7656431b4acfbd2001ae",
+    "ops/fixtures/fixture-conformance-ir/negative/p04_matched_path_absolute.yaml sha256:b635758aa1bd010d908376e3e864177ec682c907864116560b00955cf782d5d9",
+    "ops/fixtures/fixture-conformance-ir/negative/p05_matched_path_names_no_file.yaml sha256:85aed96023f4f3981f6ded0a621971b7e38fc0102ee045d2d0a4c007c738da9a",
+    "ops/fixtures/fixture-conformance-ir/negative/p06_semantic_digest_is_not_the_raw_bytes_digest.yaml sha256:ef85a8acf33d8083897e621564b6fc8a0cfe9d0cf6068170fe822a960fa0a9cf",
+    "ops/fixtures/fixture-conformance-ir/negative/p07_coordinate_is_not_the_path.yaml sha256:5f54e98b990bd5652828933bbb309b6856ab7d33c451c73906cd26ca9db7f3e1",
+    "ops/fixtures/fixture-conformance-ir/negative/q01_precondition_not_holding_is_setup_error.yaml sha256:a647a4e0c0811082080b9c598ee785bc80184d4fa8f5e0e93a14b1c750577bfe",
+    "ops/fixtures/fixture-conformance-ir/negative/q02_precondition_path_absent_is_setup_error.yaml sha256:696a50afd0b7d71a2e0fcaa87da0177846e7db9e1eabee1e33ef135f7a99f355",
+    "ops/fixtures/fixture-conformance-ir/negative/x01_harness_surface_declares_an_extra_control.yaml sha256:a25bd39a545080e27788756ab8e0784680e7e91451f457d8fc487d521c5ba36d",
+    "ops/fixtures/fixture-conformance-ir/negative/x02_harness_surface_of_another_product.yaml sha256:ae5333f9bf6eee7ebf110f4c331893bd03384e25007a9f512f5092d213cec825",
+    "ops/fixtures/fixture-conformance-ir/negative/x03_harness_entry_differs_in_contract.yaml sha256:70634e467f06caec2825e885f32cfd6ae0c9e209b0917118e4bf13dcff9da7f4",
+    "ops/fixtures/fixture-conformance-ir/negative/x04_fixture_binds_a_stale_closure.yaml sha256:fcdcd9ccffa50a94c1c3949e595adfb5554e151ac484b7128568450a287c943f",
+    "ops/fixtures/fixture-conformance-ir/negative/x05_manifest_closure_digest_wrong.yaml sha256:3d4d7895607709dddbfbb2cff2e9d1e5c9e10eae5a636822714c6a7836b1e098",
+    "ops/fixtures/fixture-conformance-ir/negative/x06_manifest_closure_digest_covers_compilation.yaml sha256:9f2b94eb0922268b4dd3f8daafb9e4fc3e1551f513f656d370ec812e61acf3d2",
+    "ops/fixtures/fixture-conformance-ir/negative/x07_compilation_without_closure_digest.yaml sha256:c157f9991aec9dcab811c7a5ce178553a7eca750934ad07120e1e1f8fdc3f1b5",
+    "ops/fixtures/fixture-conformance-ir/negative/x08_compilation_without_conformance_ir_digest.yaml sha256:970f29b184cbc4a57cb8025d67828db8438d9e94fc72de8850020d8532d54f56",
+    "ops/fixtures/fixture-conformance-ir/positive/conformance_ir.yaml sha256:4ad20ea42f48136bae9576c6d87d2fecb027468bdfc34d501489f2520d59abbe",
+    "ops/fixtures/fixture-conformance-ir/positive/evaluations.yaml sha256:1530473f606acc062c977029562735384d6ea5e75ecb44bc72a2c991668313c2",
+    "ops/fixtures/fixture-conformance-ir/positive/fixture_ir.yaml sha256:8e4f9971c214a0bdf7423deb54b1486044579175ec25c83806e1fc48898016ae",
+    "ops/fixtures/fixture-conformance-ir/positive/harness_surface.yaml sha256:8a5bb8d6c13e9efeb054eabcf207a6cf84d1dcbbef17852701fde41d04d0d290",
+    "ops/fixtures/fixture-conformance-ir/positive/product_files.yaml sha256:6bba0efdf4e4deeaef32959ed74b6edb67caa8c9d0908b767cfce8c5eaaa0ffb",
+    "ops/fixtures/fixture-conformance-ir/positive/product_manifest.yaml sha256:ad7f7ca04dbe9768ecd49bbf72767c9ceeef973980bde588e674d0bd75e5ef25",
+    "semantics/binding_catalog.yaml sha256:3ddf3303863e0f3f46c339a327f06091797ec7c656c535affedd841476256b10",
+    "semantics/compilation_profiles.yaml sha256:1330eb48074544be8b55d66b9e262ffcb7f831789b3f08862a1d462887ca04bc",
+    "semantics/conformance_ir.schema.yaml sha256:d944cd322867327198671abc6ff302d132929d2f9fde56f21fe49816b207a8d6",
+    "semantics/conformance_model.yaml sha256:e777a3cb7b8d94e044934d4778045d697bcdd85ecb2ebe241e95fe60bd7141c5",
+    "semantics/fixture_ir.schema.yaml sha256:8d9443ba1222171c06464af7279081e19f79be5e0ce2e172e22c08e18dff4a14",
+    "semantics/harness_surface.schema.yaml sha256:e7182acefd2d28b25bf057b70a3c034c3be5bff22c86bc0ca919d5737a0efe7b",
+    "semantics/product_manifest.schema.yaml sha256:f2e29e7b16b1259b39c14cf5116aa49027879a940425858cee71442e7deecddc",
+    "semantics/product_topology.schema.yaml sha256:2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed"
+   ],
+   "git_tree_at_head": "fff38b0dd93974800eae216751ae6bcf4b9c1f98",
+   "path": "tests/specimens/github-semantics-f1-v3.40.0"
+  },
+  "original-state-ce0c4973": {
+   "content_manifest_digest": "sha256:1ec8e9dae960be296ff83365caa4a780d460180b6aceab4f20312226c85a38c6",
+   "file_count": 35,
+   "files": [
+    "SPECIMEN.yaml sha256:64b5c4765d5a1f7ff6d05b21982d2cdd7709a555f19f0e1f4539776dc3da97a0",
+    "contracts/ERRORS_AND_REASON_CODES.yaml sha256:25f107f7fa9fdba8184a9dc10f93d0945f641d37198c6fe7564752a94cc6d681",
+    "contracts/schemas/ContractCatalogPort.schema.json sha256:067c62d6edb2e02ceb6a0b148a89e9b744df57c93d49d232aed856bb6f1a804e",
+    "contracts/schemas/ScopeAuthorizationPort.schema.json sha256:4f514fe9164edda801a5148c2578d1a7596518cc0ca6b21f2ddfa6138d471271",
+    "contracts/schemas/StateAckReceipt.schema.json sha256:e04996d153ed99d97c1c66a657d301ea4ba462cda4ec25d01d10f07b94722449",
+    "contracts/schemas/StateAckRequest.schema.json sha256:696922671673ec08416d8e45b8a77103dbf4d3ed901cec45c587d0516593711c",
+    "contracts/schemas/StateClaimReceipt.schema.json sha256:addce1f258b7d94a4079dd89a4395669f244fb227d36cca24879d46ff785e878",
+    "contracts/schemas/StateClaimRequest.schema.json sha256:9b1f041f916506359d5032fc34b67156eaf38e115678d374e4288017d3d905e6",
+    "contracts/schemas/StateCreateRequest.schema.json sha256:b281504404b40835ca6c4c48464dbd72fa20012cd4cd7e8f77569d8a5ce64308",
+    "contracts/schemas/StateEventPage.schema.json sha256:0cd49c251963c7e18d06719569f81a79388d288ab67e38b368205b8768f8efea",
+    "contracts/schemas/StateEventReadRequest.schema.json sha256:9e660a9d421b0ade161d3b78f538f0197d4f5f4833f8022fbf10e3eb89e5e715",
+    "contracts/schemas/StateHistoryPage.schema.json sha256:dae87ece6fd258c8283386d766d34738e3b6d40a6e2e8318386fe3707c278c04",
+    "contracts/schemas/StateHistoryRequest.schema.json sha256:a1d99818a634ec3e8a6ba63cf47d28aefc79d398ee18b4abcbb028432864da6a",
+    "contracts/schemas/StateListPage.schema.json sha256:f867f07f2a3c2f68d631a1883e6a6f9a51e2e371284d8a2b4fa901210a951178",
+    "contracts/schemas/StateListRequest.schema.json sha256:0ad36ae3b9bfcce192baa2047655be6c0f4263b3e78c51d5c5c5b8cd11dabe89",
+    "contracts/schemas/StateOperationInspectRequest.schema.json sha256:c9bd686748db67d59185dbd554c9a42f285f13a7606a8d64fc675063ca1de51d",
+    "contracts/schemas/StateOperationInspectResult.schema.json sha256:c8f0bd81e57c8acff1951478b34de6fb802c741c62ea3daef506b1ee5de9a1b5",
+    "contracts/schemas/StateProblem.schema.json sha256:322cab1480b935e3dd22c80fb8398527f01f65fa63ec565bb4bfd627422efe88",
+    "contracts/schemas/StateReadRequest.schema.json sha256:b06e511c92d1699b02b194998c8630db8db752ad970789329402092f1ff2abf7",
+    "contracts/schemas/StateReadResult.schema.json sha256:b7a1f9f630252a3a4e6722e55c27a18e87c346bb370dfe69242af59120033e2f",
+    "contracts/schemas/StateReceipt.schema.json sha256:b9b3bc7a84e24400c74f8157098206e145a32f461db06664e162950d20b40fce",
+    "contracts/schemas/StateRef.schema.json sha256:24f53b21e9f2dd5ba9f7e5d98278e47bd34bcc534b2798bf5273e64b83d56483",
+    "contracts/schemas/StateReleaseRequest.schema.json sha256:2e1e8e8dec1fb55386d83db9e616333eac7f798faeb30ebaf9847b3a4426ce40",
+    "contracts/schemas/StateRenewRequest.schema.json sha256:6e55556329d512598aa5ec59c9dc4fbabcdb4bc91e82ae6f6a16a9f73bf1cea0",
+    "contracts/schemas/StateRestoreRequest.schema.json sha256:4080334f16f3843e81f0fac9465ec39f72d973768dada0f6cb63ba178acd2ae8",
+    "contracts/schemas/StateStorePort.schema.json sha256:7780ccfbdd561616230b2f41600478fce773dabd3206f6b0079f2787cac08027",
+    "contracts/schemas/StateTombstoneRequest.schema.json sha256:92af769f5592c9491b9029b963c3463eb40d2752af595f79a38a6889d243c7eb",
+    "contracts/schemas/StateTransitionEvent.schema.json sha256:217f1bff0b626cb6c1d70bc21d9b276804ac6f720bbe47f0e4bd6e3d4bc65269",
+    "contracts/schemas/StateTransitionRequest.schema.json sha256:6c84405d295064e130acd6f7f665b233c3b03d75cc6049fbbb4ec155d64aa656",
+    "invariants.yaml sha256:47079ce89cc801325ef6989cc34525a041244c37bce2e5ffdb1c64682fd73479",
+    "product-topology.yaml sha256:2bb63927e3c1d0c15fe1117f310aea576514bee9407c6bba91c6f9abc733713a",
+    "repository-spec.yaml sha256:dbed3d8cb449b05ee0fcc78e8ea0205a79d720457ee3565ed7cd389aa489c212",
+    "src/.gitkeep sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tests/.gitkeep sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "workflow-spec.yaml sha256:0411e187040385cff11880c5110d8ef17e88f32093736c422d2e7a212b1572e8"
+   ],
+   "git_tree_at_head": "254e0f6f2b009e64c65446563528f1715ecfb13f",
+   "path": "tests/specimens/l9-state"
+  }
+ },
+ "source_hashes_correction": "source_hashes_before/after for current-state-711da68 and content-to-record did not hash the committed tree (not reproducible from it; 3c483be1 holds 50 files, not 52). source_hashes_committed_at_sce_revision is recomputed from a git archive of 11bc428681a0abe1200ce1e0d85389b4a0d20e90 and reproduces the other four rows exactly.",
+ "source_hashes_unchanged": true
+}

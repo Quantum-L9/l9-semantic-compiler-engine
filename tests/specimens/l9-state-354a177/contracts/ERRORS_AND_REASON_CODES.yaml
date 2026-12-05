@@ -1,0 +1,159 @@
+schema: l9.state.reason-codes/v3
+supersedes: l9.state.reason-codes/v2
+change_log:
+  - version: v3
+    date: 2026-11-11
+    authority: "operator decisions C5=A, C9=A (R5 contract L9-STATE-R5-C-003)"
+    changes:
+      - "C5: CURSOR_RESYNC_REQUIRED removed; a retention gap is a successful StateEventPage with coverage resync_required (event_coverage)"
+      - "C9: INVALID_REQUEST registered as a durable refused reason for admitted-schema payload rejection; OBJECT_ALREADY_EXISTS guidance covers restore; ACK_REGRESSION and ack-side CURSOR_INVALID non-durability recorded"
+status_classes:
+  terminal_operation_receipt:
+    - committed
+    - conflict
+    - refused
+  problem:
+    - failed
+
+problem_retry_classes:
+  - "no"
+  - same_operation
+  - refresh_then_decide
+  - cold_resync   # reserved: no v3 problem code uses it; kept because StateProblem 1.0 enumerates it
+  - later
+  - inspect_then_same_operation
+
+problem_codes:
+  INVALID_REQUEST: {retry_class: "no"}
+  SCOPE_FORBIDDEN: {retry_class: "no"}
+  IDEMPOTENCY_COLLISION: {retry_class: "no"}
+  CURSOR_INVALID: {retry_class: "no"}
+  CURSOR_SCOPE_MISMATCH: {retry_class: "no"}
+  CURSOR_CONSUMER_MISMATCH: {retry_class: "no"}
+  ACK_REGRESSION: {retry_class: "no"}
+  OBJECT_NOT_FOUND: {retry_class: "no"}
+
+infrastructure_retry_by_effect:
+  STORAGE_UNAVAILABLE:
+    read: later
+    mutation_definite_precommit: same_operation
+  DEADLINE_EXCEEDED:
+    read: later
+    mutation_definite_precommit: same_operation
+  OUTCOME_UNKNOWN:
+    read: later
+    mutation_ambiguous: inspect_then_same_operation
+
+event_coverage:
+  resync_required:
+    representation: "successful StateEventPage {coverage: resync_required, events: [], retained_from_seq, high_water_seq}; no next_cursor"
+    when: "a prior position (durable checkpoint or supplied cursor) is older than retained_from_seq - 1"
+    consumer_action: "restart cold resume (state.list then state.events from resume_event_cursor)"
+  brand_new_consumer: "no checkpoint and no cursor: start at retained_from_seq - 1; never resync_required"
+
+terminal_receipt_recovery:
+  INVALID_REQUEST:
+    terminal_status: refused
+    scope: "state.create and state.transition payload rejected by the admitted schema (ContractCatalogPort.validate_state_payload)"
+    guidance: correct_payload_for_bound_schema
+    next_operation_id: required
+    note: "Distinct from the non-durable INVALID_REQUEST problem for a request that fails its public request schema or transport identity check; the status field (refused vs failed) disambiguates."
+  SCHEMA_NOT_ADMITTED:
+    terminal_status: refused
+    guidance: correct_contract_or_payload
+    next_operation_id: required
+  SCHEMA_DIGEST_MISMATCH:
+    terminal_status: refused
+    guidance: correct_schema_binding
+    next_operation_id: required
+  SCHEMA_BINDING_IMMUTABLE:
+    terminal_status: refused
+    guidance: use_bound_schema_or_new_object_identity
+    next_operation_id: required
+  RETENTION_POLICY_NOT_ADMITTED:
+    terminal_status: refused
+    guidance: correct_retention_contract
+    next_operation_id: required
+  OBJECT_ALREADY_EXISTS:
+    terminal_status: conflict
+    scope: "state.create on an existing active StateKey; state.restore on an object that is not tombstoned"
+    guidance: inspect_existing_object
+    next_operation_id: required_if_attempting_changed_semantics
+  OBJECT_ID_REUSE_FORBIDDEN:
+    terminal_status: refused
+    guidance: choose_new_object_identity
+    next_operation_id: required
+  OBJECT_NOT_FOUND:
+    terminal_status: conflict
+    guidance: refresh_state
+    next_operation_id: required_if_retrying
+  OBJECT_TOMBSTONED:
+    terminal_status: refused
+    guidance: use_restore_contract_if_admitted
+    next_operation_id: required
+  OBJECT_ERASED:
+    terminal_status: refused
+    guidance: terminal_object_identity
+    next_operation_id: required_for_any_other_object
+  REVISION_CONFLICT:
+    terminal_status: conflict
+    guidance: refresh_then_decide
+    next_operation_id: required_if_retrying
+  STATE_DIGEST_CONFLICT:
+    terminal_status: conflict
+    guidance: refresh_then_decide
+    next_operation_id: required_if_retrying
+  CLAIM_ACTIVE:
+    terminal_status: conflict
+    guidance: wait_for_release_or_expiry_then_attempt_again
+    next_operation_id: required
+  CLAIM_NOT_FOUND:
+    terminal_status: conflict
+    guidance: inspect_or_acquire_current_claim
+    next_operation_id: required_if_retrying
+  CLAIM_EXPIRED:
+    terminal_status: conflict
+    guidance: acquire_fresh_claim
+    next_operation_id: required
+  CLAIM_STALE_FENCE:
+    terminal_status: conflict
+    guidance: acquire_fresh_claim
+    next_operation_id: required
+  CLAIM_HOLDER_MISMATCH:
+    terminal_status: refused
+    guidance: use_authorized_holder_or_acquire_new_claim_when_allowed
+    next_operation_id: required
+  CLAIM_REQUIRED:
+    terminal_status: conflict
+    guidance: acquire_current_claim
+    next_operation_id: required
+  RESTORE_SOURCE_UNAVAILABLE:
+    terminal_status: refused
+    guidance: choose_retained_restore_source_if_available
+    next_operation_id: required
+
+special_cases:
+  IDEMPOTENCY_COLLISION:
+    durable_receipt: false
+    rationale: "The OperationKey is already owned by different action/request semantics, so a second receipt cannot be persisted under that identity."
+    retry_class: "no"
+    guidance: use_new_operation_id_for_changed_semantics
+  ACK_REGRESSION:
+    durable_receipt: false
+    rationale: "Consumer checkpoints are monotonic. A regressing ack has no effect; recording it under the OperationKey would make a client's stale-cursor mistake sticky, so it stays a retry-safe problem."
+    retry_class: "no"
+    guidance: ack_a_cursor_at_or_after_the_current_checkpoint
+  CURSOR_INVALID_ON_ACK:
+    code: CURSOR_INVALID
+    durable_receipt: false
+    rationale: "A cursor that fails authentication, purpose, binding or high-water checks identifies no journal position, so there is no checkpoint effect to record."
+    retry_class: "no"
+
+laws:
+  - StateProblem_retry_class_describes_retry_safety_only
+  - infrastructure_retry_class_is_effect_aware
+  - terminal_receipt_recovery_is_not_a_StateProblem_retry_class
+  - terminal_operation_receipts_are_sticky
+  - changed_world_retry_after_terminal_receipt_requires_new_operation_id
+  - DEADLINE_EXCEEDED_means_commit_was_not_attempted_or_was_known_not_committed
+  - OUTCOME_UNKNOWN_means_commit_may_have_occurred_and_requires_operation_inspection

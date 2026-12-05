@@ -1,0 +1,756 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:l9:state:contract:StateStorePort:1.2",
+  "title": "StateStorePort internal interface declaration contract",
+  "description": "Contract over a normalized declaration of the State-owned in-process Python Protocol. This schema is NOT a Gate/HTTP wire schema and does not independently validate a Python implementation or its runtime behavior.",
+  "$comment": "This identity is intended for State-owned port contract resolution. The matching declaration must be derived from the frozen ports.py and checked against this schema; passing a JSON Schema meta-schema check alone is not conformance evidence.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["semantic_owner", "port_ref", "implementation_ref", "methods"],
+  "properties": {
+    "semantic_owner": {
+      "const": "l9.state"
+    },
+    "port_ref": {
+      "const": "urn:l9:state:port:StateStore:1.0"
+    },
+    "implementation_ref": {
+      "const": "src/l9_state/ports.py::StateStorePort"
+    },
+    "methods": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "get_revision",
+        "get_operation",
+        "record_operation",
+        "create",
+        "transition",
+        "tombstone",
+        "restore",
+        "hard_erase",
+        "claim",
+        "renew",
+        "release",
+        "current_journal_seq",
+        "list_state_refs",
+        "read_events",
+        "get_consumer_cursor",
+        "acknowledge",
+        "read_history"
+      ],
+      "properties": {
+        "get_revision": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "scope_ref",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "object_id",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "revision",
+                "annotation": "int | None",
+                "kind": "positional_or_keyword",
+                "default": "None"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget | None",
+                "kind": "keyword_only",
+                "default": "None"
+              }
+            ],
+            "returns": "StoredRevision | None"
+          }
+        },
+        "get_operation": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "scope_ref",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "operation_id",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget | None",
+                "kind": "keyword_only",
+                "default": "None"
+              }
+            ],
+            "returns": "StoredOperation | None"
+          }
+        },
+        "record_operation": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "scope_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "operation",
+                "annotation": "StoredOperation",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget",
+                "kind": "keyword_only"
+              }
+            ],
+            "returns": "MutationReceipt"
+          }
+        },
+        "create": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "revision",
+                "annotation": "StoredRevision",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "operation",
+                "annotation": "StoredOperation",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "event",
+                "annotation": "StateTransitionEvent",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget",
+                "kind": "keyword_only"
+              }
+            ],
+            "returns": "StateReceipt"
+          }
+        },
+        "transition": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "revision",
+                "annotation": "PendingRevision",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "expected_revision",
+                "annotation": "int",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "expected_state_digest",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "expected_schema_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "expected_schema_digest",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "claim_id",
+                "annotation": "str | None",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "fencing_token",
+                "annotation": "int | None",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "holder_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "operation",
+                "annotation": "StoredOperation",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "event",
+                "annotation": "StateTransitionEvent",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget",
+                "kind": "keyword_only"
+              }
+            ],
+            "returns": "StateReceipt"
+          }
+        },
+        "tombstone": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "request",
+                "annotation": "StateTombstoneRequest",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "request_digest",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "receipt_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "event_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "principal_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "authorization_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "causation_ref",
+                "annotation": "str | None",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget",
+                "kind": "keyword_only"
+              }
+            ],
+            "returns": "StateReceipt"
+          }
+        },
+        "restore": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "request",
+                "annotation": "StateRestoreRequest",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "request_digest",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "receipt_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "event_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "principal_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "authorization_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "causation_ref",
+                "annotation": "str | None",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget",
+                "kind": "keyword_only"
+              }
+            ],
+            "returns": "StateReceipt"
+          }
+        },
+        "hard_erase": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "revision",
+                "annotation": "PendingRevision",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "expected_revision",
+                "annotation": "int",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "expected_state_digest",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "expected_retention_policy_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "expected_retention_policy_digest",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "claim_id",
+                "annotation": "str | None",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "fencing_token",
+                "annotation": "int | None",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "operation",
+                "annotation": "StoredOperation",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "event",
+                "annotation": "StateTransitionEvent",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget",
+                "kind": "keyword_only"
+              }
+            ],
+            "returns": "HardEraseReceipt"
+          }
+        },
+        "claim": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "request",
+                "annotation": "StateClaimRequest",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "request_digest",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "receipt_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "claim_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "principal_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "authorization_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget",
+                "kind": "keyword_only"
+              }
+            ],
+            "returns": "StateClaimReceipt"
+          }
+        },
+        "renew": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "request",
+                "annotation": "StateRenewRequest",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "request_digest",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "receipt_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "principal_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "authorization_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget",
+                "kind": "keyword_only"
+              }
+            ],
+            "returns": "StateClaimReceipt"
+          }
+        },
+        "release": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "request",
+                "annotation": "StateReleaseRequest",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "request_digest",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "receipt_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "principal_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "authorization_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget",
+                "kind": "keyword_only"
+              }
+            ],
+            "returns": "StateClaimReceipt"
+          }
+        },
+        "current_journal_seq": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "scope_ref",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget | None",
+                "kind": "keyword_only",
+                "default": "None"
+              }
+            ],
+            "returns": "int"
+          }
+        },
+        "list_state_refs": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "scope_ref",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "schema_refs",
+                "annotation": "tuple[str, ...]",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "lifecycle",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "after_object_id",
+                "annotation": "str | None",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "limit",
+                "annotation": "int",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget | None",
+                "kind": "keyword_only",
+                "default": "None"
+              }
+            ],
+            "returns": "tuple[tuple[StateRef, ...], bool]"
+          }
+        },
+        "read_events": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "scope_ref",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "after_seq",
+                "annotation": "int",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "limit",
+                "annotation": "int",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget | None",
+                "kind": "keyword_only",
+                "default": "None"
+              }
+            ],
+            "returns": "EventSlice"
+          }
+        },
+        "get_consumer_cursor": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "scope_ref",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "consumer_ref",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget | None",
+                "kind": "keyword_only",
+                "default": "None"
+              }
+            ],
+            "returns": "int | None"
+          }
+        },
+        "acknowledge": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "scope_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "consumer_ref",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "cursor_seq",
+                "annotation": "int",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "committed_cursor",
+                "annotation": "str",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "operation",
+                "annotation": "StoredOperation",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget",
+                "kind": "keyword_only"
+              }
+            ],
+            "returns": "StateAckReceipt"
+          }
+        },
+        "read_history": {
+          "const": {
+            "call_kind": "async",
+            "parameters": [
+              {
+                "name": "tenant_org_id",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "scope_ref",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "object_id",
+                "annotation": "str",
+                "kind": "positional_or_keyword"
+              },
+              {
+                "name": "after_revision",
+                "annotation": "int",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "limit",
+                "annotation": "int",
+                "kind": "keyword_only"
+              },
+              {
+                "name": "budget",
+                "annotation": "ExecutionBudget | None",
+                "kind": "keyword_only",
+                "default": "None"
+              }
+            ],
+            "returns": "HistorySlice | None"
+          }
+        }
+      }
+    }
+  },
+  "x-l9-source-evidence": {
+    "repository": "Quantum-L9/l9-wip",
+    "revision": "e40a7cb96fac353c20bbbcc9e2a1a5258bc0c060",
+    "source_path": "l9-state/l9-state-FULL-WORK-PACK-HANDOFF-READY/l9-state/src/l9_state/ports.py",
+    "source_blob_sha": "55a298fbd0beb3fb1a84fac6a705fe9771e68a78"
+  },
+  "x-l9-boundary": {
+    "purpose": "Provider-neutral persistence boundary of StateService; Mongo and in-memory implementations realize this same interface.",
+    "requirements": [
+      "State owns durable immutable revisions, operation receipts, fenced claims, journal, checkpoints and retained history.",
+      "For admitted mutations preserve State atomic state/revision/receipt/journal semantics and exact scoped operation identity.",
+      "ExecutionBudget is consumed from trusted Gate context and must not extend that request budget.",
+      "hard_erase is internal StateStorePort mechanics, never Gate-routable or exposed by StateClient.",
+      "Storage-provider identifiers and native APIs do not become public State contracts."
+    ]
+  }
+}

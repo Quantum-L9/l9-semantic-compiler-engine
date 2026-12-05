@@ -1,0 +1,36 @@
+claim: declared semantic compilation executed against exact inputs and profile
+diagnostics: []
+exact_subject_ref: l9.state
+governing_coordinates:
+  authority_revision: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
+  authority_status: candidate_not_admitted
+  stage: target_artifacts
+  target_binding: l9.binding/python-gate-node@1
+inputs:
+- digest: sha256:91dbd5a36072d639fdce5859fd502484a4f8fe80240b1e7408cf84b8eee1e9f3
+  ref: l9.implementation-ir/v1
+- digest: sha256:53daa411262f9e87fa05ba065a82f2eb355787043ca72178acee96272c809771
+  ref: l9.receipt/compilation@1
+- digest: sha256:443642128db793f544d1340ac9adff64a8f51e31af1e97a506640b9ffa9eb75c
+  ref: l9.binding-catalog/global@1
+operation: target_artifacts
+output:
+  digest: sha256:7448f26dc587f6d177642c3d25613f88fd7ae296bbad0713b6283569172ab246
+  ref: l9.semantic-compiler.node-artifact-manifest/v1
+producer_identity:
+  compiler: l9-semantic-compiler
+  version: 0.18.0
+profile:
+  digest: sha256:250bea58953f0f63550e2cb6835fb2e4b8ad932315fac3a30455d6618ce47dc7
+  ref: l9.compilation/product-build@1
+receipt_digest: sha256:939bd0540debde7e6325d21cca0485196403bc8f2e215422875600799f00d937
+receipt_identity: l9.receipt-instance/ef348a437bf464e8ea507e438d8b8ffb951463f9a21658a8bd852a63c2939b79
+receipt_type: l9.receipt/compilation@1
+result: pass
+schema: l9.compiler-receipt/v1
+verification_basis:
+  bound_sources_verified: 1
+  conformance: not_compiled
+  implementation_ir_rules: pass
+  included_bound_sources: 22
+  python_compiled: 3

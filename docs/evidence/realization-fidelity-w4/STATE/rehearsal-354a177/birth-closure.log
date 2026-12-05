@@ -1,0 +1,20 @@
+admission_candidates:
+- l9.fixture-profile/authoritative-state-core@1
+- l9.fixture-profile/authoritative-state-capability@1
+- l9.fixture-profile/authoritative-state-runtime@1
+- l9.fixture-profile/authoritative-state-adapter@1
+birth_class:
+  basis: 'product-topology: product.kind=node'
+  value: org_seeded_self_governed
+birth_ready: null
+files:
+- conformance/closure.json
+- conformance/conformance-ir.json
+- conformance/fixture-ir.json
+- conformance/suite/conftest.py
+- conformance/suite/l9_conformance_cases.json
+- conformance/suite/l9_conformance_eval.py
+- conformance/suite/test_l9_conformance.py
+- conformance/node/
+- birth-requirements.json
+status: closure_compiled
