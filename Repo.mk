@@ -167,6 +167,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_build_rehearsal_venv_harness.py \
 		tests/test_behavior_pilot_c3.py \
 		tests/test_provider_compatibility.py \
+		tests/test_scu_a3_pattern_port_obligations.py \
 		tests/test_missing_node_inputs.py \
 		tests/audit/test_audit_92_runtime_shape.py \
 		tests/audit/test_audit_99_frontier.py \
