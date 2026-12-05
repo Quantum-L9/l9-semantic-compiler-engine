@@ -1,0 +1,13 @@
+{
+ "data_files": [
+  {
+   "path": "contracts/STATE_HARNESS_SURFACE.yaml",
+   "sha256": "sha256:138ac82ae125359633769a81dea6f65cc683ac7f49feba6f020bbb40af045630"
+  }
+ ],
+ "digest": "sha256:efa18eeb555631c0b5dc3fe793dd01c8eb5ef1ae1200ed4bac69329c7bb4662c",
+ "driver": "l9_state_conformance_harness.driver:create_driver",
+ "harness_root": "src/l9_state_conformance_harness",
+ "import_root": "src",
+ "module_path": "src/l9_state_conformance_harness/driver.py"
+}

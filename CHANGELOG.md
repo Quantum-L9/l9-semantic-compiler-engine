@@ -17,6 +17,23 @@ Authority revision: `Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
   the sdist as a canonical archive (sorted members, clamped times, neutral ownership, fixed gzip
   header), and records both builds' sha256 (`l9.semantic-compiler.release-build/v1`). This replaces
   the F02 finding that wheel zip bytes differed between rebuilds.
+- Dependency realization seam (DEP-C, ADR-0007 amendment 2026-12-05). Target-binding selection is
+  product-kind aware: a binding applies when its `applies_to.product_kind` is the product's kind,
+  and its technology and transport come from the binding, not from constants. `birth-closure` runs
+  the Node stage, strict birth-ready and the node artifact fields only for `node`; any other kind is
+  lowered under its own binding without node-build, Gate transport or constellation identity, and is
+  refused if it exposes Gate actions. With the admitted catalog (@95015fcb) a `dependency` has no
+  binding and is refused at the binding stage with a typed `UNRESOLVED_REFERENCE` naming the kind,
+  the revision and `Quantum-L9/.github#305`. Node selection and the node closure are byte-identical
+  to before. No dependency binding is admitted; the one used by
+  `tests/test_dependency_realization_seam.py` is a test-only `synthetic_*` fixture.
+- Closure harness data files (W4-STATE G1-C, ADR-0007 additive note). The emitted
+  `l9.conformance-closure/v1` `driver_factory` carries an optional `data_files: [{path, sha256}]`,
+  matching l9-conformance@42dcd69a. Entries are only admitted product declarations, today
+  `conformance.harness_surface_ref`. They are product-relative, outside `harness_root`, raw-bytes
+  `sha256:`, sorted and unique, and the field is omitted when empty. Birth requirements record the
+  typed unknown `harness_data_files_undeclared`, because no admitted declaration names the other
+  files a harness reads.
 - Second real product through the compile path: `tests/specimens/content-to-record/` holds the
   `l9.content-to-record` v1.1 candidate (provider-neutral content to target record) and
   `tests/test_content_to_record_specimen.py` compiles it through `product-lock` and `product-build`

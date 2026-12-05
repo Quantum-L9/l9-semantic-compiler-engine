@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from workflow_calculus_overlay import overlay_calculus_ref
 
 _ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location(
@@ -15,6 +16,24 @@ _SPEC = importlib.util.spec_from_file_location(
 )
 tool = importlib.util.module_from_spec(_SPEC)  # type: ignore[arg-type]
 _SPEC.loader.exec_module(tool)  # type: ignore[union-attr]
+
+
+@pytest.fixture(autouse=True)
+def _g10_overlay(monkeypatch):
+    """G10: the 711da68 WorkflowSpec omits workflow.calculus_ref, so the raw specimen refuses at
+    Stage 1 (tests/test_workflow_spec_seed_schema.py). These tests exercise the later stages,
+    so the rehearsal's own temporary product copy gets the shared overlay; the committed
+    specimen bytes are never touched (tests/workflow_calculus_overlay.py)."""
+    product_copy = tool.product_copy
+
+    def overlaid(specimen, compiler_root, into):
+        root = product_copy(specimen, compiler_root, into)
+        overlay_calculus_ref(root / "workflow-spec.yaml")
+        return root
+
+    # Both names: `_product_copy` is the alias of the public `product_copy` (T2, M2).
+    monkeypatch.setattr(tool, "product_copy", overlaid)
+    monkeypatch.setattr(tool, "_product_copy", overlaid)
 
 
 def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tmp_path):
@@ -36,11 +55,15 @@ def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tm
         "revision": "711da6842378eea88d5dace26ffa48bedd632a7b",
         "specimen": "tests/specimens/l9-state-711da68",
     }
+    # G10: the rehearsal now compiles the overlaid copy (the raw 711da68 WorkflowSpec omits
+    # workflow.calculus_ref and refuses at Stage 1), so the WorkflowSpec digest bound by the
+    # manifest closure moved this digest from sha256:2dec3b1c...a217b0e; only the
+    # subject/provenance closure and fixture-IR digests differ, obligations and cases are equal.
     # G7: the copy's lock now labels the revision its bytes are bound at, so the manifest no longer
     # carries a disagreeing declared_labels.effective_revision and its closure digest (bound into
     # this IR) moved from sha256:83d68717...12f8a4; obligations and cases are unchanged.
     assert document["digests"]["conformance_ir"] == (
-        "sha256:2dec3b1c6f5f8fbccae8fb2a9dcce313bdf803888e2dbdaeacc2b22c1a217b0e"
+        "sha256:2f1dea221b34ae7c4aa595513e424b758786d8f586baebb1e4b78aa5db7f637b"
     )
     assert sorted(p.name for p in (tmp_path / "suite").iterdir()) == [
         "conftest.py",
@@ -152,6 +175,101 @@ def test_a_lock_without_one_source_revision_is_refused(sources):
         tool.authority_source_revision(
             {"repository": "Quantum-L9/.github", "current_global_sources": sources}
         )
+
+
+# M4 (lane T3): --schemas and --authority-revision are derived, never chosen by hand. The schemas are
+# the compiler's digest-verified conformance-closure binding (the bytes birth-closure uses); the
+# authority revision is the one revision the copied lock's bytes are bound at (its effective_revision).
+
+
+def _binding_digests() -> dict:
+    binding = yaml.safe_load(
+        (
+            _ROOT / "src/l9_semantic_compiler/resources/conformance/BINDING.yaml"
+        ).read_text()
+    )
+    return binding, {k: v["digest"] for k, v in binding["schemas"].items()}
+
+
+def _lock_revision() -> str:
+    authority = _compiler_lock_authority()
+    return f"{authority['repository']}@{tool.authority_source_revision(authority)}"
+
+
+def test_inputs_are_derived_from_the_lock_and_the_binding(tmp_path):
+    binding, digests = _binding_digests()
+    document = tool.rehearse_specimen(
+        _ROOT / "tests/specimens/l9-state-711da68",
+        compiler_root=_ROOT,
+        driver="l9_state_conformance_harness.driver:create_driver",
+        out=tmp_path,
+    )
+    assert document["authority_revision"] == _lock_revision()
+    assert document["inputs"] == {
+        "authority_revision": {"source": "lock", "path": "semantics.lock.yaml"},
+        "schemas": {
+            "source": "binding",
+            "binding_ref": binding["binding_ref"],
+            "digests": digests,
+        },
+    }
+    assert document["refusals"] == []
+    assert document["stages"]["execution"] == {"status": "pending"}
+
+
+def test_explicit_inputs_are_labelled_as_explicit(tmp_path):
+    document = tool.rehearse_specimen(
+        _ROOT / "tests/specimens/l9-state-711da68",
+        compiler_root=_ROOT,
+        schemas_dir=_ROOT / "tests/specimens/github-semantics-f1-v3.40.0/semantics",
+        authority_revision="Quantum-L9/.github@44e02a090ea0e27f91c8fe3c245e2033ad80699f",
+        driver="l9_state_conformance_harness.driver:create_driver",
+        out=tmp_path,
+    )
+    assert document["inputs"]["schemas"]["source"] == "explicit"
+    assert document["inputs"]["authority_revision"] == {"source": "explicit"}
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        ["--schemas", "tests/specimens/github-semantics-f1-v3.40.0/semantics"],
+        ["--authority-revision", "Quantum-L9/.github@" + "0" * 40],
+    ],
+    ids=["schemas", "authority-revision"],
+)
+def test_the_cli_offers_no_manual_schema_or_authority_choice(tmp_path, flag):
+    argv = [
+        str(_ROOT / "tests/specimens/l9-state-711da68"),
+        "--compiler-root",
+        str(_ROOT),
+        "--driver",
+        "l9_state_conformance_harness.driver:create_driver",
+        "--out",
+        str(tmp_path),
+        *flag,
+    ]
+    with pytest.raises(SystemExit) as refused:
+        tool.main(argv)
+    assert refused.value.code == 2
+
+
+def test_the_cli_rehearses_with_derived_inputs(tmp_path, capsys):
+    code = tool.main(
+        [
+            str(_ROOT / "tests/specimens/l9-state-711da68"),
+            "--compiler-root",
+            str(_ROOT),
+            "--driver",
+            "l9_state_conformance_harness.driver:create_driver",
+            "--out",
+            str(tmp_path),
+        ]
+    )
+    assert code == 0
+    record = json.loads((tmp_path / "rehearsal_record.json").read_text())
+    assert record["authority_revision"] == _lock_revision()
+    assert record["inputs"]["schemas"]["source"] == "binding"
 
 
 def _tree(root: Path) -> dict[str, bytes]:
