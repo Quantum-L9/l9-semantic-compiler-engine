@@ -31,7 +31,9 @@ ADMITTED = (
 
 def _packaged() -> bytes:
     return (
-        resources.files("l9_semantic_compiler") / "resources" / "workflow_spec.schema.yaml"
+        resources.files("l9_semantic_compiler")
+        / "resources"
+        / "workflow_spec.schema.yaml"
     ).read_bytes()
 
 
