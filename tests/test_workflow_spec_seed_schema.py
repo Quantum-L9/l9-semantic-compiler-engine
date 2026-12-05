@@ -117,7 +117,8 @@ def test_the_l9_state_354a177_specimen_is_refused_at_stage_1():
     )
     raw = path.read_bytes()
     assert (
-        hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()  # noqa: S324
+        # git's own blob identity (SHA-1 by the git object format), not a security hash
+        hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest()
         == record["git_blob_sha1"]["workflow-spec.yaml"]
     )
     error = _refusal(yaml.safe_load(raw))
