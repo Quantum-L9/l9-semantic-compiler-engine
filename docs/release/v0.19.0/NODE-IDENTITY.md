@@ -108,7 +108,7 @@ that each of these files is byte-identical once the version input is equal.
 
 | Test pin | Proof |
 |---|---|
-| `tests/test_dependency_realization_seam.py` `BASE_NODE_CLOSURE_FILES` (moved: , , , ; unchanged: , , ), `BASE_NODE_REQUIREMENTS`, `BASE_NODE_MANIFEST` | [`seam-restamp-proof.json`](seam-restamp-proof.json): with only `SemanticCompiler.version` set to `0.18.0`, the head's closure reproduces **every** 0.18.0 pin (files, requirements, manifest: all match); at `0.19.0` exactly the files listed as moved, the requirements and the manifest change. The pins now hold the tool-produced 0.19.0 values; the assertion is unchanged. |
+| `tests/test_dependency_realization_seam.py` `BASE_NODE_CLOSURE_FILES` (moved: `closure.json`, `conformance-ir.json`, `fixture-ir.json`, `suite/l9_conformance_cases.json`; unchanged: `suite/conftest.py`, `suite/l9_conformance_eval.py`, `suite/test_l9_conformance.py`), `BASE_NODE_REQUIREMENTS`, `BASE_NODE_MANIFEST` | [`seam-restamp-proof.json`](seam-restamp-proof.json): with only `SemanticCompiler.version` set to `0.18.0`, the head's closure reproduces **every** 0.18.0 pin (files, requirements, manifest: all match); at `0.19.0` exactly the files listed as moved, the requirements and the manifest change. The pins now hold the tool-produced 0.19.0 values; the assertion is unchanged. |
 | `tests/test_rehearse_product.py` `conformance_ir` | the value the test itself produces at the head; the IR embeds `compiler_version` |
 
 ## Reproduce
