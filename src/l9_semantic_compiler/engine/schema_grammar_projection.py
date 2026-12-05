@@ -233,6 +233,23 @@ def _scalar_cost(value: Any) -> int:
     return 1
 
 
+#: A payload-scoped scalar constraint (SCU P2, F117-2). Unlike ``const`` it is not checked
+#: against the source ledger, which may hold records outside a profile's selection (e.g. a
+#: non-global invariant); it is lowered to ``const`` in the projected descriptor, and every
+#: selected record must satisfy it. Only grammars that declare it are affected.
+SELECTION_CONST = "selection_const"
+
+
+def _lower_selection_consts(descriptor: Any) -> None:
+    if isinstance(descriptor, dict):
+        if SELECTION_CONST in descriptor:
+            descriptor["const"] = descriptor.pop(SELECTION_CONST)
+        for child in descriptor.get("fields", {}).values():
+            _lower_selection_consts(child)
+        if "items" in descriptor:
+            _lower_selection_consts(descriptor["items"])
+
+
 def _validate_grammar(grammar: Any, path: str, budget: ProjectionWorkBudget) -> None:
     budget.charge_work(1, path)
     if type(grammar) is not dict:
@@ -250,7 +267,7 @@ def _validate_grammar(grammar: Any, path: str, budget: ProjectionWorkBudget) -> 
     elif kind == "string_list":
         allowed = {"type", "min_items"}
     else:
-        allowed = {"type", "const", "enum"}
+        allowed = {"type", "const", "enum", SELECTION_CONST}
     for key in grammar:
         budget.charge_work(len(key) + 1, path)
         if key not in allowed:
@@ -297,6 +314,10 @@ def _validate_grammar(grammar: Any, path: str, budget: ProjectionWorkBudget) -> 
     else:
         if "const" in grammar and not _has_type(grammar["const"], kind):
             _unknown("const_type_mismatch", path)
+        if SELECTION_CONST in grammar and (
+            "const" in grammar or not _has_type(grammar[SELECTION_CONST], kind)
+        ):
+            _unknown("selection_const_invalid", path)
         if "enum" in grammar:
             enum = grammar["enum"]
             if type(enum) is not list:
@@ -687,6 +708,10 @@ def project_selected_grammar(
                 )
             merged = _merge_mask(merged, selected_mask)
         result = _project(document, grammar, merged, "document", budget, indexes)
+        # A selection_const binds the selected payload, not the source ledger: it becomes
+        # the descriptor's const here, and the check below then holds every selected
+        # record to it, failing closed on any that differs.
+        _lower_selection_consts(result)
         # Check every selected record, including records after the representative
         # array item used above, for source fields with no projected grammar.
         _validate_source(selected, result, "selected", budget, indexes)
