@@ -51,6 +51,7 @@ from ..engine.schema_grammar_projection import (
 )
 from .projection import (
     _NAMESPACED_MERGE,
+    MEMBERSHIP_CLOSURE_SELECTOR,
     SELECTOR_MODEL_REF,
     _require_selector_language,
     resolve_composition_profile,
@@ -177,7 +178,10 @@ def _selectors(value: Any, context: str, *, selected: bool = False) -> list[str]
         )
     for selector in value:
         _text(selector, context)
-        if selected:
+        # reference_closure is not an l9.selector/v1 path: resolve_projection_profile has
+        # already admitted it only under the pending-admission switch, and synthesis executes
+        # it as closure-expanded exact-id selectors (closure_execution_selectors).
+        if selected and selector != MEMBERSHIP_CLOSURE_SELECTOR:
             _strict_selector_steps(selector)
     if len(set(value)) != len(value):
         raise AmbiguousSemantics("duplicate selector", diagnostics={"context": context})

@@ -24,7 +24,7 @@ from ..engine.errors import (
 )
 from ..engine.schema_grammar_projection import project_selected_grammar
 from ..engine.selectors import select_records
-from .projection import SELECTOR_MODEL_REF
+from .projection import SELECTOR_MODEL_REF, closure_execution_selectors
 from .schema_candidate_v2 import (
     CANDIDATE_DIALECT_REF,
     validate_candidate_composition,
@@ -566,6 +566,18 @@ def _synthesize_candidate_pair(resolved: dict) -> dict:
         raise InvalidProfile(
             "resolver-verified source order must match resolved sources"
         )
+    # reference_closure (pending admission) executes as closure-expanded selectors; the
+    # declared selectors stay the provenance identity. Unchanged for every other profile.
+    execution = closure_execution_selectors(
+        {
+            cls: list(source.get("selectors") or [])
+            for cls, source in zip(classes, sources, strict=True)
+        },
+        {
+            cls: source.get("document")
+            for cls, source in zip(classes, sources, strict=True)
+        },
+    )
     shapes: list[dict] = []
     source_provenance: list[dict] = []
     selected_payloads: dict[str, Any] = {}
@@ -622,8 +634,8 @@ def _synthesize_candidate_pair(resolved: dict) -> dict:
         document, grammar = source["document"], source["grammar"]
         # The projection core uses the engine's masks, validates coverage, and
         # sanitizes unresolved-selection errors.  Exactly one call per source.
-        descriptor = project_selected_grammar(document, selectors, grammar)
-        selected, coverage = select_records(document, selectors)
+        descriptor = project_selected_grammar(document, execution[cls], grammar)
+        selected, coverage = select_records(document, execution[cls])
         selected_payloads[cls] = selected
         try:
             selected_digest = digest(selected)

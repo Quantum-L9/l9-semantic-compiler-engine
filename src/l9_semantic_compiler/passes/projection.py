@@ -1270,6 +1270,38 @@ def membership_closure(
     }
 
 
+def closure_execution_selectors(
+    declared: dict[str, list[str]], documents: dict[str, Any]
+) -> dict[str, list[str]]:
+    """Per-class selectors to execute: the declared ones, with reference_closure expanded.
+
+    For callers that hold the source documents themselves (schema synthesis): the declared
+    selectors stay the profile's identity; only execution sees the closure's exact-id
+    selectors. A declaration without the operation is returned unchanged.
+    """
+    target = declared.get(_CLOSURE_TARGET)
+    if not isinstance(target, list) or MEMBERSHIP_CLOSURE_SELECTOR not in target:
+        return {cls: list(selectors) for cls, selectors in declared.items()}
+    _check_closure_opt_in(
+        {"sources": {cls: {"selectors": s} for cls, s in declared.items()}},
+        "<synthesis>",
+    )
+    if _CLOSURE_ROOTS not in documents or _CLOSURE_TARGET not in documents:
+        raise InvalidProfile(
+            "reference_closure needs both its root and target source documents",
+            diagnostics={"classes": sorted(documents)},
+        )
+    closed = close_membership(
+        documents[_CLOSURE_ROOTS],
+        declared[_CLOSURE_ROOTS],
+        documents[_CLOSURE_TARGET],
+        [s for s in target if s != MEMBERSHIP_CLOSURE_SELECTOR],
+    )
+    expanded = {cls: list(selectors) for cls, selectors in declared.items()}
+    expanded[_CLOSURE_TARGET] = closed["selectors"]
+    return expanded
+
+
 def _selectors_for(
     profile: ResolvedProfile, source_class: str, closure: dict[str, Any] | None
 ) -> list[str]:
