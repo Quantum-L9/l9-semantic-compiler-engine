@@ -30,7 +30,11 @@ import pytest
 import yaml
 
 from l9_semantic_compiler.engine.canonical import normalize
-from l9_semantic_compiler.engine.compiler import ProjectionRequest, SemanticCompiler
+from l9_semantic_compiler.engine.compiler import (
+    CompositionRequest,
+    ProjectionRequest,
+    SemanticCompiler,
+)
 from l9_semantic_compiler.engine.errors import (
     InvalidProfile,
     InvalidRequest,
@@ -717,3 +721,96 @@ def test_candidate_successors_are_refused_without_the_pending_admission_switch(
     for ref in (CANDIDATE_AUDITOR, CANDIDATE_PLANNER_VALUE):
         with pytest.raises(UnknownSemanticOperator):
             projection_pass.resolve_projection_profile(authority.open(), ref)
+
+
+# -- /v2 payload schemas rendered by the compiler (D7 route; candidate only) ----------------------
+
+RENDERED_DIR = FIXTURE / "rendered"
+
+
+def _render_helper():
+    spec = importlib.util.spec_from_file_location(
+        "scu_p2_render_v2", FIXTURE / "render_v2.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_rendered_v2_schemas_are_reproduced_byte_identically(tmp_path: Path) -> None:
+    """The committed /v2 files are what the compiler renders: grammars, catalog, synthesis,
+    registration, at the pinned engine identity. Nothing in them is hand-written."""
+    render = _render_helper()
+    root = tmp_path / "authority"
+    root.mkdir()
+    helper.materialize(FIXTURE / MANIFEST["archive"]["path"], root)
+    render.apply_candidate(root, helper.git, _candidate(CANDIDATE_PROFILES))
+    rendered = render.render(root, helper.git, tmp_path)
+    pinned = MANIFEST["rendered"]["files"]
+    assert sorted(rendered) == sorted(pinned)
+    for name, data in rendered.items():
+        assert data == (RENDERED_DIR / name).read_bytes(), name
+        assert hashlib.sha256(data).hexdigest() == pinned[name], name
+    assert render.RENDER_ENGINE == MANIFEST["rendered"]["engine"]
+
+
+def _register_rendered(authority: Authority) -> None:
+    for name in MANIFEST["rendered"]["files"]:
+        (authority.root / "semantics" / name).write_bytes(
+            (RENDERED_DIR / name).read_bytes()
+        )
+    manifest = authority.root / "semantics/generic_compiler_manifest.yaml"
+    anchor = "  - strategic_planner_value_composition.schema.yaml\n"
+    text = manifest.read_text("utf-8")
+    assert text.count(anchor) == 1
+    added = "".join(f"  - {name}\n" for name in MANIFEST["rendered"]["files"])
+    manifest.write_text(text.replace(anchor, anchor + added), "utf-8")
+    helper.git(authority.root, "add", "--", "semantics")
+    helper.git(authority.root, "commit", "-q", "-m", "register rendered /v2 schemas")
+    authority.revision = helper.git(authority.root, "rev-parse", "HEAD")
+
+
+def test_candidate_strategic_planner_value_v2_projects_and_composes(
+    authority: Authority, tmp_path: Path
+) -> None:
+    """End to end: @2 projects through reference_closure, its rendered /v2 schema validates
+    the closed payload (L9-DERIVED-001 included), and l9.compose/strategic-planner-value@2
+    composes it."""
+    _apply_candidate(authority)
+    _register_rendered(authority)
+    with pending_admission_membership_closure():
+        result = authority.project(CANDIDATE_PLANNER_VALUE, tmp_path / "out")
+        assert result.result == "pass"
+        receipt = _receipt(result, "l9.source/invariants@1")
+        criteria = receipt["verification_basis"]["criteria"]
+        assert criteria["payload_schema"]["status"] == "pass"
+        assert criteria["payload_schema"]["schema"] == (
+            "l9.projection.strategic-planner-value/v2"
+        )
+        invariants = _payloads(result)["l9.source/invariants@1"]["invariants"]
+        assert "L9-DERIVED-001" in [i["id"] for i in invariants]
+        assert len(invariants) == 13
+        opened = authority.open()
+        composition = projection_pass.resolve_composition_profile(
+            opened, CANDIDATE_PLANNER_VALUE_COMPOSE
+        )
+        composed = SemanticCompiler().compose(
+            CompositionRequest.from_dict(
+                {
+                    "schema": "l9.semantic-composition-request/v1",
+                    "authority": {
+                        "repository": REPOSITORY,
+                        "root": str(authority.root),
+                        "revision": authority.revision,
+                    },
+                    "composition_profile": {
+                        "ref": composition.ref,
+                        "digest": composition.digest,
+                    },
+                    "components": [str(e.path) for e in result.artifacts],
+                    "output_root": str(tmp_path / "composed"),
+                }
+            )
+        )
+    assert composed.result == "pass"

@@ -52,3 +52,16 @@ candidate:
       source_path: docs/candidates/scu-2026-12/F1-successor-profiles.candidate.yaml
       git_blob_sha1: 633e495c561ed89bb231bd1a225dc46058e47cb1
       sha256: fc8064ae4295fe003b7d8d3d78ba0f622dcf9a5bc53dddcf36969256abc7160e
+rendered:
+  status: candidate_pending_admission (rendered by the compiler; not registered, not admitted)
+  route: ADR-043 D7 (grammars G1, catalog G2, synthesis, payload_validation.registered_schema_documents),
+    run in-process by render_v2.py under the pending-admission switch
+  engine:
+    revision: 986bfef5af7797e3c7707b486e9dd986b771c4c0
+    executable_digest: sha256:6494577f79cc0185771f07bcb9de7561400dabbceb132c9bc91008fbe993500b
+  files:
+    strategic_planner_value_projection_v2.schema.yaml: a4e0cfa0cce13d4ef922996202e927461646996b219c8c7b8619161ce0fe0b96
+    strategic_planner_value_composition_v2.schema.yaml: 42d4a509affddc17e8379955690d661f6c1fc20e0959ec3c75a612a9f21dd54b
+  not_rendered:
+    l9.projection.auditor-execution/v2: the D7 route renders projection+composition pairs, and
+      auditor-execution@2 has no composition (ADR-043 D2, RC-037); open CTO question
