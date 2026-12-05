@@ -73,6 +73,19 @@ def _archive_members(directory: Path) -> dict[str, bytes]:
         return {m.name: archive.extractfile(m).read() for m in archive.getmembers()}  # type: ignore[union-attr]
 
 
+def _recorded_plain(directory: Path, doc: dict[str, Any]) -> dict[str, bytes]:
+    """The golden specimen's plain files: exactly those its record names outside src/.
+
+    Read by name, never by walking the directory: tools such as ruff leave untracked caches
+    (``.ruff_cache/``) inside specimen directories that carry a ``pyproject.toml``.
+    """
+    return {
+        rel: (directory / rel).read_bytes()
+        for rel in doc["git_blob_sha1"]
+        if not rel.startswith("src/")
+    }
+
+
 def _plain_files(directory: Path) -> dict[str, bytes]:
     return {
         p.relative_to(directory).as_posix(): p.read_bytes()
@@ -116,7 +129,7 @@ def _product_repo(tmp: Path, name: str) -> tuple[Path, str]:
     directory, _text, doc = _golden(name)
     repo = tmp / f"product-{name}"
     root = repo / doc["provenance"]["source_root"]
-    files = {**_plain_files(directory), **_archive_members(directory)}
+    files = {**_recorded_plain(directory, doc), **_archive_members(directory)}
     for rel, data in files.items():
         target = root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -169,13 +182,13 @@ def test_reproduces_the_committed_specimen_byte_for_byte(
     assert (out / "source.tar.gz").read_bytes() == (
         directory / "source.tar.gz"
     ).read_bytes()
-    assert _plain_files(out) == _plain_files(directory)
+    assert _plain_files(out) == _recorded_plain(directory, doc)
     recorded = doc["provenance"]["source_revision"]
     assert text.count(recorded) == 1
     assert (out / "SPECIMEN.yaml").read_text("utf-8") == text.replace(recorded, commit)
-    assert sorted(p.name for p in out.iterdir()) == sorted(
-        p.name for p in directory.iterdir()
-    )
+    expected_top = {rel.split("/")[0] for rel in _recorded_plain(directory, doc)}
+    expected_top |= {"SPECIMEN.yaml", "source.tar.gz"}
+    assert sorted(p.name for p in out.iterdir()) == sorted(expected_top)
 
 
 def test_not_carried_is_derived_from_the_tree_when_not_given(tmp_path: Path) -> None:
