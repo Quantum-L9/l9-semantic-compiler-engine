@@ -102,7 +102,15 @@ zip bytes differing across rebuilds.
   `SOURCE_DATE_EPOCH`, uid/gid 0, empty owner names, gzip header mtime `SOURCE_DATE_EPOCH`, no file
   name). The record (`l9.semantic-compiler.release-build/v1`) carries both builds' sha256 and
   `identical`.
-- The release digests are recorded from the merged revision by the CTO at tag time: _filled at tag_.
+- Record at release-branch commit `5d0ca26` ([`release-build.json`](release-build.json)). Two
+  independent runs produced byte-identical records, each with `identical: true`:
+  - wheel `l9_semantic_compiler-0.19.0-py3-none-any.whl`
+    `sha256:77303fdd4163108f48ebc060ec5e934482a9ac842a9e559af85b64ad2a708fa1`
+  - sdist `l9_semantic_compiler-0.19.0.tar.gz`
+    `sha256:e04546ed624293b191a4c822f0408971b941feb8f69ffa378fa9d13d2c973ad0`
+  - toolchain: Python 3.13.18, pip 26.2.2, setuptools 80.9.0, wheel 0.45.1.
+  The tag's own digests are recorded by re-running `tools/release_build.py --revision v0.19.0` at
+  the exact merged revision. That is the CTO's step at tag time.
 
 ## 6. Other changes since 6fa635d
 
