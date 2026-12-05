@@ -10,6 +10,15 @@ authority:
     source_archive_sha256: 1a15f5c20778f332ac2101679cc4d584086f72240e7c4d4ce92e7b01fb84848d
     domain_artifact: l9.semantic-compiler-domain/global@1
   current_global_sources:
+    architecture_patterns.yaml:
+      blob_sha: 34514b74f464b52133ce2d58c33416a9bf967c5d
+      path: authority/admitted/.github/architecture_patterns.yaml
+      semantic_digest: sha256:47d50782aeddef1e30584f9b6985113a29cdb3f291ae50349571f16751c71952
+      source_revision: 95015fcb19fa5125073d38b1f706088676853598
+      admission_note: Byte-exact from Quantum-L9/.github main at 95015fcb (admitted v3.47.0); the
+        blob is identical at .github main 7ed3ac56. Consumed only by
+        l9.derivation/pattern-to-port-obligations@1 (passes/pattern_port_obligations.py), which
+        validates every selected pattern id against it (scu-2026-12 A3, A0 gap X1).
     authority_model.yaml:
       blob_sha: b0337e8912470d76ae64a7cbd0bd95752384f7b2
       path: authority/admitted/.github/authority_model.yaml
@@ -30,6 +39,14 @@ authority:
       source_revision: 95015fcb19fa5125073d38b1f706088676853598
     canonical_sources.yaml:
       blob_sha: cfee96bf74d4400ad406ddd39ce6fd8891da0b58
+    derivation_profiles.yaml:
+      blob_sha: 7f35ecfbdd921bbf817bfa325e6ad4f04c3bac15
+      path: authority/admitted/.github/derivation_profiles.yaml
+      semantic_digest: sha256:0872e140194dc3d54f55ea3e8a2bbc53d4156be03a0ff7dec12338128afc0655
+      source_revision: 95015fcb19fa5125073d38b1f706088676853598
+      admission_note: Byte-exact from Quantum-L9/.github main at 95015fcb (admitted v3.47.0); the
+        blob is identical at .github main 7ed3ac56. Carries
+        l9.derivation/pattern-to-port-obligations@1 (scu-2026-12 A3).
     dependency_archetypes.yaml:
       blob_sha: 88fb55a52086a69d11ae0193a7ac17576baec6c1
       path: authority/admitted/.github/dependency_archetypes.yaml
