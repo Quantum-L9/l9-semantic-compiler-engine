@@ -6,7 +6,7 @@ Campaign `scu-2026-12` (Semantic Capital Utilization), lane P0. This lane is evi
 
 The auditor admission (ADR-043, `Quantum-L9/.github#299`, Semantic Foundation v3.46.0) is reproduced as a permanent witness. The witness covers these files:
 
-- Fixture: `tests/fixtures/scu_2026_12/auditor_admission/`. It holds the exact `.github` `semantics/` tree (118 files) at the pre-edit revision, plus `FIXTURE.yaml` (provenance, per-file pins, subject digests).
+- Fixture: `tests/fixtures/scu_2026_12/auditor_admission/`. `semantics.tar.gz` holds the exact `.github` `semantics/` tree (118 files) at the pre-edit revision. It is a deterministic gzip of a ustar tar: sorted members, mtime 0, mode 0644. `FIXTURE.yaml` carries the provenance, the archive sha256, per-member pins and the subject digests. The tree is archived because the Cursor-Governance publication gate runs pre-commit `trailing-whitespace` on text files. That hook rewrote three source files (`capability_resolution.yaml`, `port_catalog.yaml`, `resolution_model.yaml`), and an archive keeps the source bytes exact.
 - Test: `tests/test_scu_p0_auditor_admission_witness.py`.
 
 | Test | Today (compiler `main` `08e7f34`, v0.19.0) | After P2 |
@@ -43,7 +43,8 @@ The second enforcement point is the `.github` validator (RC-034 DOMAIN-006 for d
 | Source | `Quantum-L9/.github` `049b3fee9bd61530ca521ca20f61f5c9a2c0517e` ("docs(candidates): auditor-execution-v1 lane spec; ADR-043 links it"), on the #299 branch |
 | Why this revision | It is the last commit before `7ef057e` ("register contracts-conformance@2 and its composition @2 (D6)"). It already carries the authored subject, and none of the membership edits. |
 | `semantics/` tree | `6d697cb67f8cda549b499464decbe111c8200661`. The test recommits the fixture and asserts this exact tree id. |
-| Per file | git blob sha1 and sha256 for each of the 118 files, in `FIXTURE.yaml#files` |
+| Archive | `semantics.tar.gz`, sha256 `8082eeab909ac48b459aca497138c43a81bdb61a37bbfa9ca9a0a190ad2a7fba` |
+| Per member | git blob sha1 and sha256 for each of the 118 files, in `FIXTURE.yaml#files` |
 | Admitted revision | `acbd296b0714d83000e4262c737e4aa34ace32d3` (merge of #299). Admitted subject digest `sha256:5a1d6909…2e44` per ADR-043. |
 | Retrieval | `git archive 049b3fe semantics`, from the read-only authority checkout. Nothing was written to `.github`. |
 

@@ -12,6 +12,7 @@ rules:
 - fixture_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
 - tests_must_not_mutate_the_fixture_in_place
 - tests_commit_the_fixture_into_a_temporary_repository_and_project_from_that_exact_commit
+- fixture_bytes_live_only_in_the_archive_and_each_member_is_pinned_in_files
 provenance:
   source_repository: Quantum-L9/.github
   source_revision: 049b3fee9bd61530ca521ca20f61f5c9a2c0517e
@@ -101,6 +102,12 @@ witness:
     digest: sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312
   closure_gap_on_compiler_main:
   - L9-AUDIT-001
+archive:
+  path: semantics.tar.gz
+  sha256: 8082eeab909ac48b459aca497138c43a81bdb61a37bbfa9ca9a0a190ad2a7fba
+  format: gzip (mtime 0, no name) of a ustar tar; members sorted by path, mode 0644, uid/gid 0, mtime 0
+  why_archived: the Cursor-Governance publication gate runs pre-commit trailing-whitespace on text files, which
+    rewrites three source files; an archive keeps the source bytes exact
 files:
   semantics/actor_registry.yaml:
     git_blob_sha1: b2aa25523151f807d9cc3e193d5d4aad23f87637

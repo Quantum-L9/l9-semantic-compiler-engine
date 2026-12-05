@@ -24,10 +24,11 @@ which already carried the authored subject and none of those edits.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
-import shutil
 import subprocess
+import tarfile
 from pathlib import Path
 from typing import Any
 
@@ -76,8 +77,21 @@ def _blob_sha1(data: bytes) -> str:
     ).hexdigest()
 
 
+@functools.cache
+def _members() -> dict[str, bytes]:
+    """Read the fixture archive's regular-file members; the archive is never extracted in place."""
+    with tarfile.open(FIXTURE / MANIFEST["archive"]["path"], "r:gz") as archive:
+        members: dict[str, bytes] = {}
+        for info in archive.getmembers():
+            assert info.isfile(), info.name
+            extracted = archive.extractfile(info)
+            assert extracted is not None, info.name
+            members[info.name] = extracted.read()
+    return members
+
+
 def _records(path: str, key: str) -> dict[str, Any]:
-    document = yaml.safe_load((FIXTURE / path).read_text("utf-8"))
+    document = yaml.safe_load(_members()[path].decode("utf-8"))
     return {record["id"]: record for record in document[key]}
 
 
@@ -85,7 +99,10 @@ def _records(path: str, key: str) -> dict[str, Any]:
 def authority(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
     """Commit the fixture bytes into a temporary repository; never mutate the fixture."""
     root = tmp_path_factory.mktemp("authority")
-    shutil.copytree(FIXTURE / "semantics", root / "semantics")
+    for path, data in _members().items():
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
     _git(root, "init", "-q")
     _git(root, "add", "--", "semantics")
     _git(root, "commit", "-q", "-m", "pre-edit auditor admission subject")
@@ -129,15 +146,12 @@ def projected(
 
 
 def test_fixture_bytes_are_the_recorded_source_bytes() -> None:
+    archive = (FIXTURE / MANIFEST["archive"]["path"]).read_bytes()
+    assert hashlib.sha256(archive).hexdigest() == MANIFEST["archive"]["sha256"]
     files = MANIFEST["files"]
-    on_disk = sorted(
-        str(p.relative_to(FIXTURE))
-        for p in (FIXTURE / "semantics").rglob("*")
-        if p.is_file()
-    )
-    assert on_disk == sorted(files)
+    assert sorted(_members()) == sorted(files)
     for path, pins in files.items():
-        data = (FIXTURE / path).read_bytes()
+        data = _members()[path]
         assert _blob_sha1(data) == pins["git_blob_sha1"], path
         assert hashlib.sha256(data).hexdigest() == pins["sha256"], path
 
@@ -168,10 +182,10 @@ def test_fixture_reproduces_the_pre_edit_subject() -> None:
         if file in records:
             record = records[file].get(ref)
             return None if record is None else digest(record)
-        path = FIXTURE / file
-        if not path.is_file():
+        data = _members().get(file)
+        if data is None:
             return None
-        return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        return "sha256:" + hashlib.sha256(data).hexdigest()
 
     assert len(MANIFEST["subject"]) == 8
     for member in MANIFEST["subject"]:
