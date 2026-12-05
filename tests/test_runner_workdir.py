@@ -2,7 +2,7 @@
 
 The layout is the runner's, not ours: l9-conformance@af00129c ``l9_conformance/runner.py:809-820``
 fixes ``<work>/closure/closure.json`` (the compiler's ``<out>/conformance/``) and ``<work>/product``
-(the product checkout holding the driver harness), and ``l9_conformance/closure.py:210-240`` resolves
+(the product checkout holding the driver harness), and ``l9_conformance/closure.py:210-252`` resolves
 every closure path relative to ``closure.json``'s directory, contained in it. Nothing here imports
 l9-conformance or product code.
 """
@@ -63,7 +63,9 @@ def _birth_closure_out(tmp_path: Path, **overrides: object) -> Path:
 def _product(tmp_path: Path) -> Path:
     product = tmp_path / "copy" / "demo"
     (product / _HARNESS).mkdir(parents=True)
-    (product / _HARNESS / "driver.py").write_text("def create_driver():\n    return None\n")
+    (product / _HARNESS / "driver.py").write_text(
+        "def create_driver():\n    return None\n"
+    )
     (product / "product-topology.yaml").write_text("product: demo\n")
     return product
 
@@ -76,7 +78,9 @@ def _tree(root: Path) -> dict[str, bytes]:
     }
 
 
-def test_the_work_dir_holds_the_closure_and_the_product_where_the_runner_reads_them(tmp_path):
+def test_the_work_dir_holds_the_closure_and_the_product_where_the_runner_reads_them(
+    tmp_path,
+):
     out = _birth_closure_out(tmp_path)
     product = _product(tmp_path)
     work = tmp_path / "run"
@@ -93,7 +97,12 @@ def test_the_work_dir_holds_the_closure_and_the_product_where_the_runner_reads_t
 
 def test_the_work_dir_holds_copies_not_links(tmp_path):
     work = tmp_path / "run"
-    assert tool.main([str(_birth_closure_out(tmp_path)), str(_product(tmp_path)), str(work)]) == 0
+    assert (
+        tool.main(
+            [str(_birth_closure_out(tmp_path)), str(_product(tmp_path)), str(work)]
+        )
+        == 0
+    )
     assert not any(p.is_symlink() for p in work.rglob("*"))
 
 
@@ -101,7 +110,9 @@ def test_an_existing_work_dir_is_refused_and_left_untouched(tmp_path, capsys):
     work = tmp_path / "run"
     work.mkdir()
     (work / "keep.txt").write_text("mine\n")
-    code = tool.main([str(_birth_closure_out(tmp_path)), str(_product(tmp_path)), str(work)])
+    code = tool.main(
+        [str(_birth_closure_out(tmp_path)), str(_product(tmp_path)), str(work)]
+    )
     assert code == 2
     assert "already exists" in capsys.readouterr().err
     assert _tree(work) == {"keep.txt": b"mine\n"}
