@@ -100,6 +100,7 @@ NODE_MANIFEST = "evidence/artifact-manifest.yaml"
 NODE_RECEIPT = "evidence/compilation-receipt.yaml"
 DRIVER_FIELD = "repository_structure.conformance_driver"
 NODE_KIND = "node"
+GATE_ACTION_ENTRY_MODE = "gate_action"
 _SCHEMA_KEYS = ("fixture_ir", "conformance_ir", "harness_surface")
 
 
@@ -173,10 +174,11 @@ def _refused(
 def gate_exposure(topology: Mapping[str, Any]) -> list[str]:
     """The declarations by which a product exposes Gate actions (empty when it exposes none).
 
-    A product's interface actions reach Gate through an inbound adapter or a declared transport
-    contract. A ``dependency`` is consumed by local composition and forbids implicit Gate
-    registration and remote invocation as canonical consumption (``product_kinds.yaml``), so
-    either declaration on a non-node product is refused.
+    A product's interface actions reach Gate through an inbound adapter, a declared transport
+    contract, or a ``gate_action`` public entry mode (``consumption.public_entry_modes``, the way a
+    node declares its Gate action surface). A ``dependency`` is consumed by local composition and
+    forbids implicit Gate registration and remote invocation as canonical consumption
+    (``product_kinds.yaml``), so any of these declarations on a non-node product is refused.
     """
     exposed = []
     adapters = topology.get("adapters") or {}
@@ -187,6 +189,14 @@ def gate_exposure(topology: Mapping[str, Any]) -> list[str]:
         "transport_contract_refs"
     ):
         exposed.append("communication.transport_contract_refs")
+    consumption = topology.get("consumption") or {}
+    entry_modes = (
+        consumption.get("public_entry_modes")
+        if isinstance(consumption, Mapping)
+        else None
+    )
+    if isinstance(entry_modes, list) and GATE_ACTION_ENTRY_MODE in entry_modes:
+        exposed.append("consumption.public_entry_modes")
     return exposed
 
 

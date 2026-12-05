@@ -147,3 +147,11 @@ Additive; nothing above changes for `product.kind: node`.
   omitted. With the synthetic binding, the
   compiler's own `dependency` topology is lowered and then refused for genuine product facts (no
   declared conformance driver; its compile port has no bound implementation), never at a node stage.
+
+**Additive note (DEP-C, audit F107-1 on #107).** "Exposes Gate actions" above also covers a
+`gate_action` public entry mode: a non-node product whose `consumption.public_entry_modes` contains
+`gate_action` is refused at stage `kind` with code `dependency_declares_gate_actions` (for a
+dependency), its `field` naming `consumption.public_entry_modes`, beside `adapters.inbound` and
+`communication.transport_contract_refs`. This is the way a node declares its Gate action surface,
+and `product_kinds.yaml` forbids a dependency implicit Gate registration. `deployment_unit` is not
+part of this check.
