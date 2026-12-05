@@ -131,6 +131,26 @@ These differ by order and the added module only.
 `pytest tests/test_repo_test_fast_insertion_only.py tests/test_ci_selection_guard.py tests/scu_2026_12_audit/test_audit_114_p1_closure_census.py`
 gives 22 passed.
 
+### Re-proof after merging main @ `9208b98` (#112, #118)
+
+#112 added `tests/scu_2026_12_audit/test_audit_112_a0_census_citations.py`
+and #118 added `tests/test_scu_a3_pattern_port_obligations.py`, both in R1
+layout. I resolved the merge from this branch's `Repo.mk` by inserting each
+module at its sorted position under the new rule.
+
+The branch now has 75 modules, against 74 on main. The set difference is
+exactly `{tests/test_repo_test_fast_insertion_only.py}` added and nothing
+removed. Command and flags are identical, and there are no duplicates.
+
+`make -n` sha256:
+- main @ `9208b98`: `f174cd8d…d259`
+- branch: `b12fd438…d28a`
+
+These differ by order and the added module only.
+
+`pytest` on the insertion-only test, the guard and both newly carried modules
+gives 52 passed.
+
 ## Publication
 
 `PR_OVERLAP=ignore PR_REMEDIATE=0 l9 pr`, used only if the gate's sole overlap

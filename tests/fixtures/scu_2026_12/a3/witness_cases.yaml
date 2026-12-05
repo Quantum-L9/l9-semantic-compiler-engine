@@ -1,0 +1,135 @@
+# scu-2026-12 A3 witness cases: the oracle for tests/test_scu_a3_pattern_port_obligations.py.
+#
+# Every expected obligation below is transcribed by hand from the A5 comparative witness census
+# (docs/campaigns/scu-2026-12/A5-comparative-witness-census.md on PR #113, sections 3.2, 5.2 and
+# 7.2) and, for semantic-core-provider-adapter@1, from its pinned record
+# (Quantum-L9/.github@95015fcb semantics/architecture_patterns.yaml:57-102). It is not generated
+# by the code under test. Obligation id form: <pattern>#<operator>/<kind>:<item>.
+schema: scu-2026-12.a3.witness-cases/v1   # test-local shape, not canonical
+authority:
+  repository: Quantum-L9/.github
+  revision: 95015fcb19fa5125073d38b1f706088676853598
+  identical_at: 7ed3ac561c24443b4d687511beab8be940ef527f
+coverage_order:
+  - l9.pattern/runnable-node@1
+  - l9.pattern/semantic-core-gate-adapter@1
+  - l9.pattern/dependency-package@1
+  - l9.pattern/semantic-core-provider-adapter@1
+patterns:
+  l9.pattern/runnable-node@1:
+    structural_requirement:
+      - role:semantic_core
+      - role:node_adapter
+      - role:gate_sdk
+      - role:runtime_identity
+      - role:health_surface
+    capability_requirement:
+      - guarantee:independent_deployment
+      - guarantee:independent_health_and_readiness
+      - guarantee:independent_runtime_identity
+      - guarantee:independent_scaling_boundary
+      - guarantee:explicit_gate_admission
+      - guarantee:canonical_consumption_is_remote_invocation
+      - guarantee:canonical_deployment_is_independent_runtime
+      - architecture_obligation:gate_transport
+      - architecture_obligation:health_readiness
+      - architecture_obligation:capability_manifest
+      - architecture_obligation:receipt_support
+    forbidden_surface:
+      - forbidden:peer_import_of_server_implementation
+      - forbidden:implicit_authority_inheritance
+  l9.pattern/semantic-core-gate-adapter@1:
+    structural_requirement:
+      - role:semantic_core
+      - role:capability_adapter
+      - role:gate_sdk
+      - role:gate
+      - edge:capability_adapter-invokes->semantic_core
+      - edge:capability_adapter-uses->gate_sdk
+      - edge:gate_sdk-routes_through->gate
+    capability_requirement:
+      - guarantee:transport_does_not_become_semantic_owner
+      - guarantee:node_does_not_require_peer_urls
+      - guarantee:gate_remains_routing_authority
+      - guarantee:TransportPacket_is_used_for_routed_work
+    forbidden_surface:
+      - forbidden:direct_peer_routing_when_gate_is_required
+      - forbidden:transport_specific_semantics_in_domain_core
+      - forbidden:application_constructs_transport_authority
+  l9.pattern/dependency-package@1:
+    structural_requirement:
+      - role:semantic_core
+      - role:public_api
+      - role:consuming_process
+      - edge:consuming_process-imports->public_api
+      - edge:public_api-exposes->semantic_core
+    capability_requirement:
+      - guarantee:no_independent_constellation_identity
+      - guarantee:consumer_owns_process_lifecycle
+      - guarantee:semantic_owner_can_remain_independent_of_consumer
+      - guarantee:canonical_consumption_is_local_composition
+      - guarantee:canonical_deployment_is_consumer_bound_artifact
+    forbidden_surface:
+      - forbidden:implicit_gate_registration
+      - forbidden:separate_runtime_identity_without_explicit_node_binding
+    non_uniform_not_consumed: [lifecycle, runtime_identity]
+  l9.pattern/semantic-core-provider-adapter@1:
+    structural_requirement:
+      - role:semantic_core
+      - role:semantic_port
+      - role:provider_adapter
+      - role:provider
+      - edge:semantic_core-exposes->semantic_port
+      - edge:provider_adapter-implements->semantic_port
+      - edge:provider_adapter-binds->provider
+    capability_requirement:
+      - guarantee:provider_is_replaceable_without_semantic_owner_change
+      - guarantee:provider_specific_details_do_not_define_public_semantics
+      - guarantee:conformance_can_be_applied_independently_of_provider
+      - architecture_obligation:contract_versioning
+      - architecture_obligation:provider_binding
+      - architecture_obligation:provider_conformance
+    forbidden_surface:
+      - forbidden:provider_becomes_semantic_owner
+      - forbidden:provider_native_contract_exposed_as_domain_contract
+      - forbidden:implementation_details_define_semantics
+witnesses:
+  W-STATE:
+    topology: tests/specimens/l9-state-354a177/product-topology.yaml
+    topology_sha256: 32ce439de69f64fbaf21e2c2ccc9f9986cfc9a2c6ec98e6578a79bea0ccb3a32
+    selection:
+      - l9.pattern/runnable-node@1
+      - l9.pattern/semantic-core-gate-adapter@1
+      - l9.pattern/authority-candidate-admission@1
+      - l9.pattern/immutable-revisioned-state@1
+      - l9.pattern/provider-neutral-persistence@1
+      - l9.pattern/atomic-state-receipt-journal-outbox@1
+    counts: {structural_requirement: 20, capability_requirement: 27, forbidden_surface: 7}
+    forbidden_surface_unresolved:
+      - l9.pattern/immutable-revisioned-state@1
+      - l9.pattern/provider-neutral-persistence@1
+      - l9.pattern/atomic-state-receipt-journal-outbox@1
+    applicability_unresolved:
+      - l9.pattern/authority-candidate-admission@1
+      - l9.pattern/immutable-revisioned-state@1
+      - l9.pattern/provider-neutral-persistence@1
+      - l9.pattern/atomic-state-receipt-journal-outbox@1
+  W-COG/C1:
+    topology: docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/product-topology.yaml
+    topology_sha256: ad01c86c32abc52767d72e96e6b05eefd7d42de01bea55f06b707379c328531d
+    selection: [l9.pattern/dependency-package@1]
+    counts: {structural_requirement: 5, capability_requirement: 5, forbidden_surface: 2}
+  # The donor repository at 50621935 declares no ProductTopology: there is no selection.
+  W-COG/C0:
+    topology: null
+    selection: null
+    refusal: selected_pattern_identity
+metamorphic:
+  M1_cross_subject_invariance:
+    selection: [l9.pattern/semantic-core-provider-adapter@1]
+    counts: {structural_requirement: 7, capability_requirement: 6, forbidden_surface: 3}
+  M6_unadmitted_pattern:
+    selection: [l9.pattern/not-in-catalog@1]
+    refusal: admitted_pattern
+  M8_absent_forbidden:
+    selection: [l9.pattern/immutable-revisioned-state@1]
