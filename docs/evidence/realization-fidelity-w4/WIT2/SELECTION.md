@@ -26,13 +26,14 @@ Every candidate was read at its default-branch head (shallow clone, read-only,
 | Quantum-L9/SEO-Bot | `60be6112035cc904d44b9b7c5fdf36cec08b3ad5` | 2026-12-04T20:32:05Z |
 
 **State reference.** The brief compares against l9-state `354a177`.
-`Quantum-L9/l9-state` is outside this lane's repository set and is not readable
-from this session (anonymous git read refused; REST `403 not enabled for this
-session`), raised as a CTO-QUESTION. The State column below is therefore read
-from this repository's State specimen `tests/specimens/l9-state-711da68`
-(`Quantum-L9/l9-wip@711da684`, the E02 baseline subject), and every State cell
-is a proxy for `354a177` until that question is answered. **UNKNOWN**: whether
-`354a177` differs from the specimen on any dimension below.
+`Quantum-L9/l9-state` is outside this lane's repository set, and this lane had
+no read access to it (anonymous git read refused; REST `403 not enabled for this
+session`). Decision D4 granted read access to the audit lane only. The State
+column below is therefore read from this repository's State specimen
+`tests/specimens/l9-state-711da68` (`Quantum-L9/l9-wip@711da684`, the E02
+baseline subject) as a stand-in for `354a177`. The auditor checked that stand-in
+against l9-state `main` at `354a177e`: it matches on every scored dimension
+(audit of #92, `tests/audit/test_audit_92_runtime_shape.py` docstring).
 
 ## 2. Method
 
@@ -190,5 +191,7 @@ admitted.
 
 - No specimen `tests/specimens/witness2-*`, no `rehearsal-<sha7>/` and no
   `WITNESS2-realization.md`: each depends on a selected witness.
-- The State comparison is proxied (§1); the campaign CTO declined attaching
-  `Quantum-L9/l9-state`. The auditor checked the proxy against `354a177e`: it matches on every scored dimension.
+- The State comparison is proxied (§1). D4 granted read access to
+  `Quantum-L9/l9-state` to the audit lane only; the WIT2 lane had none. The
+  auditor checked the proxy against `354a177e`: it matches on every scored
+  dimension.
