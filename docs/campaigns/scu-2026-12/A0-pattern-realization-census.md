@@ -87,16 +87,16 @@ All other paths are in the compiler @ `08e7f34`.
 | # | Pattern (`l9.pattern/…`) | AP line | Selection | Applicability | Composition | Derivation | Realization | Verification | Consumption |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | `semantic-core-provider-adapter@1` | 57 | PRESENT K8+SEL (adapter-package only); optional K5, K9 | PARTIAL archetype closure SEL; preconditions `AP:57` not evaluated | PARTIAL CR1, CR2 recommend; CW `AP:57` | PARTIAL DP (3 obligations) | PARTIAL R8 | PARTIAL V1 | PARTIAL C4 |
-| 2 | `semantic-core-gate-adapter@1` | 103 | PRESENT K1, K3, SEL | PARTIAL kind and archetype closure; preconditions not evaluated | PARTIAL CR1, AR1; CW `AP:103` | PARTIAL DP (4 nodes, 3 edges) | PARTIAL R1 | PARTIAL V1 | PRESENT C1 |
-| 3 | `dependency-package@1` | 140 | PRESENT K2, K7, SEL; K10 | PARTIAL kind closure; admitted kind exception displaces fields (`authority/admitted/.github/product_kinds.yaml:255-267`, bound at `compiler.py:587`) | PARTIAL CR2, AR2; CW `AP:140` | PARTIAL DP | MISSING | PARTIAL V1, V2 | PRESENT C1 |
-| 4 | `runnable-node@1` | 175 | PRESENT K1, K3, SEL | PARTIAL kind and archetype closure; 4 preconditions not evaluated | PARTIAL CR1, AR1; CW `AP:175` | PARTIAL DP (4 obligations) | PARTIAL R1 | PARTIAL V1 | PRESENT C1 |
+| 2 | `semantic-core-gate-adapter@1` | 103 | PRESENT K1, K3, SEL | PARTIAL kind and archetype closure SEL (K1, K3); preconditions at `AP:103` not evaluated | PARTIAL CR1, AR1; CW `AP:103` | PARTIAL DP (4 nodes, 3 edges) | PARTIAL R1 | PARTIAL V1 | PRESENT C1 |
+| 3 | `dependency-package@1` | 140 | PRESENT K2, K7, SEL; K10 | PARTIAL kind closure; admitted kind exception displaces fields (`authority/admitted/.github/product_kinds.yaml:255-267`, bound at `compiler.py:587`) | PARTIAL CR2, AR2; CW `AP:140` | PARTIAL DP | MISSING | PARTIAL V1, V2 | PARTIAL C1 (renderer is kind-generic, `src/l9_semantic_compiler/product/compiler.py:3545-3567`; no dependency product document observed) |
+| 4 | `runnable-node@1` | 175 | PRESENT K1, K3, SEL | PARTIAL kind and archetype closure SEL (K1, K3); 4 preconditions at `AP:175` not evaluated | PARTIAL CR1, AR1; CW `AP:175` | PARTIAL DP (4 obligations) | PARTIAL R1 | PARTIAL V1 | PRESENT C1 |
 | 5 | `reference-model-conformance@1` | 211 | PARTIAL K10 declared; optional K5, K9; CR1, CR2 recommend | MISSING | PARTIAL CR1, CR2; CW `AP:211` | PARTIAL DP (5 nodes, 4 edges) | PARTIAL R3 (compiler self) | MISSING | PARTIAL C4 |
 | 6 | `fixture-backed-conformance@1` | 249 | PARTIAL optional K5, K9; CR1 recommend | MISSING | PARTIAL CR1 | PARTIAL DP | PARTIAL R2 | MISSING | PARTIAL C4 |
 | 7 | `canonical-source-derived-projections@1` | 286 | PARTIAL CR4 requires on properties that no compiler input carries | MISSING | PARTIAL CR4 | PARTIAL DP | PARTIAL R7 | MISSING | PRESENT C2 |
 | 8 | `global-plus-domain-layering@1` | 323 | MISSING | MISSING | MISSING | PARTIAL DP | MISSING | MISSING | PRESENT C2 |
 | 9 | `control-plane-execution-plane-separation@1` | 343 | MISSING | MISSING | MISSING | PARTIAL DP | MISSING | MISSING | PRESENT C2 |
-| 10 | `authority-candidate-admission@1` | 363 | PRESENT K3, SEL; CR1 | PARTIAL archetype closure; no preconditions declared | PARTIAL CR1 | PARTIAL DP | MISSING | PARTIAL V1, V3 | PRESENT C2, C3 |
-| 11 | `immutable-revisioned-state@1` | 386 | PRESENT K4, SEL; CR3 | PARTIAL archetype closure; no preconditions declared | PARTIAL CR3 | PARTIAL DP (4 nodes) | MISSING | PARTIAL V1 | PRESENT C2 |
+| 10 | `authority-candidate-admission@1` | 363 | PRESENT K3, SEL; CR1 | PARTIAL archetype closure SEL (K3); no preconditions declared in `AP:363` (X5) | PARTIAL CR1 | PARTIAL DP | MISSING | PARTIAL V1, V3 | PRESENT C2, C3 |
+| 11 | `immutable-revisioned-state@1` | 386 | PRESENT K4, SEL; CR3 | PARTIAL archetype closure SEL (K4); no preconditions declared in `AP:386` (X5) | PARTIAL CR3 | PARTIAL DP (4 nodes) | MISSING | PARTIAL V1 | PRESENT C2 |
 | 12 | `atomic-state-receipt-journal-outbox@1` | 405 | PARTIAL optional K6; CR3 recommend | MISSING | PARTIAL CR3; CW `AP:405` | PARTIAL DP | MISSING | MISSING | PARTIAL C4 |
 | 13 | `provider-neutral-persistence@1` | 426 | PARTIAL optional K5, K6; CR3 recommend | MISSING | PARTIAL CR3; CW (from `AP:405`) | PARTIAL DP (4 nodes) | MISSING | MISSING | PARTIAL C4 |
 | 14 | `read-model-non-authority@1` | 444 | MISSING | MISSING | PARTIAL CW (from `AP:461`) | PARTIAL DP | MISSING | MISSING | PRESENT C2 |
@@ -112,7 +112,7 @@ All other paths are in the compiler @ `08e7f34`.
 | 24 | `harvest-promote-recompile@1` | 686 | MISSING | MISSING | MISSING | PARTIAL DP | MISSING | MISSING | PARTIAL C4 |
 
 Totals. Selection is PRESENT for 6 patterns and PARTIAL for 8. Applicability, composition, derivation and
-verification are PRESENT for none. Realization is PARTIAL for 9 patterns, each hand-built. Consumption is PRESENT for 9.
+verification are PRESENT for none. Realization is PARTIAL for 9 patterns, each hand-built. Consumption is PRESENT for 8.
 
 ## Cross-cutting missing connections
 
