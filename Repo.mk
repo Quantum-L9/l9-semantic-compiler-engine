@@ -166,6 +166,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_build_rehearsal_venv_harness.py \
 		tests/test_behavior_pilot_c3.py \
 		tests/test_provider_compatibility.py \
+		tests/test_scu_a3_pattern_port_obligations.py \
 		tests/test_missing_node_inputs.py \
 		tests/audit/test_audit_92_runtime_shape.py \
 		tests/audit/test_audit_99_frontier.py \
@@ -180,8 +181,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_release_identity.py \
 		tests/test_release_build.py \
 		tests/test_scu_p0_auditor_admission_witness.py \
-		tests/audit/test_audit_115_precondition_after_p2.py \
-		tests/test_scu_a3_pattern_port_obligations.py
+		tests/audit/test_audit_115_precondition_after_p2.py
 
 # The whole suite. Core's required check runs it only on events it does not
 # judge for expense (workflow_dispatch); run it locally before a release.
