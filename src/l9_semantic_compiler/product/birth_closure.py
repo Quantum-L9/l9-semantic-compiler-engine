@@ -64,7 +64,10 @@ from ..passes.birth_requirements import (
     birth_class,
     conformance_requirement,
 )
-from ..passes.driver_factory import resolve_driver_factory
+from ..passes.driver_factory import (
+    declared_harness_data_files,
+    resolve_driver_factory,
+)
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .compiler import (
     SemanticCompiler,
@@ -372,7 +375,9 @@ def compile_birth_closure(
         "artifact_manifest": f"{NODE_DIR}/{NODE_MANIFEST}",
         "artifact_manifest_digest": node.receipt["output"]["digest"],
         "source_revision": str(source_revision).strip(),
-        "driver_factory": record.get("driver_factory"),
+        "driver_factory": _driver_factory_with_data_files(
+            record.get("driver_factory"), topology, repository, repo_root, requirements
+        ),
         "profile_refs": requirement["profile_refs"],
         "authority_revision": authority_revision,
         "authority_status": binding["authority_status"],
@@ -392,6 +397,30 @@ def compile_birth_closure(
         closure["fixture_case_sets"] = [dict(entry) for entry in sets]
     files[CLOSURE_FILE] = _json_bytes(closure)
     return BirthClosure(requirements, files, node)
+
+
+def _driver_factory_with_data_files(
+    factory: Any,
+    topology: Mapping[str, Any],
+    repository: Mapping[str, Any],
+    repo_root: Path,
+    requirements: dict[str, Any],
+) -> Any:
+    """The closure's driver factory, with ``data_files`` when declared files exist (G1-C).
+
+    ``data_files`` is omitted when there are none, so a closure whose harness reads no declared
+    product file is byte-identical to before. The bounding ``harness_data_files_undeclared``
+    unknown is recorded in the birth requirements, never in the closure contract.
+    """
+    if not isinstance(factory, Mapping):
+        return factory
+    entries, unknowns = declared_harness_data_files(
+        topology, repository, repo_root, str(factory.get("harness_root") or "")
+    )
+    requirements["conformance"]["unknowns"] = unknowns
+    if not entries:
+        return factory
+    return {**factory, "data_files": entries}
 
 
 def _fixture_ir_from(

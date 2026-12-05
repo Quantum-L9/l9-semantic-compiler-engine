@@ -194,3 +194,27 @@ def test_the_state_requirements_record_the_undeclared_data_files_unknown(built):
     requirements = json.loads((out / "birth-requirements.json").read_text())
     codes = [u["code"] for u in requirements["conformance"]["unknowns"]]
     assert codes == [DATA_FILES_UNDECLARED]
+
+
+def test_no_declared_data_files_leaves_the_closure_factory_byte_identical():
+    from l9_semantic_compiler.product.birth_closure import (
+        _driver_factory_with_data_files,
+        _json_bytes,
+    )
+
+    topology, repository = _declarations()
+    factory = {
+        "digest": "sha256:" + "a" * 64,
+        "driver": "l9_state_conformance_harness.driver:create_driver",
+        "harness_root": "contracts",  # the declared surface lies inside it: no data file
+        "import_root": "src",
+        "module_path": "src/l9_state_conformance_harness/driver.py",
+    }
+    requirements = {"conformance": {}}
+    emitted = _driver_factory_with_data_files(
+        factory, topology, repository, SPECIMEN, requirements
+    )
+    assert "data_files" not in emitted
+    assert _json_bytes({"driver_factory": emitted}) == _json_bytes(
+        {"driver_factory": factory}
+    )
