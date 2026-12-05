@@ -29,6 +29,15 @@ is the one revision the compiler lock's sources are bound at, the copied lock's
 The Python API keeps ``schemas_dir`` / ``authority_revision`` as labelled explicit overrides for
 reproducing earlier runs; the command line offers neither.
 
+``--prepare-into DIR`` instead only prepares the rehearsal copy at ``DIR/<specimen name>`` (the
+copy every rehearsal runs on; see :func:`product_copy`) and prints its path. It takes no rehearsal
+flag and refuses a copy that already exists. That copy is the ``--source-root`` for
+``l9-semantic-compiler birth-closure`` and the ``product/`` of the independent runner's work
+directory (``tools/runner_workdir.py``)::
+
+    python tools/rehearse_product.py tests/specimens/l9-state-354a177 --compiler-root . \\
+        --prepare-into PREP
+
 Example (the State 711da68 run of record)::
 
     python tools/rehearse_product.py tests/specimens/l9-state-711da68 --compiler-root . \\
@@ -129,7 +138,25 @@ def authority_source_revision(authority: dict[str, Any]) -> str:
     return revisions.pop()
 
 
-def _product_copy(specimen: Path, compiler_root: Path, into: Path) -> Path:
+def product_copy(specimen: Path, compiler_root: Path, into: Path) -> Path:
+    """Prepare the rehearsal copy of *specimen* at ``into/<specimen name>`` and return it.
+
+    The specimen's plain files, the compiler's ``authority/admitted/.github``, the extracted
+    ``source.tar.gz`` (``data`` filter), an empty ``tests/`` validation root, and a
+    ``semantics.lock.yaml`` carrying the compiler lock's authority with ``effective_revision`` at
+    the revision of the copied bytes (:func:`authority_source_revision`). The specimen itself is
+    never written. This is the copy every rehearsal runs on; ``--prepare-into`` exposes it alone,
+    for ``birth-closure`` and the independent runner's ``product/`` (W4-EVO FRONTIER M2).
+    """
+    # The lock is parsed and checked before anything is copied, so a bad lock writes nothing.
+    lock = yaml.safe_load((compiler_root / "semantics.lock.yaml").read_text())
+    authority = {
+        k: lock["authority"][k]
+        for k in ("repository", "baseline_revision", "current_global_sources")
+    }
+    authority["effective_revision"] = (
+        f"{authority['repository']}@{authority_source_revision(authority)}"
+    )
     root = into / specimen.name
     shutil.copytree(specimen, root)
     shutil.copytree(
@@ -142,14 +169,6 @@ def _product_copy(specimen: Path, compiler_root: Path, into: Path) -> Path:
             tar.extractall(root, filter="data")
     # A declared validation root the specimen does not carry (product tests are not evidence here).
     (root / "tests").mkdir(exist_ok=True)
-    lock = yaml.safe_load((compiler_root / "semantics.lock.yaml").read_text())
-    authority = {
-        k: lock["authority"][k]
-        for k in ("repository", "baseline_revision", "current_global_sources")
-    }
-    authority["effective_revision"] = (
-        f"{authority['repository']}@{authority_source_revision(authority)}"
-    )
     (root / "semantics.lock.yaml").write_text(
         yaml.safe_dump(
             {"schema": lock["schema"], "authority": authority}, sort_keys=False
@@ -178,6 +197,10 @@ def derived_inputs(
         },
     }
     return schemas, revision, inputs
+
+
+# The name rehearsals and earlier evidence (W4-STATE) used; the same function.
+_product_copy = product_copy
 
 
 def rehearse_specimen(
@@ -291,12 +314,25 @@ def rehearse_specimen(
     return document
 
 
+# M4: the schemas and the authority revision are derived (derived_inputs), never rehearsal flags.
+_REHEARSAL_REQUIRED = ("driver", "out")
+_REHEARSAL_ONLY = (*_REHEARSAL_REQUIRED, "python", "venv_receipt")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("specimen", type=Path)
     parser.add_argument("--compiler-root", type=Path, required=True)
-    parser.add_argument("--driver", required=True, help="module:factory")
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--prepare-into",
+        type=Path,
+        help=(
+            "only prepare the rehearsal copy at PREPARE_INTO/<specimen name>, print its path "
+            "and stop (no rehearsal flags; the copy must not exist)"
+        ),
+    )
+    parser.add_argument("--driver", help="module:factory")
+    parser.add_argument("--out", type=Path)
     parser.add_argument(
         "--python",
         help="rehearsal-only venv interpreter; omit to stop before execution",
@@ -304,6 +340,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--venv-receipt", type=Path)
     parser.add_argument("--timeout", type=int, default=900)
     args = parser.parse_args(argv)
+    if args.prepare_into is not None:
+        given = [k for k in _REHEARSAL_ONLY if getattr(args, k) is not None]
+        if given:
+            parser.error(
+                "--prepare-into takes no rehearsal flags: "
+                + ", ".join("--" + k.replace("_", "-") for k in given)
+            )
+        target = args.prepare_into / args.specimen.name
+        if target.exists():
+            print(f"REFUSED: {target} already exists", file=sys.stderr)
+            return 2
+        try:
+            prepared = product_copy(
+                args.specimen, args.compiler_root, args.prepare_into
+            )
+        except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
+            print(f"REFUSED: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 2
+        print(prepared)
+        return 0
+    missing = [k for k in _REHEARSAL_REQUIRED if getattr(args, k) is None]
+    if missing:
+        parser.error(
+            "the following arguments are required: "
+            + ", ".join("--" + k.replace("_", "-") for k in missing)
+        )
     if (args.python is None) != (args.venv_receipt is None):
         parser.error("--python and --venv-receipt go together")
     document = rehearse_specimen(
