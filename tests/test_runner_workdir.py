@@ -170,3 +170,22 @@ def test_a_work_dir_inside_a_source_tree_is_refused_before_anything_is_written(
     assert tool.main([str(out), str(product), str(work)]) == 2
     assert "inside" in capsys.readouterr().err
     assert not work.exists()
+
+
+@pytest.mark.parametrize(
+    ("raw", "needle"),
+    [
+        (b"{not json\n", "unparseable JSON"),
+        (b"\xff\xfe{}", "unparseable JSON"),
+        (b'{"schema": NaN}', "non-finite"),
+    ],
+    ids=["invalid-json", "invalid-utf8", "non-finite"],
+)
+def test_an_unparseable_closure_is_a_typed_refusal(tmp_path, capsys, raw, needle):
+    # F104-1 class: every parse of an input refuses with a typed error, never a traceback.
+    out = _birth_closure_out(tmp_path)
+    (out / "conformance" / "closure.json").write_bytes(raw)
+    work = tmp_path / "run"
+    assert tool.main([str(out), str(_product(tmp_path)), str(work)]) == 2
+    assert needle in capsys.readouterr().err
+    assert not work.exists()

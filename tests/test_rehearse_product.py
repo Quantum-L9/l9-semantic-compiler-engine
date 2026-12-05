@@ -248,3 +248,34 @@ def test_prepare_into_refuses_an_existing_copy(tmp_path, capsys):
     assert code == 2
     assert "already exists" in capsys.readouterr().err
     assert list((tmp_path / specimen.name).iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "lock",
+    [
+        "authority: [unclosed\n",
+        "schema: x\nauthority:\n  repository: r\n  baseline_revision: b\n  current_global_sources: {}\n",
+    ],
+    ids=["unparseable", "no-source-revision"],
+)
+def test_prepare_into_refuses_a_bad_compiler_lock_before_copying(
+    tmp_path, capsys, lock
+):
+    # F104-1 class on the M2 path: a bad input is a typed refusal, and nothing is written.
+    compiler_root = tmp_path / "compiler"
+    (compiler_root / "authority/admitted/.github").mkdir(parents=True)
+    (compiler_root / "semantics.lock.yaml").write_text(lock)
+    specimen = _ROOT / "tests/specimens/l9-state-354a177"
+    into = tmp_path / "prep"
+    code = tool.main(
+        [
+            str(specimen),
+            "--compiler-root",
+            str(compiler_root),
+            "--prepare-into",
+            str(into),
+        ]
+    )
+    assert code == 2
+    assert capsys.readouterr().err.startswith("REFUSED:")
+    assert not (into / specimen.name).exists()

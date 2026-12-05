@@ -144,6 +144,15 @@ def product_copy(specimen: Path, compiler_root: Path, into: Path) -> Path:
     never written. This is the copy every rehearsal runs on; ``--prepare-into`` exposes it alone,
     for ``birth-closure`` and the independent runner's ``product/`` (W4-EVO FRONTIER M2).
     """
+    # The lock is parsed and checked before anything is copied, so a bad lock writes nothing.
+    lock = yaml.safe_load((compiler_root / "semantics.lock.yaml").read_text())
+    authority = {
+        k: lock["authority"][k]
+        for k in ("repository", "baseline_revision", "current_global_sources")
+    }
+    authority["effective_revision"] = (
+        f"{authority['repository']}@{authority_source_revision(authority)}"
+    )
     root = into / specimen.name
     shutil.copytree(specimen, root)
     shutil.copytree(
@@ -156,14 +165,6 @@ def product_copy(specimen: Path, compiler_root: Path, into: Path) -> Path:
             tar.extractall(root, filter="data")
     # A declared validation root the specimen does not carry (product tests are not evidence here).
     (root / "tests").mkdir(exist_ok=True)
-    lock = yaml.safe_load((compiler_root / "semantics.lock.yaml").read_text())
-    authority = {
-        k: lock["authority"][k]
-        for k in ("repository", "baseline_revision", "current_global_sources")
-    }
-    authority["effective_revision"] = (
-        f"{authority['repository']}@{authority_source_revision(authority)}"
-    )
     (root / "semantics.lock.yaml").write_text(
         yaml.safe_dump(
             {"schema": lock["schema"], "authority": authority}, sort_keys=False
@@ -317,7 +318,14 @@ def main(argv: list[str] | None = None) -> int:
         if target.exists():
             print(f"REFUSED: {target} already exists", file=sys.stderr)
             return 2
-        print(product_copy(args.specimen, args.compiler_root, args.prepare_into))
+        try:
+            prepared = product_copy(
+                args.specimen, args.compiler_root, args.prepare_into
+            )
+        except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
+            print(f"REFUSED: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 2
+        print(prepared)
         return 0
     missing = [k for k in _REHEARSAL_REQUIRED if getattr(args, k) is None]
     if missing:

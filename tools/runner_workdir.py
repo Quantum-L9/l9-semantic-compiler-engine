@@ -76,6 +76,24 @@ def _contained(base: Path, value: Any, where: str) -> Path:
     return target
 
 
+def _load_json(path: Path) -> Any:
+    """Parse one JSON input; any read or decode failure is a typed refusal, never a traceback.
+
+    Like the runner's own reader (``l9_conformance/closure.py:128-137``), a non-finite number
+    (``NaN``, ``Infinity``) is refused: it is not canonical JSON.
+    """
+
+    def _no_constant(token: str) -> Any:
+        raise Refused(f"{path}: non-finite number {token} is not canonical JSON")
+
+    try:
+        return json.loads(path.read_bytes(), parse_constant=_no_constant)
+    except OSError as exc:
+        raise Refused(f"{path}: unreadable: {exc}") from exc
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise Refused(f"{path}: unparseable JSON: {exc}") from exc
+
+
 def check(birth_closure_out: Path, product_root: Path, work: Path) -> Path:
     """Check every input the runner's layout needs; return the closure directory to copy."""
     if work.exists():
@@ -84,7 +102,7 @@ def check(birth_closure_out: Path, product_root: Path, work: Path) -> Path:
     closure_file = closure_dir / "closure.json"
     if not closure_file.is_file() or closure_file.is_symlink():
         raise Refused(f"no regular closure.json at {closure_file}")
-    document = json.loads(closure_file.read_text(encoding="utf-8"))
+    document = _load_json(closure_file)
     if not isinstance(document, dict) or document.get("schema") != CLOSURE_SCHEMA:
         raise Refused(f"closure.json schema is not {CLOSURE_SCHEMA}")
     for field in CLOSURE_PATH_FIELDS:
