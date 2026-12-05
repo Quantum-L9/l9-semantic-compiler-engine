@@ -111,6 +111,26 @@ Their sha256 is `ca0583115518cd2fbf393282fea44185294654ae6ee76ec76b759996eb672a8
 lines of the recipe. The command line, the rule line and the rest of `Repo.mk`
 are untouched.
 
+### Re-proof after merging main @ `4b14517` (#114)
+
+#114 appended `tests/scu_2026_12_audit/test_audit_114_p1_closure_census.py`
+in R1 layout. That edited R1's last line, which is the overlap class this lane
+removes. I resolved the merge from this branch's `Repo.mk` by inserting that
+module at its sorted position, which is the new rule.
+
+The branch now has 73 modules, against 72 on main. The set difference is
+exactly `{tests/test_repo_test_fast_insertion_only.py}` added and nothing
+removed. Command and flags are identical, and there are no duplicates.
+
+`make -n` sha256:
+- main @ `4b14517`: `e3c24a81…0d59`
+- branch: `f7163fea…a951`
+
+These differ by order and the added module only.
+
+`pytest tests/test_repo_test_fast_insertion_only.py tests/test_ci_selection_guard.py tests/scu_2026_12_audit/test_audit_114_p1_closure_census.py`
+gives 22 passed.
+
 ## Publication
 
 `PR_OVERLAP=ignore PR_REMEDIATE=0 l9 pr`, used only if the gate's sole overlap
