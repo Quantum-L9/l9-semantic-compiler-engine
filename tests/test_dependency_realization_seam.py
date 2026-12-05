@@ -61,21 +61,25 @@ BASE_NODE_SELECTION = {
     "product_kind": "node",
     "selection": "unique_applicable_catalog_entry",
 }
+# Release 0.19.0 version restamp: the closure, conformance IR, fixture IR, case file, requirements
+# and manifest embed compiler_version, so these pins moved from their 0.18.0 values. Proof: with
+# only SemanticCompiler.version set back to 0.18.0, this closure reproduces every 0.18.0 pin
+# (docs/release/v0.19.0/NODE-IDENTITY.md). Values are tool output, not typed.
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "b9574025c4e2901a240a3ecc9de70e72464482cd2c2699ea5be45bc960941e2c"
+        "6a5db6b94908564dba3945605b381a0943dac3e638e6062909ec46a50ca2e7f9"
     ),
     "conformance-ir.json": (
-        "d19ecbea9de292c8c19464140327a01d2b9729c0560f9996d93465de4af73c45"
+        "b407537518f1a15ed468e265d0e04fa491a362385cced90e7b78090f7a964b3d"
     ),
     "fixture-ir.json": (
-        "e541272bb884cb0090720685b38c1004f196fee1bca09f3640680da5be6d776a"
+        "ebb90aaf4caba8477ac59bb4db2efd13fa3b3ac0fb9a54133a2e388dd5f90350"
     ),
     "suite/conftest.py": (
         "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07"
     ),
     "suite/l9_conformance_cases.json": (
-        "b939cdfdafa24cbb2d7e682b2812e6affb35a6c3a912c1f3ce04851ffbf8340c"
+        "7c89f037fd5f489e962cf3828b30ac301d0256b98fe8b1f72ea8c8cdacd6b4c7"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -85,10 +89,10 @@ BASE_NODE_CLOSURE_FILES = {
     ),
 }
 BASE_NODE_REQUIREMENTS = (
-    "9217c85efa3ab353e402e317274fce774df6a07b3a955ce0ad2bed15edd54ebd"
+    "4aca09514ac50ef195f5979f2d22c8e49d50c85a272859d2cc578a9495489b64"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:6b0dc4c95107a4f6eff8f9295a90cabcf3e84f6f406dc40f3e7ff75e143ee539"
+    "sha256:a8c0e81027037c6b3f420c9e5f8a4600e76e2037b53bc665ee97fbd333073880"
 )
 
 

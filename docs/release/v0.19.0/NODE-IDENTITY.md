@@ -104,6 +104,13 @@ that each of these files is byte-identical once the version input is equal.
   and this file satisfies both.
 - `tests/test_rehearse_product.py`: the `conformance_ir` pin, taken from the test's own output at the head.
 
+### Version-coupled test pins regenerated for 0.19.0
+
+| Test pin | Proof |
+|---|---|
+| `tests/test_dependency_realization_seam.py` `BASE_NODE_CLOSURE_FILES` (moved: , , , ; unchanged: , , ), `BASE_NODE_REQUIREMENTS`, `BASE_NODE_MANIFEST` | [`seam-restamp-proof.json`](seam-restamp-proof.json): with only `SemanticCompiler.version` set to `0.18.0`, the head's closure reproduces **every** 0.18.0 pin (files, requirements, manifest: all match); at `0.19.0` exactly the files listed as moved, the requirements and the manifest change. The pins now hold the tool-produced 0.19.0 values; the assertion is unchanged. |
+| `tests/test_rehearse_product.py` `conformance_ir` | the value the test itself produces at the head; the IR embeds `compiler_version` |
+
 ## Reproduce
 
 ```bash
