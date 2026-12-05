@@ -1,20 +1,24 @@
 """SCU P2: computed membership closure (campaign scu-2026-12).
 
-``I_effective = I_explicit ∪ I_required_by_selected_contracts``, bounded to one reference edge:
-the contract records a profile's own selectors select (the roots), through each root's
-``source_invariants``, into the invariant ledger. The closure runs inside selector execution and
-is re-proven by selection equivalence; the receipt names every member with its provenance.
+``I_effective = I_explicit ∪ I_required_by_selected_contracts`` is ONE selector operation, a
+placeholder for the operation the Foundation's successor of ``l9.selector-model/global@1`` will
+name. A successor profile opts in by listing ``MEMBERSHIP_CLOSURE_SELECTOR`` among its
+``invariants`` selectors. The operation takes exactly one hop: from every contract the profile's
+``contracts`` selectors select (any selector form), through ``source_invariants``, into the
+invariant ledger. It runs inside selector execution, selection equivalence re-proves it, and the
+receipt names every member with its provenance.
 
-The profile-level opt-in (``membership_closure``) is pending admission at Quantum-L9/.github, so
-it is reachable only inside ``pending_admission_membership_closure()``. These tests are the only
-callers. The fixture is the exact ``semantics/`` tree of the admitted revision the compiler pins
-(``FIXTURE.yaml``); every edit below is made in a temporary repository, never to the fixture.
+The operation is pending admission, so it is reachable only inside
+``pending_admission_membership_closure()``. These tests are its only callers. The fixture is the
+exact ``semantics/`` tree of the admitted revision the compiler pins (``FIXTURE.yaml``). Every
+edit below is a new commit in a temporary repository, never a change to the fixture.
 
 Spec: ``docs/campaigns/scu-2026-12/P2-computed-closure.spec.md``.
 """
 
 from __future__ import annotations
 
+import copy
 import functools
 import hashlib
 import importlib.util
@@ -25,6 +29,7 @@ from typing import Any
 import pytest
 import yaml
 
+from l9_semantic_compiler.engine.canonical import normalize
 from l9_semantic_compiler.engine.compiler import ProjectionRequest, SemanticCompiler
 from l9_semantic_compiler.engine.errors import (
     InvalidProfile,
@@ -33,24 +38,34 @@ from l9_semantic_compiler.engine.errors import (
     UnknownSemanticOperator,
 )
 from l9_semantic_compiler.engine.registry import CanonicalAuthority
+from l9_semantic_compiler.engine.selectors import select_records
 from l9_semantic_compiler.passes import projection as projection_pass
 from l9_semantic_compiler.passes.projection import (
-    MEMBERSHIP_CLOSURE_FIELD,
-    MEMBERSHIP_CLOSURE_PROTOCOL,
+    MEMBERSHIP_CLOSURE_OPERATION,
+    MEMBERSHIP_CLOSURE_SELECTOR,
+    close_membership,
     pending_admission_membership_closure,
 )
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures/scu_2026_12/p2"
 MANIFEST = yaml.safe_load((FIXTURE / "FIXTURE.yaml").read_text("utf-8"))
 REPOSITORY = MANIFEST["provenance"]["source_repository"]
-OPT_IN = {MEMBERSHIP_CLOSURE_FIELD: {"protocol": MEMBERSHIP_CLOSURE_PROTOCOL}}
 
 CONFORMANCE_V1 = "l9.projection/contracts-conformance@1"
 CONFORMANCE_V2 = "l9.projection/contracts-conformance@2"
+AUDITOR_V1 = "l9.projection/auditor-execution@1"
+AUDITOR_V2 = "l9.projection/auditor-execution@2"
+PLANNER_VALUE_V1 = "l9.projection/strategic-planner-value@1"
+PLANNER_VALUE_V2 = "l9.projection/strategic-planner-value@2"
 AUDIT_INVARIANT = "L9-AUDIT-001"
 AUDIT_CONTRACT = "l9.contract/independent-audit@1"
-PLANNER_VALUE = "l9.projection/strategic-planner-value@1"
 PROBE = "l9.projection/scu-p2-closure-probe@1"
+#: Admitted profiles that are NOT closed over their selected contracts at the fixture revision,
+#: with the invariants closure adds (P1 census §7.1, audit finding F114-1).
+NOT_CLOSED = {
+    PLANNER_VALUE_V1: ["L9-DERIVED-001"],
+    CONFORMANCE_V1: [AUDIT_INVARIANT],
+}
 
 
 def _load_helper():
@@ -71,6 +86,16 @@ def _members() -> dict[str, bytes]:
     return helper.members(FIXTURE / MANIFEST["archive"]["path"])
 
 
+def _ledger(name: str) -> Any:
+    return yaml.safe_load(_members()[f"semantics/{name}"].decode("utf-8"))
+
+
+def _admitted_profiles() -> dict[str, dict[str, Any]]:
+    return {
+        p["id"]: p for p in _ledger("projection_profiles.yaml")["projection_profiles"]
+    }
+
+
 class Authority:
     """The fixture committed into a temporary repository; edits are new commits there."""
 
@@ -88,16 +113,24 @@ class Authority:
         self.revision = helper.git(self.root, "rev-parse", "HEAD")
         return self.revision
 
-    def opt_in(self, profile_ref: str) -> str:
-        """Add only the opt-in to an existing profile: no selector, schema or ledger edit."""
+    def add_profile(self, record: dict[str, Any]) -> str:
+        return self.edit(
+            "projection_profiles.yaml",
+            lambda document: document["projection_profiles"].append(record),
+        )
 
-        def mutate(document: dict[str, Any]) -> None:
-            (record,) = [
-                p for p in document["projection_profiles"] if p["id"] == profile_ref
-            ]
-            record.update(OPT_IN)
+    def add_closure_successor(self, predecessor: str, successor: str) -> str:
+        """The opt-in: a successor entry whose invariant selectors add only the operation.
 
-        return self.edit("projection_profiles.yaml", mutate)
+        The predecessor stays byte-identical. The successor keeps every predecessor selector,
+        so no selection is removed, and it differs only by id, ``successor_of`` and the one
+        operation selector: zero manual membership edits.
+        """
+        record = copy.deepcopy(_admitted_profiles()[predecessor])
+        record["id"] = successor
+        record["successor_of"] = predecessor
+        record["sources"]["invariants"]["selectors"].append(MEMBERSHIP_CLOSURE_SELECTOR)
+        return self.add_profile(record)
 
     def open(self) -> CanonicalAuthority:
         return CanonicalAuthority(self.root, self.revision, repository=REPOSITORY)
@@ -142,6 +175,11 @@ def _receipt(result, source_ref: str) -> dict[str, Any]:
     return json.loads(emitted.receipt_path.read_text("utf-8"))
 
 
+def _closure_criterion(result) -> dict[str, Any]:
+    receipt = _receipt(result, "l9.source/invariants@1")
+    return receipt["verification_basis"]["criteria"]["membership_closure"]
+
+
 def _closure_gap(payloads: dict[str, Any]) -> list[str]:
     """Invariants cited by projected contracts but absent from projected invariants (P0 test)."""
     selected = {i["id"] for i in payloads["l9.source/invariants@1"]["invariants"]}
@@ -151,6 +189,16 @@ def _closure_gap(payloads: dict[str, Any]) -> list[str]:
         for invariant in contract.get("source_invariants") or ()
     }
     return sorted(cited - selected)
+
+
+def _close_admitted(profile: dict[str, Any]) -> dict[str, Any]:
+    """The operation applied to an admitted profile's own selectors, over the fixture ledgers."""
+    return close_membership(
+        _ledger("contracts.yaml"),
+        profile["sources"]["contracts"]["selectors"],
+        _ledger("invariants.yaml"),
+        profile["sources"]["invariants"]["selectors"],
+    )
 
 
 # -- fixture -------------------------------------------------------------------------------------
@@ -195,45 +243,74 @@ def test_every_admitted_profile_compiles_byte_identically(tmp_path: Path) -> Non
     assert len(compiled) == MANIFEST["baseline"]["compiled_profiles"]
 
 
-def test_no_admitted_profile_declares_the_opt_in() -> None:
-    for catalog, key in (
-        ("semantics/projection_profiles.yaml", "projection_profiles"),
-        ("semantics/composition_profiles.yaml", "profiles"),
-    ):
-        document = yaml.safe_load(_members()[catalog].decode("utf-8"))
-        assert all(MEMBERSHIP_CLOSURE_FIELD not in p for p in document[key])
-    assert MEMBERSHIP_CLOSURE_FIELD.encode() not in b"".join(_members().values())
+def test_no_admitted_profile_uses_the_operation() -> None:
+    assert MEMBERSHIP_CLOSURE_SELECTOR.encode() not in b"".join(_members().values())
+    for profile in _admitted_profiles().values():
+        assert not projection_pass.uses_membership_closure(profile), profile["id"]
 
 
-# -- the opt-in is reachable only through the pending-admission switch ----------------------------
+# -- the operation is reachable only through the pending-admission switch -------------------------
 
 
-def test_opt_in_is_refused_outside_the_pending_admission_switch(
+def test_operation_is_refused_outside_the_pending_admission_switch(
     authority: Authority, tmp_path: Path
 ) -> None:
-    authority.opt_in(CONFORMANCE_V1)
+    authority.add_closure_successor(AUDITOR_V1, AUDITOR_V2)
     with pytest.raises(UnknownSemanticOperator) as raised:
-        authority.project(CONFORMANCE_V1, tmp_path / "out")
-    assert raised.value.diagnostics["field"] == MEMBERSHIP_CLOSURE_FIELD
+        authority.project(AUDITOR_V2, tmp_path / "out")
+    assert raised.value.diagnostics["operation"] == MEMBERSHIP_CLOSURE_OPERATION
     assert "pending_admission" in raised.value.diagnostics
     assert not (tmp_path / "out").exists()
 
 
-def test_opt_in_with_another_protocol_is_refused(
+def test_operation_outside_the_invariants_selectors_is_refused(
     authority: Authority, tmp_path: Path
 ) -> None:
-    def mutate(document: dict[str, Any]) -> None:
-        (record,) = [
-            p for p in document["projection_profiles"] if p["id"] == CONFORMANCE_V1
-        ]
-        record[MEMBERSHIP_CLOSURE_FIELD] = {
-            "protocol": "l9.membership-closure/transitive@1"
-        }
-
-    authority.edit("projection_profiles.yaml", mutate)
+    record = copy.deepcopy(_admitted_profiles()[AUDITOR_V1])
+    record["id"] = AUDITOR_V2
+    record["successor_of"] = AUDITOR_V1
+    record["sources"]["contracts"]["selectors"].append(MEMBERSHIP_CLOSURE_SELECTOR)
+    authority.add_profile(record)
     with pending_admission_membership_closure():
-        with pytest.raises(UnknownSemanticOperator):
-            authority.project(CONFORMANCE_V1, tmp_path / "out")
+        with pytest.raises(InvalidProfile):
+            authority.project(AUDITOR_V2, tmp_path / "out")
+
+
+# -- the operation reproduces closed admitted selections, and names the open ones -----------------
+
+
+def test_operation_reproduces_every_closed_admitted_selection_exactly() -> None:
+    """Over every admitted profile with contracts and invariants: closed ones are unchanged.
+
+    For a closed profile the operation adds nothing, and its effective selection equals the
+    profile's own selection byte for byte. Exactly the recorded open profiles gain members.
+    """
+    invariants = _ledger("invariants.yaml")
+    opened: dict[str, list[str]] = {}
+    checked = 0
+    for ref, profile in _admitted_profiles().items():
+        sources = profile.get("sources") or {}
+        if "contracts" not in sources or "invariants" not in sources:
+            continue
+        closed = _close_admitted(profile)
+        checked += 1
+        if closed["added"]:
+            opened[ref] = closed["added"]
+            continue
+        own, _ = select_records(invariants, sources["invariants"]["selectors"])
+        effective, _ = select_records(invariants, closed["selectors"])
+        assert normalize(effective) == normalize(own), ref
+    assert opened == NOT_CLOSED
+    assert (
+        checked == MANIFEST["closure_census"]["profiles_with_contracts_and_invariants"]
+    )
+
+
+def test_operation_reports_strategic_planner_value_as_not_closed() -> None:
+    closed = _close_admitted(_admitted_profiles()[PLANNER_VALUE_V1])
+    assert closed["added"] == ["L9-DERIVED-001"]
+    (member,) = [m for m in closed["members"] if m["id"] == "L9-DERIVED-001"]
+    assert member["provenance"] == "required_by:l9.contract/projection@1"
 
 
 # -- the auditor-admission subject compiles with zero manual membership edits ---------------------
@@ -247,30 +324,47 @@ def test_without_closure_the_auditor_subject_has_the_recorded_gap(
     assert _closure_gap(payloads) == [AUDIT_INVARIANT]
 
 
-def test_closure_admits_the_auditor_subject_with_zero_membership_edits(
+def test_closure_reproduces_the_admitted_hand_edited_auditor_successor(
     authority: Authority, tmp_path: Path
 ) -> None:
-    """P0 equivalent: the opt-in alone closes contracts-conformance@1 over independent-audit@1.
+    """P0 equivalent: the operation over contracts-conformance@1 needs no membership edit.
 
-    The closed selection equals the admitted hand-edited successor @2 byte for byte, so the
-    successor's manual membership edit is exactly what the closure computes.
+    The admitted successor @2 is @1 plus one hand-added exact-id selector for L9-AUDIT-001.
+    The operation applied to @1's own selectors yields @2's projected invariant selection byte
+    for byte, with L9-AUDIT-001 required by independent-audit@1. (contracts-conformance@1 binds
+    a payload schema to its own exact ref, so an opt-in successor of it needs its own schema at
+    the Foundation; the selection is what this compiler computes, and it matches.)
     """
     successor = _payloads(authority.project(CONFORMANCE_V2, tmp_path / "v2"))
-    authority.opt_in(CONFORMANCE_V1)
-    with pending_admission_membership_closure():
-        result = authority.project(CONFORMANCE_V1, tmp_path / "v1")
-    assert result.result == "pass"
-    payloads = _payloads(result)
-    assert _closure_gap(payloads) == []
-    assert payloads["l9.source/invariants@1"] == successor["l9.source/invariants@1"]
-    members = _receipt(result, "l9.source/invariants@1")["verification_basis"][
-        "criteria"
-    ]["membership_closure"]["members"]
-    added = [m for m in members if m["provenance"] != "explicit"]
+    closed = _close_admitted(_admitted_profiles()[CONFORMANCE_V1])
+    effective, _ = select_records(_ledger("invariants.yaml"), closed["selectors"])
+    assert normalize(effective) == successor["l9.source/invariants@1"]
+    added = [m for m in closed["members"] if m["provenance"] != "explicit"]
     assert added == [
         {"id": AUDIT_INVARIANT, "provenance": f"required_by:{AUDIT_CONTRACT}"}
     ]
-    assert len(members) == 34
+    assert len(closed["members"]) == 34
+
+
+def test_auditor_execution_successor_compiles_through_the_operation(
+    authority: Authority, tmp_path: Path
+) -> None:
+    """End to end on a CTO-named first candidate: auditor-execution@2 = @1 + the operation.
+
+    auditor-execution@1 is closed, so its successor projects the same invariants, now proven
+    by the operation rather than by hand enumeration.
+    """
+    own = _payloads(authority.project(AUDITOR_V1, tmp_path / "v1"))
+    authority.add_closure_successor(AUDITOR_V1, AUDITOR_V2)
+    with pending_admission_membership_closure():
+        result = authority.project(AUDITOR_V2, tmp_path / "v2")
+    assert result.result == "pass"
+    payloads = _payloads(result)
+    assert payloads["l9.source/invariants@1"] == own["l9.source/invariants@1"]
+    assert _closure_gap(payloads) == []
+    assert {m["provenance"] for m in _closure_criterion(result)["members"]} == {
+        "explicit"
+    }
 
 
 # -- receipts ------------------------------------------------------------------------------------
@@ -279,61 +373,57 @@ def test_closure_admits_the_auditor_subject_with_zero_membership_edits(
 def test_receipt_keeps_its_criteria_and_names_every_member_with_provenance(
     authority: Authority, tmp_path: Path
 ) -> None:
-    authority.opt_in(CONFORMANCE_V1)
+    _add_probe(authority, invariant_edge=False)
     with pending_admission_membership_closure():
-        result = authority.project(CONFORMANCE_V1, tmp_path / "out")
+        result = authority.project(PROBE, tmp_path / "out")
     receipt = _receipt(result, "l9.source/invariants@1")
     criteria = receipt["verification_basis"]["criteria"]
     for name in ("selection_equivalence", "source_currentness", "projection_digest"):
         assert criteria[name]["status"] == "pass", name
     closure = criteria["membership_closure"]
     assert closure["status"] == "pass"
-    assert closure["protocol"] == MEMBERSHIP_CLOSURE_PROTOCOL
+    assert closure["operation"] == MEMBERSHIP_CLOSURE_OPERATION
     assert closure["edge"] == "source_invariants"
     projected = [
         i["id"] for i in _payloads(result)["l9.source/invariants@1"]["invariants"]
     ]
     assert [m["id"] for m in closure["members"]] == projected
-    assert all(
-        m["provenance"] == "explicit"
-        or m["provenance"].startswith("required_by:l9.contract/")
-        for m in closure["members"]
-    )
-    contracts = authority.open().resolve_source(
-        authority.open().resolve_profile(CONFORMANCE_V1).catalog, "contracts"
+    opened = authority.open()
+    contracts = opened.resolve_source(
+        opened.resolve_profile(PROBE).catalog, "contracts"
     )
     assert closure["roots"]["ref"] == contracts.ref
     assert closure["roots"]["digest"] == contracts.document.digest
+    assert closure["roots"]["selected"] == ["l9.contract/authority-boundary@1"]
     inputs = [(i["ref"], i["digest"]) for i in receipt["inputs"]]
     assert (contracts.ref, contracts.document.digest) in inputs
     # The sibling contracts artifact is not a closure target and carries no closure criterion.
-    assert (
-        "membership_closure"
-        not in _receipt(result, "l9.source/contracts@1")["verification_basis"][
-            "criteria"
-        ]
-    )
+    sibling = _receipt(result, "l9.source/contracts@1")["verification_basis"][
+        "criteria"
+    ]
+    assert "membership_closure" not in sibling
 
 
 def test_closure_output_is_deterministic(authority: Authority, tmp_path: Path) -> None:
-    authority.opt_in(CONFORMANCE_V1)
+    _add_probe(authority, invariant_edge=False)
     with pending_admission_membership_closure():
-        first = authority.project(CONFORMANCE_V1, tmp_path / "a")
-        second = authority.project(CONFORMANCE_V1, tmp_path / "b")
-    assert [
-        (e.digest, e.path.read_bytes(), e.receipt_path.read_bytes())
-        for e in first.artifacts
-    ] == [
-        (e.digest, e.path.read_bytes(), e.receipt_path.read_bytes())
-        for e in second.artifacts
-    ]
+        first = authority.project(PROBE, tmp_path / "a")
+        second = authority.project(PROBE, tmp_path / "b")
+
+    def emitted(result) -> list[tuple[str, bytes, bytes]]:
+        return [
+            (e.digest, e.path.read_bytes(), e.receipt_path.read_bytes())
+            for e in result.artifacts
+        ]
+
+    assert emitted(first) == emitted(second)
 
 
-# -- bounded: one edge, no second hop ------------------------------------------------------------
+# -- bounded: one hop, no second hop -------------------------------------------------------------
 
 
 def _add_probe(authority: Authority, *, invariant_edge: bool) -> None:
-    """A fixture-only profile: one explicit invariant, one contract root, the opt-in.
+    """A fixture-only profile: one explicit invariant, one contract root, the operation.
 
     ``l9.contract/authority-boundary@1`` cites L9-AUTH-001 and L9-AUTH-002.
     ``l9.contract/monotonic-subordination@1`` (not selected) also cites L9-AUTH-001, plus
@@ -341,29 +431,27 @@ def _add_probe(authority: Authority, *, invariant_edge: bool) -> None:
     With ``invariant_edge`` the member L9-AUTH-002 itself carries a ``source_invariants`` edge to
     L9-MONOTONIC-001: following it would be the same edge applied twice.
     """
-
-    def profiles(document: dict[str, Any]) -> None:
-        document["projection_profiles"].append(
-            {
-                "id": PROBE,
-                "class": "consumer",
-                "consumer": "scu-p2-test",
-                "purpose": "Fixture-only probe of the bounded membership closure.",
-                "sources": {
-                    "invariants": {
-                        "selectors": ['$.invariants[?(@.id=="L9-UNKNOWN-001")]']
-                    },
-                    "contracts": {
-                        "selectors": [
-                            '$.contracts[?(@.id=="l9.contract/authority-boundary@1")]'
-                        ]
-                    },
+    authority.add_profile(
+        {
+            "id": PROBE,
+            "class": "consumer",
+            "consumer": "scu-p2-test",
+            "purpose": "Fixture-only probe of the bounded membership-closure operation.",
+            "sources": {
+                "invariants": {
+                    "selectors": [
+                        '$.invariants[?(@.id=="L9-UNKNOWN-001")]',
+                        MEMBERSHIP_CLOSURE_SELECTOR,
+                    ]
                 },
-                **OPT_IN,
-            }
-        )
-
-    authority.edit("projection_profiles.yaml", profiles)
+                "contracts": {
+                    "selectors": [
+                        '$.contracts[?(@.id=="l9.contract/authority-boundary@1")]'
+                    ]
+                },
+            },
+        }
+    )
     if invariant_edge:
 
         def invariants(document: dict[str, Any]) -> None:
@@ -394,14 +482,23 @@ def test_closure_does_not_follow_a_second_hop(
     assert projected == [i for i in ledger if i in expected]  # canonical ledger order
     for second_hop in ("L9-MONOTONIC-001", "L9-OWNER-001"):
         assert second_hop not in projected
-    members = _receipt(result, "l9.source/invariants@1")["verification_basis"][
-        "criteria"
-    ]["membership_closure"]["members"]
-    assert {m["id"]: m["provenance"] for m in members} == {
+    assert {
+        m["id"]: m["provenance"] for m in _closure_criterion(result)["members"]
+    } == {
         "L9-UNKNOWN-001": "explicit",
         "L9-AUTH-001": "required_by:l9.contract/authority-boundary@1",
         "L9-AUTH-002": "required_by:l9.contract/authority-boundary@1",
     }
+
+
+def test_whole_collection_contract_selection_supplies_every_root() -> None:
+    """Roots are every selected contract, whatever the selector form (F114-1)."""
+    contracts = _ledger("contracts.yaml")
+    closed = close_membership(
+        contracts, ["$.contracts"], _ledger("invariants.yaml"), []
+    )
+    assert closed["roots"] == [c["id"] for c in contracts["contracts"]]
+    assert AUDIT_INVARIANT in closed["added"]
 
 
 def test_a_cited_invariant_absent_from_the_ledger_fails_closed(
@@ -424,6 +521,13 @@ def test_a_cited_invariant_absent_from_the_ledger_fails_closed(
     assert not (tmp_path / "out").exists()
 
 
+def test_a_non_string_citation_fails_closed() -> None:
+    contracts = copy.deepcopy(_ledger("contracts.yaml"))
+    contracts["contracts"][0]["source_invariants"] = [7]
+    with pytest.raises(InvalidProfile, match="not an exact identifier"):
+        close_membership(contracts, ["$.contracts"], _ledger("invariants.yaml"), [])
+
+
 def test_a_closure_target_is_never_projected_without_its_root_source(
     authority: Authority, tmp_path: Path
 ) -> None:
@@ -443,18 +547,17 @@ def test_a_closure_target_is_never_projected_without_its_root_source(
 def test_closure_does_not_relax_an_admitted_schema_enum(
     authority: Authority, tmp_path: Path
 ) -> None:
-    """strategic-planner-value@1 selects l9.contract/projection@1, which cites L9-DERIVED-001.
+    """strategic-planner-value@2 = @1 + the operation: closure adds L9-DERIVED-001.
 
-    Its admitted v1 payload schema pins the invariant ids by ``enum``. Closure adds the cited
-    invariant, and the unchanged schema refuses it: membership is computed, the schema check
+    The admitted v1 payload schema it shares with @1 pins the invariant ids by ``enum``. The
+    unchanged schema refuses the closed selection: membership is computed, the schema check
     stays, and the projection fails closed instead of either being dropped (P1 census Q1).
     """
     schema = "semantics/strategic_planner_value_projection.schema.yaml"
-    before = _members()[schema]
-    authority.opt_in(PLANNER_VALUE)
+    authority.add_closure_successor(PLANNER_VALUE_V1, PLANNER_VALUE_V2)
     with pending_admission_membership_closure():
         with pytest.raises(StructuralValidationFailed) as raised:
-            authority.project(PLANNER_VALUE, tmp_path / "out")
+            authority.project(PLANNER_VALUE_V2, tmp_path / "out")
     assert "enum" in json.dumps(raised.value.diagnostics)
-    assert (authority.root / schema).read_bytes() == before
+    assert (authority.root / schema).read_bytes() == _members()[schema]
     assert not (tmp_path / "out").exists()

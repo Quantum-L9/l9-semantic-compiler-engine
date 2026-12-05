@@ -306,23 +306,31 @@ _PROJECTION_MECHANICAL = frozenset(
 _PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
 
 # -- computed membership closure (SCU P2, pending admission) -----------------------------------
-# I_effective = I_explicit ∪ I_required_by_selected_contracts. The closure follows exactly one
-# declared reference edge: from the contract records the profile's own selectors select (the
-# roots), through each root's ``source_invariants``, into the invariant ledger. It never walks
-# further (no invariant -> contract -> invariant second hop, no contract -> contract edge), and
-# its members keep canonical ledger order. It is evaluated inside selector execution by adding
-# one exact-id selector per required invariant the profile does not already select, so the
-# result is still a selection of the canonical source and selection equivalence re-proves it.
+# I_effective = I_explicit ∪ I_required_by_selected_contracts, as ONE selector operation (the
+# Foundation's successor of l9.selector-model/global@1 will name it; this is its placeholder).
+# A profile uses it by listing ``MEMBERSHIP_CLOSURE_SELECTOR`` among its ``invariants``
+# selectors. The operation takes exactly one hop: the roots are every contract record the
+# profile's ``contracts`` selectors select (exact id, whole collection, wildcard or filter
+# alike); each root contributes the ids in its canonical ``source_invariants``; nothing those
+# invariants reference is followed (no transitive walk, no governed_by traversal). The
+# profile's other ``invariants`` selectors are the explicit set. The operation is realized by
+# one exact-id selector per required invariant not already selected, so the result is still a
+# selection of the canonical source, kept in canonical ledger order, and selection equivalence
+# re-proves it. A reference that does not resolve fails closed (L9-UNKNOWN-001). It is the
+# check the .github validator runs as RC-017, RC-028, RC-037 and DOMAIN-006; the compiler held
+# no copy of that loop before, so this is its only one here.
 #
-# The profile-level opt-in is pending admission: the Foundation successor that names the field
-# and protocol has not been relayed. Until it is, a profile carrying the field is refused unless
-# the caller explicitly enters ``pending_admission_membership_closure()``, which only tests and
-# fixtures do. No admitted profile declares the field, so admitted output is unchanged.
-MEMBERSHIP_CLOSURE_FIELD = "membership_closure"
-MEMBERSHIP_CLOSURE_PROTOCOL = "l9.membership-closure/contract-source-invariants@1"
+# Pending admission: until the operation is admitted, a profile using it is refused unless the
+# caller explicitly enters ``pending_admission_membership_closure()``, which only tests and
+# fixtures do. No admitted profile uses it, so admitted output is unchanged. The opt-in is a
+# successor profile entry whose selector uses the operation, never a field on an admitted one.
+MEMBERSHIP_CLOSURE_OPERATION = "l9.selector/closure-over-source-invariants@pending"
+MEMBERSHIP_CLOSURE_SELECTOR = (
+    "$.invariants[?(@.id in $.contracts[*].source_invariants)]"
+)
 MEMBERSHIP_CLOSURE_PENDING_ADMISSION = (
-    "scu-2026-12 P2: the profile-level membership-closure opt-in awaits its Foundation "
-    "successor candidate in Quantum-L9/.github"
+    "scu-2026-12 P2: the membership-closure selector operation awaits its Foundation "
+    "successor of l9.selector-model/global@1 in Quantum-L9/.github"
 )
 _CLOSURE_ROOTS = "contracts"
 _CLOSURE_EDGE = "source_invariants"
@@ -334,7 +342,7 @@ _closure_switch: ContextVar[bool] = ContextVar(
 
 @contextmanager
 def pending_admission_membership_closure() -> Iterator[None]:
-    """Enable the pending-admission closure opt-in for this context only (tests and fixtures)."""
+    """Enable the pending-admission closure operation for this context only (tests, fixtures)."""
     token = _closure_switch.set(True)
     try:
         yield
@@ -590,7 +598,9 @@ def _forbidden_criteria(
     source_class: str,
     source: CanonicalDocument,
     payload: Any,
+    selectors: list[str],
 ) -> dict[str, dict[str, Any]]:
+    """``selectors`` are the source class's effective selectors (closure-expanded if any)."""
     tokens = profile.record.get("forbidden")
     if tokens is None:
         return {}
@@ -615,10 +625,7 @@ def _forbidden_criteria(
                 definition,
                 source_class,
                 source,
-                (profile.record.get("sources") or {})
-                .get(source_class, {})
-                .get("selectors")
-                or [],
+                selectors,
                 payload,
             )
         )
@@ -1050,42 +1057,52 @@ def _check_profile_fields(
         )
 
 
+def uses_membership_closure(record: dict[str, Any]) -> bool:
+    """Whether a profile record lists the closure operation among any of its selectors."""
+    sources = record.get("sources")
+    return isinstance(sources, dict) and any(
+        isinstance(spec, dict)
+        and isinstance(spec.get("selectors"), list)
+        and MEMBERSHIP_CLOSURE_SELECTOR in spec["selectors"]
+        for spec in sources.values()
+    )
+
+
 def _check_closure_opt_in(record: dict[str, Any], profile_ref: str) -> None:
-    """Admit the closure opt-in only under the pending-admission switch, in its one shape."""
+    """Admit the closure operation only under the pending-admission switch, in its one place."""
     if not _closure_switch.get():
         raise UnknownSemanticOperator(
-            "membership closure is pending admission and is not realizable for this profile",
+            "the membership-closure selector operation is pending admission",
             diagnostics={
                 "profile_ref": profile_ref,
-                "field": MEMBERSHIP_CLOSURE_FIELD,
+                "operation": MEMBERSHIP_CLOSURE_OPERATION,
+                "selector": MEMBERSHIP_CLOSURE_SELECTOR,
                 "pending_admission": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
             },
         )
-    declaration = record[MEMBERSHIP_CLOSURE_FIELD]
-    if declaration != {"protocol": MEMBERSHIP_CLOSURE_PROTOCOL}:
-        raise UnknownSemanticOperator(
-            "membership closure declares a protocol this compiler cannot realize",
-            diagnostics={
-                "profile_ref": profile_ref,
-                "declared": declaration,
-                "supported": {"protocol": MEMBERSHIP_CLOSURE_PROTOCOL},
-            },
-        )
-    sources = record.get("sources")
-    missing = [
+    sources = record["sources"]
+    misplaced = [
         cls
-        for cls in (_CLOSURE_ROOTS, _CLOSURE_TARGET)
-        if not isinstance(sources, dict) or cls not in sources
+        for cls, spec in sources.items()
+        if cls != _CLOSURE_TARGET
+        and MEMBERSHIP_CLOSURE_SELECTOR in (spec.get("selectors") or [])
     ]
-    if missing:
+    target = (sources.get(_CLOSURE_TARGET) or {}).get("selectors") or []
+    if misplaced or target.count(MEMBERSHIP_CLOSURE_SELECTOR) != 1:
         raise InvalidProfile(
-            "membership closure requires the profile to declare its root and target classes",
-            diagnostics={"profile_ref": profile_ref, "undeclared": missing},
+            "the membership-closure operation appears exactly once, among invariants selectors",
+            diagnostics={"profile_ref": profile_ref, "misplaced": misplaced},
+        )
+    if _CLOSURE_ROOTS not in sources:
+        raise InvalidProfile(
+            "the membership-closure operation requires a contracts source to take roots from",
+            diagnostics={"profile_ref": profile_ref, "undeclared": [_CLOSURE_ROOTS]},
         )
 
 
 def _closure_reference(value: Any, root: Any) -> str:
     # An id is spliced into an exact-id selector, so it must be a plain selector string literal.
+    # A non-string citation means closure cannot be decided, so it fails closed.
     if not isinstance(value, str) or not value or '"' in value or "\\" in value:
         raise InvalidProfile(
             "membership closure root cites a reference that is not an exact identifier",
@@ -1113,39 +1130,34 @@ def _record_ids(payload: Any, collection: str, context: str) -> list[str]:
     return ids
 
 
-def membership_closure(
-    authority: CanonicalAuthority, profile: ResolvedProfile
-) -> dict[str, Any] | None:
-    """The computed closure of a profile that opts in, or None for every other profile.
+def close_membership(
+    roots_document: Any,
+    roots_selectors: list[str],
+    target_document: Any,
+    explicit_selectors: list[str],
+) -> dict[str, Any]:
+    """The closure operation over canonical documents: one hop, deterministic, fail closed.
 
-    Bounded to one edge: the roots are the contract records the profile's own selectors
-    select; each root contributes the ids in its canonical ``source_invariants``; nothing those
-    invariants reference is followed. Returns the effective target selectors (the declared ones,
-    then one exact-id selector per required invariant not already selected, in root order) and
-    every member of the effective target selection in canonical ledger order, each with its
-    provenance: ``explicit`` or ``required_by:<first selected root that cites it>``.
+    ``roots_selectors`` select the root contracts in any selector form. Each root's canonical
+    ``source_invariants`` are required; ``explicit_selectors`` (possibly empty) are kept as they
+    are. Returns the effective target selectors (explicit, then one exact-id selector per
+    required id not already selected, in root order), the ids that closure added, the selected
+    roots, and every effective member in canonical ledger order with its provenance: ``explicit``
+    or ``required_by:<first selected root that cites it>``.
     """
-    if MEMBERSHIP_CLOSURE_FIELD not in profile.record:
-        return None
-    _check_closure_opt_in(profile.record, profile.ref)
-    sources = profile.record["sources"]
-    roots_source = authority.resolve_source(profile.catalog, _CLOSURE_ROOTS)
-    target_source = authority.resolve_source(profile.catalog, _CLOSURE_TARGET)
-    roots_payload, _ = select_records(
-        roots_source.document.document, sources[_CLOSURE_ROOTS]["selectors"]
-    )
+    roots_payload, _ = select_records(roots_document, roots_selectors)
     root_ids = _record_ids(roots_payload, _CLOSURE_ROOTS, "roots")
     # The edge is read from the canonical root record, not from the selected fields, so a
     # profile selecting only some contract fields still closes over the whole citation.
     canonical_roots = {
         record.get("id"): record
-        for record in (roots_source.document.document.get(_CLOSURE_ROOTS) or [])
+        for record in (roots_document.get(_CLOSURE_ROOTS) or [])
         if isinstance(record, dict)
     }
-    explicit_payload, _ = select_records(
-        target_source.document.document, sources[_CLOSURE_TARGET]["selectors"]
-    )
-    explicit = set(_record_ids(explicit_payload, _CLOSURE_TARGET, "explicit"))
+    explicit: set[str] = set()
+    if explicit_selectors:
+        explicit_payload, _ = select_records(target_document, explicit_selectors)
+        explicit = set(_record_ids(explicit_payload, _CLOSURE_TARGET, "explicit"))
     required_by: dict[str, str] = {}
     for root in root_ids:
         cited = canonical_roots[root].get(_CLOSURE_EDGE) or []
@@ -1157,11 +1169,16 @@ def membership_closure(
         for value in cited:
             required_by.setdefault(_closure_reference(value, root), root)
     added = [ref for ref in required_by if ref not in explicit]
-    selectors = list(sources[_CLOSURE_TARGET]["selectors"]) + [
+    selectors = list(explicit_selectors) + [
         f'$.{_CLOSURE_TARGET}[?(@.id=="{ref}")]' for ref in added
     ]
+    if not selectors:
+        raise InvalidProfile(
+            "membership closure selects no invariant: no explicit selector and no cited root",
+            diagnostics={"roots": root_ids},
+        )
     # A cited invariant absent from the ledger fails here, closed, as a missing selector result.
-    effective, _ = select_records(target_source.document.document, selectors)
+    effective, _ = select_records(target_document, selectors)
     members = [
         {
             "id": ref,
@@ -1172,7 +1189,35 @@ def membership_closure(
         for ref in _record_ids(effective, _CLOSURE_TARGET, "effective")
     ]
     return {
-        "protocol": MEMBERSHIP_CLOSURE_PROTOCOL,
+        "selectors": selectors,
+        "added": added,
+        "roots": root_ids,
+        "members": members,
+    }
+
+
+def membership_closure(
+    authority: CanonicalAuthority, profile: ResolvedProfile
+) -> dict[str, Any] | None:
+    """The computed closure of a profile that uses the operation, or None for every other one."""
+    if not uses_membership_closure(profile.record):
+        return None
+    _check_closure_opt_in(profile.record, profile.ref)
+    sources = profile.record["sources"]
+    roots_source = authority.resolve_source(profile.catalog, _CLOSURE_ROOTS)
+    target_source = authority.resolve_source(profile.catalog, _CLOSURE_TARGET)
+    closed = close_membership(
+        roots_source.document.document,
+        sources[_CLOSURE_ROOTS]["selectors"],
+        target_source.document.document,
+        [
+            s
+            for s in sources[_CLOSURE_TARGET]["selectors"]
+            if s != MEMBERSHIP_CLOSURE_SELECTOR
+        ],
+    )
+    return {
+        "operation": MEMBERSHIP_CLOSURE_OPERATION,
         "pending_admission": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
         "target_source_class": _CLOSURE_TARGET,
         "roots": {
@@ -1180,11 +1225,11 @@ def membership_closure(
             "ref": roots_source.ref,
             "digest": roots_source.document.digest,
             "path": roots_source.document.path,
-            "selected": root_ids,
+            "selected": closed["roots"],
         },
         "edge": _CLOSURE_EDGE,
-        "selectors": selectors,
-        "members": members,
+        "selectors": closed["selectors"],
+        "members": closed["members"],
     }
 
 
@@ -1223,11 +1268,7 @@ def resolve_projection_profile(
 ) -> ResolvedProfile:
     profile = authority.resolve_profile(profile_ref)
     record = profile.record
-    mechanical = _PROJECTION_MECHANICAL
-    if MEMBERSHIP_CLOSURE_FIELD in record:
-        _check_closure_opt_in(record, profile_ref)
-        mechanical = mechanical | {MEMBERSHIP_CLOSURE_FIELD}
-    _check_profile_fields(record, mechanical, _PROJECTION_DECLARED)
+    _check_profile_fields(record, _PROJECTION_MECHANICAL, _PROJECTION_DECLARED)
     declared_protocol(record, profile_ref)
     sources = record.get("sources")
     if not isinstance(sources, dict) or not sources:
@@ -1245,6 +1286,8 @@ def resolve_projection_profile(
                 "projection source declaration must consist of a selector list",
                 diagnostics={"profile_ref": profile_ref, "source_class": source_class},
             )
+    if uses_membership_closure(record):
+        _check_closure_opt_in(record, profile_ref)
     if "breaking_changes" in record and "successor_of" not in record:
         raise InvalidProfile("breaking_changes requires a declared successor_of")
     if "successor_of" in record:
@@ -1540,7 +1583,7 @@ def verify_projection_artifact(
         # artifact through selection equivalence above rather than being receipted here.
         criteria["membership_closure"] = _criterion(
             "pass",
-            protocol=closure["protocol"],
+            operation=closure["operation"],
             pending_admission=closure["pending_admission"],
             roots={
                 key: closure["roots"][key]
@@ -1563,7 +1606,13 @@ def verify_projection_artifact(
     if "successor_of" in profile.record:
         criteria["successor_of"] = _succession_criterion(authority, profile)
     criteria.update(
-        _forbidden_criteria(profile, source_class, source.document, artifact["payload"])
+        _forbidden_criteria(
+            profile,
+            source_class,
+            source.document,
+            artifact["payload"],
+            _selectors_for(profile, source_class, closure),
+        )
     )
     criteria.update(
         _declared_constraints(profile.record, _PROJECTION_DECLARED - {"forbidden"})

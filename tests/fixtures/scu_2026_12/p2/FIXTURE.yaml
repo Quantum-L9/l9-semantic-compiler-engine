@@ -31,3 +31,8 @@ baseline:
   command: PYTHONPATH=<main src> python3 tests/fixtures/scu_2026_12/p2/compile_all.py
     tests/fixtures/scu_2026_12/p2/semantics.tar.gz <empty workdir>
   compiled_profiles: 74
+closure_census:
+  profiles_with_contracts_and_invariants: 35
+  not_closed_at_source_revision:
+    l9.projection/strategic-planner-value@1: [L9-DERIVED-001]
+    l9.projection/contracts-conformance@1: [L9-AUDIT-001]
