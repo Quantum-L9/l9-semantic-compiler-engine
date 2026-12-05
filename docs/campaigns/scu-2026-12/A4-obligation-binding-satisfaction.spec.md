@@ -33,6 +33,19 @@ reproduces.
 - **Matching** is exact equality of a normalized token: lower case, with whitespace, `-`, `.`, `/` and
   `:` replaced by `_`. It compares the obligation's value with a declared key or scalar value of a
   binding, or of the topology. Nothing is fuzzy or substring-based.
+- **Only affirming declarations count.** This follows audit F120-1. A mapping key declares its own
+  token only when its value affirms it: `true`, a non-empty mapping or list, or a non-empty string
+  that is not a negation (`false`, `no`, `none`, `absent`, `disabled`, `off`, `null`). Other values
+  never count:
+  - `false`, `null`, an empty collection, a negating string, or a value whose meaning is unknown
+    here, such as a number, never declares the key's token.
+  - On a binding, such a value cannot SATISFY an obligation, so the result stays UNRESOLVED.
+  - On the topology, such a value is neither declared presence nor proven absence, so a
+    `forbidden_surface` obligation stays UNRESOLVED unless a forbidden list proves its absence.
+  - Negating scalar values are never tokens.
+
+  The witness tables did not change: both SATISFIED results for State come from a declared scalar
+  value, and the Cog result comes from a forbidden list.
 - **Binding applicability** uses only declared fields:
   - When a binding declares `applies_to`, every key must equal its declared topology counterpart. The
     only key the catalog uses, `product_kind`, is compared with `product.kind`. An `applies_to` key with

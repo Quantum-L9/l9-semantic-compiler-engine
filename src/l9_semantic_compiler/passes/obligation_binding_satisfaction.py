@@ -78,13 +78,42 @@ def normalize_token(value: Any) -> str | None:
     return text or None
 
 
+# Scalar values that negate the key holding them. A key is a declaration of its own token only
+# when its value affirms it (see _key_affirms); these never do.
+_NEGATING_VALUES = frozenset(
+    {"false", "no", "none", "absent", "disabled", "off", "null"}
+)
+
+
+def _key_affirms(value: Any) -> bool:
+    """Whether a mapping value affirms its key as declared present.
+
+    ``True``, a non-empty mapping or list, and a non-empty string that is not a negation affirm.
+    ``False``, ``None``, empty collections, negating strings and values whose meaning is unknown
+    here (numbers) do not: a key is never a declaration on name alone (L9-COMPAT-001), and a
+    contrary or unknown value is never counted as evidence for it (L9-UNKNOWN-001).
+    """
+    if value is True:
+        return True
+    if isinstance(value, (Mapping, list)):
+        return bool(value)
+    if isinstance(value, str):
+        token = normalize_token(value)
+        return token is not None and token not in _NEGATING_VALUES
+    return False
+
+
 def _declared_tokens(value: Any, path: str = "") -> Iterator[tuple[str, str]]:
-    """Every (normalized token, field path) a declared document carries: keys and scalars."""
+    """Every (normalized token, field path) a declared document affirms: keys and scalars.
+
+    A key is yielded only when its value affirms it (:func:`_key_affirms`); scalar values are
+    yielded as declared, except negating ones.
+    """
     if isinstance(value, Mapping):
         for key in sorted(value, key=str):
             child = f"{path}.{key}" if path else str(key)
             token = normalize_token(key)
-            if token is not None:
+            if token is not None and _key_affirms(value[key]):
                 yield token, child
             yield from _declared_tokens(value[key], child)
     elif isinstance(value, list):
@@ -92,7 +121,7 @@ def _declared_tokens(value: Any, path: str = "") -> Iterator[tuple[str, str]]:
             yield from _declared_tokens(item, f"{path}[{index}]")
     else:
         token = normalize_token(value)
-        if token is not None:
+        if token is not None and token not in _NEGATING_VALUES:
             yield token, path
 
 
@@ -180,7 +209,9 @@ def _topology_token_index(topology: Mapping) -> dict[str, dict[str, list[str]]]:
                     m in str(key).lower() for m in _ABSENCE_KEY_MARKERS
                 )
                 token = normalize_token(key)
-                if token is not None and not absence:
+                # A key declares presence only when its value affirms it; a negated or unknown
+                # value is neither presence nor proven absence.
+                if token is not None and not absence and _key_affirms(value[key]):
                     index.setdefault(token, {"absence": [], "presence": []})[
                         "presence"
                     ].append(child)
@@ -190,7 +221,7 @@ def _topology_token_index(topology: Mapping) -> dict[str, dict[str, list[str]]]:
                 visit(item, f"{path}[{i}]", in_absence)
         else:
             token = normalize_token(value)
-            if token is not None:
+            if token is not None and token not in _NEGATING_VALUES:
                 index.setdefault(token, {"absence": [], "presence": []})[
                     "absence" if in_absence else "presence"
                 ].append(path)

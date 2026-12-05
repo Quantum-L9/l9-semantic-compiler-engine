@@ -292,3 +292,53 @@ def test_the_command_emits_satisfaction_alongside_the_ir_and_keeps_its_default(
     assert plain_ir["kind"] == "port_obligation_ir"
     assert combined["port_obligation_ir"] == plain_ir
     assert combined["binding_satisfaction"]["kind"] == obs.SATISFACTION_KIND
+
+
+@pytest.mark.parametrize(
+    ("value", "satisfied"),
+    [
+        (True, True),
+        ("required", True),
+        (["x"], True),
+        (False, False),
+        (None, False),
+        ("disabled", False),
+        ("none", False),
+        ([], False),
+        (0, False),
+    ],
+)
+def test_a_key_declares_its_token_only_when_its_value_affirms_it(value, satisfied):
+    """F120-1 generalized: a key name alone is never a declaration; its value must affirm it."""
+    ir = {
+        "kind": "port_obligation_ir",
+        "obligation_digest": "sha256:synthetic",
+        "subject": None,
+        "obligations": [
+            {
+                "id": "p#capability_requirement/guarantee:capability_x",
+                "operator": "capability_requirement",
+                "value": "capability_x",
+                "trace": {},
+            }
+        ],
+    }
+    catalog = {
+        "artifact_id": obs.BINDING_CATALOG_ARTIFACT,
+        "bindings": [
+            {
+                "id": "synthetic@1",
+                "class": "target",
+                "applies_to": {"product_kind": "node"},
+                "target": {"capability_x": value},
+            }
+        ],
+    }
+    result = obs.resolve_binding_satisfaction(
+        port_obligation_ir=ir,
+        binding_catalog=catalog,
+        topology={"product": {"kind": "node"}},
+        pending_admission_gate=GATE,
+    )
+    status = result["records"][0]["status"]
+    assert status == (obs.SATISFIED if satisfied else obs.UNRESOLVED)
