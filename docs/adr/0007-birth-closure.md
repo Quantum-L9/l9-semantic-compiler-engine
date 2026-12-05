@@ -106,3 +106,52 @@ is the semantic digest the conformance IR's `subject.fixture_ir_digest` binds.
   `contracts/STATE_HARNESS_CONTRACTS.yaml`, which nothing declares, so it still fails at the runner. A generic
   RepositorySpec declaration of harness data files is routed to `Quantum-L9/.github`; its consumer is a later
   lane. A real l9-state closure also requires l9-state to declare `workflow.calculus_ref` (G10-P).
+
+## Amendment 2026-12-05: the Node stage is for `node` only (DEP-C, directive D11)
+
+Additive; nothing above changes for `product.kind: node`.
+
+- **Binding selection is product-kind aware** (`passes/binding_selection.py`). A binding applies
+  when it is a `class: target` entry whose `applies_to.product_kind` is the product's kind; its
+  target technology and transport are the binding's own, never a compiler constant. For `node` the
+  admitted catalog still resolves exactly `l9.binding/python-gate-node@1`. A kind with no applicable
+  binding is a typed `UNRESOLVED_REFERENCE` naming the kind and the catalog revision; for
+  `dependency` against the admitted catalog @95015fcb it also names `Quantum-L9/.github#305`, where
+  the dependency binding is pending admission. There is no fallback to another kind's binding.
+- **Birth closure is product-kind aware.** Stages 13-15 (`compile_node`), strict birth-ready and
+  the closure's `artifact_*` fields run or appear only for `node`. For any other kind the closure:
+  - never invokes node-build, never requires Gate transport and never emits constellation identity
+    (no Gate registration, no `node_id`);
+  - refuses a product that exposes Gate actions through an inbound adapter or a transport contract
+    (stage `kind`, `dependency_declares_gate_actions`; basis: `product_kinds.yaml` forbids implicit
+    Gate registration and remote invocation as canonical consumption for a dependency);
+  - checks the binding first (`check_target_binding`, run for every kind before any other stage)
+    and raises a typed error, never an aggregate refusal: the `UNRESOLVED_REFERENCE` above when
+    no admitted binding applies to a non-node kind, `TARGET_CAPABILITY_INSUFFICIENT` when an
+    explicit binding applies to another kind (for `node` too), `TARGET_BINDING_MISSING` when a
+    non-node kind names a binding the catalog does not hold. Each carries `field:
+    --target-binding` and `product_kind`, the keys the factory caller keys on;
+  - otherwise lowers the product (Stages 13-14) under its binding and refuses on any realization
+    blocker (stage `implementation`);
+  - refuses `--birth-ready` (stage `birth_ready`), because ADR-0010 acceptance is defined over a
+    node artifact.
+- **Required conformance is unchanged.** When `final_conformance_required` is true the closure is
+  still built in full or refused, for every kind; it is never omitted.
+- **No dependency binding is admitted here.** The only dependency binding is a test-only fixture,
+  `tests/fixtures/synthetic_dependency_catalog/synthetic_dependency_binding.yaml`, appended to an
+  in-memory catalog by `tests/test_dependency_realization_seam.py`; the CLI and every real compile
+  never read it.
+- **Evidence:** `tests/test_dependency_realization_seam.py`. The node selection and node closure
+  files are byte-identical to digests captured at the stack base `085a58c` (G1-C on G10 on T2), and `birth-closure` for a node
+  writes identical bytes with `--target-binding l9.binding/python-gate-node@1` and with the flag
+  omitted. With the synthetic binding, the
+  compiler's own `dependency` topology is lowered and then refused for genuine product facts (no
+  declared conformance driver; its compile port has no bound implementation), never at a node stage.
+
+**Additive note (DEP-C, audit F107-1 on #107).** "Exposes Gate actions" above also covers a
+`gate_action` public entry mode: a non-node product whose `consumption.public_entry_modes` contains
+`gate_action` is refused at stage `kind` with code `dependency_declares_gate_actions` (for a
+dependency), its `field` naming `consumption.public_entry_modes`, beside `adapters.inbound` and
+`communication.transport_contract_refs`. This is the way a node declares its Gate action surface,
+and `product_kinds.yaml` forbids a dependency implicit Gate registration. `deployment_unit` is not
+part of this check.
