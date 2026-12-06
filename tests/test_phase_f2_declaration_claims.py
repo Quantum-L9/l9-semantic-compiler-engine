@@ -14,11 +14,14 @@ from pathlib import Path
 
 import yaml
 from test_compile import _req
+from test_projection import GAR, _project
+from test_projection import authority as authority  # noqa: F401  (pytest fixture)
 from test_selfhost import _copy_tree
 
 from l9_semantic_compiler.engine.canonical import digest
-from l9_semantic_compiler.engine.compiler import SemanticCompiler
+from l9_semantic_compiler.engine.compiler import SemanticCompiler, load_artifact_file
 from l9_semantic_compiler.engine.registry import SemanticRegistry
+from l9_semantic_compiler.passes.projection import verify_projection_artifact
 from l9_semantic_compiler.selfhost.reconcile import reconcile
 
 
@@ -143,3 +146,27 @@ def test_an_output_projection_compile_names_its_own_target_ir_as_the_reference(
         "producer_target_ir",
         "producer_reference_interpreter",
     }
+
+
+# ── F2-1: a projection receipt names its re-check as the producer's own ────────
+
+
+def test_a_projection_receipt_calls_its_re_resolution_a_producer_check(
+    authority, tmp_path
+):
+    """F2-1: `_deliver` re-verifies the delivered artifact in the producer's own process, so the
+    receipt says producer_reresolution_from_governing_authority (successor of
+    independent_reresolution_from_governing_authority) and names verify-projection, which a
+    non-producer runs, as the independent check. That check verifies the same artifact."""
+    result = _project(authority, GAR, tmp_path / "out")
+    emitted = result.artifacts[0]
+    basis = load_artifact_file(emitted.receipt_path)["verification_basis"]
+    assert (
+        basis["verification_mode"] == "producer_reresolution_from_governing_authority"
+    )
+    assert basis["independent_check"] == "verify-projection"
+    assert "independent_reresolution_from_governing_authority" not in str(basis)
+    report = verify_projection_artifact(
+        authority.open(), load_artifact_file(emitted.path)
+    )
+    assert report["criteria"]
