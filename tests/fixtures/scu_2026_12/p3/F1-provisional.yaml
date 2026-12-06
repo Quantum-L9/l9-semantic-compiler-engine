@@ -10,6 +10,7 @@ status: provisional_not_admitted
 release_record:
   version: v3.49.0
   status: candidate_record_unmerged
+  promotion_blocked_by: SF-PR-AUDIT-2026-12-06  # v3.49 F1/F5 promotion blocked; candidate only
   head: ad53cb103c906ef8ded011aeb19f0376c220698c
   records: docs/semantic-foundation/v3.49.0/{HASHES.sha256,MANIFEST.md,README.md,RELEASE_VALIDATION.md}
 relayed_from: Quantum-L9/.github catalog writer, via the campaign master

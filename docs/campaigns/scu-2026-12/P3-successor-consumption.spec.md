@@ -1,5 +1,11 @@
 # P3: the F1 successors consume `reference_closure` (spec)
 
+> **Status: CANDIDATE.** The F1 coordinates P3 pins (`Quantum-L9/.github#315` @`ad53cb1`, the v3.49.0
+> candidate record) are **candidate, not admitted**. Directive SF-PR-AUDIT-2026-12-06 blocks promotion of the
+> v3.49 F1 and F5 records. Nothing in this PR claims admission, qualification or closure.
+> `MEMBERSHIP_CLOSURE_ADMISSION` ships as `None`. Every "admitted mode" result below is a **test-only
+> simulation** (the value is set with `monkeypatch`), not an admission.
+
 ## Scope
 
 - **Campaign:** `scu-2026-12`, lane P3. Brief kind: builder.
@@ -17,7 +23,7 @@
   - L9-UNKNOWN-001: an unresolvable admitted pin fails closed.
 - **Status:**
   - The work runs locally against the F1 candidate (`Quantum-L9/.github#312` @`31e848d`).
-  - The re-pin to the admitted files and the switch flip wait for the operator's F-ADMIT PR.
+  - The flip and the lock entries wait until a merged, admitted revision is relayed. SF-PR-AUDIT-2026-12-06 blocks promotion of v3.49 F1/F5, so the #315 coordinates stay candidate.
     Until then `MEMBERSHIP_CLOSURE_ADMISSION is None`, and P2's behaviour is unchanged.
 
 ## Change
@@ -55,7 +61,7 @@ The change is in `src/l9_semantic_compiler/passes/projection.py`.
   - pending gives `pending_admission` and `candidate`, the same keys and order as P2's bytes;
   - admitted gives `admission`.
 
-### Flip at admission (after the operator's F-ADMIT merges)
+### Flip at admission (not done; only after a merged, admitted revision is relayed)
 
 1. Merge `main`.
 2. Copy the admitted F1 files byte-exact into `authority/admitted/.github/`.
@@ -136,10 +142,10 @@ All tests are in `tests/test_scu_p3_successor_consumption.py` (fast-selected), w
 | A2 | An **independent** equivalence check proves each one. `_independent_membership` reads raw ledger bytes. It imports nothing from the compiler and calls nothing from the closure, which is checked by inspecting its source. It refuses any selector form it does not evaluate. Its result, the compiler's computed membership and the literal intended membership are all equal. | `test_the_independent_evaluator_shares_no_code_with_the_closure`, `test_independent_evaluation_of_each_successor_equals_its_intended_membership[*]`, `test_compiler_membership_equals_the_independent_and_the_intended_membership[*]` |
 | A3 | The check discriminates. Removing the citation that supplies `L9-DERIVED-001` makes the compiler and the evaluator still agree with each other, and both then differ from the intended membership by exactly that id. | `test_the_independent_check_detects_a_membership_divergence` |
 | A4 | No successor `/v2` schema restates closure-derived membership as an enum. The only remaining membership enum is the explicit contract root set (F1-D2), which P2's preservation test keeps. That preservation test passes unchanged. | `test_successor_schema_restates_no_closure_derived_membership_as_an_enum[*]`; `tests/test_scu_p2_computed_closure.py` passes unedited |
-| A5 | Admitted mode, without the switch: `strategic-planner-value@2` projects end to end against its `/v2` schema with exactly the intended 13 invariants. The receipt carries `admission` and no candidate fields. `auditor-execution@2` resolves with exactly the intended 23. | `test_admitted_successors_project_without_the_switch` |
+| A5 | Simulated admitted mode (test-only `monkeypatch`, no admission), without the switch: `strategic-planner-value@2` projects end to end against its `/v2` schema with exactly the intended 13 invariants. The receipt carries `admission` and no candidate fields. `auditor-execution@2` resolves with exactly the intended 23. | `test_admitted_successors_project_without_the_switch` |
 | A6 | Admission covers only the exact successors. A non-successor using the operation stays refused. | `test_admission_covers_only_the_exact_successors` |
-| A7 | Admitted mode fails closed when the authority does not declare the admitted selector model, or declares it at another digest or with another syntax. | `test_admitted_mode_requires_the_authority_to_declare_the_admitted_selector_model[undeclared/digest/syntax]` |
-| A8 | Every `@1` predecessor and the six contract-only stage profiles compile byte-identically. In pending mode the evidence is P2's whole-catalog baseline, unedited (`test_every_admitted_profile_compiles_byte_identically`). In admitted mode they reproduce the same baseline entries: auditor-execution@1, strategic-planner-value@1 and its composition@1, stage-ports@1, stage-product-topology@1/@2, stage-semantic-resolution@1/@2 and stage-product-manifest@1. | `test_unchanged_profiles_compile_byte_identically_in_admitted_mode` |
+| A7 | Simulated admitted mode (test-only) fails closed when the authority does not declare the admitted selector model, or declares it at another digest or with another syntax. | `test_admitted_mode_requires_the_authority_to_declare_the_admitted_selector_model[undeclared/digest/syntax]` |
+| A8 | Every `@1` predecessor and the six contract-only stage profiles compile byte-identically. In pending mode the evidence is P2's whole-catalog baseline, unedited (`test_every_admitted_profile_compiles_byte_identically`). In simulated admitted mode (test-only) they reproduce the same baseline entries: auditor-execution@1, strategic-planner-value@1 and its composition@1, stage-ports@1, stage-product-topology@1/@2, stage-semantic-resolution@1/@2 and stage-product-manifest@1. | `test_unchanged_profiles_compile_byte_identically_in_admitted_mode` |
 | A9 | Pending admission is the shipped state until the re-pin. | `test_pending_admission_is_the_shipped_state`, `test_successors_are_refused_while_pending_and_outside_the_switch` |
 
 ## Evidence (pre-admission, local)
