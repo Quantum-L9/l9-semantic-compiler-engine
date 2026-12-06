@@ -2,20 +2,27 @@ schema: l9.semantic-compiler.scu-witness-fixture/v1
 purpose: >-
   PROVISIONAL F1 identifiers relayed by the master (2026-12-06) from the .github catalog
   writer for v3.49.0, before that candidate PR is published. Preparation only: never an
-  admission pin. Replaced by the published PR's audited head and the admitted bytes.
+  admission pin. Replaced only by a recorded Foundation admission of these exact subjects.
 authority_class: evidence
 status: provisional_not_admitted
-# Re-pinned 2026-12-06 (CTO directive) to the v3.49.0 candidate release record. #315 is not
-# merged into Quantum-L9/.github main (62055483), so these coordinates are not admitted.
+# Re-pinned 2026-12-06 (CTO directive) to the v3.49.0 release record. #315 IS merged into
+# Quantum-L9/.github main (merge 86f4581a, in main aa103864). Merging is not admission: the
+# not-admitted basis is the release record itself, docs/semantic-foundation/v3.49.0/README.md:2
+# and RELEASE_VALIDATION.md ("ADDITIVE SUCCESSOR CANDIDATE (not admitted)"), together with
+# directive SF-PR-AUDIT-2026-12-06. Admission comes only from a recorded Foundation admission.
 release_record:
   version: v3.49.0
-  status: candidate_record_unmerged
+  status: additive_successor_candidate_not_admitted
+  merged_into_main: {merge: 86f4581a0267add7c7b3227ab45f30c0bc649f97, main_at_check: aa10386465ed4945be11b1ce4c37678c8219fd39}
+  not_admitted_basis:
+  - docs/semantic-foundation/v3.49.0/README.md:2  # Status: ADDITIVE SUCCESSOR CANDIDATE (not admitted)
+  - docs/semantic-foundation/v3.49.0/RELEASE_VALIDATION.md:2  # same status line
+  - directive SF-PR-AUDIT-2026-12-06
   promotion_blocked_by: SF-PR-AUDIT-2026-12-06  # v3.49 F1/F5 promotion blocked; candidate only
   head: ad53cb103c906ef8ded011aeb19f0376c220698c
   records: docs/semantic-foundation/v3.49.0/{HASHES.sha256,MANIFEST.md,README.md,RELEASE_VALIDATION.md}
 relayed_from: Quantum-L9/.github catalog writer, via the campaign master
-# Published as a CANDIDATE (not admitted, not merged); the head is expected to move when the
-# v3.49.0 release record is added. Re-pinned only on the next relay.
+# The PR that carried the candidate; merged into main (86f4581a), still not admitted.
 candidate_pr:
   repository: Quantum-L9/.github
   pull_request: 315

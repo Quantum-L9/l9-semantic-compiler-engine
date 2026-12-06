@@ -2,7 +2,8 @@
 
 > **Status: CANDIDATE.** The F1 coordinates P3 pins (`Quantum-L9/.github#315` @`ad53cb1`, the v3.49.0
 > candidate record) are **candidate, not admitted**. Directive SF-PR-AUDIT-2026-12-06 blocks promotion of the
-> v3.49 F1 and F5 records. Nothing in this PR claims admission, qualification or closure.
+> v3.49 F1 and F5 records. #315 is merged into main (`86f4581a`), but the release record calls
+> v3.49.0 an ADDITIVE SUCCESSOR CANDIDATE (not admitted) (`docs/semantic-foundation/v3.49.0/README.md:2`). Nothing in this PR claims admission, qualification or closure.
 > `MEMBERSHIP_CLOSURE_ADMISSION` ships as `None`. Every "admitted mode" result below is a **test-only
 > simulation** (the value is set with `monkeypatch`), not an admission.
 
@@ -23,7 +24,7 @@
   - L9-UNKNOWN-001: an unresolvable admitted pin fails closed.
 - **Status:**
   - The work runs locally against the F1 candidate (`Quantum-L9/.github#312` @`31e848d`).
-  - The flip and the lock entries wait until a merged, admitted revision is relayed. SF-PR-AUDIT-2026-12-06 blocks promotion of v3.49 F1/F5, so the #315 coordinates stay candidate.
+  - The flip and the lock entries wait for a recorded Foundation admission of these exact subjects, never a merge. #315 is merged, but v3.49.0 is an additive successor candidate, not admitted (`docs/semantic-foundation/v3.49.0/README.md:2`), and SF-PR-AUDIT-2026-12-06 blocks promotion.
     Until then `MEMBERSHIP_CLOSURE_ADMISSION is None`, and P2's behaviour is unchanged.
 
 ## Change
@@ -61,7 +62,7 @@ The change is in `src/l9_semantic_compiler/passes/projection.py`.
   - pending gives `pending_admission` and `candidate`, the same keys and order as P2's bytes;
   - admitted gives `admission`.
 
-### Flip at admission (not done; only after a merged, admitted revision is relayed)
+### Flip at admission (not done; only after a recorded Foundation admission is relayed)
 
 1. Merge `main`.
 2. Copy the admitted F1 files byte-exact into `authority/admitted/.github/`.
@@ -116,12 +117,16 @@ Profile canonical-JSON digests:
 
 All three equal the candidate records P3 was built on.
 
-**Admission status.** #315 is **not merged** into `Quantum-L9/.github` main, which is at
-`62055483`. These coordinates are a candidate release record, not admitted authority.
-`MEMBERSHIP_CLOSURE_ADMISSION` therefore stays `None`, and nothing is copied into
-`authority/admitted/.github/` or `semantics.lock.yaml`. Promoting a candidate by setting the switch
-would be self-admission (L9-PROMOTION-001). The flip is one value plus the lock entries, made when
-the merged revision is relayed.
+**Admission status.** #315 **is merged** into `Quantum-L9/.github` main (merge `86f4581a`, main `aa103864`),
+but a merge is not admission. The v3.49.0 release record states the status itself:
+"ADDITIVE SUCCESSOR CANDIDATE (not admitted)" (`docs/semantic-foundation/v3.49.0/README.md:2`,
+`RELEASE_VALIDATION.md:2`). Directive SF-PR-AUDIT-2026-12-06 also blocks promotion of v3.49 F1/F5.
+These coordinates are therefore candidate, not admitted authority.
+
+`MEMBERSHIP_CLOSURE_ADMISSION` stays `None`, and nothing is copied into
+`authority/admitted/.github/` or `semantics.lock.yaml`. Setting the switch on a candidate would be
+self-admission (L9-PROMOTION-001). The flip is one value plus the lock entries. It is made only when
+a **recorded Foundation admission** of these exact subjects is relayed, never because of a merge.
 
 **Bound against `#315`** (local run, admitted mode simulated over the `#315` tree):
 
@@ -160,7 +165,7 @@ All tests are in `tests/test_scu_p3_successor_consumption.py` (fast-selected), w
 
 - **Q1.** `l9.projection/auditor-execution@2` has no `/v2` payload schema, so it cannot project end to
   end (`UnresolvedReference`, `payload_schema`). P2 rendered only the pair-routed
-  strategic-planner-value schemas. Either the F-ADMIT PR supplies an admitted
+  strategic-planner-value schemas. Either the Foundation supplies an admitted
   `l9.projection.auditor-execution/v2` that this path consumes, or rendering it needs a
   projection-only route in `tools/`, which is outside this lane's paths. Until then A1 and A2 prove
   auditor membership at profile resolution, and the end-to-end payload proof (A5) covers
@@ -174,4 +179,4 @@ All tests are in `tests/test_scu_p3_successor_consumption.py` (fast-selected), w
 - No `.github` record is written.
 - No `@1` profile, stage profile or admitted schema changes.
 - No transitive closure.
-- Publication waits for the CTO's relay that F-ADMIT has merged.
+- No admission is claimed. The switch flip waits for a recorded Foundation admission, not a merge.
