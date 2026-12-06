@@ -9,7 +9,8 @@ invariant ledger. It runs inside selector execution, selection equivalence re-pr
 receipt names every member with its provenance.
 
 The operation is pending admission, so it is reachable only inside
-``pending_admission_membership_closure()``. These tests are its only callers. The fixture is the
+``pending_admission_membership_closure()``. Outside tests the one way in is the CLI's named
+``--pending-admission-gate`` (PHASE-AUDIT F1-2, tested at the end of this file). The fixture is the
 exact ``semantics/`` tree of the admitted revision the compiler pins (``FIXTURE.yaml``). Every
 edit below is a new commit in a temporary repository, never a change to the fixture.
 
@@ -1054,3 +1055,202 @@ def test_every_dropped_v1_constraint_exists_in_v1() -> None:
             and all(p in ("*", k) for p, k in zip(pattern, path, strict=True))
             for path, kw in stated
         ), (pattern, keyword)
+
+
+# -- PHASE-AUDIT F1-2: the named opt-in outside tests ---------------------------------------------
+# A caller outside tests reaches the operation through the CLI's --pending-admission-gate on the
+# projection commands, never through pending_admission_membership_closure(). These tests use
+# only the CLI. Spec: docs/campaigns/scu-2026-12/PHASE-F1-2.spec.md.
+
+
+def _cli(argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, Any]:
+    from l9_semantic_compiler.cli import main
+
+    capsys.readouterr()
+    code = main(argv)
+    return code, yaml.safe_load(capsys.readouterr().out)
+
+
+def _gate_args(gate: str | None) -> list[str]:
+    return [] if gate is None else ["--pending-admission-gate", gate]
+
+
+def _cli_request(
+    authority: Authority,
+    profile_ref: str,
+    out: Path,
+    capsys: pytest.CaptureFixture[str],
+    gate: str | None,
+) -> Path:
+    """A projection request built only from the CLI's own projection-coordinates output."""
+    code, pins = _cli(
+        [
+            "projection-coordinates",
+            "--authority-root",
+            str(authority.root),
+            "--revision",
+            authority.revision,
+            "--repository",
+            REPOSITORY,
+            "--profile",
+            profile_ref,
+            *_gate_args(gate),
+        ],
+        capsys,
+    )
+    assert code == 0, pins
+    request = {
+        "schema": "l9.semantic-projection-request/v1",
+        "authority": {
+            "repository": REPOSITORY,
+            "root": str(authority.root),
+            "revision": authority.revision,
+        },
+        "projection_profile": pins["projection_profile"],
+        "sources": pins["sources"],
+        "output_root": str(out),
+    }
+    path = out.parent / f"{out.name}.request.yaml"
+    path.write_text(yaml.safe_dump(request, sort_keys=True), "utf-8")
+    return path
+
+
+def test_cli_gate_names_the_pending_admission_state() -> None:
+    assert projection_pass.MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE == (
+        "l9.semantic-compiler.gate/membership-closure-pending-foundation-admission@1"
+    )
+
+
+def test_cli_projects_a_candidate_profile_through_the_named_gate(
+    authority: Authority, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No test-only hook: the CLI flag alone compiles the candidate, labelled pending admission."""
+    gate = projection_pass.MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE
+    label = projection_pass.MEMBERSHIP_CLOSURE_PENDING_ADMISSION
+    authority.add_closure_successor(AUDITOR_V1, AUDITOR_PROBE)
+    out = tmp_path / "out"
+    request = _cli_request(authority, AUDITOR_PROBE, out, capsys, gate)
+    code, report = _cli(["project", str(request), *_gate_args(gate)], capsys)
+    assert code == 0, report
+    assert report["result"] == "pass"
+    assert report["pending_admission"] == {
+        "gate": gate,
+        "operation": MEMBERSHIP_CLOSURE_OPERATION,
+        "status": label,
+    }
+    (invariants,) = [
+        a for a in report["artifacts"] if a["ref"].endswith("#l9.source/invariants@1")
+    ]
+    receipt = json.loads(Path(invariants["receipt_path"]).read_text("utf-8"))
+    closure = receipt["verification_basis"]["criteria"]["membership_closure"]
+    assert closure["pending_admission"] == label
+    assert closure["candidate"]["status"] == "candidate_pending_admission"
+    assert {m["provenance"] for m in closure["members"]} == {"explicit"}
+    # The receipt keeps the admitted selector model as its governing coordinate; nothing in
+    # the output claims the candidate operation is admitted.
+    assert receipt["governing_coordinates"]["selector_model"]["ref"] == (
+        "l9.selector-model/global@1"
+    )
+    # The candidate selector model is named only inside the labelled closure criterion.
+    assert closure["candidate"]["selector_model"] == "l9.selector-model/global@2"
+    rest = copy.deepcopy(receipt)
+    del rest["verification_basis"]["criteria"]["membership_closure"]
+    emitted = json.dumps(rest) + "".join(
+        Path(a[key]).read_text("utf-8")
+        for a in report["artifacts"]
+        for key in ("path", "receipt_path")
+        if a is not invariants or key == "path"
+    )
+    assert "global@2" not in emitted
+    # The opt-in is scoped to the call: the switch is off again afterwards.
+    with pytest.raises(UnknownSemanticOperator):
+        projection_pass.resolve_projection_profile(authority.open(), AUDITOR_PROBE)
+    # verify-projection re-derives the closure only under the same gate.
+    verify = [
+        "verify-projection",
+        "--authority-root",
+        str(authority.root),
+        "--revision",
+        authority.revision,
+        "--repository",
+        REPOSITORY,
+        "--artifact",
+        invariants["path"],
+    ]
+    code, verified = _cli([*verify, *_gate_args(gate)], capsys)
+    assert code == 0, verified
+    assert verified["criteria"]["membership_closure"]["pending_admission"] == label
+    code, refused = _cli(verify, capsys)
+    assert code == 2
+    assert refused["typed_failure"].endswith("/UNKNOWN_SEMANTIC_OPERATOR")
+
+
+def test_cli_refuses_the_candidate_profile_without_the_gate(
+    authority: Authority, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The default is today's refusal, at every projection command."""
+    gate = projection_pass.MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE
+    authority.add_closure_successor(AUDITOR_V1, AUDITOR_PROBE)
+    out = tmp_path / "out"
+    request = _cli_request(authority, AUDITOR_PROBE, out, capsys, gate)
+    code, failure = _cli(["project", str(request)], capsys)
+    assert code == 2
+    assert failure["typed_failure"].endswith("/UNKNOWN_SEMANTIC_OPERATOR")
+    assert (
+        failure["diagnostic_coordinates"]["operation"] == MEMBERSHIP_CLOSURE_OPERATION
+    )
+    assert not out.exists()
+    code, failure = _cli(
+        [
+            "projection-coordinates",
+            "--authority-root",
+            str(authority.root),
+            "--revision",
+            authority.revision,
+            "--repository",
+            REPOSITORY,
+            "--profile",
+            AUDITOR_PROBE,
+        ],
+        capsys,
+    )
+    assert code == 2
+    assert failure["typed_failure"].endswith("/UNKNOWN_SEMANTIC_OPERATOR")
+
+
+def test_cli_refuses_an_unknown_gate_value(
+    authority: Authority, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gate = projection_pass.MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE
+    authority.add_closure_successor(AUDITOR_V1, AUDITOR_PROBE)
+    out = tmp_path / "out"
+    request = _cli_request(authority, AUDITOR_PROBE, out, capsys, gate)
+    for wrong in ("", "admitted", gate + " "):
+        code, failure = _cli(["project", str(request), *_gate_args(wrong)], capsys)
+        assert code == 2, wrong
+        assert failure["typed_failure"].endswith("/INVALID_REQUEST"), wrong
+        assert not out.exists()
+
+
+def test_cli_admitted_output_is_unchanged_by_the_gate(
+    authority: Authority, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An admitted profile compiles to the same bytes with or without the gate, and the default
+    report carries no pending-admission key."""
+    gate = projection_pass.MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE
+    emitted: dict[str | None, list[tuple[str, bytes, bytes]]] = {}
+    for run, flag in (("plain", None), ("gated", gate)):
+        out = tmp_path / run
+        request = _cli_request(authority, AUDITOR_V1, out, capsys, None)
+        code, report = _cli(["project", str(request), *_gate_args(flag)], capsys)
+        assert code == 0, report
+        assert ("pending_admission" in report) is (flag is not None)
+        emitted[flag] = [
+            (
+                a["digest"],
+                Path(a["path"]).read_bytes(),
+                Path(a["receipt_path"]).read_bytes(),
+            )
+            for a in report["artifacts"]
+        ]
+    assert emitted[None] == emitted[gate]
