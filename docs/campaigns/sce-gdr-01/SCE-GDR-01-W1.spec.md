@@ -18,7 +18,7 @@ Lane SCE-GDR-01 (Generic Domain Realization). First deliverable: docs and tests 
 | Item | Value | Evidence |
 |---|---|---|
 | Compiler repository and revision | `Quantum-L9/l9-semantic-compiler-engine` `main` `bdebb041aa1abfbe3db8a58e65e169d7dd502c95` ("build(Repo.mk): repo-test-fast admits modules by pure line insertion", #119) | `git rev-parse origin/main` at lane start |
-| Still current at | `main` `91e1d79` (A4, #120), merged into this branch before publishing. No closure file, the lock, `contracts/`, `resources/`, `authority/` or `pyproject.toml` changed between `bdebb04` and `91e1d79` |
+| Still current at | `main` `094faae` (after A4 #120 and P2 #117), merged into this branch before publishing. No closure file, the lock, `contracts/`, `resources/`, `authority/` or `pyproject.toml` changed between `bdebb04` and `094faae` |
 | Version | `0.19.0` | `pyproject.toml:7`; `SemanticCompiler.version` (`src/l9_semantic_compiler/engine/compiler.py:526`). Test `test_compiler_version_is_the_baseline` |
 | Admitted authority revision | `Quantum-L9/.github` `95015fcb19fa5125073d38b1f706088676853598` (v3.47.0, ADR-044) | `_CANONICAL_AUTHORITY_REVISION` (`src/l9_semantic_compiler/product/compiler.py:134`). Every vendored lock pin names it as `source_revision`. Test `test_every_pinned_catalog_comes_from_the_admitted_revision` |
 | Lock | `semantics.lock.yaml`, `l9.semantic-compiler-authority-lock/v3`, `baseline_revision 31b4f4f6…`, `mode assumed_admitted_bundle`, 15 `current_global_sources` (11 vendored with a path, 4 blob-pinned only: `canonical_sources`, `generic_compiler_manifest`, `projection_profiles`, `repository_classes`) | the lock file |
