@@ -593,6 +593,7 @@ def _synthesize_candidate_pair(resolved: dict) -> dict:
             cls: source.get("document")
             for cls, source in zip(classes, sources, strict=True)
         },
+        projection_info["ref"],
     )
     shapes: list[dict] = []
     source_provenance: list[dict] = []

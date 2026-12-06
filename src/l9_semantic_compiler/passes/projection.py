@@ -350,6 +350,27 @@ MEMBERSHIP_CLOSURE_CANDIDATE = {
     },
     "selector_model": "l9.selector-model/global@2",
 }
+# -- admission of reference_closure (SCU P3) ---------------------------------------------------
+# Admission is data, not a code branch: the operation leaves pending admission only when
+# ``MEMBERSHIP_CLOSURE_ADMISSION`` names the admitted coordinates, and then only for the exact
+# successor profiles in ``MEMBERSHIP_CLOSURE_SUCCESSORS``. In admitted mode the governing
+# authority must itself declare the admitted selector model (compiler catalog
+# ``l9.selector-model/global@2``) at the pinned digest and with the operation's declared syntax,
+# so the compiler consumes the admitted record rather than its own copy. While the value is None
+# (pending), behaviour is exactly P2's: refused unless inside the pending-admission switch.
+SELECTOR_MODEL_V2_REF = "l9.selector-model/global@2"
+MEMBERSHIP_CLOSURE_OPERATION_SYNTAX = (
+    "$.items[?(@.field in $sources.source[*].reference_field)]"
+)
+MEMBERSHIP_CLOSURE_SUCCESSORS = frozenset(
+    {
+        "l9.projection/auditor-execution@2",
+        "l9.projection/strategic-planner-value@2",
+    }
+)
+# Set at admission (P3) to {"status": "admitted", "repository", "revision", "selector_model":
+# {"ref", "path", "digest"}}; None while the operation is pending admission.
+MEMBERSHIP_CLOSURE_ADMISSION: dict[str, Any] | None = None
 _CLOSURE_ROOTS = "contracts"
 _CLOSURE_EDGE = "source_invariants"
 _CLOSURE_TARGET = "invariants"
@@ -1101,16 +1122,79 @@ def uses_membership_closure(record: dict[str, Any]) -> bool:
     )
 
 
-def _check_closure_opt_in(record: dict[str, Any], profile_ref: str) -> None:
-    """Admit the closure operation only under the pending-admission switch, in its one place."""
-    if not _closure_switch.get():
+def _verify_admitted_selector_model(
+    authority: CanonicalAuthority, admission: dict[str, Any]
+) -> None:
+    """The governing authority declares the admitted selector model, byte-bound to its pin."""
+    pinned = admission["selector_model"]
+    declared = authority.compiler_catalogs.get(pinned["ref"])
+    operation = (
+        (declared.document.get("operations") or {}).get(MEMBERSHIP_CLOSURE_OPERATION)
+        if declared is not None and isinstance(declared.document, dict)
+        else None
+    )
+    if (
+        declared is None
+        or declared.path != pinned["path"]
+        or declared.digest != pinned["digest"]
+        or not isinstance(operation, dict)
+        or operation.get("syntax") != MEMBERSHIP_CLOSURE_OPERATION_SYNTAX
+    ):
         raise UnknownSemanticOperator(
-            "the membership-closure selector operation is pending admission",
+            "the governing authority does not declare the admitted reference_closure "
+            "selector model",
+            diagnostics={
+                "operation": MEMBERSHIP_CLOSURE_OPERATION,
+                "selector_model": pinned,
+                "declared": None if declared is None else declared.coordinate(),
+                "revision": authority.revision,
+            },
+        )
+
+
+def membership_closure_admission_state() -> dict[str, Any]:
+    """Receipt coordinates of the operation's admission state in this context."""
+    if _closure_switch.get() or MEMBERSHIP_CLOSURE_ADMISSION is None:
+        return {
+            "pending_admission": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+            "candidate": {
+                key: MEMBERSHIP_CLOSURE_CANDIDATE[key]
+                for key in ("status", "repository", "revision", "selector_model")
+            },
+        }
+    return {"admission": deepcopy(MEMBERSHIP_CLOSURE_ADMISSION)}
+
+
+def _check_closure_opt_in(
+    record: dict[str, Any],
+    profile_ref: str,
+    authority: CanonicalAuthority | None = None,
+) -> None:
+    """Admit the closure operation in its one place.
+
+    Pending admission: only inside the pending-admission switch (tests, fixtures). Admitted:
+    only for the exact admitted successor profiles, and, wherever the governing authority is at
+    hand, only when it declares the admitted selector model at its pinned coordinates.
+    """
+    admission = MEMBERSHIP_CLOSURE_ADMISSION
+    admitted = (
+        not _closure_switch.get()
+        and admission is not None
+        and profile_ref in MEMBERSHIP_CLOSURE_SUCCESSORS
+    )
+    if admitted and authority is not None:
+        _verify_admitted_selector_model(authority, admission)
+    if not _closure_switch.get() and not admitted:
+        raise UnknownSemanticOperator(
+            "the membership-closure selector operation is pending admission"
+            if admission is None
+            else "the membership-closure selector operation is admitted only for its successors",
             diagnostics={
                 "profile_ref": profile_ref,
                 "operation": MEMBERSHIP_CLOSURE_OPERATION,
                 "selector": MEMBERSHIP_CLOSURE_SELECTOR,
                 "pending_admission": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+                "admitted_successors": sorted(MEMBERSHIP_CLOSURE_SUCCESSORS),
             },
         )
     sources = record["sources"]
@@ -1235,7 +1319,7 @@ def membership_closure(
     """The computed closure of a profile that uses the operation, or None for every other one."""
     if not uses_membership_closure(profile.record):
         return None
-    _check_closure_opt_in(profile.record, profile.ref)
+    _check_closure_opt_in(profile.record, profile.ref, authority)
     sources = profile.record["sources"]
     roots_source = authority.resolve_source(profile.catalog, _CLOSURE_ROOTS)
     target_source = authority.resolve_source(profile.catalog, _CLOSURE_TARGET)
@@ -1251,11 +1335,7 @@ def membership_closure(
     )
     return {
         "operation": MEMBERSHIP_CLOSURE_OPERATION,
-        "pending_admission": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
-        "candidate": {
-            key: MEMBERSHIP_CLOSURE_CANDIDATE[key]
-            for key in ("status", "repository", "revision", "selector_model")
-        },
+        **membership_closure_admission_state(),
         "target_source_class": _CLOSURE_TARGET,
         "roots": {
             "source_class": _CLOSURE_ROOTS,
@@ -1271,20 +1351,25 @@ def membership_closure(
 
 
 def closure_execution_selectors(
-    declared: dict[str, list[str]], documents: dict[str, Any]
+    declared: dict[str, list[str]],
+    documents: dict[str, Any],
+    profile_ref: str = "<synthesis>",
+    authority: CanonicalAuthority | None = None,
 ) -> dict[str, list[str]]:
     """Per-class selectors to execute: the declared ones, with reference_closure expanded.
 
     For callers that hold the source documents themselves (schema synthesis): the declared
     selectors stay the profile's identity; only execution sees the closure's exact-id
-    selectors. A declaration without the operation is returned unchanged.
+    selectors. A declaration without the operation is returned unchanged. ``profile_ref`` (and
+    ``authority`` where the caller holds it) bind the admitted-mode check to the exact profile.
     """
     target = declared.get(_CLOSURE_TARGET)
     if not isinstance(target, list) or MEMBERSHIP_CLOSURE_SELECTOR not in target:
         return {cls: list(selectors) for cls, selectors in declared.items()}
     _check_closure_opt_in(
         {"sources": {cls: {"selectors": s} for cls, s in declared.items()}},
-        "<synthesis>",
+        profile_ref,
+        authority,
     )
     if _CLOSURE_ROOTS not in documents or _CLOSURE_TARGET not in documents:
         raise InvalidProfile(
@@ -1356,7 +1441,7 @@ def resolve_projection_profile(
                 diagnostics={"profile_ref": profile_ref, "source_class": source_class},
             )
     if uses_membership_closure(record):
-        _check_closure_opt_in(record, profile_ref)
+        _check_closure_opt_in(record, profile_ref, authority)
     if "breaking_changes" in record and "successor_of" not in record:
         raise InvalidProfile("breaking_changes requires a declared successor_of")
     if "successor_of" in record:
@@ -1653,8 +1738,12 @@ def verify_projection_artifact(
         criteria["membership_closure"] = _criterion(
             "pass",
             operation=closure["operation"],
-            pending_admission=closure["pending_admission"],
-            candidate=closure["candidate"],
+            # Pending: pending_admission + candidate (P2 bytes); admitted: admission.
+            **{
+                key: closure[key]
+                for key in ("pending_admission", "candidate", "admission")
+                if key in closure
+            },
             roots={
                 key: closure["roots"][key]
                 for key in ("source_class", "ref", "digest", "selected")

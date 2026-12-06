@@ -740,6 +740,8 @@ def _resolve_candidate_inputs(request: dict[str, Any]) -> dict[str, Any]:
             for source, _, selectors in resolved_sources
         },
         {source["source_class"]: document for source, document, _ in resolved_sources},
+        projection.ref,
+        authority,
     )
     for source, document, selectors in resolved_sources:
         matches = [
