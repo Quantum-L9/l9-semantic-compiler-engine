@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -114,8 +115,45 @@ def placeholders(text: str) -> list[tuple[str, bool]]:
         position = match.end()
 
 
+def _unrepresentable(value: Any, path: str = "$") -> tuple[str, str] | None:
+    """Return ``(path, reason)`` of the first value with no exact JSON/UTF-8 form, else None."""
+    if isinstance(value, bool) or value is None or isinstance(value, int):
+        return None
+    if isinstance(value, float):
+        return None if math.isfinite(value) else (path, "non-finite number")
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return (path, "string is not encodable as UTF-8")
+        return None
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            found = _unrepresentable(item, f"{path}[{index}]")
+            if found:
+                return found
+        return None
+    if isinstance(value, dict):
+        for key in value:
+            if not isinstance(key, str):
+                return (path, f"mapping key {key!r} is not a string")
+            found = _unrepresentable(key, f"{path}.<key>") or _unrepresentable(
+                value[key], f"{path}.{key}"
+            )
+            if found:
+                return found
+        return None
+    return (path, f"type {type(value).__name__} has no JSON form")
+
+
 def _canonical_json(value: Any) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
 
 
 def fill(text: str, values: dict[str, Any]) -> str:
@@ -134,6 +172,21 @@ def fill(text: str, values: dict[str, Any]) -> str:
             raise InvalidRequest(
                 f"verbatim placeholder {name} requires a string; use <<l9:json:{name}>>",
                 diagnostics={"name": name, "type": type(values[name]).__name__},
+            )
+        # L9-UNKNOWN-001: a value with no exact JSON (or UTF-8) form is refused, never
+        # rendered as approximate or non-JSON text.
+        found = _unrepresentable(values[name])
+        if found:
+            raise InvalidRequest(
+                f"placeholder {name} value is not representable: {found[1]}",
+                diagnostics={
+                    "name": name,
+                    "placeholder": f"<<l9:json:{name}>>"
+                    if as_json
+                    else f"<<l9:{name}>>",
+                    "path": found[0],
+                    "reason": found[1],
+                },
             )
 
     def substitute(match: re.Match[str]) -> str:

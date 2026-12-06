@@ -17,6 +17,13 @@ Two bindings in `src/l9_semantic_compiler/resources/bindings.yaml`, both `source
 
 - A template is UTF-8 text. `<<l9:NAME>>` inserts the value of `NAME`, which must be a string, verbatim. `<<l9:json:NAME>>` inserts any JSON value as canonical JSON: sorted keys, no whitespace, non-ASCII kept.
 - `NAME` matches `[A-Za-z_][A-Za-z0-9_]*`.
+- **Unrepresentable values (audit finding F123-1, L9-UNKNOWN-001).** A value with no exact JSON or UTF-8 form is refused, never rendered as approximate text. The refusal is `INVALID_REQUEST`, with `name`, `placeholder`, `path` (for example `$.a[0].b`) and `reason` in its diagnostics. It covers:
+  - a non-finite number (YAML `.nan`, `.inf`, `-.inf`);
+  - a non-string mapping key;
+  - a value with no JSON type (for example a YAML date);
+  - a string that is not encodable as UTF-8 (a lone surrogate), in either placeholder kind.
+
+  `json.dumps` also runs with `allow_nan=False`. Finite values render byte-identically.
 - Every other byte is copied exactly. The delimiter `<<l9:` was chosen not to collide with common template syntaxes, so text such as `{{ b }}` passes through unchanged.
 - **Refusals** (all `INVALID_REQUEST`, raised at P9 before any byte is planned):
   - a malformed `<<l9:` sequence;
@@ -52,7 +59,7 @@ P13–P15 need no change: for these targets `_semantic_projection` already repor
 | `runbook.txt.template` | `13042f67dd7f8da4f7a4853b932346c068ed418c3469fa8fa77a5cc6e3ec3e0e` |
 | `runbook-diagram.bin` | `fe7ff0347e46592b5a61b79060d4304d3b34b7698f6186dbd5466f7ffbe7a4e2` |
 
-## Tests (`tests/test_sce_gdr_e3_templated_text.py`, 19)
+## Tests (`tests/test_sce_gdr_e3_templated_text.py`, 25; plus the auditor's `tests/audit/test_audit_123_json_placeholder_non_json.py`, 6)
 
 | Requirement | Test |
 |---|---|
@@ -67,6 +74,7 @@ P13–P15 need no change: for these targets `_semantic_projection` already repor
 | Text-only compiles are byte-identical to the pre-E3 engine | `test_text_only_compiles_are_byte_identical_to_the_pre_e3_engine[example\|all_text_targets]`. These are the repository's example request and the same request for every text target (yaml, json, markdown, agent-instructions). The output bytes, receipt digest and artifact-set digest were recorded with the origin/main engine at `9cd1739`. That base engine was loaded explicitly from `git archive origin/main src`, and its import path was verified. No `pinned_inputs` appear in their provenance. |
 | No website identifiers in this lane's compiler source | `test_compiler_source_of_this_lane_carries_no_website_identifiers` (AST names and string constants of `passes/templated_text.py`, plus the two binding entries) |
 | Fixture integrity | `test_fixture_bytes_are_the_pinned_bytes` |
+| No placeholder kind emits non-JSON, lossy or non-UTF-8 text (F123-1 and its sibling kinds) | `tests/audit/test_audit_123_json_placeholder_non_json.py` (auditor, unedited), `test_every_unrepresentable_placeholder_value_is_refused_with_its_path[5 cases]`, `test_a_non_finite_spec_value_refuses_the_compile_and_writes_nothing` |
 
 Non-regression (W8): the compile-path modules (`test_compile`, `test_core`, `test_incremental`, `test_guards`, `test_failures`, `test_observation`, `test_recovery`, `test_hardening`, `test_selfhost`, `test_projection`), plus `test_sce_gdr_01_baseline` and this module: 191 passed. The node, product and stage-14 paths (`product/compiler.py`, `cli.py`, `passes/python_node.py`) are untouched. Full suite: NOT RUN (CI owns it).
 

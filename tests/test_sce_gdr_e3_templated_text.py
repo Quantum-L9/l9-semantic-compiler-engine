@@ -338,3 +338,45 @@ def test_text_only_compiles_are_byte_identical_to_the_pre_e3_engine(
     assert result["provenance"]["output_digest"] == expected["output_digest"]
     assert result["receipt"]["receipt_digest"] == expected["receipt_digest"]
     assert "pinned_inputs" not in result["provenance"]
+
+
+@pytest.mark.parametrize(
+    ("text", "value", "path"),
+    [
+        ("<<l9:json:v>>", {"when": __import__("datetime").date(2026, 12, 6)}, "$.when"),
+        ("<<l9:json:v>>", {1: "integer key"}, "$"),
+        ("<<l9:json:v>>", ["ok", "\ud800"], "$[1]"),
+        ("<<l9:v>>", "lone \udfff surrogate", "$"),
+        ("<<l9:json:v>>", {"a": [{"b": float("nan")}]}, "$.a[0].b"),
+    ],
+)
+def test_every_unrepresentable_placeholder_value_is_refused_with_its_path(
+    text: str, value: Any, path: str
+) -> None:
+    # F123-1 and its siblings: no placeholder kind emits non-JSON, lossy or non-UTF-8 text.
+    with pytest.raises(InvalidRequest) as caught:
+        templated_text.fill(text, {"v": value})
+    assert caught.value.diagnostics["name"] == "v"
+    assert caught.value.diagnostics["path"] == path
+
+
+def test_a_non_finite_spec_value_refuses_the_compile_and_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    request = _request(tmp_path, "out")
+    spec = tmp_path / "inputs" / SPEC
+    spec.write_text(
+        spec.read_text("utf-8").replace(
+            "response_minutes: 15", "response_minutes: .nan"
+        )
+    )
+    document = yaml.safe_load(request.read_text())
+    document["semantic_spec"]["digest"] = (
+        "sha256:" + hashlib.sha256(spec.read_bytes()).hexdigest()
+    )
+    request.write_text(yaml.safe_dump(document, sort_keys=False))
+    code, refusal = _compile(request, capsys)
+    assert code == 2
+    assert refusal["typed_failure"] == "l9.semantic-compiler.error/INVALID_REQUEST"
+    assert refusal["failing_pass_ref"] == "P9.target_lowering"
+    assert not (tmp_path / "out").exists()
