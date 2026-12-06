@@ -85,3 +85,101 @@ Named gap **W2-G**: these refusals are product-source gaps in the Cog W2 inputs,
 - No move of the admitted pin.
 - No operational-realization claim.
 - No v1 test weakened or edited.
+
+## Stand-down note (2026-12-06, master ruling)
+
+W2-G is parked for the Cog rehearsal as an owner-packet item, so CAND-B2 does not wait on it in this campaign. This lane stands down unpublished. Everything needed to resume it is recorded below.
+
+### Draft state
+
+- Branch `claude/impl-ir-v2`, local only. It is unpublished because it is bound to an unaudited head.
+- Based on compiler main 5b59a66. origin/main 09d1c37 (#128) is merged in, without a rebase.
+- The candidate v2 emitter, the named gate `l9.semantic-compiler.gate/implementation-ir-v2-pending-foundation-admission@1`, the candidate authority, the pending-admission labels and the consumer refusal are implemented as described above.
+- Tests: 21 in `tests/test_scu_impl_ir_v2_candidate.py`, registered in `repo-test-fast`. Locally, together with the Stage 13–15 suites and `tests/test_post_build_conformance_gates.py`: 129 passed, 2 skipped (both skips exist on main). The full suite has not been run, and CI has not run.
+
+### Binding
+
+Bound to `Quantum-L9/.github` `refs/pull/316/head` = `6567e7a9f7889d7500aec5c947d1387d9dc9cb63`, as a DRAFT. #316 is under mandatory remediation (SF-PR-AUDIT-2026-12-06), and this head is not audited.
+
+### W2-G (named gap, parked)
+
+The Cog W2 implementation-build at the admitted pin 95015fcb is refused by the resolved-manifest gate, before and after #128. The failing gates are `repository_structure_realized` and `unresolved_hard_semantic_gaps_empty`, which carry these 7 source-declared unknowns:
+
+| # | Source | Unknown |
+|---|---|---|
+| 0 | product-topology U03 | exact native WorkflowSpec/RepositorySpec owner authority and workflow contract coordinate support at the selected engine and factory pin |
+| 1 | product-topology U04 | Cog-local capability/effect-class ownership, an independent conformance profile, and native target-binding closure |
+| 2 | repository-spec U02R | candidate successor name: remote name availability, canonical repository/identity continuity, applicable authority |
+| 3 | repository-spec U03 | scope and native validation of the RepositorySpec, the workflow contract coordinate, and exact compiler/factory compatibility |
+| 4 | repository-spec U05 | packaging build system, source roots, realized payload, factory regular-product activation compatibility |
+| 5 | workflow-spec U03 | verified WorkflowSpec and calculus owner scope (the observed compiler bundle is assumed-admitted for its own build) |
+| 6 | workflow-spec U04 | exact executable predicate and realization bindings, native contract identity resolution, independent conformance profile |
+
+These are product-source gaps, not compiler defects, and the fixture/conformance gates are not involved. Emitting directly from product-topology was rejected as declaration-as-proof.
+
+### G1 and G2, restated in full
+
+Schema lines refer to `semantics/implementation_ir_v2.schema.yaml` at 6567e7a9 (blob `4143027d03ccb97b28072208c972445ef1f1cdea`).
+
+**G1.** A ProductManifest `interfaces.public_programmatic_surfaces[]` entry can carry fields beyond `{id, capability_ref, contract_ref}`.
+- What the schema says:
+  - L148-161 declare an item with exactly those three properties.
+  - L33 (`item_shape`) adds no `implementation_ref` and no surface-to-port reference.
+  - L329 requires the surfaces to be "preserved entry for entry".
+  - L341 requires that the IR "adds no product meaning".
+- What the input allows: `product_topology.schema.yaml` @ 95015fcb L195 types the field `interface_entry_list`, which is open.
+- The conflict: L329 (exact preservation) contradicts L148-161 together with L341 (declared item shape) for any extra field.
+- Options:
+  - (a) Refuse. This is the current draft: the entry is preserved exactly, and `implementation_ir_adds_no_product_meaning` refuses it (`test_an_entry_field_the_v2_schema_does_not_declare_is_refused_not_dropped`).
+  - (b) Keep only the three declared fields. This drops source content.
+  - (c) The Foundation declares the item closed, or adds the fields.
+- Recommended: (a) until (c) is decided. (b) would be compiler-local semantics.
+
+**G2.** `composition.root` under `l9.binding/python-dependency-package@1`.
+- What the schema says: v2 L217-230 require `composition.root {binding_map: const composition_root, disposition}`.
+- What the binding says: in the candidate `binding_catalog.yaml`, the binding (L188, `maps` at L197) maps no `composition_root`. Its rule at L208 is `emits_no_composition_root_process_entrypoint_or_lifecycle_control_because_the_consumer_owns_the_process_lifecycle`.
+- The effect: the unchanged v1 classification records the root `unresolved`, which is a required realization blocker. Every dependency product's v2 IR is therefore `pending_admission_unresolved`.
+- Options:
+  - (a) As is: unresolved, blocking.
+  - (b) The Foundation makes the root optional, or adds a non-blocking disposition, for bindings that map no root.
+  - (c) The Foundation declares the root not applicable through the binding.
+- (b) and (c) need a Foundation change.
+
+### Route-condition tests already written (`tests/test_scu_impl_ir_v2_candidate.py`)
+
+- C1 (the opt-in is off by default and fails closed):
+  - `test_c1_gate_is_off_by_default`
+  - `test_c1_unknown_gate_fails_closed` (3 cases)
+  - `test_c1_candidate_inputs_without_the_gate_are_refused`
+  - `test_c1_gate_without_an_exact_candidate_fails_closed`
+- C2 (every gated output is labelled pending admission): `test_c2_every_gated_output_is_labelled_pending_admission`
+- C3 (the admitted pin never moves):
+  - `test_c3_the_admitted_pin_is_never_moved`
+  - `test_c3_a_candidate_that_changes_an_admitted_catalog_is_refused`
+- C4 (`REVISION_MISMATCH` outside the opt-in stays a refusal):
+  - `test_c4_candidate_revision_outside_the_gate_stays_revision_mismatch`
+  - `test_c4_the_existing_revision_mismatch_test_is_unchanged`
+- C5 (no consumer reads the output as admitted): `test_c5_no_consumer_reads_candidate_output_as_admitted`
+- C6 (nothing claims operational realization): `test_c6_nothing_claims_operational_realization`
+- Preservation and v1 identity:
+  - `test_carried_v2_schema_is_the_exact_candidate_blob`
+  - `test_default_v1_emission_is_byte_identical_to_main`
+  - `test_v1_never_carries_public_surfaces_even_when_declared`
+  - `test_v2_preserves_the_w2_witness_surfaces_field_by_field`
+  - `test_v2_preserves_order_and_presence_exactly`
+  - `test_v2_validator_refuses_any_departure_from_the_manifest`
+  - `test_an_entry_field_the_v2_schema_does_not_declare_is_refused_not_dropped`
+  - `test_v2_emission_is_byte_deterministic`
+
+### What remains
+
+1. Rebind to the audited #316 head once it holds AUDIT PASS. Update `_CANDIDATE_HEAD`, the carried `_V2_SCHEMA_TEXT` bytes and `_V2_SCHEMA_BLOB` in the test, and the Bound authority table above. Then re-run the tests.
+2. Find a witness that reaches Stage 14: W2 after its owner resolves W2-G, or another witness the Foundation names.
+3. Publish the lane's single PR with `PR_REMEDIATE=0 l9 pr`, then rerun CAND-B under the gate. The receipt needs:
+   - v2 and v1 digests;
+   - the field-by-field preservation table;
+   - candidate labels;
+   - the admitted-closure check;
+   - two byte-identical runs;
+   - an observation-only verdict.
+4. Get answers to G1 and G2.
