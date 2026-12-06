@@ -1,0 +1,88 @@
+"""PHASE-F2: the compiler's receipts claim only what the producer witnessed (PHASE-AUDIT F2-1..F2-4).
+
+Spec: docs/campaigns/scu-2026-12/PHASE-F2.spec.md; findings:
+docs/campaigns/scu-2026-12/PHASE-AUDIT-lifecycle-boundary.md, sections F2-1..F2-4.
+F2-3 (A4 DECLARED) is tested beside its module, in
+tests/test_scu_a4_obligation_binding_satisfaction.py.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from pathlib import Path
+
+import yaml
+from test_compile import _req
+
+from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.compiler import SemanticCompiler
+from l9_semantic_compiler.engine.registry import SemanticRegistry
+
+
+def _forge_prior(receipt: dict, path: Path, **changes) -> Path:
+    """Write ``receipt`` with ``changes`` applied and its unkeyed self-digest recomputed, as the
+    audit's reproduction does: anyone can produce such a file."""
+    forged = {**receipt, **changes}
+    forged["receipt_digest"] = digest(
+        {k: v for k, v in forged.items() if k != "receipt_digest"}
+    )
+    path.write_text(yaml.safe_dump(forged, sort_keys=True))
+    return path
+
+
+# ── F2-4: the no-change compile reuses only a prior verdict of pass ────────────
+
+
+def test_a_forged_prior_fail_no_longer_yields_a_no_change_validation_pass(tmp_path):
+    """F2-4, the audit's reproduction: a prior receipt whose result is fail (self-digest
+    recomputed) must not turn into `no_change` / `validation` / `pass`. Byte currency still holds,
+    so before the fix the no-change branch inherited a verdict it never read."""
+    compiler = SemanticCompiler()
+    first = compiler.compile(_req(tmp_path), registry=SemanticRegistry())
+    prior = _forge_prior(
+        asdict(first.receipt), tmp_path / "receipt.yaml", result="fail"
+    )
+
+    second = compiler.compile(_req(tmp_path, str(prior)), registry=SemanticRegistry())
+
+    assert second.status != "no_change"
+    assert second.receipt.operation != "validation"
+    assert "no_change" not in second.receipt.verification_basis
+    assert "validation_inherited_from" not in second.receipt.verification_basis
+    assert second.receipt.operation == "rendering"
+    assert second.receipt.verification_basis["incremental_reason"] == (
+        "prior_receipt_not_pass"
+    )
+
+
+def test_a_prior_pass_still_reuses_and_names_the_inherited_verdict(tmp_path):
+    """F2-4, the unchanged case: a prior receipt that passed is still reused when its outputs are
+    current, and the no-change receipt names the receipt whose verdict it inherits."""
+    compiler = SemanticCompiler()
+    first = compiler.compile(_req(tmp_path), registry=SemanticRegistry())
+    prior = tmp_path / "receipt.yaml"
+    prior.write_text(yaml.safe_dump(asdict(first.receipt), sort_keys=True))
+
+    second = compiler.compile(_req(tmp_path, str(prior)), registry=SemanticRegistry())
+
+    assert second.status == "no_change"
+    assert second.receipt.operation == "validation"
+    assert second.receipt.result == "pass"
+    basis = second.receipt.verification_basis
+    assert basis["no_change"] == "pass"
+    assert basis["outputs_current"] is True
+    assert basis["validation_inherited_from"] == first.receipt.receipt_digest
+
+
+def test_an_unknown_prior_result_is_not_inherited(tmp_path):
+    """F2-4: only the literal verdict pass is inherited; unknown or invalid runs the full pipeline."""
+    compiler = SemanticCompiler()
+    first = compiler.compile(_req(tmp_path), registry=SemanticRegistry())
+    for verdict in ("unknown", "invalid"):
+        prior = _forge_prior(
+            asdict(first.receipt), tmp_path / f"{verdict}.yaml", result=verdict
+        )
+        second = compiler.compile(
+            _req(tmp_path, str(prior)), registry=SemanticRegistry()
+        )
+        assert second.status != "no_change", verdict

@@ -1194,6 +1194,9 @@ class SemanticCompiler:
                         "no_change": "pass",
                         "outputs_current": True,
                         "incremental_reason": incremental.reason,
+                        # PHASE-AUDIT F2-4: P12-P15 do not run on this path; the validation
+                        # verdict is the prior receipt's, named here, not re-derived.
+                        "validation_inherited_from": prior_receipt_digest,
                     },
                     compiler_version=self.version,
                 ),
