@@ -33,35 +33,24 @@ reproduces.
 - **Matching** is exact equality of a normalized token: lower case, with whitespace, `-`, `.`, `/` and
   `:` replaced by `_`. It compares the obligation's value with a declared key or scalar value of a
   binding, or of the topology. Nothing is fuzzy or substring-based.
-- **Only affirming declarations count.** This follows audit F120-1. A mapping key declares its own
-  token only when its value affirms it: `true`, a non-empty mapping or list, or a non-empty string
-  that is not a negation (`false`, `no`, `none`, `absent`, `disabled`, `off`, `null`). Other values
-  never count:
-  - `false`, `null`, an empty collection, a negating string, or a value whose meaning is unknown
-    here, such as a number, never declares the key's token.
-  - On a binding, such a value cannot SATISFY an obligation, so the result stays UNRESOLVED.
-  - On the topology, such a value is neither declared presence nor proven absence, so a
-    `forbidden_surface` obligation stays UNRESOLVED unless a forbidden list proves its absence.
-  - Negating scalar values are never tokens.
-
-- **Unknown is never evidence.** This follows audit F120-2, and the rule is bounded by a grammar
-  rather than left open:
-  - A string affirms its key only when it is one identifier-like value matching
-    `[A-Za-z0-9][A-Za-z0-9_.:/@+-]*`: a technology, ref or name, never prose.
-  - The string must also not be a non-evidence value, compared case-insensitively after
-    normalization. The non-evidence values are:
-    - the negations above;
-    - L9's Unknown marker, `UNKNOWN_TOKEN = "Unknown"`;
-    - this module's own status names (`SATISFIED`, `UNSATISFIED`, `UNRESOLVED`, from its constants);
-    - the placeholders `tbd`, `todo`, `pending`, `unspecified`, `undetermined` and `n/a`.
-  - Non-evidence scalar values are never tokens either.
-  - The compiler defines no shared constant for L9's Unknown token. It writes the literal `"Unknown"`
-    for unresolved coordinates (`src/l9_semantic_compiler/cli.py:557-559`, `:1016-1020`), and
-    declared topologies carry it, for example `identity_ref: Unknown` in the State witness. The
-    module therefore defines `UNKNOWN_TOKEN` once, with that citation.
-
-  Neither change altered the witness tables: both SATISFIED results for State come from a declared scalar
-  value, and the Cog result comes from a forbidden list.
+- **Declaration by key name is boolean-only and fails closed.** This is the CTO decision on audit
+  F120-3, which supersedes the F120-1 and F120-2 rules. Those rules used a value grammar and a
+  denylist; F120-3 showed a denylist cannot be sound, so both are deleted.
+  - A mapping key whose name equals an obligation token declares that token only when its value is
+    the boolean literal `true`.
+  - Every other value never declares the key's token, in a binding or in the topology: strings of
+    any content (`Unknown`, `UNRESOLVED`, `forbidden`, `deferred`, identifiers), numbers, `null`,
+    `false`, and collections, empty or not. Such a value never SATISFIES an obligation and never
+    marks a forbidden surface present. The obligation stays UNRESOLVED unless a forbidden list
+    proves absence.
+  - Declaration by value is a separate rule and is unchanged. A scalar field value that equals a
+    token is an explicit declaration of it, for example State's
+    `python-gate-node@1 target.transport_technology: gate-sdk`.
+  - The witness tables did not change: State is 2/0/52 and Cog is 1/10/1. No witness result came
+    from key-name affirmation or from a collection value. Both State SATISFIED results come from a
+    declared scalar value, and the Cog result comes from a forbidden list.
+  - The auditor tests for F120-1, F120-2 and F120-3 are kept byte-identical, all three pass, and
+    each is registered in `repo-test-fast`.
 - **Binding applicability** uses only declared fields:
   - When a binding declares `applies_to`, every key must equal its declared topology counterpart. The
     only key the catalog uses, `product_kind`, is compared with `product.kind`. An `applies_to` key with

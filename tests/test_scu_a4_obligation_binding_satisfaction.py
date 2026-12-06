@@ -298,8 +298,9 @@ def test_the_command_emits_satisfaction_alongside_the_ir_and_keeps_its_default(
     ("value", "satisfied"),
     [
         (True, True),
-        ("required", True),
-        (["x"], True),
+        ("required", False),
+        (["x"], False),
+        ({"k": True}, False),
         (False, False),
         (None, False),
         ("disabled", False),
@@ -311,12 +312,12 @@ def test_the_command_emits_satisfaction_alongside_the_ir_and_keeps_its_default(
         ("satisfied", False),
         ("TBD", False),
         ("free text that is prose", False),
-        ("l9.binding/x@1", True),
-        ("gate-sdk", True),
+        ("l9.binding/x@1", False),
+        ("gate-sdk", False),
     ],
 )
-def test_a_key_declares_its_token_only_when_its_value_affirms_it(value, satisfied):
-    """F120-1 generalized: a key name alone is never a declaration; its value must affirm it."""
+def test_a_key_declares_its_token_only_when_its_value_is_boolean_true(value, satisfied):
+    """F120-1..3: a key name declares its token only when its value is the boolean ``true``."""
     ir = {
         "kind": "port_obligation_ir",
         "obligation_digest": "sha256:synthetic",
@@ -349,3 +350,39 @@ def test_a_key_declares_its_token_only_when_its_value_affirms_it(value, satisfie
     )
     status = result["records"][0]["status"]
     assert status == (obs.SATISFIED if satisfied else obs.UNRESOLVED)
+
+
+def test_a_scalar_value_equal_to_the_token_is_an_explicit_declaration():
+    """Declaration by VALUE is unchanged: ``technology: capability-x`` declares capability_x."""
+    ir = {
+        "kind": "port_obligation_ir",
+        "obligation_digest": "sha256:synthetic",
+        "subject": None,
+        "obligations": [
+            {
+                "id": "p#capability_requirement/guarantee:capability_x",
+                "operator": "capability_requirement",
+                "value": "capability_x",
+                "trace": {},
+            }
+        ],
+    }
+    catalog = {
+        "artifact_id": obs.BINDING_CATALOG_ARTIFACT,
+        "bindings": [
+            {
+                "id": "synthetic@1",
+                "class": "target",
+                "applies_to": {"product_kind": "node"},
+                "target": {"technology": "capability-x"},
+            }
+        ],
+    }
+    record = obs.resolve_binding_satisfaction(
+        port_obligation_ir=ir,
+        binding_catalog=catalog,
+        topology={"product": {"kind": "node"}},
+        pending_admission_gate=GATE,
+    )["records"][0]
+    assert record["status"] == obs.SATISFIED
+    assert record["evidence"][0]["binding_field"] == "target.technology"

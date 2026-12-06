@@ -78,71 +78,17 @@ def normalize_token(value: Any) -> str | None:
     return text or None
 
 
-# L9's explicit Unknown marker. The compiler has no shared constant for it; it writes the literal
-# "Unknown" for an unresolved coordinate (cli.py, _emit_failure and the compile failure path), and
-# declared topologies carry it (for example identity_ref: Unknown in the State witness).
-UNKNOWN_TOKEN = "Unknown"
-# Values that are never evidence, compared after normalize_token (so case-insensitively):
-# * negations of the key holding them;
-# * L9's Unknown marker and this module's own status names, which report a verdict and never
-#   declare anything (L9-UNKNOWN-001);
-# * placeholders whose meaning is "not yet decided".
-_NON_EVIDENCE_VALUES = frozenset(
-    token
-    for token in (
-        normalize_token(value)
-        for value in (
-            "false",
-            "no",
-            "none",
-            "absent",
-            "disabled",
-            "off",
-            "null",
-            UNKNOWN_TOKEN,
-            SATISFIED,
-            UNSATISFIED,
-            UNRESOLVED,
-            "tbd",
-            "todo",
-            "pending",
-            "unspecified",
-            "undetermined",
-            "n/a",
-        )
-    )
-    if token is not None
-)
-# The grammar of an affirming string: one identifier-like value such as a technology, a ref or a
-# name (letters, digits and _ . : / @ + -, starting with a letter or digit), never prose. A string
-# outside this grammar has no meaning this module can bound, so it never affirms.
-_AFFIRMING_STRING = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/@+\-]*")
-
-
-def _is_evidence(value: Any) -> bool:
-    """Whether a scalar string is evidence at all (not a negation, Unknown, status or placeholder)."""
-    token = normalize_token(value)
-    return token is not None and token not in _NON_EVIDENCE_VALUES
-
-
 def _key_affirms(value: Any) -> bool:
-    """Whether a mapping value affirms its key as declared present.
+    """Whether a mapping value makes its key a declaration of the key's own token.
 
-    Affirming: ``True``, a non-empty mapping or list, and a string in the identifier-like grammar
-    :data:`_AFFIRMING_STRING` that is evidence (:func:`_is_evidence`). Everything else does not:
-    ``False``, ``None``, empty collections, negations, L9's Unknown marker, this module's status
-    names, placeholders, prose, and values whose meaning is unknown here (numbers). A key is never a
-    declaration on name alone (L9-COMPAT-001), and a contrary or unknown value is never counted as
-    evidence for it (L9-UNKNOWN-001).
+    Fail closed (CTO decision on audit F120-3): only the boolean literal ``True`` does. Every other
+    value — any string, number, ``None``, ``False`` and any collection — is never a declaration by
+    key name and so never SATISFIES an obligation or marks a surface present; such obligations stay
+    UNRESOLVED. A key name is never a declaration on its own (L9-COMPAT-001), and a value whose
+    meaning is not the explicit boolean affirmation is not evidence for it (L9-UNKNOWN-001).
+    Declaration by VALUE is separate: a scalar field value equal to a token declares that token.
     """
-    if value is True:
-        return True
-    if isinstance(value, (Mapping, list)):
-        return bool(value)
-    if isinstance(value, str):
-        text = value.strip()
-        return bool(_AFFIRMING_STRING.fullmatch(text)) and _is_evidence(text)
-    return False
+    return value is True
 
 
 def _declared_tokens(value: Any, path: str = "") -> Iterator[tuple[str, str]]:
@@ -163,7 +109,7 @@ def _declared_tokens(value: Any, path: str = "") -> Iterator[tuple[str, str]]:
             yield from _declared_tokens(item, f"{path}[{index}]")
     else:
         token = normalize_token(value)
-        if token is not None and token not in _NON_EVIDENCE_VALUES:
+        if token is not None:
             yield token, path
 
 
@@ -263,7 +209,7 @@ def _topology_token_index(topology: Mapping) -> dict[str, dict[str, list[str]]]:
                 visit(item, f"{path}[{i}]", in_absence)
         else:
             token = normalize_token(value)
-            if token is not None and token not in _NON_EVIDENCE_VALUES:
+            if token is not None:
                 index.setdefault(token, {"absence": [], "presence": []})[
                     "absence" if in_absence else "presence"
                 ].append(path)
