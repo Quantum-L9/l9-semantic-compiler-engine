@@ -8,15 +8,18 @@ tests/test_scu_a4_obligation_binding_satisfaction.py.
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import asdict
 from pathlib import Path
 
 import yaml
 from test_compile import _req
+from test_selfhost import _copy_tree
 
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.compiler import SemanticCompiler
 from l9_semantic_compiler.engine.registry import SemanticRegistry
+from l9_semantic_compiler.selfhost.reconcile import reconcile
 
 
 def _forge_prior(receipt: dict, path: Path, **changes) -> Path:
@@ -86,3 +89,57 @@ def test_an_unknown_prior_result_is_not_inherited(tmp_path):
             _req(tmp_path, str(prior)), registry=SemanticRegistry()
         )
         assert second.status != "no_change", verdict
+
+
+# ── F2-2: semantic_equivalence names its producer-derived reference ────────────
+
+
+def test_a_generic_compile_records_a_producer_self_check_against_its_interpreter(
+    tmp_path,
+):
+    """F2-2, no output projection: P13's reference is the producer's own reference interpreter, so
+    the receipt names that source and calls the verdict a producer self-check. `result` keeps the
+    self-consistency verdict unchanged."""
+    result = SemanticCompiler().compile(_req(tmp_path), registry=SemanticRegistry())
+    equivalence = result.receipt.verification_basis["semantic_equivalence"]
+    assert equivalence["reference_source"] == "producer_reference_interpreter"
+    assert equivalence["independence"] == "producer_self_check"
+    assert equivalence["result"] == result.equivalence_result
+    assert {k: v for k, v in equivalence.items() if k not in _F2_2_KEYS} == (
+        result.equivalence_report
+    )
+
+
+_F2_2_KEYS = {"reference_source", "independence"}
+
+
+def test_an_output_projection_compile_names_its_own_target_ir_as_the_reference(
+    tmp_path,
+):
+    """F2-2, with an output projection (self-host's repository-readme-regions): the reference is
+    the target IR the same compiler rendered, so the receipt says producer_target_ir."""
+    for name in (
+        "product-topology.yaml",
+        "repository-spec.yaml",
+        "workflow-spec.yaml",
+        "README.md",
+        "semantics.lock.yaml",
+    ):
+        shutil.copy(name, tmp_path / name)
+    for tree in ("profiles", "authority", "contracts", "src", "tests"):
+        _copy_tree(Path(tree), tmp_path / tree)
+    reconcile(tmp_path)
+    receipts = tmp_path / ".l9/compiler/receipts/selfhost"
+    sources = {}
+    for path in sorted(receipts.glob("*.receipt.yaml")):
+        equivalence = yaml.safe_load(path.read_text())["verification_basis"][
+            "semantic_equivalence"
+        ]
+        assert equivalence["independence"] == "producer_self_check", path.name
+        assert equivalence["result"] == "PASS", path.name
+        sources[path.name] = equivalence["reference_source"]
+    assert sources["repository-projection.receipt.yaml"] == "producer_target_ir"
+    assert set(sources.values()) == {
+        "producer_target_ir",
+        "producer_reference_interpreter",
+    }

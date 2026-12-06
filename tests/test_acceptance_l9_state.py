@@ -289,7 +289,13 @@ def _mtimes(root: Path) -> dict[str, int]:
     return {p.name: p.stat().st_mtime_ns for p in root.rglob("*") if p.is_file()}
 
 
-def test_l9_state_consumer_path_is_proven_end_to_end_through_the_cli(tmp_path, capsys):
+def test_l9_state_consumer_path_compiles_and_self_checks_end_to_end_through_the_cli(
+    tmp_path, capsys
+):
+    """PHASE-AUDIT F2-2: the CLI compiles the State consumer path, the producer's own render and
+    observation agree (semantic_equivalence is a producer self-check against a producer-derived
+    reference), and the runtime observation ran. It does not prove independent semantic
+    equivalence: that is a phase-3 conformance receipt from a non-producer."""
     args = _specimen_args(tmp_path)
     manifest = compile_product(**args).product_manifest
     out_root = tmp_path / "compiled"
@@ -299,6 +305,11 @@ def test_l9_state_consumer_path_is_proven_end_to_end_through_the_cli(tmp_path, c
     receipt = first["receipt"]
     verification = receipt["verification_basis"]
     assert verification["semantic_equivalence"]["result"] == "PASS"
+    assert verification["semantic_equivalence"]["independence"] == "producer_self_check"
+    assert verification["semantic_equivalence"]["reference_source"] in {
+        "producer_target_ir",
+        "producer_reference_interpreter",
+    }
     assert verification["target_observation"]["runtime_observation_executed"] is True
     assert verification["target_observation"]["mode"] == "runtime_observation"
     assert {

@@ -1344,7 +1344,18 @@ class SemanticCompiler:
 
         verification = {
             "structural_validation": "pass",
-            "semantic_equivalence": eq_report,
+            # PHASE-AUDIT F2-2: P13's reference is derived by this producer (its own target IR
+            # under an output projection, otherwise its reference interpreter), so `result` is a
+            # self-consistency verdict, not independent semantic verification (phase 3).
+            "semantic_equivalence": {
+                **eq_report,
+                "reference_source": (
+                    "producer_target_ir"
+                    if has_output_projection
+                    else "producer_reference_interpreter"
+                ),
+                "independence": "producer_self_check",
+            },
             "target_observation": asdict(target_observation),
             "incremental_reason": incremental.reason,
             "affected_outputs": list(incremental.affected_outputs),
