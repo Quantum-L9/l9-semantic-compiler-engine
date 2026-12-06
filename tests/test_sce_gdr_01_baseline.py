@@ -32,6 +32,7 @@ import yaml
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.compiler import SemanticCompiler
+from l9_semantic_compiler.passes import validate
 from l9_semantic_compiler.product import compiler as product_compiler
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -116,6 +117,10 @@ def _run(
                     seen.add(rel)
         return real_open(file, *args, **kwargs)
 
+    # The trace must start cold: the workflow-spec schema is cached per process
+    # (``passes/validate.py`` ``workflow_spec_schema``), so a test that ran earlier in the
+    # same process would hide its read.
+    validate.workflow_spec_schema.cache_clear()
     monkeypatch.chdir(ROOT)
     monkeypatch.setattr(io, "open", traced)
     monkeypatch.setattr(builtins, "open", traced)
