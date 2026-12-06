@@ -34,7 +34,7 @@ Two bindings in `src/l9_semantic_compiler/resources/bindings.yaml`, both `source
 - **When they are checked.** Pins are checked at P9 lowering, and the digest is checked again when the TargetIR is rendered, so a reused stage payload cannot render stale bytes.
 - **In the payload.** The TargetIR payload carries `inputs: [{role, path, digest}]`, so its digest binds the pin.
 
-## Engine wiring (`engine/compiler.py`, generic compile path only; pending a CTO write-path grant)
+## Engine wiring (`engine/compiler.py`, generic compile path only; CTO grant, GDR-E3)
 
 1. **P9.** Each output declaration is passed to `lower_to_target_ir(..., output=out)`. When at least one output uses a pinned target, the P9 stage input gains `pinned_outputs`. A compilation with no pinned outputs keeps its exact stage input.
 2. **P10.** The artifact-set digest entry for content that is not UTF-8 is `{"$bytes_hex": …}`, the form `decode_artifact_plan` already uses for cached artifact bytes. UTF-8 content keeps its decoded-text entry, so every existing output digest is unchanged. A test asserts this.
@@ -52,7 +52,7 @@ P13–P15 need no change: for these targets `_semantic_projection` already repor
 | `runbook.txt.template` | `13042f67dd7f8da4f7a4853b932346c068ed418c3469fa8fa77a5cc6e3ec3e0e` |
 | `runbook-diagram.bin` | `fe7ff0347e46592b5a61b79060d4304d3b34b7698f6186dbd5466f7ffbe7a4e2` |
 
-## Tests (`tests/test_sce_gdr_e3_templated_text.py`, 17)
+## Tests (`tests/test_sce_gdr_e3_templated_text.py`, 19)
 
 | Requirement | Test |
 |---|---|
@@ -64,10 +64,11 @@ P13–P15 need no change: for these targets `_semantic_projection` already repor
 | Receipt and provenance list every template and asset digest | `test_receipt_and_provenance_list_every_pinned_digest` |
 | The placeholder contract fails closed | `test_placeholder_contract_refuses_closed[5 cases]`, `test_text_outside_placeholders_is_copied_exactly` |
 | Existing text output digests are unchanged | `test_text_artifact_set_digest_is_unchanged_for_text_outputs` |
+| Text-only compiles are byte-identical to the pre-E3 engine | `test_text_only_compiles_are_byte_identical_to_the_pre_e3_engine[example\|all_text_targets]`. These are the repository's example request and the same request for every text target (yaml, json, markdown, agent-instructions). The output bytes, receipt digest and artifact-set digest were recorded with the origin/main engine at `9cd1739`. That base engine was loaded explicitly from `git archive origin/main src`, and its import path was verified. No `pinned_inputs` appear in their provenance. |
 | No website identifiers in this lane's compiler source | `test_compiler_source_of_this_lane_carries_no_website_identifiers` (AST names and string constants of `passes/templated_text.py`, plus the two binding entries) |
 | Fixture integrity | `test_fixture_bytes_are_the_pinned_bytes` |
 
-Non-regression (W8): the compile-path modules (`test_compile`, `test_core`, `test_incremental`, `test_guards`, `test_failures`, `test_observation`, `test_recovery`, `test_hardening`, `test_selfhost`, `test_projection`), plus `test_sce_gdr_01_baseline` and this module: 191 passed. Full suite: NOT RUN (CI owns it).
+Non-regression (W8): the compile-path modules (`test_compile`, `test_core`, `test_incremental`, `test_guards`, `test_failures`, `test_observation`, `test_recovery`, `test_hardening`, `test_selfhost`, `test_projection`), plus `test_sce_gdr_01_baseline` and this module: 191 passed. The node, product and stage-14 paths (`product/compiler.py`, `cli.py`, `passes/python_node.py`) are untouched. Full suite: NOT RUN (CI owns it).
 
 ## Decisions recorded in this lane
 

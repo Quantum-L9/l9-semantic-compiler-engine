@@ -268,3 +268,73 @@ def test_compiler_source_of_this_lane_carries_no_website_identifiers() -> None:
     assert len(generic) == 2
     assert all("projection" not in b for b in generic)
     assert not _DOMAIN_WORDS.search(yaml.safe_dump(generic))
+
+
+# Recorded with the pre-E3 engine (origin/main 9cd1739) on the repository's own example request,
+# and on the same request asking for every text target. A text-only compile must stay
+# byte-identical after E3: output bytes, receipt digest and artifact-set digest.
+_PRE_E3 = {
+    "example": {
+        "files": {
+            "example.json": "1658e50a8ed4e58e7312334d4837d7c9895c644a8e15c356460a4fb21e25f85d",
+            "example.yaml": "61468b50430aa00062e67134f0e434e107260561534ebe594221bd9add0b0854",
+        },
+        "output_digest": "sha256:3ab88fd735ca2498dd85828a82d4a62f3c49e41e4b9ad6581be38d37725a0e45",
+        "receipt_digest": "sha256:61139c160af5952f0247b9f0e389c47447bc21fb914524fc34a3a7b7a7259347",
+    },
+    "all_text_targets": {
+        "files": {
+            "a.json": "1658e50a8ed4e58e7312334d4837d7c9895c644a8e15c356460a4fb21e25f85d",
+            "a.md": "732b9dedb56749bec6b61bbfa699c19eae4e1062d97e6674407f8f2723114ad5",
+            "a.yaml": "61468b50430aa00062e67134f0e434e107260561534ebe594221bd9add0b0854",
+            "agent.md": "732b9dedb56749bec6b61bbfa699c19eae4e1062d97e6674407f8f2723114ad5",
+        },
+        "output_digest": "sha256:38f61a7052bb96148a2e63112fb008d3fb4d33c83649f7b83436a83d64edec00",
+        "receipt_digest": "sha256:ec5c451adb6916f46bfae7e6ca3769e28e93a11c51e9c725c53e7c6ac516f5a4",
+    },
+}
+
+
+@pytest.mark.parametrize("name", sorted(_PRE_E3))
+def test_text_only_compiles_are_byte_identical_to_the_pre_e3_engine(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+) -> None:
+    shutil.copytree(ROOT / "examples", tmp_path / "examples")
+    monkeypatch.chdir(tmp_path)
+    request = yaml.safe_load((tmp_path / "examples/compile-request.yaml").read_text())
+    if name == "all_text_targets":
+        request["output_root"] = "build/all"
+        request["outputs"] = [
+            {
+                "id": out_id,
+                "path": out_id,
+                "binding_chain": [chain],
+                "target_ir_contract": contract,
+            }
+            for out_id, chain, contract in (
+                ("a.yaml", "yaml/v1", "l9.target-ir/yaml@1"),
+                ("a.json", "json/v1", "l9.target-ir/json@1"),
+                ("a.md", "markdown/v1", "l9.target-ir/markdown@1"),
+                (
+                    "agent.md",
+                    "agent-instructions/v1",
+                    "l9.target-ir/agent-instructions@1",
+                ),
+            )
+        ]
+    path = tmp_path / f"{name}.yaml"
+    path.write_text(yaml.safe_dump(request, sort_keys=False))
+    code, result = _compile(path, capsys)
+    assert code == 0
+    root = tmp_path / request["output_root"]
+    files = {
+        rel: hashlib.sha256(data).hexdigest() for rel, data in _files(root).items()
+    }
+    expected = _PRE_E3[name]
+    assert files == expected["files"]
+    assert result["provenance"]["output_digest"] == expected["output_digest"]
+    assert result["receipt"]["receipt_digest"] == expected["receipt_digest"]
+    assert "pinned_inputs" not in result["provenance"]
