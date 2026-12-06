@@ -28,6 +28,7 @@ from ..passes.projection import (
     SELECTOR_MODEL_REF,
     compose_projections,
     composed_ref,
+    membership_closure_inputs,
     project_profile,
     projection_ref,
     render_artifact_bytes,
@@ -599,7 +600,11 @@ class SemanticCompiler:
                                 "digest": artifact["source_digest"],
                                 "revision": authority.revision,
                                 "path": source_path,
-                            }
+                            },
+                            # Empty unless the profile opts into membership closure.
+                            *membership_closure_inputs(
+                                authority, profile_ref, artifact["source_ref"]
+                            ),
                         ],
                         "profile": {
                             "ref": profile_ref,

@@ -1,0 +1,174 @@
+# Append-only successor profiles. Each @2 entry is its @1 entry (projection_profiles.yaml:1555 and
+# :2652, composition_profiles.yaml:237) copied field for field, with exactly these changes, following
+# l9.projection/identity-assurance@2 (projection_profiles.yaml:2759-2841) and
+# l9.projection/contracts-conformance@2 / l9.compose/contracts-conformance@2 (:3463, composition :463):
+#   - id @2, output schema /v2, successor_of @1, payload_validation source-class-dispatch@1;
+#   - invariants.selectors: the explicit roots the closure does not derive, then the closure selector;
+#   - auditor-execution@2 only: the purpose sentence "The profile selects admitted records by exact id."
+#     now names the closure, because it would otherwise be false.
+# predecessor_digests are _rc034_digest values of the admitted @1 entries at 7ed3ac5, for a
+# DOMAIN_SUCCESSOR_PREDECESSOR_DIGESTS-style pin (scripts/validate-semantics.py:15609).
+# payload_schemas_required are rendered by the compiler, never hand-copied (ADR-043 D7); not authored here.
+document_kind: projection_profile_successor_candidate
+artifact_id: l9.candidate.scu-2026-12/F1/successor-profiles@1
+owner: Quantum-L9/.github code owners (candidate; owner review pending)
+approval_status: candidate
+canonical: false
+admission: not_granted
+campaign: scu-2026-12
+lane: F1
+authority_revision: 7ed3ac561c24443b4d687511beab8be940ef527f
+requires: l9.selector-model/global@2 (F1-selector-model-successor.candidate.yaml)
+operation: append_only
+append:
+  projection_profiles:
+  - id: l9.projection/auditor-execution@2
+    class: runtime
+    consumer: Cursor-Governance
+    purpose: 'Supply the auditor execution surfaces that the Cursor-Governance operating plane binds with the admitted
+      global invariants, contracts, and authority rules that govern the independent audit of a candidate change:
+      audit by a party that did not produce the change, against correctness criteria independent of the candidate,
+      bound to the exact subject and revision; findings expressed as executable correctness criteria contributed
+      to verification criteria and never to product implementation; verdicts as current, subject-bound evidence
+      that precludes integration when missing, stale, or unresolved; explicit Unknown, hard constraints, and accountable
+      integration; and no self-authorized admission, publication, or merge. The profile selects admitted contracts
+      by exact id and the invariants they cite by reference closure, plus two explicit invariant roots. It adds
+      no obligation, names no skill, command, adapter, or host, and grants no execution, publication, or merge authority;
+      those stay with their owners.'
+    sources:
+      invariants:
+        selectors:
+        - $.invariants[?(@.id=="L9-INTEGRATION-001")]
+        - $.invariants[?(@.id=="L9-SCOPE-001")]
+        - $.invariants[?(@.id in $sources.contracts[*].source_invariants)]
+      contracts:
+        selectors:
+        - $.contracts[?(@.id=="l9.contract/authority-boundary@1")]
+        - $.contracts[?(@.id=="l9.contract/monotonic-subordination@1")]
+        - $.contracts[?(@.id=="l9.contract/admission-and-promotion@1")]
+        - $.contracts[?(@.id=="l9.contract/derived-artifact@1")]
+        - $.contracts[?(@.id=="l9.contract/evidence-and-receipt@1")]
+        - $.contracts[?(@.id=="l9.contract/assurance-and-verification@1")]
+        - $.contracts[?(@.id=="l9.contract/unknown-and-degradation@1")]
+        - $.contracts[?(@.id=="l9.contract/provenance-and-coordinate@1")]
+        - $.contracts[?(@.id=="l9.contract/projection@1")]
+        - $.contracts[?(@.id=="l9.contract/validation-and-correctness@1")]
+        - $.contracts[?(@.id=="l9.contract/independent-audit@1")]
+        - $.contracts[?(@.id=="l9.contract/revision-and-supersession@1")]
+        - $.contracts[?(@.id=="l9.contract/hard-constraint@1")]
+        - $.contracts[?(@.id=="l9.contract/conformance-resolution@1")]
+      authority_model:
+        selectors:
+        - $.agent_authority
+        - $.human_authority
+        - $.escalation_rules
+        - $.admission_rules
+    output:
+      schema: l9.projection.auditor-execution/v2
+    forbidden:
+    - obligation_not_admitted_in_a_selected_source
+    - skill_command_or_routing_semantics
+    - adapter_host_or_surface_specific_semantics
+    - repository_local_policy_as_global_law
+    - execution_publication_or_merge_authority_grant
+    successor_of: l9.projection/auditor-execution@1
+    payload_validation:
+      protocol: l9.payload-validation/source-class-dispatch@1
+  - id: l9.projection/strategic-planner-value@2
+    class: consumer
+    consumer: strategic-planner
+    purpose: Supply the Strategic Planner with exact admitted numerical Strategic Value semantics and mandatory
+      evidence, counterfactual, overlap, model/uncertainty, hard-constraint, authority, and projection boundaries.
+      Select existing canonical meaning without scoring, forecasting, generating alternatives, inventing weights,
+      granting plan admission or issuing execution permission.
+    sources:
+      strategic_value_model:
+        selectors:
+        - $.artifact_id
+        - $.authority
+        - $.canonical_source
+        - $.governed_by
+        - $.purpose
+        - $.identity
+        - $.valuation
+        - $.counterfactual_mathematics
+        - $.strategic_interaction_lookahead
+        - $.assessment_claim_levels
+        - $.evaluation_integrity
+        - $.causal_accounting
+        - $.forecast_and_realization
+        - $.comparisons
+        - $.explicit_non_ownership
+        - $.assessment_applicability
+        - $.retained_former_candidate_semantics
+        - $.relocated_additional_candidate_semantics
+      vocabulary:
+        selectors:
+        - $.terms.strategic_value
+        - $.terms.systemic_future_value
+        - $.terms.strategic_value_assessment
+        - $.terms.counterfactual_baseline
+        - $.terms.future_effect_identity
+        - $.terms.bidirectional_value_propagation
+        - $.terms.value_propagation_mesh
+        - $.terms.future_work_elimination
+        - $.terms.capability_unlock
+        - $.terms.decision_relevant_information_value
+        - $.terms.decision_boundary
+      invariants:
+        selectors:
+        - $.invariants[?(@.id in $sources.contracts[*].source_invariants)]
+      contracts:
+        selectors:
+        - $.contracts[?(@.id=="l9.contract/strategic-value-assessment@1")]
+        - $.contracts[?(@.id=="l9.contract/authority-boundary@1")]
+        - $.contracts[?(@.id=="l9.contract/projection@1")]
+        - $.contracts[?(@.id=="l9.contract/hard-constraint@1")]
+      authority_model:
+        selectors:
+        - $.authority_classes
+        - $.admission_rules
+        - $.promotion_rules
+        - $.strategic_authority
+        - $.strategic_cognition_authority
+    output:
+      schema: l9.projection.strategic-planner-value/v2
+    forbidden:
+    - provider_implementation_details
+    - execution_publication_or_merge_authority_grant
+    successor_of: l9.projection/strategic-planner-value@1
+    payload_validation:
+      protocol: l9.payload-validation/source-class-dispatch@1
+  composition_profiles:
+  - id: l9.compose/strategic-planner-value@2
+    purpose: Compose the five independently produced canonical-source projections under l9.projection/strategic-planner-value@2
+      into one derived, versioned, non-authoritative consumer view. Preserve each source payload whole under its
+      source-class identity, detect missing/duplicate sources and conflicting identities, and prohibit interpretation
+      or numerical evaluation during composition.
+    accepts:
+    - projection_artifact
+    composes:
+      projection_profile: l9.projection/strategic-planner-value@2
+    merge_strategy:
+      placement: source_class_namespace
+      source_coverage: exact
+      duplicate_source: conflict
+      semantic_identity_collision: require_equivalence
+    conflict_result: invalid
+    output:
+      schema: l9.composed-projection.strategic-planner-value/v2
+    required_provenance:
+    - source_projection_refs
+    - source_projection_digests
+    - composition_profile_ref
+    - composition_profile_digest
+    payload_validation:
+      protocol: l9.payload-validation/source-class-dispatch@1
+predecessor_digests:
+  l9.projection/auditor-execution@1: 67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
+  l9.projection/strategic-planner-value@1: 0ccf2184b5b01f3bb892bf956f5e3d810b1f30073127a0d25b3e6c29f71014a5
+  l9.compose/strategic-planner-value@1: d2227cf302c5c12fc2ba360d5fb4f1304eb9bf35d6312986c50736b06b00fd14
+payload_schemas_required:
+- l9.projection.auditor-execution/v2
+- l9.projection.strategic-planner-value/v2
+- l9.composed-projection.strategic-planner-value/v2

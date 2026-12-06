@@ -233,6 +233,70 @@ def _scalar_cost(value: Any) -> int:
     return 1
 
 
+#: Payload-scoped constraints (SCU P2, F117-2/F117-3). A grammar node may carry a ``selected``
+#: block of descriptor keywords. Unlike the node's own constraints they are not checked against
+#: the source ledger, which may hold records outside a profile's selection (e.g. a non-global
+#: invariant). Projection lowers them into the descriptor, and the selected-payload check then
+#: holds every selected record to them, failing closed. Grammars without the key are unchanged.
+SELECTED = "selected"
+_SELECTED_KEYWORDS = {
+    "object": frozenset({"required"}),
+    "array": frozenset({"min_items"}),
+    "string_list": frozenset({"min_items"}),
+}
+_SELECTED_SCALAR_KEYWORDS = frozenset({"const", "enum"})
+
+
+def _selected_keywords(kind: str) -> frozenset[str]:
+    return _SELECTED_KEYWORDS.get(kind, _SELECTED_SCALAR_KEYWORDS)
+
+
+def _lower_selected(descriptor: Any, path: str = "document") -> None:
+    if not isinstance(descriptor, dict):
+        return
+    block = descriptor.pop(SELECTED, None)
+    if block is not None:
+        for keyword, value in block.items():
+            if keyword in descriptor and descriptor[keyword] != value:
+                _unknown("selected_constraint_conflict", path)
+            if keyword == "required" and any(
+                key not in descriptor.get("fields", {}) for key in value
+            ):
+                _unknown("selected_required_field_not_projected", path)
+            descriptor[keyword] = deepcopy(value)
+    for key, child in descriptor.get("fields", {}).items():
+        _lower_selected(child, f"{path}.{key}")
+    if "items" in descriptor:
+        _lower_selected(descriptor["items"], f"{path}[*]")
+
+
+def _validate_selected(
+    grammar: dict[str, Any], kind: str, path: str, budget: ProjectionWorkBudget
+) -> None:
+    block = grammar[SELECTED]
+    if type(block) is not dict or not block:
+        _unknown("selected_block_invalid", path)
+    for keyword, value in block.items():
+        budget.charge_work(len(keyword) + 1, path)
+        if keyword not in _selected_keywords(kind) or keyword in grammar:
+            _unknown("selected_block_invalid", path)
+        if keyword == "const" and not _has_type(value, kind):
+            _unknown("selected_block_invalid", path)
+        if keyword == "enum" and (
+            type(value) is not list or not all(_has_type(item, kind) for item in value)
+        ):
+            _unknown("selected_block_invalid", path)
+        if keyword == "min_items" and (type(value) is not int or value < 0):
+            _unknown("selected_block_invalid", path)
+        if keyword == "required" and (
+            type(value) is not list
+            or not all(type(key) is str for key in value)
+            or len(set(value)) != len(value)
+            or any(key not in grammar.get("fields", {}) for key in value)
+        ):
+            _unknown("selected_block_invalid", path)
+
+
 def _validate_grammar(grammar: Any, path: str, budget: ProjectionWorkBudget) -> None:
     budget.charge_work(1, path)
     if type(grammar) is not dict:
@@ -244,17 +308,19 @@ def _validate_grammar(grammar: Any, path: str, budget: ProjectionWorkBudget) -> 
     if kind not in _TYPES:
         _unknown("missing_or_unsupported_type", path)
     if kind == "object":
-        allowed = {"type", "fields", "required", "additional_properties"}
+        allowed = {"type", "fields", "required", "additional_properties", SELECTED}
     elif kind == "array":
-        allowed = {"type", "items", "min_items"}
+        allowed = {"type", "items", "min_items", SELECTED}
     elif kind == "string_list":
-        allowed = {"type", "min_items"}
+        allowed = {"type", "min_items", SELECTED}
     else:
-        allowed = {"type", "const", "enum"}
+        allowed = {"type", "const", "enum", SELECTED}
     for key in grammar:
         budget.charge_work(len(key) + 1, path)
         if key not in allowed:
             _unknown("unknown_grammar_keyword", path)
+    if SELECTED in grammar:
+        _validate_selected(grammar, kind, path, budget)
 
     if kind == "object":
         fields = grammar.get("fields")
@@ -513,6 +579,8 @@ def _project(
         result: dict[str, Any] = {"type": "object", "fields": projected_fields}
         if "additional_properties" in grammar:
             result["additional_properties"] = grammar["additional_properties"]
+        if SELECTED in grammar:
+            result[SELECTED] = deepcopy(grammar[SELECTED])
         if "required" in grammar:
             required = []
             for key in grammar["required"]:
@@ -535,8 +603,9 @@ def _project(
             for index in indices[1:]
         ):
             _unknown("heterogeneous_array_item_masks", path)
-        # A partial array can omit records, so its source min_items is not entailed.
-        return {
+        # A partial array can omit records, so its source min_items is not entailed;
+        # a payload-scoped ``selected`` min_items is, and is carried.
+        projected_array = {
             "type": "array",
             "items": _project(
                 value[first],
@@ -547,6 +616,9 @@ def _project(
                 indexes,
             ),
         }
+        if SELECTED in grammar:
+            projected_array[SELECTED] = deepcopy(grammar[SELECTED])
+        return projected_array
     if kind == "string_list":
         if not mask.members:
             _unknown("empty_partial_array_mask", path)
@@ -554,7 +626,10 @@ def _project(
         if any(child is not _WHOLE for child in mask.members.values()):
             _unknown("partial_string_list_item_selection", path)
         # As with partial arrays, do not infer or inherit source cardinality.
-        return {"type": "string_list"}
+        projected_list: dict[str, Any] = {"type": "string_list"}
+        if SELECTED in grammar:
+            projected_list[SELECTED] = deepcopy(grammar[SELECTED])
+        return projected_list
     _unknown("partial_scalar_selection", path)
     raise AssertionError("unreachable")
 
@@ -687,6 +762,10 @@ def project_selected_grammar(
                 )
             merged = _merge_mask(merged, selected_mask)
         result = _project(document, grammar, merged, "document", budget, indexes)
+        # A ``selected`` block binds the selected payload, not the source ledger: it is
+        # lowered into the descriptor here, and the check below then holds every selected
+        # record to it, failing closed on any that differs.
+        _lower_selected(result)
         # Check every selected record, including records after the representative
         # array item used above, for source fields with no projected grammar.
         _validate_source(selected, result, "selected", budget, indexes)

@@ -1,0 +1,67 @@
+schema: l9.semantic-compiler.scu-witness-fixture/v1
+purpose: 'Exact Quantum-L9/.github semantics bytes at the admitted revision this compiler pins
+  (product/compiler.py _CANONICAL_AUTHORITY_REVISION, v3.47.0, ADR-044). Evidence for SCU P2
+  (computed membership closure) and its byte-identity regression, never semantic authority.'
+authority_class: evidence
+semantic_owner: Quantum-L9/.github
+campaign: scu-2026-12
+lane: P2
+rules:
+- fixture_is_evidence_not_semantic_authority
+- fixture_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- tests_must_not_mutate_the_fixture_in_place
+- tests_commit_the_fixture_into_a_temporary_repository_with_a_fixed_identity_and_fixed_dates
+- every_edit_a_test_makes_is_a_new_commit_in_that_temporary_repository
+provenance:
+  source_repository: Quantum-L9/.github
+  source_revision: 95015fcb19fa5125073d38b1f706088676853598
+  source_root: semantics
+  source_root_tree: c2780e75b6707d4a3e71322bfde05ae79812c786
+  retrieved: '2026-12-05'
+  retrieval: git archive <source_revision> semantics (object store, not a working tree)
+archive:
+  path: semantics.tar.gz
+  sha256: 490762ba3aa3c7ebf02bda50d8352577ab4c2af8ec5fb476410b386ddf33aedf
+  members: 121
+  format: gzip (mtime 0, no name) of a ustar tar; members sorted by path, mode 0644, uid/gid 0, mtime 0
+baseline:
+  path: baseline.json
+  captured_with: compiler main 08e7f3422d4ab6a21e56cec21bea1d61cf84b325 (v0.19.0), src exported with git
+    archive, before any P2 change
+  command: PYTHONPATH=<main src> python3 tests/fixtures/scu_2026_12/p2/compile_all.py
+    tests/fixtures/scu_2026_12/p2/semantics.tar.gz <empty workdir>
+  compiled_profiles: 74
+closure_census:
+  profiles_with_contracts_and_invariants: 35
+  not_closed_at_source_revision:
+    l9.projection/strategic-planner-value@1: [L9-DERIVED-001]
+    l9.projection/contracts-conformance@1: [L9-AUDIT-001]
+candidate:
+  status: candidate_pending_admission (canonical false, admission not_granted)
+  repository: Quantum-L9/.github
+  pull_request: 312
+  revision: 31e848d8b07770261a456f12e7cb9c15b5ed3343
+  retrieval: git fetch --depth=1 of the revision into a temporary bare repository, then git show (the sanctioned
+    org_dotgithub git transport, at a named commit)
+  files:
+    candidate/F1-selector-model-successor.candidate.yaml:
+      source_path: docs/candidates/scu-2026-12/F1-selector-model-successor.candidate.yaml
+      git_blob_sha1: 068aa6751376156c5262b551bdc897af15cd4278
+      sha256: 18e2e22e3b411bdd74d6be98725844670c306f8eb054d8a55b5cef421580a137
+    candidate/F1-successor-profiles.candidate.yaml:
+      source_path: docs/candidates/scu-2026-12/F1-successor-profiles.candidate.yaml
+      git_blob_sha1: 633e495c561ed89bb231bd1a225dc46058e47cb1
+      sha256: fc8064ae4295fe003b7d8d3d78ba0f622dcf9a5bc53dddcf36969256abc7160e
+rendered:
+  status: candidate_pending_admission (rendered by the compiler; not registered, not admitted)
+  route: ADR-043 D7 (grammars G1, catalog G2, synthesis, payload_validation.registered_schema_documents),
+    run in-process by render_v2.py under the pending-admission switch
+  engine:
+    revision: d093775c200be4c21b4b66aa9d330f15716f5d0c
+    executable_digest: sha256:ad14cb24d2c97e921eb73e0a9d3bbc10eabd10986b1990f3c8fc410cc84ba45e
+  files:
+    strategic_planner_value_projection_v2.schema.yaml: 78bebc1b12c01d900c1677e2aa260ad478ec2c0b135270506a20b9fe5a50ad9a
+    strategic_planner_value_composition_v2.schema.yaml: 6183d6549de663d81c8d4dced7af11b4bec25d751dc380a0149c1284da8a8e41
+  not_rendered:
+    l9.projection.auditor-execution/v2: the D7 route renders projection+composition pairs, and
+      auditor-execution@2 has no composition (ADR-043 D2, RC-037); open CTO question

@@ -22,9 +22,9 @@ from ..engine.errors import (
     StructuralValidationFailed,
     UnknownSemanticOperator,
 )
-from ..engine.schema_grammar_projection import project_selected_grammar
+from ..engine.schema_grammar_projection import SELECTED, project_selected_grammar
 from ..engine.selectors import select_records
-from .projection import SELECTOR_MODEL_REF
+from .projection import SELECTOR_MODEL_REF, closure_execution_selectors
 from .schema_candidate_v2 import (
     CANDIDATE_DIALECT_REF,
     validate_candidate_composition,
@@ -262,9 +262,18 @@ def _constraint_traces(
         for keyword in _CONSTRAINTS:
             if keyword not in projected:
                 continue
-            if keyword not in original:
+            # A descriptor keyword may be lowered from the grammar's payload-scoped
+            # ``selected`` block (F117-2/F117-3); it is then traced to that block.
+            selected_block = original.get(SELECTED)
+            selected: dict[str, Any] = (
+                selected_block if type(selected_block) is dict else {}
+            )
+            lowered = keyword not in original and keyword in selected
+            if keyword not in original and not lowered:
                 _unknown("projected_constraint_not_from_grammar", context=grammar_path)
-            if keyword == "required":
+            if lowered:
+                expected = selected[keyword]
+            elif keyword == "required":
                 fields = projected.get("fields")
                 original_required = original[keyword]
                 if type(fields) is not dict or type(original_required) is not list:
@@ -276,17 +285,24 @@ def _constraint_traces(
                 _unknown(
                     "projected_constraint_differs_from_grammar", context=grammar_path
                 )
+            if lowered:
+                derivation = "lowered_from_selected"
+                grammar_pointer = _pointer(_pointer(grammar_path, SELECTED), keyword)
+            elif keyword == "required" and expected != original[keyword]:
+                derivation = "filtered_to_projected_fields"
+                grammar_pointer = _pointer(grammar_path, keyword)
+            else:
+                derivation = "copied_from_grammar"
+                grammar_pointer = _pointer(grammar_path, keyword)
             traces.append(
                 {
                     "candidates": ["projection_schema", "composition_schema"],
                     "candidate_constraint_path": _pointer(output_path, keyword),
                     "source_class": source_class,
                     "source_ref": source_ref,
-                    "grammar_constraint_path": _pointer(grammar_path, keyword),
+                    "grammar_constraint_path": grammar_pointer,
                     "constraint": keyword,
-                    "derivation": "filtered_to_projected_fields"
-                    if keyword == "required" and expected != original[keyword]
-                    else "copied_from_grammar",
+                    "derivation": derivation,
                 }
             )
         if kind == "object":
@@ -566,6 +582,18 @@ def _synthesize_candidate_pair(resolved: dict) -> dict:
         raise InvalidProfile(
             "resolver-verified source order must match resolved sources"
         )
+    # reference_closure (pending admission) executes as closure-expanded selectors; the
+    # declared selectors stay the provenance identity. Unchanged for every other profile.
+    execution = closure_execution_selectors(
+        {
+            cls: list(source.get("selectors") or [])
+            for cls, source in zip(classes, sources, strict=True)
+        },
+        {
+            cls: source.get("document")
+            for cls, source in zip(classes, sources, strict=True)
+        },
+    )
     shapes: list[dict] = []
     source_provenance: list[dict] = []
     selected_payloads: dict[str, Any] = {}
@@ -622,8 +650,8 @@ def _synthesize_candidate_pair(resolved: dict) -> dict:
         document, grammar = source["document"], source["grammar"]
         # The projection core uses the engine's masks, validates coverage, and
         # sanitizes unresolved-selection errors.  Exactly one call per source.
-        descriptor = project_selected_grammar(document, selectors, grammar)
-        selected, coverage = select_records(document, selectors)
+        descriptor = project_selected_grammar(document, execution[cls], grammar)
+        selected, coverage = select_records(document, execution[cls])
         selected_payloads[cls] = selected
         try:
             selected_digest = digest(selected)
