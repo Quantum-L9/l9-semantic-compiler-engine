@@ -1,0 +1,231 @@
+"""SCE-GDR-01 W1: compiler baseline and the exact authority closure of the realization path.
+
+Lane SCE-GDR-01 (Generic Domain Realization). The spec is
+``docs/campaigns/sce-gdr-01/SCE-GDR-01-W1.spec.md``. This module records the baseline at
+compiler ``main`` ``bdebb04`` (v0.19.0) that later witnesses are measured against:
+
+* the compiler version, and the admitted ``.github`` revision every pinned catalog comes from;
+* the exact set of authority, contract and resource files that the realization path reads:
+  ``product-build`` (stage 13) and ``node-build`` (stages 13-15), traced from real file opens,
+  not declared;
+* the sha256 and git blob id of every admitted authority file in that closure. Each is
+  checked against the lock's own pin and against the value recorded at the baseline. A change
+  to those bytes happens only by a new admission, which must re-baseline this module.
+* byte-stable recompilation of the product build (the W5 baseline).
+
+It changes no compiler behavior.
+"""
+
+from __future__ import annotations
+
+import builtins
+import hashlib
+import io
+import os
+import tomllib
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.compiler import SemanticCompiler
+from l9_semantic_compiler.passes import validate
+from l9_semantic_compiler.product import compiler as product_compiler
+
+ROOT = Path(__file__).resolve().parents[1]
+BASELINE_VERSION = "0.19.0"
+ADMITTED_REVISION = "95015fcb19fa5125073d38b1f706088676853598"
+
+# Admitted authority bytes in the realization closure, at the baseline: path -> (sha256, blob).
+ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
+    "authority/admitted/.github/authority_model.yaml": (
+        "9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+        "b0337e8912470d76ae64a7cbd0bd95752384f7b2",
+    ),
+    "authority/admitted/.github/binding_catalog.yaml": (
+        "6f634102a2acd33fff6f968f505f3f6c7323d7560af4be50c888462ce23ab240",
+        "55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1",
+    ),
+    "authority/admitted/.github/dependency_archetypes.yaml": (
+        "31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7",
+        "88fb55a52086a69d11ae0193a7ac17576baec6c1",
+    ),
+    "authority/admitted/.github/implementation_ir.schema.yaml": (
+        "ecd8423b052edbf5496249464d3d1f567b328b1a37c0fceb40af93dfdccb08d6",
+        "79f41ae3b9acbc479cc8125a9ea830061091cf79",
+    ),
+    "authority/admitted/.github/product_kinds.yaml": (
+        "294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13",
+        "7f68d961e5f4744cc1ceadd2390fd0fa417e8c48",
+    ),
+    "authority/admitted/.github/product_topology.schema.yaml": (
+        "2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
+        "2902124623f9c5eb60bfcd2390f052ac466dd848",
+    ),
+    "authority/admitted/.github/technology_capabilities.yaml": (
+        "2c7f8c3f7f98bc48fe782cc72a62d676541f2abfe9c38ba55a8eb948edff3ed6",
+        "153ae7e7af5a89965990e061e5d94180b6d3a9b6",
+    ),
+    "authority/admitted/l9-assurance/semantic-compiler-core.profile.yaml": (
+        "5452f875dceeb412da82fed501735dceb17ce36b72b3e3e88c27d28703537a73",
+        "7d34f8576e571956a00330ac732f4c052c79acd7",
+    ),
+}
+# Repository-owned inputs the same path reads. Their bytes are owned here and may change with
+# ordinary lanes, so only membership is asserted, not bytes.
+REPOSITORY_CLOSURE = frozenset(
+    {
+        "semantics.lock.yaml",
+        "contracts/compiler-core.yaml",
+        "src/l9_semantic_compiler/resources/bindings.yaml",
+        "src/l9_semantic_compiler/resources/workflow_spec.schema.yaml",
+    }
+)
+_TRACED_ROOTS = ("authority", "contracts", "src/l9_semantic_compiler/resources")
+
+
+def _blob_sha1(data: bytes) -> str:
+    # Git object identity, compared with the lock's recorded blob ids.
+    return hashlib.sha1(  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
+        b"blob %d\0" % len(data) + data, usedforsecurity=False
+    ).hexdigest()
+
+
+def _lock() -> dict[str, Any]:
+    document: dict[str, Any] = yaml.safe_load(
+        (ROOT / "semantics.lock.yaml").read_text("utf-8")
+    )
+    return document
+
+
+def _run(
+    args: list[str], monkeypatch: pytest.MonkeyPatch
+) -> tuple[int, frozenset[str]]:
+    """Run one CLI command from the repository root; return its exit code and traced reads."""
+    seen: set[str] = set()
+    real_open: Callable[..., Any] = io.open
+
+    def traced(file: Any, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(file, (str, os.PathLike)):
+            path = Path(file).resolve()
+            if path.is_relative_to(ROOT):
+                rel = path.relative_to(ROOT).as_posix()
+                if rel == "semantics.lock.yaml" or rel.startswith(_TRACED_ROOTS):
+                    seen.add(rel)
+        return real_open(file, *args, **kwargs)
+
+    # The trace must start cold: the workflow-spec schema is cached per process
+    # (``passes/validate.py`` ``workflow_spec_schema``), so a test that ran earlier in the
+    # same process would hide its read.
+    validate.workflow_spec_schema.cache_clear()
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setattr(io, "open", traced)
+    monkeypatch.setattr(builtins, "open", traced)
+    try:
+        code = main(args)
+    finally:
+        monkeypatch.undo()
+    return code, frozenset(seen)
+
+
+def test_compiler_version_is_the_baseline() -> None:
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
+    assert pyproject["project"]["version"] == BASELINE_VERSION
+    assert SemanticCompiler.version == BASELINE_VERSION
+
+
+def test_every_pinned_catalog_comes_from_the_admitted_revision() -> None:
+    sources = _lock()["authority"]["current_global_sources"]
+    assert len(sources) == 15
+    # Vendored catalogs carry a path and their source revision; the rest pin a blob id only.
+    vendored = [pin for pin in sources.values() if "path" in pin]
+    assert len(vendored) == 11
+    assert {pin["source_revision"] for pin in vendored} == {ADMITTED_REVISION}
+    assert all(
+        set(pin) == {"blob_sha"} for pin in sources.values() if "path" not in pin
+    )
+    assert product_compiler._CANONICAL_AUTHORITY_REVISION == ADMITTED_REVISION
+
+
+def test_product_build_reads_exactly_the_recorded_closure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, product = _run(
+        ["product-build", "--output-dir", str(tmp_path / "product")], monkeypatch
+    )
+    assert code == 0
+    # Stages 13-15 on this repository's own seeds. The only implementation binding is
+    # l9.binding/python-gate-node@1, which applies to ProductKind node. This product is a
+    # dependency, so stage 14 refuses with a typed failure after reading the target catalogs.
+    code, node = _run(
+        [
+            "node-build",
+            "--output-dir",
+            str(tmp_path / "node"),
+            "--target-binding",
+            "l9.binding/python-gate-node@1",
+        ],
+        monkeypatch,
+    )
+    assert code == 2
+    assert product | node == frozenset(ADMITTED_CLOSURE) | REPOSITORY_CLOSURE
+    assert node - product == frozenset(
+        {
+            "authority/admitted/.github/binding_catalog.yaml",
+            "authority/admitted/.github/implementation_ir.schema.yaml",
+            "authority/admitted/.github/technology_capabilities.yaml",
+        }
+    )
+
+
+def test_admitted_closure_bytes_are_the_baseline_and_the_lock_pins() -> None:
+    lock = _lock()
+    pins = {
+        pin["path"]: pin
+        for pin in lock["authority"]["current_global_sources"].values()
+        if "path" in pin
+    }
+    profile = lock["resolved_product_closure"]["conformance_profile"]
+    for path, (sha256, blob) in ADMITTED_CLOSURE.items():
+        data = (ROOT / path).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == sha256, path
+        assert _blob_sha1(data) == blob, path
+        if path == profile["path"]:
+            assert profile["digest"] == f"sha256:{sha256}"
+            continue
+        assert pins[path]["blob_sha"] == blob, path
+        if "sha256" in pins[path]:
+            assert pins[path]["sha256"] == sha256, path
+
+
+def test_product_build_is_byte_stable_and_names_the_admitted_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds = []
+    for name in ("first", "second"):
+        code, _ = _run(
+            ["product-build", "--output-dir", str(tmp_path / name)], monkeypatch
+        )
+        assert code == 0
+        builds.append(
+            {
+                p.relative_to(tmp_path / name).as_posix(): p.read_bytes()
+                for p in sorted((tmp_path / name).rglob("*"))
+                if p.is_file()
+            }
+        )
+    assert builds[0] == builds[1]
+    assert sorted(builds[0]) == [
+        "product-manifest.yaml",
+        "product-topology.ir.yaml",
+        "repository-spec.ir.yaml",
+        "workflow-spec.ir.yaml",
+    ]
+    manifest = yaml.safe_load(builds[0]["product-manifest.yaml"])
+    assert (
+        manifest["provenance"]["authority_revision"]
+        == f"Quantum-L9/.github@{ADMITTED_REVISION}"
+    )
