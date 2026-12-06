@@ -29,7 +29,7 @@ Acceptance stays refused. This lane is the "proof gate too early" fix, not a rel
 
 1. With fixture lowering unavailable, `implementation-build` and `node-build` are no longer refused
    on `fixture_ir_valid` or `conformance_ir_valid`.
-   - `tests/test_scu_phase_f1_1_post_build_gates.py::test_node_build_proceeds_while_acceptance_stays_refused`:
+   - `tests/test_post_build_conformance_gates.py::test_node_build_proceeds_while_acceptance_stays_refused`:
      the State specimen with `STATE_RUNTIME` builds its ImplementationIR and its node.
    - `tests/test_conformance_stages.py::test_declared_fixtures_that_cannot_be_lowered_are_refused_and_gate_fails`:
      `implementation-build`.
@@ -106,6 +106,9 @@ every one blocks `product_admission` (phase 4), before and after.
 - **No manifest or receipt bytes change.** The staging lives in the build predicate. The manifest
   keeps both gates `false`, both `unresolved` entries, and `resolved: false`. Committed self-host
   artifacts are byte-identical (`tests/test_selfhost.py`).
+- **Test module name.** The new module is `tests/test_post_build_conformance_gates.py`. It sorts
+  between `test_port_substitution.py` and `test_provider_compatibility.py` in `repo-test-fast`, a
+  gap no open PR edits. A `test_scu_phase_*` name would share its `Repo.mk` gap with #126.
 - **Name of the admission refusal for an unresolved manifest.** It is `manifest_not_resolved`, which
   is distinct from the build's `product_build_unresolved`.
 
@@ -116,7 +119,7 @@ every one blocks `product_admission` (phase 4), before and after.
   `['product_build_unresolved', 'conformance_ir_valid', 'fixture_ir_valid', 'manifest_unresolved_not_empty']`.
   `implementation-build` raises `UnsatisfiedPrecondition` with those four.
 - Green on this branch:
-  - `tests/test_scu_phase_f1_1_post_build_gates.py`: 10 passed.
+  - `tests/test_post_build_conformance_gates.py`: 10 passed.
   - `tests/test_conformance_stages.py`, `tests/test_build_stage_gate.py` and
     `tests/test_ci_selection_guard.py` pass.
   - `make repo-check` (ruff, ruff format, mypy) passes.
