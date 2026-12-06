@@ -1182,7 +1182,7 @@ def _check_closure_opt_in(
         and admission is not None
         and profile_ref in MEMBERSHIP_CLOSURE_SUCCESSORS
     )
-    if admitted and authority is not None:
+    if admitted and admission is not None and authority is not None:
         _verify_admitted_selector_model(authority, admission)
     if not _closure_switch.get() and not admitted:
         raise UnknownSemanticOperator(
