@@ -1,10 +1,10 @@
 # PHASE-AUDIT — compiler checks against the lifecycle boundary
 
-**Result.** The compiler checks are mostly at the right phase, but five places sit at the wrong
-lifecycle boundary: two F1 ("proof gate too early") and three F2 ("declaration as proof").
+**Result.** The compiler checks are mostly at the right phase, but six places sit at the wrong
+lifecycle boundary: two F1 ("proof gate too early") and four F2 ("declaration as proof").
 
 - **Mostly at the right phase.** Of the 950 mechanically enumerated sites (769 typed refusals, 144
-  validators and verifiers, 37 CLI exits) and the 64 hand-reviewed gate and claim rows, almost all
+  validators and verifiers, 37 CLI exits) and the 72 hand-reviewed gate and claim rows, almost all
   refuse an unresolved, malformed or unsupported input in phase 1 or 2, or re-verify a recorded
   artifact. Neither failure mode applies to them.
 - **The build already keeps post-build stages out of the build.** `final_conformance` and
@@ -13,7 +13,7 @@ lifecycle boundary: two F1 ("proof gate too early") and three F2 ("declaration a
   conformance receipt exists (`product/compiler.py:3287`, `passes/node_docs.py:379`), and
   `birth_ready` records what it does not discharge (`passes/birth_ready.py:1-35`).
 
-The five findings:
+The six findings:
 
 | Id | Mode | Check | Owner |
 |---|---|---|---|
@@ -22,6 +22,7 @@ The five findings:
 | F2-1 | declaration as proof | projection receipts label the producer's own same-process re-check `independent_reresolution_from_governing_authority` | compiler |
 | F2-2 | declaration as proof | the compile receipt's `semantic_equivalence: PASS` compares the output with a reference the same producer derived, which is circular when an output projection is declared | compiler |
 | F2-3 | declaration as proof | A4 `SATISFIED` rests only on declared binding or topology fields | compiler |
+| F2-4 | declaration as proof | the no-change compile emits a `validation` receipt with `result: pass` while P12–P15 do not run, and never reads the prior receipt's own `result` | compiler |
 
 No Foundation-owned check is F1 or F2, so nothing is marked for CTO routing as a `.github` candidate.
 No code was changed in this lane.
@@ -96,10 +97,10 @@ Spec: [`PHASE-AUDIT-lifecycle-boundary.spec.md`](PHASE-AUDIT-lifecycle-boundary.
 - **Check.** `_deliver` (`engine/compiler.py:377-420`) writes the artifact, re-verifies it in the same
   process (`verify(load_artifact_file(path))`), and records
   `"verification_mode": "independent_reresolution_from_governing_authority"`
-  (`engine/compiler.py:409`) in the compilation receipt's `verification_basis`.
+  (`engine/compiler.py:410`) in the compilation receipt's `verification_basis`.
 - **Phase.** Current: a phase-3 independence claim inside a phase-2 receipt. Correct: phase 2,
   producer self-check. The independent path already exists: `verify-projection`
-  (`passes/projection.py:1537` `verify_projection_artifact`; `cli.py:1177-1201`) can be run by a
+  (`passes/projection.py:1537` `verify_projection_artifact`; `cli.py:1187-1201`) can be run by a
   non-producer.
 - **Witness.** The claimed independence is MISSING: the producer, process and run are the same. The
   Foundation receipt family `l9.receipt/compilation@1` defines the receipt as evidence of an
@@ -107,7 +108,7 @@ Spec: [`PHASE-AUDIT-lifecycle-boundary.spec.md`](PHASE-AUDIT-lifecycle-boundary.
   The independence wording is the compiler's own.
 - **Reproduction.** Any projection run: `tests/test_scu_p2_computed_closure.py:380-392` reads
   `receipt["verification_basis"]`, and `verification_mode` is set unconditionally at
-  `engine/compiler.py:409`.
+  `engine/compiler.py:410`.
 - **Minimal fix (compiler).** Rename the value to `producer_reresolution_from_governing_authority`,
   and name `verify-projection` as the independent check. This changes receipt bytes, so it goes in a
   separate lane that regenerates the affected receipts and goldens.
@@ -142,7 +143,7 @@ Spec: [`PHASE-AUDIT-lifecycle-boundary.spec.md`](PHASE-AUDIT-lifecycle-boundary.
   marks an obligation `SATISFIED` when an applicable binding declares its token
   (`reason: applicable_binding_declares_the_obligation_token`). It marks a `forbidden_surface`
   `SATISFIED` when the topology lists it under a forbidden key
-  (`passes/obligation_binding_satisfaction.py:232`).
+  (`passes/obligation_binding_satisfaction.py:231`).
 - **Phase.** Current: a satisfaction claim from phase-1/2 declarations. Correct: phase 2, "declared
   by an applicable binding" or "declared absent". Satisfaction of a realized artifact is phase 3.
 - **Witness.** MISSING. Nothing observes a realized artifact. The output is behind the A3
@@ -153,6 +154,66 @@ Spec: [`PHASE-AUDIT-lifecycle-boundary.spec.md`](PHASE-AUDIT-lifecycle-boundary.
 - **Minimal fix (compiler).** Rename the status to `DECLARED` (keeping `UNSATISFIED` and `UNRESOLVED`),
   or add `evidence_class: declaration` and `realization_witness: MISSING` to every record. A phase-3
   consumer then binds an independent receipt before anything is called satisfied.
+
+### F2-4 — The no-change compile reports `validation: pass` without validating
+
+- **Check.** When the prior receipt matches, `_compile_impl` takes the no-change branch
+  (`engine/compiler.py:1174-1200`). It emits a P16 receipt with `operation: "validation"`,
+  `result="pass"` and `verification: {no_change: "pass", outputs_current: True}`
+  (`engine/compiler.py:1182-1197`). P12–P15 do not run on this path.
+- **What is witnessed.**
+  - `validate_receipt_document` (`engine/receipts.py:66-104`) checks the prior receipt's schema,
+    type, subject, self-digest and producer name.
+  - `plan_incremental` (`engine/incremental.py:130-193`) checks the input digests and the
+    verification fingerprint. It also checks that every output's current bytes equal the freshly
+    rendered content (`engine/incremental.py:172-181`).
+  - The byte-currency claim, `no_change`, is therefore witnessed.
+- **What is not witnessed.** Neither function reads the prior receipt's `result`. The receipt
+  digest is an unkeyed content digest (`engine/receipts.py:92-98`), so any caller can rewrite it.
+- **Phase.**
+  - Current: a validation `pass` inherited from a prior receipt whose own verdict is never read.
+  - Correct: phase 2, "outputs current with respect to a prior receipt". The validation verdict can
+    at most be the prior receipt's, which for a full compile is itself F2-2's producer
+    self-consistency.
+- **Witness.** MISSING for the `result`. Present (byte equality) for `no_change`.
+- **Reproduction.** Run from the compiler checkout with `tests` on the path. It prints
+  `second: no_change validation pass` on main `064cbf9`.
+
+  ```python
+  import sys
+  import tempfile
+  from dataclasses import asdict
+  from pathlib import Path
+
+  import yaml
+
+  sys.path.insert(0, "tests")
+  from test_compile import _req
+
+  from l9_semantic_compiler.engine.canonical import digest
+  from l9_semantic_compiler.engine.compiler import SemanticCompiler
+  from l9_semantic_compiler.engine.registry import SemanticRegistry
+
+  tmp = Path(tempfile.mkdtemp())
+  compiler = SemanticCompiler()
+  first = compiler.compile(_req(tmp), registry=SemanticRegistry())
+  prior = asdict(first.receipt)
+  prior["result"] = "fail"
+  prior["receipt_digest"] = digest(
+      {k: v for k, v in prior.items() if k != "receipt_digest"}
+  )
+  path = tmp / "receipt.yaml"
+  path.write_text(yaml.safe_dump(prior, sort_keys=True))
+  second = compiler.compile(_req(tmp, str(path)), registry=SemanticRegistry())
+  print("second:", second.status, second.receipt.operation, second.receipt.result)
+  ```
+
+- **Minimal fix (compiler).** In `plan_incremental`, or before it is called, reuse only when the prior
+  receipt records `result: "pass"`. Otherwise fall through to the full compile, reporting the reason
+  `prior_receipt_not_pass`.
+  - This changes no receipt bytes for any prior receipt that passed.
+  - Naming the inherited verdict (`validation_inherited_from: <prior receipt digest>`) would change
+    receipt bytes, so it belongs with F2-2's receipt lane.
 
 ### Named OK rows with a wording note (not findings)
 
@@ -218,20 +279,148 @@ Each row cites `src/l9_semantic_compiler/` unless prefixed.
 | C14 | `passes/conformance_ir.py:71-89` `obligation_verdict` | 3 apparatus | 3 | external case outcomes; a missing outcome is `error`, and `unresolved` never passes | OK | compiler |
 | C15 | `passes/pytest_suite.py:115-128` outcome recorder | 3 apparatus | 3 | the pytest result of a rendered suite run outside the compiler | OK | compiler |
 | C16 | `passes/provider_compatibility.py:224-251` status `qualified` | 3 | 3 | binds the newest qualifying runtime receipt; never self-qualifies (`:18`) | OK | compiler (fact source: Foundation `l9.binding/provider/mongodb@1` `runtime_qualification_obligation`) |
-| C17 | `engine/compiler.py:409` projection receipt `verification_mode: independent_reresolution_from_governing_authority` | 2 claiming 3 | 2 (producer self-check) | MISSING | **F2-1** | compiler |
+| C17 | `engine/compiler.py:398-410` (`:410`) projection receipt `verification_mode: independent_reresolution_from_governing_authority` | 2 claiming 3 | 2 (producer self-check) | MISSING | **F2-1** | compiler |
 | C18 | `engine/compiler.py:1286` P12 `structural_validation: PASS` | 2 | 2 | the declared output schema | OK | compiler |
 | C19 | `engine/compiler.py:1290-1365` P13–P16 `semantic_equivalence` `PASS` and receipt `result: pass` | 2 claiming equivalence | 2 (self-consistency) | MISSING (reference is producer-derived) | **F2-2** | compiler |
-| C20 | `passes/projection.py:1537` `verify_projection_artifact` / `cli.py:1177-1201` `verify-projection` | 3 | 3 | re-resolution from the governing authority by any caller | OK | compiler |
+| C20 | `passes/projection.py:1537` `verify_projection_artifact` / `cli.py:1187-1201` `verify-projection` | 3 | 3 | re-resolution from the governing authority by any caller | OK | compiler |
 | C21 | `passes/projection.py:2099-2140` `_verify_receipt_binding` | 3 | 3 | the receipt binds the re-resolved result | OK | compiler |
 | C22 | `passes/payload_validation.py:362,404` payload schema `status: pass` | 2 | 2 | the registered schema | OK | compiler |
 | C23 | `passes/projection.py:1107` `_check_closure_opt_in` | 2 (admission gate) | 2 (candidate-labelled compile) | MISSING (no non-test opt-in) | **F1-2** | compiler (admission: Foundation `.github#312`, `l9.selector-model/global@2` candidate) |
 | C24 | `passes/pattern_port_obligations.py:540` pending-admission gate (A3) | 1 (caller declares candidate intent) | 1 | the reachable CLI flag `--pending-admission-gate` (`cli.py` `pattern-port-obligations`) | OK | compiler |
 | C25 | `passes/pattern_port_obligations.py:337` unknown selected pattern refused (`admitted_pattern`) | 1 | 1 | the pinned catalog | OK | compiler (Foundation `l9.architecture-patterns/global@1`) |
 | C26 | `passes/obligation_binding_satisfaction.py:333-341` A4 `SATISFIED` (binding declares token) | 2 claiming satisfaction | 2 (`DECLARED`) | MISSING | **F2-3** | compiler |
-| C27 | `passes/obligation_binding_satisfaction.py:232` A4 forbidden surface `SATISFIED` (declared absence) | 2 claiming satisfaction | 2 (`DECLARED`) | MISSING | **F2-3** | compiler |
+| C27 | `passes/obligation_binding_satisfaction.py:231` A4 forbidden surface `SATISFIED` (declared absence) | 2 claiming satisfaction | 2 (`DECLARED`) | MISSING | **F2-3** | compiler |
 | C28 | `engine/schema_grammar_projection.py:241-297` `selected` block (successor of F117-2 `selection_const`, which has no occurrence in `src/` at `064cbf9`) | 2 | 2 | the selected-value constraint itself | OK | compiler |
 | C29 | `cli.py:985-1002` `self-host` `fixed_point: PASS` | 2 | 2 | a second reconcile changes nothing | OK | compiler |
 | C30 | `engine/stages.py:404,583` stage receipt `result: pass` and its reuse check | 2 | 2 | digest-bound checkpoint | OK | compiler |
+| O1 | `cli.py:662` (exit `:671`) `implementation-build` `status: realizable`, from `ImplementationBuild.realizable` (`product/compiler.py:2882-2885`) | 2 | 2 | no required obligation is unresolved in the ImplementationIR (C3). It claims realizability, never realization | OK | compiler |
+| O2 | `engine/compiler.py:1174-1200` no-change P16 receipt `operation: validation`, `result: pass` (`:1192`), `no_change: pass` (`:1194`) | 2 claiming validation | 2 (byte currency against a prior receipt) | byte currency witnessed (`engine/incremental.py:172-181`). The validation verdict is MISSING: the prior receipt's `result` is never read | **F2-4** | compiler |
+| O3 | `engine/compiler.py:646-652` `project()` aggregate `pass` over the per-artifact receipts; exit `cli.py:1235` | 2 | 2 | the `_deliver` receipts (C17). The aggregate claims no more than they do | OK (carries F2-1's label) | compiler |
+| O4 | `product/birth_closure.py:452-461,510-528` strict `birth_ready` stage: the non-node refusal (`:455`), `requirements["birth_ready"]` (`:514`), and the blocker refusals (`:519`); reported at `cli.py:867` | 2 | 2 | `verify_birth_ready` (C8). A kind with no node artifact is refused as undefined | OK | compiler |
+| O5 | `cli.py:180-191` `node-build --strict` report `birth_ready: verdict`, `status: birth_ready` (`:186-187`) | 2 | 2 | `verify_node_build` (`:180`), then C8 | OK | compiler |
+| O6 | `passes/fixture_ir.py:229,263,265,267,291` (`evaluate_count_where`, `evaluate_assertion`); `passes/pytest_suite.py:263` in the rendered suite | 3 apparatus | 3 | pure functions of the recorded driver results, run by the rendered suite outside the compiler. An absent target or operand is `error` and never `pass` (`passes/fixture_ir.py:255-290`) | OK | compiler |
+| O7 | `cli.py:619` `product-build` `resolved`, copied to the rehearsal record (`product/rehearsal.py:422`) | 2 | 2 | `resolved_manifest_gate` G1–G34 | OK (carries F1-1 through G33 and G34) | compiler |
+| O8 | `engine/selectors.py:257-263` selector coverage `status: resolved` | 1/2 | 1/2 | the selector matched in the pinned document, with the records lacking a selection listed. A selector that matches nothing is refused (`:251-255`) | OK | compiler |
+
+## Claim-emitter grep disposition (every hit)
+
+The spec's claim-emitter grep covers all 13 stated literals. At `064cbf9` it returns 99 hits, and
+each one maps to a hand-reviewed row or is classified as a consumer or a non-emitter.
+
+- **New rows.** O1–O6 are the auditor's emitters. O7 and O8 are the `"resolved"` status emitters
+  that the 13-literal grep adds over the earlier 9-literal grep.
+- **Other `"resolved"` hits.** These are consumers or non-emitters:
+  - `passes/provider_compatibility.py:35` and `passes/repository_operations.py:55` are constants
+    compared against declared input.
+  - `passes/conformance_ir.py:157` and `passes/fixture_ir.py:668` are validator rules that read
+    the literal.
+  - `passes/schema_candidate_synthesis.py:466` is a label.
+- **The other added literals.**
+  - `SATISFIED` maps to C26 and C27.
+  - `rehearsal_passed` maps to C13.
+  - `"conformant"` has no occurrence.
+
+| # | hit | enclosing | disposition |
+|---|---|---|---|
+| 1 | `cli.py:186` | `_strict_birth_ready` | O5 |
+| 2 | `cli.py:187` | `_strict_birth_ready` | O5 |
+| 3 | `cli.py:224` | `_strict_birth_ready` | C12 |
+| 4 | `cli.py:619` | `main` | O7 |
+| 5 | `cli.py:662` | `main` | O1 |
+| 6 | `cli.py:778` | `main` | C9 |
+| 7 | `cli.py:859` | `main` | C12 |
+| 8 | `cli.py:867` | `main` | O4 (the `birth-closure` report carries the strict `birth_ready` requirement) |
+| 9 | `cli.py:995` | `main` | C29 |
+| 10 | `cli.py:1201` | `_projection_command` | C20 |
+| 11 | `cli.py:1235` | `_projection_command` | O3 |
+| 12 | `engine/compiler.py:401` | `_deliver` | C17 (F2-1) |
+| 13 | `engine/compiler.py:408` | `_deliver` | C17 (F2-1) |
+| 14 | `engine/compiler.py:649` | `SemanticCompiler.project` | O3 |
+| 15 | `engine/compiler.py:1192` | `SemanticCompiler._compile_impl` | O2 (**F2-4**) |
+| 16 | `engine/compiler.py:1194` | `SemanticCompiler._compile_impl` | O2 (**F2-4**) |
+| 17 | `engine/compiler.py:1286` | `SemanticCompiler._compile_impl` | C18 |
+| 18 | `engine/compiler.py:1343` | `SemanticCompiler._compile_impl` | C19 (F2-2) |
+| 19 | `engine/compiler.py:1363` | `SemanticCompiler._compile_impl` | C19 (F2-2) |
+| 20 | `engine/selectors.py:260` | `select_records` | O8 |
+| 21 | `engine/stages.py:404` | `StageCheckpointSession._emit_stage_receipt` | C30 |
+| 22 | `engine/stages.py:583` | `StageCheckpointSession._validate_reuse_candidate` | C30 |
+| 23 | `passes/birth_ready.py:90` | `<module>` | not an emitter: comment |
+| 24 | `passes/birth_ready.py:321` | `verify_birth_ready` | C8 |
+| 25 | `passes/conformance_ir.py:20` | `<module>` | not an emitter: the verdict vocabulary |
+| 26 | `passes/conformance_ir.py:87` | `obligation_verdict` | C14 |
+| 27 | `passes/conformance_ir.py:89` | `obligation_verdict` | C14 |
+| 28 | `passes/conformance_ir.py:157` | `_rule_listed` | consumer: mechanical validator `_rule_listed` |
+| 29 | `passes/conformance_ir.py:170` | `_rule_never_pass` | consumer: mechanical validator `_rule_never_pass` |
+| 30 | `passes/equivalence.py:187` | `compare_observations` | C19 (F2-2): the P15 comparator (`passes/equivalence.py:109-200`) |
+| 31 | `passes/equivalence.py:191` | `compare_observations` | C19 (F2-2): the P15 comparator (`passes/equivalence.py:109-200`) |
+| 32 | `passes/fixture_ir.py:229` | `evaluate_count_where` | O6 |
+| 33 | `passes/fixture_ir.py:263` | `evaluate_assertion` | O6 |
+| 34 | `passes/fixture_ir.py:265` | `evaluate_assertion` | O6 |
+| 35 | `passes/fixture_ir.py:267` | `evaluate_assertion` | O6 |
+| 36 | `passes/fixture_ir.py:291` | `evaluate_assertion` | O6 |
+| 37 | `passes/fixture_ir.py:668` | `_rule_unresolved` | consumer: mechanical validator `_rule_unresolved` |
+| 38 | `passes/node_docs.py:354` | `_node_facts` | C7 (non-claim: `realized` carries the unresolved reason) |
+| 39 | `passes/node_docs.py:379` | `_node_facts` | C7 |
+| 40 | `passes/obligation_binding_satisfaction.py:7` | `<module>` | not an emitter: module docstring |
+| 41 | `passes/obligation_binding_satisfaction.py:28` | `<module>` | not an emitter: module docstring |
+| 42 | `passes/obligation_binding_satisfaction.py:31` | `<module>` | not an emitter: module docstring |
+| 43 | `passes/obligation_binding_satisfaction.py:60` | `<module>` | not an emitter: the status constant |
+| 44 | `passes/obligation_binding_satisfaction.py:231` | `_forbidden_status` | C27 (F2-3) |
+| 45 | `passes/obligation_binding_satisfaction.py:333` | `resolve_binding_satisfaction` | C26 (F2-3) |
+| 46 | `passes/obligation_binding_satisfaction.py:348` | `resolve_binding_satisfaction` | consumer: status counter |
+| 47 | `passes/payload_validation.py:362` | `validate_projection_payload` | C22 |
+| 48 | `passes/payload_validation.py:404` | `validate_composition_payload` | C22 |
+| 49 | `passes/projection.py:455` | `_require_pipeline` | not an emitter: diagnostics key of a refusal (mechanical refusal in `_require_pipeline`) |
+| 50 | `passes/projection.py:565` | `_forbidden_criterion` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 51 | `passes/projection.py:611` | `_forbidden_criterion` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 52 | `passes/projection.py:725` | `_provenance_criterion` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 53 | `passes/projection.py:735` | `_provenance_criterion` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 54 | `passes/projection.py:764` | `_provenance_criterion` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 55 | `passes/projection.py:808` | `_provenance_criterion` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 56 | `passes/projection.py:999` | `_succession_criterion` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 57 | `passes/projection.py:1031` | `_payload_schema_criterion` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 58 | `passes/projection.py:1555` | `verify_projection_artifact` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 59 | `passes/projection.py:1567` | `verify_projection_artifact` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 60 | `passes/projection.py:1580` | `verify_projection_artifact` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 61 | `passes/projection.py:1618` | `verify_projection_artifact` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 62 | `passes/projection.py:1630` | `verify_projection_artifact` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 63 | `passes/projection.py:1649` | `verify_projection_artifact` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 64 | `passes/projection.py:1654` | `verify_projection_artifact` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 65 | `passes/projection.py:1702` | `result_from_criteria` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 66 | `passes/projection.py:1704` | `result_from_criteria` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 67 | `passes/projection.py:2063` | `verify_composed_projection` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 68 | `passes/projection.py:2064` | `verify_composed_projection` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 69 | `passes/projection.py:2066` | `verify_composed_projection` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 70 | `passes/projection.py:2069` | `verify_composed_projection` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 71 | `passes/projection.py:2071` | `verify_composed_projection` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 72 | `passes/projection.py:2072` | `verify_composed_projection` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 73 | `passes/projection.py:2091` | `verify_composed_projection` | criterion of the projection verifier: C17 (F2-1) when the producer runs it inside `_deliver`; C20 when `verify-projection` runs it |
+| 74 | `passes/projection.py:2140` | `_verify_receipt_binding` | C21 |
+| 75 | `passes/provider_compatibility.py:34` | `<module>` | consumer: admission constant compared at `:347`, `:356` |
+| 76 | `passes/provider_compatibility.py:35` | `<module>` | consumer: resolution-algebra constant checked at `:482` |
+| 77 | `passes/provider_compatibility.py:250` | `_Context.runtime_evidence` | C16 |
+| 78 | `passes/provider_compatibility.py:424` | `_rule_08` | consumer: mechanical validator `_rule_08` reads a recorded verdict |
+| 79 | `passes/pytest_suite.py:124` | `<module>` | C15 |
+| 80 | `passes/pytest_suite.py:263` | `<module>` | O6 |
+| 81 | `passes/pytest_suite.py:270` | `<module>` | C15 (the rendered suite raises unless every outcome is `pass`) |
+| 82 | `passes/repository_operations.py:55` | `<module>` | consumer: declared operation status compared at `:338` |
+| 83 | `passes/repository_operations.py:319` | `lower_makefile` | not an emitter: docstring |
+| 84 | `passes/schema_candidate_synthesis.py:466` | `_synthesize_candidate_pair` | not an emitter: argument label of a type check |
+| 85 | `product/birth_closure.py:455` | `compile_birth_closure` | O4 |
+| 86 | `product/birth_closure.py:514` | `compile_birth_closure` | O4 |
+| 87 | `product/birth_closure.py:519` | `compile_birth_closure` | O4 |
+| 88 | `product/compiler.py:626` | `_bind_kind_exception` | consumer: reads the catalog's `admitted` status |
+| 89 | `product/compiler.py:639` | `_bind_kind_exception` | consumer: reads the catalog's `admitted` status |
+| 90 | `product/compiler.py:2968` | `compile_implementation` | C3 |
+| 91 | `product/compiler.py:2970` | `compile_implementation` | C3 |
+| 92 | `product/compiler.py:2972` | `compile_implementation` | C3 |
+| 93 | `product/compiler.py:3058` | `_verified_implementation` | C4 |
+| 94 | `product/compiler.py:3287` | `compile_node` | C5 |
+| 95 | `product/compiler.py:3365` | `compile_node` | C6 |
+| 96 | `product/compiler.py:3367` | `compile_node` | C6 |
+| 97 | `product/rehearsal.py:58` | `<module>` | C13 |
+| 98 | `product/rehearsal.py:422` | `rehearse` | O7 |
+| 99 | `product/rehearsal.py:589` | `apply_outcomes` | C13 |
 
 ## Mechanical inventory (every refusal, validator and CLI exit)
 

@@ -44,13 +44,19 @@ The inventory has two parts, and no site appears in both.
      `candidate_synthesis_cli.py` (CLI exit, 37).
 
    `table.py` renders the rows with the classification rules stated in the report.
-2. **Hand-reviewed (64 rows).** These are the gate keys and claim emitters, which are not raise sites:
+2. **Hand-reviewed (72 rows: G1–G34, C1–C30, O1–O8).** These are the gate keys and claim emitters, which are not raise sites:
    - **Gate keys:** every key of `required_checks` in `compile_product`
      (`product/compiler.py:2554-2700`), plus the Stage 8/12 gate checks (`passes/conformance.py:129`).
    - **Claim emitters:** every string literal among `"resolved"`, `"realizable"`, `"realized"`,
      `"birth_ready"`, `"closure_compiled"`, `"pass"`, `"PASS"`, `"admitted"`, `"qualified"`,
-     `"complete"`, `"conformant"`, `"rehearsal_passed"` and `SATISFIED` in `src/`, found with
-     `grep -rnE '"(pass|PASS|realized|birth_ready|admitted|qualified|closure_compiled|realizable|complete)"' src/`.
+     `"complete"`, `"conformant"`, `"rehearsal_passed"` and `SATISFIED` in `src/`.
+     - The grep matches exactly those 13 literals:
+       `git grep -nE '"(resolved|realizable|realized|birth_ready|closure_compiled|pass|PASS|admitted|qualified|complete|conformant|rehearsal_passed)"|\bSATISFIED\b' 064cbf9 -- src/`.
+     - At `064cbf9` it returns 99 hits. The earlier 9-literal grep returned 82.
+     - The report's "Claim-emitter grep disposition" maps every hit to a row (C, G or O), a
+       consumer, or a non-emitter (comment, docstring, constant or label).
+     - A hit is a consumer when it compares or reads the literal, rather than emitting it as
+       the result of a check.
    - **Named lanes:** the pending-admission and selection gates named in the brief (A3
      `pattern-to-port-obligations`, A4 satisfaction, `reference_closure`, and `selection_const`, now
      the `selected` block).
@@ -271,10 +277,15 @@ for i, r in enumerate(sorted(rows, key=lambda x: (x["file"], x["line"], x["kind"
   Fixes become separate lanes the CTO assigns.
 - `Quantum-L9/.github` is read only, through the authority checkout. No Foundation-owned check was
   found to be F1 or F2, so no `.github` candidate is proposed.
+- The F2-4 fix (reuse only a prior receipt that passed) changes no receipt bytes for a prior
+  receipt that passed.
 - F2-1 and F2-2 fixes change receipt bytes, so their lanes must regenerate the affected receipts and
   goldens.
 - Verification: the reproducing tests named in the report were run on `064cbf9` and pass:
   `tests/test_conformance_stages.py`, `tests/test_scu_p2_computed_closure.py` and
   `tests/test_scu_a4_obligation_binding_satisfaction.py` and
   `tests/test_acceptance_l9_state.py::test_l9_state_consumer_path_is_proven_end_to_end_through_the_cli`.
-  The `inventory.py` embedded above reproduces exactly 950 rows. Full suite: NOT RUN.
+  The F2-4 reproduction printed in the report runs on `064cbf9` and prints
+  `second: no_change validation pass` for a prior receipt that records `result: fail`.
+  The `inventory.py` embedded above reproduces exactly 950 rows. The claim-emitter grep returns 99
+  hits, and each has a disposition. Full suite: NOT RUN.
