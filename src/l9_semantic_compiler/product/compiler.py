@@ -1209,8 +1209,36 @@ class ProductBuild:
     unresolved: tuple[Any, ...]
 
 
-def _normalized(path):
-    loaded = load_document(path)
+def _missing_declaration_input(path: Any, input_name: str) -> UnsatisfiedPrecondition:
+    """The typed refusal for one missing or unreadable declaration input (SCE-GDR-01 F2).
+
+    The same failure and diagnostics shape the CLI already uses for missing node inputs
+    (``cli._require_node_inputs``): ``UNSATISFIED_PRECONDITION`` with ``missing`` and ``inputs``.
+    """
+    label = str(path)
+    return UnsatisfiedPrecondition(
+        "required declaration inputs are missing: " + label,
+        diagnostics={"missing": [label], "inputs": {input_name: label}},
+    )
+
+
+def _require_declaration_input(path: Any, input_name: str) -> None:
+    """Refuse a missing or unreadable declaration input as a typed failure, never a traceback.
+
+    A missing file, a directory in its place, or a file that cannot be read all refuse the same way.
+    """
+    candidate = Path(path)
+    if not candidate.is_file() or not os.access(candidate, os.R_OK):
+        raise _missing_declaration_input(path, input_name)
+
+
+def _normalized(path, input_name: str = "declaration_input"):
+    _require_declaration_input(path, input_name)
+    try:
+        loaded = load_document(path)
+    except OSError as exc:
+        # The file vanished or became unreadable between the check and the read.
+        raise _missing_declaration_input(path, input_name) from exc
     validate_seed(loaded.document)
     return loaded, loaded.document
 
@@ -1946,9 +1974,9 @@ def generate_product_lock(
                 "conformance_revision": conformance_revision is not None,
             },
         )
-    _, topology = _normalized(topology_path)
-    _, repository = _normalized(repository_path)
-    _normalized(workflow_path)
+    _, topology = _normalized(topology_path, "topology")
+    _, repository = _normalized(repository_path, "repository_spec")
+    _normalized(workflow_path, "workflow_spec")
     repo_root = Path(repository_path).resolve().parent
     lock_file = Path(lock_path)
     for label, path in (
@@ -2215,9 +2243,13 @@ def compile_product(
     including one that cannot be read as a mapping, leaves the manifest unresolved. Without it, the
     lock is consumed as before.
     """
-    tload, t = _normalized(topology_path)
-    rload, r = _normalized(repository_path)
-    wload, w = _normalized(workflow_path)
+    tload, t = _normalized(topology_path, "topology")
+    rload, r = _normalized(repository_path, "repository_spec")
+    wload, w = _normalized(workflow_path, "workflow_spec")
+    if authority_root is None:
+        # Without an authority root the lock is consumed directly, so its absence is a refusal.
+        # With one, verify_product_lock judges the lock and an absent lock leaves it unresolved.
+        _require_declaration_input(authority_lock_path, "authority_lock")
     lock_failures: list[str] = []
     if authority_root is not None:
         lock_failures = verify_product_lock(
