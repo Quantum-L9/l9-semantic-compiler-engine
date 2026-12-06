@@ -26,9 +26,10 @@ authority lock (read through `_load_yaml_mapping`) therefore reached the user as
   is "satisfy the reported compile precondition before retrying" (`engine/failures.py:20`), and its
   diagnostics carry `missing` (paths) and `inputs` (name → path). `tests/test_missing_node_inputs.py`
   pins that behaviour. The repair raises the same failure with the same diagnostics shape, so one
-  missing-input condition has one code across the compiler. F2's spec text proposed
-  `UNRESOLVED_REFERENCE` instead. That would give the same condition two codes depending on the entry
-  path, so this lane follows the established convention. This is flagged for the CTO.
+  missing-input condition has one code across the compiler. **This supersedes F2's proposed
+  `UNRESOLVED_REFERENCE`, by CTO decision (CTO ANSWER, GDR-E1).** That code would have given one
+  missing-input condition two codes, depending on whether `node-build`/`birth-closure` or
+  `product-build`/`product-lock` reached it first.
 - **Where:**
   - `_require_declaration_input` and `_missing_declaration_input` are new helpers in
     `product/compiler.py`. `_normalized` calls them before reading, and turns an `OSError` raised during
@@ -51,23 +52,25 @@ authority lock (read through `_load_yaml_mapping`) therefore reached the user as
 - **Generic.** No product, path or input-specific branch was added. The same helper serves every
   input.
 
-## Scope boundary (open)
+## CLI (`product-build`)
 
-- The `product-build` CLI branch (`cli.py:602-621`) calls `compile_product` with no
-  `except SemanticCompilerError`. The typed refusal therefore reaches the user as a traceback carrying
-  the typed exception until that branch prints it through `_refusal` (`cli.py:146`).
-- `cli.py` is outside this lane's write paths, so I asked the CTO about it (CTO-QUESTION).
-- `product-lock` and `implementation-build` already print refusals through that shape, and the new
-  test covers `product-lock` end to end. `node-build` and `birth-closure` already refuse earlier
-  through `_require_node_inputs`.
+The `product-build` branch (`src/l9_semantic_compiler/cli.py:602`) called `compile_product` with no
+`except SemanticCompilerError`, so the typed refusal still reached the user as a traceback. By CTO
+decision, the write paths were widened to that one branch. It now prints the refusal through the
+existing `_refusal` shape (`cli.py:146`) and exits 2, the same handling the `node-build`,
+`birth-closure`, `implementation-build` and `product-lock` branches already use. Nothing else in
+`cli.py` changed. A refusal writes no output directory, because `compile_product` refuses before
+`write_product_build` runs.
 
 ## Verification
 
-- `tests/test_sce_gdr_e1_missing_input.py`: 16 passed.
+- `tests/test_sce_gdr_e1_missing_input.py`: 21 passed.
   - `compile_product` refuses each of the four inputs, whether missing or a directory, with
     `UNSATISFIED_PRECONDITION` and the exact path, deterministically.
   - `generate_product_lock` refuses each of its three inputs and writes nothing.
-  - The `product-lock` command exits 2 with the refusal document and no traceback.
+  - The `product-lock` and `product-build` commands exit 2 with the refusal document and no traceback,
+    for each missing input. That includes F2's exact reproduction: `product-build` run from a directory
+    with no `product-topology.yaml`.
   - A missing declared catalog stays unresolved.
   - Complete inputs build byte-identically across two runs, receipts included.
 - The repo-test-fast selection passes. `tests/test_product.py`, `tests/test_acceptance_l9_state.py` and

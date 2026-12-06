@@ -166,3 +166,60 @@ def test_complete_inputs_build_byte_identically(tmp_path):
         )
     assert outputs[0] == outputs[1]
     assert outputs[0]
+
+
+@pytest.mark.parametrize("name", sorted(INPUTS))
+def test_product_build_command_prints_the_typed_refusal_without_a_traceback(
+    tmp_path, name
+):
+    """F2's reproduction, generalized: product-build with one input absent refuses, exit 2."""
+    flags = {
+        "topology": "--topology",
+        "repository_spec": "--repository-spec",
+        "workflow_spec": "--workflow-spec",
+        "authority_lock": "--authority-lock",
+    }
+    absent = tmp_path / f"{name}.yaml"
+    out = tmp_path / "out"
+    argv = [sys.executable, "-m", "l9_semantic_compiler", "product-build"]
+    argv += ["--output-dir", str(out), "--contract-catalog", str(CATALOG)]
+    for other, flag in flags.items():
+        argv += [flag, str(absent if other == name else INPUTS[other][1])]
+    result = subprocess.run(argv, capture_output=True, text=True, cwd=ROOT, check=False)
+    assert result.returncode == 2, result.stderr
+    assert "Traceback" not in result.stderr + result.stdout
+    refusal = yaml.safe_load(result.stdout)
+    assert refusal == {
+        "status": "refused",
+        "typed_failure": CODE,
+        "message": f"required declaration inputs are missing: {absent}",
+        "diagnostics": {"missing": [str(absent)], "inputs": {name: str(absent)}},
+    }
+    assert not out.exists()
+
+
+def test_product_build_from_a_directory_without_declarations_refuses(tmp_path):
+    """The exact F2 reproduction: run from a directory holding no product-topology.yaml."""
+    out = tmp_path / "out"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "l9_semantic_compiler",
+            "product-build",
+            "--output-dir",
+            str(out),
+            "--authority-lock",
+            str(ROOT / "semantics.lock.yaml"),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        check=False,
+    )
+    assert result.returncode == 2, result.stderr
+    assert "Traceback" not in result.stderr + result.stdout
+    refusal = yaml.safe_load(result.stdout)
+    assert refusal["typed_failure"] == CODE
+    assert refusal["diagnostics"]["inputs"] == {"topology": "product-topology.yaml"}
+    assert not out.exists()
