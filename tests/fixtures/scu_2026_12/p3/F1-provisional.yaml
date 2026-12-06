@@ -1,0 +1,30 @@
+schema: l9.semantic-compiler.scu-witness-fixture/v1
+purpose: >-
+  PROVISIONAL F1 identifiers relayed by the master (2026-12-06) from the .github catalog
+  writer for v3.49.0, before that candidate PR is published. Preparation only: never an
+  admission pin. Replaced by the published PR's audited head and the admitted bytes.
+authority_class: evidence
+status: provisional_not_admitted
+relayed_from: Quantum-L9/.github catalog writer, via the campaign master
+selector_model:
+  id: l9.selector-model/global@2
+  path: semantics/selector_model_v2.yaml
+  selector_language: {name: l9.selector, version: 2}
+  successor_of: l9.selector-model/global@1
+  file_sha256: 02df02209b11716bc9f9750fc0233921f107ef88bb51cb50b343c7231419633f
+  canonical_json_sha256: 05193d6fbf67a2b483b336cd931916a845b67cbfc6547015a482daef046a4e96
+operation:
+  id: reference_closure
+  syntax: '$.items[?(@.field in $sources.source[*].reference_field)]'
+opt_in_selector: '$.invariants[?(@.id in $sources.contracts[*].source_invariants)]'
+# canonical-JSON sha256 (_rc034_digest) of each profile record
+profiles:
+  l9.projection/auditor-execution@2:
+    canonical_json_sha256: aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded
+    output: l9.projection.auditor-execution/v2
+  l9.projection/strategic-planner-value@2:
+    canonical_json_sha256: 6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b
+    output: l9.projection.strategic-planner-value/v2
+  l9.compose/strategic-planner-value@2:
+    canonical_json_sha256: 03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23
+    output: l9.composed-projection.strategic-planner-value/v2

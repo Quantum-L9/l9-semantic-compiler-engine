@@ -562,3 +562,81 @@ def test_strategic_planner_value_v2_membership_delta_is_exactly_l9_derived_001(
     assert members["L9-DERIVED-001"] == "required_by:l9.contract/projection@1"
     assert added == INTENDED[PLANNER_VALUE]["added_over_predecessor"]
     assert deltas[AUDITOR][:2] == ([], [])
+
+
+# -- provisional F1 relay (preparation only) --------------------------------------------------
+
+PROVISIONAL = yaml.safe_load((P3 / "F1-provisional.yaml").read_text("utf-8"))
+
+
+def _canonical_sha256(value: Any) -> str:
+    import hashlib
+    import json
+
+    return hashlib.sha256(
+        json.dumps(
+            value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+    ).hexdigest()
+
+
+def test_provisional_f1_names_are_the_names_the_compiler_binds() -> None:
+    assert PROVISIONAL["status"] == "provisional_not_admitted"
+    assert PROVISIONAL["selector_model"]["id"] == projection_pass.SELECTOR_MODEL_V2_REF
+    assert PROVISIONAL["selector_model"]["path"] == SELECTOR_MODEL_V2_PATH
+    assert (
+        PROVISIONAL["operation"]["id"] == projection_pass.MEMBERSHIP_CLOSURE_OPERATION
+    )
+    assert (
+        PROVISIONAL["operation"]["syntax"]
+        == projection_pass.MEMBERSHIP_CLOSURE_OPERATION_SYNTAX
+    )
+    assert PROVISIONAL["opt_in_selector"] == MEMBERSHIP_CLOSURE_SELECTOR
+    projections = {
+        ref for ref in PROVISIONAL["profiles"] if ref.startswith("l9.projection/")
+    }
+    assert projections == projection_pass.MEMBERSHIP_CLOSURE_SUCCESSORS
+
+
+def test_provisional_profile_digests_equal_the_candidate_records_p3_consumes() -> None:
+    """The three successor records P3 is built against are byte-for-byte (canonical JSON) the
+    ones relayed provisionally, so no profile content changes between candidate and relay."""
+    document = yaml.safe_load(
+        (CANDIDATE_DIR / "F1-successor-profiles.candidate.yaml").read_text("utf-8")
+    )["append"]
+    records = {
+        r["id"]: r
+        for r in document["projection_profiles"] + document["composition_profiles"]
+    }
+    for ref, pin in PROVISIONAL["profiles"].items():
+        assert _canonical_sha256(records[ref]) == pin["canonical_json_sha256"], ref
+        assert records[ref]["output"]["schema"] == pin["output"], ref
+
+
+def test_a_provisional_admission_pin_refuses_the_candidate_selector_model_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The relayed selector-model digest differs from the candidate successor_document, so a
+    pin built from the relay binds only the admitted bytes: candidate bytes are refused."""
+    authority = p2.Authority(tmp_path / "authority")
+    p2._apply_candidate(authority)
+    _admit_selector_model(authority)
+    pin = PROVISIONAL["selector_model"]
+    monkeypatch.setattr(
+        projection_pass,
+        "MEMBERSHIP_CLOSURE_ADMISSION",
+        {
+            "status": "admitted",
+            "repository": p2.REPOSITORY,
+            "revision": authority.revision,
+            "selector_model": {
+                "ref": pin["id"],
+                "path": pin["path"],
+                "digest": "sha256:" + pin["canonical_json_sha256"],
+            },
+        },
+    )
+    declared = authority.open().compiler_catalog(projection_pass.SELECTOR_MODEL_V2_REF)
+    assert declared.digest != "sha256:" + pin["canonical_json_sha256"]
+    with pytest.raises(UnknownSemanticOperator):
+        projection_pass.resolve_projection_profile(authority.open(), AUDITOR)
