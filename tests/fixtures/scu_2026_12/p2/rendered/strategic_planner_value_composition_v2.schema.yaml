@@ -17,6 +17,7 @@ source_shapes:
     additional_properties: true
     fields:
       artifact_id:
+        const: l9.strategic.value@1
         type: string
       assessment_applicability:
         additional_properties: true
@@ -24,6 +25,7 @@ source_shapes:
           claim_gate:
             type: string
           does_not_govern:
+            min_items: 3
             type: string_list
           method_applicability:
             type: string
@@ -31,6 +33,12 @@ source_shapes:
             type: string
           unsupported_claim:
             type: string
+        required:
+        - claim_gate
+        - does_not_govern
+        - method_applicability
+        - non_claim
+        - unsupported_claim
         type: object
       assessment_claim_levels:
         additional_properties: true
@@ -43,6 +51,11 @@ source_shapes:
             type: string
           unknown_or_degraded:
             type: string
+        required:
+        - declared_aggregate
+        - supplied_trajectory_calculation
+        - independently_verified_numerical_assessment
+        - unknown_or_degraded
         type: object
       authority:
         additional_properties: true
@@ -53,6 +66,10 @@ source_shapes:
             type: string
           scope:
             type: string
+        required:
+        - owner
+        - scope
+        - authority_class
         type: object
       canonical_source:
         additional_properties: true
@@ -61,6 +78,9 @@ source_shapes:
             type: string
           format:
             type: string
+        required:
+        - format
+        - artifact
         type: object
       causal_accounting:
         additional_properties: true
@@ -68,41 +88,75 @@ source_shapes:
           conditional_relevance:
             type: string
           explicit_attribution_and_overlap_required:
+            const: true
             type: boolean
           loops_unrolled_through_time:
+            const: true
             type: boolean
           negative_drag_and_coordination_costs_preserved:
+            const: true
             type: boolean
           shared_state_delta_booked_once:
+            const: true
             type: boolean
           stable_effect_identity_required:
+            const: true
             type: boolean
           topology_kinds:
+            min_items: 4
             type: string_list
           unchanged_echo_incremental_value:
             type: string
+        required:
+        - stable_effect_identity_required
+        - shared_state_delta_booked_once
+        - explicit_attribution_and_overlap_required
+        - loops_unrolled_through_time
+        - unchanged_echo_incremental_value
+        - topology_kinds
+        - negative_drag_and_coordination_costs_preserved
+        - conditional_relevance
         type: object
       comparisons:
         additional_properties: true
         fields:
           compatible_objective_and_units_required:
+            const: true
             type: boolean
           may_return:
+            min_items: 5
             type: string_list
           output_is_not_authorization:
+            const: true
             type: boolean
           output_is_not_strategic_commitment:
+            const: true
             type: boolean
           output_is_not_strategic_plan_graph_content:
+            const: true
             type: boolean
           relevant_meta_action_kinds:
+            min_items: 5
             type: string_list
           stale_model_or_evidence_invalidates_affected_assessment:
+            const: true
             type: boolean
           unknown_is_not_zero:
+            const: true
             type: boolean
           valuation_does_not_override_mandatory_constraints:
+            const: true
             type: boolean
+        required:
+        - compatible_objective_and_units_required
+        - may_return
+        - relevant_meta_action_kinds
+        - unknown_is_not_zero
+        - valuation_does_not_override_mandatory_constraints
+        - output_is_not_authorization
+        - output_is_not_strategic_plan_graph_content
+        - output_is_not_strategic_commitment
+        - stale_model_or_evidence_invalidates_affected_assessment
         type: object
       counterfactual_mathematics:
         additional_properties: true
@@ -112,6 +166,7 @@ source_shapes:
           consumer_behavior:
             type: string
           expectation_semantics:
+            min_items: 6
             type: string_list
           geometric_discount_special_case:
             type: string
@@ -120,25 +175,48 @@ source_shapes:
           numerical_owner:
             type: string
           utility_accounting:
+            min_items: 10
             type: string_list
+        required:
+        - normative_meaning
+        - bounded_expression
+        - geometric_discount_special_case
+        - expectation_semantics
+        - utility_accounting
+        - numerical_owner
+        - consumer_behavior
         type: object
       evaluation_integrity:
         additional_properties: true
         fields:
           beneficiary_scope:
+            min_items: 3
             type: string_list
           counterfactual_identification:
+            min_items: 3
             type: string_list
           independent_method_assurance:
+            min_items: 8
             type: string_list
           joint_portfolio_valuation:
+            min_items: 3
             type: string_list
           nonanticipativity:
+            min_items: 3
             type: string_list
           uncertainty_aware_selection:
+            min_items: 3
             type: string_list
+        required:
+        - counterfactual_identification
+        - beneficiary_scope
+        - nonanticipativity
+        - joint_portfolio_valuation
+        - uncertainty_aware_selection
+        - independent_method_assurance
         type: object
       explicit_non_ownership:
+        min_items: 8
         type: string_list
       forecast_and_realization:
         additional_properties: true
@@ -146,17 +224,27 @@ source_shapes:
           predicted_value_is:
             type: string
           realization_never_retroactively_proves_ex_ante_forecast:
+            const: true
             type: boolean
           realized_value_is:
             type: string
+        required:
+        - predicted_value_is
+        - realized_value_is
+        - realization_never_retroactively_proves_ex_ante_forecast
         type: object
       governed_by:
         additional_properties: true
         fields:
           contracts:
+            min_items: 3
             type: string_list
           invariants:
+            min_items: 12
             type: string_list
+        required:
+        - invariants
+        - contracts
         type: object
       identity:
         additional_properties: true
@@ -173,6 +261,13 @@ source_shapes:
             type: string
           strategic_plan_owner_ref:
             type: string
+        required:
+        - semantic_ref
+        - canonical_term_ref
+        - related_term_ref
+        - assessment_contract_ref
+        - numerical_owner
+        - strategic_plan_owner_ref
         type: object
       purpose:
         type: string
@@ -183,122 +278,255 @@ source_shapes:
             additional_properties: true
             fields:
               authority_status:
+                const: not_admitted_as_independent_invariant
                 type: string
               contract_obligation:
+                const: counterfactual_worlds_share_defensible_initial_conditions_time_basis_and_identification_assumptions
                 type: string
               disposition:
+                const: MERGE
                 type: string
               governing_invariants:
+                min_items: 1
                 type: string_list
               meaning:
+                const: For a Strategic Value claim, a counterfactual comparison must identify the same
+                  decision-relevant initial conditions, utility measure, exogenous context and time basis
+                  across intervention and baseline worlds, or explicitly quantify their divergence. A
+                  convenient scenario pairing or historical correlation is not evidence of an identifiable
+                  causal intervention effect.
                 type: string
               model_section:
+                const: evaluation_integrity.counterfactual_identification
                 type: string
               source_candidate_id:
+                const: L9-SV-015
                 type: string
               when:
+                const: causal_intervention_effect_is_claimed
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - disposition
+            - governing_invariants
+            - model_section
+            - contract_obligation
+            - when
+            - authority_status
             type: object
           L9-SV-016:
             additional_properties: true
             fields:
               authority_status:
+                const: not_admitted_as_independent_invariant
                 type: string
               contract_obligation:
+                const: beneficiary_scope_and_welfare_aggregation_when_cross_actor_effects_material
                 type: string
               disposition:
+                const: CONTRACT
                 type: string
               governing_invariants:
+                min_items: 1
                 type: string_list
               meaning:
+                const: For a Strategic Value claim, the assessment must declare the focal beneficiary
+                  or authorized social-welfare aggregation before combining outcomes across actors. Benefits
+                  to counterparties, externalities, transfers and costs cannot be credited to the focal
+                  objective twice or silently converted between actors with incompatible utilities.
                 type: string
               model_section:
+                const: evaluation_integrity.beneficiary_scope
                 type: string
               source_candidate_id:
+                const: L9-SV-016
                 type: string
               when:
+                const: material_cross_actor_valuation
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - disposition
+            - governing_invariants
+            - model_section
+            - contract_obligation
+            - when
+            - authority_status
             type: object
           L9-SV-017:
             additional_properties: true
             fields:
               authority_status:
+                const: not_admitted_as_independent_invariant
                 type: string
               contract_obligation:
+                const: nonanticipative_conditional_policies_when_sequential_actions_are_evaluated
                 type: string
               disposition:
+                const: CONTRACT
                 type: string
               governing_invariants:
+                min_items: 1
                 type: string_list
               meaning:
+                const: When a Strategic Value claim evaluates a sequential decision policy, the policy
+                  may condition each action only on observations and information available at the time
+                  of that action. A lookahead ranking must not exploit hindsight, future responses or
+                  post-action evidence as if they were known at decision time; posterior updates must
+                  preserve observation provenance.
                 type: string
               model_section:
+                const: evaluation_integrity.nonanticipativity
                 type: string
               source_candidate_id:
+                const: L9-SV-017
                 type: string
               when:
+                const: sequential_policy_value_claimed
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - disposition
+            - governing_invariants
+            - model_section
+            - contract_obligation
+            - when
+            - authority_status
             type: object
           L9-SV-018:
             additional_properties: true
             fields:
               authority_status:
+                const: not_admitted_as_independent_invariant
                 type: string
               contract_obligation:
+                const: joint_portfolio_counterfactual_and_resource_interactions_for_nonadditive_actions
                 type: string
               disposition:
+                const: CONTRACT
                 type: string
               governing_invariants:
+                min_items: 1
                 type: string_list
               meaning:
+                const: For a Strategic Value claim about a portfolio or joint intervention, its value
+                  is evaluated against the joint feasible counterfactual and shared resource constraints.
+                  Standalone action values may be summed only with evidence of additive independence;
+                  shared dependencies, synergies, substitution, resource collision and cannibalization
+                  must be represented or remain unresolved.
                 type: string
               model_section:
+                const: evaluation_integrity.joint_portfolio_valuation
                 type: string
               source_candidate_id:
+                const: L9-SV-018
                 type: string
               when:
+                const: joint_or_portfolio_value_claimed
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - disposition
+            - governing_invariants
+            - model_section
+            - contract_obligation
+            - when
+            - authority_status
             type: object
           L9-SV-019:
             additional_properties: true
             fields:
               authority_status:
+                const: not_admitted_as_independent_invariant
                 type: string
               contract_obligation:
+                const: uncertainty_sensitivity_or_conditional_frontier_when_preference_can_flip
                 type: string
               disposition:
+                const: REUSE
                 type: string
               governing_invariants:
+                min_items: 1
                 type: string_list
               meaning:
+                const: When uncertainty can change preference in a Strategic Value comparison, the evaluation
+                  must expose a bounded sensitivity or uncertainty result and conditional decision boundary,
+                  not an unjustified precise winner. A robustness claim requires declared uncertainty
+                  sets, bounds or probability models and an applicable comparison method.
                 type: string
               model_section:
+                const: evaluation_integrity.uncertainty_aware_selection
                 type: string
               source_candidate_id:
+                const: L9-SV-019
                 type: string
               when:
+                const: material_preference_sensitive_uncertainty
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - disposition
+            - governing_invariants
+            - model_section
+            - contract_obligation
+            - when
+            - authority_status
             type: object
           L9-SV-020:
             additional_properties: true
             fields:
               authority_status:
+                const: not_admitted_as_independent_invariant
                 type: string
               contract_obligation:
+                const: method_identity_input_lineage_executed_method_evidence_and_applicable_independently_reviewable_model_validation_evidence_for_strong_numerical_claims
                 type: string
               disposition:
+                const: REUSE
                 type: string
               governing_invariants:
+                min_items: 1
                 type: string_list
               meaning:
+                const: Claims of model-derived or independently verified Strategic Value require version-bound
+                  numerical method identity, input/assumption lineage, execution provenance and applicable,
+                  independently reviewable model-validation evidence appropriate to the claim. Empirical
+                  forecast validity may be supported by calibration, backtesting, sensitivity or out-of-sample
+                  evaluation where applicable, not presumed mathematical proof of general real-world adequacy.
+                  Arithmetic, projection receipts and model-validation evidence establish different things
+                  and cannot substitute for one another.
                 type: string
               model_section:
+                const: evaluation_integrity.independent_method_assurance
                 type: string
               source_candidate_id:
+                const: L9-SV-020
                 type: string
               when:
+                const: model_derived_or_independently_verified_claim
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - disposition
+            - governing_invariants
+            - model_section
+            - contract_obligation
+            - when
+            - authority_status
             type: object
+        required:
+        - L9-SV-015
+        - L9-SV-016
+        - L9-SV-017
+        - L9-SV-018
+        - L9-SV-019
+        - L9-SV-020
         type: object
       retained_former_candidate_semantics:
         additional_properties: true
@@ -318,6 +546,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-004:
             additional_properties: true
@@ -334,6 +569,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-005:
             additional_properties: true
@@ -350,6 +592,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-006:
             additional_properties: true
@@ -366,6 +615,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-007:
             additional_properties: true
@@ -382,6 +638,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-008:
             additional_properties: true
@@ -398,6 +661,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-009:
             additional_properties: true
@@ -414,6 +684,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-010:
             additional_properties: true
@@ -430,6 +707,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-011:
             additional_properties: true
@@ -446,6 +730,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-012:
             additional_properties: true
@@ -462,6 +753,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-013:
             additional_properties: true
@@ -478,6 +776,13 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
           L9-SV-014:
             additional_properties: true
@@ -494,7 +799,27 @@ source_shapes:
                 type: string
               when:
                 type: string
+            required:
+            - source_candidate_id
+            - meaning
+            - governing_layer
+            - model_section
+            - contract_obligation
+            - when
             type: object
+        required:
+        - L9-SV-003
+        - L9-SV-004
+        - L9-SV-005
+        - L9-SV-006
+        - L9-SV-007
+        - L9-SV-008
+        - L9-SV-009
+        - L9-SV-010
+        - L9-SV-011
+        - L9-SV-012
+        - L9-SV-013
+        - L9-SV-014
         type: object
       strategic_interaction_lookahead:
         additional_properties: true
@@ -516,17 +841,36 @@ source_shapes:
                 type: string
               objective_utility_and_lookahead_valuation:
                 type: string
+            required:
+            - formal_admissibility
+            - belief_and_response_uncertainty
+            - objective_utility_and_lookahead_valuation
+            - available_actions_and_execution_authority
             type: object
           qv_only_required_model_coordinates:
+            min_items: 7
             type: string_list
           qv_only_stopping_conditions:
+            min_items: 6
             type: string_list
           rule:
             type: string
           selection_requirements:
+            min_items: 5
             type: string_list
           supported_method_families:
+            min_items: 4
             type: string_list
+        required:
+        - applies_when
+        - method_policy
+        - supported_method_families
+        - selection_requirements
+        - bounded_recurrence
+        - qv_only_required_model_coordinates
+        - qv_only_stopping_conditions
+        - ownership
+        - rule
         type: object
       valuation:
         additional_properties: true
@@ -542,9 +886,15 @@ source_shapes:
                   incomplete_coverage_result:
                     type: string
                   required_per_material_effect:
+                    min_items: 6
                     type: string_list
                   zero_bucket_semantics:
                     type: string
+                required:
+                - required_per_material_effect
+                - embedded_cost_handling
+                - zero_bucket_semantics
+                - incomplete_coverage_result
                 type: object
               example_equivalence:
                 additional_properties: true
@@ -555,6 +905,10 @@ source_shapes:
                     type: string
                   reconciled_net:
                     type: string
+                required:
+                - gross
+                - reconciled_net
+                - invalid
                 type: object
               negative_witnesses:
                 additional_properties: true
@@ -573,43 +927,83 @@ source_shapes:
                     type: string
                   zero_subtraction_without_ledger_basis:
                     type: string
+                required:
+                - embedded_DC_subtracted_again
+                - embedded_expected_risk_loss_subtracted_again
+                - embedded_opportunity_cost_subtracted_again
+                - unclassified_material_consequence
+                - zero_subtraction_without_ledger_basis
+                - same_effect_in_mutually_exclusive_scenarios
+                - genuinely_distinct_recurring_period_effects
                 type: object
               normative_partition:
                 additional_properties: true
                 fields:
                   common_utility_units_time_basis_and_discount_treatment_required:
+                    const: true
                     type: boolean
                   each_effect_requires_one_accounting_home_after_reconciliation:
+                    const: true
                     type: boolean
                   each_effect_requires_stable_causal_and_period_identity:
+                    const: true
                     type: boolean
                   exhaustive_material_consequence_coverage:
+                    const: true
                     type: boolean
                   losses_and_costs_already_reflected_in_utility_flows_cannot_be_subtracted_again:
+                    const: true
                     type: boolean
                   mutually_exclusive_booking:
+                    const: true
                     type: boolean
                   shared_or_overlapping_effects_require_explicit_attribution_and_exclusion:
+                    const: true
                     type: boolean
                   unknown_effect_booking_never_defaults_to_zero:
+                    const: true
                     type: boolean
+                required:
+                - mutually_exclusive_booking
+                - exhaustive_material_consequence_coverage
+                - each_effect_requires_stable_causal_and_period_identity
+                - each_effect_requires_one_accounting_home_after_reconciliation
+                - shared_or_overlapping_effects_require_explicit_attribution_and_exclusion
+                - common_utility_units_time_basis_and_discount_treatment_required
+                - losses_and_costs_already_reflected_in_utility_flows_cannot_be_subtracted_again
+                - unknown_effect_booking_never_defaults_to_zero
                 type: object
               representation_modes:
+                min_items: 2
                 type: string_list
               required_component_buckets:
+                min_items: 5
                 type: string_list
               scope:
                 type: string
               sign_and_expectation_discipline:
+                min_items: 4
                 type: string_list
               status:
                 type: string
+            required:
+            - status
+            - scope
+            - representation_modes
+            - required_component_buckets
+            - normative_partition
+            - component_coverage_ledger
+            - sign_and_expectation_discipline
+            - example_equivalence
+            - negative_witnesses
             type: object
           conceptual_decomposition:
             type: string
           explanatory_dimensions:
+            min_items: 9
             type: string_list
           requires_declared:
+            min_items: 8
             type: string_list
           rule:
             type: string
@@ -617,7 +1011,34 @@ source_shapes:
             type: string
           systemic_future_value_definition:
             type: string
+        required:
+        - conceptual_decomposition
+        - semantic_class
+        - requires_declared
+        - systemic_future_value_definition
+        - explanatory_dimensions
+        - rule
+        - accounting_partition_contract
         type: object
+    required:
+    - artifact_id
+    - authority
+    - canonical_source
+    - governed_by
+    - purpose
+    - identity
+    - valuation
+    - counterfactual_mathematics
+    - strategic_interaction_lookahead
+    - assessment_claim_levels
+    - evaluation_integrity
+    - causal_accounting
+    - forecast_and_realization
+    - comparisons
+    - explicit_non_ownership
+    - assessment_applicability
+    - retained_former_candidate_semantics
+    - relocated_additional_candidate_semantics
     type: object
 - source_class: vocabulary
   source_ref: l9.source/vocabulary@1
@@ -634,6 +1055,9 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
           capability_unlock:
             additional_properties: true
@@ -642,6 +1066,9 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
           counterfactual_baseline:
             additional_properties: true
@@ -650,6 +1077,9 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
           decision_boundary:
             additional_properties: true
@@ -658,6 +1088,9 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
           decision_relevant_information_value:
             additional_properties: true
@@ -666,6 +1099,9 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
           future_effect_identity:
             additional_properties: true
@@ -674,6 +1110,9 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
           future_work_elimination:
             additional_properties: true
@@ -682,6 +1121,9 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
           strategic_value:
             additional_properties: true
@@ -694,6 +1136,9 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
           strategic_value_assessment:
             additional_properties: true
@@ -702,6 +1147,9 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
           systemic_future_value:
             additional_properties: true
@@ -712,6 +1160,9 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
           value_propagation_mesh:
             additional_properties: true
@@ -720,8 +1171,25 @@ source_shapes:
                 type: string
               semantic_class:
                 type: string
+            required:
+            - semantic_class
+            - definition
             type: object
+        required:
+        - strategic_value
+        - systemic_future_value
+        - strategic_value_assessment
+        - counterfactual_baseline
+        - future_effect_identity
+        - bidirectional_value_propagation
+        - value_propagation_mesh
+        - future_work_elimination
+        - capability_unlock
+        - decision_relevant_information_value
+        - decision_boundary
         type: object
+    required:
+    - terms
     type: object
 - source_class: invariants
   source_ref: l9.source/invariants@1
@@ -744,8 +1212,15 @@ source_shapes:
               type: string
             statement:
               type: string
+          required:
+          - id
+          - statement
+          - scope
+          - owner
           type: object
         type: array
+    required:
+    - invariants
     type: object
 - source_class: contracts
   source_ref: l9.source/contracts@1
@@ -775,12 +1250,18 @@ source_shapes:
                   type: string
               type: object
             applies_to:
+              min_items: 1
               type: string_list
             forbidden:
               type: string_list
             guarantees:
               type: string_list
             id:
+              enum:
+              - l9.contract/strategic-value-assessment@1
+              - l9.contract/authority-boundary@1
+              - l9.contract/projection@1
+              - l9.contract/hard-constraint@1
               type: string
             outcomes:
               additional_properties: true
@@ -863,9 +1344,24 @@ source_shapes:
               const: global
               type: string
             source_invariants:
+              min_items: 1
               type: string_list
+          required:
+          - id
+          - purpose
+          - scope
+          - owner
+          - source_invariants
+          - applies_to
+          - requires
+          - guarantees
+          - forbidden
+          - outcomes
           type: object
+        min_items: 4
         type: array
+    required:
+    - contracts
     type: object
 - source_class: authority_model
   source_ref: l9.source/authority-model@1
@@ -876,13 +1372,20 @@ source_shapes:
         additional_properties: true
         fields:
           candidate_generation_is_not_admission:
+            const: true
             type: boolean
           changed_material_subject_requires_new_decision_unless_compatibility_preserves_it:
             type: boolean
           global_requirements:
+            min_items: 1
             type: string_list
           self_admission_without_target_class_authority_forbidden:
+            const: true
             type: boolean
+        required:
+        - global_requirements
+        - candidate_generation_is_not_admission
+        - self_admission_without_target_class_authority_forbidden
         type: object
       authority_classes:
         additional_properties: true
@@ -891,33 +1394,46 @@ source_shapes:
             additional_properties: true
             fields:
               authoritative:
+                const: false
                 type: boolean
               meaning:
                 type: string
+            required:
+            - authoritative
             type: object
           canonical:
             additional_properties: true
             fields:
               implicit_derivation_allowed:
+                const: false
                 type: boolean
               meaning:
                 type: string
+            required:
+            - meaning
+            - implicit_derivation_allowed
             type: object
           derived:
             additional_properties: true
             fields:
               may_self_promote:
+                const: false
                 type: boolean
               meaning:
                 type: string
+            required:
+            - may_self_promote
             type: object
           evidence:
             additional_properties: true
             fields:
               grants_authority:
+                const: false
                 type: boolean
               meaning:
                 type: string
+            required:
+            - grants_authority
             type: object
           global_governance:
             additional_properties: true
@@ -929,16 +1445,29 @@ source_shapes:
               roles:
                 type: string_list
             type: object
+        required:
+        - global_governance
+        - canonical
+        - derived
+        - candidate
+        - evidence
         type: object
       promotion_rules:
         additional_properties: true
         fields:
           authorized_global_state_change_required:
+            const: true
             type: boolean
           globalization_candidate_is_not_global_authority:
+            const: true
             type: boolean
           sequence:
+            min_items: 1
             type: string_list
+        required:
+        - sequence
+        - globalization_candidate_is_not_global_authority
+        - authorized_global_state_change_required
         type: object
       strategic_authority:
         additional_properties: true
@@ -946,11 +1475,17 @@ source_shapes:
           definition:
             type: string
           grant_must_be_explicit:
+            const: true
             type: boolean
           may_not_be_inferred_from:
+            min_items: 1
             type: string_list
           strategy_concept_ref:
             type: string
+        required:
+        - definition
+        - grant_must_be_explicit
+        - may_not_be_inferred_from
         type: object
       strategic_cognition_authority:
         additional_properties: true
@@ -967,6 +1502,7 @@ source_shapes:
           roles_are_actor_identities:
             type: boolean
           rules:
+            min_items: 1
             type: string_list
           strategic_plan_authority_source:
             type: string
@@ -976,9 +1512,20 @@ source_shapes:
           strategic_plan_reasoning_analysis_owner:
             const: strategic_plan_metacognitive_reasoner
             type: string
+        required:
+        - global_semantics_owner
+        - strategic_plan_owner
+        - strategic_plan_reasoning_analysis_owner
+        - rules
         type: object
+    required:
+    - authority_classes
+    - admission_rules
+    - promotion_rules
+    - strategic_authority
+    - strategic_cognition_authority
     type: object
 derivation:
   method: l9.schema-candidate-synthesis
-  candidate_digest: sha256:d106d4c2dbf16e9bc24c16151ff0774a83dec1b8ea8f13ed6eb237b56adbceb2
+  candidate_digest: sha256:1b3022981aa619d89ce0339b6419343d845260a8e4ca7fa0a576a1818f84d71f
 admission: not_granted

@@ -852,7 +852,8 @@ def test_v2_refuses_a_closure_that_pulls_in_a_non_global_invariant(
     INV-VALIDATION-MONOTONICITY (pinned archive: scope semantic_foundation_release, no owner)
     is made a citation of l9.contract/projection@1, a contract strategic-planner-value@2
     selects. reference_closure then pulls it into the selection, and the rendered /v2
-    schema's invariant-record scope/owner consts refuse the payload: nothing is emitted.
+    schema's invariant-record constraints (required owner, scope/owner consts) refuse the
+    payload: nothing is emitted.
     """
     monotonicity = "INV-VALIDATION-MONOTONICITY"
     (record,) = [
@@ -881,5 +882,175 @@ def test_v2_refuses_a_closure_that_pulls_in_a_non_global_invariant(
         } in (members)
         with pytest.raises(SemanticCompilerError) as raised:
             authority.project(CANDIDATE_PLANNER_VALUE, tmp_path / "out")
-    assert "const" in json.dumps(raised.value.diagnostics)
+    # The record has no owner: /v2 now carries v1's record `required` (F117-3), which v1, too,
+    # checks before any field const, so the refusal names the missing owner of that record.
+    diagnostics = raised.value.diagnostics
+    assert diagnostics["reason"] == "required_field_missing"
+    index = [m["id"] for m in members].index(monotonicity)
+    assert diagnostics["path"] == f"payload/invariants/{index}/owner"
     assert not (tmp_path / "out").exists()
+
+
+# F117-3: the only v1 constraints /v2 may drop. Each is a P1 census §6 SELECTION-MEMBERSHIP row
+# (ids or counts that reference_closure now computes), the v1 payload-identity marker, or the
+# composition namespace coverage the dispatch protocol enforces itself. Paths are payload paths
+# from a source class's root; "*" matches one key; () is a payload root. Kept independent of
+# tools/build_schema_grammar_candidate.py on purpose: this list is the test's, not the tool's.
+V2_DROPPED_V1_CONSTRAINTS = {
+    (("invariants", "[*]", "id"), "enum"): "P1 §6 invariants[].id enum (membership)",
+    (("invariants",), "min_items"): "P1 §6 invariants min_items (membership count)",
+    (("governed_by", "invariants", "[*]"), "enum"): "P1 §6 governed_by.invariants enum",
+    (
+        (
+            "relocated_additional_candidate_semantics",
+            "*",
+            "governing_invariants",
+            "[*]",
+        ),
+        "enum",
+    ): "P1 §6 nested governing_invariants enum (referential membership)",
+}
+_V2_PRESERVED_KEYWORDS = (
+    "required",
+    "const",
+    "additional_properties",
+    "type",
+    "pattern",
+    "enum",
+    "min_items",
+)
+
+
+def _dropped(path: tuple, keyword: str) -> bool:
+    return any(
+        kw == keyword
+        and len(pattern) == len(path)
+        and all(p in ("*", k) for p, k in zip(pattern, path, strict=True))
+        for pattern, kw in V2_DROPPED_V1_CONSTRAINTS
+    )
+
+
+def _v1_sites(node: Any, path: tuple = ()):
+    """Yield (path, v1 node) for every descriptor node under a v1 schema-definition node."""
+    if not isinstance(node, dict):
+        return
+    yield path, node
+    for key, child in (node.get("properties") or node.get("fields") or {}).items():
+        yield from _v1_sites(child, (*path, key))
+    if isinstance(node.get("items"), dict):
+        yield from _v1_sites(node["items"], (*path, "[*]"))
+
+
+def _v2_site(descriptor: dict[str, Any], path: tuple) -> dict[str, Any] | None:
+    node: Any = descriptor
+    for key in path:
+        if not isinstance(node, dict):
+            return None
+        if key == "[*]":
+            if node.get("type") == "string_list":
+                # A v1 string-item array is a v2 string_list: its item is a non-empty string.
+                node = {"type": "string"}
+            else:
+                node = node.get("items")
+        else:
+            node = (node.get("fields") or {}).get(key)
+    return node if isinstance(node, dict) else None
+
+
+def _v1_type(node: dict[str, Any]) -> str | None:
+    declared = node.get("type")
+    if declared == "array" and (node.get("items") or {}).get("type") == "string":
+        return "string_list"
+    if declared is None and ("properties" in node or "fields" in node):
+        return "object"
+    return declared
+
+
+def _v1_effective(node: dict[str, Any], keyword: str) -> Any:
+    if keyword == "type":
+        return _v1_type(node)
+    if keyword == "additional_properties" and _v1_type(node) == "object":
+        # v1 schema_violations ignores keys it does not declare: every v1 object is open.
+        return node.get("additional_properties", True)
+    return node.get(keyword)
+
+
+def _v2_effective(node: dict[str, Any], keyword: str) -> Any:
+    if keyword == "additional_properties" and node.get("type") == "object":
+        return node.get("additional_properties", True)
+    return node.get(keyword)
+
+
+@pytest.mark.parametrize("kind", ["projection", "composition"])
+def test_v2_preserves_every_non_membership_v1_constraint_at_its_site(kind: str) -> None:
+    """F117-3, generic: walk the whole v1 schema and require /v2 to keep, at the same record and
+    site, every required, const, additional_properties, type, pattern, enum and min_items it
+    states, except the listed SELECTION-MEMBERSHIP drops. v1 required may only grow in /v2."""
+    v1 = yaml.safe_load(
+        _members()[f"semantics/strategic_planner_value_{kind}.schema.yaml"].decode(
+            "utf-8"
+        )
+    )
+    rendered = yaml.safe_load(
+        (RENDERED_DIR / f"strategic_planner_value_{kind}_v2.schema.yaml").read_text(
+            "utf-8"
+        )
+    )
+    shapes = {s["source_class"]: s["descriptor"] for s in rendered["source_shapes"]}
+    roots: list[tuple[str, tuple, dict[str, Any]]] = []
+    for field, node in v1["properties"].items():
+        if field == "schema":
+            continue  # v1 payload identity marker; dispatch binds the schema from the profile
+        if kind == "composition":
+            roots.append((field, (), node))
+        else:
+            (owner,) = [
+                c for c, d in shapes.items() if field in (d.get("fields") or {})
+            ]
+            roots.append((owner, (field,), node))
+    checked = 0
+    failures: list[str] = []
+    for source_class, prefix, root in roots:
+        for sub, node in _v1_sites(root):
+            path = (*prefix, *sub)
+            for keyword in _V2_PRESERVED_KEYWORDS:
+                expected = _v1_effective(node, keyword)
+                if expected is None or _dropped(path, keyword):
+                    continue
+                checked += 1
+                site = _v2_site(shapes[source_class], path)
+                actual = None if site is None else _v2_effective(site, keyword)
+                ok = (
+                    actual is not None and set(expected) <= set(actual)
+                    if keyword == "required"
+                    else actual == expected
+                )
+                if not ok:
+                    failures.append(
+                        f"{source_class}:{'.'.join(path) or '<root>'} {keyword}: "
+                        f"v1 {expected!r} /v2 {actual!r}"
+                    )
+    assert checked > 300
+    assert not failures, "\n".join(failures)
+
+
+def test_every_dropped_v1_constraint_exists_in_v1() -> None:
+    """Every listed drop names a constraint v1 really states, so the list cannot hide a typo."""
+    v1 = yaml.safe_load(
+        _members()["semantics/strategic_planner_value_projection.schema.yaml"].decode(
+            "utf-8"
+        )
+    )
+    stated = {
+        (path, keyword)
+        for path, node in _v1_sites(v1)
+        for keyword in _V2_PRESERVED_KEYWORDS
+        if keyword in node
+    }
+    for pattern, keyword in V2_DROPPED_V1_CONSTRAINTS:
+        assert any(
+            kw == keyword
+            and len(path) == len(pattern)
+            and all(p in ("*", k) for p, k in zip(pattern, path, strict=True))
+            for path, kw in stated
+        ), (pattern, keyword)

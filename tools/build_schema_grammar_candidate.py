@@ -120,57 +120,192 @@ OVERLAY: dict[str, dict[str, list[tuple[tuple[str, ...], str, Any, str]]]] = {
     },
 }
 
-# SCU P2 (CTO decision on F117-1): the /v2 successor of strategic-planner-value carries the
-# NORMATIVE consts its admitted v1 payload schema declares (P1 census §6). Membership enums
-# and consts are not carried: P1 classes them SELECTION-MEMBERSHIP, which closure computes.
-_SPV_V1 = (
-    "Quantum-L9/.github semantics/strategic_planner_value_projection.schema.yaml "
-    "(l9.schema/strategic-planner-value-projection@1, admitted; @95015fcb)"
-)
-_RECORD_CONSTS = [
-    (
-        (collection, "[*]", field),
-        "const",
-        value,
-        f"{_SPV_V1}: properties.{collection}.items.properties.{field}.const {value}",
-    )
-    for collection in ("contracts",)
-    for field, value in (("scope", "global"), ("owner", "Quantum-L9/.github"))
-]
-# A grammar ``const`` constrains the whole source ledger. invariants.yaml holds
-# INV-VALIDATION-MONOTONICITY (scope semantic_foundation_release, no owner), so the
-# invariant-record consts use ``selection_const`` (F117-2): not checked against the source,
-# lowered to ``const`` in the descriptor, and binding on every selected record, so a closure
-# that pulls in a non-global invariant fails closed exactly as v1 refuses it.
-OVERLAY["l9.projection/strategic-planner-value@2"] = {
-    "invariants": [
-        (
-            ("invariants", "[*]", field),
-            "selection_const",
-            value,
-            f"{_SPV_V1}: properties.invariants.items.properties.{field}.const {value}",
-        )
-        for field, value in (("scope", "global"), ("owner", "Quantum-L9/.github"))
-    ],
-    "contracts": _RECORD_CONSTS,
-    "authority_model": [
-        (
-            ("strategic_cognition_authority", field),
-            "const",
-            value,
-            f"{_SPV_V1}: properties.strategic_cognition_authority.properties.{field}.const "
-            f"{value}",
-        )
-        for field, value in (
-            ("global_semantics_owner", "Quantum-L9/.github"),
-            ("strategic_plan_owner", "plan_keeper"),
-            (
-                "strategic_plan_reasoning_analysis_owner",
-                "strategic_plan_metacognitive_reasoner",
+# SCU P2 (CTO decisions on F117-1..3): a successor whose admitted predecessor declares payload
+# schemas carries every non-membership constraint of them, at the same site, payload-scoped
+# (the grammar's ``selected`` block: lowered into the descriptor and binding on every selected
+# record, never checked against the whole source ledger). Derived from the predecessor's
+# admitted schema bytes at the authority revision, each constraint cited to its v1 pointer;
+# nothing is hand-copied. Only the exclusions below are not carried, each with its reason.
+CARRY_FORWARD: dict[str, dict[str, Any]] = {
+    "l9.projection/strategic-planner-value@2": {
+        "projection_schema": "semantics/strategic_planner_value_projection.schema.yaml",
+        "composition_schema": "semantics/strategic_planner_value_composition.schema.yaml",
+        "excluded": {
+            (("invariants", "[*]", "id"), "enum"): (
+                "SELECTION-MEMBERSHIP (P1 census §6): the invariant id set is computed by "
+                "reference_closure (I_effective), which adds L9-DERIVED-001 by design"
             ),
-        )
-    ],
+            (("invariants",), "min_items"): (
+                "SELECTION-MEMBERSHIP (P1 census §6): the invariant count is the size of the "
+                "computed closure, not an enumerated constant"
+            ),
+            (("schema",), "*"): (
+                "payload identity marker of the legacy v1 path; source-class dispatch binds the "
+                "schema from the verified profile and never from a payload field (PROJECTION-017)"
+            ),
+            (("governed_by", "invariants", "[*]"), "enum"): (
+                "SELECTION-MEMBERSHIP (P1 census §6, governed_by.invariants enum): the same "
+                "invariant ids restated as a value list; the v2 string_list descriptor has no "
+                "item domain, and the selected invariant set is computed by reference_closure"
+            ),
+            (
+                (
+                    "relocated_additional_candidate_semantics",
+                    "*",
+                    "governing_invariants",
+                    "[*]",
+                ),
+                "enum",
+            ): (
+                "SELECTION-MEMBERSHIP (P1 census §6, nested governing_invariants enum): its value "
+                "domain is defined as the selected invariant set, which reference_closure "
+                "computes as I_effective; it is not hand-listed in /v2"
+            ),
+            ((), "required@composition"): (
+                "composition namespace coverage; validate_composition_payload requires the "
+                "namespace set to equal the declared source classes exactly"
+            ),
+        },
+    },
 }
+_CARRIED_KEYWORDS = ("const", "enum", "required", "min_items")
+
+
+def _excluded(excluded: dict[tuple, str], path: tuple, keyword: str) -> bool:
+    """True when ``(path, keyword)`` matches an exclusion; ``*`` in an exclusion path is one key."""
+    for (pattern, kw), _reason in excluded.items():
+        if kw == keyword and len(pattern) == len(path):
+            if all(p == "*" or p == k for p, k in zip(pattern, path, strict=True)):
+                return True
+    return False
+
+
+def carried_constraints(
+    root: Path, projection: str
+) -> tuple[dict[str, dict[tuple, dict[str, Any]]], dict[tuple, dict[str, Any]]]:
+    """Per source class: {path: {keyword: (value, citation)}} carried from v1, and exclusions.
+
+    Paths are payload paths from a source class's payload root: field names, ``[*]`` for array
+    items. The projection schema's top-level fields are routed to source classes later, by the
+    grammar that holds them; the composition schema's namespaces name the class directly.
+    """
+    spec = CARRY_FORWARD[projection]
+    excluded = spec["excluded"]
+    found: dict[tuple, dict[str, Any]] = {}
+    namespaced: dict[str, dict[tuple, dict[str, Any]]] = {}
+
+    def add(target: dict, path: tuple, keyword: str, value: Any, citation: str) -> None:
+        if (path[:1], "*") in excluded or _excluded(excluded, path, keyword):
+            return
+        slot = target.setdefault(path, {})
+        if keyword in slot and slot[keyword][0] != value:
+            raise SystemExit(
+                f"v1 schemas disagree on {keyword} at {path}: "
+                f"{slot[keyword][0]!r} vs {value!r}"
+            )
+        slot.setdefault(keyword, (deepcopy(value), citation))
+
+    def walk(node: Any, path: tuple, pointer: str, target: dict, name: str) -> None:
+        if not isinstance(node, dict):
+            return
+        for keyword in _CARRIED_KEYWORDS:
+            if keyword in node:
+                add(target, path, keyword, node[keyword], f"{name}#{pointer}/{keyword}")
+        # v1 schema_violations reads ``fields`` before ``properties``; walk whichever is there.
+        container = "fields" if node.get("fields") is not None else "properties"
+        for key, child in (node.get(container) or {}).items():
+            walk(child, path + (key,), f"{pointer}/{container}/{key}", target, name)
+        if isinstance(node.get("items"), dict):
+            walk(node["items"], path + ("[*]",), f"{pointer}/items", target, name)
+
+    projection_doc = yaml.safe_load(
+        (root / spec["projection_schema"]).read_text("utf-8")
+    )
+    name = spec["projection_schema"]
+    for key, child in (projection_doc.get("properties") or {}).items():
+        walk(child, (key,), f"/properties/{key}", found, name)
+    composition_doc = yaml.safe_load(
+        (root / spec["composition_schema"]).read_text("utf-8")
+    )
+    name = spec["composition_schema"]
+    for namespace, node in (composition_doc.get("properties") or {}).items():
+        if not isinstance(node, dict) or "properties" not in node:
+            continue
+        target = namespaced.setdefault(namespace, {})
+        if "required" in node:
+            add(
+                target,
+                (),
+                "required",
+                node["required"],
+                f"{name}#/properties/{namespace}/required",
+            )
+        for key, child in node["properties"].items():
+            walk(
+                child, (key,), f"/properties/{namespace}/properties/{key}", target, name
+            )
+    by_class: dict[str, dict[tuple, dict[str, Any]]] = {}
+    for namespace, entries in namespaced.items():
+        by_class[namespace] = entries
+    # Projection-schema constraints join the namespaced ones of the class holding the field.
+    by_class["*"] = found
+    return by_class, excluded
+
+
+def _apply_carry_forward(
+    grammar: dict[str, Any], cls: str, root: Path, projection: str
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Write the carried constraints for ``cls`` into the grammar's ``selected`` blocks."""
+    if projection not in CARRY_FORWARD:
+        return [], []
+    by_class, _ = carried_constraints(root, projection)
+    fields = grammar.get("fields") or {}
+    merged: dict[tuple, dict[str, Any]] = {}
+    for path, keywords in by_class.get("*", {}).items():
+        if path and path[0] in fields:
+            for keyword, carried in keywords.items():
+                merged.setdefault(path, {}).setdefault(keyword, carried)
+    for path, keywords in by_class.get(cls, {}).items():
+        for keyword, carried in keywords.items():
+            slot = merged.setdefault(path, {})
+            if keyword in slot and slot[keyword][0] != carried[0]:
+                raise SystemExit(f"v1 projection/composition disagree at {path}")
+            slot.setdefault(keyword, carried)
+    applied: list[dict[str, Any]] = []
+    unmapped: list[dict[str, Any]] = []
+    for path, keywords in sorted(merged.items()):
+        node: Any = grammar
+        for key in path:
+            if key == "[*]":
+                node = node.get("items") if isinstance(node, dict) else None
+            else:
+                node = ((node or {}).get("fields") or {}).get(key)
+            if node is None:
+                break
+        for keyword, (value, citation) in sorted(keywords.items()):
+            pointer = "$" + "".join("[*]" if k == "[*]" else f".{k}" for k in path)
+            if node is None or (
+                keyword == "required"
+                and any(k not in (node.get("fields") or {}) for k in value)
+            ):
+                unmapped.append(
+                    {
+                        "descriptor_path": pointer,
+                        "keyword": keyword,
+                        "citation": citation,
+                    }
+                )
+                continue
+            node.setdefault("selected", {})[keyword] = deepcopy(value)
+            applied.append(
+                {
+                    "descriptor_path": pointer,
+                    "keyword": f"selected.{keyword}",
+                    "value": deepcopy(value),
+                    "citation": citation,
+                }
+            )
+    return applied, unmapped
 
 
 class Pair(NamedTuple):
@@ -493,6 +628,12 @@ def phase_grammars(args: argparse.Namespace) -> int:
             )
             continue
         applied = _apply_overlay(grammar, cls, pair.projection)
+        carried, unmapped = _apply_carry_forward(grammar, cls, root, pair.projection)
+        applied.extend(carried)
+        if unmapped:
+            report.setdefault("carry_forward_unmapped", []).extend(
+                {"source_class": cls, **entry} for entry in unmapped
+            )
         document = {
             "document_kind": "source_field_grammar_candidate",
             "artifact_id": _grammar_ref(cls, pair),

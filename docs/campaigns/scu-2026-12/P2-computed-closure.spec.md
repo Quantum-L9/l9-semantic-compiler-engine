@@ -75,7 +75,7 @@ I_effective = I_explicit ∪ I_required
 | C10 | Candidate `auditor-execution@2` derives @1's 23 invariants; candidate `strategic-planner-value@2` derives its 12 plus L9-DERIVED-001. Both are refused without the switch. | `test_candidate_auditor_execution_derives_the_same_23_invariants_as_its_predecessor`, `test_candidate_strategic_planner_value_derives_its_12_plus_l9_derived_001`, `test_candidate_successors_are_refused_without_the_pending_admission_switch` |
 | C11 | PROJECTION-014 succession with closure: a dropped exact-id invariant selector counts as kept only while the closure still selects that record. A record the closure does not reach (`L9-SCOPE-001`) remains a declared removal. | `test_candidate_successors_preserve_their_predecessor_selections`, `test_a_dropped_selection_the_closure_does_not_reach_is_still_a_removal` |
 | C12 | The compiler renders the `/v2` payload schemas (ADR-043 D7 route) and they reproduce byte for byte. `strategic-planner-value@2` projects and its `@2` composition composes against them end to end. | `test_rendered_v2_schemas_are_reproduced_byte_identically`, `test_candidate_strategic_planner_value_v2_projects_and_composes` |
-| C13 | `/v2` carries every v1 NORMATIVE const at its v1 site (F117-1/F117-2), and refuses a closure that pulls in a non-global invariant. | `test_rendered_v2_carries_v1_normative_consts_at_their_sites`, `test_v2_refuses_a_closure_that_pulls_in_a_non_global_invariant`, `tests/scu_2026_12_audit/test_audit_117_*` |
+| C13 | `/v2` preserves every non-membership v1 constraint at its v1 site (F117-1/F117-2/F117-3), drops only the listed SELECTION-MEMBERSHIP constraints, and refuses a closure that pulls in a non-global invariant. | `test_v2_preserves_every_non_membership_v1_constraint_at_its_site`, `test_every_dropped_v1_constraint_exists_in_v1`, `test_rendered_v2_carries_v1_normative_consts_at_their_sites`, `test_v2_refuses_a_closure_that_pulls_in_a_non_global_invariant`, `tests/scu_2026_12_audit/test_audit_117_*` |
 
 ## F1 candidate binding and `/v2` rendering
 
@@ -85,27 +85,36 @@ I_effective = I_explicit ∪ I_required
   - `closure_execution_selectors` is the single helper. Profiles without the operation are unchanged, and the existing synthesis suites pass.
 - **Render.**
   - `tests/fixtures/scu_2026_12/p2/render_v2.py` runs grammars, catalog and request (`tools/build_schema_grammar_candidate.py`), then synthesis and `registered_schema_documents`. It runs in-process because the switch is context-local.
-  - The engine identity is caller-asserted, as synthesis requires: `986bfef` (`sha256:6494577f…` over `git archive src`).
+  - The engine identity is caller-asserted, as synthesis requires: `53babce` (`sha256:415fed1c…` over `git archive src`).
   - Outputs are `rendered/strategic_planner_value_{projection,composition}_v2.schema.yaml`. Both are candidate, not registered, not admitted.
 - **Not rendered: `l9.projection.auditor-execution/v2`.** The D7 route renders projection+composition pairs, and `auditor-execution@2` has no composition (ADR-043 D2, RC-037). Open CTO-QUESTION.
-- **NORMATIVE carry-forward (CTO decisions on F117-1 and F117-2).**
-  - **Decision.** The rendered `/v2` carries every v1 NORMATIVE const at its v1 site and fails closed. It must keep refusing what v1 refuses and never weaken. Membership enums and consts stay out of scope, because P1 classes them SELECTION-MEMBERSHIP.
-  - **Carried in both `/v2` files, with the same values as v1:**
-    - `invariants[*].scope: const global`, `invariants[*].owner: const Quantum-L9/.github`;
-    - `contracts[*].scope: const global`, `contracts[*].owner: const Quantum-L9/.github`;
-    - `strategic_cognition_authority.global_semantics_owner: const Quantum-L9/.github`;
-    - `strategic_plan_owner: const plan_keeper`;
-    - `strategic_plan_reasoning_analysis_owner: const strategic_plan_metacognitive_reasoner`.
-  - **Mechanism.**
-    - `tools/build_schema_grammar_candidate.py` `OVERLAY["l9.projection/strategic-planner-value@2"]`, each entry cited to the admitted v1 schema. The tool gains a minimal `[*]` path step into array items.
-    - The contract and authority consts are grammar `const`s, true of the whole source ledger.
-    - The invariant-record consts cannot be grammar `const`s: `invariants.yaml` holds `INV-VALIDATION-MONOTONICITY` (`scope: semantic_foundation_release`, no `owner`), and a grammar const must hold on the whole source (`source_const_mismatch`). They use **`selection_const`** instead.
-  - **`selection_const`** (`src/l9_semantic_compiler/engine/schema_grammar_projection.py`).
-    - The constraint is compiler-local; no `.github` record defines the source-conformance rule. `.github` `semantics/vocabulary.yaml:1354-1361` only describes the candidate dialect, as compiler configuration that stays a candidate in each grammar pack.
-    - A payload-scoped scalar keyword. It is not checked against the source ledger. Projection lowers it to the descriptor's `const`. The existing selected-payload check (`_validate_source(selected, result)`) then holds every selected record to it, failing closed.
-    - Synthesis traces the lowered `const` to its grammar keyword (`derivation: lowered_from_selection_const`).
-    - Grammars that do not declare the key are unchanged: the synthesis and grammar suites pass (510), and admitted outputs are byte-identical (C2).
-  - **Fail-closed proof.** `test_v2_refuses_a_closure_that_pulls_in_a_non_global_invariant` makes a selected contract cite `INV-VALIDATION-MONOTONICITY`. The closure pulls it in, and the `/v2` schema refuses the payload with nothing emitted, as v1 does.
+- **Constraint carry-forward (CTO decisions on F117-1, F117-2 and F117-3).**
+  - **Decision.** `/v2` preserves, at the same record and site, every v1 constraint that is not SELECTION-MEMBERSHIP: `required`, `const`, `additional_properties`, `type`, `pattern`, `enum` and `min_items`. It keeps refusing what v1 refuses and never weakens. v1 stays byte-identical (C2).
+  - **Derived, not hand-listed.** `tools/build_schema_grammar_candidate.py` `CARRY_FORWARD["l9.projection/strategic-planner-value@2"]` names the admitted v1 projection and composition schemas. `carried_constraints` walks both (`properties` or `fields`, and `items` as `[*]`), routes each v1 site to the source class whose grammar holds it, and writes every carried keyword into that grammar's `selected` block with a citation to its v1 JSON pointer. A v1 site with no grammar site is reported as `carry_forward_unmapped` in the grammar-draft report; there are none.
+  - **Why `selected`, not grammar keywords.** A grammar keyword must hold on the whole source ledger. `invariants.yaml` holds `INV-VALIDATION-MONOTONICITY` (`scope: semantic_foundation_release`, no `owner`), so the invariant-record consts and `required` cannot be grammar keywords (`source_const_mismatch`). They constrain the selected payload.
+  - **`selected` block** (`src/l9_semantic_compiler/engine/schema_grammar_projection.py`; generalises the F117-2 `selection_const`).
+    - Compiler-local: no `.github` record defines the source-conformance rule. `.github` `semantics/vocabulary.yaml:1354-1361` only describes the candidate dialect, as compiler configuration that stays a candidate in each grammar pack.
+    - Keywords: object `required`; array and `string_list` `min_items`; scalar `const` and `enum`. It is not checked against the source ledger.
+    - Projection lowers it onto the projected descriptor, then the existing selected-payload check (`_validate_source(selected, result)`) holds every selected record to it, failing closed. A lowered keyword that conflicts with the grammar's own (`selected_constraint_conflict`), or a `required` field the projection does not carry (`selected_required_field_not_projected`), fails closed.
+    - Synthesis traces each lowered keyword to its grammar pointer (`derivation: lowered_from_selected`).
+    - Grammars that do not declare the block are unchanged: the synthesis and grammar suites pass, and admitted outputs are byte-identical (C2).
+  - **v1 constraints `/v2` does not carry** (the complete list; `V2_DROPPED_V1_CONSTRAINTS` in the test module, kept independent of the tool):
+
+    | v1 site | Keyword | Justification |
+    |---|---|---|
+    | `invariants[*].id` | `enum` | P1 §6 SELECTION-MEMBERSHIP: the invariant id set is `I_effective`, computed by `reference_closure`, which adds `L9-DERIVED-001` by design. |
+    | `invariants` | `min_items` | P1 §6 SELECTION-MEMBERSHIP: the count is the size of the computed closure. |
+    | `governed_by.invariants[*]` | `enum` | P1 §6 SELECTION-MEMBERSHIP (duplicate): the same ids restated as a value list. `governed_by.invariants` `min_items` is carried. |
+    | `relocated_additional_candidate_semantics.L9-SV-015…020.governing_invariants[*]` (6 sites) | `enum` | P1 §6 SELECTION-MEMBERSHIP (referential): its domain is "the selected invariant set". Each `min_items: 1` (STRUCTURAL) is carried. |
+    | `schema` (payload root) | all | v1 payload-identity marker. Source-class dispatch binds the schema from the verified profile, never from a payload field (PROJECTION-017). |
+    | composition root `required` (the namespace list) | `required` | Namespace coverage. `validate_composition_payload` requires the namespace set to equal the declared source classes exactly. |
+
+    - `contracts[*].id` `enum` (P1 SELECTION-MEMBERSHIP, duplicate) is carried: the contract selection is unchanged by closure, so carrying it is strictly stronger.
+    - Equivalences, not differences: v1 objects are open (`schema_violations` ignores undeclared keys), so v1's implicit `additional_properties: true` is `/v2`'s explicit one; a v1 `array` of `string` items is a `/v2` `string_list`, whose items are non-empty strings in both.
+    - v1 states no `pattern`; the generic test still checks it.
+  - **Proof.**
+    - `test_v2_preserves_every_non_membership_v1_constraint_at_its_site` walks every v1 site in both schemas and compares each keyword at the same `/v2` record and site; `required` may only grow. `test_every_dropped_v1_constraint_exists_in_v1` keeps the drop list honest.
+    - `test_v2_refuses_a_closure_that_pulls_in_a_non_global_invariant` makes a selected contract cite `INV-VALIDATION-MONOTONICITY`. The closure pulls it in, and the `/v2` schema refuses the payload with nothing emitted, as v1 does.
 
 ## Fixture
 

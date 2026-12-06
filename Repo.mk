@@ -118,6 +118,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/audit/test_audit_99_frontier.py \
 		tests/scu_2026_12_audit/test_audit_112_a0_census_citations.py \
 		tests/scu_2026_12_audit/test_audit_114_p1_closure_census.py \
+		tests/scu_2026_12_audit/test_audit_117_p2_v2_consts_fail_closed_on_omission.py \
 		tests/scu_2026_12_audit/test_audit_117_p2_v2_normative_consts.py \
 		tests/scu_2026_12_audit/test_audit_117_p2_v2_record_consts_at_site.py \
 		tests/test_a04b_revision_coherence.py \
