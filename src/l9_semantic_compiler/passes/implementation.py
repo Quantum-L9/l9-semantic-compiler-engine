@@ -20,6 +20,7 @@ every declared semantic rule hold.
 from __future__ import annotations
 
 import ast
+import copy
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -39,6 +40,18 @@ from ..engine.errors import (
 from .validate import schema_violations
 
 IMPLEMENTATION_IR_SCHEMA = "l9.implementation-ir/v1"
+# l9.implementation-ir/v2 (l9.schema/implementation-ir@2) is a Foundation candidate, not admitted
+# (Quantum-L9/.github#316). It is emitted only under the named pending-admission gate below, from a
+# candidate schema read at an explicit candidate revision; the admitted path above never emits it.
+# Modelled on the PHASE-F1-2 membership-closure gate (#127); the model, not the authority.
+IMPLEMENTATION_IR_V2_SCHEMA = "l9.implementation-ir/v2"
+IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@2"
+IMPLEMENTATION_IR_V1_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@1"
+IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE = (
+    "l9.semantic-compiler.gate/implementation-ir-v2-pending-foundation-admission@1"
+)
+IMPLEMENTATION_IR_V2_PENDING_ADMISSION = "IMPLEMENTATION_IR_V2_PENDING_ADMISSION"
+PUBLIC_PROGRAMMATIC_SURFACES = "public_programmatic_surfaces"
 COMPILATION_PROFILE = "l9.compilation/product-build@1"
 STAGE = "implementation"
 DISPOSITIONS = ("generable", "bound", "unresolved")
@@ -87,6 +100,17 @@ class ImplementationAuthority:
     @property
     def rules(self) -> tuple[str, ...]:
         return tuple(self.schema.get("semantic_rules") or ())
+
+    @property
+    def emits_v2(self) -> bool:
+        """True only for the candidate ``l9.schema/implementation-ir@2`` authority (gate only)."""
+        return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT
+
+    @property
+    def ir_schema(self) -> str:
+        return (
+            IMPLEMENTATION_IR_V2_SCHEMA if self.emits_v2 else IMPLEMENTATION_IR_SCHEMA
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -200,6 +224,15 @@ def manifest_actions(manifest: Mapping[str, Any]) -> list[dict]:
 def manifest_forbidden(manifest: Mapping[str, Any]) -> list[Any]:
     forbidden = _section(manifest, "interfaces").get("forbidden_actions") or []
     return list(forbidden) if isinstance(forbidden, list) else []
+
+
+def manifest_public_surfaces(manifest: Mapping[str, Any]) -> list[Any] | None:
+    """The manifest's public programmatic surfaces, entry for entry; None when undeclared."""
+    interfaces = _section(manifest, "interfaces")
+    if PUBLIC_PROGRAMMATIC_SURFACES not in interfaces:
+        return None
+    surfaces = interfaces.get(PUBLIC_PROGRAMMATIC_SURFACES)
+    return copy.deepcopy(surfaces) if isinstance(surfaces, list) else surfaces
 
 
 def manifest_consequential(manifest: Mapping[str, Any]) -> list[Any]:
@@ -767,8 +800,17 @@ def lower_implementation_ir(
         for ref in (conformance_section.get(key) or [])
     ]
     provenance = _section(manifest, "provenance")
+    interfaces: dict[str, Any] = {
+        "actions": actions,
+        "forbidden_actions": manifest_forbidden(manifest),
+    }
+    if authority.emits_v2:
+        # v2 only: present exactly when the manifest declares them, preserved entry for entry.
+        surfaces = manifest_public_surfaces(manifest)
+        if surfaces is not None:
+            interfaces[PUBLIC_PROGRAMMATIC_SURFACES] = surfaces
     ir = {
-        "schema": IMPLEMENTATION_IR_SCHEMA,
+        "schema": authority.ir_schema,
         "subject": {
             "product_ref": product.get("id"),
             "product_kind": product.get("kind"),
@@ -788,10 +830,7 @@ def lower_implementation_ir(
                 if binding["target"].get(key) is not None
             },
         },
-        "interfaces": {
-            "actions": actions,
-            "forbidden_actions": manifest_forbidden(manifest),
-        },
+        "interfaces": interfaces,
         "ports": ports,
         "adapters": adapters,
         "composition": {
@@ -985,6 +1024,16 @@ def _rule_forbidden(c: _RuleContext) -> Iterable[str]:
         yield "forbidden actions differ from the manifest's"
     if set(forbidden or []) & {a.get("action_ref") for a in c.actions()}:
         yield "a forbidden action is an interface action"
+
+
+def _rule_public_surfaces(c: _RuleContext) -> Iterable[str]:
+    interfaces = c.ir.get("interfaces") or {}
+    declared = manifest_public_surfaces(c.manifest)
+    if declared is None:
+        if PUBLIC_PROGRAMMATIC_SURFACES in interfaces:
+            yield "public programmatic surfaces present but the manifest declares none"
+    elif interfaces.get(PUBLIC_PROGRAMMATIC_SURFACES) != declared:
+        yield "public programmatic surfaces differ from the manifest's, entry for entry"
 
 
 def _rule_ports_adapters_exact(c: _RuleContext) -> Iterable[str]:
@@ -1243,6 +1292,12 @@ RULE_CHECKS: dict[str, RuleCheck] = {
     "implementation_ir_adds_no_product_meaning_and_is_never_semantic_authority": _rule_no_product_meaning,
 }
 
+# l9.schema/implementation-ir@2 (candidate, gate only): every v1 rule unchanged plus one.
+V2_RULE_CHECKS: dict[str, RuleCheck] = {
+    **RULE_CHECKS,
+    "public_programmatic_surfaces_are_exactly_the_manifest_interfaces_public_programmatic_surfaces_preserved_entry_for_entry_in_order_and_present_exactly_when_the_manifest_declares_them": _rule_public_surfaces,
+}
+
 
 def implementation_ir_violations(
     ir: Any,
@@ -1264,7 +1319,7 @@ def implementation_ir_violations(
     context = _RuleContext(ir, manifest, resolved, authority, repo_root)
     violations = []
     for rule in authority.rules:
-        check = RULE_CHECKS.get(rule)
+        check = (V2_RULE_CHECKS if authority.emits_v2 else RULE_CHECKS).get(rule)
         if check is None:
             violations.append(
                 {"rule": rule, "detail": "rule is not implemented by this validator"}
