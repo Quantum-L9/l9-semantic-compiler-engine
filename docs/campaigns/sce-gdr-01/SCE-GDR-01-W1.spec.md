@@ -94,6 +94,20 @@ What already works:
 - Website-Bot's deterministic stages need no LLM by inspection: StructuredContentProjection, RedesignSchemaSerializer, SiteAssembler, PlaceholderScan and others.
 - That machinery is Website-Bot's own pipeline, not this compiler. It is NOT RUN in this lane; W4 belongs to the auditor.
 
+## Finding F2, specified (compiler-owned; not implemented in this PR)
+
+The CTO directed (CTO ANSWER, SCE-GDR-01) that F2 be specified here as its own small finding and repaired in a separate lane. This docs-only PR does not change it.
+
+| Item | Statement |
+|---|---|
+| Defect | A missing product declaration input reaches the user as an uncaught Python traceback (`FileNotFoundError`, exit 1) instead of an `l9.semantic-compiler.error/*` typed refusal |
+| Path | `product-build` dispatch (`src/l9_semantic_compiler/cli.py:602-611`) calls `compile_product`, which calls `_normalized` (`product/compiler.py:1212-1215`). That calls `load_document` (`engine/loader.py:21-23`), whose `Path.read_bytes()` raises `FileNotFoundError` unwrapped. The `product-build` branch has no `except SemanticCompilerError` (the `compile` branch at `cli.py:547`, for example, has one), so even a typed error would escape it |
+| Reproduction | from any directory without `product-topology.yaml`: `python -m l9_semantic_compiler product-build --output-dir <tmp> --authority-lock <compiler>/semantics.lock.yaml` |
+| Required behavior | a typed refusal naming the missing input, on stdout through the existing `_refusal` (`cli.py:146`) shape, with a nonzero exit: `typed_failure: l9.semantic-compiler.error/UNRESOLVED_REFERENCE` (existing code, `engine/errors.py:58`; its resolution "supply an exact resolvable semantic reference with current coordinates", `engine/failures.py:14`) and `diagnostics.path` set to the missing file. No new error code |
+| Scope | every command that reads the five declaration inputs through `load_document`: `product-build`, `implementation-build`, `node-build`, `repo-contracts`, `birth-closure`, `product-lock` (`cli.py:65-73`, `NODE_INPUT_FILES`). An unreadable file (a permission error or a directory in place of a file) is treated the same way |
+| Test | for each of those commands, a missing input gives the typed refusal and exit 2, and writes no artifact; an existing input is unaffected (W8) |
+| Owner | compiler generic machinery |
+
 ## Smallest generic extension per witness
 
 | Witness | Smallest generic extension it proves necessary | Owner |
