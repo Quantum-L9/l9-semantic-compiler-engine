@@ -85,7 +85,7 @@ I_effective = I_explicit ∪ I_required
   - `closure_execution_selectors` is the single helper. Profiles without the operation are unchanged, and the existing synthesis suites pass.
 - **Render.**
   - `tests/fixtures/scu_2026_12/p2/render_v2.py` runs grammars, catalog and request (`tools/build_schema_grammar_candidate.py`), then synthesis and `registered_schema_documents`. It runs in-process because the switch is context-local.
-  - The engine identity is caller-asserted, as synthesis requires: `53babce` (`sha256:415fed1c…` over `git archive src`).
+  - The engine identity is caller-asserted, as synthesis requires: `d093775` (`sha256:ad14cb24…` over `git archive src`).
   - Outputs are `rendered/strategic_planner_value_{projection,composition}_v2.schema.yaml`. Both are candidate, not registered, not admitted.
 - **Not rendered: `l9.projection.auditor-execution/v2`.** The D7 route renders projection+composition pairs, and `auditor-execution@2` has no composition (ADR-043 D2, RC-037). Open CTO-QUESTION.
 - **Constraint carry-forward (CTO decisions on F117-1, F117-2 and F117-3).**

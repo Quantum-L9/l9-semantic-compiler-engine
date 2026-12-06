@@ -57,8 +57,8 @@ rendered:
   route: ADR-043 D7 (grammars G1, catalog G2, synthesis, payload_validation.registered_schema_documents),
     run in-process by render_v2.py under the pending-admission switch
   engine:
-    revision: 53babce5aa070d54bd5fd0bcbfceaa4c09d220db
-    executable_digest: sha256:415fed1c7506d7d38a16537f4c44edf0511dca36e4babc1e92e6641a78de8938
+    revision: d093775c200be4c21b4b66aa9d330f15716f5d0c
+    executable_digest: sha256:ad14cb24d2c97e921eb73e0a9d3bbc10eabd10986b1990f3c8fc410cc84ba45e
   files:
     strategic_planner_value_projection_v2.schema.yaml: 78bebc1b12c01d900c1677e2aa260ad478ec2c0b135270506a20b9fe5a50ad9a
     strategic_planner_value_composition_v2.schema.yaml: 6183d6549de663d81c8d4dced7af11b4bec25d751dc380a0149c1284da8a8e41
