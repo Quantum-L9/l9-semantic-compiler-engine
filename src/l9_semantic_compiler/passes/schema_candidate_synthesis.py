@@ -22,7 +22,7 @@ from ..engine.errors import (
     StructuralValidationFailed,
     UnknownSemanticOperator,
 )
-from ..engine.schema_grammar_projection import SELECTION_CONST, project_selected_grammar
+from ..engine.schema_grammar_projection import SELECTED, project_selected_grammar
 from ..engine.selectors import select_records
 from .projection import SELECTOR_MODEL_REF, closure_execution_selectors
 from .schema_candidate_v2 import (
@@ -262,42 +262,46 @@ def _constraint_traces(
         for keyword in _CONSTRAINTS:
             if keyword not in projected:
                 continue
-            # A descriptor const may be a grammar selection_const lowered by projection
-            # (payload-scoped, F117-2); it is then traced to that grammar keyword.
-            grammar_keyword = (
-                SELECTION_CONST
-                if keyword == "const"
-                and keyword not in original
-                and SELECTION_CONST in original
-                else keyword
+            # A descriptor keyword may be lowered from the grammar's payload-scoped
+            # ``selected`` block (F117-2/F117-3); it is then traced to that block.
+            selected_block = original.get(SELECTED)
+            lowered = (
+                keyword not in original
+                and type(selected_block) is dict
+                and keyword in selected_block
             )
-            if grammar_keyword not in original:
+            if keyword not in original and not lowered:
                 _unknown("projected_constraint_not_from_grammar", context=grammar_path)
-            if keyword == "required":
+            if lowered:
+                expected = selected_block[keyword]
+            elif keyword == "required":
                 fields = projected.get("fields")
                 original_required = original[keyword]
                 if type(fields) is not dict or type(original_required) is not list:
                     _unknown("required_trace_not_provable", context=grammar_path)
                 expected = [key for key in original_required if key in fields]
             else:
-                expected = original[grammar_keyword]
+                expected = original[keyword]
             if canonical_json(projected[keyword]) != canonical_json(expected):
                 _unknown(
                     "projected_constraint_differs_from_grammar", context=grammar_path
                 )
-            if keyword == "required" and expected != original[keyword]:
+            if lowered:
+                derivation = "lowered_from_selected"
+                grammar_pointer = _pointer(_pointer(grammar_path, SELECTED), keyword)
+            elif keyword == "required" and expected != original[keyword]:
                 derivation = "filtered_to_projected_fields"
-            elif grammar_keyword == SELECTION_CONST:
-                derivation = "lowered_from_selection_const"
+                grammar_pointer = _pointer(grammar_path, keyword)
             else:
                 derivation = "copied_from_grammar"
+                grammar_pointer = _pointer(grammar_path, keyword)
             traces.append(
                 {
                     "candidates": ["projection_schema", "composition_schema"],
                     "candidate_constraint_path": _pointer(output_path, keyword),
                     "source_class": source_class,
                     "source_ref": source_ref,
-                    "grammar_constraint_path": _pointer(grammar_path, grammar_keyword),
+                    "grammar_constraint_path": grammar_pointer,
                     "constraint": keyword,
                     "derivation": derivation,
                 }
