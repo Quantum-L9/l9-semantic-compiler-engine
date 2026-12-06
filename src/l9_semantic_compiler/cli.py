@@ -502,6 +502,12 @@ def main(argv=None):
     )
     ppo.add_argument("--pending-admission-gate", default=None)
     ppo.add_argument("--out", help="optional new file for the IR (JSON)")
+    ppo.add_argument(
+        "--with-binding-satisfaction",
+        action="store_true",
+        help="also resolve each obligation against the pinned binding catalog and the "
+        "--topology (pending admission); output is {port_obligation_ir, binding_satisfaction}",
+    )
     args = p.parse_args(argv)
     if args.cmd == "schema-synthesize":
         from .candidate_synthesis_cli import schema_synthesize_command
@@ -1046,9 +1052,23 @@ def _pattern_port_obligations_command(args) -> int:
             subject=subject,
             pending_admission_gate=args.pending_admission_gate,
         )
+        output: dict = ir
+        if args.with_binding_satisfaction:
+            from .passes.obligation_binding_satisfaction import resolve_from_lock
+
+            output = {
+                "port_obligation_ir": ir,
+                "binding_satisfaction": resolve_from_lock(
+                    lock=lock if isinstance(lock, dict) else {},
+                    lock_root=lock_path.resolve().parent,
+                    port_obligation_ir=ir,
+                    topology=topology if isinstance(topology, dict) else None,
+                    pending_admission_gate=args.pending_admission_gate,
+                ),
+            }
     except SemanticCompilerError as exc:
         return _emit_failure(exc, "pattern-port-obligations")
-    raw = json.dumps(ir, sort_keys=True, indent=1) + "\n"
+    raw = json.dumps(output, sort_keys=True, indent=1) + "\n"
     if args.out:
         Path(args.out).write_text(raw, encoding="utf-8")
     else:
