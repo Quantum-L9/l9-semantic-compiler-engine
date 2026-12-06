@@ -306,6 +306,13 @@ def test_the_command_emits_satisfaction_alongside_the_ir_and_keeps_its_default(
         ("none", False),
         ([], False),
         (0, False),
+        ("Unknown", False),
+        ("UNRESOLVED", False),
+        ("satisfied", False),
+        ("TBD", False),
+        ("free text that is prose", False),
+        ("l9.binding/x@1", True),
+        ("gate-sdk", True),
     ],
 )
 def test_a_key_declares_its_token_only_when_its_value_affirms_it(value, satisfied):

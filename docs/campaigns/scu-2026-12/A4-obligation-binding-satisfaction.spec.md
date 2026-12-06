@@ -44,7 +44,23 @@ reproduces.
     `forbidden_surface` obligation stays UNRESOLVED unless a forbidden list proves its absence.
   - Negating scalar values are never tokens.
 
-  The witness tables did not change: both SATISFIED results for State come from a declared scalar
+- **Unknown is never evidence.** This follows audit F120-2, and the rule is bounded by a grammar
+  rather than left open:
+  - A string affirms its key only when it is one identifier-like value matching
+    `[A-Za-z0-9][A-Za-z0-9_.:/@+-]*`: a technology, ref or name, never prose.
+  - The string must also not be a non-evidence value, compared case-insensitively after
+    normalization. The non-evidence values are:
+    - the negations above;
+    - L9's Unknown marker, `UNKNOWN_TOKEN = "Unknown"`;
+    - this module's own status names (`SATISFIED`, `UNSATISFIED`, `UNRESOLVED`, from its constants);
+    - the placeholders `tbd`, `todo`, `pending`, `unspecified`, `undetermined` and `n/a`.
+  - Non-evidence scalar values are never tokens either.
+  - The compiler defines no shared constant for L9's Unknown token. It writes the literal `"Unknown"`
+    for unresolved coordinates (`src/l9_semantic_compiler/cli.py:557-559`, `:1016-1020`), and
+    declared topologies carry it, for example `identity_ref: Unknown` in the State witness. The
+    module therefore defines `UNKNOWN_TOKEN` once, with that citation.
+
+  Neither change altered the witness tables: both SATISFIED results for State come from a declared scalar
   value, and the Cog result comes from a forbidden list.
 - **Binding applicability** uses only declared fields:
   - When a binding declares `applies_to`, every key must equal its declared topology counterpart. The
