@@ -1,0 +1,30 @@
+# scu-2026-12 A4 expectations for tests/test_scu_a4_obligation_binding_satisfaction.py.
+#
+# Each SATISFIED entry is justified by a declared field read by hand, not by the code under test:
+# * l9.binding/python-gate-node@1 (authority/admitted/.github/binding_catalog.yaml) declares
+#   applies_to.product_kind: node and target.transport_technology: gate-sdk; the State topology
+#   declares product.kind: node. The only obligation token it declares verbatim is gate_sdk, the
+#   role named by both runnable-node@1 and semantic-core-gate-adapter@1.
+# * The Cog declared topology lists implicit_gate_registration under
+#   consumption.forbidden_consumption_modes (docs/evidence/cog-rebirth-01/pack-v0.4/
+#   semantic-source/product-topology.yaml), a declared absence of that forbidden surface.
+# * No catalog binding applies to a dependency product (no applies_to names it, and the Cog
+#   topology declares providers.allowed: []), so every non-forbidden Cog obligation is UNSATISFIED.
+schema: scu-2026-12.a4.expected-satisfaction/v1   # test-local shape, not canonical
+witnesses:
+  W-STATE:
+    topology: tests/specimens/l9-state-354a177/product-topology.yaml
+    applicable_bindings:
+      - l9.binding/provider/mongodb@1
+      - l9.binding/python-gate-node@1
+    satisfied:
+      l9.pattern/runnable-node@1#structural_requirement/role:gate_sdk: [l9.binding/python-gate-node@1]
+      l9.pattern/semantic-core-gate-adapter@1#structural_requirement/role:gate_sdk: [l9.binding/python-gate-node@1]
+    unsatisfied: []
+  W-COG/C1:
+    topology: docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/product-topology.yaml
+    applicable_bindings: []
+    satisfied:
+      l9.pattern/dependency-package@1#forbidden_surface/forbidden:implicit_gate_registration: []
+    unresolved:
+      - l9.pattern/dependency-package@1#forbidden_surface/forbidden:separate_runtime_identity_without_explicit_node_binding

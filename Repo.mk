@@ -121,6 +121,9 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/scu_2026_12_audit/test_audit_117_p2_v2_consts_fail_closed_on_omission.py \
 		tests/scu_2026_12_audit/test_audit_117_p2_v2_normative_consts.py \
 		tests/scu_2026_12_audit/test_audit_117_p2_v2_record_consts_at_site.py \
+		tests/scu_2026_12_audit/test_audit_120_a4_contrary_identifier_values.py \
+		tests/scu_2026_12_audit/test_audit_120_a4_negated_declaration.py \
+		tests/scu_2026_12_audit/test_audit_120_a4_unknown_declaration.py \
 		tests/test_a04b_revision_coherence.py \
 		tests/test_authority_pin_move.py \
 		tests/test_authority_pin_move_v3_47.py \
@@ -180,6 +183,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_schema_pins.py \
 		tests/test_schema_selection_soundness.py \
 		tests/test_scu_a3_pattern_port_obligations.py \
+		tests/test_scu_a4_obligation_binding_satisfaction.py \
 		tests/test_scu_p0_auditor_admission_witness.py \
 		tests/test_scu_p2_computed_closure.py \
 		tests/test_seeds.py \
