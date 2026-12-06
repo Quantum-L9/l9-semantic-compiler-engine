@@ -21,7 +21,14 @@ from l9_semantic_compiler.passes.conformance import (
     SCHEMA_UNBOUND,
     STAGE_12_NOT_COMPILED,
 )
-from l9_semantic_compiler.product.compiler import compile_product
+from l9_semantic_compiler.passes.implementation import (
+    manifest_gate_failures,
+    post_build_gate_failures,
+)
+from l9_semantic_compiler.product.compiler import (
+    compile_implementation,
+    compile_product,
+)
 
 
 def _pin_test_lock(args, *, tamper=False):
@@ -71,6 +78,12 @@ def test_pinned_schemas_without_fixture_cases_record_none_declared(tmp_path):
 
 
 def test_declared_fixtures_that_cannot_be_lowered_are_refused_and_gate_fails(tmp_path):
+    """Stage 8/12 is refused and its gates fail; acceptance is refused, the build is not (F1-1).
+
+    The refusal sits at the acceptance boundary: ``resolved`` stays false, and final conformance
+    and admission are refused naming both gates. ``implementation-build`` proceeds, because the
+    fixture-IR and conformance-IR are phase-3 apparatus, not a precondition of the build.
+    """
     args = _specimen_args(tmp_path)
     _pin_test_lock(args)
     fixtures = Path(args["repository_path"]).parent / "fixtures"
@@ -85,6 +98,23 @@ def test_declared_fixtures_that_cannot_be_lowered_are_refused_and_gate_fails(tmp
     assert build.resolved is False
     assert f"resolved_manifest_gate:{FIXTURE_IR_VALID}" in build.unresolved
     assert f"resolved_manifest_gate:{CONFORMANCE_IR_VALID}" in build.unresolved
+    manifest = build.product_manifest
+    both = sorted([CONFORMANCE_IR_VALID, FIXTURE_IR_VALID])
+    assert (
+        post_build_gate_failures(manifest, build.resolved, "final_conformance") == both
+    )
+    assert post_build_gate_failures(manifest, build.resolved, "product_admission") == [
+        *both,
+        "manifest_not_resolved",
+    ]
+    # The build boundary: neither gate refuses implementation-build.
+    assert manifest_gate_failures(manifest, build.resolved) == []
+    compile_implementation(
+        build,
+        authority_lock_path=args["authority_lock_path"],
+        repository_path=args["repository_path"],
+        target_binding="l9.binding/python-gate-node@1",
+    )
 
 
 def test_schema_pin_digest_mismatch_is_refused(tmp_path):

@@ -37,6 +37,7 @@ from ..engine.errors import (
     TargetCapabilityInsufficient,
     UnsatisfiedPrecondition,
 )
+from .conformance import POST_BUILD_GATES
 from .validate import schema_violations
 
 IMPLEMENTATION_IR_SCHEMA = "l9.implementation-ir/v1"
@@ -315,6 +316,15 @@ UNKNOWNS_GATE = "unresolved_hard_semantic_gaps_empty"
 _GATE_ENTRY = "resolved_manifest_gate:"
 
 
+def _deferred_entries(gate: Mapping[str, Any]) -> set[str]:
+    """The ``unresolved`` entries a failing post-build gate explains, one per gate."""
+    return {
+        f"{_GATE_ENTRY}{name}"
+        for name in POST_BUILD_GATES
+        if name in gate and gate[name] is not True
+    }
+
+
 def _record_failures(index: int, record: Any, unresolved: list[Any]) -> list[str]:
     """Why one ``unresolved_unknowns`` record cannot be trusted to place its unknown."""
     if not isinstance(record, Mapping):
@@ -401,42 +411,82 @@ def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[
     records completely and validly explain every unresolved entry (:func:`_staged_failures`);
     every other gate is judged normally. A manifest without those records cannot say which stage
     an unknown blocks, so the original fail-closed rule stands unchanged for it.
+
+    The Stage 8/12 gates (:data:`POST_BUILD_GATES`) are judged after the build, by
+    :func:`post_build_gate_failures`: they keep ``resolved`` false and block final conformance and
+    admission, but a build does not wait on the conformance apparatus. Only their own failing
+    gate entries are set aside; a ``resolved`` claim beside a failing one is a contradiction.
     """
     gate = manifest.get("resolved_manifest_gate")
     unresolved = manifest.get("unresolved")
     records = manifest.get("unresolved_unknowns", None)
     failures: list[str] = []
+    if not isinstance(gate, Mapping) or not gate:
+        gate_failures = ["resolved_manifest_gate_missing"]
+        deferred: set[str] = set()
+    else:
+        deferred = _deferred_entries(gate)
+        gate_failures = sorted(
+            k
+            for k, passed in gate.items()
+            if passed is not True and k not in POST_BUILD_GATES
+        )
+    # A `resolved` claim beside a failing post-build gate contradicts the gate.
+    contradiction = (
+        ["product_build_resolved_contradiction"] if resolved and deferred else []
+    )
     if "unresolved_unknowns" not in manifest:
-        if not resolved:
+        remaining = (
+            [e for e in unresolved if e not in deferred]
+            if isinstance(unresolved, list)
+            else unresolved
+        )
+        if not resolved and (remaining or not deferred):
             failures.append("product_build_unresolved")
-        if not isinstance(gate, Mapping) or not gate:
-            failures.append("resolved_manifest_gate_missing")
-        else:
-            failures.extend(
-                sorted(k for k, passed in gate.items() if passed is not True)
-            )
-        if unresolved:
+        failures.extend(gate_failures + contradiction)
+        if remaining:
             failures.append("manifest_unresolved_not_empty")
         return failures
     if not isinstance(gate, Mapping) or not gate:
-        failures.append("resolved_manifest_gate_missing")
         gate = {}
-    else:
-        failures.extend(
-            sorted(
-                k
-                for k, passed in gate.items()
-                if passed is not True and k != UNKNOWNS_GATE
-            )
-        )
+    failures.extend(k for k in gate_failures if k != UNKNOWNS_GATE)
     if not isinstance(unresolved, list):
         failures.append("manifest_unresolved_malformed")
         unresolved = []
     failures.extend(_staged_failures(gate, unresolved, records, resolved))
-    if not resolved and not failures and not records:
+    failures.extend(c for c in contradiction if c not in failures)
+    if not resolved and not failures and not records and not deferred:
         # `resolved` is false with no failing gate and no record to explain it: the manifest
         # contradicts itself, and a build never proceeds on an incoherent claim.
         failures.append("product_build_unresolved")
+    return failures
+
+
+def post_build_gate_failures(
+    manifest: Mapping[str, Any], resolved: bool, stage: str
+) -> list[str]:
+    """Refusals that stop a post-build stage: ``final_conformance`` or ``product_admission``.
+
+    ``final_conformance`` is refused by every failing Stage 8/12 gate (:data:`POST_BUILD_GATES`).
+    ``product_admission`` keeps the admission rule unchanged: every failing gate, and a manifest
+    that is not ``resolved``. A build that proceeded past those gates is never accepted on them.
+    """
+    if stage not in POST_BUILD_STAGES:
+        raise InvalidSpec(
+            "not a post-build stage",
+            diagnostics={
+                "stage": stage,
+                "post_build_stages": sorted(POST_BUILD_STAGES),
+            },
+        )
+    gate = manifest.get("resolved_manifest_gate")
+    if not isinstance(gate, Mapping) or not gate:
+        return ["resolved_manifest_gate_missing"]
+    if stage == "final_conformance":
+        return sorted(k for k in POST_BUILD_GATES if k in gate and gate[k] is not True)
+    failures = sorted(k for k, passed in gate.items() if passed is not True)
+    if not resolved:
+        failures.append("manifest_not_resolved")
     return failures
 
 
