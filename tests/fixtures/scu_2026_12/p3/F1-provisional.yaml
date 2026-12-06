@@ -5,6 +5,13 @@ purpose: >-
   admission pin. Replaced by the published PR's audited head and the admitted bytes.
 authority_class: evidence
 status: provisional_not_admitted
+# Re-pinned 2026-12-06 (CTO directive) to the v3.49.0 candidate release record. #315 is not
+# merged into Quantum-L9/.github main (62055483), so these coordinates are not admitted.
+release_record:
+  version: v3.49.0
+  status: candidate_record_unmerged
+  head: ad53cb103c906ef8ded011aeb19f0376c220698c
+  records: docs/semantic-foundation/v3.49.0/{HASHES.sha256,MANIFEST.md,README.md,RELEASE_VALIDATION.md}
 relayed_from: Quantum-L9/.github catalog writer, via the campaign master
 # Published as a CANDIDATE (not admitted, not merged); the head is expected to move when the
 # v3.49.0 release record is added. Re-pinned only on the next relay.
@@ -12,7 +19,8 @@ candidate_pr:
   repository: Quantum-L9/.github
   pull_request: 315
   branch: agent/catalog-writer/scu-f-activate-f1
-  head: 0cf1fea08e9fb12fcf2599c74fa91610c3d89d8b
+  head: ad53cb103c906ef8ded011aeb19f0376c220698c
+  previous_head: 0cf1fea08e9fb12fcf2599c74fa91610c3d89d8b  # same semantics tree
   semantics_tree: cde741d6feeb2e9b2b75e3de7df87297e4238d96
 # File sha256 of the semantic files bound at that head (verified by git show).
 # generic_compiler_manifest supersedes f771c175 (adds the F5 artifact_schemas entry).

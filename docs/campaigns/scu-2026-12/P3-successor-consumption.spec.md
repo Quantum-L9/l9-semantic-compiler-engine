@@ -85,6 +85,46 @@ The delta is recorded in three places:
   compares the compiled `@2` membership with `@1`'s;
 - the PR body.
 
+## Pinned coordinates (re-pinned 2026-12-06)
+
+P3 binds to the F1 records of the v3.49.0 candidate release record, `Quantum-L9/.github#315`
+@`ad53cb103c906ef8ded011aeb19f0376c220698c`. The record is in
+`tests/fixtures/scu_2026_12/p3/F1-provisional.yaml`. Its semantics tree is `cde741d6…`, identical to
+the earlier `0cf1fea`.
+
+| File | sha256 |
+|---|---|
+| `semantics/selector_model_v2.yaml` | `02df0220…633f` (this is also the compiler's document digest) |
+| `semantics/generic_compiler_manifest.yaml` | `d07ba550…180a` |
+| `semantics/projection_profiles.yaml` | `93364901…7df2` |
+| `semantics/composition_profiles.yaml` | `88a4eb7e…9424` |
+| `semantics/compiler_contract.yaml` | `97df74c5…0933` |
+
+Profile canonical-JSON digests:
+
+| Profile | Digest |
+|---|---|
+| `auditor-execution@2` | `aae9b046…0ded` |
+| `strategic-planner-value@2` | `6e8d62f1…301b` |
+| `l9.compose/strategic-planner-value@2` | `03720697…0d23` |
+
+All three equal the candidate records P3 was built on.
+
+**Admission status.** #315 is **not merged** into `Quantum-L9/.github` main, which is at
+`62055483`. These coordinates are a candidate release record, not admitted authority.
+`MEMBERSHIP_CLOSURE_ADMISSION` therefore stays `None`, and nothing is copied into
+`authority/admitted/.github/` or `semantics.lock.yaml`. Promoting a candidate by setting the switch
+would be self-admission (L9-PROMOTION-001). The flip is one value plus the lock entries, made when
+the merged revision is relayed.
+
+**Bound against `#315`** (local run, admitted mode simulated over the `#315` tree):
+
+- `auditor-execution@2` gives 23 members, equal to the independent check and the intended set.
+- `strategic-planner-value@2` gives 13: the 12 of `@1` plus `L9-DERIVED-001`, equal to the
+  independent check and the intended set.
+- `strategic-planner-value@2` projects end to end against the compiler-rendered candidate `/v2`
+  schema.
+
 ## Acceptance criteria
 
 All tests are in `tests/test_scu_p3_successor_consumption.py` (fast-selected), with the fixture
