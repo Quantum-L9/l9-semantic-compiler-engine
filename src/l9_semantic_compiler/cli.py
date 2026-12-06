@@ -600,15 +600,19 @@ def main(argv=None):
         )
         return 0
     if args.cmd == "product-build":
-        b = compile_product(
-            topology_path=args.topology,
-            repository_path=args.repository_spec,
-            workflow_path=args.workflow_spec,
-            authority_lock_path=args.authority_lock,
-            contract_catalog_path=args.contract_catalog,
-            authority_root=args.authority_root,
-        )
-        paths = write_product_build(b, args.output_dir)
+        try:
+            b = compile_product(
+                topology_path=args.topology,
+                repository_path=args.repository_spec,
+                workflow_path=args.workflow_spec,
+                authority_lock_path=args.authority_lock,
+                contract_catalog_path=args.contract_catalog,
+                authority_root=args.authority_root,
+            )
+            paths = write_product_build(b, args.output_dir)
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
         print(
             yaml.safe_dump(
                 {
