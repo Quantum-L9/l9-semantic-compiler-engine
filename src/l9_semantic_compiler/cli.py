@@ -34,6 +34,10 @@ from .passes.binding_selection import resolve_target_binding, select_target_bind
 from .passes.birth_ready import verify_birth_ready
 from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .passes.projection import (
+    MEMBERSHIP_CLOSURE_OPERATION,
+    MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+    MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE,
+    membership_closure_gate,
     projection_coordinates,
     result_from_criteria,
     verify_projection_artifact,
@@ -405,6 +409,7 @@ def main(argv=None):
     pj.add_argument("request")
     cm = sub.add_parser("compose")
     cm.add_argument("request")
+    gated = [pj, cm]
     synthesize = sub.add_parser(
         "schema-synthesize",
         help="generate non-authoritative schema candidates from explicitly pinned inputs",
@@ -456,6 +461,18 @@ def main(argv=None):
             )
         else:
             ap.add_argument("--artifact", required=True)
+        gated.append(ap)
+    for gp in gated:
+        gp.add_argument(
+            "--pending-admission-gate",
+            default=None,
+            help=(
+                "compile a candidate profile that uses the pending-admission "
+                f"{MEMBERSHIP_CLOSURE_OPERATION} selector operation; the value must be "
+                f"{MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE}. Output is labelled pending "
+                "admission and never claims admitted status. Without it the operation is refused."
+            ),
+        )
     derive = sub.add_parser(
         "schema-derive",
         help="observe a profile pair's selected payloads; never emits a schema",
@@ -1168,6 +1185,16 @@ def _schema_derive_command(args) -> int:
 
 def _projection_command(args) -> int:
     """Canonical projection/composition surface: 0 complete PASS, 3 produced but not PASS, 2 failed."""
+    try:
+        with membership_closure_gate(args.pending_admission_gate):
+            return _gated_projection_command(args)
+    except SemanticCompilerError as exc:
+        # An unknown gate value, refused before any request is read.
+        return _emit_failure(exc, args.cmd)
+
+
+def _gated_projection_command(args) -> int:
+    """The projection commands, inside the caller's membership-closure gate (default: none)."""
     document = None
     try:
         if args.cmd in ("projection-coordinates", "verify-projection"):
@@ -1207,13 +1234,23 @@ def _projection_command(args) -> int:
             outcome = compiler.compose(CompositionRequest.from_dict(document))
     except SemanticCompilerError as exc:
         return _emit_failure(exc, args.cmd, document)
+    report = {
+        "status": outcome.status,
+        "operation": outcome.operation,
+        "result": outcome.result,
+        "governing_coordinates": outcome.governing_coordinates,
+    }
+    if args.pending_admission_gate is not None:
+        # Only under the opt-in, so default output is unchanged. A label, never admission.
+        report["pending_admission"] = {
+            "gate": args.pending_admission_gate,
+            "operation": MEMBERSHIP_CLOSURE_OPERATION,
+            "status": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+        }
     print(
         yaml.safe_dump(
             {
-                "status": outcome.status,
-                "operation": outcome.operation,
-                "result": outcome.result,
-                "governing_coordinates": outcome.governing_coordinates,
+                **report,
                 "artifacts": [
                     {
                         "ref": e.ref,
