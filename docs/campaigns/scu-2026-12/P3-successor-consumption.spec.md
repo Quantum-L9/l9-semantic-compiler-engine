@@ -67,6 +67,24 @@ The change is in `src/l9_semantic_compiler/passes/projection.py`.
 Steps 2 to 5 use the admitted names. If an admitted name differs from the candidate, the CTO
 relays it.
 
+## Membership delta (stated explicitly)
+
+| Successor | Membership vs predecessor | Delta |
+|---|---|---|
+| `auditor-execution@2` | **unchanged**: the same 23 invariants as `@1` | none |
+| `strategic-planner-value@2` | **changed**: 13 invariants versus `@1`'s 12 | **+`L9-DERIVED-001`** |
+
+`strategic-planner-value@2`'s membership is **not** unchanged. It adds `L9-DERIVED-001`
+(provenance `required_by:l9.contract/projection@1`) as an explicit membership delta over `@1`.
+`@1` itself stays byte-identical.
+
+The delta is recorded in three places:
+
+- the fixture field `added_over_predecessor`;
+- the test `test_strategic_planner_value_v2_membership_delta_is_exactly_l9_derived_001`, which
+  compares the compiled `@2` membership with `@1`'s;
+- the PR body.
+
 ## Acceptance criteria
 
 All tests are in `tests/test_scu_p3_successor_consumption.py` (fast-selected), with the fixture
@@ -86,7 +104,7 @@ All tests are in `tests/test_scu_p3_successor_consumption.py` (fast-selected), w
 
 ## Evidence (pre-admission, local)
 
-- `tests/test_scu_p3_successor_consumption.py`: 18 passed.
+- `tests/test_scu_p3_successor_consumption.py`: 19 passed.
 - `tests/test_scu_p2_computed_closure.py`, the guard and insertion tests: 56 passed. P2 is unedited,
   including its whole-catalog byte-identity baseline.
 - The P2/P0 audit suites: 81 passed and 1 xfailed. The xfail is P0's, as before.

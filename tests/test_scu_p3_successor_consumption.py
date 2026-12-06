@@ -33,6 +33,7 @@ import pytest
 import yaml
 
 from l9_semantic_compiler.engine.errors import UnknownSemanticOperator
+from l9_semantic_compiler.engine.selectors import select_records
 from l9_semantic_compiler.passes import projection as projection_pass
 from l9_semantic_compiler.passes.projection import (
     MEMBERSHIP_CLOSURE_SELECTOR,
@@ -523,3 +524,41 @@ def _compile_subset(root: Path, revision: str, out: Path) -> dict[str, Any]:
         )
         report["composition"][ref] = entry(result)
     return report
+
+
+def test_strategic_planner_value_v2_membership_delta_is_exactly_l9_derived_001(
+    tmp_path: Path,
+) -> None:
+    """strategic-planner-value@2's membership is NOT unchanged: compiled @2 minus compiled @1
+    is exactly {L9-DERIVED-001}, added by its selected contract l9.contract/projection@1, and
+    nothing is removed. auditor-execution@2's membership equals @1's exactly."""
+    authority = p2.Authority(tmp_path / "authority")
+    p2._apply_candidate(authority)
+    opened = authority.open()
+    with pending_admission_membership_closure():
+        deltas = {}
+        for successor in SUCCESSORS:
+            profile = projection_pass.resolve_projection_profile(opened, successor)
+            closure = projection_pass.membership_closure(opened, profile)
+            assert closure is not None
+            successor_ids = {m["id"]: m["provenance"] for m in closure["members"]}
+            predecessor = projection_pass.resolve_projection_profile(
+                opened, INTENDED[successor]["predecessor"]
+            )
+            selected, _ = select_records(
+                yaml.safe_load(
+                    (authority.root / "semantics/invariants.yaml").read_text("utf-8")
+                ),
+                predecessor.record["sources"]["invariants"]["selectors"],
+            )
+            predecessor_ids = {i["id"] for i in selected["invariants"]}
+            deltas[successor] = (
+                sorted(set(successor_ids) - predecessor_ids),
+                sorted(predecessor_ids - set(successor_ids)),
+                successor_ids,
+            )
+    added, removed, members = deltas[PLANNER_VALUE]
+    assert added == ["L9-DERIVED-001"] and removed == []
+    assert members["L9-DERIVED-001"] == "required_by:l9.contract/projection@1"
+    assert added == INTENDED[PLANNER_VALUE]["added_over_predecessor"]
+    assert deltas[AUDITOR][:2] == ([], [])
