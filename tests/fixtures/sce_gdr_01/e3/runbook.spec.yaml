@@ -1,0 +1,20 @@
+schema: l9.semantic-spec/v1
+id: l9.example/on-call-runbook
+revision: l9.revision/on-call-runbook-1
+body:
+  service: ledger-reconciler
+  owner_team: settlement-operations
+  escalation:
+    - tier: 1
+      contact: primary-on-call
+      response_minutes: 15
+    - tier: 2
+      contact: settlement-lead
+      response_minutes: 60
+  alerts:
+    - id: RECON-LAG
+      threshold: reconciliation lag above 10 minutes
+    - id: RECON-MISMATCH
+      threshold: any unmatched settlement record
+dimensions: {}
+semantic_inputs: []
