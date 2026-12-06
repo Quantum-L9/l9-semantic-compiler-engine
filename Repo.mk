@@ -114,6 +114,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/audit/test_audit_104_runner_workdir_refusal.py \
 		tests/audit/test_audit_107_gate_entry_mode.py \
 		tests/audit/test_audit_115_precondition_after_p2.py \
+		tests/audit/test_audit_123_json_placeholder_non_json.py \
 		tests/audit/test_audit_92_runtime_shape.py \
 		tests/audit/test_audit_99_frontier.py \
 		tests/scu_2026_12_audit/test_audit_112_a0_census_citations.py \
@@ -176,6 +177,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_runner_workdir.py \
 		tests/test_sce_gdr_01_baseline.py \
 		tests/test_sce_gdr_e1_missing_input.py \
+		tests/test_sce_gdr_e3_templated_text.py \
 		tests/test_schema_candidate_dispatch.py \
 		tests/test_schema_candidate_synthesis.py \
 		tests/test_schema_candidate_v2.py \

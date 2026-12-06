@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 from ..engine.canonical import digest
-from ..engine.errors import LoweringUnavailable, TargetCapabilityInsufficient
+from ..engine.errors import (
+    InvalidRequest,
+    LoweringUnavailable,
+    TargetCapabilityInsufficient,
+)
 from ..engine.models import SemanticIR, TargetIR
-from .projection import project_for_binding
+from .projection import _eval_shape, project_for_binding
+from .templated_text import PINNED_TARGETS, lower_pinned_output
 
-SUPPORTED_TARGETS = frozenset(
-    {"yaml", "json", "markdown", "markdown-regions", "json-schema"}
+SUPPORTED_TARGETS = (
+    frozenset({"yaml", "json", "markdown", "markdown-regions", "json-schema"})
+    | PINNED_TARGETS
 )
 
 
@@ -17,6 +23,7 @@ def lower_to_target_ir(
     sources: dict | None = None,
     compiler_version: str = "unknown",
     source_digest: str | None = None,
+    output: dict | None = None,
 ) -> TargetIR:
     expected_source_ir = bindings[0].get("source_ir")
     if expected_source_ir and expected_source_ir != semantic_ir.schema:
@@ -31,13 +38,27 @@ def lower_to_target_ir(
     target = bindings[-1].get("target")
     if target not in SUPPORTED_TARGETS:
         raise LoweringUnavailable(str(target))
-    payload = project_for_binding(
-        semantic_ir,
-        bindings[-1],
-        sources=sources or {"$root": semantic_ir.payload},
-        compiler_version=compiler_version,
-        source_digest=source_digest,
-    )
+    resolved_sources = sources or {"$root": semantic_ir.payload}
+    if target in PINNED_TARGETS:
+        # Generic pinned-input targets: the output names its own template or asset and values.
+        if not isinstance(output, dict):
+            raise InvalidRequest(
+                f"target {target} requires its output declaration at lowering",
+                diagnostics={"binding_ref": bindings[-1].get("id")},
+            )
+        payload = lower_pinned_output(
+            target,
+            output,
+            evaluate_values=lambda shape: _eval_shape(shape, resolved_sources),
+        )
+    else:
+        payload = project_for_binding(
+            semantic_ir,
+            bindings[-1],
+            sources=resolved_sources,
+            compiler_version=compiler_version,
+            source_digest=source_digest,
+        )
     return TargetIR(
         bindings[-1].get("target_ir", "l9.target-ir/v1"),
         semantic_ir.subject_ref,
