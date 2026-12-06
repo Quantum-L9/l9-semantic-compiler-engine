@@ -77,11 +77,17 @@ Enumeration (reproducible):
   validator : every function whose name starts with validate/verify/_validate/_verify/_rule_/check_/_check_
   cli_exit  : every `return <int>` and `raise SystemExit` inside cli.py / candidate_synthesis_cli.py
 """
+
 import ast, builtins, json, sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-BUILTIN = {n for n in dir(builtins) if isinstance(getattr(builtins, n), type) and issubclass(getattr(builtins, n), BaseException)}
+BUILTIN = {
+    n
+    for n in dir(builtins)
+    if isinstance(getattr(builtins, n), type)
+    and issubclass(getattr(builtins, n), BaseException)
+}
 PREFIXES = ("validate", "verify", "_validate", "_verify", "_rule_", "check_", "_check_")
 CLI = {"cli.py", "candidate_synthesis_cli.py"}
 rows = []
@@ -89,31 +95,90 @@ for path in sorted(root.rglob("*.py")):
     rel = path.relative_to(root.parent.parent).as_posix()
     tree = ast.parse(path.read_text())
     stack = []
+
     class V(ast.NodeVisitor):
         def visit_FunctionDef(self, node):
             if node.name.startswith(PREFIXES):
-                rows.append({"kind": "validator", "file": rel, "line": node.lineno, "symbol": ".".join(stack + [node.name]), "detail": ""})
-            stack.append(node.name); self.generic_visit(node); stack.pop()
+                rows.append(
+                    {
+                        "kind": "validator",
+                        "file": rel,
+                        "line": node.lineno,
+                        "symbol": ".".join(stack + [node.name]),
+                        "detail": "",
+                    }
+                )
+            stack.append(node.name)
+            self.generic_visit(node)
+            stack.pop()
+
         visit_AsyncFunctionDef = visit_FunctionDef
+
         def visit_ClassDef(self, node):
-            stack.append(node.name); self.generic_visit(node); stack.pop()
+            stack.append(node.name)
+            self.generic_visit(node)
+            stack.pop()
+
         def visit_Raise(self, node):
             exc = node.exc
             name = None
             if isinstance(exc, ast.Call):
                 f = exc.func
-                name = f.id if isinstance(f, ast.Name) else (f.attr if isinstance(f, ast.Attribute) else None)
+                name = (
+                    f.id
+                    if isinstance(f, ast.Name)
+                    else (f.attr if isinstance(f, ast.Attribute) else None)
+                )
             if name and name not in BUILTIN:
-                rows.append({"kind": "refusal", "file": rel, "line": node.lineno, "symbol": ".".join(stack) or "<module>", "detail": name})
+                rows.append(
+                    {
+                        "kind": "refusal",
+                        "file": rel,
+                        "line": node.lineno,
+                        "symbol": ".".join(stack) or "<module>",
+                        "detail": name,
+                    }
+                )
             if name == "SystemExit" and path.name in CLI:
-                rows.append({"kind": "cli_exit", "file": rel, "line": node.lineno, "symbol": ".".join(stack) or "<module>", "detail": "SystemExit"})
+                rows.append(
+                    {
+                        "kind": "cli_exit",
+                        "file": rel,
+                        "line": node.lineno,
+                        "symbol": ".".join(stack) or "<module>",
+                        "detail": "SystemExit",
+                    }
+                )
             self.generic_visit(node)
+
         def visit_Return(self, node):
-            if path.name in CLI and isinstance(node.value, ast.Constant) and isinstance(node.value.value, int) and not isinstance(node.value.value, bool):
-                rows.append({"kind": "cli_exit", "file": rel, "line": node.lineno, "symbol": ".".join(stack) or "<module>", "detail": f"return {node.value.value}"})
+            if (
+                path.name in CLI
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, int)
+                and not isinstance(node.value.value, bool)
+            ):
+                rows.append(
+                    {
+                        "kind": "cli_exit",
+                        "file": rel,
+                        "line": node.lineno,
+                        "symbol": ".".join(stack) or "<module>",
+                        "detail": f"return {node.value.value}",
+                    }
+                )
             elif path.name in CLI and isinstance(node.value, ast.IfExp):
-                rows.append({"kind": "cli_exit", "file": rel, "line": node.lineno, "symbol": ".".join(stack) or "<module>", "detail": "return " + ast.unparse(node.value)})
+                rows.append(
+                    {
+                        "kind": "cli_exit",
+                        "file": rel,
+                        "line": node.lineno,
+                        "symbol": ".".join(stack) or "<module>",
+                        "detail": "return " + ast.unparse(node.value),
+                    }
+                )
             self.generic_visit(node)
+
     V().visit(tree)
 json.dump(rows, sys.stdout)
 ```
@@ -122,20 +187,37 @@ json.dump(rows, sys.stdout)
 
 ```python
 """Render the PHASE-AUDIT mechanical inventory (rows.json) as a markdown table with the stated rules."""
+
 import json, sys
+
 rows = json.load(open(sys.argv[1]))
 PFX = "src/l9_semantic_compiler/"
-APPARATUS = ("passes/conformance", "passes/fixture_", "passes/pytest_suite", "passes/harness_", "product/rehearsal",
-             "product/birth_closure", "passes/birth_", "passes/driver_factory")
+APPARATUS = (
+    "passes/conformance",
+    "passes/fixture_",
+    "passes/pytest_suite",
+    "passes/harness_",
+    "product/rehearsal",
+    "product/birth_closure",
+    "passes/birth_",
+    "passes/driver_factory",
+)
 SELFCHECK = ("passes/equivalence", "passes/observe", "passes/reference")
 SELECTION = ("passes/pattern_port_obligations.py:_validated_selection",)
 # Findings override (file:line -> verdict text); kept in sync with the report's findings section.
 OVERRIDE = {
-    "src/l9_semantic_compiler/passes/projection.py:1107": ("2", "2 (candidate-only, labelled)", "MISSING (no non-test opt-in)", "F1-2"),
+    "src/l9_semantic_compiler/passes/projection.py:1107": (
+        "2",
+        "2 (candidate-only, labelled)",
+        "MISSING (no non-test opt-in)",
+        "F1-2",
+    ),
 }
 CLI_PHASE = {}
+
+
 def phase(r):
-    f = r["file"][len(PFX):]
+    f = r["file"][len(PFX) :]
     key = f"{f}:{r['symbol']}"
     if any(key.startswith(s) for s in SELECTION):
         return "1", "1"
@@ -143,24 +225,44 @@ def phase(r):
         return "2 (compiles phase-3 apparatus)", "2"
     if f.startswith(SELFCHECK):
         return "2 (producer self-check)", "2"
-    if r["kind"] == "validator" and r["symbol"].split(".")[-1].startswith(("verify", "_verify")):
+    if r["kind"] == "validator" and r["symbol"].split(".")[-1].startswith(
+        (
+            "verify",
+            "_verify",
+        )
+    ):
         return "2/3 (re-verification of a recorded artifact)", "2/3"
     return "2", "2"
-print("| # | kind | check (file:line) | symbol | detail | current | correct | witness | verdict | owner |")
+
+
+print(
+    "| # | kind | check (file:line) | symbol | detail | current | correct | witness | verdict | owner |"
+)
 print("|---|---|---|---|---|---|---|---|---|---|")
 for i, r in enumerate(sorted(rows, key=lambda x: (x["file"], x["line"], x["kind"])), 1):
     loc = f"{r['file']}:{r['line']}"
     cur, cor = phase(r)
     if r["kind"] == "refusal":
-        wit, ver = "n/a (refusal of an unresolved, malformed or unsupported input; makes no claim)", "OK"
+        wit, ver = (
+            "n/a (refusal of an unresolved, malformed or unsupported input; makes no claim)",
+            "OK",
+        )
     elif r["kind"] == "validator":
-        wit, ver = "n/a (structural rule over a compiled or supplied document; emits no acceptance claim)", "OK"
+        wit, ver = (
+            "n/a (structural rule over a compiled or supplied document; emits no acceptance claim)",
+            "OK",
+        )
     else:
-        wit, ver = "n/a (exit code of the command's own result; see the claim table for claims)", "OK"
+        wit, ver = (
+            "n/a (exit code of the command's own result; see the claim table for claims)",
+            "OK",
+        )
     if loc in OVERRIDE:
         cur, cor, wit, ver = OVERRIDE[loc]
     d = r["detail"].replace("|", "\\|")
-    print(f"| {i} | {r['kind']} | `{loc[len(PFX):]}` | `{r['symbol']}` | `{d}` | {cur} | {cor} | {wit} | {ver} | compiler |")
+    print(
+        f"| {i} | {r['kind']} | `{loc[len(PFX) :]}` | `{r['symbol']}` | `{d}` | {cur} | {cor} | {wit} | {ver} | compiler |"
+    )
 ```
 
 ## Constraints
