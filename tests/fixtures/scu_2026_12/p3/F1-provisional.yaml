@@ -6,6 +6,22 @@ purpose: >-
 authority_class: evidence
 status: provisional_not_admitted
 relayed_from: Quantum-L9/.github catalog writer, via the campaign master
+# Published as a CANDIDATE (not admitted, not merged); the head is expected to move when the
+# v3.49.0 release record is added. Re-pinned only on the next relay.
+candidate_pr:
+  repository: Quantum-L9/.github
+  pull_request: 315
+  branch: agent/catalog-writer/scu-f-activate-f1
+  head: 0cf1fea08e9fb12fcf2599c74fa91610c3d89d8b
+  semantics_tree: cde741d6feeb2e9b2b75e3de7df87297e4238d96
+# File sha256 of the semantic files bound at that head (verified by git show).
+# generic_compiler_manifest supersedes f771c175 (adds the F5 artifact_schemas entry).
+file_sha256:
+  semantics/selector_model_v2.yaml: 02df02209b11716bc9f9750fc0233921f107ef88bb51cb50b343c7231419633f
+  semantics/generic_compiler_manifest.yaml: d07ba5507a0b74753af78702988af39c957fcb5540c1e9bd4e8cc34189ba180a
+  semantics/projection_profiles.yaml: 93364901eb4877a910c02bd31bf30630d40e9465b8017ef7c52bd70c168b7df2
+  semantics/composition_profiles.yaml: 88a4eb7e072e0b766790cd412111288b7421f7f20e77b6ec6b491202c3b49424
+  semantics/compiler_contract.yaml: 97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933
 selector_model:
   id: l9.selector-model/global@2
   path: semantics/selector_model_v2.yaml

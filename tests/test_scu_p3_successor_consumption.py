@@ -616,8 +616,9 @@ def test_provisional_profile_digests_equal_the_candidate_records_p3_consumes() -
 def test_a_provisional_admission_pin_refuses_the_candidate_selector_model_bytes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The relayed selector-model digest differs from the candidate successor_document, so a
-    pin built from the relay binds only the admitted bytes: candidate bytes are refused."""
+    """The relayed selector-model file digest differs from the candidate successor_document,
+    so a pin built from the relay (file sha256, which is the compiler's document digest) binds
+    only the admitted bytes: candidate bytes are refused."""
     authority = p2.Authority(tmp_path / "authority")
     p2._apply_candidate(authority)
     _admit_selector_model(authority)
@@ -632,11 +633,12 @@ def test_a_provisional_admission_pin_refuses_the_candidate_selector_model_bytes(
             "selector_model": {
                 "ref": pin["id"],
                 "path": pin["path"],
-                "digest": "sha256:" + pin["canonical_json_sha256"],
+                # The compiler's document digest is the sha256 of the file bytes.
+                "digest": "sha256:" + pin["file_sha256"],
             },
         },
     )
     declared = authority.open().compiler_catalog(projection_pass.SELECTOR_MODEL_V2_REF)
-    assert declared.digest != "sha256:" + pin["canonical_json_sha256"]
+    assert declared.digest != "sha256:" + pin["file_sha256"]
     with pytest.raises(UnknownSemanticOperator):
         projection_pass.resolve_projection_profile(authority.open(), AUDITOR)
