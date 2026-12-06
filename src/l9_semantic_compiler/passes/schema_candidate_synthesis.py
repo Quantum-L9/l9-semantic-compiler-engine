@@ -265,15 +265,14 @@ def _constraint_traces(
             # A descriptor keyword may be lowered from the grammar's payload-scoped
             # ``selected`` block (F117-2/F117-3); it is then traced to that block.
             selected_block = original.get(SELECTED)
-            lowered = (
-                keyword not in original
-                and type(selected_block) is dict
-                and keyword in selected_block
+            selected: dict[str, Any] = (
+                selected_block if type(selected_block) is dict else {}
             )
+            lowered = keyword not in original and keyword in selected
             if keyword not in original and not lowered:
                 _unknown("projected_constraint_not_from_grammar", context=grammar_path)
             if lowered:
-                expected = selected_block[keyword]
+                expected = selected[keyword]
             elif keyword == "required":
                 fields = projected.get("fields")
                 original_required = original[keyword]
