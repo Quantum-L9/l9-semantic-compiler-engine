@@ -67,12 +67,16 @@ W2 itself does not reach Stage 14 yet (see W2 below). The preservation test ther
 
 ## W2 (Cog) at main
 
-On origin/main 5b59a66 the Stage 13 lane is unchanged. With the admitted lock at 95015fcb, `implementation-build` refuses with `UNSATISFIED_PRECONDITION` (resolved-manifest gate), and the failed gates are:
+Re-checked after #128 (PHASE-F1-1) merged, on compiler main 09d1c37 merged into this branch. Inputs: W2 run1 topology, repository-spec and workflow-spec, with a lock derived at the admitted pin 95015fcb. Command: `implementation-build --target-binding l9.binding/python-gate-node@1`. Result: `UNSATISFIED_PRECONDITION` (resolved-manifest gate). The failed gates are the same as before #128:
 
-- `repository_structure_realized`
-- `unknown_unidentified:0` … `unknown_unidentified:6`
+| Gate | Cause |
+|---|---|
+| `repository_structure_realized` | W2's RepositorySpec declares a repository structure (source roots, realized payload) that is not realized in the witness inputs. |
+| `unresolved_hard_semantic_gaps_empty`, `unknown_unidentified:0`..`6` | W2's own source-declared unknowns: product-topology U03, U04; repository-spec U02R, U03, U05; workflow-spec U03, U04. |
 
-Re-check after #128 (PHASE-F1-1) merges.
+The fixture and conformance gates (`fixture_ir_valid`, `conformance_ir_valid`) were not the cause. Neither appears among W2's failing gates, so #128 changes nothing for W2.
+
+Named gap **W2-G**: these refusals are product-source gaps in the Cog W2 inputs, not compiler defects. They are not worked around here. Until the W2 sources resolve them, no ImplementationIR (v1 or v2) is lawfully produced for W2, and CAND-B2's W2 v1/v2 digests cannot exist.
 
 ## Non-goals
 
