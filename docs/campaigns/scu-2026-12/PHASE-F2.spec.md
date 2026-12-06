@@ -13,11 +13,16 @@ Operator principle: lawful compilation first, independent proof second, acceptan
 
 ## F2-1: projection receipts no longer call the producer's re-check independent
 
-STATUS: PENDING the CTO-QUESTION on the `.github` hits (see "Consumer grep"). Not implemented yet.
-
-Planned fix:
-- `_deliver` (`engine/compiler.py`) records `verification_mode: producer_reresolution_from_governing_authority` instead of `independent_reresolution_from_governing_authority`.
-- The receipt names `verify-projection` (`passes/projection.py` `verify_projection_artifact`, `cli.py`) as the independent check.
+- **Change.** `_deliver` (`engine/compiler.py`) re-verifies the delivered artifact in the producer's own process and run. Its receipt now records:
+  - `verification_mode: producer_reresolution_from_governing_authority`, the successor of `independent_reresolution_from_governing_authority`;
+  - `independent_check: verify-projection`, the check a non-producer runs (`passes/projection.py` `verify_projection_artifact`, `cli.py` `verify-projection`).
+- **Unchanged.** No verdict, criterion or coverage changes.
+- **Regenerated golden.** `tests/fixtures/scu_2026_12/p2/baseline.json`, the P2 byte-identity baseline, records each projection receipt's `receipt_sha256`. It was regenerated through the compiler, never hand-edited:
+  - command: `PYTHONPATH=src python3 tests/fixtures/scu_2026_12/p2/compile_all.py tests/fixtures/scu_2026_12/p2/semantics.tar.gz <empty workdir>`;
+  - only the 337 `receipt_sha256` entries change; every `artifact_sha256`, envelope `digest` and the revision are identical;
+  - `FIXTURE.yaml#baseline.regenerated` records this.
+- **Decision.** CTO ANSWER, 2026-12-06, under the master's pinned-string condition: approved with no `.github` edit (see "Consumer grep").
+- **Test.** `tests/test_phase_f2_declaration_claims.py` `test_a_projection_receipt_calls_its_re_resolution_a_producer_check`: a real projection receipt carries the new value and the `independent_check`, the old value is absent, and `verify_projection_artifact` verifies the same delivered artifact.
 
 ## F2-2: `semantic_equivalence` names its producer-derived reference
 
@@ -60,7 +65,9 @@ Planned fix:
 
 ## Regenerated receipts and goldens
 
-None in this repository. No compiler receipt or golden is committed: no `*.receipt.yaml` or `*.receipt.json` exists, `.l9/` holds only `repo-workflow.json`, and `tests/golden/l9-state-ec92985` holds generated docs and `.l9` projections, not receipts. Receipts are produced at run time, and the tests above assert the new bytes from real compiler runs.
+- **One golden carries receipt bytes:** `tests/fixtures/scu_2026_12/p2/baseline.json` (`receipt_sha256`). It was regenerated through the compiler under F2-1; only `receipt_sha256` changed. `git grep -l "receipt_sha256\|receipt_digest:\|\"receipt_digest\"" -- tests/fixtures tests/golden tests/specimens` matches only that baseline, its `compile_all.py`, and a `.github` specimen schema.
+- **No compiler receipt is committed:** no `*.receipt.yaml` or `*.receipt.json` exists, `.l9/` holds only `repo-workflow.json`, and `tests/golden/l9-state-ec92985` holds generated docs and `.l9` projections, not receipts.
+- **Everything else** is produced at run time, and the tests above assert the new bytes from real compiler runs.
 
 Command:
 
@@ -84,13 +91,13 @@ Run before changing any value. The values searched:
 
 | Repository @ head | Value | Hits | Disposition |
 |---|---|---|---|
-| l9-semantic-compiler-engine @ `fea45a6` | `independent_reresolution_from_governing_authority` | `src/l9_semantic_compiler/engine/compiler.py:410` (the producer); `docs/campaigns/scu-2026-12/PHASE-AUDIT-lifecycle-boundary.md` (the finding) | producer changed under F2-1 (pending); the finding is the historical record |
+| l9-semantic-compiler-engine @ `fea45a6` | `independent_reresolution_from_governing_authority` | `src/l9_semantic_compiler/engine/compiler.py:410` (the producer); `docs/campaigns/scu-2026-12/PHASE-AUDIT-lifecycle-boundary.md` (the finding) | producer changed under F2-1; the finding is the historical record |
 | l9-semantic-compiler-engine | `SATISFIED` (A4) | `passes/obligation_binding_satisfaction.py` (producer); `tests/test_scu_a4_obligation_binding_satisfaction.py` and `tests/fixtures/scu_2026_12/a4/expected_satisfaction.yaml` (its tests); `tests/scu_2026_12_audit/test_audit_120_a4_*.py` (docstrings only; their assertions are on `UNRESOLVED`); A4 spec and PHASE-AUDIT docs | producer, tests and fixture changed in this lane; auditor tests untouched (no assertion affected); docs are historical records |
 | l9-semantic-compiler-engine | `applicable_binding_declares_the_obligation_token`, `port-obligation-binding-satisfaction` | the producer only (and the finding) | reason unchanged; schema id moves to `/v2` |
-| Cursor-Governance @ `59302a8` | `independent_reresolution_from_governing_authority` | 116 generated receipts under `generated/governance/**/receipts/*.receipt.json`; no code reads `verification_mode` (`git grep -n 'verification_mode\|independent_reresolution' -- ':!generated/**'`: only an unrelated CAMPAIGN_SOURCE term) | keep readable: they are outputs of earlier compiler runs and are refreshed by their own producers on their next projection; no consumer breaks |
+| Cursor-Governance @ `59302a8` | `independent_reresolution_from_governing_authority` | 116 generated receipts under `generated/governance/**/receipts/*.receipt.json` (`git grep -l independent_reresolution_from_governing_authority -- generated \| wc -l`); no code reads `verification_mode` (`git grep -n 'verification_mode\|independent_reresolution' -- ':!generated/**'`: only an unrelated CAMPAIGN_SOURCE term) | history, not readers (CTO ANSWER 2026-12-06): the old value stays readable, and the successor is recorded. No Cursor-Governance file is edited by this lane; the receipts are refreshed by their own producers on their next projection |
 | Cursor-Governance | `SATISFIED` | Mission and Program vocabulary (ADR-0025/0027, `environment/program-execution/**`) | unrelated to A4; no change |
 | Cursor-Governance | the other values | none | — |
-| Quantum-L9/.github (authority checkout) @ `aa10386` | `independent_reresolution_from_governing_authority` | 53 files, all recorded candidate evidence under `docs/candidates/{GT,SV,domain-projection-architecture-v1}/**` (JSON receipts and `.tar` archives); `semantics/compiler_receipt.schema.yaml` declares `verification_basis: type: object` and pins no value | STOP per the brief: CTO-QUESTION raised (F2-1 pending) |
+| Quantum-L9/.github (authority checkout) @ `aa10386` | `independent_reresolution_from_governing_authority` | 53 files, all recorded candidate evidence: `docs/candidates/domain-projection-architecture-v1/**` 47, `docs/candidates/SV/**` 4, `docs/candidates/GT/**` 2 (JSON receipts and `.tar` archives of past runs). `semantics/compiler_receipt.schema.yaml` declares `verification_basis: type: object` and pins no value, and no `.github` script reads it. Command: `git -C <authority checkout> grep -l -F independent_reresolution_from_governing_authority` (53 files; `… \| cut -d/ -f1-3 \| sort \| uniq -c` for the breakdown) | no reader, only history. The work stopped and a CTO-QUESTION was raised; CTO ANSWER 2026-12-06: approved with no `.github` edit. The old value stays readable as history, and `producer_reresolution_from_governing_authority` is recorded as its successor. **No `.github` file was or will be edited by this lane** |
 | Quantum-L9/.github | `SATISFIED`, `applicable_binding_declares_the_obligation_token`, `port-obligation-binding-satisfaction`, `validation_inherited_from`, `producer_self_check` | none (`reference_source` matches only the unrelated `observations_reference_sources_but_do_not_take_truth_ownership`) | — |
 
 ### Remote repositories
@@ -101,7 +108,7 @@ Run before changing any value. The values searched:
 |---|---|---|---|
 | Quantum-L9/l9-conformance | yes (62) | `independent_reresolution…`, `applicable_binding…`, `semantic_equivalence`, `verification_mode`, `no_change`, `validation_inherited_from`, `obligation_binding`, `port-obligation-binding-satisfaction`: 0. `SATISFIED`: 2, in `testdata/compiled-closures/l9-state-711da68/closure/{suite/l9_conformance_eval.py,conformance-ir.json}` (the words "satisfied" and "claimed satisfied" in its own evaluator) | unrelated to A4; no change |
 | Quantum-L9/l9-state | yes (67) | `no_change`: 2, `scripts/validate_semantic_node_build.py` and `tests/test_semantic_node_build.py`, which read the replay `status == "no_change"` and reason `effective_inputs_unchanged_and_outputs_current`; `SATISFIED`: 3 unrelated (`RETENTION_LIFECYCLE.md`, `implementation_ir.schema.yaml` `satisfied_by`, `UNSATISFIED_PRECONDITION`); every other value 0 | unaffected: a prior receipt that passed is still reused with the same status and reason (F2-4 changes only non-`pass` priors) |
-| Quantum-L9/l9-gate-sdk | **no**: every probe (`import`, `README`, `def`, `package`, `gate`) returns 0 | — | UNKNOWN: not reachable by code search from this session; reported to the CTO |
+| Quantum-L9/l9-gate-sdk | **no**: every probe (`import`, `README`, `def`, `package`, `gate`) returns 0 | — | UNKNOWN. Per CTO ANSWER, a read-only attach was attempted with `add_repo` (`owner: Quantum-L9`, `repo: l9-gate-sdk`, `access: read`), which refused: `add_repo: repository "quantum-l9/l9-gate-sdk" was not found on github.com, or this session's GitHub credential doesn't have access to it. … Detail: you don't have access to quantum-l9/l9-gate-sdk`. `list_repos` (query `gate`) lists `Quantum-L9/Gate_SDK` (public) and `Quantum-L9/Constellation.Gate` as the accessible gate repositories. Whether `Gate_SDK` is the named consumer is raised with the CTO and was not grepped, because it is outside the named set |
 
 ## Verification
 
@@ -109,10 +116,11 @@ Run locally, `PYTHONPATH=src python3 -m pytest -q -p no:cacheprovider …`:
 
 | Suite | Result |
 |---|---|
-| `tests/test_phase_f2_declaration_claims.py` | 5 passed |
+| `tests/test_phase_f2_declaration_claims.py` | 6 passed |
 | `tests/test_scu_a4_obligation_binding_satisfaction.py tests/scu_2026_12_audit/` | 75 passed |
 | `tests/test_compile.py tests/test_incremental.py tests/test_hardening.py tests/test_selfhost.py` | 45 passed |
 | `tests/test_acceptance_l9_state.py` | 20 passed |
 | `tests/test_ci_selection_guard.py tests/test_repo_test_fast_insertion_only.py` | 21 passed |
+| After F2-1, the projection-receipt suites: `tests/test_scu_p2_computed_closure.py` (includes the 87-profile byte identity against the regenerated baseline), `tests/test_projection.py`, `tests/test_payload_validation_protocol.py`, `tests/test_schema_candidate_synthesis.py`, `tests/test_schema_synthesis_end_to_end.py`, `tests/test_composition_provenance.py`, `tests/scu_2026_12_audit/` and the two guards above | 330 passed |
 
 The full suite was NOT RUN locally; CI owns it.
