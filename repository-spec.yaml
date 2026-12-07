@@ -9,7 +9,7 @@ identity:
   class: product-source-repository
   semantic_owner: Quantum-L9/l9-semantic-compiler
 product_binding:
-  product_ref: l9.product/l9-semantic-compiler
+  product_ref: l9.semantic-compiler
   topology:
     schema_ref: l9.product-topology/v1
     source_path: product-topology.yaml
