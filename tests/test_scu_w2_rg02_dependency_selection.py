@@ -776,7 +776,8 @@ def test_stage_14_turns_a_refusal_into_a_typed_error(tmp_path, self_build, monke
     with pytest.raises(TargetCapabilityInsufficient) as error:
         select_declared_binding(
             manifest,
-            resolved=True,
+            # W2-3: the self-host is unresolved on the post-build realization gate alone; claim its own value.
+            resolved=self_build.resolved,
             authority=candidate.authority,
             binding_ref=_DEPENDENCY_BINDING,
             product_kinds=_PRODUCT_KINDS,
@@ -831,7 +832,8 @@ def test_stage_14_refuses_an_undeclared_selection_as_an_invalid_binding(self_bui
     with pytest.raises(InvalidTargetBinding) as error:
         select_declared_binding(
             self_build.product_manifest,
-            resolved=True,
+            # W2-3: the self-host is unresolved on the post-build realization gate alone; claim its own value.
+            resolved=self_build.resolved,
             authority=_Authority(),
             binding_ref=_DEPENDENCY_BINDING,
             product_kinds=_PRODUCT_KINDS,
