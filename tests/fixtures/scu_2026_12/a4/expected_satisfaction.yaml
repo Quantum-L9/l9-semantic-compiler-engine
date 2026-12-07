@@ -1,6 +1,7 @@
 # scu-2026-12 A4 expectations for tests/test_scu_a4_obligation_binding_satisfaction.py.
 #
-# Each SATISFIED entry is justified by a declared field read by hand, not by the code under test:
+# Each DECLARED entry is justified by a declared field read by hand, not by the code under test
+# (PHASE-AUDIT F2-3: a status read from declarations is DECLARED, never SATISFIED):
 # * l9.binding/python-gate-node@1 (authority/admitted/.github/binding_catalog.yaml) declares
 #   applies_to.product_kind: node and target.transport_technology: gate-sdk; the State topology
 #   declares product.kind: node. The only obligation token it declares verbatim is gate_sdk, the
@@ -17,14 +18,14 @@ witnesses:
     applicable_bindings:
       - l9.binding/provider/mongodb@1
       - l9.binding/python-gate-node@1
-    satisfied:
+    declared:
       l9.pattern/runnable-node@1#structural_requirement/role:gate_sdk: [l9.binding/python-gate-node@1]
       l9.pattern/semantic-core-gate-adapter@1#structural_requirement/role:gate_sdk: [l9.binding/python-gate-node@1]
     unsatisfied: []
   W-COG/C1:
     topology: docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/product-topology.yaml
     applicable_bindings: []
-    satisfied:
+    declared:
       l9.pattern/dependency-package@1#forbidden_surface/forbidden:implicit_gate_registration: []
     unresolved:
       - l9.pattern/dependency-package@1#forbidden_surface/forbidden:separate_runtime_identity_without_explicit_node_binding
