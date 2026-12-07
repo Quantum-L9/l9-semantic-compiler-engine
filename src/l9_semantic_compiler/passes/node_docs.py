@@ -53,6 +53,22 @@ PROSE_END = "<!-- l9:product-prose:end -->"
 HEADER_MARKER = "<!-- l9:compiled-document"
 UNRESOLVED = "unresolved"
 
+# W2-RG06: the birth-package binding is cited only for a node product. No admitted .github target
+# binding applies to any other kind (a dependency binding is pending admission), so its citation is
+# the literal ``unresolved`` with a named reason: never the node binding, never another kind's.
+NODE_BIRTH_BINDING = "l9.binding/node-birth-package@1"
+UNRESOLVED_BINDING = UNRESOLVED
+
+
+def binding_unresolved_reason(kind: Any) -> str:
+    return f"no admitted .github target binding applies to product kind {kind!r}"
+
+
+def cited_binding(kind: Any) -> str:
+    """The binding a repository contract or compiled document cites for a product of *kind*."""
+    return NODE_BIRTH_BINDING if kind == "node" else UNRESOLVED_BINDING
+
+
 # Core-owned files: Core's `tools.l9_repo stamp` provides them; this compiler never emits them.
 _CORE_NOTE = (
     "Core-owned (provided by Core at birth, never emitted by this compiler)"  # ADR-0004
@@ -557,9 +573,10 @@ def _table(headers: Sequence[str], rows: Any, keys: Sequence[str]) -> list[str]:
 
 
 def _header(document: str, facts: Mapping[str, Any]) -> list[str]:
+    binding = cited_binding(facts["identity"]["kind"])
     return [
         f"{HEADER_MARKER} schema={COMPILED_DOCUMENTS_SCHEMA} document={document} "
-        f"generator=l9-semantic-compiler binding=l9.binding/node-birth-package@1 "
+        f"generator=l9-semantic-compiler binding={binding} "
         f"authority_status=candidate_not_admitted -->",
         "<!-- Compiled from the node's semantic inputs. Do not edit: a hand edit outside the "
         "product-prose region is drift. Regenerate with l9-semantic-compiler. -->",
@@ -588,10 +605,21 @@ def _status_lines(facts: Mapping[str, Any]) -> list[str]:
     return [
         f"- Repository status: {_v(status['repository'])} (RepositorySpec `repository.status`)",
         f"- Product status: {_v(status['product'])} (ProductTopology `product.status`)",
-        f"- Generated artifacts: `{status['authority_status']}` until a `.github` binding "
-        "admits `l9.binding/node-birth-package@1`",
+        _binding_status_line(facts["identity"]["kind"], status["authority_status"]),
         f"- Realized: {_v(facts['node']['realized'])}",
     ]
+
+
+def _binding_status_line(kind: Any, authority_status: Any) -> str:
+    if kind == "node":
+        return (
+            f"- Generated artifacts: `{authority_status}` until a `.github` binding "
+            f"admits `{NODE_BIRTH_BINDING}`"
+        )
+    return (
+        f"- Generated artifacts: `{authority_status}`; binding {UNRESOLVED_BINDING}: "
+        f"{binding_unresolved_reason(kind)}"
+    )
 
 
 def _identity_lines(facts: Mapping[str, Any]) -> list[str]:
