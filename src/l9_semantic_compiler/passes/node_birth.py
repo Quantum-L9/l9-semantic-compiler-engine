@@ -39,6 +39,7 @@ from __future__ import annotations
 import ast
 import re
 from collections.abc import Callable, Mapping, Sequence
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -807,6 +808,93 @@ def _product_ref(repository: Mapping[str, Any], manifest: Mapping[str, Any]) -> 
             },
         )
     return product_ref
+
+
+# Agent instructions (RG-05): every product repository's CLAUDE.md, projected through the
+# compiler-local binding the self-host repository already uses. The binding reads the product
+# through the product-neutral source alias ``$product`` (the resolved ProductManifest) and the
+# RepositorySpec as ``$root``; nothing here names a product.
+AGENT_INSTRUCTIONS_FILE = "CLAUDE.md"
+AGENT_INSTRUCTIONS_BINDING = "l9.binding/repository-agent-claude@1"
+AGENT_INSTRUCTIONS_TARGET = "markdown"
+PRODUCT_MANIFEST_REF_PREFIX = "l9.product-manifest/"
+
+
+def agent_instructions(
+    repository: Mapping[str, Any], manifest: Mapping[str, Any]
+) -> tuple[dict | None, list[dict]]:
+    """``CLAUDE.md`` through ``l9.binding/repository-agent-claude@1``, or ``None`` and its Unknown.
+
+    The projection reads only the RepositorySpec (``$root``) and the resolved ProductManifest
+    (``$product``). A value the binding selects and the inputs do not declare is an Unknown that
+    withholds the file; it is never defaulted.
+    """
+    # Imported here: the engine and the projection pass import this module's renderer.
+    from ..engine.canonical import normalize
+    from ..engine.compiler import PRODUCT_SOURCE_ALIAS, SemanticCompiler
+    from ..engine.models import Coordinate, SemanticIR
+    from .bind import DEFAULT_BINDINGS_PATH, BindingRegistry
+    from .projection import project_for_binding
+
+    product_id = (manifest.get("product") or {}).get("id")
+    manifest_digest = manifest.get("manifest_digest")
+    if not isinstance(product_id, str) or not product_id:
+        return None, [
+            _unknown(
+                "product.id",
+                "the ProductManifest declares no product id",
+                AGENT_INSTRUCTIONS_FILE,
+            )
+        ]
+    if not isinstance(manifest_digest, str) or not manifest_digest:
+        return None, [
+            _unknown(
+                "manifest_digest",
+                "the ProductManifest carries no manifest digest",
+                AGENT_INSTRUCTIONS_FILE,
+            )
+        ]
+    validate = (repository.get("commands") or {}).get("validate")
+    if not isinstance(validate, str) or not validate.strip():
+        return None, [
+            _unknown(
+                "commands.validate",
+                "the RepositorySpec declares no validation command",
+                AGENT_INSTRUCTIONS_FILE,
+            )
+        ]
+    binding = BindingRegistry(DEFAULT_BINDINGS_PATH).bindings[
+        AGENT_INSTRUCTIONS_BINDING
+    ]
+    # Canonical form for hashing: YAML dates and datetimes become their ISO text.
+    root = normalize(_iso_dates(dict(repository)))
+    semantic_ir = SemanticIR(
+        "l9.semantic-ir/v1",
+        product_id,
+        (Coordinate(PRODUCT_MANIFEST_REF_PREFIX + product_id, manifest_digest),),
+        root,
+    )
+    payload = project_for_binding(
+        semantic_ir,
+        binding,
+        sources={
+            "$root": root,
+            PRODUCT_SOURCE_ALIAS: normalize(_iso_dates(dict(manifest))),
+        },
+        compiler_version=SemanticCompiler.version,
+    )
+    return payload, []
+
+
+def _iso_dates(value: Any) -> Any:
+    """*value* with every ``date`` / ``datetime`` replaced by its ISO-8601 text, as YAML writes it."""
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, Mapping):
+        return {k: _iso_dates(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_iso_dates(v) for v in value]
+    return value
 
 
 def _kind_resolved(manifest: Mapping[str, Any], kind: Any) -> bool:
