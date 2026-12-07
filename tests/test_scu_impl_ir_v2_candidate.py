@@ -57,8 +57,11 @@ _ADMITTED_GITHUB = Path("authority/admitted/.github")
 _W2_TOPOLOGY = Path(
     "docs/evidence/cog-rebirth-01/W2/run1/product/product-topology.yaml"
 )
-# Admitted v1 output for the l9-state specimen, produced by origin/main 5b59a66 (no candidate).
-_V1_IR_SHA256 = "11d03fc6238595e06061b9359f20302944df032dbd99d4d969e3d5f745489186"
+# Admitted v1 output for the l9-state specimen (no candidate). Re-pinned by W2-3 (scu-2026-12,
+# CTO-approved): the IR embeds the product manifest, whose realization gate
+# `repository_structure_realized` now reads false on this specimen. Previous pin (origin/main
+# 5b59a66): 11d03fc6238595e06061b9359f20302944df032dbd99d4d969e3d5f745489186
+_V1_IR_SHA256 = "455c0b5af296599d48886ce1124234fa9ba3b8022c1905170b54e9a613bc587c"
 _V1_RECEIPT_SHA256 = "347c44f1b4816619720a9498ec9fd160fa28beb3ab211ea1785fa77dd050d9e4"
 
 _V2_SCHEMA_TEXT = r"""schema: l9.schema-definition/v1
