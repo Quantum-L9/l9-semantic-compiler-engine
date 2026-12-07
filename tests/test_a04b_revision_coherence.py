@@ -39,6 +39,8 @@ _REPLAY = _ROOT / "authority/replay/dcd9d009"
 _REPLAY_REV = "dcd9d0092740756c19ac681d399bd438409bdc52"
 _UNPINNED_SOURCE = {"path": "canonical_sources.yaml", "blob_sha": "0" * 40}
 
+REALIZATION_GAP = "resolved_manifest_gate:repository_structure_realized"  # W2-3
+
 
 def _source(tmp_path: Path, name: str, revision: str) -> dict:
     overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY_REV]
@@ -414,7 +416,7 @@ def test_proof3_l9_state_acceptance_compile_stays_resolved(tmp_path):
     from test_acceptance_l9_state import _specimen_args
 
     build = compile_product(**_specimen_args(tmp_path))
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
 
 
 def test_proof4_current_compilation_consumes_the_acbd296b_admitted_authority(tmp_path):
@@ -425,7 +427,7 @@ def test_proof4_current_compilation_consumes_the_acbd296b_admitted_authority(tmp
 
     args = _derived_state(tmp_path)
     build = compile_product(**args)
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
     assert _manifest_label(build) == _current_label()
     lock_path = Path(args["authority_lock_path"])
     lock = yaml.safe_load(lock_path.read_text())
@@ -615,11 +617,16 @@ def test_unpinned_label_locks_resolve_because_their_bytes_are_at_acbd296b(tmp_pa
         # The same label over historical bytes is refused: the label alone grants nothing.
         assert _revision_label_problem(_replay_the_bytes(lock), label) is not None
 
-    # Both compile resolved (the root lock through the self-host defaults).
+    # The root lock (self-host defaults) compiles resolved; the specimen fixture compiles with
+    # one gap, its unrealized declared roots (W2-3, a post-build gate).
     fixture_build = compile_product(**args)
-    assert fixture_build.resolved is True, fixture_build.unresolved
+    assert fixture_build.unresolved == (REALIZATION_GAP,), (
+        fixture_build.unresolved
+    )  # W2-3
     root_build = compile_product()
-    assert root_build.resolved is True, root_build.unresolved
+    assert root_build.resolved is True, (
+        root_build.unresolved
+    )  # the self-host is realized
     for build, lock in ((fixture_build, fixture_lock), (root_build, root_lock)):
         authority = build.product_manifest["authority"]
         # CTO ANSWER 79: every authority field carries the bytes' revision, never the label.
@@ -644,7 +651,7 @@ def test_declared_labels_are_absent_when_the_label_already_names_the_bytes(tmp_p
 
     args = _derived_state(tmp_path)
     build = compile_product(**{k: v for k, v in args.items() if k != "authority_root"})
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
     assert _manifest_label(build) == _current_label()
     assert "declared_labels" not in build.product_manifest["authority"]
 
