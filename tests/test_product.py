@@ -20,10 +20,12 @@ def test_product_build_consumes_all_three_contracts(tmp_path):
 
 def test_product_manifest_gate_is_fully_resolved():
     b = compile_product()
-    assert b.resolved is True
-    assert b.unresolved == ()
-    assert all(b.product_manifest["resolved_manifest_gate"].values())
-    assert b.product_manifest["unresolved"] == []
+    assert b.unresolved == (
+        REALIZATION_GAP,
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
+    gate = b.product_manifest["resolved_manifest_gate"]
+    assert {k for k, v in gate.items() if not v} == {REALIZATION_GATE}
+    assert b.product_manifest["unresolved"] == [REALIZATION_GAP]
     assert (
         b.product_manifest["conformance"]["resolved_profile_binding"]["semantic_ref"]
         == "l9.semantic-compiler.conformance/compiler-core@1"
@@ -69,7 +71,9 @@ def test_product_manifest_is_dependency_core_and_contract_catalog_is_real():
     gate = b.product_manifest["resolved_manifest_gate"]
     assert gate["local_contract_catalog_valid"] is True
     assert gate["local_composition_boundary_resolved"] is True
-    assert gate["repository_structure_realized"] is True
+    assert (
+        gate["repository_structure_realized"] is False
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
     assert (
         b.product_manifest["compiler_contracts"]["declared_refs"]
         == b.product_manifest["compiler_contracts"]["resolved_refs"]
@@ -745,7 +749,9 @@ def test_product_build_cli_accepts_external_product_paths(tmp_path, monkeypatch)
 def test_self_build_gate_keeps_full_self_host_closure():
     build = compile_product()
     gate = build.product_manifest["resolved_manifest_gate"]
-    assert build.resolved is True
+    assert build.unresolved == (
+        REALIZATION_GAP,
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
     assert _SELF_HOST_GATES <= set(gate)
     assert (
         build.product_manifest["authority"]["authority_revision"]
@@ -1988,7 +1994,9 @@ def test_absent_exception_claim_leaves_kind_law_and_manifest_unchanged(tmp_path)
         assert "kind_exception_ref" not in build.product_manifest["product"]
         assert _EXCEPTION_GATE not in build.product_manifest["resolved_manifest_gate"]
         assert _exception_failures(build) == set()
-    assert compile_product().resolved is True
+    assert compile_product().unresolved == (
+        REALIZATION_GAP,
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
 
 
 def test_null_exception_claim_is_absent_and_preserved(tmp_path):

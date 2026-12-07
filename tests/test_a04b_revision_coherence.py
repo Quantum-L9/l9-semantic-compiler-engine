@@ -617,16 +617,14 @@ def test_unpinned_label_locks_resolve_because_their_bytes_are_at_acbd296b(tmp_pa
         # The same label over historical bytes is refused: the label alone grants nothing.
         assert _revision_label_problem(_replay_the_bytes(lock), label) is not None
 
-    # The root lock (self-host defaults) compiles resolved; the specimen fixture compiles with
-    # one gap, its unrealized declared roots (W2-3, a post-build gate).
+    # Both compile with one gap, their unrealized declared roots (W2-3, a post-build gate).
     fixture_build = compile_product(**args)
     assert fixture_build.unresolved == (REALIZATION_GAP,), (
         fixture_build.unresolved
     )  # W2-3
     root_build = compile_product()
-    assert root_build.resolved is True, (
-        root_build.unresolved
-    )  # the self-host is realized
+    # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual.
+    assert root_build.unresolved == (REALIZATION_GAP,), root_build.unresolved
     for build, lock in ((fixture_build, fixture_lock), (root_build, root_lock)):
         authority = build.product_manifest["authority"]
         # CTO ANSWER 79: every authority field carries the bytes' revision, never the label.

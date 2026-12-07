@@ -106,7 +106,13 @@ def unrealized_state(tmp_path_factory):
 def test_the_specimen_is_unresolved_only_because_tests_is_unrealized(unrealized_state):
     args, repository, product = unrealized_state
     root = args["repository_path"].parent
-    assert declared_root_failures(repository, root) == ["empty_root:tests/"]
+    # contracts/ and src/ are real, hand-written State sources no receipt attests (c2);
+    # tests/ is empty.
+    assert declared_root_failures(repository, root) == [
+        "unprovenanced_root:contracts/",
+        "unprovenanced_root:src/",
+        "empty_root:tests/",
+    ]
     assert product.resolved is False
     gate = product.product_manifest["resolved_manifest_gate"]
     assert {k for k, passed in gate.items() if passed is not True} == {
