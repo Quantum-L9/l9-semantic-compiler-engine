@@ -9,9 +9,8 @@ defaulted"). A kind that did not resolve still withholds the file. Node keeps
 ``l9-product-node`` and is byte-identical (``tests/test_node_repo_contracts.py`` and its golden).
 
 The Dependency witness is the compiler's own ``product-topology.yaml`` (kind ``dependency``), on a
-temporary copy whose RepositorySpec ``product_binding.product_ref`` names the compiled product
-(``l9.semantic-compiler``). The committed RepositorySpec names ``l9.product/l9-semantic-compiler``,
-which ``repo-contracts`` refuses as ambiguous; that coordinate is not this lane's subject.
+temporary copy. Its committed RepositorySpec ``product_binding.product_ref`` names the compiled
+product (``l9.semantic-compiler``) since W2-U01.
 """
 
 from __future__ import annotations
@@ -30,7 +29,6 @@ from l9_semantic_compiler.passes.node_birth import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-COMMITTED_REF = "  product_ref: l9.product/l9-semantic-compiler\n"
 COMPILED_REF = "  product_ref: l9.semantic-compiler\n"
 ROLE_UNKNOWN = {
     "field": "repository.role",
@@ -44,17 +42,14 @@ def _dependency_root(tmp_path: Path) -> Path:
     root.mkdir()
     for name in (
         "product-topology.yaml",
+        "repository-spec.yaml",
         "workflow-spec.yaml",
         "semantics.lock.yaml",
     ):
         shutil.copy2(ROOT / name, root / name)
     for name in ("authority", "contracts"):
         shutil.copytree(ROOT / name, root / name)
-    spec = (ROOT / "repository-spec.yaml").read_text()
-    assert spec.count(COMMITTED_REF) == 1
-    (root / "repository-spec.yaml").write_text(
-        spec.replace(COMMITTED_REF, COMPILED_REF)
-    )
+    assert (root / "repository-spec.yaml").read_text().count(COMPILED_REF) == 1
     return root
 
 
