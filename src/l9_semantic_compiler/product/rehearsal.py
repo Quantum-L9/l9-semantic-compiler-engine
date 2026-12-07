@@ -422,7 +422,16 @@ def rehearse(
         for name, passed in sorted(gate.items())
         if not passed and name != REPOSITORY_STRUCTURE_REALIZED
     )
-    record["stages"]["product_gate"] = {"resolved": product.resolved}
+    # W2-3: ``product.resolved`` remains false while post-build gates are pending.  The
+    # rehearsal's product stage reports only the pre-build gate, whose failures above are
+    # the ones that actually refuse entry to the conformance stages.
+    record["stages"]["product_gate"] = {
+        "resolved": all(
+            passed
+            for name, passed in gate.items()
+            if name != REPOSITORY_STRUCTURE_REALIZED
+        )
+    }
     record["digests"]["product_manifest_closure"] = closure
 
     repo_root = Path(repository_path).resolve().parent
