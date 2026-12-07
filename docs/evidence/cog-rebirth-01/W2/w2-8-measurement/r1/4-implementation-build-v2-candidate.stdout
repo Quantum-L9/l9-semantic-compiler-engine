@@ -1,0 +1,14 @@
+diagnostics:
+  failed:
+  - repository_structure_realized
+  - unknown_unidentified:0
+  - unknown_unidentified:1
+  - unknown_unidentified:2
+  - unknown_unidentified:3
+  - unknown_unidentified:4
+  - unknown_unidentified:5
+  - unknown_unidentified:6
+message: ProductManifest does not satisfy the resolved-manifest gate
+status: refused
+typed_failure: l9.semantic-compiler.error/UNSATISFIED_PRECONDITION
+

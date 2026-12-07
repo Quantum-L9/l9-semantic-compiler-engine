@@ -1,0 +1,26 @@
+files:
+- .l9/architecture.yaml
+- .l9/ownership.yaml
+- .l9/repo-contracts.json
+- AGENTS.md
+- ARCHITECTURE.md
+- README.md
+- llm.txt
+product_resolved: false
+rewritten:
+- .l9/architecture.yaml
+- .l9/ownership.yaml
+- .l9/repo-contracts.json
+- AGENTS.md
+- ARCHITECTURE.md
+- README.md
+- llm.txt
+status: emitted
+unknowns:
+- blocks: CLAUDE.md
+  field: commands.validate
+- blocks: .l9/repo-contracts.json tooling_profile
+  field: distribution.artifact_forms
+- blocks: .l9/architecture.yaml metadata.role, identity.role
+  field: repository.role
+

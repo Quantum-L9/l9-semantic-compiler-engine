@@ -1,0 +1,141 @@
+input: docs/evidence/cog-rebirth-01/W2/u01-corrected/workflow-spec.yaml validation.witnesses
+law_refs: []
+operations:
+- mission_demand
+result:
+  cases: []
+  digest_basis:
+    reason: no admitted canonicalization and digest law governs a product-derived
+      artifact
+    result: unknown
+    unknown_ref: U-07
+  profile_decisions:
+  - decision: witness_set_sufficiency
+    owner: Quantum-L9/l9-conformance#13
+    question: Whether the declared witnesses suffice for the conformance class of
+      the product.
+    result: unresolved
+  - decision: negative_witness_outcome_form
+    owner: Quantum-L9/l9-conformance#13
+    question: Which observable outcome a negative witness must assert (result value,
+      problem contract or raised error).
+    result: unresolved
+  - decision: local_call_convention
+    owner: Quantum-L9/l9-conformance#13
+    question: How a declared public programmatic surface is bound to and called in-process.
+    result: unresolved
+  refusals: []
+  unresolved:
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W01
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W02
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W03
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W04
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W05
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W06
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W07
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W08
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W09
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W10
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W11
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W12
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W13
+  - polarity: null
+    reasons:
+    - witness_polarity_not_declared
+    - witness_clause_not_cited
+    - witness_input_not_declared
+    - witness_expected_result_not_declared
+    result: unresolved
+    witness_ref: COG-W14
+
