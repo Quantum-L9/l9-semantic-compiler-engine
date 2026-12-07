@@ -1131,6 +1131,7 @@ def repository_contract_documents(
     emitted: Sequence[tuple[str, str, Any]] = (),
     documents_for: DocumentsFor | None = None,
     topology: Mapping[str, Any] | None = None,
+    agent_instructions_document: bool = False,
 ) -> tuple[list[tuple[str, str, dict]], list[dict]]:
     """The repository contracts as ``(path, target, body)`` documents, plus their Unknowns.
 
@@ -1147,6 +1148,10 @@ def repository_contract_documents(
 
     *topology* (the ProductTopology payload) determines ``tooling_profile`` there (ADR-0006); when
     it does not, the field is omitted and the Unknown is returned.
+
+    *agent_instructions_document* adds ``CLAUDE.md`` (:func:`agent_instructions`), listed as
+    compiler-derived in ``.l9/ownership.yaml``. The caller decides; ``node-build`` does not ask for
+    it, so a Node birth's outputs are unchanged.
     """
     coordinate = repository_coordinate(repository, manifest.get("identity") or {})
     documents: list[tuple[str, str, Any]] = list(emitted)
@@ -1156,6 +1161,13 @@ def repository_contract_documents(
     )
     if architecture is not None:
         contracts.append((ARCHITECTURE_FILE, "yaml", architecture))
+    if agent_instructions_document:
+        instructions, instruction_unknowns = agent_instructions(repository, manifest)
+        unknowns = [*unknowns, *instruction_unknowns]
+        if instructions is not None:
+            contracts.append(
+                (AGENT_INSTRUCTIONS_FILE, AGENT_INSTRUCTIONS_TARGET, instructions)
+            )
     derived = [path for path, _, _ in documents + contracts] + [
         OWNERSHIP_FILE,
         REPO_CONTRACTS_FILE,

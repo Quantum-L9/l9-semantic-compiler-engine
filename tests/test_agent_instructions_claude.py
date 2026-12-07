@@ -169,3 +169,31 @@ def test_an_undeclared_validation_command_withholds_claude_md():
             }
         ],
     )
+
+
+# Through the standalone repo-contracts command (CTO RG05-2 = option 2): non-node products get
+# CLAUDE.md; a Node repository's output is unchanged in this lane (an open follow-up).
+
+
+def test_repo_contracts_gives_a_dependency_product_its_claude_md(tmp_path, capsys):
+    from test_nonnode_architecture_spec import _dependency_root, _repo_contracts
+
+    root = _dependency_root(tmp_path)
+    out = tmp_path / "out"
+    report = _repo_contracts(root, out, capsys)
+    assert "CLAUDE.md" in report["files"]
+    text = (out / "CLAUDE.md").read_text("utf-8")
+    assert "- **canonical_product**: l9.semantic-compiler\n" in text
+    assert f"- **projection_profile_ref**: {CLAUDE_BINDING}\n" in text
+    ownership = yaml.safe_load((out / ".l9/ownership.yaml").read_text("utf-8"))
+    assert "CLAUDE.md" in ownership["compiler_derived"]
+
+
+def test_repo_contracts_emits_no_claude_md_for_a_node_product(tmp_path, capsys):
+    from test_tooling_profile import _repo_contracts as node_repo_contracts
+    from test_tooling_profile import _state
+
+    out = tmp_path / "out"
+    assert node_repo_contracts(_state(tmp_path), out) == 0
+    capsys.readouterr()
+    assert not (out / "CLAUDE.md").exists()
