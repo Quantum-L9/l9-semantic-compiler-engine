@@ -407,7 +407,12 @@ def _deliver(
         "criteria": criteria,
         "coverage": "complete" if not unresolved else "incomplete",
         "unresolved_criteria": unresolved,
-        "verification_mode": "independent_reresolution_from_governing_authority",
+        # PHASE-AUDIT F2-1: this re-resolution runs in the producer's own process and run, so it
+        # is a producer self-check (phase 2). Independent verification is `verify-projection`
+        # (passes/projection.py verify_projection_artifact), run by a non-producer. Successor of
+        # the former value "independent_reresolution_from_governing_authority".
+        "verification_mode": "producer_reresolution_from_governing_authority",
+        "independent_check": "verify-projection",
     }
     for key in ("selection_coverage", "components"):
         if key in report:
@@ -1194,6 +1199,9 @@ class SemanticCompiler:
                         "no_change": "pass",
                         "outputs_current": True,
                         "incremental_reason": incremental.reason,
+                        # PHASE-AUDIT F2-4: P12-P15 do not run on this path; the validation
+                        # verdict is the prior receipt's, named here, not re-derived.
+                        "validation_inherited_from": prior_receipt_digest,
                     },
                     compiler_version=self.version,
                 ),
@@ -1341,7 +1349,18 @@ class SemanticCompiler:
 
         verification = {
             "structural_validation": "pass",
-            "semantic_equivalence": eq_report,
+            # PHASE-AUDIT F2-2: P13's reference is derived by this producer (its own target IR
+            # under an output projection, otherwise its reference interpreter), so `result` is a
+            # self-consistency verdict, not independent semantic verification (phase 3).
+            "semantic_equivalence": {
+                **eq_report,
+                "reference_source": (
+                    "producer_target_ir"
+                    if has_output_projection
+                    else "producer_reference_interpreter"
+                ),
+                "independence": "producer_self_check",
+            },
             "target_observation": asdict(target_observation),
             "incremental_reason": incremental.reason,
             "affected_outputs": list(incremental.affected_outputs),

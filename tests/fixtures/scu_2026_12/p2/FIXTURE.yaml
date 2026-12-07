@@ -31,6 +31,13 @@ baseline:
   command: PYTHONPATH=<main src> python3 tests/fixtures/scu_2026_12/p2/compile_all.py
     tests/fixtures/scu_2026_12/p2/semantics.tar.gz <empty workdir>
   compiled_profiles: 74
+  regenerated:
+    - lane: PHASE-F2 (PHASE-AUDIT F2-1)
+      reason: projection receipts record verification_mode producer_reresolution_from_governing_authority
+        (successor of independent_reresolution_from_governing_authority) and independent_check verify-projection
+      command: PYTHONPATH=src python3 tests/fixtures/scu_2026_12/p2/compile_all.py tests/fixtures/scu_2026_12/p2/semantics.tar.gz
+        <empty workdir>, run with the PHASE-F2 compiler
+      changed: receipt_sha256 only (337 entries); every artifact_sha256, envelope digest and the revision are unchanged
 closure_census:
   profiles_with_contracts_and_invariants: 35
   not_closed_at_source_revision:

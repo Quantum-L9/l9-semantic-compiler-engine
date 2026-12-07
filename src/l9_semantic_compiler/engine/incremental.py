@@ -138,6 +138,11 @@ def plan_incremental(
     root = Path(output_root)
     if prior_receipt is None:
         return IncrementalPlan(False, "no_prior_receipt", paths, (), ())
+    # PHASE-AUDIT F2-4: a no-change compile inherits the prior receipt's validation verdict, so it
+    # may reuse only a prior receipt whose own result is pass. Byte currency alone (checked below)
+    # does not make a failed or unknown prior result a pass; anything else runs the full pipeline.
+    if prior_receipt.get("result") != "pass":
+        return IncrementalPlan(False, "prior_receipt_not_pass", paths, (), ())
 
     prior_incremental = (prior_receipt.get("governing_coordinates") or {}).get(
         "incremental"
