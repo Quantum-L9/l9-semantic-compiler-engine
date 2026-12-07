@@ -5,7 +5,10 @@ Lane W2-3 (campaign scu-2026-12). Spec: ``docs/campaigns/scu-2026-12/W2-3.spec.m
 The predicate is compiler-local (``product/compiler.py`` ``declared_root_failures``): the admitted
 ``resolved_manifest_gate.all_of`` (``.github`` ``semantics/product_manifest.schema.yaml``) does not
 list it. Each declared semantic, implementation and validation root must hold at least one regular
-file that is not a placeholder; every failure is named ``<reason>:<declared root>``.
+file that is not a placeholder, and every content file must be attested by path in an existing
+compiler receipt in the repository (CTO ruling c2: the node artifact manifest). A product-owned
+residual file has no admitted classification record, so it is unprovenanced. Every failure is
+named ``<reason>:<declared root>``. No digest is compared (master ruling U-07).
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import yaml
 
 from l9_semantic_compiler.product.compiler import (
     _declared_roots_exist,
@@ -30,6 +34,20 @@ def _write(root: Path, rel: str, data: bytes | str) -> None:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
+
+
+def _attest(root: Path, generated: list[str] = (), bound: list[str] = ()) -> None:
+    """A node artifact manifest attesting *generated* files and *bound* (included) sources."""
+    _write(
+        root,
+        "evidence/artifact-manifest.yaml",
+        yaml.safe_dump(
+            {
+                "generated": [{"path": p} for p in generated],
+                "packaging": {"included_bound_sources": [{"path": p} for p in bound]},
+            }
+        ),
+    )
 
 
 # -- negative witnesses --------------------------------------------------------------------------
@@ -133,12 +151,63 @@ def test_every_failing_root_is_named_in_declaration_order(tmp_path: Path) -> Non
 # -- positive witnesses --------------------------------------------------------------------------
 
 
-def test_a_root_with_real_code_passes(tmp_path: Path) -> None:
+def test_compiled_artifacts_with_provenance_realize_the_root(tmp_path: Path) -> None:
     _write(tmp_path, "src/pkg/__init__.py", "")
+    _write(tmp_path, "src/pkg/core.py", REAL_MODULE)
+    _attest(tmp_path, generated=["src/pkg/__init__.py", "src/pkg/core.py"])
+    assert declared_root_failures(_spec(implementation_roots=["src/"]), tmp_path) == []
+
+
+def test_bound_sources_with_provenance_realize_the_root(tmp_path: Path) -> None:
+    _write(tmp_path, "src/state/service.py", REAL_MODULE)
+    _write(tmp_path, "src/state_node/composition.py", REAL_MODULE)
+    _attest(
+        tmp_path,
+        generated=["src/state_node/composition.py"],
+        bound=["src/state/service.py"],
+    )
+    assert declared_root_failures(_spec(implementation_roots=["src/"]), tmp_path) == []
+
+
+def test_a_keep_marker_beside_attested_content_needs_no_provenance(
+    tmp_path: Path,
+) -> None:
+    _write(tmp_path, "src/.gitkeep", "")
+    _write(tmp_path, "src/m.py", REAL_MODULE)
+    _attest(tmp_path, generated=["src/m.py"])
+    assert declared_root_failures(_spec(implementation_roots=["src/"]), tmp_path) == []
+
+
+# -- unprovenanced (CTO ruling c2) -----------------------------------------------------------------
+
+
+def test_an_unprovenanced_file_fails(tmp_path: Path) -> None:
+    """Real, hand-written code with no receipt attesting it: product-owned residual, UNRESOLVED."""
     _write(tmp_path, "src/pkg/core.py", REAL_MODULE)
     _write(tmp_path, "tests/test_core.py", "def test_x():\n    assert 1 + 1 == 2\n")
     spec = _spec(implementation_roots=["src/"], validation_roots=["tests/"])
-    assert declared_root_failures(spec, tmp_path) == []
+    assert declared_root_failures(spec, tmp_path) == [
+        "unprovenanced_root:src/",
+        "unprovenanced_root:tests/",
+    ]
+
+
+def test_one_unattested_file_beside_attested_ones_fails(tmp_path: Path) -> None:
+    _write(tmp_path, "src/pkg/core.py", REAL_MODULE)
+    _write(tmp_path, "src/pkg/extra.py", REAL_MODULE)
+    _attest(tmp_path, generated=["src/pkg/core.py"])
+    assert declared_root_failures(_spec(implementation_roots=["src/"]), tmp_path) == [
+        "unprovenanced_root:src/"
+    ]
+
+
+@pytest.mark.parametrize("manifest", ["generated: [\n", "- not a mapping\n", ""])
+def test_an_unreadable_receipt_attests_nothing(tmp_path: Path, manifest: str) -> None:
+    _write(tmp_path, "src/m.py", REAL_MODULE)
+    _write(tmp_path, "evidence/artifact-manifest.yaml", manifest)
+    assert declared_root_failures(_spec(implementation_roots=["src/"]), tmp_path) == [
+        "unprovenanced_root:src/"
+    ]
 
 
 @pytest.mark.parametrize(
@@ -156,6 +225,7 @@ def test_one_non_placeholder_file_realizes_the_root(
 ) -> None:
     _write(tmp_path, "contracts/.gitkeep", "")
     _write(tmp_path, f"contracts/{name}", content)
+    _attest(tmp_path, generated=[f"contracts/{name}"])
     assert declared_root_failures(_spec(semantic_roots=["contracts/"]), tmp_path) == []
 
 
@@ -164,10 +234,14 @@ def test_undeclared_root_groups_are_not_judged(tmp_path: Path) -> None:
     assert declared_root_failures(spec, tmp_path) == []
 
 
-def test_the_compiler_self_host_roots_are_realized() -> None:
-    """The compiler's own RepositorySpec passes today and keeps passing."""
-    import yaml
-
+def test_the_compiler_self_host_is_unprovenanced_product_owned_residual() -> None:
+    """The compiler passed the existence check. Its roots are hand-written residual with no
+    admitted classification record (CTO ruling c2), so each one is named unprovenanced."""
     root = Path(__file__).resolve().parents[1]
     spec = yaml.safe_load((root / "repository-spec.yaml").read_text("utf-8"))
-    assert declared_root_failures(spec, root) == []
+    assert _declared_roots_exist(spec, root) is True
+    assert declared_root_failures(spec, root) == [
+        "unprovenanced_root:contracts/",
+        "unprovenanced_root:src/",
+        "unprovenanced_root:tests/",
+    ]

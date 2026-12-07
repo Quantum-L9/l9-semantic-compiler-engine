@@ -1478,11 +1478,19 @@ def declared_root_failures(repository: dict, repo_root: Path) -> list[str]:
     """Named structural failures of the declared roots, in declaration order; empty when realized.
 
     Per root, the first failing reason only: ``missing_root``, ``root_escapes_repository``,
-    ``not_a_directory``, ``empty_root`` (no regular file) or ``placeholder_only_root`` (every
-    regular file is a placeholder). Each is ``<reason>:<declared root>``.
+    ``not_a_directory``, ``empty_root`` (no regular file), ``placeholder_only_root`` (every
+    regular file is a placeholder) or ``unprovenanced_root``. Each is ``<reason>:<declared root>``.
+
+    Provenance (CTO ruling c2): a content file is provenanced only when an existing compiler
+    receipt in the repository attests it by path -- the node artifact manifest
+    (``evidence/artifact-manifest.yaml``, read through :func:`_manifest_paths`: generated files,
+    included bound sources, the pyproject). A product-owned residual file has no admitted
+    classification record, so it stays unprovenanced (UNRESOLVED; owner ``Quantum-L9/.github``).
+    No digest is compared (master ruling U-07): attestation is by path only.
     """
     structure = repository.get("repository_structure", {}) or {}
     base = repo_root.resolve()
+    attested = _attested_paths(repo_root)
     failures: list[str] = []
     for group in _STRUCTURE_ROOT_GROUPS:
         for rel in structure.get(group, []) or []:
@@ -1500,7 +1508,25 @@ def declared_root_failures(repository: dict, repo_root: Path) -> list[str]:
                     failures.append(f"empty_root:{declared}")
                 elif all(_is_placeholder(f, f.read_bytes()) for f in files):
                     failures.append(f"placeholder_only_root:{declared}")
+                elif any(
+                    f.relative_to(repo_root).as_posix() not in attested
+                    for f in files
+                    if f.name not in _KEEP_MARKERS
+                ):
+                    failures.append(f"unprovenanced_root:{declared}")
     return failures
+
+
+def _attested_paths(repo_root: Path) -> set[str]:
+    """Repository paths an existing compiler receipt in the repository attests; empty if none."""
+    path = repo_root / _NODE_MANIFEST_FILE
+    if not path.is_file() or path.is_symlink():
+        return set()
+    try:
+        manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return set()
+    return _manifest_paths(manifest) if isinstance(manifest, dict) else set()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
