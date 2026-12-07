@@ -3857,6 +3857,10 @@ def compile_repo_contracts(
         sources=sources,
         upstream=upstream,
         topology=product.product_topology_ir.get("payload") or {},
+        # W2-RG0405 RG-05: CLAUDE.md for every non-node product repository. Whether a Node
+        # repository gets it is an open decision, so Node output stays byte-identical here.
+        agent_instructions_document=(manifest.get("product") or {}).get("kind")
+        != "node",
         documents_for=_documents_for(
             product,
             authority_lock_path=authority_lock_path,

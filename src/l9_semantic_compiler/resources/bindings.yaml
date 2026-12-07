@@ -79,7 +79,7 @@ bindings:
       shape:
         contract: { $literal: Generated Claude Contract }
         canonical_product:
-          $select: {source: l9.semantic-compiler, selector: '$.product.id'}
+          $select: {source: $product, selector: '$.product.id'}
         validation:
           $select: {source: $root, selector: '$.commands.validate'}
         forbidden:
