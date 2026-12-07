@@ -36,6 +36,8 @@ from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
 from ..passes.conformance import COMPILED, compile_conformance_stages
 from ..passes.declared_sources import coordinate_contract_index
+from ..passes.distribution_plan import applies as distribution_plan_applies
+from ..passes.distribution_plan import distribution_plan
 from ..passes.driver_factory import resolve_driver_factory
 from ..passes.harness_roots import (
     check_disjoint,
@@ -2801,6 +2803,20 @@ def compile_product(
             ),
         },
         "repository_runtime": {"compiler_domain_ledgers": repo_ledgers},
+        # W2-RG03: a kind whose law requires an installable artifact gets its Python distribution
+        # plan through the admitted pyproject binding. Every other manifest keeps its prior shape.
+        **(
+            {
+                "distribution_plan": distribution_plan(
+                    repository=r,
+                    binding_catalog=_pinned_catalog(lock, lock_root, _BINDING_CATALOG),
+                    # E-135: no admitted binding resolves the Python ecosystem for this kind.
+                    ecosystem_resolution=None,
+                )
+            }
+            if distribution_plan_applies(governing_kind_entry)
+            else {}
+        ),
         "compiler_contracts": {
             "catalog_ref": _portable_path(contract_catalog_path, repo_root),
             "catalog_digest": contract_catalog_digest,
