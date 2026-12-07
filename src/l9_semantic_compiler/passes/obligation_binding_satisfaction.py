@@ -4,10 +4,15 @@ Resolves each obligation that :mod:`pattern_port_obligations` derived against th
 qualified bindings of the pinned ``l9.binding-catalog/global@1``, and against the subject's
 declared ProductTopology, giving exactly one status per obligation:
 
-* ``SATISFIED`` — with the binding ids (or, for ``forbidden_surface``, the topology fields) that
-  satisfy it and the field-level trace;
+* ``DECLARED`` — with the binding ids (or, for ``forbidden_surface``, the topology fields) whose
+  declarations cover it and the field-level trace;
 * ``UNSATISFIED`` — the declared evidence contradicts or cannot meet the obligation;
 * ``UNRESOLVED`` — the declared evidence neither establishes nor refutes it.
+
+Every status is read from declarations only (phase 2): nothing here observes a realized artifact,
+so no record claims that an obligation is satisfied. ``DECLARED`` means "declared by an applicable
+binding" or, for a ``forbidden_surface``, "declared absent"; a phase-3 consumer binds an
+independent realization receipt before anything is called satisfied (PHASE-AUDIT F2-3).
 
 Matching is by exact normalized token equality between an obligation's value and a declared
 field (a key or a scalar value) of a binding or of the topology. Nothing is fuzzy, inferred,
@@ -25,13 +30,13 @@ Binding applicability uses only declared fields:
 
 Status rules:
 
-* ``structural_requirement`` and ``capability_requirement``: SATISFIED when an applicable binding
+* ``structural_requirement`` and ``capability_requirement``: DECLARED when an applicable binding
   declares the obligation token; UNRESOLVED when applicable bindings exist but none declares it;
   UNSATISFIED when no binding of the catalog applies to the subject at all.
-* ``forbidden_surface``: SATISFIED only when the topology declares the token in a forbidden or
+* ``forbidden_surface``: DECLARED only when the topology declares the token in a forbidden or
   prohibited list (declared absence) and nowhere else; UNSATISFIED when the topology declares
   the token outside such lists (declared presence); UNRESOLVED otherwise. Absence of evidence is
-  never satisfaction.
+  never a declaration of absence.
 
 Output is produced only behind the A3 pending-admission gate and records pending admission.
 """
@@ -54,10 +59,12 @@ BINDING_CATALOG_ARTIFACT = "l9.binding-catalog/global@1"
 BINDING_CATALOG = "binding_catalog.yaml"
 SATISFACTION_KIND = "port_obligation_binding_satisfaction"
 SATISFACTION_SCHEMA = (
-    "l9.semantic-compiler.port-obligation-binding-satisfaction.pending/v1"
+    "l9.semantic-compiler.port-obligation-binding-satisfaction.pending/v2"
 )
 
-SATISFIED = "SATISFIED"
+# PHASE-AUDIT F2-3: a status read from declarations is DECLARED, never SATISFIED. /v1 of this
+# pending schema used SATISFIED for the same records; /v2 is its successor.
+DECLARED = "DECLARED"
 UNSATISFIED = "UNSATISFIED"
 UNRESOLVED = "UNRESOLVED"
 _FORBIDDEN_OPERATOR = "forbidden_surface"
@@ -228,7 +235,7 @@ def _forbidden_status(token: str, topology_index: Mapping) -> dict:
         }
     if found["absence"]:
         return {
-            "status": SATISFIED,
+            "status": DECLARED,
             "reason": "surface_declared_absent_in_topology",
             "evidence": [{"topology_field": p} for p in found["absence"]],
         }
@@ -330,7 +337,7 @@ def resolve_binding_satisfaction(
             ]
             if matches:
                 record.update(
-                    status=SATISFIED,
+                    status=DECLARED,
                     reason="applicable_binding_declares_the_obligation_token",
                     binding_ids=sorted({m["binding_id"] for m in matches}),
                     evidence=matches,
@@ -345,7 +352,7 @@ def resolve_binding_satisfaction(
         record["obligation_trace"] = obligation.get("trace")
         records.append(record)
 
-    counts: dict[str, int] = {SATISFIED: 0, UNSATISFIED: 0, UNRESOLVED: 0}
+    counts: dict[str, int] = {DECLARED: 0, UNSATISFIED: 0, UNRESOLVED: 0}
     for record in records:
         counts[record["status"]] += 1
     result = {

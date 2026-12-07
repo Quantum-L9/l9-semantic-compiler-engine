@@ -322,9 +322,14 @@ _PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
 # no copy of that loop before, so this is its only one here.
 #
 # Pending admission: until the operation is admitted, a profile using it is refused unless the
-# caller explicitly enters ``pending_admission_membership_closure()``, which only tests and
-# fixtures do. No admitted profile uses it, so admitted output is unchanged. The opt-in is a
-# successor profile entry whose selector uses the operation, never a field on an admitted one.
+# caller explicitly enters ``pending_admission_membership_closure()``. Outside tests the one way
+# in is the named gate ``MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE``, passed as the CLI's
+# ``--pending-admission-gate`` on the projection commands (PHASE-AUDIT F1-2), as A3's
+# port_obligation_ir gate is. Without it nothing changes. Output produced under it carries
+# ``MEMBERSHIP_CLOSURE_PENDING_ADMISSION`` and the candidate pin, never an admitted status;
+# admission of the selector model stays with the Foundation. No admitted profile uses the
+# operation, so admitted output is unchanged. The opt-in is a successor profile entry whose
+# selector uses the operation, never a field on an admitted one.
 MEMBERSHIP_CLOSURE_OPERATION = "reference_closure"
 MEMBERSHIP_CLOSURE_SELECTOR = (
     "$.invariants[?(@.id in $sources.contracts[*].source_invariants)]"
@@ -379,14 +384,45 @@ _closure_switch: ContextVar[bool] = ContextVar(
 )
 
 
+# The named gate a caller outside tests passes to compile a candidate profile that uses the
+# operation. Its value names the state honestly: the operation is a pending Foundation candidate.
+MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE = (
+    "l9.semantic-compiler.gate/membership-closure-pending-foundation-admission@1"
+)
+
+
 @contextmanager
 def pending_admission_membership_closure() -> Iterator[None]:
-    """Enable the pending-admission closure operation for this context only (tests, fixtures)."""
+    """Enable the pending-admission closure operation for this context only."""
     token = _closure_switch.set(True)
     try:
         yield
     finally:
         _closure_switch.reset(token)
+
+
+@contextmanager
+def membership_closure_gate(gate: str | None) -> Iterator[None]:
+    """The explicit opt-in for callers outside tests (PHASE-AUDIT F1-2).
+
+    ``None`` changes nothing: the operation stays refused. The exact
+    ``MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE`` enables it for this context. Any other value
+    is refused, so a mistyped gate never silently compiles or silently refuses.
+    """
+    if gate is None:
+        yield
+        return
+    if gate != MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE:
+        raise InvalidRequest(
+            "unknown pending-admission gate for the membership-closure operation",
+            diagnostics={
+                "gate": gate,
+                "expected": MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE,
+                "operation": MEMBERSHIP_CLOSURE_OPERATION,
+            },
+        )
+    with pending_admission_membership_closure():
+        yield
 
 
 # A profile's ``forbidden`` categories are evaluated only through criteria its catalog declares

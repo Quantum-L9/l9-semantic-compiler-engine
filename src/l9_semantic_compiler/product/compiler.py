@@ -4,6 +4,7 @@ import ast
 import copy
 import hashlib
 import os
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
@@ -13,6 +14,7 @@ import yaml
 from jsonschema.exceptions import SchemaError
 from jsonschema.validators import validator_for
 
+from ..engine.candidate_authority import strict_candidate_preflight
 from ..engine.canonical import (
     atomic_write_if_changed_bytes,
     atomic_write_if_changed_text,
@@ -23,6 +25,7 @@ from ..engine.canonical import (
 from ..engine.compiler import SemanticCompiler, _render_transactionally
 from ..engine.errors import (
     InvalidRequest,
+    InvalidSpec,
     OutputPathForbidden,
     RevisionMismatch,
     SemanticCompilerError,
@@ -36,6 +39,8 @@ from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
 from ..passes.conformance import COMPILED, compile_conformance_stages
 from ..passes.declared_sources import coordinate_contract_index
+from ..passes.distribution_plan import applies as distribution_plan_applies
+from ..passes.distribution_plan import distribution_plan
 from ..passes.driver_factory import resolve_driver_factory
 from ..passes.harness_roots import (
     check_disjoint,
@@ -46,6 +51,11 @@ from ..passes.harness_roots import (
 from ..passes.implementation import (
     COMPILATION_PROFILE,
     IMPLEMENTATION_IR_SCHEMA,
+    IMPLEMENTATION_IR_V1_SCHEMA_ARTIFACT,
+    IMPLEMENTATION_IR_V2_PENDING_ADMISSION,
+    IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
+    IMPLEMENTATION_IR_V2_SCHEMA,
+    IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT,
     STAGE,
     ImplementationAuthority,
     implementation_ir_violations,
@@ -2801,6 +2811,20 @@ def compile_product(
             ),
         },
         "repository_runtime": {"compiler_domain_ledgers": repo_ledgers},
+        # W2-RG03: a kind whose law requires an installable artifact gets its Python distribution
+        # plan through the admitted pyproject binding. Every other manifest keeps its prior shape.
+        **(
+            {
+                "distribution_plan": distribution_plan(
+                    repository=r,
+                    binding_catalog=_pinned_catalog(lock, lock_root, _BINDING_CATALOG),
+                    # E-135: no admitted binding resolves the Python ecosystem for this kind.
+                    ecosystem_resolution=None,
+                )
+            }
+            if distribution_plan_applies(governing_kind_entry)
+            else {}
+        ),
         "compiler_contracts": {
             "catalog_ref": _portable_path(contract_catalog_path, repo_root),
             "catalog_digest": contract_catalog_digest,
@@ -2915,20 +2939,176 @@ def implementation_authority(authority_lock_path) -> ImplementationAuthority:
     )
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Candidate l9.implementation-ir/v2 (pending Foundation admission; named gate only)
+# ─────────────────────────────────────────────────────────────────────────────
+
+_IMPLEMENTATION_IR_V2_SCHEMA_CATALOG = "implementation_ir_v2.schema.yaml"
+_SHA1_REVISION = re.compile(r"[0-9a-f]{40}\Z")
+
+
+@dataclass(frozen=True)
+class ImplementationV2Candidate:
+    """The candidate Stage 14 authority and its pending-admission label.
+
+    The admitted pin (``_CANONICAL_AUTHORITY_REVISION``) is never moved: the ProductManifest is
+    still built and locked at it, and every catalog read here at *candidate_revision* is labelled
+    a candidate in ``label``. Nothing produced under it is admitted or operationally realized.
+    """
+
+    authority: ImplementationAuthority
+    label: dict
+
+
+def implementation_v2_gate(gate: Any) -> None:
+    """The exact named gate, or a typed refusal (an unknown gate never silently compiles)."""
+    if gate != IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE:
+        raise InvalidRequest(
+            "unknown pending-admission gate for l9.implementation-ir/v2",
+            diagnostics={
+                "gate": gate,
+                "expected": IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
+            },
+        )
+
+
+def _candidate_catalog(store, tree: str, name: str, revision: str) -> tuple[dict, dict]:
+    raw = _canonical_blob(store, tree, name)
+    if raw is None:
+        raise UnresolvedReference(
+            "candidate catalog absent at the candidate revision",
+            diagnostics={"catalog": name, "candidate_revision": revision},
+        )
+    strict_candidate_preflight(name, raw)
+    document = load_document_bytes(name, raw).document
+    if not isinstance(document, dict):
+        raise InvalidSpec(
+            "candidate catalog is not a mapping", diagnostics={"catalog": name}
+        )
+    record = {
+        "catalog": f"{_CANONICAL_CATALOG_ROOT}/{name}",
+        "artifact_id": document.get("artifact_id"),
+        "blob_sha": _git_blob_sha(raw),
+        "sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),
+        "semantic_digest": digest(document),
+        "authority_status": "candidate",
+    }
+    return document, record
+
+
+def candidate_implementation_authority(
+    authority_lock_path,
+    *,
+    gate: Any,
+    authority_root,
+    candidate_revision: Any,
+) -> ImplementationV2Candidate:
+    """The ``l9.schema/implementation-ir@2`` candidate authority, under the named gate only.
+
+    Reads exactly the v2 schema and the binding catalog at *candidate_revision* from the object
+    store at *authority_root*. The technology catalog stays the admitted pinned one and must be
+    byte-identical at the candidate revision; any other difference is refused, not merged.
+    """
+    implementation_v2_gate(gate)
+    if (
+        authority_root is None
+        or not isinstance(candidate_revision, str)
+        or not (_SHA1_REVISION.match(candidate_revision))
+    ):
+        raise InvalidRequest(
+            "the v2 candidate is read only from an authority root at an exact candidate revision",
+            diagnostics={
+                "authority_root": authority_root is not None,
+                "candidate_revision": candidate_revision,
+            },
+        )
+    admitted = implementation_authority(authority_lock_path)
+    store, tree = _canonical_tree(authority_root, candidate_revision)
+    schema, schema_record = _candidate_catalog(
+        store, tree, _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG, candidate_revision
+    )
+    shape = (schema.get("properties") or {}).get("schema") or {}
+    if (
+        schema.get("artifact_id") != IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT
+        or schema.get("successor_of") != IMPLEMENTATION_IR_V1_SCHEMA_ARTIFACT
+        or shape.get("const") != IMPLEMENTATION_IR_V2_SCHEMA
+    ):
+        raise InvalidSpec(
+            "candidate schema is not the l9.schema/implementation-ir@2 successor of @1",
+            diagnostics={
+                "artifact_id": schema.get("artifact_id"),
+                "successor_of": schema.get("successor_of"),
+                "schema_const": shape.get("const"),
+            },
+        )
+    bindings, binding_record = _candidate_catalog(
+        store, tree, _BINDING_CATALOG, candidate_revision
+    )
+    if bindings.get("artifact_id") != _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][0]:
+        raise InvalidSpec(
+            "candidate binding catalog is not the canonical binding catalog",
+            diagnostics={"artifact_id": bindings.get("artifact_id")},
+        )
+    technology_raw = _canonical_blob(store, tree, _TECHNOLOGY_CAPABILITIES_CATALOG)
+    technology_pin = _CANONICAL_CATALOG_PINS[_TECHNOLOGY_CAPABILITIES_CATALOG][1]
+    if technology_raw is None or _git_blob_sha(technology_raw) != technology_pin:
+        raise RevisionMismatch(
+            "the technology catalog differs at the candidate revision; it is not consumed",
+            diagnostics={
+                "catalog": _TECHNOLOGY_CAPABILITIES_CATALOG,
+                "admitted_blob_sha": technology_pin,
+                "candidate_revision": candidate_revision,
+            },
+        )
+    authority = ImplementationAuthority(
+        revision=candidate_revision,
+        schema=schema,
+        binding_catalog=bindings,
+        technology_catalog=admitted.technology_catalog,
+    )
+    label = {
+        "gate": IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
+        "status": IMPLEMENTATION_IR_V2_PENDING_ADMISSION,
+        "admitted": False,
+        "operational_realization": "not_claimed",
+        "admitted_authority_revision": _CANONICAL_AUTHORITY_REVISION,
+        "manifest_authority_revision": admitted.revision,
+        "candidate_authority_revision": candidate_revision,
+        "candidate_catalogs": [schema_record, binding_record],
+        "admitted_catalogs": [
+            {
+                "catalog": f"{_CANONICAL_CATALOG_ROOT}/{_TECHNOLOGY_CAPABILITIES_CATALOG}",
+                "blob_sha": technology_pin,
+                "authority_status": "admitted",
+            }
+        ],
+    }
+    return ImplementationV2Candidate(authority, label)
+
+
 def compile_implementation(
     build: ProductBuild,
     *,
     authority_lock_path,
     repository_path,
     target_binding: str,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> ImplementationBuild:
     """Lower *build*'s resolved ProductManifest to a validated ImplementationIR plus its receipt.
 
     Refusals are typed and leave no receipt. A produced IR that still records a required
     obligation as unresolved is valid evidence but not realizable: its receipt result is
     ``unresolved``, never ``pass``.
+
+    With *candidate* (only from ``candidate_implementation_authority``, the named gate), the IR is
+    the candidate ``l9.implementation-ir/v2`` and its receipt carries the pending-admission label;
+    without it, output is exactly the admitted v1 output.
     """
-    authority = implementation_authority(authority_lock_path)
+    authority = (
+        candidate.authority
+        if candidate is not None
+        else implementation_authority(authority_lock_path)
+    )
     ir = lower_implementation_ir(
         manifest=build.product_manifest,
         topology_ir=build.product_topology_ir,
@@ -2944,27 +3124,43 @@ def compile_implementation(
         for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
     }
     manifest = build.product_manifest
+    inputs = [
+        {"ref": "l9.product-manifest/v1", "digest": manifest["manifest_digest"]},
+        *(
+            {"ref": artifact_id, "digest": semantic}
+            for artifact_id, _, semantic in pins.values()
+        ),
+    ]
+    governing: dict[str, Any] = {
+        "authority_revision": authority.revision_ref,
+        "authority_status": "candidate_not_admitted",
+        "target_binding": target_binding,
+        "stage": STAGE,
+    }
+    if candidate is not None:
+        # Only under the gate, so default receipts are unchanged. A label, never admission.
+        inputs = [
+            inputs[0],
+            *(
+                {"ref": record["artifact_id"], "digest": record["semantic_digest"]}
+                for record in candidate.label["candidate_catalogs"]
+            ),
+            {
+                "ref": pins[_TECHNOLOGY_CAPABILITIES_CATALOG][0],
+                "digest": pins[_TECHNOLOGY_CAPABILITIES_CATALOG][2],
+            },
+        ]
+        governing["pending_admission"] = copy.deepcopy(candidate.label)
     receipt = emit_receipt(
         subject_ref=str(manifest["product"]["id"]),
         operation=_IMPLEMENTATION_OPERATION,
-        inputs=[
-            {"ref": "l9.product-manifest/v1", "digest": manifest["manifest_digest"]},
-            *(
-                {"ref": artifact_id, "digest": semantic}
-                for artifact_id, _, semantic in pins.values()
-            ),
-        ],
+        inputs=inputs,
         profile={
             "ref": COMPILATION_PROFILE,
             "digest": (manifest.get("compiler") or {}).get("profile_digest"),
         },
-        output={"ref": IMPLEMENTATION_IR_SCHEMA, "digest": digest(ir)},
-        governing={
-            "authority_revision": authority.revision_ref,
-            "authority_status": "candidate_not_admitted",
-            "target_binding": target_binding,
-            "stage": STAGE,
-        },
+        output={"ref": authority.ir_schema, "digest": digest(ir)},
+        governing=governing,
         result="unresolved" if blockers else "pass",
         verification={
             "shape": "pass",
@@ -2993,7 +3189,12 @@ def write_implementation_build(
         atomic_write_if_changed_text(
             path, yaml.safe_dump(document, sort_keys=True, allow_unicode=True)
         )
-    verify_implementation_build(out)
+    # The gated writer re-reads its own candidate output; every other reader refuses it.
+    verify_implementation_build(
+        out,
+        allow_pending_admission="pending_admission"
+        in (build.receipt.get("governing_coordinates") or {}),
+    )
     return ir_path, receipt_path
 
 
@@ -3004,8 +3205,34 @@ def clear_implementation_build(output_dir) -> None:
         (out / name).unlink(missing_ok=True)
 
 
-def verify_implementation_build(output_dir) -> dict:
-    """The written IR still has the exact bytes its receipt claims; an altered IR fails closed."""
+def refuse_pending_admission(ir: Any, receipt: Any) -> None:
+    """No consumer reads a pending-admission ImplementationIR as admitted output.
+
+    Admitted consumers accept only ``l9.implementation-ir/v1`` whose receipt carries no
+    pending-admission label; the candidate v2 output is evidence for the Foundation, never input.
+    """
+    governing = (receipt or {}).get("governing_coordinates") or {}
+    schema = ir.get("schema") if isinstance(ir, Mapping) else None
+    if schema != IMPLEMENTATION_IR_SCHEMA or "pending_admission" in governing:
+        raise UnsatisfiedPrecondition(
+            "ImplementationIR is a pending-admission candidate, not admitted input",
+            diagnostics={
+                "schema": schema,
+                "pending_admission": (governing.get("pending_admission") or {}).get(
+                    "status"
+                ),
+            },
+        )
+
+
+def verify_implementation_build(
+    output_dir, *, allow_pending_admission: bool = False
+) -> dict:
+    """The written IR still has the exact bytes its receipt claims; an altered IR fails closed.
+
+    A pending-admission (candidate v2) build is refused unless the caller is the gated writer
+    itself, re-reading what it just wrote.
+    """
     out = Path(output_dir)
     receipt = _load_yaml_mapping(
         out / _IMPLEMENTATION_RECEIPT_FILE, "implementation receipt"
@@ -3018,6 +3245,8 @@ def verify_implementation_build(output_dir) -> dict:
             "ImplementationIR does not match its compilation receipt",
             diagnostics={"claimed": claimed, "observed": digest(ir)},
         )
+    if not allow_pending_admission:
+        refuse_pending_admission(ir, receipt)
     return ir
 
 
@@ -3049,6 +3278,7 @@ def _verified_implementation(
     ir = implementation.implementation_ir
     receipt = implementation.receipt
     validate_receipt_document(receipt)
+    refuse_pending_admission(ir, receipt)
     claimed = (receipt.get("output") or {}).get("digest")
     if receipt.get("operation") != _IMPLEMENTATION_OPERATION or digest(ir) != claimed:
         raise RevisionMismatch(
@@ -3643,6 +3873,10 @@ def compile_repo_contracts(
         sources=sources,
         upstream=upstream,
         topology=product.product_topology_ir.get("payload") or {},
+        # W2-RG0405 RG-05: CLAUDE.md for every non-node product repository. Whether a Node
+        # repository gets it is an open decision, so Node output stays byte-identical here.
+        agent_instructions_document=(manifest.get("product") or {}).get("kind")
+        != "node",
         documents_for=_documents_for(
             product,
             authority_lock_path=authority_lock_path,

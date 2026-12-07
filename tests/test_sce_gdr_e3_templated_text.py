@@ -273,6 +273,10 @@ def test_compiler_source_of_this_lane_carries_no_website_identifiers() -> None:
 # Recorded with the pre-E3 engine (origin/main 9cd1739) on the repository's own example request,
 # and on the same request asking for every text target. A text-only compile must stay
 # byte-identical after E3: output bytes, receipt digest and artifact-set digest.
+# PHASE-F2 (PHASE-AUDIT F2-2) regenerated the two receipt digests through the compiler: the receipt
+# gains verification_basis.semantic_equivalence.{reference_source, independence}, and nothing else
+# changes (field-by-field diff against origin/main 09d1c37: only those two keys plus the derived
+# receipt_identity and receipt_digest). Output bytes and output_digest stay the pre-E3 values.
 _PRE_E3 = {
     "example": {
         "files": {
@@ -280,7 +284,7 @@ _PRE_E3 = {
             "example.yaml": "61468b50430aa00062e67134f0e434e107260561534ebe594221bd9add0b0854",
         },
         "output_digest": "sha256:3ab88fd735ca2498dd85828a82d4a62f3c49e41e4b9ad6581be38d37725a0e45",
-        "receipt_digest": "sha256:61139c160af5952f0247b9f0e389c47447bc21fb914524fc34a3a7b7a7259347",
+        "receipt_digest": "sha256:bfb9500138457fed1b8e6c8943cf21500627b08f141b41f686de99f4faed64c2",
     },
     "all_text_targets": {
         "files": {
@@ -290,7 +294,7 @@ _PRE_E3 = {
             "agent.md": "732b9dedb56749bec6b61bbfa699c19eae4e1062d97e6674407f8f2723114ad5",
         },
         "output_digest": "sha256:38f61a7052bb96148a2e63112fb008d3fb4d33c83649f7b83436a83d64edec00",
-        "receipt_digest": "sha256:ec5c451adb6916f46bfae7e6ca3769e28e93a11c51e9c725c53e7c6ac516f5a4",
+        "receipt_digest": "sha256:962f72ef1236a4e1075d00aade18afd13c45a908c65ee287fc1ff855eaff8bd2",
     },
 }
 

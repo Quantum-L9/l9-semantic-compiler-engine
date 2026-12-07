@@ -32,8 +32,13 @@ from .engine.models import CompilationFailure
 from .engine.registry import CanonicalAuthority, SemanticRegistry
 from .passes.binding_selection import resolve_target_binding, select_target_binding
 from .passes.birth_ready import verify_birth_ready
+from .passes.implementation import IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE
 from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .passes.projection import (
+    MEMBERSHIP_CLOSURE_OPERATION,
+    MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+    MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE,
+    membership_closure_gate,
     projection_coordinates,
     result_from_criteria,
     verify_projection_artifact,
@@ -45,6 +50,7 @@ from .product.birth_closure import (
     write_birth_closure,
 )
 from .product.compiler import (
+    candidate_implementation_authority,
     check_repo_contracts,
     clear_implementation_build,
     clear_node_build,
@@ -54,6 +60,7 @@ from .product.compiler import (
     compile_repo_contracts,
     generate_product_lock,
     implementation_authority,
+    implementation_v2_gate,
     verify_node_build,
     write_implementation_build,
     write_node_build,
@@ -262,6 +269,30 @@ def main(argv=None):
         required=True,
         help="admitted target binding coordinate, e.g. l9.binding/python-gate-node@1",
     )
+    ib.add_argument(
+        "--pending-admission-gate",
+        default=None,
+        help=(
+            "emit the candidate l9.implementation-ir/v2 from the candidate schema at "
+            "--candidate-authority-revision; the value must be "
+            f"{IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE}. Output is labelled pending "
+            "admission, claims no operational realization, and no admitted consumer reads it. "
+            "Without it the admitted v1 output is produced, unchanged."
+        ),
+    )
+    ib.add_argument(
+        "--candidate-authority-root",
+        default=None,
+        help=(
+            "Quantum-L9/.github object store holding the v2 candidate (requires the gate); "
+            "separate from --authority-root, which keeps verifying the admitted lock"
+        ),
+    )
+    ib.add_argument(
+        "--candidate-authority-revision",
+        default=None,
+        help="exact Quantum-L9/.github commit of the v2 candidate (requires the gate and --authority-root)",
+    )
     nb = sub.add_parser(
         "node-build",
         help="Stages 13-15: ProductManifest -> ImplementationIR -> Python Gate Node package",
@@ -405,6 +436,7 @@ def main(argv=None):
     pj.add_argument("request")
     cm = sub.add_parser("compose")
     cm.add_argument("request")
+    gated = [pj, cm]
     synthesize = sub.add_parser(
         "schema-synthesize",
         help="generate non-authoritative schema candidates from explicitly pinned inputs",
@@ -456,6 +488,18 @@ def main(argv=None):
             )
         else:
             ap.add_argument("--artifact", required=True)
+        gated.append(ap)
+    for gp in gated:
+        gp.add_argument(
+            "--pending-admission-gate",
+            default=None,
+            help=(
+                "compile a candidate profile that uses the pending-admission "
+                f"{MEMBERSHIP_CLOSURE_OPERATION} selector operation; the value must be "
+                f"{MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE}. Output is labelled pending "
+                "admission and never claims admitted status. Without it the operation is refused."
+            ),
+        )
     derive = sub.add_parser(
         "schema-derive",
         help="observe a profile pair's selected payloads; never emits a schema",
@@ -627,7 +671,23 @@ def main(argv=None):
     if args.cmd == "implementation-build":
         # A refusal must never leave an earlier run's receipt claiming this directory passed.
         clear_implementation_build(args.output_dir)
+        candidate = None
         try:
+            if args.pending_admission_gate is not None:
+                # Refused before any input is read when the gate value is unknown.
+                implementation_v2_gate(args.pending_admission_gate)
+            elif (
+                args.candidate_authority_revision is not None
+                or args.candidate_authority_root is not None
+            ):
+                raise InvalidRequest(
+                    "a candidate authority is read only under the pending-admission gate",
+                    diagnostics={
+                        "candidate_authority_revision": args.candidate_authority_revision,
+                        "candidate_authority_root": args.candidate_authority_root,
+                        "gate": IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
+                    },
+                )
             product = compile_product(
                 topology_path=args.topology,
                 repository_path=args.repository_spec,
@@ -636,11 +696,19 @@ def main(argv=None):
                 contract_catalog_path=args.contract_catalog,
                 authority_root=args.authority_root,
             )
+            if args.pending_admission_gate is not None:
+                candidate = candidate_implementation_authority(
+                    args.authority_lock,
+                    gate=args.pending_admission_gate,
+                    authority_root=args.candidate_authority_root,
+                    candidate_revision=args.candidate_authority_revision,
+                )
             built = compile_implementation(
                 product,
                 authority_lock_path=args.authority_lock,
                 repository_path=args.repository_spec,
                 target_binding=args.target_binding,
+                candidate=candidate,
             )
             paths = write_implementation_build(built, args.output_dir)
         except SemanticCompilerError as exc:
@@ -656,18 +724,32 @@ def main(argv=None):
                 )
             )
             return 2
-        print(
-            yaml.safe_dump(
-                {
-                    "status": "realizable" if built.realizable else "unresolved",
-                    "realization_blockers": [
-                        b["obligation_ref"] for b in built.blockers
-                    ],
-                    "files": [str(p) for p in paths],
-                },
-                sort_keys=True,
+        report = {
+            "status": "realizable" if built.realizable else "unresolved",
+            "realization_blockers": [b["obligation_ref"] for b in built.blockers],
+            "files": [str(p) for p in paths],
+        }
+        if candidate is not None:
+            # Only under the gate, so default output is unchanged. Never "realizable": a candidate
+            # IR claims no admission and no operational realization.
+            report["status"] = (
+                "pending_admission"
+                if built.realizable
+                else "pending_admission_unresolved"
             )
-        )
+            report["pending_admission"] = {
+                "gate": candidate.label["gate"],
+                "status": candidate.label["status"],
+                "admitted": False,
+                "operational_realization": "not_claimed",
+                "candidate_authority_revision": candidate.label[
+                    "candidate_authority_revision"
+                ],
+                "admitted_authority_revision": candidate.label[
+                    "admitted_authority_revision"
+                ],
+            }
+        print(yaml.safe_dump(report, sort_keys=True))
         return 0 if built.realizable else 2
     if args.cmd == "node-build":
         out = Path(args.output_dir)
@@ -1168,6 +1250,16 @@ def _schema_derive_command(args) -> int:
 
 def _projection_command(args) -> int:
     """Canonical projection/composition surface: 0 complete PASS, 3 produced but not PASS, 2 failed."""
+    try:
+        with membership_closure_gate(args.pending_admission_gate):
+            return _gated_projection_command(args)
+    except SemanticCompilerError as exc:
+        # An unknown gate value, refused before any request is read.
+        return _emit_failure(exc, args.cmd)
+
+
+def _gated_projection_command(args) -> int:
+    """The projection commands, inside the caller's membership-closure gate (default: none)."""
     document = None
     try:
         if args.cmd in ("projection-coordinates", "verify-projection"):
@@ -1207,13 +1299,23 @@ def _projection_command(args) -> int:
             outcome = compiler.compose(CompositionRequest.from_dict(document))
     except SemanticCompilerError as exc:
         return _emit_failure(exc, args.cmd, document)
+    report = {
+        "status": outcome.status,
+        "operation": outcome.operation,
+        "result": outcome.result,
+        "governing_coordinates": outcome.governing_coordinates,
+    }
+    if args.pending_admission_gate is not None:
+        # Only under the opt-in, so default output is unchanged. A label, never admission.
+        report["pending_admission"] = {
+            "gate": args.pending_admission_gate,
+            "operation": MEMBERSHIP_CLOSURE_OPERATION,
+            "status": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+        }
     print(
         yaml.safe_dump(
             {
-                "status": outcome.status,
-                "operation": outcome.operation,
-                "result": outcome.result,
-                "governing_coordinates": outcome.governing_coordinates,
+                **report,
                 "artifacts": [
                     {
                         "ref": e.ref,
