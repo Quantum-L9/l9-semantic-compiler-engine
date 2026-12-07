@@ -42,4 +42,3 @@ content:
   schema: l9.semantic-compiler-authority-lock/v3
 lock: /tmp/claude-0/s/919897900319/scratchpad/w28/out2/r2/root/semantics.lock.yaml
 status: generated
-

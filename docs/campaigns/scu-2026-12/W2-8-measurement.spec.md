@@ -66,6 +66,10 @@ Report: [`W2-8-measurement.md`](W2-8-measurement.md).
 - **Stage 14 bindings.** Stage 14 is run with both `python-gate-node@1`, the binding earlier lanes
   used, and `python-dependency-package@1`, the candidate dependency binding. Both are refused at the
   same gate before any binding is consulted.
+- **Trailing blank line removed.** The repository's end-of-file fixer removed the trailing blank line
+  the CLI prints after its YAML. This applies to each committed `*.stdout` file and to
+  `witness-lowering.yaml`. Content is otherwise byte-for-byte the raw output, and `SHA256SUMS` pins
+  the committed bytes.
 - **Empty stderr files are not committed.** Every command wrote nothing to stderr, and the exit and
   stdout files carry every result.
 

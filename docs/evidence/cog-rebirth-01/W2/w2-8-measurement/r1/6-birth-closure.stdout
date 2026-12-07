@@ -9,4 +9,3 @@ message: the pinned binding catalog at revision 95015fcb19fa5125073d38b1f7060886
   admission at Quantum-L9/.github#305
 status: refused
 typed_failure: l9.semantic-compiler.error/UNRESOLVED_REFERENCE
-

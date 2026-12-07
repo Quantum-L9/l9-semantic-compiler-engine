@@ -138,4 +138,3 @@ result:
     - witness_expected_result_not_declared
     result: unresolved
     witness_ref: COG-W14
-

@@ -23,4 +23,3 @@ unknowns:
   field: distribution.artifact_forms
 - blocks: .l9/architecture.yaml metadata.role, identity.role
   field: repository.role
-

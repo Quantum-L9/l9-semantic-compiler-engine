@@ -11,4 +11,3 @@ diagnostics:
 message: ProductManifest does not satisfy the resolved-manifest gate
 status: refused
 typed_failure: l9.semantic-compiler.error/UNSATISFIED_PRECONDITION
-

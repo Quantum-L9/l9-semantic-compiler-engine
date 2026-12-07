@@ -64,7 +64,7 @@ listed in `r1/2-product-build.stdout`. W2-G, the same refusal, was recorded at
 `IMPL-IR-V2.spec.md:83-94`.
 
 **Witness lowering (RG-08, `passes/fixture_lowering.py` `lower_declared_witnesses`).**
-- Run over WS `validation.witnesses`: `witness-lowering.yaml`, sha256 `4ed66435…`.
+- Run over WS `validation.witnesses`: `witness-lowering.yaml`, sha256 `59e726f2…`.
 - The result is 0 cases, 0 refusals and 14 UNRESOLVED.
 - Each witness carries the reasons `witness_polarity_not_declared`, `witness_clause_not_cited`,
   `witness_input_not_declared` and `witness_expected_result_not_declared`.
