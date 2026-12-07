@@ -47,8 +47,14 @@ bundles to this repository byte for byte, so anyone can verify them from a clone
       commands.
 - [ ] Size is reported, not trimmed: the directory is about 1.1 MB, 73 files.
 
+## CC-1 addendum (after the auditor's count was relayed)
+
+- [ ] `CAND-C2-CC1/` states the unit of the CAND-C2 counts (the declared manifest closure, `cand_a2.py:44-95`) and why the admitted column falls while the totals grow (121 → 123 → 126).
+- [ ] It reports the auditor's (a)/(b)/(c) under an instrumented `_GitObjectStore.blob_at` at compiler `9ce57a23`, and they equal the auditor's 82/0/0, 84/10/2 and 86/13/2.
+- [ ] It names the 5 at #324 and says they are not coordinate sources. It corrects the CAND-A2 to CAND-A5 description of the unit and changes no past count.
+- [ ] `CAND-C2/` is unchanged (`sha256sum -c` still passes), and `CAND-C2-CC1/` passes its own `sha256sum -c`.
+
 ## Not in scope
 
 - Re-running either candidate.
-- Answering CC-1. The auditor's exact count is pending from the CTO.
 - Any change to the receipts' content.

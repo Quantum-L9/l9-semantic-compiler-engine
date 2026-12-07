@@ -67,3 +67,18 @@ diff -r $S/out-A $S/out-B   # each out-<p>/result.json equals CAND-F02/result.js
 
 Each driver loads its sibling drivers by path (`cand_c2.py` loads `cand_a.py` and `cand_a2.py`),
 so run it from the `driver/` directory where they sit together.
+
+## CAND-C2-CC1: CC-1 addendum (units and the auditor's rule)
+
+`CAND-C2-CC1/` answers the auditor's CC-1 discrepancy without modifying `CAND-C2/`.
+
+- **What the CAND-C2 counts were:** admitted / candidate_changed / candidate_new over the
+  *declared* manifest closure (`CAND-C2/driver/cand_a2.py:44-95`). The declared totals are 121,
+  123 and 126.
+- **The auditor's rule, measured:** under an instrumented `_GitObjectStore.blob_at`, the counts are
+  82/0/0, 84/10/2 and 86/13/2, matching the auditor.
+- **The "5 vs 2" at #324:** the receipt's 5 are new schema files, none of them a coordinate source.
+  The 2 are the two coordinate sources whose blob differs (actor_registry, surface_registry).
+
+Verify with `(cd CAND-C2-CC1 && sha256sum -c SHA256SUMS)`. The tarball sha256 is
+`77c8d7c11f10a5f2ea4bde10d80e34b32b9297aea26abec9f6d6ee74fc26e149`.
