@@ -40,6 +40,8 @@ import ast
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from .conformance import REPOSITORY_STRUCTURE_REALIZED
+
 BIRTH_READY_SCHEMA = "l9.semantic-compiler.birth-ready/v1"
 SERVER_ENTRYPOINT_OBLIGATION = "server_entrypoint"
 ASGI_FACTORY = "build_app"
@@ -270,6 +272,8 @@ def verify_birth_ready(
                 "detail": "the ProductManifest is not resolved; a build does not discharge it",
             }
             for gap in gaps
+            # W2-3: birth realizes the declared roots; realization is judged after birth.
+            if gap != f"resolved_manifest_gate:{REPOSITORY_STRUCTURE_REALIZED}"
         )
     for entry in _blocking_unknowns(birth):
         missing.append({"obligation": "node.birth.unknown", **entry})
