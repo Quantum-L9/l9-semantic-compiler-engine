@@ -53,7 +53,8 @@ SUCCESSORS = (AUDITOR, PLANNER_VALUE)
 
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -77,7 +78,8 @@ def _independent_membership(
     roots: set[str] = set()
     for selector in profile["sources"]["contracts"]["selectors"]:
         match = _EXACT_ID.match(selector)
-        assert match and match.group(1) == "contracts", selector
+        assert match, selector
+        assert match.group(1) == "contracts", selector
         roots.add(match.group(2))
     wanted: set[str] = set()
     for selector in profile["sources"]["invariants"]["selectors"]:
@@ -90,7 +92,8 @@ def _independent_membership(
                     wanted.update(contract["source_invariants"])
             continue
         match = _EXACT_ID.match(selector)
-        assert match and match.group(1) == "invariants", selector
+        assert match, selector
+        assert match.group(1) == "invariants", selector
         wanted.add(match.group(2))
     ledger_ids = [record["id"] for record in ledgers["invariants"]]
     assert wanted <= set(ledger_ids), sorted(wanted - set(ledger_ids))
@@ -350,7 +353,8 @@ def test_admitted_successors_project_without_the_switch(
     criterion = receipt["verification_basis"]["criteria"]["membership_closure"]
     assert criterion["admission"]["status"] == "admitted"
     assert criterion["admission"]["selector_model"]["path"] == SELECTOR_MODEL_V2_PATH
-    assert "pending_admission" not in criterion and "candidate" not in criterion
+    assert "pending_admission" not in criterion
+    assert "candidate" not in criterion
     assert (
         receipt["verification_basis"]["criteria"]["payload_schema"]["schema"]
         == "l9.projection.strategic-planner-value/v2"
@@ -365,8 +369,9 @@ def test_admitted_successors_project_without_the_switch(
 def test_admission_covers_only_the_exact_successors(admitted) -> None:
     """A profile outside the admitted successor set that uses the operation stays refused."""
     admitted.add_closure_successor(p2.AUDITOR_V1, p2.AUDITOR_PROBE)
+    opened = admitted.open()
     with pytest.raises(UnknownSemanticOperator) as raised:
-        projection_pass.resolve_projection_profile(admitted.open(), p2.AUDITOR_PROBE)
+        projection_pass.resolve_projection_profile(opened, p2.AUDITOR_PROBE)
     assert raised.value.diagnostics["profile_ref"] == p2.AUDITOR_PROBE
     assert sorted(SUCCESSORS) == raised.value.diagnostics["admitted_successors"]
 
@@ -394,8 +399,9 @@ def test_admitted_mode_requires_the_authority_to_declare_the_admitted_selector_m
         # Re-pin the new bytes so only the declared syntax is wrong.
         admission = _admission_for(authority)
     monkeypatch.setattr(projection_pass, "MEMBERSHIP_CLOSURE_ADMISSION", admission)
+    opened = authority.open()
     with pytest.raises(UnknownSemanticOperator) as raised:
-        projection_pass.resolve_projection_profile(authority.open(), AUDITOR)
+        projection_pass.resolve_projection_profile(opened, AUDITOR)
     assert raised.value.diagnostics["operation"] == "reference_closure"
 
 
@@ -404,9 +410,10 @@ def test_successors_are_refused_while_pending_and_outside_the_switch(
 ) -> None:
     authority = p2.Authority(tmp_path / "authority")
     p2._apply_candidate(authority)
+    opened = authority.open()
     for successor in SUCCESSORS:
         with pytest.raises(UnknownSemanticOperator) as raised:
-            projection_pass.resolve_projection_profile(authority.open(), successor)
+            projection_pass.resolve_projection_profile(opened, successor)
         assert "pending admission" in str(raised.value)
 
 
@@ -558,7 +565,8 @@ def test_strategic_planner_value_v2_membership_delta_is_exactly_l9_derived_001(
                 successor_ids,
             )
     added, removed, members = deltas[PLANNER_VALUE]
-    assert added == ["L9-DERIVED-001"] and removed == []
+    assert added == ["L9-DERIVED-001"]
+    assert removed == []
     assert members["L9-DERIVED-001"] == "required_by:l9.contract/projection@1"
     assert added == INTENDED[PLANNER_VALUE]["added_over_predecessor"]
     assert deltas[AUDITOR][:2] == ([], [])
@@ -640,5 +648,6 @@ def test_a_provisional_admission_pin_refuses_the_candidate_selector_model_bytes(
     )
     declared = authority.open().compiler_catalog(projection_pass.SELECTOR_MODEL_V2_REF)
     assert declared.digest != "sha256:" + pin["file_sha256"]
+    opened = authority.open()
     with pytest.raises(UnknownSemanticOperator):
-        projection_pass.resolve_projection_profile(authority.open(), AUDITOR)
+        projection_pass.resolve_projection_profile(opened, AUDITOR)
