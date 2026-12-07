@@ -129,6 +129,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/scu_2026_12_audit/test_audit_131_w2_1_budget_basis.py \
 		tests/scu_2026_12_audit/test_audit_133_w2_2_probe_digests.py \
 		tests/scu_2026_12_audit/test_audit_135_self_projection_digest.py \
+		tests/scu_2026_12_audit/test_audit_143_w2_8_e1_revision.py \
 		tests/test_a04b_revision_coherence.py \
 		tests/test_agent_instructions_claude.py \
 		tests/test_authority_pin_move.py \
