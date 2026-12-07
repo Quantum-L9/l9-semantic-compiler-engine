@@ -27,11 +27,11 @@ The Cog-local strengthening is written in one new file: `docs/evidence/cog-rebir
 | COG-W01, all mandatory satisfied | WS L68 (baseline persists), L114-117 (satisfied_coverage), L118-124 (residual), L324-337 (report, `authorization_granted: false`) | No. "Trusted witness" and the record and report shapes are undetermined | B01, B02, B10 | Yes |
 | COG-W02, one mandatory witness absent | WS L118-121, L306-307 (successful report can be unresolved), requirement_model L19-20 (non-compensable; preferences do not satisfy hard) | Partly; aggregation is undetermined | B02, B07, B10 | Yes, with B07 interim (UG-1) |
 | COG-W03, stale, mismatched or invalid witness | WS L85-87, L114-117, L164; `provenance-and-coordinate@1` (non_current) | No. Which coordinates must match is undetermined | B02 (c) | Yes |
-| COG-W04, self-declared satisfied flag | WS L85-87, L164 | No. "Trusted" is undetermined | B02 (d) | Yes |
+| COG-W04, self-declared satisfied flag | WS L85-87, L164 | No. "Trusted" is undetermined | B02 (d), INTERIM consumer reading pending Foundation R5-4 (UG-3) | Yes |
 | COG-W05, equivalent requirements from two sources | WS L105-107; requirement_model L73-74 | No. There is no semantic-equivalence merge criterion | B03, not authored | **No: PENDING (U-06 admission)** |
 | COG-W06, unknown activation condition | WS L76-78, L110-113, L121 | No. Establishing a condition is predicate satisfaction | B04, not authored | **No: PENDING (U-05 admission)**. Generic activation field is also routed as UG-2 |
 | COG-W07, optional missing, hard satisfied | WS L118-121 ("Optional opportunities do not block"), L160-161; requirement_model L20, L75 | Partly; the report location is undetermined | B07 (soft excluded from overall result), B10 `optional_unmet` | Yes |
-| COG-W08, irrelevant evidence or reordering | WS L125-139 (identity binds and excludes); prior-authoring-spec deterministic_boundary.invariance ("exact digest law must resolve before implementation") | No. canonical_json keeps sequence order and no digest law is named for this record | B05 | Yes |
+| COG-W08, irrelevant evidence or reordering | WS L125-139 (identity binds and excludes); prior-authoring-spec deterministic_boundary.invariance ("exact digest law must resolve before implementation") | No. canonical_json keeps sequence order and no digest law is named for this record | B05, INTERIM consumer reading pending U-07 (UG-4) | Yes |
 | COG-W09, material change during fulfillment | WS L251-255, L304-305, L316-322; `provenance-and-coordinate@1` | Partly; the replan record form is undetermined | B05, B06 | Yes |
 | COG-W10, new witness, unchanged demand | WS L136-139, L276-277 | Partly; the result-coordinate form is undetermined | B05 (evidence excluded), B10 `result_coordinates` | Yes |
 | COG-W11, memory vs rule; unauthorized capability | WS L39-47, L162-165, L300, L337 | Yes. B09 only restates these as checkable behavior | B09 (restatement) | Yes |
@@ -46,10 +46,10 @@ The Cog-local strengthening is written in one new file: `docs/evidence/cog-rebir
 | Clause | Gap in the roots | Justification |
 |---|---|---|
 | B01 | No field-level input shape | The admitted requirement_entry and resolution_record are reused. Nothing new is defined globally. |
-| B02 | "Trusted" is undefined | Satisfaction becomes a checkable relation over supplied records. Cog evaluates no predicate itself (WS L39-47). |
+| B02 | "Trusted" is undefined | Satisfaction becomes a checkable relation over supplied records. Cog evaluates no predicate itself (WS L39-47). **B02 (d) is INTERIM:** a consumer reading pending Foundation R5-4, evidence obligations (UG-3). It settles no meaning. |
 | B03 | "Proven equivalent" has no criterion | **Not authored**: PENDING admission of U-06. Cog merges nothing. |
 | B04 | No activation relation | **Not authored** (master ruling): condition truth is predicate satisfaction, U-05. A requirement with a declared condition goes to unresolved_applicability (restates WS L78). |
-| B05 | No digest law named; canonical_json keeps order | The admitted canonical_json and semantic_digest are adopted by reference (as fixture_ir and product_manifest do), plus a Cog-local sort rule. |
+| B05 | No digest law named; canonical_json keeps order | The admitted canonical_json and semantic_digest are adopted by reference (as fixture_ir and product_manifest do), plus a Cog-local sort rule. **INTERIM:** a consumer reading pending U-07 (UG-4). U-07 is a typed UNKNOWN owned by the semantic authority, no digest basis is chosen, and B05 settles no meaning. |
 | B06 | Replan reason has no form | Records the differing B05 fields. |
 | B07 | No aggregation across per-requirement results | Interim only, pending UG-1. Cog assigns no `unsat` (U-05, U-06). |
 | B08 | Budget has no unit; W13 leaves blocked and partial both open | Entry count is the only unit the record model defines. It narrows W13 to the explicit refusal L91 permits, because a partial report would need an entry-selection rule the roots lack. The roots themselves permit safe partial reporting (L91, L306-307, L312). |
@@ -96,10 +96,10 @@ These are routed to the CTO for the compiler or `.github` owner. They are not de
 
 | Id | Deficiency | Owner | Interim in Cog |
 |---|---|---|---|
-| UG-1 | `resolution_model.yaml` defines five results but no aggregation or precedence across a set of per-requirement results. Every resolver that reports one overall result needs this, so it is generic. | `.github` semantic owner | B07 precedence, explicitly interim; replaced by the owner's rule |
-| UG-2 | `requirement_entry_contract` has no conditional-applicability (activation) field, although conditional requirements are generic | `.github` semantic owner | B04 Cog-local relation |
-| UG-3 | `requirement_entry.evidence_requirement` is untyped, so "which verifier is trusted for this requirement" has no admitted shape | `.github` semantic owner | B02 (d) reads it as a declared verifier set |
-| UG-4 | canonical_json and semantic_digest are defined inside `projection_engine_contract.yaml` and adopted per artifact by reference. There is no global digest law for derived records ("applicable existing canonicalization and digest law", WS L136). | `.github` semantic owner | B05 adopts by reference |
+| UG-1 | `resolution_model.yaml` defines five results but no aggregation or precedence across a set of per-requirement results. Every resolver that reports one overall result needs this, so it is generic. | `.github` semantic owner. Foundation routing: a new generic aggregation residual | B07 precedence, INTERIM; settles no meaning and is replaced by the owner's rule |
+| UG-2 | `requirement_entry_contract` has no conditional-applicability (activation) field, although conditional requirements are generic | `.github` semantic owner. Foundation routing: folded into R5-7 (applicability) | B04, not authored (PENDING U-05) |
+| UG-3 | `requirement_entry.evidence_requirement` is untyped, so "which verifier is trusted for this requirement" has no admitted shape | `.github` semantic owner. Foundation routing: folded into R5-4 (evidence obligations) | B02 (d) reads it as a declared verifier set, INTERIM consumer reading; settles no meaning |
+| UG-4 | canonical_json and semantic_digest are defined inside `projection_engine_contract.yaml` and adopted per artifact by reference. There is no global digest law for derived records ("applicable existing canonicalization and digest law", WS L136). | `.github` semantic owner. Foundation routing: stays U-07, a typed UNKNOWN | B05 adopts by reference, INTERIM consumer reading; no digest basis is chosen |
 | (existing) | WorkflowSpec schema and calculus not admitted (W2-RESOLVE, WS U03) | `.github` semantic owner | none |
 
 ## What this lane does not do

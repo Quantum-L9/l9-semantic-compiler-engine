@@ -1,0 +1,49 @@
+# Synthetic dependency product declaration for the W2-RG08 witnesses (tests only).
+product_ref: urn:example:product/rg08-parity
+interfaces:
+  public_programmatic_surfaces:
+  - id: parity
+    capability_ref: urn:example:capability/parity
+    contract_ref: urn:example:contract/parity@1
+  actions: []
+law_index:
+- law_ref: urn:example:law/parity-classifies-integers
+  law_kind: product_invariant
+  statement: An integer is classified even or odd.
+  verification_class: fixture_replay
+- law_ref: urn:example:law/parity-refuses-non-integers
+  law_kind: product_invariant
+  statement: A value that is not an integer is refused.
+  verification_class: fixture_replay
+witnesses:
+- id: W-even
+  polarity: positive
+  cites: [urn:example:law/parity-classifies-integers]
+  input: {operation: parity, request: {value: 4}}
+  expected:
+  - {path: status, predicate: equals, operand: ok}
+  - {path: parity, predicate: equals, operand: even}
+- id: W-odd
+  polarity: positive
+  cites: [urn:example:law/parity-classifies-integers]
+  input: {operation: parity, request: {value: 7}}
+  expected:
+  - {path: parity, predicate: equals, operand: odd}
+  - {path: code, predicate: is_absent}
+- id: W-refuse-string
+  polarity: negative
+  cites: [urn:example:law/parity-refuses-non-integers]
+  input: {operation: parity, request: {value: "4"}}
+  expected:
+  - {path: status, predicate: equals, operand: refused}
+  - {path: code, predicate: equals, operand: NOT_AN_INTEGER}
+  - {path: parity, predicate: is_absent}
+- id: W-prose-only
+  polarity: positive
+  cites: [urn:example:law/parity-classifies-integers]
+  input: {operation: parity, request: {value: 2}}
+- id: W-uncited
+  polarity: negative
+  input: {operation: parity, request: {value: null}}
+  expected:
+  - {path: status, predicate: equals, operand: refused}

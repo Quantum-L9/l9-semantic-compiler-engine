@@ -1,0 +1,48 @@
+schema: l9.evidence-supersession/v1
+id: cog-rebirth-01/W2/u01-corrected
+ruling: >-
+  Foundation ruling U-01: a RepositorySpec's product_binding.product_ref equals the bound topology's
+  product.id, following the admitted precedent Quantum-L9/.github@95015fcb
+  semantics/product_kinds.yaml:163 (subject_product_ref_equals_declared_product_id). The same
+  correction applies to the WorkflowSpec's workflow.product_ref (CTO ANSWER U01-1).
+decision: >-
+  CTO ANSWER U01-1 = (b). Captured evidence is never rewritten. This directory adds the corrected
+  inputs as a new, separately pinned input set; the captured files stay byte-identical.
+supersedes:
+  - path: docs/evidence/cog-rebirth-01/W2/run1/product/repository-spec.yaml
+    sha256: 23a408eb203f3f2d1df125ec5cdb6f5e50c1838499d2f87419dbb75efcef2833
+    field: product_binding.product_ref
+    was: l9.product/l9-cognitive-runtime
+    superseded_by: repository-spec.yaml
+  - path: docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/repository-spec.yaml
+    sha256: 23a408eb203f3f2d1df125ec5cdb6f5e50c1838499d2f87419dbb75efcef2833
+    field: product_binding.product_ref
+    was: l9.product/l9-cognitive-runtime
+    superseded_by: repository-spec.yaml
+  - path: docs/evidence/cog-rebirth-01/W2/run1/product/workflow-spec.yaml
+    sha256: 71b294d6e3fb872ee6f5afefd9cf1af673b2b4358c8ec85600a97834793bc5b9
+    field: workflow.product_ref
+    was: l9.product/l9-cognitive-runtime
+    superseded_by: workflow-spec.yaml
+  - path: docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/workflow-spec.yaml
+    sha256: 71b294d6e3fb872ee6f5afefd9cf1af673b2b4358c8ec85600a97834793bc5b9
+    field: workflow.product_ref
+    was: l9.product/l9-cognitive-runtime
+    superseded_by: workflow-spec.yaml
+corrected:
+  product_ref: l9.cognitive-runtime
+  topology_product_id: l9.cognitive-runtime
+carried_byte_identical:
+  - product-topology.yaml
+  - semantics.lock.yaml
+  - authority/
+pins: SHA256SUMS
+captured_evidence_unchanged:
+  - docs/evidence/cog-rebirth-01/W2/run1/product.sha256
+  - docs/evidence/cog-rebirth-01/W2/run1/out/input.sha256
+  - docs/evidence/cog-rebirth-01/W2/run2/product.sha256
+  - docs/evidence/cog-rebirth-01/W2/run2/out/input.sha256
+  - docs/evidence/cog-rebirth-01/W2/run3-conf/product.sha256
+  - docs/evidence/cog-rebirth-01/W2/run3-conf/out/input.sha256
+  - docs/evidence/cog-rebirth-01/pack-v0.4/SHA256SUMS.txt
+  - docs/evidence/cog-rebirth-01/pack-v0.4/capture.yaml
