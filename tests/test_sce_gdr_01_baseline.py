@@ -174,9 +174,10 @@ def test_product_build_reads_exactly_the_recorded_closure(
     )
     assert code == 2
     assert product | node == frozenset(ADMITTED_CLOSURE) | REPOSITORY_CLOSURE
+    # W2-RG03: the binding catalog also feeds a dependency product's distribution plan
+    # (repository-operations-pyproject@1), so it is read by product-build and is not Node-only.
     assert node - product == frozenset(
         {
-            "authority/admitted/.github/binding_catalog.yaml",
             "authority/admitted/.github/implementation_ir.schema.yaml",
             "authority/admitted/.github/technology_capabilities.yaml",
         }
