@@ -65,21 +65,31 @@ BASE_NODE_SELECTION = {
 # and manifest embed compiler_version, so these pins moved from their 0.18.0 values. Proof: with
 # only SemanticCompiler.version set back to 0.18.0, this closure reproduces every 0.18.0 pin
 # (docs/release/v0.19.0/NODE-IDENTITY.md). Values are tool output, not typed.
+# W2-3 (scu-2026-12) re-pin: repository_structure_realized now reads false on this specimen, so
+# the product manifest's only changed fields are that gate (true -> false) and its unresolved
+# entry. Every pin moved here is a digest bound to that manifest: closure.json,
+# conformance-ir.json, fixture-ir.json, suite/l9_conformance_cases.json and BASE_NODE_MANIFEST.
+# The requirements and the other suite files are unchanged. Previous values (origin/main
+# 9ce57a2), in that order: 6a5db6b94908564dba3945605b381a0943dac3e638e6062909ec46a50ca2e7f9,
+# b407537518f1a15ed468e265d0e04fa491a362385cced90e7b78090f7a964b3d,
+# ebb90aaf4caba8477ac59bb4db2efd13fa3b3ac0fb9a54133a2e388dd5f90350,
+# 7c89f037fd5f489e962cf3828b30ac301d0256b98fe8b1f72ea8c8cdacd6b4c7,
+# sha256:a8c0e81027037c6b3f420c9e5f8a4600e76e2037b53bc665ee97fbd333073880.
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "6a5db6b94908564dba3945605b381a0943dac3e638e6062909ec46a50ca2e7f9"
+        "30a6992c59aeb7ef66d55bd9ad4f0bb0d94065d8705b5c04513b88355743a403"
     ),
     "conformance-ir.json": (
-        "b407537518f1a15ed468e265d0e04fa491a362385cced90e7b78090f7a964b3d"
+        "eefd0d1834c1bcf194b3712c61a2a9a470f2fb79a6edf98a6c3265c03c1c1c21"
     ),
     "fixture-ir.json": (
-        "ebb90aaf4caba8477ac59bb4db2efd13fa3b3ac0fb9a54133a2e388dd5f90350"
+        "116bcddb2339978f9f750c1dc1a5c4e86662079e40f66eb58b5aa2172bf6d478"
     ),
     "suite/conftest.py": (
         "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07"
     ),
     "suite/l9_conformance_cases.json": (
-        "7c89f037fd5f489e962cf3828b30ac301d0256b98fe8b1f72ea8c8cdacd6b4c7"
+        "aec91cafea2844020e8f66ff6f1dee5845a648744366f3f20e16e5e37f051e50"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -92,7 +102,7 @@ BASE_NODE_REQUIREMENTS = (
     "4aca09514ac50ef195f5979f2d22c8e49d50c85a272859d2cc578a9495489b64"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:a8c0e81027037c6b3f420c9e5f8a4600e76e2037b53bc665ee97fbd333073880"
+    "sha256:56fcfbb16e8b2ea8e1502cd358bfd214de0250a748c5c9caccc7e327d4481cdc"
 )
 
 
