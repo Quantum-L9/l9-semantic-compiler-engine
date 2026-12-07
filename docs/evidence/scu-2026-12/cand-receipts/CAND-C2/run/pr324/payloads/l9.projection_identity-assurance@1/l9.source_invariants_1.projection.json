@@ -1,0 +1,88 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.19.0"
+  },
+  "payload": {
+    "invariants": [
+      {
+        "id": "L9-AUTH-001",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "No component may expand its own authority.\n"
+      },
+      {
+        "id": "L9-OWNER-001",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "Within a given semantic scope and revision, each canonical concept has one authoritative owner; mirroring, projection, consumption, implementation, dependency, co-location, or execution by another component does not by itself transfer ownership or create a competing canonical source.\n"
+      },
+      {
+        "id": "L9-UNKNOWN-001",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "Missing, unknown, unresolved, conflicting, unavailable, or unproven inputs, claims, or results remain explicit; they must not be silently coerced, reconciled, or treated as establishing a value, compatibility, validity, authorization, or success. An applicable authoritative rule may resolve a conflict, but authority does not manufacture missing evidence or establish an unproven claim.\n"
+      },
+      {
+        "id": "L9-PROV-001",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "Every derived semantic artifact must preserve enough provenance to resolve its authoritative inputs and the declared transformations and coordinates that produced it.\n"
+      },
+      {
+        "id": "L9-COORD-001",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "A derived result is valid only against its declared governing coordinates; a material coordinate change makes it non-current until compatibility is proven or it is recomputed.\n"
+      },
+      {
+        "id": "L9-IDENTITY-001",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "A change of representation, provider, implementation, transport, or storage does not by itself change semantic identity.\n"
+      },
+      {
+        "id": "L9-REVISION-001",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "The semantic content of an admitted revision is immutable; correction or change creates a successor or supersession rather than rewriting prior meaning.\n"
+      },
+      {
+        "id": "L9-IDENTITY-002",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "Identity dimensions including product, release, runtime, constellation, actor, and surface identity have distinct semantics; equality of string representation does not make two identity kinds equivalent."
+      },
+      {
+        "id": "L9-IDENTITY-003",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "Governance profile, adapter identity, provider identity, transport identity, and surface identity must not be substituted for ActorIdentity or used as consequential operation authorship."
+      },
+      {
+        "id": "L9-IDENTITY-004",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "Dynamic identity resolution must be evidence-bound and canonical for its scope; downstream consumers must consume a valid IdentityAssertion rather than independently re-derive identity from the same runtime evidence."
+      },
+      {
+        "id": "L9-IDENTITY-005",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "Unknown or ambiguous ActorIdentity must remain explicit and fail closed when consequential authorship, authorization, memory attribution, or receipt attribution requires a resolved actor."
+      },
+      {
+        "id": "L9-IDENTITY-006",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "IdentityAssertion must preserve the exact evidence, resolver, governing coordinates, and provenance supporting the resolved identity dimensions; material evidence or coordinate change invalidates currentness."
+      }
+    ]
+  },
+  "projection_digest": "sha256:9b9617eeb98e48ef798f334c6bcfafa1bd7c128e1ef554b29f3abdebf47a59ca",
+  "projection_profile_digest": "sha256:e5b099a569fbdd49e75d715ed982460b6f30d9bd805cc17264d91aa2b865a32d",
+  "projection_profile_ref": "l9.projection/identity-assurance@1",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+  "source_ref": "l9.source/invariants@1"
+}
