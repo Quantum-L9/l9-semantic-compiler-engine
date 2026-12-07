@@ -22,6 +22,7 @@ from l9_semantic_compiler.passes.conformance import (
     FIXTURE_IR_VALID,
     POST_BUILD_GATES,
     REFUSED,
+    REPOSITORY_STRUCTURE_REALIZED,
 )
 from l9_semantic_compiler.passes.implementation import (
     POST_BUILD_STAGES,
@@ -52,7 +53,12 @@ def _failing(**extra):
 
 
 def test_the_post_build_gates_are_exactly_the_stage_8_and_12_gates():
-    assert POST_BUILD_GATES == {FIXTURE_IR_VALID, CONFORMANCE_IR_VALID}
+    # W2-3 (CTO ruling): repository_structure_realized is post-realization evidence too.
+    assert POST_BUILD_GATES == {
+        FIXTURE_IR_VALID,
+        CONFORMANCE_IR_VALID,
+        REPOSITORY_STRUCTURE_REALIZED,
+    }
     assert POST_BUILD_STAGES == {"final_conformance", "product_admission"}
 
 
@@ -70,10 +76,11 @@ def test_failing_stage_8_and_12_gates_refuse_final_conformance_and_admission_by_
 
 
 def test_any_other_failing_gate_still_refuses_the_build_as_before():
-    manifest = _failing(repository_structure_realized=False)
+    # W2-3: repository_structure_realized is now a post-build gate; another gate stands in.
+    manifest = _failing(capability_closure_resolved=False)
     assert manifest_gate_failures(manifest, resolved=False) == [
         "product_build_unresolved",
-        "repository_structure_realized",
+        "capability_closure_resolved",
         "manifest_unresolved_not_empty",
     ]
 
@@ -142,10 +149,12 @@ def test_node_build_proceeds_while_acceptance_stays_refused(tmp_path):
         workflow_path=args["workflow_path"],
     )
     assert node.manifest["realized"] is False
+    # W2-3: this fixture's declared roots are unrealized, a third post-build failure by name.
+    unrealized = sorted([*BOTH, REPOSITORY_STRUCTURE_REALIZED])
     assert (
         post_build_gate_failures(manifest, product.resolved, "final_conformance")
-        == BOTH
+        == unrealized
     )
     assert post_build_gate_failures(
         manifest, product.resolved, "product_admission"
-    ) == [*BOTH, "manifest_not_resolved"]
+    ) == [*unrealized, "manifest_not_resolved"]

@@ -30,6 +30,8 @@ from l9_semantic_compiler.product.compiler import (
     compile_product,
 )
 
+REALIZATION_GAP = "resolved_manifest_gate:repository_structure_realized"  # W2-3
+
 
 def _pin_test_lock(args, *, tamper=False):
     lock_path = Path(args["authority_lock_path"])
@@ -64,7 +66,8 @@ def test_production_lock_records_schema_unbound_without_gate_effect():
 
 def test_state_specimen_stays_resolved_with_schema_unbound(tmp_path):
     build = compile_product(**_specimen_args(tmp_path))
-    assert build.resolved is True, build.unresolved
+    # W2-3: the specimen's declared roots are unrealized; that named gap is its only one.
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved
     assert _stages(build)["fixtures"]["status"] == SCHEMA_UNBOUND
 
 
@@ -72,7 +75,7 @@ def test_pinned_schemas_without_fixture_cases_record_none_declared(tmp_path):
     args = _specimen_args(tmp_path)
     _pin_test_lock(args)
     build = compile_product(**args)
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
     assert _stages(build)["fixtures"]["status"] == NONE_DECLARED
     assert _stages(build)["conformance"]["status"] == STAGE_12_NOT_COMPILED
 
@@ -100,11 +103,13 @@ def test_declared_fixtures_that_cannot_be_lowered_are_refused_and_gate_fails(tmp
     assert f"resolved_manifest_gate:{CONFORMANCE_IR_VALID}" in build.unresolved
     manifest = build.product_manifest
     both = sorted([CONFORMANCE_IR_VALID, FIXTURE_IR_VALID])
+    # W2-3: the specimen's declared roots are also unrealized, a third post-build gate by name.
+    named = sorted([*both, REALIZATION_GAP.removeprefix("resolved_manifest_gate:")])
     assert (
-        post_build_gate_failures(manifest, build.resolved, "final_conformance") == both
+        post_build_gate_failures(manifest, build.resolved, "final_conformance") == named
     )
     assert post_build_gate_failures(manifest, build.resolved, "product_admission") == [
-        *both,
+        *named,
         "manifest_not_resolved",
     ]
     # The build boundary: neither gate refuses implementation-build.

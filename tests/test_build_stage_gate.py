@@ -40,6 +40,7 @@ from l9_semantic_compiler.product.compiler import (
     write_product_build,
 )
 
+REALIZATION_GAP = "resolved_manifest_gate:repository_structure_realized"
 LATER = {
     "id": "CTR_FINAL_CONFORMANCE",
     "subject": "conformance.profile_refs",
@@ -204,7 +205,8 @@ def test_contradictory_records_refuse():
 def test_a_resolved_product_keeps_its_manifest_shape(tmp_path):
     """No material unknown, no new field: every existing manifest digest is unchanged."""
     product = _product(_declared(tmp_path))
-    assert product.resolved is True
+    # W2-3: the fixture's declared roots are unrealized; that named gate is its only gap.
+    assert product.unresolved == (REALIZATION_GAP,), product.unresolved
     assert "unresolved_unknowns" not in product.product_manifest
 
 
@@ -218,12 +220,11 @@ def test_a_failed_unknowns_gate_with_no_record_is_never_set_aside():
 
 
 def test_any_other_failing_gate_still_refuses():
-    manifest = _manifest(LATER, gate=dict(GATE, repository_structure_realized=False))
-    manifest["unresolved"].append(
-        "resolved_manifest_gate:repository_structure_realized"
-    )
+    # W2-3: repository_structure_realized is now a post-build gate; another gate stands in.
+    manifest = _manifest(LATER, gate=dict(GATE, capability_closure_resolved=False))
+    manifest["unresolved"].append("resolved_manifest_gate:capability_closure_resolved")
     assert manifest_gate_failures(manifest, resolved=False) == [
-        "repository_structure_realized"
+        "capability_closure_resolved"
     ]
 
 

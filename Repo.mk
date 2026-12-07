@@ -95,6 +95,8 @@ REPO_TEST_SLOW += tests/test_schema_synthesis_diagnostic.py
 REPO_TEST_SLOW += tests/test_schema_synthesis_end_to_end.py
 # External runtime: needs an l9-state checkout (L9_STATE_SOURCE), its interpreter and mongod; the repository's most expensive test when provisioned (skips without it, 1.7 s).
 REPO_TEST_SLOW += tests/test_state_runtime_acceptance.py
+# Expense, 10.6 s: W2-3 birth before realization: compiles the A10 State specimen and its birth closure.
+REPO_TEST_SLOW += tests/test_w2_3_birth_before_realization.py
 
 # make-v2's bounded pull-request selection. Core's required check runs this,
 # not repo-test, on pull requests, merge groups and pushes; its expense judge
@@ -207,6 +209,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_suite_baseline.py \
 		tests/test_target_contract_index.py \
 		tests/test_tooling_profile.py \
+		tests/test_w2_3_structure_realized.py \
 		tests/test_w2_rg03_distribution_plan.py \
 		tests/test_w2_rg08_witness_local_call.py \
 		tests/test_workflow_spec_seed_schema.py \
