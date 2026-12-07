@@ -179,6 +179,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_release_identity.py \
 		tests/test_repo_test_fast_insertion_only.py \
 		tests/test_repository_operations.py \
+		tests/test_repository_spec_product_ref.py \
 		tests/test_runner_workdir.py \
 		tests/test_sce_gdr_01_baseline.py \
 		tests/test_sce_gdr_e1_missing_input.py \
