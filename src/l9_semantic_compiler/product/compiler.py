@@ -38,6 +38,7 @@ from ..engine.models import ArtifactPlan, TargetIR
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
 from ..passes.conformance import COMPILED, compile_conformance_stages
+from ..passes.declared_selection import selection_blocks_realization
 from ..passes.declared_sources import coordinate_contract_index
 from ..passes.distribution_plan import applies as distribution_plan_applies
 from ..passes.distribution_plan import distribution_plan
@@ -61,6 +62,7 @@ from ..passes.implementation import (
     implementation_ir_violations,
     lower_implementation_ir,
     realization_blockers,
+    select_declared_binding,
 )
 from ..passes.node_birth import (
     ARCHITECTURE_FILE,
@@ -3109,6 +3111,31 @@ def compile_implementation(
         if candidate is not None
         else implementation_authority(authority_lock_path)
     )
+    # W2-RG02: the target binding's declared selection, under the candidate route only. The admitted
+    # path passes no product kinds and never evaluates a selection, so its output is unchanged.
+    selection = (
+        select_declared_binding(
+            build.product_manifest,
+            resolved=build.resolved,
+            authority=authority,
+            binding_ref=target_binding,
+            product_kinds=_pinned_catalog(
+                _load_yaml_mapping(authority_lock_path, "semantics lock"),
+                Path(authority_lock_path).resolve().parent,
+                _PRODUCT_KIND_CATALOG,
+            ),
+        )
+        if candidate is not None
+        else None
+    )
+    if selection is not None:
+        # A label, never admission: the binding whose selection was evaluated is a candidate read at
+        # the exact candidate revision consumed, so a later candidate head can be rebound unambiguously.
+        selection = {
+            **selection,
+            "binding_authority_status": "candidate_not_admitted",
+            "candidate_revision": authority.revision,
+        }
     ir = lower_implementation_ir(
         manifest=build.product_manifest,
         topology_ir=build.product_topology_ir,
@@ -3119,6 +3146,7 @@ def compile_implementation(
         compiler_version=SemanticCompiler.version,
     )
     blockers = tuple(realization_blockers(ir))
+    selection_blocked = selection_blocks_realization(selection)
     pins = {
         name: _CANONICAL_CATALOG_PINS[name]
         for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
@@ -3161,12 +3189,14 @@ def compile_implementation(
         },
         output={"ref": authority.ir_schema, "digest": digest(ir)},
         governing=governing,
-        result="unresolved" if blockers else "pass",
+        result="unresolved" if blockers or selection_blocked else "pass",
         verification={
             "shape": "pass",
             "semantic_rules_checked": len(authority.rules),
             "semantic_rules": "pass",
             "realization_blockers": [b["obligation_ref"] for b in blockers],
+            # Present only under the candidate route, for a binding that declares a selection.
+            **({"binding_selection": selection} if selection is not None else {}),
         },
         compiler_version=SemanticCompiler.version,
     )
