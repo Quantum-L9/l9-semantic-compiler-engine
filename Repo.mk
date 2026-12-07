@@ -117,6 +117,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/audit/test_audit_107_gate_entry_mode.py \
 		tests/audit/test_audit_115_precondition_after_p2.py \
 		tests/audit/test_audit_123_json_placeholder_non_json.py \
+		tests/audit/test_audit_126_candidate_basis.py \
 		tests/audit/test_audit_92_runtime_shape.py \
 		tests/audit/test_audit_99_frontier.py \
 		tests/scu_2026_12_audit/test_audit_112_a0_census_citations.py \
@@ -203,6 +204,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_scu_impl_ir_v2_candidate.py \
 		tests/test_scu_p0_auditor_admission_witness.py \
 		tests/test_scu_p2_computed_closure.py \
+		tests/test_scu_p3_successor_consumption.py \
 		tests/test_scu_w2_rg02_dependency_selection.py \
 		tests/test_seeds.py \
 		tests/test_selfhost.py \
