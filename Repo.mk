@@ -127,6 +127,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/scu_2026_12_audit/test_audit_120_a4_unknown_declaration.py \
 		tests/scu_2026_12_audit/test_audit_131_w2_1_budget_basis.py \
 		tests/scu_2026_12_audit/test_audit_133_w2_2_probe_digests.py \
+		tests/scu_2026_12_audit/test_audit_135_self_projection_digest.py \
 		tests/test_a04b_revision_coherence.py \
 		tests/test_agent_instructions_claude.py \
 		tests/test_authority_pin_move.py \
@@ -195,6 +196,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_schema_selection_soundness.py \
 		tests/test_scu_a3_pattern_port_obligations.py \
 		tests/test_scu_a4_obligation_binding_satisfaction.py \
+		tests/test_scu_impl_ir_v2_candidate.py \
 		tests/test_scu_p0_auditor_admission_witness.py \
 		tests/test_scu_p2_computed_closure.py \
 		tests/test_seeds.py \
@@ -202,6 +204,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_suite_baseline.py \
 		tests/test_target_contract_index.py \
 		tests/test_tooling_profile.py \
+		tests/test_w2_rg03_distribution_plan.py \
 		tests/test_w2_rg08_witness_local_call.py \
 		tests/test_workflow_spec_seed_schema.py \
 		tests/test_ci_selection_guard.py
