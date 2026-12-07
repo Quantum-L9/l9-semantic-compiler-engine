@@ -45,6 +45,8 @@ _CHANGED = (
 
 # ── Known good ────────────────────────────────────────────────────────────────
 
+REALIZATION_GAP = "resolved_manifest_gate:repository_structure_realized"  # W2-3
+
 
 def test_v3_46_0_is_the_canonical_pin():
     assert _CANONICAL_AUTHORITY_REVISION == _ADMITTED_REV
@@ -392,7 +394,7 @@ def test_audit_specimen_args_reports_the_bytes_revision(tmp_path):
     from l9_semantic_compiler.product.compiler import compile_product
 
     build = compile_product(**_specimen_args(tmp_path))
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
     authority = build.product_manifest["authority"]
     assert authority["authority_revision"] == _AUDIT_CURRENT_LABEL, authority
 
@@ -411,7 +413,7 @@ def test_audit_unjudged_label_over_current_bytes_reports_the_bytes(tmp_path, lab
 
     args = _audit_lock_with(tmp_path, [], label)
     build = compile_product(**args)
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
     authority = build.product_manifest["authority"]
     assert authority["authority_revision"] == _AUDIT_CURRENT_LABEL, authority
 

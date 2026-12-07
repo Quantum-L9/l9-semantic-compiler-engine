@@ -1443,6 +1443,112 @@ def _declared_roots_exist(repository: dict, repo_root: Path) -> bool:
     return True
 
 
+# ── W2-3: repository_structure_realized, structural evidence ────────────────────────────────────
+# The predicate is compiler-local: the admitted resolved_manifest_gate (.github
+# semantics/product_manifest.schema.yaml, resolved_manifest_gate.all_of) does not list it. A
+# directory that exists proves nothing about realization, so each declared root must hold at
+# least one regular file that is not a placeholder. The reasons are named, one per root.
+_STRUCTURE_ROOT_GROUPS = ("semantic_roots", "implementation_roots", "validation_roots")
+_KEEP_MARKERS = frozenset({".gitkeep", ".keep"})
+_BYTECODE_DIR = "__pycache__"
+
+
+def _is_placeholder(path: Path, data: bytes) -> bool:
+    """A file that carries no realization: empty, a keep-marker, comment-only, or a Python
+    module whose body is only a docstring, ``pass``, ``...`` or ``raise NotImplementedError``."""
+    if path.name in _KEEP_MARKERS or not data.strip():
+        return True
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False  # binary content is content
+    if path.suffix == ".py":
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            return False  # unparsable source is not a placeholder; other gates judge it
+
+        def trivial(node: ast.stmt) -> bool:
+            if isinstance(node, ast.Pass):
+                return True
+            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+                return isinstance(node.value.value, str) or node.value.value is Ellipsis
+            if isinstance(node, ast.Raise) and node.exc is not None:
+                exc = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
+                return isinstance(exc, ast.Name) and exc.id == "NotImplementedError"
+            return False
+
+        return all(trivial(node) for node in tree.body)
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return all(line.startswith("#") for line in lines)
+
+
+def _root_files(root: Path) -> list[Path]:
+    """Regular files under *root* in path order; bytecode caches and non-regular entries skipped."""
+    found: list[Path] = []
+    for path in sorted(root.rglob("*")):
+        if _BYTECODE_DIR in path.relative_to(root).parts:
+            continue
+        if path.is_file() and not path.is_symlink():
+            found.append(path)
+    return found
+
+
+def declared_root_failures(repository: dict, repo_root: Path) -> list[str]:
+    """Named structural failures of the declared roots, in declaration order; empty when realized.
+
+    Per root, the first failing reason only: ``missing_root``, ``root_escapes_repository``,
+    ``not_a_directory``, ``empty_root`` (no regular file), ``placeholder_only_root`` (every
+    regular file is a placeholder) or ``unprovenanced_root``. Each is ``<reason>:<declared root>``.
+
+    Provenance (CTO ruling c2): a content file is provenanced only when an existing compiler
+    receipt in the repository attests it by path -- the node artifact manifest
+    (``evidence/artifact-manifest.yaml``, read through :func:`_manifest_paths`: generated files,
+    included bound sources, the pyproject). A product-owned residual file has no admitted
+    classification record, so it stays unprovenanced (UNRESOLVED; owner ``Quantum-L9/.github``).
+    No digest is compared (master ruling U-07): attestation is by path only.
+    """
+    structure = repository.get("repository_structure", {}) or {}
+    base = repo_root.resolve()
+    attested = _attested_paths(repo_root)
+    failures: list[str] = []
+    for group in _STRUCTURE_ROOT_GROUPS:
+        for rel in structure.get(group, []) or []:
+            declared = str(rel)
+            path = repo_root / declared
+            if not path.exists():
+                failures.append(f"missing_root:{declared}")
+            elif not path.resolve().is_relative_to(base):
+                failures.append(f"root_escapes_repository:{declared}")
+            elif not path.is_dir():
+                failures.append(f"not_a_directory:{declared}")
+            else:
+                files = _root_files(path)
+                if not files:
+                    failures.append(f"empty_root:{declared}")
+                elif all(_is_placeholder(f, f.read_bytes()) for f in files):
+                    failures.append(f"placeholder_only_root:{declared}")
+                elif any(
+                    f.relative_to(repo_root).as_posix() not in attested
+                    for f in files
+                    if f.name not in _KEEP_MARKERS
+                ):
+                    failures.append(f"unprovenanced_root:{declared}")
+    return failures
+
+
+def _attested_paths(repo_root: Path) -> set[str]:
+    """Repository paths an existing compiler receipt in the repository attests; empty if none."""
+    path = repo_root / _NODE_MANIFEST_FILE
+    if not path.is_file() or path.is_symlink():
+        return set()
+    try:
+        manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return set()
+    return _manifest_paths(manifest) if isinstance(manifest, dict) else set()
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Derived target-product authority locks
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2631,7 +2737,7 @@ def compile_product(
         and kind_entry is not None
         and communication.get("constellation_boundary_required")
         is ("canonical_constellation_communication" in kind_requires),
-        "repository_structure_realized": _declared_roots_exist(r, repo_root),
+        "repository_structure_realized": not declared_root_failures(r, repo_root),
         "repository_source_surfaces_resolved": source_surfaces_resolved,
         "unresolved_hard_semantic_gaps_empty": len(unresolved) == 0,
     }

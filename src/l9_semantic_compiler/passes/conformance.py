@@ -42,7 +42,13 @@ FIXTURE_IR_VALID = "fixture_ir_valid"
 CONFORMANCE_IR_VALID = "conformance_ir_valid"
 # The Stage 8/12 gate checks. They judge the conformance apparatus, so they block the post-build
 # stages (final conformance, admission) and keep ``resolved`` false; a build does not wait on them.
-POST_BUILD_GATES = frozenset({FIXTURE_IR_VALID, CONFORMANCE_IR_VALID})
+# W2-3: ``repository_structure_realized`` is post-realization evidence of the same kind. The
+# declared roots are realized by the build, so gating the build on them would be a proof gate
+# placed too early; it keeps ``resolved`` false and blocks final conformance and admission.
+REPOSITORY_STRUCTURE_REALIZED = "repository_structure_realized"
+POST_BUILD_GATES = frozenset(
+    {FIXTURE_IR_VALID, CONFORMANCE_IR_VALID, REPOSITORY_STRUCTURE_REALIZED}
+)
 
 
 @dataclass(frozen=True)

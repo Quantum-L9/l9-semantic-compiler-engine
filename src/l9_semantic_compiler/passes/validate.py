@@ -15,6 +15,7 @@ from ..engine.errors import (
     RevisionMismatch,
     UnsatisfiedPrecondition,
 )
+from .conformance import REPOSITORY_STRUCTURE_REALIZED
 
 # Interpreter for the canonical ``l9.schema-definition/v1`` dialect used by Quantum-L9/.github
 # schema artifacts (ProductTopology, projection artifact, composed projection, compiler receipt).
@@ -112,7 +113,16 @@ def _validate_product_manifest_subject(document: dict) -> None:
         raise InvalidSpec(
             "ProductManifest requires a boolean resolved_manifest_gate and an unresolved list"
         )
-    failed = sorted(name for name, passed in gate.items() if passed is not True)
+    # W2-3: the realization gate is post-build evidence (POST_BUILD_GATES); a projection lowered
+    # from the manifest does not wait on the roots the build realizes. Only that gate and its own
+    # unresolved entry are set aside; every other gate and entry refuses exactly as before.
+    realization = f"resolved_manifest_gate:{REPOSITORY_STRUCTURE_REALIZED}"
+    failed = sorted(
+        name
+        for name, passed in gate.items()
+        if passed is not True and name != REPOSITORY_STRUCTURE_REALIZED
+    )
+    unresolved = [entry for entry in unresolved if entry != realization]
     if failed or unresolved:
         raise UnsatisfiedPrecondition(
             "resolved_product_manifest",

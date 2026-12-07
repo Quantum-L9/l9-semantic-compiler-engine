@@ -55,10 +55,14 @@ FIXTURE_ECOSYSTEM = {
     "admission": "pending_admission",
 }
 
-# The State node product's manifest digest, computed on origin/main 2084aac (before this lane),
-# independent of the temporary directory: a node manifest must not change.
+# The State node product's manifest digest, independent of the temporary directory: a node
+# manifest must not change. Re-pinned by W2-3 (scu-2026-12, CTO-approved): the realization gate
+# `repository_structure_realized` now reads false on this specimen (empty_root:tests/ and
+# unprovenanced roots), so exactly two manifest fields move: the gate's own value and its
+# `unresolved` entry (and with them manifest_digest). Previous pin (origin/main 2084aac):
+# sha256:f4e7c457a766524696186672713f341b03d1ad27d8436a4e3bad9d702ff5ed10
 NODE_MANIFEST_DIGEST = (
-    "sha256:f4e7c457a766524696186672713f341b03d1ad27d8436a4e3bad9d702ff5ed10"
+    "sha256:f486a5adc9ef6474712a738d14787a4ce155fb14bac525003c9aee702029f2f6"
 )
 
 

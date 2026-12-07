@@ -156,7 +156,9 @@ def test_product_build_reads_exactly_the_recorded_closure(
     code, product = _run(
         ["product-build", "--output-dir", str(tmp_path / "product")], monkeypatch
     )
-    assert code == 0
+    # W2-3 (c2): the repository's roots are unprovenanced residual, so product-build reports
+    # the post-build realization gate unresolved (exit 2) and still reads the same closure.
+    assert code == 2
     # Stages 13-15 on this repository's own seeds. The only implementation binding is
     # l9.binding/python-gate-node@1, which applies to ProductKind node. This product is a
     # dependency, so stage 14 refuses with a typed failure after reading the target catalogs.
@@ -210,7 +212,7 @@ def test_product_build_is_byte_stable_and_names_the_admitted_revision(
         code, _ = _run(
             ["product-build", "--output-dir", str(tmp_path / name)], monkeypatch
         )
-        assert code == 0
+        assert code == 2  # W2-3 (c2): unresolved only on the realization gate
         builds.append(
             {
                 p.relative_to(tmp_path / name).as_posix(): p.read_bytes()
