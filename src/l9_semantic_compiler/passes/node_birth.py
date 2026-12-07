@@ -82,8 +82,13 @@ ARCHITECTURE_SCHEMA = "l9.architecture-spec/v1"
 OWNERSHIP_SCHEMA = "l9.ownership-spec/v1"
 GENERATOR = "l9-semantic-compiler"
 # The repository role of a resolved ProductManifest kind. Only kinds a node-build realizes are
-# listed; any other kind is a typed Unknown, never a guessed role.
+# listed; any other kind is a typed Unknown, never a guessed role. No admitted record determines a
+# repository role for a non-node kind (product_kinds.yaml carries none, and repository_classes.yaml
+# forbids inferring a repository class from a product kind), so none is listed for one.
 REPOSITORY_ROLE_BY_KIND = {"node": "l9-product-node"}
+# The ProductManifest gate that says the declared kind resolved against the admitted ProductKind
+# catalog. A resolved kind with no determined role keeps its architecture file, role omitted.
+PRODUCT_KIND_GATE = "product_kind_resolved"
 ASGI_FACTORY = "build_app"
 REPO_TARGET = "repo-mk"
 
@@ -804,6 +809,17 @@ def _product_ref(repository: Mapping[str, Any], manifest: Mapping[str, Any]) -> 
     return product_ref
 
 
+def _kind_resolved(manifest: Mapping[str, Any], kind: Any) -> bool:
+    """True when *kind* is a declared kind the manifest's gate resolved against the admitted catalog."""
+    gate = manifest.get("resolved_manifest_gate")
+    return (
+        isinstance(kind, str)
+        and bool(kind)
+        and isinstance(gate, Mapping)
+        and gate.get(PRODUCT_KIND_GATE) is True
+    )
+
+
 def architecture_spec(
     repository: Mapping[str, Any],
     manifest: Mapping[str, Any],
@@ -815,12 +831,14 @@ def architecture_spec(
     """``l9.architecture-spec/v1`` from declared inputs only, or ``None`` with the blocking Unknown.
 
     It is an index: it names the authority files and copies declared values; it restates no
-    product meaning.
+    product meaning. A kind the manifest resolved against the admitted ProductKind catalog, but
+    whose repository role no admitted record determines, keeps the file: the role is omitted and
+    named as an Unknown, never defaulted. A kind that did not resolve withholds the file.
     """
     unknowns: list[dict] = []
     kind = (manifest.get("product") or {}).get("kind")
     role = REPOSITORY_ROLE_BY_KIND.get(kind) if isinstance(kind, str) else None
-    if role is None:
+    if role is None and not _kind_resolved(manifest, kind):
         return None, [
             _unknown(
                 "product.kind",
@@ -842,8 +860,18 @@ def architecture_spec(
                 f"{ARCHITECTURE_FILE} metadata.status",
             )
         )
-    metadata["role"] = role
-    identity: dict[str, Any] = {"role": role}
+    identity: dict[str, Any] = {}
+    if role is not None:
+        metadata["role"] = role
+        identity["role"] = role
+    else:
+        unknowns.append(
+            _unknown(
+                "repository.role",
+                f"no admitted record determines a repository role for product kind {kind!r}",
+                f"{ARCHITECTURE_FILE} metadata.role, identity.role",
+            )
+        )
     summary = (repository.get("mission") or {}).get("summary")
     if isinstance(summary, str) and summary.strip():
         identity["description"] = " ".join(summary.split())
@@ -877,9 +905,10 @@ def architecture_spec(
     document: dict[str, Any] = {
         "schema": ARCHITECTURE_SCHEMA,
         "metadata": metadata,
-        "identity": identity,
         "product_semantics": semantics,
     }
+    if identity:
+        document["identity"] = identity
     ownership, ownership_unknowns = _declared_ownership(repository)
     unknowns += ownership_unknowns
     if ownership:

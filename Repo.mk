@@ -161,6 +161,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_node_docs.py \
 		tests/test_node_output_attestation.py \
 		tests/test_node_packaging.py \
+		tests/test_nonnode_architecture_spec.py \
 		tests/test_observation.py \
 		tests/test_operator_source_projection.py \
 		tests/test_packaging.py \
