@@ -1,0 +1,236 @@
+schema: l9.cognitive-runtime.behavior-contract-candidate/v0
+contract_ref: l9.cognitive-runtime.contract/mission-demand@1
+status: candidate
+semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+custodian: Quantum-L9/l9-semantic-compiler-engine
+decision: D18 = B, realize Cog from its semantic specifications (operator, 2026-12-07)
+statement: >-
+  A minimal Cog-local strengthening of the candidate mission-demand contract. It adds only behavioral meaning
+  that the semantic roots require but leave undetermined. Each clause cites the root text it strengthens, the
+  admitted law it reuses, the reason a deterministic realization needs it, and a counterexample. It is not
+  admitted, not a registered fixture, and not a compiler input. It changes no semantic root and nothing under
+  pack-v0.4/, whose bytes stay checksummed.
+roots:
+  workflow_spec: docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/workflow-spec.yaml (candidate-0.2)
+  product_topology: docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/product-topology.yaml (candidate-0.2)
+  prior_authoring_spec: docs/evidence/cog-rebirth-01/pack-v0.4/evidence/prior-authoring-spec.yaml
+admitted_authority: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
+reused_admitted_law:
+  requirement_entry: semantics/requirement_model.yaml requirement_entry_contract (L54-70), closure_rules (L71-75), global_rules (L15-22)
+  result_algebra: semantics/resolution_model.yaml result_domain (L23-30), resolution_record (L31-)
+  provenance: semantics/contracts.yaml l9.contract/provenance-and-coordinate@1 (L361-)
+  canonical_json_and_semantic_digest: >-
+    semantics/projection_engine_contract.yaml L45-54. It is adopted here by explicit reference, as
+    fixture_ir.schema.yaml L63 and product_manifest.schema.yaml L151 already adopt it.
+unresolved_realization_requirements:
+- id: U-05
+  status: architecturally resolved; Foundation candidate in preparation, not admitted
+  decided: operator decision relayed by the master, 2026-12-07
+  owner: semantic authority (Quantum-L9/.github semantic owner); operator owner-packet item
+  gap: requirement_model.yaml requirement_entry_contract satisfaction_semantics is untyped (L54-70), so there is no
+    executable representation of a satisfaction predicate.
+  blocks: B04 (W06), B07 unsat (W12)
+  rule: Not authored in the Cog pack or anywhere else. Realize only what the admitted successor determines.
+- id: U-06
+  status: architecturally resolved; Foundation candidate in preparation, not admitted
+  decided: operator decision relayed by the master, 2026-12-07
+  owner: semantic authority (Quantum-L9/.github semantic owner); operator owner-packet item
+  gap: requirement_model.yaml closure_rules[1] (`duplicate_semantic_requirements_may_be_canonicalized_without_losing_provenance`,
+    L73) defines no semantic-equivalence merge criterion.
+  blocks: B03 (W05), B07 unsat (W12)
+  rule: Not authored in the Cog pack or anywhere else. Realize only what the admitted successor determines.
+- id: U-07
+  status: typed UNKNOWN
+  owner: semantic authority (Quantum-L9/.github semantic owner); master ruling pending
+  gap: No digest basis is defined for generated outputs and Stage 15 target_artifacts.
+  blocks: digest coordinates of any realized Cog artifact; no B clause depends on it.
+  rule: Not authored in the Cog pack or anywhere else.
+clauses:
+- id: B01
+  name: input record shape
+  strengthens: WS inputs.required (L53-87); WS outputs.blocked (L338-342)
+  reuses: requirement_entry_contract; resolution_record
+  meaning: |-
+    - The input is one mapping with exactly the keys mission, baseline, declarations and evidence, plus the optional
+      keys budgets and prior_demand. Any other top-level key, or a missing required key, is malformed and refused.
+    - Every requirement, whether a baseline obligation or a declared requirement, is a requirement_entry with the
+      admitted required fields id, class, source_ref, hardness and satisfaction_semantics. It may carry the admitted
+      optional fields owner, scope, depends_on, conflicts_with and evidence_requirement.
+    - Every supplied verification result is a resolution_record whose subject_ref names the requirement it verifies.
+  why_needed: >-
+    The roots name the required inputs, but no field-level shape. Without one, two implementations can
+    disagree on whether the same bytes are malformed (WS L314).
+  counterexample: >-
+    One input carries baseline obligations under a key `obligations` instead of a requirement_entry
+    list. Without B01, one realization drops them silently and another refuses. That violates WS L68 ("Mandatory
+    baseline obligations persist").
+- id: B02
+  name: trusted satisfaction
+  strengthens: WS inputs.evidence.rule (L85-87); WS context.forbidden (L164); WS satisfied_coverage (L114-117)
+  reuses: resolution_model result_domain; requirement_entry.evidence_requirement
+  meaning: |-
+    - A requirement is satisfied only by a verification result r with all of the following true:
+      (a) r.result is `resolved`;
+      (b) r.subject_ref equals the requirement id;
+      (c) r.coordinates equal the bound mission subject and the requirement's current source coordinates
+      (revision or digest);
+      (d) r.provenance names a verifier that the requirement's own evidence_requirement declares.
+    - A satisfied flag, a matching identifier, a hash alone, or a record that fails (a) to (d) never satisfies.
+    - Failing (c) yields the per-requirement result `unresolved` with reason `non_current` or
+      `subject_mismatch`. A verifier-declared `incompatible` result yields `incompatible`.
+    - B02 represents no satisfaction predicate. It restricts only which supplied verification results Cog may
+      accept. The executable representation of satisfaction_semantics stays U-05, unresolved.
+  why_needed: >-
+    The roots say "trusted" and "owner's declared predicate", but do not say what makes a supplied result
+    trusted for a given requirement. Cog may not evaluate arbitrary predicates (WS authority.cog.may_not), so
+    trust has to be a checkable relation over supplied records.
+  counterexample: >-
+    A witness record carries `satisfied: true` and the correct requirement id, but names no
+    declared verifier. Without (d), the self-attested Boolean the root forbids at L164 would count as
+    satisfaction (W04).
+- id: B03
+  name: semantic equivalence and conflict (PENDING admission of U-06)
+  strengthens: WS context.deduplication (L105-106) and conflicts (L107); requirement_model closure_rules L73-74
+  status: pending
+  depends_on: U-06
+  meaning: |-
+    - No equivalence criterion is authored here (master ruling, 2026-12-07). Cog merges no requirement entries.
+      Each supplied entry stays separate, with its own source_ref.
+    - W05 (merge of proven-equivalent requirements) stays PENDING until the Foundation successor for U-06 is
+      admitted. Only what that successor determines will be realized.
+- id: B04
+  name: activation applicability (PENDING admission of U-05)
+  strengthens: WS inputs.declarations.rule (L76-78); WS declared_requirement_closure (L110-113)
+  status: pending
+  depends_on: U-05
+  meaning: |-
+    - Not authored. Establishing an activation condition as true or false is satisfaction of a predicate, and the
+      predicate representation is U-05. W06 stays PENDING until the U-05 successor is admitted.
+    - Until then, any requirement that carries a declared activation condition goes to
+      unresolved_applicability. This restates WS L78 ("An unknown condition that may introduce a hard requirement
+      cannot be ignored"); it is not a resolution.
+- id: B05
+  name: demand identity
+  strengthens: >-
+    WS demand_identity (L125-139); prior-authoring-spec deterministic_boundary.invariance ("exact digest
+    law must resolve before implementation")
+  reuses: canonical_json and semantic_digest (projection_engine_contract.yaml L45-54)
+  meaning: |-
+    - demand_identity is the semantic_digest of a record with exactly these fields:
+      - mission_subject_and_scope: the bound mission's exact_subject_identity and authorized_scope;
+      - resolved_intent_coordinates: the mission's governing_coordinates;
+      - applicable_requirement_closure: the applicable requirement entries as supplied (no semantic merge; U-06),
+        sorted by id and then by the semantic_digest of the entry, each with its source_ref values sorted;
+      - applicable_source_and_contract_coordinates: sorted;
+      - demand_semantics_version: the literal `l9.cognitive-runtime.contract/mission-demand@1`.
+    - Evidence, witness order, and records that bind to no requirement in the closure are excluded.
+  why_needed: >-
+    canonical_json keeps sequence order (L48), so order invariance (W08) needs a Cog-local sort rule. The
+    roots also require "applicable existing digest law" but name none for this record.
+  counterexample: >-
+    The same requirements supplied in reverse order give a different canonical_json sequence and so
+    a different digest. That falsely forces a replan, which W08 forbids.
+- id: B06
+  name: prior demand comparison
+  strengthens: WS P1 guarantees (L251-255); transitions.rules (L304-305); recovery.rules (L316-322)
+  reuses: l9.contract/provenance-and-coordinate@1 outcomes current/non_current
+  meaning: |-
+    - Given prior_demand, Cog recomputes demand_identity under B05 before applying any evidence.
+    - Equal identity means the prior demand is current.
+    - Unequal identity means it is non_current. The report then carries a replan record that names the prior and
+      new identities and the B05 fields that differ. Coverage is computed only for the new demand.
+  why_needed: The roots require "explicit replan reason" but give the reason no form.
+  counterexample: >-
+    The mission scope changes and coverage is reported against the old demand. The old demand then
+    certifies the new mission, which W09 forbids.
+- id: B07
+  name: result aggregation (Cog-local, pending UG-1)
+  strengthens: WS context.resolution (L150-161); failure_semantics.rule (L312)
+  reuses: resolution_model result_domain
+  meaning: |-
+    - Each applicable requirement carries exactly one per-requirement result:
+      - `resolved` when satisfied under B02;
+      - `incompatible` when a verifier-declared incompatible result exists;
+      - `unsat` is not assigned by Cog. Deciding unsatisfiability between hard requirements depends on U-05 and
+        U-06, so W12 stays PENDING until their Foundation successor is admitted;
+      - `ambiguous` only when a declaration carries an owner-supplied selection record whose result is
+        `ambiguous`;
+      - `unresolved` otherwise. Missing evidence alone is never `unsat`.
+    - The overall result is determined by hard requirements and unresolved_applicability only. Soft requirements
+      never change it (requirement_model L19-20).
+    - Interim precedence, until UG-1 is answered: unsat, then incompatible, then ambiguous, then unresolved, then
+      resolved. The first that any hard requirement carries wins.
+    - Every per-requirement result is always reported.
+  why_needed: >-
+    The admitted result algebra defines the five results but no aggregation across a set. A report needs
+    one overall result.
+  counterexample: >-
+    One hard requirement is unresolved and another is incompatible. Without an aggregation rule, two
+    realizations can report different overall results for the same input.
+  status: >-
+    interim. The precedence is generic meaning and is routed to the .github owner as UG-1. If UG-1 is
+    answered differently, the answer replaces this precedence.
+- id: B08
+  name: budget
+  strengthens: WS inputs.optional.budgets (L89-91); failure_semantics.hard_budget (L313); transitions.rules (L306-307)
+  meaning: |-
+    - budgets.max_closure_entries is a non-negative integer.
+    - If the applicable closure has more entries than max_closure_entries, the output is `blocked` with reason
+      `budget_insufficient` and minimum_required_resolution equal to the closure entry count. This is the
+      "explicit refusal" that WS L91 permits, and the "explicit insufficiency" that L313 requires.
+    - Cog-local narrowing: W13 permits an explicit blocked or partial result, and B08 selects blocked only. The
+      roots also permit a bounded partial report (L91 "bound output"; L312 leaves safe partial reporting open;
+      L306-307 lets hard gaps appear in a successful report as unresolved).
+  why_needed: >-
+    The root gives no unit for budget, and W13 leaves blocked and partial both open, so two realizations can
+    disagree on the same input.
+  narrowing_basis: >-
+    A bounded partial report would have to choose which closure entries it carries within the budget. The roots
+    give no selection or priority rule for that, and inventing one would add selection meaning Cog does not own
+    (WS L39-47). The refusal outcome needs no such rule. If the owner later defines an entry-selection rule, a
+    partial outcome can replace this narrowing without changing the unit.
+  counterexample: >-
+    Without a unit, one realization counts bytes and another counts requirements, so the same input
+    is blocked in one and reported in the other.
+  chosen_unit_basis: >-
+    The entry count is the only budget unit defined by the record model alone. Byte size would
+    depend on serialization outside the contract.
+- id: B09
+  name: authority and memory exclusion
+  strengthens: >-
+    WS authority.cog.may_not (L39-47); context.forbidden (L162-165); outputs.authorization_granted
+    (L337); P3 guarantee (L300)
+  meaning: |-
+    - No input class carries memory.
+    - A record that presents itself as memory or recalled context counts only through B02. Without a declared
+      verifier it satisfies nothing, and it can never override a requirement_entry.
+    - Every report carries authorization_granted false.
+    - No report field names an invocation, a permission, or a selected capability as invocable.
+  why_needed: These follow from existing clauses. They are restated as checkable behavior for W11.
+  counterexample: none needed. This clause is a restatement, not new meaning.
+- id: B10
+  name: report shape
+  strengthens: WS outputs.derived_report.required (L324-336); outputs.blocked and failed (L338-347)
+  meaning: |-
+    - The report is one mapping with these fields:
+      - subject, scope;
+      - source_coordinates, governing_coordinates;
+      - declared_requirement_closure: entries with their source_ref values;
+      - per_requirement: id, result, witness_refs, unmet_reason;
+      - unresolved_applicability, conflicts, result;
+      - demand_identity, result_coordinates;
+      - optional_unmet: soft requirements, kept separate;
+      - replan: present only under B06;
+      - authorization_granted: false.
+    - result_coordinates is the semantic_digest of per_requirement together with demand_identity.
+    - blocked carries unresolved_coordinates, reason and minimum_required_resolution.
+    - failed carries diagnostic, the subject coordinates when bound, and reason.
+  why_needed: >-
+    The root lists required report content, but no field names. Independent oracles (W5) need a fixed
+    shape to compare against.
+  counterexample: >-
+    An oracle expects `residual` and the candidate emits `remaining`. Both satisfy the root, but no
+    independent comparison is possible.
+not_contract:
+- COG-W14 is a comparative experiment owned by independent validation (WS authority.independent_validation, L48-52),
+  not behavior of the pure core. No clause is written for it.
