@@ -107,6 +107,7 @@ from ..passes.node_distribution import (
 )
 from ..passes.node_docs import (
     COMPILED_DOCUMENT_FILES,
+    cited_binding,
     declared_prose,
     document_facts,
     document_payload,
@@ -123,6 +124,13 @@ from ..passes.plan import construct_artifact_plan
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..passes.realization_closure import compile_realization_closure
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
+from ..passes.repository_projection import (
+    PLAN_SCHEMA as PROJECTION_PLAN_SCHEMA,
+)
+from ..passes.repository_projection import (
+    projection_plan,
+    repository_projection_gate,
+)
 from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 from ..repo_contracts import REPO_CONTRACTS_FILE
@@ -3837,6 +3845,27 @@ class RepoContractsBuild:
 
     plan: ArtifactPlan
     unknowns: tuple[dict, ...]
+    # W2-RG06: the RepositorySpec /projection_compilation plan (repository_projection.py). Never
+    # written to the output directory, so node output is byte-identical; reported by the CLI.
+    projection: dict[str, Any] | None = None
+
+
+def _repository_projection(
+    repository: Mapping[str, Any],
+    *,
+    gate: str | None,
+    compiled_targets: Sequence[str],
+) -> dict[str, Any]:
+    """The projection plan, or a refusal of the projection alone: never of the contracts."""
+    try:
+        return projection_plan(repository, gate=gate, compiled_targets=compiled_targets)
+    except InvalidSpec as exc:
+        return {
+            "schema": PROJECTION_PLAN_SCHEMA,
+            "status": "refused",
+            "message": str(exc),
+            "diagnostics": exc.diagnostics,
+        }
 
 
 def compile_repo_contracts(
@@ -3846,12 +3875,18 @@ def compile_repo_contracts(
     repository_path,
     workflow_path,
     authority_lock_path,
+    pending_admission_gate: str | None = None,
 ) -> RepoContractsBuild:
     """The born repository's contracts from the declared product inputs alone (ADR-0004).
 
     No implementation stage runs: only the compiled ProductManifest, the RepositorySpec IR, the
     authority lock and the input paths are read, through the same builder ``node-build`` uses.
+    The plan's target IRs cite the node birth binding only for a node product (W2-RG06); the
+    RepositorySpec ``/projection_compilation`` plan is returned beside them, candidate only under
+    *pending_admission_gate*.
     """
+    if pending_admission_gate is not None:
+        repository_projection_gate(pending_admission_gate)
     repo_root = Path(repository_path).resolve().parent
     sources, source_unknowns = authority_sources(
         {
@@ -3890,26 +3925,29 @@ def compile_repo_contracts(
     product_ref = str((manifest.get("product") or {}).get("id"))
     manifest_digest = digest(manifest)
     contracts.sort(key=lambda d: d[0])
+    binding = cited_binding((manifest.get("product") or {}).get("kind"))
     plan = construct_artifact_plan(
         tuple(
             TargetIR(
                 "l9.target-ir/v1",
                 product_ref,
                 manifest_digest,
-                (NODE_BIRTH_BINDING,),
+                (binding,),
                 kind,
                 body,
             )
             for _, kind, body in contracts
         ),
-        [
-            {"id": f"{NODE_BIRTH_BINDING}#{path}", "path": path}
-            for path, _, _ in contracts
-        ],
+        [{"id": f"{binding}#{path}", "path": path} for path, _, _ in contracts],
     )
     return RepoContractsBuild(
         plan,
         tuple(sorted(source_unknowns + unknowns, key=lambda u: u["field"])),
+        _repository_projection(
+            repository,
+            gate=pending_admission_gate,
+            compiled_targets=[path for path, _, _ in contracts],
+        ),
     )
 
 

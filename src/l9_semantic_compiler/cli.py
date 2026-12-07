@@ -43,6 +43,10 @@ from .passes.projection import (
     result_from_criteria,
     verify_projection_artifact,
 )
+from .passes.repository_projection import (
+    REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE,
+    repository_projection_gate,
+)
 from .passes.validate import validate_seed
 from .product.birth_closure import (
     clear_birth_closure,
@@ -368,6 +372,16 @@ def main(argv=None):
         "--agents-md",
         default=None,
         help="retired in 0.14.0 (ADR-0005): AGENTS.md is compiled; declare product prose instead",
+    )
+    rc.add_argument(
+        "--pending-admission-gate",
+        default=None,
+        help=(
+            "W2-RG06: plan the RepositorySpec /projection_compilation outputs as candidates "
+            f"under {REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE}; the calculus "
+            "l9.repository-projection/v1 is not admitted, so without this every output is "
+            "reported unresolved. Writes nothing extra; never claims admission."
+        ),
     )
     bc = sub.add_parser(
         "birth-closure",
@@ -962,6 +976,9 @@ def main(argv=None):
                     "repo-contracts output must not be inside the product source tree",
                     diagnostics={"output_dir": str(out)},
                 )
+            if args.pending_admission_gate is not None:
+                # Refused before any input is read when the gate value is unknown.
+                repository_projection_gate(args.pending_admission_gate)
             if args.agents_md is not None:
                 # ADR-0005: AGENTS.md is compiled; hand-written AGENTS.md text is no input.
                 raise InvalidRequest(
@@ -984,6 +1001,7 @@ def main(argv=None):
                 repository_path=args.repository_spec,
                 workflow_path=args.workflow_spec,
                 authority_lock_path=args.authority_lock,
+                pending_admission_gate=args.pending_admission_gate,
             )
             if args.check:
                 drift = check_repo_contracts(contracts, out)
@@ -1027,6 +1045,7 @@ def main(argv=None):
                         {"field": u["field"], "blocks": u["blocks"]}
                         for u in contracts.unknowns
                     ],
+                    "projection": contracts.projection,
                 },
                 sort_keys=True,
             )

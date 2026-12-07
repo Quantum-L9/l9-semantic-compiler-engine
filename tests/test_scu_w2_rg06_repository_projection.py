@@ -55,8 +55,8 @@ def _w2_root(tmp_path: Path) -> Path:
     return root
 
 
-def _repo_contracts(root: Path, out: Path, capsys) -> None:
-    code = main(
+def _repo_contracts(root: Path, out: Path, capsys, *extra: str, code: int = 0) -> dict:
+    exit_code = main(
         [
             "repo-contracts",
             "--topology",
@@ -69,10 +69,12 @@ def _repo_contracts(root: Path, out: Path, capsys) -> None:
             str(root / "semantics.lock.yaml"),
             "--output-dir",
             str(out),
+            *extra,
         ]
     )
-    report = capsys.readouterr().out
-    assert code == 0, report
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert exit_code == code, report
+    return report
 
 
 def _tree(out: Path) -> dict[str, bytes]:
@@ -325,3 +327,71 @@ def test_an_absent_shell_is_refused_never_invented():
     with pytest.raises(InvalidRequest) as caught:
         apply_authored_shell(None, {"identity": "x"})
     assert caught.value.diagnostics["reason"] == AUTHORED_SHELL_ABSENT
+
+
+# ─────────────────────────────────────────────── wiring: repo-contracts
+
+
+def test_repo_contracts_reports_the_plan_unresolved_without_the_gate(tmp_path, capsys):
+    report = _repo_contracts(_w2_root(tmp_path), tmp_path / "out", capsys)
+    projection = report["projection"]
+    assert projection["authority_status"] == "not_admitted"
+    assert {o["disposition"] for o in projection["outputs"]} == {"unresolved"}
+    assert {tuple(o["reasons"]) for o in projection["outputs"]} == {
+        (CALCULUS_NOT_ADMITTED,)
+    }
+
+
+def test_repo_contracts_plans_candidates_under_the_gate_and_writes_the_same_bytes(
+    tmp_path, capsys
+):
+    root = _w2_root(tmp_path)
+    _repo_contracts(root, tmp_path / "plain", capsys)
+    report = _repo_contracts(
+        root, tmp_path / "gated", capsys, "--pending-admission-gate", GATE
+    )
+    projection = report["projection"]
+    assert projection["authority_status"] == "candidate_pending_admission"
+    assert {o["id"]: o["disposition"] for o in projection["outputs"]} == {
+        "human.readme": "unresolved",
+        "agent.general": "candidate",
+        "agent.claude": "unresolved",
+        "architecture.machine": "candidate",
+        "ownership.machine": "candidate",
+    }
+    # The gate plans; it never writes anything extra or different.
+    assert _tree(tmp_path / "plain") == _tree(tmp_path / "gated")
+
+
+def test_an_unknown_gate_is_refused_before_anything_is_written(tmp_path, capsys):
+    out = tmp_path / "out"
+    report = _repo_contracts(
+        _w2_root(tmp_path),
+        out,
+        capsys,
+        "--pending-admission-gate",
+        "l9.semantic-compiler.gate/other@1",
+        code=2,
+    )
+    assert report["status"] == "refused"
+    assert not out.exists()
+
+
+def test_the_plan_target_irs_cite_no_node_binding_for_a_dependency(tmp_path):
+    from l9_semantic_compiler.product.compiler import (
+        compile_product,
+        compile_repo_contracts,
+    )
+
+    root = _w2_root(tmp_path)
+    paths = {
+        "topology_path": root / "product-topology.yaml",
+        "repository_path": root / "repository-spec.yaml",
+        "workflow_path": root / "workflow-spec.yaml",
+        "authority_lock_path": root / "semantics.lock.yaml",
+    }
+    product = compile_product(**paths)
+    build = compile_repo_contracts(product, **paths)
+    refs = [a.artifact_ref for a in build.plan.artifacts]
+    assert refs and all(r.startswith("unresolved#") for r in refs)
+    assert not any(NODE_BIRTH_BINDING in r for r in refs)
