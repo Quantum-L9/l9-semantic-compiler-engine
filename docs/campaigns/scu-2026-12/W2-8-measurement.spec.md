@@ -78,5 +78,9 @@ Report: [`W2-8-measurement.md`](W2-8-measurement.md).
 - Exit codes: `r1` equals `r2` for all 7 commands.
 - Stdouts, trees and locks: identical across runs (masked paths only).
 - `sha256sum -c` passes over `w2-8-measurement/SHA256SUMS` (34 files).
-- Every citation in the report was read at `main` `9ce57a2`.
+- Every repository citation in the report was read at `main` `9ce57a2`. Every `.github` citation was
+  read at the sha it names (`95015fcb`, `26b0ba5c` or `77b7b35`), from the read-only authority checkout.
+- Audit F143-1: E1 originally attributed #316's `gate_actions` predicate to the bound head `26b0ba5c`,
+  where it is absent. The row now places that predicate at `77b7b35` and states what `26b0ba5c` declares.
+  The auditor's test `test_audit_143_w2_8_e1_revision.py` is applied unchanged and registered in `Repo.mk`.
 - Full test suite: NOT RUN. This is a docs and evidence lane with no source change.
