@@ -3128,6 +3128,14 @@ def compile_implementation(
         if candidate is not None
         else None
     )
+    if selection is not None:
+        # A label, never admission: the binding whose selection was evaluated is a candidate read at
+        # the exact candidate revision consumed, so a later candidate head can be rebound unambiguously.
+        selection = {
+            **selection,
+            "binding_authority_status": "candidate_not_admitted",
+            "candidate_revision": authority.revision,
+        }
     ir = lower_implementation_ir(
         manifest=build.product_manifest,
         topology_ir=build.product_topology_ir,

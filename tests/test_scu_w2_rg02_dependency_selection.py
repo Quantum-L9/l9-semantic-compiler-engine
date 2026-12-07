@@ -2,8 +2,10 @@
 
 Spec: docs/campaigns/scu-2026-12/W2-RG02.spec.md (acceptance A1-A7).
 
-The candidate binding catalog of Quantum-L9/.github#316 at its AUDIT PASS head 26b0ba5c is carried
-byte-exact below (_CANDIDATE_BINDING_CATALOG, git blob 454e3187), as IMPL-IR-V2 carries its v2 schema.
+CANDIDATE, not admitted: l9.binding/python-dependency-package@1 is read from the candidate binding
+catalog of Quantum-L9/.github#316 at the exact head consumed, _CANDIDATE_HEAD (26b0ba5c...). That
+catalog is carried byte-exact below (_CANDIDATE_BINDING_CATALOG, git blob _CANDIDATE_BINDING_BLOB), as
+IMPL-IR-V2 carries its v2 schema. To rebind a later #316 head, replace these three together.
 """
 
 from __future__ import annotations
@@ -40,7 +42,10 @@ from l9_semantic_compiler.product.compiler import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+# CANDIDATE, not admitted (Quantum-L9/.github#316). The exact head consumed, and the catalog blob there.
+_CANDIDATE_HEAD = "26b0ba5cae3176c6dfb90df15ad9bf1f9596ba33"
 _CANDIDATE_BINDING_BLOB = "454e3187b6ce46bd5669452b3f3bf844e97bf8fc"
+_CANDIDATE_LABEL = "candidate_not_admitted"
 _DEPENDENCY_BINDING = "l9.binding/python-dependency-package@1"
 _PYTHON = "technology_capabilities.yaml#technologies[python]"
 _PRODUCT_KINDS = yaml.safe_load(
@@ -589,7 +594,13 @@ def _gated_self(tmp_path, self_build, monkeypatch):
 
 
 def test_the_carried_candidate_catalog_is_the_audited_blob():
+    """CANDIDATE pin: the carried bytes are the #316 catalog blob at _CANDIDATE_HEAD, not admitted."""
     assert _blob(_CANDIDATE_BINDING_CATALOG.encode()) == _CANDIDATE_BINDING_BLOB
+    assert len(_CANDIDATE_HEAD) == 40
+    admitted = (ROOT / "authority/admitted/.github/binding_catalog.yaml").read_text(
+        "utf-8"
+    )
+    assert _DEPENDENCY_BINDING not in admitted
 
 
 # ── A1: the E1-WITNESS self-host lock ──────────────────────────────────────────
@@ -639,9 +650,13 @@ def test_e1_witness_kind_only_selects_and_the_rest_stays_unresolved(
     manifest = self_build.product_manifest
     assert manifest["product"]["kind"] == "dependency"
     assert "kind_exception_ref" not in manifest["product"]
-    built, _ = _gated_self(tmp_path, self_build, monkeypatch)
+    built, candidate = _gated_self(tmp_path, self_build, monkeypatch)
     assert built.implementation_ir["schema"] == IMPLEMENTATION_IR_V2_SCHEMA
-    assert built.receipt["verification_basis"]["binding_selection"] == E1_SELECTION
+    recorded = dict(built.receipt["verification_basis"]["binding_selection"])
+    # Labelled CANDIDATE, never admitted, and pinned to the exact candidate revision consumed.
+    assert recorded.pop("binding_authority_status") == _CANDIDATE_LABEL
+    assert recorded.pop("candidate_revision") == candidate.authority.revision
+    assert recorded == E1_SELECTION
     assert built.receipt["result"] == "unresolved"
     assert "pending_admission" in built.receipt["governing_coordinates"]
     # The gated writer re-reads and accepts its own labelled output.
