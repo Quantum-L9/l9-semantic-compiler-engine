@@ -2691,7 +2691,7 @@ def compile_product(
         and kind_entry is not None
         and communication.get("constellation_boundary_required")
         is ("canonical_constellation_communication" in kind_requires),
-        "repository_structure_realized": _declared_roots_exist(r, repo_root),
+        "repository_structure_realized": not declared_root_failures(r, repo_root),
         "repository_source_surfaces_resolved": source_surfaces_resolved,
         "unresolved_hard_semantic_gaps_empty": len(unresolved) == 0,
     }
