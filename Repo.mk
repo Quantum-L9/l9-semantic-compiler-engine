@@ -183,6 +183,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_schema_candidate_dispatch.py \
 		tests/test_schema_candidate_synthesis.py \
 		tests/test_schema_candidate_v2.py \
+		tests/test_schema_candidate_v2_typed_map.py \
 		tests/test_schema_capabilities.py \
 		tests/test_schema_coordinate_mutations.py \
 		tests/test_schema_derivation.py \

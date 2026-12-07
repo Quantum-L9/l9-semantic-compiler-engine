@@ -12,8 +12,12 @@ The dialect reference below is a local prototype identifier, not an admitted
 L9 contract. Its coordinate is metadata, not a capability negotiation or proof
 that the identified bytes implement this interpreter. Callers must verify that
 binding separately. Unknown identifiers and unsupported operators fail closed.
-Object openness must be explicitly declared with boolean ``additional_properties``;
-unrestricted open objects, ``any``, and object/array const or enum are unsupported.
+Object openness must be explicitly declared by ``additional_properties``: a boolean,
+or a value descriptor (a mapping with ``type``) that every key not named in
+``fields`` must satisfy. Such a typed mapping keeps string keys and typed values,
+so it is not an unrestricted open object even with empty ``fields``. Unrestricted
+open objects (``true`` with empty ``fields``), ``any``, and object/array const or
+enum are unsupported.
 ``string_list`` is a list of JSON strings, including empty strings.
 """
 
@@ -266,9 +270,13 @@ def _descriptor(descriptor: Any, path: str | _Path, budget: _Budget) -> None:
         fields = descriptor.get("fields")
         if type(fields) is not dict:
             _unknown("object_fields_not_mapping", path)
-        if type(descriptor.get("additional_properties")) is not bool:
+        openness = descriptor.get("additional_properties")
+        # A value descriptor is a mapping that names its ``type``; anything else
+        # that is not a boolean keeps the historical diagnostic unchanged.
+        typed = type(openness) is dict and "type" in openness
+        if type(openness) is not bool and not typed:
             _unknown("object_additional_properties_not_boolean", path)
-        if not fields and descriptor["additional_properties"]:
+        if not fields and openness is True:
             _unknown("unrestricted_open_object", path)
         if "required" in descriptor:
             required = descriptor["required"]
@@ -282,6 +290,8 @@ def _descriptor(descriptor: Any, path: str | _Path, budget: _Budget) -> None:
                 _unknown("required_field_missing_descriptor", path)
         for key, child in fields.items():
             _descriptor(child, _path(_path(path, "fields"), key), budget)
+        if typed:
+            _descriptor(openness, _path(path, "additional_properties"), budget)
     elif kind in {"array", "string_list"}:
         if "min_items" in descriptor and (
             type(descriptor["min_items"]) is not int or descriptor["min_items"] < 0
@@ -463,12 +473,15 @@ def _validate(
             if key not in value:
                 _mismatch("required_field_missing", _path(path, key))
         fields = descriptor["fields"]
+        openness = descriptor["additional_properties"]
         for key, child_value in value.items():
             budget.charge(1, path)
             if key in fields:
                 _validate(child_value, fields[key], _path(path, key), budget)
-            elif not descriptor["additional_properties"]:
+            elif openness is False:
                 _mismatch("additional_property_not_allowed", _path(path, key))
+            elif openness is not True:
+                _validate(child_value, openness, _path(path, key), budget)
     elif kind in {"array", "string_list"}:
         if "min_items" in descriptor and len(value) < descriptor["min_items"]:
             _mismatch("min_items_mismatch", path)
