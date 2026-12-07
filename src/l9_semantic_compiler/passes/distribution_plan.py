@@ -103,7 +103,9 @@ def _build_system(build: Any) -> dict[str, Any]:
         return _resolution(build, pointer, valid=False)
     if not isinstance(build, Mapping):
         return {"status": MALFORMED, "source": pointer}
-    backend, requires = build.get("backend"), build.get("requires")
+    # Declared YAML values: typed Any, validated below before use.
+    backend: Any = build.get("backend")
+    requires: Any = build.get("requires")
     for key, value, valid in (
         ("backend", backend, _string(backend)),
         ("requires", requires, _string_list(requires)),
@@ -127,8 +129,8 @@ def _package_layout(build: Any, import_package: Any) -> dict[str, Any]:
     if not isinstance(build, Mapping):
         # The layout lives in the build system block; its own status is reported there.
         return _resolution(build, "/packaging/build_system", valid=False)
-    package_dir = build.get("package_dir")
-    packages = build.get("packages")
+    package_dir: Any = build.get("package_dir")
+    packages: Any = build.get("packages")
     part = _resolution(
         package_dir,
         "/packaging/build_system/package_dir",
