@@ -488,8 +488,9 @@ def render_local_call_suite(
     an explicit input (no declared source binds a surface to a callable; see the lane spec). A
     product that declares no public programmatic surface is refused. Deterministic.
     """
-    surface_ids = [s.get("id") for s in public_surfaces or [] if isinstance(s, Mapping)]
-    if not surface_ids or not all(isinstance(i, str) and i for i in surface_ids):
+    raw_ids = [s.get("id") for s in public_surfaces or [] if isinstance(s, Mapping)]
+    surface_ids = [i for i in raw_ids if isinstance(i, str) and i]
+    if not surface_ids or len(surface_ids) != len(raw_ids):
         raise LocalCallRefused(
             "no_public_programmatic_surface",
             "the product declares no public programmatic surface to call in-process",
