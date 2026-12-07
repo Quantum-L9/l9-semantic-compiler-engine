@@ -55,6 +55,9 @@ from ..repo_contracts import (
 from .node_docs import (
     COMPILED_DOCUMENT_FILES,
     COMPILED_DOCUMENT_TARGET,
+    NODE_BIRTH_BINDING,
+    binding_unresolved_reason,
+    cited_binding,
     render_compiled_document,
 )
 from .python_node import (
@@ -66,7 +69,6 @@ from .python_node import (
 )
 from .repository_operations import argv_from_command
 
-NODE_BIRTH_BINDING = "l9.binding/node-birth-package@1"
 NODE_RUNTIME_SCHEMA = "l9.node-runtime/v1"
 RUNTIME_CONTRACT_SCHEMA = "l9.node-runtime-contract/v1"
 GATE_REGISTRATION_SCHEMA = "l9.gate-registration-manifest/v1"
@@ -787,12 +789,15 @@ def _declared_ownership(
     return result, unknowns
 
 
-def _provenance() -> dict[str, str]:
-    return {
+def _provenance(kind: Any) -> dict[str, str]:
+    provenance = {
         "generated_by": GENERATOR,
-        "binding": NODE_BIRTH_BINDING,
+        "binding": cited_binding(kind),
         "authority_status": CANDIDATE,
     }
+    if kind != "node":
+        provenance["binding_unresolved_reason"] = binding_unresolved_reason(kind)
+    return provenance
 
 
 def _product_ref(repository: Mapping[str, Any], manifest: Mapping[str, Any]) -> str:
@@ -1001,7 +1006,7 @@ def architecture_spec(
     unknowns += ownership_unknowns
     if ownership:
         document["boundaries"] = {key: ownership[key] for key in sorted(ownership)}
-    document["provenance"] = _provenance()
+    document["provenance"] = _provenance(kind)
     return document, unknowns
 
 
@@ -1041,7 +1046,7 @@ def ownership_spec(
     document["upstream_owns"] = upstream_owns
     document["core_runtime_owns"] = sorted(CORE_OWNED_FILES)
     document["compiler_derived"] = sorted(derived_files)
-    document["provenance"] = _provenance()
+    document["provenance"] = _provenance((manifest.get("product") or {}).get("kind"))
     return document
 
 
@@ -1098,6 +1103,7 @@ def repo_contracts(
     *,
     compiled_documents: Sequence[Mapping[str, str]] | None = None,
     profile: str | None = None,
+    product_kind: Any,
 ) -> dict:
     """``l9.repo-contracts/v1``: the sorted index of contract files, including itself.
 
@@ -1112,7 +1118,7 @@ def repo_contracts(
     document: dict[str, Any] = {
         "schema": REPO_CONTRACTS_SCHEMA,
         "product_ref": product_ref,
-        **_provenance(),
+        **_provenance(product_kind),
         "contracts": contract_entries(entries),
     }
     if compiled_documents is not None:
@@ -1227,6 +1233,7 @@ def repository_contract_documents(
                 if documents_for is not None
                 else None,
                 profile=profile,
+                product_kind=(manifest.get("product") or {}).get("kind"),
             ),
         )
     )
