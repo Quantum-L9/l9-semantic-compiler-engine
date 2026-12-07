@@ -24,18 +24,23 @@ reused_admitted_law:
     fixture_ir.schema.yaml L63 and product_manifest.schema.yaml L151 already adopt it.
 unresolved_realization_requirements:
 - id: U-05
+  status: architecturally resolved; Foundation candidate in preparation, not admitted
+  decided: operator decision relayed by the master, 2026-12-07
   owner: semantic authority (Quantum-L9/.github semantic owner); operator owner-packet item
   gap: requirement_model.yaml requirement_entry_contract satisfaction_semantics is untyped (L54-70), so there is no
     executable representation of a satisfaction predicate.
   blocks: B04 (W06), B07 unsat (W12)
-  rule: Not authored in the Cog pack or anywhere else.
+  rule: Not authored in the Cog pack or anywhere else. Realize only what the admitted successor determines.
 - id: U-06
+  status: architecturally resolved; Foundation candidate in preparation, not admitted
+  decided: operator decision relayed by the master, 2026-12-07
   owner: semantic authority (Quantum-L9/.github semantic owner); operator owner-packet item
   gap: requirement_model.yaml closure_rules[1] (`duplicate_semantic_requirements_may_be_canonicalized_without_losing_provenance`,
     L73) defines no semantic-equivalence merge criterion.
   blocks: B03 (W05), B07 unsat (W12)
-  rule: Not authored in the Cog pack or anywhere else.
+  rule: Not authored in the Cog pack or anywhere else. Realize only what the admitted successor determines.
 - id: U-07
+  status: typed UNKNOWN
   owner: semantic authority (Quantum-L9/.github semantic owner); master ruling pending
   gap: No digest basis is defined for generated outputs and Stage 15 target_artifacts.
   blocks: digest coordinates of any realized Cog artifact; no B clause depends on it.
@@ -84,24 +89,24 @@ clauses:
     declared verifier. Without (d), the self-attested Boolean the root forbids at L164 would count as
     satisfaction (W04).
 - id: B03
-  name: semantic equivalence and conflict (UNRESOLVED, U-06)
+  name: semantic equivalence and conflict (PENDING admission of U-06)
   strengthens: WS context.deduplication (L105-106) and conflicts (L107); requirement_model closure_rules L73-74
-  status: unresolved
+  status: pending
   depends_on: U-06
   meaning: |-
     - No equivalence criterion is authored here (master ruling, 2026-12-07). Cog merges no requirement entries.
       Each supplied entry stays separate, with its own source_ref.
-    - W05 (merge of proven-equivalent requirements) is unresolved until the semantic authority defines the merge
-      criterion (U-06).
+    - W05 (merge of proven-equivalent requirements) stays PENDING until the Foundation successor for U-06 is
+      admitted. Only what that successor determines will be realized.
 - id: B04
-  name: activation applicability (UNRESOLVED, U-05)
+  name: activation applicability (PENDING admission of U-05)
   strengthens: WS inputs.declarations.rule (L76-78); WS declared_requirement_closure (L110-113)
-  status: unresolved
+  status: pending
   depends_on: U-05
   meaning: |-
     - Not authored. Establishing an activation condition as true or false is satisfaction of a predicate, and the
-      predicate representation is U-05. W06 is unresolved for that reason.
-    - Until U-05 is resolved, any requirement that carries a declared activation condition goes to
+      predicate representation is U-05. W06 stays PENDING until the U-05 successor is admitted.
+    - Until then, any requirement that carries a declared activation condition goes to
       unresolved_applicability. This restates WS L78 ("An unknown condition that may introduce a hard requirement
       cannot be ignored"); it is not a resolution.
 - id: B05
@@ -147,7 +152,7 @@ clauses:
       - `resolved` when satisfied under B02;
       - `incompatible` when a verifier-declared incompatible result exists;
       - `unsat` is not assigned by Cog. Deciding unsatisfiability between hard requirements depends on U-05 and
-        U-06, so W12 is unresolved;
+        U-06, so W12 stays PENDING until their Foundation successor is admitted;
       - `ambiguous` only when a declaration carries an owner-supplied selection record whose result is
         `ambiguous`;
       - `unresolved` otherwise. Missing evidence alone is never `unsat`.
