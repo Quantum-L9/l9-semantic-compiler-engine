@@ -38,6 +38,11 @@ from ..engine.errors import (
     UnsatisfiedPrecondition,
 )
 from .conformance import POST_BUILD_GATES
+from .declared_selection import (
+    SelectionRefused,
+    SelectionUndeclared,
+    evaluate_selection,
+)
 from .validate import schema_violations
 
 IMPLEMENTATION_IR_SCHEMA = "l9.implementation-ir/v1"
@@ -944,6 +949,54 @@ def lower_implementation_ir(
             diagnostics={"violations": violations},
         )
     return ir
+
+
+def select_declared_binding(
+    manifest: Mapping[str, Any],
+    *,
+    resolved: bool,
+    authority: ImplementationAuthority,
+    binding_ref: str,
+    product_kinds: Mapping[str, Any] | None,
+) -> dict[str, Any] | None:
+    """W2-RG02: evaluate the target binding's declared ``selection`` block (candidate route only).
+
+    Returns None, changing nothing, unless the authority is the candidate v2 authority (the named
+    pending-admission gate) and the binding declares a ``selection`` block. A manifest that fails
+    the resolved-manifest gate is left to lowering, which refuses it first. A declaration outside
+    the closed vocabulary is never a selection (``InvalidTargetBinding``); a path clause whose
+    declared ``otherwise`` applies refuses the binding (``TargetCapabilityInsufficient``).
+    """
+    if not authority.emits_v2:
+        return None
+    binding = authority.binding(binding_ref)
+    if binding is None or "selection" not in binding:
+        return None
+    if manifest_gate_failures(manifest, resolved):
+        return None
+    if not isinstance(product_kinds, Mapping):
+        raise InvalidTargetBinding(
+            "binding selection needs the admitted product kinds catalog",
+            diagnostics={"binding_ref": binding_ref},
+        )
+    try:
+        return evaluate_selection(
+            manifest,
+            binding_ref=binding_ref,
+            binding=binding,
+            binding_catalog=authority.binding_catalog,
+            product_kinds=product_kinds,
+        )
+    except SelectionUndeclared as error:
+        raise InvalidTargetBinding(
+            "the target binding's declared selection is not evaluable; it is never a selection",
+            diagnostics={"binding_ref": binding_ref, "selection": error.code},
+        ) from None
+    except SelectionRefused as refusal:
+        raise TargetCapabilityInsufficient(
+            f"the target binding's declared selection refuses this product: {refusal.outcome['result']}",
+            diagnostics={"binding_ref": binding_ref, "selection": refusal.outcome},
+        ) from None
 
 
 def realization_blockers(ir: Mapping[str, Any]) -> list[dict]:
