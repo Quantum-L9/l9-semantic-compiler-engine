@@ -1,0 +1,79 @@
+# W2-1: behavior-contract closure for `l9.cognitive-runtime.contract/mission-demand@1`
+
+Campaign scu-2026-12, lane W2-1 (CTO answer to W2-RESOLVE Q1, operator decision D18 = B, 2026-12-07): realize Cog from its semantic specifications.
+
+- The donor `l9-cognitive-runtime@50621935` is a read-only comparative witness and is not ported.
+- No whole implementation is hand-written. Empty roots, placeholders and trivial tests stay forbidden.
+
+This lane is docs-only. It changes no semantic root, nothing under `pack-v0.4/` (byte-identical, `SHA256SUMS.txt`), no W2 input and no code.
+
+## Starting point (meaning preserved, not rediscovered)
+
+| Root | Path |
+|---|---|
+| WorkflowSpec (WS), candidate-0.2 | `docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/workflow-spec.yaml` (byte-identical to `W2/run1/product/workflow-spec.yaml`) |
+| ProductTopology (PT), candidate-0.2 | `docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/product-topology.yaml` (byte-identical to the W2 copy) |
+| Prior authoring spec | `docs/evidence/cog-rebirth-01/pack-v0.4/evidence/prior-authoring-spec.yaml` (`behavior`, `conformance_obligations`, `realization_constraints`) |
+| Admitted law reused | `Quantum-L9/.github@95015fcb`: `requirement_model.yaml`, `resolution_model.yaml`, `contracts.yaml` (`provenance-and-coordinate@1`), `projection_engine_contract.yaml` (canonical_json, semantic_digest) |
+
+The Cog-local strengthening is written in one new file: `docs/evidence/cog-rebirth-01/behavior-contract/mission-demand-behavior.candidate.yaml`, clauses **B01–B10**. Each clause carries what it strengthens, what it reuses, why it is needed and a counterexample.
+
+## W01–W14 to exact behavior clauses
+
+"Determined by roots" means the root text plus admitted law already fixes one behavior. "Needs B" means a deterministic realization also needs the named Cog-local clause.
+
+| Witness | Exact root clauses | Determined by roots? | Clauses added | Sufficient after W2-1? |
+|---|---|---|---|---|
+| COG-W01, all mandatory satisfied | WS L68 (baseline persists), L114-117 (satisfied_coverage), L118-124 (residual), L324-337 (report, `authorization_granted: false`) | No. "Trusted witness" and the record and report shapes are undetermined | B01, B02, B10 | Yes |
+| COG-W02, one mandatory witness absent | WS L118-121, L306-307 (successful report can be unresolved), requirement_model L19-20 (non-compensable; preferences do not satisfy hard) | Partly; aggregation is undetermined | B02, B07, B10 | Yes, with B07 interim (UG-1) |
+| COG-W03, stale, mismatched or invalid witness | WS L85-87, L114-117, L164; `provenance-and-coordinate@1` (non_current) | No. Which coordinates must match is undetermined | B02 (c) | Yes |
+| COG-W04, self-declared satisfied flag | WS L85-87, L164 | No. "Trusted" is undetermined | B02 (d) | Yes |
+| COG-W05, equivalent requirements from two sources | WS L105-107; requirement_model L73-74 | No. "Proven equivalent" has no checkable proof | B03 | Yes |
+| COG-W06, unknown activation condition | WS L76-78, L110-113, L121 | No. The requirement model has no activation field | B04 (the Cog-local relation WS L108-109 allows) | Yes. Generic form routed as UG-2 |
+| COG-W07, optional missing, hard satisfied | WS L118-121 ("Optional opportunities do not block"), L160-161; requirement_model L20, L75 | Partly; the report location is undetermined | B07 (soft excluded from overall result), B10 `optional_unmet` | Yes |
+| COG-W08, irrelevant evidence or reordering | WS L125-139 (identity binds and excludes); prior-authoring-spec deterministic_boundary.invariance ("exact digest law must resolve before implementation") | No. canonical_json keeps sequence order and no digest law is named for this record | B05 | Yes |
+| COG-W09, material change during fulfillment | WS L250-255, L304-305, L316-322; `provenance-and-coordinate@1` | Partly; the replan record form is undetermined | B05, B06 | Yes |
+| COG-W10, new witness, unchanged demand | WS L136-139, L276-277 | Partly; the result-coordinate form is undetermined | B05 (evidence excluded), B10 `result_coordinates` | Yes |
+| COG-W11, memory vs rule; unauthorized capability | WS L39-47, L162-165, L300, L337 | Yes. B09 only restates these as checkable behavior | B09 (restatement) | Yes |
+| COG-W12, incompatible / unsat / ambiguous | WS L150-161; resolution_model result_domain L23-30; requirement_model L74 | No. Per-requirement assignment and aggregation are undetermined | B07 | Yes, with B07 interim (UG-1) |
+| COG-W13, budget too small | WS L89-91, L312-313 | No. No budget unit; "blocked/partial" is ambiguous | B08 (entry-count unit; blocked, because L312 rejects partial reporting) | Yes |
+| COG-W14, comparative read-only mission | WS L48-52 (independent validation), L359-365 | Not core behavior: a comparative experiment owned by independent validation | none | Out of contract. Realized by W5, not by the core |
+
+**Result:** W01–W13 are deterministically realizable from WS + PT + admitted law + B01–B10. Two of them, W02 and W12, rest on an interim aggregation rule (B07) that is routed upstream as UG-1. W14 is a validation obligation, not contract behavior.
+
+## Genuinely missing Cog-local meaning (written)
+
+| Clause | Gap in the roots | Justification |
+|---|---|---|
+| B01 | No field-level input shape | The admitted requirement_entry and resolution_record are reused. Nothing new is defined globally. |
+| B02 | "Trusted" is undefined | Satisfaction becomes a checkable relation over supplied records. Cog evaluates no predicate itself (WS L39-47). |
+| B03 | "Proven equivalent" has no proof form | Identity of id plus the canonical satisfaction meaning is the only proof checkable without a second resolver. |
+| B04 | No activation relation | WS L108-109 allows the smallest Cog-local relation with a counterexample. |
+| B05 | No digest law named; canonical_json keeps order | The admitted canonical_json and semantic_digest are adopted by reference (as fixture_ir and product_manifest do), plus a Cog-local sort rule. |
+| B06 | Replan reason has no form | Records the differing B05 fields. |
+| B07 | No aggregation across per-requirement results | Interim only, pending UG-1. |
+| B08 | Budget has no unit | Entry count is the only unit the record model defines; blocked, per WS L312. |
+| B09 | none (restatement) | Makes W11 checkable. |
+| B10 | Report field names undefined | Needed for an independent oracle (W5). |
+
+Nothing here moves into `.github`. Every clause is Cog-specific and carries the Cog contract ref.
+
+## Generic deficiencies routed upstream
+
+These are routed to the CTO for the compiler or `.github` owner. They are not defined here as global meaning.
+
+| Id | Deficiency | Owner | Interim in Cog |
+|---|---|---|---|
+| UG-1 | `resolution_model.yaml` defines five results but no aggregation or precedence across a set of per-requirement results. Every resolver that reports one overall result needs this, so it is generic. | `.github` semantic owner | B07 precedence, explicitly interim; replaced by the owner's rule |
+| UG-2 | `requirement_entry_contract` has no conditional-applicability (activation) field, although conditional requirements are generic | `.github` semantic owner | B04 Cog-local relation |
+| UG-3 | `requirement_entry.evidence_requirement` is untyped, so "which verifier is trusted for this requirement" has no admitted shape | `.github` semantic owner | B02 (d) reads it as a declared verifier set |
+| UG-4 | canonical_json and semantic_digest are defined inside `projection_engine_contract.yaml` and adopted per artifact by reference. There is no global digest law for derived records ("applicable existing canonicalization and digest law", WS L136). | `.github` semantic owner | B05 adopts by reference |
+| (existing) | WorkflowSpec schema and calculus not admitted (W2-RESOLVE, WS U03) | `.github` semantic owner | none |
+
+## What this lane does not do
+
+- No implementation, fixture, oracle or test.
+- No conformance run.
+- No ImplementationIR.
+- No change to W2 gates. `repository_structure_realized` and the 7 unknowns are as recorded in `W2-RESOLVE.spec.md`.
+- B01–B10 are candidate meaning. They become behavior only after owner acceptance and independent oracle authoring (W5).
