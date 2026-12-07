@@ -34,7 +34,7 @@ EXPECTED = yaml.safe_load(
 )
 MODULE = ROOT / "src/l9_semantic_compiler/passes/obligation_binding_satisfaction.py"
 GATE = ppo.PENDING_ADMISSION_GATE
-STATUSES = {obs.SATISFIED, obs.UNSATISFIED, obs.UNRESOLVED}
+STATUSES = {obs.DECLARED, obs.UNSATISFIED, obs.UNRESOLVED}
 
 
 def _lock() -> dict:
@@ -90,7 +90,7 @@ def test_every_obligation_gets_exactly_one_status_with_a_field_level_trace(case)
         assert record["status"] in STATUSES
         assert record["reason"]
         assert record["obligation_trace"]["json_pointer"]
-        if record["status"] == obs.SATISFIED:
+        if record["status"] == obs.DECLARED:
             assert record["evidence"]
             for evidence in record["evidence"]:
                 if "binding_id" in evidence:
@@ -121,12 +121,12 @@ def test_witness_statuses_match_the_hand_derived_expectations(case):
     assert sorted(
         a["binding_id"] for a in result["binding_applicability"] if a["applicable"]
     ) == sorted(expected["applicable_bindings"])
-    satisfied = {
+    declared = {
         r["obligation_id"]: r.get("binding_ids", [])
         for r in result["records"]
-        if r["status"] == obs.SATISFIED
+        if r["status"] == obs.DECLARED
     }
-    assert satisfied == expected["satisfied"]
+    assert declared == expected["declared"]
     by_id = {r["obligation_id"]: r for r in result["records"]}
     for obligation_id in expected.get("unresolved", []):
         assert by_id[obligation_id]["status"] == obs.UNRESOLVED
@@ -138,10 +138,10 @@ def test_witness_statuses_match_the_hand_derived_expectations(case):
                 assert record["reason"] == "no_catalog_binding_applies_to_the_subject"
 
 
-# ── forbidden_surface: SATISFIED only by declared absence ─────────────────────
+# ── forbidden_surface: DECLARED only by declared absence ─────────────────────
 
 
-def test_forbidden_surface_is_satisfied_only_by_declared_absence():
+def test_forbidden_surface_is_declared_only_by_declared_absence():
     topology = _topology("W-COG/C1")
     obligation = "l9.pattern/dependency-package@1#forbidden_surface/forbidden:implicit_gate_registration"
     ir = _derive(topology)
@@ -156,12 +156,12 @@ def test_forbidden_surface_is_satisfied_only_by_declared_absence():
         return {r["obligation_id"]: r for r in result["records"]}[obligation]
 
     declared = status(topology)
-    assert declared["status"] == obs.SATISFIED
+    assert declared["status"] == obs.DECLARED
     assert declared["evidence"] == [
         {"topology_field": "consumption.forbidden_consumption_modes[1]"}
     ]
 
-    # Remove the declaration: no evidence of absence is UNRESOLVED, never SATISFIED.
+    # Remove the declaration: no evidence of absence is UNRESOLVED, never DECLARED.
     silent = copy.deepcopy(topology)
     silent["consumption"]["forbidden_consumption_modes"].remove(
         "implicit_gate_registration"
@@ -295,7 +295,7 @@ def test_the_command_emits_satisfaction_alongside_the_ir_and_keeps_its_default(
 
 
 @pytest.mark.parametrize(
-    ("value", "satisfied"),
+    ("value", "declared"),
     [
         (True, True),
         ("required", False),
@@ -316,7 +316,7 @@ def test_the_command_emits_satisfaction_alongside_the_ir_and_keeps_its_default(
         ("gate-sdk", False),
     ],
 )
-def test_a_key_declares_its_token_only_when_its_value_is_boolean_true(value, satisfied):
+def test_a_key_declares_its_token_only_when_its_value_is_boolean_true(value, declared):
     """F120-1..3: a key name declares its token only when its value is the boolean ``true``."""
     ir = {
         "kind": "port_obligation_ir",
@@ -349,7 +349,7 @@ def test_a_key_declares_its_token_only_when_its_value_is_boolean_true(value, sat
         pending_admission_gate=GATE,
     )
     status = result["records"][0]["status"]
-    assert status == (obs.SATISFIED if satisfied else obs.UNRESOLVED)
+    assert status == (obs.DECLARED if declared else obs.UNRESOLVED)
 
 
 def test_a_scalar_value_equal_to_the_token_is_an_explicit_declaration():
@@ -384,5 +384,24 @@ def test_a_scalar_value_equal_to_the_token_is_an_explicit_declaration():
         topology={"product": {"kind": "node"}},
         pending_admission_gate=GATE,
     )["records"][0]
-    assert record["status"] == obs.SATISFIED
+    assert record["status"] == obs.DECLARED
     assert record["evidence"][0]["binding_field"] == "target.technology"
+
+
+# ── PHASE-AUDIT F2-3: a status read from declarations never claims satisfaction ──
+
+
+@pytest.mark.parametrize("case", sorted(EXPECTED["witnesses"]))
+def test_no_record_claims_satisfaction_from_declarations(case):
+    """F2-3: every status comes from declarations, so none may read SATISFIED. A declared binding
+    or a declared absence is DECLARED; UNSATISFIED and UNRESOLVED are unchanged, and the output
+    names its successor schema."""
+    result = _resolve(_topology(case))
+    statuses = {r["status"] for r in result["records"]}
+    assert "SATISFIED" not in statuses
+    assert statuses <= {obs.DECLARED, obs.UNSATISFIED, obs.UNRESOLVED}
+    assert set(result["counts"]) == {"DECLARED", "UNSATISFIED", "UNRESOLVED"}
+    assert result["schema"] == (
+        "l9.semantic-compiler.port-obligation-binding-satisfaction.pending/v2"
+    )
+    assert not hasattr(obs, "SATISFIED")
