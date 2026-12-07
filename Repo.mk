@@ -199,6 +199,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_scu_impl_ir_v2_candidate.py \
 		tests/test_scu_p0_auditor_admission_witness.py \
 		tests/test_scu_p2_computed_closure.py \
+		tests/test_scu_w2_rg02_dependency_selection.py \
 		tests/test_seeds.py \
 		tests/test_selfhost.py \
 		tests/test_suite_baseline.py \
