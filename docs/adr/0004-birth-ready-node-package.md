@@ -143,3 +143,22 @@ birth factory needs the contracts for any declared product. Decision:
   `apply_agents_contracts_block`)
 - `tests/test_node_birth.py`, `tests/test_node_output_attestation.py`,
   `tests/test_node_repo_contracts.py`
+
+## Amendment 2026-12-07: a resolved non-node kind keeps `.l9/architecture.yaml` (W2-RG0405, RG-04)
+
+This amends the Unknowns clause above, which said that "a product kind with no repository role (the
+architecture file is then not emitted)".
+
+- **Resolved kind with no determined role.** A kind the manifest resolved against the admitted
+  ProductKind catalog (gate `product_kind_resolved` is `true`) keeps `.l9/architecture.yaml` even
+  when no admitted record determines its repository role.
+  - The role is omitted from `metadata.role` and `identity.role`.
+  - It is named as the Unknown `repository.role`, never defaulted.
+  - No admitted record determines a non-node role: `product_kinds.yaml`@95015fcb carries no role
+    field, and `repository_classes.yaml` forbids inferring a repository class from a product kind.
+  - `l9-product-node` remains this ADR's compiler-local Node token.
+- **Kind that is not resolved, absent or empty.** The file is still withheld, with the Unknown
+  `product.kind`.
+- **Evidence.** `passes/node_birth.py` (`architecture_spec`, `_kind_resolved`) and
+  `tests/test_nonnode_architecture_spec.py`. Spec:
+  `docs/campaigns/scu-2026-12/W2-RG0405.spec.md`.
