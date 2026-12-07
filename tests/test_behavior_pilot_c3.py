@@ -44,6 +44,8 @@ _C3_SYNTHETIC_BEHAVIOR = "example.behavior/request-digest@1"
 _IMPLEMENTATION_EVIDENCE = Path("tests/specimens/l9-state-implementation")
 _DIGEST_VECTORS = Path("tests/specimens/l9-state-711da68/fixtures/DIGEST_VECTORS.json")
 
+REALIZATION_GAP = "resolved_manifest_gate:repository_structure_realized"  # W2-3
+
 
 def _stages(args):
     product = compile_product(**args)
@@ -91,7 +93,8 @@ def test_step1_pinned_authority_admits_no_behavior_contract_kind_that_determines
 
 def test_c3_stays_bound_to_state_owned_source_never_generated(tmp_path):
     product, built = _stages(_state(tmp_path))
-    assert product.resolved and built.realizable
+    # W2-3: the specimen's declared roots are unrealized; that named gap is its only one.
+    assert product.unresolved == (REALIZATION_GAP,) and built.realizable
     ir = built.implementation_ir
     actions = ir["interfaces"]["actions"]
     assert {a["behavior"]["disposition"] for a in actions} == {"bound"}
