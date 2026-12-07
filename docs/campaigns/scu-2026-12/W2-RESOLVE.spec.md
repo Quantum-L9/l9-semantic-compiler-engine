@@ -6,7 +6,7 @@ Starting record: the IMPL-IR-V2 stand-down note (`claude/impl-ir-v2` @ 7ebc98b, 
 
 Operator correction (2026-12-07): l9-cognitive-runtime-next is owned by this repository.
 
-Status: **IN PROGRESS. No W2 input has been edited.** Every unknown below keeps a remainder that no admitted source or owned evidence determines. Those remainders are raised as CTO-QUESTIONs, not cleared.
+Status: **RECORD (docs-only). No W2 input has been edited.** Every unknown below keeps a remainder that no admitted source or owned evidence determines. Those remainders are raised as CTO-QUESTIONs, not cleared.
 
 ## Rules this lane holds
 
@@ -50,9 +50,35 @@ Citations marked † are carried from `UNKNOWNS.md` (W4-COG, engine 61236699) an
 
 Not reachable until (1) and (2) are resolved. W2 does not pass the resolved-manifest gate at 95015fcb, so no v1 or v2 IR exists for W2, and the CAND-B2 receipt cannot be produced. Neither is forced.
 
-## Open questions (raised to the CTO)
+## Decisions and questions (CTO answer, 2026-12-07)
 
-- **Q1: payload source.** What owned material realizes `src/` and `tests/` for l9-cognitive-runtime-next? The options are the donor `Quantum-L9/l9-cognitive-runtime@50621935`, or new code authored under a behavior contract. The donor is outside this lane's repository set, and RS forbids `legacy_kernel_migration`. New code would need a contract; none is admitted (`behavior_contracts` is empty).
-- **Q2: U02R reclassification.** As semantic owner, may the publication-only remainder of U02R move to `unknowns.non_material`, as proposed in candidate-0.3 (`UNKNOWNS/candidate-0.3.diff`)? The grounds are schema L511 and pack G05. This is an owner decision, not evidence.
-- **Q3: DECISION-1.** Which build backend goes in RS `/packaging/build_system`? `UNKNOWNS.md` recommends A, `setuptools.build_meta`, cited from the factory birth fixtures. Even with that ruling, the accepted value spelling is governed by the RepositorySpec schema, which is unadmitted (#0).
-- **Q4: external remainders.** Remainders #0, #1, #3, #5 and #6 depend on `.github` admissions (the RepositorySpec and WorkflowSpec schemas, the workflow calculus, the #305/#316 dependency binding), on l9-repo-template#82 and #83, and on l9-conformance#13. None is resolvable in this repository. Should W2-RESOLVE publish this record alone, or hold for those admissions?
+- **DECISION-1, build backend: `setuptools.build_meta`** (src layout). This is an owner decision by the owning repository's CTO, 2026-12-07. The admitted law requires the backend to be authoritatively resolved and gives no default (`.github@95015fcb binding_catalog.yaml:103-131` †).
+  - Why: it is the backend the factory's own birth tests exercise (`l9-repo-template@f621f95 tests/integration/test_new_repo_local_birth.py:663`, `tests/integration/test_v2_payload_birth.py:113` †). Choosing it adds no factory-compatibility variable.
+  - Rejected alternative: the donor's `hatchling.build`. Donor packaging has no preservation privilege.
+  - Analysis: `docs/evidence/cog-rebirth-01/UNKNOWNS.md` § DECISION-1.
+  - The W2 RepositorySpec value `/packaging/build_system: unknown` is **not** edited until Q1 allows realization. This spec carries the decision. The remainder of U05 that depends on payload and factory stays open.
+- **Q2, U02R reclassification: NO.** Moving the publication remainder to `non_material` would close a gap by declaration. U02R stays material and open. Its remainder owner is the publication authority, checked by the l9-repo-template preflight at birth.
+- **Q1, payload source: escalated to the master as an authority question.**
+  - The donor `Quantum-L9/l9-cognitive-runtime` is a read-only witness under D5.
+  - The RepositorySpec forbids `legacy_kernel_migration`.
+  - New code needs a behavior contract, and none is admitted.
+  - Empty `src/` and `tests/` stay forbidden.
+  - Until Q1 is answered, `repository_structure_realized` stays false.
+- **Q4: publish this record now**, docs-only. Waiting for merges is not a route.
+
+## Named external dependencies
+
+| Dependency | Owner | Unknowns it blocks |
+|---|---|---|
+| Admission of the RepositorySpec schema | `.github` semantic owner | PT U03, RS U03 |
+| Admission of `l9.schema/workflow-spec@1` and `l9.workflow-calculus/global@1` | `.github` semantic owner | PT U03, WS U03 |
+| Admission of the dependency target binding (`.github#305`, candidate `l9.binding/python-dependency-package@1` in #316) | `.github` binding owner | PT U04, WS U04 |
+| Factory engine-pin compatibility (l9-repo-template#82 †) | l9-repo-template | PT U03, RS U03 |
+| Factory regular-product activation (l9-repo-template#83 †) | l9-repo-template | RS U05 |
+| `core` conformance profile for `dependency` (l9-conformance#13 †) | l9-conformance | PT U04, WS U04 |
+| Remote name availability, create permission, publication authority | publication authority (l9-repo-template preflight) | RS U02R |
+| Payload source for `src/` and `tests/` (Q1) | master (authority question) | RS U05, gate `repository_structure_realized` |
+
+## CAND-B2: not run
+
+Reason: W2 does not satisfy the resolved-manifest gate at the admitted pin 95015fcb (facts table above). No v1 or v2 ImplementationIR is lawfully produced for W2, so no receipt exists. Emitting from product-topology (option c) is rejected. CAND-B2 runs when W2 passes, under the IMPL-IR-V2 candidate route (`claude/impl-ir-v2`), bound to the audited #316 head.
