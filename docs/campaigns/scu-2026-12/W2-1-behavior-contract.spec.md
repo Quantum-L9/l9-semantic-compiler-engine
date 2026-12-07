@@ -32,11 +32,11 @@ The Cog-local strengthening is written in one new file: `docs/evidence/cog-rebir
 | COG-W06, unknown activation condition | WS L76-78, L110-113, L121 | No. Establishing a condition is predicate satisfaction | B04, not authored | **No: UNRESOLVED (U-05)**. Generic activation field is also routed as UG-2 |
 | COG-W07, optional missing, hard satisfied | WS L118-121 ("Optional opportunities do not block"), L160-161; requirement_model L20, L75 | Partly; the report location is undetermined | B07 (soft excluded from overall result), B10 `optional_unmet` | Yes |
 | COG-W08, irrelevant evidence or reordering | WS L125-139 (identity binds and excludes); prior-authoring-spec deterministic_boundary.invariance ("exact digest law must resolve before implementation") | No. canonical_json keeps sequence order and no digest law is named for this record | B05 | Yes |
-| COG-W09, material change during fulfillment | WS L250-255, L304-305, L316-322; `provenance-and-coordinate@1` | Partly; the replan record form is undetermined | B05, B06 | Yes |
+| COG-W09, material change during fulfillment | WS L251-255, L304-305, L316-322; `provenance-and-coordinate@1` | Partly; the replan record form is undetermined | B05, B06 | Yes |
 | COG-W10, new witness, unchanged demand | WS L136-139, L276-277 | Partly; the result-coordinate form is undetermined | B05 (evidence excluded), B10 `result_coordinates` | Yes |
 | COG-W11, memory vs rule; unauthorized capability | WS L39-47, L162-165, L300, L337 | Yes. B09 only restates these as checkable behavior | B09 (restatement) | Yes |
 | COG-W12, incompatible / unsat / ambiguous | WS L150-161; resolution_model result_domain L23-30; requirement_model L74 | No. Deciding unsat needs predicate representation and an equivalence criterion | B07 without `unsat` | **No: UNRESOLVED (U-05, U-06)** |
-| COG-W13, budget too small | WS L89-91, L312-313 | No. No budget unit; "blocked/partial" is ambiguous | B08 (entry-count unit; blocked, because L312 rejects partial reporting) | Yes |
+| COG-W13, budget too small | WS L89-91, L306-307, L312-313 | No. No budget unit, and W13 permits blocked or partial | B08 (entry-count unit; explicit refusal per L91 and L313; a Cog-local narrowing of W13 to blocked, because a bounded partial report would need an entry-selection rule the roots do not give) | Yes |
 | COG-W14, comparative read-only mission | WS L48-52 (independent validation), L359-365 | Not core behavior: a comparative experiment owned by independent validation | none | Out of contract. Realized by W5, not by the core |
 
 **Result:** W01–W04 and W07–W11, W13 are deterministically realizable from WS + PT + admitted law + B01, B02, B05–B10; W02 rests on the interim aggregation rule B07 (UG-1). **W05, W06 and W12 are UNRESOLVED** on the realization requirements U-05 and U-06 below. W14 is a validation obligation, not contract behavior.
@@ -52,7 +52,7 @@ The Cog-local strengthening is written in one new file: `docs/evidence/cog-rebir
 | B05 | No digest law named; canonical_json keeps order | The admitted canonical_json and semantic_digest are adopted by reference (as fixture_ir and product_manifest do), plus a Cog-local sort rule. |
 | B06 | Replan reason has no form | Records the differing B05 fields. |
 | B07 | No aggregation across per-requirement results | Interim only, pending UG-1. Cog assigns no `unsat` (U-05, U-06). |
-| B08 | Budget has no unit | Entry count is the only unit the record model defines; blocked, per WS L312. |
+| B08 | Budget has no unit; W13 leaves blocked and partial both open | Entry count is the only unit the record model defines. It narrows W13 to the explicit refusal L91 permits, because a partial report would need an entry-selection rule the roots lack. The roots themselves permit safe partial reporting (L91, L306-307, L312). |
 | B09 | none (restatement) | Makes W11 checkable. |
 | B10 | Report field names undefined | Needed for an independent oracle (W5). |
 

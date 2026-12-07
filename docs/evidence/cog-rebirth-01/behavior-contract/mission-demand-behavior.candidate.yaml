@@ -122,7 +122,7 @@ clauses:
     a different digest. That falsely forces a replan, which W08 forbids.
 - id: B06
   name: prior demand comparison
-  strengthens: WS P1 guarantees (L250-255); transitions.rules (L304-305); recovery.rules (L316-322)
+  strengthens: WS P1 guarantees (L251-255); transitions.rules (L304-305); recovery.rules (L316-322)
   reuses: l9.contract/provenance-and-coordinate@1 outcomes current/non_current
   meaning: |-
     - Given prior_demand, Cog recomputes demand_identity under B05 before applying any evidence.
@@ -162,16 +162,23 @@ clauses:
     answered differently, the answer replaces this precedence.
 - id: B08
   name: budget
-  strengthens: WS inputs.optional.budgets (L89-91); failure_semantics.hard_budget (L313) and rule (L312)
+  strengthens: WS inputs.optional.budgets (L89-91); failure_semantics.hard_budget (L313); transitions.rules (L306-307)
   meaning: |-
     - budgets.max_closure_entries is a non-negative integer.
-    - If the applicable closure has more entries than max_closure_entries, the report is not produced.
-      The output is `blocked` with reason `budget_insufficient` and minimum_required_resolution equal to the closure
-      entry count.
-    - No partial report is produced.
+    - If the applicable closure has more entries than max_closure_entries, the output is `blocked` with reason
+      `budget_insufficient` and minimum_required_resolution equal to the closure entry count. This is the
+      "explicit refusal" that WS L91 permits, and the "explicit insufficiency" that L313 requires.
+    - Cog-local narrowing: W13 permits an explicit blocked or partial result, and B08 selects blocked only. The
+      roots also permit a bounded partial report (L91 "bound output"; L312 leaves safe partial reporting open;
+      L306-307 lets hard gaps appear in a successful report as unresolved).
   why_needed: >-
-    The root gives no unit for budget. W13's "blocked/partial" is resolved to blocked, because WS L312
-    rejects "safe partial reporting".
+    The root gives no unit for budget, and W13 leaves blocked and partial both open, so two realizations can
+    disagree on the same input.
+  narrowing_basis: >-
+    A bounded partial report would have to choose which closure entries it carries within the budget. The roots
+    give no selection or priority rule for that, and inventing one would add selection meaning Cog does not own
+    (WS L39-47). The refusal outcome needs no such rule. If the owner later defines an entry-selection rule, a
+    partial outcome can replace this narrowing without changing the unit.
   counterexample: >-
     Without a unit, one realization counts bytes and another counts requirements, so the same input
     is blocked in one and reported in the other.
