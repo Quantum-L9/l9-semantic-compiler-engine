@@ -2810,6 +2810,8 @@ def compile_product(
                 "distribution_plan": distribution_plan(
                     repository=r,
                     binding_catalog=_pinned_catalog(lock, lock_root, _BINDING_CATALOG),
+                    # E-135: no admitted binding resolves the Python ecosystem for this kind.
+                    ecosystem_resolution=None,
                 )
             }
             if distribution_plan_applies(governing_kind_entry)

@@ -26,9 +26,15 @@ package_layout              ``/packaging/build_system`` ``{package_dir, packages
 ``description`` and ``cli_entrypoints`` have no declared source in ``/packaging`` and are recorded
 as ``not_declared`` (both are optional in the binding).
 
-The Python ecosystem (binding rule ``applies_only_when_python_ecosystem_is_resolved``) is resolved by
-the declared ``/packaging/requires_python``, the Python runtime constraint itself; without it the
-ecosystem is unresolved.
+The Python ecosystem (binding rule ``applies_only_when_python_ecosystem_is_resolved``,
+``binding_catalog.yaml:122`` at ``95015fcb``) is never resolved by this pass. No admitted law says
+how it resolves; the Foundation owns that (candidate ``Quantum-L9/.github#316``), CTO ruling E-135.
+The plan lowers only when an admitted, or explicitly opted-in pending-admission, binding has already
+resolved it and the caller passes that resolution (``ecosystem_resolution``). Otherwise the plan is
+``unresolved`` with reason ``python_ecosystem_unresolved`` and that owner: not refused, not
+defaulted. The declared ``/packaging/requires_python`` is carried as data (``python_runtime_constraint``)
+and decides nothing about the ecosystem. The node path is unaffected: ``python-gate-node@1`` resolves
+the ecosystem there.
 
 Fail closed, never default: an absent required field is ``not_declared``; a declared ``unknown`` is
 ``declared_unknown``; a malformed value is ``malformed``. Each yields an ``unresolved`` plan that
@@ -63,6 +69,15 @@ MALFORMED = "malformed"
 ARTIFACT_CLASSES = ("generated", "bound", "residual", "unresolved")
 # Master ruling U-07: the target-artifact digest basis is an UNKNOWN owned by the semantic authority.
 TARGET_DIGEST_BASIS_UNKNOWN = "U-07"
+
+# CTO ruling E-135: the ecosystem is resolved only by an admitted, or explicitly opted-in
+# pending-admission, binding; its resolution law is owned by the Foundation.
+ECOSYSTEM_UNRESOLVED = "python_ecosystem_unresolved"
+ECOSYSTEM_OWNER = {
+    "repository": "Quantum-L9/.github",
+    "candidate": "Quantum-L9/.github#316",
+}
+ECOSYSTEM_ADMISSION_STATES = ("admitted", "pending_admission")
 
 # Binding fields the plan never resolves from /packaging (optional in the binding).
 _UNSOURCED_OPTIONAL = ("description", "cli_entrypoints")
@@ -202,6 +217,35 @@ def resolve_fields(packaging: Any) -> dict[str, dict[str, Any]]:
     return fields
 
 
+def _ecosystem(resolution: Any) -> dict[str, Any]:
+    """The ecosystem record: resolved only from a binding resolution the caller supplies."""
+    if resolution is None:
+        return {
+            "status": UNRESOLVED,
+            "reason": ECOSYSTEM_UNRESOLVED,
+            "owner": dict(ECOSYSTEM_OWNER),
+            "detail": "no admitted or opted-in pending-admission binding resolved the Python ecosystem",
+        }
+    if (
+        not isinstance(resolution, Mapping)
+        or not _string(resolution.get("binding"))
+        or resolution.get("ecosystem") != "python"
+        or resolution.get("admission") not in ECOSYSTEM_ADMISSION_STATES
+    ):
+        return {
+            "status": UNRESOLVED,
+            "reason": ECOSYSTEM_UNRESOLVED,
+            "owner": dict(ECOSYSTEM_OWNER),
+            "detail": "the supplied ecosystem resolution is malformed",
+        }
+    return {
+        "status": RESOLVED,
+        "ecosystem": "python",
+        "binding": resolution["binding"],
+        "admission": resolution["admission"],
+    }
+
+
 def _required(binding: Mapping[str, Any]) -> list[str]:
     # The binding's required fields, as lower_pyproject enforces them; the optional ones are the
     # rest of its maps.
@@ -210,7 +254,10 @@ def _required(binding: Mapping[str, Any]) -> list[str]:
 
 
 def distribution_plan(
-    *, repository: Mapping[str, Any], binding_catalog: Mapping[str, Any] | None
+    *,
+    repository: Mapping[str, Any],
+    binding_catalog: Mapping[str, Any] | None,
+    ecosystem_resolution: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The deterministic Python distribution plan, resolved or unresolved with the exact fields."""
     plan: dict[str, Any] = {
@@ -238,8 +285,22 @@ def distribution_plan(
     (binding,) = bindings
     fields = resolve_fields(repository.get("packaging"))
     plan["fields"] = fields
+    ecosystem = _ecosystem(ecosystem_resolution)
+    plan["ecosystem"] = ecosystem
     required = ["packaging"] if "packaging" in fields else _required(binding)
-    unresolved = [
+    unresolved = (
+        []
+        if ecosystem["status"] == RESOLVED
+        else [
+            {
+                "binding_field": None,
+                "field": "ecosystem",
+                "reason": ECOSYSTEM_UNRESOLVED,
+                "owner": dict(ECOSYSTEM_OWNER),
+            }
+        ]
+    )
+    unresolved += [
         {
             "binding_field": name,
             "field": fields[name]["source"],
@@ -266,8 +327,8 @@ def distribution_plan(
         if record["status"] == RESOLVED
     }
     try:
-        # The ecosystem is resolved by the declared Python runtime constraint (see module doc).
-        document = lower_pyproject(binding, resolved, ecosystem="python")
+        # Reached only when a supplied binding resolution resolved the ecosystem (E-135).
+        document = lower_pyproject(binding, resolved, ecosystem=ecosystem["ecosystem"])
     except SemanticCompilerError as error:
         return {
             **plan,
