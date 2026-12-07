@@ -69,6 +69,13 @@ Both are typed UNKNOWNs owned by the semantic authority and are operator owner-p
 
 B02 represents no satisfaction predicate. It only restricts which supplied verification results Cog may accept, so U-05 stays open.
 
+## Foundation rulings recorded (2026-12-07)
+
+| Id | Item | Ruling | State in this lane |
+|---|---|---|---|
+| U-01 | RepositorySpec `product_binding.product_ref`. The W2 RS has `l9.product/l9-cognitive-runtime` (`W2/run1/product/repository-spec.yaml:13`), while the declared PT `product.id` is `l9.cognitive-runtime` (`product-topology.yaml:3`). | `product_ref` = `product.id`, per `.github@95015fcb semantics/product_kinds.yaml:163` (`subject_product_ref_equals_declared_product_id`) | **Resolved by that ruling.** The W2 RepositorySpec value is corrected by lane W2-U01, not here, so no W2 input is edited in this PR. |
+| U-07 | The digest basis for generated outputs and Stage 15 `target_artifacts` is missing meaning. | Master ruling pending | **Unresolved realization requirement**, owned by the semantic authority (`Quantum-L9/.github`). Nothing is authored here. |
+
 ## Generic deficiencies routed upstream
 
 These are routed to the CTO for the compiler or `.github` owner. They are not defined here as global meaning.

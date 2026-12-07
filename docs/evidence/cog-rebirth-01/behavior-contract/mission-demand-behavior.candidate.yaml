@@ -35,6 +35,11 @@ unresolved_realization_requirements:
     L73) defines no semantic-equivalence merge criterion.
   blocks: B03 (W05), B07 unsat (W12)
   rule: Not authored in the Cog pack or anywhere else.
+- id: U-07
+  owner: semantic authority (Quantum-L9/.github semantic owner); master ruling pending
+  gap: No digest basis is defined for generated outputs and Stage 15 target_artifacts.
+  blocks: digest coordinates of any realized Cog artifact; no B clause depends on it.
+  rule: Not authored in the Cog pack or anywhere else.
 clauses:
 - id: B01
   name: input record shape
