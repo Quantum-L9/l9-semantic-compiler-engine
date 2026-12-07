@@ -38,6 +38,10 @@ subpackages, so it is never widened into a layout.
 
 Every artifact of the plan is classified as one of ``generated``, ``bound``, ``residual`` or
 ``unresolved``.
+
+No digest basis is claimed for a generated artifact. The digest basis of generated repository files
+and build outputs (Stage 15 ``target_artifacts``) is a typed UNKNOWN owned by the semantic authority
+(master ruling U-07), so each generated artifact records ``digest_basis`` as unresolved on U-07.
 """
 
 from __future__ import annotations
@@ -45,9 +49,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from ..engine.canonical import digest_bytes
 from ..engine.errors import SemanticCompilerError
-from .repository_operations import PYPROJECT_BINDING, lower_pyproject, render_pyproject
+from .repository_operations import PYPROJECT_BINDING, lower_pyproject
 
 PLAN_SCHEMA = "l9.semantic-compiler.python-distribution-plan/v1"
 KIND_REQUIREMENT = "installable_artifact"
@@ -58,6 +61,8 @@ NOT_DECLARED = "not_declared"
 DECLARED_UNKNOWN = "declared_unknown"
 MALFORMED = "malformed"
 ARTIFACT_CLASSES = ("generated", "bound", "residual", "unresolved")
+# Master ruling U-07: the target-artifact digest basis is an UNKNOWN owned by the semantic authority.
+TARGET_DIGEST_BASIS_UNKNOWN = "U-07"
 
 # Binding fields the plan never resolves from /packaging (optional in the binding).
 _UNSOURCED_OPTIONAL = ("description", "cli_entrypoints")
@@ -277,7 +282,6 @@ def distribution_plan(
             ],
             "artifacts": [{"path": PYPROJECT_PATH, "classification": "unresolved"}],
         }
-    content = render_pyproject(document)
     return {
         **plan,
         "status": RESOLVED,
@@ -287,7 +291,10 @@ def distribution_plan(
                 "path": PYPROJECT_PATH,
                 "classification": "generated",
                 "binding": PYPROJECT_BINDING,
-                "digest": digest_bytes(content),
+                "digest_basis": {
+                    "status": UNRESOLVED,
+                    "unknown": TARGET_DIGEST_BASIS_UNKNOWN,
+                },
             }
         ],
     }

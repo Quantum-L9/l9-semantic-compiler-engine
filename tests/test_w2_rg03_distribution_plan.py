@@ -105,9 +105,12 @@ def test_a_fully_declared_dependency_gets_its_pyproject_through_the_admitted_bin
     (artifact,) = plan["artifacts"]
     assert artifact["classification"] == "generated"
     assert artifact["classification"] in dp.ARTIFACT_CLASSES
-    from l9_semantic_compiler.engine.canonical import digest_bytes
-
-    assert artifact["digest"] == digest_bytes(render_pyproject(document))
+    # U-07: no digest basis is claimed for a generated target artifact.
+    assert "digest" not in artifact
+    assert artifact["digest_basis"] == {"status": dp.UNRESOLVED, "unknown": "U-07"}
+    assert render_pyproject(
+        document
+    )  # the existing binding renderer accepts the document
     for name, record in plan["fields"].items():
         assert record["status"] in {dp.RESOLVED, dp.NOT_DECLARED}, name
 
