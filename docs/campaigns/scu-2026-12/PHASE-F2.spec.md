@@ -66,6 +66,7 @@ Operator principle: lawful compilation first, independent proof second, acceptan
 ## Regenerated receipts and goldens
 
 - **One golden carries receipt bytes:** `tests/fixtures/scu_2026_12/p2/baseline.json` (`receipt_sha256`). It was regenerated through the compiler under F2-1; only `receipt_sha256` changed. `git grep -l "receipt_sha256\|receipt_digest:\|\"receipt_digest\"" -- tests/fixtures tests/golden tests/specimens` matches only that baseline, its `compile_all.py`, and a `.github` specimen schema.
+- **One test pins receipt digests:** `tests/test_sce_gdr_e3_templated_text.py` `_PRE_E3` (E3's text-only byte identity). F2-2 changes its two `receipt_digest` values. A field-by-field diff of the receipt from `origin/main` `09d1c37` against this branch (same request) shows only the two added keys `semantic_equivalence.{reference_source, independence}` plus the derived `receipt_identity` and `receipt_digest`. The two `receipt_digest` pins are updated to the values this compiler emits, with that provenance in a comment. The output-file bytes and `output_digest` pins are unchanged and still asserted.
 - **No compiler receipt is committed:** no `*.receipt.yaml` or `*.receipt.json` exists, `.l9/` holds only `repo-workflow.json`, and `tests/golden/l9-state-ec92985` holds generated docs and `.l9` projections, not receipts.
 - **Everything else** is produced at run time, and the tests above assert the new bytes from real compiler runs.
 
@@ -123,4 +124,6 @@ Run locally, `PYTHONPATH=src python3 -m pytest -q -p no:cacheprovider …`:
 | `tests/test_ci_selection_guard.py tests/test_repo_test_fast_insertion_only.py` | 21 passed |
 | After F2-1, the projection-receipt suites: `tests/test_scu_p2_computed_closure.py` (includes the 87-profile byte identity against the regenerated baseline), `tests/test_projection.py`, `tests/test_payload_validation_protocol.py`, `tests/test_schema_candidate_synthesis.py`, `tests/test_schema_synthesis_end_to_end.py`, `tests/test_composition_provenance.py`, `tests/scu_2026_12_audit/` and the two guards above | 330 passed |
 
-The full suite was NOT RUN locally; CI owns it.
+| `make test-fast` (the whole `repo-test-fast` selection) on the branch merged with `origin/main` `09d1c37` | 1823 passed, 3 skipped, 1 xfailed, 1 failed. The failure is `tests/test_sce_gdr_e1_missing_input.py::test_product_build_from_a_directory_without_declarations_refuses`: an environment defect. The test runs `python3 -m l9_semantic_compiler` as a subprocess, and the package is not installed in this sandbox ("No module named l9_semantic_compiler"). It fails identically on a pure `origin/main` export, and CI installs the package |
+
+The full `repo-test` suite was NOT RUN locally; CI owns it.
