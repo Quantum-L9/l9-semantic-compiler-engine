@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import inspect
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from . import fixture_ir as _evaluator
@@ -325,4 +325,221 @@ def render_pytest_suite(
         CASES_FILE: (json.dumps(data, sort_keys=True, indent=1) + "\n").encode(),
         CONFTEST: _CONFTEST.encode(),
         TEST_MODULE: "".join(tests).encode(),
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# W2-RG08: local-call (non-Gate) driver, rendered from the fixture IR
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# A product consumed in-process (for example a dependency package) declares public programmatic
+# surfaces, not Gate actions. The local-call suite calls the callable bound to the case's when
+# operation in-process with the declared request and evaluates the declared assertions with the
+# same copied evaluator. No Gate, no transport, no network, no driver factory. A case the local
+# call cannot run as declared (setup steps, observations, a group when, result_contract_is, or an
+# operation with no callable binding) renders as UNRESOLVED with a named reason: never a pass and
+# never a skip. The Gate suite above is unchanged. No digest basis is claimed (U-07).
+
+LOCAL_CALL_BINDING = "local-call/v1"
+LOCAL_CASES_FILE = "l9_local_call_cases.json"
+LOCAL_TEST_MODULE = "test_l9_local_call.py"
+LOCAL_CALL_CONVENTION = "single_mapping_argument"
+
+
+class LocalCallRefused(ValueError):
+    """The local-call suite cannot be rendered for this product; ``reason`` names why."""
+
+    def __init__(self, reason: str, detail: str) -> None:
+        super().__init__(f"{reason}: {detail}")
+        self.reason = reason
+        self.detail = detail
+
+
+_LOCAL_CONFTEST = '''"""Rendered by l9-semantic-compiler (local-call/v1). Outcome record; no driver, no Gate."""
+
+from __future__ import annotations
+
+import json
+import os
+
+import pytest
+
+_OUTCOMES: dict[str, str] = {}
+
+
+class L9Unresolved(Exception):
+    """An unresolved case: reported, never passed and never skipped."""
+
+
+class L9EvaluationError(Exception):
+    """An assertion that evaluated to error (for example an absent relational path)."""
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    case = getattr(item.function, "l9_case", None)
+    if case is None:
+        return
+    if report.when == "setup" and report.failed:
+        _OUTCOMES[case] = "error"
+    elif report.when == "call":
+        if report.passed:
+            _OUTCOMES[case] = "pass"
+        elif call.excinfo is not None and call.excinfo.errisinstance(L9Unresolved):
+            _OUTCOMES[case] = "unresolved"
+        elif call.excinfo is not None and call.excinfo.errisinstance(AssertionError):
+            _OUTCOMES[case] = "fail"
+        else:
+            _OUTCOMES[case] = "error"
+
+
+def pytest_sessionfinish(session, exitstatus):
+    path = os.environ.get("L9_CONFORMANCE_OUTCOMES")
+    if path:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(_OUTCOMES, handle, sort_keys=True, indent=1)
+'''
+
+_LOCAL_TEST_HEADER = '''"""Rendered by l9-semantic-compiler (local-call/v1): one in-process call per fixture case."""
+
+from __future__ import annotations
+
+import copy
+import importlib
+import json
+from pathlib import Path
+
+from conftest import L9EvaluationError, L9Unresolved
+from l9_conformance_eval import evaluate_assertion
+
+_DATA = json.loads((Path(__file__).parent / "l9_local_call_cases.json").read_text(encoding="utf-8"))
+_CASES = {case["id"]: case for case in _DATA["cases"]}
+
+
+def _callable(operation):
+    module, _, name = _DATA["bindings"][operation].partition(":")
+    return getattr(importlib.import_module(module), name)
+
+
+def _check(case_id):
+    case = _CASES[case_id]
+    if case["disposition"] != "executable":
+        raise L9Unresolved(f"{case_id}: {case.get('blocked_by')}")
+    when = case["when"]
+    # The declared request is the single mapping argument; the callable never sees the case.
+    result = _callable(when["operation"])(copy.deepcopy(when["request"]))
+    recorded = {"when": result}
+    outcomes = {a["id"]: evaluate_assertion(a, recorded, [result]) for a in case["expect"]["assertions"]}
+    if "error" in outcomes.values():
+        raise L9EvaluationError(f"{case_id}: {outcomes}")
+    # Explicit raise, never `assert`: python -O / PYTHONOPTIMIZE must not turn a fail into a pass.
+    if any(o != "pass" for o in outcomes.values()):
+        raise AssertionError(outcomes)
+
+
+def _case(case_id):
+    def mark(function):
+        function.l9_case = case_id
+        return function
+
+    return mark
+'''
+
+
+def _binding_target_ok(target: Any) -> bool:
+    if not isinstance(target, str):
+        return False
+    module, sep, name = target.partition(":")
+    return bool(sep) and all(part.isidentifier() for part in module.split(".") + [name])
+
+
+def _local_blocker(case: Mapping[str, Any], bindings: Mapping[str, str]) -> str | None:
+    """Why the local call cannot run *case* as declared, or None."""
+    if case.get("disposition") != "executable":
+        return "fixture_case_unresolved"
+    when = case.get("when") or {}
+    if when.get("mode") != "single" or (case.get("given") or {}).get("steps"):
+        return "local_call_supports_one_single_when_without_setup"
+    expect = case.get("expect") or {}
+    if expect.get("observations"):
+        return "local_call_has_no_observation_surface"
+    for assertion in expect.get("assertions") or []:
+        if assertion.get("predicate") in ("result_contract_is", "count_where"):
+            return "local_call_has_no_result_contract_or_group"
+        if (assertion.get("target") or {}).get("kind") != "step":
+            return "local_call_asserts_only_the_when_result"
+    if when.get("operation") not in bindings:
+        return "local_call_binding_not_declared"
+    return None
+
+
+def render_local_call_suite(
+    fixture_ir: Mapping[str, Any],
+    *,
+    public_surfaces: Sequence[Mapping[str, Any]],
+    bindings: Mapping[str, str],
+) -> dict[str, bytes]:
+    """The local-call/v1 suite files for one fixture IR of a non-Gate product (path -> bytes).
+
+    *public_surfaces* are the product's declared ``interfaces.public_programmatic_surfaces``; every
+    when operation must be one of their ids. *bindings* maps a surface id to ``module:callable``,
+    an explicit input (no declared source binds a surface to a callable; see the lane spec). A
+    product that declares no public programmatic surface is refused. Deterministic.
+    """
+    surface_ids = [s.get("id") for s in public_surfaces or [] if isinstance(s, Mapping)]
+    if not surface_ids or not all(isinstance(i, str) and i for i in surface_ids):
+        raise LocalCallRefused(
+            "no_public_programmatic_surface",
+            "the product declares no public programmatic surface to call in-process",
+        )
+    declared = set(surface_ids)
+    for surface, target in sorted(bindings.items()):
+        if surface not in declared:
+            raise LocalCallRefused(
+                "binding_names_no_public_surface",
+                f"{surface!r} is not a declared public programmatic surface",
+            )
+        if not _binding_target_ok(target):
+            raise LocalCallRefused(
+                "binding_target_malformed", f"{surface!r} -> {target!r}"
+            )
+    cases: list[dict[str, Any]] = []
+    for case in fixture_ir["fixture_cases"]:
+        operation = (case.get("when") or {}).get("operation")
+        if (case.get("when") or {}).get(
+            "mode"
+        ) == "single" and operation not in declared:
+            raise LocalCallRefused(
+                "operation_not_a_public_surface",
+                f"case {case.get('id')!r} calls {operation!r}",
+            )
+        blocker = _local_blocker(case, bindings)
+        rendered = dict(case)
+        if blocker is not None and case.get("disposition") == "executable":
+            rendered = {**case, "disposition": "unresolved", "blocked_by": [blocker]}
+        cases.append(rendered)
+    names = [_identifier(c["id"]) for c in cases]
+    if len(names) != len(set(names)):
+        raise ValueError("fixture case ids do not map to distinct test function names")
+    data = {
+        "binding": LOCAL_CALL_BINDING,
+        "call_convention": LOCAL_CALL_CONVENTION,
+        "product_ref": fixture_ir["subject"]["product_ref"],
+        "public_surfaces": sorted(declared),
+        "bindings": {k: bindings[k] for k in sorted(bindings)},
+        "digest_basis": {"result": "unknown", "unknown_ref": "U-07"},
+        "cases": cases,
+    }
+    tests = [_LOCAL_TEST_HEADER]
+    for case, name in zip(cases, names, strict=True):
+        tests.append(
+            f"\n\n@_case({case['id']!r})\ndef {name}():\n    _check({case['id']!r})\n"
+        )
+    return {
+        EVAL_MODULE: _evaluator_source().encode(),
+        LOCAL_CASES_FILE: (json.dumps(data, sort_keys=True, indent=1) + "\n").encode(),
+        CONFTEST: _LOCAL_CONFTEST.encode(),
+        LOCAL_TEST_MODULE: "".join(tests).encode(),
     }

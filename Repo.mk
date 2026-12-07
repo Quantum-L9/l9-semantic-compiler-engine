@@ -197,6 +197,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_suite_baseline.py \
 		tests/test_target_contract_index.py \
 		tests/test_tooling_profile.py \
+		tests/test_w2_rg08_witness_local_call.py \
 		tests/test_workflow_spec_seed_schema.py \
 		tests/test_ci_selection_guard.py
 
