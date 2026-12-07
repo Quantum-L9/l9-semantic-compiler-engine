@@ -96,6 +96,27 @@ T = TypeVar("T")
 _SEMANTIC_COORDINATE_FIELDS = ("ref", "revision", "digest", "semantic_owner")
 
 
+# Product-neutral projection source alias: the resolved ProductManifest of the product being
+# compiled. A binding that reads the product selects ``$product`` instead of naming one product's
+# source ref, so the same binding serves every product repository. The alias is registered only
+# when exactly one semantic input is a ProductManifest; otherwise a ``$product`` selection is an
+# unresolved source, never a guess.
+PRODUCT_SOURCE_ALIAS = "$product"
+PRODUCT_MANIFEST_SCHEMA = "l9.product-manifest/v1"
+
+
+def product_source(source_documents: dict[str, Any]) -> Any:
+    """The single ProductManifest among *source_documents*, or ``None``."""
+    manifests = [
+        document
+        for ref, document in source_documents.items()
+        if not ref.startswith("$")
+        and isinstance(document, dict)
+        and document.get("schema") == PRODUCT_MANIFEST_SCHEMA
+    ]
+    return manifests[0] if len(manifests) == 1 else None
+
+
 @dataclass(frozen=True)
 class CompilationRequest:
     semantic_spec_path: str
@@ -1035,6 +1056,9 @@ class SemanticCompiler:
                 source_documents[coordinate.ref] = registry.resolve(
                     coordinate.ref
                 ).loaded.document
+        product = product_source(source_documents)
+        if product is not None:
+            source_documents[PRODUCT_SOURCE_ALIAS] = product
         lowering_input = {
             "semantic_ir": asdict(sir),
             "binding_definitions": binding_defs,
