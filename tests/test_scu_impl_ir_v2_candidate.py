@@ -24,7 +24,6 @@ from l9_semantic_compiler.engine.errors import (
     InvalidRequest,
     InvalidSpec,
     RevisionMismatch,
-    StructuralValidationFailed,
     UnsatisfiedPrecondition,
 )
 from l9_semantic_compiler.passes.implementation import (
@@ -50,9 +49,9 @@ from l9_semantic_compiler.product.compiler import (
 )
 
 _ADMITTED_PIN = "95015fcb19fa5125073d38b1f706088676853598"
-# The bound candidate head (Quantum-L9/.github refs/pull/316/head at draft time).
-_CANDIDATE_HEAD = "6567e7a9f7889d7500aec5c947d1387d9dc9cb63"
-_V2_SCHEMA_BLOB = "4143027d03ccb97b28072208c972445ef1f1cdea"
+# The bound candidate head: Quantum-L9/.github refs/pull/316/head at AUDIT PASS (2026-12-07).
+_CANDIDATE_HEAD = "26b0ba5cae3176c6dfb90df15ad9bf1f9596ba33"
+_V2_SCHEMA_BLOB = "9aeb651446c1b6d3e70cb0d6ae79afe73dcc1753"
 _ADMITTED_GITHUB = Path("authority/admitted/.github")
 # The Cog W2 witness (#305): its ProductTopology interfaces.public_programmatic_surfaces entry.
 _W2_TOPOLOGY = Path(
@@ -391,6 +390,7 @@ semantic_rules:
 - consequential_is_true_exactly_for_the_manifest_effects_consequential_operations
 - forbidden_actions_are_exactly_the_manifest_interfaces_forbidden_actions_and_none_is_an_interface_action
 - public_programmatic_surfaces_are_exactly_the_manifest_interfaces_public_programmatic_surfaces_preserved_entry_for_entry_in_order_and_present_exactly_when_the_manifest_declares_them
+- a_manifest_public_programmatic_surface_entry_lacking_id_capability_ref_or_contract_ref_or_carrying_any_other_key_is_an_unresolved_realization_and_is_never_lowered_truncated_or_completed
 - ports_and_adapters_are_exactly_the_manifest_ports_and_adapters
 - a_port_is_required_unless_the_manifest_declares_no_adapter_and_no_inbound_action_for_it
 - bound_requires_an_admitted_implementation_ref_preserved_exactly_from_the_manifest
@@ -559,12 +559,15 @@ def test_carried_v2_schema_is_the_exact_candidate_blob():
     document = yaml.safe_load(raw)
     assert document["artifact_id"] == "l9.schema/implementation-ir@2"
     assert document["successor_of"] == "l9.schema/implementation-ir@1"
-    # Every v2 rule is implemented, and v2 adds exactly one rule to the v1 set.
+    # Every v2 rule is implemented, and v2 adds exactly two rules to the v1 set.
     assert set(V2_RULE_CHECKS) == set(document["semantic_rules"])
     assert set(V2_RULE_CHECKS) - set(RULE_CHECKS) == {
         "public_programmatic_surfaces_are_exactly_the_manifest_interfaces_public_programmatic"
         "_surfaces_preserved_entry_for_entry_in_order_and_present_exactly_when_the_manifest"
-        "_declares_them"
+        "_declares_them",
+        "a_manifest_public_programmatic_surface_entry_lacking_id_capability_ref_or_contract_ref"
+        "_or_carrying_any_other_key_is_an_unresolved_realization_and_is_never_lowered"
+        "_truncated_or_completed",
     }
 
 
@@ -663,14 +666,44 @@ def test_v2_validator_refuses_any_departure_from_the_manifest(tmp_path):
     assert violated(dropped) == {rule}
 
 
-def test_an_entry_field_the_v2_schema_does_not_declare_is_refused_not_dropped(tmp_path):
-    """UNKNOWN (spec G1): the schema determines only {id, capability_ref, contract_ref}."""
-    extra = [{**_w2_surfaces()[0], "implementation_ref": "pkg/api.py::Api"}]
-    with pytest.raises(StructuralValidationFailed) as refused:
-        _gated(tmp_path, extra)
-    assert {v["rule"] for v in refused.value.diagnostics["violations"]} == {
-        "implementation_ir_adds_no_product_meaning_and_is_never_semantic_authority"
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda e: {**e, "implementation_ref": "pkg/api.py::Api"},
+        lambda e: {k: v for k, v in e.items() if k != "contract_ref"},
+        lambda e: {k: v for k, v in e.items() if k != "id"},
+    ],
+    ids=["extra_key", "missing_contract_ref", "missing_id"],
+)
+def test_a_malformed_surface_entry_is_never_lowered_truncated_or_completed(
+    tmp_path, mutate
+):
+    """The audited v2 rule: such an entry is an unresolved realization, never lowered."""
+    entry = mutate(_w2_surfaces()[0])
+    with pytest.raises(UnsatisfiedPrecondition) as refused:
+        _gated(tmp_path, [entry])
+    (found,) = refused.value.diagnostics["entries"]
+    assert found["index"] == 0
+    assert found["missing"] or found["extra"]
+    # The validator names the rule for any IR that would carry such an entry.
+    args, product, candidate, built = _gated(tmp_path / "good", _w2_surfaces())
+    manifest = yaml.safe_load(yaml.safe_dump(product.product_manifest))
+    manifest["interfaces"]["public_programmatic_surfaces"] = [entry]
+    rules = {
+        v["rule"]
+        for v in implementation_ir_violations(
+            built.implementation_ir,
+            manifest=manifest,
+            resolved=product.resolved,
+            authority=candidate.authority,
+            repo_root=Path(args["repository_path"]).parent,
+        )
     }
+    assert (
+        "a_manifest_public_programmatic_surface_entry_lacking_id_capability_ref_or_contract_ref"
+        "_or_carrying_any_other_key_is_an_unresolved_realization_and_is_never_lowered"
+        "_truncated_or_completed"
+    ) in rules
 
 
 def test_v2_emission_is_byte_deterministic(tmp_path):

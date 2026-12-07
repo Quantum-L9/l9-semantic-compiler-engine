@@ -15,11 +15,26 @@ Operator principle: lawful compilation first, independent proof second, acceptan
 | Item | Value | Class |
 |---|---|---|
 | Admitted pin (unchanged) | `Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598` (v3.47.0) | admitted |
-| Bound candidate head | `Quantum-L9/.github` `refs/pull/316/head` = `6567e7a9f7889d7500aec5c947d1387d9dc9cb63` | candidate (DRAFT) |
-| Candidate schema | `semantics/implementation_ir_v2.schema.yaml`, blob `4143027d03ccb97b28072208c972445ef1f1cdea`, `l9.schema/implementation-ir@2` | candidate |
-| Candidate binding catalog | `semantics/binding_catalog.yaml`, blob `15e4df57619b551fd32924ac2b36f263a60c6563` (adds `l9.binding/python-dependency-package@1`) | candidate |
+| Bound candidate head | `Quantum-L9/.github` `refs/pull/316/head` = `26b0ba5cae3176c6dfb90df15ad9bf1f9596ba33` (AUDIT PASS, relayed 2026-12-07; live head confirmed by `git ls-remote` at rebind) | candidate, audited, not admitted |
+| Candidate schema | `semantics/implementation_ir_v2.schema.yaml`, blob `9aeb651446c1b6d3e70cb0d6ae79afe73dcc1753`, `l9.schema/implementation-ir@2` | candidate |
+| Candidate binding catalog | `semantics/binding_catalog.yaml`, blob `454e3187b6ce46bd5669452b3f3bf844e97bf8fc` (adds `l9.binding/python-dependency-package@1` with its `selection` block) | candidate |
 
-The lane is a DRAFT against 6567e7a9. #316 is under mandatory remediation (SF-PR-AUDIT-2026-12-06). Before publication, this lane rebinds to the remediated #316 head that holds AUDIT PASS: the head above, the carried schema bytes and their blob pin in the test are updated to that head. No CAND-B run counts before the rebind.
+The lane was drafted against 6567e7a9 (schema blob `4143027d`) and is rebound to the AUDIT PASS head 26b0ba5c. The technology catalog (`153ae7e7`) and the v1 schema (`79f41ae3`) are byte-identical at the candidate head and at the admitted pin.
+
+## Rebind to the audited head (2026-12-07)
+
+Re-verified against `semantics/implementation_ir_v2.schema.yaml` at 26b0ba5c:
+
+- The only change from the draft head is one added semantic rule: a malformed surface entry is never lowered (G1).
+- Every other field and mapping used is unchanged: `schema`, `interfaces.public_programmatic_surfaces` items `{id, capability_ref, contract_ref}`, and the v1 fields and rules.
+- `V2_RULE_CHECKS` implements every rule the audited schema declares, which is v1 plus two. A test asserts this.
+
+Re-checked after the rebind:
+
+- All six route-condition tests (C1–C6) pass.
+- v1 output is byte-identical to origin/main 271b8a2: l9-state IR sha256 `11d03fc6238595e06061b9359f20302944df032dbd99d4d969e3d5f745489186`, receipt `347c44f1b4816619720a9498ec9fd160fa28beb3ab211ea1785fa77dd050d9e4`, the same as at 5b59a66.
+
+The binding's new `selection` block (product_kind, kind_exception, gate_exposure, python_ecosystem, distribution_form) is not consumed by this lane. Stage 14 under the gate takes the target binding named by `--target-binding`. Selection is the E-1 witness's subject.
 
 ## Route
 
@@ -61,7 +76,7 @@ W2 itself does not reach Stage 14 yet (see W2 below). The preservation test ther
 
 | Id | Field or mapping | State |
 |---|---|---|
-| G1 | A manifest `interfaces.public_programmatic_surfaces` entry that carries fields beyond `{id, capability_ref, contract_ref}`. The topology schema leaves `interface_entry_list` open, while the v2 item declares three fields, and "preserved exactly" does not say whether extra fields are kept or dropped. | UNKNOWN. Fail-closed: the entry is preserved exactly, and `implementation_ir_adds_no_product_meaning` then refuses the IR (`test_an_entry_field_the_v2_schema_does_not_declare_is_refused_not_dropped`). Nothing is dropped. |
+| G1 | A manifest `interfaces.public_programmatic_surfaces` entry with a key missing or extra beyond `{id, capability_ref, contract_ref}` | **Outcome determined by the audited head.** The new rule `a_manifest_public_programmatic_surface_entry_lacking_id_capability_ref_or_contract_ref_or_carrying_any_other_key_is_an_unresolved_realization_and_is_never_lowered_truncated_or_completed` applies, so the entry is never lowered, truncated or completed. Stage 14 refuses with `UNSATISFIED_PRECONDITION` and names each entry; the validator implements the rule (`test_a_malformed_surface_entry_is_never_lowered_truncated_or_completed`). **Still UNKNOWN:** how such an unresolved realization would be represented inside an IR `unresolved[]` entry. The schema gives no `obligation_ref` for a surface, which may lack an `id`, so no IR is produced rather than inventing one. |
 | G2 | `composition.root` under `l9.binding/python-dependency-package@1`. The v2 schema requires `composition.root {binding_map: composition_root, disposition}`. The candidate binding maps no `composition_root` and "emits no composition root". The v1 classification therefore records the root as `unresolved`, which is a required-realization blocker for every dependency product. Whether a dependency product's root is exempt, optional or unresolved is not determined by the schema. | UNKNOWN. Not changed: the existing generic classification applies. |
 | G3 | The schema's surface-to-port correspondence (the witness surface contract also appears on an inbound port, `:161-164`). The schema records it and does not encode it. | UNKNOWN by design. Nothing is emitted for it. |
 
@@ -87,6 +102,8 @@ Named gap **W2-G**: these refusals are product-source gaps in the Cog W2 inputs,
 - No v1 test weakened or edited.
 
 ## Stand-down note (2026-12-06, master ruling)
+
+> Historical record. Superseded by the 2026-12-07 unpark and rebind ("Rebind to the audited head" above). Its G1 option (a) and its test name are replaced by the audited rule and `test_a_malformed_surface_entry_is_never_lowered_truncated_or_completed`.
 
 W2-G is parked for the Cog rehearsal as an owner-packet item, so CAND-B2 does not wait on it in this campaign. This lane stands down unpublished. Everything needed to resume it is recorded below.
 
