@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_projection import Authority
+from test_schema_candidate_synthesis import _resolved
 
 from l9_semantic_compiler.engine.canonical import digest, normalize
 from l9_semantic_compiler.engine.compiler import (
@@ -42,8 +44,6 @@ from l9_semantic_compiler.passes.schema_candidate_synthesis import (
     _synthesize_candidate_pair,
 )
 from l9_semantic_compiler.passes.schema_candidate_v2 import CANDIDATE_DIALECT_REF
-from test_projection import Authority
-from test_schema_candidate_synthesis import _resolved
 
 OWNER = "Quantum-L9/.github"
 PROJECTION = "l9.projection/source-dispatch-fixture@2"

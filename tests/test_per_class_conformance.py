@@ -22,6 +22,13 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_birth_closure import REVISION, _state
+from test_product import (
+    _CANONICAL_AUTHORITY_REVISION,
+    _derived_state,
+    _edit_derived_lock,
+    _lock_failures,
+)
 
 from l9_semantic_compiler.engine.errors import InvalidRequest, UnresolvedReference
 from l9_semantic_compiler.product.birth_closure import (
@@ -32,13 +39,6 @@ from l9_semantic_compiler.product.compiler import compile_product, generate_prod
 from l9_semantic_compiler.product.rehearsal import (
     _keyed_fixture_sets,
     combine_fixture_sets,
-)
-from test_birth_closure import REVISION, _state
-from test_product import (
-    _CANONICAL_AUTHORITY_REVISION,
-    _derived_state,
-    _edit_derived_lock,
-    _lock_failures,
 )
 
 CONFORMANCE = Path(__file__).parent / "specimens" / "l9-conformance-e273995"
@@ -52,6 +52,8 @@ GATE_CHECKS = (
     "conformance_profile_coordinate_bound",
     "conformance_profile_artifact_current",
 )
+
+REALIZATION_GAP = "resolved_manifest_gate:repository_structure_realized"  # W2-3
 
 
 def _sha(raw: bytes) -> str:
@@ -145,7 +147,8 @@ def test_product_lock_binds_one_verified_profile_coordinate_per_class(tmp_path):
     build = compile_product(**args)
     gate = build.product_manifest["resolved_manifest_gate"]
     assert all(gate[check] for check in GATE_CHECKS), gate
-    assert build.resolved, build.unresolved
+    # W2-3: the specimen's declared roots are unrealized; that named gap is its only one.
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved
     conformance = build.product_manifest["conformance"]
     assert conformance["resolved_profile_binding"] is None
     assert [

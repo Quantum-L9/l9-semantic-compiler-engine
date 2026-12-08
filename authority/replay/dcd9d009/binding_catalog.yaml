@@ -1,0 +1,167 @@
+schema: l9.binding-catalog/v1
+artifact_id: l9.binding-catalog/global@1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_global_binding_catalog
+  authority_class: canonical
+canonical_source:
+  format: yaml
+  artifact: binding_catalog.yaml
+binding_families:
+  provider:
+    purpose: Map an abstract semantic port or capability requirement onto a concrete implementation provider.
+  target:
+    purpose: Map semantic or intermediate-representation concepts onto a concrete target artifact, runtime,
+      language, framework, protocol, or execution environment.
+  validation:
+    purpose: Map a validation contract onto a mechanically checkable validator implementation without
+      changing validation semantics.
+bindings:
+- id: l9.binding/json-schema-2020-12@1
+  class: target
+  source_ir: structural_requirements_ir
+  target_ir: json_schema_ir
+  target:
+    technology: json-schema
+    version: 2020-12
+  schema_uri: https://json-schema.org/draft/2020-12/schema
+  semantic_type_map:
+    string:
+      type: string
+    integer:
+      type: integer
+    number:
+      type: number
+    boolean:
+      type: boolean
+    object:
+      type: object
+    array:
+      type: array
+    semantic_digest:
+      type: string
+      pattern: ^sha256:[0-9a-f]{64}$
+    reference:
+      type: string
+      minLength: 1
+    any: {}
+  rules:
+  - required_contract_field_maps_to_required_json_schema_field
+  - enum_maps_to_enum
+  - descriptions_may_be_preserved
+  - unknown_semantic_type_fails_closed
+  - binding_does_not_invent_field_type
+- id: pytest/v1
+  class: target
+  source_ir: fixture_ir
+  target_ir: pytest_ir
+  target:
+    technology: pytest
+  maps:
+    fixture_case: pytest_test_function
+    given: setup_phase
+    when.operation: system_under_test_call
+    expect: pytest_assertions
+  rules:
+  - binding_declares_mapping
+  - binding_does_not_perform_lowering
+- id: l9.binding/repository-operations-pyproject@1
+  class: target
+  source_ir: repository_operations_ir
+  target_ir: target_ir
+  target:
+    technology: toml
+    artifact: pyproject.toml
+    semantic_profile: python_project_metadata
+  maps:
+    package_identity: project_identity
+    version_declaration: project_version_or_dynamic_version
+    description: project_description
+    python_runtime_constraint: project_requires_python
+    dependency_intent: project_dependencies
+    optional_dependency_groups: project_optional_dependencies
+    cli_entrypoints: project_scripts
+    build_system: build_system
+    package_layout: package_discovery_configuration
+  rules:
+  - applies_only_when_python_ecosystem_is_resolved
+  - package_identity_must_resolve_from_authoritative_repository_or_product_input
+  - version_declaration_must_resolve_from_authoritative_versioning_intent
+  - build_backend_and_build_requirements_must_be_authoritatively_resolved
+  - dependency_ranges_and_groups_must_be_authoritatively_resolved
+  - observed_imports_must_not_invent_dependency_constraints
+  - projected_cli_entrypoint_must_be_authorized_and_observed_or_declared_build_output
+  - unresolved_required_project_metadata_fails_closed
+  - existing_pyproject_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
+- id: l9.binding/repository-operations-makefile@1
+  class: target
+  source_ir: repository_operations_ir
+  target_ir: target_ir
+  target:
+    technology: makefile
+    artifact: Makefile
+    semantic_profile: repository_operator_facade
+  maps:
+    build: build
+    test: test
+    validate: validate
+  rules:
+  - first_binding_version_renders_only_build_test_validate
+  - operation_must_be_resolved_and_applicable_before_target_is_emitted
+  - recipe_must_come_from_resolved_repository_operation_realization
+  - makefile_must_not_contain_unique_business_or_product_logic
+  - make_target_name_does_not_create_operation_semantics
+  - missing_unknown_blocked_or_not_applicable_operation_omits_target
+  - dummy_success_targets_are_forbidden
+  - existing_makefile_bytes_have_no_authority_or_preservation_privilege
+  - additional_operator_targets_require_a_successor_binding_version
+- id: l9.binding/python-gate-node@1
+  class: target
+  source_ir: implementation_ir
+  target_ir: target_ir
+  target:
+    technology: python
+    transport_technology: gate-sdk
+    semantic_profile: gate_node_shell
+  applies_to:
+    product_kind: node
+  maps:
+    inbound_interface_action: gate_sdk_registered_action_handler
+    action_request_contract: handler_request_validation_against_the_declared_contract
+    consequential_operation: gate_runtime_idempotency_requirement
+    forbidden_action: absent_registration
+    inbound_port_implementation: bound_implementation_reference
+    outbound_port: bound_port_interface_reference
+    adapter_requirement: bound_adapter_implementation_reference
+    composition_root: gate_sdk_node_app_factory
+  rules:
+  - consumes_only_implementation_ir_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate
+  - every_registered_action_is_exactly_one_manifest_interfaces_action_and_every_manifest_action_is_registered
+  - registered_actions_are_reached_only_through_gate_sdk_transport
+  - every_manifest_effects_consequential_operation_requires_gate_runtime_idempotency
+  - forbidden_actions_are_never_registered
+  - port_and_adapter_implementations_are_bound_by_manifest_implementation_ref_and_verified_not_regenerated
+  - behavior_code_is_emitted_only_where_an_admitted_behavior_contract_determines_it
+  - unresolved_action_contract_effect_port_adapter_or_implementation_ref_fails_closed
+  - optional_port_without_a_declared_adapter_is_not_given_an_invented_adapter
+  - binding_emits_no_http_route_authentication_peer_url_or_routing_logic
+  - generated_artifacts_are_derived_and_never_semantic_authority
+  - final_conformance_is_required_before_generated_artifacts_count_as_realized
+  - existing_target_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
+
+validation_binding_families:
+- LocalSATBinding
+- GraphConstraintBinding
+- SchemaBinding
+- FixtureBinding
+- ConformanceBinding
+compatibility:
+  provider: RequiredCapabilities ⊆ ProviderCapabilities
+  target: RequiredTargetCapabilities ⊆ TargetCapabilities
+  unknown_capability: unsupported_until_resolved
+  optimization_permitted_only_after_compatibility: true
+  provider_does_not_become_semantic_owner: true
+  binding_selection_does_not_transform_source_ir: true

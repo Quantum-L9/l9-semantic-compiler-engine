@@ -1,0 +1,24 @@
+files:
+- /tmp/claude-0/s/588001548113/scratchpad/w2/run3-conf/build/product-topology.ir.yaml
+- /tmp/claude-0/s/588001548113/scratchpad/w2/run3-conf/build/repository-spec.ir.yaml
+- /tmp/claude-0/s/588001548113/scratchpad/w2/run3-conf/build/workflow-spec.ir.yaml
+- /tmp/claude-0/s/588001548113/scratchpad/w2/run3-conf/build/product-manifest.yaml
+resolved: false
+unresolved:
+- 'product-topology: U03: Exact native WorkflowSpec/RepositorySpec owner authority
+  and workflow contract coordinate support at the selected engine and factory pin.'
+- 'product-topology: U04: Cog-local capability/effect-class ownership and independent
+  conformance profile and native target-binding closure.'
+- 'repository-spec: U02R: Candidate successor name accepted. Verify remote name availability,
+  canonical repository/identity continuity and applicable authority before any future
+  publication; no create permission is claimed.'
+- 'repository-spec: U03: Scope and native validation of RepositorySpec, workflow contract
+  coordinate and exact compiler/factory compatibility.'
+- 'repository-spec: U05: Packaging build system, source roots, realized payload and
+  factory regular-product activation compatibility.'
+- 'workflow-spec: U03: WorkflowSpec and calculus owner scope must be verified; the
+  observed compiler bundle is assumed-admitted for its own build.'
+- 'workflow-spec: U04: Exact executable predicate and realization bindings, native
+  contract identity resolution, independent conformance profile.'
+- resolved_manifest_gate:repository_structure_realized
+- resolved_manifest_gate:unresolved_hard_semantic_gaps_empty

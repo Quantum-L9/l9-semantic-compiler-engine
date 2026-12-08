@@ -1,9 +1,9 @@
 from __future__ import annotations
+
 from typing import Any
 
 from .errors import SemanticCompilerError
 from .models import CompilationFailure, PassObservation
-
 
 _RESOLUTIONS = {
     "INVALID_REQUEST": "correct the compile request to the declared request contract",

@@ -20,7 +20,6 @@ from l9_semantic_compiler.experimental.grammar_projection import (
     project_selected_grammar,
 )
 
-
 # The compatibility module re-exports select_records, but the implementation
 # resolves it in its own module; a guard must patch where the call is made.
 _IMPLEMENTATION_SELECT_RECORDS = (

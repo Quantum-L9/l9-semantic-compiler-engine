@@ -1,0 +1,72 @@
+{
+ "archetype_ref": "l9.node-archetype/authoritative-state@1",
+ "birth_class": {
+  "basis": "product-topology: product.kind=node",
+  "value": "org_seeded_self_governed"
+ },
+ "compiler": {
+  "name": "l9-semantic-compiler",
+  "version": "0.18.0"
+ },
+ "conformance": {
+  "admission_candidates": [
+   {
+    "bound_in_profile_refs": false,
+    "conformance_class": "core",
+    "profile_ref": "l9.fixture-profile/authoritative-state-core@1",
+    "profile_source": "product-topology: unknowns.non_material[STATE_CONFORMANCE_PROFILE].decided_profile_identities.by_class",
+    "scope": {
+     "archetype_ref": "l9.node-archetype/authoritative-state@1",
+     "product_kind": "node"
+    },
+    "unknown": null
+   },
+   {
+    "bound_in_profile_refs": false,
+    "conformance_class": "capability",
+    "profile_ref": "l9.fixture-profile/authoritative-state-capability@1",
+    "profile_source": "product-topology: unknowns.non_material[STATE_CONFORMANCE_PROFILE].decided_profile_identities.by_class",
+    "scope": {
+     "archetype_ref": "l9.node-archetype/authoritative-state@1",
+     "product_kind": "node"
+    },
+    "unknown": null
+   },
+   {
+    "bound_in_profile_refs": false,
+    "conformance_class": "runtime",
+    "profile_ref": "l9.fixture-profile/authoritative-state-runtime@1",
+    "profile_source": "product-topology: unknowns.non_material[STATE_CONFORMANCE_PROFILE].decided_profile_identities.by_class",
+    "scope": {
+     "archetype_ref": "l9.node-archetype/authoritative-state@1",
+     "product_kind": "node"
+    },
+    "unknown": null
+   },
+   {
+    "bound_in_profile_refs": false,
+    "conformance_class": "adapter",
+    "profile_ref": "l9.fixture-profile/authoritative-state-adapter@1",
+    "profile_source": "product-topology: unknowns.non_material[STATE_CONFORMANCE_PROFILE].decided_profile_identities.by_class",
+    "scope": {
+     "archetype_ref": "l9.node-archetype/authoritative-state@1",
+     "product_kind": "node"
+    },
+    "unknown": null
+   }
+  ],
+  "basis": "product-topology: conformance.final_conformance_required",
+  "closure": "conformance/closure.json",
+  "profile_refs": [],
+  "required": true,
+  "required_classes": [
+   "core",
+   "capability",
+   "runtime",
+   "adapter"
+  ]
+ },
+ "product_kind": "node",
+ "product_ref": "l9.state",
+ "schema": "l9.semantic-compiler.birth-requirements/v1"
+}

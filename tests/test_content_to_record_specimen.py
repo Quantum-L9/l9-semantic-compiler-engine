@@ -41,15 +41,17 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from test_product import _DERIVED_LOCK, _canonical_authority_store
+from workflow_calculus_overlay import overlay_calculus_ref
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.loader import load_document
 from l9_semantic_compiler.product.compiler import target_contract_index
-from test_product import _DERIVED_LOCK, _canonical_authority_store
 
 _SPECIMEN = Path(__file__).parent / "specimens" / "content-to-record"
 
-_AUTHORITY_REVISION = "dcd9d0092740756c19ac681d399bd438409bdc52"
+_AUTHORITY_REVISION = "95015fcb19fa5125073d38b1f706088676853598"
 
 # The pack's own declared unknowns (product-topology `unknowns.material` + repository-spec +
 # workflow-spec). Every one of these is an owner action, not a compiler defect.
@@ -83,6 +85,9 @@ _DOMAIN_CONTRACTS = {
 def _compile(base: Path, capsys: Any) -> tuple[Path, dict]:
     root = base / "content-to-record"
     shutil.copytree(_SPECIMEN, root)
+    overlay_calculus_ref(
+        root / "workflow-spec.yaml"
+    )  # G10: temporary copy only (tests/workflow_calculus_overlay.py)
     authority = _canonical_authority_store(base)
     inputs = [
         "--topology",
@@ -296,7 +301,15 @@ def test_each_remaining_false_gate_has_an_owner(tmp_path, capsys) -> None:
 def test_the_committed_compiled_evidence_matches_a_fresh_compile(
     tmp_path, capsys
 ) -> None:
-    """`compiled/` is compiler output, never hand-edited: its verdict is what the compiler says."""
+    """`compiled/` is compiler output, never hand-edited: its verdict is what the compiler says.
+
+    G10: `compiled/` was produced from the raw specimen, whose WorkflowSpec omits
+    `workflow.calculus_ref`; the raw specimen now refuses at Stage 1
+    (tests/test_workflow_spec_seed_schema.py), so the fresh compile here runs on an overlaid
+    temporary copy. Everything the compiler says is unchanged except the two values derived from
+    the WorkflowSpec bytes: `provenance.workflow_spec_digest` (the raw vs the overlaid document)
+    and `manifest_digest`, which binds it. The committed evidence is not regenerated.
+    """
     _, fresh = _compile(tmp_path, capsys)
     committed = yaml.safe_load(
         (_SPECIMEN / "compiled/product-manifest.yaml").read_text()
@@ -304,11 +317,21 @@ def test_the_committed_compiled_evidence_matches_a_fresh_compile(
     assert committed["resolved_manifest_gate"] == fresh["resolved_manifest_gate"]
     assert committed["unresolved"] == fresh["unresolved"]
     assert committed.get("unresolved_unknowns") == fresh.get("unresolved_unknowns")
-    assert committed["manifest_digest"] == fresh["manifest_digest"]
     for key in (
         "product_topology_digest",
         "repository_spec_digest",
-        "workflow_spec_digest",
         "target_contract_closure_digest",
     ):
         assert committed["provenance"][key] == fresh["provenance"][key], key
+    raw = load_document(_SPECIMEN / "workflow-spec.yaml").digest
+    overlaid = load_document(tmp_path / "content-to-record/workflow-spec.yaml").digest
+    assert raw != overlaid
+    assert committed["provenance"]["workflow_spec_digest"] == raw
+    assert fresh["provenance"]["workflow_spec_digest"] == overlaid
+    unbound = ("manifest_digest", "provenance")
+    assert {k: v for k, v in committed.items() if k not in unbound} == {
+        k: v for k, v in fresh.items() if k not in unbound
+    }
+    assert {
+        k: v for k, v in committed["provenance"].items() if k != "workflow_spec_digest"
+    } == {k: v for k, v in fresh["provenance"].items() if k != "workflow_spec_digest"}

@@ -5,6 +5,9 @@ import yaml
 
 from l9_semantic_compiler.product.compiler import compile_product, write_product_build
 
+REALIZATION_GATE = "repository_structure_realized"  # W2-3
+REALIZATION_GAP = f"resolved_manifest_gate:{REALIZATION_GATE}"
+
 
 def test_product_build_consumes_all_three_contracts(tmp_path):
     b = compile_product()
@@ -17,10 +20,12 @@ def test_product_build_consumes_all_three_contracts(tmp_path):
 
 def test_product_manifest_gate_is_fully_resolved():
     b = compile_product()
-    assert b.resolved is True
-    assert b.unresolved == ()
-    assert all(b.product_manifest["resolved_manifest_gate"].values())
-    assert b.product_manifest["unresolved"] == []
+    assert b.unresolved == (
+        REALIZATION_GAP,
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
+    gate = b.product_manifest["resolved_manifest_gate"]
+    assert {k for k, v in gate.items() if not v} == {REALIZATION_GATE}
+    assert b.product_manifest["unresolved"] == [REALIZATION_GAP]
     assert (
         b.product_manifest["conformance"]["resolved_profile_binding"]["semantic_ref"]
         == "l9.semantic-compiler.conformance/compiler-core@1"
@@ -66,7 +71,9 @@ def test_product_manifest_is_dependency_core_and_contract_catalog_is_real():
     gate = b.product_manifest["resolved_manifest_gate"]
     assert gate["local_contract_catalog_valid"] is True
     assert gate["local_composition_boundary_resolved"] is True
-    assert gate["repository_structure_realized"] is True
+    assert (
+        gate["repository_structure_realized"] is False
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
     assert (
         b.product_manifest["compiler_contracts"]["declared_refs"]
         == b.product_manifest["compiler_contracts"]["resolved_refs"]
@@ -393,7 +400,7 @@ _CANONICAL_CATALOGS = (
     "product_topology.schema.yaml",
     "repository_registry.yaml",
 )
-_CANONICAL_AUTHORITY_REVISION = "dcd9d0092740756c19ac681d399bd438409bdc52"
+_CANONICAL_AUTHORITY_REVISION = "95015fcb19fa5125073d38b1f706088676853598"
 _REPOSITORY_SELF_HOST_GATES = {
     "local_contract_catalog_valid",
     "local_composition_boundary_resolved",
@@ -563,12 +570,19 @@ def test_node_product_kind_resolves_from_canonical_catalogs(tmp_path):
     assert gate["authority_boundaries_valid"] is True
     # Without a bound contract catalog the provided capability contract cannot resolve: that gate,
     # and only that gate, keeps this synthetic Node unresolved.
-    assert build.unresolved == ("resolved_manifest_gate:capability_closure_resolved",)
+    assert build.unresolved == (
+        "resolved_manifest_gate:capability_closure_resolved",
+        REALIZATION_GAP,  # W2-3: the fixture's declared roots are unrealized
+    )
     assert not _SELF_HOST_GATES & set(gate)
     assert gate["conformance_requirements_resolved"] is True
     assert build.product_manifest["conformance"]["resolved_profile_binding"] is None
     assert (
         build.product_manifest["authority"]["authority_revision"]
+        == "Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598"
+    )
+    assert (
+        build.product_manifest["authority"]["declared_labels"]["effective_revision"]
         == "l9-semantic-compiler-product-closure@1"
     )
 
@@ -735,10 +749,16 @@ def test_product_build_cli_accepts_external_product_paths(tmp_path, monkeypatch)
 def test_self_build_gate_keeps_full_self_host_closure():
     build = compile_product()
     gate = build.product_manifest["resolved_manifest_gate"]
-    assert build.resolved is True
+    assert build.unresolved == (
+        REALIZATION_GAP,
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
     assert _SELF_HOST_GATES <= set(gate)
     assert (
         build.product_manifest["authority"]["authority_revision"]
+        == "Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598"
+    )
+    assert (
+        build.product_manifest["authority"]["declared_labels"]["effective_revision"]
         == "l9-semantic-compiler-product-closure@1"
     )
     assert (
@@ -1038,7 +1058,7 @@ def _gate_of(args):
 def test_target_json_schema_id_resolves_as_target_owned_contract(tmp_path):
     build, gate = _gate_of(_target_fixture(tmp_path))
     assert gate["capability_closure_resolved"] is True
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
 
 
 def test_capability_referencing_absent_target_contract_is_unresolved(tmp_path):
@@ -1133,7 +1153,7 @@ def test_target_owned_port_resolves_without_global_registration(tmp_path):
         _target_fixture(tmp_path, ports={"inbound": [_fixture_port()], "outbound": []})
     )
     assert gate["required_ports_resolved"] is True
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
 
 
 def test_port_referencing_unknown_contract_is_unresolved(tmp_path):
@@ -1182,7 +1202,7 @@ def test_non_empty_adapter_with_resolvable_bindings_resolves(tmp_path):
     adapters = {"inbound": [], "provider": [_fixture_adapter()]}
     build, gate = _gate_of(_target_fixture(tmp_path, ports=ports, adapters=adapters))
     assert gate["required_adapters_resolved"] is True
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
 
 
 def test_adapter_with_unknown_or_unresolved_binding_is_unresolved(tmp_path):
@@ -1518,14 +1538,14 @@ def test_target_contract_change_under_same_identity_changes_manifest_currentness
 ):
     args = _target_fixture(tmp_path)
     before = compile_product(**args)
-    assert before.resolved is True, before.unresolved
+    assert before.unresolved == (REALIZATION_GAP,), before.unresolved  # W2-3
     _edit_target_schema(
         tmp_path,
         "ThingRequest.schema.json",
         lambda d: d.update(properties={"thing_id": {"type": "string"}}),
     )
     after = compile_product(**args)
-    assert after.resolved is True, after.unresolved
+    assert after.unresolved == (REALIZATION_GAP,), after.unresolved  # W2-3
     assert (
         before.product_manifest["provenance"]["target_contract_closure_digest"]
         != after.product_manifest["provenance"]["target_contract_closure_digest"]
@@ -1793,7 +1813,10 @@ def test_lock_closure_without_target_declaration_is_not_applicable(tmp_path):
     assert not _SELF_HOST_GATES & set(gate)
     assert build.product_manifest["conformance"]["resolved_profile_binding"] is None
     assert build.product_manifest["provenance"]["conformance_profile_path"] is None
-    assert build.unresolved == ("resolved_manifest_gate:capability_closure_resolved",)
+    assert build.unresolved == (
+        "resolved_manifest_gate:capability_closure_resolved",
+        REALIZATION_GAP,  # W2-3: the fixture's declared roots are unrealized
+    )
 
 
 def test_lock_declared_state_boundary_must_bind_a_declared_state_ref(tmp_path):
@@ -1971,7 +1994,9 @@ def test_absent_exception_claim_leaves_kind_law_and_manifest_unchanged(tmp_path)
         assert "kind_exception_ref" not in build.product_manifest["product"]
         assert _EXCEPTION_GATE not in build.product_manifest["resolved_manifest_gate"]
         assert _exception_failures(build) == set()
-    assert compile_product().resolved is True
+    assert compile_product().unresolved == (
+        REALIZATION_GAP,
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
 
 
 def test_null_exception_claim_is_absent_and_preserved(tmp_path):
@@ -2012,7 +2037,7 @@ def test_admitted_memory_exception_binds_exactly_and_resolves(tmp_path):
         "archetype_ref": "l9.dependency-archetype/semantic-subsystem@1",
         "kind_exception_ref": _MEMORY_EXCEPTION,
     }
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
 
 
 def test_admitted_registry_copy_is_the_canonical_registry():
@@ -2275,7 +2300,7 @@ def test_bound_exception_cannot_bypass_an_undisplaced_obligation(
     build = _memory_service_build(tmp_path, mutate)
     gate = build.product_manifest["resolved_manifest_gate"]
     assert gate[_EXCEPTION_GATE] is True
-    assert _failed_gates(build) == gate_names
+    assert _failed_gates(build) == gate_names | {REALIZATION_GATE}  # W2-3
     assert _exception_failures(build) == obligations
     assert build.resolved is False
 
@@ -2293,7 +2318,10 @@ def test_bound_exception_contract_boundary_must_declare_the_effective_law(
 ):
     build = _memory_service_build(tmp_path, boundary=boundary)
     assert build.product_manifest["resolved_manifest_gate"][_EXCEPTION_GATE] is True
-    assert _failed_gates(build) == {"local_composition_boundary_resolved"}
+    assert _failed_gates(build) == {
+        "local_composition_boundary_resolved",
+        REALIZATION_GATE,  # W2-3: the fixture's declared roots are unrealized
+    }
     assert build.resolved is False
 
 
@@ -2554,7 +2582,7 @@ def test_exception_resolution_is_deterministic(tmp_path):
     )
     bound = _memory_service_build(_subdir(tmp_path, "c"))
     rebound = _memory_service_build(_subdir(tmp_path, "d"))
-    assert bound.resolved is rebound.resolved is True
+    assert bound.unresolved == rebound.unresolved == (REALIZATION_GAP,)  # W2-3
     assert bound.product_manifest == rebound.product_manifest
     assert compile_product().product_manifest == compile_product().product_manifest
 
@@ -2595,119 +2623,95 @@ def test_registry_binding_logic_requires_one_current_entry_with_the_subject_coor
 # Derived target-product authority locks (R3)
 # ─────────────────────────────────────────────────────────────────────────────
 
-# The exact Quantum-L9/.github objects that name revision dcd9d009: the commit, its root tree and its
+# The exact Quantum-L9/.github objects that name revision 95015fcb: the commit, its root tree and its
 # semantics/ tree, as zlib-compressed git loose objects. A git object's id is the SHA-1 of its own
 # bytes and _GitObjectStore verifies every object against that id, so these cannot stand in for any
 # other revision. The catalog blobs come from the byte-exact admitted copies in this repository.
 _CANONICAL_GIT_OBJECTS = {
-    "dcd9d0092740756c19ac681d399bd438409bdc52": (
-        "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"
-        "v8argD4qWB7jZsL+CWs1uls="
+    "95015fcb19fa5125073d38b1f706088676853598": (
+        "eNp9lMmSo0YQhn3mKSrCFzsYNRQ7jrGjAaGFlgChrelbUVUsavZV6OSH8BP6SawZ2zeH85CHzPz++POQiauiyHoABRn+0LeUAo1iRZRj"
+        "RChUJMrzkShriMBYlGU+5qEuIUkXYsgzNWpp2QMpihQdIwhFhSqihqkgSSrlBUHAMtFRFEVYQxqk/84/GwTKmqxGihIRlQqEVzUS8xom"
+        "WFORThWiEy3SGTT0adWCbfJMJp3zrARfRag+1XWZxe1c99WdVMnr0NG2eymrltb5/JJkfTpEL7gqfgNQ1RVRgLIgggUv8zyDvy/b0xas"
+        "s34zRODrP9jr/2JJnXRZAhbfwrTXWxf4ax8ct2vXOJ0D+3udAQyYuhU2DcO0DONgHpzWjpYPK7AgOqjDIJ/T3DCMQZgOxtJuZOgrWrEq"
+        "1p5CJf/QHPUxZQCrKrY8hoPUpFilpXvVrp+8T3c74xPZhcaxZaPur0GnloigGY9eMOmsqLJ3kT1/OJ8xA7aBr9zhBZnX2LrzpzMZUjbk"
+        "tmKsybxGOiy1Wr1M3OtMpNCfkuS0GThrttL1bZo31LMZkMq3zObq9N44dpJHws620m0rxNXsVE66c8/CrXIsBZGBfTvsIRetrsc9Mklx"
+        "yR5vmfP0QB+moKHp0ci3JzqyrXPk3ubkQpw8W7tsactbtKuDdXU6HpTSHwzvnh77d5c1Li4XnJ8K5ibwq1VRLd+L7Kg00n632cDaOxVF"
+        "73GdZazdi2cqadAYV3Ftqtb1NHmuCo8t7FJxgj0D8m1My42KlWBKyapqPrq1s6/7zAs3RH+khopLweqRGeh2FF5I32d4+f64GcfQJHQ/"
+        "bxlwHF3b78bhpopw1nA0mxISa6RVF3N/gBxB4kV32lBTTRyScVfUyxwtmzDwNpHUdq3IgMB2rDAcr8oayzcNqu/nvJCTULdXS69uuDev"
+        "Vj8f08M+dKu30NFMX91S8RjsSzosBfXx9HDqjUxTurI5wbackX+0w7t32E3ZRuGyJJm7QpOsrONlmxtv+jZjjx91PM6uZrnTOQwqBjRs"
+        "z8/OCdqbT/Yas/7dcrLV1Pmbc4wsqxpWp4TMalIadnEQKv5+8fl9auPHSK7voy+8MeDhS3r9KT7l6rByS32MipIBvy7f/Tvz903Y7vK/"
+        "L4LZ0zahoB7yHLS0GWjXgx9FXgBxWxXgMKCyH4rFTudwjgZCORTHFPdZVaKeLpKqIijPF/dYulUdw5AKdz91tHhCGe5+/gUg8u1zjeKL"
+        "pL7w4M/f/wDGMljwkvQFdD1K6KJuqzEjtF1EWUmyMulehb8A7a+O8g=="
     ),
-    "e7938401ee99ed8ed589d1ef8ae72429d38bcb37": (
-        "eJwrKUpNVTA0MLZkMDEAAgW95JzE0pRUhmy1DUejD/R3bWD6pfKRrX0d+6EfylAV6ZklGaVJDL3HZV9c"
-        "PJE3wWfb2YWV3ydJL56Yv9PQwMDMxASsJDM9L78olaHKX9ZQJnNbqc/WLT5emYWTZ5cqZEDNybFk8O8Q"
-        "v/N/x/mMZvfYkn7JgmWhwqwnobJlxcn5QHfo5d0Omtny5OuK1Cd9b5MOff3s8eYJzJbKxNycnMy8Er3K"
-        "3ByGg9cu+JgEsh7cIN4QkH4+bvKzYPcdUIWO7q5+IcF6uSkMvS3WzIVmz5Y/8m6x+hXeHJtxvMEEqsjZ"
-        "38U13t8t3tnfzyXUOQSk2kHna2P4nrnFfy7vzRH9Zc4n2GqeD1ftFxLk6RQa4unnDlI69YbkkxsnzjS5"
-        "WsiuM5lVELfem+05xCM+lvHBYfHBwOBIzIkPSy0qzszPS02JDy5NTk4tLs4vig8oyk/LzEktji8ziTcy"
-        "MDLTNTTUNTRgEIzY2rVRL3Tiu3yJ8uUGdsJTD/jdhVru4+ns6hfsypDkNKPY9zuD7RwbL42H/x6/nPJp"
-        "ughUiW9idirIVIYPk3a96Ey3Yj37bWFiQZNWqvadCZ+gaoJcHV18XUGuz5whv0Tg7Oul7NVssfMr+9hn"
-        "zeBmgSlKLcjXy81mkBMRmvK1aM1xb59dB3/fYmby1/y0Caok2NU5NMgzJBJk0lLGt07+c7vKtpYudOyV"
-        "MmZaZnb+BExZaECAfxA4YCUDZopkfs16HxWnFPdd5terI8aOsGgI8XfxBynpqcxUebdS/K//8d1/tGvc"
-        "krY1Tg2ABGhKfnIxQ7/Ehpr/X0UWsvD6xTwT2RpZ3+wMSxY5Obl6JRUlDB9K1r8JL/qle8JF8uIPyyPe"
-        "3avNPkJMyC8oZnjKdVpqosOKa6E+PO/SJAONNjc8kYXIFuTnZCZnphYzOOfmfY/f/G6W7Mq7y0vqjv+x"
-        "b+yaA1FSBAyUopJihqS5u/3qGMrmX2A1V9K9bK6T/PJ8GlRFKTBGU4FKWgoVZBQOuDGbP/yvcqSdf8ai"
-        "GLkPECXFyUWZBUAVxydapAhv2hu+aXLSH6/Sr0V7dtSHQFWk5ibmlWQCvSt2yufmWY63bkwLKxYfLTA6"
-        "eTawbQ1ETUlqbkFOYgnQuSzPkrZnuU3/s+G91c3HkinbTQMWJUGDpDy/KDstJ79cF5hZUovSEpNTdYtS"
-        "0zOLS4oqwXln1TPt154uFeZBe0TPzf8xj3vOZsYpAIwVnJU="
+    "8ec635fade164e00b358ad1f3550f0194a492f10": (
+        "eNorKUpNVTA0NDVmMDEAAgW95JzE0pRUho2St4xvzlvWfy+y/OyuNDapqt89SwwNDMxMTIBK8lNSixKTkjJL9CoTc3MYdE2bd2Xlc2wx"
+        "f3Y1niu08vmNyiW3oaalZ5ZklCYxLODsvax3ivPa5Cb1Ff+spdpXRqbbw0wDKslMz8svSmWQsJ14c9fnZaZ/G8pyHd5ZbeOYtPgz1Jwc"
+        "S4Z663Vb5pwuVI488fVA0pPO3yKigY5Q2bJikJMY9PJuB81sefJ1ReqTvrdJh75+9njzBGYLyKE5mXlAFwMdfPDaBR+TQNaDG8QbAtLP"
+        "x01+Fuy+A6rQ0d3VLyRYLzeFoXjHvLD7k//MKWzbuYTJvHWa/peHk6GKnP1dXOP93eKd/f1cQp1DQKoddL42hu+ZW/zn8t4c0V/mfIKt"
+        "5vlw1X4hQZ5OoSGefu4gpVNvSD65ceJMk6uF7DqTWQVx673ZnkM84mMZHxwWHwwMjsSc+LDUouLM/LzUlPjg0uTk1OLi/KL4gKL8tMyc"
+        "1OL4MpN4IwMjM11DQ11DAwbBiK1dG/VCJ77LlyhfbmAnPPWA312o5T6ezq5+wa4MSU4zin2/M9jOsfHSePjv8cspn6aLQJX4Jmangkxl"
+        "+DBp14vOdCvWs98WJhY0aaVq35nwCaomyNXRxdcV5PrMGfJLBM6+XspezRY7v7KPfdYMbhaYotSCfL3cbAadnXGsL/c8sbhYWryRx4K1"
+        "8d75w/egSoJdnUODPEMiQSYtZXzr5D+3q2xr6ULHXiljpmVm50/AlIUGBPgHgQNWMmCmSObXrPdRcUpx32V+vTpi7GgCVRXi7+IPUnIv"
+        "t/t6m8+J+dt0sxe5rjLksdB+vAgSoCn5ycUMM3ea8EWkXrC7I8TiLf+i9Y/sSTZPqAk5Obl6JRUlDB9K1r8JL/qle8JF8uIPyyPe3avN"
+        "PkJMyC8oZnjfvvj57p+fD5YH7ejfJ/La62dy7nmIbEF+TmZyZmoxw6aE2b4c9fWpMtHCX7xXd7Lf9t1dBlFSBAyUopJihqS5u/3qGMrm"
+        "X2A1V9K9bK6T/PJ8GlRFKTBGU4FKWgoVZBQOuDGbP/yvcqSdf8aiGLkPECXFyUWZBUAVvnWqacbhzxe3tcY6Zi6f/Ckoh+cIVEVqbmJe"
+        "SSbQu4cq+Eq3FdR62RUaaf99EPV8htDxNpiakpLMvPRihpdb+17OMU847X35k54pf1yqpXzafaiSkqLEktT0Soa0tiuHPQ4xssYFRITe"
+        "sd/MddC1jRuipCQ1tyAHqKiYgeVZ0vYst+l/Nry3uvlYMmW7acCiJGjAlucXZafl5JfrArNcalFaYnKqblFqeibQ+EpwDlz1TPu1p0uF"
+        "edAe0XPzf8zjnrOZcQoA+hbL9w=="
     ),
-    "16ca4cd9cd08ed4602a178a3c57032c9cd5186ac": (
-        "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"
-        "Le7/B9grCN0="
+    "c2780e75b6707d4a3e71322bfde05ae79812c786": (
+        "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"
+        "Byan9/M="
     ),
 }
-_CANONICAL_ROOT_TREE = "e7938401ee99ed8ed589d1ef8ae72429d38bcb37"
+_CANONICAL_ROOT_TREE = "8ec635fade164e00b358ad1f3550f0194a492f10"
 _DERIVED_LOCK = ".l9/authority-lock/semantics.lock.yaml"
 _SPECIMEN_STATE = Path("tests/specimens/l9-state")
 _STATE_CATALOGS = (
@@ -2722,7 +2726,7 @@ _STATE_CATALOGS = (
 
 
 def _canonical_authority_store(tmp_path, omit=(), forge=None, corrupt=()):
-    """A git object store holding the real objects of Quantum-L9/.github@dcd9d009.
+    """A git object store holding the real objects of Quantum-L9/.github@_CANONICAL_AUTHORITY_REVISION.
 
     *omit* leaves catalog blobs out; *forge* maps a catalog name to bytes written under that
     catalog's real blob id, which the object store must then refuse.
@@ -2873,11 +2877,10 @@ def test_derived_lock_binds_only_the_target_applicable_authority(tmp_path):
 
 def test_derived_lock_resolves_the_state_manifest(tmp_path):
     build = compile_product(**_derived_state(tmp_path))
-    assert build.resolved is True, build.unresolved
-    assert build.unresolved == ()
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
     gate = build.product_manifest["resolved_manifest_gate"]
     assert gate["derived_authority_lock_verified"] is True
-    assert all(gate.values())
+    assert {k for k, v in gate.items() if not v} == {REALIZATION_GATE}  # W2-3
     assert build.product_manifest["provenance"]["authority_lock_path"] == _DERIVED_LOCK
 
 
@@ -2889,7 +2892,7 @@ def test_derived_lock_and_manifest_replay_deterministically(tmp_path):
         == Path(second["authority_lock_path"]).read_bytes()
     )
     a, b = compile_product(**first), compile_product(**second)
-    assert a.resolved is b.resolved is True
+    assert a.unresolved == b.unresolved == (REALIZATION_GAP,)  # W2-3
     assert a.product_manifest == b.product_manifest
     assert (
         a.product_manifest["manifest_digest"] == b.product_manifest["manifest_digest"]

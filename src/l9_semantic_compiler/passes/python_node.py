@@ -39,6 +39,13 @@ from ..engine.errors import (
 
 PYTHON_TARGET = "python"
 GATE_SDK_MODULE = "constellation_node_sdk"
+# The distribution the generated composition root's SDK import must resolve to, and the owner
+# whose policy pins that distribution's immutable commit. node_distribution binds every declared
+# runtime dependency to an exact, verifiable artifact identity and, for a moving ref (a branch or
+# tag such as ``@v1``), records the owner that must pin it instead of choosing a channel or
+# pinning a commit itself; the rehearsal venv fails closed until the pin is declared.
+GATE_SDK_DISTRIBUTION = "constellation-node-sdk"
+GATE_SDK_OWNER = "Gate_SDK"
 TARGET_TECHNOLOGY = "python"
 TRANSPORT_TECHNOLOGY = "gate-sdk"
 _REGISTER_HANDLER = "register_handler"

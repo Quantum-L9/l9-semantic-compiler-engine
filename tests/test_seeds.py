@@ -15,6 +15,7 @@ def test_workflow_has_p0_p16():
 
 def test_assumed_admitted_semantic_compiler_foundation_is_bound():
     from pathlib import Path
+
     import yaml
 
     root = Path("authority/admitted/semantic-compiler-foundation")
@@ -58,6 +59,7 @@ def test_v0_6_product_closure_retires_all_material_unknowns():
 
 def test_l9_assurance_profile_binding_is_pinned():
     from pathlib import Path
+
     import yaml
 
     lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
@@ -83,6 +85,7 @@ def test_core_product_is_dependency_not_node():
 
 def test_current_global_authority_is_pinned():
     from pathlib import Path
+
     import yaml
 
     lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
@@ -106,5 +109,5 @@ def test_current_global_authority_is_pinned():
     )
     sources = lock["authority"]["current_global_sources"]
     assert {sources[name]["source_revision"] for name in consumed} == {
-        "dcd9d0092740756c19ac681d399bd438409bdc52"
+        "95015fcb19fa5125073d38b1f706088676853598"
     }

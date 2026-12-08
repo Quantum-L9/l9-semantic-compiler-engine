@@ -1,0 +1,371 @@
+{
+  "admission": {
+    "admission_commit": "95015fcb19fa5125073d38b1f706088676853598",
+    "adr": "ADR-044-admission-of-v3.47.0-stage-provider-bindings-v2.md",
+    "changed_at_head_since_admission": [],
+    "changed_on_main_since_admission": [],
+    "current": true,
+    "decision_scope": {
+      "decision_scope": [
+        "l9.projection/stage-provider-bindings@2",
+        "stage_provider_bindings_projection_v2.schema.yaml"
+      ],
+      "gaps": [],
+      "introduced": [
+        "projection profile:l9.projection/stage-provider-bindings@2",
+        "schema:stage_provider_bindings_projection_v2.schema.yaml"
+      ],
+      "predecessor_release": "v3.46.0",
+      "status": "pass",
+      "subject_digest": "sha256:1b5194cdce9f917e1ef1fdfb9d6bac1835ab1d235701af05ca48bd1ebd788184"
+    },
+    "evidence": {
+      "admission_commit": "95015fcb19fa5125073d38b1f706088676853598",
+      "admission_release": "v3.47.0",
+      "admitted_semantics_tree": "c2780e75b6707d4a3e71322bfde05ae79812c786",
+      "adr": "ADR-044-admission-of-v3.47.0-stage-provider-bindings-v2.md",
+      "authorized_decision_ref": [
+        "session_01FYrDGZqNxLcMEnYvoD6VhW"
+      ],
+      "candidate_revision": [
+        {
+          "carries_approved_tree": true,
+          "commit": "ebd175608124f4f78e493e7d9d29624ab9851a83",
+          "resolved": true
+        },
+        {
+          "carries_approved_tree": true,
+          "commit": "a6f07fd86663b4e5ee42c571fe3bf5c458af5be8",
+          "resolved": true
+        },
+        {
+          "carries_approved_tree": true,
+          "commit": "4bb69ca1136e638ce2447e0222c5d9abbbc8a81e",
+          "resolved": true
+        }
+      ],
+      "gaps": [],
+      "schema": "l9.projection-admission-evidence/v1",
+      "status": "pass",
+      "target_authority_class": "canonical_global_semantics"
+    },
+    "release": "v3.47.0",
+    "release_coverage": {
+      "gaps": [],
+      "status": "pass"
+    },
+    "release_status": "ADMITTED",
+    "status": "pass",
+    "subject_digest": "sha256:1b5194cdce9f917e1ef1fdfb9d6bac1835ab1d235701af05ca48bd1ebd788184",
+    "tried": [
+      {
+        "adr": null,
+        "release": "v3.48.0",
+        "release_status": "CANDIDATE"
+      },
+      {
+        "admission_commit": "95015fcb19fa5125073d38b1f706088676853598",
+        "adr": "ADR-044-admission-of-v3.47.0-stage-provider-bindings-v2.md",
+        "changed_at_head_since_admission": [],
+        "changed_on_main_since_admission": [],
+        "current": true,
+        "decision_scope": {
+          "decision_scope": [
+            "l9.projection/stage-provider-bindings@2",
+            "stage_provider_bindings_projection_v2.schema.yaml"
+          ],
+          "gaps": [],
+          "introduced": [
+            "projection profile:l9.projection/stage-provider-bindings@2",
+            "schema:stage_provider_bindings_projection_v2.schema.yaml"
+          ],
+          "predecessor_release": "v3.46.0",
+          "status": "pass",
+          "subject_digest": "sha256:1b5194cdce9f917e1ef1fdfb9d6bac1835ab1d235701af05ca48bd1ebd788184"
+        },
+        "evidence": {
+          "admission_commit": "95015fcb19fa5125073d38b1f706088676853598",
+          "admission_release": "v3.47.0",
+          "admitted_semantics_tree": "c2780e75b6707d4a3e71322bfde05ae79812c786",
+          "adr": "ADR-044-admission-of-v3.47.0-stage-provider-bindings-v2.md",
+          "authorized_decision_ref": [
+            "session_01FYrDGZqNxLcMEnYvoD6VhW"
+          ],
+          "candidate_revision": [
+            {
+              "carries_approved_tree": true,
+              "commit": "ebd175608124f4f78e493e7d9d29624ab9851a83",
+              "resolved": true
+            },
+            {
+              "carries_approved_tree": true,
+              "commit": "a6f07fd86663b4e5ee42c571fe3bf5c458af5be8",
+              "resolved": true
+            },
+            {
+              "carries_approved_tree": true,
+              "commit": "4bb69ca1136e638ce2447e0222c5d9abbbc8a81e",
+              "resolved": true
+            }
+          ],
+          "gaps": [],
+          "schema": "l9.projection-admission-evidence/v1",
+          "status": "pass",
+          "target_authority_class": "canonical_global_semantics"
+        },
+        "release": "v3.47.0",
+        "release_coverage": {
+          "gaps": [],
+          "status": "pass"
+        },
+        "release_status": "ADMITTED",
+        "subject_digest": "sha256:1b5194cdce9f917e1ef1fdfb9d6bac1835ab1d235701af05ca48bd1ebd788184"
+      }
+    ]
+  },
+  "admitted_base": {
+    "admission_commit": "95015fcb19fa5125073d38b1f706088676853598",
+    "adr": "ADR-044-admission-of-v3.47.0-stage-provider-bindings-v2.md",
+    "release": "v3.47.0",
+    "tried": []
+  },
+  "downstream": {
+    "compiler": {
+      "dirty": false,
+      "gaps": [],
+      "revision": "11bc428681a0abe1200ce1e0d85389b4a0d20e90"
+    },
+    "compositions": {},
+    "deterministic_replay": {
+      "differing": [],
+      "files": 12,
+      "only_in_first": [],
+      "only_in_second": [],
+      "status": "pass"
+    },
+    "head_is_main": true,
+    "projections": {
+      "l9.projection/stage-provider-bindings@2": {
+        "artifacts": [
+          {
+            "content_digest": "sha256:f46df349b719ace1427ed1878ae121745cca6a8b1208c4d28ce64b364d114b84",
+            "digest": "sha256:a801a96702a57c6c7c290670a48c68bcbf5b125b620f47babeefce3cad639b66",
+            "path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/l9.projection_stage-provider-bindings_2/l9.source_vocabulary_1.projection.json",
+            "receipt_digest": "sha256:f9c62ce3c8958a531bd0a7b58616d4a5740891f2dd59fe6c756f2d2c1df4c15c",
+            "receipt_path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/receipts/4d196c954406244dc650cd1bd8b551d57f7a7bb250b089b28bd3d91dbee37c80.json",
+            "ref": "l9.projection/stage-provider-bindings@2#l9.source/vocabulary@1",
+            "result": "pass",
+            "unresolved": []
+          },
+          {
+            "content_digest": "sha256:964e556de5c5d3e8aabcaca0b83aed695df27585e7fdd80c00e3ae96b16e4114",
+            "digest": "sha256:5a37ab76f47b4dc0d30993fe31fa668c4baac6a6795b1ff65a67b4870d89d04d",
+            "path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/l9.projection_stage-provider-bindings_2/l9.source_technology-capabilities_1.projection.json",
+            "receipt_digest": "sha256:2f1cb86154f5ba5f9cadcc63f4d204593b91cffe7ee3d08e139c8161d07faebd",
+            "receipt_path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/receipts/f91bc2ec176c3ef921f10814c3454e0c51e4b2753b01fd0dcc4d6a2493fbfaae.json",
+            "ref": "l9.projection/stage-provider-bindings@2#l9.source/technology-capabilities@1",
+            "result": "pass",
+            "unresolved": []
+          },
+          {
+            "content_digest": "sha256:26275c39a365a090239828725d87aae5cff2323d7c42e72dac882f9d85a4eadb",
+            "digest": "sha256:db3fa5262ed0db0f46c3e06414e457e1ef8d9551568ec4e09e464f2e4347f2d5",
+            "path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/l9.projection_stage-provider-bindings_2/l9.source_binding-catalog_1.projection.json",
+            "receipt_digest": "sha256:7813df1736f0fbec27959765d4d06c8d2fb8cf573b6339f953f9a2fa716ab337",
+            "receipt_path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/receipts/ece837e55b14ad0952d9aa02718442c1b4019e1602605cb9304efd70b6f9d0f9.json",
+            "ref": "l9.projection/stage-provider-bindings@2#l9.source/binding-catalog@1",
+            "result": "pass",
+            "unresolved": []
+          },
+          {
+            "content_digest": "sha256:78deaac420dc78d39b587c3ca93b150e43f4f5a59d1f06b52b9872cac11f4718",
+            "digest": "sha256:3082ac8193476ced41935ebc21a377f18017386de1df6098b691f70bc5ad0689",
+            "path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/l9.projection_stage-provider-bindings_2/l9.source_solver-catalog_1.projection.json",
+            "receipt_digest": "sha256:92db59e0e4ac6ec0c599b9cd2ea0928cfdba44bf5befc9e1db9a5e090c82261a",
+            "receipt_path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/receipts/a4a92e05055eaa9b1bcc45faa1eec7032ee04395643d714006a4973322de1e4d.json",
+            "ref": "l9.projection/stage-provider-bindings@2#l9.source/solver-catalog@1",
+            "result": "pass",
+            "unresolved": []
+          },
+          {
+            "content_digest": "sha256:ebaeeb616c6d59d55972b5848c5876703340183b35efa383b4328e07ceb972be",
+            "digest": "sha256:8c0676ce2013b5fde7df09ba388e507868a87c088227bffdc7c05ef70b687005",
+            "path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/l9.projection_stage-provider-bindings_2/l9.source_architecture-patterns_1.projection.json",
+            "receipt_digest": "sha256:caf581ceb75beb1b249cc57832c2c9b67f1601801d01a8d86afcdcbac7157949",
+            "receipt_path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/receipts/943493f894e196eb8279b6418b9f8601ea5736599d0f0bd8956f8410b825fe66.json",
+            "ref": "l9.projection/stage-provider-bindings@2#l9.source/architecture-patterns@1",
+            "result": "pass",
+            "unresolved": []
+          },
+          {
+            "content_digest": "sha256:7b5c178fd4682ace4f3a5a8a6e110eae78364b9df60d694764319495e712feaa",
+            "digest": "sha256:8a118e7bd8b8338c73a36dbe47f03962c44f1f30442a340c22a93d8dbb74e15b",
+            "path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/l9.projection_stage-provider-bindings_2/l9.source_ir-catalog_1.projection.json",
+            "receipt_digest": "sha256:01cebeffd7b1c2ac355e58d4217f098786c600add60d39b38f7aa5450a5b2ac4",
+            "receipt_path": "/tmp/claude-0/-home-user-Cursor-Governance/9bc7f065-8ebe-5cba-b733-5ecfcc9dca7a/scratchpad/ac03/out/run-1/receipts/6ffd25dd50450b0b4934ef63572588cc9669f9d2de12f34679c2b23312eda400.json",
+            "ref": "l9.projection/stage-provider-bindings@2#l9.source/ir-catalog@1",
+            "result": "pass",
+            "unresolved": []
+          }
+        ],
+        "covers_pinned_sources": true,
+        "exit": 0,
+        "pins": {
+          "authority": {
+            "repository": "Quantum-L9/.github",
+            "revision": "7ed3ac561c24443b4d687511beab8be940ef527f"
+          },
+          "projection_profile": {
+            "digest": "sha256:82cb3a94666cb3484821e9c1bc71c13760d6d51a7477a4dfd40f19d1dbdee97c",
+            "ref": "l9.projection/stage-provider-bindings@2"
+          },
+          "sources": [
+            {
+              "digest": "sha256:413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b",
+              "ref": "l9.source/vocabulary@1"
+            },
+            {
+              "digest": "sha256:2c7f8c3f7f98bc48fe782cc72a62d676541f2abfe9c38ba55a8eb948edff3ed6",
+              "ref": "l9.source/technology-capabilities@1"
+            },
+            {
+              "digest": "sha256:6f634102a2acd33fff6f968f505f3f6c7323d7560af4be50c888462ce23ab240",
+              "ref": "l9.source/binding-catalog@1"
+            },
+            {
+              "digest": "sha256:9cc64acaec10063d1e6fb87d87bcb97f5fc264fec679a440995c287fe8a16760",
+              "ref": "l9.source/solver-catalog@1"
+            },
+            {
+              "digest": "sha256:c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323",
+              "ref": "l9.source/architecture-patterns@1"
+            },
+            {
+              "digest": "sha256:271ec42339dfb6d35ee1ffd13c7758f89754fd6f6fa977660fb1597cab648654",
+              "ref": "l9.source/ir-catalog@1"
+            }
+          ]
+        },
+        "result": "pass"
+      }
+    },
+    "revision": "7ed3ac561c24443b4d687511beab8be940ef527f",
+    "second_run_status": "pass",
+    "status": "pass",
+    "verification": {
+      "gaps": [],
+      "negative_controls": {
+        "l9.projection/stage-provider-bindings@2#l9.source/architecture-patterns@1: profile digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/architecture-patterns@1: selected record dropped": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/architecture-patterns@1: selected value altered": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/architecture-patterns@1: source digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/architecture-patterns@1: unsealed edit": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/binding-catalog@1: profile digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/binding-catalog@1: schema required field": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/binding-catalog@1: selected record dropped": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/binding-catalog@1: selected value altered": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/binding-catalog@1: source digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/binding-catalog@1: unsealed edit": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/ir-catalog@1: profile digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/ir-catalog@1: selected record dropped": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/ir-catalog@1: selected value altered": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/ir-catalog@1: source digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/ir-catalog@1: unsealed edit": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/solver-catalog@1: profile digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/solver-catalog@1: selected record dropped": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/solver-catalog@1: selected value altered": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/solver-catalog@1: source digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/solver-catalog@1: unsealed edit": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/technology-capabilities@1: profile digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/technology-capabilities@1: schema required field": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/technology-capabilities@1: selected record dropped": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/technology-capabilities@1: selected value altered": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/technology-capabilities@1: source digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/technology-capabilities@1: unsealed edit": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/vocabulary@1: profile digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/vocabulary@1: selected value altered": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/vocabulary@1: source digest": true,
+        "l9.projection/stage-provider-bindings@2#l9.source/vocabulary@1: unsealed edit": true
+      },
+      "status": "pass",
+      "verified_compositions": 0,
+      "verified_projections": 6
+    }
+  },
+  "head": "7ed3ac561c24443b4d687511beab8be940ef527f",
+  "main_ref": "origin/main",
+  "main_revision": "7ed3ac561c24443b4d687511beab8be940ef527f",
+  "make": {
+    "check": {
+      "exit": 0,
+      "tail": [
+        "repo-check: SHA-pin audit runs once in repo-validate; tracked bytecode is a Core org check"
+      ]
+    },
+    "status": "pass",
+    "test": {
+      "exit": 0,
+      "tail": [
+        "................................",
+        "----------------------------------------------------------------------",
+        "Ran 32 tests in 1.500s",
+        "",
+        "OK"
+      ]
+    },
+    "validate": {
+      "exit": 0,
+      "tail": [
+        "PASS RC-037-NEG 30 auditor execution projection negative cases fail closed at their intended field",
+        "PASS RC-037-REC not applicable to release v3.48.0: the counts it compares are bound to the v3.46.0 record",
+        "PASS SC-009 validation was observational: 951 candidate files under semantics/ and docs/ are byte-identical before and after",
+        "PASS SC-010 no unresolved references",
+        "PASS semantic-foundation closure"
+      ]
+    }
+  },
+  "registration": {
+    "gaps": [],
+    "status": "pass",
+    "unresolvable_declarations": []
+  },
+  "release": {
+    "gaps": [],
+    "inventory": {
+      "hashed_files": 169,
+      "semantic_files": 121,
+      "status": "pass"
+    },
+    "release_status": "CANDIDATE",
+    "sequence": {
+      "new_releases": [],
+      "open_candidate_on_main": "v3.48.0",
+      "status": "pass"
+    },
+    "status": "pass",
+    "version": "v3.48.0"
+  },
+  "repository": "Quantum-L9/.github",
+  "schema": "l9.projection-admission-closure/v1",
+  "subject": {
+    "canonical_sources": [],
+    "composition_profiles": [],
+    "contracts": [],
+    "invariants": [],
+    "projection_profiles": [
+      "l9.projection/stage-provider-bindings@2"
+    ],
+    "revisions": [],
+    "schemas": [
+      "stage_provider_bindings_projection_v2.schema.yaml"
+    ],
+    "source_classes": [],
+    "vocabulary_terms": []
+  },
+  "validator": {
+    "exit": 0,
+    "fail_lines": [],
+    "status": "pass"
+  },
+  "verdict": "DOWNSTREAM_USABLE"
+}

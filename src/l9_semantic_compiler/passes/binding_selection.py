@@ -9,6 +9,12 @@ string only invites a hand-typed guess.
 This module resolves that single case and refuses every other: no applicable binding, several
 applicable bindings (naming each candidate coordinate), or a catalog that is not bound. It reads
 the already-verified Stage 14 authority, so the answer is a fact of the pinned revision.
+
+Selection is product-kind aware (DEP-C, ADR-0007 amendment): a binding applies when it is a
+``class: target`` entry whose ``applies_to.product_kind`` is the product's kind. Its target
+technology and transport are the binding's own, never a constant, so a kind whose binding has no
+Gate transport is selected by the same rule as ``node``. A kind with no applicable binding is a
+typed refusal; there is no fallback to another kind's binding.
 """
 
 from __future__ import annotations
@@ -19,27 +25,24 @@ from typing import Any
 from ..engine.errors import AmbiguousSemantics, UnresolvedReference
 from ..product.compiler import ImplementationAuthority
 
-TARGET_TECHNOLOGY = "python"
-TARGET_TRANSPORT = "gate-sdk"
+# A kind whose target binding is known to be pending admission at the authority owner: named in
+# the refusal so the gap points at where it is being closed, not at the caller.
+PENDING_ADMISSION = {"dependency": "Quantum-L9/.github#305"}
 
 
 def applicable_bindings(
     authority: ImplementationAuthority, product_kind: Any
 ) -> list[dict[str, Any]]:
-    """Catalog bindings that declare this product kind and the Python Gate lowering."""
+    """Catalog target bindings that declare this product kind; their target is their own."""
     found = []
     for entry in authority.binding_catalog.get("bindings") or []:
-        if not isinstance(entry, Mapping):
+        if not isinstance(entry, Mapping) or entry.get("class") != "target":
             continue
         target = entry.get("target")
         applies_to = entry.get("applies_to")
         if not isinstance(target, Mapping) or not isinstance(applies_to, Mapping):
             continue
-        if (
-            applies_to.get("product_kind") == product_kind
-            and target.get("technology") == TARGET_TECHNOLOGY
-            and target.get("transport_technology") == TARGET_TRANSPORT
-        ):
+        if applies_to.get("product_kind") == product_kind:
             found.append(dict(entry))
     return found
 
@@ -64,18 +67,21 @@ def select_target_binding(
     candidates = applicable_bindings(authority, product_kind)
     refs = sorted(str(entry.get("id")) for entry in candidates if entry.get("id"))
     if not refs:
-        raise UnresolvedReference(
-            "the pinned binding catalog declares no target binding for this product kind",
-            diagnostics={
-                "field": "--target-binding",
-                "product_kind": product_kind,
-                "required_target": {
-                    "technology": TARGET_TECHNOLOGY,
-                    "transport_technology": TARGET_TRANSPORT,
-                },
-                "revision": authority.revision,
-            },
+        pending = PENDING_ADMISSION.get(str(product_kind))
+        message = (
+            f"the pinned binding catalog at revision {authority.revision} declares no target "
+            f"binding for product kind {product_kind!r}"
         )
+        diagnostics: dict[str, Any] = {
+            "field": "--target-binding",
+            "product_kind": product_kind,
+            "catalog_revision": authority.revision,
+            "revision": authority.revision,
+        }
+        if pending:
+            message += f"; its binding is pending admission at {pending}"
+            diagnostics["pending_admission"] = pending
+        raise UnresolvedReference(message, diagnostics=diagnostics)
     if len(refs) > 1:
         raise AmbiguousSemantics(
             "several target bindings apply; name one explicitly",

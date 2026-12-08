@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+
 import pytest
 import yaml
 
+from l9_semantic_compiler.engine.canonical import atomic_write_immutable_text, digest
 from l9_semantic_compiler.engine.compiler import CompilationRequest, SemanticCompiler
 from l9_semantic_compiler.engine.errors import InternalFailure
-from l9_semantic_compiler.engine.canonical import atomic_write_immutable_text, digest
 from l9_semantic_compiler.engine.loader import load_document
 from l9_semantic_compiler.engine.models import CompilationFailure
 from l9_semantic_compiler.engine.registry import SemanticRegistry

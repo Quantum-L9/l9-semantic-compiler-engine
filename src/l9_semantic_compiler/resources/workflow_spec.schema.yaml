@@ -1,0 +1,89 @@
+schema: l9.schema-definition/v1
+artifact_id: l9.schema/workflow-spec@1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_global_workflow_spec_schema
+  authority_class: canonical
+type: object
+required:
+  - schema
+  - workflow
+  - purpose
+  - authority
+  - inputs
+  - preconditions
+  - state_machine
+  - passes
+  - transitions
+  - failure_semantics
+  - recovery
+  - outputs
+  - receipts
+  - validation
+  - provenance
+  - unknowns
+properties:
+  schema:
+    const: l9.workflow-spec/v1
+  workflow:
+    type: object
+    required:
+      - id
+      - name
+      - version
+      - status
+      - semantic_owner
+      - calculus_ref
+  purpose:
+    type: object
+    required:
+      - statement
+  principles:
+    type: array
+  authority:
+    type: object
+  inputs:
+    type: object
+  preconditions:
+    type: array
+  context:
+    type: object
+  capabilities:
+    type: object
+  state_machine:
+    type: object
+    required:
+      - initial_state
+      - terminal_states
+      - states
+  passes:
+    type: array
+  transitions:
+    type: object
+  failure_semantics:
+    type: object
+  recovery:
+    type: object
+  security:
+    type: object
+  outputs:
+    type: object
+  receipts:
+    type: object
+  validation:
+    type: object
+  provenance:
+    type: object
+  unknowns:
+    type: object
+    required:
+      - material
+      - non_material
+semantic_rules:
+  - workflow_spec_is_scoped_semantics_not_global_authority
+  - calculus_ref_must_resolve
+  - material_unknowns_remain_explicit
+  - blank_or_omitted_values_must_not_be_silently_defaulted
+  - workflow_receipts_are_evidence_not_execution_authority
+  - workflow_specific_rules_must_not_be_globalized_implicitly

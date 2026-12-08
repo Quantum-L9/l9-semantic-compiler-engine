@@ -404,3 +404,243 @@ def lower_fixture_ir(
 
 def refusal_records(refusals: Sequence[Refusal]) -> list[dict[str, str]]:
     return [{"code": r.code, "field": r.field, "detail": r.detail} for r in refusals]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# W2-RG08: declared witnesses lowered to fixture cases
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# A declared witness is lowered only from what it declares: its ``input`` (one public operation and
+# its request), its ``expected`` result (assertions over that operation's result) and the clauses
+# it ``cites``. Nothing is synthesised: a witness that does not declare one of them stays
+# UNRESOLVED with a named reason and is never a fixture case. The conformance profile that would
+# decide witness sufficiency and the form of a negative outcome is not admitted (l9-conformance#13);
+# those decisions are recorded as UNRESOLVED with that owner, never authored here. No digest basis
+# is claimed for a lowered case (U-07).
+
+WITNESS_PROFILE_OWNER = "Quantum-L9/l9-conformance#13"
+WITNESS_POLARITIES = ("positive", "negative")
+_WITNESS_PREDICATES = frozenset(
+    {
+        "equals",
+        "not_equals",
+        "includes",
+        "excludes",
+        "greater_than",
+        "less_than",
+        "is_null",
+        "is_present",
+        "is_absent",
+    }
+)
+_OPERAND_FREE = frozenset({"is_null", "is_present", "is_absent"})
+# Decisions only the dependency conformance profile can make. Recorded, never decided.
+PROFILE_DEPENDENT_DECISIONS = (
+    {
+        "decision": "witness_set_sufficiency",
+        "question": "Whether the declared witnesses suffice for the conformance class of the product.",
+    },
+    {
+        "decision": "negative_witness_outcome_form",
+        "question": "Which observable outcome a negative witness must assert (result value, problem contract or raised error).",
+    },
+    {
+        "decision": "local_call_convention",
+        "question": "How a declared public programmatic surface is bound to and called in-process.",
+    },
+)
+
+
+@dataclass
+class WitnessLowering:
+    """Fixture cases for the executable witnesses; every other witness is a named UNRESOLVED."""
+
+    cases: list[dict[str, Any]] = field(default_factory=list)
+    unresolved: list[dict[str, Any]] = field(default_factory=list)
+    refusals: list[Refusal] = field(default_factory=list)
+    profile_decisions: list[dict[str, str]] = field(default_factory=list)
+    digest_basis: dict[str, str] = field(
+        default_factory=lambda: {
+            "result": "unknown",
+            "unknown_ref": "U-07",
+            "reason": "no admitted canonicalization and digest law governs a product-derived artifact",
+        }
+    )
+
+    @property
+    def refused(self) -> bool:
+        return bool(self.refusals)
+
+
+def _has_value_reference(value: Any) -> bool:
+    if isinstance(value, Mapping):
+        if len(value) == 1 and str(next(iter(value))).startswith("$"):
+            return True
+        return any(_has_value_reference(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_value_reference(v) for v in value)
+    return False
+
+
+def _witness_assertions(
+    witness: Mapping[str, Any], cites: list[str]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """The declared expectations as fixture-IR assertions on the when step, or named reasons."""
+    expected = witness.get("expected")
+    if not isinstance(expected, list) or not expected:
+        return [], ["witness_expected_result_not_declared"]
+    assertions: list[dict[str, Any]] = []
+    reasons: list[str] = []
+    for n, entry in enumerate(expected, start=1):
+        if not isinstance(entry, Mapping):
+            reasons.append("witness_expected_result_malformed")
+            continue
+        predicate = entry.get("predicate")
+        path = entry.get("path", "")
+        if predicate not in _WITNESS_PREDICATES or not isinstance(path, str):
+            reasons.append("witness_expected_result_malformed")
+            continue
+        if set(entry) - {"path", "predicate", "operand", "law_ref"}:
+            reasons.append("witness_expected_result_malformed")
+            continue
+        if (predicate in _OPERAND_FREE) == ("operand" in entry):
+            reasons.append("witness_expected_result_malformed")
+            continue
+        if _has_value_reference(entry.get("operand")):
+            # An expected value is a declared literal, never a value observed from the subject.
+            reasons.append("witness_expected_result_not_literal")
+            continue
+        law_ref = entry.get("law_ref")
+        if not cites:
+            continue  # the clause defect is already named; no derived clause reason is added
+        if law_ref is None:
+            if len(cites) != 1:
+                reasons.append("witness_expected_clause_ambiguous")
+                continue
+            law_ref = cites[0]
+        elif law_ref not in cites:
+            reasons.append("witness_expected_clause_not_cited")
+            continue
+        assertion: dict[str, Any] = {
+            "id": f"a{n}",
+            "law_ref": law_ref,
+            "target": {"kind": "step", "ref": "when", "path": path},
+            "predicate": predicate,
+        }
+        if "operand" in entry:
+            assertion["operand"] = copy.deepcopy(entry["operand"])
+        assertions.append(assertion)
+    return assertions, reasons
+
+
+def _witness_reasons(
+    witness: Mapping[str, Any], law_refs: set[str], operations: set[str]
+) -> tuple[list[str], list[str]]:
+    reasons: list[str] = []
+    cites = witness.get("cites")
+    if not isinstance(cites, list) or not cites:
+        reasons.append("witness_clause_not_cited")
+        cites = []
+    elif not all(isinstance(c, str) and c for c in cites) or len(set(cites)) != len(
+        cites
+    ):
+        reasons.append("witness_clause_malformed")
+        cites = []
+    elif any(c not in law_refs for c in cites):
+        reasons.append("witness_clause_not_declared")
+    step = witness.get("input")
+    if (
+        not isinstance(step, Mapping)
+        or set(step) != {"operation", "request"}
+        or not isinstance(step.get("operation"), str)
+        or not isinstance(step.get("request"), Mapping)
+    ):
+        reasons.append("witness_input_not_declared")
+    else:
+        if step["operation"] not in operations:
+            reasons.append("witness_operation_not_declared")
+        if _has_value_reference(step["request"]):
+            reasons.append("witness_input_not_literal")
+    return reasons, list(cites)
+
+
+def lower_declared_witnesses(
+    witnesses: Any, *, law_refs: Sequence[str], operations: Sequence[str]
+) -> WitnessLowering:
+    """Lower declared witnesses to ``l9.fixture-ir/v1`` fixture cases (one single-``when`` case each).
+
+    *law_refs* are the clause refs a witness may cite (the fixture IR's law_index refs); *operations*
+    are the operations a witness input may name (the product's declared public operations). A
+    malformed witness list, a witness that is not a mapping, one without a string id, or a duplicate
+    id is a refusal. Every other defect leaves that witness UNRESOLVED with its named reasons, in
+    declaration order; it is never lowered to a case.
+    """
+    result = WitnessLowering(
+        profile_decisions=[
+            {**d, "result": "unresolved", "owner": WITNESS_PROFILE_OWNER}
+            for d in PROFILE_DEPENDENT_DECISIONS
+        ]
+    )
+    if not isinstance(witnesses, list):
+        result.refusals.append(
+            Refusal("witnesses_not_a_list", "witnesses", "witnesses is not a list")
+        )
+        return result
+    known_laws, known_operations = set(law_refs), set(operations)
+    seen: set[str] = set()
+    for position, witness in enumerate(witnesses):
+        where = f"witnesses[{position}]"
+        if not isinstance(witness, Mapping):
+            result.refusals.append(
+                Refusal("witness_malformed", where, "a witness is not a mapping")
+            )
+            continue
+        witness_id = witness.get("id")
+        if not isinstance(witness_id, str) or not witness_id:
+            result.refusals.append(
+                Refusal("witness_id_not_declared", f"{where}.id", "no string id")
+            )
+            continue
+        if witness_id in seen:
+            result.refusals.append(
+                Refusal("witness_id_duplicate", f"{where}.id", f"{witness_id} repeats")
+            )
+            continue
+        seen.add(witness_id)
+        polarity = witness.get("polarity")
+        reasons = (
+            [] if polarity in WITNESS_POLARITIES else ["witness_polarity_not_declared"]
+        )
+        clause_reasons, cites = _witness_reasons(witness, known_laws, known_operations)
+        reasons.extend(clause_reasons)
+        assertions, expected_reasons = _witness_assertions(witness, cites)
+        reasons.extend(expected_reasons)
+        if reasons:
+            result.unresolved.append(
+                {
+                    "witness_ref": witness_id,
+                    "polarity": polarity if polarity in WITNESS_POLARITIES else None,
+                    "result": "unresolved",
+                    "reasons": reasons,
+                }
+            )
+            continue
+        result.cases.append(
+            {
+                "id": witness_id,
+                "disposition": "executable",
+                "source_law_refs": list(cites),
+                "given": {"steps": []},
+                "when": {
+                    "mode": "single",
+                    "operation": witness["input"]["operation"],
+                    "request": copy.deepcopy(witness["input"]["request"]),
+                },
+                "expect": {"observations": [], "assertions": assertions},
+                "provenance": {
+                    "derived_from": "owner_authored_case",
+                    "derivation_ref": f"witness:{witness_id}",
+                },
+            }
+        )
+    return result

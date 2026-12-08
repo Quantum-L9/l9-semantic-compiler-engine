@@ -1,0 +1,12 @@
+diagnostics:
+  missing:
+  - contracts/schemas/
+  - contracts/ERRORS_AND_REASON_CODES.yaml
+  - invariants.yaml
+  - contracts/STATE_OPERATION_SEMANTICS.yaml
+  - fixtures/conformance/STATE_FIXTURE_CASES.yaml
+  - contracts/STATE_HARNESS_SURFACE.yaml
+  - contracts/STATE_HARNESS_CONTRACTS.yaml
+message: target-declared authoritative input is missing or escapes the target root
+status: refused
+typed_failure: l9.semantic-compiler.error/UNRESOLVED_REFERENCE

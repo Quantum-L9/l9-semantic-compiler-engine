@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import asdict
-from pathlib import Path
 import ast
 import shutil
+from dataclasses import asdict
+from pathlib import Path
 
 import pytest
 import yaml
@@ -375,6 +375,7 @@ def test_semantic_input_owner_mismatch_fails_closed(tmp_path):
 
 def test_runtime_package_and_product_manifest_versions_share_one_runtime_source():
     import tomllib
+
     import l9_semantic_compiler
     from l9_semantic_compiler.product.compiler import compile_product
 

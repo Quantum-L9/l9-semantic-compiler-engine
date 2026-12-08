@@ -1,0 +1,28 @@
+# Reviewed gitleaks false positives: one exact finding fingerprint (commit:file:rule:line) per line.
+#
+# eb236685dcd2 (PR #87, lane B02a), tests/test_provider_compatibility.py lines 38, 67 and 68.
+# Each match is a 40-hex git blob SHA-1 of a committed fixture under
+# tests/fixtures/datastore-capability-compatibility/, a public content address and not a credential.
+# generic-api-key fired only because the fixture filename on the same line contains "token" or
+# "key" (n01_undefined_token, p04_..._unique_key, p05_..._cited_tokens). The test file has stored
+# that listing in git's own "<blob> <path>" form since 94d6f68, so these fingerprints exist only in
+# history. Triaged by the campaign CTO; listed fingerprint by fingerprint, with no rule or path
+# disabled.
+eb236685dcd2cb77e1505c0047c01325ba7dcf34:tests/test_provider_compatibility.py:generic-api-key:38
+eb236685dcd2cb77e1505c0047c01325ba7dcf34:tests/test_provider_compatibility.py:generic-api-key:67
+eb236685dcd2cb77e1505c0047c01325ba7dcf34:tests/test_provider_compatibility.py:generic-api-key:68
+
+# c0f369a9242f (W4-STATE, specimen tests/specimens/l9-state-354a177), two generic-api-key matches on
+# public Quantum-L9/l9-state test vectors carried byte-exact from l9-state@354a177e (specimen bytes are
+# immutable and git-blob-bound): contracts/STATE_HARNESS_CONTRACTS.yaml:142 cursor_secret is the
+# conformance harness's fixture environment value (fed to CursorCodec by
+# src/l9_state_conformance_harness/driver.py:217), and fixtures/CURSOR_VECTORS.json:4 secret_utf8 is
+# the HMAC key of the published cursor test vectors. Production reads its secret from
+# L9_STATE_CURSOR_SECRET (repository-spec.yaml node_runtime). Neither is a credential. Triaged by the
+# campaign CTO (W4-STATE-A1, operator decision D7). Listed fingerprint by fingerprint for CI git mode
+# (commit:file:rule:line) and for make pr's changed-files dir scan (file:rule:line); no rule or path
+# disabled.
+c0f369a9242fbc7a704597bfe8026cf85a6f7857:tests/specimens/l9-state-354a177/contracts/STATE_HARNESS_CONTRACTS.yaml:generic-api-key:142
+c0f369a9242fbc7a704597bfe8026cf85a6f7857:tests/specimens/l9-state-354a177/fixtures/CURSOR_VECTORS.json:generic-api-key:4
+tests/specimens/l9-state-354a177/contracts/STATE_HARNESS_CONTRACTS.yaml:generic-api-key:142
+tests/specimens/l9-state-354a177/fixtures/CURSOR_VECTORS.json:generic-api-key:4

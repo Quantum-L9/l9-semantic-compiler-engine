@@ -16,12 +16,16 @@ import yaml
 from test_fixture_ir import (
     CORPUS,
     HARNESS_SURFACE,
-    POSITIVE as FIXTURE_IR,
-    SCHEMA as FIXTURE_SCHEMA,
     SPECIMEN,
     _evidence_for,
     _load,
     apply_mutation,
+)
+from test_fixture_ir import (
+    POSITIVE as FIXTURE_IR,
+)
+from test_fixture_ir import (
+    SCHEMA as FIXTURE_SCHEMA,
 )
 
 from l9_semantic_compiler.engine.errors import SemanticCompilerError
@@ -37,8 +41,10 @@ from l9_semantic_compiler.passes.fixture_ir import (
 )
 from l9_semantic_compiler.passes.harness_surface import (
     EVIDENCE_RULES,
-    RULE_CHECKS as HARNESS_RULE_CHECKS,
     harness_surface_violations,
+)
+from l9_semantic_compiler.passes.harness_surface import (
+    RULE_CHECKS as HARNESS_RULE_CHECKS,
 )
 
 HARNESS_SCHEMA = _load(SPECIMEN / "semantics" / "harness_surface.schema.yaml")

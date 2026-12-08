@@ -39,16 +39,17 @@ import yaml
 from ..engine.canonical import digest, digest_bytes
 from ..engine.errors import SemanticCompilerError
 from ..passes.closure import closure_digest
+from ..passes.conformance import REPOSITORY_STRUCTURE_REALIZED
 from ..passes.conformance_ir import (
     conformance_ir_violations,
     derive_conformance_ir,
     obligation_verdict,
 )
-from ..passes.driver_factory import resolve_driver_factory
 from ..passes.declared_sources import (
     coordinate_contract_index,
     resolve_declared_source,
 )
+from ..passes.driver_factory import resolve_driver_factory
 from ..passes.fixture_ir import FixtureEvidence, fixture_ir_violations
 from ..passes.fixture_lowering import lower_fixture_ir, refusal_records
 from ..passes.harness_surface import harness_surface_violations
@@ -412,14 +413,25 @@ def rehearse(
     manifest = product.product_manifest
     closure = closure_digest(manifest)
     gate = manifest.get("resolved_manifest_gate") or {}
+    # W2-3: birth realizes the declared roots, so the realization gate is judged after birth
+    # (final conformance, admission), never as a precondition of the birth closure itself.
     refusals.extend(
         _refusal(
             "product_gate", "resolved_manifest_gate_failed", name, "gate check is false"
         )
         for name, passed in sorted(gate.items())
-        if not passed
+        if not passed and name != REPOSITORY_STRUCTURE_REALIZED
     )
-    record["stages"]["product_gate"] = {"resolved": product.resolved}
+    # W2-3: ``product.resolved`` remains false while post-build gates are pending.  The
+    # rehearsal's product stage reports only the pre-build gate, whose failures above are
+    # the ones that actually refuse entry to the conformance stages.
+    record["stages"]["product_gate"] = {
+        "resolved": all(
+            passed
+            for name, passed in gate.items()
+            if name != REPOSITORY_STRUCTURE_REALIZED
+        )
+    }
     record["digests"]["product_manifest_closure"] = closure
 
     repo_root = Path(repository_path).resolve().parent

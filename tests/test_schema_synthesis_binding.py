@@ -5,8 +5,8 @@ import hashlib
 
 import pytest
 import yaml
-
 from test_projection import Authority, _git
+
 from l9_semantic_compiler.engine.errors import (
     AmbiguousSemantics,
     InvalidRequest,
@@ -17,14 +17,14 @@ from l9_semantic_compiler.engine.errors import (
     UnresolvedReference,
 )
 from l9_semantic_compiler.passes import schema_synthesis_binding as binding
-from l9_semantic_compiler.passes.schema_synthesis_binding import (
-    _unshare_source,
-    resolve_candidate_inputs,
-)
 from l9_semantic_compiler.passes.schema_candidate_synthesis import (
     _synthesize_candidate_pair,
     candidate_bytes,
     synthesize_candidate,
+)
+from l9_semantic_compiler.passes.schema_synthesis_binding import (
+    _unshare_source,
+    resolve_candidate_inputs,
 )
 
 PROJECTION = "fixture.projection/one@1"

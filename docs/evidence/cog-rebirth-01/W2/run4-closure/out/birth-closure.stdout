@@ -1,0 +1,10 @@
+diagnostics:
+  field: --target-binding
+  product_kind: dependency
+  required_target:
+    technology: python
+    transport_technology: gate-sdk
+  revision: 95015fcb19fa5125073d38b1f706088676853598
+message: the pinned binding catalog declares no target binding for this product kind
+status: refused
+typed_failure: l9.semantic-compiler.error/UNRESOLVED_REFERENCE

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_projection import GAR, REPOSITORY, Authority
 
 from l9_semantic_compiler.engine import candidate_authority as candidate
 from l9_semantic_compiler.engine.candidate_authority import (
@@ -29,7 +30,6 @@ from l9_semantic_compiler.engine.registry import (
     _sibling,
 )
 from l9_semantic_compiler.passes.projection import _require_selector_language
-from test_projection import Authority, GAR, REPOSITORY
 
 
 @pytest.mark.parametrize(

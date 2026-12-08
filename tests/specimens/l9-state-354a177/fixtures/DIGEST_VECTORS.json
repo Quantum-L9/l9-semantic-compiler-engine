@@ -1,0 +1,205 @@
+{
+  "schema": "l9.state.digest-vectors/v1",
+  "algorithm": "RFC8785-JCS+SHA-256",
+  "vectors": [
+    {
+      "id": "state-active-simple-v1",
+      "kind": "state_digest",
+      "input": {
+        "schema_ref": "urn:example:work:v1",
+        "schema_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lifecycle": "active",
+        "payload": {
+          "count": 1,
+          "name": "alpha",
+          "nested": {
+            "enabled": true
+          }
+        }
+      },
+      "canonical_utf8": "{\"lifecycle\":\"active\",\"payload\":{\"count\":1,\"name\":\"alpha\",\"nested\":{\"enabled\":true}},\"schema_digest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"schema_ref\":\"urn:example:work:v1\"}",
+      "sha256": "b178165ac248e514bf69b2d0a45849aee2bb616faca163b94e319ce8d2177a93"
+    },
+    {
+      "id": "transition-request-v1",
+      "kind": "request_digest",
+      "action": "state.transition",
+      "domain_request_without_operation_id": {
+        "contract_version": "1.0",
+        "object_id": "object.1",
+        "scope_ref": "subject.1",
+        "expected_revision": 0,
+        "expected_state_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "expected_schema_ref": "urn:example:work:v1",
+        "expected_schema_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "payload": {
+          "count": 2,
+          "name": "alpha",
+          "nested": {
+            "enabled": true
+          }
+        },
+        "transition_label": "advance"
+      },
+      "canonical_utf8": "{\"action\":\"state.transition\",\"domain_request\":{\"contract_version\":\"1.0\",\"expected_revision\":0,\"expected_schema_digest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"expected_schema_ref\":\"urn:example:work:v1\",\"expected_state_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"object_id\":\"object.1\",\"payload\":{\"count\":2,\"name\":\"alpha\",\"nested\":{\"enabled\":true}},\"scope_ref\":\"subject.1\",\"transition_label\":\"advance\"}}",
+      "sha256": "1ccec1c6fa1e9a70dc601ab704795ad3ce44b015354a1f2fc44a410ce8bf6b7d"
+    },
+    {
+      "id": "create-request-v1",
+      "kind": "request_digest",
+      "action": "state.create",
+      "domain_request_without_operation_id": {
+        "contract_version": "1.0",
+        "object_id": "object.1",
+        "scope_ref": "subject.1",
+        "schema_ref": "urn:example:work:v1",
+        "schema_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "payload": {
+          "count": 1
+        },
+        "retention_policy_ref": "retention.example",
+        "retention_policy_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "canonical_utf8": "{\"action\":\"state.create\",\"domain_request\":{\"contract_version\":\"1.0\",\"object_id\":\"object.1\",\"payload\":{\"count\":1},\"retention_policy_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"retention_policy_ref\":\"retention.example\",\"schema_digest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"schema_ref\":\"urn:example:work:v1\",\"scope_ref\":\"subject.1\"}}",
+      "sha256": "0627e93eeacbd733ce5c7dcf2ee4662bcf20f2700197c5807c6b0b5d6c44ac46"
+    },
+    {
+      "id": "transition-claimed-request-v1",
+      "kind": "request_digest",
+      "action": "state.transition",
+      "domain_request_without_operation_id": {
+        "contract_version": "1.0",
+        "object_id": "object.1",
+        "scope_ref": "subject.1",
+        "expected_revision": 0,
+        "expected_state_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "expected_schema_ref": "urn:example:work:v1",
+        "expected_schema_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "payload": {
+          "count": 2
+        },
+        "transition_label": "advance",
+        "claim_id": "claim.1",
+        "fencing_token": 3
+      },
+      "canonical_utf8": "{\"action\":\"state.transition\",\"domain_request\":{\"claim_id\":\"claim.1\",\"contract_version\":\"1.0\",\"expected_revision\":0,\"expected_schema_digest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"expected_schema_ref\":\"urn:example:work:v1\",\"expected_state_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"fencing_token\":3,\"object_id\":\"object.1\",\"payload\":{\"count\":2},\"scope_ref\":\"subject.1\",\"transition_label\":\"advance\"}}",
+      "sha256": "823387c02b9064e0d69f62003921a9f427c279998d4184cda066933443cd15f8"
+    },
+    {
+      "id": "tombstone-request-v1",
+      "kind": "request_digest",
+      "action": "state.tombstone",
+      "domain_request_without_operation_id": {
+        "contract_version": "1.0",
+        "object_id": "object.1",
+        "scope_ref": "subject.1",
+        "expected_revision": 1,
+        "expected_state_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "reason_code": "retention.request"
+      },
+      "canonical_utf8": "{\"action\":\"state.tombstone\",\"domain_request\":{\"contract_version\":\"1.0\",\"expected_revision\":1,\"expected_state_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"object_id\":\"object.1\",\"reason_code\":\"retention.request\",\"scope_ref\":\"subject.1\"}}",
+      "sha256": "3b44c0cf1f023b67a96cd3e9466b4e5952fc449f01a1f3f953d6d57464af9c4e"
+    },
+    {
+      "id": "restore-request-v1",
+      "kind": "request_digest",
+      "action": "state.restore",
+      "domain_request_without_operation_id": {
+        "contract_version": "1.0",
+        "object_id": "object.1",
+        "scope_ref": "subject.1",
+        "expected_revision": 2,
+        "expected_state_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "source_revision": 0,
+        "transition_label": "restore"
+      },
+      "canonical_utf8": "{\"action\":\"state.restore\",\"domain_request\":{\"contract_version\":\"1.0\",\"expected_revision\":2,\"expected_state_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"object_id\":\"object.1\",\"scope_ref\":\"subject.1\",\"source_revision\":0,\"transition_label\":\"restore\"}}",
+      "sha256": "3e0b57730710018612aae2a0a882bbbc3b534e12a10e801e827987127deeb514"
+    },
+    {
+      "id": "claim-request-v1",
+      "kind": "request_digest",
+      "action": "state.claim",
+      "domain_request_without_operation_id": {
+        "contract_version": "1.0",
+        "object_id": "object.1",
+        "scope_ref": "subject.1",
+        "expected_revision": 0,
+        "ttl_seconds": 300
+      },
+      "canonical_utf8": "{\"action\":\"state.claim\",\"domain_request\":{\"contract_version\":\"1.0\",\"expected_revision\":0,\"object_id\":\"object.1\",\"scope_ref\":\"subject.1\",\"ttl_seconds\":300}}",
+      "sha256": "e73b020b30a488e54e5c28e62958c3ccf2f067d3827d161220734544128ba110"
+    },
+    {
+      "id": "renew-request-v1",
+      "kind": "request_digest",
+      "action": "state.renew",
+      "domain_request_without_operation_id": {
+        "contract_version": "1.0",
+        "claim_id": "claim.1",
+        "object_id": "object.1",
+        "scope_ref": "subject.1",
+        "fencing_token": 1,
+        "ttl_seconds": 600
+      },
+      "canonical_utf8": "{\"action\":\"state.renew\",\"domain_request\":{\"claim_id\":\"claim.1\",\"contract_version\":\"1.0\",\"fencing_token\":1,\"object_id\":\"object.1\",\"scope_ref\":\"subject.1\",\"ttl_seconds\":600}}",
+      "sha256": "57c0451b19335a540c09f32d85627a933e24294633dfece452b5423978077ec9"
+    },
+    {
+      "id": "release-request-v1",
+      "kind": "request_digest",
+      "action": "state.release",
+      "domain_request_without_operation_id": {
+        "contract_version": "1.0",
+        "claim_id": "claim.1",
+        "object_id": "object.1",
+        "scope_ref": "subject.1",
+        "fencing_token": 1
+      },
+      "canonical_utf8": "{\"action\":\"state.release\",\"domain_request\":{\"claim_id\":\"claim.1\",\"contract_version\":\"1.0\",\"fencing_token\":1,\"object_id\":\"object.1\",\"scope_ref\":\"subject.1\"}}",
+      "sha256": "f435978f29951544111a047cd53ca5dc95af8edfc6370aa243a06d9c64b0babc"
+    },
+    {
+      "id": "ack-request-v1",
+      "kind": "request_digest",
+      "action": "state.ack",
+      "domain_request_without_operation_id": {
+        "contract_version": "1.0",
+        "scope_ref": "subject.1",
+        "consumer_ref": "consumer.1",
+        "cursor": "opaque.cursor"
+      },
+      "canonical_utf8": "{\"action\":\"state.ack\",\"domain_request\":{\"consumer_ref\":\"consumer.1\",\"contract_version\":\"1.0\",\"cursor\":\"opaque.cursor\",\"scope_ref\":\"subject.1\"}}",
+      "sha256": "02bbbb08f9ccfeccafc73f7be7048cee09fa84bfba786e27b9b6d5dff0850aa0"
+    },
+    {
+      "id": "internal-hard-erase-request-v1",
+      "kind": "request_digest",
+      "action": "state.internal.hard_erase",
+      "domain_request_without_operation_id": {
+        "contract_version": "1.0",
+        "object_id": "object.1",
+        "scope_ref": "subject.1",
+        "expected_revision": 2,
+        "expected_state_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "retention_policy_ref": "retention.example",
+        "retention_policy_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "authorization_ref": "retention-decision:42"
+      },
+      "canonical_utf8": "{\"action\":\"state.internal.hard_erase\",\"domain_request\":{\"authorization_ref\":\"retention-decision:42\",\"contract_version\":\"1.0\",\"expected_revision\":2,\"expected_state_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"object_id\":\"object.1\",\"retention_policy_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"retention_policy_ref\":\"retention.example\",\"scope_ref\":\"subject.1\"}}",
+      "sha256": "c95c8ba1223893166814d374420ad14a6c7fd02d4256f6919ccd4c448fee3449"
+    },
+    {
+      "id": "state-erased-v1",
+      "kind": "state_digest",
+      "input": {
+        "schema_ref": "urn:example:work:v1",
+        "schema_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lifecycle": "erased",
+        "payload": null
+      },
+      "canonical_utf8": "{\"lifecycle\":\"erased\",\"payload\":null,\"schema_digest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"schema_ref\":\"urn:example:work:v1\"}",
+      "sha256": "dcdc8f64a245bcda967337260e1bcbae54d1bd5c7b2a0a311d42745fcc3aba6d"
+    }
+  ]
+}

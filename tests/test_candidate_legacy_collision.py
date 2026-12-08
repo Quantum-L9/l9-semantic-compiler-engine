@@ -30,6 +30,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from test_schema_candidate_synthesis import _resolved
 
 from l9_semantic_compiler.engine.canonical import digest_bytes
 from l9_semantic_compiler.engine.errors import (
@@ -47,7 +48,6 @@ from l9_semantic_compiler.passes.schema_candidate_v2 import (
     validate_candidate_projection,
 )
 from l9_semantic_compiler.passes.validate import schema_violations
-from test_schema_candidate_synthesis import _resolved
 
 SOURCE_DIR = Path(__file__).resolve().parents[1] / "src"
 LEGACY_SCHEMA_ID = "l9.projection.architecture-intelligence/v1"

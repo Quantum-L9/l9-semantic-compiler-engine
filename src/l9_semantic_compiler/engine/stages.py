@@ -1,16 +1,16 @@
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
-import re
+
 import yaml
 
 from .canonical import atomic_write_immutable_text, digest, normalize
 from .errors import InternalFailure, InvalidRequest
 from .models import Coordinate, PassObservation
-
 
 CHECKPOINT_SCHEMA = "l9.semantic-compiler.stage-checkpoint/v1"
 DEFAULT_STAGE_LEDGER_ROOT = ".l9/compiler/stages"

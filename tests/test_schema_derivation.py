@@ -14,6 +14,8 @@ import json
 
 import pytest
 import yaml
+from test_candidate_grammar_openness import _descriptor, _one_source
+from test_projection import REPOSITORY, Authority
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.errors import (
@@ -25,8 +27,6 @@ from l9_semantic_compiler.passes.schema_candidate_synthesis import (
     _synthesize_candidate_pair,
 )
 from l9_semantic_compiler.passes.schema_derivation import observe_profile_pair
-from test_candidate_grammar_openness import _descriptor, _one_source
-from test_projection import REPOSITORY, Authority
 
 PROFILE = "l9.projection/witness-observed@1"
 COMPOSITION = "l9.compose/witness-observed@1"

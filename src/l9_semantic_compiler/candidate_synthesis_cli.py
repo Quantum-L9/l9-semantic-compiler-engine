@@ -26,7 +26,6 @@ from .engine.errors import (
 )
 from .passes import schema_candidate_synthesis as _synthesis
 
-
 _CANDIDATE_FILE_SIZE_LIMIT = 2_000_000
 
 
