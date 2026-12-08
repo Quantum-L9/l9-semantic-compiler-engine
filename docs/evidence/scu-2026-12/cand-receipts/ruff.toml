@@ -1,0 +1,6 @@
+# Pinned candidate-receipt evidence (CAND-EVIDENCE). The driver/*.py files here are
+# byte-pinned by each bundle's SHA256SUMS and by its receipt's tarball sha256, so they are
+# evidence bytes, not maintained code: formatting or fixing them would break the digests the
+# receipts and the auditor verify. Ruff therefore excludes this subtree only.
+extend = "../../../../ruff.toml"
+extend-exclude = ["*"]

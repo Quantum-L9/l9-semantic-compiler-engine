@@ -50,7 +50,9 @@ def test_self_host_compiles_own_three_contracts_and_reaches_fixed_point(tmp_path
 
     proof = yaml.safe_load((tmp_path / "SELF_HOST_PROOF.yaml").read_text())
     assert proof["mode"] == "generic_compiler_repository_projection"
-    assert proof["resolved_manifest_gate"] is True
+    # W2-3 (c2): the proof records the manifest honestly: unresolved only on the realization
+    # gate (unprovenanced product-owned residual), which the projection does not wait on.
+    assert proof["resolved_manifest_gate"] is False
 
 
 def test_selfhost_module_contains_no_surface_templates():

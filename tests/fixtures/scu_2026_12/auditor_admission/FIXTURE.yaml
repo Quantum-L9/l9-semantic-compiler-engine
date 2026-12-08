@@ -1,0 +1,465 @@
+schema: l9.semantic-compiler.scu-witness-fixture/v1
+purpose: 'Exact Quantum-L9/.github semantics bytes at the pre-edit state of the ADR-043 auditor admission subject
+  (.github #299): L9-AUDIT-001, l9.contract/independent-audit@1, l9.projection/auditor-execution@1 and its payload
+  schema are authored; the contracts-conformance@2 successor, its composition and its two /v2 payload schemas (the
+  manual membership edits) are not yet present. Evidence for the SCU P0 witness, never semantic authority.'
+authority_class: evidence
+semantic_owner: Quantum-L9/.github
+campaign: scu-2026-12
+lane: P0
+rules:
+- fixture_is_evidence_not_semantic_authority
+- fixture_bytes_are_immutable_and_digest_bound_to_the_recorded_source_revision
+- tests_must_not_mutate_the_fixture_in_place
+- tests_commit_the_fixture_into_a_temporary_repository_and_project_from_that_exact_commit
+- fixture_bytes_live_only_in_the_archive_and_each_member_is_pinned_in_files
+provenance:
+  source_repository: Quantum-L9/.github
+  source_revision: 049b3fee9bd61530ca521ca20f61f5c9a2c0517e
+  source_root: semantics
+  source_root_tree: 6d697cb67f8cda549b499464decbe111c8200661
+  source_commit_subject: 'docs(candidates): auditor-execution-v1 lane spec; ADR-043 links it'
+  next_commit_on_branch: '7ef057e762d71e79e3cbf6e7d51acd82bbc1fbf9 feat(semantics): register contracts-conformance@2
+    and its composition @2 (D6)'
+  admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+  admitted_by: ADR-043, Quantum-L9/.github#299 (Semantic Foundation v3.46.0)
+  admitted_subject_digest: sha256:5a1d69099644423ea4ed2fdc39bb57bf3ecd1ab35bad7672c5a3cc1243ee2e44
+  retrieved: '2026-12-05'
+  retrieval: git archive <source_revision> semantics (object store, not a working tree)
+record_digest: l9_semantic_compiler.engine.canonical.digest of the YAML record; whole-file sha256 for schemas
+subject:
+- ref: L9-AUDIT-001
+  kind: invariant
+  file: semantics/invariants.yaml
+  pre_edit: present
+  pre_edit_digest: sha256:82119b27989b0925743d513e87ea4d5a43636587664470c36b4ffe01da1b7ec9
+  admitted_digest: sha256:82119b27989b0925743d513e87ea4d5a43636587664470c36b4ffe01da1b7ec9
+- ref: l9.contract/independent-audit@1
+  kind: contract
+  file: semantics/contracts.yaml
+  pre_edit: present
+  pre_edit_digest: sha256:7fa7f771281125df1d5346621057f00df54b61515f12b1d10dce27df0769fd08
+  admitted_digest: sha256:8d9215069cd682ddd2f23866a5e67eff8162eb8bd2c5c1142e2f41aab8b88884
+- ref: l9.projection/auditor-execution@1
+  kind: projection_profile
+  file: semantics/projection_profiles.yaml
+  pre_edit: present
+  pre_edit_digest: sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
+  admitted_digest: sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
+- ref: l9.projection/contracts-conformance@2
+  kind: projection_profile
+  file: semantics/projection_profiles.yaml
+  pre_edit: absent
+  pre_edit_digest: null
+  admitted_digest: sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df
+  pre_edit_counterpart:
+    ref: l9.projection/contracts-conformance@1
+    file: semantics/projection_profiles.yaml
+    digest: sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312
+    admitted_digest: sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312
+- ref: l9.compose/contracts-conformance@2
+  kind: composition_profile
+  file: semantics/composition_profiles.yaml
+  pre_edit: absent
+  pre_edit_digest: null
+  admitted_digest: sha256:a7f9598045a7e04e053f33bdf6f312f0ec46afe382ed5f72860cf70d588387ce
+  pre_edit_counterpart:
+    ref: l9.compose/contracts-conformance@1
+    file: semantics/composition_profiles.yaml
+    digest: sha256:2335519ed06fb37316baad61e7b57b80c38728c983711a1cafc48f6dd4a17056
+    admitted_digest: sha256:2335519ed06fb37316baad61e7b57b80c38728c983711a1cafc48f6dd4a17056
+- ref: auditor_execution_projection.schema.yaml
+  kind: schema
+  file: semantics/auditor_execution_projection.schema.yaml
+  pre_edit: present
+  pre_edit_digest: sha256:3288aff7d43d452d58da689da59b042d333f91992c5d3cfd27edd4d8e2944e82
+  admitted_digest: sha256:3288aff7d43d452d58da689da59b042d333f91992c5d3cfd27edd4d8e2944e82
+- ref: domain_contracts_conformance_projection_v2.schema.yaml
+  kind: schema
+  file: semantics/domain_contracts_conformance_projection_v2.schema.yaml
+  pre_edit: absent
+  pre_edit_digest: null
+  admitted_digest: sha256:d3d441714b8248ad5aec0192f1a4f0cd70d60f648e337086b8665142b6f3613a
+  pre_edit_counterpart:
+    ref: domain_contracts_conformance_projection.schema.yaml
+    file: semantics/domain_contracts_conformance_projection.schema.yaml
+    digest: sha256:698ecdc504fadf30d0c6bd878339aecb50c639ac5344157f739f9d4d01fb778c
+    admitted_digest: sha256:698ecdc504fadf30d0c6bd878339aecb50c639ac5344157f739f9d4d01fb778c
+- ref: domain_contracts_conformance_composition_v2.schema.yaml
+  kind: schema
+  file: semantics/domain_contracts_conformance_composition_v2.schema.yaml
+  pre_edit: absent
+  pre_edit_digest: null
+  admitted_digest: sha256:92095f3f9e3c36bd33358b9ecf4b386537656b74316c762597e2716408185f6d
+  pre_edit_counterpart:
+    ref: domain_contracts_conformance_composition.schema.yaml
+    file: semantics/domain_contracts_conformance_composition.schema.yaml
+    digest: sha256:d2df47dc734626f92228b5b872df99711bdb1aeb1da2bd58ebb0d71895c7f1e9
+    admitted_digest: sha256:d2df47dc734626f92228b5b872df99711bdb1aeb1da2bd58ebb0d71895c7f1e9
+witness:
+  projection_profile:
+    ref: l9.projection/contracts-conformance@1
+    digest: sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312
+  closure_gap_on_compiler_main:
+  - L9-AUDIT-001
+archive:
+  path: semantics.tar.gz
+  sha256: 8082eeab909ac48b459aca497138c43a81bdb61a37bbfa9ca9a0a190ad2a7fba
+  format: gzip (mtime 0, no name) of a ustar tar; members sorted by path, mode 0644, uid/gid 0, mtime 0
+  why_archived: the Cursor-Governance publication gate runs pre-commit trailing-whitespace on text files, which
+    rewrites three source files; an archive keeps the source bytes exact
+files:
+  semantics/actor_registry.yaml:
+    git_blob_sha1: b2aa25523151f807d9cc3e193d5d4aad23f87637
+    sha256: 942f9274770c44a28083645782715b5dd5b81cd2b4dfd0c4abc8cf0421ec5ddf
+  semantics/affected_strategic_closure.schema.yaml:
+    git_blob_sha1: dfef44bf3489861584849c17ae93c687f6ef704d
+    sha256: 09d7a4f945771bb785340c06bd554d83ef813a9f8674cb542ffdd08bf58c68f4
+  semantics/architecture_break_test_composition.schema.yaml:
+    git_blob_sha1: 6ec61d09c307991ecbe8a44a0ad80dadad7e3163
+    sha256: d6d81cb1a804b1e957d064790bcf70d855ece0b58f82522863a9e55159761694
+  semantics/architecture_break_test_projection.schema.yaml:
+    git_blob_sha1: 9c7e15cba262c43342fb2e905cd25cf915ef1f14
+    sha256: 694ab7088bc0095b2fe001e0c0b19cbb5eee818c70274ed17ab766fdab85bb79
+  semantics/architecture_intelligence_composition.schema.yaml:
+    git_blob_sha1: 29bbe49b9dd6e6490b9fef5ee441da09630d6a92
+    sha256: 459bfd197abdd47cfaced412c2798b7192fea1aa2fe968cd27d519da5fe3a552
+  semantics/architecture_intelligence_projection.schema.yaml:
+    git_blob_sha1: a714d44413092bf34e01ff93064e7744f1ab76d8
+    sha256: 9b72d459aff0a943704fd6bf6709023d1ce902f41fd56c56797e5e922aff98ff
+  semantics/architecture_patterns.yaml:
+    git_blob_sha1: 34514b74f464b52133ce2d58c33416a9bf967c5d
+    sha256: c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323
+  semantics/architecture_rules.yaml:
+    git_blob_sha1: 8e8ddb2334851cba01402cd299d73ec451666495
+    sha256: 7026597235f9a5ba168f325f92fcdb7f00c495cd04ce364ca4d70f4c51ccacbe
+  semantics/artifact_header_model.yaml:
+    git_blob_sha1: 1fd2c4763b097a8af59217011fddc16ac5c5047c
+    sha256: 0f9e32651b71ebfe19b57735567e06666a91b9c3b3936f149f6cac309d6d6bf1
+  semantics/artifact_model.yaml:
+    git_blob_sha1: 00b87fb008619386f8860e40a77707992cba82b3
+    sha256: 21f8bb783d7611ae1b3c60474c6ca31f6096f29d7ef0e94ef81f12e6d2defe09
+  semantics/auditor_execution_projection.schema.yaml:
+    git_blob_sha1: 256a96fcd07490f6760817997605588177d73fd6
+    sha256: 3288aff7d43d452d58da689da59b042d333f91992c5d3cfd27edd4d8e2944e82
+  semantics/authority_model.yaml:
+    git_blob_sha1: b0337e8912470d76ae64a7cbd0bd95752384f7b2
+    sha256: 9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620
+  semantics/authority_resolution_composition.schema.yaml:
+    git_blob_sha1: eb1e158bb515d60e1930e44ca19544822fb4f116
+    sha256: 86c6a8ffde6c4146d9a553580c756c8c6e437e1f7021a4928bf140e15dbfbb02
+  semantics/authority_resolution_projection.schema.yaml:
+    git_blob_sha1: 3b1dff32373c89e07a6872030618380b939fd322
+    sha256: dcacdf3c2557b32f91e3048a5f7b1ff791e6eb1fbc34c975b2d64f5a8830fbbe
+  semantics/binding_catalog.yaml:
+    git_blob_sha1: 55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1
+    sha256: 6f634102a2acd33fff6f968f505f3f6c7323d7560af4be50c888462ce23ab240
+  semantics/canonical_sources.yaml:
+    git_blob_sha1: 0567d2848aac6263c2d3a33832ea55cc482224fe
+    sha256: 28038459d4201ba391f01ac16802195245aac939efb3c34f4ac9e71098528dfe
+  semantics/capabilities.yaml:
+    git_blob_sha1: 5edc6bd1f225d84a1da3d03d4fae6a78d975d073
+    sha256: d162fda9614657b200ad4c50c5271a9e6dcdbb781491a87c4b1d78961813c731
+  semantics/capability_resolution.yaml:
+    git_blob_sha1: 0b9320fb8cd8c582328c3a71eea83031f2dc1ab7
+    sha256: 7063ca77d6fa9253cd1a71839f50960d2109d6afb32dda1c609b057008e36954
+  semantics/coding_agent_execution_projection.schema.yaml:
+    git_blob_sha1: 25f20ba56a465545f25d669f819e11c66b570afe
+    sha256: e7496890780422d6993f1e6763c8bc738ab6d2e18614473858e5a6d37c014d12
+  semantics/compilation_profiles.yaml:
+    git_blob_sha1: 248b2bc78ff669025f4cb9d9c519b8f28288cc83
+    sha256: 1330eb48074544be8b55d66b9e262ffcb7f831789b3f08862a1d462887ca04bc
+  semantics/compiler_contract.yaml:
+    git_blob_sha1: 9c9e9d43acd043dbf497e0e99496054891c234ca
+    sha256: e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c
+  semantics/compiler_passes.yaml:
+    git_blob_sha1: 5b4a52af2f2a568ea1ef9644d29cba0a1e34cb22
+    sha256: 32ec03cf3781037ea8be0c4d98281115662d7c974ef01556ee9d500eca96ee19
+  semantics/compiler_receipt.schema.yaml:
+    git_blob_sha1: 21fc5160752a612dfc2ca24a547e7ea7672375eb
+    sha256: 4343838434514717a9bbfbfa5a9f933444cc1d801cc579165aabc3afb7633626
+  semantics/composed_projection.schema.yaml:
+    git_blob_sha1: 4c61964aa5f85020525efe910b8e6e4f0ef7c2aa
+    sha256: b5cf608fb33626dd6d8450040957e884c8ea3de49804895c98f2de03059c83f8
+  semantics/composition_engine_contract.yaml:
+    git_blob_sha1: 96a0e4d67a0dc29a10b67cbf5ede297ee5a36d7c
+    sha256: dd1e859497d33f186ccbc2cacd8c179cd791c19d9541e1dbe130cc343846bf7d
+  semantics/composition_profiles.yaml:
+    git_blob_sha1: 789deeab6e2edf763db5c6db798b7e55e5d828e1
+    sha256: a6b8bd4305ffc509bc8c4904c4405e8fe4f828b69d79e1faa48cb0d66c25568c
+  semantics/conformance_ir.schema.yaml:
+    git_blob_sha1: 4d57380e20fdc418467770c56dfb432eea22de58
+    sha256: d944cd322867327198671abc6ff302d132929d2f9fde56f21fe49816b207a8d6
+  semantics/conformance_model.yaml:
+    git_blob_sha1: f62553bb511247fd4c2a5d7b3f7b9e926e5d0d7e
+    sha256: e777a3cb7b8d94e044934d4778045d697bcdd85ecb2ebe241e95fe60bd7141c5
+  semantics/contracts.yaml:
+    git_blob_sha1: b26042b24369d3b01b5a23e227b0d40dc86d5908
+    sha256: 58e74507660191e2169bf54de763907c56a3562b4b48a0212c5fa59a8bda945a
+  semantics/cursor_governance_operating_plane_v2_projection.schema.yaml:
+    git_blob_sha1: 98bc0ed6dd88e7adabb60704273323890204c966
+    sha256: 6eae83e1a73e32e8d1ba709b0bfcf9c10d896d29ff7f1ca4d75aa41bf4219049
+  semantics/dependency_archetypes.yaml:
+    git_blob_sha1: 88fb55a52086a69d11ae0193a7ac17576baec6c1
+    sha256: 31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7
+  semantics/derivation_profiles.yaml:
+    git_blob_sha1: 7f35ecfbdd921bbf817bfa325e6ad4f04c3bac15
+    sha256: 98c3d74473f099d68d777e0934d4fb8eab9b8daebc69b873a2273aafea0f169b
+  semantics/domain_architecture_composition.schema.yaml:
+    git_blob_sha1: 34f28a5590185138a6d3a57e1824fea24a6d3291
+    sha256: ce76656ad0ddd8ba0692ff7f1684439aaa0e9ef02665b485d57bff03b2557f9c
+  semantics/domain_architecture_projection.schema.yaml:
+    git_blob_sha1: 92e6ad22edc650658d9225b427616e889c404da5
+    sha256: bbfbc88ad74e913311389546365aa5a8269a19c71cf7d019db4f4a41212a26fe
+  semantics/domain_capabilities_dependencies_composition.schema.yaml:
+    git_blob_sha1: 737553fee44b0587de49e92a94fc037a434804eb
+    sha256: 1e6eec1461c9be5fe68dbc1c3e22124ebd5606a03c2ad858b03f93900be65e03
+  semantics/domain_capabilities_dependencies_projection.schema.yaml:
+    git_blob_sha1: fb6294d554e745d8934a8538fc9bad4db436a369
+    sha256: 5c874c333a4be19b71a687101e52f54d26e6c6b8e03029e495511a7b02dcb3d5
+  semantics/domain_consumer_bindings.yaml:
+    git_blob_sha1: 3349ce77cfd154be0b34d894185ae30384294fd0
+    sha256: 71eaa670947b7b159f3acded5d91e7fec7d06057e73acd8d49a82af34dc82792
+  semantics/domain_contracts_conformance_composition.schema.yaml:
+    git_blob_sha1: cebba75accbdb32818343aeaf782de4f9989ba15
+    sha256: d2df47dc734626f92228b5b872df99711bdb1aeb1da2bd58ebb0d71895c7f1e9
+  semantics/domain_contracts_conformance_projection.schema.yaml:
+    git_blob_sha1: 5e29dccfb30711427a804b4236dccf2178610753
+    sha256: 698ecdc504fadf30d0c6bd878339aecb50c639ac5344157f739f9d4d01fb778c
+  semantics/domain_evidence_provenance_composition.schema.yaml:
+    git_blob_sha1: d4a4bfad78a56814ec6af98c7482652bb4ffb911
+    sha256: ff0a359607ec6d7097b225694d11ff62cde6c212db8eb9be7e6eb52f352b670f
+  semantics/domain_evidence_provenance_projection.schema.yaml:
+    git_blob_sha1: 7fd9e4335d20231e2680d388da8b36bdbae837d8
+    sha256: c8cc5cb5c09dab3fdb3683c6b37074abf90aff8b1cbe912d273e50d495c7d846
+  semantics/domain_governance_composition.schema.yaml:
+    git_blob_sha1: 192ed54be5bf0046e3242d25aa646ea651f2d509
+    sha256: a45dff944664be7d84bf90a685488afe9221cf11925b4689b8ecfc76f97d2277
+  semantics/domain_governance_projection.schema.yaml:
+    git_blob_sha1: 7afef96624145569963a9a5bbe16c0f86968d913
+    sha256: ece76ec1777dea499e87196147ba945d5dd6f85b60b49a1b92c209665531e9f6
+  semantics/domain_identity_attribution_composition.schema.yaml:
+    git_blob_sha1: 6d1b5726e67122a2f5f2ae85a1727d1abe9d9b41
+    sha256: bd2f7fe798b223fde374e017e4ad70b96c4b85faa4602e364d42ed25d0f199f8
+  semantics/domain_identity_attribution_projection.schema.yaml:
+    git_blob_sha1: 11d971902e4895ab2fe9790a28e072f31a05c4c1
+    sha256: ba4c2cdad3ff2342202c26ab2450ef02a9f18adf1d82d9b75ef3a80314ff39e1
+  semantics/domain_projection_model.yaml:
+    git_blob_sha1: cf31a22abdb78ea0889320528d98c8e6003ad30f
+    sha256: de8aeb268cebda32ea6dc0d4d2fe1b37d6f7a97cf9b4836f66968ed21bc5b299
+  semantics/domain_signals_composition.schema.yaml:
+    git_blob_sha1: 1618a5a4aa28d53e26723a1b5c84342c23fdb593
+    sha256: 6782bd07ef73f513fa1f8431da5d4747ef45e54d23ddaa23c4acfe63cc8bfce9
+  semantics/domain_signals_projection.schema.yaml:
+    git_blob_sha1: cae4143d7a7e5b6c77af2353619dbcd7b0c6942e
+    sha256: 03f952bf28fc16c644112f32e5fb5fffca31f26e0c1939a1b0b8564b3198a3df
+  semantics/domain_strategic_value_composition.schema.yaml:
+    git_blob_sha1: 1d415b4187e68513fc8b647736f16bbfbe762b8f
+    sha256: 9262ff053ec0b75827f3292d62ab879cf345b25d69de407a13b1e1f2ce0ec604
+  semantics/domain_strategic_value_projection.schema.yaml:
+    git_blob_sha1: 0936299eccf93fd9f6d4a892bfa67cac9a9640bf
+    sha256: 9bcdb7ef0f3bd4163cd6e3c28762b09af60ad317c50ff253b3a77f295bbcca7e
+  semantics/error_taxonomy.yaml:
+    git_blob_sha1: f873d68c2f35200737e0dafa3ad727476d83a87a
+    sha256: 6a8439c6560685661f0fb0ea93c9befd867b5d3d09168df90560d6e046598c97
+  semantics/evidence_assessment_composition.schema.yaml:
+    git_blob_sha1: 94931029f2417d9c7f6b9277b223b953aaf80687
+    sha256: ba67a27fe5cc040e21f9066cc1685cc8058904d228bf86cc4a824af0b1e31839
+  semantics/evidence_assessment_projection.schema.yaml:
+    git_blob_sha1: 4e3379e492beb794250f1dbf56d7b7ca0565c98e
+    sha256: 920b938b8a14fccfcd5bfdc559c7efd15496e40116fe80cd65941115c3623f74
+  semantics/fixture_ir.schema.yaml:
+    git_blob_sha1: 742fc013fb59279aff31c19c6bb5b071af0f04db
+    sha256: 8d9443ba1222171c06464af7279081e19f79be5e0ce2e172e22c08e18dff4a14
+  semantics/generic_compiler_manifest.yaml:
+    git_blob_sha1: 50c92bb7cbd57cd8d927539f953f88853f980b76
+    sha256: ea0906f796a1aecf44016167b6b8fb290579658a83a9a7f8c1ee1a53f4907ce0
+  semantics/globalization_assessment_composition.schema.yaml:
+    git_blob_sha1: 8afe02a4c06d46aa1a6e7306351e63f79df5f7bf
+    sha256: dde12f43c7678c7fd2fdc557ccce77d6b4d9f44506f2ea8f64c0f79076fac9f7
+  semantics/globalization_assessment_projection.schema.yaml:
+    git_blob_sha1: 88d58c9b776ec09beff508d66b405d9fcaf7a7ac
+    sha256: 5e99c35677d3ec86676e159ac587e4183f8d1bc191386c8035bb0c317a2e335a
+  semantics/hard_constraint_context_composition.schema.yaml:
+    git_blob_sha1: 7bbd7a69c698be797a17fc6b4a429b80aecb77c6
+    sha256: c5ccbf28784e08747061ba4e48ede0ad24773fd767642d2bc4502f7639760d2a
+  semantics/hard_constraint_context_projection.schema.yaml:
+    git_blob_sha1: 052e4abdb481c7bc3548419254517da92df328d5
+    sha256: e3e8ac8cba30d253a07cf880204eb4c7d31a60a96db671bb8e327d63c2a4a82e
+  semantics/harness_surface.schema.yaml:
+    git_blob_sha1: b3a468b415c1bb5838b4fac968638d331b25da6f
+    sha256: e7182acefd2d28b25bf057b70a3c034c3be5bff22c86bc0ca919d5737a0efe7b
+  semantics/identity_assertion.schema.yaml:
+    git_blob_sha1: fad920d356cba0b5ad6810a5c813a4e27ead5a24
+    sha256: 63f6a66ac153498ee9965906e71ec59a62f43b9e92e5116b7e30f2eaec805830
+  semantics/identity_assurance_composition.schema.yaml:
+    git_blob_sha1: fd97c5622503b46f8528a0ca901fecfb442f533d
+    sha256: 1d720fbc85e58e294eae1dfa24bd34a4b1dfda3fbfa9f0d016e5dd132df6d2db
+  semantics/identity_assurance_composition_v2.schema.yaml:
+    git_blob_sha1: 3c271723805506d660816316452c9aa8b1438274
+    sha256: 49a4892ab7b89fc24e426bce77798871d3e2121711845812579816730b7ef553
+  semantics/identity_assurance_projection.schema.yaml:
+    git_blob_sha1: 2804d73b8e951cb1c9f60dd207b7bf08e9451bac
+    sha256: 8817ada1678ce8a9b483125d9d0b272718e1191f99d520342b2b8a28e917a5e4
+  semantics/identity_assurance_projection_v2.schema.yaml:
+    git_blob_sha1: 5e1599bc3a0b8b8ad3cb205ab2372cadde9aa67a
+    sha256: 10ce8fb424d5fba926ba1cc254f35655886d1296cb5cbad90086ef3698f96688
+  semantics/identity_model.yaml:
+    git_blob_sha1: 5ee70e13b7adbc86f0f1e19b00241664c248f691
+    sha256: b9245eca99501a38976e909e1d151942c1253b2eee2bd6bab9c6382687db4288
+  semantics/implementation_ir.schema.yaml:
+    git_blob_sha1: 79f41ae3b9acbc479cc8125a9ea830061091cf79
+    sha256: ecd8423b052edbf5496249464d3d1f567b328b1a37c0fceb40af93dfdccb08d6
+  semantics/invariants.yaml:
+    git_blob_sha1: 95ecc72d295fc1d864fd4a263f2fae4c3ed4d65e
+    sha256: a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4
+  semantics/ir_catalog.yaml:
+    git_blob_sha1: 0dc90dd0c56316626ca605c61b05e521e1c9c8f8
+    sha256: 271ec42339dfb6d35ee1ffd13c7758f89754fd6f6fa977660fb1597cab648654
+  semantics/lifecycle.yaml:
+    git_blob_sha1: 4b0916858f7e38fda1f1d2509656fb6a75a1e8a0
+    sha256: 45ab069f256e91dc67e3c52c11c270e969e02a7ea0f6925c7a64473ea8136dfb
+  semantics/node_archetypes.yaml:
+    git_blob_sha1: c1d0b422c3b7cc7ee9ce1b9cfc34de19ed992571
+    sha256: 57bb49405e9b888ad5bcfbc3d580755fb7c330e45983bb99821113bf930132bc
+  semantics/packet_catalog.yaml:
+    git_blob_sha1: bcb0661bc7b4700876c33b9b1f9a2e8571be075f
+    sha256: 3a1fea5eed1ee1b43e16f0adabefd8ef5151702ed5b9dc14801d642183b41017
+  semantics/port_catalog.yaml:
+    git_blob_sha1: c26ff9141a9251d09f77b4d31a97b8ed9ef31cce
+    sha256: f53354d355b2d1f5a2e69fb80a30eccb4e73fa8bacaea43071f12a0270a07098
+  semantics/pr_audit_composition.schema.yaml:
+    git_blob_sha1: a3ff1c257bf838a9f760691d4180c17d3ebc323b
+    sha256: f3cb7f3b3eec113c8998ed4108aff524755b982dc6e11b82bc89f11733fc5e82
+  semantics/pr_audit_projection.schema.yaml:
+    git_blob_sha1: e94ef2d2af2551a3235bcd062bec9735b57b8b84
+    sha256: 7992d47d2f0cb83b427ccfeab4037664816fe4775b595ea3ebbeb9f05382c5dd
+  semantics/product_kinds.yaml:
+    git_blob_sha1: 7f68d961e5f4744cc1ceadd2390fd0fa417e8c48
+    sha256: 294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13
+  semantics/product_manifest.schema.yaml:
+    git_blob_sha1: 707b5233b7dcd09c4d93510915f0b679bc762234
+    sha256: f2e29e7b16b1259b39c14cf5116aa49027879a940425858cee71442e7deecddc
+  semantics/product_topology.schema.yaml:
+    git_blob_sha1: 2902124623f9c5eb60bfcd2390f052ac466dd848
+    sha256: 2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed
+  semantics/projection_artifact.schema.yaml:
+    git_blob_sha1: 498a3f4adc6150f7182a4ff3560ecac8aa7beff2
+    sha256: 92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e
+  semantics/projection_engine_contract.yaml:
+    git_blob_sha1: 799430f4398df365690d4dbeeb61f824fa5f2df5
+    sha256: fabe78189f47e7463b99da27b58da1b3d72561b8a8d3913ede06dd821f88e5f1
+  semantics/projection_profiles.yaml:
+    git_blob_sha1: 70e8c8b874016c83b3a65294b64c6d6fcb231bca
+    sha256: d9b9d14ab8a9ae6c3e87ba480d3ec8cf37f9dada01062bd17176748cceebbef3
+  semantics/receipt_catalog.yaml:
+    git_blob_sha1: 15d2eacc9a76ea66fec19efc481d67260e088d44
+    sha256: 065b4648ded94e4c0a0f2e345a601a706dd507346a11d13015261f4bc18c3da5
+  semantics/repository_classes.yaml:
+    git_blob_sha1: e4f3d7e1c5e4b7f44c540e7f86c4d1ca18eb6167
+    sha256: 1ba62a3e03423a35a55fd08dcc53bd8ce377d5c2406da32cc741ee7a385b7cdd
+  semantics/repository_registry.yaml:
+    git_blob_sha1: 5f00e5211dc8b10ef2e497733ad44fdc9d8003a9
+    sha256: ee2d03e6d4fc80184e5d428888db026fc4b12a013c44950e8752a129cf595afd
+  semantics/requirement_model.yaml:
+    git_blob_sha1: 56a17a284c577e0a0f6eab3cdc6e2f0bbe7f6390
+    sha256: 7865723e78b7f02817db9d5f54aedb1350cb08b45d42759c8bdafeba1320c7c2
+  semantics/resolution_model.yaml:
+    git_blob_sha1: db32007cf4cc8718adab535580764c8f16e274aa
+    sha256: 3c0636b0eaca00789d6ced5425fb1c3a314319dd00525dd5f811f38f81c365fc
+  semantics/selector_model.yaml:
+    git_blob_sha1: 2cbd9079c5a4a61f6d9faa3be4e2624706ba370a
+    sha256: 2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56
+  semantics/semantic_change_context_composition.schema.yaml:
+    git_blob_sha1: 5b9a241b479bfe60759cd1064fd985619aec0b34
+    sha256: 41483472f6317509a08be8b7a8edc09790c5ee7a75d719344ab8c16d8d2f0f50
+  semantics/semantic_change_context_projection.schema.yaml:
+    git_blob_sha1: 67a3d7fe4b4021f72b6fb55e2ac11021074b3ce5
+    sha256: 4b3036f7bcd3951aef570ae740a99d76e7664daacc63c70e7724d3144e073cc2
+  semantics/semantic_dependency_model.yaml:
+    git_blob_sha1: 247809b39b2162136fc998f6a6ec004118c8e20e
+    sha256: b6204c0128ba0493c6e70dfd6976fd409efdc6e8a68b70fac8ea9226833fcf9c
+  semantics/solver_catalog.yaml:
+    git_blob_sha1: f6cb667010db32deea8bfb2f701d9ae50893aeb5
+    sha256: 9cc64acaec10063d1e6fb87d87bcb97f5fc264fec679a440995c287fe8a16760
+  semantics/strategic_cognition_model.yaml:
+    git_blob_sha1: 487df5978578df3a0a227465d3c465ff0c4c3219
+    sha256: af540e9607915878b66cb7632fd3ca63f57f80707b1c605fc21536d06ec81a7d
+  semantics/strategic_interaction_composition.schema.yaml:
+    git_blob_sha1: a6acc40af121931a74de644b7c435dcaddb4bd79
+    sha256: 1da9c85ae6f581e1e583f805172731ba51c4d6e9b3f72c7f25a45e99fcee47a9
+  semantics/strategic_interaction_projection.schema.yaml:
+    git_blob_sha1: 5352606525118cd17386cd98fd6da36d5c52cbe3
+    sha256: f34f3f050f713fe8dd6616ee5b5cc33abe89e4b6ec2f223df0d9fea080e4e2e4
+  semantics/strategic_metacognition_composition.schema.yaml:
+    git_blob_sha1: b6946d0e9c7ea2d7875fb3c945c1f88f8d027414
+    sha256: 777f59e202be1d31b28f9234b8b5da5cc0b7b63851e9b12a321b1c21cf224642
+  semantics/strategic_metacognition_composition_v2.schema.yaml:
+    git_blob_sha1: 4f7909d019967c499c46a4022ba04693b1227983
+    sha256: e1e5ac533f09141aab918a6d191122ad935d04507c20924064e568b4f68da38e
+  semantics/strategic_metacognition_projection.schema.yaml:
+    git_blob_sha1: bf4f92eca290738fd305f990e3021dbd229d0467
+    sha256: 168ab5be44ed4c1087041f60da1a4852e8edeb602937dd69c3e200bab9685f58
+  semantics/strategic_metacognition_projection_v2.schema.yaml:
+    git_blob_sha1: 230fbcd4f9ed2a3262f1d645ea40ecae3afe3246
+    sha256: 0b632e0a2abf2a7d4a6e589f29edf729da5f750d98507f8ec0a12ed45f7d08a7
+  semantics/strategic_plan_graph.schema.yaml:
+    git_blob_sha1: 8e2c768b104939e32281aaad625d0c34606b733b
+    sha256: 76bbf51d9233452d3e83e8bf4148a27eb6b8e29ff3126777c6c28d818ce1a885
+  semantics/strategic_plan_metacognitive_analysis.schema.yaml:
+    git_blob_sha1: dd271638d2f5858347edc244fef81ebdcb80eb76
+    sha256: ae0f69362f82548968dab60b999ddd074c244ad9e6c78520ea9d653cfa1dc349
+  semantics/strategic_plan_model.yaml:
+    git_blob_sha1: 5a17007f80d421363e617919efaab4e290c8d8c5
+    sha256: 4fffeb59d95fa05158c718b3637288c20bad41243b58b9ed3be50121acae840a
+  semantics/strategic_plan_revision_candidate.schema.yaml:
+    git_blob_sha1: 822d3df06b3f46fcec1679f5ea467626d8533fe2
+    sha256: 48fdecd1a015f13cd739e718b3ea48948ce7891c2905311201ea90bd7d56c0fc
+  semantics/strategic_planner_value_composition.schema.yaml:
+    git_blob_sha1: d76e680d3752d0087cc5bd24557e053eaf595382
+    sha256: 70d95c34f9979c82b41baee44a2658905a467995cb9c246b2a3dd6afbe00d61f
+  semantics/strategic_planner_value_projection.schema.yaml:
+    git_blob_sha1: 052e1dacee5efb61d76cad1388a64187ae3caa38
+    sha256: f5181c76411adfbb24a034678e5fa305017ca039e6dc9f69e7fbe0f7752c7b3a
+  semantics/strategic_planning_context_composition.schema.yaml:
+    git_blob_sha1: f0d0ce1b13275b5fb773ab2981f76cf71ba81e94
+    sha256: afb8eb254b20c381ecaa5592cf8868b74bc04a2d1a765d159f17566296e1f21d
+  semantics/strategic_planning_context_composition_v2.schema.yaml:
+    git_blob_sha1: 6804ea84e9d71f9f342bbf33f0b197a033261596
+    sha256: fa96dff56b13b0744d9ab92b1b6638d59f4aafbe1d9aaf007b686f4f323a8554
+  semantics/strategic_planning_context_projection.schema.yaml:
+    git_blob_sha1: bc1a952eecb44b2684d2e7b954083c51ae62ec41
+    sha256: d1d3265a22d7574bbd7b9447bbc4c8932f8136df8b566c673ee9fe3e385ffe7b
+  semantics/strategic_planning_context_projection_v2.schema.yaml:
+    git_blob_sha1: c6e800ad590586e3a779eafa5e9d4b221e0c6b44
+    sha256: db990f42cc20b5f19933a87491e03f516668839a31825f6868f0bef5db4d775d
+  semantics/strategic_planning_episode.schema.yaml:
+    git_blob_sha1: 2e8edfa2903a0424215a8d0074b3ad00ac21484d
+    sha256: 017931d0f8a07e85124a6492e07f65c7781905ed86042c7978c7451a80ab8513
+  semantics/strategic_value_model.yaml:
+    git_blob_sha1: dbc6bc424b11a68dbf33321751bde48c33546fec
+    sha256: 28156a3363488861fe18ee1647f5851128402e4cac93dd68319a82dab42efc69
+  semantics/surface_registry.yaml:
+    git_blob_sha1: 70076e2f71058ebd03dbe5432b3352d1ab1c5359
+    sha256: 761b6cb77396e98a4b1d0420d7e6cd24af21f5fdd7cd273ffae3903d85af2245
+  semantics/technical_coordination_composition.schema.yaml:
+    git_blob_sha1: 613b024334346fbf2e5bacdaaefc3f6575561fab
+    sha256: 81d0aed0251c8f442f06160841e27f0b360e788a44fcd746fb1aa61a7cd0450f
+  semantics/technical_coordination_projection.schema.yaml:
+    git_blob_sha1: f53b05a5bc4c6171dd57708549f0b3cd437408a3
+    sha256: 06517a9e189748581838bb6d54d13c652de3558e4cf40d3eac35296e58e94965
+  semantics/technology_capabilities.yaml:
+    git_blob_sha1: 153ae7e7af5a89965990e061e5d94180b6d3a9b6
+    sha256: 2c7f8c3f7f98bc48fe782cc72a62d676541f2abfe9c38ba55a8eb948edff3ed6
+  semantics/technology_profiles.yaml:
+    git_blob_sha1: dd877ed0f5867a32e17a4348265df6222d5fad39
+    sha256: 423a6da9cbf80f89d40fb3d524a5ee6c9ae7acff360fc89e25bb997014546246
+  semantics/vocabulary.yaml:
+    git_blob_sha1: 8924c6771265808854c28edb75fa5775cd0b34bf
+    sha256: 413f7ad8d7a1e4e4cede7d0b5ae23523b5a84cb08010280f6d5682ed5cd4084b
+  semantics/work_state_continuity_composition.schema.yaml:
+    git_blob_sha1: b9e8f8cd292d3964d178bdbed99099f21cf2753c
+    sha256: df60d8a7e7db9f2afa254647604e8b375f4414151cb0715e4972ca6b40627523
+  semantics/work_state_continuity_projection.schema.yaml:
+    git_blob_sha1: a45beb9da0192a3be35173c2b914f02f01cc425d
+    sha256: b728e717e892af2b2ca4186365825af42b2f998340facdec2d9ecc2e708d9eaa

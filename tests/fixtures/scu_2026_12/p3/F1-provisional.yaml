@@ -1,0 +1,62 @@
+schema: l9.semantic-compiler.scu-witness-fixture/v1
+purpose: >-
+  PROVISIONAL F1 identifiers relayed by the master (2026-12-06) from the .github catalog
+  writer for v3.49.0, before that candidate PR is published. Preparation only: never an
+  admission pin. Replaced only by a recorded Foundation admission of these exact subjects.
+authority_class: evidence
+status: provisional_not_admitted
+# Re-pinned 2026-12-06 (CTO directive) to the v3.49.0 release record. #315 IS merged into
+# Quantum-L9/.github main (merge 86f4581a, in main aa103864). Merging is not admission: the
+# not-admitted basis is the release record itself, docs/semantic-foundation/v3.49.0/README.md:2
+# and RELEASE_VALIDATION.md ("ADDITIVE SUCCESSOR CANDIDATE (not admitted)"), together with
+# directive SF-PR-AUDIT-2026-12-06. Admission comes only from a recorded Foundation admission.
+release_record:
+  version: v3.49.0
+  status: additive_successor_candidate_not_admitted
+  merged_into_main: {merge: 86f4581a0267add7c7b3227ab45f30c0bc649f97, main_at_check: aa10386465ed4945be11b1ce4c37678c8219fd39}
+  not_admitted_basis:
+  - docs/semantic-foundation/v3.49.0/README.md:2  # Status: ADDITIVE SUCCESSOR CANDIDATE (not admitted)
+  - docs/semantic-foundation/v3.49.0/RELEASE_VALIDATION.md:2  # same status line
+  - directive SF-PR-AUDIT-2026-12-06
+  promotion_blocked_by: SF-PR-AUDIT-2026-12-06  # v3.49 F1/F5 promotion blocked; candidate only
+  head: ad53cb103c906ef8ded011aeb19f0376c220698c
+  records: docs/semantic-foundation/v3.49.0/{HASHES.sha256,MANIFEST.md,README.md,RELEASE_VALIDATION.md}
+relayed_from: Quantum-L9/.github catalog writer, via the campaign master
+# The PR that carried the candidate; merged into main (86f4581a), still not admitted.
+candidate_pr:
+  repository: Quantum-L9/.github
+  pull_request: 315
+  branch: agent/catalog-writer/scu-f-activate-f1
+  head: ad53cb103c906ef8ded011aeb19f0376c220698c
+  previous_head: 0cf1fea08e9fb12fcf2599c74fa91610c3d89d8b  # same semantics tree
+  semantics_tree: cde741d6feeb2e9b2b75e3de7df87297e4238d96
+# File sha256 of the semantic files bound at that head (verified by git show).
+# generic_compiler_manifest supersedes f771c175 (adds the F5 artifact_schemas entry).
+file_sha256:
+  semantics/selector_model_v2.yaml: 02df02209b11716bc9f9750fc0233921f107ef88bb51cb50b343c7231419633f
+  semantics/generic_compiler_manifest.yaml: d07ba5507a0b74753af78702988af39c957fcb5540c1e9bd4e8cc34189ba180a
+  semantics/projection_profiles.yaml: 93364901eb4877a910c02bd31bf30630d40e9465b8017ef7c52bd70c168b7df2
+  semantics/composition_profiles.yaml: 88a4eb7e072e0b766790cd412111288b7421f7f20e77b6ec6b491202c3b49424
+  semantics/compiler_contract.yaml: 97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933
+selector_model:
+  id: l9.selector-model/global@2
+  path: semantics/selector_model_v2.yaml
+  selector_language: {name: l9.selector, version: 2}
+  successor_of: l9.selector-model/global@1
+  file_sha256: 02df02209b11716bc9f9750fc0233921f107ef88bb51cb50b343c7231419633f
+  canonical_json_sha256: 05193d6fbf67a2b483b336cd931916a845b67cbfc6547015a482daef046a4e96
+operation:
+  id: reference_closure
+  syntax: '$.items[?(@.field in $sources.source[*].reference_field)]'
+opt_in_selector: '$.invariants[?(@.id in $sources.contracts[*].source_invariants)]'
+# canonical-JSON sha256 (_rc034_digest) of each profile record
+profiles:
+  l9.projection/auditor-execution@2:
+    canonical_json_sha256: aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded
+    output: l9.projection.auditor-execution/v2
+  l9.projection/strategic-planner-value@2:
+    canonical_json_sha256: 6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b
+    output: l9.projection.strategic-planner-value/v2
+  l9.compose/strategic-planner-value@2:
+    canonical_json_sha256: 03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23
+    output: l9.composed-projection.strategic-planner-value/v2

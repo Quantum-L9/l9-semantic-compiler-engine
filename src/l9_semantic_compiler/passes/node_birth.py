@@ -39,6 +39,7 @@ from __future__ import annotations
 import ast
 import re
 from collections.abc import Callable, Mapping, Sequence
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,9 @@ from ..repo_contracts import (
 from .node_docs import (
     COMPILED_DOCUMENT_FILES,
     COMPILED_DOCUMENT_TARGET,
+    NODE_BIRTH_BINDING,
+    binding_unresolved_reason,
+    cited_binding,
     render_compiled_document,
 )
 from .python_node import (
@@ -65,7 +69,6 @@ from .python_node import (
 )
 from .repository_operations import argv_from_command
 
-NODE_BIRTH_BINDING = "l9.binding/node-birth-package@1"
 NODE_RUNTIME_SCHEMA = "l9.node-runtime/v1"
 RUNTIME_CONTRACT_SCHEMA = "l9.node-runtime-contract/v1"
 GATE_REGISTRATION_SCHEMA = "l9.gate-registration-manifest/v1"
@@ -82,8 +85,13 @@ ARCHITECTURE_SCHEMA = "l9.architecture-spec/v1"
 OWNERSHIP_SCHEMA = "l9.ownership-spec/v1"
 GENERATOR = "l9-semantic-compiler"
 # The repository role of a resolved ProductManifest kind. Only kinds a node-build realizes are
-# listed; any other kind is a typed Unknown, never a guessed role.
+# listed; any other kind is a typed Unknown, never a guessed role. No admitted record determines a
+# repository role for a non-node kind (product_kinds.yaml carries none, and repository_classes.yaml
+# forbids inferring a repository class from a product kind), so none is listed for one.
 REPOSITORY_ROLE_BY_KIND = {"node": "l9-product-node"}
+# The ProductManifest gate that says the declared kind resolved against the admitted ProductKind
+# catalog. A resolved kind with no determined role keeps its architecture file, role omitted.
+PRODUCT_KIND_GATE = "product_kind_resolved"
 ASGI_FACTORY = "build_app"
 REPO_TARGET = "repo-mk"
 
@@ -781,12 +789,15 @@ def _declared_ownership(
     return result, unknowns
 
 
-def _provenance() -> dict[str, str]:
-    return {
+def _provenance(kind: Any) -> dict[str, str]:
+    provenance = {
         "generated_by": GENERATOR,
-        "binding": NODE_BIRTH_BINDING,
+        "binding": cited_binding(kind),
         "authority_status": CANDIDATE,
     }
+    if kind != "node":
+        provenance["binding_unresolved_reason"] = binding_unresolved_reason(kind)
+    return provenance
 
 
 def _product_ref(repository: Mapping[str, Any], manifest: Mapping[str, Any]) -> str:
@@ -804,6 +815,104 @@ def _product_ref(repository: Mapping[str, Any], manifest: Mapping[str, Any]) -> 
     return product_ref
 
 
+# Agent instructions (RG-05): every product repository's CLAUDE.md, projected through the
+# compiler-local binding the self-host repository already uses. The binding reads the product
+# through the product-neutral source alias ``$product`` (the resolved ProductManifest) and the
+# RepositorySpec as ``$root``; nothing here names a product.
+AGENT_INSTRUCTIONS_FILE = "CLAUDE.md"
+AGENT_INSTRUCTIONS_BINDING = "l9.binding/repository-agent-claude@1"
+AGENT_INSTRUCTIONS_TARGET = "markdown"
+PRODUCT_MANIFEST_REF_PREFIX = "l9.product-manifest/"
+
+
+def agent_instructions(
+    repository: Mapping[str, Any], manifest: Mapping[str, Any]
+) -> tuple[dict | None, list[dict]]:
+    """``CLAUDE.md`` through ``l9.binding/repository-agent-claude@1``, or ``None`` and its Unknown.
+
+    The projection reads only the RepositorySpec (``$root``) and the resolved ProductManifest
+    (``$product``). A value the binding selects and the inputs do not declare is an Unknown that
+    withholds the file; it is never defaulted.
+    """
+    # Imported here: the engine and the projection pass import this module's renderer.
+    from ..engine.canonical import normalize
+    from ..engine.compiler import PRODUCT_SOURCE_ALIAS, SemanticCompiler
+    from ..engine.models import Coordinate, SemanticIR
+    from .bind import DEFAULT_BINDINGS_PATH, BindingRegistry
+    from .projection import project_for_binding
+
+    product_id = (manifest.get("product") or {}).get("id")
+    manifest_digest = manifest.get("manifest_digest")
+    if not isinstance(product_id, str) or not product_id:
+        return None, [
+            _unknown(
+                "product.id",
+                "the ProductManifest declares no product id",
+                AGENT_INSTRUCTIONS_FILE,
+            )
+        ]
+    if not isinstance(manifest_digest, str) or not manifest_digest:
+        return None, [
+            _unknown(
+                "manifest_digest",
+                "the ProductManifest carries no manifest digest",
+                AGENT_INSTRUCTIONS_FILE,
+            )
+        ]
+    validate = (repository.get("commands") or {}).get("validate")
+    if not isinstance(validate, str) or not validate.strip():
+        return None, [
+            _unknown(
+                "commands.validate",
+                "the RepositorySpec declares no validation command",
+                AGENT_INSTRUCTIONS_FILE,
+            )
+        ]
+    binding = BindingRegistry(DEFAULT_BINDINGS_PATH).bindings[
+        AGENT_INSTRUCTIONS_BINDING
+    ]
+    # Canonical form for hashing: YAML dates and datetimes become their ISO text.
+    root = normalize(_iso_dates(dict(repository)))
+    semantic_ir = SemanticIR(
+        "l9.semantic-ir/v1",
+        product_id,
+        (Coordinate(PRODUCT_MANIFEST_REF_PREFIX + product_id, manifest_digest),),
+        root,
+    )
+    payload = project_for_binding(
+        semantic_ir,
+        binding,
+        sources={
+            "$root": root,
+            PRODUCT_SOURCE_ALIAS: normalize(_iso_dates(dict(manifest))),
+        },
+        compiler_version=SemanticCompiler.version,
+    )
+    return payload, []
+
+
+def _iso_dates(value: Any) -> Any:
+    """*value* with every ``date`` / ``datetime`` replaced by its ISO-8601 text, as YAML writes it."""
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, Mapping):
+        return {k: _iso_dates(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_iso_dates(v) for v in value]
+    return value
+
+
+def _kind_resolved(manifest: Mapping[str, Any], kind: Any) -> bool:
+    """True when *kind* is a declared kind the manifest's gate resolved against the admitted catalog."""
+    gate = manifest.get("resolved_manifest_gate")
+    return (
+        isinstance(kind, str)
+        and bool(kind)
+        and isinstance(gate, Mapping)
+        and gate.get(PRODUCT_KIND_GATE) is True
+    )
+
+
 def architecture_spec(
     repository: Mapping[str, Any],
     manifest: Mapping[str, Any],
@@ -815,12 +924,14 @@ def architecture_spec(
     """``l9.architecture-spec/v1`` from declared inputs only, or ``None`` with the blocking Unknown.
 
     It is an index: it names the authority files and copies declared values; it restates no
-    product meaning.
+    product meaning. A kind the manifest resolved against the admitted ProductKind catalog, but
+    whose repository role no admitted record determines, keeps the file: the role is omitted and
+    named as an Unknown, never defaulted. A kind that did not resolve withholds the file.
     """
     unknowns: list[dict] = []
     kind = (manifest.get("product") or {}).get("kind")
     role = REPOSITORY_ROLE_BY_KIND.get(kind) if isinstance(kind, str) else None
-    if role is None:
+    if role is None and not _kind_resolved(manifest, kind):
         return None, [
             _unknown(
                 "product.kind",
@@ -842,8 +953,18 @@ def architecture_spec(
                 f"{ARCHITECTURE_FILE} metadata.status",
             )
         )
-    metadata["role"] = role
-    identity: dict[str, Any] = {"role": role}
+    identity: dict[str, Any] = {}
+    if role is not None:
+        metadata["role"] = role
+        identity["role"] = role
+    else:
+        unknowns.append(
+            _unknown(
+                "repository.role",
+                f"no admitted record determines a repository role for product kind {kind!r}",
+                f"{ARCHITECTURE_FILE} metadata.role, identity.role",
+            )
+        )
     summary = (repository.get("mission") or {}).get("summary")
     if isinstance(summary, str) and summary.strip():
         identity["description"] = " ".join(summary.split())
@@ -877,14 +998,15 @@ def architecture_spec(
     document: dict[str, Any] = {
         "schema": ARCHITECTURE_SCHEMA,
         "metadata": metadata,
-        "identity": identity,
         "product_semantics": semantics,
     }
+    if identity:
+        document["identity"] = identity
     ownership, ownership_unknowns = _declared_ownership(repository)
     unknowns += ownership_unknowns
     if ownership:
         document["boundaries"] = {key: ownership[key] for key in sorted(ownership)}
-    document["provenance"] = _provenance()
+    document["provenance"] = _provenance(kind)
     return document, unknowns
 
 
@@ -924,7 +1046,7 @@ def ownership_spec(
     document["upstream_owns"] = upstream_owns
     document["core_runtime_owns"] = sorted(CORE_OWNED_FILES)
     document["compiler_derived"] = sorted(derived_files)
-    document["provenance"] = _provenance()
+    document["provenance"] = _provenance((manifest.get("product") or {}).get("kind"))
     return document
 
 
@@ -981,6 +1103,7 @@ def repo_contracts(
     *,
     compiled_documents: Sequence[Mapping[str, str]] | None = None,
     profile: str | None = None,
+    product_kind: Any,
 ) -> dict:
     """``l9.repo-contracts/v1``: the sorted index of contract files, including itself.
 
@@ -995,7 +1118,7 @@ def repo_contracts(
     document: dict[str, Any] = {
         "schema": REPO_CONTRACTS_SCHEMA,
         "product_ref": product_ref,
-        **_provenance(),
+        **_provenance(product_kind),
         "contracts": contract_entries(entries),
     }
     if compiled_documents is not None:
@@ -1014,6 +1137,7 @@ def repository_contract_documents(
     emitted: Sequence[tuple[str, str, Any]] = (),
     documents_for: DocumentsFor | None = None,
     topology: Mapping[str, Any] | None = None,
+    agent_instructions_document: bool = False,
 ) -> tuple[list[tuple[str, str, dict]], list[dict]]:
     """The repository contracts as ``(path, target, body)`` documents, plus their Unknowns.
 
@@ -1030,6 +1154,10 @@ def repository_contract_documents(
 
     *topology* (the ProductTopology payload) determines ``tooling_profile`` there (ADR-0006); when
     it does not, the field is omitted and the Unknown is returned.
+
+    *agent_instructions_document* adds ``CLAUDE.md`` (:func:`agent_instructions`), listed as
+    compiler-derived in ``.l9/ownership.yaml``. The caller decides; ``node-build`` does not ask for
+    it, so a Node birth's outputs are unchanged.
     """
     coordinate = repository_coordinate(repository, manifest.get("identity") or {})
     documents: list[tuple[str, str, Any]] = list(emitted)
@@ -1039,6 +1167,13 @@ def repository_contract_documents(
     )
     if architecture is not None:
         contracts.append((ARCHITECTURE_FILE, "yaml", architecture))
+    if agent_instructions_document:
+        instructions, instruction_unknowns = agent_instructions(repository, manifest)
+        unknowns = [*unknowns, *instruction_unknowns]
+        if instructions is not None:
+            contracts.append(
+                (AGENT_INSTRUCTIONS_FILE, AGENT_INSTRUCTIONS_TARGET, instructions)
+            )
     derived = [path for path, _, _ in documents + contracts] + [
         OWNERSHIP_FILE,
         REPO_CONTRACTS_FILE,
@@ -1098,6 +1233,7 @@ def repository_contract_documents(
                 if documents_for is not None
                 else None,
                 profile=profile,
+                product_kind=(manifest.get("product") or {}).get("kind"),
             ),
         )
     )

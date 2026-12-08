@@ -5,7 +5,7 @@ workflow:
   version: 1
   status: candidate
   semantic_owner: Quantum-L9/l9-semantic-compiler
-  product_ref: l9.product/l9-semantic-compiler
+  product_ref: l9.semantic-compiler
   repository_ref: Quantum-L9/l9-semantic-compiler
   calculus_ref: l9.workflow-calculus/global@1
 purpose:

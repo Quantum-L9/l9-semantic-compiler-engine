@@ -95,6 +95,8 @@ REPO_TEST_SLOW += tests/test_schema_synthesis_diagnostic.py
 REPO_TEST_SLOW += tests/test_schema_synthesis_end_to_end.py
 # External runtime: needs an l9-state checkout (L9_STATE_SOURCE), its interpreter and mongod; the repository's most expensive test when provisioned (skips without it, 1.7 s).
 REPO_TEST_SLOW += tests/test_state_runtime_acceptance.py
+# Expense, 10.6 s: W2-3 birth before realization: compiles the A10 State specimen and its birth closure.
+REPO_TEST_SLOW += tests/test_w2_3_birth_before_realization.py
 
 # make-v2's bounded pull-request selection. Core's required check runs this,
 # not repo-test, on pull requests, merge groups and pushes; its expense judge
@@ -107,8 +109,114 @@ REPO_TEST_SLOW += tests/test_state_runtime_acceptance.py
 # CI selection guard. Each file runs whole; nothing is skipped or deselected.
 # Every other test module is listed, with its reason, in REPO_TEST_SLOW above
 # and runs only in repo-test.
+# One test module per line, sorted; insert new modules in sorted position, never below the fixed final line (tests/test_ci_selection_guard.py).
 repo-test-fast: ## Run the bounded pull-request test selection
-	@$(PYTHON) -m pytest -q -p no:cacheprovider tests/test_core.py tests/test_compile.py tests/test_incremental.py tests/test_guards.py tests/test_failures.py tests/test_seeds.py tests/test_selfhost.py tests/test_observation.py tests/test_recovery.py tests/test_hardening.py tests/test_reference_integrity.py tests/test_declared_sources.py tests/test_driver_factory.py tests/test_target_contract_index.py tests/test_tooling_profile.py tests/test_packaging.py tests/test_repository_operations.py tests/test_candidate_authority.py tests/test_build_stage_gate.py tests/test_conformance_ir.py tests/test_conformance_stages.py tests/test_fixture_ir.py tests/test_fixture_lowering.py tests/test_f1_corpus.py tests/test_pytest_suite.py tests/test_port_substitution.py tests/test_operator_source_projection.py tests/test_schema_pins.py tests/test_schema_capabilities.py tests/test_schema_selection_soundness.py tests/test_schema_derivation.py tests/test_schema_coordinate_mutations.py tests/test_schema_candidate_v2.py tests/test_schema_candidate_dispatch.py tests/test_schema_candidate_synthesis.py tests/test_build_schema_grammar_candidate.py tests/test_candidate_grammar_openness.py tests/test_candidate_kernel_additions.py tests/test_candidate_legacy_collision.py tests/test_candidate_projection_work_budget.py tests/test_experimental_grammar_projection.py tests/test_authority_pin_move.py tests/test_authority_pin_move_v3_47.py tests/test_a04b_revision_coherence.py tests/test_ci_selection_guard.py tests/test_suite_baseline.py tests/test_build_rehearsal_venv.py tests/test_content_to_record_specimen.py tests/test_node_deploy.py tests/test_node_output_attestation.py tests/test_node_packaging.py tests/test_node_docs.py tests/test_rehearse_product.py tests/test_build_rehearsal_venv_harness.py tests/test_behavior_pilot_c3.py tests/test_provider_compatibility.py tests/test_missing_node_inputs.py tests/audit/test_audit_92_runtime_shape.py tests/audit/test_audit_99_frontier.py tests/test_build_specimen.py tests/test_runner_workdir.py tests/audit/test_audit_104_runner_workdir_refusal.py tests/test_workflow_spec_seed_schema.py tests/test_harness_data_files.py tests/test_dependency_realization_seam.py tests/audit/test_audit_107_gate_entry_mode.py tests/audit/test_audit_103_unknowns_classification.py tests/test_release_identity.py tests/test_release_build.py
+	@$(PYTHON) -m pytest -q -p no:cacheprovider \
+		tests/audit/test_audit_103_unknowns_classification.py \
+		tests/audit/test_audit_104_runner_workdir_refusal.py \
+		tests/audit/test_audit_107_gate_entry_mode.py \
+		tests/audit/test_audit_115_precondition_after_p2.py \
+		tests/audit/test_audit_123_json_placeholder_non_json.py \
+		tests/audit/test_audit_126_candidate_basis.py \
+		tests/audit/test_audit_92_runtime_shape.py \
+		tests/audit/test_audit_99_frontier.py \
+		tests/scu_2026_12_audit/test_audit_112_a0_census_citations.py \
+		tests/scu_2026_12_audit/test_audit_114_p1_closure_census.py \
+		tests/scu_2026_12_audit/test_audit_117_p2_v2_consts_fail_closed_on_omission.py \
+		tests/scu_2026_12_audit/test_audit_117_p2_v2_normative_consts.py \
+		tests/scu_2026_12_audit/test_audit_117_p2_v2_record_consts_at_site.py \
+		tests/scu_2026_12_audit/test_audit_120_a4_contrary_identifier_values.py \
+		tests/scu_2026_12_audit/test_audit_120_a4_negated_declaration.py \
+		tests/scu_2026_12_audit/test_audit_120_a4_unknown_declaration.py \
+		tests/scu_2026_12_audit/test_audit_131_w2_1_budget_basis.py \
+		tests/scu_2026_12_audit/test_audit_133_w2_2_probe_digests.py \
+		tests/scu_2026_12_audit/test_audit_135_self_projection_digest.py \
+		tests/scu_2026_12_audit/test_audit_143_w2_8_e1_revision.py \
+		tests/test_a04b_revision_coherence.py \
+		tests/test_agent_instructions_claude.py \
+		tests/test_authority_pin_move.py \
+		tests/test_authority_pin_move_v3_47.py \
+		tests/test_behavior_pilot_c3.py \
+		tests/test_build_rehearsal_venv.py \
+		tests/test_build_rehearsal_venv_harness.py \
+		tests/test_build_schema_grammar_candidate.py \
+		tests/test_build_specimen.py \
+		tests/test_build_stage_gate.py \
+		tests/test_candidate_authority.py \
+		tests/test_candidate_grammar_openness.py \
+		tests/test_candidate_kernel_additions.py \
+		tests/test_candidate_legacy_collision.py \
+		tests/test_candidate_projection_work_budget.py \
+		tests/test_compile.py \
+		tests/test_conformance_ir.py \
+		tests/test_conformance_stages.py \
+		tests/test_content_to_record_specimen.py \
+		tests/test_core.py \
+		tests/test_declared_sources.py \
+		tests/test_dependency_realization_seam.py \
+		tests/test_driver_factory.py \
+		tests/test_experimental_grammar_projection.py \
+		tests/test_f1_corpus.py \
+		tests/test_failures.py \
+		tests/test_fixture_ir.py \
+		tests/test_fixture_lowering.py \
+		tests/test_guards.py \
+		tests/test_hardening.py \
+		tests/test_harness_data_files.py \
+		tests/test_incremental.py \
+		tests/test_missing_node_inputs.py \
+		tests/test_node_deploy.py \
+		tests/test_node_docs.py \
+		tests/test_node_output_attestation.py \
+		tests/test_node_packaging.py \
+		tests/test_nonnode_architecture_spec.py \
+		tests/test_observation.py \
+		tests/test_operator_source_projection.py \
+		tests/test_packaging.py \
+		tests/test_phase_f2_declaration_claims.py \
+		tests/test_port_substitution.py \
+		tests/test_post_build_conformance_gates.py \
+		tests/test_provider_compatibility.py \
+		tests/test_pytest_suite.py \
+		tests/test_recovery.py \
+		tests/test_reference_integrity.py \
+		tests/test_rehearse_product.py \
+		tests/test_release_build.py \
+		tests/test_release_identity.py \
+		tests/test_repo_test_fast_insertion_only.py \
+		tests/test_repository_operations.py \
+		tests/test_repository_spec_product_ref.py \
+		tests/test_runner_workdir.py \
+		tests/test_sce_gdr_01_baseline.py \
+		tests/test_sce_gdr_e1_missing_input.py \
+		tests/test_sce_gdr_e3_templated_text.py \
+		tests/test_schema_candidate_dispatch.py \
+		tests/test_schema_candidate_synthesis.py \
+		tests/test_schema_candidate_v2.py \
+		tests/test_schema_candidate_v2_typed_map.py \
+		tests/test_schema_capabilities.py \
+		tests/test_schema_coordinate_mutations.py \
+		tests/test_schema_derivation.py \
+		tests/test_schema_pins.py \
+		tests/test_schema_selection_soundness.py \
+		tests/test_scu_a3_pattern_port_obligations.py \
+		tests/test_scu_a4_obligation_binding_satisfaction.py \
+		tests/test_scu_impl_ir_v2_candidate.py \
+		tests/test_scu_p0_auditor_admission_witness.py \
+		tests/test_scu_p2_computed_closure.py \
+		tests/test_scu_p3_successor_consumption.py \
+		tests/test_scu_w2_rg02_dependency_selection.py \
+		tests/test_scu_w2_rg06_repository_projection.py \
+		tests/test_seeds.py \
+		tests/test_selfhost.py \
+		tests/test_suite_baseline.py \
+		tests/test_target_contract_index.py \
+		tests/test_tooling_profile.py \
+		tests/test_w2_3_structure_realized.py \
+		tests/test_w2_rg03_distribution_plan.py \
+		tests/test_w2_rg08_witness_local_call.py \
+		tests/test_workflow_spec_seed_schema.py \
+		tests/test_ci_selection_guard.py
 
 # The whole suite. Core's required check runs it only on events it does not
 # judge for expense (workflow_dispatch); run it locally before a release.

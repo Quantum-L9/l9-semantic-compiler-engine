@@ -5,6 +5,9 @@ import yaml
 
 from l9_semantic_compiler.product.compiler import compile_product, write_product_build
 
+REALIZATION_GATE = "repository_structure_realized"  # W2-3
+REALIZATION_GAP = f"resolved_manifest_gate:{REALIZATION_GATE}"
+
 
 def test_product_build_consumes_all_three_contracts(tmp_path):
     b = compile_product()
@@ -17,10 +20,12 @@ def test_product_build_consumes_all_three_contracts(tmp_path):
 
 def test_product_manifest_gate_is_fully_resolved():
     b = compile_product()
-    assert b.resolved is True
-    assert b.unresolved == ()
-    assert all(b.product_manifest["resolved_manifest_gate"].values())
-    assert b.product_manifest["unresolved"] == []
+    assert b.unresolved == (
+        REALIZATION_GAP,
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
+    gate = b.product_manifest["resolved_manifest_gate"]
+    assert {k for k, v in gate.items() if not v} == {REALIZATION_GATE}
+    assert b.product_manifest["unresolved"] == [REALIZATION_GAP]
     assert (
         b.product_manifest["conformance"]["resolved_profile_binding"]["semantic_ref"]
         == "l9.semantic-compiler.conformance/compiler-core@1"
@@ -66,7 +71,9 @@ def test_product_manifest_is_dependency_core_and_contract_catalog_is_real():
     gate = b.product_manifest["resolved_manifest_gate"]
     assert gate["local_contract_catalog_valid"] is True
     assert gate["local_composition_boundary_resolved"] is True
-    assert gate["repository_structure_realized"] is True
+    assert (
+        gate["repository_structure_realized"] is False
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
     assert (
         b.product_manifest["compiler_contracts"]["declared_refs"]
         == b.product_manifest["compiler_contracts"]["resolved_refs"]
@@ -563,7 +570,10 @@ def test_node_product_kind_resolves_from_canonical_catalogs(tmp_path):
     assert gate["authority_boundaries_valid"] is True
     # Without a bound contract catalog the provided capability contract cannot resolve: that gate,
     # and only that gate, keeps this synthetic Node unresolved.
-    assert build.unresolved == ("resolved_manifest_gate:capability_closure_resolved",)
+    assert build.unresolved == (
+        "resolved_manifest_gate:capability_closure_resolved",
+        REALIZATION_GAP,  # W2-3: the fixture's declared roots are unrealized
+    )
     assert not _SELF_HOST_GATES & set(gate)
     assert gate["conformance_requirements_resolved"] is True
     assert build.product_manifest["conformance"]["resolved_profile_binding"] is None
@@ -739,7 +749,9 @@ def test_product_build_cli_accepts_external_product_paths(tmp_path, monkeypatch)
 def test_self_build_gate_keeps_full_self_host_closure():
     build = compile_product()
     gate = build.product_manifest["resolved_manifest_gate"]
-    assert build.resolved is True
+    assert build.unresolved == (
+        REALIZATION_GAP,
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
     assert _SELF_HOST_GATES <= set(gate)
     assert (
         build.product_manifest["authority"]["authority_revision"]
@@ -1046,7 +1058,7 @@ def _gate_of(args):
 def test_target_json_schema_id_resolves_as_target_owned_contract(tmp_path):
     build, gate = _gate_of(_target_fixture(tmp_path))
     assert gate["capability_closure_resolved"] is True
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
 
 
 def test_capability_referencing_absent_target_contract_is_unresolved(tmp_path):
@@ -1141,7 +1153,7 @@ def test_target_owned_port_resolves_without_global_registration(tmp_path):
         _target_fixture(tmp_path, ports={"inbound": [_fixture_port()], "outbound": []})
     )
     assert gate["required_ports_resolved"] is True
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
 
 
 def test_port_referencing_unknown_contract_is_unresolved(tmp_path):
@@ -1190,7 +1202,7 @@ def test_non_empty_adapter_with_resolvable_bindings_resolves(tmp_path):
     adapters = {"inbound": [], "provider": [_fixture_adapter()]}
     build, gate = _gate_of(_target_fixture(tmp_path, ports=ports, adapters=adapters))
     assert gate["required_adapters_resolved"] is True
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
 
 
 def test_adapter_with_unknown_or_unresolved_binding_is_unresolved(tmp_path):
@@ -1526,14 +1538,14 @@ def test_target_contract_change_under_same_identity_changes_manifest_currentness
 ):
     args = _target_fixture(tmp_path)
     before = compile_product(**args)
-    assert before.resolved is True, before.unresolved
+    assert before.unresolved == (REALIZATION_GAP,), before.unresolved  # W2-3
     _edit_target_schema(
         tmp_path,
         "ThingRequest.schema.json",
         lambda d: d.update(properties={"thing_id": {"type": "string"}}),
     )
     after = compile_product(**args)
-    assert after.resolved is True, after.unresolved
+    assert after.unresolved == (REALIZATION_GAP,), after.unresolved  # W2-3
     assert (
         before.product_manifest["provenance"]["target_contract_closure_digest"]
         != after.product_manifest["provenance"]["target_contract_closure_digest"]
@@ -1801,7 +1813,10 @@ def test_lock_closure_without_target_declaration_is_not_applicable(tmp_path):
     assert not _SELF_HOST_GATES & set(gate)
     assert build.product_manifest["conformance"]["resolved_profile_binding"] is None
     assert build.product_manifest["provenance"]["conformance_profile_path"] is None
-    assert build.unresolved == ("resolved_manifest_gate:capability_closure_resolved",)
+    assert build.unresolved == (
+        "resolved_manifest_gate:capability_closure_resolved",
+        REALIZATION_GAP,  # W2-3: the fixture's declared roots are unrealized
+    )
 
 
 def test_lock_declared_state_boundary_must_bind_a_declared_state_ref(tmp_path):
@@ -1979,7 +1994,9 @@ def test_absent_exception_claim_leaves_kind_law_and_manifest_unchanged(tmp_path)
         assert "kind_exception_ref" not in build.product_manifest["product"]
         assert _EXCEPTION_GATE not in build.product_manifest["resolved_manifest_gate"]
         assert _exception_failures(build) == set()
-    assert compile_product().resolved is True
+    assert compile_product().unresolved == (
+        REALIZATION_GAP,
+    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
 
 
 def test_null_exception_claim_is_absent_and_preserved(tmp_path):
@@ -2020,7 +2037,7 @@ def test_admitted_memory_exception_binds_exactly_and_resolves(tmp_path):
         "archetype_ref": "l9.dependency-archetype/semantic-subsystem@1",
         "kind_exception_ref": _MEMORY_EXCEPTION,
     }
-    assert build.resolved is True, build.unresolved
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
 
 
 def test_admitted_registry_copy_is_the_canonical_registry():
@@ -2283,7 +2300,7 @@ def test_bound_exception_cannot_bypass_an_undisplaced_obligation(
     build = _memory_service_build(tmp_path, mutate)
     gate = build.product_manifest["resolved_manifest_gate"]
     assert gate[_EXCEPTION_GATE] is True
-    assert _failed_gates(build) == gate_names
+    assert _failed_gates(build) == gate_names | {REALIZATION_GATE}  # W2-3
     assert _exception_failures(build) == obligations
     assert build.resolved is False
 
@@ -2301,7 +2318,10 @@ def test_bound_exception_contract_boundary_must_declare_the_effective_law(
 ):
     build = _memory_service_build(tmp_path, boundary=boundary)
     assert build.product_manifest["resolved_manifest_gate"][_EXCEPTION_GATE] is True
-    assert _failed_gates(build) == {"local_composition_boundary_resolved"}
+    assert _failed_gates(build) == {
+        "local_composition_boundary_resolved",
+        REALIZATION_GATE,  # W2-3: the fixture's declared roots are unrealized
+    }
     assert build.resolved is False
 
 
@@ -2562,7 +2582,7 @@ def test_exception_resolution_is_deterministic(tmp_path):
     )
     bound = _memory_service_build(_subdir(tmp_path, "c"))
     rebound = _memory_service_build(_subdir(tmp_path, "d"))
-    assert bound.resolved is rebound.resolved is True
+    assert bound.unresolved == rebound.unresolved == (REALIZATION_GAP,)  # W2-3
     assert bound.product_manifest == rebound.product_manifest
     assert compile_product().product_manifest == compile_product().product_manifest
 
@@ -2857,11 +2877,10 @@ def test_derived_lock_binds_only_the_target_applicable_authority(tmp_path):
 
 def test_derived_lock_resolves_the_state_manifest(tmp_path):
     build = compile_product(**_derived_state(tmp_path))
-    assert build.resolved is True, build.unresolved
-    assert build.unresolved == ()
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
     gate = build.product_manifest["resolved_manifest_gate"]
     assert gate["derived_authority_lock_verified"] is True
-    assert all(gate.values())
+    assert {k for k, v in gate.items() if not v} == {REALIZATION_GATE}  # W2-3
     assert build.product_manifest["provenance"]["authority_lock_path"] == _DERIVED_LOCK
 
 
@@ -2873,7 +2892,7 @@ def test_derived_lock_and_manifest_replay_deterministically(tmp_path):
         == Path(second["authority_lock_path"]).read_bytes()
     )
     a, b = compile_product(**first), compile_product(**second)
-    assert a.resolved is b.resolved is True
+    assert a.unresolved == b.unresolved == (REALIZATION_GAP,)  # W2-3
     assert a.product_manifest == b.product_manifest
     assert (
         a.product_manifest["manifest_digest"] == b.product_manifest["manifest_digest"]

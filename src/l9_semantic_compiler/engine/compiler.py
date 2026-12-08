@@ -28,6 +28,7 @@ from ..passes.projection import (
     SELECTOR_MODEL_REF,
     compose_projections,
     composed_ref,
+    membership_closure_inputs,
     project_profile,
     projection_ref,
     render_artifact_bytes,
@@ -39,6 +40,7 @@ from ..passes.reference import reference_interpret
 from ..passes.resolve import resolve_dependency_set
 from ..passes.semantic_ir import construct_semantic_ir
 from ..passes.structural import structurally_validate
+from ..passes.templated_text import PINNED_TARGETS
 from ..passes.typecheck import type_and_dimension_check
 from ..passes.validate import (
     check_preconditions,
@@ -92,6 +94,27 @@ T = TypeVar("T")
 # locates a source for the registry: it is transport, never semantics, and must not reach the
 # SemanticIR, the rendered artifacts, the observed semantics, or the receipt.
 _SEMANTIC_COORDINATE_FIELDS = ("ref", "revision", "digest", "semantic_owner")
+
+
+# Product-neutral projection source alias: the resolved ProductManifest of the product being
+# compiled. A binding that reads the product selects ``$product`` instead of naming one product's
+# source ref, so the same binding serves every product repository. The alias is registered only
+# when exactly one semantic input is a ProductManifest; otherwise a ``$product`` selection is an
+# unresolved source, never a guess.
+PRODUCT_SOURCE_ALIAS = "$product"
+PRODUCT_MANIFEST_SCHEMA = "l9.product-manifest/v1"
+
+
+def product_source(source_documents: dict[str, Any]) -> Any:
+    """The single ProductManifest among *source_documents*, or ``None``."""
+    manifests = [
+        document
+        for ref, document in source_documents.items()
+        if not ref.startswith("$")
+        and isinstance(document, dict)
+        and document.get("schema") == PRODUCT_MANIFEST_SCHEMA
+    ]
+    return manifests[0] if len(manifests) == 1 else None
 
 
 @dataclass(frozen=True)
@@ -308,6 +331,32 @@ def _open_authority(spec: dict[str, str]) -> CanonicalAuthority:
     )
 
 
+def _artifact_content(content: bytes) -> Any:
+    """Artifact-set digest entry: UTF-8 text as before, other bytes in the stage-cache form."""
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError:
+        return {"$bytes_hex": content.hex()}
+
+
+def _pinned_inputs(target_irs: tuple[TargetIR, ...], outputs: list[dict]) -> list[dict]:
+    """One receipt and provenance entry per template or asset a pinned-input output consumed."""
+    entries = []
+    for index, (tir, out) in enumerate(zip(target_irs, outputs, strict=True)):
+        if tir.target not in PINNED_TARGETS:
+            continue
+        for pin in tir.payload["inputs"]:
+            entries.append(
+                {
+                    "ref": f"l9.pinned-input/{out.get('id') or index}/{pin['role']}",
+                    "digest": pin["digest"],
+                    "path": pin["path"],
+                    "role": pin["role"],
+                }
+            )
+    return entries
+
+
 def _slug(ref: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", ref)
 
@@ -379,7 +428,12 @@ def _deliver(
         "criteria": criteria,
         "coverage": "complete" if not unresolved else "incomplete",
         "unresolved_criteria": unresolved,
-        "verification_mode": "independent_reresolution_from_governing_authority",
+        # PHASE-AUDIT F2-1: this re-resolution runs in the producer's own process and run, so it
+        # is a producer self-check (phase 2). Independent verification is `verify-projection`
+        # (passes/projection.py verify_projection_artifact), run by a non-producer. Successor of
+        # the former value "independent_reresolution_from_governing_authority".
+        "verification_mode": "producer_reresolution_from_governing_authority",
+        "independent_check": "verify-projection",
     }
     for key in ("selection_coverage", "components"):
         if key in report:
@@ -599,7 +653,11 @@ class SemanticCompiler:
                                 "digest": artifact["source_digest"],
                                 "revision": authority.revision,
                                 "path": source_path,
-                            }
+                            },
+                            # Empty unless the profile opts into membership closure.
+                            *membership_closure_inputs(
+                                authority, profile_ref, artifact["source_ref"]
+                            ),
                         ],
                         "profile": {
                             "ref": profile_ref,
@@ -998,11 +1056,23 @@ class SemanticCompiler:
                 source_documents[coordinate.ref] = registry.resolve(
                     coordinate.ref
                 ).loaded.document
+        product = product_source(source_documents)
+        if product is not None:
+            source_documents[PRODUCT_SOURCE_ALIAS] = product
         lowering_input = {
             "semantic_ir": asdict(sir),
             "binding_definitions": binding_defs,
             "source_document_digests": {c.ref: c.digest for c in coords},
         }
+        pinned_outputs = [
+            out
+            for out, chain in zip(request.outputs, binding_defs, strict=True)
+            if chain[-1].get("target") in PINNED_TARGETS
+        ]
+        if pinned_outputs:
+            # Pinned-input outputs (GDR-E3) carry their template or asset coordinates and values,
+            # so those bind the lowering stage; other compilations keep their exact stage input.
+            lowering_input["pinned_outputs"] = pinned_outputs
         tirs = run_reusable_stage(
             "P9.target_lowering",
             "target_lowering",
@@ -1014,8 +1084,9 @@ class SemanticCompiler:
                     sources=source_documents,
                     compiler_version=self.version,
                     source_digest=loaded.digest,
+                    output=out,
                 )
-                for chain in binding_defs
+                for out, chain in zip(request.outputs, binding_defs, strict=True)
             ),
             lambda value: tuple(decode_target_ir(v) for v in value),
         )
@@ -1031,9 +1102,10 @@ class SemanticCompiler:
             lambda: construct_artifact_plan(tuple(tirs), request.outputs),
             decode_artifact_plan,
         )
+        pinned_inputs = _pinned_inputs(tuple(tirs), request.outputs)
         out_digest = digest(
             [
-                {"path": a.relative_path, "content": a.content.decode("utf-8")}
+                {"path": a.relative_path, "content": _artifact_content(a.content)}
                 for a in plan.artifacts
             ]
         )
@@ -1100,6 +1172,9 @@ class SemanticCompiler:
             *[asdict(c) for c in coords],
         ]
         seen_effective_refs = {item["ref"] for item in effective_receipt_inputs}
+        for pinned in pinned_inputs:
+            effective_receipt_inputs.append(pinned)
+            seen_effective_refs.add(pinned["ref"])
         for chain in binding_defs:
             for binding in chain:
                 ref = str(binding["id"])
@@ -1148,6 +1223,9 @@ class SemanticCompiler:
                         "no_change": "pass",
                         "outputs_current": True,
                         "incremental_reason": incremental.reason,
+                        # PHASE-AUDIT F2-4: P12-P15 do not run on this path; the validation
+                        # verdict is the prior receipt's, named here, not re-derived.
+                        "validation_inherited_from": prior_receipt_digest,
                     },
                     compiler_version=self.version,
                 ),
@@ -1295,7 +1373,18 @@ class SemanticCompiler:
 
         verification = {
             "structural_validation": "pass",
-            "semantic_equivalence": eq_report,
+            # PHASE-AUDIT F2-2: P13's reference is derived by this producer (its own target IR
+            # under an output projection, otherwise its reference interpreter), so `result` is a
+            # self-consistency verdict, not independent semantic verification (phase 3).
+            "semantic_equivalence": {
+                **eq_report,
+                "reference_source": (
+                    "producer_target_ir"
+                    if has_output_projection
+                    else "producer_reference_interpreter"
+                ),
+                "independence": "producer_self_check",
+            },
             "target_observation": asdict(target_observation),
             "incremental_reason": incremental.reason,
             "affected_outputs": list(incremental.affected_outputs),
@@ -1337,6 +1426,7 @@ class SemanticCompiler:
             "profile": request.compilation_profile,
             "binding_chains": [list(c) for c in chains],
             "output_digest": out_digest,
+            **({"pinned_inputs": pinned_inputs} if pinned_inputs else {}),
             "recovery": recovery,
             "target_observation": asdict(target_observation),
             "incremental": {

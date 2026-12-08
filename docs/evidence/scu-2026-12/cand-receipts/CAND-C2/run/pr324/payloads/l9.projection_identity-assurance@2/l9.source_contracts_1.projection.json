@@ -1,0 +1,187 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.19.0"
+  },
+  "payload": {
+    "contracts": [
+      {
+        "applies_to": [
+          "derived_results",
+          "compiled_artifacts",
+          "projections"
+        ],
+        "forbidden": [
+          "provenance_truncation_that_prevents_authority_resolution",
+          "silently_consuming_non_current_results_as_current",
+          "unbound_reuse_across_material_coordinate_change"
+        ],
+        "guarantees": [
+          "authoritative_inputs_and_transformations_are_resolvable",
+          "validity_is_evaluated_against_declared_coordinates",
+          "material_coordinate_change_makes_affected_results_non_current_until_recomputed_or_compatibility_is_proven"
+        ],
+        "id": "l9.contract/provenance-and-coordinate@1",
+        "outcomes": {
+          "current": "declared_coordinates_match_or_compatibility_is_proven",
+          "non_current": "a_material_governing_coordinate_changed_without_compatibility_proof",
+          "unresolved": "required_provenance_or_coordinate_cannot_be_resolved"
+        },
+        "owner": "Quantum-L9/.github",
+        "purpose": "Bind derived validity to resolvable authoritative inputs, transformations, and governing coordinates.\n",
+        "requires": [
+          "authoritative_input_references",
+          "authoritative_input_revisions_or_digests_when_revisioned",
+          "declared_transformation_identity",
+          "all_governing_coordinates_material_to_validity"
+        ],
+        "scope": "global",
+        "source_invariants": [
+          "L9-PROV-001",
+          "L9-COORD-001",
+          "L9-REVISION-001"
+        ]
+      },
+      {
+        "applies_to": [
+          "product_topologies",
+          "product_manifests",
+          "identity_bindings"
+        ],
+        "forbidden": [
+          "governance_profile_as_actor_identity",
+          "adapter_identity_as_actor_identity",
+          "provider_identity_as_actor_identity",
+          "surface_identity_as_actor_identity",
+          "string_equality_used_as_identity_equivalence"
+        ],
+        "guarantees": [
+          "identity_dimensions_remain_distinct",
+          "kind_constrains_applicability_without_redefining_identity",
+          "governance_profile_remains_non_identity",
+          "bindings_do_not_transfer_authority"
+        ],
+        "id": "l9.contract/identity-topology@1",
+        "outcomes": {
+          "invalid": "identity_dimensions_are_collapsed_or_misused",
+          "satisfied": "identity_topology_is_explicit_and_non_colliding",
+          "unresolved": "required_identity_semantics_or_sources_are_unknown"
+        },
+        "owner": "Quantum-L9/.github",
+        "purpose": "Define the identity dimensions and bindings every ProductTopology may declare without conflating product, runtime, actor, surface, provider, adapter, or governance-profile semantics.",
+        "requires": [
+          "product_identity",
+          "declared_applicable_identity_dimensions",
+          "identity_resolution_contract",
+          "identity_unknown_policy"
+        ],
+        "scope": "global",
+        "source_invariants": [
+          "L9-IDENTITY-001",
+          "L9-IDENTITY-002",
+          "L9-IDENTITY-003",
+          "L9-OWNER-001",
+          "L9-AUTH-001"
+        ]
+      },
+      {
+        "applies_to": [
+          "runtime_identity_resolution",
+          "actor_identity_resolution",
+          "surface_identity_resolution",
+          "bootstrap_identity_resolution"
+        ],
+        "forbidden": [
+          "independent_downstream_rederivation_when_valid_assertion_exists",
+          "configured_governance_profile_used_as_actor_evidence",
+          "guessing_actor_from_adapter_or_provider",
+          "silently_collapsing_ambiguous_runtime_evidence"
+        ],
+        "guarantees": [
+          "same_material_evidence_uses_one_resolution_path",
+          "unrecognized_evidence_remains_unknown",
+          "downstream_consumers_receive_one_typed_result",
+          "runtime_markers_are_evidence_not_authority"
+        ],
+        "id": "l9.contract/identity-resolution@1",
+        "outcomes": {
+          "ambiguous": "multiple_materially_distinct_identities_remain",
+          "invalid": "evidence_or_binding_violates_identity_contract",
+          "resolved": "required_identity_dimensions_are_resolved",
+          "unknown": "evidence_is_insufficient"
+        },
+        "owner": "Quantum-L9/.github",
+        "purpose": "Resolve dynamic runtime, constellation, actor, and surface identity from bounded runtime evidence under one canonical resolver contract and preserve Unknown rather than guess.",
+        "requires": [
+          "runtime_evidence",
+          "applicable_product_topology",
+          "applicable_identity_bindings",
+          "canonical_resolver_coordinates"
+        ],
+        "scope": "global",
+        "source_invariants": [
+          "L9-IDENTITY-002",
+          "L9-IDENTITY-003",
+          "L9-IDENTITY-004",
+          "L9-IDENTITY-005",
+          "L9-UNKNOWN-001",
+          "L9-PROV-001"
+        ]
+      },
+      {
+        "applies_to": [
+          "identity_assertions",
+          "memory_authorship",
+          "consequential_receipts",
+          "bootstrap_receipts",
+          "governance_profile_selection"
+        ],
+        "forbidden": [
+          "assertion_grants_missing_authorization",
+          "assertion_relabels_governance_profile_as_actor",
+          "consumer_silently_mutates_resolved_identity",
+          "stale_assertion_consumed_after_material_evidence_change"
+        ],
+        "guarantees": [
+          "assertion_is_evidence_not_authority",
+          "assertion_preserves_resolution_provenance",
+          "consumers_may_validate_or_challenge_but_not_rewrite",
+          "actor_identity_is_available_to_memory_when_resolved"
+        ],
+        "id": "l9.contract/identity-assertion@1",
+        "outcomes": {
+          "invalid": "assertion_shape_or_provenance_is_invalid",
+          "non_current": "material_evidence_or_coordinates_changed",
+          "unknown": "required_identity_remains_unknown",
+          "valid": "assertion_is_current_and_verifiable"
+        },
+        "owner": "Quantum-L9/.github",
+        "purpose": "Define the typed provenance-bearing evidence artifact by which resolved identity is propagated to bootstrap, governance, memory, receipts, evidence, and observability consumers.",
+        "requires": [
+          "exact_subject_ref",
+          "product_ref",
+          "resolved_dimensions",
+          "evidence_refs",
+          "resolver_ref",
+          "governing_coordinates",
+          "result",
+          "assertion_digest"
+        ],
+        "scope": "global",
+        "source_invariants": [
+          "L9-IDENTITY-004",
+          "L9-IDENTITY-005",
+          "L9-IDENTITY-006",
+          "L9-PROV-001",
+          "L9-COORD-001"
+        ]
+      }
+    ]
+  },
+  "projection_digest": "sha256:9b436d501883be804148e5c6d6d0b47671400bf7d7cf70365aa1504d29f495bf",
+  "projection_profile_digest": "sha256:e72e5d5b2fc9d4dade94da76c0fa3dad96f6e495719f63746bee70cdfa2c185f",
+  "projection_profile_ref": "l9.projection/identity-assurance@2",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+  "source_ref": "l9.source/contracts@1"
+}

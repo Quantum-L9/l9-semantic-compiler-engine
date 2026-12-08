@@ -61,6 +61,8 @@ _NODE_WIRING_OUTPUT = {
     "binding_chain": [_NODE_WIRING_BINDING],
 }
 
+REALIZATION_GAP = "resolved_manifest_gate:repository_structure_realized"  # W2-3
+
 
 def _specimen_args(tmp_path):
     root = tmp_path / "l9-state"
@@ -145,10 +147,14 @@ def test_l9_state_manifest_is_resolved_under_exact_wip27_evidence(tmp_path):
     # #25 left ports, adapters and the admission authority as explicit Unknowns; #26 and #27 bound
     # them as State-owned coordinates. The gate reports that, and nothing was edited to make it so.
     build = compile_product(**_specimen_args(tmp_path))
-    assert build.resolved is True, build.unresolved
-    assert build.unresolved == ()
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved  # W2-3
+    assert build.unresolved == (
+        REALIZATION_GAP,
+    )  # W2-3: unrealized declared roots only
     gate = build.product_manifest["resolved_manifest_gate"]
-    assert {name for name, passed in gate.items() if not passed} == set()
+    assert {name for name, passed in gate.items() if not passed} == {
+        "repository_structure_realized"
+    }  # W2-3: src/ and tests/ hold only .gitkeep (placeholder_only_root)
     assert build.product_topology_ir["payload"]["unknowns"]["material"] == []
     manifest = build.product_manifest
     assert manifest["product"] == _STATE_PRODUCT
@@ -199,8 +205,10 @@ def test_l9_state_manifest_is_deterministic_and_cli_reports_resolved(tmp_path):
             str(tmp_path / "out"),
         ]
     )
-    assert code == 0
+    # W2-3: product-build reports the unresolved realization gate (exit 2) and still emits.
+    assert code == 2
     manifest = yaml.safe_load((tmp_path / "out/product-manifest.yaml").read_text())
+    assert manifest["unresolved"] == [REALIZATION_GAP]
     assert manifest["product"] == _STATE_PRODUCT
     assert manifest["manifest_digest"] == first
 
@@ -289,7 +297,13 @@ def _mtimes(root: Path) -> dict[str, int]:
     return {p.name: p.stat().st_mtime_ns for p in root.rglob("*") if p.is_file()}
 
 
-def test_l9_state_consumer_path_is_proven_end_to_end_through_the_cli(tmp_path, capsys):
+def test_l9_state_consumer_path_compiles_and_self_checks_end_to_end_through_the_cli(
+    tmp_path, capsys
+):
+    """PHASE-AUDIT F2-2: the CLI compiles the State consumer path, the producer's own render and
+    observation agree (semantic_equivalence is a producer self-check against a producer-derived
+    reference), and the runtime observation ran. It does not prove independent semantic
+    equivalence: that is a phase-3 conformance receipt from a non-producer."""
     args = _specimen_args(tmp_path)
     manifest = compile_product(**args).product_manifest
     out_root = tmp_path / "compiled"
@@ -299,6 +313,11 @@ def test_l9_state_consumer_path_is_proven_end_to_end_through_the_cli(tmp_path, c
     receipt = first["receipt"]
     verification = receipt["verification_basis"]
     assert verification["semantic_equivalence"]["result"] == "PASS"
+    assert verification["semantic_equivalence"]["independence"] == "producer_self_check"
+    assert verification["semantic_equivalence"]["reference_source"] in {
+        "producer_target_ir",
+        "producer_reference_interpreter",
+    }
     assert verification["target_observation"]["runtime_observation_executed"] is True
     assert verification["target_observation"]["mode"] == "runtime_observation"
     assert {
@@ -540,7 +559,7 @@ def test_node_wiring_projection_is_lowered_from_the_resolved_manifest_through_th
     root = Path(args["repository_path"]).parent
     manifest_path = _product_manifest(args)
     manifest = load_document(manifest_path).document
-    assert manifest["unresolved"] == []
+    assert manifest["unresolved"] == [REALIZATION_GAP]  # W2-3
     out_root = root / "build/node"
     code, result = _cli_compile(
         _write_wiring_request(manifest_path, out_root, "wiring"), capsys
@@ -740,7 +759,7 @@ def test_stale_manifest_is_refused_until_recompiled_from_the_changed_topology(
     # Recompiling the manifest from the changed topology restores a current, lowerable realization.
     fresh_path = _product_manifest(args)
     fresh = yaml.safe_load(fresh_path.read_text())
-    assert fresh["unresolved"] == []
+    assert fresh["unresolved"] == [REALIZATION_GAP]  # W2-3
     assert fresh["manifest_digest"] != stale_digest
     code, result = _cli_compile(
         _write_wiring_request(fresh_path, out_root, "fresh"), capsys
@@ -915,7 +934,7 @@ def test_declared_null_exception_claim_lowers_from_the_resolved_manifest(
     root = Path(args["repository_path"]).parent
     manifest_path = _product_manifest(args)
     manifest = load_document(manifest_path).document
-    assert manifest["unresolved"] == []
+    assert manifest["unresolved"] == [REALIZATION_GAP]  # W2-3
     assert manifest["product"]["kind_exception_ref"] is None
     out_root = root / "build/node"
     code, result = _cli_compile(
@@ -1005,7 +1024,9 @@ def _derived_lock_cli_build(base: Path, capsys) -> tuple[Path, dict]:
             str(out),
         ]
     )
-    assert code == 0, capsys.readouterr().out
+    # W2-3: the specimen's declared roots are unrealized, so product-build exits 2 (unresolved)
+    # with that one named gap and still emits the manifest.
+    assert code == 2, capsys.readouterr().out
     capsys.readouterr()
     return root, yaml.safe_load((out / "product-manifest.yaml").read_text())
 
@@ -1015,9 +1036,11 @@ def test_l9_state_resolves_through_a_derived_authority_lock(tmp_path, capsys):
     # tree exported from Quantum-L9/l9-wip#27, outside this repository.
     root, manifest = _derived_lock_cli_build(tmp_path, capsys)
     assert manifest["product"] == _STATE_PRODUCT
-    assert manifest["unresolved"] == []
+    assert manifest["unresolved"] == [REALIZATION_GAP]  # W2-3
     gate = manifest["resolved_manifest_gate"]
-    assert all(gate.values())
+    assert {k for k, v in gate.items() if not v} == {
+        "repository_structure_realized"
+    }  # W2-3
     assert gate["derived_authority_lock_verified"] is True
     assert not _SELF_HOST_GATES & set(gate)
     assert manifest["authority"]["authority_revision"] == (

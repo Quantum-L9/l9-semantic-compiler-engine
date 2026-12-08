@@ -1,0 +1,170 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.19.0"
+  },
+  "payload": {
+    "alias_rules": {
+      "alias_kinds": {
+        "historical_surface_alias": "A former or abbreviated SurfaceIdentity value that canonicalizes to exactly one canonical surface when read as a surface value. It canonicalizes to a current surface, or to the successor of a superseded one; an alias of a retired surface without a successor keeps that retired coordinate and admits no new use."
+      },
+      "alias_meaning_is_bounded_to_surface_identity": true,
+      "alias_never_shadows_a_canonical_surface": true,
+      "alias_never_targets_another_alias": true,
+      "alias_resolves_to_exactly_one_canonical_surface": true,
+      "surface_alias_never_implies_actor_alias": true
+    },
+    "aliases": [
+      {
+        "alias": "claude-desktop",
+        "alias_kind": "historical_surface_alias",
+        "canonical": "claude-code-desktop"
+      },
+      {
+        "alias": "claude-cli",
+        "alias_kind": "historical_surface_alias",
+        "canonical": "claude-code-cli"
+      },
+      {
+        "alias": "claude-ide",
+        "alias_kind": "historical_surface_alias",
+        "canonical": "claude-code-ide"
+      },
+      {
+        "alias": "claude-web",
+        "alias_kind": "historical_surface_alias",
+        "canonical": "claude-code-web"
+      },
+      {
+        "alias": "claude-mobile",
+        "alias_kind": "historical_surface_alias",
+        "canonical": "claude-code-web"
+      }
+    ],
+    "artifact_id": "l9.surface-registry/global@1",
+    "authority": {
+      "authority_class": "canonical",
+      "owner": "Quantum-L9/.github",
+      "scope": "l9_global_surface_identity_registry"
+    },
+    "canonical": true,
+    "canonical_source": {
+      "artifact": "surface_registry.yaml",
+      "format": "yaml"
+    },
+    "detailed_model": "identity_model.yaml",
+    "does_not_own": [
+      "actor_assignment",
+      "governance_profile_selection",
+      "provider_binding",
+      "adapter_binding",
+      "credentials",
+      "signing_keys",
+      "authorization_grants",
+      "runtime_marker_precedence",
+      "environment_variable_rules"
+    ],
+    "downstream_obligations": {
+      "concrete_runtime_evidence_interpretation_remains_downstream": true,
+      "emit_assertion_matching": "l9.identity-assertion/v1",
+      "resolve_surface_from_runtime_evidence_under": "l9.contract/identity-resolution@1",
+      "validate_asserted_surface_against_this_registry": true
+    },
+    "global_rules": {
+      "aliases_are_scoped_to_surface_identity": true,
+      "equal_strings_in_other_identity_dimensions_are_unrelated": true,
+      "one_actor_may_operate_through_many_surfaces": true,
+      "registry_does_not_interpret_runtime_evidence": true,
+      "registry_grants_no_credential_role_or_execution_authority": true,
+      "registry_names_identity_only": true,
+      "surface_does_not_bind_provider_or_adapter": true,
+      "surface_does_not_intrinsically_own_an_actor": true,
+      "surface_does_not_intrinsically_select_governance_profile": true
+    },
+    "governed_by": {
+      "contracts": [
+        "l9.contract/identity-topology@1",
+        "l9.contract/identity-resolution@1",
+        "l9.contract/identity-assertion@1"
+      ]
+    },
+    "identity_dimension": "surface_identity",
+    "purpose": "Name the canonical organization-level SurfaceIdentity coordinates and their typed historical aliases so that every downstream operating plane validates an execution or interaction surface against one upstream registry. This ledger is the surface_registry half of the identity_model.yaml authority source surface_registry_and_runtime_evidence. A surface is an identity dimension. It does not intrinsically own an actor, select a governance profile, bind a provider or adapter, or interpret runtime evidence.",
+    "surface_statuses": {
+      "current": "Canonical surface coordinate in current use (lifecycle.yaml state_semantics current).",
+      "retired": "Ended for future use while preserving history (lifecycle.yaml retired).",
+      "superseded": "Replaced by a newer canonical surface coordinate without rewriting history (lifecycle.yaml superseded)."
+    },
+    "surfaces": [
+      {
+        "description": "The Cursor IDE interaction surface.",
+        "id": "cursor-ide",
+        "status": "current"
+      },
+      {
+        "description": "Registered in error as a Claude Code desktop application surface. Retired by owner decision on 2026-11-20 with no successor; Claude Code has exactly two surfaces, claude-code-cli and claude-code-web. The coordinate stays addressable for historical resolution and admits no new use. The same string is a historical ActorIdentity alias in actor_registry.yaml; equal strings do not imply equal identity kinds.",
+        "id": "claude-code-desktop",
+        "status": "retired"
+      },
+      {
+        "description": "The Claude Code local command-line surface, including the command line run inside an IDE.",
+        "id": "claude-code-cli",
+        "status": "current"
+      },
+      {
+        "description": "Registered in error as a Claude Code IDE-extension surface. Retired by owner decision on 2026-11-20 with no successor; the command line run inside an IDE is claude-code-cli. The coordinate stays addressable for historical resolution and admits no new use.",
+        "id": "claude-code-ide",
+        "status": "retired"
+      },
+      {
+        "description": "The Claude Code hosted cloud-session surface, whichever client starts the session, a phone included.",
+        "id": "claude-code-web",
+        "status": "current"
+      },
+      {
+        "description": "Registered as a separate Claude Code mobile surface. Superseded by owner decision on 2026-11-20 by claude-code-web; a cloud session started from a phone is a Claude Code web session. The same string is a historical ActorIdentity alias in actor_registry.yaml; equal strings do not imply equal identity kinds.",
+        "id": "claude-code-mobile",
+        "status": "superseded",
+        "successor_refs": [
+          "l9.surface-registry/global@1#claude-code-web"
+        ]
+      },
+      {
+        "description": "The Codex hosted cloud surface.",
+        "id": "codex-cloud",
+        "status": "current"
+      },
+      {
+        "description": "The Codex command-line surface.",
+        "id": "codex-cli",
+        "status": "current"
+      },
+      {
+        "description": "The Gemini command-line surface.",
+        "id": "gemini-cli",
+        "status": "current"
+      },
+      {
+        "description": "The Manus hosted cloud surface.",
+        "id": "manus-cloud",
+        "status": "current"
+      },
+      {
+        "description": "The ChatGPT hosted web surface.",
+        "id": "chatgpt-web",
+        "status": "current"
+      },
+      {
+        "description": "A human operator's direct shell surface.",
+        "id": "operator-shell",
+        "status": "current"
+      }
+    ]
+  },
+  "projection_digest": "sha256:99a09a6d65c86735237c5d8d6774b9e431838bb885c05494a6ec5a577065be93",
+  "projection_profile_digest": "sha256:e5b099a569fbdd49e75d715ed982460b6f30d9bd805cc17264d91aa2b865a32d",
+  "projection_profile_ref": "l9.projection/identity-assurance@1",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:117cf95d4dbf0855932a271d81354b7265fb9e42fe1f11f69acaaea25bf443f9",
+  "source_ref": "l9.source/surface-registry@1"
+}

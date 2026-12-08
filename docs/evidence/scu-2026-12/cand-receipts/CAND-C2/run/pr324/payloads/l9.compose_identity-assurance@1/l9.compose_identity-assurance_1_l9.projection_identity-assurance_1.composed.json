@@ -1,0 +1,758 @@
+{
+  "components": [
+    {
+      "projection_digest": "sha256:9b9617eeb98e48ef798f334c6bcfafa1bd7c128e1ef554b29f3abdebf47a59ca",
+      "projection_ref": "l9.projection/identity-assurance@1#l9.source/invariants@1",
+      "source_class": "invariants",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "source_ref": "l9.source/invariants@1"
+    },
+    {
+      "projection_digest": "sha256:c343c4e1c6f6175716a5d9f8d50c82740a862ffb35e494fc507741b60493be14",
+      "projection_ref": "l9.projection/identity-assurance@1#l9.source/contracts@1",
+      "source_class": "contracts",
+      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_ref": "l9.source/contracts@1"
+    },
+    {
+      "projection_digest": "sha256:9582939c80234236b04f83b1ac598924ea28e4517355b1be4b89087ff4958099",
+      "projection_ref": "l9.projection/identity-assurance@1#l9.source/identity-model@1",
+      "source_class": "identity_model",
+      "source_digest": "sha256:b9245eca99501a38976e909e1d151942c1253b2eee2bd6bab9c6382687db4288",
+      "source_ref": "l9.source/identity-model@1"
+    },
+    {
+      "projection_digest": "sha256:385911f939d9bcfc707913f1bce9c4141855c91bce351f9b69e27d26f914201d",
+      "projection_ref": "l9.projection/identity-assurance@1#l9.source/authority-model@1",
+      "source_class": "authority_model",
+      "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+      "source_ref": "l9.source/authority-model@1"
+    },
+    {
+      "projection_digest": "sha256:58a299f375aea7d74f79b2308c8856522dad40c8f36ff9786f54a22d635ef4ff",
+      "projection_ref": "l9.projection/identity-assurance@1#l9.source/actor-registry@1",
+      "source_class": "actor_registry",
+      "source_digest": "sha256:0cda6b34cb95e70b0436c6a7675c78591c036f18e819584e6078194b2c50b557",
+      "source_ref": "l9.source/actor-registry@1"
+    },
+    {
+      "projection_digest": "sha256:99a09a6d65c86735237c5d8d6774b9e431838bb885c05494a6ec5a577065be93",
+      "projection_ref": "l9.projection/identity-assurance@1#l9.source/surface-registry@1",
+      "source_class": "surface_registry",
+      "source_digest": "sha256:117cf95d4dbf0855932a271d81354b7265fb9e42fe1f11f69acaaea25bf443f9",
+      "source_ref": "l9.source/surface-registry@1"
+    }
+  ],
+  "composition_digest": "sha256:3425561d0b8b8b7e6445c2cbcb72b85f538fcf0ad28ab31eb9b55dbf043948dd",
+  "composition_profile": {
+    "digest": "sha256:9e8e52f72d1efcddfada3517be61a035f2ef8d84e698e45e52c603cd80d55b1b",
+    "ref": "l9.compose/identity-assurance@1"
+  },
+  "payload": {
+    "actor_registry": {
+      "actor_kinds": {
+        "agent": "An automated actor that performs or authors operations through one or more admitted surfaces.",
+        "human": "A person who performs or authors operations directly."
+      },
+      "actor_statuses": {
+        "current": "Canonical actor coordinate in current use (lifecycle.yaml state_semantics current).",
+        "retired": "Ended for future use while preserving history (lifecycle.yaml retired).",
+        "superseded": "Replaced by a newer canonical actor coordinate without rewriting history (lifecycle.yaml superseded)."
+      },
+      "actors": [
+        {
+          "description": "The Cursor agent actor.",
+          "id": "cursor",
+          "kind": "agent",
+          "status": "current"
+        },
+        {
+          "description": "The one logical Claude Code actor. Its surfaces, claude-code-cli and claude-code-web, are SurfaceIdentity distinctions recorded in surface_registry.yaml, never separate actors.",
+          "id": "claude-code",
+          "kind": "agent",
+          "status": "current"
+        },
+        {
+          "description": "The Codex agent actor.",
+          "id": "codex",
+          "kind": "agent",
+          "status": "current"
+        },
+        {
+          "description": "The Gemini agent actor.",
+          "id": "gemini",
+          "kind": "agent",
+          "status": "current"
+        },
+        {
+          "description": "The Manus agent actor.",
+          "id": "manus",
+          "kind": "agent",
+          "status": "current"
+        },
+        {
+          "description": "The ChatGPT agent actor. Distinct from Codex. Its hosted surface is recorded in surface_registry.yaml.",
+          "id": "chatgpt",
+          "kind": "agent",
+          "status": "current"
+        },
+        {
+          "description": "A human actor acting directly rather than through an automated agent.",
+          "id": "human",
+          "kind": "human",
+          "status": "current"
+        }
+      ],
+      "alias_rules": {
+        "alias_does_not_authorize_new_consequential_authorship_after_downstream_migration": true,
+        "alias_kinds": {
+          "historical_actor_alias": "A former canonical or emitted ActorIdentity value that now canonicalizes to one current actor when read as an actor value."
+        },
+        "alias_meaning_is_bounded_to_actor_identity": true,
+        "alias_never_shadows_a_canonical_actor": true,
+        "alias_never_targets_another_alias": true,
+        "alias_resolves_to_exactly_one_canonical_actor": true
+      },
+      "aliases": [
+        {
+          "alias": "claude-code-desktop",
+          "alias_kind": "historical_actor_alias",
+          "canonical": "claude-code",
+          "note": "Historical actor value emitted by operating-plane identity derivation. When interpreted as an ActorIdentity value it canonicalizes to claude-code. The same string is a canonical SurfaceIdentity in surface_registry.yaml; equal strings do not imply equal identity kinds."
+        },
+        {
+          "alias": "claude-code-mobile",
+          "alias_kind": "historical_actor_alias",
+          "canonical": "claude-code",
+          "note": "Historical actor value emitted by operating-plane identity derivation. When interpreted as an ActorIdentity value it canonicalizes to claude-code. The same string is a canonical SurfaceIdentity in surface_registry.yaml; equal strings do not imply equal identity kinds."
+        }
+      ],
+      "artifact_id": "l9.actor-registry/global@1",
+      "authority": {
+        "authority_class": "canonical",
+        "owner": "Quantum-L9/.github",
+        "scope": "l9_global_actor_identity_registry"
+      },
+      "canonical": true,
+      "canonical_source": {
+        "artifact": "actor_registry.yaml",
+        "format": "yaml"
+      },
+      "detailed_model": "identity_model.yaml",
+      "does_not_own": [
+        "roles",
+        "permissions",
+        "grants",
+        "credentials",
+        "signing_keys",
+        "tokens",
+        "governance_profiles",
+        "surface_assignment",
+        "provider_selection",
+        "adapter_selection",
+        "runtime_marker_interpretation",
+        "memory_policy",
+        "execution_authority"
+      ],
+      "downstream_obligations": {
+        "concrete_runtime_evidence_interpretation_remains_downstream": true,
+        "emit_assertion_matching": "l9.identity-assertion/v1",
+        "resolve_actor_from_runtime_evidence_under": "l9.contract/identity-resolution@1",
+        "validate_asserted_actor_against_this_registry": true
+      },
+      "global_rules": {
+        "actor_admission_is_a_separate_digest_bound_decision": true,
+        "aliases_are_scoped_to_actor_identity": true,
+        "equal_strings_in_other_identity_dimensions_are_unrelated": true,
+        "registry_does_not_assign_surfaces": true,
+        "registry_does_not_interpret_runtime_evidence": true,
+        "registry_does_not_select_governance_profile": true,
+        "registry_grants_no_credential_role_or_execution_authority": true,
+        "registry_names_identity_only": true,
+        "unknown_or_ambiguous_consequential_actor_identity_fails_closed": true
+      },
+      "governed_by": {
+        "contracts": [
+          "l9.contract/identity-topology@1",
+          "l9.contract/identity-resolution@1",
+          "l9.contract/identity-assertion@1"
+        ]
+      },
+      "identity_dimension": "actor_identity",
+      "purpose": "Name the canonical organization-level ActorIdentity coordinates and their typed historical aliases so that every downstream operating plane validates an actor against one upstream registry instead of remaking the actor-name decision locally. This ledger is the actor_registry half of the identity_model.yaml authority source actor_registry_and_identity_resolution_contract. It names identity; it does not resolve runtime evidence, bind credentials, assign surfaces, select governance policy, or grant execution authority."
+    },
+    "authority_model": {
+      "identity_authority": {
+        "actor_identity_source": "admitted_actor_registry_or_authorized_identity_owner",
+        "global_semantics_owner": "Quantum-L9/.github",
+        "governance_profile_owner": "applicable_governance_owner",
+        "product_identity_owner": "product_semantic_owner",
+        "rules": [
+          "identity_resolution_does_not_create_actor_authority",
+          "identity_assertion_does_not_grant_authorization",
+          "governance_profile_selection_does_not_rewrite_identity",
+          "memory_and_receipt_consumers_do_not_own_actor_identity_semantics"
+        ],
+        "runtime_and_surface_resolution_owner": "applicable_identity_resolution_contract"
+      }
+    },
+    "contracts": {
+      "contracts": [
+        {
+          "applies_to": [
+            "derived_results",
+            "compiled_artifacts",
+            "projections"
+          ],
+          "forbidden": [
+            "provenance_truncation_that_prevents_authority_resolution",
+            "silently_consuming_non_current_results_as_current",
+            "unbound_reuse_across_material_coordinate_change"
+          ],
+          "guarantees": [
+            "authoritative_inputs_and_transformations_are_resolvable",
+            "validity_is_evaluated_against_declared_coordinates",
+            "material_coordinate_change_makes_affected_results_non_current_until_recomputed_or_compatibility_is_proven"
+          ],
+          "id": "l9.contract/provenance-and-coordinate@1",
+          "outcomes": {
+            "current": "declared_coordinates_match_or_compatibility_is_proven",
+            "non_current": "a_material_governing_coordinate_changed_without_compatibility_proof",
+            "unresolved": "required_provenance_or_coordinate_cannot_be_resolved"
+          },
+          "owner": "Quantum-L9/.github",
+          "purpose": "Bind derived validity to resolvable authoritative inputs, transformations, and governing coordinates.\n",
+          "requires": [
+            "authoritative_input_references",
+            "authoritative_input_revisions_or_digests_when_revisioned",
+            "declared_transformation_identity",
+            "all_governing_coordinates_material_to_validity"
+          ],
+          "scope": "global",
+          "source_invariants": [
+            "L9-PROV-001",
+            "L9-COORD-001",
+            "L9-REVISION-001"
+          ]
+        },
+        {
+          "applies_to": [
+            "product_topologies",
+            "product_manifests",
+            "identity_bindings"
+          ],
+          "forbidden": [
+            "governance_profile_as_actor_identity",
+            "adapter_identity_as_actor_identity",
+            "provider_identity_as_actor_identity",
+            "surface_identity_as_actor_identity",
+            "string_equality_used_as_identity_equivalence"
+          ],
+          "guarantees": [
+            "identity_dimensions_remain_distinct",
+            "kind_constrains_applicability_without_redefining_identity",
+            "governance_profile_remains_non_identity",
+            "bindings_do_not_transfer_authority"
+          ],
+          "id": "l9.contract/identity-topology@1",
+          "outcomes": {
+            "invalid": "identity_dimensions_are_collapsed_or_misused",
+            "satisfied": "identity_topology_is_explicit_and_non_colliding",
+            "unresolved": "required_identity_semantics_or_sources_are_unknown"
+          },
+          "owner": "Quantum-L9/.github",
+          "purpose": "Define the identity dimensions and bindings every ProductTopology may declare without conflating product, runtime, actor, surface, provider, adapter, or governance-profile semantics.",
+          "requires": [
+            "product_identity",
+            "declared_applicable_identity_dimensions",
+            "identity_resolution_contract",
+            "identity_unknown_policy"
+          ],
+          "scope": "global",
+          "source_invariants": [
+            "L9-IDENTITY-001",
+            "L9-IDENTITY-002",
+            "L9-IDENTITY-003",
+            "L9-OWNER-001",
+            "L9-AUTH-001"
+          ]
+        },
+        {
+          "applies_to": [
+            "runtime_identity_resolution",
+            "actor_identity_resolution",
+            "surface_identity_resolution",
+            "bootstrap_identity_resolution"
+          ],
+          "forbidden": [
+            "independent_downstream_rederivation_when_valid_assertion_exists",
+            "configured_governance_profile_used_as_actor_evidence",
+            "guessing_actor_from_adapter_or_provider",
+            "silently_collapsing_ambiguous_runtime_evidence"
+          ],
+          "guarantees": [
+            "same_material_evidence_uses_one_resolution_path",
+            "unrecognized_evidence_remains_unknown",
+            "downstream_consumers_receive_one_typed_result",
+            "runtime_markers_are_evidence_not_authority"
+          ],
+          "id": "l9.contract/identity-resolution@1",
+          "outcomes": {
+            "ambiguous": "multiple_materially_distinct_identities_remain",
+            "invalid": "evidence_or_binding_violates_identity_contract",
+            "resolved": "required_identity_dimensions_are_resolved",
+            "unknown": "evidence_is_insufficient"
+          },
+          "owner": "Quantum-L9/.github",
+          "purpose": "Resolve dynamic runtime, constellation, actor, and surface identity from bounded runtime evidence under one canonical resolver contract and preserve Unknown rather than guess.",
+          "requires": [
+            "runtime_evidence",
+            "applicable_product_topology",
+            "applicable_identity_bindings",
+            "canonical_resolver_coordinates"
+          ],
+          "scope": "global",
+          "source_invariants": [
+            "L9-IDENTITY-002",
+            "L9-IDENTITY-003",
+            "L9-IDENTITY-004",
+            "L9-IDENTITY-005",
+            "L9-UNKNOWN-001",
+            "L9-PROV-001"
+          ]
+        },
+        {
+          "applies_to": [
+            "identity_assertions",
+            "memory_authorship",
+            "consequential_receipts",
+            "bootstrap_receipts",
+            "governance_profile_selection"
+          ],
+          "forbidden": [
+            "assertion_grants_missing_authorization",
+            "assertion_relabels_governance_profile_as_actor",
+            "consumer_silently_mutates_resolved_identity",
+            "stale_assertion_consumed_after_material_evidence_change"
+          ],
+          "guarantees": [
+            "assertion_is_evidence_not_authority",
+            "assertion_preserves_resolution_provenance",
+            "consumers_may_validate_or_challenge_but_not_rewrite",
+            "actor_identity_is_available_to_memory_when_resolved"
+          ],
+          "id": "l9.contract/identity-assertion@1",
+          "outcomes": {
+            "invalid": "assertion_shape_or_provenance_is_invalid",
+            "non_current": "material_evidence_or_coordinates_changed",
+            "unknown": "required_identity_remains_unknown",
+            "valid": "assertion_is_current_and_verifiable"
+          },
+          "owner": "Quantum-L9/.github",
+          "purpose": "Define the typed provenance-bearing evidence artifact by which resolved identity is propagated to bootstrap, governance, memory, receipts, evidence, and observability consumers.",
+          "requires": [
+            "exact_subject_ref",
+            "product_ref",
+            "resolved_dimensions",
+            "evidence_refs",
+            "resolver_ref",
+            "governing_coordinates",
+            "result",
+            "assertion_digest"
+          ],
+          "scope": "global",
+          "source_invariants": [
+            "L9-IDENTITY-004",
+            "L9-IDENTITY-005",
+            "L9-IDENTITY-006",
+            "L9-PROV-001",
+            "L9-COORD-001"
+          ]
+        }
+      ]
+    },
+    "identity_model": {
+      "consumer_rules": {
+        "bootstrap": [
+          "bootstrap_may_use_surface_and_runtime_identity_to_select_adapter_or_projection",
+          "bootstrap_must_not_relabel_governance_profile_as_actor_identity"
+        ],
+        "governance": [
+          "governance_profile_selection_may_consume_surface_runtime_or_actor_coordinates",
+          "governance_profile_selection_does_not_change_identity"
+        ],
+        "memory": [
+          "agent_or_memory_authorship_requires_actor_identity",
+          "governance_profile_must_never_be_used_as_memory_author",
+          "valid_identity_assertion_is_preferred_over_local_runtime_marker_rederivation"
+        ],
+        "receipts": [
+          "consequential_receipts_bind_applicable_actor_identity",
+          "receipts_preserve_runtime_and_product_provenance_when_material"
+        ]
+      },
+      "global_rules": {
+        "adapter_identity_is_not_actor_identity": true,
+        "equal_strings_do_not_imply_equal_identity_kinds": true,
+        "governance_profile_is_not_identity": true,
+        "identity_assertion_is_consumed_not_rederived": true,
+        "identity_dimensions_are_semantically_distinct": true,
+        "identity_resolution_is_evidence_bound": true,
+        "memory_authorship_uses_actor_identity": true,
+        "provider_identity_is_not_actor_identity": true,
+        "receipts_bind_applicable_actor_and_runtime_provenance": true,
+        "runtime_identity_is_not_actor_identity": true,
+        "surface_identity_is_not_actor_identity": true,
+        "unknown_or_ambiguous_consequential_actor_identity_fails_closed": true
+      },
+      "identity_assertion": {
+        "definition": "Typed provenance-bearing evidence artifact recording the resolved identity dimensions for one bounded runtime/operation context.",
+        "required": [
+          "subject_ref",
+          "product_ref",
+          "resolved_dimensions",
+          "evidence_refs",
+          "resolver_ref",
+          "governing_coordinates",
+          "result",
+          "assertion_digest"
+        ],
+        "rules": [
+          "assertion_does_not_grant_new_authority",
+          "assertion_must_bind_exact_resolution_evidence",
+          "material_evidence_change_invalidates_currentness",
+          "downstream_may_validate_or_challenge_but_not_silently_rewrite"
+        ],
+        "schema_ref": "l9.schema/identity-assertion@1"
+      },
+      "identity_binding": {
+        "allowed_fields": [
+          "product_ref",
+          "release_ref",
+          "runtime_ref",
+          "constellation_ref",
+          "actor_ref",
+          "surface_ref",
+          "adapter_ref",
+          "provider_ref",
+          "governance_profile_ref",
+          "contract_refs",
+          "scope",
+          "provenance"
+        ],
+        "definition": "Declared relation among identity dimensions and non-identity realization coordinates without collapsing their meanings.",
+        "rules": [
+          "binding_does_not_alias_identity_kinds",
+          "binding_does_not_transfer_authority",
+          "binding_must_preserve_each_dimension_semantics"
+        ]
+      },
+      "identity_dimensions": {
+        "actor_identity": {
+          "authority_source": "actor_registry_and_identity_resolution_contract",
+          "definition": "Identity of the actor attributable for an operation, authorship event, memory write, consequential action, or receipt where actor attribution is material.",
+          "dynamic": true,
+          "question": "Which admitted actor performed or authored this operation?"
+        },
+        "constellation_identity": {
+          "authority_source": "constellation_admission_authority",
+          "definition": "Identity used for admitted Constellation participation where the ProductKind requires independent participation.",
+          "dynamic": true,
+          "question": "Which admitted Constellation participant identity is this runtime using?"
+        },
+        "product_identity": {
+          "authority_source": "product_semantic_owner",
+          "definition": "Stable semantic identity of an L9 product across releases, deployments, runtimes, providers, and surfaces.",
+          "dynamic": false,
+          "question": "Which L9 product is this?"
+        },
+        "release_identity": {
+          "authority_source": "release_provenance_and_admission",
+          "definition": "Immutable version/revision/digest-bound realization identity of one product release.",
+          "dynamic": false,
+          "question": "Which exact immutable product release or artifact realization is this?"
+        },
+        "runtime_identity": {
+          "authority_source": "runtime_identity_contract",
+          "definition": "Identity of a concrete running realization, deployment, process, or consumer-inherited runtime as defined by the applicable ProductKind and topology.",
+          "dynamic": true,
+          "question": "Which exact running realization is participating?"
+        },
+        "surface_identity": {
+          "authority_source": "surface_registry_and_runtime_evidence",
+          "definition": "Identity of the concrete user/runtime interaction surface through which an actor is operating, distinct from the actor, adapter, provider, and governance profile.",
+          "dynamic": true,
+          "question": "Through which execution or interaction surface is the actor operating?"
+        }
+      },
+      "identity_resolution": {
+        "definition": "Evidence-bound determination of applicable dynamic identity dimensions for one runtime context.",
+        "inputs": [
+          "runtime_evidence",
+          "applicable_product_topology",
+          "identity_binding_catalog_or_registry",
+          "governing_identity_contracts"
+        ],
+        "result_domain": [
+          "resolved",
+          "unknown",
+          "ambiguous",
+          "invalid"
+        ],
+        "rules": [
+          "classify_once_for_same_evidence_and_coordinates",
+          "downstream_consumers_do_not_independently_rederive",
+          "runtime_markers_are_evidence_not_authority",
+          "configured_profile_string_is_not_actor_evidence",
+          "unrecognized_runtime_evidence_remains_unknown"
+        ]
+      },
+      "non_identity_dimensions": {
+        "adapter_identity": {
+          "definition": "Identity of the integration adapter used to realize a boundary. It is not actor identity."
+        },
+        "governance_profile": {
+          "definition": "Policy/autonomy profile selected for a runtime/surface. It is not an identity dimension and cannot be used as authorship."
+        },
+        "provider_identity": {
+          "definition": "Identity of the underlying provider/tool/runtime mechanism. It is not actor identity."
+        }
+      }
+    },
+    "invariants": {
+      "invariants": [
+        {
+          "id": "L9-AUTH-001",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "No component may expand its own authority.\n"
+        },
+        {
+          "id": "L9-OWNER-001",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "Within a given semantic scope and revision, each canonical concept has one authoritative owner; mirroring, projection, consumption, implementation, dependency, co-location, or execution by another component does not by itself transfer ownership or create a competing canonical source.\n"
+        },
+        {
+          "id": "L9-UNKNOWN-001",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "Missing, unknown, unresolved, conflicting, unavailable, or unproven inputs, claims, or results remain explicit; they must not be silently coerced, reconciled, or treated as establishing a value, compatibility, validity, authorization, or success. An applicable authoritative rule may resolve a conflict, but authority does not manufacture missing evidence or establish an unproven claim.\n"
+        },
+        {
+          "id": "L9-PROV-001",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "Every derived semantic artifact must preserve enough provenance to resolve its authoritative inputs and the declared transformations and coordinates that produced it.\n"
+        },
+        {
+          "id": "L9-COORD-001",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "A derived result is valid only against its declared governing coordinates; a material coordinate change makes it non-current until compatibility is proven or it is recomputed.\n"
+        },
+        {
+          "id": "L9-IDENTITY-001",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "A change of representation, provider, implementation, transport, or storage does not by itself change semantic identity.\n"
+        },
+        {
+          "id": "L9-REVISION-001",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "The semantic content of an admitted revision is immutable; correction or change creates a successor or supersession rather than rewriting prior meaning.\n"
+        },
+        {
+          "id": "L9-IDENTITY-002",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "Identity dimensions including product, release, runtime, constellation, actor, and surface identity have distinct semantics; equality of string representation does not make two identity kinds equivalent."
+        },
+        {
+          "id": "L9-IDENTITY-003",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "Governance profile, adapter identity, provider identity, transport identity, and surface identity must not be substituted for ActorIdentity or used as consequential operation authorship."
+        },
+        {
+          "id": "L9-IDENTITY-004",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "Dynamic identity resolution must be evidence-bound and canonical for its scope; downstream consumers must consume a valid IdentityAssertion rather than independently re-derive identity from the same runtime evidence."
+        },
+        {
+          "id": "L9-IDENTITY-005",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "Unknown or ambiguous ActorIdentity must remain explicit and fail closed when consequential authorship, authorization, memory attribution, or receipt attribution requires a resolved actor."
+        },
+        {
+          "id": "L9-IDENTITY-006",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "IdentityAssertion must preserve the exact evidence, resolver, governing coordinates, and provenance supporting the resolved identity dimensions; material evidence or coordinate change invalidates currentness."
+        }
+      ]
+    },
+    "surface_registry": {
+      "alias_rules": {
+        "alias_kinds": {
+          "historical_surface_alias": "A former or abbreviated SurfaceIdentity value that canonicalizes to exactly one canonical surface when read as a surface value. It canonicalizes to a current surface, or to the successor of a superseded one; an alias of a retired surface without a successor keeps that retired coordinate and admits no new use."
+        },
+        "alias_meaning_is_bounded_to_surface_identity": true,
+        "alias_never_shadows_a_canonical_surface": true,
+        "alias_never_targets_another_alias": true,
+        "alias_resolves_to_exactly_one_canonical_surface": true,
+        "surface_alias_never_implies_actor_alias": true
+      },
+      "aliases": [
+        {
+          "alias": "claude-desktop",
+          "alias_kind": "historical_surface_alias",
+          "canonical": "claude-code-desktop"
+        },
+        {
+          "alias": "claude-cli",
+          "alias_kind": "historical_surface_alias",
+          "canonical": "claude-code-cli"
+        },
+        {
+          "alias": "claude-ide",
+          "alias_kind": "historical_surface_alias",
+          "canonical": "claude-code-ide"
+        },
+        {
+          "alias": "claude-web",
+          "alias_kind": "historical_surface_alias",
+          "canonical": "claude-code-web"
+        },
+        {
+          "alias": "claude-mobile",
+          "alias_kind": "historical_surface_alias",
+          "canonical": "claude-code-web"
+        }
+      ],
+      "artifact_id": "l9.surface-registry/global@1",
+      "authority": {
+        "authority_class": "canonical",
+        "owner": "Quantum-L9/.github",
+        "scope": "l9_global_surface_identity_registry"
+      },
+      "canonical": true,
+      "canonical_source": {
+        "artifact": "surface_registry.yaml",
+        "format": "yaml"
+      },
+      "detailed_model": "identity_model.yaml",
+      "does_not_own": [
+        "actor_assignment",
+        "governance_profile_selection",
+        "provider_binding",
+        "adapter_binding",
+        "credentials",
+        "signing_keys",
+        "authorization_grants",
+        "runtime_marker_precedence",
+        "environment_variable_rules"
+      ],
+      "downstream_obligations": {
+        "concrete_runtime_evidence_interpretation_remains_downstream": true,
+        "emit_assertion_matching": "l9.identity-assertion/v1",
+        "resolve_surface_from_runtime_evidence_under": "l9.contract/identity-resolution@1",
+        "validate_asserted_surface_against_this_registry": true
+      },
+      "global_rules": {
+        "aliases_are_scoped_to_surface_identity": true,
+        "equal_strings_in_other_identity_dimensions_are_unrelated": true,
+        "one_actor_may_operate_through_many_surfaces": true,
+        "registry_does_not_interpret_runtime_evidence": true,
+        "registry_grants_no_credential_role_or_execution_authority": true,
+        "registry_names_identity_only": true,
+        "surface_does_not_bind_provider_or_adapter": true,
+        "surface_does_not_intrinsically_own_an_actor": true,
+        "surface_does_not_intrinsically_select_governance_profile": true
+      },
+      "governed_by": {
+        "contracts": [
+          "l9.contract/identity-topology@1",
+          "l9.contract/identity-resolution@1",
+          "l9.contract/identity-assertion@1"
+        ]
+      },
+      "identity_dimension": "surface_identity",
+      "purpose": "Name the canonical organization-level SurfaceIdentity coordinates and their typed historical aliases so that every downstream operating plane validates an execution or interaction surface against one upstream registry. This ledger is the surface_registry half of the identity_model.yaml authority source surface_registry_and_runtime_evidence. A surface is an identity dimension. It does not intrinsically own an actor, select a governance profile, bind a provider or adapter, or interpret runtime evidence.",
+      "surface_statuses": {
+        "current": "Canonical surface coordinate in current use (lifecycle.yaml state_semantics current).",
+        "retired": "Ended for future use while preserving history (lifecycle.yaml retired).",
+        "superseded": "Replaced by a newer canonical surface coordinate without rewriting history (lifecycle.yaml superseded)."
+      },
+      "surfaces": [
+        {
+          "description": "The Cursor IDE interaction surface.",
+          "id": "cursor-ide",
+          "status": "current"
+        },
+        {
+          "description": "Registered in error as a Claude Code desktop application surface. Retired by owner decision on 2026-11-20 with no successor; Claude Code has exactly two surfaces, claude-code-cli and claude-code-web. The coordinate stays addressable for historical resolution and admits no new use. The same string is a historical ActorIdentity alias in actor_registry.yaml; equal strings do not imply equal identity kinds.",
+          "id": "claude-code-desktop",
+          "status": "retired"
+        },
+        {
+          "description": "The Claude Code local command-line surface, including the command line run inside an IDE.",
+          "id": "claude-code-cli",
+          "status": "current"
+        },
+        {
+          "description": "Registered in error as a Claude Code IDE-extension surface. Retired by owner decision on 2026-11-20 with no successor; the command line run inside an IDE is claude-code-cli. The coordinate stays addressable for historical resolution and admits no new use.",
+          "id": "claude-code-ide",
+          "status": "retired"
+        },
+        {
+          "description": "The Claude Code hosted cloud-session surface, whichever client starts the session, a phone included.",
+          "id": "claude-code-web",
+          "status": "current"
+        },
+        {
+          "description": "Registered as a separate Claude Code mobile surface. Superseded by owner decision on 2026-11-20 by claude-code-web; a cloud session started from a phone is a Claude Code web session. The same string is a historical ActorIdentity alias in actor_registry.yaml; equal strings do not imply equal identity kinds.",
+          "id": "claude-code-mobile",
+          "status": "superseded",
+          "successor_refs": [
+            "l9.surface-registry/global@1#claude-code-web"
+          ]
+        },
+        {
+          "description": "The Codex hosted cloud surface.",
+          "id": "codex-cloud",
+          "status": "current"
+        },
+        {
+          "description": "The Codex command-line surface.",
+          "id": "codex-cli",
+          "status": "current"
+        },
+        {
+          "description": "The Gemini command-line surface.",
+          "id": "gemini-cli",
+          "status": "current"
+        },
+        {
+          "description": "The Manus hosted cloud surface.",
+          "id": "manus-cloud",
+          "status": "current"
+        },
+        {
+          "description": "The ChatGPT hosted web surface.",
+          "id": "chatgpt-web",
+          "status": "current"
+        },
+        {
+          "description": "A human operator's direct shell surface.",
+          "id": "operator-shell",
+          "status": "current"
+        }
+      ]
+    }
+  },
+  "schema": "l9.composed-projection/v1"
+}

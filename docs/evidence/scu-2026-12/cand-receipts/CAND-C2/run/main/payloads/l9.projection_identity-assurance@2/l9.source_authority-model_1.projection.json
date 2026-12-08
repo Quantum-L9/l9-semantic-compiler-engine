@@ -1,0 +1,27 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.19.0"
+  },
+  "payload": {
+    "identity_authority": {
+      "actor_identity_source": "admitted_actor_registry_or_authorized_identity_owner",
+      "global_semantics_owner": "Quantum-L9/.github",
+      "governance_profile_owner": "applicable_governance_owner",
+      "product_identity_owner": "product_semantic_owner",
+      "rules": [
+        "identity_resolution_does_not_create_actor_authority",
+        "identity_assertion_does_not_grant_authorization",
+        "governance_profile_selection_does_not_rewrite_identity",
+        "memory_and_receipt_consumers_do_not_own_actor_identity_semantics"
+      ],
+      "runtime_and_surface_resolution_owner": "applicable_identity_resolution_contract"
+    }
+  },
+  "projection_digest": "sha256:4f26644148a5ea4f420d29f2de496946fd3c14a38533fc23d41c59d2328404e0",
+  "projection_profile_digest": "sha256:e72e5d5b2fc9d4dade94da76c0fa3dad96f6e495719f63746bee70cdfa2c185f",
+  "projection_profile_ref": "l9.projection/identity-assurance@2",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+  "source_ref": "l9.source/authority-model@1"
+}
