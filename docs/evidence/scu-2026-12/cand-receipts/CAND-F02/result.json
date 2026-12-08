@@ -1,0 +1,258 @@
+{
+ "compiler": {
+  "executable_digest": "sha256:15e0df6baba188a6cafe08db16c5e28e5efe62f553bf1ec017253dd840bfba38",
+  "revision": "a162e9e8a1090c8baccef8a19a1d6d72068f68b1"
+ },
+ "engine": {
+  "data_files": [
+   {
+    "path": "contracts/STATE_HARNESS_SURFACE.yaml",
+    "sha256": "sha256:138ac82ae125359633769a81dea6f65cc683ac7f49feba6f020bbb40af045630"
+   }
+  ],
+  "driver": "l9_state_conformance_harness.driver:create_driver",
+  "driver_refusals": [],
+  "function": "passes/driver_factory.py declared_harness_data_files (+ resolve_driver_factory)",
+  "harness_root": "src/l9_state_conformance_harness",
+  "unknowns": [
+   {
+    "code": "harness_data_files_undeclared",
+    "declared": [
+     "contracts/STATE_HARNESS_SURFACE.yaml"
+    ],
+    "detail": "no admitted product declaration names the files a conformance harness reads; data_files carries only the admitted declared files (conformance.harness_surface_ref), and any other file the driver reads is undeclared and is not laid out by the runner",
+    "field": "driver_factory.data_files"
+   }
+  ]
+ },
+ "entries": [
+  {
+   "bytes": 4941,
+   "case_insensitive_collisions": [],
+   "entry": "contracts/STATE_HARNESS_CONTRACTS.yaml",
+   "file": "contracts/STATE_HARNESS_CONTRACTS.yaml",
+   "mode": "100644",
+   "normalized": "contracts/STATE_HARNESS_CONTRACTS.yaml",
+   "resolves": "exactly_one_file",
+   "sha256": "479614a01e2414f3359da8a5a3d8e4ee4ffe287eb834b8adc3727f48e5caab5c"
+  },
+  {
+   "bytes": 2946,
+   "case_insensitive_collisions": [],
+   "entry": "contracts/STATE_HARNESS_SURFACE.yaml",
+   "file": "contracts/STATE_HARNESS_SURFACE.yaml",
+   "mode": "100644",
+   "normalized": "contracts/STATE_HARNESS_SURFACE.yaml",
+   "resolves": "exactly_one_file",
+   "sha256": "138ac82ae125359633769a81dea6f65cc683ac7f49feba6f020bbb40af045630"
+  },
+  {
+   "bytes": 22500,
+   "case_insensitive_collisions": [],
+   "entry": "product-topology.yaml",
+   "file": "product-topology.yaml",
+   "mode": "100644",
+   "normalized": "product-topology.yaml",
+   "resolves": "exactly_one_file",
+   "sha256": "32ce439de69f64fbaf21e2c2ccc9f9986cfc9a2c6ec98e6578a79bea0ccb3a32"
+  }
+ ],
+ "github": {
+  "main": {
+   "defines_data_file_problem": false,
+   "harness_surface_v2_schema_present": false,
+   "resolve_product_file(harness_surface_ref)": [
+    "resolved",
+    "contracts/STATE_HARNESS_SURFACE.yaml"
+   ],
+   "rev": "aa10386465ed4945be11b1ce4c37678c8219fd39",
+   "script_sha256": "04ef462ae81e1178147a8858f36a89862249d63c0d8d609dd99c28db5580ac0b"
+  },
+  "pr317": {
+   "defines_data_file_problem": true,
+   "harness_surface_v2_schema_present": true,
+   "probe_harness_surface_violations": [],
+   "resolve_product_file(harness_surface_ref)": [
+    "resolved",
+    "contracts/STATE_HARNESS_SURFACE.yaml"
+   ],
+   "rev": "40c80b4b9ed7100698084902705c9af8bf85638f",
+   "script_sha256": "4bc1c616278cb63d1f7ea781a8ff8c8461d57de471597dbd2f56378bd17209cf",
+   "variant_probe": {
+    "data_file_problem": {
+     "./contracts/STATE_HARNESS_CONTRACTS.yaml": null,
+     "Contracts/STATE_HARNESS_CONTRACTS.yaml": null,
+     "contracts/.": "'contracts/.' names a directory, not a file",
+     "contracts/..": "'contracts/..' names a directory, not a file",
+     "contracts//STATE_HARNESS_CONTRACTS.yaml": null,
+     "contracts/STATE_HARNESS_CONTRACTS.yaml": null,
+     "contracts/STATE_HARNESS_CONTRACTS.yaml/": "'contracts/STATE_HARNESS_CONTRACTS.yaml/' names a directory, not a file",
+     "contracts/x/../STATE_HARNESS_CONTRACTS.yaml": null
+    },
+    "harness_surface_violations_on_variants": [
+     [
+      "data_files_are_unique_repository_relative_posix_paths_that_name_a_file_and_never_escape_the_repository",
+      "$.data_files(contracts/STATE_HARNESS_CONTRACTS.yaml/)",
+      "'contracts/STATE_HARNESS_CONTRACTS.yaml/' names a directory, not a file"
+     ],
+     [
+      "data_files_are_unique_repository_relative_posix_paths_that_name_a_file_and_never_escape_the_repository",
+      "$.data_files",
+      "'contracts/STATE_HARNESS_CONTRACTS.yaml' is declared more than once (as ['contracts/STATE_HARNESS_CONTRACTS.yaml', './contracts/STATE_HARNESS_CONTRACTS.yaml', 'contracts//STATE_HARNESS_CONTRACTS.yaml', 'contracts/x/../STATE_HARNESS_CONTRACTS.yaml'])"
+     ]
+    ]
+   }
+  },
+  "pr329": {
+   "defines_data_file_problem": true,
+   "harness_surface_v2_schema_present": true,
+   "probe_harness_surface_violations": [],
+   "resolve_product_file(harness_surface_ref)": [
+    "resolved",
+    "contracts/STATE_HARNESS_SURFACE.yaml"
+   ],
+   "rev": "9bb95cb4070ecd8ec8867801390faa8332fd4ec7",
+   "script_sha256": "68d2e9abc7def350e82d7b6958b1990dd06fd4e701cea50b293ef6f3ff20d981",
+   "variant_probe": {
+    "data_file_problem": {
+     "./contracts/STATE_HARNESS_CONTRACTS.yaml": null,
+     "Contracts/STATE_HARNESS_CONTRACTS.yaml": null,
+     "contracts/.": null,
+     "contracts/..": "'contracts/..' names no file",
+     "contracts//STATE_HARNESS_CONTRACTS.yaml": null,
+     "contracts/STATE_HARNESS_CONTRACTS.yaml": null,
+     "contracts/STATE_HARNESS_CONTRACTS.yaml/": null,
+     "contracts/x/../STATE_HARNESS_CONTRACTS.yaml": null
+    },
+    "harness_surface_violations_on_variants": []
+   }
+  }
+ },
+ "noncanonical_spellings": [
+  {
+   "file": "repository-spec.yaml",
+   "issues": [
+    "trailing /"
+   ],
+   "lines": [
+    164
+   ],
+   "value": "build_state/"
+  },
+  {
+   "file": "repository-spec.yaml",
+   "issues": [
+    "trailing /"
+   ],
+   "lines": [
+    117
+   ],
+   "value": "contracts/"
+  },
+  {
+   "file": "repository-spec.yaml",
+   "issues": [
+    "trailing /"
+   ],
+   "lines": [
+    86
+   ],
+   "value": "contracts/schemas/"
+  },
+  {
+   "file": "repository-spec.yaml",
+   "issues": [
+    "trailing /"
+   ],
+   "lines": [
+    152
+   ],
+   "value": "docs/"
+  },
+  {
+   "file": "repository-spec.yaml",
+   "issues": [
+    "trailing /"
+   ],
+   "lines": [
+    129
+   ],
+   "value": "fixtures/"
+  },
+  {
+   "file": "repository-spec.yaml",
+   "issues": [
+    "trailing /"
+   ],
+   "lines": [
+    119
+   ],
+   "value": "src/"
+  },
+  {
+   "file": "repository-spec.yaml",
+   "issues": [
+    "trailing /"
+   ],
+   "lines": [
+    160
+   ],
+   "value": "src/l9_state/adapters/"
+  },
+  {
+   "file": "repository-spec.yaml",
+   "issues": [
+    "trailing /"
+   ],
+   "lines": [
+    158
+   ],
+   "value": "src/l9_state/bindings/"
+  },
+  {
+   "file": "repository-spec.yaml",
+   "issues": [
+    "trailing /"
+   ],
+   "lines": [
+    123
+   ],
+   "value": "src/l9_state_conformance_harness/"
+  },
+  {
+   "file": "repository-spec.yaml",
+   "issues": [
+    "trailing /"
+   ],
+   "lines": [
+    121
+   ],
+   "value": "tests/"
+  }
+ ],
+ "state": {
+  "repository": "Quantum-L9/l9-state",
+  "sha": "354a177e0fa7e3e50d7954df00ea9b5f796fccf7"
+ },
+ "state_driver_reads": {
+  "file": "src/l9_state_conformance_harness/driver.py",
+  "reads": [
+   {
+    "line": 57,
+    "name": "TOPOLOGY_PATH",
+    "spelling": "product-topology.yaml"
+   },
+   {
+    "line": 58,
+    "name": "SURFACE_PATH",
+    "spelling": "contracts/STATE_HARNESS_SURFACE.yaml"
+   },
+   {
+    "line": 59,
+    "name": "CONTRACTS_PATH",
+    "spelling": "contracts/STATE_HARNESS_CONTRACTS.yaml"
+   }
+  ],
+  "root_anchor": "src/l9_state_conformance_harness/driver.py:56 ROOT = Path(__file__).parents[2]"
+ }
+}

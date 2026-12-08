@@ -53,6 +53,8 @@ GATE_CHECKS = (
     "conformance_profile_artifact_current",
 )
 
+REALIZATION_GAP = "resolved_manifest_gate:repository_structure_realized"  # W2-3
+
 
 def _sha(raw: bytes) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
@@ -145,7 +147,8 @@ def test_product_lock_binds_one_verified_profile_coordinate_per_class(tmp_path):
     build = compile_product(**args)
     gate = build.product_manifest["resolved_manifest_gate"]
     assert all(gate[check] for check in GATE_CHECKS), gate
-    assert build.resolved, build.unresolved
+    # W2-3: the specimen's declared roots are unrealized; that named gap is its only one.
+    assert build.unresolved == (REALIZATION_GAP,), build.unresolved
     conformance = build.product_manifest["conformance"]
     assert conformance["resolved_profile_binding"] is None
     assert [

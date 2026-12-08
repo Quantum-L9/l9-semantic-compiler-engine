@@ -1,0 +1,88 @@
+schema: l9.semantic-compiler.scu-witness-fixture/v1
+purpose: >-
+  The intended invariant membership of the two F1 successor profiles, stated literally so
+  an independent equivalence check can compare the compiler's computed membership with it.
+  This is evidence, never semantic authority.
+authority_class: evidence
+semantic_owner: Quantum-L9/.github
+campaign: scu-2026-12
+lane: P3
+rules:
+- fixture_is_evidence_not_semantic_authority
+- intended_membership_is_stated_literally_and_never_computed_by_the_compiler
+- the_authority_bytes_are_the_p2_fixture_archive_and_are_not_copied_here
+authority:
+  # The P2 fixture archive: Quantum-L9/.github semantics/ at the revision the compiler admits.
+  archive: ../p2/semantics.tar.gz
+  archive_sha256: 490762ba3aa3c7ebf02bda50d8352577ab4c2af8ec5fb476410b386ddf33aedf
+  source_revision: 95015fcb19fa5125073d38b1f706088676853598
+candidate:
+  # Quantum-L9/.github#312 @31e848d. Re-pinned to the admitted files after admission.
+  revision: 31e848d8b07770261a456f12e7cb9c15b5ed3343
+  files: ../p2/candidate/
+intended_membership:
+  # auditor-execution@2 must derive exactly @1's 23 invariants. These are @1's 23 exact-id
+  # invariant selectors (projection_profiles.yaml, l9.projection/auditor-execution@1), in
+  # invariants.yaml ledger order.
+  l9.projection/auditor-execution@2:
+    predecessor: l9.projection/auditor-execution@1
+    added_over_predecessor: []
+    invariants:
+    - L9-AUTH-001
+    - L9-AUTH-002
+    - L9-OWNER-001
+    - L9-SCOPE-001
+    - L9-MONOTONIC-001
+    - L9-PROMOTION-001
+    - L9-DERIVED-001
+    - L9-EVIDENCE-001
+    - L9-ASSURANCE-001
+    - L9-UNKNOWN-001
+    - L9-HARD-001
+    - L9-DEGRADE-001
+    - L9-PROV-001
+    - L9-COORD-001
+    - L9-COMPAT-001
+    - L9-REVISION-001
+    - L9-ADMISSION-001
+    - L9-PROJECTION-001
+    - L9-VALIDATION-001
+    - L9-CORRECTNESS-001
+    - L9-GLOBALIZATION-001
+    - L9-INTEGRATION-001
+    - L9-AUDIT-001
+  # strategic-planner-value@2 must derive @1's 12 invariants plus L9-DERIVED-001, the one
+  # invariant its selected contract l9.contract/projection@1 cites and @1 does not select
+  # (F1-2, P1 census). Listed in invariants.yaml ledger order.
+  l9.projection/strategic-planner-value@2:
+    predecessor: l9.projection/strategic-planner-value@1
+    added_over_predecessor:
+    - L9-DERIVED-001
+    invariants:
+    - L9-AUTH-001
+    - L9-AUTH-002
+    - L9-DERIVED-001
+    - L9-EVIDENCE-001
+    - L9-ASSURANCE-001
+    - L9-UNKNOWN-001
+    - L9-HARD-001
+    - L9-PROV-001
+    - L9-COORD-001
+    - L9-PROJECTION-001
+    - L9-STRATEGY-001
+    - L9-SV-001
+    - L9-SV-002
+# Admitted profiles whose compiled bytes must not change: the predecessors and the six
+# contract-only stage profiles (F1-D3: unchanged).
+unchanged_profiles:
+  projection:
+  - l9.projection/auditor-execution@1
+  - l9.projection/strategic-planner-value@1
+  - l9.projection/stage-ports@1
+  - l9.projection/stage-product-topology@1
+  - l9.projection/stage-product-topology@2
+  - l9.projection/stage-semantic-resolution@1
+  - l9.projection/stage-semantic-resolution@2
+  - l9.projection/stage-product-manifest@1
+  composition:
+  - l9.compose/strategic-planner-value@1

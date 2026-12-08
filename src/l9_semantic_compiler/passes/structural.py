@@ -6,10 +6,14 @@ import yaml
 
 from ..engine.errors import StructuralValidationFailed
 from ..engine.models import ArtifactPlan
+from .templated_text import OPAQUE_ASSET_TARGET
 
 
 def structurally_validate(plan: ArtifactPlan) -> None:
     for a in plan.artifacts:
+        if a.target == OPAQUE_ASSET_TARGET:
+            # Opaque bytes: their only structure is the pinned digest, checked when rendered.
+            continue
         try:
             text = a.content.decode("utf-8")
             if a.target == "json":

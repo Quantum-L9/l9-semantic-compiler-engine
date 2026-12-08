@@ -9,7 +9,10 @@ manufacture conformance:
 * ``none_declared`` -- schemas pinned, the product declares no fixture cases. Recorded; no gate
   failure; never satisfied.
 * ``refused`` -- schemas pinned and fixture cases declared, but they cannot be lowered and
-  validated. The only status that adds ``resolved_manifest_gate`` failures.
+  validated. The only status that adds ``resolved_manifest_gate`` failures. Those gates
+  (:data:`POST_BUILD_GATES`) leave the manifest unresolved and block final conformance and
+  admission; they do not block the build, because the fixture-IR and conformance-IR are phase-3
+  apparatus, not a precondition of compiling or realizing the product.
 * ``compiled`` -- reserved for validated fixture-IR / conformance-IR. Lowering against the
   candidate schemas is not implemented until their bytes are bound, so a pinned schema with
   declared cases is ``refused`` with that exact reason rather than guessed.
@@ -37,6 +40,15 @@ _SCHEMA_PINS = ("fixture_ir_schema", "conformance_ir_schema")
 
 FIXTURE_IR_VALID = "fixture_ir_valid"
 CONFORMANCE_IR_VALID = "conformance_ir_valid"
+# The Stage 8/12 gate checks. They judge the conformance apparatus, so they block the post-build
+# stages (final conformance, admission) and keep ``resolved`` false; a build does not wait on them.
+# W2-3: ``repository_structure_realized`` is post-realization evidence of the same kind. The
+# declared roots are realized by the build, so gating the build on them would be a proof gate
+# placed too early; it keeps ``resolved`` false and blocks final conformance and admission.
+REPOSITORY_STRUCTURE_REALIZED = "repository_structure_realized"
+POST_BUILD_GATES = frozenset(
+    {FIXTURE_IR_VALID, CONFORMANCE_IR_VALID, REPOSITORY_STRUCTURE_REALIZED}
+)
 
 
 @dataclass(frozen=True)

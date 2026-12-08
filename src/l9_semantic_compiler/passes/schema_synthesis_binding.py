@@ -51,8 +51,10 @@ from ..engine.schema_grammar_projection import (
 )
 from .projection import (
     _NAMESPACED_MERGE,
+    MEMBERSHIP_CLOSURE_SELECTOR,
     SELECTOR_MODEL_REF,
     _require_selector_language,
+    closure_execution_selectors,
     resolve_composition_profile,
     resolve_projection_profile,
 )
@@ -177,7 +179,10 @@ def _selectors(value: Any, context: str, *, selected: bool = False) -> list[str]
         )
     for selector in value:
         _text(selector, context)
-        if selected:
+        # reference_closure is not an l9.selector/v1 path: resolve_projection_profile has
+        # already admitted it only under the pending-admission switch, and synthesis executes
+        # it as closure-expanded exact-id selectors (closure_execution_selectors).
+        if selected and selector != MEMBERSHIP_CLOSURE_SELECTOR:
             _strict_selector_steps(selector)
     if len(set(value)) != len(value):
         raise AmbiguousSemantics("duplicate selector", diagnostics={"context": context})
@@ -728,6 +733,16 @@ def _resolve_candidate_inputs(request: dict[str, Any]) -> dict[str, Any]:
     grammar_by_ref = {item["ref"]: item for item in grammar_pins}
     used_grammars: set[str] = set()
     results = []
+    # reference_closure executes as its closure-expanded selectors; unchanged otherwise.
+    execution = closure_execution_selectors(
+        {
+            source["source_class"]: selectors
+            for source, _, selectors in resolved_sources
+        },
+        {source["source_class"]: document for source, document, _ in resolved_sources},
+        projection.ref,
+        authority,
+    )
     for source, document, selectors in resolved_sources:
         matches = [
             item
@@ -779,7 +794,9 @@ def _resolve_candidate_inputs(request: dict[str, Any]) -> dict[str, Any]:
                 diagnostics={"source_class": source["source_class"]},
             )
         # Prove source/grammar scope and selector support without returning a schema.
-        project_selected_grammar(document, selectors, grammar_doc["grammar"])
+        project_selected_grammar(
+            document, execution[source["source_class"]], grammar_doc["grammar"]
+        )
         results.append(
             {
                 **source,
