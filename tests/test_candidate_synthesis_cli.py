@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from test_schema_candidate_synthesis import _resolved
 
 from l9_semantic_compiler import candidate_synthesis_cli as candidate_cli
 from l9_semantic_compiler.candidate_synthesis_cli import _load_request
@@ -30,8 +31,6 @@ from l9_semantic_compiler.passes.schema_candidate_synthesis import (
     _synthesize_candidate_pair,
     candidate_bytes,
 )
-from test_schema_candidate_synthesis import _resolved
-
 
 SOURCE_DIR = Path(__file__).resolve().parents[1] / "src"
 REQUEST_SIZE_LIMIT = 2_000_000

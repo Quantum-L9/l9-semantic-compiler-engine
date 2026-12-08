@@ -1,13 +1,17 @@
 from __future__ import annotations
+
 import json
+
 import yaml
-from ..engine.models import TargetIR
+
 from ..engine.errors import LoweringUnavailable
+from ..engine.models import TargetIR
 from .node_birth import REPO_TARGET, render_repo_mk
 from .node_deploy import DOCKERFILE_TARGET, render_dockerfile
 from .node_docs import COMPILED_DOCUMENT_TARGET, render_compiled_document
 from .python_node import render_python
 from .repository_operations import render_makefile, render_pyproject
+from .templated_text import PINNED_TARGETS, render_pinned_output
 
 
 def render_markdown(value, level=1):
@@ -60,6 +64,9 @@ def render_target_ir(ir: TargetIR) -> bytes:
     if ir.target == COMPILED_DOCUMENT_TARGET:
         # node-birth-package@1 (candidate, ADR-0005): a compiled root document from its facts.
         return render_compiled_document(ir.payload)
+    if ir.target in PINNED_TARGETS:
+        # Generic templated-text and opaque-asset targets (GDR-E3): pinned-input bytes.
+        return render_pinned_output(ir.target, ir.payload)
     if ir.target == "json-schema":
         payload = {
             "$schema": "https://json-schema.org/draft/2020-12/schema",

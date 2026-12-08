@@ -79,7 +79,7 @@ bindings:
       shape:
         contract: { $literal: Generated Claude Contract }
         canonical_product:
-          $select: {source: l9.semantic-compiler, selector: '$.product.id'}
+          $select: {source: $product, selector: '$.product.id'}
         validation:
           $select: {source: $root, selector: '$.commands.validate'}
         forbidden:
@@ -156,3 +156,13 @@ bindings:
             $select: {source: $root, selector: '$.manifest_digest'}
           compiler:
             $select: {source: $root, selector: '$.compiler'}
+  # Generic pinned-input targets (SCE-GDR-01 GDR-E3). Domain-neutral: each output names its own
+  # template or asset as {path, digest}; see passes/templated_text.py. No binding-level shape.
+  - id: l9.binding/templated-text@1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/templated-text@1
+    target: templated-text
+  - id: l9.binding/opaque-asset@1
+    source_ir: l9.semantic-ir/v1
+    target_ir: l9.target-ir/opaque-asset@1
+    target: opaque-asset

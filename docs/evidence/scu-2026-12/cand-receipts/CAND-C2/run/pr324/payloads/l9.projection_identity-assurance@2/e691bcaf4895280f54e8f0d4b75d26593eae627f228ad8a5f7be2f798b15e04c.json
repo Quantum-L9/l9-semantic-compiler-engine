@@ -1,0 +1,234 @@
+{
+  "claim": "declared semantic compilation executed against exact inputs and profile",
+  "diagnostics": [],
+  "exact_subject_ref": "l9.projection/identity-assurance@2#l9.source/surface-registry@1",
+  "governing_coordinates": {
+    "artifact_schema": {
+      "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+      "path": "semantics/projection_artifact.schema.yaml",
+      "ref": "l9.schema/projection-artifact@1"
+    },
+    "compiler_contract": {
+      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
+      "path": "semantics/compiler_contract.yaml",
+      "ref": "l9.compiler/generic@1"
+    },
+    "compiler_manifest": {
+      "digest": "sha256:ffaf1839c19c66b33209b2eda8134538ea6fb8e2066bc6150880e67d7c4b7379",
+      "path": "semantics/generic_compiler_manifest.yaml",
+      "ref": "l9.generic-compiler/global@1"
+    },
+    "engine_contract": {
+      "digest": "sha256:fabe78189f47e7463b99da27b58da1b3d72561b8a8d3913ede06dd821f88e5f1",
+      "path": "semantics/projection_engine_contract.yaml",
+      "ref": "l9.compiler/projection-engine@1"
+    },
+    "profile_catalog": {
+      "digest": "sha256:93364901eb4877a910c02bd31bf30630d40e9465b8017ef7c52bd70c168b7df2",
+      "path": "semantics/projection_profiles.yaml",
+      "ref": "l9.projection-profile-catalog/global@1"
+    },
+    "receipt_schema": {
+      "digest": "sha256:4343838434514717a9bbfbfa5a9f933444cc1d801cc579165aabc3afb7633626",
+      "path": "semantics/compiler_receipt.schema.yaml",
+      "ref": "l9.schema/compiler-receipt@1"
+    },
+    "repository": "Quantum-L9/.github",
+    "revision": "2755b8097e580c0b792e440c8165498d6d41cc86",
+    "selector_model": {
+      "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
+      "path": "semantics/selector_model.yaml",
+      "ref": "l9.selector-model/global@1"
+    },
+    "source_registry": {
+      "digest": "sha256:b156a014c014e78a689a63f9f3bcd8551873e321d5c086032a893a9af66681e8",
+      "path": "semantics/canonical_sources.yaml",
+      "ref": "l9.canonical-sources/global@1"
+    }
+  },
+  "inputs": [
+    {
+      "digest": "sha256:117cf95d4dbf0855932a271d81354b7265fb9e42fe1f11f69acaaea25bf443f9",
+      "path": "semantics/surface_registry.yaml",
+      "ref": "l9.source/surface-registry@1",
+      "revision": "2755b8097e580c0b792e440c8165498d6d41cc86"
+    }
+  ],
+  "operation": "projection",
+  "output": {
+    "digest": "sha256:24a5c9caf78402584fcf4792e7b94ea7383c0c5e33c0200a73620eb90ebea3c2",
+    "ref": "l9.projection/identity-assurance@2#l9.source/surface-registry@1"
+  },
+  "producer_identity": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.19.0"
+  },
+  "profile": {
+    "digest": "sha256:e72e5d5b2fc9d4dade94da76c0fa3dad96f6e495719f63746bee70cdfa2c185f",
+    "ref": "l9.projection/identity-assurance@2"
+  },
+  "receipt_digest": "sha256:19a9cf06a8008d6197eb9f833a2381974f153b44482b91ed7217a62ee01d2288",
+  "receipt_identity": "l9.receipt-instance/e691bcaf4895280f54e8f0d4b75d26593eae627f228ad8a5f7be2f798b15e04c",
+  "receipt_type": "l9.receipt/compilation@1",
+  "result": "pass",
+  "schema": "l9.compiler-receipt/v1",
+  "verification_basis": {
+    "coverage": "complete",
+    "criteria": {
+      "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+        "criterion": "source_authority",
+        "owner": "Quantum-L9/.github",
+        "status": "pass"
+      },
+      "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+        "applicable_selections": 0,
+        "criterion": "payload_excludes",
+        "status": "pass"
+      },
+      "delivered_bytes": {
+        "content_digest": "sha256:b22fb981978bf0cb6b9500e7ab39bf41fda089f63bb924ac08c979835689d7bb",
+        "path": "l9.projection_identity-assurance_2/l9.source_surface-registry_1.projection.json",
+        "status": "pass"
+      },
+      "envelope_schema": {
+        "schema": {
+          "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+          "path": "semantics/projection_artifact.schema.yaml",
+          "ref": "l9.schema/projection-artifact@1"
+        },
+        "status": "pass"
+      },
+      "payload_schema": {
+        "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+        "protocol": "l9.payload-validation/source-class-dispatch@1",
+        "schema": "l9.projection.identity-assurance/v2",
+        "schema_artifact": {
+          "digest": "sha256:10ce8fb424d5fba926ba1cc254f35655886d1296cb5cbad90086ef3698f96688",
+          "path": "semantics/identity_assurance_projection_v2.schema.yaml",
+          "ref": "l9.schema/identity-assurance-projection@2",
+          "schema_id": "l9.projection.identity-assurance/v2"
+        },
+        "source_class": "surface_registry",
+        "source_ref": "l9.source/surface-registry@1",
+        "status": "pass"
+      },
+      "profile_currentness": {
+        "digest": "sha256:e72e5d5b2fc9d4dade94da76c0fa3dad96f6e495719f63746bee70cdfa2c185f",
+        "ref": "l9.projection/identity-assurance@2",
+        "status": "pass"
+      },
+      "projection_digest": {
+        "digest": "sha256:24a5c9caf78402584fcf4792e7b94ea7383c0c5e33c0200a73620eb90ebea3c2",
+        "status": "pass"
+      },
+      "selection_equivalence": {
+        "selectors": 16,
+        "status": "pass"
+      },
+      "source_currentness": {
+        "digest": "sha256:117cf95d4dbf0855932a271d81354b7265fb9e42fe1f11f69acaaea25bf443f9",
+        "revision": "2755b8097e580c0b792e440c8165498d6d41cc86",
+        "status": "pass"
+      },
+      "source_identity": {
+        "path": "semantics/surface_registry.yaml",
+        "ref": "l9.source/surface-registry@1",
+        "source_class": "surface_registry",
+        "status": "pass"
+      },
+      "successor_of": {
+        "breaking_major": false,
+        "predecessor": "l9.projection/identity-assurance@1",
+        "predecessor_digest": "sha256:e5b099a569fbdd49e75d715ed982460b6f30d9bd805cc17264d91aa2b865a32d",
+        "removed_selections": [],
+        "rule": "PROJECTION-014",
+        "status": "pass"
+      }
+    },
+    "independent_check": "verify-projection",
+    "selection_coverage": [
+      {
+        "records_lacking_selection": [],
+        "selector": "$.artifact_id",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.canonical",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.authority",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.canonical_source",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.governed_by",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.purpose",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.identity_dimension",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.detailed_model",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.global_rules",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.does_not_own",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.surface_statuses",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.surfaces",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.aliases",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.alias_rules",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.downstream_obligations",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$",
+        "status": "resolved"
+      }
+    ],
+    "unresolved_criteria": [],
+    "verification_mode": "producer_reresolution_from_governing_authority"
+  }
+}

@@ -1,0 +1,17 @@
+diagnostics:
+  product_ref: l9.state
+  refusals:
+  - code: conformance_driver_not_declared
+    detail: the rendered suite cannot run without the product's driver factory (module:factory
+      under a declared conformance harness root)
+    field: repository_structure.conformance_driver
+    stage: driver
+  - code: l9.semantic-compiler.error/UNRESOLVED_REFERENCE
+    detail: inbound adapter implementation_ref names a module, not the callable that
+      registers its Gate handlers; a path-only coordinate does not determine a callable
+    field: node-build
+    stage: node
+  requirement_basis: 'product-topology: conformance.final_conformance_required'
+message: the product requires a conformance closure that cannot be built
+status: refused
+typed_failure: l9.semantic-compiler.error/UNSATISFIED_PRECONDITION

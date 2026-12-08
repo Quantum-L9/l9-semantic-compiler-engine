@@ -1,8 +1,10 @@
 from __future__ import annotations
+
 from pathlib import PurePosixPath
-from ..engine.models import TargetIR, ArtifactPlan, ArtifactSpec
+
 from ..engine.canonical import digest
 from ..engine.errors import InvalidRequest, OutputPathForbidden
+from ..engine.models import ArtifactPlan, ArtifactSpec, TargetIR
 from .render import render_target_ir
 
 

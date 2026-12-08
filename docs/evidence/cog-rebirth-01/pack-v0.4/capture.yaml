@@ -1,0 +1,1653 @@
+schema: l9.arch-expression.capture-local/v1
+subject:
+  ref: l9.cognitive-runtime
+  scope: bounded_visible_conversation_and_prior_authoring_spec_candidate_rebirth
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next (candidate; admission unproven)
+source:
+  path: sources/conversation.jsonl
+  sha256: 0a7f218b6bf68c7599d898ba5f9410e5aead7a8eeb739f068d3eab525e7800ea
+  completeness: partial
+  accessibility: bundled
+  independent_access_ref: null
+canonical:
+  repository: Quantum-L9/.github
+  revision: 7ed3ac561c24443b4d687511beab8be940ef527f
+  resolution: partial
+  receipt_ref: null
+  sources:
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/authority_model.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/canonical_sources.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/product_kinds.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/dependency_archetypes.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/requirement_model.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/capability_resolution.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/resolution_model.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/domain_consumer_bindings.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/compilation_profiles.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/conformance_model.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+  - ref: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598:semantics/product_topology.schema.yaml
+    admission: v3.47.0 source observation; no producer-validated receipt
+message_coverage:
+- message_id: u01
+  assessment: material
+  note: Visible user turn. Linked to bounded claim inventory.
+  claim_ids:
+  - C01
+- message_id: u02
+  assessment: material
+  note: Visible user turn. Linked to bounded claim inventory.
+  claim_ids:
+  - C10
+- message_id: u03
+  assessment: material
+  note: Visible user turn. Linked to bounded claim inventory.
+  claim_ids:
+  - C02
+  - C03
+- message_id: a03
+  assessment: material
+  note: Exact assistant excerpt only; full original message not reproduced. Linked to bounded claim inventory.
+  claim_ids:
+  - C04
+- message_id: u04
+  assessment: material
+  note: Visible user turn. Linked to bounded claim inventory.
+  claim_ids:
+  - C05
+- message_id: a04
+  assessment: material
+  note: Exact assistant excerpt only; full original message not reproduced. Linked to bounded claim inventory.
+  claim_ids:
+  - C07
+- message_id: u05
+  assessment: material
+  note: Visible user turn. Linked to bounded claim inventory.
+  claim_ids:
+  - C09
+- message_id: a05
+  assessment: material
+  note: Exact assistant excerpt only; full original message not reproduced. Linked to bounded claim inventory.
+  claim_ids:
+  - C12
+- message_id: u06
+  assessment: material
+  note: Visible user turn. Linked to bounded claim inventory.
+  claim_ids:
+  - C06
+  - C08
+  - C11
+  - C13
+  - U01
+  - U02
+  - U03
+  - U04
+- message_id: a06
+  assessment: material
+  note: Exact YNP proposal excerpt from visible progress report.
+  claim_ids:
+  - C14
+  - C15
+  - C16
+  - C17
+- message_id: u07
+  assessment: material
+  note: User accepted the immediately preceding YNP prompt. Approval scope is local candidate revision and read-only
+    validation, not remote operations.
+  claim_ids:
+  - C14
+  - C15
+  - C16
+claims:
+- id: C01
+  semantic_key: authority.realign
+  statement: Use current upstream governance rather than legacy independent doctrine; exact source observations
+    are not a validated authority receipt.
+  disposition: converged
+  material: true
+  decision_basis: user_decision
+  evidence:
+  - message_id: u01
+    quote: it needs to be realigned with the upstream governance
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/authority_boundary_refs/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/authority_boundary_refs/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/authority_boundary_refs/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/contract_refs/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/contract_refs/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/contract_refs/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/contract_refs/3
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/contract_refs/4
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/contract_refs/5
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/contract_refs/6
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/contract_refs/7
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/contract_refs/8
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/contract_refs/9
+  - path: semantic-source/product-topology.yaml
+    pointer: /provenance/authority_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /provenance/source_refs/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_order/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_order/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_order/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_order/3
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_order/4
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_order/5
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_rules/scoped_authority_required
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_rules/product_semantics_resolve_from
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_rules/repository_semantics_resolve_from
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_rules/derived_projection_authority
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_rules/conflicts/product_topology_vs_repository_spec
+  - path: semantic-source/repository-spec.yaml
+    pointer: /authority_rules/conflicts/unresolved_cross_scope_conflict
+  superseded_by: null
+- id: C02
+  semantic_key: donor.clean_sheet
+  statement: Treat the old implementation as donor, not a mandatory architecture or migration target.
+  disposition: converged
+  material: true
+  decision_basis: user_decision
+  evidence:
+  - message_id: u03
+    quote: with the existing repository as donor evidence and the modern Semantic Foundation as upstream authority.
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/non_goals/8
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/hard_constraints/6
+  - path: semantic-source/product-topology.yaml
+    pointer: /provenance/source_revision
+  - path: semantic-source/product-topology.yaml
+    pointer: /provenance/source_refs/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /provenance/source_repository
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /provenance/source_revision
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /provenance/source_refs/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /provenance/source_refs/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /provenance/source_refs/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /provenance/source_repository
+  - path: semantic-source/repository-spec.yaml
+    pointer: /provenance/source_revision
+  superseded_by: null
+- id: C03
+  semantic_key: residual.objective
+  statement: Recover only the smallest residual capability; the particular mission-demand design is still a candidate.
+  disposition: converged
+  material: true
+  decision_basis: user_decision
+  evidence:
+  - message_id: u03
+    quote: Determine the smallest residual capability that remains necessary after subtracting everything L9 already
+      owns.
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/objectives/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/non_goals/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/non_goals/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/non_goals/3
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/non_goals/4
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/non_goals/5
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/soft_objectives/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /mission/repository_responsibility
+  superseded_by: null
+- id: C04
+  semantic_key: cog.demand_boundary
+  statement: Proposed local plan/fulfillment/compile separation recovered from donor and previous authoring spec;
+    detailed semantics are candidate, not user-admitted.
+  disposition: proposed
+  material: true
+  decision_basis: assistant_proposal
+  evidence:
+  - message_id: a03
+    quote: '`PLAN → EXTERNAL FULFILLMENT → PLAN-BOUND COMPILATION`'
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/statement
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/primary_responsibility
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/capability_refs/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/objectives/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/objectives/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/owns/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/owns/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/owns/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/owns/3
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/owns/4
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/3
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/4
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/5
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/6
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/7
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/8
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/9
+  - path: semantic-source/product-topology.yaml
+    pointer: /boundary/does_not_own/10
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/hard_constraints/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/hard_constraints/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/hard_constraints/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/hard_constraints/3
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/hard_constraints/4
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/hard_constraints/5
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/soft_objectives/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /capabilities/provides/0/capability_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /capabilities/provides/0/contract_refs/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/public/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/consumed/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/consumed/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/consumed/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/consumed/3
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/consumed/4
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/consumed/5
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/consumed/6
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/consumed/7
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/required/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/required/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/required/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/required/3
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/required/4
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/required/5
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/required/6
+  - path: semantic-source/product-topology.yaml
+    pointer: /contracts/required/7
+  - path: semantic-source/product-topology.yaml
+    pointer: /interfaces/public_programmatic_surfaces/0/id
+  - path: semantic-source/product-topology.yaml
+    pointer: /interfaces/public_programmatic_surfaces/0/capability_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /interfaces/public_programmatic_surfaces/0/contract_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /ports/inbound/0/port_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /ports/inbound/0/contract_refs/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /ports/inbound/0/capability_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /relationships/relationship_constraints/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /relationships/relationship_constraints/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /providers/prohibited/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /providers/prohibited/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /providers/prohibited/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /providers/provider_independence_required
+  - path: semantic-source/product-topology.yaml
+    pointer: /state/owns_authoritative_state
+  - path: semantic-source/product-topology.yaml
+    pointer: /state/cache_authority
+  - path: semantic-source/product-topology.yaml
+    pointer: /effects/effect_classes/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /purpose/statement
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /purpose/primary_responsibility
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /principles/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /principles/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /principles/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /principles/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /principles/4
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /principles/5
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /principles/6
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /principles/7
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/caller/owns/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/caller/owns/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/caller/owns/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/caller/owns/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may_not/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may_not/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may_not/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may_not/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may_not/4
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may_not/5
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may_not/6
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/cog/may_not/7
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/independent_validation/owns/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/independent_validation/owns/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /authority/independent_validation/owns/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/mission/required/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/mission/required/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/mission/required/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/mission/required/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/mission/required/4
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/mission/rule
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/baseline/required/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/baseline/required/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/baseline/required/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/baseline/rule
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/declarations/required/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/declarations/required/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/declarations/required/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/declarations/required/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/declarations/rule
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/evidence/required/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/evidence/required/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/evidence/required/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/evidence/required/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/required/evidence/rule
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/optional/budgets/owner
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/optional/budgets/rule
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /inputs/optional/prior_demand/purpose
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /preconditions/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /preconditions/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /preconditions/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/requirements/use
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/requirements/classes
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/requirements/deduplication
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/requirements/conflicts
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/requirements/local_extension_trigger
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/declared_requirement_closure/meaning
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/satisfied_coverage/meaning
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/residual_demand/meaning
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/residual_demand/conceptual_relation
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/residual_demand/qualification
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/demand_identity/binds/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/demand_identity/binds/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/demand_identity/binds/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/demand_identity/binds/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/demand_identity/binds/4
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/demand_identity/excludes/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/demand_identity/excludes/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/demand_identity/excludes/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/demand_identity/rule
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/coverage_result/binds/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/coverage_result/binds/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/coverage_result/binds/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/coverage_result/binds/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/coverage_result/binds/4
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/coverage_result/binds/5
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/coverage_result/rule
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/resolution/source
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/resolution/outcomes/resolved
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/resolution/outcomes/unresolved
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/resolution/outcomes/incompatible
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/resolution/outcomes/unsat
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/resolution/outcomes/ambiguous
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/required/resolution/note
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/forbidden/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/forbidden/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /context/forbidden/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/workflow_internal/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/workflow_internal/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/workflow_internal/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/workflow_internal/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/semantic_owner
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/semantic_scope
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/purpose
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/effect_class
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/requires/contracts/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/requires/contracts/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/requires/contracts/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/requires/contracts/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/requires/contracts/4
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/requires/contracts/5
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/requires/contracts/6
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /capabilities/provided/0/requires/contracts/7
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/initial_state
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/terminal_states/success/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/terminal_states/non_success/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/terminal_states/non_success/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/states/requested/class
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/states/bound/class
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/states/determined/class
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/states/compared/class
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/states/reported/class
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/states/blocked/class
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /state_machine/states/failed/class
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/ordinal
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/name
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/from_state
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/to_state
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/operation
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/consumes/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/consumes/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/consumes/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/consumes/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/consumes/4
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/consumes/5
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/produces/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/produces/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/produces/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/success_transition
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/0/guarantees/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/ordinal
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/name
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/from_state
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/to_state
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/operation
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/consumes/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/consumes/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/consumes/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/produces/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/produces/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/produces/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/produces/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/success_transition
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/guarantees/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/1/guarantees/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/ordinal
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/name
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/from_state
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/to_state
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/operation
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/consumes/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/consumes/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/consumes/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/consumes/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/consumes/4
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/produces/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/produces/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/produces/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/produces/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/success_transition
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/guarantees/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/2/guarantees/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/ordinal
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/name
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/from_state
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/to_state
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/operation
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/consumes/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/consumes/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/consumes/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/consumes/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/consumes/4
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/consumes/5
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/consumes/6
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/consumes/7
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/consumes/8
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/produces/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/success_transition
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/guarantees/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /passes/3/guarantees/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /transitions/rules/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /transitions/rules/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /transitions/rules/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /transitions/rules/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /failure_semantics/resolution_model_ref
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /failure_semantics/outcomes/resolved
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /failure_semantics/outcomes/unresolved
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /failure_semantics/outcomes/incompatible
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /failure_semantics/outcomes/unsat
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /failure_semantics/outcomes/ambiguous
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /failure_semantics/rule
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /failure_semantics/hard_budget
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /failure_semantics/invalid_input
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /recovery/rules/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /recovery/rules/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /recovery/rules/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/required/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/required/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/required/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/required/3
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/required/4
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/required/5
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/required/6
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/required/7
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/semantics
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/contract_ref
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/derived_report/authorization_granted
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/blocked/required/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/blocked/required/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/blocked/required/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/failed/required/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/failed/required/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /outputs/failed/required/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /receipts/rule
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /receipts/grants_authority
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /security/requirements/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /security/requirements/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /security/requirements/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/required
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/acceptance/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/acceptance/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/acceptance/2
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/0/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/0/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/0/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/1/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/1/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/1/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/2/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/2/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/2/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/3/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/3/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/3/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/4/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/4/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/4/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/5/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/5/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/5/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/6/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/6/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/6/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/7/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/7/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/7/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/8/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/8/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/8/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/9/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/9/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/9/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/10/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/10/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/10/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/11/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/11/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/11/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/12/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/12/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/12/expect
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/13/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/13/given
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /validation/witnesses/13/expect
+  superseded_by: null
+- id: C05
+  semantic_key: semantic.first
+  statement: Use the Semantic Compiler for the semantic-first realization and do not treat code as the source of
+    architecture.
+  disposition: converged
+  material: true
+  decision_basis: user_decision
+  evidence:
+  - message_id: u04
+    quote: Using https://github.com/Quantum-L9/l9-semantic-compiler-engine !?
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /build/compilation_profile_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /build/source_owned_surfaces/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /build/source_owned_surfaces/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /build/source_owned_surfaces/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /build/generated_surfaces/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/authoritative/product/0/path
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/authoritative/product/0/semantic_role
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/authoritative/product/0/authority_source
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/authoritative/workflow/0/path
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/authoritative/workflow/0/semantic_role
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/authoritative/workflow/0/coordinate
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/authoritative/repository/0/path
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/authoritative/repository/0/semantic_role
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/authoritative/repository/0/authority_source
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/derived/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/derived/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/derived/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/derived/3
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/derived/4
+  - path: semantic-source/repository-spec.yaml
+    pointer: /source_surfaces/rules/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/calculus_ref
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/semantic_inputs/required/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/semantic_inputs/required/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/semantic_inputs/exact_revision_binding_required
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/semantic_inputs/exact_digest_binding_required
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/0/id
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/0/target
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/0/mode
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/0/compiler_owned_regions/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/0/compiler_owned_regions/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/0/compiler_owned_regions/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/0/compiler_owned_regions/3
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/0/compiler_owned_regions/4
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/0/preserve_unowned_content
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/1/id
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/1/target
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/1/mode
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/2/id
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/2/target
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/2/mode
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/3/id
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/3/target
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/3/mode
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/4/id
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/4/target
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/outputs/4/mode
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/target_bindings/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/target_bindings/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/target_bindings/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/staleness/rule
+  - path: semantic-source/repository-spec.yaml
+    pointer: /projection_compilation/staleness/policy
+  - path: semantic-source/repository-spec.yaml
+    pointer: /validation/repository_projection/required
+  - path: semantic-source/repository-spec.yaml
+    pointer: /validation/repository_projection/acceptance/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /validation/repository_projection/acceptance/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /validation/repository_projection/acceptance/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /validation/repository_projection/acceptance/3
+  - path: semantic-source/repository-spec.yaml
+    pointer: /validation/repository_projection/acceptance/4
+  superseded_by: null
+- id: C06
+  semantic_key: regular.non_node
+  statement: User explicitly excludes Node birth and Gate participation; no independent runtime in the initial campaign.
+  disposition: converged
+  material: true
+  decision_basis: user_decision
+  evidence:
+  - message_id: u06
+    quote: not as a node. Regular repo. Let it earn its place behind the gate.
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/non_goals/9
+  - path: semantic-source/product-topology.yaml
+    pointer: /consumption/forbidden_consumption_modes/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /consumption/forbidden_consumption_modes/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /deployment/deployment_constraints/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /runtime/participation_model
+  - path: semantic-source/product-topology.yaml
+    pointer: /runtime/process_model
+  - path: semantic-source/product-topology.yaml
+    pointer: /runtime/resource_model
+  - path: semantic-source/product-topology.yaml
+    pointer: /communication/constellation_boundary_required
+  - path: semantic-source/product-topology.yaml
+    pointer: /communication/forbidden_paths/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /communication/forbidden_paths/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /communication/forbidden_paths/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /mission/summary
+  - path: semantic-source/repository-spec.yaml
+    pointer: /mission/statement
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/3
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/4
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/5
+  - path: semantic-source/repository-spec.yaml
+    pointer: /validation/birth/required
+  - path: semantic-source/repository-spec.yaml
+    pointer: /validation/birth/acceptance/0
+  superseded_by: null
+- id: C07
+  semantic_key: product.classification.candidate
+  statement: Local-composition architectural details remain proposed except the explicit candidate ProductKind and
+    archetype selection accepted in C14. No product admission or release is implied.
+  disposition: proposed
+  material: true
+  decision_basis: assistant_proposal
+  evidence:
+  - message_id: a04
+    quote: I would initially investigate Cog as a **dependency product**
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /consumption/model
+  - path: semantic-source/product-topology.yaml
+    pointer: /consumption/public_entry_modes/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /consumption/invocation_contract_refs/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /consumption/consumer_requirements/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /consumption/forbidden_consumption_modes/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /deployment/model
+  - path: semantic-source/product-topology.yaml
+    pointer: /deployment/deployment_unit
+  - path: semantic-source/product-topology.yaml
+    pointer: /deployment/runtime_boundary
+  - path: semantic-source/product-topology.yaml
+    pointer: /deployment/scaling_boundary
+  - path: semantic-source/product-topology.yaml
+    pointer: /deployment/failure_boundary
+  - path: semantic-source/product-topology.yaml
+    pointer: /deployment/upgrade_boundary
+  - path: semantic-source/product-topology.yaml
+    pointer: /deployment/artifact_forms/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /architecture/required_pattern_refs/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /architecture/optional_pattern_refs/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /architecture/structural_constraints/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /architecture/structural_constraints/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /architecture/structural_constraints/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /admission/subject
+  - path: semantic-source/product-topology.yaml
+    pointer: /admission/authority_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /admission/requirements/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /lifecycle/family_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /lifecycle/applicable_state_refs/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /lifecycle/applicable_state_refs/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /lifecycle/applicable_state_refs/2
+  - path: semantic-source/product-topology.yaml
+    pointer: /lifecycle/applicable_state_refs/3
+  - path: semantic-source/product-topology.yaml
+    pointer: /lifecycle/applicable_state_refs/4
+  - path: semantic-source/product-topology.yaml
+    pointer: /lifecycle/applicable_state_refs/5
+  - path: semantic-source/product-topology.yaml
+    pointer: /lifecycle/applicable_state_refs/6
+  - path: semantic-source/product-topology.yaml
+    pointer: /lifecycle/applicable_state_refs/7
+  - path: semantic-source/product-topology.yaml
+    pointer: /conformance/required_classes/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /conformance/final_conformance_required
+  - path: semantic-source/product-topology.yaml
+    pointer: /unknowns/material/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /unknowns/material/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /unknowns/non_material/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /packaging/distribution_name
+  - path: semantic-source/repository-spec.yaml
+    pointer: /packaging/import_package
+  - path: semantic-source/repository-spec.yaml
+    pointer: /packaging/requires_python
+  - path: semantic-source/repository-spec.yaml
+    pointer: /packaging/build_system
+  - path: semantic-source/repository-spec.yaml
+    pointer: /unknowns/material/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /unknowns/material/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /unknowns/non_material/0
+  superseded_by: null
+- id: C08
+  semantic_key: scope.three_roots
+  statement: Exactly three candidate semantic source roots, no product code in this pack, native compiler and factory
+    realization deferred to campaign.
+  disposition: converged
+  material: true
+  decision_basis: user_decision
+  evidence:
+  - message_id: u06
+    quote: build the 3 file semantic spec using the semantic expression skill and deliver a complete campaign pack
+      to compile it and birth it
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository_structure/rules/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /validation/birth/acceptance/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /validation/birth/acceptance/2
+  superseded_by: null
+- id: C09
+  semantic_key: scope.no_implementation_here
+  statement: The current task authors the semantic spec and handoff, not code or upstream mutations.
+  disposition: converged
+  material: true
+  decision_basis: user_decision
+  evidence:
+  - message_id: u05
+    quote: We don’t need to code
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/6
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/7
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/8
+  superseded_by: null
+- id: C10
+  semantic_key: projections.integration
+  statement: Mission demand should consume existing verified upstream host and specialist context; no duplicate
+    law.
+  disposition: converged
+  material: true
+  decision_basis: user_decision
+  evidence:
+  - message_id: u02
+    quote: integrated with https://github.com/Quantum-L9/.github and agent projections
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/non_goals/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/non_goals/6
+  - path: semantic-source/product-topology.yaml
+    pointer: /purpose/non_goals/7
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/2
+  superseded_by: null
+- id: C11
+  semantic_key: candidate.identity_and_placement
+  statement: Product-specific semantic IDs, owner and packaging details remain candidate authoring; the distinct
+    successor repository name is accepted in C15. No publication or semantic admission is implied. Existing donor
+    stays untouched.
+  disposition: proposed
+  material: true
+  decision_basis: inference
+  evidence:
+  - message_id: u06
+    quote: Regular repo.
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /product/id
+  - path: semantic-source/product-topology.yaml
+    pointer: /product/versioning_family
+  - path: semantic-source/product-topology.yaml
+    pointer: /product/status
+  - path: semantic-source/product-topology.yaml
+    pointer: /identity/semantic_owner
+  - path: semantic-source/product-topology.yaml
+    pointer: /identity/semantic_scope
+  - path: semantic-source/product-topology.yaml
+    pointer: /identity/dimensions/product/identity_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /identity/dimensions/release/identity_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /identity/resolution/contract_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /identity/resolution/assertion_schema_ref
+  - path: semantic-source/product-topology.yaml
+    pointer: /identity/resolution/unknown_policy
+  - path: semantic-source/product-topology.yaml
+    pointer: /identity/identity_contract_refs/0
+  - path: semantic-source/product-topology.yaml
+    pointer: /identity/identity_contract_refs/1
+  - path: semantic-source/product-topology.yaml
+    pointer: /provenance/current_revision
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository/status
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository/visibility
+  - path: semantic-source/repository-spec.yaml
+    pointer: /identity/class
+  - path: semantic-source/repository-spec.yaml
+    pointer: /identity/semantic_owner
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/product_ref
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/topology/schema_ref
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/topology/source_path
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/topology/revision_ref
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/topology/digest
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/exact_binding_required
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/stale_topology_binding_policy
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/3
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/4
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/5
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/6
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/7
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/8
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/9
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/10
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/inherit/11
+  - path: semantic-source/repository-spec.yaml
+    pointer: /product_binding/rules/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/owns/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/owns/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/owns/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/owns/3
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/1
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/3
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/4
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/5
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/6
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/7
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/8
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/9
+  - path: semantic-source/repository-spec.yaml
+    pointer: /ownership/does_not_own/10
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository_structure/implementation_roots/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository_structure/validation_roots/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository_structure/generated_roots/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository_structure/rules/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository_structure/rules/2
+  - path: semantic-source/repository-spec.yaml
+    pointer: /capabilities/source
+  - path: semantic-source/repository-spec.yaml
+    pointer: /capabilities/independently_declared_here
+  - path: semantic-source/repository-spec.yaml
+    pointer: /capabilities/expected_product_capability_refs/0
+  - path: semantic-source/repository-spec.yaml
+    pointer: /provenance/semantic_owner
+  - path: semantic-source/repository-spec.yaml
+    pointer: /provenance/current_revision
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /workflow/id
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /workflow/name
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /workflow/version
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /workflow/status
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /workflow/semantic_owner
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /workflow/product_ref
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /workflow/calculus_ref
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /provenance/semantic_owner
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /provenance/current_revision
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /unknowns/material/0
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /unknowns/material/1
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /unknowns/non_material/0
+  superseded_by: null
+- id: C12
+  semantic_key: candidate.authoring_lineage
+  statement: Detailed behavior and W01-W14 were proposals in the prior exact authoring specification; preserve them
+    subject to owner review.
+  disposition: proposed
+  material: true
+  decision_basis: assistant_proposal
+  evidence:
+  - message_id: a05
+    quote: 'Its behavior is deliberately narrow:'
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /requirements/hard_constraints/7
+  superseded_by: null
+- id: C13
+  semantic_key: candidate.native_expression
+  statement: 'Other native-shape candidate authoring details: preserve exact source provenance and fail closed on
+    unresolved schema, contract, profile, and repo choices.'
+  disposition: proposed
+  material: true
+  decision_basis: inference
+  evidence:
+  - message_id: u06
+    quote: build the 3 file semantic spec
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression: []
+  superseded_by: null
+- id: U01
+  semantic_key: unknown.1
+  statement: 'U01: ProductKind and archetype selection: dependency / semantic-subsystem is the preferred local-composition
+    candidate; non-Node is locked, repository shape does not select kind.'
+  disposition: superseded
+  material: true
+  decision_basis: unresolved
+  evidence:
+  - message_id: u06
+    quote: Regular repo.
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression: []
+  superseded_by: C14
+- id: U02
+  semantic_key: unknown.2
+  statement: 'U02: Successor repository slug and semantic owner coordinate require approval; original repository
+    already exists and cannot be re-born in place.'
+  disposition: superseded
+  material: true
+  decision_basis: unresolved
+  evidence:
+  - message_id: u06
+    quote: Regular repo.
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression: []
+  superseded_by: C15
+- id: U03
+  semantic_key: unknown.3
+  statement: 'U03: Exact native WorkflowSpec/RepositorySpec owner authority and workflow contract coordinate support
+    at the selected engine and factory pin.'
+  disposition: unknown
+  material: true
+  decision_basis: unresolved
+  evidence:
+  - message_id: u06
+    quote: Regular repo.
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression: []
+  superseded_by: null
+- id: U04
+  semantic_key: unknown.4
+  statement: 'U04: Cog-local capability/effect-class ownership and independent conformance profile and native target-binding
+    closure.'
+  disposition: unknown
+  material: true
+  decision_basis: unresolved
+  evidence:
+  - message_id: u06
+    quote: Regular repo.
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression: []
+  superseded_by: null
+- id: C14
+  semantic_key: product.kind.selection
+  statement: Operator accepted candidate Dependency, semantic-subsystem archetype; ordinary local composition only,
+    not Node or Gate.
+  disposition: converged
+  material: true
+  decision_basis: user_acceptance
+  evidence:
+  - message_id: a06
+    quote: Accept Dependency / semantic-subsystem classification
+  - message_id: u07
+    quote: Y
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /product/kind
+  - path: semantic-source/product-topology.yaml
+    pointer: /product/archetype_ref
+  superseded_by: null
+- id: C15
+  semantic_key: repository.successor.selection
+  statement: Operator accepted l9-cognitive-runtime-next as candidate successor repository identity. Does not prove
+    name availability, admitted product identity continuity or permission to publish.
+  disposition: converged
+  material: true
+  decision_basis: user_acceptance
+  evidence:
+  - message_id: a06
+    quote: '`l9-cognitive-runtime-next` as the candidate successor identity'
+  - message_id: u07
+    quote: Y
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/product-topology.yaml
+    pointer: /product/name
+  - path: semantic-source/product-topology.yaml
+    pointer: /identity/canonical_repository
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository/id
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository/name
+  - path: semantic-source/repository-spec.yaml
+    pointer: /repository/canonical_repository
+  - path: semantic-source/repository-spec.yaml
+    pointer: /identity/repo
+  - path: semantic-source/workflow-spec.yaml
+    pointer: /workflow/repository_ref
+  superseded_by: null
+- id: C16
+  semantic_key: scope.rehearsal.frontier
+  statement: Isolated native compiler validation is authorized; no upstream changes or compiler CTO interruption.
+    Candidate successor selection is not publication authorization.
+  disposition: converged
+  material: true
+  decision_basis: user_acceptance
+  evidence:
+  - message_id: a06
+    quote: attempt isolated native compiler validation. Resolve every refusal at its proper owner without modifying
+      upstream repositories or involving the compiler CTO.
+  - message_id: u07
+    quote: Y
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/5
+  - path: semantic-source/repository-spec.yaml
+    pointer: /forbidden/7
+  superseded_by: null
+- id: C17
+  semantic_key: repository.publication.proof.open
+  statement: Future remote name, registry and identity continuity proof remain unresolved despite accepted candidate
+    name. No publication authorization.
+  disposition: proposed
+  material: true
+  decision_basis: inference
+  evidence:
+  - message_id: a06
+    quote: as the candidate successor identity
+  semantic_owner: Quantum-L9/l9-cognitive-runtime-next
+  expression:
+  - path: semantic-source/repository-spec.yaml
+    pointer: /unknowns/material/0
+  superseded_by: null
+artifacts:
+- path: semantic-source/product-topology.yaml
+  sha256: ad01c86c32abc52767d72e96e6b05eefd7d42de01bea55f06b707379c328531d
+  authority_class: candidate
+  non_semantic_pointers:
+  - pointer: /admission/decision_ref
+    reason: Explicit absent decision/value, not a semantic assertion.
+- path: semantic-source/repository-spec.yaml
+  sha256: 23a408eb203f3f2d1df125ec5cdb6f5e50c1838499d2f87419dbb75efcef2833
+  authority_class: candidate
+  non_semantic_pointers: []
+- path: semantic-source/workflow-spec.yaml
+  sha256: 71b294d6e3fb872ee6f5afefd9cf1af673b2b4358c8ec85600a97834793bc5b9
+  authority_class: candidate
+  non_semantic_pointers: []
+unknowns:
+- id: U02R
+  question: Future remote availability and owner/identity continuity verification, not the selected candidate name.
+  owner: Repo factory / applicable product and registry authority
+  blocking: true
+  resolution_needed: Before publication, validate available name, product continuity or distinct identity as applicable,
+    registry and actual authorized scope. Do not ask operator to repeat candidate name selection.
+- id: U03
+  question: Native owner/schema and coordinate support at selected compiler and factory revision.
+  owner: Semantic Compiler CTO and relevant owner
+  blocking: true
+  resolution_needed: Produce genuine authority resolution/projection and native compiler diagnostics; verify workflow
+    coordinate and local contract binding.
+- id: U04
+  question: Local effect class, binding and independent core conformance profile.
+  owner: Cog semantic owner and conformance owner
+  blocking: true
+  resolution_needed: Qualify exact declarations and independent fixtures; no invented global IDs.
+- id: U05
+  question: Factory pin compatibility and declared-product activation path still invokes a Node target.
+  owner: Repo template CTO
+  blocking: true
+  resolution_needed: Prove compatible non-Node path at a current factory revision or route smallest owner-side correction;
+    no bypass.
+- id: U06
+  question: Complete independent original conversation and independent omission/reconstruction review unavailable.
+  owner: Operator and independent reviewer
+  blocking: true
+  resolution_needed: Supply independently bounded transcript and review before claiming full expression fidelity.
+coverage:
+  material_claim_ids:
+  - C01
+  - C02
+  - C03
+  - C04
+  - C05
+  - C06
+  - C07
+  - C08
+  - C09
+  - C10
+  - C11
+  - C12
+  - C13
+  - U01
+  - U02
+  - U03
+  - U04
+  - C14
+  - C15
+  - C16
+  - C17
+  reviewed_full_source: false
+  external_omission_review: not_run
+independent_reconstruction:
+  status: not_run
+  comparison_ref: null

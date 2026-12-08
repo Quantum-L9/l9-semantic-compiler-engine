@@ -1,5 +1,6 @@
 from __future__ import annotations
-from ..engine.errors import TypeMismatch, DimensionMismatch
+
+from ..engine.errors import DimensionMismatch, TypeMismatch
 
 
 def type_and_dimension_check(spec: dict) -> dict:

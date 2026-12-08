@@ -1,0 +1,28 @@
+{
+  "handoff_revision": "0.4",
+  "predecessor_delivered_zip_sha256": "f4714c4f68fb98afaa4ef87d5abc6b435f85b36f5674e6f5e55de6aa918df30c",
+  "intermediate_draft_zip_sha256": "9f8d3022ea5c9283c24f1280e987f8061755b07c366c56c37154b9e9d96330b2",
+  "operator_directive": "It goes to the https://github.com/Quantum-L9/l9-semantic-compiler-engine  cto add a runbook saying to use this as the next build test all the way through to birthing the repo with its new name",
+  "coordinator": "Quantum-L9/l9-semantic-compiler-engine CTO",
+  "target": "Quantum-L9/l9-cognitive-runtime-next",
+  "semantic_roots_revision": "candidate-0.2",
+  "semantic_roots_unchanged": {
+    "semantic-source/product-topology.yaml": "ad01c86c32abc52767d72e96e6b05eefd7d42de01bea55f06b707379c328531d",
+    "semantic-source/repository-spec.yaml": "23a408eb203f3f2d1df125ec5cdb6f5e50c1838499d2f87419dbb75efcef2833",
+    "semantic-source/workflow-spec.yaml": "71b294d6e3fb872ee6f5afefd9cf1af673b2b4358c8ec85600a97834793bc5b9"
+  },
+  "preserved_v0_2_historical_evidence": true,
+  "handoff_changes": [
+    "explicit next build test through qualified regular repository birth; preserve in-flight G1/CEG",
+    "correct intermediate draft coordinator to Semantic Compiler CTO",
+    "separate comparative adoption verdict from technical birth qualification, preserving applicable accepted gates",
+    "correctly distinguish declared product id and product_ref",
+    "reconcile campaign, bootstrap, readme and upstream delta; historical evidence unchanged"
+  ],
+  "native_compilation": "BLOCKED_BEFORE_EXECUTION (historical v0.2 attempt, not retried)",
+  "independent_conformance": "NOT_RUN",
+  "factory_birth": "NOT_RUN",
+  "publication_permissions": "verify under existing governance; no permission expansion",
+  "remote_changes": false,
+  "dispatch_performed": false
+}

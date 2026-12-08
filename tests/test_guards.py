@@ -1,12 +1,13 @@
 import pytest
-from l9_semantic_compiler.engine.compiler import SemanticCompiler, CompilationRequest
-from l9_semantic_compiler.engine.registry import SemanticRegistry
-from l9_semantic_compiler.engine.loader import load_document
+
+from l9_semantic_compiler.engine.compiler import CompilationRequest, SemanticCompiler
 from l9_semantic_compiler.engine.errors import (
-    UnsatisfiedPrecondition,
     OutputPathForbidden,
     RevisionMismatch,
+    UnsatisfiedPrecondition,
 )
+from l9_semantic_compiler.engine.loader import load_document
+from l9_semantic_compiler.engine.registry import SemanticRegistry
 
 
 def req(tmp_path, *, authorized=True, path="x.yaml", digest=None):

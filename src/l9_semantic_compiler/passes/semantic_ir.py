@@ -1,5 +1,6 @@
 from __future__ import annotations
-from ..engine.models import SemanticIR, Coordinate
+
+from ..engine.models import Coordinate, SemanticIR
 
 
 def construct_semantic_ir(

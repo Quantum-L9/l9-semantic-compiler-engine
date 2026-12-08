@@ -41,6 +41,8 @@ import yaml
 REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO / "src"), str(REPO / "tests")]
 
+from test_payload_validation_protocol import _admitting  # noqa: E402
+
 from l9_semantic_compiler.engine.canonical import normalize  # noqa: E402
 from l9_semantic_compiler.engine.registry import CanonicalAuthority  # noqa: E402
 from l9_semantic_compiler.engine.selectors import select_records  # noqa: E402
@@ -51,7 +53,6 @@ from l9_semantic_compiler.passes.payload_validation import (  # noqa: E402
 from l9_semantic_compiler.passes.schema_candidate_v2 import (  # noqa: E402
     CANDIDATE_DIALECT_REF,
 )
-from test_payload_validation_protocol import _admitting  # noqa: E402
 
 REPOSITORY = "Quantum-L9/.github"
 NARROWING_COMMIT = "2349a90b86b2d90ad5b1aa5a026fee58dbec75f3"

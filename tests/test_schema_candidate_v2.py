@@ -1,16 +1,16 @@
 """Independent synthetic tests of the non-admitted candidate-only interpreter."""
 
-from copy import deepcopy
 import inspect
 import tracemalloc
+from copy import deepcopy
 
 import pytest
 
-from l9_semantic_compiler.passes import schema_candidate_v2 as v2
 from l9_semantic_compiler.engine.errors import (
     StructuralValidationFailed,
     UnknownSemanticOperator,
 )
+from l9_semantic_compiler.passes import schema_candidate_v2 as v2
 from l9_semantic_compiler.passes.schema_candidate_v2 import (
     CANDIDATE_DIALECT_REF,
     validate_candidate_composition,
@@ -18,7 +18,6 @@ from l9_semantic_compiler.passes.schema_candidate_v2 import (
     validate_candidate_projection,
 )
 from l9_semantic_compiler.passes.validate import schema_violations
-
 
 DIALECT = {
     "ref": "l9.schema-dialect/candidate-v2@1",

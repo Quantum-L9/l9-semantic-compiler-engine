@@ -1,9 +1,10 @@
 from __future__ import annotations
+
 from typing import Any
 
 from ..engine.canonical import digest, normalize
-from ..engine.models import ArtifactPlan, TargetObservationSet
 from ..engine.errors import SemanticDivergence
+from ..engine.models import ArtifactPlan, TargetObservationSet
 from .observe import project_artifact_plan
 
 

@@ -1,0 +1,20 @@
+{
+  "scope": "candidate artifact integrity and source-derived preflight, not native compilation, conformance, or admission",
+  "three_yaml_roots": "PASS",
+  "operator_acceptance_trace": "PROVISIONAL_CHECKED",
+  "unchanged_behavior_outside_authorized_fields": "PASS",
+  "raw_topology_digest_binding": "PASS",
+  "no_node_gate_action_declaration": "PASS",
+  "final_conformance_preserved": "PASS",
+  "14_witness_inventory": "PASS",
+  "material_unknown_entries": 7,
+  "expression_validator": {
+    "status": "PROVISIONAL_CHECKED",
+    "errors": 0,
+    "exit_code": 2
+  },
+  "native_compilation": "BLOCKED_BEFORE_EXECUTION",
+  "independent_conformance": "NOT_RUN",
+  "factory_birth": "NOT_RUN",
+  "predecessor_zip_sha256": "90f406a0307d5077489d92ccad88dcb7e30d77e33c09435a2906bda7c224e75b"
+}

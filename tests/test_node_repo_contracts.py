@@ -15,6 +15,7 @@ import pytest
 import yaml
 from test_node_birth import _birth_args
 from test_python_node import _cli, _node
+from workflow_calculus_overlay import overlaid_root, overlay_calculus_ref
 
 from l9_semantic_compiler.engine.errors import AmbiguousSemantics, UnresolvedReference
 from l9_semantic_compiler.passes.node_birth import (
@@ -294,6 +295,9 @@ def _specimen_bytes(root):
 
 
 def _repo_contracts(root, out, *extra):
+    root = overlaid_root(
+        root
+    )  # G10: temporary overlaid copy (tests/workflow_calculus_overlay.py)
     from l9_semantic_compiler.cli import main
 
     return main(
@@ -400,6 +404,7 @@ def test_repo_contracts_refuses_a_missing_repository_coordinate(tmp_path, capsys
 
     root = tmp_path / "state"
     shutil.copytree(_AE0, root)
+    overlay_calculus_ref(root / "workflow-spec.yaml")  # G10: temporary copy only
     _rewrite_repository(
         {"repository_path": root / "repository-spec.yaml"},
         lambda r: r["repository"].pop("id"),
@@ -418,6 +423,7 @@ def test_repo_contracts_refuses_output_inside_the_source_tree(tmp_path, capsys):
 
     root = tmp_path / "state"
     shutil.copytree(_AE0, root)
+    overlay_calculus_ref(root / "workflow-spec.yaml")  # G10: temporary copy only
     before = _specimen_bytes(root)
     assert _repo_contracts(root, root / "out") == 2
     assert yaml.safe_load(capsys.readouterr().out)["status"] == "refused"

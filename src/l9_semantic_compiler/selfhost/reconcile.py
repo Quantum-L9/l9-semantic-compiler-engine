@@ -11,6 +11,7 @@ from ..engine.compiler import CompilationRequest, SemanticCompiler
 from ..engine.errors import RevisionMismatch, UnsatisfiedPrecondition
 from ..engine.loader import load_document
 from ..engine.registry import SemanticRegistry
+from ..passes.conformance import REPOSITORY_STRUCTURE_REALIZED
 from ..product.compiler import ProductBuild, compile_product
 
 # The repository projection lowers the product into implementation artifacts (README, AGENTS.md,
@@ -145,7 +146,11 @@ def _resolved_product_build(root: Path) -> ProductBuild:
         authority_lock_path=root / "semantics.lock.yaml",
         contract_catalog_path=root / "contracts/compiler-core.yaml",
     )
-    if not product.resolved:
+    # W2-3: the realization gate is post-build evidence (POST_BUILD_GATES); the self-host
+    # projection is lowered from the manifest and does not wait on it. Only that gate's own
+    # entry is set aside; any other unresolved entry refuses exactly as before.
+    realization = f"resolved_manifest_gate:{REPOSITORY_STRUCTURE_REALIZED}"
+    if not product.resolved and set(product.unresolved) != {realization}:
         manifest = product.product_manifest
         raise UnsatisfiedPrecondition(
             "implementation lowering requires a resolved ProductManifest",

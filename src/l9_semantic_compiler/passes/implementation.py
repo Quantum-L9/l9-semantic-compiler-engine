@@ -20,6 +20,7 @@ every declared semantic rule hold.
 from __future__ import annotations
 
 import ast
+import copy
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -36,9 +37,29 @@ from ..engine.errors import (
     TargetCapabilityInsufficient,
     UnsatisfiedPrecondition,
 )
+from .conformance import POST_BUILD_GATES
+from .declared_selection import (
+    SelectionRefused,
+    SelectionUndeclared,
+    evaluate_selection,
+)
 from .validate import schema_violations
 
 IMPLEMENTATION_IR_SCHEMA = "l9.implementation-ir/v1"
+# l9.implementation-ir/v2 (l9.schema/implementation-ir@2) is a Foundation candidate, not admitted
+# (Quantum-L9/.github#316). It is emitted only under the named pending-admission gate below, from a
+# candidate schema read at an explicit candidate revision; the admitted path above never emits it.
+# Modelled on the PHASE-F1-2 membership-closure gate (#127); the model, not the authority.
+IMPLEMENTATION_IR_V2_SCHEMA = "l9.implementation-ir/v2"
+IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@2"
+IMPLEMENTATION_IR_V1_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@1"
+IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE = (
+    "l9.semantic-compiler.gate/implementation-ir-v2-pending-foundation-admission@1"
+)
+IMPLEMENTATION_IR_V2_PENDING_ADMISSION = "IMPLEMENTATION_IR_V2_PENDING_ADMISSION"
+PUBLIC_PROGRAMMATIC_SURFACES = "public_programmatic_surfaces"
+# l9.schema/implementation-ir@2 interfaces.public_programmatic_surfaces item: exactly these keys.
+PUBLIC_SURFACE_KEYS = ("id", "capability_ref", "contract_ref")
 COMPILATION_PROFILE = "l9.compilation/product-build@1"
 STAGE = "implementation"
 DISPOSITIONS = ("generable", "bound", "unresolved")
@@ -87,6 +108,17 @@ class ImplementationAuthority:
     @property
     def rules(self) -> tuple[str, ...]:
         return tuple(self.schema.get("semantic_rules") or ())
+
+    @property
+    def emits_v2(self) -> bool:
+        """True only for the candidate ``l9.schema/implementation-ir@2`` authority (gate only)."""
+        return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT
+
+    @property
+    def ir_schema(self) -> str:
+        return (
+            IMPLEMENTATION_IR_V2_SCHEMA if self.emits_v2 else IMPLEMENTATION_IR_SCHEMA
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -202,6 +234,38 @@ def manifest_forbidden(manifest: Mapping[str, Any]) -> list[Any]:
     return list(forbidden) if isinstance(forbidden, list) else []
 
 
+def manifest_public_surfaces(manifest: Mapping[str, Any]) -> list[Any] | None:
+    """The manifest's public programmatic surfaces, entry for entry; None when undeclared."""
+    interfaces = _section(manifest, "interfaces")
+    if PUBLIC_PROGRAMMATIC_SURFACES not in interfaces:
+        return None
+    surfaces = interfaces.get(PUBLIC_PROGRAMMATIC_SURFACES)
+    return copy.deepcopy(surfaces) if isinstance(surfaces, list) else surfaces
+
+
+def malformed_public_surfaces(manifest: Mapping[str, Any]) -> list[dict]:
+    """Manifest surface entries the v2 item shape does not admit: missing or extra keys, or not a mapping.
+
+    Under l9.schema/implementation-ir@2 such an entry is an unresolved realization and is never
+    lowered, truncated or completed.
+    """
+    surfaces = manifest_public_surfaces(manifest)
+    if surfaces is None:
+        return []
+    if not isinstance(surfaces, list):
+        return [{"index": None, "reason": "public_programmatic_surfaces is not a list"}]
+    found = []
+    for index, entry in enumerate(surfaces):
+        if not isinstance(entry, Mapping):
+            found.append({"index": index, "reason": "entry is not a mapping"})
+            continue
+        missing = sorted(set(PUBLIC_SURFACE_KEYS) - set(entry))
+        extra = sorted(str(k) for k in set(entry) - set(PUBLIC_SURFACE_KEYS))
+        if missing or extra:
+            found.append({"index": index, "missing": missing, "extra": extra})
+    return found
+
+
 def manifest_consequential(manifest: Mapping[str, Any]) -> list[Any]:
     ops = _section(manifest, "effects").get("consequential_operations") or []
     return list(ops) if isinstance(ops, list) else []
@@ -280,6 +344,15 @@ RECOGNIZED_STAGES = BUILD_STAGES | POST_BUILD_STAGES
 # The one gate a build may set aside, and only when staged records explain every gap behind it.
 UNKNOWNS_GATE = "unresolved_hard_semantic_gaps_empty"
 _GATE_ENTRY = "resolved_manifest_gate:"
+
+
+def _deferred_entries(gate: Mapping[str, Any]) -> set[str]:
+    """The ``unresolved`` entries a failing post-build gate explains, one per gate."""
+    return {
+        f"{_GATE_ENTRY}{name}"
+        for name in POST_BUILD_GATES
+        if name in gate and gate[name] is not True
+    }
 
 
 def _record_failures(index: int, record: Any, unresolved: list[Any]) -> list[str]:
@@ -368,42 +441,82 @@ def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[
     records completely and validly explain every unresolved entry (:func:`_staged_failures`);
     every other gate is judged normally. A manifest without those records cannot say which stage
     an unknown blocks, so the original fail-closed rule stands unchanged for it.
+
+    The Stage 8/12 gates (:data:`POST_BUILD_GATES`) are judged after the build, by
+    :func:`post_build_gate_failures`: they keep ``resolved`` false and block final conformance and
+    admission, but a build does not wait on the conformance apparatus. Only their own failing
+    gate entries are set aside; a ``resolved`` claim beside a failing one is a contradiction.
     """
     gate = manifest.get("resolved_manifest_gate")
     unresolved = manifest.get("unresolved")
     records = manifest.get("unresolved_unknowns", None)
     failures: list[str] = []
+    if not isinstance(gate, Mapping) or not gate:
+        gate_failures = ["resolved_manifest_gate_missing"]
+        deferred: set[str] = set()
+    else:
+        deferred = _deferred_entries(gate)
+        gate_failures = sorted(
+            k
+            for k, passed in gate.items()
+            if passed is not True and k not in POST_BUILD_GATES
+        )
+    # A `resolved` claim beside a failing post-build gate contradicts the gate.
+    contradiction = (
+        ["product_build_resolved_contradiction"] if resolved and deferred else []
+    )
     if "unresolved_unknowns" not in manifest:
-        if not resolved:
+        remaining = (
+            [e for e in unresolved if e not in deferred]
+            if isinstance(unresolved, list)
+            else unresolved
+        )
+        if not resolved and (remaining or not deferred):
             failures.append("product_build_unresolved")
-        if not isinstance(gate, Mapping) or not gate:
-            failures.append("resolved_manifest_gate_missing")
-        else:
-            failures.extend(
-                sorted(k for k, passed in gate.items() if passed is not True)
-            )
-        if unresolved:
+        failures.extend(gate_failures + contradiction)
+        if remaining:
             failures.append("manifest_unresolved_not_empty")
         return failures
     if not isinstance(gate, Mapping) or not gate:
-        failures.append("resolved_manifest_gate_missing")
         gate = {}
-    else:
-        failures.extend(
-            sorted(
-                k
-                for k, passed in gate.items()
-                if passed is not True and k != UNKNOWNS_GATE
-            )
-        )
+    failures.extend(k for k in gate_failures if k != UNKNOWNS_GATE)
     if not isinstance(unresolved, list):
         failures.append("manifest_unresolved_malformed")
         unresolved = []
     failures.extend(_staged_failures(gate, unresolved, records, resolved))
-    if not resolved and not failures and not records:
+    failures.extend(c for c in contradiction if c not in failures)
+    if not resolved and not failures and not records and not deferred:
         # `resolved` is false with no failing gate and no record to explain it: the manifest
         # contradicts itself, and a build never proceeds on an incoherent claim.
         failures.append("product_build_unresolved")
+    return failures
+
+
+def post_build_gate_failures(
+    manifest: Mapping[str, Any], resolved: bool, stage: str
+) -> list[str]:
+    """Refusals that stop a post-build stage: ``final_conformance`` or ``product_admission``.
+
+    ``final_conformance`` is refused by every failing Stage 8/12 gate (:data:`POST_BUILD_GATES`).
+    ``product_admission`` keeps the admission rule unchanged: every failing gate, and a manifest
+    that is not ``resolved``. A build that proceeded past those gates is never accepted on them.
+    """
+    if stage not in POST_BUILD_STAGES:
+        raise InvalidSpec(
+            "not a post-build stage",
+            diagnostics={
+                "stage": stage,
+                "post_build_stages": sorted(POST_BUILD_STAGES),
+            },
+        )
+    gate = manifest.get("resolved_manifest_gate")
+    if not isinstance(gate, Mapping) or not gate:
+        return ["resolved_manifest_gate_missing"]
+    if stage == "final_conformance":
+        return sorted(k for k in POST_BUILD_GATES if k in gate and gate[k] is not True)
+    failures = sorted(k for k, passed in gate.items() if passed is not True)
+    if not resolved:
+        failures.append("manifest_not_resolved")
     return failures
 
 
@@ -767,8 +880,25 @@ def lower_implementation_ir(
         for ref in (conformance_section.get(key) or [])
     ]
     provenance = _section(manifest, "provenance")
+    interfaces: dict[str, Any] = {
+        "actions": actions,
+        "forbidden_actions": manifest_forbidden(manifest),
+    }
+    if authority.emits_v2:
+        # v2 only: an entry the item shape does not admit is an unresolved realization and is
+        # never lowered, truncated or completed, so no IR is produced from this manifest.
+        malformed = malformed_public_surfaces(manifest)
+        if malformed:
+            raise UnsatisfiedPrecondition(
+                "a public programmatic surface entry is an unresolved realization; it is never lowered",
+                diagnostics={"entries": malformed},
+            )
+        # Present exactly when the manifest declares them, preserved entry for entry.
+        surfaces = manifest_public_surfaces(manifest)
+        if surfaces is not None:
+            interfaces[PUBLIC_PROGRAMMATIC_SURFACES] = surfaces
     ir = {
-        "schema": IMPLEMENTATION_IR_SCHEMA,
+        "schema": authority.ir_schema,
         "subject": {
             "product_ref": product.get("id"),
             "product_kind": product.get("kind"),
@@ -788,10 +918,7 @@ def lower_implementation_ir(
                 if binding["target"].get(key) is not None
             },
         },
-        "interfaces": {
-            "actions": actions,
-            "forbidden_actions": manifest_forbidden(manifest),
-        },
+        "interfaces": interfaces,
         "ports": ports,
         "adapters": adapters,
         "composition": {
@@ -822,6 +949,54 @@ def lower_implementation_ir(
             diagnostics={"violations": violations},
         )
     return ir
+
+
+def select_declared_binding(
+    manifest: Mapping[str, Any],
+    *,
+    resolved: bool,
+    authority: ImplementationAuthority,
+    binding_ref: str,
+    product_kinds: Mapping[str, Any] | None,
+) -> dict[str, Any] | None:
+    """W2-RG02: evaluate the target binding's declared ``selection`` block (candidate route only).
+
+    Returns None, changing nothing, unless the authority is the candidate v2 authority (the named
+    pending-admission gate) and the binding declares a ``selection`` block. A manifest that fails
+    the resolved-manifest gate is left to lowering, which refuses it first. A declaration outside
+    the closed vocabulary is never a selection (``InvalidTargetBinding``); a path clause whose
+    declared ``otherwise`` applies refuses the binding (``TargetCapabilityInsufficient``).
+    """
+    if not authority.emits_v2:
+        return None
+    binding = authority.binding(binding_ref)
+    if binding is None or "selection" not in binding:
+        return None
+    if manifest_gate_failures(manifest, resolved):
+        return None
+    if not isinstance(product_kinds, Mapping):
+        raise InvalidTargetBinding(
+            "binding selection needs the admitted product kinds catalog",
+            diagnostics={"binding_ref": binding_ref},
+        )
+    try:
+        return evaluate_selection(
+            manifest,
+            binding_ref=binding_ref,
+            binding=binding,
+            binding_catalog=authority.binding_catalog,
+            product_kinds=product_kinds,
+        )
+    except SelectionUndeclared as error:
+        raise InvalidTargetBinding(
+            "the target binding's declared selection is not evaluable; it is never a selection",
+            diagnostics={"binding_ref": binding_ref, "selection": error.code},
+        ) from None
+    except SelectionRefused as refusal:
+        raise TargetCapabilityInsufficient(
+            f"the target binding's declared selection refuses this product: {refusal.outcome['result']}",
+            diagnostics={"binding_ref": binding_ref, "selection": refusal.outcome},
+        ) from None
 
 
 def realization_blockers(ir: Mapping[str, Any]) -> list[dict]:
@@ -985,6 +1160,21 @@ def _rule_forbidden(c: _RuleContext) -> Iterable[str]:
         yield "forbidden actions differ from the manifest's"
     if set(forbidden or []) & {a.get("action_ref") for a in c.actions()}:
         yield "a forbidden action is an interface action"
+
+
+def _rule_public_surfaces(c: _RuleContext) -> Iterable[str]:
+    interfaces = c.ir.get("interfaces") or {}
+    declared = manifest_public_surfaces(c.manifest)
+    if declared is None:
+        if PUBLIC_PROGRAMMATIC_SURFACES in interfaces:
+            yield "public programmatic surfaces present but the manifest declares none"
+    elif interfaces.get(PUBLIC_PROGRAMMATIC_SURFACES) != declared:
+        yield "public programmatic surfaces differ from the manifest's, entry for entry"
+
+
+def _rule_public_surface_entries(c: _RuleContext) -> Iterable[str]:
+    for entry in malformed_public_surfaces(c.manifest):
+        yield f"public programmatic surface entry {entry.get('index')} is an unresolved realization: {entry}"
 
 
 def _rule_ports_adapters_exact(c: _RuleContext) -> Iterable[str]:
@@ -1243,6 +1433,13 @@ RULE_CHECKS: dict[str, RuleCheck] = {
     "implementation_ir_adds_no_product_meaning_and_is_never_semantic_authority": _rule_no_product_meaning,
 }
 
+# l9.schema/implementation-ir@2 (candidate, gate only): every v1 rule unchanged plus one.
+V2_RULE_CHECKS: dict[str, RuleCheck] = {
+    **RULE_CHECKS,
+    "public_programmatic_surfaces_are_exactly_the_manifest_interfaces_public_programmatic_surfaces_preserved_entry_for_entry_in_order_and_present_exactly_when_the_manifest_declares_them": _rule_public_surfaces,
+    "a_manifest_public_programmatic_surface_entry_lacking_id_capability_ref_or_contract_ref_or_carrying_any_other_key_is_an_unresolved_realization_and_is_never_lowered_truncated_or_completed": _rule_public_surface_entries,
+}
+
 
 def implementation_ir_violations(
     ir: Any,
@@ -1264,7 +1461,7 @@ def implementation_ir_violations(
     context = _RuleContext(ir, manifest, resolved, authority, repo_root)
     violations = []
     for rule in authority.rules:
-        check = RULE_CHECKS.get(rule)
+        check = (V2_RULE_CHECKS if authority.emits_v2 else RULE_CHECKS).get(rule)
         if check is None:
             violations.append(
                 {"rule": rule, "detail": "rule is not implemented by this validator"}

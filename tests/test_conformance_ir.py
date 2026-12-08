@@ -7,10 +7,12 @@ import copy
 import pytest
 from test_fixture_ir import (
     CORPUS,
-    POSITIVE as FIXTURE_IR,
     SPECIMEN,
     _load,
     apply_mutation,
+)
+from test_fixture_ir import (
+    POSITIVE as FIXTURE_IR,
 )
 
 from l9_semantic_compiler.engine.canonical import digest

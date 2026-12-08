@@ -52,6 +52,7 @@ from l9_semantic_compiler.product.compiler import (
     write_implementation_build,
 )
 
+REALIZATION_GAP = "resolved_manifest_gate:repository_structure_realized"
 _BINDING = "l9.binding/python-gate-node@1"
 _IMPLEMENTATION_EVIDENCE = Path("tests/specimens/l9-state-implementation")
 _SCOPE_PORT = "urn:l9:state:port:ScopeAuthorization:1.0"
@@ -243,7 +244,7 @@ def test_validator_implements_exactly_the_canonical_semantic_rules():
     assert set(RULE_CHECKS) == set(authority.rules)
     assert authority.schema["artifact_id"] == "l9.schema/implementation-ir@1"
     assert authority.revision_ref == (
-        "Quantum-L9/.github@dcd9d0092740756c19ac681d399bd438409bdc52"
+        "Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598"
     )
 
 
@@ -286,7 +287,8 @@ def test_l9_state_lowers_to_a_realizable_validated_implementation_ir(tmp_path):
     product, built = _compile(args)
     ir = built.implementation_ir
     topology = yaml.safe_load(Path(args["topology_path"]).read_text())
-    assert product.resolved and built.realizable
+    # W2-3: the specimen's declared roots are unrealized; that named gap is its only one.
+    assert product.unresolved == (REALIZATION_GAP,) and built.realizable
     assert built.receipt["result"] == "pass"
     assert ir["subject"] == {
         "product_ref": "l9.state",
@@ -352,14 +354,14 @@ def test_l9_state_manifest_carries_interfaces_and_effects_exactly(tmp_path):
     args = _state(tmp_path)
     product = compile_product(**args)
     topology = yaml.safe_load(Path(args["topology_path"]).read_text())
-    assert product.resolved
+    assert product.unresolved == (REALIZATION_GAP,)  # W2-3
     assert product.product_manifest["interfaces"] == topology["interfaces"]
     assert product.product_manifest["effects"] == topology["effects"]
 
 
 def test_l9_state_without_implementation_code_is_valid_but_not_realizable(tmp_path):
     product, built = _compile(_state(tmp_path, implementation=False))
-    assert product.resolved and not built.realizable
+    assert product.unresolved == (REALIZATION_GAP,) and not built.realizable  # W2-3
     assert built.receipt["result"] == "unresolved"
     blockers = {b["obligation_ref"] for b in built.blockers}
     assert _SCOPE_PORT not in blockers and len(blockers) == 3 + 4 + 13
@@ -369,7 +371,7 @@ def test_l9_state_without_implementation_code_is_valid_but_not_realizable(tmp_pa
 def test_second_node_is_lowered_by_the_same_generic_code(tmp_path):
     args = _ledger(tmp_path)
     product, built = _compile(args)
-    assert product.resolved, product.unresolved
+    assert product.unresolved == (REALIZATION_GAP,), product.unresolved  # W2-3
     ir = built.implementation_ir
     assert built.realizable and ir["subject"]["product_ref"] == "l9.ledger"
     assert [a["action_ref"] for a in ir["interfaces"]["actions"]] == [
@@ -468,9 +470,27 @@ def _resealed(manifest, mutate):
 def test_unresolved_manifest_is_refused(tmp_path):
     args = _state(tmp_path)
     product = compile_product(**args)
+    # The original case: an unresolved claim with nothing in the manifest to explain it. The
+    # specimen's only gap is now the post-build realization gate (W2-3), so the manifest is
+    # resealed without it to reproduce exactly that case.
+    unexplained = _resealed(
+        product.product_manifest,
+        lambda m: (
+            m["resolved_manifest_gate"].update(repository_structure_realized=True),
+            m.update(unresolved=[]),
+        ),
+    )
     with pytest.raises(UnsatisfiedPrecondition):
         compile_implementation(
-            replace(product, resolved=False),
+            replace(product, product_manifest=unexplained, resolved=False),
+            authority_lock_path=args["authority_lock_path"],
+            repository_path=args["repository_path"],
+            target_binding=_BINDING,
+        )
+    # W2-3: a `resolved` claim beside the failing post-build gate is a contradiction.
+    with pytest.raises(UnsatisfiedPrecondition):
+        compile_implementation(
+            replace(product, resolved=True),
             authority_lock_path=args["authority_lock_path"],
             repository_path=args["repository_path"],
             target_binding=_BINDING,
@@ -535,7 +555,7 @@ def test_contradictory_interface_declarations_are_refused(tmp_path):
         return lower_implementation_ir(
             manifest=manifest,
             topology_ir={**topology_ir, "payload": payload},
-            resolved=True,
+            resolved=product.resolved,  # W2-3: unrealized roots only, judged after the build
             authority=implementation_authority(args["authority_lock_path"]),
             binding_ref=_BINDING,
             repo_root=Path(args["repository_path"]).parent,

@@ -11,7 +11,6 @@ from ..engine.errors import InvalidProfile, TargetObservationFailed
 from ..engine.models import ArtifactPlan, TargetObservation, TargetObservationSet
 from ..engine.owned_regions import observe_owned_regions, parse_region_bundle
 
-
 FILESYSTEM_OBSERVER = "filesystem/v1"
 PROJECTED_OBSERVER = "projected/v1"
 

@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import functools
+import hashlib
 import re
+from importlib import resources
 from typing import Any
+
+import yaml
 
 from ..engine.canonical import digest
 from ..engine.errors import (
@@ -10,6 +15,7 @@ from ..engine.errors import (
     RevisionMismatch,
     UnsatisfiedPrecondition,
 )
+from .conformance import REPOSITORY_STRUCTURE_REALIZED
 
 # Interpreter for the canonical ``l9.schema-definition/v1`` dialect used by Quantum-L9/.github
 # schema artifacts (ProductTopology, projection artifact, composed projection, compiler receipt).
@@ -107,7 +113,16 @@ def _validate_product_manifest_subject(document: dict) -> None:
         raise InvalidSpec(
             "ProductManifest requires a boolean resolved_manifest_gate and an unresolved list"
         )
-    failed = sorted(name for name, passed in gate.items() if passed is not True)
+    # W2-3: the realization gate is post-build evidence (POST_BUILD_GATES); a projection lowered
+    # from the manifest does not wait on the roots the build realizes. Only that gate and its own
+    # unresolved entry are set aside; every other gate and entry refuses exactly as before.
+    realization = f"resolved_manifest_gate:{REPOSITORY_STRUCTURE_REALIZED}"
+    failed = sorted(
+        name
+        for name, passed in gate.items()
+        if passed is not True and name != REPOSITORY_STRUCTURE_REALIZED
+    )
+    unresolved = [entry for entry in unresolved if entry != realization]
     if failed or unresolved:
         raise UnsatisfiedPrecondition(
             "resolved_product_manifest",
@@ -247,6 +262,92 @@ def validate_schema_node(value: Any, descriptor: Any) -> bool:
     return not schema_violations(value, descriptor)
 
 
+# The admitted WorkflowSpec schema (W4-STATE G10). Stage 1 validates every WorkflowSpec against
+# it rather than a hand-kept key list. The packaged file is a byte-exact copy of
+# authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml (asserted by
+# tests/test_workflow_spec_seed_schema.py), bound here by sha256 so altered bytes refuse to load.
+WORKFLOW_SPEC_SCHEMA_REF = "l9.schema/workflow-spec@1"
+_WORKFLOW_SPEC_SCHEMA_RESOURCE = "workflow_spec.schema.yaml"
+_WORKFLOW_SPEC_SCHEMA_SHA256 = (
+    "547e6e3bc1438c46da6dc57848c8c6d111989148b83721f16fb9aa22f941b644"
+)
+_BLANK_RULE = "blank_or_omitted_values_must_not_be_silently_defaulted"
+
+
+@functools.cache
+def workflow_spec_schema() -> dict[str, Any]:
+    """The admitted ``l9.schema/workflow-spec@1`` descriptor, digest-verified."""
+    raw = (
+        resources.files("l9_semantic_compiler")
+        / "resources"
+        / _WORKFLOW_SPEC_SCHEMA_RESOURCE
+    ).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != _WORKFLOW_SPEC_SCHEMA_SHA256:
+        raise InvalidSpec(
+            f"packaged {WORKFLOW_SPEC_SCHEMA_REF} bytes do not match their binding",
+            diagnostics={"schema_ref": WORKFLOW_SPEC_SCHEMA_REF},
+        )
+    schema = yaml.safe_load(raw)
+    if schema.get("artifact_id") != WORKFLOW_SPEC_SCHEMA_REF:
+        raise InvalidSpec(
+            f"packaged schema is not {WORKFLOW_SPEC_SCHEMA_REF}",
+            diagnostics={"schema_ref": WORKFLOW_SPEC_SCHEMA_REF},
+        )
+    return schema
+
+
+def _is_blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _required_problem(
+    value: Any, descriptor: Any, path: str
+) -> tuple[str, str, str] | None:
+    """The first omitted or blank required field as ``(field, problem, rule)``, else None.
+
+    Walks every object the descriptor declares ``required`` for, at any depth reached through
+    ``properties``. A required field that is absent is ``required field missing``; one that is
+    present but null or blank is refused under the schema's rule against silently defaulting a
+    blank or omitted value, never treated as present.
+    """
+    if not isinstance(descriptor, dict) or not isinstance(value, dict):
+        return None
+    for key in descriptor.get("required", []) or []:
+        field = f"{path}.{key}" if path else key
+        if key not in value:
+            return field, "required field missing", "required"
+        if _is_blank(value[key]):
+            return field, "required field is blank", _BLANK_RULE
+    for key, child in (descriptor.get("properties") or {}).items():
+        if key in value:
+            found = _required_problem(
+                value[key], child, f"{path}.{key}" if path else key
+            )
+            if found:
+                return found
+    return None
+
+
+def _validate_workflow_spec(document: dict) -> None:
+    schema = workflow_spec_schema()
+    problem = _required_problem(document, schema, "")
+    if problem is None:
+        violations = schema_violations(document, schema)
+        if violations:
+            where, _, detail = violations[0].partition(": ")
+            problem = (where.removeprefix("$.").removeprefix("$"), detail, "type")
+    if problem is not None:
+        field, detail, rule = problem
+        raise InvalidSpec(
+            f"WorkflowSpec {field}: {detail} ({WORKFLOW_SPEC_SCHEMA_REF})",
+            diagnostics={
+                "schema_ref": WORKFLOW_SPEC_SCHEMA_REF,
+                "field": field,
+                "rule": rule,
+            },
+        )
+
+
 SEED_SCHEMAS = {
     "l9.product-topology/v1",
     "l9.repository-semantics/v1",
@@ -293,16 +394,7 @@ def validate_seed(document: dict) -> None:
             if k not in document:
                 raise InvalidSpec(f"RepositorySpec missing {k}")
     elif schema == "l9.workflow-spec/v1":
-        for k in (
-            "workflow",
-            "inputs",
-            "preconditions",
-            "passes",
-            "outputs",
-            "receipts",
-        ):
-            if k not in document:
-                raise InvalidSpec(f"WorkflowSpec missing {k}")
+        _validate_workflow_spec(document)
         ordinals = [p["ordinal"] for p in document["passes"]]
         if ordinals != sorted(ordinals):
             raise InvalidSpec("workflow pass order is not monotonic")

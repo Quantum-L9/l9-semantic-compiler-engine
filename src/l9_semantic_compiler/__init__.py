@@ -1,4 +1,4 @@
-from .engine.compiler import SemanticCompiler, CompilationRequest
+from .engine.compiler import CompilationRequest, SemanticCompiler
 from .engine.models import (
     CompilationFailure,
     CompilationResult,

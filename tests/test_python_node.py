@@ -25,7 +25,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from test_implementation import _BINDING, _ledger, _rewrite_topology, _state
 
 from l9_semantic_compiler.cli import main
@@ -44,6 +43,7 @@ from l9_semantic_compiler.engine.errors import (
 )
 from l9_semantic_compiler.engine.models import TargetIR
 from l9_semantic_compiler.passes import python_node
+from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from l9_semantic_compiler.passes.plan import construct_artifact_plan
 from l9_semantic_compiler.passes.python_node import lower_python_node, module_for_source
 from l9_semantic_compiler.product import compiler as product_compiler
@@ -86,6 +86,8 @@ _LEDGER_ACTIONS = (
 # ─────────────────────────────────────────────────────────────────────────────
 # Fixtures
 # ─────────────────────────────────────────────────────────────────────────────
+
+REALIZATION_GAP = "resolved_manifest_gate:repository_structure_realized"  # W2-3
 
 
 def _state_with_registration_symbol(tmp_path):
@@ -254,7 +256,8 @@ def test_state_node_is_generated_with_bound_behavior(tmp_path):
     product, implementation = _stages(args)
     build = _node_from(args, product, implementation)
     ir = implementation.implementation_ir
-    assert product.resolved and implementation.realizable
+    # W2-3: the fixture's declared roots are unrealized; that named gap is its only one.
+    assert product.unresolved == (REALIZATION_GAP,) and implementation.realizable
     assert build.manifest["product_ref"] == "l9.state"
     assert build.manifest["package"] == "l9_state_node"
     assert build.manifest["authority_status"] == "candidate_not_admitted"
@@ -439,8 +442,11 @@ def test_n01_forged_implementation_ir_digest(ledger):
 
 def test_n02_unresolved_product_manifest(ledger):
     args, product, implementation = ledger
+    # W2-3: an unrealized root alone no longer refuses a build, so the unresolved product is
+    # witnessed by the claim its manifest does not support: `resolved` beside a failing gate.
+    assert product.unresolved == (REALIZATION_GAP,)
     with pytest.raises(StructuralValidationFailed):
-        _node_from(args, replace(product, resolved=False), implementation)
+        _node_from(args, replace(product, resolved=True), implementation)
 
 
 def test_n03_unsupported_product_kind(ledger, monkeypatch):

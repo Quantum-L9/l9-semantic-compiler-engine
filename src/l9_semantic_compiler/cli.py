@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import argparse
-import re
 import hashlib
 import json
+import re
 import sys
-from pathlib import Path
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -24,19 +24,37 @@ from .engine.errors import (
     OutputPathForbidden,
     RevisionMismatch,
     SemanticCompilerError,
+    UnsatisfiedPrecondition,
 )
 from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
 from .engine.registry import CanonicalAuthority, SemanticRegistry
+from .passes.binding_selection import resolve_target_binding, select_target_binding
+from .passes.birth_ready import verify_birth_ready
+from .passes.implementation import IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE
+from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .passes.projection import (
+    MEMBERSHIP_CLOSURE_OPERATION,
+    MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+    MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE,
+    membership_closure_gate,
     projection_coordinates,
     result_from_criteria,
     verify_projection_artifact,
 )
+from .passes.repository_projection import (
+    REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE,
+    repository_projection_gate,
+)
 from .passes.validate import validate_seed
-from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
+from .product.birth_closure import (
+    clear_birth_closure,
+    compile_birth_closure,
+    write_birth_closure,
+)
 from .product.compiler import (
+    candidate_implementation_authority,
     check_repo_contracts,
     clear_implementation_build,
     clear_node_build,
@@ -46,21 +64,14 @@ from .product.compiler import (
     compile_repo_contracts,
     generate_product_lock,
     implementation_authority,
+    implementation_v2_gate,
     verify_node_build,
     write_implementation_build,
     write_node_build,
     write_product_build,
     write_repo_contracts,
 )
-from .product.birth_closure import (
-    clear_birth_closure,
-    compile_birth_closure,
-    write_birth_closure,
-)
-from .passes.binding_selection import resolve_target_binding, select_target_binding
-from .passes.birth_ready import verify_birth_ready
 from .selfhost.reconcile import reconcile
-
 
 NODE_INPUT_FILES = {
     "topology": "product-topology.yaml",
@@ -69,6 +80,8 @@ NODE_INPUT_FILES = {
     "authority_lock": "semantics.lock.yaml",
     "contract_catalog": "contracts/compiler-core.yaml",
 }
+# Inputs a product may omit: absent unless its RepositorySpec declares the matching source surface.
+OPTIONAL_NODE_INPUTS = frozenset({"contract_catalog"})
 
 
 def _node_inputs(args) -> dict:
@@ -105,6 +118,40 @@ def _node_inputs(args) -> dict:
             )
         resolved[name] = rebased
     return resolved
+
+
+def _require_node_inputs(inputs: dict, source_root: str | None) -> None:
+    """Refuse, naming every absent file, when a required declaration input is missing.
+
+    Never a traceback from whichever reader happens to open it first. Callers run this only after
+    clearing earlier evidence in the output directory, so a refusal never sits beside a stale build.
+    The contract catalog is optional: the compiler consumes it only when the RepositorySpec declares
+    a compiler_core_contract_catalog surface.
+    """
+    root = Path(source_root).resolve() if source_root else None
+    missing = {
+        name: path
+        for name, path in inputs.items()
+        if name not in OPTIONAL_NODE_INPUTS and not path.is_file()
+    }
+    if missing:
+        labels = {name: _input_label(path, root) for name, path in missing.items()}
+        raise UnsatisfiedPrecondition(
+            "required declaration inputs are missing: " + ", ".join(labels.values()),
+            diagnostics={
+                "missing": list(labels.values()),
+                "inputs": labels,
+                "source_root": str(root) if root else None,
+            },
+        )
+
+
+def _input_label(path: Path, root: Path | None) -> str:
+    """The input as the caller can find it: relative to ``--source-root`` when it lies under it."""
+    resolved = path.resolve()
+    if root is not None and resolved.is_relative_to(root):
+        return resolved.relative_to(root).as_posix()
+    return str(path)
 
 
 def _refusal(exc: SemanticCompilerError) -> dict:
@@ -226,6 +273,30 @@ def main(argv=None):
         required=True,
         help="admitted target binding coordinate, e.g. l9.binding/python-gate-node@1",
     )
+    ib.add_argument(
+        "--pending-admission-gate",
+        default=None,
+        help=(
+            "emit the candidate l9.implementation-ir/v2 from the candidate schema at "
+            "--candidate-authority-revision; the value must be "
+            f"{IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE}. Output is labelled pending "
+            "admission, claims no operational realization, and no admitted consumer reads it. "
+            "Without it the admitted v1 output is produced, unchanged."
+        ),
+    )
+    ib.add_argument(
+        "--candidate-authority-root",
+        default=None,
+        help=(
+            "Quantum-L9/.github object store holding the v2 candidate (requires the gate); "
+            "separate from --authority-root, which keeps verifying the admitted lock"
+        ),
+    )
+    ib.add_argument(
+        "--candidate-authority-revision",
+        default=None,
+        help="exact Quantum-L9/.github commit of the v2 candidate (requires the gate and --authority-root)",
+    )
     nb = sub.add_parser(
         "node-build",
         help="Stages 13-15: ProductManifest -> ImplementationIR -> Python Gate Node package",
@@ -302,6 +373,16 @@ def main(argv=None):
         default=None,
         help="retired in 0.14.0 (ADR-0005): AGENTS.md is compiled; declare product prose instead",
     )
+    rc.add_argument(
+        "--pending-admission-gate",
+        default=None,
+        help=(
+            "W2-RG06: plan the RepositorySpec /projection_compilation outputs as candidates "
+            f"under {REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE}; the calculus "
+            "l9.repository-projection/v1 is not admitted, so without this every output is "
+            "reported unresolved. Writes nothing extra; never claims admission."
+        ),
+    )
     bc = sub.add_parser(
         "birth-closure",
         help="Birth requirements and, when required, the conformance closure (ADR-0007)",
@@ -369,6 +450,7 @@ def main(argv=None):
     pj.add_argument("request")
     cm = sub.add_parser("compose")
     cm.add_argument("request")
+    gated = [pj, cm]
     synthesize = sub.add_parser(
         "schema-synthesize",
         help="generate non-authoritative schema candidates from explicitly pinned inputs",
@@ -420,6 +502,18 @@ def main(argv=None):
             )
         else:
             ap.add_argument("--artifact", required=True)
+        gated.append(ap)
+    for gp in gated:
+        gp.add_argument(
+            "--pending-admission-gate",
+            default=None,
+            help=(
+                "compile a candidate profile that uses the pending-admission "
+                f"{MEMBERSHIP_CLOSURE_OPERATION} selector operation; the value must be "
+                f"{MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE}. Output is labelled pending "
+                "admission and never claims admitted status. Without it the operation is refused."
+            ),
+        )
     derive = sub.add_parser(
         "schema-derive",
         help="observe a profile pair's selected payloads; never emits a schema",
@@ -442,6 +536,36 @@ def main(argv=None):
         "--observations-out",
         help="optional new file for the non-normative observation report (JSON)",
     )
+    ppo = sub.add_parser(
+        "pattern-port-obligations",
+        help="derive pending-admission port_obligation_ir from explicitly selected patterns",
+        description=(
+            "Lower explicitly selected, admitted architecture patterns through "
+            "l9.derivation/pattern-to-port-obligations@1 using the lock's pinned catalogs. "
+            "port_obligation_ir is a pending Foundation candidate: output is produced only "
+            "with --pending-admission-gate and never claims admitted status. A selection is "
+            "never inferred: it is --selection, else the topology's "
+            "architecture.required_pattern_refs, else refused."
+        ),
+    )
+    ppo.add_argument("--authority-lock", default="semantics.lock.yaml")
+    ppo.add_argument(
+        "--topology", help="ProductTopology whose declared selection is used"
+    )
+    ppo.add_argument(
+        "--selection",
+        action="append",
+        default=None,
+        help="selected pattern id (repeatable)",
+    )
+    ppo.add_argument("--pending-admission-gate", default=None)
+    ppo.add_argument("--out", help="optional new file for the IR (JSON)")
+    ppo.add_argument(
+        "--with-binding-satisfaction",
+        action="store_true",
+        help="also resolve each obligation against the pinned binding catalog and the "
+        "--topology (pending admission); output is {port_obligation_ir, binding_satisfaction}",
+    )
     args = p.parse_args(argv)
     if args.cmd == "schema-synthesize":
         from .candidate_synthesis_cli import schema_synthesize_command
@@ -455,6 +579,8 @@ def main(argv=None):
         return _schema_synthesis_diagnose_command(args)
     if args.cmd == "schema-derive":
         return _schema_derive_command(args)
+    if args.cmd == "pattern-port-obligations":
+        return _pattern_port_obligations_command(args)
     if args.cmd in (
         "project",
         "compose",
@@ -532,15 +658,19 @@ def main(argv=None):
         )
         return 0
     if args.cmd == "product-build":
-        b = compile_product(
-            topology_path=args.topology,
-            repository_path=args.repository_spec,
-            workflow_path=args.workflow_spec,
-            authority_lock_path=args.authority_lock,
-            contract_catalog_path=args.contract_catalog,
-            authority_root=args.authority_root,
-        )
-        paths = write_product_build(b, args.output_dir)
+        try:
+            b = compile_product(
+                topology_path=args.topology,
+                repository_path=args.repository_spec,
+                workflow_path=args.workflow_spec,
+                authority_lock_path=args.authority_lock,
+                contract_catalog_path=args.contract_catalog,
+                authority_root=args.authority_root,
+            )
+            paths = write_product_build(b, args.output_dir)
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
         print(
             yaml.safe_dump(
                 {
@@ -555,7 +685,23 @@ def main(argv=None):
     if args.cmd == "implementation-build":
         # A refusal must never leave an earlier run's receipt claiming this directory passed.
         clear_implementation_build(args.output_dir)
+        candidate = None
         try:
+            if args.pending_admission_gate is not None:
+                # Refused before any input is read when the gate value is unknown.
+                implementation_v2_gate(args.pending_admission_gate)
+            elif (
+                args.candidate_authority_revision is not None
+                or args.candidate_authority_root is not None
+            ):
+                raise InvalidRequest(
+                    "a candidate authority is read only under the pending-admission gate",
+                    diagnostics={
+                        "candidate_authority_revision": args.candidate_authority_revision,
+                        "candidate_authority_root": args.candidate_authority_root,
+                        "gate": IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
+                    },
+                )
             product = compile_product(
                 topology_path=args.topology,
                 repository_path=args.repository_spec,
@@ -564,11 +710,19 @@ def main(argv=None):
                 contract_catalog_path=args.contract_catalog,
                 authority_root=args.authority_root,
             )
+            if args.pending_admission_gate is not None:
+                candidate = candidate_implementation_authority(
+                    args.authority_lock,
+                    gate=args.pending_admission_gate,
+                    authority_root=args.candidate_authority_root,
+                    candidate_revision=args.candidate_authority_revision,
+                )
             built = compile_implementation(
                 product,
                 authority_lock_path=args.authority_lock,
                 repository_path=args.repository_spec,
                 target_binding=args.target_binding,
+                candidate=candidate,
             )
             paths = write_implementation_build(built, args.output_dir)
         except SemanticCompilerError as exc:
@@ -584,18 +738,32 @@ def main(argv=None):
                 )
             )
             return 2
-        print(
-            yaml.safe_dump(
-                {
-                    "status": "realizable" if built.realizable else "unresolved",
-                    "realization_blockers": [
-                        b["obligation_ref"] for b in built.blockers
-                    ],
-                    "files": [str(p) for p in paths],
-                },
-                sort_keys=True,
+        report = {
+            "status": "realizable" if built.realizable else "unresolved",
+            "realization_blockers": [b["obligation_ref"] for b in built.blockers],
+            "files": [str(p) for p in paths],
+        }
+        if candidate is not None:
+            # Only under the gate, so default output is unchanged. Never "realizable": a candidate
+            # IR claims no admission and no operational realization.
+            report["status"] = (
+                "pending_admission"
+                if built.realizable
+                else "pending_admission_unresolved"
             )
-        )
+            report["pending_admission"] = {
+                "gate": candidate.label["gate"],
+                "status": candidate.label["status"],
+                "admitted": False,
+                "operational_realization": "not_claimed",
+                "candidate_authority_revision": candidate.label[
+                    "candidate_authority_revision"
+                ],
+                "admitted_authority_revision": candidate.label[
+                    "admitted_authority_revision"
+                ],
+            }
+        print(yaml.safe_dump(report, sort_keys=True))
         return 0 if built.realizable else 2
     if args.cmd == "node-build":
         out = Path(args.output_dir)
@@ -622,6 +790,11 @@ def main(argv=None):
         clear_implementation_build(out / "implementation")
         clear_node_build(out / "node")
         clear_birth_closure(out)
+        try:
+            _require_node_inputs(inputs, args.source_root)
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
         report: dict = {}
         try:
             product = compile_product(
@@ -744,6 +917,7 @@ def main(argv=None):
                 )
             # A refusal must never leave an earlier run's closure claiming this product has one.
             clear_birth_closure(out)
+            _require_node_inputs(inputs, args.source_root)
             closure = compile_birth_closure(
                 topology_path=inputs["topology"],
                 repository_path=inputs["repository_spec"],
@@ -802,6 +976,9 @@ def main(argv=None):
                     "repo-contracts output must not be inside the product source tree",
                     diagnostics={"output_dir": str(out)},
                 )
+            if args.pending_admission_gate is not None:
+                # Refused before any input is read when the gate value is unknown.
+                repository_projection_gate(args.pending_admission_gate)
             if args.agents_md is not None:
                 # ADR-0005: AGENTS.md is compiled; hand-written AGENTS.md text is no input.
                 raise InvalidRequest(
@@ -824,6 +1001,7 @@ def main(argv=None):
                 repository_path=args.repository_spec,
                 workflow_path=args.workflow_spec,
                 authority_lock_path=args.authority_lock,
+                pending_admission_gate=args.pending_admission_gate,
             )
             if args.check:
                 drift = check_repo_contracts(contracts, out)
@@ -867,6 +1045,7 @@ def main(argv=None):
                         {"field": u["field"], "blocks": u["blocks"]}
                         for u in contracts.unknowns
                     ],
+                    "projection": contracts.projection,
                 },
                 sort_keys=True,
             )
@@ -948,6 +1127,58 @@ def _emit_failure(
     )
     print(yaml.safe_dump(asdict(failure), sort_keys=True))
     return 2
+
+
+def _pattern_port_obligations_command(args) -> int:
+    """Derive pending-admission port_obligation_ir; refuse without an explicit selection."""
+    from .passes.pattern_port_obligations import (
+        derive_from_lock,
+        selection_from_topology,
+    )
+
+    try:
+        lock_path = Path(args.authority_lock)
+        lock = load_document(lock_path).document
+        topology = (
+            load_document(args.topology).document if args.topology is not None else None
+        )
+        selection = (
+            args.selection
+            if args.selection is not None
+            else selection_from_topology(topology)
+        )
+        subject = None
+        if isinstance(topology, dict) and isinstance(topology.get("product"), dict):
+            subject = {"product_ref": topology["product"].get("id")}
+        ir = derive_from_lock(
+            lock=lock if isinstance(lock, dict) else {},
+            lock_root=lock_path.resolve().parent,
+            selection=selection,
+            subject=subject,
+            pending_admission_gate=args.pending_admission_gate,
+        )
+        output: dict = ir
+        if args.with_binding_satisfaction:
+            from .passes.obligation_binding_satisfaction import resolve_from_lock
+
+            output = {
+                "port_obligation_ir": ir,
+                "binding_satisfaction": resolve_from_lock(
+                    lock=lock if isinstance(lock, dict) else {},
+                    lock_root=lock_path.resolve().parent,
+                    port_obligation_ir=ir,
+                    topology=topology if isinstance(topology, dict) else None,
+                    pending_admission_gate=args.pending_admission_gate,
+                ),
+            }
+    except SemanticCompilerError as exc:
+        return _emit_failure(exc, "pattern-port-obligations")
+    raw = json.dumps(output, sort_keys=True, indent=1) + "\n"
+    if args.out:
+        Path(args.out).write_text(raw, encoding="utf-8")
+    else:
+        sys.stdout.write(raw)
+    return 0
 
 
 def _schema_synthesis_diagnose_command(args) -> int:
@@ -1038,6 +1269,16 @@ def _schema_derive_command(args) -> int:
 
 def _projection_command(args) -> int:
     """Canonical projection/composition surface: 0 complete PASS, 3 produced but not PASS, 2 failed."""
+    try:
+        with membership_closure_gate(args.pending_admission_gate):
+            return _gated_projection_command(args)
+    except SemanticCompilerError as exc:
+        # An unknown gate value, refused before any request is read.
+        return _emit_failure(exc, args.cmd)
+
+
+def _gated_projection_command(args) -> int:
+    """The projection commands, inside the caller's membership-closure gate (default: none)."""
     document = None
     try:
         if args.cmd in ("projection-coordinates", "verify-projection"):
@@ -1077,13 +1318,23 @@ def _projection_command(args) -> int:
             outcome = compiler.compose(CompositionRequest.from_dict(document))
     except SemanticCompilerError as exc:
         return _emit_failure(exc, args.cmd, document)
+    report = {
+        "status": outcome.status,
+        "operation": outcome.operation,
+        "result": outcome.result,
+        "governing_coordinates": outcome.governing_coordinates,
+    }
+    if args.pending_admission_gate is not None:
+        # Only under the opt-in, so default output is unchanged. A label, never admission.
+        report["pending_admission"] = {
+            "gate": args.pending_admission_gate,
+            "operation": MEMBERSHIP_CLOSURE_OPERATION,
+            "status": MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
+        }
     print(
         yaml.safe_dump(
             {
-                "status": outcome.status,
-                "operation": outcome.operation,
-                "result": outcome.result,
-                "governing_coordinates": outcome.governing_coordinates,
+                **report,
                 "artifacts": [
                     {
                         "ref": e.ref,

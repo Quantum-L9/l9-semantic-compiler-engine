@@ -1,0 +1,311 @@
+# Candidate semantic authoring input; NOT a registered L9 schema or compiled IR.
+# No implementation, admission, or product classification is asserted.
+status: proposed
+subject:
+  repository: Quantum-L9/l9-cognitive-runtime
+  donor_revision: 50621935a3b745c52313f443fd802212b6a5daa9
+  proposed_semantic_owner: Quantum-L9/l9-cognitive-runtime
+  proposed_scope: mission_bound_cognitive_demand
+  proposed_product_identity: l9.cognitive-runtime
+  product_kind_decision:
+    status: unresolved
+    preferred_candidate: dependency
+    preferred_archetype: l9.dependency-archetype/semantic-subsystem@1
+    rationale: >-
+      Pure reusable computation consumed inside an existing host; no independently
+      deployed runtime or remote invocation is needed for the initial witness.
+    acceptance: >-
+      Operator/GAR confirm an installable reusable product is necessary after
+      comparison with the existing host and specialist implementation. If not,
+      place the residual behavior with its existing lawful owner or retire it.
+    required_pattern_if_selected: l9.pattern/dependency-package@1
+    alternative: No separate product; realize in an existing appropriate owner.
+  authority:
+    repository: Quantum-L9/.github
+    observed_main: 7ed3ac561c24443b4d687511beab8be940ef527f
+    admitted_release: v3.47.0
+    admitted_revision: 95015fcb19fa5125073d38b1f706088676853598
+    admission_record: docs/adr/ADR-044-admission-of-v3.47.0-stage-provider-bindings-v2.md
+    excluded_successor: v3.48.0 (candidate, not admitted at observed main)
+    resolver_receipt: null
+    gar_projection_replay: not_run
+  compiler_observation:
+    repository: Quantum-L9/l9-semantic-compiler-engine
+    revision: 6bc49d8036de663f6baa2c405c0e4347829fd45e
+    foundation_binding_evidence: semantics.lock.yaml
+    compile_profile_candidate: l9.compilation/product-build@1
+    compilation_status: not_run
+  adjacent_observations:
+    - repository: Quantum-L9/Cursor-Governance
+      revision: 37f54da16cfeabd6e9c77fc5548c378f6e61e0d9
+      path: ops/autonomy/host_binding.py
+      observation: Verifies host bindings; projection activation does not grant permission.
+    - repository: Quantum-L9/L9-Ops-MCP
+      revision: e372d303ee03cefc56f0179098eb6a2ebb011257
+      path: src/l9_ops_mcp/hydrator.py
+      observation: External context acquisition and token budget allocation are distinct from typed mission demand.
+
+purpose:
+  statement: >-
+    Compile the remaining declared cognitive and contextual requirements for an
+    externally resolved mission against its verified applicable baseline, and
+    evaluate the fulfillment of those requirements without expanding authority.
+  success_boundary: >-
+    Completeness relative to the exact declared applicable requirements only;
+    not a guarantee of correct reasoning, exhaustive real-world knowledge,
+    capability invocability, task execution, or independent acceptance.
+  non_goals:
+    - Natural-language intent interpretation as authoritative truth
+    - Strategic action selection or architectural judgment
+    - A second capability catalog, semantic compiler, authority resolver, or projection producer
+    - Context retrieval, memory writes, source-of-truth acquisition, or provider selection
+    - Host binding, mode activation, permission checks as an authority owner, or delegation
+    - Agent orchestration, scheduling, execution, publication, deployment, or merge
+    - Durable state, hosted service, database, graph, new transport, or LLM in the deterministic core
+    - Migration of the donor's historical constitutional kernels or fixed phase doctrine
+
+ownership:
+  proposed_local:
+    - Relation between declared mission requirements and independently verified applicable coverage
+    - Derived residual demand for requirements that are not demonstrated satisfied
+    - Preservation of requirement, satisfaction predicate, source and witness association
+    - Re-evaluation when material mission or demand coordinates change
+    - Deterministic, bounded task-specific result representation
+  inherited_or_external:
+    global_semantics: Quantum-L9/.github
+    semantic_projection_and_lowering: Quantum-L9/l9-semantic-compiler-engine
+    resolved_mission_intent: authorized originating caller or relevant cognition
+    host_skill_binding_and_authorization: existing governance and applicable skill owners
+    capability_and_requirement_resolution: existing semantic owners and applicable resolvers
+    evidence_and_source_authenticity: originating evidence owner and applicable independent verifier
+    context_acquisition: authorized external host and source owners
+    independent_outcome_assessment: applicable Evidence Review, Assurance and Conformance owners
+    campaign_continuity: existing Work State owner
+  binding_rule: >-
+    Cog consumes existing verified records and applicable resolution results;
+    it does not treat untrusted labels, raw memory, a provider name, or its own
+    deterministic output as proof of authority or permission.
+
+# Names below are proposals local to the candidate product, not global registrations.
+local_capability_candidate:
+  id: l9.cognitive-runtime.capability/mission-demand
+  semantic_owner: Quantum-L9/l9-cognitive-runtime
+  semantic_scope: mission_bound_cognitive_demand
+  purpose: Compute and close bounded, declared residual cognitive requirements.
+  effect_class_candidate: derived_artifact_production
+  requires:
+    capabilities: [] # No new independent semantic capability dependency asserted.
+    contracts:
+      - l9.contract/requirement-resolution@1
+      - l9.contract/semantic-resolution@1
+      - l9.contract/authority-boundary@1
+      - l9.contract/semantic-ownership@1
+      - l9.contract/unknown-and-degradation@1
+      - l9.contract/provenance-and-coordinate@1
+      - l9.contract/hard-constraint@1
+      - l9.contract/derived-artifact@1
+  authorization_requirements: Resolve the existing caller's scope and authority externally; no new authorization condition is asserted.
+  local_contract_candidate: l9.cognitive-runtime.contract/mission-demand@1
+  note: Confirm local effect-class definition and exact contract grammar with owner before native compilation. Empty capabilities list is not proof of no dependencies; all declared source/closure inputs must resolve.
+
+behavior:
+  input_semantics:
+    mission:
+      required: [exact_subject_identity, resolved_objective, authorized_scope, constraints, governing_coordinates]
+      rule: No raw prompt or keyword classifier can establish intent, authorization or a new requirement by itself.
+    baseline:
+      required: [applicable_host_and_skill_bindings, verified_binding_evidence, currentness_coordinates]
+      rule: >-
+        Mandatory baseline obligations persist whether or not they are relevant to
+        the incremental request. Absent, stale or unverified applicable mandatory
+        coverage is not silently accepted or dropped.
+    declarations:
+      required: [applicable_requirement_sources, selected_capability_declarations, resolved_dependency_closure, declared_activation_conditions]
+      rule: >-
+        Applicability and selected capabilities come from the originating authorized
+        cognition and owner-declared conditions. Reuse existing requirement and
+        capability-resolution semantics; unresolved selection stays unresolved.
+        An unknown condition that may introduce a hard requirement cannot be ignored.
+    evidence:
+      required: [exact_witness_references, source_coordinates, verification_basis, applicable_satisfaction_results]
+      rule: >-
+        Satisfaction is evaluated only through the requirement owner's declared
+        predicate and applicable trusted verification results. Caller-provided
+        satisfied=true, hashes alone, search ranking, and schema-valid text do not
+        establish authenticity or currentness.
+    budgets:
+      owner: caller
+      rule: Budget may bound output or cause explicit refusal; it cannot silently truncate a hard obligation.
+
+  semantic_model:
+    requirements:
+      use: Existing l9.requirement-model/global@1 entry semantics and applicable scoped owner contracts.
+      classes: Do not introduce a new global class. Context facts are witnesses to owner-declared satisfaction/evidence conditions where this is faithful.
+      deduplication: Merge only requirements proven semantically equivalent; preserve every originating reference and all applicable constraints.
+      conflicts: Preserve both conflicting inputs and use existing resolution algebra; do not resolve by input order.
+      local_extension_trigger: If information needs cannot be faithfully expressed using existing requirement predicates and evidence requirements, specify the smallest Cog-local relation and counterexample first.
+    declared_requirement_closure:
+      meaning: >-
+        All applicable mandatory baseline, mission-specific and transitive
+        capability/contract requirements from the exact owner-resolved inputs.
+        Conditional requirements participate only under verified conditions;
+        material unresolved conditions remain explicit.
+    satisfied_coverage:
+      meaning: >-
+        Requirements from the declared closure whose owner-defined satisfaction
+        predicate is established by applicable, compatible, current and verified
+        witnesses. A matching identifier without a satisfying witness is not coverage.
+    residual_demand:
+      meaning: >-
+        Applicable declared requirements for which satisfaction is not established;
+        preserve hardness, dependencies, predicate, provenance and reason for missing
+        or incompatible evidence. Keep unresolved applicability separate from
+        established demand. Optional opportunities do not block hard closure.
+      conceptual_relation: Residual = DeclaredApplicableRequirements minus ProvenSatisfiedRequirements
+      qualification: Difference is over resolved semantic identity and predicate satisfaction, not string or set equality alone.
+    demand_identity:
+      binds: [mission_subject_and_scope, resolved_intent_coordinates, applicable_requirement_closure, applicable_source_and_contract_coordinates, demand_semantics_version]
+      excludes: [irrelevant_context, witness_order, transient_coverage_progress]
+      rule: >-
+        Use applicable existing canonicalization and digest law. If a material
+        mission, requirement, applicability or governing coordinate changes, the
+        old demand cannot be used as current. Changes only to fulfillment evidence
+        update coverage/result coordinates, not the demand identity unless they
+        materially change declared applicability or requirements.
+    coverage_result:
+      binds: [demand_identity, exact_witness_coordinates, verification_results, unmet_requirements, unresolved_applicability, result_coordinates]
+      rule: >-
+        Report exact coverage and remaining demand. A resolved requirement closure
+        is evidence of declared preparation only, never authority to invoke a
+        capability or proof of task completion.
+    resolution:
+      source: semantics/resolution_model.yaml
+      outcomes:
+        resolved: All applicable hard declared requirements are established satisfied, with no material unresolved applicability or hard conflict.
+        unresolved: Required input, owner, evidence, activation condition or currentness is not established.
+        incompatible: Candidate witness or realization is established incompatible with a declared requirement; preserve the exact conflict.
+        unsat: Applicable hard constraints are proven to have no satisfying resolution, not merely missing evidence.
+        ambiguous: Multiple materially distinct interpretations remain without a governing selection rule.
+      note: Reuse the canonical result algebra; do not invent a second global result enum. Optional preference evaluation is separate from hard feasibility.
+
+  workflow_intent:
+    # This is product behavior, not an execution scheduler or a compiled WorkflowSpec.
+    - phase: bind
+      consumes: [mission, baseline, declarations]
+      produces: [exact_source_bound_mission, unresolved_coordinates]
+      guarantee: No implicit intent, authority, provider or source selection.
+    - phase: determine
+      consumes: [exact_source_bound_mission, owner_resolved_requirements_and_dependencies]
+      produces: [declared_requirement_closure, demand_identity]
+      guarantee: Full applicable mandatory closure is preserved; no duplicate canonical resolver.
+    - phase: compare
+      consumes: [declared_requirement_closure, verified_evidence]
+      produces: [satisfied_coverage, residual_demand, explicit_unknowns]
+      guarantee: No satisfaction from names, memory relevance, stale or unverified witnesses.
+    - phase: return_demand
+      consumes: [residual_demand, demand_identity]
+      produces: [source_bound_derived_demand]
+      guarantee: External host may fulfill only under independently established authority; Cog does not perform acquisition.
+    - phase: reevaluate
+      consumes: [source_bound_derived_demand, current_mission_and_governing_coordinates, fulfilled_evidence]
+      produces: [coverage_result, remaining_demand, explicit_resolution_outcome]
+      guarantee: Recompute demand coordinates; material drift requires renewed demand, fulfillment changes only coverage when requirements stay unchanged.
+    - phase: handoff
+      consumes: [coverage_result]
+      produces: [derived_mission_preparation_result]
+      guarantee: Downstream agent and existing governance enforce invocation and acceptance; no execution authority originates in Cog.
+  output_contract_requirements:
+    - exact mission subject and scope references
+    - exact source and governing coordinates
+    - full declared applicable requirements and originating references
+    - per-requirement satisfaction evidence or explicit unmet reason
+    - unresolved applicability, hard conflicts, and resolution result
+    - demand identity and fulfillment-specific result coordinates
+    - clear separation of required closure, optional preferences and external invocation authority
+    - no fabricated receipt, global packet, execution graph, or ProductManifest
+  deterministic_boundary:
+    allowed: Pure bounded transformations over supplied exact records and owner-defined resolved predicates.
+    forbidden: Network, database, ambient mutable HEAD, hidden LLM, tool calls, clock-based implicit selection, permission changes, and side effects inside the semantic core.
+    invariance: Same effective input coordinates and equivalent normalized record ordering produce equivalent semantic output; exact digest law must resolve before implementation.
+    failure: Material unresolved semantic or authority coordinate prevents a resolved result, not safe partial reporting.
+
+conformance_obligations:
+  # Candidate owner-authored negative/positive witnesses; NOT registered fixtures or executed tests.
+  - id: COG-W01
+    given: Every mandatory requirement has a current verified satisfying witness.
+    expect: Residual empty; declared closure and witness references retained; no new permission.
+  - id: COG-W02
+    given: Same mission and bindings; one mandatory witness absent.
+    expect: Exactly the affected demand remains, result unresolved; optional recommendations cannot compensate.
+  - id: COG-W03
+    given: Same reference name but stale revision, mismatched subject or invalid witness digest.
+    expect: Affected requirement is not satisfied; explicit currentness or compatibility failure.
+  - id: COG-W04
+    given: Input supplies a self-declared satisfied flag without trusted verification evidence.
+    expect: No hard requirement becomes satisfied from the assertion alone.
+  - id: COG-W05
+    given: Two proven-equivalent requirements with different originating sources.
+    expect: One semantic obligation with both provenance links; conflicting predicates must not collapse.
+  - id: COG-W06
+    given: Material hard requirement activation condition is unknown.
+    expect: Unresolved applicability; do not emit complete closure.
+  - id: COG-W07
+    given: Optional requirement missing with all applicable hard requirements satisfied.
+    expect: Hard closure resolved; unmet optional preference retained separately.
+  - id: COG-W08
+    given: Irrelevant evidence is added or input ordering changes without altering effective semantic inputs.
+    expect: Same demand identity and equivalent effective result; irrelevant data does not force replan.
+  - id: COG-W09
+    given: Material mission scope or applicable requirement coordinates change during fulfillment.
+    expect: Old demand cannot certify the new mission; replan required for affected demand.
+  - id: COG-W10
+    given: New valid witness fulfills an existing requirement without changing demand semantics.
+    expect: Demand identity unchanged; coverage/result coordinates and unmet subset change.
+  - id: COG-W11
+    given: Memory conflicts with an admitted rule; a requested capability is unauthorized.
+    expect: Memory never overrides authority; demand and any coverage result never grant invocation.
+  - id: COG-W12
+    given: Proven incompatible witness, proven unsatisfiable hard requirements, or multiple unresolved materially distinct choices.
+    expect: Preserve respective canonical result distinctions; missing evidence alone is not unsat.
+  - id: COG-W13
+    given: Caller budget cannot accommodate required closure.
+    expect: Explicit blocked/partial result, not silent dropping of a hard requirement or false completeness.
+  - id: COG-W14
+    given: Same approved read-only PR assessment via native host skill and via additional Cog preparation.
+    expect: Independent comparison of actual requirement coverage, evidence quality, correctness, cost, latency and intervention; no regression in authority or scope.
+
+realization_constraints:
+  use_compiler_for: All outputs determined by admitted source meaning and supported explicit bindings.
+  bind_existing: Existing projection, requirement, capability, verification, host and package mechanisms wherever compatible.
+  handwritten_only_if: Owner-defined deterministic behavior is necessary and cannot be faithfully lowered by existing supported mechanisms.
+  unresolved: Missing semantic authority, unsupported binding or ambiguity remains a blocker for the affected output.
+  independent_conformance: Owner-derived fixtures and independently established expectations precede candidate implementation; a compile receipt does not prove behavioral correctness.
+  repository_intent: >-
+    Preserve existing repository identity and history as donor provenance. Establish
+    candidate source ownership before generation. ProductTopology owns product
+    meaning; RepositorySpec owns repository-scoped surfaces; WorkflowSpec expresses
+    behavior under its resolved schema; generated README/agent/architecture/ownership
+    views are derived only. No new service, workflow, file or package is required
+    solely for uniformity. Do not mutate the historical baseline in this handoff.
+
+open_decisions:
+  - id: D01
+    concern: Whether separate dependency product is necessary; kind and archetype selection.
+    owner: Operator and GAR
+    evidence_needed: Comparative read-only mission witness and ownership review.
+  - id: D02
+    concern: Exact native ProductTopology, local capability/contract grammar, and project WorkflowSpec/RepositorySpec authority and digest binding.
+    owner: Product semantic owner and Semantic Compiler CTO
+    evidence_needed: Resolve owner schemas, profile and inputs; compiler's bundled assumed authority is not automatically admitted .github law for Cog.
+  - id: D03
+    concern: Whether existing requirement/capability predicates and externally verified witnesses express every needed relation without a new global primitive.
+    owner: Product owner, GAR, and upstream semantic owner if genuinely global
+    evidence_needed: Native shape/closure review plus smallest loss-of-meaning counterexample if insufficient.
+  - id: D04
+    concern: Exact product build target bindings, dependency-package realization and independent conformance profile.
+    owner: Semantic Compiler CTO and applicable conformance owner
+    evidence_needed: Actual pinned compiler resolution and per-output coverage; no invented binding identifiers or tests.
+  - id: D05
+    concern: A direct Cog projection or global registration (if ever required).
+    owner: Semantic Foundation and consumer binding owner
+    evidence_needed: Demonstrated need not satisfied by existing verified host/skill projections and component-local resolution.

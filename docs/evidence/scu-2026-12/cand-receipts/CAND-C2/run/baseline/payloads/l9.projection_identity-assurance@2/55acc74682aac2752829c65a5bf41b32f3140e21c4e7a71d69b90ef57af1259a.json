@@ -1,0 +1,214 @@
+{
+  "claim": "declared semantic compilation executed against exact inputs and profile",
+  "diagnostics": [],
+  "exact_subject_ref": "l9.projection/identity-assurance@2#l9.source/invariants@1",
+  "governing_coordinates": {
+    "artifact_schema": {
+      "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+      "path": "semantics/projection_artifact.schema.yaml",
+      "ref": "l9.schema/projection-artifact@1"
+    },
+    "compiler_contract": {
+      "digest": "sha256:e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c",
+      "path": "semantics/compiler_contract.yaml",
+      "ref": "l9.compiler/generic@1"
+    },
+    "compiler_manifest": {
+      "digest": "sha256:368007f1f78f0e8ec2c8ca2428262832e659221fce086f1b973aaa8e6fbb30a0",
+      "path": "semantics/generic_compiler_manifest.yaml",
+      "ref": "l9.generic-compiler/global@1"
+    },
+    "engine_contract": {
+      "digest": "sha256:fabe78189f47e7463b99da27b58da1b3d72561b8a8d3913ede06dd821f88e5f1",
+      "path": "semantics/projection_engine_contract.yaml",
+      "ref": "l9.compiler/projection-engine@1"
+    },
+    "profile_catalog": {
+      "digest": "sha256:3bc65d186cb14f9c6045bf5fdde91011c7c9cc89230a08cb48117b5929260f58",
+      "path": "semantics/projection_profiles.yaml",
+      "ref": "l9.projection-profile-catalog/global@1"
+    },
+    "receipt_schema": {
+      "digest": "sha256:4343838434514717a9bbfbfa5a9f933444cc1d801cc579165aabc3afb7633626",
+      "path": "semantics/compiler_receipt.schema.yaml",
+      "ref": "l9.schema/compiler-receipt@1"
+    },
+    "repository": "Quantum-L9/.github",
+    "revision": "95015fcb19fa5125073d38b1f706088676853598",
+    "selector_model": {
+      "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
+      "path": "semantics/selector_model.yaml",
+      "ref": "l9.selector-model/global@1"
+    },
+    "source_registry": {
+      "digest": "sha256:28038459d4201ba391f01ac16802195245aac939efb3c34f4ac9e71098528dfe",
+      "path": "semantics/canonical_sources.yaml",
+      "ref": "l9.canonical-sources/global@1"
+    }
+  },
+  "inputs": [
+    {
+      "digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "path": "semantics/invariants.yaml",
+      "ref": "l9.source/invariants@1",
+      "revision": "95015fcb19fa5125073d38b1f706088676853598"
+    }
+  ],
+  "operation": "projection",
+  "output": {
+    "digest": "sha256:afa36f4219fa4a1cd65b6575688d9f79a4257583e7b7776ac8132351a1914d62",
+    "ref": "l9.projection/identity-assurance@2#l9.source/invariants@1"
+  },
+  "producer_identity": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.19.0"
+  },
+  "profile": {
+    "digest": "sha256:e72e5d5b2fc9d4dade94da76c0fa3dad96f6e495719f63746bee70cdfa2c185f",
+    "ref": "l9.projection/identity-assurance@2"
+  },
+  "receipt_digest": "sha256:b4144f3eed2e98749bf265d1f41870059b6dda84f762cdcfca4eb0efca9f2c95",
+  "receipt_identity": "l9.receipt-instance/55acc74682aac2752829c65a5bf41b32f3140e21c4e7a71d69b90ef57af1259a",
+  "receipt_type": "l9.receipt/compilation@1",
+  "result": "pass",
+  "schema": "l9.compiler-receipt/v1",
+  "verification_basis": {
+    "coverage": "complete",
+    "criteria": {
+      "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+        "criterion": "source_authority",
+        "owner": "Quantum-L9/.github",
+        "status": "pass"
+      },
+      "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+        "applicable_selections": 1,
+        "criterion": "payload_excludes",
+        "status": "pass"
+      },
+      "delivered_bytes": {
+        "content_digest": "sha256:eb00ab42419a942ef0b307a03710705aff52f497658f39421ccd7dbe2a54e3eb",
+        "path": "l9.projection_identity-assurance_2/l9.source_invariants_1.projection.json",
+        "status": "pass"
+      },
+      "envelope_schema": {
+        "schema": {
+          "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+          "path": "semantics/projection_artifact.schema.yaml",
+          "ref": "l9.schema/projection-artifact@1"
+        },
+        "status": "pass"
+      },
+      "payload_schema": {
+        "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+        "protocol": "l9.payload-validation/source-class-dispatch@1",
+        "schema": "l9.projection.identity-assurance/v2",
+        "schema_artifact": {
+          "digest": "sha256:10ce8fb424d5fba926ba1cc254f35655886d1296cb5cbad90086ef3698f96688",
+          "path": "semantics/identity_assurance_projection_v2.schema.yaml",
+          "ref": "l9.schema/identity-assurance-projection@2",
+          "schema_id": "l9.projection.identity-assurance/v2"
+        },
+        "source_class": "invariants",
+        "source_ref": "l9.source/invariants@1",
+        "status": "pass"
+      },
+      "profile_currentness": {
+        "digest": "sha256:e72e5d5b2fc9d4dade94da76c0fa3dad96f6e495719f63746bee70cdfa2c185f",
+        "ref": "l9.projection/identity-assurance@2",
+        "status": "pass"
+      },
+      "projection_digest": {
+        "digest": "sha256:afa36f4219fa4a1cd65b6575688d9f79a4257583e7b7776ac8132351a1914d62",
+        "status": "pass"
+      },
+      "selection_equivalence": {
+        "selectors": 12,
+        "status": "pass"
+      },
+      "source_currentness": {
+        "digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+        "revision": "95015fcb19fa5125073d38b1f706088676853598",
+        "status": "pass"
+      },
+      "source_identity": {
+        "path": "semantics/invariants.yaml",
+        "ref": "l9.source/invariants@1",
+        "source_class": "invariants",
+        "status": "pass"
+      },
+      "successor_of": {
+        "breaking_major": false,
+        "predecessor": "l9.projection/identity-assurance@1",
+        "predecessor_digest": "sha256:e5b099a569fbdd49e75d715ed982460b6f30d9bd805cc17264d91aa2b865a32d",
+        "removed_selections": [],
+        "rule": "PROJECTION-014",
+        "status": "pass"
+      }
+    },
+    "independent_check": "verify-projection",
+    "selection_coverage": [
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-IDENTITY-002\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-IDENTITY-003\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-IDENTITY-004\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-IDENTITY-005\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-IDENTITY-006\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-UNKNOWN-001\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-PROV-001\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-AUTH-001\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-COORD-001\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-IDENTITY-001\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-OWNER-001\")]",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.invariants[?(@.id==\"L9-REVISION-001\")]",
+        "status": "resolved"
+      }
+    ],
+    "unresolved_criteria": [],
+    "verification_mode": "producer_reresolution_from_governing_authority"
+  }
+}

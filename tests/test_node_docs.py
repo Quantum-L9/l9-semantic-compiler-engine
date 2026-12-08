@@ -17,8 +17,13 @@ import pytest
 import yaml
 from test_node_birth import _birth_args
 from test_python_node import _cli
+from workflow_calculus_overlay import overlaid_root, overlay_calculus_ref
 
-from l9_semantic_compiler.engine.errors import AmbiguousSemantics, UnresolvedReference
+from l9_semantic_compiler.engine.errors import (
+    AmbiguousSemantics,
+    RevisionMismatch,
+    UnresolvedReference,
+)
 from l9_semantic_compiler.passes.node_docs import (
     PROSE_BEGIN,
     PROSE_END,
@@ -26,7 +31,6 @@ from l9_semantic_compiler.passes.node_docs import (
     declared_prose,
 )
 from l9_semantic_compiler.product.compiler import verify_node_build
-from l9_semantic_compiler.engine.errors import RevisionMismatch
 from l9_semantic_compiler.repo_contracts import (
     COMPILED_DOCUMENTS,
     REPO_CONTRACTS_FILE,
@@ -52,6 +56,9 @@ def _sha(raw: bytes) -> str:
 
 
 def _repo_contracts(root: Path, out: Path, *extra: str) -> int:
+    root = overlaid_root(
+        root
+    )  # G10: temporary overlaid copy (tests/workflow_calculus_overlay.py)
     from l9_semantic_compiler.cli import main
 
     return main(
@@ -75,6 +82,9 @@ def _repo_contracts(root: Path, out: Path, *extra: str) -> int:
 def _state(tmp_path: Path) -> Path:
     root = tmp_path / "state"
     shutil.copytree(_EC9, root)
+    overlay_calculus_ref(
+        root / "workflow-spec.yaml"
+    )  # G10: temporary copy only (tests/workflow_calculus_overlay.py)
     (root / "SPECIMEN.yaml").unlink()
     return root
 

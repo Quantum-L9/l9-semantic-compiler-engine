@@ -1,8 +1,9 @@
 from __future__ import annotations
+
 from copy import deepcopy
 from typing import Any
 
-from ..engine.errors import UnresolvedReference, UnknownSemanticOperator
+from ..engine.errors import UnknownSemanticOperator, UnresolvedReference
 
 
 def _admitted_operator_ids(semantic_algebra: dict[str, Any] | None) -> set[str]:

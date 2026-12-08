@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from workflow_calculus_overlay import overlay_calculus_ref
 
 from l9_semantic_compiler.product.rehearsal import REHEARSAL_FAILED, rehearse
 
@@ -63,6 +64,9 @@ def test_specimen_bytes_are_the_recorded_git_blobs(specimen):
 def _rehearse(tmp_path_factory, specimen, driver=None):
     root = tmp_path_factory.mktemp("rehearsal") / "l9-state"
     shutil.copytree(specimen, root)
+    overlay_calculus_ref(
+        root / "workflow-spec.yaml"
+    )  # G10: temporary copy only (tests/workflow_calculus_overlay.py)
     shutil.copytree(
         Path("authority/admitted/.github"), root / "authority/admitted/.github"
     )
