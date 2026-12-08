@@ -944,9 +944,7 @@ def test_a_non_string_semantic_owner_is_refused(self_build):
 
 
 def test_a_non_blank_owner_with_surrounding_spaces_is_carried_verbatim(self_build):
-    manifest = _with(
-        self_build.product_manifest, "identity.semantic_owner", "  Acme  "
-    )
+    manifest = _with(self_build.product_manifest, "identity.semantic_owner", "  Acme  ")
     outcome = _select(manifest)
     assert outcome["result"] == "selected"
     assert outcome["predicates"]["python_ecosystem"]["owner"] == "  Acme  "
