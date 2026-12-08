@@ -21,7 +21,9 @@ Outcomes:
   (``SelectionRefused``). A refusal never discharges a protected requirement; they are named.
 * ``python_ecosystem``: ``resolved``, or ``unresolved`` with a named reason (the declared
   ``incompatible_result`` or ``unknown_code``, or ``python_ecosystem_predicate_undeclared``) and,
-  for the unknown, the owner read from the manifest at ``unknown_owner``. Never invented.
+  for the unknown, the owner read from the manifest at ``unknown_owner``. When that owner is
+  absent, blank, or not a string, the binding is refused (``SelectionRefused``) with code
+  ``python_ecosystem_unknown_owner_unresolved`` and no owner. Never invented.
 * ``distribution_form``: ``unresolved`` with its declared code and owner; it neither selects nor
   refuses.
 * A carried clause (``carried_as: unresolved_realization``) is never a predicate. It is carried on
@@ -37,6 +39,7 @@ SELECTION_PHASE = "selection"
 SELECTED = "selected"
 RESOLVED = "resolved"
 UNRESOLVED = "unresolved"
+REFUSED = "refused"
 PATH_CLAUSES = ("product_kind", "kind_exception")
 ECOSYSTEM_CLAUSE = "python_ecosystem"
 DISTRIBUTION_CLAUSE = "distribution_form"
@@ -44,6 +47,7 @@ VOCABULARY = ("phase", "rule", *PATH_CLAUSES, ECOSYSTEM_CLAUSE, DISTRIBUTION_CLA
 CARRIED_AS = "unresolved_realization"
 PREDICATE_UNDECLARED = "python_ecosystem_predicate_undeclared"
 DISTRIBUTION_UNDECLARED = "distribution_form_undeclared"
+UNKNOWN_OWNER_UNRESOLVED = "python_ecosystem_unknown_owner_unresolved"
 # installable_artifact is tied to the ecosystem predicate only where the binding's own rules say so;
 # the tie is read from the declared rule text, never assumed.
 INSTALLABLE_ARTIFACT = "installable_artifact"
@@ -164,12 +168,31 @@ def _ecosystem(
     if any(toward):
         return {"status": RESOLVED}
     code, owner = clause.get("unknown_code"), clause.get("unknown_owner")
-    if not isinstance(code, str) or not isinstance(owner, str):
+    if not isinstance(code, str):
         return undeclared
+    if not isinstance(owner, str):
+        raise SelectionRefused(
+            {
+                "binding": binding_ref,
+                "result": REFUSED,
+                "clause": ECOSYSTEM_CLAUSE,
+                "code": UNKNOWN_OWNER_UNRESOLVED,
+            }
+        )
+    resolved_owner = _dotted(manifest, owner)
+    if not isinstance(resolved_owner, str) or not resolved_owner.strip():
+        raise SelectionRefused(
+            {
+                "binding": binding_ref,
+                "result": REFUSED,
+                "clause": ECOSYSTEM_CLAUSE,
+                "code": UNKNOWN_OWNER_UNRESOLVED,
+            }
+        )
     return {
         "status": UNRESOLVED,
         "reason": code,
-        "owner": _dotted(manifest, owner),
+        "owner": resolved_owner,
         "owner_path": owner,
     }
 
