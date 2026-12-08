@@ -36,3 +36,37 @@ REL20-NOTES.
 ## Version carriers
 
 Filled in below as the lane executes.
+
+### State at operator halt (M-163, 2026-12-08)
+
+No version bump has been made yet: the branch carries only this spec. The 0.19.0 baseline full
+pytest run was in progress (first attempt stopped on an environment defect: the venv lacked
+setuptools; reinstalled with `.[dev]` plus the pinned backend `setuptools==80.9.0`,
+`wheel==0.45.1`). No golden has been regenerated, so no golden proof exists yet.
+
+Classification of `grep -rn "0\.19\.0"` at 9294e4e:
+
+| Carrier | Class | Action |
+|---|---|---|
+| `pyproject.toml` `[project].version` | live | update to 0.20.0 |
+| `src/l9_semantic_compiler/engine/compiler.py:580` `SemanticCompiler.version` | live | update to 0.20.0 |
+| `CHANGELOG.md` | live | add `## 0.20.0 (DATE-AT-TAG)` with the authority-revision line and the v0.19.0 tag/pack discrepancy (tag 9294e4e vs pack 08e7f34, 36 uncovered commits, no Release assets); keep `## 0.19.0` |
+| `CLAUDE.md`, `AGENTS.md` `compiler_version` | generated | regenerate with `python -m l9_semantic_compiler self-host` |
+| `tests/specimens/content-to-record/compiled/product-manifest.yaml` `compiler_version`, `manifest_digest` | version-dependent golden | regenerate; prove version-only |
+| `tests/test_rehearse_product.py` `conformance_ir` pin | version-dependent golden | regenerate; prove with version literal reset to 0.19.0 |
+| `tests/test_dependency_realization_seam.py` `BASE_NODE_CLOSURE_FILES`, `BASE_NODE_REQUIREMENTS`, `BASE_NODE_MANIFEST` | version-dependent golden | regenerate; prove as in `docs/release/v0.19.0/seam-restamp-proof.json` |
+| `tests/test_sce_gdr_01_baseline.py` `BASELINE_VERSION` | version pin | fails at 0.20.0; restamp to 0.20.0 with a note that the baseline was recorded at v0.19.0 |
+| `tests/test_release_identity.py`, `tests/test_release_build.py`, `tools/release_build.py` docstrings | historical | leave |
+| `tests/fixtures/scu_2026_12/p2/FIXTURE.yaml` `captured_with` | historical | leave |
+| `docs/release/v0.19.0/**`, `docs/evidence/**`, `docs/campaigns/**` | historical | leave |
+
+Dependencies recorded:
+
+- `docs/release/v0.20.0/RELEASE-NOTES.md` is owned by REL20-NOTES (CTO ANSWER). Without it
+  `tests/test_release_identity.py::test_claimed_authority_revision_is_the_compiler_canonical_revision`
+  fails; publish stacked on REL20-NOTES (`PR_STACK=auto PR_REMEDIATE=0 make pr`).
+- `requirements/` belongs to lane DEPLOCK; not touched.
+- SonarCloud fails on the org LOC quota (master blocker); not in this lane.
+
+Remaining: everything in the Action column above, the per-file golden proofs, ruff check, ruff
+format --check, mypy, and the owning pytest suites.
