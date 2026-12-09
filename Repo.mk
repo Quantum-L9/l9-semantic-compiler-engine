@@ -136,6 +136,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_agent_instructions_claude.py \
 		tests/test_authority_pin_move.py \
 		tests/test_authority_pin_move_v3_47.py \
+		tests/test_authority_pin_move_v3_48.py \
 		tests/test_behavior_pilot_c3.py \
 		tests/test_build_rehearsal_venv.py \
 		tests/test_build_rehearsal_venv_harness.py \
@@ -147,6 +148,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_candidate_kernel_additions.py \
 		tests/test_candidate_legacy_collision.py \
 		tests/test_candidate_projection_work_budget.py \
+		tests/test_cli_stage_source_root.py \
 		tests/test_compile.py \
 		tests/test_conformance_ir.py \
 		tests/test_conformance_stages.py \
@@ -155,16 +157,19 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_declared_sources.py \
 		tests/test_dependency_realization_seam.py \
 		tests/test_driver_factory.py \
+		tests/test_evolution_witness.py \
 		tests/test_experimental_grammar_projection.py \
 		tests/test_f1_corpus.py \
 		tests/test_failures.py \
 		tests/test_fixture_ir.py \
 		tests/test_fixture_lowering.py \
+		tests/test_generated_suite_traceability.py \
 		tests/test_guards.py \
 		tests/test_hardening.py \
 		tests/test_harness_data_files.py \
 		tests/test_incremental.py \
 		tests/test_missing_node_inputs.py \
+		tests/test_mutation_witness.py \
 		tests/test_node_deploy.py \
 		tests/test_node_docs.py \
 		tests/test_node_output_attestation.py \
@@ -181,6 +186,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_recovery.py \
 		tests/test_reference_integrity.py \
 		tests/test_rehearse_product.py \
+		tests/test_rehearse_product_gate.py \
 		tests/test_release_build.py \
 		tests/test_release_identity.py \
 		tests/test_repo_test_fast_insertion_only.py \
@@ -216,6 +222,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_w2_rg03_distribution_plan.py \
 		tests/test_w2_rg08_witness_local_call.py \
 		tests/test_witness_state_projection_not_declared.py \
+		tests/test_witness_state_unmodified.py \
 		tests/test_workflow_spec_seed_schema.py \
 		tests/test_ci_selection_guard.py
 

@@ -1,0 +1,48 @@
+schema: l9.semantic-compiler-mutation-catalog/candidate-1
+# Behavioral mutations of Quantum-L9/l9-state@354a177 product source, applied by
+# tools/mutation_witness.py to disposable copies of the rehearsal product root only.
+# The specimen (tests/specimens/l9-state-354a177) is never modified. Each `old` must
+# occur exactly once in `path` (product-relative). `expect: survives` marks a control
+# that changes no behavior: a kill there is a false alarm.
+specimen: tests/specimens/l9-state-354a177
+driver: l9_state_conformance_harness.driver:create_driver
+mutants:
+- id: tenant-key-dropped
+  path: src/l9_state/adapters/memory.py
+  old: "        return tenant_org_id, scope_ref, object_id\n"
+  new: "        return \"\", scope_ref, object_id\n"
+  expect: killed
+  rationale: Objects of different tenants share one key, breaking tenant isolation.
+- id: fence-not-incremented-on-reassignment
+  path: src/l9_state/adapters/memory.py
+  old: "next_fence = lineage.highest_fence + 1"
+  new: "next_fence = lineage.highest_fence"
+  expect: killed
+  rationale: A reassigned lease reuses the previous fencing token.
+- id: fence-incremented-by-two
+  path: src/l9_state/adapters/memory.py
+  old: "next_fence = lineage.highest_fence + 1"
+  new: "next_fence = lineage.highest_fence + 2"
+  expect: killed
+  rationale: >-
+    A reassigned lease skips a fencing token. Unlike the not-incremented mutant this still
+    satisfies the product's own model constraint (fencing_token >= 1), so only an assertion on
+    the exact fence can detect it.
+- id: create-commits-revision-one
+  path: src/l9_state/service.py
+  old: "            revision=0,\n"
+  new: "            revision=1,\n"
+  expect: killed
+  rationale: A created object starts at revision 1 instead of 0.
+- id: existing-object-conflict-code-changed
+  path: src/l9_state/adapters/memory.py
+  old: 'exc = StateConflict("OBJECT_ALREADY_EXISTS", "StateKey already exists")'
+  new: 'exc = StateConflict("REVISION_CONFLICT", "StateKey already exists")'
+  expect: killed
+  rationale: Creating an existing object reports the wrong conflict code.
+- id: control-comment-only
+  path: src/l9_state/adapters/memory.py
+  old: "next_fence = lineage.highest_fence + 1"
+  new: "next_fence = lineage.highest_fence + 1  # mutation-witness control: no behavior change"
+  expect: survives
+  rationale: A comment-only edit changes no behavior and must change no outcome.

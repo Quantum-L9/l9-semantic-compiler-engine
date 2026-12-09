@@ -34,7 +34,6 @@ properties:
       - version
       - status
       - semantic_owner
-      - calculus_ref
   purpose:
     type: object
     required:

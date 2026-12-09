@@ -62,6 +62,7 @@ from .product.compiler import (
     compile_node,
     compile_product,
     compile_repo_contracts,
+    declared_root_failures,
     generate_product_lock,
     implementation_authority,
     implementation_v2_gate,
@@ -118,6 +119,44 @@ def _node_inputs(args) -> dict:
             )
         resolved[name] = rebased
     return resolved
+
+
+def _rebase_on_source_root(args) -> None:
+    """Rebase the five declaration inputs of a stage command on ``--source-root`` (ADR-0010).
+
+    For the stage commands whose inputs carry bare-filename defaults (``product-build``,
+    ``implementation-build``, ``repo-contracts``). Without ``--source-root`` nothing changes; with
+    it, every input resolves under that one bounded root exactly as ``node-build`` and
+    ``birth-closure`` resolve theirs, and an input that escapes it is refused (``InvalidSpec``).
+    """
+    if not getattr(args, "source_root", None):
+        return
+    for name, path in _node_inputs(args).items():
+        setattr(args, name, str(path))
+
+
+def _unresolved_detail(build: Any, repository_path: str) -> dict[str, Any]:
+    """Why each actionable resolved-manifest gate check failed, for the command's report only.
+
+    The manifest records each check as a bare boolean, so a failed check names no file to fix. Where
+    the compiler can name the cause without new semantics, the report adds it; the manifest and its
+    digest are unchanged. ``repository_structure_realized`` gets its named per-root failures
+    (:func:`declared_root_failures`), e.g. ``unprovenanced_root:src/``.
+    """
+    detail: dict[str, Any] = {}
+    if "resolved_manifest_gate:repository_structure_realized" in build.unresolved:
+        repository = load_document(repository_path).document
+        detail["repository_structure_realized"] = declared_root_failures(
+            repository if isinstance(repository, dict) else {},
+            Path(repository_path).resolve().parent,
+        )
+    return detail
+
+
+_SOURCE_ROOT_HELP = (
+    "bounded version-controlled product source root; the five declaration inputs "
+    "default to their names under it (ADR-0010)"
+)
 
 
 def _require_node_inputs(inputs: dict, source_root: str | None) -> None:
@@ -247,6 +286,7 @@ def main(argv=None):
     c.add_argument("request")
     pb = sub.add_parser("product-build")
     pb.add_argument("--output-dir", default="build/product")
+    pb.add_argument("--source-root", default=None, help=_SOURCE_ROOT_HELP)
     pb.add_argument("--topology", default="product-topology.yaml")
     pb.add_argument("--repository-spec", default="repository-spec.yaml")
     pb.add_argument("--workflow-spec", default="workflow-spec.yaml")
@@ -262,6 +302,7 @@ def main(argv=None):
         help="Stage 14: lower the resolved ProductManifest to a validated ImplementationIR",
     )
     ib.add_argument("--output-dir", default="build/implementation")
+    ib.add_argument("--source-root", default=None, help=_SOURCE_ROOT_HELP)
     ib.add_argument("--topology", default="product-topology.yaml")
     ib.add_argument("--repository-spec", default="repository-spec.yaml")
     ib.add_argument("--workflow-spec", default="workflow-spec.yaml")
@@ -270,8 +311,11 @@ def main(argv=None):
     ib.add_argument("--authority-root", default=None)
     ib.add_argument(
         "--target-binding",
-        required=True,
-        help="admitted target binding coordinate, e.g. l9.binding/python-gate-node@1",
+        default=None,
+        help=(
+            "admitted target binding coordinate, e.g. l9.binding/python-gate-node@1; optional "
+            "only when the pinned catalog declares exactly one binding for the product kind"
+        ),
     )
     ib.add_argument(
         "--pending-admission-gate",
@@ -357,6 +401,7 @@ def main(argv=None):
         ),
     )
     rc.add_argument("--output-dir", required=True)
+    rc.add_argument("--source-root", default=None, help=_SOURCE_ROOT_HELP)
     rc.add_argument("--topology", default="product-topology.yaml")
     rc.add_argument("--repository-spec", default="repository-spec.yaml")
     rc.add_argument("--workflow-spec", default="workflow-spec.yaml")
@@ -659,6 +704,7 @@ def main(argv=None):
         return 0
     if args.cmd == "product-build":
         try:
+            _rebase_on_source_root(args)
             b = compile_product(
                 topology_path=args.topology,
                 repository_path=args.repository_spec,
@@ -671,16 +717,15 @@ def main(argv=None):
         except SemanticCompilerError as exc:
             print(yaml.safe_dump(_refusal(exc), sort_keys=True))
             return 2
-        print(
-            yaml.safe_dump(
-                {
-                    "resolved": b.resolved,
-                    "unresolved": list(b.unresolved),
-                    "files": [str(x) for x in paths],
-                },
-                sort_keys=True,
-            )
-        )
+        report = {
+            "resolved": b.resolved,
+            "unresolved": list(b.unresolved),
+            "files": [str(x) for x in paths],
+        }
+        detail = _unresolved_detail(b, args.repository_spec)
+        if detail:
+            report["unresolved_detail"] = detail
+        print(yaml.safe_dump(report, sort_keys=True))
         return 0 if b.resolved else 2
     if args.cmd == "implementation-build":
         # A refusal must never leave an earlier run's receipt claiming this directory passed.
@@ -702,6 +747,7 @@ def main(argv=None):
                         "gate": IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
                     },
                 )
+            _rebase_on_source_root(args)
             product = compile_product(
                 topology_path=args.topology,
                 repository_path=args.repository_spec,
@@ -710,6 +756,13 @@ def main(argv=None):
                 contract_catalog_path=args.contract_catalog,
                 authority_root=args.authority_root,
             )
+            target_selection = None
+            if args.target_binding is None:
+                target_selection = select_target_binding(
+                    implementation_authority(args.authority_lock),
+                    (product.product_manifest.get("product") or {}).get("kind"),
+                )
+                args.target_binding = target_selection["binding"]
             if args.pending_admission_gate is not None:
                 candidate = candidate_implementation_authority(
                     args.authority_lock,
@@ -743,6 +796,10 @@ def main(argv=None):
             "realization_blockers": [b["obligation_ref"] for b in built.blockers],
             "files": [str(p) for p in paths],
         }
+        if target_selection is not None:
+            # Only when the binding was selected, so an explicit invocation's output is unchanged.
+            report["target_binding"] = args.target_binding
+            report["target_binding_selection"] = target_selection
         if candidate is not None:
             # Only under the gate, so default output is unchanged. Never "realizable": a candidate
             # IR claims no admission and no operational realization.
@@ -969,8 +1026,9 @@ def main(argv=None):
         return 0
     if args.cmd == "repo-contracts":
         out = Path(args.output_dir)
-        repo_root = Path(args.repository_spec).resolve().parent
         try:
+            _rebase_on_source_root(args)
+            repo_root = Path(args.repository_spec).resolve().parent
             if out.resolve() == repo_root or repo_root in out.resolve().parents:
                 raise OutputPathForbidden(
                     "repo-contracts output must not be inside the product source tree",

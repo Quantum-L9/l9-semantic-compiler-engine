@@ -1,0 +1,565 @@
+{
+ "authority_revision": "Quantum-L9/.github@575ed15e534530ae9f94af3b50fbdd37a12535dc",
+ "baseline": {
+  "completed": true,
+  "incomplete_reason": null,
+  "outcome_counts": {
+   "pass": 73,
+   "unresolved": 1
+  }
+ },
+ "catalog": {
+  "digest": "sha256:8b487413f5fa35084f482399f6c897f8a8a00170e20307634145a69ad32351b0",
+  "path": "tests/fixtures/mutation/l9-state-354a177.yaml"
+ },
+ "claims": {
+  "conformance_verdict": "not_claimed",
+  "evidence_class": "compiler_local_mutation_witness",
+  "independent": false
+ },
+ "mutants": [
+  {
+   "as_expected": true,
+   "changed": {
+    "state.create.tenants_are_isolated": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.list.cursor_filter_must_match": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.list.then_events_cold_resume": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.tombstone.suppresses_current_read_only": {
+     "baseline": "pass",
+     "mutant": "error"
+    }
+   },
+   "digests": {
+    "after": "sha256:3d787cc5a6a2864c0db21d22cbf78f75173fcb51c1a4e341980312c205b24d12",
+    "before": "sha256:99cf1b1d07e4cb134d339b53570dd2b3a5c52e5fa6eab02ade78188f2c1c6ce5"
+   },
+   "expect": "killed",
+   "id": "tenant-key-dropped",
+   "incomplete_reason": null,
+   "kill_kinds": {
+    "error": 4
+   },
+   "killing_cases": [
+    "state.create.tenants_are_isolated",
+    "state.list.cursor_filter_must_match",
+    "state.list.then_events_cold_resume",
+    "state.tombstone.suppresses_current_read_only"
+   ],
+   "killing_laws": [
+    "STATE-CURSOR-001",
+    "STATE-EVENT-OPT-001",
+    "STATE-JOURNAL-001",
+    "STATE-LIFECYCLE-001",
+    "STATE-REV-001",
+    "STATE-TENANT-001"
+   ],
+   "observed": "killed",
+   "path": "src/l9_state/adapters/memory.py"
+  },
+  {
+   "as_expected": true,
+   "changed": {
+    "state.claim.acquires_first_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.active_claim_requires_exact_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.expired_claim_cannot_authorize_writes": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.foreign_holder_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.holder_without_scope_authorization_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.lease_reassignment_increments_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.second_claim_while_active_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.tombstoned_object_is_claimable_and_fences_restore": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.release.ends_claim_and_fence_stays_monotonic": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.release.expired_claim_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.release.foreign_holder_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.renew.expired_claim_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.renew.extends_lease_with_same_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.renew.stale_fence_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    }
+   },
+   "digests": {
+    "after": "sha256:20db219a73b1370905ae12160bfab5e23c21bcd0e1cec4cd8ca3dd4a13224951",
+    "before": "sha256:99cf1b1d07e4cb134d339b53570dd2b3a5c52e5fa6eab02ade78188f2c1c6ce5"
+   },
+   "expect": "killed",
+   "id": "fence-not-incremented-on-reassignment",
+   "incomplete_reason": null,
+   "kill_kinds": {
+    "error": 14
+   },
+   "killing_cases": [
+    "state.claim.acquires_first_fence",
+    "state.claim.active_claim_requires_exact_fence",
+    "state.claim.expired_claim_cannot_authorize_writes",
+    "state.claim.foreign_holder_is_refused",
+    "state.claim.holder_without_scope_authorization_is_refused",
+    "state.claim.lease_reassignment_increments_fence",
+    "state.claim.second_claim_while_active_conflicts",
+    "state.claim.tombstoned_object_is_claimable_and_fences_restore",
+    "state.release.ends_claim_and_fence_stays_monotonic",
+    "state.release.expired_claim_conflicts",
+    "state.release.foreign_holder_is_refused",
+    "state.renew.expired_claim_conflicts",
+    "state.renew.extends_lease_with_same_fence",
+    "state.renew.stale_fence_conflicts"
+   ],
+   "killing_laws": [
+    "STATE-CLAIM-001",
+    "STATE-FENCE-001",
+    "STATE-RESTORE-001",
+    "STATE-RETENTION-001",
+    "STATE-TENANT-001"
+   ],
+   "observed": "killed",
+   "path": "src/l9_state/adapters/memory.py"
+  },
+  {
+   "as_expected": true,
+   "changed": {
+    "state.claim.acquires_first_fence": {
+     "baseline": "pass",
+     "mutant": "fail"
+    },
+    "state.claim.active_claim_requires_exact_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.expired_claim_cannot_authorize_writes": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.foreign_holder_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.holder_without_scope_authorization_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.lease_reassignment_increments_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.second_claim_while_active_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.tombstoned_object_is_claimable_and_fences_restore": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.release.ends_claim_and_fence_stays_monotonic": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.release.expired_claim_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.release.foreign_holder_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.renew.expired_claim_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.renew.extends_lease_with_same_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.renew.stale_fence_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    }
+   },
+   "digests": {
+    "after": "sha256:20b72c5b8c297e65d9034c8459aaaef90118fc6cf18c5240dec80befacd6c2d6",
+    "before": "sha256:99cf1b1d07e4cb134d339b53570dd2b3a5c52e5fa6eab02ade78188f2c1c6ce5"
+   },
+   "expect": "killed",
+   "id": "fence-incremented-by-two",
+   "incomplete_reason": null,
+   "kill_kinds": {
+    "error": 13,
+    "fail": 1
+   },
+   "killing_cases": [
+    "state.claim.acquires_first_fence",
+    "state.claim.active_claim_requires_exact_fence",
+    "state.claim.expired_claim_cannot_authorize_writes",
+    "state.claim.foreign_holder_is_refused",
+    "state.claim.holder_without_scope_authorization_is_refused",
+    "state.claim.lease_reassignment_increments_fence",
+    "state.claim.second_claim_while_active_conflicts",
+    "state.claim.tombstoned_object_is_claimable_and_fences_restore",
+    "state.release.ends_claim_and_fence_stays_monotonic",
+    "state.release.expired_claim_conflicts",
+    "state.release.foreign_holder_is_refused",
+    "state.renew.expired_claim_conflicts",
+    "state.renew.extends_lease_with_same_fence",
+    "state.renew.stale_fence_conflicts"
+   ],
+   "killing_laws": [
+    "STATE-CLAIM-001",
+    "STATE-FENCE-001",
+    "STATE-RESTORE-001",
+    "STATE-RETENTION-001",
+    "STATE-TENANT-001"
+   ],
+   "observed": "killed",
+   "path": "src/l9_state/adapters/memory.py"
+  },
+  {
+   "as_expected": true,
+   "changed": {
+    "state.claim.acquires_first_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.active_claim_requires_exact_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.expired_claim_cannot_authorize_writes": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.foreign_holder_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.holder_without_scope_authorization_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.lease_reassignment_increments_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.second_claim_while_active_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.stale_expected_revision_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.claim.tombstoned_object_is_claimable_and_fences_restore": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.create.ambiguous_commit_reconciles_by_receipt": {
+     "baseline": "pass",
+     "mutant": "fail"
+    },
+    "state.create.commits_revision_zero": {
+     "baseline": "pass",
+     "mutant": "fail"
+    },
+    "state.create.exact_replay_returns_original_receipt": {
+     "baseline": "pass",
+     "mutant": "fail"
+    },
+    "state.create.operation_collision_has_no_effect": {
+     "baseline": "pass",
+     "mutant": "fail"
+    },
+    "state.create.tenants_are_isolated": {
+     "baseline": "pass",
+     "mutant": "fail"
+    },
+    "state.erase.scrubs_payload_preserves_identity_and_replay": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.events.new_consumer_starts_at_retained_floor": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.events.retention_gap_requires_cold_resync": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.events.total_order_within_scope": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.get.current_and_named_revisions": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.history.bounded_paging": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.history.retention_gap_is_history_unavailable": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.list.then_events_cold_resume": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.release.ends_claim_and_fence_stays_monotonic": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.release.expired_claim_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.release.foreign_holder_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.renew.expired_claim_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.renew.extends_lease_with_same_fence": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.renew.stale_fence_conflicts": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.restore.creates_new_active_revision": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.restore.source_must_be_retained_prior_revision": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.tombstone.already_tombstoned_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.tombstone.object_identity_is_not_reusable": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.tombstone.suppresses_current_read_only": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.transition.changed_world_retry_needs_new_operation": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.transition.commits_next_revision_with_event": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.transition.concurrent_cas_writers_exactly_one_commits": {
+     "baseline": "pass",
+     "mutant": "fail"
+    },
+    "state.transition.schema_binding_is_immutable_and_refusal_sticky": {
+     "baseline": "pass",
+     "mutant": "fail"
+    },
+    "state.transition.stale_revision_is_sticky_conflict": {
+     "baseline": "pass",
+     "mutant": "error"
+    },
+    "state.transition.state_digest_conflict": {
+     "baseline": "pass",
+     "mutant": "fail"
+    },
+    "state.transition.tombstoned_object_is_refused": {
+     "baseline": "pass",
+     "mutant": "error"
+    }
+   },
+   "digests": {
+    "after": "sha256:9ef118cd62f3b49ea8cdf1f57961730e06511b8a6e0988caacb9a10dd3b2cc0f",
+    "before": "sha256:ed92eae9fa14ef40cad4bc6b797d88bb652a32d985ace6177867bd9d7096caaa"
+   },
+   "expect": "killed",
+   "id": "create-commits-revision-one",
+   "incomplete_reason": null,
+   "kill_kinds": {
+    "error": 32,
+    "fail": 8
+   },
+   "killing_cases": [
+    "state.claim.acquires_first_fence",
+    "state.claim.active_claim_requires_exact_fence",
+    "state.claim.expired_claim_cannot_authorize_writes",
+    "state.claim.foreign_holder_is_refused",
+    "state.claim.holder_without_scope_authorization_is_refused",
+    "state.claim.lease_reassignment_increments_fence",
+    "state.claim.second_claim_while_active_conflicts",
+    "state.claim.stale_expected_revision_conflicts",
+    "state.claim.tombstoned_object_is_claimable_and_fences_restore",
+    "state.create.ambiguous_commit_reconciles_by_receipt",
+    "state.create.commits_revision_zero",
+    "state.create.exact_replay_returns_original_receipt",
+    "state.create.operation_collision_has_no_effect",
+    "state.create.tenants_are_isolated",
+    "state.erase.scrubs_payload_preserves_identity_and_replay",
+    "state.events.new_consumer_starts_at_retained_floor",
+    "state.events.retention_gap_requires_cold_resync",
+    "state.events.total_order_within_scope",
+    "state.get.current_and_named_revisions",
+    "state.history.bounded_paging",
+    "state.history.retention_gap_is_history_unavailable",
+    "state.list.then_events_cold_resume",
+    "state.release.ends_claim_and_fence_stays_monotonic",
+    "state.release.expired_claim_conflicts",
+    "state.release.foreign_holder_is_refused",
+    "state.renew.expired_claim_conflicts",
+    "state.renew.extends_lease_with_same_fence",
+    "state.renew.stale_fence_conflicts",
+    "state.restore.creates_new_active_revision",
+    "state.restore.source_must_be_retained_prior_revision",
+    "state.tombstone.already_tombstoned_is_refused",
+    "state.tombstone.object_identity_is_not_reusable",
+    "state.tombstone.suppresses_current_read_only",
+    "state.transition.changed_world_retry_needs_new_operation",
+    "state.transition.commits_next_revision_with_event",
+    "state.transition.concurrent_cas_writers_exactly_one_commits",
+    "state.transition.schema_binding_is_immutable_and_refusal_sticky",
+    "state.transition.stale_revision_is_sticky_conflict",
+    "state.transition.state_digest_conflict",
+    "state.transition.tombstoned_object_is_refused"
+   ],
+   "killing_laws": [
+    "STATE-AMBIGUITY-001",
+    "STATE-ATOMIC-001",
+    "STATE-CLAIM-001",
+    "STATE-CURSOR-001",
+    "STATE-ERASE-001",
+    "STATE-EVENT-001",
+    "STATE-EVENT-OPT-001",
+    "STATE-FENCE-001",
+    "STATE-IDEMP-001",
+    "STATE-JOURNAL-001",
+    "STATE-LIFECYCLE-001",
+    "STATE-OUTCOME-001",
+    "STATE-OUTCOME-002",
+    "STATE-OUTCOME-003",
+    "STATE-PROBLEM-001",
+    "STATE-READ-001",
+    "STATE-RECOVERY-001",
+    "STATE-RESTORE-001",
+    "STATE-RETENTION-001",
+    "STATE-RETENTION-002",
+    "STATE-RETRY-002",
+    "STATE-REV-001",
+    "STATE-SCHEMA-001",
+    "STATE-TENANT-001"
+   ],
+   "observed": "killed",
+   "path": "src/l9_state/service.py"
+  },
+  {
+   "as_expected": true,
+   "changed": {
+    "state.create.existing_object_is_sticky_conflict": {
+     "baseline": "pass",
+     "mutant": "fail"
+    }
+   },
+   "digests": {
+    "after": "sha256:73359b9877bfe213cbb75979c8102f50be29f175f512576f206d3d8430908eae",
+    "before": "sha256:99cf1b1d07e4cb134d339b53570dd2b3a5c52e5fa6eab02ade78188f2c1c6ce5"
+   },
+   "expect": "killed",
+   "id": "existing-object-conflict-code-changed",
+   "incomplete_reason": null,
+   "kill_kinds": {
+    "fail": 1
+   },
+   "killing_cases": [
+    "state.create.existing_object_is_sticky_conflict"
+   ],
+   "killing_laws": [
+    "STATE-OUTCOME-002",
+    "STATE-OUTCOME-003",
+    "STATE-RETRY-002"
+   ],
+   "observed": "killed",
+   "path": "src/l9_state/adapters/memory.py"
+  },
+  {
+   "as_expected": true,
+   "changed": {},
+   "digests": {
+    "after": "sha256:07984f83f48bbb6a072cb60f524865f08376a60af325f20239ce5b2fb9f84511",
+    "before": "sha256:99cf1b1d07e4cb134d339b53570dd2b3a5c52e5fa6eab02ade78188f2c1c6ce5"
+   },
+   "expect": "survives",
+   "id": "control-comment-only",
+   "incomplete_reason": null,
+   "kill_kinds": {},
+   "killing_cases": [],
+   "killing_laws": [],
+   "observed": "survives",
+   "path": "src/l9_state/adapters/memory.py"
+  }
+ ],
+ "schema": "l9.semantic-compiler-mutation-witness/candidate-1",
+ "specimen": "tests/specimens/l9-state-354a177",
+ "status": "witness_passed",
+ "suite_digest": "sha256:512e9f05e1c6b4b4a0c75c88186ea39841ad522c91045fcd09c26138fbc44865",
+ "summary": {
+  "controls": 1,
+  "controls_as_expected": 1,
+  "expected_killed": 5,
+  "killed_as_expected": 5,
+  "killed_by_assertion": 3,
+  "mutants": 6
+ }
+}
