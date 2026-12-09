@@ -9,12 +9,14 @@
 # already carry a caller are re-pinned by a manual continuous-sync dispatch
 # (docs/DISTRIBUTION.md). No tag is involved: moving one retargets nothing.
 #
-# Current pin: 02ea092a, the merge of #176 (PR-body refresh `body` job and the
-# `gates` input in governance-pr.yml).
+# Current pin: d0d29272 (#280), which descends from d632486. Since d632486 the
+# callee checks Cursor-Governance's compose_pr_body.py out with the org secret
+# L9_GITHUB_READ_TOKEN. The pr job passes that secret by name.
 #
 # SECRETS: a called workflow does NOT inherit caller secrets automatically.
-# Both callees use only GITHUB_TOKEN. Do not add blank `secrets: inherit`.
-# If a callee later needs a real secret, add a named `secrets:` entry.
+# Do not add blank `secrets: inherit`. The pr job passes L9_GITHUB_READ_TOKEN
+# by name so the composer checkout can read the private renderer. The issue
+# job uses only GITHUB_TOKEN.
 #
 # Permission validation runs BEFORE `if:` skip. Both jobs must declare
 # job-level permissions or a partial grant startup_fails on the unused job.
@@ -30,6 +32,10 @@ on:
   issues:
     types: [opened, edited, reopened]
 
+# No token permission by default (OpenSSF Scorecard Token-Permissions); each job
+# below grants exactly what its callee needs, which overrides this for that job.
+permissions: {}
+
 jobs:
   pr:
     if: github.event_name == 'pull_request'
@@ -37,6 +43,8 @@ jobs:
       contents: read
       pull-requests: write
     uses: Quantum-L9/.github/.github/workflows/governance-pr.yml@d0d292721046cc5e6e5083ee798aa652728d9af1  # merge of #176
+    secrets:
+      L9_GITHUB_READ_TOKEN: ${{ secrets.L9_GITHUB_READ_TOKEN }}
 
   issue:
     if: github.event_name == 'issues'
