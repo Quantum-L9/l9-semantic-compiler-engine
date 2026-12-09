@@ -1,11 +1,11 @@
 """The one ``workflow.calculus_ref`` test overlay for specimens that omit it (W4-STATE G10).
 
-Stage 1 validates every WorkflowSpec against the admitted ``l9.schema/workflow-spec@1``
-(``src/l9_semantic_compiler/resources/workflow_spec.schema.yaml``), which requires
-``workflow.calculus_ref``. Several committed specimens predate that enforcement and omit it, so
-a test that needs a later stage to run applies this overlay to its *temporary copy* only. The
-committed specimen bytes are never touched, and ``tests/test_workflow_spec_seed_schema.py``
-proves that each raw specimen still refuses at Stage 1 (the real product result, gap G10-P).
+Several committed specimens omit ``workflow.calculus_ref``. Under W4-STATE G10 Stage 1 required
+it; since SCE-REL C-W1 (operator ruling "Compiler over-reaches") it is optional, the raw
+specimens pass Stage 1 (``tests/test_workflow_spec_seed_schema.py``) and the unmodified
+l9-state@354a177 builds birth-ready (``tests/test_witness_state_unmodified.py``). Tests that pin
+digests computed over an overlaid *temporary copy* keep applying this overlay so those digests
+stay comparable; the committed specimen bytes are never touched.
 
 The value is not chosen here. It is the compiler's own admitted self-host declaration,
 ``workflow-spec.yaml:10`` (``workflow.calculus_ref``), read at import and checked against the

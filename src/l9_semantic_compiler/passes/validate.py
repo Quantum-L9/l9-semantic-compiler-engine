@@ -266,12 +266,23 @@ def validate_schema_node(value: Any, descriptor: Any) -> bool:
 # it rather than a hand-kept key list. The packaged file is a byte-exact copy of
 # authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml (asserted by
 # tests/test_workflow_spec_seed_schema.py), bound here by sha256 so altered bytes refuse to load.
+# SCE-REL C-W1 (operator ruling "Compiler over-reaches"): ``workflow.calculus_ref`` is optional in
+# both copies; when declared it must resolve (``_validate_calculus_ref``).
 WORKFLOW_SPEC_SCHEMA_REF = "l9.schema/workflow-spec@1"
 _WORKFLOW_SPEC_SCHEMA_RESOURCE = "workflow_spec.schema.yaml"
 _WORKFLOW_SPEC_SCHEMA_SHA256 = (
-    "547e6e3bc1438c46da6dc57848c8c6d111989148b83721f16fb9aa22f941b644"
+    "16c7e59d6230ce29660c2c4974fa2f1fe9f47bfc62ce3ccccd72b18f1d67f1dd"
+)
+# The workflow calculus a declared ``workflow.calculus_ref`` resolves against: a byte-exact copy of
+# authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml, packaged and
+# loaded through importlib.resources so an installed wheel never reads the source tree.
+_WORKFLOW_CALCULUS_RESOURCE = "workflow_calculus.yaml"
+_WORKFLOW_CALCULUS_SHA256 = (
+    "a0094d1bb0242dc7b24ebe332bd18a813ba9953012e70890f618f9009690a0c6"
 )
 _BLANK_RULE = "blank_or_omitted_values_must_not_be_silently_defaulted"
+CALCULUS_REF_FIELD = "workflow.calculus_ref"
+CALCULUS_REF_RULE = "calculus_ref_must_resolve"
 
 
 @functools.cache
@@ -294,6 +305,30 @@ def workflow_spec_schema() -> dict[str, Any]:
             diagnostics={"schema_ref": WORKFLOW_SPEC_SCHEMA_REF},
         )
     return schema
+
+
+@functools.cache
+def workflow_calculus() -> dict[str, Any]:
+    """The packaged workflow calculus document, digest-verified (wheel-safe resource load)."""
+    raw = (
+        resources.files("l9_semantic_compiler")
+        / "resources"
+        / _WORKFLOW_CALCULUS_RESOURCE
+    ).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != _WORKFLOW_CALCULUS_SHA256:
+        raise InvalidSpec(
+            "packaged workflow calculus bytes do not match their binding",
+            diagnostics={"resource": _WORKFLOW_CALCULUS_RESOURCE},
+        )
+    document = yaml.safe_load(raw)
+    if not isinstance(document, dict) or not isinstance(
+        document.get("artifact_id"), str
+    ):
+        raise InvalidSpec(
+            "packaged workflow calculus declares no artifact_id",
+            diagnostics={"resource": _WORKFLOW_CALCULUS_RESOURCE},
+        )
+    return document
 
 
 def _is_blank(value: Any) -> bool:
@@ -346,6 +381,35 @@ def _validate_workflow_spec(document: dict) -> None:
                 "rule": rule,
             },
         )
+    _validate_calculus_ref(document)
+
+
+def _validate_calculus_ref(document: dict) -> None:
+    """A declared ``workflow.calculus_ref`` must be non-blank and resolve; an absent one passes.
+
+    Absence is not defaulted here: the compiler reports it as not declared
+    (``product.compiler.compile_product``). A blank value is refused under the schema's rule
+    against silently defaulting blank values; any other value that is not the ``artifact_id`` of
+    the packaged workflow calculus is refused under ``calculus_ref_must_resolve``.
+    """
+    workflow = document.get("workflow")
+    if not isinstance(workflow, dict) or "calculus_ref" not in workflow:
+        return
+    value = workflow["calculus_ref"]
+    if _is_blank(value):
+        detail, rule = "declared value is blank", _BLANK_RULE
+    elif value != workflow_calculus()["artifact_id"]:
+        detail, rule = f"{value!r} does not resolve to an admitted workflow calculus", CALCULUS_REF_RULE
+    else:
+        return
+    raise InvalidSpec(
+        f"WorkflowSpec {CALCULUS_REF_FIELD}: {detail} ({WORKFLOW_SPEC_SCHEMA_REF})",
+        diagnostics={
+            "schema_ref": WORKFLOW_SPEC_SCHEMA_REF,
+            "field": CALCULUS_REF_FIELD,
+            "rule": rule,
+        },
+    )
 
 
 SEED_SCHEMAS = {
