@@ -277,6 +277,9 @@ def test_compiler_source_of_this_lane_carries_no_website_identifiers() -> None:
 # gains verification_basis.semantic_equivalence.{reference_source, independence}, and nothing else
 # changes (field-by-field diff against origin/main 09d1c37: only those two keys plus the derived
 # receipt_identity and receipt_digest). Output bytes and output_digest stay the pre-E3 values.
+# SCE-REL MR14 (A): version 0.19.0 -> 0.20.0 moved the two receipt digests (from
+# bfb95001...64c2 and 962f72ef...8bd2); only receipt.producer_identity.version and the derived
+# receipt_identity and receipt_digest differ (docs/evidence/sce-rel/AUTHORITY-REPIN.md).
 _PRE_E3 = {
     "example": {
         "files": {
@@ -284,7 +287,7 @@ _PRE_E3 = {
             "example.yaml": "61468b50430aa00062e67134f0e434e107260561534ebe594221bd9add0b0854",
         },
         "output_digest": "sha256:3ab88fd735ca2498dd85828a82d4a62f3c49e41e4b9ad6581be38d37725a0e45",
-        "receipt_digest": "sha256:bfb9500138457fed1b8e6c8943cf21500627b08f141b41f686de99f4faed64c2",
+        "receipt_digest": "sha256:24a9bec346279f95b68ea801256db96ffbc47e4145601921f6110f50d4ad2645",
     },
     "all_text_targets": {
         "files": {
@@ -294,7 +297,7 @@ _PRE_E3 = {
             "agent.md": "732b9dedb56749bec6b61bbfa699c19eae4e1062d97e6674407f8f2723114ad5",
         },
         "output_digest": "sha256:38f61a7052bb96148a2e63112fb008d3fb4d33c83649f7b83436a83d64edec00",
-        "receipt_digest": "sha256:962f72ef1236a4e1075d00aade18afd13c45a908c65ee287fc1ff855eaff8bd2",
+        "receipt_digest": "sha256:63e38cff733bf57a4ff7e5b98d2adf906131edc29acb0fc000bbd61962dda3ee",
     },
 }
 
