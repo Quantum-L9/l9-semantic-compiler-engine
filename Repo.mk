@@ -161,6 +161,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_failures.py \
 		tests/test_fixture_ir.py \
 		tests/test_fixture_lowering.py \
+		tests/test_generated_suite_traceability.py \
 		tests/test_guards.py \
 		tests/test_hardening.py \
 		tests/test_harness_data_files.py \
