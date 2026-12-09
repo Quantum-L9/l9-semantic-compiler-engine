@@ -147,4 +147,4 @@ Consumers that pin `v0.19.0` or an exact commit can move to `v0.20.0`. This rele
 - **Compiler-local qualification:** recorded in `docs/evidence/sce-sprint/README.md`. On l9-state @354a177 the generated suite passes 73 of 74 cases, with 1 unresolved. The mutation and evolution witnesses passed.
 - **Independent conformance:** l9-conformance gave `overall_verdict=error` for State. The blocker is G1-D, which is owned outside this repository.
 - **Audit:** no independent audit PASS was obtained for this revision. These notes claim none, and the compiler's own verification is not independent assurance. The release was cut on the operator's explicit instruction.
-- **Known open alerts:** `pymongo` in the frozen State specimens under `tests/specimens/`. These are frozen inputs that must not be modified, and the wheel does not contain them.
+- **Known open alerts:** `pymongo` in the frozen State specimens under `tests/specimens/`. These are frozen inputs that must not be modified, and neither the wheel nor the sdist contains them.
