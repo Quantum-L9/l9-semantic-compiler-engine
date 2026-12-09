@@ -290,6 +290,21 @@ reverse-substituted to `0.19.0`, and each derived digest to its 0.19.0 value.
 | `content-to-record/compiled/product-manifest.yaml` | `compiler.compiler_version`, `manifest_digest` | yes: resetting the version digests to the prior `sha256:2286f497…` | `sha256:f9eae3dd…` |
 | `test_sce_gdr_01_baseline` `BASELINE_VERSION` | version pin | — | `0.20.0`. A note records that the baseline itself was measured at v0.19.0. |
 
+`make repo-test-fast` found three more version-dependent goldens:
+
+- **`test_sce_gdr_e3_templated_text`** (two receipt digests). Compile results have 173/173 and
+  267/267 leaves. Only `receipt.producer_identity.version`, `receipt_identity` and
+  `receipt_digest` differ, and reverse substitution reproduces both 0.19.0 results. The digests
+  move `bfb95001…` → `24a9bec3…` and `962f72ef…` → `63e38cff…`.
+- **`tests/fixtures/scu_2026_12/p2/baseline.json`** (used by `test_scu_p2_computed_closure` and
+  `test_scu_p3_successor_consumption`). It was regenerated with its recorded command, `compile_all.py`,
+  at 0.20.0. The same command at 0.19.0 (head `61dc1ac`) reproduces the committed baseline byte for
+  byte. 1011 of 1102 baseline leaves differ: `artifact_sha256`, `digest` and `receipt_sha256`, 337
+  each. In the 674 output files, the differing leaves are `generated_by.version` /
+  `producer_identity.version` and digests derived from them. Reverse substitution of the version
+  and 1348 derived digests makes all 674 files byte-equal to the 0.19.0 run. `FIXTURE.yaml`
+  records the regeneration under `baseline.regenerated`, following the PHASE-F2 precedent.
+
 The content-to-record `compiled/` was regenerated with the same CLI procedure and overlay as in
 section 4, now at 0.20.0. Only `compiler_version` and `manifest_digest` changed. The other
 compiled files and the lock are unchanged.

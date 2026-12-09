@@ -38,6 +38,14 @@ baseline:
       command: PYTHONPATH=src python3 tests/fixtures/scu_2026_12/p2/compile_all.py tests/fixtures/scu_2026_12/p2/semantics.tar.gz
         <empty workdir>, run with the PHASE-F2 compiler
       changed: receipt_sha256 only (337 entries); every artifact_sha256, envelope digest and the revision are unchanged
+    - lane: SCE-REL AUTHORITY-REPIN (CTO ANSWER SR-3, master ruling MR14 (A))
+      reason: compiler version 0.19.0 -> 0.20.0; every artifact embeds generated_by.version and every receipt
+        producer_identity.version
+      command: PYTHONPATH=src python3 tests/fixtures/scu_2026_12/p2/compile_all.py tests/fixtures/scu_2026_12/p2/semantics.tar.gz
+        <empty workdir>, run at 0.20.0
+      changed: artifact_sha256, digest and receipt_sha256 (337 entries each); version-only, proven by running the same
+        command at 0.19.0 (byte-identical to the prior baseline) and reverse-substituting the version and its derived
+        digests in all 674 output files (674/674 byte-equal; docs/evidence/sce-rel/AUTHORITY-REPIN.md)
 closure_census:
   profiles_with_contracts_and_invariants: 35
   not_closed_at_source_revision:
