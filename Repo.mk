@@ -161,6 +161,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_failures.py \
 		tests/test_fixture_ir.py \
 		tests/test_fixture_lowering.py \
+		tests/test_generated_suite_traceability.py \
 		tests/test_guards.py \
 		tests/test_hardening.py \
 		tests/test_harness_data_files.py \
@@ -182,6 +183,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_recovery.py \
 		tests/test_reference_integrity.py \
 		tests/test_rehearse_product.py \
+		tests/test_rehearse_product_gate.py \
 		tests/test_release_build.py \
 		tests/test_release_identity.py \
 		tests/test_repo_test_fast_insertion_only.py \
@@ -217,6 +219,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_w2_rg03_distribution_plan.py \
 		tests/test_w2_rg08_witness_local_call.py \
 		tests/test_witness_state_projection_not_declared.py \
+		tests/test_witness_state_unmodified.py \
 		tests/test_workflow_spec_seed_schema.py \
 		tests/test_ci_selection_guard.py
 

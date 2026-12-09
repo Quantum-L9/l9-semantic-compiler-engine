@@ -2996,6 +2996,17 @@ def compile_product(
         **({"unresolved_unknowns": unresolved_records} if unresolved_records else {}),
     }
     manifest["manifest_digest"] = digest(manifest)
+    workflow_ir: dict[str, Any] = {
+        "schema": "l9.workflow-ir/v1",
+        "source_digest": wload.digest,
+        "payload": w,
+    }
+    # SCE-REL C-W1: workflow.calculus_ref is optional. An absent declaration is reported as
+    # not declared, never filled in; a declared one has already resolved at Stage 1 and the IR
+    # keeps its prior shape.
+    workflow_decl = w.get("workflow")
+    if not isinstance(workflow_decl, dict) or "calculus_ref" not in workflow_decl:
+        workflow_ir["calculus_ref"] = {"status": "not_declared", "value": None}
     return ProductBuild(
         {
             "schema": "l9.product-topology-ir/v1",
@@ -3003,7 +3014,7 @@ def compile_product(
             "payload": t,
         },
         {"schema": "l9.repository-ir/v1", "source_digest": rload.digest, "payload": r},
-        {"schema": "l9.workflow-ir/v1", "source_digest": wload.digest, "payload": w},
+        workflow_ir,
         manifest,
         resolved,
         tuple(manifest_unresolved),
