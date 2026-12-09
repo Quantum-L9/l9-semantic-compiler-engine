@@ -65,8 +65,10 @@ FIXTURE_ECOSYSTEM = {
 # fields, compiler.profile_digest and manifest_digest differ (field-diff proof:
 # docs/evidence/sce-rel/AUTHORITY-REPIN.md). Previous pin:
 # sha256:f486a5adc9ef6474712a738d14787a4ce155fb14bac525003c9aee702029f2f6
+# SCE-REL MR14 (A): version 0.19.0 -> 0.20.0, version-only (previous:
+# sha256:9cbe8aa50e424971511cbcb3b6ad04654360f9bf19544417936ae66f05c876d1).
 NODE_MANIFEST_DIGEST = (
-    "sha256:9cbe8aa50e424971511cbcb3b6ad04654360f9bf19544417936ae66f05c876d1"
+    "sha256:9a54ebe900685a1e2b06e0c058409da915732196d1c2cfed70160952e4c517e6"
 )
 
 

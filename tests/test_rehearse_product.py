@@ -73,8 +73,11 @@ def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tm
     # authority-revision fields, compiler.profile_digest and digests derived from them differ, so
     # this digest moved from sha256:2c55cbb16f5767228a6d7217bb9d07746042987849cbbed55e65ffb7ace396e4
     # (field-diff proof: docs/evidence/sce-rel/AUTHORITY-REPIN.md).
+    # SCE-REL MR14 (A): version 0.19.0 -> 0.20.0 moved this digest from
+    # sha256:6f486c7442ef3a0226f8c185cd9035bdce5aaddeb82bceac8cbf4f19660d3ab8 (version-only proof:
+    # docs/evidence/sce-rel/AUTHORITY-REPIN.md).
     assert document["digests"]["conformance_ir"] == (
-        "sha256:6f486c7442ef3a0226f8c185cd9035bdce5aaddeb82bceac8cbf4f19660d3ab8"
+        "sha256:5003ac5e9c3ad54c9d08d33d59bf9544a459f8077c85c8e2e1bf8ad4cf079e6b"
     )
     assert sorted(p.name for p in (tmp_path / "suite").iterdir()) == [
         "conftest.py",
