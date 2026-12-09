@@ -218,6 +218,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_w2_rg03_distribution_plan.py \
 		tests/test_w2_rg08_witness_local_call.py \
 		tests/test_witness_state_projection_not_declared.py \
+		tests/test_witness_state_unmodified.py \
 		tests/test_workflow_spec_seed_schema.py \
 		tests/test_ci_selection_guard.py
 

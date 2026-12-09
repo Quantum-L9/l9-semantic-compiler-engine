@@ -1,12 +1,14 @@
 """Stage 1 enforces the admitted WorkflowSpec schema (l9.schema/workflow-spec@1), W4-STATE G10.
 
 The admitted schema (authority/admitted/semantic-compiler-foundation/semantics/
-workflow_spec.schema.yaml) requires ``workflow.calculus_ref`` and fifteen top-level sections, under
-the semantic rules ``calculus_ref_must_resolve`` and
-``blank_or_omitted_values_must_not_be_silently_defaulted``. Stage 1 (``validate_seed``) used to
-check six hard-coded top-level keys, so a WorkflowSpec without ``calculus_ref`` passed. It now
-validates against a byte-exact packaged copy of the admitted schema and refuses with
+workflow_spec.schema.yaml) requires fifteen top-level sections, under the semantic rules
+``calculus_ref_must_resolve`` and ``blank_or_omitted_values_must_not_be_silently_defaulted``.
+Stage 1 (``validate_seed``) validates against a byte-exact packaged copy of it and refuses with
 ``InvalidSpec`` naming the missing or blank field.
+
+SCE-REL C-W1 (operator ruling "Compiler over-reaches"): ``workflow.calculus_ref`` is optional. An
+omitted one passes Stage 1; a declared one must be non-blank and must resolve to the packaged
+workflow calculus (``l9.workflow-calculus/global@1``) under ``calculus_ref_must_resolve``.
 """
 
 from __future__ import annotations
@@ -51,7 +53,7 @@ def test_packaged_schema_is_the_admitted_schema_byte_for_byte():
     assert _packaged() == ADMITTED.read_bytes()
     schema = yaml.safe_load(_packaged())
     assert schema["artifact_id"] == "l9.schema/workflow-spec@1"
-    assert "calculus_ref" in schema["properties"]["workflow"]["required"]
+    assert "calculus_ref" not in schema["properties"]["workflow"]["required"]
     assert {
         "calculus_ref_must_resolve",
         "blank_or_omitted_values_must_not_be_silently_defaulted",
@@ -62,13 +64,52 @@ def test_a_conforming_workflow_spec_passes_stage_1():
     validate_seed(_own_spec())
 
 
-def test_omitted_calculus_ref_is_refused_naming_the_field():
+def test_omitted_calculus_ref_passes_stage_1():
     document = _own_spec()
     del document["workflow"]["calculus_ref"]
+    validate_seed(document)
+
+
+def test_the_declared_global_calculus_ref_resolves():
+    document = _own_spec()
+    assert document["workflow"]["calculus_ref"] == "l9.workflow-calculus/global@1"
+    validate_seed(document)
+
+
+@pytest.mark.parametrize(
+    "unknown",
+    ["l9.workflow-calculus/global@2", "l9.workflow-calculus/unknown@1", 7, ["x"]],
+)
+def test_an_unknown_calculus_ref_is_refused_under_calculus_ref_must_resolve(unknown):
+    document = _own_spec()
+    document["workflow"]["calculus_ref"] = unknown
     error = _refusal(document)
+    assert error.typed_ref == "l9.semantic-compiler.error/INVALID_SPEC"
     assert "workflow.calculus_ref" in str(error)
     assert error.diagnostics["schema_ref"] == "l9.schema/workflow-spec@1"
     assert error.diagnostics["field"] == "workflow.calculus_ref"
+    assert error.diagnostics["rule"] == "calculus_ref_must_resolve"
+
+
+def test_the_packaged_calculus_is_the_admitted_calculus_byte_for_byte():
+    admitted = (
+        ROOT
+        / "authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml"
+    )
+    packaged = (
+        resources.files("l9_semantic_compiler") / "resources" / "workflow_calculus.yaml"
+    ).read_bytes()
+    assert packaged == admitted.read_bytes()
+    assert yaml.safe_load(packaged)["artifact_id"] == "l9.workflow-calculus/global@1"
+
+
+def test_calculus_loading_walks_no_source_tree_path():
+    source = (
+        Path(__file__).resolve().parents[1]
+        / "src/l9_semantic_compiler/passes/validate.py"
+    ).read_text()
+    assert "parents[" not in source
+    assert "__file__" not in source
 
 
 @pytest.mark.parametrize("blank", [None, "", "   "])
@@ -108,9 +149,9 @@ def test_a_spec_is_not_mutated_by_validation():
     assert document == before
 
 
-def test_the_l9_state_354a177_specimen_is_refused_at_stage_1():
-    # G10: Quantum-L9/l9-state@354a177e's workflow-spec.yaml omits workflow.calculus_ref; the
-    # specimen bytes are immutable evidence, so the refusal is the recorded outcome.
+def test_the_l9_state_354a177_specimen_passes_stage_1():
+    # Quantum-L9/l9-state@354a177e's workflow-spec.yaml omits workflow.calculus_ref; the
+    # specimen bytes are immutable evidence, and under C-W1 the untouched bytes pass Stage 1.
     path = ROOT / "tests/specimens/l9-state-354a177/workflow-spec.yaml"
     record = yaml.safe_load(
         (ROOT / "tests/specimens/l9-state-354a177/SPECIMEN.yaml").read_text()
@@ -121,13 +162,12 @@ def test_the_l9_state_354a177_specimen_is_refused_at_stage_1():
         hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest()
         == record["git_blob_sha1"]["workflow-spec.yaml"]
     )
-    error = _refusal(yaml.safe_load(raw))
-    assert error.diagnostics["field"] == "workflow.calculus_ref"
+    validate_seed(yaml.safe_load(raw))
 
 
-# G10 condition 4: every committed specimen whose WorkflowSpec omits workflow.calculus_ref is
-# refused, raw and untouched, at Stage 1 with a typed refusal naming the field. The set is
-# discovered, then pinned, so a specimen cannot silently join or leave it.
+# Every committed specimen whose WorkflowSpec omits workflow.calculus_ref passes Stage 1 raw and
+# untouched (C-W1; it was refused under G10). The set is discovered, then pinned, so a specimen
+# cannot silently join or leave it.
 _SPECIMENS = ROOT / "tests" / "specimens"
 _LACKING = sorted(
     p.parent.name
@@ -149,14 +189,10 @@ def test_the_specimens_lacking_calculus_ref_are_exactly_the_known_set():
 
 
 @pytest.mark.parametrize("name", _LACKING)
-def test_each_raw_specimen_lacking_calculus_ref_refuses_at_stage_1(name):
+def test_each_raw_specimen_lacking_calculus_ref_passes_stage_1(name):
     path = _SPECIMENS / name / "workflow-spec.yaml"
     before = path.read_bytes()
-    error = _refusal(yaml.safe_load(before))
-    assert isinstance(error, InvalidSpec)
-    assert error.typed_ref == "l9.semantic-compiler.error/INVALID_SPEC"
-    assert error.diagnostics["field"] == "workflow.calculus_ref"
-    assert "calculus_ref" in str(error)
+    validate_seed(yaml.safe_load(before))
     assert path.read_bytes() == before
 
 
