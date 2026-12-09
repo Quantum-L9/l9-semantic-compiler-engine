@@ -644,3 +644,115 @@ def lower_declared_witnesses(
             }
         )
     return result
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TEST-COGEN-R2 (DevPack TASK-006 / TASK-009): derivation identity and law-grounded assertions
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Nothing here authors an expectation. A law-grounded assertion is one the fixture IR already binds:
+# its ``law_ref`` is a law_index entry *and* is cited by its own case's ``source_law_refs``, in an
+# executable case. An assertion whose law_ref its case does not cite is reported as ungrounded and
+# never counted; an assertion citing a law outside law_index, or a repeated assertion id within one
+# case, is refused. The derivation identity binds every derived view to the exact profile and input
+# digests; a changed input makes the view stale, and a stale view is refused (L9-PROV-001).
+
+DERIVATION_PROFILE_REF = "l9.compiler/law-grounded-assertions@1"
+
+
+class LawGroundingRefused(SemanticCompilerError):
+    """The fixture IR cannot yield a law-grounded assertion view; ``reason`` names why."""
+
+    code = "INVALID_SPEC"
+    outcome = "blocked"
+
+    def __init__(self, reason: str, detail: str) -> None:
+        super().__init__(f"{reason}: {detail}")
+        self.reason = reason
+        self.detail = detail
+
+
+def derivation_inputs(fixture_ir: Mapping[str, Any]) -> dict[str, str]:
+    """The input digests a derived view of *fixture_ir* is bound to (recomputed, never restated)."""
+    return {
+        "closure_digest": fixture_ir["subject"]["closure_digest"],
+        "fixture_cases_digest": digest(list(fixture_ir["fixture_cases"])),
+        "law_index_digest": digest(list(fixture_ir["law_index"])),
+    }
+
+
+def derivation_identity(fixture_ir: Mapping[str, Any]) -> dict[str, Any]:
+    """``{profile_ref, inputs, digest}``: the exact profile and input digests of a derived view."""
+    body = {
+        "profile_ref": DERIVATION_PROFILE_REF,
+        "inputs": derivation_inputs(fixture_ir),
+    }
+    return {**body, "digest": digest(body)}
+
+
+def derivation_staleness(
+    identity: Mapping[str, Any], fixture_ir: Mapping[str, Any]
+) -> list[str]:
+    """Why *identity* no longer binds *fixture_ir*; empty when it is current."""
+    reasons: list[str] = []
+    if identity.get("profile_ref") != DERIVATION_PROFILE_REF:
+        reasons.append(
+            f"profile_ref {identity.get('profile_ref')!r} is not {DERIVATION_PROFILE_REF}"
+        )
+    recorded = identity.get("inputs")
+    recorded = recorded if isinstance(recorded, Mapping) else {}
+    for name, value in derivation_inputs(fixture_ir).items():
+        if recorded.get(name) != value:
+            reasons.append(f"input {name} changed")
+    body = {"profile_ref": identity.get("profile_ref"), "inputs": dict(recorded)}
+    if identity.get("digest") != digest(body):
+        reasons.append("identity digest is not the digest of its profile and inputs")
+    return reasons
+
+
+def law_grounded_assertions(fixture_ir: Mapping[str, Any]) -> dict[str, Any]:
+    """Per law_index law, the law-grounded assertions the fixture IR binds (deterministic).
+
+    Returns ``{"by_law": {law_ref: [{case_id, assertion_id, predicate}]}, "ungrounded": [...],
+    "zero_assertion_executable_cases": [...]}``. Every law_index law has a (possibly empty) entry.
+    """
+    laws = [entry["law_ref"] for entry in fixture_ir["law_index"]]
+    known = set(laws)
+    by_law: dict[str, list[dict[str, str]]] = {law: [] for law in laws}
+    ungrounded: list[dict[str, str]] = []
+    zero: list[str] = []
+    for case in fixture_ir["fixture_cases"]:
+        cited = set(case.get("source_law_refs") or [])
+        assertions = (case.get("expect") or {}).get("assertions") or []
+        seen: set[str] = set()
+        for assertion in assertions:
+            assertion_id = assertion.get("id")
+            if assertion_id in seen:
+                raise LawGroundingRefused(
+                    "duplicate_assertion_id", f"{case['id']}: {assertion_id!r}"
+                )
+            seen.add(assertion_id)
+            law_ref = assertion.get("law_ref")
+            if law_ref not in known:
+                raise LawGroundingRefused(
+                    "assertion_cites_unknown_law",
+                    f"{case['id']}/{assertion_id}: {law_ref!r} is not in law_index",
+                )
+            if case.get("disposition") != "executable":
+                continue
+            record = {
+                "case_id": case["id"],
+                "assertion_id": assertion_id,
+                "predicate": assertion.get("predicate"),
+            }
+            if law_ref in cited:
+                by_law[law_ref].append(record)
+            else:
+                ungrounded.append({**record, "law_ref": law_ref})
+        if case.get("disposition") == "executable" and not assertions:
+            zero.append(case["id"])
+    return {
+        "by_law": by_law,
+        "ungrounded": ungrounded,
+        "zero_assertion_executable_cases": zero,
+    }
