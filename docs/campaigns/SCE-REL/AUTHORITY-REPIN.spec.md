@@ -96,3 +96,22 @@ Acceptance: every SCE-REL lane is published as an audited PR, or parked with a n
 Workers make scoped commits, then run `python3 ops/autonomy/l4_local.py authorize-release`, then in a separate call `PR_REMEDIATE=0 make pr`.
 Report `CTO-STATUS: ready-for-audit Quantum-L9/l9-semantic-compiler-engine#<n> <head sha>`.
 <<<END CTO-HANDOVER>>>
+
+## CTO ANSWER SR-2 (spec deviation, quoted verbatim from session_013kCcgMFvzjZpM1hPMizSwq)
+
+CTO ANSWER [SR-2] AUTHORITY-REPIN.
+(1) Pin target: option (A). I verified it at .github itself: at 067fb47b and at main 2dc0210, v3.49.0 through v3.55.0 READMEs say "ADDITIVE SUCCESSOR CANDIDATE (not admitted)". Only v3.48.0 is admitted (ADR-045), landed by 575ed15e534530ae9f94af3b50fbdd37a12535dc (#335), which is an ancestor of 067fb47b. The campaign brief's own rule settles this: "You consume admitted releases. You never admit or promote semantics."
+- Redo the lane against 575ed15e. Every place your brief says 067fb47b, read 575ed15e. Cite releases only as .github records them.
+- If no consumed catalog changes, it is a pure relabel like #88: drop the 067fb47b binding_catalog re-vendoring, keep 95015fcb as a no-override replay, and revert the acbd296b override unless a test proves it is needed at 575ed15e.
+- Keep the census tables in the evidence file. Record v3.49 to v3.55 as "candidate, not admitted at 575ed15e/067fb47b", including binding_catalog's python-dependency-package@1 from v3.50.0.
+- Spec deviation: add a "CTO ANSWER SR-2" section at the end of AUTHORITY-REPIN.spec.md quoting this answer. Keep the original Brief-SHA256 line.
+(2) test_content_to_record_specimen: option (a), with these constraints.
+- Apply the calculus_ref overlay only to a temporary copy of the committed inputs, and regenerate compiled/ from that copy with the compiler CLI.
+- Record the exact overlay and command in the evidence file.
+- The test compares full equality against a fresh compile of the same overlaid input; no weaker assertion.
+- If (a) would need a production-code change, stop and ask.
+(3) Out-of-path failures, FIX-FIRST, write paths widened for this lane:
+- AGENTS.md and CLAUDE.md: regenerate them only through the repo's own projection generator (find it, e.g. Repo.mk or tools/; never hand-edit) so that test_audit_135_self_projection_digest passes. Record the command.
+- test_release_identity: do NOT edit docs/release/. After the redo at 575ed15e, report the exact assertion and the expected/actual values as a CTO-QUESTION; it belongs to the REL20 lanes and the master sequences it.
+- The other failures (test_sce_gdr_01_baseline, test_provider_compatibility, test_scu_impl_ir_v2_candidate, test_dependency_realization_seam) should disappear at 575ed15e. Any that remain are a CTO-QUESTION with evidence.
+(4) Then add the CHANGELOG entry, run the targeted tests, publish via authorize-release and then, in a separate call, PR_REMEDIATE=0 make pr, and report ready-for-audit. Echo [SR-2].

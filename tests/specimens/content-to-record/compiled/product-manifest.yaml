@@ -44,8 +44,8 @@ architecture:
     cross-system workflow
 authority:
   authority_lock_schema: l9.semantic-compiler-authority-lock/v3
-  authority_revision: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
-  global_baseline_revision: 95015fcb19fa5125073d38b1f706088676853598
+  authority_revision: Quantum-L9/.github@575ed15e534530ae9f94af3b50fbdd37a12535dc
+  global_baseline_revision: 575ed15e534530ae9f94af3b50fbdd37a12535dc
   semantic_owner: l9.content-to-record
 bindings: {}
 capabilities:
@@ -61,7 +61,7 @@ capabilities:
   requires: []
 compiler:
   compiler_version: 0.19.0
-  profile_digest: sha256:250bea58953f0f63550e2cb6835fb2e4b8ad932315fac3a30455d6618ce47dc7
+  profile_digest: sha256:f8b835b1da7efc478b19df08d71222f5e97c4b508d28361e3b551f5f5160e86f
   profile_ref: l9.compilation/product-build@1
 compiler_contracts:
   catalog_digest: null
@@ -146,7 +146,7 @@ lifecycle:
   - superseded
   - retired
   family_ref: product_topology
-manifest_digest: sha256:a3e989de628bb56f0f2e235a8e40f287c20448360cc98ee611cfe688e83da675
+manifest_digest: sha256:2286f4974c82911d7a42fa76742db598ca3e40234c1e4a3436634a52174e5490
 ports:
   inbound:
   - capability_ref: l9.capability/content-to-record
@@ -180,14 +180,14 @@ product:
   kind: node
 provenance:
   authority_lock_path: .l9/authority-lock/semantics.lock.yaml
-  authority_revision: Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
+  authority_revision: Quantum-L9/.github@575ed15e534530ae9f94af3b50fbdd37a12535dc
   conformance_profile_path: null
   contract_catalog_digest: null
   contract_catalog_path: contracts/compiler-core.yaml
   product_topology_digest: sha256:95875e5a1c5ff0b940f8b67342f2e96dd4b00475349fc1f8a5bb2d71ec8edf8b
   repository_spec_digest: sha256:18aa9e7ea4e95d28dd6626c9a86380765dbdd34d56671b2ac0a710896e48241b
   target_contract_closure_digest: sha256:ebd2670036a93a1a86f166d853878fd7220c78566f5ebd331a4589571e241425
-  workflow_spec_digest: sha256:22565e6d46192f2eec747b4469c1d1acf263ef282d2df3268c8b41985e09d5d6
+  workflow_spec_digest: sha256:3fa959da3815010d7191a3eeed4a47fd36fdbaab5ada769252e2c900f8e2fdbb
 providers:
   allowed: []
   prohibited:
