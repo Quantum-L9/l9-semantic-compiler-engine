@@ -13,7 +13,7 @@
 # `gates` input in governance-pr.yml).
 #
 # SECRETS: a called workflow does NOT inherit caller secrets automatically.
-# The PR callee also reads L9_GITHUB_READ_TOKEN (named below). Do not add blank `secrets: inherit`.
+# Both callees use only GITHUB_TOKEN. Do not add blank `secrets: inherit`.
 # If a callee later needs a real secret, add a named `secrets:` entry.
 #
 # Permission validation runs BEFORE `if:` skip. Both jobs must declare
@@ -37,10 +37,6 @@ jobs:
       contents: read
       pull-requests: write
     uses: Quantum-L9/.github/.github/workflows/governance-pr.yml@d0d292721046cc5e6e5083ee798aa652728d9af1  # merge of #176
-    secrets:
-      # d0d2927's body job checks the pinned PR-body composer out of
-      # Quantum-L9/Cursor-Governance with this read token (its optional input).
-      L9_GITHUB_READ_TOKEN: ${{ secrets.L9_GITHUB_READ_TOKEN }}
 
   issue:
     if: github.event_name == 'issues'
