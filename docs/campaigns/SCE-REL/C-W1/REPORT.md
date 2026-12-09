@@ -100,3 +100,89 @@ calculus_ref ""              -> refused INVALID_SPEC, rule blank_or_omitted_valu
   claim still names 95015fcb). It belongs to the REL20 lanes, and the CTO named it out of this
   lane's scope (GATE CW1-3).
 - Full suite: NOT RUN (gate). CI's result is reported on the PR.
+
+## r4 adoption (CTO ASSIGN CW1-R): re-verified by the adopting builder
+
+The adopting builder re-ran everything above and treated the prior records as input only.
+
+### Merge of origin/main
+
+`origin/main` @ `83abeea` (#151 and DEPLOCK #155) merged into the branch at `222677e` (no
+rebase). The `Repo.mk` repo-test-fast conflict keeps both lines in sorted order:
+`tests/test_witness_state_projection_not_declared.py`, then
+`tests/test_witness_state_unmodified.py`. Merge commit `222677e` recorded the conflict markers, and
+`187deec` removes them.
+
+The branch carries #153's repin head `61dc1ac`. #153 is closed. Its successor #154
+(`claude/sce-rel-authority-repin-r2` @ `83a66278`) descends from `61dc1ac`, so merging main after
+#154 lands brings in only #154's two later commits (`f40e0dd`, `83a6627`).
+
+### Re-verified source facts (at `187deec`)
+
+- Bundle and packaged `workflow_spec.schema.yaml` are byte-identical (`cmp`). sha256 is
+  `16c7e59d6230ce29660c2c4974fa2f1fe9f47bfc62ce3ccccd72b18f1d67f1dd`, equal to
+  `_WORKFLOW_SPEC_SCHEMA_SHA256`.
+- Bundle and packaged `workflow_calculus.yaml` are byte-identical (`cmp`). sha256 is
+  `a0094d1bb0242dc7b24ebe332bd18a813ba9953012e70890f618f9009690a0c6`, equal to
+  `_WORKFLOW_CALCULUS_SHA256`.
+- `passes/validate.py` and `product/compiler.py` contain no `parents[` path walk. The calculus is
+  loaded through `importlib.resources`.
+
+### Targeted tests (at `187deec`)
+
+`tests/test_workflow_spec_seed_schema.py`, `tests/test_witness_state_unmodified.py`,
+`tests/test_witness_state_projection_not_declared.py`, `tests/test_product.py` and
+`tests/test_rehearse_product.py`: **218 passed** (76 s).
+
+### Wheel proof (at `187deec`, Python 3.13.18)
+
+The wheel was built from the checkout with `pip wheel --no-deps --no-build-isolation`:
+`l9_semantic_compiler-0.19.0-py3-none-any.whl`, sha256 `a271b875…befe45`. It contains
+`resources/workflow_calculus.yaml` and `resources/workflow_spec.schema.yaml`. It was installed into
+a clean venv in a scratch directory outside the checkout, and every command below ran there from
+the installed package (`python -m l9_semantic_compiler`). The installed resources hash to
+`a0094d1b…a0c6` and `16c7e59d…f1dd`.
+
+The subject is a copy of `tests/specimens/l9-state`, which declares
+`calculus_ref: l9.workflow-calculus/global@1`. The authority root is a non-shallow
+Quantum-L9/.github checkout.
+
+```text
+product-lock --authority-revision 575ed15e534530ae9f94af3b50fbdd37a12535dc
+  -> status: generated, effective_revision Quantum-L9/.github@575ed15e…  (exit 0)
+product-build (global@1, calculus-resolving)
+  -> 4 files; resolved: false; unresolved: [resolved_manifest_gate:repository_structure_realized] (exit 2)
+     product-manifest 4f2e7afb…, product-topology.ir c97035a5…, repository-spec.ir 0ca5a76e…,
+     workflow-spec.ir b22bfb94…
+product-build (calculus_ref removed)
+  -> same 4 files; workflow-spec.ir.yaml: calculus_ref: {status: not_declared, value: null}
+product-build (calculus_ref: l9.workflow-calculus/unknown@1)
+  -> refused, l9.semantic-compiler.error/INVALID_SPEC, field workflow.calculus_ref,
+     rule calculus_ref_must_resolve (exit 2)
+product-build (calculus_ref: "")
+  -> refused, INVALID_SPEC, field workflow.calculus_ref,
+     rule blank_or_omitted_values_must_not_be_silently_defaulted (exit 2)
+```
+
+Base comparison, using the same commands from a wheel of this branch without the C-W1 commits.
+That tree is `git merge-tree --write-tree 61dc1ac origin/main` = `5ddaa16c`: #153's repin plus
+current main. Its global@1 output files are **byte-identical** (`diff -r`). It refuses the
+calculus_ref-removed input with `INVALID_SPEC`, field `workflow.calculus_ref`, rule `required`,
+which is witness finding W1. Exit 2 is the specimen's existing unrealized-structure gate. It is
+unchanged.
+
+These digests equal the prior builder's re-run at `2bba42c`.
+
+### repo-test-fast (at `187deec`)
+
+`make repo-test-fast`: **2138 passed, 3 skipped, 1 xfailed, 1 failed** (648 s). The one failure
+is `tests/test_release_identity.py::test_claimed_authority_revision_is_the_compiler_canonical_revision`:
+`docs/release/v0.19.0/RELEASE-NOTES.md claims ['95015fcb…'], compiler is 575ed15e…`.
+
+This failure is inherited from the repin base, not caused by C-W1. The same module fails the same
+way on #153's head `61dc1ac` (1 failed, 3 passed, 1 skipped). It passes on #154's head `83a66278`
+(4 passed, 1 skipped), whose restamp commit `f40e0dd` (SCEREL-D5 / MR14) moves the release claim to
+0.20.0 at `575ed15e`. Per step 2, main is merged in again after #154 lands, before publication, and
+this test is re-run there. This lane does not publish while it is red.
+
+Full suite: NOT RUN (gate). CI reports its result on the PR.

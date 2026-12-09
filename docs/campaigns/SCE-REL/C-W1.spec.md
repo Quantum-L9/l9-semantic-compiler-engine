@@ -63,3 +63,15 @@ SCEREL-D4 [2026-12-09T02:40:34Z] C-W1 after MR13: R1 premise false (v3.55.0 is a
   Answer: A — revive C-W1 r3: calculus_ref optional, resolve-when-present, wheel-safe packaged calculus; re-pin witness to 575ed15e; my lane via AUD-SCE-REL; merges after AUTHORITY-REPIN; State calculus_ref line dropped
   Note: Master ruling MR13 (session_013kCcgNDr1KiTYts5cxJ3p8, 2026-12-09), verified by master at .github main 2dc02100; operator's original W1 ruling 'Compiler over-reaches' governs. SCEREL-D3 endorsed. l9-state#8 parked. Revisit only if the operator admits v3.55.0.
   Supersedes: SCEREL-D1
+
+## CTO ASSIGN CW1-R (RESUME adoption)
+Quoted from the CTO's ASSIGN (session_013kCcgMFvzjZpM1hPMizSwq, 2026-12-09), which hands this unpublished branch (@ f17a8f114ee20e775e62320efc58c5beef383b20) to a new builder after the original one was archived:
+
+> Steps:
+> 1. Fetch the branch, then merge origin/main into it (never rebase). main now contains #151's Repo.mk line, so resolve the repo-test-fast conflict by keeping both lines in sorted order: `…projection_not_declared`, then `…unmodified`. Re-run the targeted tests, `make repo-test-fast` and the wheel proof (build, clean venv outside the checkout, product-lock a global@1 spec, plus a calculus-resolving compile). Record all of them in REPORT.md.
+> 2. Do not publish yet unless #154 has merged. When I GATE you with #154's merge, merge origin/main again. Then add the C-W1 entry to `docs/release/v0.20.0/RELEASE-NOTES.md` and to CHANGELOG `## 0.20.0`, with no Unreleased section (SCEREL-D5 / MR14). Then publish against main: authorize-release, then in a separate call `PR_REMEDIATE=0 make pr`. No PR_OVERLAP waiver is needed or allowed (D9 supersedes D7).
+> 3. Add a section "CTO ASSIGN CW1-R (RESUME adoption)" to the spec quoting these steps.
+>
+> Ready rule (SCEREL-D11): a SonarCloud cancel or failure caused by plan quota (l9-ci-core#472) is the named shared blocker. Every other check must be green, and your ready line quotes the ready-check refusal. .github stays read-only (D6), and no PEC.
+
+Step 2 supersedes this spec's "Base and stacking" section (publish against main after #154 merges; no stacking) and its write path `CHANGELOG.md (one Unreleased entry)`: the C-W1 entry goes under `## 0.20.0` and into `docs/release/v0.20.0/RELEASE-NOTES.md`.
