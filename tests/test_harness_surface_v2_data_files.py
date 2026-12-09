@@ -111,7 +111,9 @@ def test_the_v2_pin_is_byte_exact_and_candidate():
         / "src/l9_semantic_compiler/resources/conformance"
         / pin["path"]
     ).read_bytes()
-    blob = hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()
+    blob = hashlib.sha1(
+        b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+    ).hexdigest()
     assert blob == pin["git_blob_sha1"]
     assert _sha256(raw) == pin["digest"]
     assert record["authority_status"] == "candidate_not_admitted"
