@@ -148,6 +148,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_candidate_kernel_additions.py \
 		tests/test_candidate_legacy_collision.py \
 		tests/test_candidate_projection_work_budget.py \
+		tests/test_cli_stage_source_root.py \
 		tests/test_compile.py \
 		tests/test_conformance_ir.py \
 		tests/test_conformance_stages.py \
@@ -167,6 +168,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_harness_data_files.py \
 		tests/test_incremental.py \
 		tests/test_missing_node_inputs.py \
+		tests/test_mutation_witness.py \
 		tests/test_node_deploy.py \
 		tests/test_node_docs.py \
 		tests/test_node_output_attestation.py \
