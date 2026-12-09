@@ -16,6 +16,8 @@ This is `_CANONICAL_AUTHORITY_REVISION` in `src/l9_semantic_compiler/product/com
 
 These notes were assembled from `DELTA.md` and the repository at `9294e4ef50621e922fb3d68335c1f9d36a004a0a`.
 
+Commits that reached `main` after that range, up to `83abeea6babb98ff76f2da0c66c1fb87a7cbb03c`, are not in `DELTA.md`; section 2 lists them separately and gives them no DELTA.md Class.
+
 ## 1. Foundation state
 
 Admitted and candidate Foundation state are kept apart.
@@ -89,6 +91,15 @@ Documentation, census or campaign records only.
 - `1db2ac4` — docs(scu-2026-12): A0 pattern realization census (#112)
 - `4b14517` — docs(scu-2026-12): P1 selector/schema membership dependency census (#114)
 - `42d2f10` — docs(scu-2026-12/A5): comparative witness census for pattern-to-port derivation (#113)
+
+### After the DELTA.md range (no DELTA.md Class) — 4 commits
+
+First-parent commits on `main` after `9294e4e`, through `83abeea`, newest first (`git log --first-parent 9294e4e..83abeea`).
+
+- `83abeea` — build(deps): commit a hash-pinned runtime lock for Core pip-audit (DEPLOCK) (#155)
+- `bca8673` — Declared selection: also refuse a non-string unknown_owner declaration (completes ENGINE-F04-1) (#148)
+- `8d8cee5` — fix(projection): a declared-absent projection_compilation is not_declared, not malformed (State witness W3) (#151)
+- `cedf9d6` — docs(release): v0.20.0 DELTA inventory and DRAFT release notes (REL20-NOTES) (#150)
 
 ## 3. v0.19.0 tag and pack discrepancy
 
