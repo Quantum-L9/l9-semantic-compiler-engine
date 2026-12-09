@@ -1,0 +1,4 @@
+state=597654c78122c38a5b02678ff4c4507f95386ad9
+compiler=6f824063dca43b0f1a19d0fd01fdfb60dfc8d4c5
+birth_closure_exit=0
+conformance_run_exit=1
