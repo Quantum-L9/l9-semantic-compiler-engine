@@ -33,10 +33,22 @@ from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+import yaml
+
 from ..engine.canonical import digest_bytes
-from ..engine.errors import InvalidSpec, SemanticCompilerError
+from ..engine.errors import (
+    InvalidSpec,
+    OutputPathForbidden,
+    SemanticCompilerError,
+    UnresolvedReference,
+)
 from .declared_sources import resolve_declared_source
 from .harness_roots import declared_harness_roots, harness_root_of
+from .harness_surface import (
+    HARNESS_SURFACE_SCHEMA_V2,
+    data_file_problem,
+    declared_data_files,
+)
 
 # G1-C: a harness may read product files outside its harness root. Only admitted declarations name
 # them (today ``conformance.harness_surface_ref``); everything else a driver reads is undeclared and
@@ -151,6 +163,59 @@ def resolve_driver_factory(
     }, []
 
 
+def _declared_surface(
+    conformance: Mapping[str, Any], repository: Mapping[str, Any], repo_root: Path
+) -> Mapping[str, Any] | None:
+    """The harness surface document when it is v2, else None (v1 declares no data files)."""
+    ref = conformance.get("harness_surface_ref")
+    if not isinstance(ref, Mapping):
+        return None
+    try:
+        source = resolve_declared_source(
+            repository,
+            repo_root,
+            ref.get("ref"),
+            expected_digest=ref.get("digest"),
+            basis="raw_bytes",
+        )
+    except SemanticCompilerError:
+        return None
+    doc = yaml.safe_load(source.content)
+    if isinstance(doc, Mapping) and doc.get("schema") == HARNESS_SURFACE_SCHEMA_V2:
+        return doc
+    return None
+
+
+def _declared_data_file_bytes(
+    repo_root: Path, path: Any, harness: PurePosixPath
+) -> bytes:
+    """Raw bytes of one declared data file, or a typed refusal; never a skipped entry."""
+    problem = data_file_problem(path)
+    if problem is not None:
+        raise OutputPathForbidden(str(path), diagnostics={"detail": problem})
+    posix = PurePosixPath(path)
+    if posix == harness or harness in posix.parents:
+        raise InvalidSpec(
+            f"declared data file {path} lies inside the harness root {harness}",
+            diagnostics={"field": "data_files", "path": path},
+        )
+    root = repo_root.resolve()
+    candidate = root
+    for part in posix.parts:
+        candidate = candidate / part
+        if candidate.is_symlink():
+            raise InvalidSpec(
+                f"declared data file {path} is reached through a symlink",
+                diagnostics={"field": "data_files", "path": path},
+            )
+    if not candidate.is_file() or root not in candidate.resolve().parents:
+        raise UnresolvedReference(
+            f"declared data file {path} is not a regular file in the product repository",
+            diagnostics={"field": "data_files", "path": path},
+        )
+    return candidate.read_bytes()
+
+
 def declared_harness_data_files(
     topology: Mapping[str, Any],
     repository: Mapping[str, Any],
@@ -196,6 +261,19 @@ def declared_harness_data_files(
             "path": path.as_posix(),
             "sha256": digest_bytes(source.content),
         }
+    surface_doc = _declared_surface(conformance, repository, repo_root)
+    if surface_doc is not None:
+        # l9.harness-surface/v2 (candidate, Quantum-L9/.github#306): the product declares the
+        # files its harness reads. Exactly those are emitted, each bound by its raw bytes; nothing
+        # is inferred, and the declaration closes the undeclared-files unknown.
+        for data_file in declared_data_files(surface_doc):
+            entries[str(data_file)] = {
+                "path": str(data_file),
+                "sha256": digest_bytes(
+                    _declared_data_file_bytes(repo_root, data_file, harness)
+                ),
+            }
+        return [entries[p] for p in sorted(entries)], []
     declared = sorted(entries)
     unknown = {
         "code": DATA_FILES_UNDECLARED,

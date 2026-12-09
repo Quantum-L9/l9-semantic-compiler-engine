@@ -76,6 +76,7 @@ from ..passes.driver_factory import (
     declared_harness_data_files,
     resolve_driver_factory,
 )
+from ..passes.harness_surface import HARNESS_SURFACE_SCHEMA_V2
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from . import compiler as _compiler
 from .compiler import (
@@ -146,8 +147,43 @@ def bound_schemas() -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     return binding, schemas
 
 
-def _schema_bindings(binding: Mapping[str, Any]) -> dict[str, Any]:
-    return {
+def rehearsal_schemas(schemas: Mapping[str, Any]) -> dict[str, Any]:
+    """The bound schemas plus the candidate v2 surface schema a v2 surface is checked against."""
+    _, v2_schema = bound_harness_surface_v2()
+    return {**schemas, HARNESS_SURFACE_V2_KEY: v2_schema}
+
+
+HARNESS_SURFACE_V2_KEY = "harness_surface_v2"
+HARNESS_SURFACE_V2_RECORD = "HARNESS_SURFACE_V2.yaml"
+
+
+def bound_harness_surface_v2() -> tuple[dict[str, Any], dict[str, Any]]:
+    """The candidate ``l9.harness-surface/v2`` pin and its schema, verified against the pin.
+
+    Read only when a product's surface is v2 (:func:`_schema_bindings` records it then), so a v1
+    closure carries none of it.
+    """
+    base = resources.files("l9_semantic_compiler") / "resources" / "conformance"
+    record = yaml.safe_load((base / HARNESS_SURFACE_V2_RECORD).read_bytes())
+    pin = record["schemas"][HARNESS_SURFACE_V2_KEY]
+    raw = (base / pin["path"]).read_bytes()
+    observed = digest_bytes(raw)
+    if observed != pin["digest"]:
+        raise UnsatisfiedPrecondition(
+            "bound harness_surface_v2 schema bytes do not match its candidate pin",
+            diagnostics={
+                "schema": HARNESS_SURFACE_V2_KEY,
+                "observed": observed,
+                "expected": pin["digest"],
+            },
+        )
+    return record, yaml.safe_load(raw)
+
+
+def _schema_bindings(
+    binding: Mapping[str, Any], *, harness_surface_v2: bool = False
+) -> dict[str, Any]:
+    record = {
         "binding_ref": binding["binding_ref"],
         "authority_status": binding["authority_status"],
         "source": dict(binding["source"]),
@@ -156,6 +192,17 @@ def _schema_bindings(binding: Mapping[str, Any]) -> dict[str, Any]:
             for k, v in sorted(binding["schemas"].items())
         },
     }
+    if harness_surface_v2:
+        # Only a v2 surface reads the candidate v2 pin, so only its closure names it.
+        v2, _ = bound_harness_surface_v2()
+        pin = v2["schemas"][HARNESS_SURFACE_V2_KEY]
+        record["schemas"][HARNESS_SURFACE_V2_KEY] = {
+            "ref": pin["ref"],
+            "digest": pin["digest"],
+            "authority_status": v2["authority_status"],
+            "source": dict(v2["source"]),
+        }
+    return record
 
 
 def _refused(
@@ -420,7 +467,7 @@ def compile_birth_closure(
         workflow_path=Path(workflow_path),
         authority_lock_path=Path(authority_lock_path),
         authority_revision=authority_revision,
-        schemas=schemas,
+        schemas=rehearsal_schemas(schemas),
         driver=driver if isinstance(driver, str) and not refusals else None,
         **compile_args,
     )
@@ -557,7 +604,11 @@ def compile_birth_closure(
         "profile_refs": requirement["profile_refs"],
         "authority_revision": authority_revision,
         "authority_status": binding["authority_status"],
-        "schema_binding": _schema_bindings(binding),
+        "schema_binding": _schema_bindings(
+            binding,
+            harness_surface_v2=record.get("harness_surface_schema")
+            == HARNESS_SURFACE_SCHEMA_V2,
+        ),
         "product_manifest_closure_digest": record["digests"][
             "product_manifest_closure"
         ],

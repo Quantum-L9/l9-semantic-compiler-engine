@@ -182,7 +182,10 @@ def derived_inputs(
 ) -> tuple[dict[str, Any], str, dict[str, Any]]:
     """The schemas, the authority revision and their provenance, derived without manual choice."""
     sys.path.insert(0, str(compiler_root / "src"))
-    from l9_semantic_compiler.product.birth_closure import bound_schemas
+    from l9_semantic_compiler.product.birth_closure import (
+        bound_schemas,
+        rehearsal_schemas,
+    )
 
     binding, schemas = bound_schemas()
     lock = yaml.safe_load((compiler_root / "semantics.lock.yaml").read_text())
@@ -196,7 +199,8 @@ def derived_inputs(
             "digests": {k: v["digest"] for k, v in binding["schemas"].items()},
         },
     }
-    return schemas, revision, inputs
+    # A v2 harness surface (candidate, Quantum-L9/.github#306) is checked against its own pin.
+    return rehearsal_schemas(schemas), revision, inputs
 
 
 # The name rehearsals and earlier evidence (W4-STATE) used; the same function.

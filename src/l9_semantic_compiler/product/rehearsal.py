@@ -52,7 +52,10 @@ from ..passes.declared_sources import (
 from ..passes.driver_factory import resolve_driver_factory
 from ..passes.fixture_ir import FixtureEvidence, fixture_ir_violations
 from ..passes.fixture_lowering import lower_fixture_ir, refusal_records
-from ..passes.harness_surface import harness_surface_violations
+from ..passes.harness_surface import (
+    HARNESS_SURFACE_SCHEMA_V2,
+    harness_surface_violations,
+)
 from ..passes.pytest_suite import render_pytest_suite
 from .compiler import SemanticCompiler, compile_product, target_contract_index
 
@@ -378,6 +381,9 @@ def _resolve_conformance_files(
     return surface, [combined] if combined is not None else [], refusals, digests, sets
 
 
+HARNESS_SURFACE_V2_KEY = "harness_surface_v2"
+
+
 def rehearse(
     *,
     topology_path: Path,
@@ -489,13 +495,38 @@ def rehearse(
         return record
 
     actions = [a["id"] for a in (manifest.get("interfaces") or {}).get("actions") or []]
+    surface_schema: Mapping[str, Any] = schemas["harness_surface"]
+    if (
+        isinstance(surface, Mapping)
+        and surface.get("schema") == HARNESS_SURFACE_SCHEMA_V2
+    ):
+        # Quantum-L9/.github#306: v2 is read only for a v2 surface (candidate, not admitted).
+        record["harness_surface_schema"] = HARNESS_SURFACE_SCHEMA_V2
+        v2_schema = schemas.get(HARNESS_SURFACE_V2_KEY)
+        if v2_schema is None:
+            refusals.append(
+                _refusal(
+                    "harness_surface",
+                    "harness_surface_schema_unbound",
+                    "harness_surface",
+                    f"no {HARNESS_SURFACE_SCHEMA_V2} schema was bound for this rehearsal",
+                )
+            )
+            return record
+        surface_schema = v2_schema
+    factory_record = record.get("driver_factory")
     refusals.extend(
         _refusal("harness_surface", v["rule"], "harness_surface", v["detail"])
         for v in harness_surface_violations(
             surface,
-            schemas["harness_surface"],
+            surface_schema,
             repo_root=repo_root,
             interface_actions=actions,
+            harness_root=(
+                factory_record.get("harness_root")
+                if isinstance(factory_record, Mapping)
+                else None
+            ),
         )
     )
 

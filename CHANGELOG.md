@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- G1-D: `l9.harness-surface/v2` (`l9.schema/harness-surface@2`, Semantic Foundation v3.51.0
+  candidate, Quantum-L9/.github#306, not admitted) is consumed. A v2 surface is checked against a
+  byte-exact candidate pin (`resources/conformance/HARNESS_SURFACE_V2.yaml`, `.github@be3bc27`),
+  with one check per added rule (path form and uniqueness; existing regular file, no symlink, outside
+  the harness root; literal declaration and exact emission). `birth-closure` emits exactly the
+  declared `data_files` into `driver_factory.data_files`, each bound by the sha256 of its raw
+  bytes, and a v2 declaration closes the `harness_data_files_undeclared` unknown. An invalid
+  declaration refuses the closure; it is never skipped. A v1 surface reads no v2 pin, and its
+  closure is byte-identical. Tests: `tests/test_harness_surface_v2_data_files.py`.
+
 ## 0.20.0 (2026-12-09)
 
 Release notes: `docs/release/v0.20.0/RELEASE-NOTES.md`; delta inventory:
