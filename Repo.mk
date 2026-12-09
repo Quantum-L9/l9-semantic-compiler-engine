@@ -157,6 +157,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_declared_sources.py \
 		tests/test_dependency_realization_seam.py \
 		tests/test_driver_factory.py \
+		tests/test_evolution_witness.py \
 		tests/test_experimental_grammar_projection.py \
 		tests/test_f1_corpus.py \
 		tests/test_failures.py \
