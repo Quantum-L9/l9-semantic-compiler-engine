@@ -143,15 +143,16 @@ from ..repo_contracts import REPO_CONTRACTS_FILE
 # A lock pinned to a prior canonical revision still resolves, but only through the historical-replay
 # pin table below (authority mode ``historical_replay``), never as current authority.
 #
-# This revision is Quantum-L9/.github main at 95015fcb (admitted v3.47.0, ADR-044, which adds
-# l9.projection/stage-provider-bindings@2). It replaces the prior pin acbd296b (v3.46.0), which in
-# turn replaced dcd9d009 (v3.36.0). No consumed catalog changes bytes between acbd296b and 95015fcb
-# (v3.47.0 changes only semantics/ files this compiler does not consume), so every pinned catalog
-# keeps its acbd296b coordinates. Four consumed catalogs differ from dcd9d009
-# (binding_catalog.yaml, product_topology.schema.yaml, repository_registry.yaml,
+# This revision is Quantum-L9/.github main at 575ed15e (#335), the commit that admits v3.48.0
+# (ADR-045). It replaces the prior pin 95015fcb (v3.47.0, ADR-044), which replaced acbd296b
+# (v3.46.0), which replaced dcd9d009 (v3.36.0). No consumed catalog changes bytes between 95015fcb
+# and 575ed15e (v3.48.0 changes only semantics/ files this compiler does not consume), so every
+# pinned catalog keeps its 95015fcb coordinates. Later .github main revisions carry releases that
+# .github records as candidates, not admitted; they are not consumed. Four consumed catalogs differ
+# from dcd9d009 (binding_catalog.yaml, product_topology.schema.yaml, repository_registry.yaml,
 # technology_capabilities.yaml). Selecting this revision is the owner's decision, not evidence that
 # any particular release in its history is admitted.
-_CANONICAL_AUTHORITY_REVISION = "95015fcb19fa5125073d38b1f706088676853598"
+_CANONICAL_AUTHORITY_REVISION = "575ed15e534530ae9f94af3b50fbdd37a12535dc"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -245,9 +246,13 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
         ),
     },
     # acbd296b (v3.46.0), the pin before 95015fcb: every consumed catalog is byte-identical at
-    # both revisions, so no coordinate is overridden. A lock coherent at acbd296b resolves through
+    # acbd296b, 95015fcb and 575ed15e, so no coordinate is overridden. A lock coherent at acbd296b resolves through
     # this entry as a historical replay with the current coordinates, never as current authority.
     "acbd296b0714d83000e4262c737e4aa34ace32d3": {},
+    # 95015fcb (v3.47.0), the pin before 575ed15e: every consumed catalog is byte-identical at
+    # both revisions, so no coordinate is overridden. A lock coherent at 95015fcb resolves through
+    # this entry as a historical replay with the current coordinates, never as current authority.
+    "95015fcb19fa5125073d38b1f706088676853598": {},
 }
 
 
@@ -2991,6 +2996,17 @@ def compile_product(
         **({"unresolved_unknowns": unresolved_records} if unresolved_records else {}),
     }
     manifest["manifest_digest"] = digest(manifest)
+    workflow_ir: dict[str, Any] = {
+        "schema": "l9.workflow-ir/v1",
+        "source_digest": wload.digest,
+        "payload": w,
+    }
+    # SCE-REL C-W1: workflow.calculus_ref is optional. An absent declaration is reported as
+    # not declared, never filled in; a declared one has already resolved at Stage 1 and the IR
+    # keeps its prior shape.
+    workflow_decl = w.get("workflow")
+    if not isinstance(workflow_decl, dict) or "calculus_ref" not in workflow_decl:
+        workflow_ir["calculus_ref"] = {"status": "not_declared", "value": None}
     return ProductBuild(
         {
             "schema": "l9.product-topology-ir/v1",
@@ -2998,7 +3014,7 @@ def compile_product(
             "payload": t,
         },
         {"schema": "l9.repository-ir/v1", "source_digest": rload.digest, "payload": r},
-        {"schema": "l9.workflow-ir/v1", "source_digest": wload.digest, "payload": w},
+        workflow_ir,
         manifest,
         resolved,
         tuple(manifest_unresolved),

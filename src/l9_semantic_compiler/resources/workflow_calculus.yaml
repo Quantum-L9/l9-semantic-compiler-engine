@@ -1,0 +1,61 @@
+schema: l9.workflow-calculus/v1
+artifact_id: l9.workflow-calculus/global@1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_global_workflow_calculus
+  authority_class: canonical
+purpose: >
+  Define generic machine-readable workflow semantics for ordered or graph-based
+  execution without assuming that every workflow is a compiler, CI pipeline,
+  agent process, deployment, or state machine of one specific implementation.
+primitives:
+  workflow:
+    required:
+      - identity
+      - purpose
+      - inputs
+      - transitions
+      - terminal_states
+  step:
+    required:
+      - id
+      - operation
+      - preconditions
+      - inputs
+      - outputs
+  transition:
+    required:
+      - from
+      - to
+      - guard
+  result:
+    values:
+      - success
+      - failed
+      - blocked
+      - unknown
+  recovery_frontier:
+    definition: Deepest workflow point whose required prior evidence remains current for a declared continuation contract.
+composition:
+  ordered:
+    rule: A successor step may consume only outputs admitted by the workflow contract as predecessor inputs.
+  graph:
+    rule: A step may execute only when every required incoming dependency is satisfied under the declared workflow contract.
+currentness:
+  material_input_change: invalidate_affected_transitive_dependents
+  profile_change: invalidate_profile_dependents
+  governing_authority_change: reevaluate_affected_steps
+  historical_results_are_immutable: true
+recovery:
+  generic_rules:
+    - interruption_does_not_rewrite_completed_history
+    - continuation_requires_current_predecessor_evidence_when_the_workflow_contract_requires_it
+    - stale_predecessor_evidence_must_not_be_consumed
+    - recovery_frontier_is_evidence_derived_not_authority_creating
+rules:
+  - workflow_definition_does_not_grant_execution_authority
+  - workflow_success_does_not_imply_semantic_admission
+  - step_implementation_does_not_define_step_correctness
+  - missing_required_input_remains_blocking_or_unknown_per_workflow_contract
+  - workflow_specialization_may_narrow_but_not_weaken_applicable_global_semantics

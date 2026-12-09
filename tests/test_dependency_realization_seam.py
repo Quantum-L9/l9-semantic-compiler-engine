@@ -4,7 +4,7 @@ Binding selection and birth-closure become product-kind aware:
 
 1. node: selection and the birth closure are byte-identical to before (digests captured at the stack
    base 085a58c over the existing l9-state-711da68 fixture);
-2. dependency against the admitted catalog @95015fcb: a typed UNRESOLVED_REFERENCE naming the kind,
+2. dependency against the admitted catalog @575ed15e: a typed UNRESOLVED_REFERENCE naming the kind,
    the catalog revision and Quantum-L9/.github#305, never a fallback to a Node binding;
 3. a dependency closure never calls ``compile_node``;
 4. a TEST-ONLY ``synthetic_*`` dependency binding drives the dependency path through lowering and
@@ -43,7 +43,7 @@ import test_birth_closure as tbc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "semantics.lock.yaml"
-ADMITTED_REVISION = "95015fcb19fa5125073d38b1f706088676853598"
+ADMITTED_REVISION = "575ed15e534530ae9f94af3b50fbdd37a12535dc"
 PENDING = "Quantum-L9/.github#305"
 NODE_BINDING = "l9.binding/python-gate-node@1"
 SYNTHETIC = (
@@ -75,21 +75,24 @@ BASE_NODE_SELECTION = {
 # ebb90aaf4caba8477ac59bb4db2efd13fa3b3ac0fb9a54133a2e388dd5f90350,
 # 7c89f037fd5f489e962cf3828b30ac301d0256b98fe8b1f72ea8c8cdacd6b4c7,
 # sha256:a8c0e81027037c6b3f420c9e5f8a4600e76e2037b53bc665ee97fbd333073880.
+# SCE-REL AUTHORITY-REPIN: the pin moved 95015fcb -> 575ed15e; only the authority-revision
+# fields and digests derived from them differ (field-diff proof: docs/evidence/sce-rel/AUTHORITY-REPIN.md).
+# SCE-REL MR14 (A): then version 0.19.0 -> 0.20.0, version-only (same evidence file).
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "30a6992c59aeb7ef66d55bd9ad4f0bb0d94065d8705b5c04513b88355743a403"
+        "a4fe4ae47913e4a1dfb312f55e0e9f2421cb77606435557f34d2af3e07c1ec11"
     ),
     "conformance-ir.json": (
-        "eefd0d1834c1bcf194b3712c61a2a9a470f2fb79a6edf98a6c3265c03c1c1c21"
+        "37036fd5b5db69c753f9127c19e53df699192849b380e2f53ecf3d3007c2e90e"
     ),
     "fixture-ir.json": (
-        "116bcddb2339978f9f750c1dc1a5c4e86662079e40f66eb58b5aa2172bf6d478"
+        "693d8ba09055543d9592de308e5023b12eff0fc54acc5ef671ffe31ba2235878"
     ),
     "suite/conftest.py": (
         "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07"
     ),
     "suite/l9_conformance_cases.json": (
-        "aec91cafea2844020e8f66ff6f1dee5845a648744366f3f20e16e5e37f051e50"
+        "5ebe785e86fbecdd0d47e753d4e14c358312d1b35fb2e4476c4308923a4c3356"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -99,10 +102,10 @@ BASE_NODE_CLOSURE_FILES = {
     ),
 }
 BASE_NODE_REQUIREMENTS = (
-    "4aca09514ac50ef195f5979f2d22c8e49d50c85a272859d2cc578a9495489b64"
+    "02fd356a57b6140a399e0a76bf13f3506768d15fb481d2cf0631d45f9f40c06f"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:56fcfbb16e8b2ea8e1502cd358bfd214de0250a748c5c9caccc7e327d4481cdc"
+    "sha256:1defd694fdab190c534d77cacd0162cdb57e450965aa4b879c7e5cf9c3f0fdf2"
 )
 
 

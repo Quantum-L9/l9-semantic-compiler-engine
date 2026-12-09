@@ -1,0 +1,72 @@
+# Bounded semantic successors of the frozen State@354a177 specimen, for tools/evolution_witness.py.
+# Each edit applies exactly once to a disposable copy of the prepared predecessor; the specimen is
+# never written. Expectations name artifact keys: <stage>/<output path>, suite/<file>,
+# suite-case/<generated case id>.
+schema: l9.semantic-compiler-evolution-catalog/candidate-1
+specimen: tests/specimens/l9-state-354a177
+driver: l9_state_conformance_harness.driver:create_driver
+successors:
+- id: repository-mission-summary
+  rationale: >-
+    A RepositorySpec-only change (mission summary text). The repository-spec IR and the product
+    manifest must be regenerated, and the implementation IR with them, since it binds the manifest
+    digest. The topology and workflow IRs and every generated conformance case derive from other
+    inputs and must be byte-identical.
+  edits:
+  - path: repository-spec.yaml
+    old: 'its public State contracts, and its validation fixtures.'
+    new: 'its public State contracts, its validation fixtures, and its evolution evidence.'
+  expect:
+    changed:
+    - product-build/repository-spec.ir.yaml
+    - product-build/product-manifest.yaml
+    - implementation-build/implementation-ir.yaml
+    unchanged:
+    - product-build/product-topology.ir.yaml
+    - product-build/workflow-spec.ir.yaml
+    - suite-case/state.create.commits_revision_zero
+    - suite-case/state.create.unadmitted_schema_is_refused
+- id: fixture-case-undeclared
+  rationale: >-
+    An ungoverned successor: one owner-authored fixture case changes while the topology still
+    declares the predecessor's fixture digest. The suite compilation must refuse
+    (product_file_digest_mismatch) rather than generate tests from undeclared bytes.
+  edits:
+  - path: fixtures/conformance/STATE_FIXTURE_CASES.yaml
+    old: 'schema_ref: urn:test:unknown'
+    new: 'schema_ref: urn:test:unknown-successor'
+  expect:
+    codes:
+      suite: 1
+    changed:
+    - suite/l9_conformance_cases.json
+    unchanged:
+    - product-build/product-topology.ir.yaml
+    - product-build/repository-spec.ir.yaml
+    - product-build/workflow-spec.ir.yaml
+- id: fixture-case-governed
+  rationale: >-
+    The governed form of the same change, closing the declared digest chain: the fixture case
+    changes, the topology redeclares the fixture digest, and the RepositorySpec redeclares the
+    topology digest (each the sha256 of the successor bytes). Only the generated case for that
+    fixture may change among the 74; the topology and repository-spec IRs change with their
+    declared digests, and the workflow IR stays byte-identical.
+  edits:
+  - path: fixtures/conformance/STATE_FIXTURE_CASES.yaml
+    old: 'schema_ref: urn:test:unknown'
+    new: 'schema_ref: urn:test:unknown-successor'
+  - path: product-topology.yaml
+    old: 'digest: sha256:90e55346e9c3f258a1c631bb77a533f47a4a918c45c8edf63f12d2e3175fb1e8'
+    new: 'digest: sha256:814dbaf14fd1a5cdb9bd44391a80d57a76780781d6036a2f73033160cd6d9ebd'
+  - path: repository-spec.yaml
+    old: 'digest: sha256:32ce439de69f64fbaf21e2c2ccc9f9986cfc9a2c6ec98e6578a79bea0ccb3a32'
+    new: 'digest: sha256:adb3b9f31742a368a59355eb891f2c10328fb42505a871dbd27ae4b25ecc81eb'
+  expect:
+    changed:
+    - suite-case/state.create.unadmitted_schema_is_refused
+    - product-build/product-topology.ir.yaml
+    - product-build/repository-spec.ir.yaml
+    unchanged:
+    - suite-case/state.create.commits_revision_zero
+    - suite-case/state.create.existing_object_is_sticky_conflict
+    - product-build/workflow-spec.ir.yaml

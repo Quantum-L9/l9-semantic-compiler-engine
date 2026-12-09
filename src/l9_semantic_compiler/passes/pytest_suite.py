@@ -33,6 +33,7 @@ by the caller (``PYTEST_DISABLE_PLUGIN_AUTOLOAD=1``); the suite needs none.
 
 from __future__ import annotations
 
+import ast
 import inspect
 import json
 from collections.abc import Mapping, Sequence
@@ -295,10 +296,41 @@ def _identifier(case_id: str) -> str:
     return f"test_{cleaned}"
 
 
+class SuiteUntraceable(ValueError):
+    """A test function cannot be traced to exactly one fixture case; ``reason`` names why."""
+
+    def __init__(self, reason: str, detail: str) -> None:
+        super().__init__(f"{reason}: {detail}")
+        self.reason = reason
+        self.detail = detail
+
+
+def _traceable_case_ids(cases: Sequence[Any]) -> list[str]:
+    """The case id of every case, in order; refuse a case that cannot carry a traceable id."""
+    ids: list[str] = []
+    for position, case in enumerate(cases):
+        case_id = case.get("id") if isinstance(case, Mapping) else None
+        if not isinstance(case_id, str) or not case_id:
+            raise SuiteUntraceable(
+                "case_without_id", f"fixture_cases[{position}] carries no string id"
+            )
+        if case_id in ids:
+            raise SuiteUntraceable(
+                "duplicate_case_id", f"{case_id!r} would name two test functions"
+            )
+        ids.append(case_id)
+    return ids
+
+
 def render_pytest_suite(
     fixture_ir: Mapping[str, Any], harness_surface: Mapping[str, Any] | None
 ) -> dict[str, bytes]:
-    """The pytest/v2 suite files for one validated fixture IR (path -> bytes, deterministic)."""
+    """The pytest/v2 suite files for one validated fixture IR (path -> bytes, deterministic).
+
+    Every test function is bound to its case id by ``@_case(...)``; a case without a string id, or
+    a repeated id, is refused (:class:`SuiteUntraceable`) rather than rendered untraceable.
+    """
+    _traceable_case_ids(fixture_ir["fixture_cases"])
     surface = harness_surface or {}
     data = {
         "binding": SUITE_BINDING,
@@ -325,6 +357,79 @@ def render_pytest_suite(
         CASES_FILE: (json.dumps(data, sort_keys=True, indent=1) + "\n").encode(),
         CONFTEST: _CONFTEST.encode(),
         TEST_MODULE: "".join(tests).encode(),
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TEST-COGEN-R2 (DevPack TASK-004): trace every rendered test function to a fixture case
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Read-only over rendered bytes: the suite is parsed (never imported or executed) and each module-level
+# ``test_*`` function must be decorated by exactly one ``@_case(<literal>)`` whose id resolves to one
+# fixture case of the fixture IR. A test outside the case table, a test without a case and two tests
+# for one case are each reported as untraced; traced == total is the traceability gate.
+
+TRACE_SCHEMA = "l9.generated-suite-trace/v1"
+
+
+def _decorated_case(node: ast.FunctionDef) -> tuple[str | None, str | None]:
+    """(case id, problem) of one function node: exactly one ``@_case(<str literal>)``."""
+    found = [
+        d
+        for d in node.decorator_list
+        if isinstance(d, ast.Call)
+        and isinstance(d.func, ast.Name)
+        and d.func.id == "_case"
+    ]
+    if len(found) != 1:
+        return None, "no_case_binding" if not found else "multiple_case_bindings"
+    call = found[0]
+    if (
+        len(call.args) != 1
+        or call.keywords
+        or not isinstance(call.args[0], ast.Constant)
+        or not isinstance(call.args[0].value, str)
+    ):
+        return None, "case_binding_not_a_literal"
+    return call.args[0].value, None
+
+
+def suite_trace(
+    suite_files: Mapping[str, bytes], fixture_ir: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The trace of every rendered ``test_*`` to its fixture case (deterministic, no execution)."""
+    case_ids = _traceable_case_ids(fixture_ir["fixture_cases"])
+    known = set(case_ids)
+    module = suite_files.get(TEST_MODULE)
+    if module is None:
+        raise SuiteUntraceable("test_module_absent", TEST_MODULE)
+    tree = ast.parse(module.decode("utf-8"), filename=TEST_MODULE)
+    tests: list[dict[str, Any]] = []
+    claimed: dict[str, list[str]] = {}
+    for node in tree.body:
+        if not isinstance(node, ast.FunctionDef) or not node.name.startswith("test_"):
+            continue
+        case_id, problem = _decorated_case(node)
+        if problem is None and case_id not in known:
+            problem = "case_not_in_fixture_ir"
+        if case_id is not None and problem is None:
+            claimed.setdefault(case_id, []).append(node.name)
+        tests.append({"test": node.name, "case_id": case_id, "problem": problem})
+    for entry in tests:
+        if entry["problem"] is None and len(claimed[entry["case_id"]]) > 1:
+            entry["problem"] = "case_bound_to_several_tests"
+    untraced = [e for e in tests if e["problem"] is not None]
+    return {
+        "schema": TRACE_SCHEMA,
+        "binding": SUITE_BINDING,
+        "closure_digest": fixture_ir["subject"]["closure_digest"],
+        "total": len(tests),
+        "traced": len(tests) - len(untraced),
+        "case_ids": len(case_ids),
+        "cases_without_test": sorted(
+            known - {e["case_id"] for e in tests if e["problem"] is None}
+        ),
+        "tests": tests,
     }
 
 
