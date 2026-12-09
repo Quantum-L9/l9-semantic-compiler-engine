@@ -685,6 +685,19 @@ def _with(manifest, path, value):
     return out
 
 
+def _without(manifest, path):
+    out = copy.deepcopy(manifest)
+    node = out
+    *parents, leaf = path.split(".")
+    for part in parents:
+        if not isinstance(node, dict) or part not in node:
+            return out
+        node = node[part]
+    if isinstance(node, dict):
+        node.pop(leaf, None)
+    return out
+
+
 def test_a_declared_python_language_constraint_resolves_the_ecosystem(self_build):
     manifest = _with(
         self_build.product_manifest, "technology.language_constraints", [_PYTHON]
@@ -893,6 +906,61 @@ def test_the_admitted_authority_never_evaluates_a_selection(self_build):
             product_kinds=_PRODUCT_KINDS,
         )
         is None
+    )
+
+
+# ── unknown-owner refusal: an unresolvable owner is never a selection ─────────
+
+
+def test_an_absent_semantic_owner_is_refused(self_build):
+    manifest = _without(self_build.product_manifest, "identity.semantic_owner")
+    with pytest.raises(ds.SelectionRefused) as refused:
+        _select(manifest)
+    outcome = refused.value.outcome
+    assert outcome["result"] == "refused"
+    assert outcome["code"] == "python_ecosystem_unknown_owner_unresolved"
+    assert "owner" not in outcome
+
+
+@pytest.mark.parametrize("owner", ["", "  "])
+def test_a_blank_semantic_owner_is_refused(self_build, owner):
+    manifest = _with(self_build.product_manifest, "identity.semantic_owner", owner)
+    with pytest.raises(ds.SelectionRefused) as refused:
+        _select(manifest)
+    outcome = refused.value.outcome
+    assert outcome["result"] == "refused"
+    assert outcome["code"] == "python_ecosystem_unknown_owner_unresolved"
+    assert "owner" not in outcome
+
+
+def test_a_non_string_semantic_owner_is_refused(self_build):
+    manifest = _with(self_build.product_manifest, "identity.semantic_owner", 7)
+    with pytest.raises(ds.SelectionRefused) as refused:
+        _select(manifest)
+    outcome = refused.value.outcome
+    assert outcome["result"] == "refused"
+    assert outcome["code"] == "python_ecosystem_unknown_owner_unresolved"
+    assert "owner" not in outcome
+
+
+def test_a_non_string_unknown_owner_declaration_is_refused(self_build):
+    catalog = _mutated(lambda s: s["python_ecosystem"].update(unknown_owner=7))
+    with pytest.raises(ds.SelectionRefused) as refused:
+        _select(self_build.product_manifest, catalog=catalog)
+    outcome = refused.value.outcome
+    assert outcome["result"] == "refused"
+    assert outcome["code"] == "python_ecosystem_unknown_owner_unresolved"
+    assert "owner" not in outcome
+
+
+def test_a_non_blank_owner_with_surrounding_spaces_is_carried_verbatim(self_build):
+    manifest = _with(self_build.product_manifest, "identity.semantic_owner", "  Acme  ")
+    outcome = _select(manifest)
+    assert outcome["result"] == "selected"
+    assert outcome["predicates"]["python_ecosystem"]["owner"] == "  Acme  "
+    assert (
+        outcome["predicates"]["python_ecosystem"]["reason"]
+        == "python_ecosystem_unresolved"
     )
 
 
