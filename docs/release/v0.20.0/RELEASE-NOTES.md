@@ -6,13 +6,13 @@ This document is not authority. The tag, the GitHub release and any package publ
 the CTO, after audit PASS and required CI at the exact merged revision. Nothing here authorizes
 them.
 
-Version: `0.20.0` (target; the version bump is lane REL20-RESTAMP, which stacks on this change)
+Version: `0.20.0` (target). `pyproject.toml` and `SemanticCompiler.version` read `0.20.0` from the
+SCE-REL AUTHORITY-REPIN change (master ruling MR14 (A) folds the REL20-RESTAMP version bump into it);
+they read `0.19.0` at `9294e4e`.
 
-`pyproject.toml` and `SemanticCompiler.version` read `0.19.0` at `9294e4e`.
+Authority revision: `Quantum-L9/.github@575ed15e534530ae9f94af3b50fbdd37a12535dc`
 
-Authority revision: `Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598`
-
-This is `_CANONICAL_AUTHORITY_REVISION` in `src/l9_semantic_compiler/product/compiler.py` (Semantic Foundation v3.47.0, ADR-044).
+This is `_CANONICAL_AUTHORITY_REVISION` in `src/l9_semantic_compiler/product/compiler.py`: the `.github` main commit (#335) that admits Semantic Foundation v3.48.0 (ADR-045). It replaces `95015fcb` (v3.47.0, ADR-044); no consumed catalog changes bytes (`docs/evidence/sce-rel/AUTHORITY-REPIN.md`).
 
 These notes were assembled from `DELTA.md` and the repository at `9294e4ef50621e922fb3d68335c1f9d36a004a0a`.
 
@@ -21,7 +21,7 @@ These notes were assembled from `DELTA.md` and the repository at `9294e4ef50621e
 Admitted and candidate Foundation state are kept apart.
 
 - **Admitted:** v3.48.0 admitted (ADR-045) at `.github` main `575ed15`, with the 11 pinned blobs
-  unchanged, so no pin refresh.
+  unchanged; the pin is relabelled to `575ed15e` (SCE-REL AUTHORITY-REPIN), with no catalog refresh.
 - **Candidate:** v3.49.0 merged as CANDIDATE only (`.github#315`), and `.github#316` is a candidate.
 - Every candidate-gated change in `DELTA.md` stays behind its pending-admission gate.
 

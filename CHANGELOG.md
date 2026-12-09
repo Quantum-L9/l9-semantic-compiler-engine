@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.20.0 (DATE-AT-TAG)
+
+Release notes (DRAFT): `docs/release/v0.20.0/RELEASE-NOTES.md`; delta inventory:
+`docs/release/v0.20.0/DELTA.md`.
+
+Authority revision: `Quantum-L9/.github@575ed15e534530ae9f94af3b50fbdd37a12535dc`
+
+- Version 0.20.0 in `pyproject.toml` and `SemanticCompiler.version` (SCE-REL, master ruling MR14 (A):
+  the restamp is folded into the authority repin). The v0.19.0 tag is not moved: it resolves to
+  `9294e4e`, while the v0.19.0 pack is `08e7f34` (#109); the 36 commits between them are carried
+  here, and the GitHub Release `v0.19.0` has no wheel or sdist assets.
+- Authority repin (SCE-REL AUTHORITY-REPIN): `_CANONICAL_AUTHORITY_REVISION` moves from
+  `95015fcb` (v3.47.0, ADR-044) to `575ed15e`, the `.github` main commit (#335) that admits
+  v3.48.0 (ADR-045). No consumed catalog changes bytes, so the move relabels the authority;
+  `95015fcb` becomes a historical replay with no override. v3.49.0 through v3.55.0 are recorded by
+  `.github` as candidates (not admitted) and are not consumed. Evidence:
+  `docs/evidence/sce-rel/AUTHORITY-REPIN.md`.
+
 ## 0.19.0 (2026-12-05)
 
 First formal release (operator decision D12, campaign sce-realization-fidelity-w4). Earlier
