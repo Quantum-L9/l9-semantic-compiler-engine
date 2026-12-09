@@ -27,3 +27,30 @@ Denominators were rechecked by `tests/test_generated_suite_traceability.py` (16 
 - The baseline has one unresolved case, and 7 of 31 obligations are unresolved, so a rehearsal reports `rehearsal_failed` by design. That is rehearsal, not conformance.
 - Independent conformance of real State@354a177 ends in `error`: `product-topology.yaml` is not laid out (G1-D). Unblocking it needs harness-surface@2 to be admitted in Quantum-L9/.github (a v3.49+ candidate, not admitted) and State to declare `data_files`.
 - Two kills (tenant-key, fence-not-incremented) surface only as `error` (a pydantic bound), not as an assertion failure.
+
+## Governed product evolution witness (S5)
+
+- Record: [`evolution_witness.l9-state-354a177.json`](evolution_witness.l9-state-354a177.json)
+- Tool: [`tools/evolution_witness.py`](../../../tools/evolution_witness.py)
+- Catalog: [`tests/fixtures/evolution/l9-state-354a177.yaml`](../../../tests/fixtures/evolution/l9-state-354a177.yaml)
+- Predecessor: the frozen State@354a177 specimen. Each successor is a disposable copy carrying exactly-once edits.
+- Stages: `product-build`, `implementation-build`, `repo-contracts` (in-process CLI, `--source-root`) and the rehearsal suite compilation, giving 91 keyed outputs, of which 74 are generated cases.
+- Determinism: the predecessor was compiled twice with byte-identical results.
+
+| Successor | Stage codes | Regenerated | Byte-identical | Generated cases |
+|---|---|---|---|---|
+| `repository-mission-summary` (RepositorySpec text) | as predecessor | 9 | 82 | 0 changed / 74 |
+| `fixture-case-undeclared` (fixture bytes, no redeclared digest) | suite **refused** (`product_file_digest_mismatch`) | — | — | none generated |
+| `fixture-case-governed` (fixture + topology fixture digest + RepositorySpec topology digest) | as predecessor | 7 | 84 | **1 changed / 73 identical** |
+
+Status: `witness_passed`; every expected change and every expected non-change held.
+
+### Findings
+
+- A semantic edit propagates only through declared digests. A fixture change regenerates exactly one generated case, but only once the topology redeclares the fixture digest and the RepositorySpec redeclares the topology digest. Without both redeclarations, compilation refuses.
+- `implementation-ir.yaml` changes on any product-input change, because it binds `manifest_digest`. That is a provenance change, not a content change.
+
+### Limits
+
+- The witness measures what was regenerated; it does not reuse stages. The prior-receipt machinery (`engine/incremental.py`) serves only the projection `compile`, and product stages rebuild everything on each run. Product-stage reuse is a remaining obligation and is not claimed.
+- The successor edits are authored evidence on disposable copies. They are not State semantics and nothing upstream was changed.
