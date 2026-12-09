@@ -426,7 +426,9 @@ def suite_trace(
         "total": len(tests),
         "traced": len(tests) - len(untraced),
         "case_ids": len(case_ids),
-        "cases_without_test": sorted(known - set(claimed)),
+        "cases_without_test": sorted(
+            known - {e["case_id"] for e in tests if e["problem"] is None}
+        ),
         "tests": tests,
     }
 
