@@ -249,6 +249,7 @@ payload:
     - success_contains_verified_target_identity
     required: true
   workflow:
+    calculus_ref: l9.workflow-calculus/global@1
     id: l9.content-to-record.workflow/one-create
     name: content-to-record-one-create
     product_ref: l9.content-to-record
@@ -257,4 +258,4 @@ payload:
     status: candidate
     version: 1
 schema: l9.workflow-ir/v1
-source_digest: sha256:22565e6d46192f2eec747b4469c1d1acf263ef282d2df3268c8b41985e09d5d6
+source_digest: sha256:3fa959da3815010d7191a3eeed4a47fd36fdbaab5ada769252e2c900f8e2fdbb
