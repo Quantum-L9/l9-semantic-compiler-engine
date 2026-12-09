@@ -19,8 +19,8 @@ ruling MR13 and decision SCEREL-D4. Recorded in
 
 Decision recorded: the brief's one `## Unreleased` CHANGELOG entry is **not** made.
 `tests/test_release_identity.py::test_newest_changelog_release_heading_is_the_package_version`
-refuses an Unreleased section above the `## 0.19.0` heading. This was raised to the CTO as
-CW1-2. Recommendation: the v0.20.0 DELTA inventory owner records C-W1.
+refuses an Unreleased section above the `## 0.19.0` heading. The CTO answered CW1-2 with option A:
+no CHANGELOG change in this lane, and the entry goes into the v0.20.0 release notes through REL20.
 
 ## Wheel proof (target 8)
 
@@ -63,6 +63,26 @@ $ $W/venv/bin/python -m l9_semantic_compiler product-build --output-dir out ... 
                               rule blank_or_omitted_values_must_not_be_silently_defaulted
 ```
 
+### Re-run at the repinned revision `575ed15e` (after merging AUTHORITY-REPIN #153 @ `61dc1ac`)
+
+This run is at merge commit `2bba42c`, with the same setup and commands as above and
+`--authority-revision 575ed15e534530ae9f94af3b50fbdd37a12535dc`. The wheel sha256 is
+`c680bf39d81b358fe0fa7476f3b45d124d5709859a0f1c9c25eaafc7f7e395d0`, installed in a clean venv
+outside the checkout.
+
+```text
+product-lock                 -> status: generated, effective_revision Quantum-L9/.github@575ed15e…  (exit 0)
+product-build (global@1)     -> 4 files; resolved: false; unresolved: [resolved_manifest_gate:repository_structure_realized] (exit 2)
+                                byte-identical to a wheel built from the base 61dc1ac: identical stdout,
+                                product-manifest 4f2e7afb…, product-topology.ir c97035a5…,
+                                repository-spec.ir 0ca5a76e…, workflow-spec.ir b22bfb94…
+calculus_ref removed         -> same 4 files; workflow-spec.ir.yaml calculus_ref: {status: not_declared, value: null}
+                                (the base wheel refuses this same input: INVALID_SPEC, field workflow.calculus_ref,
+                                rule required, which is witness finding W1)
+calculus_ref unknown@1       -> refused INVALID_SPEC, rule calculus_ref_must_resolve
+calculus_ref ""              -> refused INVALID_SPEC, rule blank_or_omitted_values_must_not_be_silently_defaulted
+```
+
 ## Validation
 
 - Targeted run: 312 passed. Modules: `tests/test_workflow_spec_seed_schema.py`, `test_witness_state_unmodified.py`,
@@ -73,4 +93,10 @@ $ $W/venv/bin/python -m l9_semantic_compiler product-build --output-dir out ... 
 - `make repo-check`: ruff check, ruff format --check and mypy are clean at `cac9b61`. The first run
   flagged one line that needed formatting, fixed in `cac9b61`.
 - `make repo-test-fast`: 2112 passed, 3 skipped, 1 xfailed (844 s).
+- After merging #153 (`2bba42c`), 15 modules: the 13 above plus `test_authority_pin_move_v3_48.py`
+  and `test_release_identity.py`. Result: 332 passed, 1 skipped, 1 failed. The failure is
+  `test_release_identity.py::test_claimed_authority_revision_is_the_compiler_canonical_revision`,
+  **inherited from the base**: it fails identically on #153's head `61dc1ac` (the v0.19.0 release
+  claim still names 95015fcb). It belongs to the REL20 lanes, and the CTO named it out of this
+  lane's scope (GATE CW1-3).
 - Full suite: NOT RUN (gate). CI's result is reported on the PR.
