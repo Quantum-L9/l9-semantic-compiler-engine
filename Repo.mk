@@ -182,6 +182,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_recovery.py \
 		tests/test_reference_integrity.py \
 		tests/test_rehearse_product.py \
+		tests/test_rehearse_product_gate.py \
 		tests/test_release_build.py \
 		tests/test_release_identity.py \
 		tests/test_repo_test_fast_insertion_only.py \
