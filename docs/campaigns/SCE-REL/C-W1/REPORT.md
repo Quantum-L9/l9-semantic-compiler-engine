@@ -70,5 +70,7 @@ $ $W/venv/bin/python -m l9_semantic_compiler product-build --output-dir out ... 
   `test_repo_test_fast_insertion_only.py`, `test_harness_data_files.py`,
   `test_content_to_record_specimen.py`, `test_selfhost.py`, `test_compile.py`, `test_failures.py`,
   `test_packaging.py`.
-- `make repo-check` and `make repo-test-fast`: results below.
+- `make repo-check`: ruff check, ruff format --check and mypy are clean at `cac9b61`. The first run
+  flagged one line that needed formatting, fixed in `cac9b61`.
+- `make repo-test-fast`: 2112 passed, 3 skipped, 1 xfailed (844 s).
 - Full suite: NOT RUN (gate). CI's result is reported on the PR.
