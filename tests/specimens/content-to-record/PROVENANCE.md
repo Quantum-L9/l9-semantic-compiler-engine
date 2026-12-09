@@ -63,7 +63,11 @@ declared unknowns).
 
 ## `compiled/` is evidence, not input
 
-`compiled/` holds the output of one real run against `Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598`:
+`compiled/` holds the output of one real run against `Quantum-L9/.github@575ed15e534530ae9f94af3b50fbdd37a12535dc`
+(SCE-REL AUTHORITY-REPIN). The raw `workflow-spec.yaml` omits `workflow.calculus_ref` and refuses at
+Stage 1 (G10), so the run compiled a temporary copy of these inputs with the one shared overlay
+(`tests/workflow_calculus_overlay.py`, adding `calculus_ref: l9.workflow-calculus/global@1`); the
+committed inputs are unchanged. The exact command is in `docs/evidence/sce-rel/AUTHORITY-REPIN.md`:
 
 ```
 product-lock  → semantics.lock.yaml (written at .l9/authority-lock/ in the product root)

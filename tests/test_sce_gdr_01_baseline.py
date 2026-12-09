@@ -36,8 +36,9 @@ from l9_semantic_compiler.passes import validate
 from l9_semantic_compiler.product import compiler as product_compiler
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE_VERSION = "0.19.0"
-ADMITTED_REVISION = "95015fcb19fa5125073d38b1f706088676853598"
+# SCE-REL MR14 (A): restamped to 0.20.0; the baseline was recorded at v0.19.0 (docstring).
+BASELINE_VERSION = "0.20.0"
+ADMITTED_REVISION = "575ed15e534530ae9f94af3b50fbdd37a12535dc"
 
 # Admitted authority bytes in the realization closure, at the baseline: path -> (sha256, blob).
 ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {

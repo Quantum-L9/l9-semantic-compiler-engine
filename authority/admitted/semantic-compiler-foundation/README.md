@@ -48,3 +48,18 @@ Those three should not be invented in global `.github` semantics.
 ## v0.5 effect
 
 Once this pack is admitted and the compiler rebinds to the new `.github` revision, v0.5 may validate `l9.receipt/compiler-stage@1` and enable selective cross-attempt stage reuse when all currentness predicates pass.
+
+## Operator ruling (2026-12-08): `workflow.calculus_ref` is optional
+
+Basis: the operator's ruling on witness finding W1, "Compiler over-reaches", revived as SCE-REL
+lane C-W1 by master ruling MR13 and decision SCEREL-D4 (2026-12-09). No admitted
+`Quantum-L9/.github` revision carries a WorkflowSpec schema; the requirement existed only in this
+vendored pack, so the compiler refused WorkflowSpecs (l9-state@354a177) that global law accepts.
+
+Change: `semantics/workflow_spec.schema.yaml` drops `calculus_ref` from `properties.workflow.required`;
+no other byte changes (sha256 `16c7e59d6230ce29660c2c4974fa2f1fe9f47bfc62ce3ccccd72b18f1d67f1dd`, the
+same bytes as the packaged `src/l9_semantic_compiler/resources/workflow_spec.schema.yaml`). The
+semantic rule `calculus_ref_must_resolve` is kept: an absent `calculus_ref` passes Stage 1 and is
+reported as not declared, never filled in; a declared one must be non-blank and must name
+`l9.workflow-calculus/global@1`, the `artifact_id` of `semantics/workflow_calculus.yaml`, which the
+compiler ships byte-exact as package data.
