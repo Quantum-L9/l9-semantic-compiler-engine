@@ -54,3 +54,11 @@ Status: `witness_passed`; every expected change and every expected non-change he
 
 - The witness measures what was regenerated; it does not reuse stages. The prior-receipt machinery (`engine/incremental.py`) serves only the projection `compile`, and product stages rebuild everything on each run. Product-stage reuse is a remaining obligation and is not claimed.
 - The successor edits are authored evidence on disposable copies. They are not State semantics and nothing upstream was changed.
+
+## Admitted-capability census (S6)
+
+- Latest admission: Quantum-L9/.github semantic foundation **v3.48.0** (ADR-045, owner-confirmed 2026-12-06), which the compiler lock pins at `575ed15e` ([`semantics.lock.yaml`](../../../semantics.lock.yaml)). As of `.github` main `2dc0210` (2026-12-09), no later admission ADR exists.
+- The v3.49.0–v3.55.0 successors are candidates and are not admitted.
+  - Those carrying a capability the compiler already models stay behind their candidate gates and are not consumed as authority: `l9.schema/implementation-ir@2` ([`passes/implementation.py`](../../../src/l9_semantic_compiler/passes/implementation.py)) and `l9.harness-surface/v2` `data_files` (emitted only from a declared `conformance.harness_surface_ref`).
+  - The others (`python-dependency-package` binding, `workflow_spec.schema`, `port_obligation_ir`, `selector_model_v2`, `ir_catalog`) are not consumed at all.
+- Consequence for State: the independent conformance run stays at `error` until harness-surface@2 is admitted and State declares `data_files` (G1-D). This sprint admitted nothing and widened no gate.
