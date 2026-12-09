@@ -168,6 +168,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_harness_data_files.py \
 		tests/test_incremental.py \
 		tests/test_missing_node_inputs.py \
+		tests/test_mutation_witness.py \
 		tests/test_node_deploy.py \
 		tests/test_node_docs.py \
 		tests/test_node_output_attestation.py \
