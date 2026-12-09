@@ -36,11 +36,11 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: Quantum-L9/.github/.github/workflows/governance-pr.yml@dd780b957b301acf5443013708105b7a76e3aa7b  # merge of #176
+    uses: Quantum-L9/.github/.github/workflows/governance-pr.yml@d0d292721046cc5e6e5083ee798aa652728d9af1  # merge of #176
 
   issue:
     if: github.event_name == 'issues'
     permissions:
       contents: read
       issues: write
-    uses: Quantum-L9/.github/.github/workflows/governance-issue.yml@dd780b957b301acf5443013708105b7a76e3aa7b  # merge of #176
+    uses: Quantum-L9/.github/.github/workflows/governance-issue.yml@d0d292721046cc5e6e5083ee798aa652728d9af1  # merge of #176
