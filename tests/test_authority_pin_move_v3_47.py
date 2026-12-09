@@ -13,6 +13,11 @@ own object id), and prove the replays:
 * AC-02: dcd9d009 still replays (its four changed catalogs verify from authority/replay/dcd9d009/,
   and they are exactly the catalogs whose dcd9d009 bytes differ from the new pin); acbd296b replays
   with no override, because 95015fcb overwrites none of its consumed catalogs.
+
+SCE-REL AUTHORITY-REPIN moved the pin on to 067fb47b (tests/test_authority_pin_move_v3_55.py).
+95015fcb is now a historical replay: the claims above are checked against the real 95015fcb objects
+embedded below and through the historical-replay table, and acbd296b now carries the one
+binding_catalog.yaml override it shares with 95015fcb.
 """
 
 from __future__ import annotations
@@ -25,7 +30,6 @@ from pathlib import Path
 import pytest
 import yaml
 from test_product import (
-    _CANONICAL_GIT_OBJECTS,
     _derived_state,
     _edit_derived_lock,
     _lock_failures,
@@ -51,6 +55,96 @@ _REPLAY = "dcd9d0092740756c19ac681d399bd438409bdc52"
 _ADMITTED = Path("authority/admitted/.github")
 _DCD9_REPLAY = Path("authority/replay/dcd9d009")
 _ACBD_REPLAY = Path("authority/replay/acbd296b")
+_PIN_REPLAY = Path("authority/replay/95015fcb")
+
+# SCE-REL AUTHORITY-REPIN: the pin moved on to 067fb47b, so test_product's _PIN_GIT_OBJECTS now
+# name 067fb47b. These are the exact 95015fcb commit, root tree and semantics/ tree objects that
+# test_product carried until then (byte-identical, moved here), so the A04c claims below stay
+# verifiable against the revision they are about. 95015fcb is now a historical replay.
+_PIN_GIT_OBJECTS = {
+    "95015fcb19fa5125073d38b1f706088676853598": (
+        "eNp9lMmSo0YQhn3mKSrCFzsYNRQ7jrGjAaGFlgChrelbUVUsavZV6OSH8BP6SawZ2zeH85CHzPz++POQiauiyHoABRn+0LeUAo1iRZRj"
+        "RChUJMrzkShriMBYlGU+5qEuIUkXYsgzNWpp2QMpihQdIwhFhSqihqkgSSrlBUHAMtFRFEVYQxqk/84/GwTKmqxGihIRlQqEVzUS8xom"
+        "WFORThWiEy3SGTT0adWCbfJMJp3zrARfRag+1XWZxe1c99WdVMnr0NG2eymrltb5/JJkfTpEL7gqfgNQ1RVRgLIgggUv8zyDvy/b0xas"
+        "s34zRODrP9jr/2JJnXRZAhbfwrTXWxf4ax8ct2vXOJ0D+3udAQyYuhU2DcO0DONgHpzWjpYPK7AgOqjDIJ/T3DCMQZgOxtJuZOgrWrEq"
+        "1p5CJf/QHPUxZQCrKrY8hoPUpFilpXvVrp+8T3c74xPZhcaxZaPur0GnloigGY9eMOmsqLJ3kT1/OJ8xA7aBr9zhBZnX2LrzpzMZUjbk"
+        "tmKsybxGOiy1Wr1M3OtMpNCfkuS0GThrttL1bZo31LMZkMq3zObq9N44dpJHws620m0rxNXsVE66c8/CrXIsBZGBfTvsIRetrsc9Mklx"
+        "yR5vmfP0QB+moKHp0ci3JzqyrXPk3ubkQpw8W7tsactbtKuDdXU6HpTSHwzvnh77d5c1Li4XnJ8K5ibwq1VRLd+L7Kg00n632cDaOxVF"
+        "73GdZazdi2cqadAYV3Ftqtb1NHmuCo8t7FJxgj0D8m1My42KlWBKyapqPrq1s6/7zAs3RH+khopLweqRGeh2FF5I32d4+f64GcfQJHQ/"
+        "bxlwHF3b78bhpopw1nA0mxISa6RVF3N/gBxB4kV32lBTTRyScVfUyxwtmzDwNpHUdq3IgMB2rDAcr8oayzcNqu/nvJCTULdXS69uuDev"
+        "Vj8f08M+dKu30NFMX91S8RjsSzosBfXx9HDqjUxTurI5wbackX+0w7t32E3ZRuGyJJm7QpOsrONlmxtv+jZjjx91PM6uZrnTOQwqBjRs"
+        "z8/OCdqbT/Yas/7dcrLV1Pmbc4wsqxpWp4TMalIadnEQKv5+8fl9auPHSK7voy+8MeDhS3r9KT7l6rByS32MipIBvy7f/Tvz903Y7vK/"
+        "L4LZ0zahoB7yHLS0GWjXgx9FXgBxWxXgMKCyH4rFTudwjgZCORTHFPdZVaKeLpKqIijPF/dYulUdw5AKdz91tHhCGe5+/gUg8u1zjeKL"
+        "pL7w4M/f/wDGMljwkvQFdD1K6KJuqzEjtF1EWUmyMulehb8A7a+O8g=="
+    ),
+    "8ec635fade164e00b358ad1f3550f0194a492f10": (
+        "eNorKUpNVTA0NDVmMDEAAgW95JzE0pRUho2St4xvzlvWfy+y/OyuNDapqt89SwwNDMxMTIBK8lNSixKTkjJL9CoTc3MYdE2bd2Xlc2wx"
+        "f3Y1niu08vmNyiW3oaalZ5ZklCYxLODsvax3ivPa5Cb1Ff+spdpXRqbbw0wDKslMz8svSmWQsJ14c9fnZaZ/G8pyHd5ZbeOYtPgz1Jwc"
+        "S4Z663Vb5pwuVI488fVA0pPO3yKigY5Q2bJikJMY9PJuB81sefJ1ReqTvrdJh75+9njzBGYLyKE5mXlAFwMdfPDaBR+TQNaDG8QbAtLP"
+        "x01+Fuy+A6rQ0d3VLyRYLzeFoXjHvLD7k//MKWzbuYTJvHWa/peHk6GKnP1dXOP93eKd/f1cQp1DQKoddL42hu+ZW/zn8t4c0V/mfIKt"
+        "5vlw1X4hQZ5OoSGefu4gpVNvSD65ceJMk6uF7DqTWQVx673ZnkM84mMZHxwWHwwMjsSc+LDUouLM/LzUlPjg0uTk1OLi/KL4gKL8tMyc"
+        "1OL4MpN4IwMjM11DQ11DAwbBiK1dG/VCJ77LlyhfbmAnPPWA312o5T6ezq5+wa4MSU4zin2/M9jOsfHSePjv8cspn6aLQJX4Jmangkxl"
+        "+DBp14vOdCvWs98WJhY0aaVq35nwCaomyNXRxdcV5PrMGfJLBM6+XspezRY7v7KPfdYMbhaYotSCfL3cbAadnXGsL/c8sbhYWryRx4K1"
+        "8d75w/egSoJdnUODPEMiQSYtZXzr5D+3q2xr6ULHXiljpmVm50/AlIUGBPgHgQNWMmCmSObXrPdRcUpx32V+vTpi7GgCVRXi7+IPUnIv"
+        "t/t6m8+J+dt0sxe5rjLksdB+vAgSoCn5ycUMM3ea8EWkXrC7I8TiLf+i9Y/sSTZPqAk5Obl6JRUlDB9K1r8JL/qle8JF8uIPyyPe3avN"
+        "PkJMyC8oZnjfvvj57p+fD5YH7ejfJ/La62dy7nmIbEF+TmZyZmoxw6aE2b4c9fWpMtHCX7xXd7Lf9t1dBlFSBAyUopJihqS5u/3qGMrm"
+        "X2A1V9K9bK6T/PJ8GlRFKTBGU4FKWgoVZBQOuDGbP/yvcqSdf8aiGLkPECXFyUWZBUAVvnWqacbhzxe3tcY6Zi6f/Ckoh+cIVEVqbmJe"
+        "SSbQu4cq+Eq3FdR62RUaaf99EPV8htDxNpiakpLMvPRihpdb+17OMU847X35k54pf1yqpXzafaiSkqLEktT0Soa0tiuHPQ4xssYFRITe"
+        "sd/MddC1jRuipCQ1tyAHqKiYgeVZ0vYst+l/Nry3uvlYMmW7acCiJGjAlucXZafl5JfrArNcalFaYnKqblFqeibQ+EpwDlz1TPu1p0uF"
+        "edAe0XPzf8zjnrOZcQoA+hbL9w=="
+    ),
+    "c2780e75b6707d4a3e71322bfde05ae79812c786": (
+        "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"
+        "Byan9/M="
+    ),
+}
 
 # The exact Quantum-L9/.github objects that name revision acbd296b: the commit, its root tree and its
 # semantics/ tree, as zlib-compressed git loose objects, produced with `git cat-file` from a clone of
@@ -173,36 +267,61 @@ def _semantics_blobs(objects: dict, revision: str) -> dict[str, str]:
 # ── AC-01: the new pin, by bytes ──────────────────────────────────────────────
 
 
+def _historical_lock(revision: str) -> dict:
+    """The self-host lock relabelled at a historical *revision*: every overridden catalog names its
+    replay coordinates and the replay bytes (authority/replay/95015fcb/, identical at acbd296b)."""
+    lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
+    overrides = _HISTORICAL_REPLAY_CATALOG_PINS[revision]
+    for name, source in lock["authority"]["current_global_sources"].items():
+        if "source_revision" not in source:
+            continue
+        source["source_revision"] = revision
+        if name in overrides:
+            _, blob_sha, semantic_digest = overrides[name]
+            source.update(
+                blob_sha=blob_sha,
+                semantic_digest=semantic_digest,
+                path=str(_PIN_REPLAY / name),
+            )
+    return lock
+
+
 def test_v3_47_0_is_the_canonical_pin():
-    assert _CANONICAL_AUTHORITY_REVISION == _PIN
-    assert _PIN in _CANONICAL_GIT_OBJECTS
+    # SCE-REL AUTHORITY-REPIN: 95015fcb was the canonical pin until the move to 067fb47b; it is
+    # now a historical replay (tests/test_authority_pin_move_v3_55.py asserts the current pin).
+    assert _CANONICAL_AUTHORITY_REVISION != _PIN
+    assert _PIN in _HISTORICAL_REPLAY_CATALOG_PINS
+    assert _PIN in _PIN_GIT_OBJECTS
 
 
 def test_every_pinned_catalog_is_the_blob_95015fcb_names():
-    at_pin = _semantics_blobs(_CANONICAL_GIT_OBJECTS, _PIN)
-    for name, (_, blob_sha, semantic_digest) in _CANONICAL_CATALOG_PINS.items():
-        raw = (_ADMITTED / name).read_bytes()
+    at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
+    overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_PIN]
+    pins = _catalog_pins_for_revision(_PIN)
+    assert pins is not None and set(pins) == set(_CANONICAL_CATALOG_PINS)
+    for name, (_, blob_sha, semantic_digest) in pins.items():
+        raw = ((_PIN_REPLAY if name in overrides else _ADMITTED) / name).read_bytes()
         assert _git_blob_sha(raw) == blob_sha, name
         assert at_pin[name] == blob_sha, name
         assert digest(load_document_bytes(name, raw).document) == semantic_digest, name
 
 
 def test_the_self_host_lock_binds_every_consumed_catalog_at_the_one_new_revision():
-    lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
-    sources = lock["authority"]["current_global_sources"]
-    for name, (_, blob_sha, semantic_digest) in _CANONICAL_CATALOG_PINS.items():
-        assert sources[name]["source_revision"] == _PIN, name
-        assert sources[name]["blob_sha"] == blob_sha, name
-        assert sources[name]["semantic_digest"] == semantic_digest, name
-    assert _lock_source_revision(lock) == _PIN
+    # The 95015fcb-coherent self-host lock (as A04c committed it) resolves only as a replay.
+    lock = _historical_lock(_PIN)
+    assert _lock_source_revision(lock) == _PIN != _CANONICAL_AUTHORITY_REVISION
+    for name in _CANONICAL_CATALOG_PINS:
+        assert _pinned_catalog(lock, Path("."), name) is not None, name
 
 
 def test_a_derived_lock_is_generated_at_the_new_pin(tmp_path):
+    # A derived lock is generated at the current pin, never at 95015fcb.
     args = _derived_state(tmp_path)
     lock = yaml.safe_load(Path(args["authority_lock_path"]).read_text())
-    assert lock["authority"]["baseline_revision"] == _PIN
-    assert lock["authority"]["effective_revision"] == f"Quantum-L9/.github@{_PIN}"
-    assert _lock_source_revision(lock) == _PIN
+    assert (
+        lock["authority"]["baseline_revision"] == _CANONICAL_AUTHORITY_REVISION != _PIN
+    )
+    assert _lock_source_revision(lock) == _CANONICAL_AUTHORITY_REVISION
 
 
 # ── AC-01 known bad: mixed, stale and unknown revisions ──────────────────────
@@ -251,7 +370,7 @@ def test_an_unknown_revision_has_no_pins():
 
 
 def test_95015fcb_overwrites_no_consumed_catalog_of_acbd296b():
-    at_pin = _semantics_blobs(_CANONICAL_GIT_OBJECTS, _PIN)
+    at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
     at_prior = _semantics_blobs(_PRIOR_GIT_OBJECTS, _PRIOR)
     assert {name: at_prior[name] for name in _CANONICAL_CATALOG_PINS} == {
         name: at_pin[name] for name in _CANONICAL_CATALOG_PINS
@@ -259,23 +378,25 @@ def test_95015fcb_overwrites_no_consumed_catalog_of_acbd296b():
 
 
 def test_acbd296b_replays_with_no_override_and_no_replay_files():
-    assert _HISTORICAL_REPLAY_CATALOG_PINS[_PRIOR] == {}
-    assert _catalog_pins_for_revision(_PRIOR) == _CANONICAL_CATALOG_PINS
+    # SCE-REL AUTHORITY-REPIN: binding_catalog.yaml changes bytes at 067fb47b, so acbd296b (whose
+    # consumed catalogs are byte-identical to 95015fcb) carries exactly the 95015fcb override; its
+    # bytes are the authority/replay/95015fcb/ copy and no acbd296b replay directory exists.
+    assert (
+        _HISTORICAL_REPLAY_CATALOG_PINS[_PRIOR] == _HISTORICAL_REPLAY_CATALOG_PINS[_PIN]
+    )
+    assert _catalog_pins_for_revision(_PRIOR) == _catalog_pins_for_revision(_PIN)
     assert not _ACBD_REPLAY.exists()
 
 
 def test_a_lock_coherent_at_acbd296b_resolves_as_a_historical_replay_not_current():
-    lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
-    for source in lock["authority"]["current_global_sources"].values():
-        if "source_revision" in source:
-            source["source_revision"] = _PRIOR
+    lock = _historical_lock(_PRIOR)
     assert _lock_source_revision(lock) == _PRIOR != _CANONICAL_AUTHORITY_REVISION
     for name in _CANONICAL_CATALOG_PINS:
         assert _pinned_catalog(lock, Path("."), name) is not None, name
 
 
 def test_the_dcd9d009_replay_holds_exactly_the_catalogs_differing_from_the_new_pin():
-    at_pin = _semantics_blobs(_CANONICAL_GIT_OBJECTS, _PIN)
+    at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
     overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY]
     differing = {
         name

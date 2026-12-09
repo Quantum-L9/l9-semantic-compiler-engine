@@ -15,29 +15,30 @@ authority:
       path: authority/admitted/.github/architecture_patterns.yaml
       sha256: c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323
       semantic_digest: sha256:47d50782aeddef1e30584f9b6985113a29cdb3f291ae50349571f16751c71952
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
-      admission_note: Byte-exact from Quantum-L9/.github main at 95015fcb (admitted v3.47.0); the
-        blob is identical at .github main 7ed3ac56. Consumed only by
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
+      admission_note: Byte-exact from Quantum-L9/.github main at 067fb47b; the blob is identical at
+        95015fcb (v3.47.0) and at .github main 7ed3ac56. Consumed only by
         l9.derivation/pattern-to-port-obligations@1 (passes/pattern_port_obligations.py), which
         validates every selected pattern id against it (scu-2026-12 A3, A0 gap X1).
     authority_model.yaml:
       blob_sha: b0337e8912470d76ae64a7cbd0bd95752384f7b2
       path: authority/admitted/.github/authority_model.yaml
       semantic_digest: sha256:23a87cfd57ce7676c054b9d0e4861d2edf4382a821130a16ca24fc8be775e63e
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
-      admission_note: Byte-exact from Quantum-L9/.github main at 95015fcb (admitted v3.47.0, ADR-044),
-        the revision this engine now admits; it replaces the prior pin acbd296b (v3.46.0), which
-        replaced dcd9d009 (Semantic Foundation v3.36.0, ADR-033). No consumed catalog changes bytes
-        between acbd296b and 95015fcb, so acbd296b replays with the current coordinates. Four catalogs
-        differ from dcd9d009 (binding_catalog.yaml, product_topology.schema.yaml,
-        repository_registry.yaml, technology_capabilities.yaml); their dcd9d009 bytes are preserved
-        under authority/replay/dcd9d009/. Every consumed catalog is bound at this one revision. The
-        l9.authority/product-admission entry is unchanged from the prior admission at b0424175
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
+      admission_note: Byte-exact from Quantum-L9/.github main at 067fb47b, the revision this engine
+        now admits; it replaces the prior pin 95015fcb (v3.47.0, ADR-044), which replaced acbd296b
+        (v3.46.0), which replaced dcd9d009 (Semantic Foundation v3.36.0, ADR-033). One consumed catalog
+        changes bytes between 95015fcb and 067fb47b (binding_catalog.yaml); its 95015fcb bytes are
+        preserved under authority/replay/95015fcb/, and 95015fcb and acbd296b replay with that one
+        override. Four catalogs differ from dcd9d009 (binding_catalog.yaml,
+        product_topology.schema.yaml, repository_registry.yaml, technology_capabilities.yaml); their
+        dcd9d009 bytes are preserved under authority/replay/dcd9d009/. Every consumed catalog is bound
+        at this one revision. The l9.authority/product-admission entry is unchanged from the prior admission at b0424175
     binding_catalog.yaml:
-      blob_sha: 55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1
+      blob_sha: 454e3187b6ce46bd5669452b3f3bf844e97bf8fc
       path: authority/admitted/.github/binding_catalog.yaml
-      semantic_digest: sha256:443642128db793f544d1340ac9adff64a8f51e31af1e97a506640b9ffa9eb75c
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
+      semantic_digest: sha256:b33c06d191ab41f752886dba5f48b8e8191be33fb4aaa90f252ff275c2ceb9da
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
     canonical_sources.yaml:
       blob_sha: cfee96bf74d4400ad406ddd39ce6fd8891da0b58
     derivation_profiles.yaml:
@@ -45,51 +46,51 @@ authority:
       path: authority/admitted/.github/derivation_profiles.yaml
       sha256: 98c3d74473f099d68d777e0934d4fb8eab9b8daebc69b873a2273aafea0f169b
       semantic_digest: sha256:0872e140194dc3d54f55ea3e8a2bbc53d4156be03a0ff7dec12338128afc0655
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
-      admission_note: Byte-exact from Quantum-L9/.github main at 95015fcb (admitted v3.47.0); the
-        blob is identical at .github main 7ed3ac56. Carries
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
+      admission_note: Byte-exact from Quantum-L9/.github main at 067fb47b; the blob is identical at
+        95015fcb (v3.47.0) and at .github main 7ed3ac56. Carries
         l9.derivation/pattern-to-port-obligations@1 (scu-2026-12 A3).
     dependency_archetypes.yaml:
       blob_sha: 88fb55a52086a69d11ae0193a7ac17576baec6c1
       path: authority/admitted/.github/dependency_archetypes.yaml
       semantic_digest: sha256:934ccbcd322ae4244061cacf81e965234405542a773e4d7ee2fa5c964bceeb0b
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
     generic_compiler_manifest.yaml:
       blob_sha: 406e5e9d3d896fe4a2ae99970333e034ff3e938c
     implementation_ir.schema.yaml:
       blob_sha: 79f41ae3b9acbc479cc8125a9ea830061091cf79
       path: authority/admitted/.github/implementation_ir.schema.yaml
       semantic_digest: sha256:3acfaf8a068a91d37513e6c2de30fb63b491c759c5e975ac0908ec5e3b953da2
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
     node_archetypes.yaml:
       blob_sha: c1d0b422c3b7cc7ee9ce1b9cfc34de19ed992571
       path: authority/admitted/.github/node_archetypes.yaml
       semantic_digest: sha256:6aa95b453f67006ea9f6ad7b28e5df2967cb870f9a1ab5e2f599cfe868a433a5
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
     product_kinds.yaml:
       blob_sha: 7f68d961e5f4744cc1ceadd2390fd0fa417e8c48
       path: authority/admitted/.github/product_kinds.yaml
       semantic_digest: sha256:cd0adc27357214ed8b7967fdf64683ca5b4df1dbcd6730df6c1d19a976d7d797
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
     projection_profiles.yaml:
       blob_sha: 82965d1551ef148adcaf3ddf74a0649adf992275
     product_topology.schema.yaml:
       blob_sha: 2902124623f9c5eb60bfcd2390f052ac466dd848
       path: authority/admitted/.github/product_topology.schema.yaml
       semantic_digest: sha256:0dd59467ce6a22d6eb18b9be5386bc34b2ade305a24a94d5da088016b0175a82
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
     repository_classes.yaml:
       blob_sha: af8442702292b1cb9ce38530fc17a934b03abc8d
     repository_registry.yaml:
       blob_sha: 5f00e5211dc8b10ef2e497733ad44fdc9d8003a9
       path: authority/admitted/.github/repository_registry.yaml
       semantic_digest: sha256:5b6d6ba951420d887e5f5eb422f84c0719808480e74e5ca044e6b1536428e4aa
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
     technology_capabilities.yaml:
       blob_sha: 153ae7e7af5a89965990e061e5d94180b6d3a9b6
       path: authority/admitted/.github/technology_capabilities.yaml
       semantic_digest: sha256:849867e49f8b219aa47d9421bec18fc92e25162f2099d06756ec8e30352dbb20
-      source_revision: 95015fcb19fa5125073d38b1f706088676853598
+      source_revision: 067fb47bf59d70fe17042a6a84574adc3eb94ce1
 seed_contracts:
 - product-topology.yaml
 - repository-spec.yaml

@@ -143,15 +143,16 @@ from ..repo_contracts import REPO_CONTRACTS_FILE
 # A lock pinned to a prior canonical revision still resolves, but only through the historical-replay
 # pin table below (authority mode ``historical_replay``), never as current authority.
 #
-# This revision is Quantum-L9/.github main at 95015fcb (admitted v3.47.0, ADR-044, which adds
-# l9.projection/stage-provider-bindings@2). It replaces the prior pin acbd296b (v3.46.0), which in
-# turn replaced dcd9d009 (v3.36.0). No consumed catalog changes bytes between acbd296b and 95015fcb
-# (v3.47.0 changes only semantics/ files this compiler does not consume), so every pinned catalog
-# keeps its acbd296b coordinates. Four consumed catalogs differ from dcd9d009
-# (binding_catalog.yaml, product_topology.schema.yaml, repository_registry.yaml,
-# technology_capabilities.yaml). Selecting this revision is the owner's decision, not evidence that
-# any particular release in its history is admitted.
-_CANONICAL_AUTHORITY_REVISION = "95015fcb19fa5125073d38b1f706088676853598"
+# This revision is Quantum-L9/.github main at 067fb47b (admitted through #327; the releases between
+# 95015fcb and 067fb47b are cited only as .github itself records them). It replaces the prior pin
+# 95015fcb (v3.47.0), which replaced acbd296b (v3.46.0), which replaced dcd9d009 (v3.36.0). One
+# consumed catalog changes bytes between 95015fcb and 067fb47b: binding_catalog.yaml (it adds
+# l9.binding/python-dependency-package@1); every other pinned catalog keeps its 95015fcb
+# coordinates. Four consumed catalogs differ from dcd9d009 (binding_catalog.yaml,
+# product_topology.schema.yaml, repository_registry.yaml, technology_capabilities.yaml). Selecting
+# this revision is the owner's decision, not evidence that any particular release in its history is
+# admitted.
+_CANONICAL_AUTHORITY_REVISION = "067fb47bf59d70fe17042a6a84574adc3eb94ce1"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -200,8 +201,8 @@ _CANONICAL_CATALOG_PINS = {
     # structural contract, and the technology registry the binding's technologies must resolve in.
     _BINDING_CATALOG: (
         "l9.binding-catalog/global@1",
-        "55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1",
-        "sha256:443642128db793f544d1340ac9adff64a8f51e31af1e97a506640b9ffa9eb75c",
+        "454e3187b6ce46bd5669452b3f3bf844e97bf8fc",
+        "sha256:b33c06d191ab41f752886dba5f48b8e8191be33fb4aaa90f252ff275c2ceb9da",
     ),
     _IMPLEMENTATION_IR_SCHEMA_CATALOG: (
         "l9.schema/implementation-ir@1",
@@ -245,9 +246,28 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
         ),
     },
     # acbd296b (v3.46.0), the pin before 95015fcb: every consumed catalog is byte-identical at
-    # both revisions, so no coordinate is overridden. A lock coherent at acbd296b resolves through
-    # this entry as a historical replay with the current coordinates, never as current authority.
-    "acbd296b0714d83000e4262c737e4aa34ace32d3": {},
+    # acbd296b and 95015fcb. binding_catalog.yaml changes at 067fb47b, so it carries the same
+    # override as the 95015fcb entry; every other catalog uses the current coordinates. A lock
+    # coherent at acbd296b resolves through this entry as a historical replay, never as current.
+    "acbd296b0714d83000e4262c737e4aa34ace32d3": {
+        _BINDING_CATALOG: (
+            "l9.binding-catalog/global@1",
+            "55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1",
+            "sha256:443642128db793f544d1340ac9adff64a8f51e31af1e97a506640b9ffa9eb75c",
+        ),
+    },
+    # 95015fcb (v3.47.0), the pin before 067fb47b: binding_catalog.yaml changes bytes at 067fb47b,
+    # so its 95015fcb coordinates are overridden here and its bytes are kept under
+    # authority/replay/95015fcb/. Every other consumed catalog is byte-identical at both revisions.
+    # A lock coherent at 95015fcb resolves through this entry as a historical replay, never as
+    # current authority.
+    "95015fcb19fa5125073d38b1f706088676853598": {
+        _BINDING_CATALOG: (
+            "l9.binding-catalog/global@1",
+            "55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1",
+            "sha256:443642128db793f544d1340ac9adff64a8f51e31af1e97a506640b9ffa9eb75c",
+        ),
+    },
 }
 
 
