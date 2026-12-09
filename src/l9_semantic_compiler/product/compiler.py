@@ -1720,6 +1720,10 @@ def _lock_coherence_problem(lock: dict) -> str | None:
 _CONFORMANCE_PROFILES_KEY = "conformance_profiles"
 _CONFORMANCE_OWNER_REPOSITORY = "Quantum-L9/l9-conformance"
 _CONFORMANCE_PROFILE_CATALOG = "catalog/INDEX.yaml"
+# The owner's catalog root within its repository, and so the prefix of every catalog-relative
+# ``path``: the repository root (catalog/ at the top, through e273995) or the installable package
+# (l9_conformance/catalog/, from af00129). Exactly one must hold the catalog at the revision.
+_CONFORMANCE_CATALOG_ROOTS = ("", "l9_conformance/")
 _DERIVED_LOCK_PROFILE_DIR = "conformance"
 _PROFILE_AUTHORITY_STATUS = "candidate_not_admitted"
 _PROFILE_BINDING_KEYS = frozenset(
@@ -1841,7 +1845,8 @@ def _resolve_conformance_profiles(
 ) -> tuple[list[dict[str, Any]], dict[Path, bytes]]:
     """Each topology-declared profile, resolved from the owner's catalog at one commit.
 
-    The catalog (``catalog/INDEX.yaml``) and every profile are read from the conformance owner's git
+    The catalog (``catalog/INDEX.yaml`` under exactly one of the owner's catalog roots, the
+    repository or its ``l9_conformance/`` package) and every profile are read from the conformance owner's git
     object store at *conformance_revision* (every object verified against its own id). A profile
     resolves only when the catalog names it exactly once with a path and digest, the bytes at that
     path hash to that digest, and the document's ``id`` and ``conformance_class`` equal the
@@ -1863,7 +1868,12 @@ def _resolve_conformance_profiles(
     try:
         store = _GitObjectStore(Path(conformance_root))
         tree = store.commit_tree(conformance_revision)
-        raw_catalog = store.blob_at(tree, _CONFORMANCE_PROFILE_CATALOG)
+        located = [
+            (root, raw)
+            for root in _CONFORMANCE_CATALOG_ROOTS
+            if (raw := store.blob_at(tree, root + _CONFORMANCE_PROFILE_CATALOG))
+            is not None
+        ]
     except SemanticCompilerError:
         raise
     except Exception as exc:
@@ -1871,14 +1881,20 @@ def _resolve_conformance_profiles(
             "conformance owner object store is unreadable at the revision",
             diagnostics={"revision": conformance_revision, "error": type(exc).__name__},
         ) from exc
-    if raw_catalog is None:
+    if len(located) != 1:
         raise UnresolvedReference(
-            "conformance profile catalog absent at the revision",
+            "conformance profile catalog absent at the revision"
+            if not located
+            else "conformance profile catalog is ambiguous at the revision",
             diagnostics={
-                "catalog": _CONFORMANCE_PROFILE_CATALOG,
+                "catalog": [
+                    r + _CONFORMANCE_PROFILE_CATALOG for r in _CONFORMANCE_CATALOG_ROOTS
+                ],
+                "found": [r + _CONFORMANCE_PROFILE_CATALOG for r, _ in located],
                 "revision": conformance_revision,
             },
         )
+    ((catalog_root, raw_catalog),) = located
     catalog = yaml.safe_load(raw_catalog)
     profiles = catalog.get("profiles") if isinstance(catalog, dict) else None
     profiles = profiles if isinstance(profiles, list) else []
@@ -1905,7 +1921,7 @@ def _resolve_conformance_profiles(
                 diagnostics={"profile_ref": ref},
             )
         try:
-            raw = store.blob_at(tree, source_path)
+            raw = store.blob_at(tree, catalog_root + source_path)
         except SemanticCompilerError:
             raise
         except Exception as exc:
