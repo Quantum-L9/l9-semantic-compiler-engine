@@ -136,7 +136,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_agent_instructions_claude.py \
 		tests/test_authority_pin_move.py \
 		tests/test_authority_pin_move_v3_47.py \
-		tests/test_authority_pin_move_v3_55.py \
+		tests/test_authority_pin_move_v3_48.py \
 		tests/test_behavior_pilot_c3.py \
 		tests/test_build_rehearsal_venv.py \
 		tests/test_build_rehearsal_venv_harness.py \
