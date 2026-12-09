@@ -1,0 +1,13 @@
+{
+  "schema": "l9.cto-grants/v1",
+  "campaign": "sce-rel",
+  "grants": [],
+  "auditors": [
+    {
+      "session": "session_013kCcgKCMdCyvRbtjmoJ81Q",
+      "cto_session": "session_013kCcgNDr1KiTYts5cxJ3p8",
+      "author": "Claude <noreply@anthropic.com>",
+      "brief_sha256": "4b35dc018fe88f6efbf2eebcfa6fecc2bd9ffaab3b3e4b6806cc37c7259e8ad7"
+    }
+  ]
+}
