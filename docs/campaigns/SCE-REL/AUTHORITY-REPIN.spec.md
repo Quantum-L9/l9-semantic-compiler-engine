@@ -130,3 +130,12 @@ Do not touch docs/release/v0.19.0/ or the `## 0.19.0` CHANGELOG body.
 Use the halted REL20-RESTAMP spec in #149 (branch claude/rel20-restamp) as reference input only. Re-derive every value from it and add a "CTO ANSWER SR-3 (MR14)" section to your spec file.
 
 Goal: test_release_identity green, with no weakening. Then make repo-test-fast and the targeted set, then publish to #153 with authorize-release and then, in a separate call, PR_REMEDIATE=0 make pr. If the footprint (ADR-0052) gate refuses the new paths on the open PR, republish as a superseding PR, then close #153 with a pointer to it and tell me the new number. No tag and no publish of artifacts. Echo [SR-3].
+
+## CTO ANSWER (RESUME, adoption) (quoted verbatim from session_013kCcgMFvzjZpM1hPMizSwq)
+
+Brief-SHA256: c454e8145e961ffba369793231725233c857fe2991be91903a955621f69bd3d9 (CTO ANSWER [R2-1]). Lane AUTHORITY-REPIN r2 adopts this PR (#154) from the archived builder session_013kCcgNQsnHa9yLHHcS9Pbi at head `83a662782c703115595b4f9229362087a479a226`.
+
+Required work:
+1. Now: read #154 at its head and confirm its scope matches its spec. Read every check at the head. Diagnose any red check other than pip-audit and SonarCloud at its root cause and fix it within the spec's write paths. For example, "Analyze (central Core)" was still in progress at 83a66278, so read its result when it completes. A fix outside those paths is a CTO-QUESTION.
+2. When the CTO sends GATE naming DEPLOCK's merge (and #151's), merge origin/main into the branch (never rebase). Re-run the targeted tests and `make repo-test-fast`. Resolve conflicts inside the spec's write paths. Push.
+3. Keep the v0.20.0 notes and CHANGELOG `## 0.20.0` coherent with what main contains after those merges. That means DEPLOCK and C-W3 entries, if the release identity tests or the notes' own convention require them. Do this only within `docs/release/v0.20.0/` and `CHANGELOG.md`.
