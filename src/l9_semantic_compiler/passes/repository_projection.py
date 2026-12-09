@@ -150,9 +150,25 @@ def projection_plan(
     realize a ``fully_compiled`` output. *gate* is the pending-admission gate value (checked by
     :func:`repository_projection_gate`) or ``None``. Deterministic: declaration order is kept.
     """
+    block = repository.get("projection_compilation")
+    if (
+        isinstance(block, Mapping)
+        and "outputs" not in block
+        and "target_bindings" not in block
+    ):
+        calculus = block.get("calculus_ref")
+        not_declared: dict[str, Any] = {
+            "schema": PLAN_SCHEMA,
+            "calculus_ref": calculus,
+            "status": "not_declared",
+            "outputs": [],
+            "target_bindings": [],
+        }
+        if "status" in block:
+            not_declared["declared_status"] = block["status"]
+        return not_declared
     if gate is not None:
         repository_projection_gate(gate)
-    block = repository.get("projection_compilation")
     if not isinstance(block, Mapping):
         raise _malformed("is not a mapping", "")
     outputs = _outputs(block)
