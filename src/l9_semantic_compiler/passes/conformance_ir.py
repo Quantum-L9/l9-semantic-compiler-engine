@@ -9,11 +9,17 @@ yield ``pass``.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from ..engine.canonical import digest
+from .fixture_lowering import (
+    derivation_identity,
+    derivation_staleness,
+    law_grounded_assertions,
+)
 from .validate import schema_violations
 
 CONFORMANCE_IR_SCHEMA = "l9.conformance-ir/v1"
@@ -479,3 +485,133 @@ def derive_conformance_ir(
             "compiler": {"compiler_version": compiler_version},
         },
     }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TEST-COGEN-R2 (DevPack TASK-005): the per-law assertion table
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Coverage is computed from the IR, never by re-reading source documents. Every fixture_replay
+# obligation is either ``asserted`` (at least one law-grounded assertion in an executable witness
+# case, see :func:`.fixture_lowering.law_grounded_assertions`) or carries one typed disposition that
+# names why it is not. D1_accounted counts laws with either; D1_asserted counts ``asserted`` only and
+# is reported, never gated. The table is a static, compile-time view: it claims no verdict, no
+# conformance pass and no mutant kill, and its class stays candidate_authority_rehearsal.
+
+LAW_TABLE_SCHEMA = "l9.law-assertion-table/v1"
+LAW_TABLE_AUTHORITY_CLASS = "candidate_authority_rehearsal"
+ASSERTED = "asserted"
+NOT_ASSERTED_DISPOSITIONS = frozenset(
+    {
+        "no_witness_case",
+        "no_executable_witness_case",
+        "no_law_grounded_assertion",
+    }
+)
+
+
+class LawTableRefused(ValueError):
+    """The per-law table cannot be derived or verified; ``reason`` names why."""
+
+    def __init__(self, reason: str, detail: str) -> None:
+        super().__init__(f"{reason}: {detail}")
+        self.reason = reason
+        self.detail = detail
+
+
+def _not_asserted(
+    witnesses: Sequence[str], cases: Mapping[str, Mapping[str, Any]]
+) -> str:
+    if not witnesses:
+        return "no_witness_case"
+    if not any(cases[w]["disposition"] == "executable" for w in witnesses):
+        return "no_executable_witness_case"
+    return "no_law_grounded_assertion"
+
+
+def law_assertion_table(
+    conformance_ir: Mapping[str, Any], fixture_ir: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The per-law assertion table of one conformance IR over its fixture IR (deterministic)."""
+    if conformance_ir["subject"]["fixture_ir_digest"] != digest(fixture_ir):
+        raise LawTableRefused(
+            "fixture_ir_mismatch",
+            "the conformance IR does not consume this fixture IR",
+        )
+    cases = {c["id"]: c for c in fixture_ir["fixture_cases"]}
+    grounded = law_grounded_assertions(fixture_ir)
+    rows: list[dict[str, Any]] = []
+    for obligation in conformance_ir["obligations"]:
+        if obligation["verification_class"] != FIXTURE_REPLAY:
+            continue
+        (law_ref,) = obligation["governing_refs"]
+        witnesses = list(obligation["witnessed_by"])
+        assertions = [
+            a for a in grounded["by_law"][law_ref] if a["case_id"] in witnesses
+        ]
+        rows.append(
+            {
+                "law_ref": law_ref,
+                "obligation_ref": obligation["id"],
+                "obligation_disposition": obligation["disposition"],
+                "witness_cases": witnesses,
+                "assertions": assertions,
+                "disposition": ASSERTED
+                if assertions
+                else _not_asserted(witnesses, cases),
+            }
+        )
+    total = len(rows)
+    accounted = sum(
+        1
+        for r in rows
+        if r["disposition"] == ASSERTED or r["disposition"] in NOT_ASSERTED_DISPOSITIONS
+    )
+    asserted = sum(1 for r in rows if r["disposition"] == ASSERTED)
+    return {
+        "schema": LAW_TABLE_SCHEMA,
+        "authority_class": LAW_TABLE_AUTHORITY_CLASS,
+        "claims": {
+            "conformance_verdict": "not_claimed",
+            "mutation_kill": "not_claimed",
+        },
+        "subject": {
+            "product_ref": conformance_ir["subject"]["product_ref"],
+            "closure_digest": conformance_ir["subject"]["closure_digest"],
+            "fixture_ir_digest": conformance_ir["subject"]["fixture_ir_digest"],
+            "conformance_ir_digest": digest(conformance_ir),
+        },
+        "derivation": derivation_identity(fixture_ir),
+        "laws": rows,
+        "ungrounded_assertions": grounded["ungrounded"],
+        "zero_assertion_executable_cases": grounded["zero_assertion_executable_cases"],
+        "metrics": {
+            "d1_denominator": total,
+            "d1_accounted": accounted,
+            "d1_asserted": asserted,
+            "d1_asserted_gated": False,
+        },
+    }
+
+
+def law_assertion_table_bytes(table: Mapping[str, Any]) -> bytes:
+    """Canonical bytes of a law assertion table (sorted keys, one trailing newline)."""
+    return (json.dumps(table, sort_keys=True, indent=1) + "\n").encode()
+
+
+def verify_law_assertion_table(
+    table: Mapping[str, Any],
+    conformance_ir: Mapping[str, Any],
+    fixture_ir: Mapping[str, Any],
+) -> None:
+    """Refuse a table that is stale against, or differs from, its re-derivation."""
+    stale = derivation_staleness(table.get("derivation") or {}, fixture_ir)
+    if stale:
+        raise LawTableRefused("stale_derivation", "; ".join(stale))
+    if law_assertion_table_bytes(table) != law_assertion_table_bytes(
+        law_assertion_table(conformance_ir, fixture_ir)
+    ):
+        raise LawTableRefused(
+            "table_differs_from_derivation",
+            "the table is not the derivation of its inputs",
+        )
