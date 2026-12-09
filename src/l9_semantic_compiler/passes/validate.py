@@ -399,7 +399,10 @@ def _validate_calculus_ref(document: dict) -> None:
     if _is_blank(value):
         detail, rule = "declared value is blank", _BLANK_RULE
     elif value != workflow_calculus()["artifact_id"]:
-        detail, rule = f"{value!r} does not resolve to an admitted workflow calculus", CALCULUS_REF_RULE
+        detail, rule = (
+            f"{value!r} does not resolve to an admitted workflow calculus",
+            CALCULUS_REF_RULE,
+        )
     else:
         return
     raise InvalidSpec(
