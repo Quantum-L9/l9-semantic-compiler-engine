@@ -1,4 +1,4 @@
-Status: DRAFT, not released
+Status: RELEASED 2026-12-09, tag `v0.20.0`, on the operator's explicit instruction
 
 # l9-semantic-compiler v0.20.0: release notes
 
@@ -101,6 +101,21 @@ First-parent commits on `main` after `9294e4e`, through `83abeea`, newest first 
 - `8d8cee5` — fix(projection): a declared-absent projection_compilation is not_declared, not malformed (State witness W3) (#151)
 - `cedf9d6` — docs(release): v0.20.0 DELTA inventory and DRAFT release notes (REL20-NOTES) (#150)
 
+### Release-preparation range (no DELTA.md Class)
+
+These are the first-parent commits on `main` after `83abeea`, through the release PR. Each one landed with required CI green at its head.
+
+- #154: SCE-REL AUTHORITY-REPIN moves the `.github` pin from `95015fcb` to the admitted `575ed15e`.
+- #156: the rehearsal `product_gate` stage is pinned in both directions.
+- #157: SCE-REL C-W1 r4 makes `workflow.calculus_ref` optional, resolves it when it is declared, and reads the calculus safely from the wheel.
+- #158: SCE-REL TEST-COGEN-R2 makes the generated suite traceable and law-grounded (static, compile-time).
+- #159: release identity treats a dated release's authority claim as history.
+- #161: usability. Stages take `--source-root`, the unique target binding is selected automatically, unrealized roots are reported in detail, and the mutation witness is added.
+- #162: the governed evolution witness is added, along with the admitted-capability census.
+- #163: the product rehearsal guide is added, with the integrated qualification and the external blockers.
+- #110, #111: the build backend is pinned to `setuptools==84.1.0` and `wheel==0.46.2`.
+- This release PR: the CHANGELOG is dated and these notes are finalised.
+
 ## 3. v0.19.0 tag and pack discrepancy
 
 REL-D1 facts from `DELTA.md`:
@@ -120,12 +135,16 @@ REL-D1 facts from `DELTA.md`:
 
 ## 5. Artifacts
 
-UNKNOWN.
+The wheel and sdist are built with `tools/release_build.py` at the tagged commit. The script builds twice and records `l9.semantic-compiler.release-build/v1`. The wheel, the sdist and that record are attached to the GitHub Release `v0.20.0`, and the record gives their sha256. Nothing is published to a package index.
 
 ## 6. Consumer pins
 
-UNKNOWN.
+Consumers that pin `v0.19.0` or an exact commit can move to `v0.20.0`. This release opens no bump PRs in consumer repositories.
 
 ## 7. Qualification, audit and CI status
 
-These notes assert no qualification, audit PASS or CI result anywhere.
+- **Required CI:** `Analyze (central Core)`, the only required check on `main`, was green at the head of every PR in the release-preparation range and of the release PR.
+- **Compiler-local qualification:** recorded in `docs/evidence/sce-sprint/README.md`. On l9-state @354a177 the generated suite passes 73 of 74 cases, with 1 unresolved. The mutation and evolution witnesses passed.
+- **Independent conformance:** l9-conformance gave `overall_verdict=error` for State. The blocker is G1-D, which is owned outside this repository.
+- **Audit:** no independent audit PASS was obtained for this revision. These notes claim none, and the compiler's own verification is not independent assurance. The release was cut on the operator's explicit instruction.
+- **Known open alerts:** `pymongo` in the frozen State specimens under `tests/specimens/`. These are frozen inputs that must not be modified, and neither the wheel nor the sdist contains them.
