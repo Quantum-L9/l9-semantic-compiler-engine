@@ -148,6 +148,18 @@ Every differing leaf is an authority-revision field or a digest derived from one
 behavior changes at 575ed15e: `test_dependency_realization_seam` still gets the typed refusal for a
 `dependency` product.
 
+**`test_w2_rg03_distribution_plan::test_a_node_product_manifest_is_byte_identical_to_main`**
+(found by `make repo-test-fast`): the node ProductManifest has 346/346 leaves, and 5 differ:
+`authority.authority_revision`, `authority.global_baseline_revision`,
+`provenance.authority_revision`, `compiler.profile_digest` and `manifest_digest`. Restoring the
+first four in the head manifest gives `digest(manifest − manifest_digest)` = the base
+`sha256:f486a5ad…`. The new literal is
+`sha256:9cbe8aa50e424971511cbcb3b6ad04654360f9bf19544417936ae66f05c876d1`.
+
+**`test_scu_a3_pattern_port_obligations`:** `tests/fixtures/scu_2026_12/a3/witness_cases.yaml`
+`authority.revision` is the current-pin literal. It moves to 575ed15e; the
+`architecture_patterns.yaml` blob `34514b74…` is identical at 95015fcb and 575ed15e.
+
 ### `test_content_to_record_specimen` evidence regeneration (CTO ANSWER SR-2 (2))
 
 Overlay: `tests/workflow_calculus_overlay.overlay_calculus_ref` on a temporary copy only. It adds
@@ -198,7 +210,7 @@ Targeted set:
   `test_scu_impl_ir_v2_candidate`, `test_release_identity` and `test_selfhost`;
 - `tests/audit` and `tests/scu_2026_12_audit`.
 
-Result: **701 passed, 1 skipped, 1 failed**.
+Result: **701 passed, 1 skipped, 1 failed**. `make repo-test-fast` found two more pin literals (above), which are now fixed.
 
 - Failing: `test_release_identity::test_claimed_authority_revision_is_the_compiler_canonical_revision`.
   It asserts that `docs/release/v0.19.0/RELEASE-NOTES.md` and `CHANGELOG.md ## 0.19.0` claim
