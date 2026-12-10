@@ -47,6 +47,7 @@ from l9_semantic_compiler.product.birth_closure import (
     bound_schemas,
     rehearsal_schemas,
 )
+from l9_semantic_compiler.product.rehearsal import combine_fixture_sets
 
 RESOURCES = (
     Path(__file__).resolve().parents[1]
@@ -458,3 +459,60 @@ def test_the_state_v2_closure_binds_conformance_closure_2(state_closures):
         binding, fixture_ir_v2=True
     )
     assert v2["closure"]["authority_status"] == "candidate_not_admitted"
+
+
+# --- per-class sets (ADR-0008): one class never opts another into v2 ---------------------------
+
+
+def _class_set(case: str, **declared) -> dict:
+    return {
+        "law_index": [{"law_ref": f"L-{case}"}],
+        "fixture_cases": [{"id": case, "source_law_refs": [f"L-{case}"]}],
+        "unresolved": [],
+        **declared,
+    }
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        pytest.param({}, {"schema": FIXTURE_IR_SCHEMA_V2}, id="undeclared-then-v2"),
+        pytest.param({"schema": FIXTURE_IR_SCHEMA_V2}, {}, id="v2-then-undeclared"),
+        pytest.param(
+            {"schema": FIXTURE_IR_SCHEMA_V1},
+            {"schema": FIXTURE_IR_SCHEMA_V2},
+            id="v1-then-v2",
+        ),
+    ],
+)
+def test_sets_of_different_effective_schemas_are_refused(first, second):
+    combined, _, refusals = combine_fixture_sets(
+        [("core", _class_set("c1", **first)), ("runtime", _class_set("c2", **second))]
+    )
+    assert combined is None
+    assert [(r["code"], r["field"]) for r in refusals] == [
+        ("fixture_case_sets_block_differs", "fixture_case_set[runtime].schema")
+    ]
+
+
+@pytest.mark.parametrize(
+    "first, second, expected",
+    [
+        pytest.param({}, {}, None, id="both-undeclared"),
+        pytest.param(
+            {}, {"schema": FIXTURE_IR_SCHEMA_V1}, FIXTURE_IR_SCHEMA_V1, id="v1"
+        ),
+        pytest.param(
+            {"schema": FIXTURE_IR_SCHEMA_V2},
+            {"schema": FIXTURE_IR_SCHEMA_V2},
+            FIXTURE_IR_SCHEMA_V2,
+            id="both-v2",
+        ),
+    ],
+)
+def test_sets_of_one_effective_schema_combine(first, second, expected):
+    combined, _, refusals = combine_fixture_sets(
+        [("core", _class_set("c1", **first)), ("runtime", _class_set("c2", **second))]
+    )
+    assert refusals == []
+    assert combined.get("schema") == expected

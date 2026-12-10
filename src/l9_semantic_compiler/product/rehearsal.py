@@ -52,6 +52,7 @@ from ..passes.declared_sources import (
 from ..passes.driver_factory import resolve_driver_factory
 from ..passes.fixture_ir import FixtureEvidence, fixture_ir_violations
 from ..passes.fixture_lowering import (
+    FIXTURE_IR_SCHEMA_V1,
     FIXTURE_IR_SCHEMA_V2,
     FIXTURE_IR_V2_KEY,
     lower_fixture_ir,
@@ -221,6 +222,7 @@ def combine_fixture_sets(
     refusals: list[dict[str, str]] = []
     combined: dict[str, Any] = {name: [] for name in _COMBINED_LISTS}
     shared: dict[str, tuple[str, Any]] = {}
+    schemas: list[tuple[str, Any]] = []
     law_owner: dict[str, str] = {}
     case_owner: dict[str, str] = {}
     summaries: list[dict[str, Any]] = []
@@ -283,10 +285,24 @@ def combine_fixture_sets(
                         "an unresolved entry names a case of its own set only",
                     )
                 )
+        # A set that declares no fixture-IR schema is a v1 set: compare its effective schema, so one
+        # class can never opt another into a successor by being the only one that declares it.
+        effective_schema = document.get("schema", FIXTURE_IR_SCHEMA_V1)
+        if schemas and schemas[0][1] != effective_schema:
+            refusals.append(
+                _refusal(
+                    "fixtures",
+                    "fixture_case_sets_block_differs",
+                    f"{field}.schema",
+                    f"schema {effective_schema!r} differs from set {schemas[0][0]}'s "
+                    f"{schemas[0][1]!r} (an undeclared schema is {FIXTURE_IR_SCHEMA_V1})",
+                )
+            )
+        schemas.append((cls, effective_schema))
         for name, value in document.items():
             if name in _COMBINED_LISTS:
                 continue
-            if name in shared and shared[name][1] != value:
+            if name != "schema" and name in shared and shared[name][1] != value:
                 refusals.append(
                     _refusal(
                         "fixtures",
