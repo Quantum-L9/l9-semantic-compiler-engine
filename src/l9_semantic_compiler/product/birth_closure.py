@@ -165,7 +165,7 @@ FIXTURE_IR_V2_RECORD = "FIXTURE_IR_V2.yaml"
 def bound_fixture_ir_v2() -> tuple[dict[str, Any], dict[str, Any]]:
     """The candidate ``l9.binding/conformance-closure@2`` record and its ``l9.fixture-ir/v2`` schema.
 
-    Quantum-L9/.github#346 (option A). Read only when a product's fixture document declares
+    Quantum-L9/.github#356 (option A). Read only when a product's fixture document declares
     ``l9.fixture-ir/v2`` (:func:`_schema_bindings` records it then), so a v1 closure carries none of it.
     """
     base = resources.files("l9_semantic_compiler") / "resources" / "conformance"

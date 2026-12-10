@@ -1,6 +1,6 @@
 """SCE-FIXIR2 (lane C2): ``l9.fixture-ir/v2`` emission under ``l9.binding/conformance-closure@2``.
 
-Quantum-L9/.github#346 (option A, CNV-18) proposes ``l9.schema/fixture-ir@2``: ``@1`` plus the
+Quantum-L9/.github#356 (option A, CNV-18; completed candidate superseding #346) proposes ``l9.schema/fixture-ir@2``: ``@1`` plus the
 optional Gate invocation-context ``idempotency_key: string`` on the four context descriptors, with
 ``@1`` byte-identical. The candidate schema bytes are carried verbatim at
 ``resources/conformance/fixture_ir_v2.schema.yaml`` (candidate text, not admitted). The compiler:
@@ -53,7 +53,7 @@ RESOURCES = (
     Path(__file__).resolve().parents[1]
     / "src/l9_semantic_compiler/resources/conformance"
 )
-# The candidate's own statement of the proposed file (#346 README section 3.2).
+# The candidate file's sha256 at #356 head 1555bfb (equal to #346's stated digest).
 CANDIDATE_SHA256 = "e513d69947877ac90c1d533f080ec80ecf87ec6ddf901ffd7e4d733ef5e3550f"
 KEY = "idempotency_key"
 NO_LAW = "fixture_ir_adds_no_law_and_is_never_semantic_authority"
@@ -142,7 +142,7 @@ def test_the_v2_pin_is_byte_exact_candidate_text():
     assert record["successor_of"] == "l9.binding/conformance-closure@1"
     assert record["authority_status"] == "candidate_not_admitted"
     assert record["source"]["repository"] == "Quantum-L9/.github"
-    assert record["source"]["pull_request"] == "346"
+    assert record["source"]["pull_request"] == "356"
     assert schema["artifact_id"] == "l9.schema/fixture-ir@2"
     assert schema["successor_of"] == "l9.schema/fixture-ir@1"
     assert schema["properties"]["schema"]["const"] == FIXTURE_IR_SCHEMA_V2

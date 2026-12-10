@@ -3,6 +3,18 @@
 Campaign CONV-STATE-12-10, lane C2. **HELD — do not merge until Foundation admits the successor.**
 No release: no tag, no version bump. v0.21.0 is dispatched by the master after admission (CNV-16).
 
+## Publication history
+
+- First published as #168 (bound to the #346 packet). Per the CTO's merge-early directive the
+  candidate-independent part (schema dispatch with only v1 bound, v1-unchanged regression tests)
+  was split into its own PR, now #170 (`agent/claude-code/SCE-FIXIR2-BASE`, superseding #169).
+- This branch (`agent/claude-code/SCE-FIXIR2-V2`) is a fresh publication stacked on #170 (CTO
+  ANSWER B9): #168's content, #170 merged in (no rebase), the `Repo.mk` fast-list registration of
+  `tests/test_fixture_ir_v2.py` (the ADR-0052 footprint check refused adding it to #168), and the
+  binding re-bound to the completed candidate #356. What stays HELD is only the candidate-bound
+  part: the v2 schema bytes, `l9.binding/conformance-closure@2`, and `l9.fixture-ir/v2` joining
+  `FIXTURE_IR_SCHEMAS`.
+
 ## Operator decisions this lane executes (2026-12-10)
 
 | Id | Decision |
@@ -15,12 +27,11 @@ No release: no tag, no version bump. v0.21.0 is dispatched by the master after a
 
 | Field | Value |
 |---|---|
-| Repository | `Quantum-L9/.github`, pull request #346 |
-| Head read | `6b30f168154f0f567b40a0f4da5970068ddf3f35` (`git fetch origin pull/346/head`, read-only clone) |
-| Candidate file | `docs/candidates/304-fixture-context-idempotency/README.md` |
-| Candidate file blob / sha256 | `3d5607a97c0226d1c88e87030528dac0de217b2b` / `sha256:d3f760568340239a51437b38d15a63f538d55561836f1c8ec30de93c35bd1761` |
-| Proposed schema | section 3.2, full-file block, README lines 209-827, proposed path `semantics/fixture_ir_v2.schema.yaml` |
-| Proposed schema sha256 | `e513d69947877ac90c1d533f080ec80ecf87ec6ddf901ffd7e4d733ef5e3550f`: equal to the candidate's own stated digest |
+| Repository | `Quantum-L9/.github`, pull request #356 (completed #304 candidate; supersedes the #346 packet) |
+| Head read | `1555bfbd83d6ebaf5f51fd5432294bc661c90c47` (`git fetch origin pull/356/head`, read-only clone) |
+| Candidate schema file | `docs/candidates/304-fixture-context-idempotency/candidate/semantics/fixture_ir_v2.schema.yaml`, proposed path `semantics/fixture_ir_v2.schema.yaml` |
+| Candidate schema blob / sha256 | `dd42f11e07bb12a8c1d3f8a2e064b90fa61491c9` / `e513d69947877ac90c1d533f080ec80ecf87ec6ddf901ffd7e4d733ef5e3550f`: byte-identical to the #346 packet's full-file block (README lines 209-827 at `6b30f16`) and to its stated digest |
+| Predicted admission subject (vs `88f6f96`) | schemas `[fixture_ir_v2.schema.yaml]`; canonical_sources revision `[l9.source/ir-catalog@1]` (relayed by the CTO) |
 | Delta vs `@1` (`8d9443ba…`) | byte diff equals the candidate's section 3.2 unified diff: `artifact_id` `@2`, `successor_of` `@1`, `canonical_source`, `purpose`, `witness`, `interim_law_input.follow_up`, `harness.context` prose, `properties.schema.const` `l9.fixture-ir/v2`, and `idempotency_key: {type: string}` on the four `context` descriptors (given step, `when`, `when.steps[]`, `expect.observations[]`). `required`, `semantic_rules` (38) and `enforcement` unchanged. |
 
 The `@1` schema at that head is byte-identical to the compiler's bound `fixture_ir.schema.yaml`.
@@ -34,7 +45,8 @@ Any wording the owner changes changes the bytes and the digest, and so needs a n
 | Path | Change |
 |---|---|
 | `src/l9_semantic_compiler/resources/conformance/fixture_ir_v2.schema.yaml` | new: the candidate bytes, verbatim |
-| `src/l9_semantic_compiler/resources/conformance/FIXTURE_IR_V2.yaml` | new: `l9.binding/conformance-closure@2`, `successor_of` `@1`, `authority_status: candidate_not_admitted`, source #346 head, sha256 + git blob pin |
+| `src/l9_semantic_compiler/resources/conformance/FIXTURE_IR_V2.yaml` | new: `l9.binding/conformance-closure@2`, `successor_of` `@1`, `authority_status: candidate_not_admitted`, source #356 head, sha256 + git blob pin |
+| `Repo.mk` | registers `tests/test_fixture_ir_v2.py` in `repo-test-fast` (`test_ci_selection_guard`) |
 | `src/l9_semantic_compiler/passes/fixture_lowering.py` | `schema` is no longer the literal `l9.fixture-ir/v1` (formerly :367): it is the product fixture document's declared `schema`. Absent or `l9.fixture-ir/v1` lowers exactly as before; `l9.fixture-ir/v2` lowers to v2; anything else is the typed refusal `fixture_document_schema_unknown`. No other block of the derivation changes. |
 | `src/l9_semantic_compiler/product/birth_closure.py` | `bound_fixture_ir_v2()` loads and digest-verifies the @2 record (a mismatch refuses, never falls back); `rehearsal_schemas` adds `fixture_ir_v2`; `_schema_bindings(..., fixture_ir_v2=True)` records `binding_ref` `@2`, `successor_of` `@1` and the `fixture_ir_v2` pin, with every `@1` entry unchanged. Only a v2 fixture IR sets it. |
 | `src/l9_semantic_compiler/product/rehearsal.py` | a v2 fixture IR is validated against the bound v2 schema (refusal `fixture_ir_schema_unbound` if none was bound); a v1 IR against `@1`, as before |

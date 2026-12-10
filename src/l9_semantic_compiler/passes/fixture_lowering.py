@@ -1,9 +1,10 @@
 """Stage 8 lowering (coordinator ruling L1): a fixture IR derived from the product's fixture cases.
 
 The product supplies ``fixture_cases`` and ``unresolved``, and may declare ``schema``: absent or
-``l9.fixture-ir/v1`` lowers to v1 exactly as before; ``l9.fixture-ir/v2`` (Quantum-L9/.github#346,
-candidate) lowers to v2, whose only difference is the optional context ``idempotency_key``; any other
-value is refused. The compiler derives every other block:
+``l9.fixture-ir/v1`` lowers to v1 exactly as before; ``l9.fixture-ir/v2`` (Quantum-L9/.github#356,
+candidate) lowers to v2, whose only difference is the optional context ``idempotency_key``; any schema
+this compiler does not bind is refused, never lowered under another const. The compiler derives every
+other block:
 
 * ``subject`` -- the product ref and the closure digest of the compiler's own ProductManifest;
 * ``authority`` -- the compiler's authority revision for this compilation;
@@ -46,14 +47,18 @@ from ..engine.errors import SemanticCompilerError
 from .declared_sources import resolve_declared_source
 from .fixture_ir import FIXTURE_IR_SCHEMA as FIXTURE_IR_SCHEMA_V1
 
-# Quantum-L9/.github#346 (option A, CNV-18): l9.schema/fixture-ir@2 is @1 plus the optional
-# invocation-context ``idempotency_key``. Candidate text, not admitted; bound by
-# l9.binding/conformance-closure@2 (resources/conformance/FIXTURE_IR_V2.yaml) and read only when the
-# product's fixture document declares it. A document that declares no schema is lowered as v1, as
-# before; a declared schema that is neither is a typed refusal, never a guess.
+# Quantum-L9/.github#356 (option A, CNV-18; the completed #304 candidate, successor of #346):
+# l9.schema/fixture-ir@2 is @1 plus the optional invocation-context ``idempotency_key``. Candidate
+# text, not admitted; bound by l9.binding/conformance-closure@2
+# (resources/conformance/FIXTURE_IR_V2.yaml) and read only when the product's fixture document
+# declares it.
 FIXTURE_IR_SCHEMA_V2 = "l9.fixture-ir/v2"
-FIXTURE_IR_SCHEMAS = (FIXTURE_IR_SCHEMA_V1, FIXTURE_IR_SCHEMA_V2)
 FIXTURE_IR_V2_KEY = "fixture_ir_v2"
+
+# The fixture-IR payload schemas this compiler binds and so may emit. The product's fixture document
+# selects one by its declared ``schema``; a document that declares none is lowered as v1, as before.
+# A successor joins this tuple only together with the binding that pins its schema bytes.
+FIXTURE_IR_SCHEMAS: tuple[str, ...] = (FIXTURE_IR_SCHEMA_V1, FIXTURE_IR_SCHEMA_V2)
 
 _DERIVED_BLOCKS = (
     "subject",
@@ -343,7 +348,8 @@ def lower_fixture_ir(
             Refusal(
                 "fixture_document_schema_unknown",
                 "schema",
-                f"{declared_schema!r} is neither {FIXTURE_IR_SCHEMA_V1} nor {FIXTURE_IR_SCHEMA_V2}",
+                f"{declared_schema!r} is not a fixture-IR schema this compiler binds "
+                f"({', '.join(FIXTURE_IR_SCHEMAS)})",
             )
         )
     if refusals:
