@@ -85,3 +85,43 @@ installed the runner's pinned pytest 9.1.1.
 
 No obligation errors, and no data-file setup error (the G1-D `FileNotFoundError: product-topology.yaml`
 class) occurs on State main.
+
+## Run 2: State main × this lane on B12's admitted pin
+
+This lane's branch merges B12 (SCE-REPIN, compiler#172, head `a42aacf`). That merge re-pins
+`resources/conformance/HARNESS_SURFACE_V2.yaml` to `authority_status: admitted`, source
+`.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b` v3.55.0, and leaves the schema bytes unchanged.
+
+Command: `tools/g1d_state_witness.sh <l9-state> 0672443 <compiler> e54fe2f <out> <python>`, with the same
+runner, pytest and Gate SDK as Run 1.
+
+| Component | Version |
+|---|---|
+| State | `06724437a98e382963f28e313ca4dff399cce5dc` (main; it moved from `3ec2157` between the runs) |
+| Compiler | `e54fe2fb851ee85865d8064901aeb7f3b2ffe964` (this lane merged with B12 `a42aacf`) |
+
+| Result | Value |
+|---|---|
+| `birth-closure` exit | 0 (`status: closure_compiled`) |
+| `harness_surface_v2` binding in closure | ref `l9.harness-surface/v2`, digest `sha256:7d9cf953…5750`, source `.github@88f6f96` v3.55.0, **`admitted`** |
+| Closure | digest `sha256:65cd308b…3b6e`, `authority_status: candidate_not_admitted` (see below) |
+| `driver_factory.data_files` | the same 3 files and digests as Run 1 (State did not change them) |
+| Harness files bound by the runner | 7 |
+| `l9-conformance-run` exit | 1 |
+| Cases | 131 pass |
+| Obligations | 24 pass, 7 unresolved |
+| Overall verdict | `unresolved`, `birth_passable=false`, grade `candidate_authority_rehearsal` |
+| Receipt | `receipt_digest` `sha256:ce5bc46be0ce14c32019c420c485df6b731cbf012f3c5bc9010f7c1137cebfeb` |
+
+Targeted tests on `e54fe2f`: `tests/test_harness_surface_v2_data_files.py`,
+`tests/test_harness_data_files.py` and `tests/test_witness_state_unmodified.py` gave 42 passed.
+
+### Remaining refusals after the admitted v2 pin
+
+`birth-closure` refused nothing. The same 7 runner obligations stay open, with the same owners as in Run 1.
+The v2 pin no longer caps the closure. It is still `candidate_not_admitted`, and the grade still caps at
+`candidate_authority_rehearsal`, because `resources/conformance/BINDING.yaml`
+(`l9.binding/conformance-closure@1`: fixture-ir v1, conformance-ir v1, harness-surface v1) still names
+`.github@41df652` v3.40.0 `candidate_not_admitted`. B12 did not re-pin that binding. It is a pin, so it is
+outside this lane: the fixture-ir successor is fixture-ir@2 (B9), and the authority provenance is G1
+(CNV-17, FND-L2).
