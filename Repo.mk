@@ -196,9 +196,9 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_repository_spec_product_ref.py \
 		tests/test_runner_workdir.py \
 		tests/test_sce_gdr_01_baseline.py \
-		tests/test_sce_repin_reference_closure_admitted.py \
 		tests/test_sce_gdr_e1_missing_input.py \
 		tests/test_sce_gdr_e3_templated_text.py \
+		tests/test_sce_repin_reference_closure_admitted.py \
 		tests/test_schema_candidate_dispatch.py \
 		tests/test_schema_candidate_synthesis.py \
 		tests/test_schema_candidate_v2.py \
