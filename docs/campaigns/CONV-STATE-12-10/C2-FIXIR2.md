@@ -1,0 +1,88 @@
+# C2 SCE-FIXIR2: `l9.fixture-ir/v2` emission under `l9.binding/conformance-closure@2`
+
+Campaign CONV-STATE-12-10, lane C2. **HELD — do not merge until Foundation admits the successor.**
+No release: no tag, no version bump. v0.21.0 is dispatched by the master after admission (CNV-16).
+
+## Operator decisions this lane executes (2026-12-10)
+
+| Id | Decision |
+|---|---|
+| CNV-16 | One coherent, qualified compiler v0.21.0 release. No intermediate releases. |
+| CNV-18 | Option A: build from `Quantum-L9/.github#346`. `l9.fixture-ir/v1` is preserved; the minimal `l9.fixture-ir/v2` successor expresses the existing transport-idempotency obligation. |
+| CNV-17 | Lane C1 (product-build provenance reader) waits for the CTO's K1 determination. Not started here. |
+
+## Source subject (candidate, not admitted)
+
+| Field | Value |
+|---|---|
+| Repository | `Quantum-L9/.github`, pull request #346 |
+| Head read | `6b30f168154f0f567b40a0f4da5970068ddf3f35` (`git fetch origin pull/346/head`, read-only clone) |
+| Candidate file | `docs/candidates/304-fixture-context-idempotency/README.md` |
+| Candidate file blob / sha256 | `3d5607a97c0226d1c88e87030528dac0de217b2b` / `sha256:d3f760568340239a51437b38d15a63f538d55561836f1c8ec30de93c35bd1761` |
+| Proposed schema | section 3.2, full-file block, README lines 209-827, proposed path `semantics/fixture_ir_v2.schema.yaml` |
+| Proposed schema sha256 | `e513d69947877ac90c1d533f080ec80ecf87ec6ddf901ffd7e4d733ef5e3550f`: equal to the candidate's own stated digest |
+| Delta vs `@1` (`8d9443ba…`) | byte diff equals the candidate's section 3.2 unified diff: `artifact_id` `@2`, `successor_of` `@1`, `canonical_source`, `purpose`, `witness`, `interim_law_input.follow_up`, `harness.context` prose, `properties.schema.const` `l9.fixture-ir/v2`, and `idempotency_key: {type: string}` on the four `context` descriptors (given step, `when`, `when.steps[]`, `expect.observations[]`). `required`, `semantic_rules` (38) and `enforcement` unchanged. |
+
+The `@1` schema at that head is byte-identical to the compiler's bound `fixture_ir.schema.yaml`.
+
+When Foundation admits the successor, `FIXTURE_IR_V2.yaml` is re-bound to the admitted subject
+(release revision and `semantics/` source path) and `authority_status` follows; the CTO relays it.
+Any wording the owner changes changes the bytes and the digest, and so needs a new pin.
+
+## Change
+
+| Path | Change |
+|---|---|
+| `src/l9_semantic_compiler/resources/conformance/fixture_ir_v2.schema.yaml` | new: the candidate bytes, verbatim |
+| `src/l9_semantic_compiler/resources/conformance/FIXTURE_IR_V2.yaml` | new: `l9.binding/conformance-closure@2`, `successor_of` `@1`, `authority_status: candidate_not_admitted`, source #346 head, sha256 + git blob pin |
+| `src/l9_semantic_compiler/passes/fixture_lowering.py` | `schema` is no longer the literal `l9.fixture-ir/v1` (formerly :367): it is the product fixture document's declared `schema`. Absent or `l9.fixture-ir/v1` lowers exactly as before; `l9.fixture-ir/v2` lowers to v2; anything else is the typed refusal `fixture_document_schema_unknown`. No other block of the derivation changes. |
+| `src/l9_semantic_compiler/product/birth_closure.py` | `bound_fixture_ir_v2()` loads and digest-verifies the @2 record (a mismatch refuses, never falls back); `rehearsal_schemas` adds `fixture_ir_v2`; `_schema_bindings(..., fixture_ir_v2=True)` records `binding_ref` `@2`, `successor_of` `@1` and the `fixture_ir_v2` pin, with every `@1` entry unchanged. Only a v2 fixture IR sets it. |
+| `src/l9_semantic_compiler/product/rehearsal.py` | a v2 fixture IR is validated against the bound v2 schema (refusal `fixture_ir_schema_unbound` if none was bound); a v1 IR against `@1`, as before |
+| `tests/test_fixture_ir_v2.py` | new tests, below |
+
+`l9.binding/conformance-closure@1` (`BINDING.yaml`) and `bound_schemas()` are unchanged.
+
+### Lane-local decisions
+
+1. **Dispatch on the product document's declared `schema`.** It is the only product input that can
+   say which successor the product authored against; the IR's `schema` was never derived from
+   anything else. A missing `schema` stays v1 so existing inputs lower byte-identically.
+2. **An unknown declared schema is refused.** Today it is ignored; ignoring it now would silently
+   lower a future successor as v1 (L9-UNKNOWN-001). This changes behavior only for documents that
+   are neither v1 nor v2.
+3. **A new binding version, not a second v1 pin.** The candidate (section 5.2) and the v1 record's
+   own header require a new binding version to carry new bytes. `@2` is `@1` plus `fixture_ir_v2`,
+   so a v2 closure's `schema_binding` is the v1 record with `binding_ref` `@2`, `successor_of` and
+   one added entry.
+4. **`rehearsal.py` is touched** because it is where the bound schemas are selected for
+   validation; without it a v2 IR is checked against `@1` and refused by its `const`. Same shape as
+   the harness-surface v2 precedent (#306).
+5. **Not changed:** `passes/fixture_ir.py` (descriptor-driven: the key becomes declared when the v2
+   descriptor is bound; the rule set is the same), `passes/pytest_suite.py` (passes `context`
+   verbatim), `passes/conformance.py` (lowers nothing; its lock pins are for a different path).
+   `l9-conformance` and `l9-state` changes (candidate 5.3, 5.4) are other lanes.
+
+## Verification
+
+Targeted, local (`python3 -m pytest`):
+
+- `tests/test_fixture_ir_v2.py`: 24 passed.
+  - pin: candidate bytes, sha256 equal to the candidate's statement, git blob, `@2`/`@1`, candidate status;
+  - v2 = v1 plus the optional key and nothing else (structural comparison of the two bound schemas; rules and enforcement identical);
+  - golden v2 lowering with a mismatched `idempotency_key` (pinned semantic digest), carried verbatim, valid under `@2`; v2 differs from v1 only in `schema` and the declared key; v2 without the key is valid;
+  - the rendered `pytest/v2` suite hands the key to the driver unchanged;
+  - v1 unchanged: schema-less and explicit v1 documents lower to the semantic digest `sha256:2d6bced7…` that unmodified main `c45df60` produces (measured on main's own source); a v1 document carrying the key is still refused by `fixture_ir_adds_no_law_and_is_never_semantic_authority` (F-304-1);
+  - unknown declared schema refused; v1 closure binding record unchanged; v2 record is v1 plus the successor pin;
+  - candidate section 4 through this engine's validator: P2 with and without the key passes every rule; N1 (`$from`), N3 (`7`, `""`) are shape refusals; N2 (key on a harness control step) is refused by the context rule; N4 (v1 document against `@2`) is a `const` refusal;
+  - State `354a177` birth-closure: the unmodified copy still binds `@1`; a copy declaring v2 builds, binds `@2`, and its fixture IR differs from v1 only in `schema` and the closure digest its changed fixture bytes produce.
+- Affected groups (birth closure, conformance stages, fixture lowering, suite traceability, harness-surface v2, rehearsal, witness local call, State rehearsal, node birth/deploy, birth-ready, per-class conformance, suite baseline): 332 passed, 2 skipped (pre-existing environment skips: `L9_GATE_RUNTIME_PYTHON` unset; no `l9-deploy` checkout beside the repo).
+- Full suite: NOT RUN locally (the chat gate refuses it); CI runs it.
+
+Not covered here: the State witness P1 and its runtime negative control need a State-authored
+literal and a State driver change (candidate 5.4); they are not authored by the compiler.
+
+## Authority
+
+Candidate text only. This lane grants and claims no admission, release, merge or semantic
+authority. Bound coding-agent projection `l9.projection/coding-agent-execution@1`, bundle `acbd296b0714`
+(L9-DERIVED-001, L9-PROV-001, L9-UNKNOWN-001, L9-COMPAT-001).

@@ -76,6 +76,7 @@ from ..passes.driver_factory import (
     declared_harness_data_files,
     resolve_driver_factory,
 )
+from ..passes.fixture_lowering import FIXTURE_IR_SCHEMA_V2, FIXTURE_IR_V2_KEY
 from ..passes.harness_surface import HARNESS_SURFACE_SCHEMA_V2
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from . import compiler as _compiler
@@ -148,9 +149,40 @@ def bound_schemas() -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
 
 
 def rehearsal_schemas(schemas: Mapping[str, Any]) -> dict[str, Any]:
-    """The bound schemas plus the candidate v2 surface schema a v2 surface is checked against."""
+    """The bound schemas plus the candidate v2 schemas a v2 surface or v2 fixture IR is checked against."""
     _, v2_schema = bound_harness_surface_v2()
-    return {**schemas, HARNESS_SURFACE_V2_KEY: v2_schema}
+    _, fixture_v2_schema = bound_fixture_ir_v2()
+    return {
+        **schemas,
+        HARNESS_SURFACE_V2_KEY: v2_schema,
+        FIXTURE_IR_V2_KEY: fixture_v2_schema,
+    }
+
+
+FIXTURE_IR_V2_RECORD = "FIXTURE_IR_V2.yaml"
+
+
+def bound_fixture_ir_v2() -> tuple[dict[str, Any], dict[str, Any]]:
+    """The candidate ``l9.binding/conformance-closure@2`` record and its ``l9.fixture-ir/v2`` schema.
+
+    Quantum-L9/.github#346 (option A). Read only when a product's fixture document declares
+    ``l9.fixture-ir/v2`` (:func:`_schema_bindings` records it then), so a v1 closure carries none of it.
+    """
+    base = resources.files("l9_semantic_compiler") / "resources" / "conformance"
+    record = yaml.safe_load((base / FIXTURE_IR_V2_RECORD).read_bytes())
+    pin = record["schemas"][FIXTURE_IR_V2_KEY]
+    raw = (base / pin["path"]).read_bytes()
+    observed = digest_bytes(raw)
+    if observed != pin["digest"]:
+        raise UnsatisfiedPrecondition(
+            f"bound {FIXTURE_IR_V2_KEY} schema bytes do not match {record['binding_ref']}",
+            diagnostics={
+                "schema": FIXTURE_IR_V2_KEY,
+                "observed": observed,
+                "expected": pin["digest"],
+            },
+        )
+    return record, yaml.safe_load(raw)
 
 
 HARNESS_SURFACE_V2_KEY = "harness_surface_v2"
@@ -181,7 +213,10 @@ def bound_harness_surface_v2() -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def _schema_bindings(
-    binding: Mapping[str, Any], *, harness_surface_v2: bool = False
+    binding: Mapping[str, Any],
+    *,
+    harness_surface_v2: bool = False,
+    fixture_ir_v2: bool = False,
 ) -> dict[str, Any]:
     record = {
         "binding_ref": binding["binding_ref"],
@@ -201,6 +236,19 @@ def _schema_bindings(
             "digest": pin["digest"],
             "authority_status": v2["authority_status"],
             "source": dict(v2["source"]),
+        }
+    if fixture_ir_v2:
+        # Only a v2 fixture IR reads the @2 binding, so only its closure names it. @2 is @1 plus
+        # fixture_ir_v2: every @1 schema entry above is unchanged.
+        successor, _ = bound_fixture_ir_v2()
+        pin = successor["schemas"][FIXTURE_IR_V2_KEY]
+        record["binding_ref"] = successor["binding_ref"]
+        record["successor_of"] = successor["successor_of"]
+        record["schemas"][FIXTURE_IR_V2_KEY] = {
+            "ref": pin["ref"],
+            "digest": pin["digest"],
+            "authority_status": successor["authority_status"],
+            "source": dict(successor["source"]),
         }
     return record
 
@@ -608,6 +656,7 @@ def compile_birth_closure(
             binding,
             harness_surface_v2=record.get("harness_surface_schema")
             == HARNESS_SURFACE_SCHEMA_V2,
+            fixture_ir_v2=fixture_ir.get("schema") == FIXTURE_IR_SCHEMA_V2,
         ),
         "product_manifest_closure_digest": record["digests"][
             "product_manifest_closure"
@@ -708,6 +757,7 @@ __all__ = [
     "BirthClosure",
     "BirthClosureRefused",
     "CLOSURE_SCHEMA",
+    "bound_fixture_ir_v2",
     "bound_schemas",
     "clear_birth_closure",
     "compile_birth_closure",

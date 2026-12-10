@@ -51,7 +51,12 @@ from ..passes.declared_sources import (
 )
 from ..passes.driver_factory import resolve_driver_factory
 from ..passes.fixture_ir import FixtureEvidence, fixture_ir_violations
-from ..passes.fixture_lowering import lower_fixture_ir, refusal_records
+from ..passes.fixture_lowering import (
+    FIXTURE_IR_SCHEMA_V2,
+    FIXTURE_IR_V2_KEY,
+    lower_fixture_ir,
+    refusal_records,
+)
 from ..passes.harness_surface import (
     HARNESS_SURFACE_SCHEMA_V2,
     harness_surface_violations,
@@ -552,6 +557,22 @@ def rehearse(
     fixture_ir = lowering.fixture_ir
     if fixture_ir is None or refusals:
         return record
+    fixture_schema: Mapping[str, Any] = schemas["fixture_ir"]
+    if fixture_ir["schema"] == FIXTURE_IR_SCHEMA_V2:
+        # Quantum-L9/.github#346: v2 is read only for a v2 fixture document (candidate, not admitted).
+        record["fixture_ir_schema"] = FIXTURE_IR_SCHEMA_V2
+        v2_fixture_schema = schemas.get(FIXTURE_IR_V2_KEY)
+        if v2_fixture_schema is None:
+            refusals.append(
+                _refusal(
+                    "fixtures",
+                    "fixture_ir_schema_unbound",
+                    "fixture_ir",
+                    f"no {FIXTURE_IR_SCHEMA_V2} schema was bound for this rehearsal",
+                )
+            )
+            return record
+        fixture_schema = v2_fixture_schema
 
     evidence = FixtureEvidence(
         closure_digest=closure,
@@ -566,9 +587,7 @@ def rehearse(
     )
     refusals.extend(
         _refusal("fixtures", v["rule"], "fixture_ir", v["detail"])
-        for v in fixture_ir_violations(
-            fixture_ir, schemas["fixture_ir"], evidence=evidence
-        )
+        for v in fixture_ir_violations(fixture_ir, fixture_schema, evidence=evidence)
     )
     record["digests"]["fixture_ir"] = digest(fixture_ir)
     if refusals:

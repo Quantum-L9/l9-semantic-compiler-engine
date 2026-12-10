@@ -1,0 +1,38 @@
+# Compiler-local candidate binding l9.binding/conformance-closure@2: @1 plus l9.schema/fixture-ir@2.
+#
+# The schema beside this record is a byte-exact copy of the proposed
+# semantics/fixture_ir_v2.schema.yaml as it stands, verbatim, in the Quantum-L9/.github#346 candidate
+# packet (docs/candidates/304-fixture-context-idempotency/README.md, section 3.2, the full-file
+# block), whose stated sha256 it equals. It is CANDIDATE TEXT: not released, not admitted (option A,
+# CNV-18). A closure built from it records `authority_status: candidate_not_admitted`
+# (L9-DERIVED-001) and is at most a candidate-authority rehearsal.
+#
+# It is read only when a product's fixture document declares `schema: l9.fixture-ir/v2`; a v1
+# document never reads it, so every v1 fixture IR and closure is byte-identical to before
+# (l9.binding/conformance-closure@1, BINDING.yaml, is unchanged).
+#
+# The compiler verifies the file's SHA-256 `digest` before use; a mismatch is a refusal, never a
+# fallback. `git_blob_sha1` is provenance (this file's blob), proven by the test suite. When
+# Foundation admits the successor, this record is re-bound to the admitted subject (its release
+# revision and source path); replacing these bytes requires a new binding version.
+schema: l9.semantic-compiler.schema-binding/v1
+binding_ref: l9.binding/conformance-closure@2
+successor_of: l9.binding/conformance-closure@1
+authority_status: candidate_not_admitted
+source:
+  repository: Quantum-L9/.github
+  pull_request: '346'
+  revision: 6b30f168154f0f567b40a0f4da5970068ddf3f35
+  candidate_path: docs/candidates/304-fixture-context-idempotency/README.md
+  candidate_git_blob_sha1: 3d5607a97c0226d1c88e87030528dac0de217b2b
+  candidate_digest: sha256:d3f760568340239a51437b38d15a63f538d55561836f1c8ec30de93c35bd1761
+  candidate_lines: 209-827
+  release: unreleased
+  release_status: CANDIDATE TEXT, NOT RELEASED, NOT ADMITTED
+schemas:
+  fixture_ir_v2:
+    ref: l9.fixture-ir/v2
+    path: fixture_ir_v2.schema.yaml
+    source_path: semantics/fixture_ir_v2.schema.yaml
+    git_blob_sha1: dd42f11e07bb12a8c1d3f8a2e064b90fa61491c9
+    digest: sha256:e513d69947877ac90c1d533f080ec80ecf87ec6ddf901ffd7e4d733ef5e3550f
