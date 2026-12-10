@@ -1,6 +1,8 @@
 """Stage 8 lowering (coordinator ruling L1): a fixture IR derived from the product's fixture cases.
 
-The product supplies ``fixture_cases`` and ``unresolved``. The compiler derives every other block:
+The product supplies ``fixture_cases`` and ``unresolved``, and may declare ``schema``: absent or
+``l9.fixture-ir/v1`` lowers to v1 exactly as before; any schema this compiler does not bind is
+refused, never lowered under another const. The compiler derives every other block:
 
 * ``subject`` -- the product ref and the closure digest of the compiler's own ProductManifest;
 * ``authority`` -- the compiler's authority revision for this compilation;
@@ -41,6 +43,12 @@ import yaml
 from ..engine.canonical import digest
 from ..engine.errors import SemanticCompilerError
 from .declared_sources import resolve_declared_source
+from .fixture_ir import FIXTURE_IR_SCHEMA as FIXTURE_IR_SCHEMA_V1
+
+# The fixture-IR payload schemas this compiler binds and so may emit. The product's fixture document
+# selects one by its declared ``schema``; a document that declares none is lowered as v1, as before.
+# A successor joins this tuple only together with the binding that pins its schema bytes.
+FIXTURE_IR_SCHEMAS: tuple[str, ...] = (FIXTURE_IR_SCHEMA_V1,)
 
 _DERIVED_BLOCKS = (
     "subject",
@@ -324,6 +332,16 @@ def lower_fixture_ir(
             refusals.append(
                 Refusal("fixture_document_block_missing", name, f"{name} is not a list")
             )
+    declared_schema = product_document.get("schema", FIXTURE_IR_SCHEMA_V1)
+    if declared_schema not in FIXTURE_IR_SCHEMAS:
+        refusals.append(
+            Refusal(
+                "fixture_document_schema_unknown",
+                "schema",
+                f"{declared_schema!r} is not a fixture-IR schema this compiler binds "
+                f"({', '.join(FIXTURE_IR_SCHEMAS)})",
+            )
+        )
     if refusals:
         return Lowering(None, refusals)
     law_index: list[dict[str, Any]] = []
@@ -364,7 +382,7 @@ def lower_fixture_ir(
     )
     product_ref = (manifest.get("product") or {}).get("id")
     derived: dict[str, Any] = {
-        "schema": "l9.fixture-ir/v1",
+        "schema": declared_schema,
         "subject": {"product_ref": product_ref, "closure_digest": closure_digest},
         "authority": {
             "authority_revision": authority_revision,
