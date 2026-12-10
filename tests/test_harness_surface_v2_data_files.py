@@ -299,6 +299,19 @@ def test_v2_emitter_refuses_rather_than_skips(tmp_path):
         declared_harness_data_files(topology2, repository2, root2, HARNESS_ROOT)
 
 
+def test_a_v2_surface_with_a_mismatched_digest_declares_no_data_file(tmp_path):
+    # SCE-HSV2 negative: a v2 surface is trusted only through its bound raw-bytes digest. With
+    # the digest mismatched, none of its data_files is emitted and the undeclared-files unknown
+    # stays open: the declaration is never read past the digest that binds it.
+    root, topology, repository = _product_with_v2_surface(tmp_path)
+    topology["conformance"]["harness_surface_ref"]["digest"] = "sha256:" + "0" * 64
+    entries, unknowns = declared_harness_data_files(
+        topology, repository, root, HARNESS_ROOT
+    )
+    assert entries == []
+    assert [u["code"] for u in unknowns] == [DATA_FILES_UNDECLARED]
+
+
 def test_v1_emitter_is_unchanged():
     topology = yaml.safe_load((SPECIMEN / "product-topology.yaml").read_text())
     repository = yaml.safe_load((SPECIMEN / "repository-spec.yaml").read_text())
@@ -398,6 +411,49 @@ def test_two_v2_closures_are_byte_identical(built_v2, tmp_path):
     assert (out / "conformance/closure.json").read_bytes() == (
         again / "conformance/closure.json"
     ).read_bytes()
+
+
+def _birth_closure(root: Path, out: Path) -> int:
+    return main(
+        [
+            "birth-closure",
+            "--output-dir",
+            str(out),
+            "--source-root",
+            str(root),
+            "--source-revision",
+            REVISION,
+        ]
+    )
+
+
+def test_a_v2_surface_whose_bytes_drift_from_its_digest_refuses_the_closure(
+    tmp_path, capsys
+):
+    # SCE-HSV2 negative: the surface bytes change after the topology bound their digest, so
+    # the declared data_files cannot be trusted. The closure is refused, never built without them.
+    root = _prepared(tmp_path)
+    _declare_v2(root, DATA_FILES)
+    (root / SURFACE).write_bytes((root / SURFACE).read_bytes() + b"# drift\n")
+    out = tmp_path / "out"
+    assert _birth_closure(root, out) == 2
+    assert not (out / "conformance/closure.json").exists()
+    refusals = yaml.safe_load(capsys.readouterr().out)["diagnostics"]["refusals"]
+    assert {(r["code"], r["field"]) for r in refusals} == {
+        ("product_file_digest_mismatch", "harness_surface")
+    }
+
+
+def test_a_v2_declared_but_absent_data_file_refuses_the_closure(tmp_path, capsys):
+    # SCE-HSV2 negative: a declared data file the product does not carry is refused, not skipped.
+    root = _prepared(tmp_path)
+    _declare_v2(root, [*DATA_FILES, "contracts/NOT_IN_THE_PRODUCT.yaml"])
+    out = tmp_path / "out"
+    assert _birth_closure(root, out) == 2
+    assert not (out / "conformance/closure.json").exists()
+    refusals = yaml.safe_load(capsys.readouterr().out)["diagnostics"]["refusals"]
+    assert [(r["code"], r["stage"]) for r in refusals] == [(EXISTS, "harness_surface")]
+    assert "contracts/NOT_IN_THE_PRODUCT.yaml" in refusals[0]["detail"]
 
 
 def test_a_v2_symlinked_data_file_refuses_the_closure(tmp_path):
