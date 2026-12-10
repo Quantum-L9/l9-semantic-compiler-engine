@@ -375,7 +375,19 @@ MEMBERSHIP_CLOSURE_SUCCESSORS = frozenset(
 )
 # Set at admission (P3) to {"status": "admitted", "repository", "revision", "selector_model":
 # {"ref", "path", "digest"}}; None while the operation is pending admission.
-MEMBERSHIP_CLOSURE_ADMISSION: dict[str, Any] | None = None
+# SCE-REPIN: admitted. Quantum-L9/.github@88f6f96c (#349) admits v3.55.0 (ADR-046), which admits
+# l9.selector-model/global@2 (ADR-046:32, 51). The coordinate is the one the admitted authority
+# declares at that revision, read by CanonicalAuthority.compiler_catalog, not typed by hand.
+MEMBERSHIP_CLOSURE_ADMISSION: dict[str, Any] | None = {
+    "status": "admitted",
+    "repository": "Quantum-L9/.github",
+    "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+    "selector_model": {
+        "ref": "l9.selector-model/global@2",
+        "path": "semantics/selector_model_v2.yaml",
+        "digest": "sha256:02df02209b11716bc9f9750fc0233921f107ef88bb51cb50b343c7231419633f",
+    },
+}
 _CLOSURE_ROOTS = "contracts"
 _CLOSURE_EDGE = "source_invariants"
 _CLOSURE_TARGET = "invariants"
