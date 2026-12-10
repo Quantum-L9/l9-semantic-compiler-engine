@@ -1,4 +1,4 @@
-"""``l9.harness-surface/v1``: the product-authored harness surface consumed by Stage 8 (fixtures).
+"""``l9.harness-surface/v1`` and ``/v2``: the product-authored harness surface consumed by Stage 8.
 
 The canonical shape is ``harness_surface.schema.yaml`` (``l9.schema/harness-surface@1``, F1 candidate
 v3.40.0, not admitted). Every declared ``semantic_rules`` entry has exactly one check below; a declared
@@ -8,6 +8,19 @@ repository root) and that no harness ref is a Gate action (the consumed interfac
 
 Nothing here creates, imports or executes harness code: an implementation is verified by parsing the
 named file for a top-level definition of the named symbol.
+
+``l9.harness-surface/v2`` (``l9.schema/harness-surface@2``, Semantic Foundation v3.51.0 candidate,
+``Quantum-L9/.github#306``, not admitted) is v1 plus the optional ``data_files``: the
+product-relative paths of the files the harness reads. Its three added rules are checked below:
+
+* the path form (unique, repository-relative POSIX, naming a file, never escaping);
+* the evidence rule: an existing regular file, reached through no symlink, outside the harness root;
+  it fails closed when the product root or the harness root is not supplied;
+* emission: each declared path is a literal path (no pattern, so nothing is inferred), and, when the
+  caller supplies what it emitted, the emitted set is exactly the declared set.
+
+The raw-bytes sha256 is bound by the emitter (:func:`..passes.driver_factory.declared_harness_data_files`)
+and verified again by the independent runner; the declaration never stands in for it.
 """
 
 from __future__ import annotations
@@ -23,6 +36,8 @@ from typing import Any
 from .validate import schema_violations
 
 HARNESS_SURFACE_SCHEMA = "l9.harness-surface/v1"
+HARNESS_SURFACE_SCHEMA_V2 = "l9.harness-surface/v2"
+_PATTERN_CHARS = frozenset("*?[]{}")
 _PORT_KINDS = frozenset({"fault_injection", "internal_setup"})
 _SYMBOL = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -33,6 +48,8 @@ class _Context:
     schema_descriptor: Mapping[str, Any]
     repo_root: Path | None
     interface_actions: frozenset[str] | None
+    harness_root: str | None = None
+    emitted_data_files: frozenset[str] | None = None
 
     def entries(self) -> list[tuple[str, Mapping[str, Any], str]]:
         found = []
@@ -46,6 +63,30 @@ class _Context:
 
 
 RuleCheck = Callable[[_Context], Iterable[str]]
+
+
+def declared_data_files(doc: Any) -> list[str]:
+    """The ``data_files`` a v2 surface declares, in document order; ``[]`` for v1 or none."""
+    if not isinstance(doc, Mapping):
+        return []
+    files = doc.get("data_files")
+    return list(files) if isinstance(files, list) else []
+
+
+def data_file_problem(path: Any) -> str | None:
+    """Why *path* is not a repository-relative POSIX file path that stays inside, or None."""
+    if not isinstance(path, str) or not path:
+        return "data file is not a non-empty string"
+    if "\\" in path or PurePosixPath(path).is_absolute():
+        return "path is not a repository-relative POSIX path"
+    if path.endswith("/"):
+        return "path names a directory, not a file"
+    normalized = posixpath.normpath(path)
+    if normalized != path:
+        return "path is not in normal form"
+    if normalized in (".", "..") or normalized.startswith("../"):
+        return "path escapes the repository"
+    return None
 
 
 def implementation_ref_problem(ref: Any) -> str | None:
@@ -136,6 +177,64 @@ def _rule_code_exists(c: _Context) -> Iterable[str]:
             yield f"{loc}.implementation_ref: {path} defines no top-level {symbol}"
 
 
+def _rule_data_file_form(c: _Context) -> Iterable[str]:
+    seen: set[str] = set()
+    for i, path in enumerate(declared_data_files(c.doc)):
+        problem = data_file_problem(path)
+        if problem is not None:
+            yield f"$.data_files[{i}]: {problem}"
+            continue
+        if path in seen:
+            yield f"$.data_files[{i}]: {path} is not unique"
+        seen.add(path)
+
+
+def _rule_data_file_exists(c: _Context) -> Iterable[str]:
+    files = declared_data_files(c.doc)
+    if not files:
+        return
+    if c.repo_root is None:
+        yield "data file existence cannot be decided: no product repository was supplied"
+        return
+    if not c.harness_root:
+        yield "data file harness-root containment cannot be decided: no harness root was supplied"
+        return
+    root = c.repo_root.resolve()
+    harness = PurePosixPath(posixpath.normpath(c.harness_root.rstrip("/")))
+    for i, path in enumerate(files):
+        if data_file_problem(path) is not None:
+            continue  # the form rule reports it
+        posix = PurePosixPath(path)
+        if posix == harness or harness in posix.parents:
+            yield f"$.data_files[{i}]: {path} lies inside the harness root {harness}"
+            continue
+        candidate = root
+        linked = False
+        for part in posix.parts:
+            candidate = candidate / part
+            if candidate.is_symlink():
+                linked = True
+                break
+        if linked:
+            yield f"$.data_files[{i}]: {path} is reached through a symlink"
+        elif not candidate.is_file() or root not in candidate.resolve().parents:
+            yield f"$.data_files[{i}]: {path} is not a regular file in the product repository"
+
+
+def _rule_data_file_emission(c: _Context) -> Iterable[str]:
+    files = declared_data_files(c.doc)
+    for i, path in enumerate(files):
+        if isinstance(path, str) and _PATTERN_CHARS & set(path):
+            yield f"$.data_files[{i}]: {path} is a pattern; a data file is declared, never inferred"
+    if c.emitted_data_files is None:
+        return
+    declared = {p for p in files if isinstance(p, str)}
+    for path in sorted(c.emitted_data_files - declared):
+        yield f"emitted data file {path} is not declared"
+    for path in sorted(declared - c.emitted_data_files):
+        yield f"declared data file {path} was not emitted"
+
+
 def _rule_not_gate_action(c: _Context) -> Iterable[str]:
     if c.interface_actions is None:
         yield "gate-action disjointness cannot be decided: no interface actions were supplied"
@@ -173,12 +272,16 @@ RULE_CHECKS: dict[str, RuleCheck] = {
     "every_implementation_ref_names_existing_product_owned_code_and_is_verified_never_regenerated": _rule_code_exists,
     "no_harness_control_or_observation_is_a_gate_action_and_the_surface_grants_none": _rule_not_gate_action,
     "the_harness_surface_adds_no_law_and_is_never_semantic_authority": _rule_no_law,
+    "data_files_are_unique_repository_relative_posix_paths_that_name_a_file_and_never_escape_the_repository": _rule_data_file_form,
+    "every_data_file_names_an_existing_regular_product_file_that_is_not_a_symlink_lies_outside_the_harness_root_and_is_bound_by_the_sha256_of_its_raw_bytes_at_realization": _rule_data_file_exists,
+    "only_declared_data_files_are_emitted_and_no_data_file_is_inferred": _rule_data_file_emission,
 }
 
 EVIDENCE_RULES = frozenset(
     {
         "every_implementation_ref_names_existing_product_owned_code_and_is_verified_never_regenerated",
         "no_harness_control_or_observation_is_a_gate_action_and_the_surface_grants_none",
+        "every_data_file_names_an_existing_regular_product_file_that_is_not_a_symlink_lies_outside_the_harness_root_and_is_bound_by_the_sha256_of_its_raw_bytes_at_realization",
     }
 )
 
@@ -214,6 +317,8 @@ def harness_surface_violations(
     repo_root: Path | None,
     interface_actions: Iterable[str] | None,
     rules: Sequence[str] | None = None,
+    harness_root: str | None = None,
+    emitted_data_files: Iterable[str] | None = None,
 ) -> list[dict[str, str]]:
     """Shape first, then every declared rule (or the given subset)."""
     pin = _pin_problem(schema)
@@ -227,6 +332,8 @@ def harness_surface_violations(
         _descriptor(schema),
         repo_root,
         None if interface_actions is None else frozenset(interface_actions),
+        harness_root,
+        None if emitted_data_files is None else frozenset(emitted_data_files),
     )
     declared = list(schema.get("semantic_rules") or [])
     violations: list[dict[str, str]] = []

@@ -71,10 +71,17 @@ def _rebind_topology(topology_path: Path, repository_path: Path, mutate) -> None
     repository_path.write_text(yaml.safe_dump(repository, sort_keys=False))
 
 
-def _conformance_store(tmp_path: Path) -> tuple[Path, str]:
-    """A real git repository holding the specimen catalog, and its commit id."""
+def _conformance_store(
+    tmp_path: Path, roots: tuple[str, ...] = ("",)
+) -> tuple[Path, str]:
+    """A real git repository holding the specimen catalog under each catalog root, and its commit.
+
+    Root ``""`` is the repository layout through e273995; ``l9_conformance/`` is the installable
+    package layout from af00129, where catalog paths are relative to the package.
+    """
     root = tmp_path / "l9-conformance"
-    shutil.copytree(CONFORMANCE / "catalog", root / "catalog")
+    for prefix in roots:
+        shutil.copytree(CONFORMANCE / "catalog", root / prefix / "catalog")
     env = {
         "GIT_AUTHOR_NAME": "t",
         "GIT_AUTHOR_EMAIL": "t@t",
@@ -86,7 +93,7 @@ def _conformance_store(tmp_path: Path) -> tuple[Path, str]:
     }
     for args in (
         ["init", "-q"],
-        ["add", "catalog"],
+        ["add", "."],
         ["commit", "-q", "--no-gpg-sign", "-m", "specimen"],
     ):
         subprocess.run(["git", *args], cwd=root, env=env, check=True)
@@ -239,6 +246,57 @@ def test_product_lock_refuses_a_profile_the_owner_catalog_does_not_name(tmp_path
     )
     store, sha = _conformance_store(tmp_path)
     with pytest.raises(UnresolvedReference):
+        generate_product_lock(
+            topology_path=args["topology_path"],
+            repository_path=args["repository_path"],
+            workflow_path=args["workflow_path"],
+            authority_root=args["authority_root"],
+            authority_revision=_CANONICAL_AUTHORITY_REVISION,
+            lock_path=args["authority_lock_path"],
+            conformance_root=store,
+            conformance_revision=sha,
+        )
+    assert not Path(args["authority_lock_path"]).exists()
+
+
+def test_the_packaged_catalog_layout_binds_the_same_profile_coordinates(tmp_path):
+    """Regression: from af00129 the owner ships the catalog at l9_conformance/catalog/INDEX.yaml."""
+    args = _derived_state(tmp_path, generate=False)
+    _rebind_topology(
+        args["topology_path"],
+        args["repository_path"],
+        lambda t: t["conformance"].update(profile_refs=[PROFILES[c] for c in CLASSES]),
+    )
+    store, sha = _conformance_store(tmp_path, roots=("l9_conformance/",))
+    generate_product_lock(
+        topology_path=args["topology_path"],
+        repository_path=args["repository_path"],
+        workflow_path=args["workflow_path"],
+        authority_root=args["authority_root"],
+        authority_revision=_CANONICAL_AUTHORITY_REVISION,
+        lock_path=args["authority_lock_path"],
+        conformance_root=store,
+        conformance_revision=sha,
+    )
+    lock = yaml.safe_load(Path(args["authority_lock_path"]).read_text())
+    bindings = lock["resolved_product_closure"]["conformance_profiles"]
+    assert [b["conformance_class"] for b in bindings] == list(CLASSES)
+    for cls, binding in zip(CLASSES, bindings, strict=True):
+        specimen = (CONFORMANCE / PROFILE_FILES[cls]).read_bytes()
+        assert binding["digest"] == _sha(specimen)
+        assert binding["authority_status"] == "candidate_not_admitted"
+    assert _lock_failures(args) == []
+
+
+def test_a_catalog_present_under_both_roots_is_refused_as_ambiguous(tmp_path):
+    args = _derived_state(tmp_path, generate=False)
+    _rebind_topology(
+        args["topology_path"],
+        args["repository_path"],
+        lambda t: t["conformance"].update(profile_refs=[PROFILES[c] for c in CLASSES]),
+    )
+    store, sha = _conformance_store(tmp_path, roots=("", "l9_conformance/"))
+    with pytest.raises(UnresolvedReference, match="ambiguous"):
         generate_product_lock(
             topology_path=args["topology_path"],
             repository_path=args["repository_path"],

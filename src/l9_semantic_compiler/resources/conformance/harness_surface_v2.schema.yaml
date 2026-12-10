@@ -1,0 +1,131 @@
+schema: l9.schema-definition/v1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  authority_class: canonical
+  scope: l9_global_harness_surface_schema
+artifact_id: l9.schema/harness-surface@2
+successor_of: l9.schema/harness-surface@1
+canonical_source:
+  format: yaml
+  artifact: harness_surface_v2.schema.yaml
+governed_by:
+  contracts:
+  - l9.contract/conformance-resolution@1
+  - l9.contract/validation-and-correctness@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/unknown-and-degradation@1
+purpose: Structural contract of l9.harness-surface/v2, the product-authored declaration of the harness controls and
+  harness observations a product exposes to its conformance harness. The product's ProductTopology names it through
+  conformance.harness_surface_ref {ref, digest}, and compilation Stage 8 (fixtures) consumes it as
+  product_harness_surface. It adds no law, declares no Gate action, and grants no authority. A fixture IR's
+  interface_surface.harness_controls and harness_observations are exactly its entries without implementation_ref.
+  v2 is v1 plus the optional data_files, the product files the harness reads (Quantum-L9/.github#306). Every v1
+  field, requirement and rule is unchanged.
+witness:
+  representation_loss: l9.harness-surface/v1 cannot name the product files a conformance harness reads, so the
+    compiler cannot emit the closure contract's driver_factory.data_files without inferring them, and inferring them
+    is invented input.
+  source: Quantum-L9/l9-state 354a177, whose conformance driver reads its topology and harness contracts at fixed
+    product-relative paths outside its harness root; the realization record
+    Quantum-L9/l9-semantic-compiler-engine docs/evidence/realization-fidelity-w4/STATE/STATE-354a177-realization.md
+    section 4.1 (70/70 cases errored in setup without them). The closure field is driver_factory.data_files
+    [{path, sha256}] (Quantum-L9/l9-conformance 42dcd69).
+  phases: The declaration (a path) is lifecycle phase 1 input. Emitting exactly the declared files is phase 2.
+    Existence, regular-file and no-symlink status, containment outside the harness root, and the raw-bytes sha256
+    are phase 3, established by the runner that binds them; the declaration never stands in for them.
+entries:
+  controls: Each control reuses the fixture-IR harness control entry shape (fixture_ir.schema.yaml
+    interface_surface.harness_controls) and adds a required implementation_ref.
+  observations: Each observation reuses the fixture-IR harness observation entry shape (fixture_ir.schema.yaml
+    interface_surface.harness_observations) and adds a required implementation_ref.
+  implementation_ref: 'The source coordinate of the product-owned code that realizes the control or observation, in
+    the form product_topology.schema.yaml#entry_shapes.implementation_source_coordinate (<repository-relative POSIX
+    path>[::<top-level symbol>]). It is verified, never regenerated: the code must exist, and the compiler creates
+    none (the python-gate-node port binding precedent, binding_catalog.yaml). It is a declared source location, not
+    semantic authority.'
+  data_files: Product-relative POSIX paths of the product files the harness reads. A path only; the runner binds
+    each by the sha256 of its raw bytes at realization, so no digest is declared here.
+digest: The topology binds this document by "sha256:" + the lowercase hex sha256 of its raw bytes
+  (fixture_ir.schema.yaml#digest_bases.product_authored_file).
+type: object
+required:
+- schema
+- product_ref
+- owner
+- harness_controls
+- harness_observations
+properties:
+  schema:
+    const: l9.harness-surface/v2
+  product_ref:
+    type: semantic_ref
+  owner:
+    type: semantic_ref
+  revision:
+    type: semantic_ref
+  harness_controls:
+    type: array
+    items:
+      type: object
+      required:
+      - control_ref
+      - kind
+      - contract_ref
+      - implementation_ref
+      properties:
+        control_ref:
+          type: semantic_ref
+        kind:
+          enum:
+          - clock
+          - journal_retention
+          - fault_injection
+          - authorization_policy
+          - internal_setup
+        target_port_ref:
+          type: semantic_ref
+        contract_ref:
+          type: semantic_ref
+        result_contract_ref:
+          type: semantic_ref
+        implementation_ref:
+          type: string
+  data_files:
+    type: array
+    items:
+      type: string
+  harness_observations:
+    type: array
+    items:
+      type: object
+      required:
+      - observation_ref
+      - result_contract_ref
+      - implementation_ref
+      properties:
+        observation_ref:
+          type: semantic_ref
+        result_contract_ref:
+          type: semantic_ref
+        implementation_ref:
+          type: string
+semantic_rules:
+- control_refs_and_observation_refs_are_unique_across_the_surface
+- a_fault_injection_control_declares_a_target_port_ref_and_only_fault_injection_and_internal_setup_controls_name_one
+- every_implementation_ref_is_a_repository_relative_posix_path_with_an_optional_top_level_symbol_that_never_escapes_the_repository
+- every_implementation_ref_names_existing_product_owned_code_and_is_verified_never_regenerated
+- no_harness_control_or_observation_is_a_gate_action_and_the_surface_grants_none
+- the_harness_surface_adds_no_law_and_is_never_semantic_authority
+- data_files_are_unique_repository_relative_posix_paths_that_name_a_file_and_never_escape_the_repository
+- every_data_file_names_an_existing_regular_product_file_that_is_not_a_symlink_lies_outside_the_harness_root_and_is_bound_by_the_sha256_of_its_raw_bytes_at_realization
+- only_declared_data_files_are_emitted_and_no_data_file_is_inferred
+enforcement:
+  structural: This schema, through the l9.schema-definition/v1 interpreter.
+  semantic_rules: fixture-derivation-validator/v1 (solver_catalog.yaml, stage fixtures), the solver of the stage that
+    consumes it. In this repository RC-035 (scripts/validate-semantics.py) checks the first three rules against the
+    positive and negative fixtures under ops/fixtures/fixture-conformance-ir/, and the fixture-IR correspondence rule
+    checks that no control or observation is an interface action. RC-035 also checks the data_files path rule
+    against its fixtures. Existence of the implementation code and of each data file, symlink and harness-root
+    containment, and each data file's raw-bytes digest need the product repository and are the realization
+    runner's and solver's obligation (phase 3); emitting only declared files is the compiler's (phase 2).

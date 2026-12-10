@@ -127,7 +127,15 @@ def test_negative_product_file_ref_is_a_typed_refusal(tmp_path, spec):
 
 
 def test_every_declared_harness_rule_is_implemented():
-    assert set(HARNESS_SCHEMA["semantic_rules"]) == set(HARNESS_RULE_CHECKS)
+    # Every rule of every bound harness-surface version has exactly one check, and no check is
+    # orphaned: v1 (this corpus) plus the candidate v2 pin (Quantum-L9/.github#306).
+    from l9_semantic_compiler.product.birth_closure import bound_harness_surface_v2
+
+    v1 = set(HARNESS_SCHEMA["semantic_rules"])
+    v2 = set(bound_harness_surface_v2()[1]["semantic_rules"])
+    assert v1 <= v2
+    assert v1 <= set(HARNESS_RULE_CHECKS)
+    assert v2 == set(HARNESS_RULE_CHECKS)
 
 
 def test_positive_harness_surface_passes_every_document_rule():
@@ -166,7 +174,9 @@ def test_evidence_rules_fail_closed_without_evidence():
             HARNESS_SURFACE, HARNESS_SCHEMA, repo_root=None, interface_actions=None
         )
     }
-    assert rules == set(EVIDENCE_RULES)
+    # The evidence rules this (v1) schema declares; v2's data-file rule needs a v2 document.
+    assert rules == set(EVIDENCE_RULES) & set(HARNESS_SCHEMA["semantic_rules"])
+    assert rules
 
 
 def _write(root: Path, rel: str, text: str) -> None:
