@@ -43,7 +43,7 @@ import test_birth_closure as tbc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "semantics.lock.yaml"
-ADMITTED_REVISION = "575ed15e534530ae9f94af3b50fbdd37a12535dc"
+ADMITTED_REVISION = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
 PENDING = "Quantum-L9/.github#305"
 NODE_BINDING = "l9.binding/python-gate-node@1"
 SYNTHETIC = (

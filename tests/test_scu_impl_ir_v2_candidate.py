@@ -48,7 +48,7 @@ from l9_semantic_compiler.product.compiler import (
     write_implementation_build,
 )
 
-_ADMITTED_PIN = "575ed15e534530ae9f94af3b50fbdd37a12535dc"
+_ADMITTED_PIN = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
 # The bound candidate head: Quantum-L9/.github refs/pull/316/head at AUDIT PASS (2026-12-07).
 _CANDIDATE_HEAD = "26b0ba5cae3176c6dfb90df15ad9bf1f9596ba33"
 _V2_SCHEMA_BLOB = "9aeb651446c1b6d3e70cb0d6ae79afe73dcc1753"
