@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from locked_products import give_lock
 
 from l9_semantic_compiler.cli import main
 
@@ -39,6 +40,7 @@ REVISION = "354a177e0fa7e3e50d7954df00ea9b5f796fccf7"
 def _prepared(base: Path) -> Path:
     root = base / "l9-state-354a177"
     shutil.copytree(SPECIMEN, root)
+    give_lock(root, "state-354a177")  # SCE-M2: State's own uv.lock at this revision
     shutil.copytree(
         ROOT / "authority/admitted/.github", root / "authority/admitted/.github"
     )

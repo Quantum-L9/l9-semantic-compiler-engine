@@ -93,6 +93,7 @@ from ..passes.node_birth import (
     upstream_authority,
 )
 from ..passes.node_deploy import (
+    DEPENDENCY_LOCK,
     DEPLOYMENT_FILE,
     DOCKERFILE,
     DOCKERFILE_TARGET,
@@ -3559,6 +3560,12 @@ def compile_node(
     """
     authority = implementation_authority(authority_lock_path)
     repo_root = Path(repository_path).resolve().parent
+    # SCE-M2-LOCKED-INSTALL: the product's dependency lock, beside its RepositorySpec; the image
+    # installs exactly the closure it records (absent: a typed Unknown, never declared ranges).
+    dependency_lock_path = repo_root / DEPENDENCY_LOCK
+    dependency_lock = (
+        dependency_lock_path.read_bytes() if dependency_lock_path.is_file() else None
+    )
     ir = _verified_implementation(product, implementation, authority, repo_root)
     binding = authority.binding(ir["target"]["binding_ref"]) or {}
     structure = (product.repository_ir.get("payload") or {}).get(
@@ -3678,6 +3685,7 @@ def compile_node(
         sources=sources,
         source_unknowns=source_unknowns,
         upstream=upstream,
+        dependency_lock=dependency_lock,
         documents_for=lambda emitted: _documents_for(
             product,
             authority_lock_path=authority_lock_path,
@@ -3847,6 +3855,7 @@ def _birth_plan(
     sources,
     source_unknowns,
     upstream,
+    dependency_lock: bytes | None = None,
     documents_for: Callable[[list[str]], DocumentsFor] | None = None,
 ) -> tuple[dict, tuple]:
     """The birth-package record and its non-Python artifacts; undetermined ones are typed Unknowns."""
@@ -3911,9 +3920,11 @@ def _birth_plan(
             "python_runtime_constraint": packaging.get("requires_python"),
             "dependency_intent": packaging.get("runtime_dependencies"),
             "optional_dependency_groups": packaging.get("optional_dependencies"),
+            "distribution_name": packaging.get("distribution_name"),
         }
         if isinstance(packaging, Mapping)
         else None,
+        lock=dependency_lock,
     )
     unknowns += image_unknowns
     if image is not None:
