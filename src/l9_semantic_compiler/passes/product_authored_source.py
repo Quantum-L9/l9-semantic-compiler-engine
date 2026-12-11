@@ -1,9 +1,11 @@
 """Product-authored source provenance (CNV-17, surgical): ``artifact_model#product_authored_source``.
 
-Foundation candidate ``Quantum-L9/.github#359`` (head ``621fe7c``,
-``docs/candidates/cnv17-product-authored-provenance``) proposes one evidence class for a file the
-product repository authored itself: hand-authored is not unprovenanced, and provenanced is not
-compiler-generated. This module is the engine-owned half of that candidate:
+Foundation's CNV-17 candidate, first published as ``Quantum-L9/.github#359`` (head ``621fe7c``,
+``docs/candidates/cnv17-product-authored-provenance``) and now subject 2 of the combined Semantic
+Foundation v3.57.0 release candidate ``Quantum-L9/.github#369`` (head ``d8ad145``, the same ledger
+bytes), proposes one evidence class for a file the product repository authored itself:
+hand-authored is not unprovenanced, and provenanced is not compiler-generated. This module is the
+engine-owned half of that candidate:
 
 * the typed nested grammar of ``repository_structure.{semantic,implementation,validation}_roots``
   (:data:`ROOT_GRAMMAR_REF`): each a list of repository-relative POSIX directory paths. Foundation
@@ -56,21 +58,39 @@ ADMISSION: dict[str, Any] = {
     "schema": "l9.semantic-compiler.admission-record/v1",
     "artifact_class": ARTIFACT_CLASS,
     "status": PENDING,
+    # Semantic Foundation v3.57.0 (combined candidate), subject 2. Its ledger bytes are the
+    # #359 registration.diff applied verbatim: the two files below have exactly that diff's
+    # post-image blobs.
     "candidate": {
         "repository": "Quantum-L9/.github",
-        "pull_request": "359",
-        "revision": "621fe7c29e803ae247962dc0fca5aa3c6a2e6ea3",
-        "path": "docs/candidates/cnv17-product-authored-provenance",
-        "registration_diff": {
-            "path": "docs/candidates/cnv17-product-authored-provenance/records/registration.diff",
-            "git_blob_sha1": "9f421e0313bf52ce7751350debf19b32959bbfa0",
-            "sha256": "sha256:05ccd924f3f892348d5f1de3b8fe46c498a7644c2fbb919e6f9b63e6cfdd31d2",
+        "pull_request": "369",
+        "revision": "d8ad1454894df20046941ca3c7f4dc93a0ca067a",
+        "release": "v3.57.0",
+        "release_status": "ADDITIVE SUCCESSOR CANDIDATE",
+        "ledgers": {
+            "semantics/artifact_model.yaml": {
+                "git_blob_sha1": "8fc7018f228ca127d5b32f774e337d21466131f6",
+                "sha256": "sha256:01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50",
+            },
+            "semantics/vocabulary.yaml": {
+                "git_blob_sha1": "768cb353cca322d6e9ca916a5854c1909c1cea8e",
+                "sha256": "sha256:4c9ffb3e8bf6abeef16ee72e37ea9cfe997c28b66ede118c95d9e8c6693f28c9",
+            },
         },
-        "predicted_subject": {
-            "base": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "subject": {
             "vocabulary_terms": ["product_authored_source"],
             "canonical_sources": ["l9.source/artifact-model@1"],
             "subject_digest": "sha256:28c9e9dfcf64a35c7d529489aef11fc0db7b8b2818f649325c0661b8d917584a",
+        },
+        "release_subject_digest": "sha256:6ffc2344b5af2bf1bf4a49f346949b6b646f24e59a026ac15e9f38bbb95b9c90",
+        "origin": {
+            "pull_request": "359",
+            "revision": "621fe7c29e803ae247962dc0fca5aa3c6a2e6ea3",
+            "registration_diff": {
+                "path": "docs/candidates/cnv17-product-authored-provenance/records/registration.diff",
+                "git_blob_sha1": "9f421e0313bf52ce7751350debf19b32959bbfa0",
+                "sha256": "sha256:05ccd924f3f892348d5f1de3b8fe46c498a7644c2fbb919e6f9b63e6cfdd31d2",
+            },
         },
     },
     "admitted_subject": None,

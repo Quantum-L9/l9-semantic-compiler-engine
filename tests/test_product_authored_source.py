@@ -120,18 +120,25 @@ def test_the_class_is_pending_admission_and_bound_to_the_candidate():
     assert record["status"] == PENDING
     assert record["admitted_subject"] is None
     candidate = record["candidate"]
+    # The combined v3.57.0 release candidate carries CNV-17 as subject 2.
     assert candidate["repository"] == "Quantum-L9/.github"
-    assert candidate["pull_request"] == "359"
-    assert candidate["revision"] == "621fe7c29e803ae247962dc0fca5aa3c6a2e6ea3"
-    assert candidate["predicted_subject"]["subject_digest"] == (
+    assert candidate["pull_request"] == "369"
+    assert candidate["revision"] == "d8ad1454894df20046941ca3c7f4dc93a0ca067a"
+    assert candidate["release"] == "v3.57.0"
+    assert candidate["subject"]["subject_digest"] == (
         "sha256:28c9e9dfcf64a35c7d529489aef11fc0db7b8b2818f649325c0661b8d917584a"
     )
-    assert candidate["predicted_subject"]["vocabulary_terms"] == [
-        "product_authored_source"
-    ]
-    assert candidate["predicted_subject"]["canonical_sources"] == [
-        "l9.source/artifact-model@1"
-    ]
+    assert candidate["subject"]["vocabulary_terms"] == ["product_authored_source"]
+    assert candidate["subject"]["canonical_sources"] == ["l9.source/artifact-model@1"]
+    # Its ledgers are the #359 registration.diff post-images (blob ids from that diff's index lines).
+    assert candidate["ledgers"]["semantics/artifact_model.yaml"]["git_blob_sha1"] == (
+        "8fc7018f228ca127d5b32f774e337d21466131f6"
+    )
+    assert candidate["ledgers"]["semantics/vocabulary.yaml"]["git_blob_sha1"] == (
+        "768cb353cca322d6e9ca916a5854c1909c1cea8e"
+    )
+    assert candidate["origin"]["pull_request"] == "359"
+    assert candidate["origin"]["revision"] == "621fe7c29e803ae247962dc0fca5aa3c6a2e6ea3"
 
 
 def test_pending_without_the_gate_is_inactive_and_an_unknown_gate_is_refused():

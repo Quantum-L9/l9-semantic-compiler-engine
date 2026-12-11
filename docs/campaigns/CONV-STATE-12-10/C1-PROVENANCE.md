@@ -11,7 +11,22 @@ on main and on #172's head; only the authority pin differs, and C1 does not read
 
 ## Source subject (candidate, not admitted)
 
-Read from a read-only `.github` clone (`git fetch origin pull/359/head`).
+**Bound release candidate (CTO DIRECTIVE B9):** the combined Semantic Foundation v3.57.0,
+Quantum-L9/.github#369, head `d8ad1454894df20046941ca3c7f4dc93a0ca067a` (ADDITIVE SUCCESSOR
+CANDIDATE, not admitted; measured against main `e2e0bab`). CNV-17 is its subject 2; subject 1 is
+fixture-ir@2 (lane C2). Byte identity with the #359 candidate is proven: the `+`/`-` lines of
+`git diff e2e0bab d8ad145 -- semantics/artifact_model.yaml semantics/vocabulary.yaml` equal those of
+#359's `records/registration.diff`, and both files have exactly that diff's post-image blobs.
+
+| Field | Value |
+|---|---|
+| `semantics/artifact_model.yaml` | blob `8fc7018f228ca127d5b32f774e337d21466131f6`, sha256 `01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50` (equal to the release `HASHES.sha256` entry) |
+| `semantics/vocabulary.yaml` | blob `768cb353cca322d6e9ca916a5854c1909c1cea8e`, sha256 `4c9ffb3e8bf6abeef16ee72e37ea9cfe997c28b66ede118c95d9e8c6693f28c9` (equal to the release `HASHES.sha256` entry) |
+| Subject 2 (per `RELEASE_VALIDATION.md`) | `vocabulary_terms [product_authored_source]`, `canonical_sources [l9.source/artifact-model@1]`, subject digest `sha256:28c9e9dfcf64a35c7d529489aef11fc0db7b8b2818f649325c0661b8d917584a` (equal to #359's prediction) |
+| Release subject (both subjects) | `sha256:6ffc2344b5af2bf1bf4a49f346949b6b646f24e59a026ac15e9f38bbb95b9c90` |
+| Release record | `docs/semantic-foundation/v3.57.0/HASHES.sha256` blob `a4ae18d68f9664be85111dfe180ff03e81651bbe` |
+
+The origin candidate, read from a read-only `.github` clone (`git fetch origin pull/359/head`):
 
 | Field | Value |
 |---|---|
@@ -73,7 +88,7 @@ root fields, and let `_attested_paths` add records computed from the bound commi
     repository-authored claim file: each still fails or gets no record;
   - v1 unchanged: without the gate every hand-authored root still fails `unprovenanced_root`; with no
     declared roots nothing is judged; other reasons (`missing_root`, `empty_root`) are unchanged;
-  - admission data: the record is `pending_admission` and bound to #359 at `621fe7c` with the
+  - admission data: the record is `pending_admission`, bound to #369 (v3.57.0) at `d8ad145`, with #359 at `621fe7c` as the origin of the bytes, and the
     predicted subject; an unknown gate is refused.
 - Every test module that exercises `declared_root_failures` or `repository_structure_realized`, plus
   `test_ci_selection_guard`, on main: 602 passed, 2 skipped. (Stacked on #172 the same set had 6
