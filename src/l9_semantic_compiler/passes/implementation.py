@@ -66,6 +66,18 @@ DISPOSITIONS = ("generable", "bound", "unresolved")
 # resolution_model.yaml result_domain minus `resolved`.
 UNRESOLVED_RESULTS = ("unresolved", "incompatible", "unsat", "ambiguous")
 COMPOSITION_ROOT_MAP = "composition_root"
+# Binding rule (binding_catalog.yaml, l9.binding/python-dependency-package@1): the binding emits no
+# composition root because the consumer owns the process lifecycle (product_kinds.yaml
+# kinds.dependency.requires consumer_owned_process_lifecycle).
+CONSUMER_LIFECYCLE_RULE = (
+    "emits_no_composition_root_process_entrypoint_or_lifecycle_control_because_the_consumer_owns"
+    "_the_process_lifecycle"
+)
+CONSUMER_LIFECYCLE_ROOT_REASON = (
+    "binding declares no composition root (consumer-owned process lifecycle), but the admitted "
+    "implementation IR schema requires composition.root with disposition generable, bound or "
+    "unresolved; owner Quantum-L9/.github"
+)
 _PORT_GROUPS = ("inbound", "outbound", "extension")
 _COORDINATE_SEPARATOR = "::"
 
@@ -760,12 +772,25 @@ def classify_obligations(
                 "unresolved", "inbound port realizing the action is not bound"
             )
     root = f"{binding_ref}#{COMPOSITION_ROOT_MAP}"
-    out[("root", root)] = (
-        Classification("generable")
-        if (binding.get("maps") or {}).get(COMPOSITION_ROOT_MAP)
-        else _unresolved("unresolved", "target binding does not map a composition root")
-    )
+    out[("root", root)] = composition_root_classification(binding)
     return out
+
+
+def composition_root_classification(binding: Mapping[str, Any]) -> Classification:
+    """The composition-root obligation of ``binding``.
+
+    ``generable`` only when the binding maps a composition root. Otherwise it is ``unresolved``.
+    A binding that declares the consumer-lifecycle rule (no composition root by design) is still
+    ``unresolved``: both admitted Implementation IR schemas require ``composition.root`` with
+    disposition ``generable``, ``bound`` or ``unresolved`` and have no value for an absent root.
+    The reason then names that schema conflict and its owner instead of a missing map, so the
+    Unknown is tracked where it can be resolved and never defaulted here.
+    """
+    if (binding.get("maps") or {}).get(COMPOSITION_ROOT_MAP):
+        return Classification("generable")
+    if CONSUMER_LIFECYCLE_RULE in (binding.get("rules") or ()):
+        return _unresolved("unresolved", CONSUMER_LIFECYCLE_ROOT_REASON)
+    return _unresolved("unresolved", "target binding does not map a composition root")
 
 
 def _disposition_fields(c: Classification) -> dict[str, Any]:
