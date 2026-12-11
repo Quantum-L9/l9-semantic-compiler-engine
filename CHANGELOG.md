@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.21.0 (DATE-AT-TAG)
+
+Release notes: `docs/release/v0.21.0/RELEASE-NOTES.md`; content ledger and qualification:
+`docs/campaigns/state-first/R1-V0.21.0-PREP.md`.
+
+Authority revision: `Quantum-L9/.github@<PIN-AT-RECUT: B12 successor of #172 _CANONICAL_AUTHORITY_REVISION, 40 hex>`
+
+One coherent release (settled decision CNV-16): only the authorized corrections listed here, no
+unrelated features.
+
+- Version 0.21.0 in `pyproject.toml` and `SemanticCompiler.version`. Every artifact embeds
+  `generated_by.version`, so version-only digest moves are re-recorded with their previous values
+  (R1-V0.21.0-PREP section 2.3).
+- Authority repin (B12, successor of #172): `_CANONICAL_AUTHORITY_REVISION` moves from `575ed15e`
+  (v3.48.0, ADR-045) to `<PIN-AT-RECUT>` (admitted v3.55.0, ADR-046); `575ed15e` becomes a
+  historical replay. Merge `<MERGE-SHA-AT-RECUT>`.
+- Harness-surface v2 `data_files` against the admitted pin (SCE-HSV2, B13, #173; folds #173's
+  `## Unreleased` entry). Merge `<MERGE-SHA-AT-RECUT>`.
+- Fixture-IR schema dispatch with only `l9.fixture-ir/v1` bound (C2 base, #170, `00310d5`).
+- Harness-surface v2 `data_files` reach the independent runner (G1-D) and the packaged profile
+  catalog root (G8) (#165, `c45df60`).
+- CI: `governance-pr.yml` receives `L9_GITHUB_READ_TOKEN` (#166, `7e65737`); governance reusable
+  workflow pins bumped (#63 `c11c406`, #64 `2a8fc06`).
+
 ## 0.20.0 (2026-12-09)
 
 Release notes: `docs/release/v0.20.0/RELEASE-NOTES.md`; delta inventory:
