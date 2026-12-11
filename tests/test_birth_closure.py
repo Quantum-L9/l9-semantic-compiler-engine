@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from locked_products import give_lock
 from workflow_calculus_overlay import overlay_calculus_ref
 
 from l9_semantic_compiler.engine.canonical import digest, digest_bytes
@@ -71,6 +72,9 @@ def _state(
 ) -> dict:
     root = tmp_path / "l9-state"
     shutil.copytree(SPECIMEN_A10, root)
+    give_lock(
+        root, "state-711da68"
+    )  # SCE-M2: the image installs what the product locks
     shutil.copytree(
         Path("authority/admitted/.github"), root / "authority/admitted/.github"
     )

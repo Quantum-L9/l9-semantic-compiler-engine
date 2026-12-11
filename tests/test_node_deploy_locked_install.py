@@ -88,6 +88,7 @@ dependencies = [{{ name = "beta" }}]
 def test_a_locked_product_yields_hashed_pins_and_commit_pinned_vcs():
     closure = locked_install_closure(_SYNTHETIC, distribution_name="node", extras=[])
     assert closure == {
+        "direct": ["alpha", "sdk"],
         # beta is reached unconditionally through sdk, so alpha's win32 marker does not gate it.
         "hashed": [
             f"alpha==1.0.0 --hash={_H1} --hash={_H2}",

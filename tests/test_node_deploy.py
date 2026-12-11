@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from locked_products import lock_bytes
 from test_node_birth import _birth_args
 from test_python_node import _cli, _node
 
@@ -94,7 +95,13 @@ FIXTURE_RESOLVED = {
         "pydantic>=2.9.0",
     ],
     "optional_dependency_groups": {"server": ["psycopg==3.2.3"]},
+    "distribution_name": "l9-ledger",
 }
+# SCE-M2-LOCKED-INSTALL: the fixture product's real lock (tests/fixtures/sce_m2/README.md).
+FIXTURE_LOCK = lock_bytes("ledger-fixture")
+FIXTURE_SDK_COMMIT = (
+    "5c1cfc2049b7d8d762d6a08289b465929d6f732e"  # the lock's resolution of @v1
+)
 
 
 def _fixture_profile(**changes):
@@ -108,13 +115,14 @@ def _fixture_profile(**changes):
     )
 
 
-def _fixture_image(**resolved):
+def _fixture_image(lock=FIXTURE_LOCK, **resolved):
     return image_build(
         package="l9_ledger_node",
         asgi_factory="build_app",
         runtime=FIXTURE_RUNTIME,
         distribution=FIXTURE_DISTRIBUTION,
         resolved={**FIXTURE_RESOLVED, **resolved},
+        lock=lock,
     )
 
 
@@ -303,19 +311,36 @@ def test_fixture_dockerfile_serves_the_generated_composition_root():
     assert "FROM python:3.12-slim\n" not in text
     # A git requirement needs git at build time only; the runtime stage never carries it.
     assert text.count("apt-get install") == 1
-    # The package is installed dependency-free; the exact resolved closure is then installed
-    # explicitly, never `pip install '.[server]'` (the open install).
+    # The package is installed dependency-free, never `pip install '.[server]'` (the open install).
     assert (
         "/opt/node/bin/python -m pip install --no-cache-dir --no-deps '.[server]'"
         in text
     )
-    assert " && /opt/node/bin/python -m pip install --no-cache-dir " in text
+    # SCE-M2-LOCKED-INSTALL: the closure is the one the product's lock records, hash-checked;
+    # declared ranges are never installed (they appear only on the coverage comment line).
     assert (
-        "'constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1'"
+        f"# Dependency closure: exactly the one locked by uv.lock sha256:{hashlib.sha256(FIXTURE_LOCK).hexdigest()}."
         in text
     )
-    assert "'psycopg==3.2.3'" in text
-    assert "'pydantic>=2.9.0'" in text
+    assert (
+        "/opt/node/bin/python -m pip install --no-cache-dir --require-hashes --no-deps "
+        "-r /tmp/node-requirements.lock"
+    ) in text
+    assert "'psycopg==3.2.3 --hash=sha256:" in text
+    assert "'pydantic==2.14.4 --hash=sha256:" in text
+    # The git package is installed at the commit the lock resolved, not at the moving ref.
+    assert (
+        "--no-deps 'constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git"
+        f"@{FIXTURE_SDK_COMMIT}'"
+    ) in text
+    run_lines = [line for line in text.splitlines() if not line.startswith("#")]
+    assert not any("'pydantic>=2.9.0'" in line for line in run_lines)
+    assert not any("Gate_SDK.git@v1'" in line for line in run_lines)
+    assert (
+        "# Declared requirements (covered by the lock): "
+        "'constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git@v1' "
+        "'psycopg==3.2.3' 'pydantic>=2.9.0'"
+    ) in text
     assert "HOST=0.0.0.0 PORT=8000" in text
     assert "USER 10001\n" in text
     assert text.rstrip().endswith(
@@ -326,9 +351,59 @@ def test_fixture_dockerfile_serves_the_generated_composition_root():
 
 
 def test_no_git_requirement_installs_no_build_tools():
-    image, _ = _fixture_image(dependency_intent=["constellation-node-sdk==1.3.2"])
+    # SCE-M2: git at build time follows the *locked* closure, so the product's lock must hold no
+    # git package. A minimal lock of the same declaration with the SDK from an index (sha256
+    # values are placeholders: this unit test only renders, it installs nothing).
+    lock = b"""version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "l9-ledger"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [{ name = "constellation-node-sdk" }]
+
+[package.optional-dependencies]
+server = [{ name = "psycopg" }]
+
+[[package]]
+name = "constellation-node-sdk"
+version = "1.3.2"
+source = { registry = "https://pypi.org/simple" }
+wheels = [{ url = "https://x/c.whl", hash = "sha256:%s" }]
+
+[[package]]
+name = "psycopg"
+version = "3.2.3"
+source = { registry = "https://pypi.org/simple" }
+wheels = [{ url = "https://x/p.whl", hash = "sha256:%s" }]
+""" % (b"1" * 64, b"2" * 64)
+    image, _ = _fixture_image(
+        lock=lock, dependency_intent=["constellation-node-sdk==1.3.2"]
+    )
     assert image["build_tools"] == []
     assert "apt-get" not in render_dockerfile(image).decode()
+
+
+def test_a_git_package_in_the_lock_needs_git_at_build_time_only():
+    image, _ = _fixture_image()
+    assert image["build_tools"] == ["git"]
+
+
+def test_a_product_without_a_lock_emits_no_image_and_never_falls_back_to_ranges():
+    image, unknowns = _fixture_image(lock=None)
+    assert image is None
+    assert [(u["field"], u["blocks"]) for u in unknowns] == [
+        ("packaging.dependency_lock", DOCKERFILE)
+    ]
+
+
+def test_a_lock_that_does_not_lock_the_declared_requirements_is_refused():
+    with pytest.raises(UnresolvedReference, match="stale"):
+        _fixture_image(
+            dependency_intent=[*FIXTURE_RESOLVED["dependency_intent"], "rich>=13"]
+        )
 
 
 @pytest.mark.parametrize(
@@ -354,6 +429,7 @@ def test_no_runtime_or_distribution_emits_no_image():
         runtime=None,
         distribution={"status": "not_declared"},
         resolved=None,
+        lock=None,
     )
     assert image is None
     assert {u["field"] for u in unknowns} == {
@@ -454,11 +530,16 @@ def test_state_with_a_deployment_declaration_emits_both_deploy_artifacts(tmp_pat
     assert profile_errors({**profile, "targets": FIXTURE_TARGETS}) == []
     dockerfile = (node / DOCKERFILE).read_text()
     assert '"l9_state_node.asgi:build_app"' in dockerfile
-    # The exact dependency closure (base + the carried server extra) is installed explicitly.
+    # The exact dependency closure (base + the carried server extra) is installed explicitly:
+    # SCE-M2, the closure the product's lock records, hash-checked, at locked versions.
     assert "--no-deps '.[server]'" in dockerfile
-    assert "'pymongo==4.18.2'" in dockerfile
-    assert "'rfc8785==0.1.4'" in dockerfile
-    assert "'fastapi>=0.115.0'" in dockerfile
+    assert "'pymongo==4.18.2 --hash=sha256:" in dockerfile
+    assert "'rfc8785==0.1.4 --hash=sha256:" in dockerfile
+    assert "'fastapi==0.167.0 --hash=sha256:" in dockerfile
+    assert (
+        "--no-deps 'constellation-node-sdk @ git+https://github.com/Quantum-L9/Gate_SDK.git"
+        "@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b'"
+    ) in dockerfile
     # The deployment profile is indexed as a repository contract and listed as compiler-derived.
     contracts = yaml.safe_load((node / ".l9/repo-contracts.json").read_text())
     assert {"path": DEPLOYMENT_FILE, "schema": "l9.deployment-profile/v2"} in contracts[
@@ -521,9 +602,15 @@ def test_state_9c97188_determines_neither_deploy_artifact_and_names_what_it_must
             "python_runtime_constraint": packaging["requires_python"],
             "dependency_intent": packaging["runtime_dependencies"],
             "optional_dependency_groups": packaging["optional_dependencies"],
+            "distribution_name": packaging["distribution_name"],
         },
+        lock=None,  # the 9c97188 specimen carries no uv.lock
     )
     assert (profile, image) == (None, None)
     assert {u["field"] for u in profile_unknowns} == {"node_runtime", "deployment"}
-    # Its packaging already determines the image: only the composition root is missing.
-    assert [u["field"] for u in image_unknowns] == ["node_runtime"]
+    # Its packaging determines everything but the composition root and, since SCE-M2, the
+    # dependency lock the image installs from.
+    assert [u["field"] for u in image_unknowns] == [
+        "node_runtime",
+        "packaging.dependency_lock",
+    ]
