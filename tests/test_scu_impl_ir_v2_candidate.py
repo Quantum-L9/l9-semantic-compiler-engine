@@ -48,7 +48,7 @@ from l9_semantic_compiler.product.compiler import (
     write_implementation_build,
 )
 
-_ADMITTED_PIN = "575ed15e534530ae9f94af3b50fbdd37a12535dc"
+_ADMITTED_PIN = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
 # The bound candidate head: Quantum-L9/.github refs/pull/316/head at AUDIT PASS (2026-12-07).
 _CANDIDATE_HEAD = "26b0ba5cae3176c6dfb90df15ad9bf1f9596ba33"
 _V2_SCHEMA_BLOB = "9aeb651446c1b6d3e70cb0d6ae79afe73dcc1753"
@@ -67,12 +67,17 @@ _W2_TOPOLOGY = Path(
 # SCE-REL MR14 (A): version 0.19.0 -> 0.20.0, version-only (previous IR
 # 51ddccf39fd29acb88ba96c4d700e9e98eedcc6826877efce23d674af001d85b, receipt
 # 5dc757b3d6790de77af4f77147f42c9a3e2a063f658745415c4ba6a6d80631dd).
-_V1_IR_SHA256 = "481dcc1be35c9d0fb1fc7ea990f3e943b8b3a9de6c62db754489c9a0fb912e22"
+# SCE-REPIN: the pin moved 575ed15e -> 88f6f96c; only authority_revision and the manifest digest
+# derived from it differ in the IR; the receipt also binds the re-vendored binding_catalog digest
+# (inputs[1]) and the profile digest (field-diff proof: docs/evidence/state-first/SCE-REPIN.md).
+# Previous IR 481dcc1be35c9d0fb1fc7ea990f3e943b8b3a9de6c62db754489c9a0fb912e22, receipt
+# 60b0f50afedb6b80868a3893f1be206b995246635b98e356cd03563921366b27.
+_V1_IR_SHA256 = "1938c5e82a7ab1076c038363fc57993edbd5c1a5bfd482d8c3dafe8412bd1e02"
 # Re-pinned by W2-3 for the same cause: the receipt's only moved fields are derived from the two
 # digests above (inputs[0].digest, output.digest, receipt_digest, receipt_identity). Previous pin
 # (origin/main 5b59a66): 347c44f1b4816619720a9498ec9fd160fa28beb3ab211ea1785fa77dd050d9e4
 # Previous pin (SCE-REL AUTHORITY-REPIN): bfc7bb0ef2a7d885ddfe778d2f4e40314dff701c1b43842ab676f46b3f2e790a
-_V1_RECEIPT_SHA256 = "60b0f50afedb6b80868a3893f1be206b995246635b98e356cd03563921366b27"
+_V1_RECEIPT_SHA256 = "749ad4bfdc2fa707edbe8f3991626b2115f9690aa6e1c060ace13551cf25a147"
 
 _V2_SCHEMA_TEXT = r"""schema: l9.schema-definition/v1
 canonical: true

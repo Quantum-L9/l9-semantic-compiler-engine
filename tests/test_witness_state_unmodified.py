@@ -1,12 +1,18 @@
-"""SCE-REL C-W1 witness: the unmodified l9-state@354a177 specimen builds birth-ready.
+"""Witness: the unmodified l9-state@354a177 specimen under the admitted WorkflowSpec schema.
 
 Witness finding W1: the compiler refused this specimen at Stage 1 because its WorkflowSpec omits
-``workflow.calculus_ref``, which only the compiler's vendored schema required. Under the operator
-ruling ("Compiler over-reaches") the field is optional. This module prepares the specimen offline
-the same way ``tests/test_harness_data_files.py`` ``_prepared`` does, but applies NO
-``calculus_ref`` overlay, and proves ``node-build --birth-ready`` accepts the untouched WorkflowSpec
-twice, into fresh directories, byte-identically, and that the compiled WorkflowSpec IR reports the
-absent ``calculus_ref`` as not declared rather than filling it in.
+``workflow.calculus_ref``. SCE-REL C-W1 made the field optional because no admitted
+Quantum-L9/.github revision then carried a WorkflowSpec schema. SCE-REPIN binds the admitted
+v3.55.0 bytes (Quantum-L9/.github@88f6f96c ``semantics/workflow_spec.schema.yaml``, ADR-046:81),
+which require it; operator ruling SCEREL-D1: "an admitted .github schema outranks a compiler-side
+relaxation", and State adds the ``calculus_ref`` line in its own lane.
+
+This module prepares the specimen offline the same way ``tests/test_harness_data_files.py``
+``_prepared`` does and proves two things. Applying NO overlay, ``node-build --birth-ready`` refuses
+the untouched WorkflowSpec at Stage 1 with a typed ``INVALID_SPEC`` naming
+``workflow.calculus_ref``, and writes nothing. With the one shared overlay on the temporary copy
+only (``tests/workflow_calculus_overlay.py``), it builds birth-ready twice, into fresh
+directories, byte-identically, and the compiled WorkflowSpec IR carries the declared value.
 
 The authority revision is read from this repository's ``semantics.lock.yaml``, never typed here,
 so the witness follows the compiler's current pin. Offline: no network, no State code executed,
@@ -88,17 +94,42 @@ def specimen(tmp_path_factory) -> Path:
     return _prepared(tmp_path_factory.mktemp("witness"))
 
 
-def test_the_unmodified_specimen_builds_birth_ready_twice_byte_identically(
+def test_the_unmodified_specimen_is_refused_at_stage_1_naming_calculus_ref(
     specimen, tmp_path, capsys
 ):
     committed = (SPECIMEN / "workflow-spec.yaml").read_bytes()
     assert (specimen / "workflow-spec.yaml").read_bytes() == committed
     assert "calculus_ref" not in yaml.safe_load(committed)["workflow"]
 
+    out = tmp_path / "refused"
+    code, report = _node_build(specimen, out, capsys)
+    assert code == 2, report
+    assert report["status"] == "refused"
+    assert report["typed_failure"] == "l9.semantic-compiler.error/INVALID_SPEC"
+    assert report["diagnostics"] == {
+        "field": "workflow.calculus_ref",
+        "rule": "required",
+        "schema_ref": "l9.schema/workflow-spec@1",
+    }
+    assert not out.exists() or not any(out.rglob("*"))
+    # The untouched specimen bytes were compiled, not an overlaid copy.
+    assert (specimen / "workflow-spec.yaml").read_bytes() == committed
+    assert (SPECIMEN / "workflow-spec.yaml").read_bytes() == committed
+
+
+def test_the_overlaid_specimen_builds_birth_ready_twice_byte_identically(
+    tmp_path_factory, tmp_path, capsys
+):
+    from workflow_calculus_overlay import CALCULUS_REF, overlay_calculus_ref
+
+    root = _prepared(tmp_path_factory.mktemp("overlaid"))
+    overlay_calculus_ref(root / "workflow-spec.yaml")
+    committed = (SPECIMEN / "workflow-spec.yaml").read_bytes()
+
     outputs = []
     for name in ("a", "b"):
         out = tmp_path / name
-        code, report = _node_build(specimen, out, capsys)
+        code, report = _node_build(root, out, capsys)
         assert code == 0, report
         assert report["status"] == "birth_ready"
         assert report["birth_ready"]["ready"] is True
@@ -109,7 +140,5 @@ def test_the_unmodified_specimen_builds_birth_ready_twice_byte_identically(
     assert tree_a and tree_a == _tree(out_b)
 
     ir = yaml.safe_load((out_a / "product" / "workflow-spec.ir.yaml").read_text())
-    assert ir["calculus_ref"] == {"status": "not_declared", "value": None}
-    assert "calculus_ref" not in ir["payload"]["workflow"]
-    # The untouched specimen bytes were compiled, not an overlaid copy.
+    assert ir["payload"]["workflow"]["calculus_ref"] == CALCULUS_REF
     assert (SPECIMEN / "workflow-spec.yaml").read_bytes() == committed
