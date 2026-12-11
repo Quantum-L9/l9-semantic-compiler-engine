@@ -99,21 +99,22 @@ BASE_NODE_SELECTION = {
 # SCE-G8-NODE-LINT value (docs/release/v0.21.0/VERSION-RESTAMP.md). Previous values: closure.json
 # a928672c…, conformance-ir.json f88dcdf1…, fixture-ir.json e7cbfd00…, cases 8a3d453e…,
 # requirements 02fd356a…, BASE_NODE_MANIFEST sha256:0cf82f92….
+# v0.22.0 (B17) restamp: version 0.21.0 -> 0.22.0, version-only (docs/release/v0.22.0/VERSION-RESTAMP.md). Previous values: closure.json 6b683661…, conformance-ir.json f57f7907…, fixture-ir.json a02c62a9…, cases 66fab49b…, requirements 97d9c3f7…, BASE_NODE_MANIFEST sha256:72abe23b….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "6b68366184f065073059bd645923e3c9bb5244b8ab91e8ee3d94aada98ea3aed"
+        "352e05c05c8a7f7828bca6a56b225cc5313b29f6d395d046fe3f4891441d330f"
     ),
     "conformance-ir.json": (
-        "f57f790760a5c932369fe0db9d09ee1c57e6bb9064e61ec6092ce4d831351b6a"
+        "69c665347c8dafc17bbd18e4b662423d5a00ce3fcd69765b1021aae285468ff7"
     ),
     "fixture-ir.json": (
-        "a02c62a9d2b5559ed5e77c36892fa397e758adb7c7561d57781236416537ff41"
+        "832556eea136b964150c150a39e25209962c897a65262dddd16d7e36cc187daa"
     ),
     "suite/conftest.py": (
         "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07"
     ),
     "suite/l9_conformance_cases.json": (
-        "66fab49b9d811a32679eb1c721725e7103bcc64e7a03b9102fd2c0e3b5b5bcc3"
+        "09434268efbf1f39adeea2cb6b392ca2aeed7e7ea3944b1012ca38182f33f32c"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -123,10 +124,10 @@ BASE_NODE_CLOSURE_FILES = {
     ),
 }
 BASE_NODE_REQUIREMENTS = (
-    "97d9c3f7de47068b5917cd950470dc68139c9e1928eb84dc154e60c508433b33"
+    "34ef29c8bce6fc901d8b957005af7387521a8454b815ad5e164d49f9bddd1a53"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:72abe23bd3c9ba1c00cf332609f8c5e5b61249e6621b30387886d6b80664aaf5"
+    "sha256:a8c82f7655b91dbcab5104908ec705bcb5ab58516ecbe6455d656a56c6c5b3c6"
 )
 
 

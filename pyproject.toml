@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "l9-semantic-compiler"
-version = "0.21.0"
+version = "0.22.0"
 description = "Deterministic installable L9 semantic compiler core for local composition"
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6.0", "jsonschema>=4.20"]
