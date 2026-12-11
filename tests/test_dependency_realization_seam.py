@@ -4,8 +4,12 @@ Binding selection and birth-closure become product-kind aware:
 
 1. node: selection and the birth closure are byte-identical to before (digests captured at the stack
    base 085a58c over the existing l9-state-711da68 fixture);
-2. dependency against the admitted catalog @575ed15e: a typed UNRESOLVED_REFERENCE naming the kind,
-   the catalog revision and Quantum-L9/.github#305, never a fallback to a Node binding;
+2. dependency against the admitted catalog: never a fallback to a Node binding. At @575ed15e the
+   kind had no binding and selection was a typed UNRESOLVED_REFERENCE naming the kind, the catalog
+   revision and Quantum-L9/.github#305. SCE-REPIN (CTO ANSWER B12 Q1): admitted v3.55.0 @88f6f96c
+   carries l9.binding/python-dependency-package@1, so selection now resolves to that binding, and
+   the compiler's own dependency stops at the realization stage on the ADR-046:87 composition-root
+   gap. #305 activation (ADR-046:93) stays open; no selection code changed;
 3. a dependency closure never calls ``compile_node``;
 4. a TEST-ONLY ``synthetic_*`` dependency binding drives the dependency path through lowering and
    the closure with no node stage;
@@ -32,7 +36,6 @@ import yaml
 from l9_semantic_compiler.engine.errors import (
     AmbiguousSemantics,
     TargetCapabilityInsufficient,
-    UnresolvedReference,
 )
 from l9_semantic_compiler.passes import binding_selection
 from l9_semantic_compiler.product import birth_closure as bc
@@ -43,7 +46,7 @@ import test_birth_closure as tbc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "semantics.lock.yaml"
-ADMITTED_REVISION = "575ed15e534530ae9f94af3b50fbdd37a12535dc"
+ADMITTED_REVISION = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
 PENDING = "Quantum-L9/.github#305"
 NODE_BINDING = "l9.binding/python-gate-node@1"
 SYNTHETIC = (
@@ -78,21 +81,24 @@ BASE_NODE_SELECTION = {
 # SCE-REL AUTHORITY-REPIN: the pin moved 95015fcb -> 575ed15e; only the authority-revision
 # fields and digests derived from them differ (field-diff proof: docs/evidence/sce-rel/AUTHORITY-REPIN.md).
 # SCE-REL MR14 (A): then version 0.19.0 -> 0.20.0, version-only (same evidence file).
+# SCE-REPIN: the pin moved 575ed15e -> 88f6f96c; revision fields and derived digests only. Previous
+# values, same order: a4fe4ae4…, 37036fd5…, 693d8ba0…, 5ebe785e…, sha256:1defd694…
+# (field-diff proof: docs/evidence/state-first/SCE-REPIN.md).
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "a4fe4ae47913e4a1dfb312f55e0e9f2421cb77606435557f34d2af3e07c1ec11"
+        "22132607c1c069c1c2424e07791fb7aca4abc30aa78168f8cc0cfb143252ed2b"
     ),
     "conformance-ir.json": (
-        "37036fd5b5db69c753f9127c19e53df699192849b380e2f53ecf3d3007c2e90e"
+        "f88dcdf19d5326c9c9111ce9f6036da1595b77f13d91dcb183bb22252fcf0c51"
     ),
     "fixture-ir.json": (
-        "693d8ba09055543d9592de308e5023b12eff0fc54acc5ef671ffe31ba2235878"
+        "e7cbfd0096b74860065eb6b9bc4467a420f78869d22475d5a4f36245ed79567d"
     ),
     "suite/conftest.py": (
         "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07"
     ),
     "suite/l9_conformance_cases.json": (
-        "5ebe785e86fbecdd0d47e753d4e14c358312d1b35fb2e4476c4308923a4c3356"
+        "8a3d453e2507900bd369cc1545062e64668402572e0e6270f76430ff48fd953e"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -105,7 +111,7 @@ BASE_NODE_REQUIREMENTS = (
     "02fd356a57b6140a399e0a76bf13f3506768d15fb481d2cf0631d45f9f40c06f"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:1defd694fdab190c534d77cacd0162cdb57e450965aa4b879c7e5cf9c3f0fdf2"
+    "sha256:4b4c7819d7c5bc1485d93cdb659077bbe9375b184138f771fce36e44f04a9543"
 )
 
 
@@ -197,36 +203,58 @@ def test_1_node_closure_is_byte_identical_to_before(tmp_path: Path) -> None:
 # --- 2. dependency against the admitted catalog: the typed refusal -------------------------
 
 
-def test_2_dependency_selection_is_a_typed_refusal_naming_kind_revision_and_305() -> (
-    None
-):
-    with pytest.raises(UnresolvedReference) as caught:
-        binding_selection.select_target_binding(_admitted(), "dependency")
-    exc = caught.value
-    assert exc.typed_ref == "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
-    assert exc.diagnostics["product_kind"] == "dependency"
-    assert exc.diagnostics["catalog_revision"] == ADMITTED_REVISION
-    assert exc.diagnostics["pending_admission"] == PENDING
-    for token in ("dependency", ADMITTED_REVISION, PENDING):
-        assert token in str(exc)
+ADMITTED_DEPENDENCY_BINDING = "l9.binding/python-dependency-package@1"
+
+
+def test_2_dependency_selects_the_admitted_dependency_binding() -> None:
+    # SCE-REPIN re-baseline: at 575ed15e this was a typed UNRESOLVED_REFERENCE pending #305; the
+    # admitted catalog at 88f6f96c carries exactly one dependency binding, selected uniquely.
+    assert binding_selection.select_target_binding(_admitted(), "dependency") == {
+        "binding": ADMITTED_DEPENDENCY_BINDING,
+        "selection": "unique_applicable_catalog_entry",
+        "product_kind": "dependency",
+        "catalog_revision": ADMITTED_REVISION,
+        "candidates": [ADMITTED_DEPENDENCY_BINDING],
+    }
+    # The pending-admission table is unchanged code; it is reached only for a kind with no binding.
+    assert binding_selection.PENDING_ADMISSION == {"dependency": PENDING}
 
 
 def test_2_dependency_never_falls_back_to_a_node_binding() -> None:
-    assert binding_selection.applicable_bindings(_admitted(), "dependency") == []
+    applicable = binding_selection.applicable_bindings(_admitted(), "dependency")
+    assert [b["id"] for b in applicable] == [ADMITTED_DEPENDENCY_BINDING]
+    (entry,) = applicable
+    assert entry["applies_to"] == {"product_kind": "dependency"}
+    assert entry["target"] == {
+        "technology": "python",
+        "semantic_profile": "dependency_package",
+    }
+    assert NODE_BINDING not in [b["id"] for b in applicable]
 
 
 def test_2_dependency_closure_refuses_at_the_binding_stage(
     node_stage_forbidden: list[str],
 ) -> None:
-    # Binding stage: the typed UNRESOLVED_REFERENCE itself, before any other stage runs.
-    with pytest.raises(UnresolvedReference) as caught:
+    # Binding stage: the node binding named for a dependency is TARGET_CAPABILITY_INSUFFICIENT
+    # naming the admitted dependency binding, before any other stage runs (SCE-REPIN re-baseline;
+    # at 575ed15e it was UNRESOLVED_REFERENCE pending #305).
+    with pytest.raises(TargetCapabilityInsufficient) as caught:
         bc.compile_birth_closure(target_binding=NODE_BINDING, **_dependency())
-    diagnostics = caught.value.diagnostics
-    assert diagnostics["field"] == "--target-binding"
-    assert diagnostics["product_kind"] == "dependency"
-    assert diagnostics["revision"] == ADMITTED_REVISION
-    for token in ("dependency", ADMITTED_REVISION, PENDING):
-        assert token in str(caught.value)
+    assert (
+        caught.value.typed_ref
+        == "l9.semantic-compiler.error/TARGET_CAPABILITY_INSUFFICIENT"
+    )
+    assert caught.value.diagnostics == {
+        "field": "--target-binding",
+        "product_kind": "dependency",
+        "binding_ref": NODE_BINDING,
+        "revision": ADMITTED_REVISION,
+        "binding_product_kind": "node",
+    }
+    assert str(caught.value) == (
+        f"{NODE_BINDING} applies to product kind 'node', not 'dependency'; "
+        f"applicable: {ADMITTED_DEPENDENCY_BINDING}"
+    )
     assert node_stage_forbidden == []
 
 
@@ -248,10 +276,25 @@ def test_3_dependency_closure_never_calls_compile_node(
 
 @pytest.mark.usefixtures("synthetic_catalog")
 def test_4_synthetic_dependency_selection_takes_technology_from_the_binding() -> None:
+    # SCE-REPIN re-baseline: the admitted catalog now carries python-dependency-package@1, so with
+    # the synthetic binding added two bindings apply and an omitted binding is ambiguous; the
+    # explicit synthetic binding is still honoured (check_target_binding) and drives lowering
+    # (test_4_synthetic_dependency_drives_lowering_…).
     authority = product_compiler.implementation_authority(LOCK)
-    selected = binding_selection.select_target_binding(authority, "dependency")
-    assert selected["binding"] == SYNTHETIC_ID
-    assert selected["candidates"] == [SYNTHETIC_ID]
+    assert [
+        b["id"] for b in binding_selection.applicable_bindings(authority, "dependency")
+    ] == [ADMITTED_DEPENDENCY_BINDING, SYNTHETIC_ID]
+    with pytest.raises(AmbiguousSemantics) as caught:
+        binding_selection.select_target_binding(authority, "dependency")
+    assert caught.value.typed_ref == "l9.semantic-compiler.error/AMBIGUOUS_SEMANTICS"
+    assert caught.value.diagnostics == {
+        "field": "--target-binding",
+        "product_kind": "dependency",
+        "candidates": [ADMITTED_DEPENDENCY_BINDING, SYNTHETIC_ID],
+        "revision": ADMITTED_REVISION,
+    }
+    bc.check_target_binding(LOCK, "dependency", SYNTHETIC_ID)
+    assert authority.binding(SYNTHETIC_ID)["target"]["technology"] == "python"
     assert (
         binding_selection.select_target_binding(authority, "node")
         == BASE_NODE_SELECTION
@@ -417,11 +460,13 @@ def test_2_an_explicit_binding_is_honoured_when_several_apply_to_the_kind(
 
 
 def test_cli_dependency_refusal_shape_is_frozen(tmp_path: Path) -> None:
-    """``birth-closure`` with ``--target-binding`` omitted: kind + catalog resolution refuses.
+    """``birth-closure`` with ``--target-binding`` omitted on the compiler's own dependency.
 
-    Pinned for the l9-repo-template peer: exit 2, ``status: refused``, ``typed_failure``
-    UNRESOLVED_REFERENCE and ``diagnostics.field``/``product_kind``/``revision``; the hard-coded
-    ``required_target`` is gone. No ``stage`` key: the refusal comes from binding resolution.
+    Pinned for the l9-repo-template peer. At 575ed15e binding resolution refused (exit 2,
+    UNRESOLVED_REFERENCE pending #305). SCE-REPIN re-baseline (CTO ANSWER B12 Q1): at 88f6f96c the
+    admitted python-dependency-package@1 is selected, so the refusal moves past binding resolution
+    to the conformance closure: exit 2, UNSATISFIED_PRECONDITION, with exactly these per-stage
+    refusals, including the ADR-046:87 composition-root gap of the admitted binding.
     """
     args = _dependency()
     argv = tbc._cli_args(args, tmp_path / "out")
@@ -430,22 +475,52 @@ def test_cli_dependency_refusal_shape_is_frozen(tmp_path: Path) -> None:
     result = tbc._cli(*argv, "--source-revision", "6fa635d")
     assert result.returncode == 2, result.stderr
     report = yaml.safe_load(result.stdout)
-    assert report["status"] == "refused"
-    assert report["typed_failure"] == "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
-    diagnostics = report["diagnostics"]
-    assert diagnostics["field"] == "--target-binding"
-    assert diagnostics["product_kind"] == "dependency"
-    assert diagnostics["revision"] == ADMITTED_REVISION
-    assert "required_target" not in diagnostics
-    assert "stage" not in report and "stage" not in diagnostics
-    assert set(diagnostics) == {
-        "field",
-        "product_kind",
-        "revision",
-        "catalog_revision",
-        "pending_admission",
+    blocker = "a realization blocker leaves the product unrealized under its binding"
+    assert report == {
+        "status": "refused",
+        "typed_failure": "l9.semantic-compiler.error/UNSATISFIED_PRECONDITION",
+        "message": "the product requires a conformance closure that cannot be built",
+        "diagnostics": {
+            "product_ref": "l9.semantic-compiler",
+            "requirement_basis": "product-topology: conformance.final_conformance_required",
+            "refusals": [
+                {
+                    "code": "conformance_driver_not_declared",
+                    "detail": (
+                        "the rendered suite cannot run without the product's driver factory "
+                        "(module:factory under a declared conformance harness root)"
+                    ),
+                    "field": "repository_structure.conformance_driver",
+                    "stage": "driver",
+                },
+                {
+                    "code": "product_file_ref_unresolved",
+                    "detail": "not declared",
+                    "field": "harness_surface",
+                    "stage": "product_files",
+                },
+                {
+                    "code": "implementation_not_realizable",
+                    "detail": blocker,
+                    "field": "l9.semantic-compiler.port/semantic-compilation",
+                    "stage": "implementation",
+                },
+                {
+                    "code": "implementation_not_realizable",
+                    "detail": blocker,
+                    "field": "semantic.compile",
+                    "stage": "implementation",
+                },
+                {
+                    "code": "implementation_not_realizable",
+                    "detail": blocker,
+                    "field": f"{ADMITTED_DEPENDENCY_BINDING}#composition_root",
+                    "stage": "implementation",
+                },
+            ],
+        },
     }
-    assert diagnostics["pending_admission"] == PENDING
+    assert "required_target" not in json.dumps(report)
 
 
 def _tree(directory: Path) -> dict[str, bytes]:
@@ -480,17 +555,28 @@ def test_cli_explicit_node_binding_for_a_dependency_is_a_typed_refusal(
 ) -> None:
     """The node binding named for a dependency is never used.
 
-    Against the admitted catalog the kind has no binding at all, so the binding stage refuses with
-    the frozen UNRESOLVED_REFERENCE first; with a dependency binding admitted (the synthetic
-    catalog, API-level tests above) the same explicit node binding is TARGET_CAPABILITY_INSUFFICIENT.
+    At 575ed15e the kind had no binding, so the binding stage refused with UNRESOLVED_REFERENCE.
+    SCE-REPIN re-baseline: the admitted catalog at 88f6f96c carries python-dependency-package@1,
+    so the explicit node binding is TARGET_CAPABILITY_INSUFFICIENT naming it, as the API-level
+    synthetic tests above already proved for an admitted dependency binding.
     """
     argv = tbc._cli_args(_dependency(), tmp_path / "out")
     assert NODE_BINDING in argv
     result = tbc._cli(*argv, "--source-revision", "6fa635d")
     assert result.returncode == 2, result.stderr
     report = yaml.safe_load(result.stdout)
-    assert report["status"] == "refused"
-    assert report["typed_failure"] == "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
-    assert report["diagnostics"]["field"] == "--target-binding"
-    assert report["diagnostics"]["product_kind"] == "dependency"
-    assert report["diagnostics"]["pending_admission"] == PENDING
+    assert report == {
+        "status": "refused",
+        "typed_failure": "l9.semantic-compiler.error/TARGET_CAPABILITY_INSUFFICIENT",
+        "message": (
+            f"{NODE_BINDING} applies to product kind 'node', not 'dependency'; "
+            f"applicable: {ADMITTED_DEPENDENCY_BINDING}"
+        ),
+        "diagnostics": {
+            "field": "--target-binding",
+            "product_kind": "dependency",
+            "binding_ref": NODE_BINDING,
+            "revision": ADMITTED_REVISION,
+            "binding_product_kind": "node",
+        },
+    }

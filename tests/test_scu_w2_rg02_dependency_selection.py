@@ -36,6 +36,7 @@ from l9_semantic_compiler.passes.implementation import (
     select_declared_binding,
 )
 from l9_semantic_compiler.product.compiler import (
+    _CANONICAL_CATALOG_PINS,
     compile_implementation,
     compile_product,
     write_implementation_build,
@@ -594,13 +595,21 @@ def _gated_self(tmp_path, self_build, monkeypatch):
 
 
 def test_the_carried_candidate_catalog_is_the_audited_blob():
-    """CANDIDATE pin: the carried bytes are the #316 catalog blob at _CANDIDATE_HEAD, not admitted."""
+    """The carried bytes are the #316 catalog blob at _CANDIDATE_HEAD.
+
+    At 575ed15e that blob was a candidate and the admitted catalog did not carry the dependency
+    binding. SCE-REPIN re-baseline: admitted v3.55.0 at 88f6f96c carries exactly this blob, so the
+    admitted catalog is now byte-identical to the carried candidate and names the binding.
+    """
     assert _blob(_CANDIDATE_BINDING_CATALOG.encode()) == _CANDIDATE_BINDING_BLOB
     assert len(_CANDIDATE_HEAD) == 40
-    admitted = (ROOT / "authority/admitted/.github/binding_catalog.yaml").read_text(
-        "utf-8"
-    )
-    assert _DEPENDENCY_BINDING not in admitted
+    admitted_raw = (
+        ROOT / "authority/admitted/.github/binding_catalog.yaml"
+    ).read_bytes()
+    assert _blob(admitted_raw) == _CANDIDATE_BINDING_BLOB
+    assert _CANONICAL_CATALOG_PINS["binding_catalog.yaml"][1] == _CANDIDATE_BINDING_BLOB
+    admitted = yaml.safe_load(admitted_raw)
+    assert [b["id"] for b in admitted["bindings"]].count(_DEPENDENCY_BINDING) == 1
 
 
 # ── A1: the E1-WITNESS self-host lock ──────────────────────────────────────────
