@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.20.0 (2026-12-09)
+## 0.20.0 - 2026-12-09
 
 Release notes: `docs/release/v0.20.0/RELEASE-NOTES.md`; delta inventory:
 `docs/release/v0.20.0/DELTA.md`.
@@ -41,7 +41,7 @@ Authority revision: `Quantum-L9/.github@575ed15e534530ae9f94af3b50fbdd37a12535dc
 - Build backend pins move to `setuptools==84.1.0` and `wheel==0.46.2` (#110, #111), which close the
   open Dependabot alerts on the build backend. The wheel's file list is unchanged.
 
-## 0.19.0 (2026-12-05)
+## 0.19.0 - 2026-12-05
 
 First formal release (operator decision D12, campaign sce-realization-fidelity-w4). Earlier
 versions were never tagged; consumers pinned exact commits, and the factory's interim pin is
@@ -133,7 +133,7 @@ Authority revision: `Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
 
 Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") and `docs/adr/`.
 
-## 0.18.0 (2026-11-16)
+## 0.18.0 - 2026-11-16
 
 - Node deploy artifacts (ADR-0009, campaign L9-NODE-PIPELINE-01 lane E). `node-build` now emits
   `.l9/deployment.yaml` and `Dockerfile` from the birth pipeline. The two `undetermined_artifacts()`
@@ -156,7 +156,7 @@ Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") a
 - New specimen `tests/specimens/l9-state-9c97188` (State's RepositorySpec at the birth-payload head).
 - The version-stamped 711da68 rehearsal conformance-IR digest is re-pinned.
 
-## 0.17.0 (2026-11-15)
+## 0.17.0 - 2026-11-15
 
 - Per-class conformance (ADR-0008), contract change to the product lock and the conformance
   closure. A node with several conformance classes declares one fixture profile and one
@@ -178,7 +178,7 @@ Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") a
     entry per class with its profile digest and `candidate_not_admitted`.
 - The version-stamped 711da68 rehearsal conformance-IR digest is re-pinned.
 
-## 0.16.1 (2026-11-15)
+## 0.16.1 - 2026-11-15
 
 - Fix (`node-build`, `birth-closure`): the compiled node now carries every product module the
   declared conformance driver (`repository_structure.conformance_driver`) imports. The static import
@@ -193,7 +193,7 @@ Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") a
   closure (empty when no driver is declared).
 - The version-stamped 711da68 rehearsal conformance-IR digest is re-pinned.
 
-## 0.16.0 (2026-11-15)
+## 0.16.0 - 2026-11-15
 
 - New command `birth-closure` (ADR-0007): `birth-requirements.json` (birth class, conformance
   requirement, one profile admission candidate per required class) and, when the topology declares
@@ -207,7 +207,7 @@ Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") a
   `repository.birth_class`.
 - `rehearse()` records the validated fixture IR under `artifacts.fixture_ir`.
 
-## 0.15.0 (2026-11-15)
+## 0.15.0 - 2026-11-15
 
 - `.l9/repo-contracts.json` adds `tooling_profile` (`python` | `typescript` |
   `python+typescript`) beside `compiled_documents`, from ProductTopology
@@ -216,7 +216,7 @@ Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") a
 - Stable reader `repo_contracts.declared_tooling_profile`; constant `TOOLING_PROFILES`.
 - Evidence: State golden index declares `python`.
 
-## 0.14.0 (2026-11-14)
+## 0.14.0 - 2026-11-14
 
 - Compiled node documentation (ADR-0005, supersedes part of ADR-0004): `node-build` and
   `repo-contracts` emit `README.md`, `AGENTS.md`, `llm.txt` and `ARCHITECTURE.md` from compiled
