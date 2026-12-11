@@ -93,21 +93,27 @@ BASE_NODE_SELECTION = {
 # (docs/campaigns/state-first/SCE-G8-NODE-LINT.md). Previous values, in that order:
 # 22132607c1c069c1c2424e07791fb7aca4abc30aa78168f8cc0cfb143252ed2b,
 # sha256:4b4c7819d7c5bc1485d93cdb659077bbe9375b184138f771fce36e44f04a9543.
+# R1 v0.21.0 (B17, CNV-16) restamp, on top of SCE-G8-NODE-LINT: version 0.20.0 -> 0.21.0. Every
+# file that embeds compiler_version moved; conftest.py, the eval module and the suite test are
+# unchanged. Proof: the same tree with only the version set back to 0.20.0 reproduces every
+# SCE-G8-NODE-LINT value (docs/release/v0.21.0/VERSION-RESTAMP.md). Previous values: closure.json
+# a928672c…, conformance-ir.json f88dcdf1…, fixture-ir.json e7cbfd00…, cases 8a3d453e…,
+# requirements 02fd356a…, BASE_NODE_MANIFEST sha256:0cf82f92….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "a928672cd87ceb334ad5a2535962f1cd2d58d1521c4bca76e4ec8efedf21a50d"
+        "6b68366184f065073059bd645923e3c9bb5244b8ab91e8ee3d94aada98ea3aed"
     ),
     "conformance-ir.json": (
-        "f88dcdf19d5326c9c9111ce9f6036da1595b77f13d91dcb183bb22252fcf0c51"
+        "f57f790760a5c932369fe0db9d09ee1c57e6bb9064e61ec6092ce4d831351b6a"
     ),
     "fixture-ir.json": (
-        "e7cbfd0096b74860065eb6b9bc4467a420f78869d22475d5a4f36245ed79567d"
+        "a02c62a9d2b5559ed5e77c36892fa397e758adb7c7561d57781236416537ff41"
     ),
     "suite/conftest.py": (
         "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07"
     ),
     "suite/l9_conformance_cases.json": (
-        "8a3d453e2507900bd369cc1545062e64668402572e0e6270f76430ff48fd953e"
+        "66fab49b9d811a32679eb1c721725e7103bcc64e7a03b9102fd2c0e3b5b5bcc3"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -117,10 +123,10 @@ BASE_NODE_CLOSURE_FILES = {
     ),
 }
 BASE_NODE_REQUIREMENTS = (
-    "02fd356a57b6140a399e0a76bf13f3506768d15fb481d2cf0631d45f9f40c06f"
+    "97d9c3f7de47068b5917cd950470dc68139c9e1928eb84dc154e60c508433b33"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:0cf82f920f93d97fa9b79e075a7c57865f9b1ae4358fcd85807077c179546178"
+    "sha256:72abe23bd3c9ba1c00cf332609f8c5e5b61249e6621b30387886d6b80664aaf5"
 )
 
 
