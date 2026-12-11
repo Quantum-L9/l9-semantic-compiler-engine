@@ -151,8 +151,9 @@ Only the membership-closure gate is activated, by CTO ANSWER (section 11), and o
 its admission data. The implementation-ir v2 and port-obligation gates stay pending although their
 schemas are admitted. Activating them changes behaviour in `passes/implementation.py` and
 `passes/pattern_port_obligations.py`, outside this lane's paths, and #305 carries the ADR-046:87
-composition-root gap. They are not activated here: the CTO ANSWER covers the membership closure only. ADR-046:83 (the .github
-admission-gate verifier learning `reference_closure`) is Foundation's and is left open.
+composition-root gap. They are not activated here: the CTO ANSWER covers the membership closure
+only. ADR-046:83 (the .github admission-gate verifier learning `reference_closure`) is closed on
+the .github side by Quantum-L9/.github#360, merged as `6c3b93cea6996504a34ff9d8dfc375c521a5a193`.
 
 ## 6. ADR-046 lines closed and left open
 
@@ -163,14 +164,14 @@ admission-gate verifier learning `reference_closure`) is Foundation's and is lef
 | 79 | activation prerequisites | partially closed: the 81 prerequisite is met; 82 and 83 stay open |
 | 81 | reconcile the workflow_spec copy to the admitted bytes | **closed** (section 3) |
 | 82 | the two workflow bindings (#323) | **open** (section 4) |
-| 83 | the admission gate's downstream verifier must learn `reference_closure` | **open**: a .github-side gate tool, not this repository |
+| 83 | the admission gate's downstream verifier must learn `reference_closure` | **closed on the .github side**: Quantum-L9/.github#360 merged as `6c3b93cea6996504a34ff9d8dfc375c521a5a193` (the closure checker #366 merged as `d7a7f02ca4a7347125e721fa7feee61992cc8e08`). A .github change; no compiler change was needed |
 | 85 | v3.50.0 `artifact_form_vocabulary_unadmitted` | open, carried unchanged |
 | 87 | composition-root gap for consumer-owned lifecycles | open: Foundation successor decision |
 | 93 | #305 Dependency realization, downstream activation and proof | open: the admitted pin makes the binding consumable; realization is not proven here |
 | 94 | #306 / G1-D harness data files | open: lane B13 stacks on this PR |
 | 95 | #304 / G3 fixture-context idempotency (#346) | open: not in the subject |
 | 96 | G8 authoritative-state fixture profiles (#347) | open: not in the subject |
-| 107 | the lock can move from `assumed_admitted_bundle` to v3.55.0 | open: the pin and catalogs moved; the mode stays until :82 and :83 close (section 17) |
+| 107 | the lock can move from `assumed_admitted_bundle` to v3.55.0 | open: the pin and catalogs moved; the mode stays while :82 (#323) is a typed Unknown (section 17) |
 
 ## 7. Digest moves: field-diff proofs
 
@@ -304,8 +305,12 @@ head `afd4116825f3d868c8d5ba24084639cb36a49a71`). It changes only:
 - `docs/campaigns/foundation-12-10/lanes/FND-L4.md`.
 
 `git diff 88f6f96c afd4116 -- semantics` is empty, so the selector-model coordinate this
-activation reads is unchanged. ADR-046:83 stays open until #360 is admitted; it is Foundation's,
-not this lane's.
+activation reads is unchanged.
+
+**Update.** #360 merged into .github main as `6c3b93cea6996504a34ff9d8dfc375c521a5a193`, and the
+closure checker #366 merged as `d7a7f02ca4a7347125e721fa7feee61992cc8e08`.
+`git diff 88f6f96c origin/main -- semantics` at d7a7f02 is still empty, so the coordinate is
+unchanged. ADR-046:83 is closed on the .github side.
 
 ## 12. CTO ANSWER: harness-surface@2 pin record
 
@@ -420,11 +425,13 @@ An `## Unreleased` section above the shipped `## 0.20.0` would fail
 
 ## 17. Lock mode (CTO ANSWER B12 Q4)
 
-Agreed: the lock stays `assumed_admitted_bundle`, because the activation prerequisites of
-ADR-046:79-83 are unmet:
+Agreed: the lock stays `assumed_admitted_bundle`, because one ADR-046:79-82 prerequisite is
+unmet:
 
 - :81, the workflow_spec reconcile, is done (section 3);
-- :82, the two #323 workflow bindings, is not in the admitted tree (section 4);
-- :83, the .github admission-gate verifier learning `reference_closure`, is Foundation's.
+- :82, the two #323 workflow bindings, is not in the admitted tree and stays a typed Unknown owned
+  by Quantum-L9/.github (section 4);
+- :83, the admission-gate verifier learning `reference_closure`, is closed on the .github side by
+  #360 (merged `6c3b93cea6996504a34ff9d8dfc375c521a5a193`).
 
-ADR-046:107 (the lock moves) stays open until :82 and :83 close.
+ADR-046:107 (the lock moves) stays open until :82 closes.
