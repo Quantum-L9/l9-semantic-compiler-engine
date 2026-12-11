@@ -575,7 +575,7 @@ def rehearse(
         return record
     fixture_schema: Mapping[str, Any] = schemas["fixture_ir"]
     if fixture_ir["schema"] == FIXTURE_IR_SCHEMA_V2:
-        # Quantum-L9/.github#367 (v3.57.0): v2 is read only for a v2 fixture document (candidate, not admitted).
+        # Quantum-L9/.github#369 (v3.57.0): v2 is read only for a v2 fixture document (candidate, not admitted).
         record["fixture_ir_schema"] = FIXTURE_IR_SCHEMA_V2
         v2_fixture_schema = schemas.get(FIXTURE_IR_V2_KEY)
         if v2_fixture_schema is None:

@@ -1,7 +1,7 @@
 """Stage 8 lowering (coordinator ruling L1): a fixture IR derived from the product's fixture cases.
 
 The product supplies ``fixture_cases`` and ``unresolved``, and may declare ``schema``: absent or
-``l9.fixture-ir/v1`` lowers to v1 exactly as before; ``l9.fixture-ir/v2`` (Quantum-L9/.github#367,
+``l9.fixture-ir/v1`` lowers to v1 exactly as before; ``l9.fixture-ir/v2`` (Quantum-L9/.github#369,
 candidate) lowers to v2, whose only difference is the optional context ``idempotency_key``; any schema
 this compiler does not bind is refused, never lowered under another const. The compiler derives every
 other block:
@@ -47,7 +47,7 @@ from ..engine.errors import SemanticCompilerError
 from .declared_sources import resolve_declared_source
 from .fixture_ir import FIXTURE_IR_SCHEMA as FIXTURE_IR_SCHEMA_V1
 
-# Semantic Foundation v3.57.0 candidate, Quantum-L9/.github#367 (option A, CNV-18; #304 via #346/#356):
+# Semantic Foundation v3.57.0 candidate, Quantum-L9/.github#369 (option A, CNV-18; #304 via #346/#356):
 # l9.schema/fixture-ir@2 is @1 plus the optional invocation-context ``idempotency_key``. Candidate
 # text, not admitted; bound by l9.binding/conformance-closure@2
 # (resources/conformance/FIXTURE_IR_V2.yaml) and read only when the product's fixture document

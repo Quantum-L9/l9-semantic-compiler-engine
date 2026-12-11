@@ -16,6 +16,9 @@ No release: no tag, no version bump. v0.21.0 is dispatched by the master after a
   `FIXTURE_IR_SCHEMAS`.
 - Re-bound (CTO DIRECTIVE B9) from the #356 candidate to the Semantic Foundation v3.57.0 release
   candidate, Quantum-L9/.github#367. The schema bytes did not change; only the binding's source moved.
+- #367 was closed; v3.57.0 is now the combined release candidate Quantum-L9/.github#369 (fixture-ir@2
+  plus CNV-17). The schema bytes are identical there (sha256, blob and HASHES entry), so only the
+  references moved (CTO DIRECTIVE B9).
 
 ## Operator decisions this lane executes (2026-12-10)
 
@@ -29,12 +32,12 @@ No release: no tag, no version bump. v0.21.0 is dispatched by the master after a
 
 | Field | Value |
 |---|---|
-| Repository | `Quantum-L9/.github`, pull request #367: Semantic Foundation v3.57.0, ADDITIVE SUCCESSOR CANDIDATE (not admitted), proposed decision record ADR-048; it applies the #304 candidate (#346, completed by #356) |
-| Head read | `70250cd678a5bb544ef59e22cae8c304fba824fb` (`git fetch origin pull/367/head`, read-only clone) |
+| Repository | `Quantum-L9/.github`, pull request #369: combined Semantic Foundation v3.57.0, ADDITIVE SUCCESSOR CANDIDATE (not admitted; the decision record is written at the v3.57.0 finalize). Subject 1 applies the #304 candidate (#346, completed by #356; first cut as #367, closed); subject 2 is CNV-17 |
+| Head read | `d8ad1454894df20046941ca3c7f4dc93a0ca067a` (`git fetch origin pull/369/head`, read-only clone); measured against main `e2e0bab` |
 | Schema file | `semantics/fixture_ir_v2.schema.yaml` |
-| Schema blob / sha256 | `dd42f11e07bb12a8c1d3f8a2e064b90fa61491c9` / `e513d69947877ac90c1d533f080ec80ecf87ec6ddf901ffd7e4d733ef5e3550f`: equal to the release's `HASHES.sha256` entry and byte-identical to the #346/#356 candidate bytes |
-| Release record | `docs/semantic-foundation/v3.57.0/HASHES.sha256` blob `e0cd3f59789cdd8fffb7c382f4d4c596359dd1f7`, sha256 `e33173527e83808828ba8d2c67958980ae33a0ed7c0821efab37980c1aac1876`; ADR-048 blob `c261763417aa36cce7ef59490c7fdc7a247640b9` |
-| Subject (per `RELEASE_VALIDATION.md`) | schemas `[fixture_ir_v2.schema.yaml]`; canonical_sources `[l9.source/ir-catalog@1]`; subject digest `sha256:16ca9937353cc5518a2cf6098146ff3f3036137264777e92a9d346020c1941c5` |
+| Schema blob / sha256 | `dd42f11e07bb12a8c1d3f8a2e064b90fa61491c9` / `e513d69947877ac90c1d533f080ec80ecf87ec6ddf901ffd7e4d733ef5e3550f`: equal to the release's `HASHES.sha256` entry and byte-identical to the #346/#356/#367 bytes |
+| Release record | `docs/semantic-foundation/v3.57.0/HASHES.sha256` blob `a4ae18d68f9664be85111dfe180ff03e81651bbe`, sha256 `aaf702863ae4e6d009dfa0d8d5b1b5207acc95bd1422f299bfebe7a5af7813f2` |
+| Subject 1 (per `RELEASE_VALIDATION.md`) | schemas `[fixture_ir_v2.schema.yaml]`; canonical_sources `[l9.source/ir-catalog@1]`; subject digest `sha256:16ca9937353cc5518a2cf6098146ff3f3036137264777e92a9d346020c1941c5`. Release subject (both): `sha256:6ffc2344b5af2bf1bf4a49f346949b6b646f24e59a026ac15e9f38bbb95b9c90` |
 | Delta vs `@1` (`8d9443ba…`) | byte diff equals the candidate's section 3.2 unified diff: `artifact_id` `@2`, `successor_of` `@1`, `canonical_source`, `purpose`, `witness`, `interim_law_input.follow_up`, `harness.context` prose, `properties.schema.const` `l9.fixture-ir/v2`, and `idempotency_key: {type: string}` on the four `context` descriptors (given step, `when`, `when.steps[]`, `expect.observations[]`). `required`, `semantic_rules` (38) and `enforcement` unchanged. |
 
 The `@1` schema at that head is byte-identical to the compiler's bound `fixture_ir.schema.yaml`.
@@ -48,7 +51,7 @@ Any wording the owner changes changes the bytes and the digest, and so needs a n
 | Path | Change |
 |---|---|
 | `src/l9_semantic_compiler/resources/conformance/fixture_ir_v2.schema.yaml` | new: the candidate bytes, verbatim |
-| `src/l9_semantic_compiler/resources/conformance/FIXTURE_IR_V2.yaml` | new: `l9.binding/conformance-closure@2`, `successor_of` `@1`, `authority_status: candidate_not_admitted`, source #367 (v3.57.0) head, sha256 + git blob pin |
+| `src/l9_semantic_compiler/resources/conformance/FIXTURE_IR_V2.yaml` | new: `l9.binding/conformance-closure@2`, `successor_of` `@1`, `authority_status: candidate_not_admitted`, source #369 (v3.57.0) head, sha256 + git blob pin |
 | `Repo.mk` | registers `tests/test_fixture_ir_v2.py` in `repo-test-fast` (`test_ci_selection_guard`) |
 | `src/l9_semantic_compiler/passes/fixture_lowering.py` | `schema` is no longer the literal `l9.fixture-ir/v1` (formerly :367): it is the product fixture document's declared `schema`. Absent or `l9.fixture-ir/v1` lowers exactly as before; `l9.fixture-ir/v2` lowers to v2; anything else is the typed refusal `fixture_document_schema_unknown`. No other block of the derivation changes. |
 | `src/l9_semantic_compiler/product/birth_closure.py` | `bound_fixture_ir_v2()` loads and digest-verifies the @2 record (a mismatch refuses, never falls back); `rehearsal_schemas` adds `fixture_ir_v2`; `_schema_bindings(..., fixture_ir_v2=True)` records `binding_ref` `@2`, `successor_of` `@1` and the `fixture_ir_v2` pin, with every `@1` entry unchanged. Only a v2 fixture IR sets it. |
