@@ -88,32 +88,35 @@ class) occurs on State main.
 
 ## Run 2: State main × this lane on B12's admitted pin
 
-This lane's branch merges B12 (SCE-REPIN, compiler#172, head `a42aacf`). That merge re-pins
-`resources/conformance/HARNESS_SURFACE_V2.yaml` to `authority_status: admitted`, source
+This lane stacks on B12 (SCE-REPIN r2, compiler#176, branch `claude/sce-repin-v3-55-r2`, head `94d9191`).
+B12 re-pins `resources/conformance/HARNESS_SURFACE_V2.yaml` to `authority_status: admitted`, source
 `.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b` v3.55.0, and leaves the schema bytes unchanged.
 
-Command: `tools/g1d_state_witness.sh <l9-state> 0672443 <compiler> e54fe2f <out> <python>`, with the same
+An earlier run of this section, on superseded B12 #172 (`a42aacf`) and State `0672443`, gave the same
+verdicts (receipt `sha256:ce5bc46b…`).
+
+Command: `tools/g1d_state_witness.sh <l9-state> ee0f468 <compiler> 3fffa32 <out> <python>`, with the same
 runner, pytest and Gate SDK as Run 1.
 
 | Component | Version |
 |---|---|
-| State | `06724437a98e382963f28e313ca4dff399cce5dc` (main; it moved from `3ec2157` between the runs) |
-| Compiler | `e54fe2fb851ee85865d8064901aeb7f3b2ffe964` (this lane merged with B12 `a42aacf`) |
+| State | `ee0f4684aad9087c2d22a3df624801d5fd9b4a84` (main; it moved from `3ec2157` between the runs) |
+| Compiler | `3fffa329d2ae94551677d1ab55af907765585f00` (this lane on B12 r2 `94d9191`) |
 
 | Result | Value |
 |---|---|
 | `birth-closure` exit | 0 (`status: closure_compiled`) |
 | `harness_surface_v2` binding in closure | ref `l9.harness-surface/v2`, digest `sha256:7d9cf953…5750`, source `.github@88f6f96` v3.55.0, **`admitted`** |
-| Closure | digest `sha256:65cd308b…3b6e`, `authority_status: candidate_not_admitted` (see below) |
+| Closure | digest `sha256:bbf2b1cc…73f9`, `authority_status: candidate_not_admitted` (see below) |
 | `driver_factory.data_files` | the same 3 files and digests as Run 1 (State did not change them) |
 | Harness files bound by the runner | 7 |
 | `l9-conformance-run` exit | 1 |
 | Cases | 131 pass |
 | Obligations | 24 pass, 7 unresolved |
 | Overall verdict | `unresolved`, `birth_passable=false`, grade `candidate_authority_rehearsal` |
-| Receipt | `receipt_digest` `sha256:ce5bc46be0ce14c32019c420c485df6b731cbf012f3c5bc9010f7c1137cebfeb` |
+| Receipt | `receipt_digest` `sha256:a129dc3915b927289828419a9c135ddba25529bf8016721194f6b4663f42d814` |
 
-Targeted tests on `e54fe2f`: `tests/test_harness_surface_v2_data_files.py`,
+Targeted tests on `3fffa32`: `tests/test_harness_surface_v2_data_files.py`,
 `tests/test_harness_data_files.py` and `tests/test_witness_state_unmodified.py` gave 42 passed.
 
 ### Remaining refusals after the admitted v2 pin
