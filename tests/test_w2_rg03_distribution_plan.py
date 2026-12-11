@@ -69,8 +69,11 @@ FIXTURE_ECOSYSTEM = {
 # sha256:9cbe8aa50e424971511cbcb3b6ad04654360f9bf19544417936ae66f05c876d1).
 # SCE-REPIN: the pin moved 575ed15e -> 88f6f96c, revision fields and derived digests only
 # (previous: sha256:9a54ebe900685a1e2b06e0c058409da915732196d1c2cfed70160952e4c517e6).
+# R1 v0.21.0 (B17, CNV-16): version 0.20.0 -> 0.21.0, version-only (previous:
+# sha256:b993d7a8ebc8fc9da95e11624b008813806c7c7d6d997d132fcc2a977cca5bec;
+# docs/release/v0.21.0/VERSION-RESTAMP.md).
 NODE_MANIFEST_DIGEST = (
-    "sha256:b993d7a8ebc8fc9da95e11624b008813806c7c7d6d997d132fcc2a977cca5bec"
+    "sha256:b735c71504acb3b85d8425527c5983132946f65efa26939e37e648ea1730eca7"
 )
 
 
