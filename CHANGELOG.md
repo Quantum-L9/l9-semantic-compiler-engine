@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Harness-surface v2 `data_files` activated against the admitted v3.55.0 pin (SCE-HSV2, B13):
+  State main `0672443` runs its conformance harness with the 3 declared data files present
+  (131 cases pass; 24 pass / 7 unresolved obligations). Negative tests cover a v2 surface whose
+  digest mismatches or drifts and a declared but absent data file. Evidence:
+  `docs/evidence/state-first/SCE-HSV2.md`.
+
 ## 0.20.0 (2026-12-09)
 
 Release notes: `docs/release/v0.20.0/RELEASE-NOTES.md`; delta inventory:
