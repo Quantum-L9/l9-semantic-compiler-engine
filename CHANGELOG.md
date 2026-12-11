@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.22.0 - DATE-AT-TAG
+
+Release notes: `docs/release/v0.22.0/RELEASE-NOTES.md`.
+
+Authority revision: `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b`
+
+HELD: the release-identity wrapper for the Semantic Foundation v3.57.0 content. It lands after that
+content and is not coherent before v3.57.0 is admitted (`.github` #369, #371). At admission the authority
+pin and this claim move together, the content PRs below merge, and `DATE-AT-TAG` becomes the
+release date before merge (Core's release engine publishes only a dated section). Published by
+Core's release engine (`l9 release DISPATCH=1`).
+
+- Version 0.22.0 in `pyproject.toml` and `SemanticCompiler.version`; version-only digest moves
+  re-recorded with their previous values (`docs/release/v0.22.0/VERSION-RESTAMP.md`).
+- Content, carried by its own PRs and not duplicated here: fixture-IR v2 under
+  conformance-closure@2 (#171, SCE-FIXIR2) and `product_authored_source` provenance (#175,
+  SCE-PROVENANCE, CNV-17).
+
 ## 0.21.0 - 2026-12-11
 
 Release notes: `docs/release/v0.21.0/RELEASE-NOTES.md`; version restamp proof:

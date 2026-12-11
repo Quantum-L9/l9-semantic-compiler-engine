@@ -55,6 +55,14 @@ baseline:
         running the same command on the same tree with only pyproject.toml and SemanticCompiler.version set back to
         0.20.0, which reproduces the prior baseline byte for byte (sha256
         15325881e44a64d1bc0d3fc413bda261542e0cda69e4ad61702790e092c58100; docs/release/v0.21.0/VERSION-RESTAMP.md)
+    - lane: R1 v0.22.0 release-identity wrapper (B17, v3.57.0)
+      reason: compiler version 0.21.0 -> 0.22.0; every artifact embeds generated_by.version and every receipt
+        producer_identity.version
+      command: python3 tests/fixtures/scu_2026_12/p2/compile_all.py tests/fixtures/scu_2026_12/p2/semantics.tar.gz
+        <empty workdir>, with the compiler installed editable from the release tree, run at 0.22.0
+      changed: artifact_sha256, digest and receipt_sha256 (337 entries each, no other line); version-only, the
+        prior baseline (sha256 439754b14d3ec6b46e3e2d7d88b6f29547dc5b0fb91ae6aa5dbb95b5f2bc9314) being the 0.21.0
+        output on base 0f3e789f (docs/release/v0.22.0/VERSION-RESTAMP.md)
 closure_census:
   profiles_with_contracts_and_invariants: 35
   not_closed_at_source_revision:
