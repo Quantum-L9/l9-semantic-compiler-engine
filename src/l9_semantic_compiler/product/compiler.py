@@ -143,16 +143,17 @@ from ..repo_contracts import REPO_CONTRACTS_FILE
 # A lock pinned to a prior canonical revision still resolves, but only through the historical-replay
 # pin table below (authority mode ``historical_replay``), never as current authority.
 #
-# This revision is Quantum-L9/.github main at 575ed15e (#335), the commit that admits v3.48.0
-# (ADR-045). It replaces the prior pin 95015fcb (v3.47.0, ADR-044), which replaced acbd296b
-# (v3.46.0), which replaced dcd9d009 (v3.36.0). No consumed catalog changes bytes between 95015fcb
-# and 575ed15e (v3.48.0 changes only semantics/ files this compiler does not consume), so every
-# pinned catalog keeps its 95015fcb coordinates. Later .github main revisions carry releases that
-# .github records as candidates, not admitted; they are not consumed. Four consumed catalogs differ
-# from dcd9d009 (binding_catalog.yaml, product_topology.schema.yaml, repository_registry.yaml,
-# technology_capabilities.yaml). Selecting this revision is the owner's decision, not evidence that
-# any particular release in its history is admitted.
-_CANONICAL_AUTHORITY_REVISION = "575ed15e534530ae9f94af3b50fbdd37a12535dc"
+# This revision is Quantum-L9/.github main at 88f6f96c (#349), the commit that admits v3.55.0
+# (ADR-046), the cumulative additive successor to v3.48.0 covering v3.49.0-v3.55.0 (semantics/
+# tree 4ab86c40). It replaces the prior pin 575ed15e (v3.48.0, ADR-045), which replaced 95015fcb
+# (v3.47.0, ADR-044), which replaced acbd296b (v3.46.0), which replaced dcd9d009 (v3.36.0). One
+# consumed catalog changes bytes between 575ed15e and 88f6f96c: binding_catalog.yaml (v3.50.0 adds
+# l9.binding/python-dependency-package@1, additive only); every other pinned catalog keeps its
+# 575ed15e coordinates. Four consumed catalogs differ from dcd9d009 (binding_catalog.yaml,
+# product_topology.schema.yaml, repository_registry.yaml, technology_capabilities.yaml). Selecting
+# this revision is the owner's decision, not evidence that any particular release in its history is
+# admitted.
+_CANONICAL_AUTHORITY_REVISION = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -201,8 +202,8 @@ _CANONICAL_CATALOG_PINS = {
     # structural contract, and the technology registry the binding's technologies must resolve in.
     _BINDING_CATALOG: (
         "l9.binding-catalog/global@1",
-        "55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1",
-        "sha256:443642128db793f544d1340ac9adff64a8f51e31af1e97a506640b9ffa9eb75c",
+        "454e3187b6ce46bd5669452b3f3bf844e97bf8fc",
+        "sha256:b33c06d191ab41f752886dba5f48b8e8191be33fb4aaa90f252ff275c2ceb9da",
     ),
     _IMPLEMENTATION_IR_SCHEMA_CATALOG: (
         "l9.schema/implementation-ir@1",
@@ -222,6 +223,11 @@ _CANONICAL_CATALOG_PINS = {
 # ``historical_replay``, see engine/registry.py), never as current authority and never mixed with the
 # current revision. The catalogs absent from a revision's overrides are byte-identical to the current
 # pin, so the current coordinates apply.
+_BINDING_CATALOG_AT_575ED15E = (
+    "l9.binding-catalog/global@1",
+    "55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1",
+    "sha256:443642128db793f544d1340ac9adff64a8f51e31af1e97a506640b9ffa9eb75c",
+)
 _HISTORICAL_REPLAY_CATALOG_PINS = {
     "dcd9d0092740756c19ac681d399bd438409bdc52": {
         _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
@@ -245,14 +251,20 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
             "sha256:93dbcfcb6416416e93cfedb6d14a1c0fb70e57a1403e2ae2e4af4db73e8521f7",
         ),
     },
-    # acbd296b (v3.46.0), the pin before 95015fcb: every consumed catalog is byte-identical at
-    # acbd296b, 95015fcb and 575ed15e, so no coordinate is overridden. A lock coherent at acbd296b resolves through
-    # this entry as a historical replay with the current coordinates, never as current authority.
-    "acbd296b0714d83000e4262c737e4aa34ace32d3": {},
-    # 95015fcb (v3.47.0), the pin before 575ed15e: every consumed catalog is byte-identical at
-    # both revisions, so no coordinate is overridden. A lock coherent at 95015fcb resolves through
-    # this entry as a historical replay with the current coordinates, never as current authority.
-    "95015fcb19fa5125073d38b1f706088676853598": {},
+    # acbd296b (v3.46.0), 95015fcb (v3.47.0) and 575ed15e (v3.48.0), the pins before 88f6f96c:
+    # every consumed catalog is byte-identical at all three, and 88f6f96c changes exactly one of
+    # them (binding_catalog.yaml), so each overrides that one catalog with its 575ed15e bytes,
+    # preserved under authority/replay/575ed15e/. A lock coherent at one of them resolves through
+    # its own entry as a historical replay, never as current authority.
+    "acbd296b0714d83000e4262c737e4aa34ace32d3": {
+        _BINDING_CATALOG: _BINDING_CATALOG_AT_575ED15E,
+    },
+    "95015fcb19fa5125073d38b1f706088676853598": {
+        _BINDING_CATALOG: _BINDING_CATALOG_AT_575ED15E,
+    },
+    "575ed15e534530ae9f94af3b50fbdd37a12535dc": {
+        _BINDING_CATALOG: _BINDING_CATALOG_AT_575ED15E,
+    },
 }
 
 
