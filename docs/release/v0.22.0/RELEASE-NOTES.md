@@ -13,6 +13,11 @@ Authority revision: `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b
 This is `_CANONICAL_AUTHORITY_REVISION` today (admitted v3.55.0). At v3.57.0 admission the pin moves
 and this claim moves with it, in the same commit.
 
+Admission subject (candidate, not admitted): the Semantic Foundation v3.57.0 release subject
+`sha256:6ffc2344b5af2bf1bf4a49f346949b6b646f24e59a026ac15e9f38bbb95b9c90` (subjects 1 and 2,
+`RELEASE_VALIDATION.md`), at `Quantum-L9/.github#369` head `d8ad1454894df20046941ca3c7f4dc93a0ca067a`,
+the subject #171 and #175 bind. Admission of exactly this subject is what this wrapper waits for.
+
 ## 1. Content
 
 The v3.57.0 content lands through its own PRs, not through this wrapper:
