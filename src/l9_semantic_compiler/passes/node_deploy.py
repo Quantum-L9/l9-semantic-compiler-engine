@@ -31,6 +31,7 @@ import copy
 import hashlib
 import json
 import re
+import tomllib
 from collections.abc import Mapping, Sequence
 from importlib import resources
 from typing import Any
@@ -666,6 +667,190 @@ def render_dockerfile(payload: Mapping[str, Any]) -> bytes:
         "CMD " + json.dumps(list(payload["command"])),
     ]
     return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Locked install closure (SCE-M2-LOCKED-INSTALL, CNV-16 qualifiability correction)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# The product's declared lock, beside its RepositorySpec. Read, never resolved: the closure below
+# is the locked graph walked from the distribution's declared dependencies, exactly as the lock
+# records it.
+DEPENDENCY_LOCK = "uv.lock"
+_LOCK_VERSION = 1
+_COMMIT_40 = re.compile(r"^[0-9a-f]{40}$")
+_HASH = re.compile(r"^sha256:[0-9a-f]{64}$")
+_LOCAL_SOURCES = ("editable", "virtual", "directory", "path")
+
+
+def _lock_refusal(reason: str, **diagnostics: Any) -> UnresolvedReference:
+    return UnresolvedReference(
+        reason, diagnostics={"lock": DEPENDENCY_LOCK, **diagnostics}
+    )
+
+
+def _marker_and(left: str | None, right: str | None) -> str | None:
+    if left is None:
+        return right
+    if right is None:
+        return left
+    return f"({left}) and ({right})"
+
+
+def _marker_or(markers: frozenset[str | None]) -> str | None:
+    """One PEP 508 marker for every path that reaches a package; ``None`` when one is unconditional."""
+    if None in markers:
+        return None
+    ordered = sorted(m for m in markers if m is not None)
+    if len(ordered) == 1:
+        return ordered[0]
+    return " or ".join(f"({m})" for m in ordered)
+
+
+def _quote_marker(marker: str) -> str:
+    # PEP 508 accepts either quote; the install line is single-quoted in the image, so a marker
+    # carries double quotes only. A marker that already holds both cannot be carried safely.
+    if '"' in marker and "'" in marker:
+        raise _lock_refusal("a locked marker mixes quote characters", marker=marker)
+    return marker.replace("'", '"')
+
+
+def locked_install_closure(
+    lock_bytes: bytes, *, distribution_name: str, extras: Sequence[str]
+) -> dict[str, list[str]]:
+    """The exact install closure *lock_bytes* records for one distribution and its extras.
+
+    Returns ``{"hashed": [...], "vcs": [...]}``. ``hashed`` holds one ``name==version`` line per
+    registry package, carrying the package's markers and every ``--hash`` the lock records (pip
+    ``--require-hashes`` input). ``vcs`` holds one ``name @ git+URL@<40-hex>`` requirement per git
+    package at the commit the lock resolved: pip's hash-checking mode cannot hash a VCS checkout,
+    and the immutable commit is that package's integrity binding (as in :mod:`.node_distribution`).
+
+    Nothing is resolved. The walk starts at the distribution's locked ``dependencies`` plus the
+    locked ``optional-dependencies`` of each requested extra, follows only edges the lock records,
+    and carries each edge's marker for pip to evaluate. Refused (``UnresolvedReference``), never
+    repaired: an unparseable or unknown-version lock, an absent distribution or extra, an edge to
+    a package the lock does not hold or holds twice, a registry package without a sha256 hash, a
+    git source without a 40-hex commit, and any other local source.
+    """
+    try:
+        document = tomllib.loads(lock_bytes.decode("utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise _lock_refusal("the lock is not readable TOML", error=str(exc)) from exc
+    if document.get("version") != _LOCK_VERSION:
+        raise _lock_refusal(
+            "the lock version is not one this binding reads",
+            version=document.get("version"),
+            expected=_LOCK_VERSION,
+        )
+    packages: dict[str, Mapping[str, Any]] = {}
+    for package in document.get("package") or []:
+        name = package.get("name") if isinstance(package, Mapping) else None
+        if not isinstance(name, str):
+            raise _lock_refusal("a locked package has no name", package=package)
+        key = _normalized(name)
+        if key in packages:
+            raise _lock_refusal(
+                "the lock holds a package more than once (a forked resolution)",
+                package=name,
+            )
+        packages[key] = package
+    root_key = _normalized(distribution_name)
+    root = packages.get(root_key)
+    if root is None or not any(
+        k in (root.get("source") or {}) for k in ("editable", "virtual")
+    ):
+        raise _lock_refusal(
+            "the lock does not hold the distribution as its own project",
+            distribution=distribution_name,
+        )
+
+    def edges(package: Mapping[str, Any], groups: Sequence[str]) -> list[Any]:
+        found = list(package.get("dependencies") or [])
+        optional = package.get("optional-dependencies") or {}
+        for group in groups:
+            if group not in optional:
+                raise _lock_refusal(
+                    "the lock records no such extra",
+                    package=package.get("name"),
+                    extra=group,
+                )
+            found += list(optional[group])
+        return found
+
+    reached: dict[str, frozenset[str | None]] = {}
+    pending: list[tuple[Any, str | None]] = [
+        (edge, None) for edge in edges(root, sorted(extras))
+    ]
+    while pending:
+        edge, inherited = pending.pop()
+        name = edge.get("name") if isinstance(edge, Mapping) else None
+        if not isinstance(name, str):
+            raise _lock_refusal("a locked dependency edge has no name", edge=edge)
+        key = _normalized(name)
+        target = packages.get(key)
+        if target is None:
+            raise _lock_refusal(
+                "a locked edge names a package the lock does not hold", package=name
+            )
+        marker = _marker_and(inherited, edge.get("marker"))
+        known = reached.get(key, frozenset())
+        if marker in known or None in known:
+            continue
+        reached[key] = known | {marker}
+        pending += [
+            (child, marker) for child in edges(target, sorted(edge.get("extra") or []))
+        ]
+    reached.pop(root_key, None)
+
+    hashed: list[str] = []
+    vcs: list[str] = []
+    for key in sorted(reached):
+        package = packages[key]
+        name, version = package["name"], package.get("version")
+        source = package.get("source") or {}
+        marker = _marker_or(reached[key])
+        suffix = "" if marker is None else f" ; {_quote_marker(marker)}"
+        if "registry" in source:
+            hashes = sorted(
+                {
+                    artifact.get("hash")
+                    for artifact in [
+                        package.get("sdist"),
+                        *(package.get("wheels") or []),
+                    ]
+                    if isinstance(artifact, Mapping)
+                    and artifact.get("hash") is not None
+                }
+            )
+            if not hashes or not all(
+                isinstance(h, str) and _HASH.fullmatch(h) for h in hashes
+            ):
+                raise _lock_refusal(
+                    "a locked registry package has no sha256 hash",
+                    package=name,
+                    hashes=hashes,
+                )
+            hashed.append(
+                f"{name}=={version}{suffix} " + " ".join(f"--hash={h}" for h in hashes)
+            )
+        elif "git" in source:
+            url, _, commit = str(source["git"]).partition("#")
+            if not _COMMIT_40.fullmatch(commit):
+                raise _lock_refusal(
+                    "a locked git package has no 40-hex commit",
+                    package=name,
+                    source=dict(source),
+                )
+            vcs.append(f"{name} @ git+{url.split('?', 1)[0]}@{commit}{suffix}")
+        else:
+            raise _lock_refusal(
+                "a locked package has a source this binding cannot pin",
+                package=name,
+                source=sorted(k for k in source if k in _LOCAL_SOURCES)
+                or sorted(source),
+            )
+    return {"hashed": hashed, "vcs": vcs}
 
 
 def deploy_record(emitted: Sequence[str]) -> dict[str, Any]:
