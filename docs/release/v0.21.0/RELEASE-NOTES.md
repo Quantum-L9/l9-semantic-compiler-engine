@@ -63,7 +63,8 @@ None is claimed here. They are run on the final head after the v3.57.0 re-pin.
 ## 4. Known open items
 
 - `tests/test_birth_ready.py::test_no_applicable_binding_is_a_typed_refusal` (in `REPO_TEST_SLOW`)
-  has failed on `main` since `a66b3764` (#176). The re-vendored `binding_catalog.yaml` now carries
-  `l9.binding/python-dependency-package@1` (`product_kind: dependency`), so the test's premise no
-  longer holds. It is routed to B9 as a FIX-FIRST lane and is not fixed on this branch.
+  went stale at `a66b3764` (#176). It was re-baselined to admitted v3.55.0 on `main` by #181
+  (SCE-STALE-TEST-01, B9, merge `3d94c71e`), test-only, and this branch carries it through the
+  merge. B9 is sweeping the remaining `REPO_TEST_SLOW` modules on `main`. Any fix is merged in
+  before R1 is coherent.
 - Audit: no independent audit PASS is claimed for this revision.
