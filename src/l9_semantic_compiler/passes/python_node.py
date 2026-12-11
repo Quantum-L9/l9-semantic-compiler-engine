@@ -25,6 +25,7 @@ from __future__ import annotations
 import ast
 import keyword
 import re
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -813,7 +814,7 @@ def _init_module(payload: Mapping[str, Any]) -> ast.Module:
     return ast.Module(
         body=[
             _docstring(
-                f"Generated Gate Node package for {payload['product_ref']!r}. Do not edit: regenerate.\n"
+                f"Generated Gate Node package for {payload['product_ref']!r}. Do not edit: regenerate."
             ),
             ast.ImportFrom(
                 module="composition",
@@ -1033,6 +1034,424 @@ _MODULES = {
 }
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Emission: ast -> source text that the organization lint preset accepts unchanged
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# The generated package is committed into the consumer repository, whose ``make check`` runs
+# ``ruff check`` and ``ruff format --check`` under the Core python-tooling preset (l9-ci-core
+# ``presets/python-tooling/ruff.toml``: line-length 100, lint E, F, B, I and UP). ``ast.unparse``
+# is not formatter-stable (single quotes, no wrapping, no import sections), so the modules are
+# printed by this emitter instead: isort sections and order, double quotes, the formatter's
+# right-hand split with a trailing comma when a bracket is exploded, and its blank-line rules.
+# It prints exactly the ast the builders return, so only layout and import order differ from
+# ``ast.unparse``; every name, constant and digest is the same node, and ``render_python`` still
+# compiles the result before returning it. No formatter is run.
+_LINE_LENGTH = 100
+_INDENT = "    "
+_ImportNode = ast.Import | ast.ImportFrom
+
+
+class _Group:
+    """A bracketed, comma-delimited sequence; ``optional`` brackets print only when split.
+
+    ``collection`` marks a literal (tuple, dict): once split, a literal with a comma is exploded one
+    item per line even when its items would fit on one line, as the formatter does for a bracket
+    that opens an atom. Call arguments and parameters are not literals and stay on one line when
+    they fit.
+    """
+
+    __slots__ = (
+        "opening",
+        "items",
+        "closing",
+        "one_tuple",
+        "optional",
+        "delimited",
+        "collection",
+    )
+
+    def __init__(
+        self,
+        opening: str,
+        items: Sequence[tuple],
+        closing: str,
+        *,
+        one_tuple: bool = False,
+        optional: bool = False,
+        delimited: bool = True,
+        collection: bool = False,
+    ) -> None:
+        self.opening = opening
+        self.items = tuple(items)
+        self.closing = closing
+        self.one_tuple = one_tuple
+        self.optional = optional
+        self.delimited = delimited
+        self.collection = collection
+
+
+def _unsupported(node: ast.AST) -> RenderFailed:
+    return RenderFailed(
+        "the emitter has no layout for this node",
+        diagnostics={"node": type(node).__name__},
+    )
+
+
+def _string(value: str) -> str:
+    """A string literal in the formatter's preferred quotes (double unless that adds escapes)."""
+    quote = "'" if value.count('"') > value.count("'") else '"'
+    out = []
+    for ch in value:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == quote:
+            out.append("\\" + ch)
+        elif ch in "\n\r\t":
+            out.append({"\n": "\\n", "\r": "\\r", "\t": "\\t"}[ch])
+        elif not ch.isprintable():
+            out.append(repr(ch)[1:-1])
+        else:
+            out.append(ch)
+    return quote + "".join(out) + quote
+
+
+def _flat(seq: tuple) -> str:
+    parts = []
+    for part in seq:
+        if isinstance(part, _Group):
+            body = ", ".join(_flat(item) for item in part.items)
+            if part.one_tuple:
+                body += ","
+            parts.append(body if part.optional else part.opening + body + part.closing)
+        else:
+            parts.append(part)
+    return "".join(parts)
+
+
+def _seq(node: ast.expr) -> tuple:
+    """The segments of one expression: text and the bracket groups the formatter may split."""
+    if isinstance(node, ast.Constant):
+        if isinstance(node.value, str):
+            return (_string(node.value),)
+        if node.value is None or isinstance(node.value, (bool, int)):
+            return (repr(node.value),)
+        raise _unsupported(node)
+    if isinstance(node, ast.Name):
+        return (node.id,)
+    if isinstance(node, ast.Attribute):
+        return (*_seq(node.value), "." + node.attr)
+    if isinstance(node, ast.Call):
+        items = [_seq(arg) for arg in node.args]
+        for kw in node.keywords:
+            items.append(
+                ("**", *_seq(kw.value))
+                if kw.arg is None
+                else (kw.arg + "=", *_seq(kw.value))
+            )
+        return (*_seq(node.func), _Group("(", items, ")"))
+    if isinstance(node, ast.Tuple):
+        return (
+            _Group(
+                "(",
+                [_seq(e) for e in node.elts],
+                ")",
+                one_tuple=len(node.elts) == 1,
+                collection=True,
+            ),
+        )
+    if isinstance(node, ast.Dict):
+        items = [
+            ("**", *_seq(v)) if k is None else (*_seq(k), ": ", *_seq(v))
+            for k, v in zip(node.keys, node.values, strict=True)
+        ]
+        return (_Group("{", items, "}", collection=True),)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return ("not ", *_seq(node.operand))
+    if (
+        isinstance(node, ast.Compare)
+        and len(node.ops) == 1
+        and isinstance(node.ops[0], ast.NotEq)
+    ):
+        return (*_seq(node.left), " != ", *_seq(node.comparators[0]))
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return (*_seq(node.left), " | ", *_seq(node.right))
+    if isinstance(node, ast.ListComp) and len(node.generators) == 1:
+        gen = node.generators[0]
+        body: tuple = (
+            *_seq(node.elt),
+            " for ",
+            *_seq(gen.target),
+            " in ",
+            *_seq(gen.iter),
+        )
+        for cond in gen.ifs:
+            body = (*body, " if ", *_seq(cond))
+        return (_Group("[", [body], "]", delimited=False),)
+    raise _unsupported(node)
+
+
+def _lines(seq: tuple, depth: int) -> list[str]:
+    """Print one logical line; split at its last bracket (the right-hand split) when too long."""
+    pad = _INDENT * depth
+    flat = pad + _flat(seq)
+    if len(flat) <= _LINE_LENGTH:
+        return [flat]
+    index = max((i for i, p in enumerate(seq) if isinstance(p, _Group)), default=None)
+    if index is None or not seq[index].items:
+        return [flat]
+    group = seq[index]
+    body = _body(group, depth + 1)
+    if group.optional and any(len(line) > _LINE_LENGTH for line in body):
+        return [flat]  # parentheses that would not make the value fit are not added
+    head = pad + _flat(seq[:index]) + group.opening
+    tail = pad + group.closing + _flat(seq[index + 1 :])
+    return [head, *body, tail]
+
+
+def _body(group: _Group, depth: int) -> list[str]:
+    joined = _INDENT * depth + ", ".join(_flat(item) for item in group.items)
+    if group.one_tuple:
+        joined += ","
+    if not group.delimited:
+        return [joined]
+    explode = group.collection and (len(group.items) > 1 or group.one_tuple)
+    if not explode and len(joined) <= _LINE_LENGTH:
+        return [joined]
+    if len(group.items) == 1 and not group.one_tuple:
+        return _lines(
+            group.items[0], depth
+        )  # no delimiter to split at: split the item itself
+    lines: list[str] = []
+    for item in group.items:
+        lines += _lines((*item, ","), depth)
+    return lines
+
+
+def _parenthesizable(value: ast.expr) -> tuple:
+    """A value the formatter may wrap in parentheses when it has no bracket of its own to split."""
+    seq = _seq(value)
+    if isinstance(seq[-1], _Group):
+        return seq
+    return (_Group("(", [seq], ")", optional=True, delimited=False),)
+
+
+def _docstring_lines(text: str, depth: int) -> list[str]:
+    pad = _INDENT * depth
+    body = text.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+    body = "\n".join(line.rstrip() for line in body.split("\n"))
+    if "\n" not in body.rstrip("\n"):
+        body = body.rstrip(
+            "\n"
+        )  # one line of content: the closing quotes stay on that line
+    if body.endswith('"'):
+        body += " "
+    parts = body.split("\n")
+    lines = []
+    for index, part in enumerate(parts):
+        content = (
+            ('"""' if index == 0 else "")
+            + part
+            + ('"""' if index == len(parts) - 1 else "")
+        )
+        lines.append(pad + content if content else "")
+    return lines
+
+
+def _parameters(args: ast.arguments) -> list[tuple]:
+    if args.posonlyargs or args.vararg or args.kwarg:
+        raise RenderFailed(
+            "the emitter has no layout for this signature", diagnostics={}
+        )
+
+    def one(arg: ast.arg, default: ast.expr | None) -> tuple:
+        if arg.annotation is None:
+            head: tuple = (arg.arg,)
+            return head if default is None else (*head, "=", *_seq(default))
+        head = (arg.arg, ": ", *_seq(arg.annotation))
+        return head if default is None else (*head, " = ", *_seq(default))
+
+    positional = args.args
+    defaults = [None] * (len(positional) - len(args.defaults)) + list(args.defaults)
+    params = [one(a, d) for a, d in zip(positional, defaults, strict=True)]
+    if args.kwonlyargs:
+        params.append(("*",))
+        params += [
+            one(a, d) for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True)
+        ]
+    return params
+
+
+def _statement(node: ast.stmt, depth: int) -> list[str]:
+    if isinstance(node, ast.Expr):
+        return _lines(_seq(node.value), depth)
+    if isinstance(node, ast.Assign) and len(node.targets) == 1:
+        return _lines(
+            (*_seq(node.targets[0]), " = ", *_parenthesizable(node.value)), depth
+        )
+    if isinstance(node, ast.Return):
+        if node.value is None:
+            return [_INDENT * depth + "return"]
+        return _lines(("return ", *_parenthesizable(node.value)), depth)
+    if isinstance(node, ast.Raise) and node.exc is not None and node.cause is None:
+        return _lines(("raise ", *_seq(node.exc)), depth)
+    if isinstance(node, ast.If) and not node.orelse:
+        return [
+            *_lines(("if ", *_seq(node.test), ":"), depth),
+            *_block(node.body, depth + 1),
+        ]
+    if isinstance(node, ast.FunctionDef) and not node.decorator_list:
+        returns = (" -> ", *_seq(node.returns)) if node.returns is not None else ()
+        header = (
+            "def " + node.name,
+            _Group("(", _parameters(node.args), ")"),
+            *returns,
+            ":",
+        )
+        return [*_lines(header, depth), *_block(node.body, depth + 1)]
+    raise _unsupported(node)
+
+
+def _is_docstring(node: ast.stmt) -> bool:
+    return (
+        isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+    )
+
+
+def _block(body: Sequence[ast.stmt], depth: int) -> list[str]:
+    lines: list[str] = []
+    for position, node in enumerate(body):
+        if position == 0 and _is_docstring(node):
+            lines += _docstring_lines(node.value.value, depth)  # type: ignore[attr-defined]
+        else:
+            lines += _statement(node, depth)
+    return lines
+
+
+def _natural(text: str) -> tuple:
+    return tuple(
+        (0, int(part), "") if part.isdigit() else (1, 0, part)
+        for part in re.split(r"(\d+)", text)
+        if part
+    )
+
+
+def _member_key(alias: ast.alias) -> tuple:
+    """isort's member order: CONSTANTS, then Classes, then everything else; case-insensitive."""
+    name = alias.name
+    if name.isupper() and len(name) > 1:
+        rank = 0
+    elif name[:1].isupper():
+        rank = 1
+    else:
+        rank = 2
+    return (rank, _natural(name.lower()), _natural(name), alias.asname or "")
+
+
+def _import_section(node: _ImportNode, first_party: frozenset[str]) -> int:
+    if isinstance(node, ast.ImportFrom) and node.level:
+        return 4  # local folder
+    module = node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
+    top = (module or "").split(".")[0]
+    if top == "__future__":
+        return 0
+    if top in sys.stdlib_module_names:
+        return 1
+    if top in first_party:
+        return 3
+    return 2  # third party
+
+
+def _import_lines(node: _ImportNode) -> list[str]:
+    def alias(a: ast.alias) -> str:
+        return a.name if a.asname is None else f"{a.name} as {a.asname}"
+
+    if isinstance(node, ast.Import):
+        return [f"import {alias(a)}" for a in node.names]
+    module = "." * node.level + (node.module or "")
+    names = sorted(node.names, key=_member_key)
+    flat = f"from {module} import " + ", ".join(alias(a) for a in names)
+    if len(flat) <= _LINE_LENGTH:
+        return [flat]
+    return [
+        f"from {module} import (",
+        *[f"{_INDENT}{alias(a)}," for a in names],
+        ")",
+    ]
+
+
+def _import_block(
+    imports: Sequence[_ImportNode], first_party: frozenset[str]
+) -> list[str]:
+    """isort's layout: sections in order, straight imports before from-imports, sorted by module."""
+    sections: dict[int, list[_ImportNode]] = {}
+    for node in imports:
+        if isinstance(node, ast.Import) and len(node.names) != 1:
+            raise _unsupported(node)
+        sections.setdefault(_import_section(node, first_party), []).append(node)
+
+    def key(node: _ImportNode) -> tuple:
+        if isinstance(node, ast.Import):
+            return (0, _natural(node.names[0].name.lower()), "", ())
+        module = "." * node.level + (node.module or "")
+        first = min((_member_key(a) for a in node.names), default=())
+        return (1, _natural(module.lower()), module, first)
+
+    lines: list[str] = []
+    for section in sorted(sections):
+        if lines:
+            lines.append("")
+        for node in sorted(sections[section], key=key):
+            lines += _import_lines(node)
+    return lines
+
+
+def _emit_module(tree: ast.Module, first_party: frozenset[str]) -> str:
+    """The module's source in the formatter's layout, with its imports in isort's order."""
+    body = list(tree.body)
+    lines: list[str] = []
+    if body and _is_docstring(body[0]):
+        lines += _docstring_lines(body.pop(0).value.value, 0)  # type: ignore[attr-defined]
+    imports: list[_ImportNode] = []
+    while body:
+        head = body[0]
+        if not isinstance(head, (ast.Import, ast.ImportFrom)):
+            break
+        imports.append(head)
+        body.pop(0)
+    if any(isinstance(n, (ast.Import, ast.ImportFrom)) for n in body):
+        raise RenderFailed("imports must lead the generated module", diagnostics={})
+    if imports:
+        if lines:
+            lines.append("")
+        lines += _import_block(imports, first_party)
+    previous: ast.stmt | None = None
+    for node in body:
+        if lines:
+            compound = isinstance(node, ast.FunctionDef) or isinstance(
+                previous, ast.FunctionDef
+            )
+            lines += [""] * (2 if compound else (1 if previous is None else 0))
+        lines += _statement(node, 0)
+        previous = node
+    return "\n".join(lines) + "\n"
+
+
+def _first_party(node: Mapping[str, Any]) -> frozenset[str]:
+    """Top-level packages the node distribution ships: the generated package and bound sources."""
+    tops = {node["package"]}
+    for entry in node.get("inbound") or []:
+        for key in ("implementation_module", "registration_module"):
+            tops.add(entry[key].split(".")[0])
+    runtime = node.get("runtime") or {}
+    for obj in runtime.get("objects") or []:
+        if obj.get("kind") == "product":
+            tops.add(obj["module"].split(".")[0])
+    return frozenset(tops)
+
+
 def render_python(payload: Mapping[str, Any]) -> bytes:
     """Render one module of a lowered Node package; the source is re-parsed before it is returned."""
     kind = payload.get("module")
@@ -1040,7 +1459,7 @@ def render_python(payload: Mapping[str, Any]) -> bytes:
     if builder is None:
         raise RenderFailed("unknown Python module kind", diagnostics={"module": kind})
     tree = ast.fix_missing_locations(builder(payload["node"]))
-    text = ast.unparse(tree) + "\n"
+    text = _emit_module(tree, _first_party(payload["node"]))
     try:
         compile(text, f"<{kind}>", "exec", dont_inherit=True)
     except SyntaxError as exc:

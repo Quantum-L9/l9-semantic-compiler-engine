@@ -84,9 +84,18 @@ BASE_NODE_SELECTION = {
 # SCE-REPIN: the pin moved 575ed15e -> 88f6f96c; revision fields and derived digests only. Previous
 # values, same order: a4fe4ae4…, 37036fd5…, 693d8ba0…, 5ebe785e…, sha256:1defd694…
 # (field-diff proof: docs/evidence/state-first/SCE-REPIN.md).
+# SCE-G8-NODE-LINT re-pin, on top of SCE-REPIN: the generated node modules are now emitted in the
+# Core Ruff layout, so their bytes, and therefore the node artifact manifest's digest, moved. Only
+# closure.json and BASE_NODE_MANIFEST change, and closure.json differs only in fields derived from
+# that manifest digest: artifact_manifest_digest, the node receipt's output digest, and
+# receipt_digest and receipt_identity. Every other closure file and the requirements are unchanged.
+# Proof: the closure built before and after this change, diffed field by field
+# (docs/campaigns/state-first/SCE-G8-NODE-LINT.md). Previous values, in that order:
+# 22132607c1c069c1c2424e07791fb7aca4abc30aa78168f8cc0cfb143252ed2b,
+# sha256:4b4c7819d7c5bc1485d93cdb659077bbe9375b184138f771fce36e44f04a9543.
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "22132607c1c069c1c2424e07791fb7aca4abc30aa78168f8cc0cfb143252ed2b"
+        "a928672cd87ceb334ad5a2535962f1cd2d58d1521c4bca76e4ec8efedf21a50d"
     ),
     "conformance-ir.json": (
         "f88dcdf19d5326c9c9111ce9f6036da1595b77f13d91dcb183bb22252fcf0c51"
@@ -111,7 +120,7 @@ BASE_NODE_REQUIREMENTS = (
     "02fd356a57b6140a399e0a76bf13f3506768d15fb481d2cf0631d45f9f40c06f"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:4b4c7819d7c5bc1485d93cdb659077bbe9375b184138f771fce36e44f04a9543"
+    "sha256:0cf82f920f93d97fa9b79e075a7c57865f9b1ae4358fcd85807077c179546178"
 )
 
 
