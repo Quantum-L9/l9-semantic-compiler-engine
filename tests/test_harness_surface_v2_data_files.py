@@ -1,7 +1,7 @@
 """G1-D: ``l9.harness-surface/v2`` declares the product files a conformance harness reads.
 
 Quantum-L9/.github#306 adds the optional ``data_files`` to ``l9.schema/harness-surface@2``
-(Semantic Foundation v3.51.0, ADDITIVE SUCCESSOR CANDIDATE, not admitted). The compiler:
+(Semantic Foundation v3.51.0; admitted through v3.55.0 at 88f6f96c, ADR-046). The compiler:
 
 * checks every added rule (form, existence outside the harness root without a symlink, emission);
 * emits exactly the declared files into the closure's ``driver_factory.data_files``, each bound by
@@ -116,7 +116,10 @@ def test_the_v2_pin_is_byte_exact_and_candidate():
     ).hexdigest()
     assert blob == pin["git_blob_sha1"]
     assert _sha256(raw) == pin["digest"]
-    assert record["authority_status"] == "candidate_not_admitted"
+    # SCE-REPIN: admitted through v3.55.0 at 88f6f96c (ADR-046:50); the bytes are unchanged.
+    assert record["authority_status"] == "admitted"
+    assert record["source"]["revision"] == "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+    assert record["source"]["release"] == "v3.55.0"
     assert schema["artifact_id"] == "l9.schema/harness-surface@2"
     assert schema["properties"]["schema"]["const"] == HARNESS_SURFACE_SCHEMA_V2
     # Every declared rule has a check, so none is silently skipped.
@@ -368,7 +371,8 @@ def test_the_state_v2_closure_carries_every_declared_data_file(built_v2):
     ]
     pin = closure["schema_binding"]["schemas"][HARNESS_SURFACE_V2_KEY]
     assert pin["ref"] == HARNESS_SURFACE_SCHEMA_V2
-    assert pin["authority_status"] == "candidate_not_admitted"
+    assert pin["authority_status"] == "admitted"
+    assert pin["source"]["revision"] == "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
     assert closure["authority_status"] == "candidate_not_admitted"
 
 
