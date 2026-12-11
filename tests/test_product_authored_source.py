@@ -25,6 +25,8 @@ import pytest
 
 from l9_semantic_compiler.engine.errors import InvalidRequest
 from l9_semantic_compiler.passes.product_authored_source import (
+    ADMISSION,
+    ADMITTED,
     PENDING,
     PRODUCT_AUTHORED_SOURCE_PENDING_ADMISSION_GATE,
     ROLES,
@@ -137,6 +139,24 @@ def test_pending_without_the_gate_is_inactive_and_an_unknown_gate_is_refused():
     assert product_authored_active(GATE) is True
     with pytest.raises(InvalidRequest):
         product_authored_active("l9.semantic-compiler.gate/something-else@1")
+
+
+def test_admission_is_the_one_switch(tmp_path, monkeypatch):
+    # The flip admission makes: status `admitted` applies the class with no gate, everywhere.
+    repo, spec = _product(tmp_path)
+    monkeypatch.setitem(ADMISSION, "status", ADMITTED)
+    assert product_authored_active() is True
+    assert declared_root_failures(spec, repo) == []
+    # A malformed status is refused, never read as either state.
+    monkeypatch.setitem(ADMISSION, "status", "maybe")
+    with pytest.raises(InvalidRequest):
+        product_authored_active()
+
+
+def test_the_admission_record_is_returned_as_a_copy():
+    record = admission_record()
+    record["status"] = ADMITTED
+    assert admission_record()["status"] == PENDING
 
 
 # --- positive ------------------------------------------------------------------------------------
