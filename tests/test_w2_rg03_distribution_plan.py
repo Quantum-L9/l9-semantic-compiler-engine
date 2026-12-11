@@ -67,8 +67,10 @@ FIXTURE_ECOSYSTEM = {
 # sha256:f486a5adc9ef6474712a738d14787a4ce155fb14bac525003c9aee702029f2f6
 # SCE-REL MR14 (A): version 0.19.0 -> 0.20.0, version-only (previous:
 # sha256:9cbe8aa50e424971511cbcb3b6ad04654360f9bf19544417936ae66f05c876d1).
+# SCE-REPIN: the pin moved 575ed15e -> 88f6f96c, revision fields and derived digests only
+# (previous: sha256:9a54ebe900685a1e2b06e0c058409da915732196d1c2cfed70160952e4c517e6).
 NODE_MANIFEST_DIGEST = (
-    "sha256:9a54ebe900685a1e2b06e0c058409da915732196d1c2cfed70160952e4c517e6"
+    "sha256:b993d7a8ebc8fc9da95e11624b008813806c7c7d6d997d132fcc2a977cca5bec"
 )
 
 
