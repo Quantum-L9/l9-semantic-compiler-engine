@@ -295,6 +295,18 @@ store alone give the same results. `test_scu_p3_successor_consumption` now asser
 shipped state. Pending behaviour is still proven with an explicit `None` admission, and an authority
 that does not declare the admitted model is refused.
 
+**Coordination with Quantum-L9/.github#360** (the ADR-046:83 verifier correction, read at its
+head `afd4116825f3d868c8d5ba24084639cb36a49a71`). It changes only:
+
+- `.claude/skills/l9-projection-admission/SKILL.md`;
+- `.claude/skills/l9-projection-admission/scripts/verify_admission_evidence.py`;
+- the verifier's tests;
+- `docs/campaigns/foundation-12-10/lanes/FND-L4.md`.
+
+`git diff 88f6f96c afd4116 -- semantics` is empty, so the selector-model coordinate this
+activation reads is unchanged. ADR-046:83 stays open until #360 is admitted; it is Foundation's,
+not this lane's.
+
 ## 12. CTO ANSWER: harness-surface@2 pin record
 
 `src/l9_semantic_compiler/resources/conformance/HARNESS_SURFACE_V2.yaml` changes:
@@ -352,6 +364,31 @@ dropped or loosened to "any refusal".
 | `test_scu_a4…::test_witness_statuses_match_the_hand_derived_expectations[W-COG/C1]` | test defect (hand-derived fixture) | `applicable_bindings: []`; non-forbidden obligations UNSATISFIED | fixture re-derived by hand (rationale in the fixture header): the binding applies (`applies_to.product_kind` = `product.kind` = dependency); none of its maps, target or rules names a dependency-package@1 token, so all 10 non-forbidden obligations are UNRESOLVED; forbidden records unchanged |
 | `test_scu_a4…::test_no_binding_or_binding_kind_is_added_to_the_catalog` | test defect: count of the admitted catalog | `len == 7` | 8 unique ids including `python-dependency-package@1` (admitted .github content, not an A4 addition); families unchanged; the blob is the pin |
 | `test_scu_w2_rg02…::test_the_carried_candidate_catalog_is_the_audited_blob` | test defect | admitted catalog does not carry the binding | the admitted catalog blob equals the carried #316 candidate blob `454e3187` and the pin; it names the binding exactly once |
+
+**The .github lines that changed each expectation (CTO DIRECTIVE).** Every line cited is in
+`Quantum-L9/.github@88f6f96c:semantics/binding_catalog.yaml` (blob `454e3187`), the
+`l9.binding/python-dependency-package@1` entry at lines 188-273. That entry is absent at 575ed15e
+(blob `55ba048e`), where the catalog ends its target bindings with `python-gate-node@1` at line 154.
+
+| Test | Changed by (88f6f96c `binding_catalog.yaml`) |
+|---|---|
+| `test_2_dependency_selects_the_admitted_dependency_binding` | :188 `id: l9.binding/python-dependency-package@1`; :195-196 `applies_to.product_kind: dependency` (the unique applicable entry) |
+| `test_2_dependency_never_falls_back_to_a_node_binding` | :188, :195-196; :192-194 `target {technology: python, semantic_profile: dependency_package}`; node binding :154, `applies_to` node at :162-163, is unchanged |
+| `test_2_dependency_closure_refuses_at_the_binding_stage` | :195-196: the applicable dependency binding the refusal names; :162-163 python-gate-node@1 applies to node |
+| `test_4_synthetic_dependency_selection_takes_technology_from_the_binding` | :188, :195-196: a second applicable dependency binding beside the synthetic one, hence ambiguity |
+| `test_cli_dependency_refusal_shape_is_frozen` | :195-196 (selected); :262 `emits_no_composition_root_…_consumer_owns_the_process_lifecycle` with no `maps.composition_root` in :197-202, hence the `#composition_root` refusal (ADR-046:87) |
+| `test_cli_explicit_node_binding_for_a_dependency_is_a_typed_refusal` | :195-196, :162-163 |
+| `test_witness_statuses_match_the_hand_derived_expectations[W-COG/C1]` | :195-196 (applies to the Cog `product.kind: dependency`); :192-202 `target`/`maps` and :255-273 `rules` name no dependency-package@1 obligation token |
+| `test_no_binding_or_binding_kind_is_added_to_the_catalog` | :188: the eighth `bindings` entry |
+| `test_the_carried_candidate_catalog_is_the_audited_blob` | the whole file: blob `454e3187` = the #316 candidate blob |
+
+Every legitimate refusal and negative test is kept:
+
+- the node binding for a dependency is still refused (now `TARGET_CAPABILITY_INSUFFICIENT`);
+- an omitted binding over two applicable bindings is still refused (`AMBIGUOUS_SEMANTICS`);
+- the CLI still refuses (exit 2), with every refusal named;
+- the Gate-action dependency refusals (test 5) and the dependency-binding-for-a-node refusal are
+  unchanged.
 
 **Peer impact.** `test_cli_dependency_refusal_shape_is_frozen` is the l9-repo-template peer's
 interface freeze (CTO DIRECTIVE DEP-C). A dependency `birth-closure` with `--target-binding`
