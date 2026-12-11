@@ -72,12 +72,19 @@ _W2_TOPOLOGY = Path(
 # (inputs[1]) and the profile digest (field-diff proof: docs/evidence/state-first/SCE-REPIN.md).
 # Previous IR 481dcc1be35c9d0fb1fc7ea990f3e943b8b3a9de6c62db754489c9a0fb912e22, receipt
 # 60b0f50afedb6b80868a3893f1be206b995246635b98e356cd03563921366b27.
-_V1_IR_SHA256 = "1938c5e82a7ab1076c038363fc57993edbd5c1a5bfd482d8c3dafe8412bd1e02"
+# R1 v0.21.0 (B17, CNV-16): version 0.20.0 -> 0.21.0, version-only (previous IR
+# 1938c5e82a7ab1076c038363fc57993edbd5c1a5bfd482d8c3dafe8412bd1e02, receipt
+# 749ad4bfdc2fa707edbe8f3991626b2115f9690aa6e1c060ace13551cf25a147;
+# docs/release/v0.21.0/VERSION-RESTAMP.md).
+_V1_IR_SHA256 = "f3295ce637c4873fcd7fcd2a7c8086a219b8fbc58f0310a7fa667b41d75945a5"
 # Re-pinned by W2-3 for the same cause: the receipt's only moved fields are derived from the two
 # digests above (inputs[0].digest, output.digest, receipt_digest, receipt_identity). Previous pin
 # (origin/main 5b59a66): 347c44f1b4816619720a9498ec9fd160fa28beb3ab211ea1785fa77dd050d9e4
 # Previous pin (SCE-REL AUTHORITY-REPIN): bfc7bb0ef2a7d885ddfe778d2f4e40314dff701c1b43842ab676f46b3f2e790a
-_V1_RECEIPT_SHA256 = "749ad4bfdc2fa707edbe8f3991626b2115f9690aa6e1c060ace13551cf25a147"
+# R1 v0.21.0 (B17, CNV-16): version 0.20.0 -> 0.21.0, version-only (previous:
+# 749ad4bfdc2fa707edbe8f3991626b2115f9690aa6e1c060ace13551cf25a147;
+# docs/release/v0.21.0/VERSION-RESTAMP.md).
+_V1_RECEIPT_SHA256 = "2540bd4297b78d2e6d482e790531582afd073f9e19d81b3219c3471103f77d62"
 
 _V2_SCHEMA_TEXT = r"""schema: l9.schema-definition/v1
 canonical: true

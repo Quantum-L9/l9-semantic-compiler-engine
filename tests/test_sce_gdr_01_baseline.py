@@ -37,7 +37,9 @@ from l9_semantic_compiler.product import compiler as product_compiler
 
 ROOT = Path(__file__).resolve().parents[1]
 # SCE-REL MR14 (A): restamped to 0.20.0; the baseline was recorded at v0.19.0 (docstring).
-BASELINE_VERSION = "0.20.0"
+# R1 v0.21.0 (B17, CNV-16): restamped 0.20.0 -> 0.21.0, version-only
+# (docs/release/v0.21.0/VERSION-RESTAMP.md).
+BASELINE_VERSION = "0.21.0"
 ADMITTED_REVISION = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
 
 # Admitted authority bytes in the realization closure, at the baseline: path -> (sha256, blob).

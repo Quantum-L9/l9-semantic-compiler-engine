@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.21.0 - DATE-AT-TAG
+
+Release notes: `docs/release/v0.21.0/RELEASE-NOTES.md`; version restamp proof:
+`docs/release/v0.21.0/VERSION-RESTAMP.md`; content ledger and qualification:
+`docs/campaigns/state-first/R1-V0.21.0-PREP.md`.
+
+Authority revision: `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b`
+
+HELD: staged until Semantic Foundation v3.57.0 is admitted (`.github` #370 -> #369). At admission
+the authority pin and this claim move together, and `DATE-AT-TAG` becomes the release date before
+merge: Core's release engine publishes a version only from its dated section. Untagged; the
+release is published by Core's release engine (`l9 release DISPATCH=1`) on CTO GO, not by a
+hand-cut tag. Republished after SCE release enrollment; supersedes #182.
+
+One coherent release (settled decision CNV-16): only the authorized corrections listed here, no
+unrelated features.
+
+- Version 0.21.0 in `pyproject.toml` and `SemanticCompiler.version`. Every artifact embeds the
+  compiler version, so the version-only digest moves are re-recorded with their previous values
+  (`docs/release/v0.21.0/VERSION-RESTAMP.md`).
+- Authority repin (SCE-REPIN, B12, #176, merge `5226b027`): `_CANONICAL_AUTHORITY_REVISION` moves
+  from `575ed15e` (v3.48.0, ADR-045) to `88f6f96c` (admitted v3.55.0, ADR-046); `575ed15e`,
+  `95015fcb` and `acbd296b` are historical replays.
+- Harness-surface v2 `data_files` on the admitted v3.55.0 pin, with State conformance evidence and
+  negatives (SCE-HSV2, B13, #178, merge `1b416f3e`).
+- **Breaking (node products):** the node image installs exactly the closure the product's
+  `uv.lock` records: registry packages with `pip --require-hashes --no-deps`, and git packages at
+  their locked 40-hex commit. A node product without `uv.lock` beside its RepositorySpec gets no
+  Dockerfile (typed Unknown `packaging.dependency_lock`), and a stale lock is refused
+  (SCE-M2-LOCKED-INSTALL, #180, merge `2b315b9b`).
+- Generated node modules pass the Core Ruff preset (SCE-G8-NODE-LINT, #179, merge `ef04920f`).
+- Fixture-IR schema dispatch with only `l9.fixture-ir/v1` bound (C2 base, #170, `00310d5`).
+- Harness-surface v2 `data_files` reach the independent runner (G1-D) and the packaged profile
+  catalog root (G8) (#165, `c45df60`).
+- CI: `governance-pr.yml` receives `L9_GITHUB_READ_TOKEN` (#166, `7e65737`); governance reusable
+  workflow pins bumped (#63 `c11c406`, #64 `2a8fc06`).
+- Release enrollment in Core's centralized release engine (`.l9/release.json`, l9.release/v1,
+  python-uv); CHANGELOG headings in the engine's `## X.Y.Z - YYYY-MM-DD` format; the stale
+  birth-ready test re-baselined to admitted v3.55.0 (SCE-RELEASE-ENROLL, #183, merge `eb102b9e`;
+  SCE-STALE-TEST-01, #181, merge `3d94c71e`).
+
 ## 0.20.0 - 2026-12-09
 
 Release notes: `docs/release/v0.20.0/RELEASE-NOTES.md`; delta inventory:

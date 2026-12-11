@@ -80,8 +80,11 @@ def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tm
     # fields, compiler.profile_digest, manifest_digest and digests derived from them differ, so
     # this digest moved from sha256:5003ac5e9c3ad54c9d08d33d59bf9544a459f8077c85c8e2e1bf8ad4cf079e6b
     # (field-diff proof: docs/evidence/state-first/SCE-REPIN.md).
+    # R1 v0.21.0 (B17, CNV-16): version 0.20.0 -> 0.21.0, version-only, moved this digest from
+    # sha256:440fcd68a9374294a16117e5a6b1015981be3713a3d77d66d41906b826103447
+    # (docs/release/v0.21.0/VERSION-RESTAMP.md).
     assert document["digests"]["conformance_ir"] == (
-        "sha256:440fcd68a9374294a16117e5a6b1015981be3713a3d77d66d41906b826103447"
+        "sha256:2baff0f816d2310ca9bd188cfe5030a21909b5b4895eb51aac9b8202be1ef98b"
     )
     assert sorted(p.name for p in (tmp_path / "suite").iterdir()) == [
         "conftest.py",
