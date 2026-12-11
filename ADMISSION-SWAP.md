@@ -16,22 +16,27 @@ Result: every pin byte in the PR already equals the current candidate. Re-pin = 
 ## Bytes that change at admission
 
 `<ADM_SHA>` = the `.github` main commit that admits v3.57.0. `<ADM_DATE>` = its date. `<ADR>` = the
-decision record. The admitted value of `authority_status` is not settled anywhere in this repo
-(precedent `HARNESS_SURFACE_V2.yaml:12-15` kept `candidate_not_admitted` after v3.51.0 was admitted);
-it is the CTO's relay (CTO-QUESTION STN-L3-Q1).
+decision record. Only `<ADM_SHA>` and `<ADM_DATE>` remain open (CTO ANSWER STN-L3-Q1 = STN-D25).
+
+Settled values (STN-D25), precedent SCE main `0f3e789`
+`src/l9_semantic_compiler/resources/conformance/HARNESS_SURFACE_V2.yaml:16-21` (the SCE-REPIN admission
+of v3.55.0 changed exactly `authority_status`, `source.revision`, `source.release`,
+`source.release_status` and the header comment): `authority_status: admitted`,
+`release_status: ADMITTED ADDITIVE SUCCESSOR`. (An earlier draft of this file cited the
+`candidate_not_admitted` form of that record from this PR's older base; SCE main has since admitted it.)
 
 | file:line | current | at admission |
 |---|---|---|
-| `src/l9_semantic_compiler/resources/conformance/FIXTURE_IR_V2.yaml:24` | `authority_status: candidate_not_admitted` | relayed admitted status (Q1) |
+| `src/l9_semantic_compiler/resources/conformance/FIXTURE_IR_V2.yaml:24` | `authority_status: candidate_not_admitted` | `authority_status: admitted` |
 | `…/FIXTURE_IR_V2.yaml:28` | `revision: d8ad1454894df20046941ca3c7f4dc93a0ca067a` | `revision: <ADM_SHA>` |
-| `…/FIXTURE_IR_V2.yaml:27` | `pull_request: '369'` | unchanged, or the finalize PR if the relay names it |
-| `…/FIXTURE_IR_V2.yaml:30` | `release_status: ADDITIVE SUCCESSOR CANDIDATE` | admitted release status per relay |
+| `…/FIXTURE_IR_V2.yaml:27` | `pull_request: '369'` | unchanged (precedent record carries no pull_request; keep as provenance) |
+| `…/FIXTURE_IR_V2.yaml:30` | `release_status: ADDITIVE SUCCESSOR CANDIDATE` | `release_status: ADMITTED ADDITIVE SUCCESSOR` |
 | `…/FIXTURE_IR_V2.yaml:31-34` | `release_hashes` blob `a4ae18d6…` / sha256 `aaf70286…` | re-measure at `<ADM_SHA>`; change only if the finalize rewrote HASHES.sha256 |
 | `…/FIXTURE_IR_V2.yaml:3-11,19` | comment: "release candidate … (head d8ad145) … NOT admitted" | admitted at `<ADM_SHA>`, `<ADR>`, `<ADM_DATE>` |
 | `tests/test_fixture_ir_v2.py:56` | comment "#369 head d8ad145" | `<ADM_SHA>` |
-| `tests/test_fixture_ir_v2.py:143` | `== "candidate_not_admitted"` | relayed status |
-| `tests/test_fixture_ir_v2.py:317` | `== "candidate_not_admitted"` | relayed status |
-| `tests/test_fixture_ir_v2.py:461` | `== "candidate_not_admitted"` (closure) | relayed status |
+| `tests/test_fixture_ir_v2.py:143` | `== "candidate_not_admitted"` | `== "admitted"` |
+| `tests/test_fixture_ir_v2.py:317` | `== "candidate_not_admitted"` | `== "admitted"` |
+| `tests/test_fixture_ir_v2.py:461` | `== "candidate_not_admitted"` (closure) | `== "admitted"` |
 | `src/l9_semantic_compiler/passes/fixture_lowering.py:52` | "text, not admitted" | admitted at `<ADM_SHA>` |
 | `src/l9_semantic_compiler/product/rehearsal.py:578` | "(candidate, not admitted)" | admitted |
 | `docs/campaigns/CONV-STATE-12-10/C2-FIXIR2.md:3,31,35,36,54` | HELD / candidate / head `d8ad145` | admitted, `<ADM_SHA>`, `<ADM_DATE>` |
