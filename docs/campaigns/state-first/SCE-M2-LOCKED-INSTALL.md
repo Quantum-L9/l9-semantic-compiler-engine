@@ -114,7 +114,19 @@ New tests:
 - The State specimen's Dockerfile and deployment profile are byte-identical across two node builds
   (existing `test_state_deploy_artifacts_are_byte_deterministic`, now over the locked install).
 
-## Verification (this session, head of this branch)
+## Verification after merging main `1b416f3` (#179 SCE-G8-NODE-LINT, #178)
+
+The merge was clean, with no conflict, and needed no rebase. M2 re-pins no digest:
+`tests/test_dependency_realization_seam.py` (#179's `BASE_NODE_MANIFEST` / `closure.json`) passes
+unchanged on top of #179's values. Its State product declares no `node_runtime`, so no Dockerfile
+enters that closure.
+
+I ran the `repo-test-fast` selection plus every node-birth and Dockerfile module (131 modules).
+Result: 2539 passed, 7 skipped, 1 xfailed, 9 failed. The 9 are exactly the set listed below, and
+the two `REPO_TEST_SLOW` ones fail identically at `1b416f3`, so they are not digest drift. ruff,
+ruff format (444 files) and mypy are clean.
+
+## Verification (this session, before the `1b416f3` merge)
 
 - `ruff check .`: pass. `ruff format --check .`: 440 files formatted. `mypy`: no issues in 90
   source files. These are the Core-pinned versions `ruff==0.16.1` and `mypy==2.3.0`.
