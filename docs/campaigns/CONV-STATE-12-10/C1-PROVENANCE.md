@@ -35,8 +35,7 @@ root fields, and let `_attested_paths` add records computed from the bound commi
 
 | Path | Change |
 |---|---|
-| `src/l9_semantic_compiler/passes/product_authored_source.py` | new. Engine-owned grammar `l9.semantic-compiler.grammar/repository-structure-roots@1` (each of the three fields, when declared, is a list of repository-relative POSIX directory paths). Role map. `bound_commit`: HEAD, whose committed `product_binding.topology.source_path` bytes must have the raw-byte digest `product_binding.topology.digest`, read with the compiler's existing verified git object reader (no subprocess). `product_authored_records`: a record per file that the compiler does not attest, that is committed at the bound commit, whose working bytes equal those committed bytes, and that exactly one role contains. Pending-admission gate `l9.semantic-compiler.gate/product-authored-source-pending-foundation-admission@1`. |
-| `src/l9_semantic_compiler/resources/product_authored_source.yaml` | new. The admission record (`status: pending_admission`, the candidate coordinates above, `admitted_subject: null`). Admission is data. |
+| `src/l9_semantic_compiler/passes/product_authored_source.py` | new. Engine-owned grammar `l9.semantic-compiler.grammar/repository-structure-roots@1` (each of the three fields, when declared, is a list of repository-relative POSIX directory paths). Role map. `bound_commit`: HEAD, whose committed `product_binding.topology.source_path` bytes must have the raw-byte digest `product_binding.topology.digest`, read with the compiler's existing verified git object reader (no subprocess). `product_authored_records`: a record per file that the compiler does not attest, that is committed at the bound commit, whose working bytes equal those committed bytes, and that exactly one role contains. Pending-admission gate `l9.semantic-compiler.gate/product-authored-source-pending-foundation-admission@1`. Admission record `ADMISSION` (`status: pending_admission`, the candidate coordinates above, `admitted_subject: None`): admission is data, held in the module like the other gates' constants. |
 | `src/l9_semantic_compiler/product/compiler.py` | `declared_root_failures(..., *, product_authored_gate=None)`: when the class is admitted or the gate is given, the records join the attested set. Every reason, the judging order and the no-gate path are unchanged. New helper `_declared_root_files`. |
 | `tests/test_product_authored_source.py` | new, 22 tests |
 | `Repo.mk` | registers the test module in `repo-test-fast` |
@@ -53,7 +52,10 @@ root fields, and let `_attested_paths` add records computed from the bound commi
    a typed refusal (as in the other pending-admission gates). `compile_product` and the CLI pass no
    gate, so their `repository_structure_realized` is unchanged until the record says `admitted`.
    No CLI flag is added (surgical scope); on admission the CTO relays the subject, `status` becomes
-   `admitted`, and `admitted_subject` records it.
+   `admitted`, and `admitted_subject` records it. The record lives in the module, not in a packaged
+   resource file: a first publication read it from `resources/`, and Core's
+   `test_sce_gdr_01_baseline::test_product_build_reads_exactly_the_recorded_closure` caught the extra
+   read on the no-gate path. Held in the module, the pending path reads exactly what it read before.
 4. **Malformed grammar or ambiguity provenances nothing.** A grammar violation in any of the three
    groups yields no records (the roots keep failing as before); a file two roles contain gets no
    record. No new failure reason is introduced.

@@ -21,20 +21,21 @@ node manifest attests stays a compiled artifact; the class grants no authority a
 Unattested, untracked, modified or digest-mismatched files stay unprovenanced, so
 ``repository_structure_realized`` is not weakened.
 
-The candidate is not admitted. It applies only when its admission record says ``admitted`` or under
-the explicit pending-admission gate (:data:`PRODUCT_AUTHORED_SOURCE_PENDING_ADMISSION_GATE`), the
-way the compiler's other pending-admission gates work; otherwise every caller sees v1 behaviour.
+The candidate is not admitted. It applies only when its admission record (:data:`ADMISSION`) says
+``admitted`` or under the explicit pending-admission gate
+(:data:`PRODUCT_AUTHORED_SOURCE_PENDING_ADMISSION_GATE`), the way the compiler's other
+pending-admission gates work; otherwise every caller sees v1 behaviour. The record is data held in
+this module, like the other gates' constants, so the pending path reads no input it did not read
+before: a product build's read closure is unchanged until admission.
 """
 
 from __future__ import annotations
 
+import copy
 import hashlib
 from collections.abc import Mapping, Sequence
-from importlib import resources
 from pathlib import Path, PurePosixPath
 from typing import Any
-
-import yaml
 
 from ..engine.errors import InvalidRequest, SemanticCompilerError
 from ..engine.registry import _GitObjectStore
@@ -44,9 +45,45 @@ PRODUCT_AUTHORED_SOURCE_PENDING_ADMISSION_GATE = (
 )
 ROOT_GRAMMAR_REF = "l9.semantic-compiler.grammar/repository-structure-roots@1"
 ARTIFACT_CLASS = "product_authored_source"
-ADMISSION_RECORD = "product_authored_source.yaml"
 ADMITTED = "admitted"
 PENDING = "pending_admission"
+
+# Admission record of artifact_model.yaml#artifacts.product_authored_source (CNV-17). The class is
+# Foundation's; this record only says whether the compiler may apply it. While pending, only the
+# explicit gate applies it. On admission the CTO relays the admitted subject: ``status`` becomes
+# ``admitted`` and ``admitted_subject`` records its exact coordinates. Admission is data.
+ADMISSION: dict[str, Any] = {
+    "schema": "l9.semantic-compiler.admission-record/v1",
+    "artifact_class": ARTIFACT_CLASS,
+    "status": PENDING,
+    "candidate": {
+        "repository": "Quantum-L9/.github",
+        "pull_request": "359",
+        "revision": "621fe7c29e803ae247962dc0fca5aa3c6a2e6ea3",
+        "path": "docs/candidates/cnv17-product-authored-provenance",
+        "registration_diff": {
+            "path": "docs/candidates/cnv17-product-authored-provenance/records/registration.diff",
+            "git_blob_sha1": "9f421e0313bf52ce7751350debf19b32959bbfa0",
+            "sha256": "sha256:05ccd924f3f892348d5f1de3b8fe46c498a7644c2fbb919e6f9b63e6cfdd31d2",
+        },
+        "predicted_subject": {
+            "base": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+            "vocabulary_terms": ["product_authored_source"],
+            "canonical_sources": ["l9.source/artifact-model@1"],
+            "subject_digest": "sha256:28c9e9dfcf64a35c7d529489aef11fc0db7b8b2818f649325c0661b8d917584a",
+        },
+    },
+    "admitted_subject": None,
+    "engine_grammar": {
+        "ref": ROOT_GRAMMAR_REF,
+        "fields": {
+            "repository_structure.semantic_roots": "semantic_contract",
+            "repository_structure.implementation_roots": "implementation",
+            "repository_structure.validation_roots": "verification",
+        },
+        "value": "list of repository-relative POSIX directory paths",
+    },
+}
 # Group -> role, in the order the engine judges the roots (compiler._STRUCTURE_ROOT_GROUPS).
 ROLES: dict[str, str] = {
     "semantic_roots": "semantic_contract",
@@ -56,19 +93,13 @@ ROLES: dict[str, str] = {
 
 
 def admission_record() -> dict[str, Any]:
-    """The candidate's admission record (``resources/product_authored_source.yaml``)."""
-    text = (
-        resources.files("l9_semantic_compiler.resources")
-        .joinpath(ADMISSION_RECORD)
-        .read_text(encoding="utf-8")
-    )
-    record = yaml.safe_load(text)
-    if not isinstance(record, dict) or record.get("status") not in (ADMITTED, PENDING):
+    """A copy of the candidate's admission record (:data:`ADMISSION`)."""
+    if ADMISSION.get("status") not in (ADMITTED, PENDING):
         raise InvalidRequest(
             "product_authored_source admission record is malformed",
-            diagnostics={"record": ADMISSION_RECORD},
+            diagnostics={"status": ADMISSION.get("status")},
         )
-    return record
+    return copy.deepcopy(ADMISSION)
 
 
 def product_authored_active(gate: Any = None) -> bool:
@@ -238,6 +269,7 @@ def product_authored_records(
 
 
 __all__ = [
+    "ADMISSION",
     "ADMITTED",
     "ARTIFACT_CLASS",
     "PENDING",
