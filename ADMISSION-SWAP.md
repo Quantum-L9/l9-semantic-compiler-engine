@@ -1,6 +1,8 @@
-# ADMISSION-SWAP — #186 (SCE-R1 v0.22.0 wrapper) — STN-L3 scratch, local only
+# ADMISSION-SWAP — #186 (SCE-R1 v0.22.0 wrapper) — STN-L3, HELD
 
-Not published. Removed from the commit before `PR_REMEDIATE=0 make pr` at CTO GATE.
+Published as a HELD PR stacked on #186 (CTO ANSWER STN-L3-Q3; M-DIR-ALL-159). Besides this list it
+adds the v3.57.0 candidate-subject line to `CHANGELOG.md` and `docs/release/v0.22.0/RELEASE-NOTES.md`.
+Do not merge before `.github` admits v3.57.0. At GATE the swaps below land on #186 and this file is removed.
 
 ## Re-pin made in this scratch commit
 
