@@ -37,8 +37,10 @@ from l9_semantic_compiler.product import compiler as product_compiler
 
 ROOT = Path(__file__).resolve().parents[1]
 # SCE-REL MR14 (A): restamped to 0.20.0; the baseline was recorded at v0.19.0 (docstring).
-BASELINE_VERSION = "0.20.0"
-ADMITTED_REVISION = "575ed15e534530ae9f94af3b50fbdd37a12535dc"
+# R1 v0.21.0 (B17, CNV-16): restamped 0.20.0 -> 0.21.0, version-only
+# (docs/release/v0.21.0/VERSION-RESTAMP.md).
+BASELINE_VERSION = "0.21.0"
+ADMITTED_REVISION = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
 
 # Admitted authority bytes in the realization closure, at the baseline: path -> (sha256, blob).
 ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
@@ -46,9 +48,11 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
         "9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
         "b0337e8912470d76ae64a7cbd0bd95752384f7b2",
     ),
+    # SCE-REPIN: re-baselined by the v3.55.0 admission (Quantum-L9/.github@88f6f96c, ADR-046),
+    # the only closure catalog whose bytes change; it was 6f634102… / 55ba048e… at 575ed15e.
     "authority/admitted/.github/binding_catalog.yaml": (
-        "6f634102a2acd33fff6f968f505f3f6c7323d7560af4be50c888462ce23ab240",
-        "55ba048ed5b6cb827e1c2f3ff2bc0acda84caea1",
+        "3292fe53a98d06132959b0c8f6a76d31a2287e25b6f9b2ccf5319ab8587e3441",
+        "454e3187b6ce46bd5669452b3f3bf844e97bf8fc",
     ),
     "authority/admitted/.github/dependency_archetypes.yaml": (
         "31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7",
@@ -83,6 +87,9 @@ REPOSITORY_CLOSURE = frozenset(
         "contracts/compiler-core.yaml",
         "src/l9_semantic_compiler/resources/bindings.yaml",
         "src/l9_semantic_compiler/resources/workflow_spec.schema.yaml",
+        # Read by Stage 1 to resolve the declared workflow.calculus_ref since SCE-REL C-W1 (#157),
+        # which did not add it here; the trace has recorded the read since then.
+        "src/l9_semantic_compiler/resources/workflow_calculus.yaml",
     }
 )
 _TRACED_ROOTS = ("authority", "contracts", "src/l9_semantic_compiler/resources")
@@ -120,8 +127,10 @@ def _run(
 
     # The trace must start cold: the workflow-spec schema is cached per process
     # (``passes/validate.py`` ``workflow_spec_schema``), so a test that ran earlier in the
-    # same process would hide its read.
+    # same process would hide its read. The packaged workflow calculus is cached the same way
+    # (``workflow_calculus``, since #157); without clearing it the closure depended on test order.
     validate.workflow_spec_schema.cache_clear()
+    validate.workflow_calculus.cache_clear()
     monkeypatch.chdir(ROOT)
     monkeypatch.setattr(io, "open", traced)
     monkeypatch.setattr(builtins, "open", traced)

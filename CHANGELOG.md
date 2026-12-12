@@ -1,6 +1,46 @@
 # Changelog
 
-## 0.20.0 (2026-12-09)
+## 0.21.0 - 2026-12-11
+
+Release notes: `docs/release/v0.21.0/RELEASE-NOTES.md`; version restamp proof:
+`docs/release/v0.21.0/VERSION-RESTAMP.md`; content ledger and qualification:
+`docs/campaigns/state-first/R1-V0.21.0-PREP.md`.
+
+Authority revision: `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b`
+
+The release at the admitted v3.55.0 pin (SCE-REL-SPLIT, option A). Published by Core's release
+engine (`l9 release DISPATCH=1`). Nothing from Semantic Foundation v3.57.0 is in it: that content
+is v0.22.0 (#184, HELD on `.github` #371).
+
+One coherent release (settled decision CNV-16): only the authorized corrections listed here, no
+unrelated features.
+
+- Version 0.21.0 in `pyproject.toml` and `SemanticCompiler.version`. Every artifact embeds the
+  compiler version, so the version-only digest moves are re-recorded with their previous values
+  (`docs/release/v0.21.0/VERSION-RESTAMP.md`).
+- Authority repin (SCE-REPIN, B12, #176, merge `5226b027`): `_CANONICAL_AUTHORITY_REVISION` moves
+  from `575ed15e` (v3.48.0, ADR-045) to `88f6f96c` (admitted v3.55.0, ADR-046); `575ed15e`,
+  `95015fcb` and `acbd296b` are historical replays.
+- Harness-surface v2 `data_files` on the admitted v3.55.0 pin, with State conformance evidence and
+  negatives (SCE-HSV2, B13, #178, merge `1b416f3e`).
+- **Breaking (node products):** the node image installs exactly the closure the product's
+  `uv.lock` records: registry packages with `pip --require-hashes --no-deps`, and git packages at
+  their locked 40-hex commit. A node product without `uv.lock` beside its RepositorySpec gets no
+  Dockerfile (typed Unknown `packaging.dependency_lock`), and a stale lock is refused
+  (SCE-M2-LOCKED-INSTALL, #180, merge `2b315b9b`).
+- Generated node modules pass the Core Ruff preset (SCE-G8-NODE-LINT, #179 superseding #177,
+  merge `ef04920f`).
+- Fixture-IR schema dispatch with only `l9.fixture-ir/v1` bound (C2 base, #170, `00310d5`).
+- Harness-surface v2 `data_files` reach the independent runner (G1-D) and the packaged profile
+  catalog root (G8) (#165, `c45df60`).
+- CI: `governance-pr.yml` receives `L9_GITHUB_READ_TOKEN` (#166, `7e65737`); governance reusable
+  workflow pins bumped (#63 `c11c406`, #64 `2a8fc06`).
+- Release enrollment in Core's centralized release engine (`.l9/release.json`, l9.release/v1,
+  python-uv); CHANGELOG headings in the engine's `## X.Y.Z - YYYY-MM-DD` format; the stale
+  birth-ready test re-baselined to admitted v3.55.0 (SCE-RELEASE-ENROLL, #183, merge `eb102b9e`;
+  SCE-STALE-TEST-01, #181, merge `3d94c71e`).
+
+## 0.20.0 - 2026-12-09
 
 Release notes: `docs/release/v0.20.0/RELEASE-NOTES.md`; delta inventory:
 `docs/release/v0.20.0/DELTA.md`.
@@ -41,7 +81,7 @@ Authority revision: `Quantum-L9/.github@575ed15e534530ae9f94af3b50fbdd37a12535dc
 - Build backend pins move to `setuptools==84.1.0` and `wheel==0.46.2` (#110, #111), which close the
   open Dependabot alerts on the build backend. The wheel's file list is unchanged.
 
-## 0.19.0 (2026-12-05)
+## 0.19.0 - 2026-12-05
 
 First formal release (operator decision D12, campaign sce-realization-fidelity-w4). Earlier
 versions were never tagged; consumers pinned exact commits, and the factory's interim pin is
@@ -133,7 +173,7 @@ Authority revision: `Quantum-L9/.github@95015fcb19fa5125073d38b1f706088676853598
 
 Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") and `docs/adr/`.
 
-## 0.18.0 (2026-11-16)
+## 0.18.0 - 2026-11-16
 
 - Node deploy artifacts (ADR-0009, campaign L9-NODE-PIPELINE-01 lane E). `node-build` now emits
   `.l9/deployment.yaml` and `Dockerfile` from the birth pipeline. The two `undetermined_artifacts()`
@@ -156,7 +196,7 @@ Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") a
 - New specimen `tests/specimens/l9-state-9c97188` (State's RepositorySpec at the birth-payload head).
 - The version-stamped 711da68 rehearsal conformance-IR digest is re-pinned.
 
-## 0.17.0 (2026-11-15)
+## 0.17.0 - 2026-11-15
 
 - Per-class conformance (ADR-0008), contract change to the product lock and the conformance
   closure. A node with several conformance classes declares one fixture profile and one
@@ -178,7 +218,7 @@ Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") a
     entry per class with its profile digest and `candidate_not_admitted`.
 - The version-stamped 711da68 rehearsal conformance-IR digest is re-pinned.
 
-## 0.16.1 (2026-11-15)
+## 0.16.1 - 2026-11-15
 
 - Fix (`node-build`, `birth-closure`): the compiled node now carries every product module the
   declared conformance driver (`repository_structure.conformance_driver`) imports. The static import
@@ -193,7 +233,7 @@ Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") a
   closure (empty when no driver is declared).
 - The version-stamped 711da68 rehearsal conformance-IR digest is re-pinned.
 
-## 0.16.0 (2026-11-15)
+## 0.16.0 - 2026-11-15
 
 - New command `birth-closure` (ADR-0007): `birth-requirements.json` (birth class, conformance
   requirement, one profile admission candidate per required class) and, when the topology declares
@@ -207,7 +247,7 @@ Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") a
   `repository.birth_class`.
 - `rehearse()` records the validated fixture IR under `artifacts.fixture_ir`.
 
-## 0.15.0 (2026-11-15)
+## 0.15.0 - 2026-11-15
 
 - `.l9/repo-contracts.json` adds `tooling_profile` (`python` | `typescript` |
   `python+typescript`) beside `compiled_documents`, from ProductTopology
@@ -216,7 +256,7 @@ Release narrative before 0.14.0 lives in `README.md` ("Adversarial hardening") a
 - Stable reader `repo_contracts.declared_tooling_profile`; constant `TOOLING_PROFILES`.
 - Evidence: State golden index declares `python`.
 
-## 0.14.0 (2026-11-14)
+## 0.14.0 - 2026-11-14
 
 - Compiled node documentation (ADR-0005, supersedes part of ADR-0004): `node-build` and
   `repo-contracts` emit `README.md`, `AGENTS.md`, `llm.txt` and `ARCHITECTURE.md` from compiled

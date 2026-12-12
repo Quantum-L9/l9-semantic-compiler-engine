@@ -46,6 +46,15 @@ baseline:
       changed: artifact_sha256, digest and receipt_sha256 (337 entries each); version-only, proven by running the same
         command at 0.19.0 (byte-identical to the prior baseline) and reverse-substituting the version and its derived
         digests in all 674 output files (674/674 byte-equal; docs/evidence/sce-rel/AUTHORITY-REPIN.md)
+    - lane: R1 v0.21.0 release (B17, CNV-16)
+      reason: compiler version 0.20.0 -> 0.21.0; every artifact embeds generated_by.version and every receipt
+        producer_identity.version
+      command: python3 tests/fixtures/scu_2026_12/p2/compile_all.py tests/fixtures/scu_2026_12/p2/semantics.tar.gz
+        <empty workdir>, with the compiler installed editable from the release tree, run at 0.21.0
+      changed: artifact_sha256, digest and receipt_sha256 (337 entries each, no other line); version-only, proven by
+        running the same command on the same tree with only pyproject.toml and SemanticCompiler.version set back to
+        0.20.0, which reproduces the prior baseline byte for byte (sha256
+        15325881e44a64d1bc0d3fc413bda261542e0cda69e4ad61702790e092c58100; docs/release/v0.21.0/VERSION-RESTAMP.md)
 closure_census:
   profiles_with_contracts_and_invariants: 35
   not_closed_at_source_revision:
