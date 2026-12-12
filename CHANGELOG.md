@@ -10,7 +10,9 @@ HELD: the release-identity wrapper for the Semantic Foundation v3.57.0 content. 
 content and is not coherent before v3.57.0 is admitted (`.github` #369, #371). At admission the authority
 pin and this claim move together, the content PRs below merge, and `DATE-AT-TAG` becomes the
 release date before merge (Core's release engine publishes only a dated section). Published by
-Core's release engine (`l9 release DISPATCH=1`).
+Core's release engine (`l9 release DISPATCH=1`). Admission subject (candidate, not admitted): the
+v3.57.0 release subject `sha256:6ffc2344b5af2bf1bf4a49f346949b6b646f24e59a026ac15e9f38bbb95b9c90`
+at `.github` #369 head `d8ad1454894df20046941ca3c7f4dc93a0ca067a`.
 
 - Version 0.22.0 in `pyproject.toml` and `SemanticCompiler.version`; version-only digest moves
   re-recorded with their previous values (`docs/release/v0.22.0/VERSION-RESTAMP.md`).
