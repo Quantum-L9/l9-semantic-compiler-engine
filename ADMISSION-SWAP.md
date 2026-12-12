@@ -1,6 +1,8 @@
-# ADMISSION-SWAP — #171 (SCE-FIXIR2, C2) — STN-L3 scratch, local only
+# ADMISSION-SWAP — #171 (SCE-FIXIR2, C2) — STN-L3, HELD
 
-Not published. Removed from the commit before `PR_REMEDIATE=0 make pr` at CTO GATE.
+Published as a HELD PR stacked on #171 (operator directive 2026-12-12, M-DIR-ALL-159). It changes no
+code: it lists the bytes that change when `.github` admits v3.57.0. Do not merge before that admission.
+At GATE the swaps below are applied on #171 and this file is removed.
 
 ## Bound candidate (verified 2026-12-11, read-only bare fetch of `.github` refs/pull/369/head)
 
