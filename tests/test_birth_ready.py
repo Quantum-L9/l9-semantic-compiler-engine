@@ -388,12 +388,28 @@ def test_the_pinned_catalog_resolves_the_one_applicable_binding(tmp_path):
     assert resolve_target_binding(authority, "node") == "l9.binding/python-gate-node@1"
 
 
+def test_the_pinned_catalog_resolves_the_dependency_binding(tmp_path):
+    # Admitted v3.55.0 (@88f6f96c, ADR-046) carries l9.binding/python-dependency-package@1, so a
+    # dependency now has exactly one applicable binding (SCE-REPIN, CTO ANSWER B12 Q1).
+    args = _declared(tmp_path, runtime=STATE_RUNTIME)
+    authority = implementation_authority(args["authority_lock_path"])
+    assert (
+        resolve_target_binding(authority, "dependency")
+        == "l9.binding/python-dependency-package@1"
+    )
+
+
 def test_no_applicable_binding_is_a_typed_refusal(tmp_path):
+    # A kind the pinned catalog binds no target for is refused, never defaulted. Before SCE-REPIN
+    # that kind was `dependency`; at admitted v3.55.0 both admitted kinds have a binding, so the
+    # witness is `sdk`, the catalog's own unresolved kind (product_kinds.yaml
+    # catalog_status.unresolved_kinds), which no binding declares (SCE-STALE-TEST-01).
     args = _declared(tmp_path, runtime=STATE_RUNTIME)
     authority = implementation_authority(args["authority_lock_path"])
     with pytest.raises(UnresolvedReference) as exc:
-        resolve_target_binding(authority, "dependency")
-    assert exc.value.diagnostics["product_kind"] == "dependency"
+        resolve_target_binding(authority, "sdk")
+    assert exc.value.diagnostics["product_kind"] == "sdk"
+    assert exc.value.diagnostics["catalog_revision"] == authority.revision
 
 
 def test_two_applicable_bindings_require_an_explicit_coordinate(tmp_path):
