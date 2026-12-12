@@ -124,6 +124,10 @@ from ..passes.packaging import (
     verify_included_sources,
 )
 from ..passes.plan import construct_artifact_plan
+from ..passes.product_authored_source import (
+    product_authored_active,
+    product_authored_records,
+)
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..passes.realization_closure import compile_realization_closure
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
@@ -1512,7 +1516,9 @@ def _root_files(root: Path) -> list[Path]:
     return found
 
 
-def declared_root_failures(repository: dict, repo_root: Path) -> list[str]:
+def declared_root_failures(
+    repository: dict, repo_root: Path, *, product_authored_gate: Any = None
+) -> list[str]:
     """Named structural failures of the declared roots, in declaration order; empty when realized.
 
     Per root, the first failing reason only: ``missing_root``, ``root_escapes_repository``,
@@ -1525,10 +1531,25 @@ def declared_root_failures(repository: dict, repo_root: Path) -> list[str]:
     included bound sources, the pyproject). A product-owned residual file has no admitted
     classification record, so it stays unprovenanced (UNRESOLVED; owner ``Quantum-L9/.github``).
     No digest is compared (master ruling U-07): attestation is by path only.
+
+    CNV-17 (``passes/product_authored_source.py``): once ``product_authored_source`` is admitted, or
+    under its explicit *product_authored_gate* before then, a product-owned file is also provenanced
+    by its own committed raw bytes at the commit bound to the topology digest. Unattested,
+    untracked, modified or digest-mismatched files still fail ``unprovenanced_root``; every other
+    reason is unchanged. Without admission or the gate, behaviour is exactly as above.
     """
     structure = repository.get("repository_structure", {}) or {}
     base = repo_root.resolve()
     attested = _attested_paths(repo_root)
+    if product_authored_active(product_authored_gate):
+        attested = attested | set(
+            product_authored_records(
+                repository,
+                repo_root,
+                _declared_root_files(structure, repo_root),
+                attested,
+            )
+        )
     failures: list[str] = []
     for group in _STRUCTURE_ROOT_GROUPS:
         for rel in structure.get(group, []) or []:
@@ -1553,6 +1574,22 @@ def declared_root_failures(repository: dict, repo_root: Path) -> list[str]:
                 ):
                     failures.append(f"unprovenanced_root:{declared}")
     return failures
+
+
+def _declared_root_files(
+    structure: dict, repo_root: Path
+) -> list[tuple[str, str, list[Path]]]:
+    """``(group, declared root, regular files)`` for every declared root that is a directory inside
+    the repository, in judging order; the roots :func:`declared_root_failures` would read."""
+    base = repo_root.resolve()
+    found: list[tuple[str, str, list[Path]]] = []
+    for group in _STRUCTURE_ROOT_GROUPS:
+        roots = structure.get(group, []) or []
+        for rel in roots if isinstance(roots, list) else []:
+            path = repo_root / str(rel)
+            if path.is_dir() and path.resolve().is_relative_to(base):
+                found.append((group, str(rel), _root_files(path)))
+    return found
 
 
 def _attested_paths(repo_root: Path) -> set[str]:
