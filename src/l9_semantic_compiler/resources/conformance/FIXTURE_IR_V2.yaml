@@ -1,0 +1,43 @@
+# Compiler-local candidate binding l9.binding/conformance-closure@2: @1 plus l9.schema/fixture-ir@2.
+#
+# The schema beside this record is a byte-exact copy of semantics/fixture_ir_v2.schema.yaml in the
+# combined Semantic Foundation v3.57.0 release candidate, Quantum-L9/.github#369 (head d8ad145),
+# subject 1 (fixture-ir@2; subject 2 is CNV-17). It applies the fixture-ir@2 candidate (#304; #346,
+# completed by #356; first cut as #367, closed). The bytes are unchanged throughout (same sha256 and
+# git blob) and match the release's HASHES.sha256 entry. At that head @1 is byte-identical to
+# BINDING.yaml's fixture_ir pin. v3.57.0 is an ADDITIVE SUCCESSOR CANDIDATE: released as a candidate,
+# NOT admitted (option A, CNV-18); its decision record is written at the v3.57.0 finalize. A closure
+# built from it records `authority_status: candidate_not_admitted` (L9-DERIVED-001) and is at most a
+# candidate-authority rehearsal.
+#
+# It is read only when a product's fixture document declares `schema: l9.fixture-ir/v2`; a v1
+# document never reads it, so every v1 fixture IR and closure is byte-identical to before
+# (l9.binding/conformance-closure@1, BINDING.yaml, is unchanged).
+#
+# The compiler verifies the file's SHA-256 `digest` before use; a mismatch is a refusal, never a
+# fallback. `git_blob_sha1` is provenance (the source blob, equal to this file's), proven by the test
+# suite. On admission of v3.57.0 only `authority_status` and the admitted coordinates change;
+# replacing these bytes requires a new binding version.
+schema: l9.semantic-compiler.schema-binding/v1
+binding_ref: l9.binding/conformance-closure@2
+successor_of: l9.binding/conformance-closure@1
+authority_status: candidate_not_admitted
+source:
+  repository: Quantum-L9/.github
+  pull_request: '369'
+  revision: d8ad1454894df20046941ca3c7f4dc93a0ca067a
+  release: v3.57.0
+  release_status: ADDITIVE SUCCESSOR CANDIDATE
+  release_hashes:
+    path: docs/semantic-foundation/v3.57.0/HASHES.sha256
+    git_blob_sha1: a4ae18d68f9664be85111dfe180ff03e81651bbe
+    sha256: sha256:aaf702863ae4e6d009dfa0d8d5b1b5207acc95bd1422f299bfebe7a5af7813f2
+  subject_digest: sha256:16ca9937353cc5518a2cf6098146ff3f3036137264777e92a9d346020c1941c5
+  release_subject_digest: sha256:6ffc2344b5af2bf1bf4a49f346949b6b646f24e59a026ac15e9f38bbb95b9c90
+schemas:
+  fixture_ir_v2:
+    ref: l9.fixture-ir/v2
+    path: fixture_ir_v2.schema.yaml
+    source_path: semantics/fixture_ir_v2.schema.yaml
+    git_blob_sha1: dd42f11e07bb12a8c1d3f8a2e064b90fa61491c9
+    digest: sha256:e513d69947877ac90c1d533f080ec80ecf87ec6ddf901ffd7e4d733ef5e3550f

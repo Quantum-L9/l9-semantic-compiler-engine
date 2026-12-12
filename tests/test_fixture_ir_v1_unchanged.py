@@ -60,8 +60,10 @@ def _evidence(ir: dict) -> FixtureEvidence:
     )
 
 
-def test_only_v1_is_bound():
-    assert FIXTURE_IR_SCHEMAS == (FIXTURE_IR_SCHEMA_V1,)
+def test_v1_is_bound_first_and_v2_only_with_its_binding():
+    # C2: l9.fixture-ir/v2 joins the dispatch together with l9.binding/conformance-closure@2
+    # (test_fixture_ir_v2 proves that binding); v1 stays the default.
+    assert FIXTURE_IR_SCHEMAS == (FIXTURE_IR_SCHEMA_V1, "l9.fixture-ir/v2")
     assert FIXTURE_IR_SCHEMA_V1 == "l9.fixture-ir/v1"
     assert _v1_schema()["properties"]["schema"]["const"] == FIXTURE_IR_SCHEMA_V1
 
@@ -77,9 +79,7 @@ def test_v1_lowering_is_unchanged(tmp_path, declared):
     assert fixture_ir_violations(ir, _v1_schema(), evidence=_evidence(ir)) == []
 
 
-@pytest.mark.parametrize(
-    "declared", ["l9.fixture-ir/v2", "l9.fixture-ir/v3", "", None, 2]
-)
+@pytest.mark.parametrize("declared", ["l9.fixture-ir/v3", "", None, 2])
 def test_a_schema_this_compiler_does_not_bind_is_a_typed_refusal(tmp_path, declared):
     repository, root = _repo(tmp_path)
     lowering = _lower(tmp_path, _document(tmp_path, schema=declared), repository, root)
