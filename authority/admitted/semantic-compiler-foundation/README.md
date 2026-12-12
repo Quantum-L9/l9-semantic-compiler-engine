@@ -63,3 +63,21 @@ semantic rule `calculus_ref_must_resolve` is kept: an absent `calculus_ref` pass
 reported as not declared, never filled in; a declared one must be non-blank and must name
 `l9.workflow-calculus/global@1`, the `artifact_id` of `semantics/workflow_calculus.yaml`, which the
 compiler ships byte-exact as package data.
+
+## SCE-REPIN (2026-12-10): the admitted bytes supersede the C-W1 ruling above
+
+Quantum-L9/.github admitted v3.55.0 at `88f6f96c2c1d7b61d7be3ede05df603f2174110b` (#349, ADR-046).
+Its `semantics/workflow_spec.schema.yaml` (blob `de85ebad`, sha256
+`547e6e3bc1438c46da6dc57848c8c6d111989148b83721f16fb9aa22f941b644`) keeps `calculus_ref` in
+`properties.workflow.required`. ADR-046:81 requires the compiler copy to be reconciled to those
+admitted bytes, and operator ruling SCEREL-D1 states "an admitted .github schema outranks a
+compiler-side relaxation". `semantics/workflow_spec.schema.yaml` here and the packaged copy are now
+byte-exact to the admitted blob: an absent `calculus_ref` is refused at Stage 1 naming the field;
+a declared one must still resolve under `calculus_ref_must_resolve`.
+
+`semantics/workflow_calculus.yaml` is byte-identical to the admitted blob (`4c1f695a`). The other
+four files under `semantics/` and the six patches are not carried by admitted v3.55.0 (no
+`l9.semantic-compiler-domain`, compiler-stage-receipt, target-observation or
+projection-metadata artifact, and neither workflow projection binding, Quantum-L9/.github#323),
+so they stay assumed through this bundle: typed Unknowns owned by Quantum-L9/.github, never
+claimed admitted. Evidence: `docs/evidence/state-first/SCE-REPIN.md`.

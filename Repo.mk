@@ -137,6 +137,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_authority_pin_move.py \
 		tests/test_authority_pin_move_v3_47.py \
 		tests/test_authority_pin_move_v3_48.py \
+		tests/test_authority_pin_move_v3_55.py \
 		tests/test_behavior_pilot_c3.py \
 		tests/test_build_rehearsal_venv.py \
 		tests/test_build_rehearsal_venv_harness.py \
@@ -174,6 +175,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_missing_node_inputs.py \
 		tests/test_mutation_witness.py \
 		tests/test_node_deploy.py \
+		tests/test_node_deploy_locked_install.py \
 		tests/test_node_docs.py \
 		tests/test_node_output_attestation.py \
 		tests/test_node_packaging.py \
@@ -186,6 +188,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_post_build_conformance_gates.py \
 		tests/test_provider_compatibility.py \
 		tests/test_pytest_suite.py \
+		tests/test_python_node_lint.py \
 		tests/test_recovery.py \
 		tests/test_reference_integrity.py \
 		tests/test_rehearse_product.py \
@@ -199,6 +202,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_sce_gdr_01_baseline.py \
 		tests/test_sce_gdr_e1_missing_input.py \
 		tests/test_sce_gdr_e3_templated_text.py \
+		tests/test_sce_repin_reference_closure_admitted.py \
 		tests/test_schema_candidate_dispatch.py \
 		tests/test_schema_candidate_synthesis.py \
 		tests/test_schema_candidate_v2.py \
