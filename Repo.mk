@@ -151,6 +151,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_candidate_projection_work_budget.py \
 		tests/test_cli_stage_source_root.py \
 		tests/test_compile.py \
+		tests/test_composition_root_consumer_lifecycle.py \
 		tests/test_conformance_ir.py \
 		tests/test_conformance_stages.py \
 		tests/test_content_to_record_specimen.py \
@@ -164,6 +165,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_failures.py \
 		tests/test_fixture_ir.py \
 		tests/test_fixture_ir_v1_unchanged.py \
+		tests/test_fixture_ir_v2.py \
 		tests/test_fixture_lowering.py \
 		tests/test_generated_suite_traceability.py \
 		tests/test_guards.py \
@@ -185,6 +187,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_phase_f2_declaration_claims.py \
 		tests/test_port_substitution.py \
 		tests/test_post_build_conformance_gates.py \
+		tests/test_product_authored_source.py \
 		tests/test_provider_compatibility.py \
 		tests/test_pytest_suite.py \
 		tests/test_python_node_lint.py \

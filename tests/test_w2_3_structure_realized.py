@@ -13,11 +13,13 @@ named ``<reason>:<declared root>``. No digest is compared (master ruling U-07).
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
 
+from l9_semantic_compiler.passes import product_authored_source as pas
 from l9_semantic_compiler.product.compiler import (
     _declared_roots_exist,
     declared_root_failures,
@@ -234,9 +236,12 @@ def test_undeclared_root_groups_are_not_judged(tmp_path: Path) -> None:
     assert declared_root_failures(spec, tmp_path) == []
 
 
-def test_the_compiler_self_host_is_unprovenanced_product_owned_residual() -> None:
-    """The compiler passed the existence check. Its roots are hand-written residual with no
-    admitted classification record (CTO ruling c2), so each one is named unprovenanced."""
+def test_the_compiler_self_host_is_unprovenanced_product_owned_residual(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The compiler passed the existence check. Without an admitted classification record (CTO
+    ruling c2) its hand-written roots are residual, so each one is named unprovenanced."""
+    monkeypatch.setitem(pas.ADMISSION, "status", pas.PENDING)
     root = Path(__file__).resolve().parents[1]
     spec = yaml.safe_load((root / "repository-spec.yaml").read_text("utf-8"))
     assert _declared_roots_exist(spec, root) is True
@@ -245,3 +250,40 @@ def test_the_compiler_self_host_is_unprovenanced_product_owned_residual() -> Non
         "unprovenanced_root:src/",
         "unprovenanced_root:tests/",
     ]
+
+
+def test_the_compiler_self_host_is_product_authored_once_cnv17_is_admitted() -> None:
+    """CNV-17 is admitted (Semantic Foundation v3.57.0, f2e8d0a5): a root whose files are all
+    committed at HEAD with unchanged bytes is provenanced as product_authored_source. A root holding
+    an untracked (ignored included) or modified file stays unprovenanced, so the expectation is the
+    working tree's own state, read with git, never assumed clean."""
+    root = Path(__file__).resolve().parents[1]
+    spec = yaml.safe_load((root / "repository-spec.yaml").read_text("utf-8"))
+    assert pas.admission_record()["status"] == pas.ADMITTED
+    dirty_roots = []
+    for rel in ("contracts/", "src/", "tests/"):
+        status = subprocess.run(
+            [
+                "git",
+                "status",
+                "--porcelain",
+                "--untracked-files=all",
+                "--ignored=matching",
+                "--",
+                rel,
+            ],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        # Ignored residue (an editable install's *.egg-info, say) is untracked too, so it fails the
+        # class exactly like any untracked file. Bytecode caches are not judged.
+        entries = [
+            line
+            for line in status.splitlines()
+            if line.strip() and "__pycache__/" not in line
+        ]
+        if entries:
+            dirty_roots.append(f"unprovenanced_root:{rel}")
+    assert declared_root_failures(spec, root) == dirty_roots
