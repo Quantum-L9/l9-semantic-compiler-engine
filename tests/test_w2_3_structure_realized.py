@@ -255,20 +255,35 @@ def test_the_compiler_self_host_is_unprovenanced_product_owned_residual(
 def test_the_compiler_self_host_is_product_authored_once_cnv17_is_admitted() -> None:
     """CNV-17 is admitted (Semantic Foundation v3.57.0, f2e8d0a5): a root whose files are all
     committed at HEAD with unchanged bytes is provenanced as product_authored_source. A root holding
-    an untracked or modified file stays unprovenanced, so the expectation is the working tree's
-    own state, read with git, never assumed clean."""
+    an untracked (ignored included) or modified file stays unprovenanced, so the expectation is the
+    working tree's own state, read with git, never assumed clean."""
     root = Path(__file__).resolve().parents[1]
     spec = yaml.safe_load((root / "repository-spec.yaml").read_text("utf-8"))
     assert pas.admission_record()["status"] == pas.ADMITTED
     dirty_roots = []
     for rel in ("contracts/", "src/", "tests/"):
         status = subprocess.run(
-            ["git", "status", "--porcelain", "--untracked-files=all", "--", rel],
+            [
+                "git",
+                "status",
+                "--porcelain",
+                "--untracked-files=all",
+                "--ignored=matching",
+                "--",
+                rel,
+            ],
             cwd=root,
             check=True,
             capture_output=True,
             text=True,
         ).stdout
-        if status.strip():
+        # Ignored residue (an editable install's *.egg-info, say) is untracked too, so it fails the
+        # class exactly like any untracked file. Bytecode caches are not judged.
+        entries = [
+            line
+            for line in status.splitlines()
+            if line.strip() and "__pycache__/" not in line
+        ]
+        if entries:
             dirty_roots.append(f"unprovenanced_root:{rel}")
     assert declared_root_failures(spec, root) == dirty_roots

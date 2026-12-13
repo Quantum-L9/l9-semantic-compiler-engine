@@ -30,6 +30,7 @@ from l9_semantic_compiler.product.compiler import (
     _pinned_catalog,
     _revision_label_problem,
     compile_product,
+    declared_root_failures,
     implementation_authority,
 )
 
@@ -623,8 +624,14 @@ def test_unpinned_label_locks_resolve_because_their_bytes_are_at_acbd296b(tmp_pa
         fixture_build.unresolved
     )  # W2-3
     root_build = compile_product()
-    # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual.
-    assert root_build.unresolved == (REALIZATION_GAP,), root_build.unresolved
+    # W2-3 (c2) + CNV-17 (admitted, f2e8d0a5): the self-host's roots are product-authored source
+    # when committed and unmodified at HEAD; a root with an untracked or modified file stays
+    # unprovenanced residual. The expectation is this checkout's own gate result.
+    root_spec = yaml.safe_load((_ROOT / "repository-spec.yaml").read_text())
+    expected_root_gaps = (
+        (REALIZATION_GAP,) if declared_root_failures(root_spec, _ROOT) else ()
+    )
+    assert root_build.unresolved == expected_root_gaps, root_build.unresolved
     for build, lock in ((fixture_build, fixture_lock), (root_build, root_lock)):
         authority = build.product_manifest["authority"]
         # CTO ANSWER 79: every authority field carries the bytes' revision, never the label.

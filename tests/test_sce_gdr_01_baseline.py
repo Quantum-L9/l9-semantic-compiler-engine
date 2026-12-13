@@ -22,6 +22,7 @@ import builtins
 import hashlib
 import io
 import os
+import subprocess
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -141,6 +142,54 @@ def _run(
     return code, frozenset(seen)
 
 
+def _realization_exit() -> int:
+    """The product-build exit code this checkout's own realization gate gives.
+
+    CNV-17 is admitted (Semantic Foundation v3.57.0, f2e8d0a5): a declared root whose files are all
+    committed at HEAD with unchanged bytes is product-authored and realized, so a clean checkout
+    builds with exit 0. A root holding an untracked or modified file stays unprovenanced and the
+    post-build realization gate is unresolved (exit 2). The expectation is read from the same
+    gate, never assumed clean or dirty.
+    """
+    spec = yaml.safe_load((ROOT / "repository-spec.yaml").read_text("utf-8"))
+    return 2 if product_compiler.declared_root_failures(spec, ROOT) else 0
+
+
+def _product_authored_reads() -> frozenset[str]:
+    """Traced files product-build reads to provenance product-authored source (CNV-17, admitted).
+
+    The class reads each regular file under a declared root that is committed at HEAD and that no
+    compiler receipt attests, to compare its working bytes with the committed bytes
+    (``passes/product_authored_source.py``). Before admission it read nothing. The set is taken
+    from git's own index, not from the compiler, intersected with the traced roots.
+    """
+    spec = yaml.safe_load((ROOT / "repository-spec.yaml").read_text("utf-8"))
+    structure = spec["repository_structure"]
+    roots = [
+        str(rel).rstrip("/") + "/"
+        for group in ("semantic_roots", "implementation_roots", "validation_roots")
+        for rel in structure.get(group) or []
+    ]
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "--", *_TRACED_ROOTS],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split("\0")
+    attested = product_compiler._attested_paths(ROOT)
+    return frozenset(
+        rel
+        for rel in tracked
+        if rel
+        and (ROOT / rel).is_file()
+        and not (ROOT / rel).is_symlink()
+        and "__pycache__" not in rel.split("/")
+        and rel not in attested
+        and any(rel.startswith(root) for root in roots)
+    )
+
+
 def test_compiler_version_is_the_baseline() -> None:
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
     assert pyproject["project"]["version"] == BASELINE_VERSION
@@ -166,9 +215,10 @@ def test_product_build_reads_exactly_the_recorded_closure(
     code, product = _run(
         ["product-build", "--output-dir", str(tmp_path / "product")], monkeypatch
     )
-    # W2-3 (c2): the repository's roots are unprovenanced residual, so product-build reports
-    # the post-build realization gate unresolved (exit 2) and still reads the same closure.
-    assert code == 2
+    # W2-3 (c2) + CNV-17: realized (exit 0) when every declared root is committed product-authored
+    # source; otherwise the post-build realization gate is unresolved (exit 2). Either way it reads
+    # the same closure.
+    assert code == _realization_exit()
     # Stages 13-15 on this repository's own seeds. The only implementation binding is
     # l9.binding/python-gate-node@1, which applies to ProductKind node. This product is a
     # dependency, so stage 14 refuses with a typed failure after reading the target catalogs.
@@ -183,7 +233,10 @@ def test_product_build_reads_exactly_the_recorded_closure(
         monkeypatch,
     )
     assert code == 2
-    assert product | node == frozenset(ADMITTED_CLOSURE) | REPOSITORY_CLOSURE
+    assert (
+        product | node
+        == frozenset(ADMITTED_CLOSURE) | REPOSITORY_CLOSURE | _product_authored_reads()
+    )
     # W2-RG03: the binding catalog also feeds a dependency product's distribution plan
     # (repository-operations-pyproject@1), so it is read by product-build and is not Node-only.
     assert node - product == frozenset(
@@ -222,7 +275,9 @@ def test_product_build_is_byte_stable_and_names_the_admitted_revision(
         code, _ = _run(
             ["product-build", "--output-dir", str(tmp_path / name)], monkeypatch
         )
-        assert code == 2  # W2-3 (c2): unresolved only on the realization gate
+        assert (
+            code == _realization_exit()
+        )  # only the realization gate can be unresolved
         builds.append(
             {
                 p.relative_to(tmp_path / name).as_posix(): p.read_bytes()

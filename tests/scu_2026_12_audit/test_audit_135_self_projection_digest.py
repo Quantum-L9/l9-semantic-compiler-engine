@@ -8,11 +8,18 @@ in compiler-owned output.
 
 Amended by the auditor for W2-3 (#144): the self-host manifest may be unresolved on the
 post-build realization gate alone; the digest it carries must still be the one cited.
+
+Amended for CNV-17 (product_authored_source, admitted at Foundation v3.57.0 f2e8d0a5): the
+realization gate now reads the checkout's own bytes, so a checkout carrying untracked residue (an
+editable install's ``*.egg-info``, a test's scratch file) builds a different manifest than the
+committed tree does. The committed projection cites the manifest of the committed tree, so the
+manifest is built from a pristine clone of HEAD, never from the working checkout.
 """
 
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -32,13 +39,19 @@ def _cited(name: str) -> list[str]:
 
 @pytest.mark.parametrize("document", ["AGENTS.md", "CLAUDE.md"])
 def test_committed_self_projection_cites_the_current_self_manifest(
-    document, monkeypatch
+    document, monkeypatch, tmp_path
 ) -> None:
-    monkeypatch.chdir(ROOT)
+    pristine = tmp_path / "committed"
+    subprocess.run(
+        ["git", "clone", "--quiet", "--no-hardlinks", str(ROOT), str(pristine)],
+        check=True,
+    )
+    monkeypatch.chdir(pristine)
     build = compile_product()
     # W2-3 (CTO ruling c2): the self-host's hand-written roots are unprovenanced, so the only gap it
     # may carry is the post-build realization gate. Any other unresolved entry still fails here.
     assert set(build.unresolved) <= {REALIZATION_GAP}, build.unresolved
-    cited = _cited(document)
+    cited = COORDINATE.findall((pristine / document).read_text("utf-8"))
+    assert cited == _cited(document)
     assert len(cited) == 1, cited
     assert cited == [build.product_manifest["manifest_digest"]]
