@@ -53,7 +53,7 @@ RESOURCES = (
     Path(__file__).resolve().parents[1]
     / "src/l9_semantic_compiler/resources/conformance"
 )
-# The release file's sha256 at #369 head d8ad145 (equal to #346/#356/#367 and to HASHES.sha256).
+# The release file's sha256 at the v3.57.0 admission commit f2e8d0a (unchanged since #369 head d8ad145, #346/#356/#367; equal to HASHES.sha256).
 CANDIDATE_SHA256 = "e513d69947877ac90c1d533f080ec80ecf87ec6ddf901ffd7e4d733ef5e3550f"
 KEY = "idempotency_key"
 NO_LAW = "fixture_ir_adds_no_law_and_is_never_semantic_authority"
@@ -140,7 +140,7 @@ def test_the_v2_pin_is_byte_exact_candidate_text():
     assert pin["digest"] == "sha256:" + CANDIDATE_SHA256
     assert record["binding_ref"] == "l9.binding/conformance-closure@2"
     assert record["successor_of"] == "l9.binding/conformance-closure@1"
-    assert record["authority_status"] == "candidate_not_admitted"
+    assert record["authority_status"] == "admitted"
     assert record["source"]["repository"] == "Quantum-L9/.github"
     assert record["source"]["pull_request"] == "369"
     assert schema["artifact_id"] == "l9.schema/fixture-ir@2"
@@ -314,7 +314,7 @@ def test_the_v2_closure_binding_record_is_v1_plus_the_successor_pin():
     pin = v2["schemas"].pop(FIXTURE_IR_V2_KEY)
     assert pin["ref"] == FIXTURE_IR_SCHEMA_V2
     assert pin["digest"] == "sha256:" + CANDIDATE_SHA256
-    assert pin["authority_status"] == "candidate_not_admitted"
+    assert pin["authority_status"] == "admitted"
     assert {
         k: v for k, v in v2.items() if k not in ("binding_ref", "successor_of")
     } == {k: v for k, v in v1.items() if k != "binding_ref"}

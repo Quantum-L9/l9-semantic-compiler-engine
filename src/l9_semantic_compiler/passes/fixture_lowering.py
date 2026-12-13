@@ -47,9 +47,9 @@ from ..engine.errors import SemanticCompilerError
 from .declared_sources import resolve_declared_source
 from .fixture_ir import FIXTURE_IR_SCHEMA as FIXTURE_IR_SCHEMA_V1
 
-# Semantic Foundation v3.57.0 candidate, Quantum-L9/.github#369 (option A, CNV-18; #304 via #346/#356):
-# l9.schema/fixture-ir@2 is @1 plus the optional invocation-context ``idempotency_key``. Candidate
-# text, not admitted; bound by l9.binding/conformance-closure@2
+# Semantic Foundation v3.57.0, Quantum-L9/.github#369 (option A, CNV-18; #304 via #346/#356), admitted
+# at Quantum-L9/.github f2e8d0a5 (#391, ADR-048): l9.schema/fixture-ir@2 is @1 plus the optional
+# invocation-context ``idempotency_key``. Bound by l9.binding/conformance-closure@2
 # (resources/conformance/FIXTURE_IR_V2.yaml) and read only when the product's fixture document
 # declares it.
 FIXTURE_IR_SCHEMA_V2 = "l9.fixture-ir/v2"
