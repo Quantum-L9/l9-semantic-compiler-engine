@@ -1555,7 +1555,20 @@ V2_RULE_CHECKS: dict[str, RuleCheck] = {
     **RULE_CHECKS,
     "public_programmatic_surfaces_are_exactly_the_manifest_interfaces_public_programmatic_surfaces_preserved_entry_for_entry_in_order_and_present_exactly_when_the_manifest_declares_them": _rule_public_surfaces,
     "a_manifest_public_programmatic_surface_entry_lacking_id_capability_ref_or_contract_ref_or_carrying_any_other_key_is_an_unresolved_realization_and_is_never_lowered_truncated_or_completed": _rule_public_surface_entries,
-    # Semantic Foundation v3.58.0 declared revision (Quantum-L9/.github#305 option A, ADR-050).
+}
+
+
+# Semantic Foundation v3.58.0 declared revision of l9.schema/implementation-ir@2 (Quantum-L9/.github#305
+# option A, ADR-050): the v2 rules plus the consumer_owned composition-root rules. Selected only for a
+# schema that admits the disposition (ImplementationAuthority.admits_consumer_owned_root).
+V2_CONSUMER_OWNED_RULE_CHECKS: dict[str, RuleCheck] = {
+    # The revision replaces the closed disposition rule with its consumer_owned exception.
+    **{
+        rule: check
+        for rule, check in V2_RULE_CHECKS.items()
+        if rule
+        != "no_disposition_named_or_implied_other_than_generable_bound_or_unresolved"
+    },
     "no_disposition_named_or_implied_other_than_generable_bound_or_unresolved_except_consumer_owned_on_the_composition_root": _rule_dispositions_consumer_owned,
     "composition_root_consumer_owned_is_valid_only_when_the_selected_target_binding_rules_declare_"
     + CONSUMER_LIFECYCLE_RULE: _rule_consumer_owned_requires_lifecycle_rule,
@@ -1584,7 +1597,16 @@ def implementation_ir_violations(
     context = _RuleContext(ir, manifest, resolved, authority, repo_root)
     violations = []
     for rule in authority.rules:
-        check = (V2_RULE_CHECKS if authority.emits_v2 else RULE_CHECKS).get(rule)
+        checks = (
+            (
+                V2_CONSUMER_OWNED_RULE_CHECKS
+                if authority.admits_consumer_owned_root
+                else V2_RULE_CHECKS
+            )
+            if authority.emits_v2
+            else RULE_CHECKS
+        )
+        check = checks.get(rule)
         if check is None:
             violations.append(
                 {"rule": rule, "detail": "rule is not implemented by this validator"}
