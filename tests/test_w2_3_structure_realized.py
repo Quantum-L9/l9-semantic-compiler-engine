@@ -287,17 +287,24 @@ def test_the_compiler_self_host_is_product_authored_once_cnv17_is_admitted() -> 
             paths.append(entry[3:])
             if entry[0] in "RC":
                 fields.pop(0)  # -z puts a rename's source path in the next field
+
         # Only files still on disk are judged (a deleted tracked file is not, and the rest of its
         # root keeps its provenance). Ignored residue (an editable install's *.egg-info, say) is
         # untracked too, so it fails the class like any untracked file. Bytecode caches and
         # symlinks are not judged.
-        judged = [
-            path
-            for path in paths
-            if "__pycache__/" not in path
-            and (root / path).is_file()
-            and not (root / path).is_symlink()
-        ]
+        def judged_files(path: str) -> list[Path]:
+            # An ignored directory is listed once, with a trailing slash: its files are judged.
+            target = root / path
+            found = sorted(target.rglob("*")) if target.is_dir() else [target]
+            return [
+                f
+                for f in found
+                if "__pycache__" not in f.relative_to(root).parts
+                and f.is_file()
+                and not f.is_symlink()
+            ]
+
+        judged = [f for path in paths for f in judged_files(path)]
         if judged:
             dirty_roots.append(f"unprovenanced_root:{rel}")
     assert declared_root_failures(spec, root) == dirty_roots
