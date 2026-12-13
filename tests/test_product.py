@@ -3,10 +3,30 @@ from pathlib import Path
 import pytest
 import yaml
 
-from l9_semantic_compiler.product.compiler import compile_product, write_product_build
+from l9_semantic_compiler.product.compiler import (
+    compile_product,
+    declared_root_failures,
+    write_product_build,
+)
 
 REALIZATION_GATE = "repository_structure_realized"  # W2-3
 REALIZATION_GAP = f"resolved_manifest_gate:{REALIZATION_GATE}"
+
+
+def _self_realized() -> bool:
+    """Whether the self-host's declared roots realize in this checkout.
+
+    W2-3 (c2) + CNV-17 (product_authored_source, admitted at Foundation v3.57.0 f2e8d0a5): a root
+    whose files are all committed at HEAD with unchanged bytes is product-authored source. A root
+    holding an untracked (ignored included, e.g. an editable install's *.egg-info) or modified file
+    stays unprovenanced residual. Read from the gate on this checkout, never assumed.
+    """
+    spec = yaml.safe_load(Path("repository-spec.yaml").read_text("utf-8"))
+    return not declared_root_failures(spec, Path.cwd())
+
+
+def _self_gaps() -> tuple[str, ...]:
+    return () if _self_realized() else (REALIZATION_GAP,)
 
 
 def test_product_build_consumes_all_three_contracts(tmp_path):
@@ -20,12 +40,12 @@ def test_product_build_consumes_all_three_contracts(tmp_path):
 
 def test_product_manifest_gate_is_fully_resolved():
     b = compile_product()
-    assert b.unresolved == (
-        REALIZATION_GAP,
-    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
+    assert b.unresolved == _self_gaps()  # only the realization gate may be unresolved
     gate = b.product_manifest["resolved_manifest_gate"]
-    assert {k for k, v in gate.items() if not v} == {REALIZATION_GATE}
-    assert b.product_manifest["unresolved"] == [REALIZATION_GAP]
+    assert {k for k, v in gate.items() if not v} == (
+        set() if _self_realized() else {REALIZATION_GATE}
+    )
+    assert b.product_manifest["unresolved"] == list(_self_gaps())
     assert (
         b.product_manifest["conformance"]["resolved_profile_binding"]["semantic_ref"]
         == "l9.semantic-compiler.conformance/compiler-core@1"
@@ -71,9 +91,7 @@ def test_product_manifest_is_dependency_core_and_contract_catalog_is_real():
     gate = b.product_manifest["resolved_manifest_gate"]
     assert gate["local_contract_catalog_valid"] is True
     assert gate["local_composition_boundary_resolved"] is True
-    assert (
-        gate["repository_structure_realized"] is False
-    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
+    assert gate["repository_structure_realized"] is _self_realized()
     assert (
         b.product_manifest["compiler_contracts"]["declared_refs"]
         == b.product_manifest["compiler_contracts"]["resolved_refs"]
@@ -749,9 +767,7 @@ def test_product_build_cli_accepts_external_product_paths(tmp_path, monkeypatch)
 def test_self_build_gate_keeps_full_self_host_closure():
     build = compile_product()
     gate = build.product_manifest["resolved_manifest_gate"]
-    assert build.unresolved == (
-        REALIZATION_GAP,
-    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
+    assert build.unresolved == _self_gaps()
     assert _SELF_HOST_GATES <= set(gate)
     assert (
         build.product_manifest["authority"]["authority_revision"]
@@ -1994,9 +2010,7 @@ def test_absent_exception_claim_leaves_kind_law_and_manifest_unchanged(tmp_path)
         assert "kind_exception_ref" not in build.product_manifest["product"]
         assert _EXCEPTION_GATE not in build.product_manifest["resolved_manifest_gate"]
         assert _exception_failures(build) == set()
-    assert compile_product().unresolved == (
-        REALIZATION_GAP,
-    )  # W2-3 (c2): the self-host's roots are unprovenanced product-owned residual
+    assert compile_product().unresolved == _self_gaps()
 
 
 def test_null_exception_claim_is_absent_and_preserved(tmp_path):

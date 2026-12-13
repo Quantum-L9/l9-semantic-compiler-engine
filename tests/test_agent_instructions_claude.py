@@ -8,7 +8,7 @@ which only the compiler's own topology carries. It now selects the product-neutr
 
 from __future__ import annotations
 
-import shutil
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -78,30 +78,23 @@ def test_the_alias_is_absent_unless_exactly_one_manifest_is_a_source():
     assert product_source({"$product": _manifest("a")}) is None
 
 
-def _copy_tree(src: Path, dst: Path) -> None:
-    if src.is_dir():
-        shutil.copytree(src, dst)
-    else:
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(src, dst)
-
-
 def test_the_committed_self_host_claude_md_is_byte_identical(tmp_path):
-    for name in (
-        "product-topology.yaml",
-        "repository-spec.yaml",
-        "workflow-spec.yaml",
-        "README.md",
-        "AGENTS.md",
-        "semantics.lock.yaml",
-    ):
-        shutil.copy(ROOT / name, tmp_path / name)
-    for name in ("profiles", "authority", "contracts", "src", "tests"):
-        _copy_tree(ROOT / name, tmp_path / name)
-    result = reconcile(tmp_path)
+    # The committed documents cite the ProductManifest of the committed tree. Since CNV-17
+    # (product_authored_source, admitted at Foundation v3.57.0 f2e8d0a5) the realization gate reads
+    # the repository's own committed bytes, so the inputs are a pristine git clone of HEAD: a copied
+    # tree has no commit to bind (always unrealized), and the working checkout may carry untracked
+    # residue such as an editable install's *.egg-info (also unrealized).
+    pristine = tmp_path / "committed"
+    subprocess.run(
+        ["git", "clone", "--quiet", "--no-hardlinks", str(ROOT), str(pristine)],
+        check=True,
+    )
+    # As before: CLAUDE.md is absent and must be produced; AGENTS.md is the committed one.
+    (pristine / "CLAUDE.md").unlink()
+    result = reconcile(pristine)
     assert set(result.compiler_statuses.values()) == {"succeeded"}
-    assert (tmp_path / "CLAUDE.md").read_bytes() == (ROOT / "CLAUDE.md").read_bytes()
-    assert (tmp_path / "AGENTS.md").read_bytes() == (ROOT / "AGENTS.md").read_bytes()
+    assert (pristine / "CLAUDE.md").read_bytes() == (ROOT / "CLAUDE.md").read_bytes()
+    assert (pristine / "AGENTS.md").read_bytes() == (ROOT / "AGENTS.md").read_bytes()
 
 
 # The emitter every product repository uses (``passes/node_birth.py`` ``agent_instructions``).
