@@ -76,7 +76,8 @@ _W2_TOPOLOGY = Path(
 # 1938c5e82a7ab1076c038363fc57993edbd5c1a5bfd482d8c3dafe8412bd1e02, receipt
 # 749ad4bfdc2fa707edbe8f3991626b2115f9690aa6e1c060ace13551cf25a147;
 # docs/release/v0.21.0/VERSION-RESTAMP.md).
-_V1_IR_SHA256 = "f3295ce637c4873fcd7fcd2a7c8086a219b8fbc58f0310a7fa667b41d75945a5"
+# v0.22.0 (B17): version 0.21.0 -> 0.22.0, version-only (previous IR f3295ce637c4873fcd7fcd2a7c8086a219b8fbc58f0310a7fa667b41d75945a5; docs/release/v0.22.0/VERSION-RESTAMP.md).
+_V1_IR_SHA256 = "b0c085af25d24565de468eb9ec3f5bb6ebe12bb2180c91da80d0ed9ad5adcf36"
 # Re-pinned by W2-3 for the same cause: the receipt's only moved fields are derived from the two
 # digests above (inputs[0].digest, output.digest, receipt_digest, receipt_identity). Previous pin
 # (origin/main 5b59a66): 347c44f1b4816619720a9498ec9fd160fa28beb3ab211ea1785fa77dd050d9e4
@@ -84,7 +85,8 @@ _V1_IR_SHA256 = "f3295ce637c4873fcd7fcd2a7c8086a219b8fbc58f0310a7fa667b41d75945a
 # R1 v0.21.0 (B17, CNV-16): version 0.20.0 -> 0.21.0, version-only (previous:
 # 749ad4bfdc2fa707edbe8f3991626b2115f9690aa6e1c060ace13551cf25a147;
 # docs/release/v0.21.0/VERSION-RESTAMP.md).
-_V1_RECEIPT_SHA256 = "2540bd4297b78d2e6d482e790531582afd073f9e19d81b3219c3471103f77d62"
+# v0.22.0 (B17): version 0.21.0 -> 0.22.0, version-only (previous: 2540bd4297b78d2e6d482e790531582afd073f9e19d81b3219c3471103f77d62).
+_V1_RECEIPT_SHA256 = "e2179072177a8eee818ba4001040632743899bcf29d06b81868aea535e5c6d0a"
 
 _V2_SCHEMA_TEXT = r"""schema: l9.schema-definition/v1
 canonical: true

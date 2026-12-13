@@ -72,8 +72,9 @@ FIXTURE_ECOSYSTEM = {
 # R1 v0.21.0 (B17, CNV-16): version 0.20.0 -> 0.21.0, version-only (previous:
 # sha256:b993d7a8ebc8fc9da95e11624b008813806c7c7d6d997d132fcc2a977cca5bec;
 # docs/release/v0.21.0/VERSION-RESTAMP.md).
+# v0.22.0 (B17): version 0.21.0 -> 0.22.0, version-only (previous: sha256:b735c71504acb3b85d8425527c5983132946f65efa26939e37e648ea1730eca7).
 NODE_MANIFEST_DIGEST = (
-    "sha256:b735c71504acb3b85d8425527c5983132946f65efa26939e37e648ea1730eca7"
+    "sha256:7191f115610873e855431d9e7e85994ca1e0c00415ff1e75942937546d60e752"
 )
 
 
