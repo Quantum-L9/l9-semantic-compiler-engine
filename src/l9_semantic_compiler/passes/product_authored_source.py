@@ -1,11 +1,12 @@
 """Product-authored source provenance (CNV-17, surgical): ``artifact_model#product_authored_source``.
 
-Foundation's CNV-17 candidate, first published as ``Quantum-L9/.github#359`` (head ``621fe7c``,
-``docs/candidates/cnv17-product-authored-provenance``) and now subject 2 of the combined Semantic
-Foundation v3.57.0 release candidate ``Quantum-L9/.github#369`` (head ``d8ad145``, the same ledger
-bytes), proposes one evidence class for a file the product repository authored itself:
+Foundation's CNV-17, first published as ``Quantum-L9/.github#359`` (head ``621fe7c``,
+``docs/candidates/cnv17-product-authored-provenance``), released as subject 2 of the combined Semantic
+Foundation v3.57.0 candidate ``Quantum-L9/.github#369`` (head ``d8ad145``) and admitted by the merge of
+``Quantum-L9/.github#391`` at ``f2e8d0a54562749d16c6aec70a062b09616b8951`` (2026-12-12, ADR-048; the
+same ledger bytes), declares one evidence class for a file the product repository authored itself:
 hand-authored is not unprovenanced, and provenanced is not compiler-generated. This module is the
-engine-owned half of that candidate:
+engine-owned half of that class:
 
 * the typed nested grammar of ``repository_structure.{semantic,implementation,validation}_roots``
   (:data:`ROOT_GRAMMAR_REF`): each a list of repository-relative POSIX directory paths. Foundation
@@ -23,10 +24,11 @@ node manifest attests stays a compiled artifact; the class grants no authority a
 Unattested, untracked, modified or digest-mismatched files stay unprovenanced, so
 ``repository_structure_realized`` is not weakened.
 
-The candidate is not admitted. It applies only when its admission record (:data:`ADMISSION`) says
-``admitted`` or under the explicit pending-admission gate
-(:data:`PRODUCT_AUTHORED_SOURCE_PENDING_ADMISSION_GATE`), the way the compiler's other
-pending-admission gates work; otherwise every caller sees v1 behaviour. The record is data held in
+The class is admitted (Semantic Foundation v3.57.0, admission commit ``f2e8d0a5``), so its admission
+record (:data:`ADMISSION`) says ``admitted`` and the class applies without a gate. The explicit
+pending-admission gate (:data:`PRODUCT_AUTHORED_SOURCE_PENDING_ADMISSION_GATE`) is still accepted, and an
+unknown gate is still refused; were the record ever ``pending_admission`` again, every caller without the
+gate would see v1 behaviour. The record is data held in
 this module, like the other gates' constants, so the pending path reads no input it did not read
 before: a product build's read closure is unchanged until admission.
 """
@@ -51,13 +53,14 @@ ADMITTED = "admitted"
 PENDING = "pending_admission"
 
 # Admission record of artifact_model.yaml#artifacts.product_authored_source (CNV-17). The class is
-# Foundation's; this record only says whether the compiler may apply it. While pending, only the
-# explicit gate applies it. On admission the CTO relays the admitted subject: ``status`` becomes
-# ``admitted`` and ``admitted_subject`` records its exact coordinates. Admission is data.
+# Foundation's; this record only says whether the compiler may apply it. Admitted at Quantum-L9/.github
+# f2e8d0a54562749d16c6aec70a062b09616b8951 (merge of #391, 2026-12-12; ADR-048; AdmissionDecisionPacket
+# docs/semantic-foundation/v3.57.0/admission-decision.json, verified ADMITTED by the packet runtime):
+# ``status`` is ``admitted`` and ``admitted_subject`` records its exact coordinates. Admission is data.
 ADMISSION: dict[str, Any] = {
     "schema": "l9.semantic-compiler.admission-record/v1",
     "artifact_class": ARTIFACT_CLASS,
-    "status": PENDING,
+    "status": ADMITTED,
     # Semantic Foundation v3.57.0 (combined candidate), subject 2. Its ledger bytes are the
     # #359 registration.diff applied verbatim: the two files below have exactly that diff's
     # post-image blobs.
@@ -93,7 +96,13 @@ ADMISSION: dict[str, Any] = {
             },
         },
     },
-    "admitted_subject": None,
+    # The admitted CNV-17 subject (key set: the founder packet's ``cnv17`` object, STN-D25). The
+    # release's union subject digest stays under ``candidate.release_subject_digest``.
+    "admitted_subject": {
+        "vocabulary_terms": ["product_authored_source"],
+        "canonical_sources": ["l9.source/artifact-model@1"],
+        "subject_digest": "sha256:28c9e9dfcf64a35c7d529489aef11fc0db7b8b2818f649325c0661b8d917584a",
+    },
     "engine_grammar": {
         "ref": ROOT_GRAMMAR_REF,
         "fields": {

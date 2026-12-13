@@ -2,14 +2,15 @@
 
 Foundation candidate Quantum-L9/.github#359 (head 621fe7c) proposes
 ``artifact_model.yaml#artifacts.product_authored_source``. These tests build throwaway git
-repositories and check that, under the pending-admission gate, ``declared_root_failures``:
+repositories and check that, now the class is admitted (Semantic Foundation v3.57.0, admission commit
+f2e8d0a5) or under the pending-admission gate, ``declared_root_failures``:
 
 * provenances a State-shaped product's hand-authored contracts/, src/ and tests/ files by their
   committed raw bytes at the commit bound to the topology digest (positive);
 * still fails ``unprovenanced_root`` for an untracked file, a file whose bytes differ from the commit,
   an unbound topology, a malformed root grammar, or a file in two roles (negatives);
 * never provenances a directory the owner did not declare as a root;
-* is exactly v1 without the gate while the class is pending admission.
+* is exactly v1 without the gate whenever the admission record says pending (monkeypatched).
 
 The repositories are built with git itself; nothing outside ``tmp_path`` is written.
 """
@@ -115,10 +116,19 @@ def _records(repo: Path, spec: dict) -> dict:
 # --- admission is data ---------------------------------------------------------------------------
 
 
-def test_the_class_is_pending_admission_and_bound_to_the_candidate():
+ADMITTED_SUBJECT = {
+    "vocabulary_terms": ["product_authored_source"],
+    "canonical_sources": ["l9.source/artifact-model@1"],
+    "subject_digest": "sha256:28c9e9dfcf64a35c7d529489aef11fc0db7b8b2818f649325c0661b8d917584a",
+}
+
+
+def test_the_class_is_admitted_and_bound_to_the_candidate():
     record = admission_record()
-    assert record["status"] == PENDING
-    assert record["admitted_subject"] is None
+    assert record["status"] == ADMITTED
+    assert record["admitted_subject"] == ADMITTED_SUBJECT
+    # The admitted subject is the candidate's subject 2, unchanged.
+    assert record["admitted_subject"] == record["candidate"]["subject"]
     candidate = record["candidate"]
     # The combined v3.57.0 release candidate carries CNV-17 as subject 2.
     assert candidate["repository"] == "Quantum-L9/.github"
@@ -141,7 +151,15 @@ def test_the_class_is_pending_admission_and_bound_to_the_candidate():
     assert candidate["origin"]["revision"] == "621fe7c29e803ae247962dc0fca5aa3c6a2e6ea3"
 
 
-def test_pending_without_the_gate_is_inactive_and_an_unknown_gate_is_refused():
+def test_admitted_applies_without_the_gate_and_an_unknown_gate_is_refused():
+    assert product_authored_active() is True
+    assert product_authored_active(GATE) is True
+    with pytest.raises(InvalidRequest):
+        product_authored_active("l9.semantic-compiler.gate/something-else@1")
+
+
+def test_pending_without_the_gate_is_inactive_and_an_unknown_gate_is_refused(monkeypatch):
+    monkeypatch.setitem(ADMISSION, "status", PENDING)
     assert product_authored_active() is False
     assert product_authored_active(GATE) is True
     with pytest.raises(InvalidRequest):
@@ -151,6 +169,9 @@ def test_pending_without_the_gate_is_inactive_and_an_unknown_gate_is_refused():
 def test_admission_is_the_one_switch(tmp_path, monkeypatch):
     # The flip admission makes: status `admitted` applies the class with no gate, everywhere.
     repo, spec = _product(tmp_path)
+    monkeypatch.setitem(ADMISSION, "status", PENDING)
+    assert product_authored_active() is False
+    assert len(declared_root_failures(spec, repo)) == 3
     monkeypatch.setitem(ADMISSION, "status", ADMITTED)
     assert product_authored_active() is True
     assert declared_root_failures(spec, repo) == []
@@ -162,8 +183,10 @@ def test_admission_is_the_one_switch(tmp_path, monkeypatch):
 
 def test_the_admission_record_is_returned_as_a_copy():
     record = admission_record()
-    record["status"] = ADMITTED
-    assert admission_record()["status"] == PENDING
+    record["status"] = PENDING
+    record["admitted_subject"]["subject_digest"] = "sha256:" + "0" * 64
+    assert admission_record()["status"] == ADMITTED
+    assert admission_record()["admitted_subject"] == ADMITTED_SUBJECT
 
 
 # --- positive ------------------------------------------------------------------------------------
@@ -204,7 +227,16 @@ def test_a_compiler_attested_path_is_never_product_authored(tmp_path):
 # --- v1 unchanged --------------------------------------------------------------------------------
 
 
-def test_without_the_gate_a_hand_authored_product_is_still_unprovenanced(tmp_path):
+def test_admitted_without_the_gate_a_hand_authored_product_is_realized(tmp_path):
+    repo, spec = _product(tmp_path)
+    assert declared_root_failures(spec, repo) == []
+    assert declared_root_failures(spec, repo, product_authored_gate=None) == []
+
+
+def test_pending_without_the_gate_a_hand_authored_product_is_still_unprovenanced(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setitem(ADMISSION, "status", PENDING)
     repo, spec = _product(tmp_path)
     expected = [
         "unprovenanced_root:contracts/",

@@ -1,6 +1,10 @@
 # C1 SCE-PROVENANCE: the compiler reads product-authored provenance (CNV-17, surgical)
 
-Campaign CONV-STATE-12-10, lane C1. **HELD — do not merge until CNV-17 is admitted.** Based on
+Campaign CONV-STATE-12-10, lane C1. **Admitted:** CNV-17 (Semantic Foundation v3.57.0 subject 2) was
+admitted at `Quantum-L9/.github` `f2e8d0a54562749d16c6aec70a062b09616b8951` (merge of #391,
+2026-12-12, ADR-048; packet `docs/semantic-foundation/v3.57.0/admission-decision.json`, verified
+ADMITTED by the packet runtime). `ADMISSION.status` is `admitted` and the class applies without
+the gate. The ledger bytes at the admission commit equal the candidate's. Based on
 main (`00310d5`). No release, no version bump, nothing under the pin, the lock or
 `authority/admitted` (B12 owns them).
 
@@ -9,7 +13,7 @@ scope. Per CTO DIRECTIVE B9 (overlap removal) it is republished from main with t
 C1 does not depend on the re-pin (the provenance code and its anchors in `compiler.py` are identical
 on main and on #172's head; only the authority pin differs, and C1 does not read it).
 
-## Source subject (candidate, not admitted)
+## Source subject (admitted v3.57.0; candidate provenance below)
 
 **Bound release candidate (CTO DIRECTIVE B9):** the combined Semantic Foundation v3.57.0,
 Quantum-L9/.github#369, head `d8ad1454894df20046941ca3c7f4dc93a0ca067a` (ADDITIVE SUCCESSOR
