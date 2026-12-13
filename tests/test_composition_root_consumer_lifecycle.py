@@ -26,19 +26,22 @@ from test_scu_w2_rg02_dependency_selection import (
 )
 
 from l9_semantic_compiler.passes.implementation import (
+    COMPOSITION_ROOT_MAP,
+    CONSUMER_LIFECYCLE_ROOT_REASON,
+    CONSUMER_LIFECYCLE_RULE,
     CONSUMER_OWNED,
     CONSUMER_OWNED_ROOT_REASON,
+    DISPOSITIONS,
     RULE_CHECKS,
     V2_RULE_CHECKS,
     ImplementationAuthority,
     _RuleContext,
-    COMPOSITION_ROOT_MAP,
-    CONSUMER_LIFECYCLE_ROOT_REASON,
-    CONSUMER_LIFECYCLE_RULE,
-    DISPOSITIONS,
     composition_root_classification,
 )
-from l9_semantic_compiler.product.compiler import compile_implementation, compile_product
+from l9_semantic_compiler.product.compiler import (
+    compile_implementation,
+    compile_product,
+)
 
 _SPECIMEN = Path(__file__).parent / "specimens/github-semantics-c4037484"
 _V358_SCHEMA = _SPECIMEN / "implementation_ir_v2.schema.yaml"
@@ -104,12 +107,15 @@ def _authority(schema: dict) -> ImplementationAuthority:
 
 def test_the_carried_schema_is_the_exact_admitted_blob():
     raw = _V358_SCHEMA.read_bytes()
-    assert hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest() == (
-        _V358_BLOB
-    )
+    assert hashlib.sha1(
+        b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+    ).hexdigest() == (_V358_BLOB)
     assert hashlib.sha256(raw).hexdigest() == _V358_SHA256
     specimen = yaml.safe_load((_SPECIMEN / "SPECIMEN.yaml").read_text())
-    assert specimen["files"]["implementation_ir_v2.schema.yaml"]["git_blob_sha1"] == _V358_BLOB
+    assert (
+        specimen["files"]["implementation_ir_v2.schema.yaml"]["git_blob_sha1"]
+        == _V358_BLOB
+    )
 
 
 def test_only_the_v358_schema_admits_consumer_owned():
@@ -122,7 +128,10 @@ def test_every_v358_rule_is_implemented():
     assert rules <= set(V2_RULE_CHECKS)
     # The revision replaces the closed disposition rule and adds three.
     added = rules - set(RULE_CHECKS)
-    assert "no_disposition_named_or_implied_other_than_generable_bound_or_unresolved" not in rules
+    assert (
+        "no_disposition_named_or_implied_other_than_generable_bound_or_unresolved"
+        not in rules
+    )
     assert len(added) == 6
 
 
@@ -152,19 +161,42 @@ _REASON_RULE = (
     "a_consumer_owned_composition_root_carries_a_non_empty_reason_or_an_owner_ref_and_emits_no"
     "_composition_root"
 )
-_ONLY_RULE = (
-    "reason_and_owner_ref_appear_on_the_composition_root_only_when_its_disposition_is_consumer_owned"
-)
+_ONLY_RULE = "reason_and_owner_ref_appear_on_the_composition_root_only_when_its_disposition_is_consumer_owned"
 
 
 @pytest.mark.parametrize(
     ("rule", "root", "binding", "bad"),
     [
-        (_REQUIRES_RULE, {"disposition": "consumer_owned", "reason": "x"}, _LIFECYCLE, False),
-        (_REQUIRES_RULE, {"disposition": "consumer_owned", "reason": "x"}, {"rules": []}, True),
-        (_REASON_RULE, {"disposition": "consumer_owned", "reason": "x"}, _LIFECYCLE, False),
-        (_REASON_RULE, {"disposition": "consumer_owned", "owner_ref": "o"}, _LIFECYCLE, False),
-        (_REASON_RULE, {"disposition": "consumer_owned", "reason": "  "}, _LIFECYCLE, True),
+        (
+            _REQUIRES_RULE,
+            {"disposition": "consumer_owned", "reason": "x"},
+            _LIFECYCLE,
+            False,
+        ),
+        (
+            _REQUIRES_RULE,
+            {"disposition": "consumer_owned", "reason": "x"},
+            {"rules": []},
+            True,
+        ),
+        (
+            _REASON_RULE,
+            {"disposition": "consumer_owned", "reason": "x"},
+            _LIFECYCLE,
+            False,
+        ),
+        (
+            _REASON_RULE,
+            {"disposition": "consumer_owned", "owner_ref": "o"},
+            _LIFECYCLE,
+            False,
+        ),
+        (
+            _REASON_RULE,
+            {"disposition": "consumer_owned", "reason": "  "},
+            _LIFECYCLE,
+            True,
+        ),
         (_REASON_RULE, {"disposition": "consumer_owned"}, _LIFECYCLE, True),
         (
             _REASON_RULE,
@@ -172,7 +204,12 @@ _ONLY_RULE = (
             {"maps": {COMPOSITION_ROOT_MAP: "f"}, "rules": [CONSUMER_LIFECYCLE_RULE]},
             True,
         ),
-        (_ONLY_RULE, {"disposition": "consumer_owned", "reason": "x"}, _LIFECYCLE, False),
+        (
+            _ONLY_RULE,
+            {"disposition": "consumer_owned", "reason": "x"},
+            _LIFECYCLE,
+            False,
+        ),
         (_ONLY_RULE, {"disposition": "unresolved", "reason": "x"}, _LIFECYCLE, True),
         (_ONLY_RULE, {"disposition": "generable", "owner_ref": "o"}, _LIFECYCLE, True),
         (_ONLY_RULE, {"disposition": "unresolved"}, _LIFECYCLE, False),
@@ -188,7 +225,9 @@ def _gated_self(tmp_path, monkeypatch, schema: bytes):
     store, revision = _candidate_store(
         tmp_path, schema=schema, binding=_CANDIDATE_BINDING_CATALOG.encode()
     )
-    candidate = _candidate({"authority_lock_path": "semantics.lock.yaml"}, store, revision)
+    candidate = _candidate(
+        {"authority_lock_path": "semantics.lock.yaml"}, store, revision
+    )
     return compile_implementation(
         product,
         authority_lock_path="semantics.lock.yaml",
@@ -198,7 +237,9 @@ def _gated_self(tmp_path, monkeypatch, schema: bytes):
     )
 
 
-def test_the_compilers_own_dependency_root_is_consumer_owned_at_v358(tmp_path, monkeypatch):
+def test_the_compilers_own_dependency_root_is_consumer_owned_at_v358(
+    tmp_path, monkeypatch
+):
     built = _gated_self(tmp_path, monkeypatch, _V358_SCHEMA.read_bytes())
     root = built.implementation_ir["composition"]["root"]
     assert root == {
@@ -214,8 +255,6 @@ def test_the_same_product_before_v358_keeps_the_typed_unknown(tmp_path, monkeypa
     built = _gated_self(tmp_path, monkeypatch, _V2_SCHEMA_TEXT.encode())
     root = built.implementation_ir["composition"]["root"]
     assert root == {"binding_map": COMPOSITION_ROOT_MAP, "disposition": "unresolved"}
-    entries = {
-        u["obligation_ref"]: u for u in built.implementation_ir["unresolved"]
-    }
+    entries = {u["obligation_ref"]: u for u in built.implementation_ir["unresolved"]}
     entry = entries[f"{_DEPENDENCY_BINDING}#{COMPOSITION_ROOT_MAP}"]
     assert entry["reason"] == CONSUMER_LIFECYCLE_ROOT_REASON

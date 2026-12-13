@@ -144,9 +144,9 @@ class ImplementationAuthority:
         root = (
             (
                 (
-                    ((self.schema.get("properties") or {}).get("composition") or {}).get(
-                        "properties"
-                    )
+                    (
+                        (self.schema.get("properties") or {}).get("composition") or {}
+                    ).get("properties")
                     or {}
                 ).get("root")
                 or {}
@@ -1471,7 +1471,9 @@ def _rule_consumer_owned_requires_lifecycle_rule(c: _RuleContext) -> Iterable[st
         yield "composition root is consumer_owned but the target binding does not declare the consumer-owned process lifecycle"
 
 
-def _rule_consumer_owned_carries_reason_and_emits_nothing(c: _RuleContext) -> Iterable[str]:
+def _rule_consumer_owned_carries_reason_and_emits_nothing(
+    c: _RuleContext,
+) -> Iterable[str]:
     root, binding = _root_and_binding(c)
     if root.get("disposition") != CONSUMER_OWNED:
         return
