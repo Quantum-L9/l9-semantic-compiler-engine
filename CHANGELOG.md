@@ -6,18 +6,19 @@ Release notes: `docs/release/v0.22.0/RELEASE-NOTES.md`.
 
 Authority revision: `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b`
 
-HELD: the release-identity wrapper for the Semantic Foundation v3.57.0 content. It lands after that
-content and is not coherent before v3.57.0 is admitted (`.github` #369, #371). At admission the authority
-pin and this claim move together, the content PRs below merge, and `DATE-AT-TAG` becomes the
-release date before merge (Core's release engine publishes only a dated section). Published by
-Core's release engine (`l9 release DISPATCH=1`). Admission subject (candidate, not admitted): the
-v3.57.0 release subject `sha256:6ffc2344b5af2bf1bf4a49f346949b6b646f24e59a026ac15e9f38bbb95b9c90`
-at `.github` #369 head `d8ad1454894df20046941ca3c7f4dc93a0ca067a`.
+Admitted subjects: Semantic Foundation v3.57.0 release subject
+`sha256:6ffc2344b5af2bf1bf4a49f346949b6b646f24e59a026ac15e9f38bbb95b9c90` (fixture-ir@2 and CNV-17),
+admitted at `Quantum-L9/.github@f2e8d0a54562749d16c6aec70a062b09616b8951` (ADR-048); v3.58.0
+implementation-ir@2 `consumer_owned` composition root, admitted at
+`Quantum-L9/.github@c40374846c35772be570371b50f52d6f4f61417b` (ADR-050). The canonical authority pin
+above is unchanged. Undated draft: Core's release engine (`l9 release DISPATCH=1`) publishes only a
+dated section, after separate authorization.
 
 - Version 0.22.0 in `pyproject.toml` and `SemanticCompiler.version`; version-only digest moves
   re-recorded with their previous values (`docs/release/v0.22.0/VERSION-RESTAMP.md`).
 - Content, carried by its own PRs and not duplicated here: fixture-IR v2 under
-  conformance-closure@2 (#171, SCE-FIXIR2) and `product_authored_source` provenance (#175,
+  conformance-closure@2 (#171, SCE-FIXIR2), the `consumer_owned` composition root (#167) and
+  `product_authored_source` provenance (#175,
   SCE-PROVENANCE, CNV-17).
 
 ## 0.21.0 - 2026-12-11

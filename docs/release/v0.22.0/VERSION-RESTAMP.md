@@ -10,6 +10,8 @@ moves. This record shows that the restamp moved nothing else. The method is the 
 Base: `origin/main` `0f3e789fc55a27614cf43920f2b20bb0a689e835`, the published v0.21.0 commit (tag
 `v0.21.0`). The content PRs #171 (SCE-FIXIR2) and #175 (SCE-PROVENANCE) are not in this base; their
 own pins move again when they land, and this wrapper re-records whatever they move at that time.
+Re-verified over the merged content (#171, #167, #175): every version-pinned test in §2 passes
+unchanged except the self-host projection row, re-recorded by tool output.
 
 ## 1. Whole-set proof
 
@@ -25,7 +27,7 @@ So the version string is the only cause of every move.
 |---|---|---|
 | `tests/fixtures/scu_2026_12/p2/baseline.json` | `tests/fixtures/scu_2026_12/p2/compile_all.py <archive> <empty workdir>` with the compiler installed editable from this tree | `artifact_sha256`, `digest`, `receipt_sha256`, 337 entries each and no other line (file sha256 `439754b1…` -> `7a4c4a1af559d4dc3bf66375f0896452969ff08d2f30b64d44c10bfc47bafe73`). |
 | `tests/specimens/content-to-record/compiled/` | the CLI procedure of `docs/evidence/state-first/SCE-REPIN.md` §7 | `product-manifest.yaml`: `compiler_version` and `manifest_digest` (`744cf888…` -> `b0016bbf…`) only. The three IR files and `semantics.lock.yaml` are byte-identical. |
-| `AGENTS.md`, `CLAUDE.md` (self-host projection) | `l9-semantic-compiler self-host --root <copy>` (fixed_point PASS) | `l9.product-manifest/l9.semantic-compiler` digest (`0379d1fc…` -> `0ce645ce…`) and `compiler_version` only. `README.md` is byte-identical. |
+| `AGENTS.md`, `CLAUDE.md` (self-host projection) | `l9-semantic-compiler self-host --root <copy>` (fixed_point PASS) | `l9.product-manifest/l9.semantic-compiler` digest and `compiler_version` only. Over the merged content (CNV-17 admitted, so the clean committed self-host realizes, #192): `6053d63c…` -> `60c2d338…`, generated on a clean clone. `README.md` is byte-identical. |
 | `tests/test_dependency_realization_seam.py` `BASE_NODE_CLOSURE_FILES`, `BASE_NODE_REQUIREMENTS`, `BASE_NODE_MANIFEST` | test output | closure.json `6b683661…` -> `352e05c0…`; conformance-ir.json `f57f7907…` -> `69c66534…`; fixture-ir.json `a02c62a9…` -> `832556ee…`; cases `66fab49b…` -> `09434268…`; requirements `97d9c3f7…` -> `34ef29c8…`; manifest `72abe23b…` -> `a8c82f76…`. The suite files are unchanged. |
 | `tests/test_scu_impl_ir_v2_candidate.py` `_V1_IR_SHA256`, `_V1_RECEIPT_SHA256` | test output | IR `f3295ce6…` -> `b0c085af…`; receipt `2540bd42…` -> `e2179072…` |
 | `tests/test_w2_rg03_distribution_plan.py` `NODE_MANIFEST_DIGEST` | test output | `b735c715…` -> `7191f115…` |
