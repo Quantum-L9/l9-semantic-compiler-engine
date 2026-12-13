@@ -915,7 +915,7 @@ def lower_implementation_ir(
             entry["result_contract_ref"] = action["result_contract_ref"]
         actions.append(entry)
     root_key = ("root", f"{binding_ref}#{COMPOSITION_ROOT_MAP}")
-    root = {
+    root: dict[str, Any] = {
         "binding_map": COMPOSITION_ROOT_MAP,
         "disposition": classified[root_key].disposition,
     }
