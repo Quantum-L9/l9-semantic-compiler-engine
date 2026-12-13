@@ -158,7 +158,9 @@ def test_admitted_applies_without_the_gate_and_an_unknown_gate_is_refused():
         product_authored_active("l9.semantic-compiler.gate/something-else@1")
 
 
-def test_pending_without_the_gate_is_inactive_and_an_unknown_gate_is_refused(monkeypatch):
+def test_pending_without_the_gate_is_inactive_and_an_unknown_gate_is_refused(
+    monkeypatch,
+):
     monkeypatch.setitem(ADMISSION, "status", PENDING)
     assert product_authored_active() is False
     assert product_authored_active(GATE) is True
