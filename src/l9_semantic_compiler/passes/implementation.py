@@ -74,9 +74,21 @@ CONSUMER_LIFECYCLE_RULE = (
     "_the_process_lifecycle"
 )
 CONSUMER_LIFECYCLE_ROOT_REASON = (
-    "binding declares no composition root (consumer-owned process lifecycle), but the admitted "
+    "binding declares no composition root (consumer-owned process lifecycle), but the loaded "
     "implementation IR schema requires composition.root with disposition generable, bound or "
-    "unresolved; owner Quantum-L9/.github"
+    "unresolved (consumer_owned is admitted only from Semantic Foundation v3.58.0); owner "
+    "Quantum-L9/.github"
+)
+# Semantic Foundation v3.58.0 (admitted at Quantum-L9/.github c40374846c35772be570371b50f52d6f4f61417b,
+# ADR-050; Quantum-L9/.github#305 option A): l9.schema/implementation-ir@2 adds the composition-root
+# disposition ``consumer_owned`` with an optional ``reason`` / ``owner_ref``, valid only when the selected
+# binding declares CONSUMER_LIFECYCLE_RULE. Whether a loaded schema admits it is read from that schema's
+# own disposition enum (ImplementationAuthority.admits_consumer_owned_root), never assumed: under a schema
+# without it the obligation stays ``unresolved`` with CONSUMER_LIFECYCLE_ROOT_REASON.
+CONSUMER_OWNED = "consumer_owned"
+CONSUMER_OWNED_ROOT_REASON = (
+    "the selected target binding declares that the consumer owns the process lifecycle, so the "
+    "product has no composition root of its own to emit or bind"
 )
 _PORT_GROUPS = ("inbound", "outbound", "extension")
 _COORDINATE_SEPARATOR = "::"
@@ -125,6 +137,23 @@ class ImplementationAuthority:
     def emits_v2(self) -> bool:
         """True only for the candidate ``l9.schema/implementation-ir@2`` authority (gate only)."""
         return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT
+
+    @property
+    def admits_consumer_owned_root(self) -> bool:
+        """True only when this schema's composition-root disposition enum names ``consumer_owned``."""
+        root = (
+            (
+                (
+                    ((self.schema.get("properties") or {}).get("composition") or {}).get(
+                        "properties"
+                    )
+                    or {}
+                ).get("root")
+                or {}
+            ).get("properties")
+            or {}
+        ).get("disposition") or {}
+        return CONSUMER_OWNED in (root.get("enum") or ())
 
     @property
     def ir_schema(self) -> str:
@@ -772,23 +801,30 @@ def classify_obligations(
                 "unresolved", "inbound port realizing the action is not bound"
             )
     root = f"{binding_ref}#{COMPOSITION_ROOT_MAP}"
-    out[("root", root)] = composition_root_classification(binding)
+    out[("root", root)] = composition_root_classification(
+        binding, consumer_owned_admitted=authority.admits_consumer_owned_root
+    )
     return out
 
 
-def composition_root_classification(binding: Mapping[str, Any]) -> Classification:
+def composition_root_classification(
+    binding: Mapping[str, Any], *, consumer_owned_admitted: bool = False
+) -> Classification:
     """The composition-root obligation of ``binding``.
 
-    ``generable`` only when the binding maps a composition root. Otherwise it is ``unresolved``.
-    A binding that declares the consumer-lifecycle rule (no composition root by design) is still
-    ``unresolved``: both admitted Implementation IR schemas require ``composition.root`` with
-    disposition ``generable``, ``bound`` or ``unresolved`` and have no value for an absent root.
-    The reason then names that schema conflict and its owner instead of a missing map, so the
-    Unknown is tracked where it can be resolved and never defaulted here.
+    ``generable`` only when the binding maps a composition root. A binding that declares the
+    consumer-lifecycle rule (no composition root by design) is ``consumer_owned`` with
+    CONSUMER_OWNED_ROOT_REASON when the loaded schema admits that disposition (implementation-ir@2
+    at Semantic Foundation v3.58.0 or later). Under a schema without it (implementation-ir@1, or @2
+    before v3.58.0) it stays ``unresolved`` and the reason names that schema conflict and its owner
+    instead of a missing map, so the Unknown is tracked where it can be resolved and never defaulted
+    here. Anything else is ``unresolved`` for a missing map.
     """
     if (binding.get("maps") or {}).get(COMPOSITION_ROOT_MAP):
         return Classification("generable")
     if CONSUMER_LIFECYCLE_RULE in (binding.get("rules") or ()):
+        if consumer_owned_admitted:
+            return Classification(CONSUMER_OWNED, reason=CONSUMER_OWNED_ROOT_REASON)
         return _unresolved("unresolved", CONSUMER_LIFECYCLE_ROOT_REASON)
     return _unresolved("unresolved", "target binding does not map a composition root")
 
@@ -883,6 +919,8 @@ def lower_implementation_ir(
         "binding_map": COMPOSITION_ROOT_MAP,
         "disposition": classified[root_key].disposition,
     }
+    if classified[root_key].disposition == CONSUMER_OWNED:
+        root["reason"] = classified[root_key].reason
     unresolved = [
         {"obligation_ref": ref, "result": c.result, "reason": c.reason}
         for (_, ref), c in classified.items()
@@ -1400,6 +1438,58 @@ def _rule_dispositions(c: _RuleContext) -> Iterable[str]:
                 )
 
 
+def _rule_dispositions_consumer_owned(c: _RuleContext) -> Iterable[str]:
+    """v3.58.0: the closed disposition rule with its one exception, ``consumer_owned`` on the root."""
+    classified = c.classification()
+    for key, entry in c.keyed_obligations():
+        ref, disposition = key[1], entry.get("disposition")
+        allowed = DISPOSITIONS + ((CONSUMER_OWNED,) if key[0] == "root" else ())
+        if disposition not in allowed:
+            yield (
+                f"{ref}: disposition is not generable, bound or unresolved"
+                + (" or consumer_owned" if key[0] == "root" else "")
+            )
+        elif classified is not None and key in classified:
+            if disposition != classified[key].disposition:
+                yield (
+                    f"{ref}: disposition {disposition} is not its canonical "
+                    f"disposition {classified[key].disposition}"
+                )
+
+
+def _root_and_binding(c: _RuleContext) -> tuple[dict, dict]:
+    root = (c.ir.get("composition") or {}).get("root") or {}
+    binding = c.authority.binding((c.ir.get("target") or {}).get("binding_ref")) or {}
+    return root, binding
+
+
+def _rule_consumer_owned_requires_lifecycle_rule(c: _RuleContext) -> Iterable[str]:
+    root, binding = _root_and_binding(c)
+    if root.get("disposition") == CONSUMER_OWNED and CONSUMER_LIFECYCLE_RULE not in (
+        binding.get("rules") or ()
+    ):
+        yield "composition root is consumer_owned but the target binding does not declare the consumer-owned process lifecycle"
+
+
+def _rule_consumer_owned_carries_reason_and_emits_nothing(c: _RuleContext) -> Iterable[str]:
+    root, binding = _root_and_binding(c)
+    if root.get("disposition") != CONSUMER_OWNED:
+        return
+    reason, owner = root.get("reason"), root.get("owner_ref")
+    if not ((isinstance(reason, str) and reason.strip()) or owner):
+        yield "consumer_owned composition root carries neither a non-empty reason nor an owner_ref"
+    if (binding.get("maps") or {}).get(COMPOSITION_ROOT_MAP):
+        yield "consumer_owned composition root has a binding map that would emit a composition root"
+
+
+def _rule_reason_owner_only_on_consumer_owned(c: _RuleContext) -> Iterable[str]:
+    root, _ = _root_and_binding(c)
+    if root.get("disposition") != CONSUMER_OWNED and (
+        "reason" in root or "owner_ref" in root
+    ):
+        yield "composition root carries reason or owner_ref but its disposition is not consumer_owned"
+
+
 def _rule_provenance(c: _RuleContext) -> Iterable[str]:
     provenance, declared = (
         c.ir.get("provenance") or {},
@@ -1463,6 +1553,12 @@ V2_RULE_CHECKS: dict[str, RuleCheck] = {
     **RULE_CHECKS,
     "public_programmatic_surfaces_are_exactly_the_manifest_interfaces_public_programmatic_surfaces_preserved_entry_for_entry_in_order_and_present_exactly_when_the_manifest_declares_them": _rule_public_surfaces,
     "a_manifest_public_programmatic_surface_entry_lacking_id_capability_ref_or_contract_ref_or_carrying_any_other_key_is_an_unresolved_realization_and_is_never_lowered_truncated_or_completed": _rule_public_surface_entries,
+    # Semantic Foundation v3.58.0 declared revision (Quantum-L9/.github#305 option A, ADR-050).
+    "no_disposition_named_or_implied_other_than_generable_bound_or_unresolved_except_consumer_owned_on_the_composition_root": _rule_dispositions_consumer_owned,
+    "composition_root_consumer_owned_is_valid_only_when_the_selected_target_binding_rules_declare_"
+    + CONSUMER_LIFECYCLE_RULE: _rule_consumer_owned_requires_lifecycle_rule,
+    "a_consumer_owned_composition_root_carries_a_non_empty_reason_or_an_owner_ref_and_emits_no_composition_root": _rule_consumer_owned_carries_reason_and_emits_nothing,
+    "reason_and_owner_ref_appear_on_the_composition_root_only_when_its_disposition_is_consumer_owned": _rule_reason_owner_only_on_consumer_owned,
 }
 
 

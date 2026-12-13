@@ -584,9 +584,12 @@ def test_carried_v2_schema_is_the_exact_candidate_blob():
     document = yaml.safe_load(raw)
     assert document["artifact_id"] == "l9.schema/implementation-ir@2"
     assert document["successor_of"] == "l9.schema/implementation-ir@1"
-    # Every v2 rule is implemented, and v2 adds exactly two rules to the v1 set.
-    assert set(V2_RULE_CHECKS) == set(document["semantic_rules"])
-    assert set(V2_RULE_CHECKS) - set(RULE_CHECKS) == {
+    # Every v2 rule is implemented, and this v2 text adds exactly two rules to the v1 set. The
+    # validator also implements the v3.58.0 declared revision's rules (consumer_owned root,
+    # tests/test_composition_root_consumer_lifecycle.py), so its map is a superset of this text's.
+    assert set(document["semantic_rules"]) <= set(V2_RULE_CHECKS)
+    assert set(RULE_CHECKS) <= set(document["semantic_rules"])
+    assert set(document["semantic_rules"]) - set(RULE_CHECKS) == {
         "public_programmatic_surfaces_are_exactly_the_manifest_interfaces_public_programmatic"
         "_surfaces_preserved_entry_for_entry_in_order_and_present_exactly_when_the_manifest"
         "_declares_them",
