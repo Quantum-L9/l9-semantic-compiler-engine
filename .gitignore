@@ -13,4 +13,6 @@ dist/
 # test) is let out below.
 .l9/*
 !.l9/repo-workflow.json
+# The l9.release/v1 declaration read by Core's release engine (SCE-RELEASE-ENROLL).
+!.l9/release.json
 SELF_HOST_PROOF.yaml

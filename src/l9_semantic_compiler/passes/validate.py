@@ -266,12 +266,13 @@ def validate_schema_node(value: Any, descriptor: Any) -> bool:
 # it rather than a hand-kept key list. The packaged file is a byte-exact copy of
 # authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml (asserted by
 # tests/test_workflow_spec_seed_schema.py), bound here by sha256 so altered bytes refuse to load.
-# SCE-REL C-W1 (operator ruling "Compiler over-reaches"): ``workflow.calculus_ref`` is optional in
-# both copies; when declared it must resolve (``_validate_calculus_ref``).
+# SCE-REPIN (ADR-046:81, operator ruling SCEREL-D1): both copies are byte-exact to the admitted
+# Quantum-L9/.github@88f6f96c semantics/workflow_spec.schema.yaml, which keeps
+# ``workflow.calculus_ref`` required; when declared it must resolve (``_validate_calculus_ref``).
 WORKFLOW_SPEC_SCHEMA_REF = "l9.schema/workflow-spec@1"
 _WORKFLOW_SPEC_SCHEMA_RESOURCE = "workflow_spec.schema.yaml"
 _WORKFLOW_SPEC_SCHEMA_SHA256 = (
-    "16c7e59d6230ce29660c2c4974fa2f1fe9f47bfc62ce3ccccd72b18f1d67f1dd"
+    "547e6e3bc1438c46da6dc57848c8c6d111989148b83721f16fb9aa22f941b644"
 )
 # The workflow calculus a declared ``workflow.calculus_ref`` resolves against: a byte-exact copy of
 # authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml, packaged and

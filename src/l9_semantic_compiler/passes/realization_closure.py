@@ -111,12 +111,34 @@ def _factory_entrypoint(command: list[str]) -> str | None:
 
 
 def _install_set(text: str) -> list[str]:
+    """The declared requirements the Dockerfile's locked install demonstrably covers.
+
+    SCE-M2-LOCKED-INSTALL: the image installs the closure its product lock records (hash-checked
+    ``name==version`` lines and commit-pinned git requirements), and records the declared
+    requirements it covers on the ``# Declared requirements`` comment line. The declared list is
+    returned only when every declared name is among the names the install actually pins;
+    otherwise the pinned requirements themselves are returned, so the caller's comparison with
+    the distribution closure fails and names both.
+    """
+    declared: list[str] = []
+    pinned: list[str] = []
     for line in text.splitlines():
-        if "pip install" in line and "--no-deps" in line:
-            quoted = _QUOTED.findall(line)
-            if quoted:
-                return sorted(set(quoted[1:]))
-    return []
+        stripped = line.strip()
+        if stripped.startswith("# Declared requirements"):
+            declared = _QUOTED.findall(stripped)
+        elif "--hash=" in stripped or " @ git+" in stripped:
+            pinned += [
+                q for q in _QUOTED.findall(stripped) if "--hash=" in q or " @ git+" in q
+            ]
+    pinned_names = {_requirement_name(p) for p in pinned}
+    if declared and all(_requirement_name(d) in pinned_names for d in declared):
+        return sorted(set(declared))
+    return sorted(set(pinned))
+
+
+def _requirement_name(requirement: str) -> str:
+    match = re.match(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)", requirement)
+    return re.sub(r"[-_.]+", "-", match.group(1)).lower() if match else requirement
 
 
 def _distribution_closure(distribution: Mapping[str, Any]) -> list[str]:

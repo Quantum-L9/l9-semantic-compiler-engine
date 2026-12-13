@@ -213,7 +213,12 @@ def test_no_binding_or_binding_kind_is_added_to_the_catalog():
     raw = (ROOT / source["path"]).read_bytes()
     assert _git_blob_sha(raw) == blob_sha
     catalog = _pinned_catalog(lock, ROOT, _BINDING_CATALOG)
-    assert len(catalog["bindings"]) == 7
+    # SCE-REPIN: the admitted catalog at 88f6f96c carries eight bindings; the eighth,
+    # l9.binding/python-dependency-package@1, is admitted .github content (v3.50.0), not an A4
+    # addition. A4 still adds no binding and no family: the catalog is exactly the pinned blob.
+    ids = [b["id"] for b in catalog["bindings"]]
+    assert len(ids) == 8 == len(set(ids))
+    assert "l9.binding/python-dependency-package@1" in ids
     assert sorted(catalog["binding_families"]) == ["provider", "target", "validation"]
 
 

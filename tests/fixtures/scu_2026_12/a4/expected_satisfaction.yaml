@@ -9,8 +9,17 @@
 # * The Cog declared topology lists implicit_gate_registration under
 #   consumption.forbidden_consumption_modes (docs/evidence/cog-rebirth-01/pack-v0.4/
 #   semantic-source/product-topology.yaml), a declared absence of that forbidden surface.
-# * No catalog binding applies to a dependency product (no applies_to names it, and the Cog
-#   topology declares providers.allowed: []), so every non-forbidden Cog obligation is UNSATISFIED.
+# * SCE-REPIN (admitted v3.55.0 at Quantum-L9/.github@88f6f96c, CTO ANSWER B12 Q1): the pinned
+#   catalog now carries l9.binding/python-dependency-package@1, which declares
+#   applies_to.product_kind: dependency; the Cog topology declares product.kind: dependency, so it
+#   applies. (At 575ed15e no applies_to named a dependency and every non-forbidden Cog obligation
+#   was UNSATISFIED.) Read by hand, its maps keys (public_programmatic_surface,
+#   inbound_port_implementation, outbound_port, adapter_requirement, installable_artifact),
+#   target (python, dependency_package) and rules name none of the dependency-package@1
+#   obligation tokens (public_api, semantic_core, consuming_process, the two edges, and the five
+#   capability guarantees). So with an applicable binding each non-forbidden obligation is
+#   UNRESOLVED (no applicable binding declares its token), never DECLARED and no longer
+#   UNSATISFIED. The two forbidden-surface records are unchanged.
 schema: scu-2026-12.a4.expected-satisfaction/v1   # test-local shape, not canonical
 witnesses:
   W-STATE:
@@ -24,8 +33,19 @@ witnesses:
     unsatisfied: []
   W-COG/C1:
     topology: docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/product-topology.yaml
-    applicable_bindings: []
+    applicable_bindings:
+      - l9.binding/python-dependency-package@1
     declared:
       l9.pattern/dependency-package@1#forbidden_surface/forbidden:implicit_gate_registration: []
     unresolved:
+      - l9.pattern/dependency-package@1#capability_requirement/guarantee:canonical_consumption_is_local_composition
+      - l9.pattern/dependency-package@1#capability_requirement/guarantee:canonical_deployment_is_consumer_bound_artifact
+      - l9.pattern/dependency-package@1#capability_requirement/guarantee:consumer_owns_process_lifecycle
+      - l9.pattern/dependency-package@1#capability_requirement/guarantee:no_independent_constellation_identity
+      - l9.pattern/dependency-package@1#capability_requirement/guarantee:semantic_owner_can_remain_independent_of_consumer
       - l9.pattern/dependency-package@1#forbidden_surface/forbidden:separate_runtime_identity_without_explicit_node_binding
+      - l9.pattern/dependency-package@1#structural_requirement/edge:consuming_process-imports->public_api
+      - l9.pattern/dependency-package@1#structural_requirement/edge:public_api-exposes->semantic_core
+      - l9.pattern/dependency-package@1#structural_requirement/role:consuming_process
+      - l9.pattern/dependency-package@1#structural_requirement/role:public_api
+      - l9.pattern/dependency-package@1#structural_requirement/role:semantic_core

@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from locked_products import give_lock
 from test_python_node import _node, _state_with_registration_symbol
 
 from l9_semantic_compiler.engine.errors import (
@@ -80,6 +81,13 @@ def _with_packaging(args, packaging):
     repository = yaml.safe_load(path.read_text())
     repository["packaging"] = packaging
     path.write_text(yaml.safe_dump(repository, sort_keys=False))
+    # SCE-M2: the product's lock must be the lock of this declaration. STATE_PACKAGING has a real
+    # one; any other declaration is a product without a lock (its image is a typed Unknown).
+    lock = path.parent / "uv.lock"
+    if packaging == STATE_PACKAGING:
+        give_lock(path.parent, "state-packaging")
+    elif lock.exists():
+        lock.unlink()
     return args
 
 

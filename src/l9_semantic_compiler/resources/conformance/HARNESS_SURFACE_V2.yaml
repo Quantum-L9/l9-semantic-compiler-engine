@@ -1,23 +1,24 @@
-# Compiler-local candidate pin of l9.schema/harness-surface@2 (Quantum-L9/.github#306).
+# Compiler-local pin of l9.schema/harness-surface@2 (Quantum-L9/.github#306).
 #
 # The schema beside this record is a byte-exact copy of Quantum-L9/.github
-# semantics/harness_surface_v2.schema.yaml at the commit that introduced it, carried by Semantic
-# Foundation v3.51.0. That release is an ADDITIVE SUCCESSOR CANDIDATE: the schema is NOT admitted.
-# It is read only when a product's harness surface declares `schema: l9.harness-surface/v2`; a v1
-# surface never reads it, so every v1 closure is byte-identical to before. A closure built from it
-# records `authority_status: candidate_not_admitted` (L9-DERIVED-001).
+# semantics/harness_surface_v2.schema.yaml. It was introduced by Semantic Foundation v3.51.0 (an
+# ADDITIVE SUCCESSOR CANDIDATE, first pinned at be3bc27fd3105e1fc19e15765345432cba3239e1) and is
+# admitted through v3.55.0, the cumulative additive successor covering v3.49.0-v3.55.0, at
+# 88f6f96c2c1d7b61d7be3ede05df603f2174110b (#349, ADR-046:50). The blob is unchanged between the
+# two revisions. It is read only when a product's harness surface declares
+# `schema: l9.harness-surface/v2`; a v1 surface never reads it.
 #
 # The compiler verifies the file's SHA-256 `digest` before use; a mismatch is a refusal, never a
 # fallback. `git_blob_sha1` is provenance (the source blob), proven by the test suite. Replacing
-# these bytes requires a new pin. Admission of v3.51.0 changes only `authority_status`.
+# these bytes requires a new pin. SCE-REPIN: admission changed only `authority_status` and `source`.
 schema: l9.semantic-compiler.schema-binding/v1
 binding_ref: l9.binding/conformance-closure@1
-authority_status: candidate_not_admitted
+authority_status: admitted
 source:
   repository: Quantum-L9/.github
-  revision: be3bc27fd3105e1fc19e15765345432cba3239e1
-  release: v3.51.0
-  release_status: ADDITIVE SUCCESSOR CANDIDATE
+  revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+  release: v3.55.0
+  release_status: ADMITTED ADDITIVE SUCCESSOR
 schemas:
   harness_surface_v2:
     ref: l9.harness-surface/v2

@@ -335,7 +335,10 @@ def test_altered_output_fails_verification(tmp_path):
     write_node_build(build, out)
     assert verify_node_build(out)["package"] == "l9_state_node"
     composition = out / "src/l9_state_node/composition.py"
-    composition.write_text(composition.read_text().replace("'state.get', ", ""))
+    original = composition.read_text()
+    altered = original.replace('    "state.get",\n', "", 1)
+    assert altered != original  # the alteration really removes an allowed action
+    composition.write_text(altered)
     with pytest.raises(RevisionMismatch):  # N22
         verify_node_build(out)
 
@@ -645,7 +648,8 @@ def test_n17_semantic_strings_never_become_code(tmp_path):
 
 def test_n18_generated_source_syntax_error_fails(ledger, monkeypatch):
     args, product, implementation = ledger
-    monkeypatch.setattr(python_node.ast, "unparse", lambda tree: "def (:")
+    # The emitter (SCE-G8-NODE-LINT) replaced ast.unparse; break the text it produces instead.
+    monkeypatch.setattr(python_node, "_emit_module", lambda tree, first_party: "def (:")
     with pytest.raises(RenderFailed):
         _node_from(args, product, implementation)
 

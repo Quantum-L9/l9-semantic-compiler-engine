@@ -1,6 +1,7 @@
 """Sprint S3: the stage commands are invocable against one product root, and say why they stop.
 
-On the unmodified l9-state@354a177 specimen (prepared offline exactly as the C-W1 witness does):
+On the l9-state@354a177 specimen (prepared offline exactly as the C-W1 witness does, with the
+shared ``calculus_ref`` overlay on the temporary copy since SCE-REPIN):
 
 * ``product-build``, ``implementation-build`` and ``repo-contracts`` accept ``--source-root``
   (ADR-0010), resolving all five declaration inputs under it as ``node-build`` does, and refuse an
@@ -20,6 +21,7 @@ from pathlib import Path
 import pytest
 import yaml
 from test_witness_state_unmodified import _prepared
+from workflow_calculus_overlay import overlay_calculus_ref
 
 from l9_semantic_compiler.cli import main
 
@@ -33,7 +35,12 @@ _INPUTS = {
 
 @pytest.fixture(scope="module")
 def specimen(tmp_path_factory) -> Path:
-    return _prepared(tmp_path_factory.mktemp("s3"))
+    # SCE-REPIN: under the admitted WorkflowSpec schema (88f6f96c, ADR-046:81) the untouched
+    # specimen refuses at Stage 1 (test_witness_state_unmodified). These tests exercise the stages
+    # after it, so the temporary copy gets the one shared overlay; committed bytes are untouched.
+    root = _prepared(tmp_path_factory.mktemp("s3"))
+    overlay_calculus_ref(root / "workflow-spec.yaml")
+    return root
 
 
 def _run(argv: list[str], capsys) -> tuple[int, dict]:

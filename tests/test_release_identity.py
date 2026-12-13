@@ -5,16 +5,20 @@ Release v0.19.0, lane W4-REL. The release is identified by four values that must
 * ``[project].version`` in ``pyproject.toml``;
 * the runtime ``l9_semantic_compiler.__version__`` (``SemanticCompiler.version``), which is the
   value the compiler embeds in every receipt, manifest and conformance IR it writes;
-* the newest release heading of ``CHANGELOG.md`` (``## <version> (<date>)``);
+* the newest release heading of ``CHANGELOG.md`` (``## <version> - <date>``);
 * the authority revision the release claims in its notes and its CHANGELOG section: one revision,
-  stated identically in both. While the release is a draft (``(DATE-AT-TAG)``) or being tagged it
+  stated identically in both. While the release is a draft (``- DATE-AT-TAG``) or being tagged it
   must be the compiler's ``_CANONICAL_AUTHORITY_REVISION``; once dated, the record is historical
   and a later development pin move neither falsifies it nor forces a new release.
 
 The CHANGELOG date is written at tag time. Until then the heading carries the placeholder
-``(DATE-AT-TAG)``; the placeholder is refused when the release is being tagged, which is when the
+``- DATE-AT-TAG``; the placeholder is refused when the release is being tagged, which is when the
 checkout is at tag ``v<version>`` (``git describe --exact-match``), when ``GITHUB_REF`` is
 ``refs/tags/v<version>``, or when ``L9_RELEASE_TAGGING=1``.
+
+SCE-RELEASE-ENROLL: the heading format is Core's release engine's (``l9-ci-core``
+``tools/l9_release/identity.py`` ``CHANGELOG_HEADING``, ``## X.Y.Z - YYYY-MM-DD``). The engine
+publishes a version only from its dated section, so a placeholder heading is never released.
 """
 
 from __future__ import annotations
@@ -34,7 +38,10 @@ from l9_semantic_compiler.product import compiler as product_compiler
 
 _ROOT = Path(__file__).resolve().parents[1]
 DATE_PLACEHOLDER = "DATE-AT-TAG"
-_RELEASE_HEADING = re.compile(r"^## (\d+\.\d+\.\d+) \(([^)]*)\)$", re.MULTILINE)
+_RELEASE_HEADING = re.compile(r"^## (\d+\.\d+\.\d+) - (\S+)$", re.MULTILINE)
+# Any heading that names a release version, in whatever shape, so a heading in another format is
+# caught instead of being skipped by _RELEASE_HEADING.
+_ANY_VERSION_HEADING = re.compile(r"^## \[?\d+\.\d+\.\d+\b.*$", re.MULTILINE)
 _AUTHORITY_CLAIM = re.compile(
     r"^Authority revision: `Quantum-L9/\.github@([0-9a-f]{40})`$", re.MULTILINE
 )
@@ -50,13 +57,13 @@ def _changelog() -> str:
 
 def _newest_release() -> tuple[str, str]:
     match = _RELEASE_HEADING.search(_changelog())
-    assert match is not None, "CHANGELOG.md has no `## <version> (<date>)` heading"
+    assert match is not None, "CHANGELOG.md has no `## <version> - <date>` heading"
     return match.group(1), match.group(2)
 
 
 def _release_section(version: str) -> str:
     text = _changelog()
-    start = text.index(f"## {version} (")
+    start = text.index(f"## {version} - ")
     following = text.find("\n## ", start + 1)
     return text[start : following if following != -1 else len(text)]
 
@@ -87,8 +94,18 @@ def test_pyproject_and_runtime_version_agree() -> None:
 def test_newest_changelog_release_heading_is_the_package_version() -> None:
     version, _ = _newest_release()
     assert version == _pyproject_version()
-    assert "\n## Unreleased" not in _changelog().split(f"## {version} (", 1)[0], (
+    assert "\n## Unreleased" not in _changelog().split(f"## {version} - ", 1)[0], (
         "an Unreleased section above the release heading is content the release does not ship"
+    )
+
+
+def test_every_release_heading_is_in_the_release_engine_format() -> None:
+    """Core's release engine reads ``## X.Y.Z - YYYY-MM-DD`` only (SCE-RELEASE-ENROLL)."""
+    headings = _ANY_VERSION_HEADING.findall(_changelog())
+    assert headings, "CHANGELOG.md names no release"
+    malformed = [h for h in headings if not _RELEASE_HEADING.fullmatch(h)]
+    assert malformed == [], (
+        f"release headings not in `## X.Y.Z - <date>` form: {malformed}"
     )
 
 

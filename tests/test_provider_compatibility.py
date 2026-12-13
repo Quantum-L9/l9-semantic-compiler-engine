@@ -266,11 +266,24 @@ def test_the_recorded_canonical_set_matches_the_authority_revision():
 
 
 def test_the_read_catalogs_are_identical_at_the_pin_and_at_v3_47_0():
+    # SCE-REPIN: the pin moved to 88f6f96c (v3.55.0), which changes binding_catalog.yaml
+    # additively (v3.50.0 adds l9.binding/python-dependency-package@1). technology_capabilities.yaml
+    # stays byte-identical. For binding_catalog.yaml the fixtures depend on the provider bindings
+    # the evaluator reads, so those must be exactly v3.47.0's: the v3.47.0 bytes are the 575ed15e
+    # replay copy (byte-identical at 95015fcb, tests/test_authority_pin_move_v3_48.py).
     sources = _load(ROOT / "semantics.lock.yaml")["authority"]["current_global_sources"]
     for name, canonical_blob in CANONICAL_CATALOG_BLOBS.items():
         entry = sources[name]
-        assert entry["blob_sha"] == canonical_blob, name
         assert _git_blob((ROOT / entry["path"]).read_bytes()) == entry["blob_sha"], name
+        if name != "binding_catalog.yaml":
+            assert entry["blob_sha"] == canonical_blob, name
+            continue
+        replay = ROOT / "authority/replay/575ed15e" / name
+        assert _git_blob(replay.read_bytes()) == canonical_blob
+        assert entry["blob_sha"] != canonical_blob
+        at_v3_47 = pc.provider_bindings(_load(replay))
+        at_pin = pc.provider_bindings(_load(ROOT / entry["path"]))
+        assert at_v3_47 and at_pin == at_v3_47
 
 
 # ---------------------------------------------------------------------------

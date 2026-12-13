@@ -333,9 +333,20 @@ def admitted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     return authority
 
 
-def test_pending_admission_is_the_shipped_state() -> None:
-    """Until the operator's F-ADMIT PR merges and P3 re-pins, nothing is admitted."""
-    assert projection_pass.MEMBERSHIP_CLOSURE_ADMISSION is None
+def test_the_admitted_selector_model_is_the_shipped_state() -> None:
+    """SCE-REPIN: v3.55.0 is admitted at Quantum-L9/.github@88f6f96c (ADR-046:32, 51), and the pin
+    names that revision and the selector-model digest it declares there
+    (tests/test_sce_repin_reference_closure_admitted.py proves it against those objects)."""
+    assert projection_pass.MEMBERSHIP_CLOSURE_ADMISSION == {
+        "status": "admitted",
+        "repository": "Quantum-L9/.github",
+        "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "selector_model": {
+            "ref": projection_pass.SELECTOR_MODEL_V2_REF,
+            "path": "semantics/selector_model_v2.yaml",
+            "digest": "sha256:02df02209b11716bc9f9750fc0233921f107ef88bb51cb50b343c7231419633f",
+        },
+    }
     assert frozenset(SUCCESSORS) == projection_pass.MEMBERSHIP_CLOSURE_SUCCESSORS
 
 
@@ -406,8 +417,11 @@ def test_admitted_mode_requires_the_authority_to_declare_the_admitted_selector_m
 
 
 def test_successors_are_refused_while_pending_and_outside_the_switch(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # SCE-REPIN shipped the admission; the pending state is still the behaviour of a None
+    # admission, so it is set explicitly here rather than read from the shipped value.
+    monkeypatch.setattr(projection_pass, "MEMBERSHIP_CLOSURE_ADMISSION", None)
     authority = p2.Authority(tmp_path / "authority")
     p2._apply_candidate(authority)
     opened = authority.open()
@@ -415,6 +429,22 @@ def test_successors_are_refused_while_pending_and_outside_the_switch(
         with pytest.raises(UnknownSemanticOperator) as raised:
             projection_pass.resolve_projection_profile(opened, successor)
         assert "pending admission" in str(raised.value)
+
+
+def test_the_shipped_admission_refuses_an_authority_not_declaring_the_admitted_model(
+    tmp_path: Path,
+) -> None:
+    # The shipped admission binds the 88f6f96c selector-model digest; the F1 candidate authority
+    # does not declare it, so outside the switch the successors are refused, never compiled.
+    authority = p2.Authority(tmp_path / "authority")
+    p2._apply_candidate(authority)
+    opened = authority.open()
+    for successor in SUCCESSORS:
+        with pytest.raises(UnknownSemanticOperator) as raised:
+            projection_pass.resolve_projection_profile(opened, successor)
+        assert "does not declare the admitted reference_closure selector model" in str(
+            raised.value
+        )
 
 
 def test_the_successor_closure_selector_is_the_bound_name() -> None:

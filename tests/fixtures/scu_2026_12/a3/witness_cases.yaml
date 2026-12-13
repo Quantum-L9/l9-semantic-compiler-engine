@@ -8,7 +8,7 @@
 schema: scu-2026-12.a3.witness-cases/v1   # test-local shape, not canonical
 authority:
   repository: Quantum-L9/.github
-  revision: 575ed15e534530ae9f94af3b50fbdd37a12535dc   # SCE-REL AUTHORITY-REPIN; architecture_patterns.yaml blob identical at 95015fcb
+  revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b   # SCE-REPIN; architecture_patterns.yaml blob identical at 575ed15e and 95015fcb
   identical_at: 7ed3ac561c24443b4d687511beab8be940ef527f
 coverage_order:
   - l9.pattern/runnable-node@1
