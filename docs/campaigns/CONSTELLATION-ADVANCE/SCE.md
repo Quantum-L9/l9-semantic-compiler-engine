@@ -115,3 +115,55 @@ Published as Quantum-L9/l9-semantic-compiler-engine#196, based on main. Evidence
   - each of the five vendored schemas with tampered bytes raises `UnsatisfiedPrecondition`.
   - A v1-fallback mutation makes the unbound test fail.
 - **Repairs to `src/`:** none required.
+
+---
+
+## SCE-03 record: State realization witness (Integration B)
+
+Published as Quantum-L9/l9-semantic-compiler-engine#199. Evidence: `docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-03-state-witness.md`.
+
+**Inputs:**
+
+- Compiler: `23892850` (0.22.0)
+- State: `l9-state@bf09595d` (read-only)
+- Authority: `.github@88f6f96c`, from State's lock
+
+**Outcome:**
+
+- `node-build --birth-ready` is `birth_ready` and byte-identical across two builds.
+- The compiled conformance suite passes 74 of 74 cases against State's own driver, including the fixture-ir v2 idempotency-key case.
+- The closure and artifact digests are recorded in the evidence file.
+
+**Failures by class:**
+
+- Compiler defects: none.
+- Product declaration: S-1, State's committed `AGENTS.md`/`README.md` still say `make-v1` while State declares `make-v2`. This is State-owned and reported to the CTO.
+- Authority gaps:
+  - A-1: the `conformance-closure@1` schemas are candidate v3.40.0, so the closure stays `candidate_not_admitted`. Owned by Semantic Foundation.
+  - A-2: State's v3.55.0 lock keeps the v3.57/v3.58 capabilities out of reach. State-owned.
+- Independent-conformance defects: none.
+
+---
+
+## SCE-04 record: release and downstream readiness
+
+Published as Quantum-L9/l9-semantic-compiler-engine#200. Evidence: `docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-04-release-readiness.md`, with the `tools/release_build.py` records `SCE-04-release-build.json` (at `23892850`) and `SCE-04-release-build-f63152a.json` (after #195).
+
+**v0.22.0 candidate**
+
+- The wheel and sdist rebuild identically.
+- The installed wheel's `self-host` reaches `fixed_point: PASS`. It is byte-identical to the source run, and so is its State `node-build`.
+- This was checked at `23892850` and again at `f63152a`, after #195.
+
+**Downstream consumers**
+
+| Consumer | Pinned version | Status |
+|---|---|---|
+| l9-state | 0.20.0 | Qualified by SCE-03 |
+| Cursor-Governance | 0.20.0 | Gap: bundle re-pin |
+| l9-repo-template | 0.18.0 | Gap: re-pin plus `authority_revision` `88f6f96c` |
+| Website-Bot | 0.19.0 | Gap: re-pin plus `package_digest` and qualification |
+
+Each gap is consumer-owned, and none requires a compiler change.
+
+**Not exercised:** no release authority. Publication stays with Core's release engine under a separate dispatch, and the dispatched commit must be re-qualified.
