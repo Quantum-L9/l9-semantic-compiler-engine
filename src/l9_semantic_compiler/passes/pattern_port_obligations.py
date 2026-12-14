@@ -39,6 +39,7 @@ from ..engine.errors import (
     AmbiguousSemantics,
     InvalidProfile,
     InvalidRequest,
+    SemanticCompilerError,
     UnknownSemanticOperator,
     UnresolvedReference,
     UnsatisfiedPrecondition,
@@ -184,7 +185,7 @@ def load_pinned_inputs(
             try:
                 raw = path.read_bytes()
                 document = load_document(path).document
-            except Exception:
+            except (OSError, SemanticCompilerError):
                 problem = "catalog_bytes_unreadable"
             else:
                 if (

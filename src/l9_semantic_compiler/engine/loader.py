@@ -31,7 +31,9 @@ def load_document_bytes(path: str | Path, raw: bytes) -> LoadedDocument:
             doc = json.loads(raw.decode("utf-8"))
         else:
             doc = yaml.safe_load(raw.decode("utf-8"))
-    except Exception as exc:
+    # Malformed bytes: undecodable UTF-8 and invalid JSON are ValueError (UnicodeDecodeError,
+    # JSONDecodeError), invalid YAML is YAMLError, pathological nesting is RecursionError.
+    except (ValueError, yaml.YAMLError, RecursionError) as exc:
         raise InvalidSpec(f"malformed document {p}: {exc}") from exc
     if doc is None:
         raise InvalidSpec(f"empty document: {p}")

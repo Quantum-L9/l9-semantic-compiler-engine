@@ -24,7 +24,7 @@ class BindingRegistry:
         source = Path(path)
         try:
             doc = yaml.safe_load(source.read_text())
-        except Exception as exc:
+        except (OSError, ValueError, yaml.YAMLError, RecursionError) as exc:
             raise InvalidProfile(
                 "binding registry could not be parsed",
                 diagnostics={"path": str(source), "exception_type": type(exc).__name__},

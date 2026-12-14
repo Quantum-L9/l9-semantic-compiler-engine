@@ -22,7 +22,11 @@ def structurally_validate(plan: ArtifactPlan) -> None:
                 yaml.safe_load(text)
             elif a.target == "json-schema":
                 d = json.loads(text)
-                if d.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
+                if (
+                    not isinstance(d, dict)
+                    or d.get("$schema")
+                    != "https://json-schema.org/draft/2020-12/schema"
+                ):
                     raise ValueError("wrong schema")
             elif a.target == "markdown" and not text.strip():
                 raise ValueError("empty markdown")
@@ -34,5 +38,5 @@ def structurally_validate(plan: ArtifactPlan) -> None:
                     or not d["regions"]
                 ):
                     raise ValueError("invalid markdown regions")
-        except Exception as exc:
+        except (ValueError, yaml.YAMLError, RecursionError) as exc:
             raise StructuralValidationFailed(f"{a.relative_path}: {exc}") from exc

@@ -368,7 +368,7 @@ def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
     try:
         raw = resolved_path.read_bytes()
         loaded = load_document(resolved_path)
-    except Exception:
+    except (OSError, SemanticCompilerError):
         return None
     document = loaded.document
     if _git_blob_sha(raw) != blob_sha or digest(document) != semantic_digest:
@@ -972,7 +972,10 @@ def _target_contract_index(repository: dict, repo_root: Path) -> dict[str, str] 
         for path in files:
             try:
                 identities = _document_contract_identities(load_document(path).document)
-            except Exception:
+            # Unreadable or malformed (SemanticCompilerError), or values with no canonical JSON form
+            # (a YAML date or a non-finite float makes digest() raise TypeError or ValueError): the
+            # source declares no usable identity.
+            except (OSError, SemanticCompilerError, TypeError, ValueError):
                 return None
             if identities is None:
                 return None
@@ -1915,6 +1918,7 @@ def _resolve_conformance_profiles(
             "topology conformance.profile_refs repeats a profile",
             diagnostics={"profile_refs": refs},
         )
+    # nosemgrep: l9.baseline.python.broad-except -- git object-store boundary: an unreadable store is a typed UnresolvedReference
     try:
         store = _GitObjectStore(Path(conformance_root))
         tree = store.commit_tree(conformance_revision)
@@ -1970,6 +1974,7 @@ def _resolve_conformance_profiles(
                 "owner catalog entry lacks a path, digest or conformance class",
                 diagnostics={"profile_ref": ref},
             )
+        # nosemgrep: l9.baseline.python.broad-except -- git object-store boundary: an unreadable object is a typed UnresolvedReference
         try:
             raw = store.blob_at(tree, catalog_root + source_path)
         except SemanticCompilerError:
@@ -2107,6 +2112,7 @@ def _canonical_tree(authority_root, revision: str) -> tuple[_GitObjectStore, str
     _GitObjectStore types the failures it recognizes; raw decoder and I/O errors from a corrupt
     loose or packed object are normalized here so that no verification boundary can abort on them.
     """
+    # nosemgrep: l9.baseline.python.broad-except -- git object-store boundary: an unreadable store is a typed UnresolvedReference
     try:
         store = _GitObjectStore(Path(authority_root))
         return store, store.commit_tree(revision)
@@ -2121,6 +2127,7 @@ def _canonical_tree(authority_root, revision: str) -> tuple[_GitObjectStore, str
 
 def _canonical_blob(store: _GitObjectStore, tree: str, name: str) -> bytes | None:
     """The canonical catalog bytes at *tree*, None when absent; a corrupt object is a typed error."""
+    # nosemgrep: l9.baseline.python.broad-except -- git object-store boundary: an unreadable object is a typed UnresolvedReference
     try:
         return store.blob_at(tree, f"{_CANONICAL_CATALOG_ROOT}/{name}")
     except SemanticCompilerError:
@@ -2296,7 +2303,7 @@ def verify_product_lock(
         failures.append("lock_outside_target_root")
     try:
         lock = yaml.safe_load(lock_file.read_text())
-    except Exception:
+    except (OSError, ValueError, yaml.YAMLError, RecursionError):
         return [*failures, "lock_unreadable"]
     if not isinstance(lock, dict) or set(lock) - {_RESOLVED_CLOSURE_KEY} != set(
         _DERIVED_LOCK_KEYS
@@ -2527,7 +2534,7 @@ def compile_product(
                 contract_catalog_complete,
                 contract_boundary,
             ) = _local_contract_ids(contract_catalog_path)
-        except Exception:
+        except (OSError, SemanticCompilerError):
             local_contracts, contract_catalog_complete = set(), False
 
     product_id = t["product"]["id"]

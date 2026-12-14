@@ -483,6 +483,7 @@ def _render_transactionally(
     byte_preserved: list[str] = []
     staged: list[tuple[ArtifactSpec, Path, Path, bool, bytes | None]] = []
 
+    # nosemgrep: l9.baseline.python.broad-except -- preflight: any fault deletes staged temp files and raises RenderFailed
     try:
         # P11 preflight: compute every desired byte sequence and stage every changed
         # artifact before mutating any target. This preserves all-or-rollback behavior.
@@ -513,6 +514,7 @@ def _render_transactionally(
                 prefix=f".{path.name}.l9-", dir=path.parent
             )
             temp_path = Path(temp_name)
+            # nosemgrep: l9.baseline.python.broad-except -- staging cleanup: any fault deletes the temp file, then re-raises
             try:
                 with os.fdopen(fd, "wb") as handle:
                     handle.write(desired)
@@ -524,6 +526,7 @@ def _render_transactionally(
             staged.append((art, path, temp_path, original_exists, original_bytes))
 
         committed: list[tuple[ArtifactSpec, Path, bool, bytes | None]] = []
+        # nosemgrep: l9.baseline.python.broad-except -- transactional commit: any fault rolls back every replaced file, then raises
         try:
             for art, path, temp_path, original_exists, original_bytes in staged:
                 os.replace(temp_path, path)
@@ -532,6 +535,7 @@ def _render_transactionally(
         except Exception as exc:
             rollback_errors: list[str] = []
             for art, path, original_exists, original_bytes in reversed(committed):
+                # nosemgrep: l9.baseline.python.broad-except -- rollback must try every file; each fault is recorded and reported, not swallowed
                 try:
                     if original_exists:
                         fd, rollback_name = tempfile.mkstemp(
@@ -591,6 +595,7 @@ class SemanticCompiler:
     @staticmethod
     def _at(tracker: dict[str, Any], pass_ref: str, fn: Callable[[], T]) -> T:
         tracker["pass_ref"] = pass_ref
+        # nosemgrep: l9.baseline.python.broad-except -- pass boundary: a non-compiler fault becomes a typed InternalFailure bound to its pass
         try:
             return fn()
         except SemanticCompilerError as exc:
