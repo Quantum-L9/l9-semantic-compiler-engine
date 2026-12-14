@@ -167,3 +167,36 @@ Published as Quantum-L9/l9-semantic-compiler-engine#200. Evidence: `docs/campaig
 Each gap is consumer-owned, and none requires a compiler change.
 
 **Not exercised:** no release authority. Publication stays with Core's release engine under a separate dispatch, and the dispatched commit must be re-qualified.
+
+---
+
+## Day 2 (CTO ASSIGN SCE-D2)
+
+These are the day-2 packages, with the CTO's specification for each. Rulings in force: there is no auditor, and reserved items (release publication, admission, deploy, credentials, protected infrastructure) are never acted on. `Quantum-L9/.github` and `Quantum-L9/Cursor-Governance` are read-only.
+
+### SCE-05: v0.22.0 exact-revision release preparation (C1)
+
+The specification:
+
+- One PR from main `4909a67c`. It changes only `CHANGELOG.md` (the `## 0.22.0` heading takes a real date), `docs/release/v0.22.0/RELEASE-NOTES.md` (date and status) and this section.
+- That PR's merge commit is the frozen release revision.
+- After it merges, run `tools/release_build.py --revision <frozen sha>` (exit 0, `identical: true`) and the installed-wheel `self-host --root .` on a clean clone of the frozen sha (`fixed_point: PASS`, `proof_digest`).
+- Record both runs in a second, docs-only PR under `docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-05-*`. That keeps the evidence outside the release subject, because `SOURCE_DATE_EPOCH` moves the digests.
+- Before that second PR merges, establish read-only whether Core's release engine (`Quantum-L9/l9-ci-core`, the `l9 release` path) tags an explicit revision or only main HEAD. If it can tag only HEAD, hold the evidence PR until after the tag.
+- Publication itself is CA9, which is reserved. No release is dispatched.
+
+Record for PR 1:
+
+- **Date:** `## 0.22.0 - 2026-12-14`, in the engine's `## X.Y.Z - YYYY-MM-DD` format, which `tests/test_release_identity.py` enforces.
+- **Authority claim:** the notes and the CHANGELOG section both still claim `88f6f96c`, the current `_CANONICAL_AUTHORITY_REVISION`. Once dated, the record is historical.
+- **Precedent:** v0.21.0 was dated in its own release PR (#185) and published by the engine after merge.
+- **Frozen revision:** reported after merge, together with the PR 2 evidence.
+
+### SCE-06: compiler authority convergence (C2), plan only
+
+The specification:
+
+- `src/l9_semantic_compiler/product/compiler.py:161` `_CANONICAL_AUTHORITY_REVISION` pins `88f6f96c` (Foundation v3.55.0). State #55 hit `REVISION_MISMATCH` against it.
+- The plan names the target admitted `.github` release and sha, the catalog and closure verification that must pass, the exact lock keys at `:163` that change, the affected tests, and the order relative to G8 admission (CA11).
+- No code changes and no bare SHA swap. Execution waits for CA11.
+- The plan is delivered as CTO-STATUS text in the lane transcript.
