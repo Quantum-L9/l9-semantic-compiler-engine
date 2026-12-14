@@ -200,3 +200,72 @@ The specification:
 - The plan names the target admitted `.github` release and sha, the catalog and closure verification that must pass, the exact lock keys at `:163` that change, the affected tests, and the order relative to G8 admission (CA11).
 - No code changes and no bare SHA swap. Execution waits for CA11.
 - The plan is delivered as CTO-STATUS text in the lane transcript.
+
+### SCE-09: product-compile routing (CA-PLAN-SCE-09; CA-ANS-SCE-11 / master MC-A53)
+
+The plan was approved in part.
+
+#### P1: one product build per birth-closure attempt (approved; this PR)
+
+The ruling:
+
+- P1 is approved as written: one PR from main.
+- Required witnesses:
+  - the State birth-closure is byte-identical to main;
+  - `compile_product` runs once (was twice) and `target_contract_index` once (was three times);
+  - refusal ordering and refusal records are unchanged;
+  - the median wall time over 5 runs is below main's.
+- No State coupling, no new Foundation primitive, no change to the `compiler.py` authority pin, and no release.
+
+The record:
+
+- **Results:** all four witnesses pass, and every remaining product stage keeps its behaviour. The numbers are in [evidence/SCE-09-single-product-build.md](evidence/SCE-09-single-product-build.md).
+- **Compiler capability gained:** a State birth-closure compiles its product once instead of twice and builds its target-contract index once instead of three times. It is 43% faster (median of 5: 2.937 s → 1.670 s) and its closure is byte-identical to main.
+
+#### P2: reuse across attempts through the compiler's local stage store (deferred; ready candidate, no code)
+
+P2 is recorded here as a ready, evidence-backed candidate. No P2 code exists.
+
+**Boundaries.** Each product stage would be a checkpoint, with a stage receipt of the admitted family `l9.receipt/compiler-stage@1` under `l9.contract/semantic-compiler-resumable-stage@1`, held in the compiler's own `StageCheckpointStore` with the SCE-08 index:
+
+| Stage | Checkpointed output |
+|---|---|
+| `PB1.product_build` | `ProductBuild` (plain data) |
+| `PB2.implementation` | `ImplementationBuild` (`implementation_ir`, `receipt`, `blockers`) |
+| `PB3.conformance_rehearsal` | conformance IR, fixture IR, suite bytes and refusals |
+| `PB4.node_build` | the `NodeBuild` manifest, receipt and artifact plan |
+
+Further design points:
+
+- **Reuse predicate:** the admitted contract's predicate. The stage's recorded read-set is re-digested, and the authority revision, compiler version and upstream checkpoint must all be the same. Any change recomputes the stage and every stage after it.
+- **Opt-in:** a `--resume-profile` option on `birth-closure`, `product-build` and `node-build`, off by default.
+- **Prerequisite:** the checkpoint writer moves to libyaml's dumper first. The digest binds the document, not the bytes. With the current pure-Python writer, each cold run would cost about +0.50 s (+17%); with libyaml about +0.07 s (+2%).
+
+**Witnesses.**
+
+| Kind | Witness |
+|---|---|
+| Positive | A warm unchanged run reuses PB1–PB4, and its closure is byte-identical. |
+| Positive | Warm < cold, median of 5, on State and on non-State `content-to-record` (PB1). |
+| Positive | A store written before P2 still works. |
+| Negative | A change to one declared contract source recomputes PB1 and everything after it. |
+| Negative | A change only to the implementation input recomputes PB2 and everything after it, and reuses PB1. |
+| Negative | A tampered checkpoint is refused. |
+| Negative | No reuse after an authority or compiler-version change. |
+| Negative | A missing store recomputes. |
+| Negative | No reuse across products. |
+| Negative | Read-set completeness: the mandatory guard (below) fails on any unrecorded read. |
+
+**Read-set recorder conditions (binding on any P2 work).**
+
+1. It stays compiler-internal: it lives in `engine/loader.py` and is used only by the product-stage session.
+2. It is not exported. It is not public API, not a CLI surface, and not a Foundation primitive or contract.
+3. A guard that fails on an unrecorded read is mandatory. A test fails if any product stage opens a file that the recorder did not record, so an input missing from the read-set can never let a stale checkpoint be reused.
+
+**Estimated value after P1 (inferred: no product-path store exists to measure).**
+
+- **What would be left:** after P1, a State birth-closure takes 1.67 s. A warm unchanged run would still pay about 0.35 s of glue (CLI input reading, schemas, requirements), about 0.02 s of input digests, about 0.015 s of checkpoint verification and about 0.03 s of writing.
+- **Estimated warm time:** about 0.4 s, roughly 4× faster.
+- **Non-State bound:** for an unchanged `content-to-record` product-build, the saving is bounded by `compile_product`'s 0.19 s of 0.38 s.
+
+**Revisit trigger.** A measured product compile where the cost left after P1 matters, for example repeated birth-closure or product-build runs in CI, self-host or rehearsal. P2 is then planned again from this record, starting with the plan, and no code is written before approval.

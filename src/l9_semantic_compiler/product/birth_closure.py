@@ -81,6 +81,7 @@ from ..passes.harness_surface import HARNESS_SURFACE_SCHEMA_V2
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from . import compiler as _compiler
 from .compiler import (
+    ProductBuild,
     SemanticCompiler,
     compile_implementation,
     compile_node,
@@ -342,22 +343,16 @@ def check_target_binding(
 
 def _lower_without_node(
     *,
-    topology_path: Path,
+    built_product: ProductBuild,
     repository_path: Path,
-    workflow_path: Path,
     authority_lock_path: Path,
     target_binding: str,
-    compile_args: Mapping[str, Any],
 ) -> list[dict[str, str]]:
-    """Stages 13-14 for a non-node kind: the product and its ImplementationIR, never a node."""
+    """Stages 13-14 for a non-node kind: the product and its ImplementationIR, never a node.
+
+    SCE-09 P1: *built_product* is the attempt's single ``compile_product`` result.
+    """
     try:
-        built_product = compile_product(
-            topology_path=topology_path,
-            repository_path=repository_path,
-            workflow_path=workflow_path,
-            authority_lock_path=authority_lock_path,
-            **compile_args,
-        )
         implementation = compile_implementation(
             built_product,
             authority_lock_path=authority_lock_path,
@@ -509,6 +504,17 @@ def compile_birth_closure(
     compile_args: dict[str, Any] = {"authority_root": authority_root}
     if contract_catalog_path is not None:
         compile_args["contract_catalog_path"] = contract_catalog_path
+    # SCE-09 P1: the product is compiled once per attempt, here, at the point the rehearsal used
+    # to compile it first. A failure propagates exactly as it did from inside the rehearsal; the
+    # one build then serves the rehearsal, the node branch and the non-node lowering, each of which
+    # used to compile the same inputs again.
+    built_product = compile_product(
+        topology_path=topology_path,
+        repository_path=repository_path,
+        workflow_path=workflow_path,
+        authority_lock_path=authority_lock_path,
+        **compile_args,
+    )
     record = rehearse(
         topology_path=Path(topology_path),
         repository_path=Path(repository_path),
@@ -517,6 +523,7 @@ def compile_birth_closure(
         authority_revision=authority_revision,
         schemas=rehearsal_schemas(schemas),
         driver=driver if isinstance(driver, str) and not refusals else None,
+        product=built_product,
         **compile_args,
     )
     refusals.extend(record["refusals"])
@@ -536,12 +543,10 @@ def compile_birth_closure(
         if lowerable:
             refusals.extend(
                 _lower_without_node(
-                    topology_path=topology_path,
+                    built_product=built_product,
                     repository_path=repository_path,
-                    workflow_path=workflow_path,
                     authority_lock_path=authority_lock_path,
                     target_binding=target_binding,
-                    compile_args=compile_args,
                 )
             )
         if strict:
@@ -558,13 +563,6 @@ def compile_birth_closure(
             raise _refused(refusals, requirements)
     else:
         try:
-            built_product = compile_product(
-                topology_path=topology_path,
-                repository_path=repository_path,
-                workflow_path=workflow_path,
-                authority_lock_path=authority_lock_path,
-                **compile_args,
-            )
             implementation = compile_implementation(
                 built_product,
                 authority_lock_path=authority_lock_path,

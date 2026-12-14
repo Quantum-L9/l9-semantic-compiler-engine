@@ -7,6 +7,7 @@ import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
+from dataclasses import field as dataclass_field
 from pathlib import Path, PurePosixPath
 from typing import Any, TypeGuard
 
@@ -1258,6 +1259,14 @@ class ProductBuild:
     product_manifest: dict
     resolved: bool
     unresolved: tuple[Any, ...]
+    # SCE-09 P1: the target-contract index this build already computed (_target_contract_index
+    # over the same repository document and root), so a caller holding the build does not
+    # rebuild it. None is a real value (the index failed closed); ``target_contract_index_known``
+    # says whether the field was filled at all. Excluded from equality: derived, not identity.
+    target_contract_index: dict[str, str] | None = dataclass_field(
+        default=None, compare=False
+    )
+    target_contract_index_known: bool = dataclass_field(default=False, compare=False)
 
 
 def _missing_declaration_input(path: Any, input_name: str) -> UnsatisfiedPrecondition:
@@ -3101,6 +3110,8 @@ def compile_product(
         manifest,
         resolved,
         tuple(manifest_unresolved),
+        target_contract_index=target_contract_index,
+        target_contract_index_known=True,
     )
 
 
