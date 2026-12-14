@@ -115,3 +115,79 @@ No consumer needs a compiler change to adopt 0.22.0. Every gap is a re-pin or re
   "version": "0.22.0"
 }
 ```
+
+## 5. Final candidate qualification at main `d57b7f894edcb101d80bafeb78f0e52aa2b36c21` (after #199 and #196)
+
+This is the last campaign main before this PR. #199 and #196 changed only docs and tests, and they still moved the digests through `SOURCE_DATE_EPOCH`, as the trigger above says. The same commands were run, and they gave the same outcome.
+
+| Check | Result at `d57b7f8` |
+|---|---|
+| `tools/release_build.py --revision d57b7f8…` | exit 0, `identical: true`, `source_date_epoch` `1797222586` |
+| Wheel `l9_semantic_compiler-0.22.0-py3-none-any.whl` | `sha256:a15d5a5defeb085f3d7f2e8c6e195d912947c3cd6065f11336d7b5c57d4936ad` (both builds and a third rebuild) |
+| sdist `l9_semantic_compiler-0.22.0.tar.gz` | `sha256:4c8b07e67fcf0a52cc14ae7aa5a3d8c3bfc40a4d37017bfcbd5aa969b30ca4e2` (both builds and a third rebuild) |
+| Installed-wheel `self-host --root .` (import resolves to `site-packages`) on a clean clone at `d57b7f8` | exit 0, `fixed_point: PASS`, `proof_digest: sha256:4b3ff21bf561ca0bf54cc251169df5bb1ac3d3e7dc19bf714641250fe17e3e12` |
+| The same run from source | stdout byte-identical; `diff -r` of the two trees is empty |
+| Installed-wheel `node-build --birth-ready` over `l9-state@bf09595d` | exit 0, and the output tree is byte-identical to the SCE-03 witness output |
+
+**Final candidate:**
+
+- commit `d57b7f894edcb101d80bafeb78f0e52aa2b36c21`
+- version `0.22.0`
+- authority `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b`
+- wheel `sha256:a15d5a5d…36ad`
+- sdist `sha256:4c8b07e6…a4e2`
+
+This PR's own merge commit becomes the next main. Its digests differ only through the epoch, because the PR changes only this evidence. Re-run §1 and §2 on whatever commit Core's release engine is dispatched for.
+
+**Reserved decision, not taken here.** Release publication of v0.22.0 means three things:
+
+- dating the `0.22.0` CHANGELOG section;
+- dispatching Core's release engine (`l9 release DISPATCH=1`) for the exact commit;
+- producing the annotated tag `v0.22.0`, the GitHub Release, the wheel, the sdist and `SHA256SUMS`.
+
+That decision stays with the release authority (CA3, CA5). This campaign does not attempt it.
+
+`tools/release_build.py` record at `d57b7f8`, verbatim:
+
+```json
+{
+  "authority_revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+  "builds": [
+    {
+      "sdist": {
+        "file": "l9_semantic_compiler-0.22.0.tar.gz",
+        "sha256": "sha256:4c8b07e67fcf0a52cc14ae7aa5a3d8c3bfc40a4d37017bfcbd5aa969b30ca4e2"
+      },
+      "wheel": {
+        "file": "l9_semantic_compiler-0.22.0-py3-none-any.whl",
+        "sha256": "sha256:a15d5a5defeb085f3d7f2e8c6e195d912947c3cd6065f11336d7b5c57d4936ad"
+      }
+    },
+    {
+      "sdist": {
+        "file": "l9_semantic_compiler-0.22.0.tar.gz",
+        "sha256": "sha256:4c8b07e67fcf0a52cc14ae7aa5a3d8c3bfc40a4d37017bfcbd5aa969b30ca4e2"
+      },
+      "wheel": {
+        "file": "l9_semantic_compiler-0.22.0-py3-none-any.whl",
+        "sha256": "sha256:a15d5a5defeb085f3d7f2e8c6e195d912947c3cd6065f11336d7b5c57d4936ad"
+      }
+    }
+  ],
+  "commit": "d57b7f894edcb101d80bafeb78f0e52aa2b36c21",
+  "identical": true,
+  "schema": "l9.semantic-compiler.release-build/v1",
+  "source_date_epoch": 1797222586,
+  "toolchain": {
+    "backend_requires": [
+      "setuptools==84.1.0",
+      "wheel==0.46.2"
+    ],
+    "pip": "26.2.2",
+    "python": "3.13.18",
+    "setuptools": "84.1.0",
+    "wheel": "0.46.2"
+  },
+  "version": "0.22.0"
+}
+```
