@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import json
 
-import yaml
-
 from ..engine.errors import StructuralValidationFailed
+from ..engine.loader import safe_load_yaml
 from ..engine.models import ArtifactPlan
 from .templated_text import OPAQUE_ASSET_TARGET
 
@@ -19,7 +18,7 @@ def structurally_validate(plan: ArtifactPlan) -> None:
             if a.target == "json":
                 json.loads(text)
             elif a.target == "yaml":
-                yaml.safe_load(text)
+                safe_load_yaml(text)
             elif a.target == "json-schema":
                 d = json.loads(text)
                 if (
@@ -31,12 +30,12 @@ def structurally_validate(plan: ArtifactPlan) -> None:
             elif a.target == "markdown" and not text.strip():
                 raise ValueError("empty markdown")
             elif a.target == "markdown-regions":
-                d = yaml.safe_load(text)
+                d = safe_load_yaml(text)
                 if (
                     not isinstance(d, dict)
                     or not isinstance(d.get("regions"), dict)
                     or not d["regions"]
                 ):
                     raise ValueError("invalid markdown regions")
-        except (ValueError, yaml.YAMLError, RecursionError) as exc:
+        except (ValueError, RecursionError) as exc:
             raise StructuralValidationFailed(f"{a.relative_path}: {exc}") from exc

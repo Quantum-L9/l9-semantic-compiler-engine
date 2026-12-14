@@ -33,7 +33,7 @@ from ..engine.errors import (
     UnresolvedReference,
     UnsatisfiedPrecondition,
 )
-from ..engine.loader import load_document, load_document_bytes
+from ..engine.loader import load_document, load_document_bytes, safe_load_yaml
 from ..engine.models import ArtifactPlan, TargetIR
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
@@ -973,9 +973,15 @@ def _target_contract_index(repository: dict, repo_root: Path) -> dict[str, str] 
             try:
                 identities = _document_contract_identities(load_document(path).document)
             # Unreadable or malformed (SemanticCompilerError), or values with no canonical JSON form
-            # (a YAML date or a non-finite float makes digest() raise TypeError or ValueError): the
-            # source declares no usable identity.
-            except (OSError, SemanticCompilerError, TypeError, ValueError):
+            # (a YAML date or a non-finite float makes digest() raise TypeError or ValueError, a
+            # self-referential alias RecursionError): the source declares no usable identity.
+            except (
+                OSError,
+                SemanticCompilerError,
+                TypeError,
+                ValueError,
+                RecursionError,
+            ):
                 return None
             if identities is None:
                 return None
@@ -1379,9 +1385,13 @@ def _local_contract_ids(path: str | Path) -> tuple[set[str], str, bool, dict]:
     primitives = (
         algebra.get("primitive_operators") if isinstance(algebra, dict) else None
     )
-    complete = complete and all(
-        isinstance(algebra.get(key), str) and bool(algebra.get(key, "").strip())
-        for key in ("id", "revision", "semantic_owner")
+    complete = (
+        complete
+        and isinstance(algebra, dict)
+        and all(
+            isinstance(algebra.get(key), str) and bool(algebra.get(key, "").strip())
+            for key in ("id", "revision", "semantic_owner")
+        )
     )
     complete = complete and isinstance(primitives, list) and bool(primitives)
     if isinstance(primitives, list):
@@ -2302,8 +2312,8 @@ def verify_product_lock(
     if not _inside(lock_file, Path(repository_path).resolve().parent):
         failures.append("lock_outside_target_root")
     try:
-        lock = yaml.safe_load(lock_file.read_text())
-    except (OSError, ValueError, yaml.YAMLError, RecursionError):
+        lock = safe_load_yaml(lock_file.read_text())
+    except (OSError, ValueError):
         return [*failures, "lock_unreadable"]
     if not isinstance(lock, dict) or set(lock) - {_RESOLVED_CLOSURE_KEY} != set(
         _DERIVED_LOCK_KEYS

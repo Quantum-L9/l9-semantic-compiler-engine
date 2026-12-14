@@ -20,14 +20,21 @@ from pathlib import Path
 import pytest
 import yaml
 
+from l9_semantic_compiler.engine import loader
 from l9_semantic_compiler.engine.errors import (
     InvalidProfile,
     InvalidSpec,
     StructuralValidationFailed,
     UnresolvedReference,
 )
-from l9_semantic_compiler.engine.loader import load_document, load_document_bytes
+from l9_semantic_compiler.engine.loader import (
+    MalformedYAML,
+    load_document,
+    load_document_bytes,
+    safe_load_yaml,
+)
 from l9_semantic_compiler.engine.models import ArtifactPlan, ArtifactSpec
+from l9_semantic_compiler.passes import bind
 from l9_semantic_compiler.passes import pattern_port_obligations as ppo
 from l9_semantic_compiler.passes.bind import BindingRegistry
 from l9_semantic_compiler.passes.structural import structurally_validate
@@ -42,6 +49,26 @@ class _Bug(RuntimeError):
 
 def _raise_bug(*_args, **_kwargs):
     raise _Bug("unexpected fault")
+
+
+# YAML the safe parser refuses with an exception other than YAMLError (Codex review on #195).
+_MALFORMED_TAGS = [
+    "x: !!timestamp not-a-date\n",  # AttributeError
+    "x: !!bool maybe\n",  # KeyError
+    "x: !!int ''\n",  # IndexError
+    "x: !!int 0xZZ\n",  # ValueError
+    "? [a]\n: b\n",  # ConstructorError (a YAMLError)
+]
+
+
+# --- engine/loader.py: safe_load_yaml -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", _MALFORMED_TAGS)
+def test_every_parser_refusal_is_malformed_yaml(text):
+    with pytest.raises(MalformedYAML):
+        safe_load_yaml(text)
+    assert issubclass(MalformedYAML, ValueError)
 
 
 # --- engine/loader.py: load_document_bytes -----------------------------------------------------
@@ -62,8 +89,14 @@ def test_malformed_bytes_are_still_invalid_spec(name, raw):
         load_document_bytes(name, raw)
 
 
-def test_an_unexpected_parser_fault_now_propagates(monkeypatch):
-    monkeypatch.setattr(yaml, "safe_load", _raise_bug)
+@pytest.mark.parametrize("text", _MALFORMED_TAGS)
+def test_malformed_yaml_tags_are_invalid_spec(text):
+    with pytest.raises(InvalidSpec, match="malformed document"):
+        load_document_bytes("doc.yaml", text.encode())
+
+
+def test_an_unexpected_loader_fault_now_propagates(monkeypatch):
+    monkeypatch.setattr(loader, "safe_load_yaml", _raise_bug)
     with pytest.raises(_Bug):
         load_document_bytes("doc.yaml", b"a: 1\n")
 
@@ -80,10 +113,18 @@ def test_an_unreadable_or_malformed_registry_is_still_invalid_profile(tmp_path):
         BindingRegistry(bad)
 
 
+@pytest.mark.parametrize("text", _MALFORMED_TAGS)
+def test_a_registry_with_malformed_yaml_tags_is_invalid_profile(tmp_path, text):
+    path = tmp_path / "bindings.yaml"
+    path.write_text(text)
+    with pytest.raises(InvalidProfile, match="could not be parsed"):
+        BindingRegistry(path)
+
+
 def test_an_unexpected_registry_fault_now_propagates(tmp_path, monkeypatch):
     path = tmp_path / "bindings.yaml"
     path.write_text("bindings: {}\n")
-    monkeypatch.setattr(yaml, "safe_load", _raise_bug)
+    monkeypatch.setattr(bind, "safe_load_yaml", _raise_bug)
     with pytest.raises(_Bug):
         BindingRegistry(path)
 
@@ -114,6 +155,8 @@ def _plan(target: str, content: bytes) -> ArtifactPlan:
         ("markdown", b"   \n"),
         ("markdown-regions", b"regions: []\n"),
         ("json", b"\xff"),
+        ("yaml", b"x: !!timestamp not-a-date\n"),
+        ("markdown-regions", b"x: !!bool maybe\n"),
     ],
 )
 def test_invalid_artifacts_still_fail_structural_validation(target, content):
@@ -243,8 +286,12 @@ def test_a_well_formed_contract_source_still_indexes(tmp_path):
         "a: [unclosed\n",
         # A YAML date has no canonical JSON form: digest() raises TypeError.
         _GOOD_CATALOG + "  since: 2026-01-01\n",
+        # A self-referential alias parses, then digest() recurses (Codex review on #195).
+        "schema: l9.semantic-compiler-core-contracts/v2\n"
+        "contracts: [&c {id: l9.example.contract/one@1, nested: *c}]\n",
+        "x: !!timestamp not-a-date\n",
     ],
-    ids=["malformed", "non-canonical-value"],
+    ids=["malformed", "non-canonical-value", "self-referential-alias", "malformed-tag"],
 )
 def test_an_unusable_contract_source_still_yields_none(tmp_path, body):
     assert (
@@ -276,14 +323,16 @@ def _verify(tmp_path: Path, lock_text: str | None) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    "lock_text", [None, "a: [unclosed\n"], ids=["absent", "malformed"]
+    "lock_text",
+    [None, "a: [unclosed\n", "x: !!int ''\n"],
+    ids=["absent", "malformed", "malformed-tag"],
 )
 def test_an_unreadable_lock_is_still_lock_unreadable(tmp_path, lock_text):
     assert _verify(tmp_path, lock_text) == ["lock_unreadable"]
 
 
 def test_an_unexpected_lock_read_fault_now_propagates(tmp_path, monkeypatch):
-    monkeypatch.setattr(product_compiler.yaml, "safe_load", _raise_bug)
+    monkeypatch.setattr(product_compiler, "safe_load_yaml", _raise_bug)
     with pytest.raises(_Bug):
         _verify(tmp_path, "a: 1\n")
 
@@ -308,6 +357,19 @@ def test_an_unexpected_contract_catalog_fault_now_propagates(monkeypatch):
     monkeypatch.setattr(product_compiler, "_local_contract_ids", _raise_bug)
     with pytest.raises(_Bug):
         product_compiler.compile_product()
+
+
+def test_a_non_mapping_semantic_algebra_reads_as_incomplete(tmp_path):
+    # Codex review on #195: the algebra fields were read with .get() even when the declared
+    # semantic_algebra was not a mapping (AttributeError). It is now a shape check.
+    path = tmp_path / "contracts.yaml"
+    path.write_text(
+        "schema: l9.semantic-compiler-core-contracts/v2\n"
+        "contracts: []\n"
+        "semantic_algebra: [x]\n"
+    )
+    _, _, complete, _ = product_compiler._local_contract_ids(path)
+    assert complete is False
 
 
 def compile_product_contract_complete() -> bool:
