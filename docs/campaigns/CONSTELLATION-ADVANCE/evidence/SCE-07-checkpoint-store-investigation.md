@@ -13,12 +13,13 @@
 
 **No.** No existing State capability or admitted contract can serve as the product path's checkpoint store without improper coupling.
 
-The measurements also show that the recomputation L9 names is mostly not stage recomputation at all:
+What the measurements show:
 
-- **In-attempt recomputation dominates.** 59% of a State `birth-closure` is YAML parsing. Within a single attempt, the product build runs twice and the target contract index is built three times.
+- **In-attempt recomputation is large.** 59% of a State `birth-closure` is YAML parsing. Within a single attempt, the product build runs twice and the target contract index is built three times.
+- **Cross-attempt reuse could save almost everything.** Proving currentness costs about 0.02 s of byte reads and digests, so digest-keyed reuse could skip up to about 9.5 s of 9.6 s for an unchanged product (INFERRED upper bound).
 - **The existing store reuses slower than it recomputes.** On the A3 fixture, the compiler's own content-addressed checkpoint store makes reuse about 3.3× slower than recomputation.
 
-The useful work is compiler-only and generic. Neither change needs State or a Foundation change.
+None of these savings needs State. They are compiler-only and generic, and need no Foundation change.
 
 **Recommendation: not-worth-it** for a State-backed checkpoint store. Instead, take two generic compiler changes in a later package, described in (e).
 
@@ -110,7 +111,11 @@ What these numbers show:
   - **All three builds use the same inputs:** the same `repository` and `repo_root`.
 
   Building the product once per attempt and passing it to the rehearsal would remove about 2.0 s, and reusing that build's index about 1.7 s more: roughly 3.7 s of 9.6 s, or about 38%. A cross-attempt checkpoint store would not remove this. A successor attempt must still read and digest the same inputs to prove currentness (resumable-stage reuse predicate `exact_input_refs_and_digests_match`, `semantic_compiler.yaml:82-96`).
-- **Little else is left for a checkpoint store to skip.** At most about 9.64 − 5.66 ≈ 4.0 s of the run is non-parsing work. That is an INFERRED upper bound, before subtracting the currentness checks reuse would still have to run. The derivations after the product build (implementation, node lowering and fixture lowering) together take about 1.8 s.
+- **Cross-attempt reuse could skip almost the whole run.** Proving currentness needs only the exact input bytes and their digests. `load_document_bytes` binds the digest to the bytes, not to the parse ([`engine/loader.py:47-48`](../../../../src/l9_semantic_compiler/engine/loader.py)), and the reuse predicate requires matching input refs and digests, not a reparse (`semantic_compiler.yaml:82-96`). In the same profile:
+  - byte reads (`read_bytes`) took 0.014 s over 377 calls, and `digest_bytes` 0.005 s over 282 calls;
+  - parsing (`safe_load_yaml`) took 5.58 s over 54 calls, and `load_document_bytes` 5.59 s over 135 calls.
+
+  So the mandatory currentness cost is about 0.02 s. A digest-keyed reuse of the parsed documents, the contract index and the product build could skip up to about 9.5 s of 9.6 s for an unchanged product. That figure is an INFERRED upper bound (L2). It does not count a store's own lookup cost, which on today's engine store is the dominant cost; see the A3 measurement above. Codex review on this PR corrected an earlier, lower estimate of about 4 s, which wrongly treated all parsing as mandatory.
 
 ### Non-State control: `content-to-record` `product-build`
 
@@ -126,10 +131,10 @@ The parsing share is the same pattern at smaller scale. The double product build
 
 | Option | Verdict | Why |
 |---|---|---|
-| Back the product path's checkpoints with State | **not-worth-it** | (b): no admitted contract carries it. (c): it requires a Compiler→State adapter on State-local contracts, or a State-specific mode. (d): a remote store would make the already-slower reuse slower still, and stage recomputation is a minority of the cost. |
+| Back the product path's checkpoints with State | **not-worth-it** | (b): no admitted contract carries it. (c): it requires a Compiler→State adapter on State-local contracts, or a State-specific mode. (d): the potential saving is large, but nothing about it needs a remote service. A digest-keyed store local to the compiler captures the same reuse with no coupling, while a remote store adds a round trip to every lookup on a store whose lookups already cost more than recompute. |
 | Wait for #416 | **after-#416 changes nothing here** | #416 adds no checkpoint vocabulary; it registers authoritative-state fixture profiles only. |
 | A generic durable artifact-store port in the Foundation, realized by State | **Foundation-vocabulary need, not requested** | It would be the only coupling-clean way to put checkpoints in State. Nothing measured here justifies it, so I am not raising it as a blocker. |
-| Generic compiler-only fixes | **do-now, as a separate generic package** (not this note) | 1. **Index the checkpoint store by `compilation_key`** (and by `checkpoint_digest` for `attempt_chain`), loading and verifying each object once per session rather than once per lookup, so reuse stops costing more than recomputation (engine path, `stages.py:107, 227, 281`). 2. **Build the product and its target contract index once per attempt.** `rehearse` would take the `ProductBuild` that `compile_birth_closure` already computed, rather than calling `compile_product` again and rebuilding the index. That removes about 3.7 s of 9.6 s on the State birth-closure (`product/compiler.py:2651`, `product/rehearsal.py:408, 563`). Both are generic, need no State and no Foundation change, and leave every obligation as it stands. Witnesses would run on ≥2 fixtures, one non-State. Product-path stage receipts (L9's original remedy) should come only after (1), and only if a measurement then shows a stage worth skipping. |
+| Generic compiler-only fixes | **do-now, as a separate generic package** (not this note) | 1. **Index the checkpoint store by `compilation_key`** (and by `checkpoint_digest` for `attempt_chain`), loading and verifying each object once per session rather than once per lookup, so reuse stops costing more than recomputation (engine path, `stages.py:107, 227, 281`). 2. **Build the product and its target contract index once per attempt.** `rehearse` would take the `ProductBuild` that `compile_birth_closure` already computed, rather than calling `compile_product` again and rebuilding the index. That removes about 3.7 s of 9.6 s on the State birth-closure (`product/compiler.py:2651`, `product/rehearsal.py:408, 563`). Both are generic, need no State and no Foundation change, and leave every obligation as it stands. Witnesses would run on ≥2 fixtures, one non-State. 3. **Afterwards, product-path stage receipts** (L9's original remedy), on the compiler's own local store under the admitted resumable-stage contract. The potential saving is large (up to about 9.5 s, (d)), but it pays off only once (1) makes lookups cheap. |
 
 ## Evidence sources
 
@@ -146,6 +151,6 @@ The parsing share is the same pattern at smaller scale. The double product build
 | # | Limitation |
 |---|---|
 | L1 | Timings come from one container and one Python (3.13.18) under `cProfile`. Ratios, such as reuse 3.3× slower and parsing 59% of birth-closure, are the claim, not absolute seconds. |
-| L2 | The "≈4.0 s upper bound" for what a product checkpoint store could skip is INFERRED from cumulative times. No product-path store exists to measure. |
+| L2 | The "≈9.5 s upper bound" for what cross-attempt product reuse could skip is INFERRED from cumulative times: total run less byte reads and digests. No product-path store exists to measure, and a store's own lookup cost is not counted. |
 | L3 | Whether the l9-conformance bodies of the four #416 fixture profiles mention checkpoints is UNKNOWN; `.github` holds only their digests. |
 | L4 | State was read at `ca91dad7`, its main at the time of reading. The A3 subject is the vendored specimen `l9-state-354a177`. |
