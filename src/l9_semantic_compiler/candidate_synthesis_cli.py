@@ -192,6 +192,7 @@ def schema_synthesize_command(request_path: str) -> int:
     missing/unsupported inputs; exit 2 is a typed mismatch, invalid request or
     internal failure. Failed calls emit no schemas and no traceback.
     """
+    # nosemgrep: l9.baseline.python.broad-except -- CLI boundary: any fault becomes a typed internal-failure error, never a traceback
     try:
         request = _load_request(request_path)
         result = _synthesis.synthesize_candidate(request)
@@ -215,6 +216,7 @@ def schema_synthesize_command(request_path: str) -> int:
 
 def schema_candidate_check_command(candidate_path: str) -> int:
     """Check candidate pair structure and self-consistency, not authenticity."""
+    # nosemgrep: l9.baseline.python.broad-except -- CLI boundary: any fault becomes a typed internal-failure error, never a traceback
     try:
         candidate = _load_request(candidate_path)
         _synthesis.verify_candidate_pair(candidate)

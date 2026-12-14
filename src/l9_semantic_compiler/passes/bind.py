@@ -3,14 +3,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from ..engine.canonical import digest
 from ..engine.errors import (
     InvalidProfile,
     TargetBindingMissing,
     TargetCapabilityInsufficient,
 )
+from ..engine.loader import safe_load_yaml
 from .lower import SUPPORTED_TARGETS
 
 DEFAULT_BINDINGS_PATH = (
@@ -23,8 +22,8 @@ class BindingRegistry:
     def __init__(self, path: str | Path):
         source = Path(path)
         try:
-            doc = yaml.safe_load(source.read_text())
-        except Exception as exc:
+            doc = safe_load_yaml(source.read_text())
+        except (OSError, ValueError) as exc:
             raise InvalidProfile(
                 "binding registry could not be parsed",
                 diagnostics={"path": str(source), "exception_type": type(exc).__name__},
