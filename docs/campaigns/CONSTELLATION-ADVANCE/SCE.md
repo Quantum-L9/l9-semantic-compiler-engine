@@ -97,3 +97,73 @@ The builder validated each site against the code it guards. Disposition:
 That is 12 retained broad handlers (the PR body's 11, plus the `safe_load_yaml` parser boundary added in the second commit), each with an `l9.baseline.python.broad-except` reason. There are 9 narrowed sites. In `tests/test_narrow_except.py`, every narrowed site keeps its prior result for every expected read or parse failure, and has a negative control showing that an unexpected fault now propagates. No error message, diagnostic key or Unknown type is removed.
 
 Builder evidence at head `c23954366ac01decdb21f07443a67caec1b723c5`: `tests/test_narrow_except.py` 53 passed; `ruff check`, `ruff format --check` and `mypy` were clean with the `requirements-ci.txt` toolchain. The fast selection result is recorded on the PR.
+
+---
+
+## SCE-02 record: qualify the newly admitted realization capabilities
+
+Published as Quantum-L9/l9-semantic-compiler-engine#196, based on main. Evidence: `docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-02.md`.
+
+- **Authority bindings and exact schema bytes.** All six vendored or carried schemas, and the v3.57.0 `HASHES.sha256`, are byte-identical to the upstream `.github` blobs at their pinned revisions:
+  - v1 schemas at `41df652b`
+  - harness-surface@2 at `88f6f96c`
+  - fixture-ir@2 at `f2e8d0a5`
+  - implementation-ir@2 at `c4037484`
+- **Negative controls.** Controls 1 to 4 are already pinned by the tests of #167, #175 and #171, named in the evidence file.
+- **Control 5 additions.** `tests/test_sce02_negative_controls.py` adds the refusals that no test reached:
+  - a v2 fixture document whose v2 schema is unbound is refused with exactly `fixture_ir_schema_unbound`, emits no `fixture-ir.json`, and never falls back to v1;
+  - each of the five vendored schemas with tampered bytes raises `UnsatisfiedPrecondition`.
+  - A v1-fallback mutation makes the unbound test fail.
+- **Repairs to `src/`:** none required.
+
+---
+
+## SCE-03 record: State realization witness (Integration B)
+
+Published as Quantum-L9/l9-semantic-compiler-engine#199. Evidence: `docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-03-state-witness.md`.
+
+**Inputs:**
+
+- Compiler: `23892850` (0.22.0)
+- State: `l9-state@bf09595d` (read-only)
+- Authority: `.github@88f6f96c`, from State's lock
+
+**Outcome:**
+
+- `node-build --birth-ready` is `birth_ready` and byte-identical across two builds.
+- The compiled conformance suite passes 74 of 74 cases against State's own driver, including the fixture-ir v2 idempotency-key case.
+- The closure and artifact digests are recorded in the evidence file.
+
+**Failures by class:**
+
+- Compiler defects: none.
+- Product declaration: S-1, State's committed `AGENTS.md`/`README.md` still say `make-v1` while State declares `make-v2`. This is State-owned and reported to the CTO.
+- Authority gaps:
+  - A-1: the `conformance-closure@1` schemas are candidate v3.40.0, so the closure stays `candidate_not_admitted`. Owned by Semantic Foundation.
+  - A-2: State's v3.55.0 lock keeps the v3.57/v3.58 capabilities out of reach. State-owned.
+- Independent-conformance defects: none.
+
+---
+
+## SCE-04 record: release and downstream readiness
+
+Published as Quantum-L9/l9-semantic-compiler-engine#200. Evidence: `docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-04-release-readiness.md`, with the `tools/release_build.py` record `SCE-04-release-build.json` (at `23892850`). The record at `f63152a`, after #195, is reproduced inside the readiness record.
+
+**v0.22.0 candidate**
+
+- The wheel and sdist rebuild identically.
+- The installed wheel's `self-host` reaches `fixed_point: PASS`. It is byte-identical to the source run, and so is its State `node-build`.
+- This was checked at `23892850` and again at `f63152a`, after #195.
+
+**Downstream consumers**
+
+| Consumer | Pinned version | Status |
+|---|---|---|
+| l9-state | 0.20.0 | Qualified by SCE-03 |
+| Cursor-Governance | 0.20.0 | Gap: bundle re-pin |
+| l9-repo-template | 0.18.0 | Gap: re-pin plus `authority_revision` `88f6f96c` |
+| Website-Bot | 0.19.0 | Gap: re-pin plus `package_digest` and qualification |
+
+Each gap is consumer-owned, and none requires a compiler change.
+
+**Not exercised:** no release authority. Publication stays with Core's release engine under a separate dispatch, and the dispatched commit must be re-qualified.
