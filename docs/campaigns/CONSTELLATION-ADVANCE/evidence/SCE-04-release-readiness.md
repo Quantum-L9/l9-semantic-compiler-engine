@@ -16,7 +16,7 @@ This record does not authorize anything. No tag, GitHub Release or package is cr
 | `_CANONICAL_AUTHORITY_REVISION` | `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b` (v3.55.0, unchanged) |
 | Release status | DRAFT, undated (`docs/release/v0.22.0/RELEASE-NOTES.md`). Prior published release: `v0.21.0` at `0f3e789f`. |
 
-**Re-qualification trigger.** #195 (SCE-01) changes `src/`, so the wheel bytes change when it merges. Re-run §1 and §2 on the merged head before the dispatch. They are three commands with no judgement involved, and the expected outcome is `identical: true` and `fixed_point: PASS` with the same installed-versus-source equality. #196 and #199 change only tests and docs, so they do not move the wheel.
+**Re-qualification trigger: any change to the release commit.** The artifact digests below identify the artifacts of commit `23892850` only. `tools/release_build.py` sets `SOURCE_DATE_EPOCH` to the selected commit's timestamp, and both the wheel's zip entry times and the canonical sdist embed it. So **every** new commit moves the wheel and sdist sha256, including a commit that changes only tests or docs (#196, #199, this PR). #195 also changes `src/`. §1 and §2 must therefore be re-run on the exact commit Core's release engine is dispatched for, whatever that commit changed. That is the same three commands, with no judgement involved. The expected outcome is `identical: true`, `fixed_point: PASS`, and installed output equal to source output. Only the digests are expected to change, and only through the epoch, plus `src/` where #195 changed it.
 
 ## 1. Reproducible artifacts
 
