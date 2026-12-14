@@ -147,7 +147,7 @@ Published as Quantum-L9/l9-semantic-compiler-engine#199. Evidence: `docs/campaig
 
 ## SCE-04 record: release and downstream readiness
 
-Published as Quantum-L9/l9-semantic-compiler-engine#200. Evidence: `docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-04-release-readiness.md`, with the `tools/release_build.py` records `SCE-04-release-build.json` (at `23892850`) and `SCE-04-release-build-f63152a.json` (after #195).
+Published as Quantum-L9/l9-semantic-compiler-engine#200. Evidence: `docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-04-release-readiness.md`, with the `tools/release_build.py` record `SCE-04-release-build.json` (at `23892850`). The record at `f63152a`, after #195, is reproduced inside the readiness record.
 
 **v0.22.0 candidate**
 
