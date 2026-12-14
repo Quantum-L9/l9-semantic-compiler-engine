@@ -205,6 +205,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_repository_spec_product_ref.py \
 		tests/test_runner_workdir.py \
 		tests/test_sce02_negative_controls.py \
+		tests/test_sce06_authority_convergence.py \
 		tests/test_sce_gdr_01_baseline.py \
 		tests/test_sce_gdr_e1_missing_input.py \
 		tests/test_sce_gdr_e3_templated_text.py \
