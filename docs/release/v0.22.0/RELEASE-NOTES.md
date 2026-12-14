@@ -1,4 +1,4 @@
-Status: DRAFT (undated) — release identity for the admitted Semantic Foundation v3.57.0 content and the v3.58.0 composition-root alignment. Merged content is a qualified compiler revision, not a published release: no tag, GitHub Release or package exists until Core's release engine is separately authorized and dispatched.
+Status: release candidate 2026-12-14, prepared at an exact revision (CONSTELLATION-ADVANCE SCE-05) — release identity for the admitted Semantic Foundation v3.57.0 content and the v3.58.0 composition-root alignment. The merge commit of the SCE-05 preparation PR is the frozen release revision; its reproducible build and installed-wheel self-host are recorded outside the release subject (`docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-05-*`). Not yet published: no tag, GitHub Release or package exists until Core's release engine is separately authorized and dispatched for that revision.
 
 # l9-semantic-compiler v0.22.0: release notes
 

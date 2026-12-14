@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.22.0 - DATE-AT-TAG
+## 0.22.0 - 2026-12-14
 
 Release notes: `docs/release/v0.22.0/RELEASE-NOTES.md`.
 
@@ -11,8 +11,9 @@ Admitted subjects: Semantic Foundation v3.57.0 release subject
 admitted at `Quantum-L9/.github@f2e8d0a54562749d16c6aec70a062b09616b8951` (ADR-048); v3.58.0
 implementation-ir@2 `consumer_owned` composition root, admitted at
 `Quantum-L9/.github@c40374846c35772be570371b50f52d6f4f61417b` (ADR-050). The canonical authority pin
-above is unchanged. Undated draft: Core's release engine (`l9 release DISPATCH=1`) publishes only a
-dated section, after separate authorization.
+above is unchanged. Dated 2026-12-14 at the exact-revision release preparation (CONSTELLATION-ADVANCE
+SCE-05). The merge commit of that preparation is the frozen release revision. Core's release engine
+(`l9 release DISPATCH=1`) publishes this dated section only after separate authorization.
 
 - Version 0.22.0 in `pyproject.toml` and `SemanticCompiler.version`; version-only digest moves
   re-recorded with their previous values (`docs/release/v0.22.0/VERSION-RESTAMP.md`).
