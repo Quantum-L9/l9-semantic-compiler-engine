@@ -89,6 +89,8 @@ REPO_TEST_SLOW += tests/test_realization_closure.py
 REPO_TEST_SLOW += tests/test_rehearsal_state.py
 # Expense, 17.3 s: continuation witness (CONSTELLATION-ADVANCE SCE-A3): compiles the l9-state specimen twice.
 REPO_TEST_SLOW += tests/test_sce_a3_continuation_witness.py
+# Expense, 20.9 s: stage-store index witness (CONSTELLATION-ADVANCE SCE-08): 5 timed cold/warm rounds per fixture.
+REPO_TEST_SLOW += tests/test_sce08_stage_store_index.py
 # Expense, 75.3 s: synthesis suite: non-admitted candidate binding.
 REPO_TEST_SLOW += tests/test_schema_synthesis_binding.py
 # Expense, 21.1 s: synthesis suite: schema-synthesis diagnostics.

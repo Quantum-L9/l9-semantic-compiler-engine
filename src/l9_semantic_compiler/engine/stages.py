@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -11,6 +12,8 @@ import yaml
 from .canonical import atomic_write_immutable_text, digest, normalize
 from .errors import InternalFailure, InvalidRequest
 from .models import Coordinate, PassObservation
+
+_SAFE_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 CHECKPOINT_SCHEMA = "l9.semantic-compiler.stage-checkpoint/v1"
 DEFAULT_STAGE_LEDGER_ROOT = ".l9/compiler/stages"
@@ -84,9 +87,26 @@ class StageCheckpointStore:
         self.root = Path(root)
         self.objects = self.root / "objects"
         self.attempts = self.root / "attempts"
+        # SCE-08 lookup index: index/<compilation key hex>/<checkpoint hex>, one immutable
+        # marker per checkpoint, written after its object. It is a lookup hint only: every
+        # object it names is still read and digest-verified, and the object's own
+        # compilation_key decides membership.
+        self.index = self.root / "index"
+        # file name -> ((mtime_ns, size, inode), verified document or None)
+        self._verified: dict[
+            str, tuple[tuple[int, int, int], dict[str, Any] | None]
+        ] = {}
+        self._index_complete: bool | None = None
 
     def _path_for(self, checkpoint_digest: str) -> Path:
         return self.objects / f"{checkpoint_digest.split(':', 1)[1]}.yaml"
+
+    def _index_dir(self, compilation_key: str, stage_ref: str | None = None) -> Path:
+        key_dir = self.index / compilation_key.split(":", 1)[-1]
+        if stage_ref is None:
+            return key_dir
+        # A stage ref is not a safe file name; its digest is.
+        return key_dir / digest({"stage_ref": stage_ref}).split(":", 1)[1]
 
     def write(self, checkpoint: StageCheckpoint) -> Path:
         self.objects.mkdir(parents=True, exist_ok=True)
@@ -102,58 +122,160 @@ class StageCheckpointStore:
                     "path": str(path),
                 },
             ) from exc
+        # A crash between the object and its marker leaves the store "not fully indexed",
+        # which only sends lookups back to the full scan (_indexed); nothing becomes invisible.
+        marker_dir = self._index_dir(checkpoint.compilation_key, checkpoint.stage_ref)
+        marker_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            atomic_write_immutable_text(
+                marker_dir / path.stem, f"{checkpoint.checkpoint_digest}\n"
+            )
+        except FileExistsError as exc:
+            raise InternalFailure(
+                "immutable stage index marker collision",
+                diagnostics={"checkpoint_digest": checkpoint.checkpoint_digest},
+            ) from exc
         return path
 
     def load_all(self) -> tuple[dict[str, Any], ...]:
+        """Every verified checkpoint object, in path order, as caller-owned copies."""
+        return tuple(copy.deepcopy(x) for x in self._verified_objects())
+
+    def _indexed(self) -> bool:
+        """True when every stored object has an index marker (decided once per store instance).
+
+        A store written before SCE-08 has objects and no markers; it keeps the full scan, so
+        no checkpoint it holds becomes invisible.
+        """
+        if self._index_complete is None:
+            objects = (
+                {p.stem for p in self.objects.glob("*.yaml")}
+                if self.objects.exists()
+                else set()
+            )
+            markers = (
+                {p.name for p in self.index.glob("*/*/*")}
+                if self.index.exists()
+                else set()
+            )
+            self._index_complete = objects <= markers
+        return self._index_complete
+
+    def _verified_path(self, path: Path) -> dict[str, Any] | None:
+        """One object, parsed and digest-checked once per file state; None if absent or not a checkpoint.
+
+        SCE-08: lookups used to re-read and re-verify every stored object on every call
+        (``candidates_for`` and ``attempt_chain`` per reused stage), so warm reuse cost
+        O(stages x objects) parses and was slower than recompute. A file is now verified on
+        first read and again only when its (mtime_ns, size, inode) changes, so a replaced or
+        rewritten object is re-verified and still refused. A refusal is never memoized: an
+        invalid object fails on every read. The returned document is this store's own and
+        must not leave it uncopied.
+        """
+        try:
+            stat = path.stat()
+        except FileNotFoundError:
+            self._verified.pop(path.name, None)
+            return None
+        state = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+        cached = self._verified.get(path.name)
+        if cached is not None and cached[0] == state:
+            return cached[1]
+        self._verified.pop(path.name, None)
+        document = self._verify_object(path)
+        self._verified[path.name] = (state, document)
+        return document
+
+    def _verified_objects(self) -> tuple[dict[str, Any], ...]:
+        """Every verified checkpoint document in the store, in path order (the full scan)."""
         if not self.objects.exists():
+            self._verified.clear()
             return ()
-        out: list[dict[str, Any]] = []
+        out = []
         for path in sorted(self.objects.glob("*.yaml")):
-            document = yaml.safe_load(path.read_text())
-            if not isinstance(document, dict):
-                continue
-            if document.get("schema") == LEGACY_CANDIDATE_SCHEMA:
-                # v0.5.0 cache evidence remains immutable history but is not reusable
-                # under the admitted receipt contract because it has no stage receipt.
-                continue
-            if document.get("schema") != CHECKPOINT_SCHEMA:
-                continue
-            supplied = document.get("checkpoint_digest")
-            base = dict(document)
-            base.pop("checkpoint_digest", None)
-            observed = digest(base)
-            if supplied != observed:
+            document = self._verified_path(path)
+            if document is not None:
+                out.append(document)
+        return tuple(out)
+
+    def _verified_for_key(
+        self, compilation_key: str, stage_ref: str | None = None
+    ) -> tuple[dict[str, Any], ...]:
+        """Verified checkpoints whose own compilation_key (and stage_ref, when given) match.
+
+        Through the index when the store is fully indexed (O(matching checkpoints)),
+        otherwise through the full scan. A marker whose object is gone is skipped, so the
+        checkpoint is absent and recomputed, as a missing object always was.
+        """
+        if not self._indexed():
+            candidates: tuple[dict[str, Any], ...] = self._verified_objects()
+        else:
+            directory = self._index_dir(compilation_key, stage_ref)
+            pattern = "*" if stage_ref is not None else "*/*"
+            found = []
+            markers = sorted(directory.glob(pattern)) if directory.exists() else ()
+            for marker in markers:
+                path = self.objects / f"{marker.name}.yaml"
+                # A marker whose object is gone names nothing: the checkpoint is absent and
+                # its stage is recomputed, exactly as a missing object was before the index.
+                document = self._verified_path(path)
+                if document is not None:
+                    found.append(document)
+            candidates = tuple(found)
+        return tuple(
+            x
+            for x in candidates
+            if x.get("compilation_key") == compilation_key
+            and (stage_ref is None or x.get("stage_ref") == stage_ref)
+        )
+
+    def _verify_object(self, path: Path) -> dict[str, Any] | None:
+        """One stored object verified, or None when it is not a reusable checkpoint; raises on tampering."""
+        # libyaml's safe loader when present (PyYAML ships it): same safe resolver, several
+        # times faster. Any parse difference cannot pass unnoticed: the digests below bind the
+        # parsed document to the digest recorded at write time, so a mismatch is a refusal.
+        document = yaml.load(path.read_text(), Loader=_SAFE_LOADER)  # noqa: S506
+        if not isinstance(document, dict):
+            return None
+        if document.get("schema") == LEGACY_CANDIDATE_SCHEMA:
+            # v0.5.0 cache evidence remains immutable history but is not reusable
+            # under the admitted receipt contract because it has no stage receipt.
+            return None
+        if document.get("schema") != CHECKPOINT_SCHEMA:
+            return None
+        supplied = document.get("checkpoint_digest")
+        base = dict(document)
+        base.pop("checkpoint_digest", None)
+        observed = digest(base)
+        if supplied != observed:
+            raise InternalFailure(
+                "stage checkpoint digest mismatch",
+                diagnostics={
+                    "path": str(path),
+                    "expected": supplied,
+                    "observed": observed,
+                },
+            )
+        if digest(document.get("output_payload")) != document.get("output_digest"):
+            raise InternalFailure(
+                "stage checkpoint payload digest mismatch",
+                diagnostics={
+                    "path": str(path),
+                    "stage_ref": document.get("stage_ref"),
+                },
+            )
+        receipt = document.get("stage_receipt")
+        if receipt is not None:
+            self._validate_receipt_integrity(receipt, path=path)
+            if receipt.get("receipt_digest") != document.get("stage_receipt_digest"):
                 raise InternalFailure(
-                    "stage checkpoint digest mismatch",
-                    diagnostics={
-                        "path": str(path),
-                        "expected": supplied,
-                        "observed": observed,
-                    },
-                )
-            if digest(document.get("output_payload")) != document.get("output_digest"):
-                raise InternalFailure(
-                    "stage checkpoint payload digest mismatch",
+                    "stage checkpoint receipt binding mismatch",
                     diagnostics={
                         "path": str(path),
                         "stage_ref": document.get("stage_ref"),
                     },
                 )
-            receipt = document.get("stage_receipt")
-            if receipt is not None:
-                self._validate_receipt_integrity(receipt, path=path)
-                if receipt.get("receipt_digest") != document.get(
-                    "stage_receipt_digest"
-                ):
-                    raise InternalFailure(
-                        "stage checkpoint receipt binding mismatch",
-                        diagnostics={
-                            "path": str(path),
-                            "stage_ref": document.get("stage_ref"),
-                        },
-                    )
-            out.append(document)
-        return tuple(out)
+        return document
 
     @staticmethod
     def _validate_receipt_integrity(
@@ -224,7 +346,6 @@ class StageCheckpointStore:
         directory = self.attempts / self._attempt_dir_name(attempt_identity)
         if not directory.exists():
             return ()
-        objects = {str(x.get("checkpoint_digest")): x for x in self.load_all()}
         chain: list[dict[str, Any]] = []
         expected_ordinal = 0
         prior_digest: str | None = None
@@ -248,7 +369,16 @@ class StageCheckpointStore:
                     },
                 )
             checkpoint_digest = str(link.get("checkpoint_digest"))
-            item = objects.get(checkpoint_digest)
+            # SCE-08: read only the object the link names (content-addressed path), not the
+            # whole store. A file whose verified content names another digest is not this
+            # checkpoint, exactly as when objects were keyed by their own checkpoint_digest.
+            item = (
+                self._verified_path(self._path_for(checkpoint_digest))
+                if ":" in checkpoint_digest
+                else None
+            )
+            if item is not None and item.get("checkpoint_digest") != checkpoint_digest:
+                item = None
             if item is None:
                 raise InternalFailure(
                     "stage attempt references missing checkpoint",
@@ -273,14 +403,16 @@ class StageCheckpointStore:
                 raise InternalFailure(
                     "stage attempt receipt mismatch", diagnostics={"path": str(path)}
                 )
-            chain.append(item)
+            chain.append(copy.deepcopy(item))
             prior_digest = checkpoint_digest
             expected_ordinal += 1
         return tuple(chain)
 
-    def candidates_for(self, compilation_key: str) -> tuple[dict[str, Any], ...]:
+    def candidates_for(
+        self, compilation_key: str, stage_ref: str | None = None
+    ) -> tuple[dict[str, Any], ...]:
         return tuple(
-            x for x in self.load_all() if x.get("compilation_key") == compilation_key
+            copy.deepcopy(x) for x in self._verified_for_key(compilation_key, stage_ref)
         )
 
 
@@ -625,7 +757,7 @@ class StageCheckpointSession:
         input_digest = digest(input_payload)
         candidates = [
             x
-            for x in self.store.candidates_for(self.compilation_key)
+            for x in self.store.candidates_for(self.compilation_key, stage_ref)
             if x.get("stage_ref") == stage_ref
         ]
         valid = [
