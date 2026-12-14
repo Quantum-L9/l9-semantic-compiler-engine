@@ -55,3 +55,18 @@ Consumers were found by an org code search for `l9-semantic-compiler-engine` / `
 | `Quantum-L9/l9-conformance@58215d23` | `scripts/regen_compiled_closure.py --compiler-src <checkout>` (no stored pin). The State receipt evidence names compiler `9040ff9e` as the rehearsal source. | none (caller-supplied) | Indirectly, through SCE-03: the 0.22.0-compiled State suite runs green under the conformance runner. | None in the compiler. A new State receipt would be issued by l9-conformance over the 0.22.0 closure; that is l9-conformance-owned. |
 
 No consumer needs a compiler change to adopt 0.22.0. Every gap is a re-pin or regeneration in the consumer's own lane, so none is a Compiler-owned failure.
+
+## 4. Re-qualification after #195 (main `f63152a7aaec693f4698727da9d88a299d537248`)
+
+#195 merged and changed `src/`, so §1 and §2 were re-run on the new main. The same commands were used and the same outcome was expected.
+
+| Check | Result at `f63152a` |
+|---|---|
+| `tools/release_build.py --revision f63152a…` | exit 0, `identical: true`. Record: `SCE-04-release-build-f63152a.json`. |
+| Wheel | `sha256:416bc40a69842be112be0ed6b2333550a6fcd902429c13d6d2e3e0a30f64f2f6`, both builds and a third rebuild |
+| sdist | `sha256:296939578baf202b13bcea9fc2a08e473ff4b5ee753d8e3d5c9ce0037be3e192`, both builds and a third rebuild |
+| Installed-wheel `self-host --root .` on a clean clone at `f63152a` | exit 0, `fixed_point: PASS`, `proof_digest: sha256:4b3ff21bf561ca0bf54cc251169df5bb1ac3d3e7dc19bf714641250fe17e3e12`. The proof digest is unchanged: #195 moves no generated artifact. |
+| The same run from source | stdout byte-identical; `diff -r` of the two trees is empty |
+| Installed-wheel `node-build --birth-ready` over `l9-state@bf09595d` | exit 0, and the output tree is byte-identical to the SCE-03 witness output |
+
+#195 changed behaviour on malformed and fault paths only. It changed nothing on the qualified paths. This candidate is current as of `f63152a`. The re-qualification trigger in the Candidate section still applies to every later commit.
