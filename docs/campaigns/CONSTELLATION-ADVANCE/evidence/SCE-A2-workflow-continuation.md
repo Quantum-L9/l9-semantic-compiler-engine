@@ -12,7 +12,7 @@
 - **(A)** the compiler's own staged compilation;
 - **(B)** product workflow semantics the compiler compiles.
 
-**Result label: qualified (read-only).** Every line reference below was read at the revisions above. Where a reference was gathered by a read-only helper, the builder re-read it. The qualification of (A) rests on tests already on main at `4909a67c`: `tests/test_recovery.py` and `tests/test_incremental.py`. The SCE-A3 witness, `tests/test_sce_a3_continuation_witness.py` (10 tests), is **pending**. It is not on main; it is in Quantum-L9/l9-semantic-compiler-engine#203 at head `0331dd7c`, which is held unmerged until CA9.
+**Result label: qualified (read-only).** Every line reference below was read at the revisions above. Where a reference was gathered by a read-only helper, the builder re-read it. The qualification of (A) rests on tests already on main at `4909a67c`: `tests/test_recovery.py` and `tests/test_incremental.py`. The SCE-A3 witness, `tests/test_sce_a3_continuation_witness.py` (10 tests), is **pending**. It is not on main; it is in Quantum-L9/l9-semantic-compiler-engine#203 at head `0331dd7f2033e453bce9a84890598e67684e8923`, which is held unmerged until CA9.
 
 ## Verdict
 
@@ -70,7 +70,7 @@ Existing tests that execute (A):
 
 - `tests/test_recovery.py:155` (identical reuse), `:178` (dependency invalidation), `:245`/`:266` (tampering refused), `:291` (authority change), `:319-350` (frontier on failure), `:418` (binding change, selective invalidation);
 - `tests/test_incremental.py:109`, `:136`, `:198`;
-- pending: the SCE-A3 witness in #203 at head `0331dd7c` (not on main).
+- pending: the SCE-A3 witness in #203 at head `0331dd7f2033e453bce9a84890598e67684e8923` (not on main).
 
 ## Named limitations
 
