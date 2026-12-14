@@ -41,6 +41,17 @@
 | 6c | Missing evidence | `test_missing_evidence_restores_nothing_and_recomputes` | An empty store restores nothing (`stage_reuse_count: 0`) and the successor recomputes |
 | 7 | Successor equivalence independent of the session | `test_new_session_restores_from_durable_store_and_reaches_the_same_successor` | The resumed session's outputs and compilation receipt digest equal the uninterrupted baseline's |
 
+### The State subject (MC-M12: one realized subject for the coupled loop)
+
+The State specimen `tests/specimens/l9-state-354a177` is prepared offline, exactly as `tests/test_harness_data_files.py` prepares it, and realized through `birth-closure`.
+
+The product realization path has no stage checkpoint store, so on this path continuation is deterministic recomputation (limitation L9).
+
+| # | Property | Test | Observed |
+|---|---|---|---|
+| S1 | Successor equivalence | `test_state_successor_session_reaches_a_byte_identical_closure` | Two independent sessions, each with its own copy and output directory, produce byte-identical `conformance/` trees: closure, conformance IR, fixture IR, suite and node artifact |
+| S2 | Invalidation after one input change, with no stale evidence surviving | `test_state_one_input_change_moves_its_dependents_and_nothing_stale_survives` | One semantic input change (the fixture document declares `l9.fixture-ir/v2`) moves `fixture-ir.json` and `closure.json`, and both `fixture_ir_digest` and `product_manifest_closure_digest` change. No file of the new closure still contains the old product-closure digest |
+
 ## Named limitations
 
 Each limitation names its semantic owner and the smallest candidate correction. Nothing here was changed. No defect was found that blocks an admitted capability, so `src/` is untouched.
@@ -54,7 +65,8 @@ Each limitation names its semantic owner and the smallest candidate correction. 
 | L5 | The authority revision of the compiler's own runs is a constructor string, compared by equality (`engine/compiler.py:590`, `stages.py:560`), not a resolved admitted revision | Compiler | Bind it to `_CANONICAL_AUTHORITY_REVISION`. This is part of the SCE-06 convergence |
 | L6 | Resume is reachable only through the request document's `resume_profile`; there is no CLI flag (`cli.py:649`, `:690`) | Compiler | Add a `--resume-profile` CLI option. Not needed for the witness |
 | L7 | The self-host proof uses its own `.l9/compiler/` store, which is not committed. A different machine restores only what it is given | Runtime / operations | Ship the store as a build artifact when cross-machine resume is wanted |
+| L9 | The product realization path (`birth-closure`, `node-build`) has no stage checkpoint store or `resume_profile`. A State realization resumes by full deterministic recomputation, not by reusing completed product stages | Compiler | Route the product compile through the same `StageCheckpointSession` with product-stage receipts. That is a generic capability for any node, and it is not needed for correctness, which S1 shows |
 
 ## Run
 
-`python -m pytest tests/test_sce_a3_continuation_witness.py`: 8 passed. The module is registered in `repo-test-fast`. `tests/test_ci_selection_guard.py` and `tests/test_repo_test_fast_insertion_only.py` pass. ruff is clean.
+`python -m pytest tests/test_sce_a3_continuation_witness.py`: 10 passed in 17.3 s. The State subject compiles the specimen three times, so the module is registered in `REPO_TEST_SLOW` with its expense, and it runs in `repo-test`. `tests/test_ci_selection_guard.py` and `tests/test_repo_test_fast_insertion_only.py` pass. ruff is clean.

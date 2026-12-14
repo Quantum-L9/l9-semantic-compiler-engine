@@ -276,3 +276,70 @@ def test_missing_evidence_restores_nothing_and_recomputes(tmp_path, monkeypatch)
     report = successor.provenance["recovery"]
     assert report["stage_reuse"] is False
     assert report["stage_reuse_count"] == 0
+
+
+# --- The State subject (MC-M12: one realized subject for the coupled loop) -----------------------
+#
+# The product realization path (``birth-closure`` and ``node-build``) has no stage checkpoint store:
+# ``resume_profile`` exists only on ``SemanticCompiler`` requests. On this path continuation is
+# deterministic recomputation from digest-bound inputs (limitation L9 in the evidence record).
+# These tests witness what that path does guarantee for the State specimen
+# ``tests/specimens/l9-state-354a177``, prepared offline exactly as
+# ``tests/test_harness_data_files.py`` does: a successor session reaches a byte-identical closure, and
+# one input change moves exactly the artifacts that depend on it.
+
+
+def _state_closure(base: Path) -> dict[str, bytes]:
+    from test_fixture_ir_v2 import _birth
+    from test_harness_data_files import _prepared
+
+    root = _prepared(base / "src")
+    _birth(root, base / "out")
+    tree = base / "out" / "conformance"
+    return {
+        str(p.relative_to(tree)): p.read_bytes()
+        for p in sorted(tree.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_state_successor_session_reaches_a_byte_identical_closure(tmp_path):
+    first = _state_closure(tmp_path / "session-1")
+    second = _state_closure(tmp_path / "session-2")
+    assert first.keys() == second.keys()
+    assert first == second
+
+
+def test_state_one_input_change_moves_its_dependents_and_nothing_stale_survives(
+    tmp_path,
+):
+    import json
+
+    from test_fixture_ir_v2 import _birth, _declare_fixture_v2
+    from test_harness_data_files import _prepared
+
+    before = _state_closure(tmp_path / "before")
+    root = _prepared(tmp_path / "after" / "src")
+    _declare_fixture_v2(
+        root
+    )  # one semantic input change: the fixture document declares v2
+    _birth(root, tmp_path / "after" / "out")
+    tree = tmp_path / "after" / "out" / "conformance"
+    after = {
+        str(p.relative_to(tree)): p.read_bytes()
+        for p in sorted(tree.rglob("*"))
+        if p.is_file()
+    }
+    assert after.keys() == before.keys()
+    changed = {name for name in before if before[name] != after[name]}
+    # The fixture IR and the closure record bind the changed input, so they must move.
+    assert {"fixture-ir.json", "closure.json"} <= changed
+    old = json.loads(before["closure.json"])
+    new = json.loads(after["closure.json"])
+    assert new["fixture_ir_digest"] != old["fixture_ir_digest"]
+    assert (
+        new["product_manifest_closure_digest"] != old["product_manifest_closure_digest"]
+    )
+    # Nothing in the new closure still binds the old product closure: no stale evidence survives.
+    stale = old["product_manifest_closure_digest"].encode()
+    assert not [name for name, payload in after.items() if stale in payload]

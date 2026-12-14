@@ -87,6 +87,8 @@ REPO_TEST_SLOW += tests/test_python_node.py
 REPO_TEST_SLOW += tests/test_realization_closure.py
 # Expense, 12.8 s: rehearsal suite: conformance rehearsal on published l9-state candidates.
 REPO_TEST_SLOW += tests/test_rehearsal_state.py
+# Expense, 17.3 s: continuation witness (CONSTELLATION-ADVANCE SCE-A3): compiles the l9-state specimen twice.
+REPO_TEST_SLOW += tests/test_sce_a3_continuation_witness.py
 # Expense, 75.3 s: synthesis suite: non-admitted candidate binding.
 REPO_TEST_SLOW += tests/test_schema_synthesis_binding.py
 # Expense, 21.1 s: synthesis suite: schema-synthesis diagnostics.
@@ -203,7 +205,6 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_repository_spec_product_ref.py \
 		tests/test_runner_workdir.py \
 		tests/test_sce02_negative_controls.py \
-		tests/test_sce_a3_continuation_witness.py \
 		tests/test_sce_gdr_01_baseline.py \
 		tests/test_sce_gdr_e1_missing_input.py \
 		tests/test_sce_gdr_e3_templated_text.py \
