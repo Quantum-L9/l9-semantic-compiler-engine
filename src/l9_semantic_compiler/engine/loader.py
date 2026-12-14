@@ -11,6 +11,27 @@ from .canonical import digest_bytes
 from .errors import InvalidSpec
 
 
+class MalformedYAML(ValueError):
+    """YAML text that the safe parser refused, whatever exception the parser raised."""
+
+
+def safe_load_yaml(text: str) -> Any:
+    """``yaml.safe_load`` with every parser failure normalized to :class:`MalformedYAML`.
+
+    PyYAML's safe constructors do not raise only ``YAMLError``: a malformed explicit tag raises
+    whatever its constructor hits, e.g. ``!!timestamp not-a-date`` an ``AttributeError``,
+    ``!!bool maybe`` a ``KeyError`` and ``!!int ''`` an ``IndexError``; pathological nesting raises
+    ``RecursionError``. All of those are malformed input. The ``try`` holds the one library call
+    and nothing of the compiler's, so callers can catch ``ValueError`` narrowly and still let
+    their own faults propagate.
+    """
+    # nosemgrep: l9.baseline.python.broad-except -- third-party parser boundary: the try holds only yaml.safe_load; any failure is malformed input, re-raised typed
+    try:
+        return yaml.safe_load(text)
+    except Exception as exc:
+        raise MalformedYAML(f"{type(exc).__name__}: {exc}") from exc
+
+
 @dataclass(frozen=True)
 class LoadedDocument:
     path: Path
@@ -30,8 +51,11 @@ def load_document_bytes(path: str | Path, raw: bytes) -> LoadedDocument:
         if p.suffix.lower() == ".json":
             doc = json.loads(raw.decode("utf-8"))
         else:
-            doc = yaml.safe_load(raw.decode("utf-8"))
-    except Exception as exc:
+            doc = safe_load_yaml(raw.decode("utf-8"))
+    # Malformed bytes: undecodable UTF-8, invalid JSON and any YAML the parser refuses are
+    # ValueError (UnicodeDecodeError, JSONDecodeError, MalformedYAML); pathological JSON nesting
+    # is RecursionError.
+    except (ValueError, RecursionError) as exc:
         raise InvalidSpec(f"malformed document {p}: {exc}") from exc
     if doc is None:
         raise InvalidSpec(f"empty document: {p}")
