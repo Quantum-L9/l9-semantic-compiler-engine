@@ -92,9 +92,9 @@ class StageCheckpointStore:
         # object it names is still read and digest-verified, and the object's own
         # compilation_key decides membership.
         self.index = self.root / "index"
-        # file name -> ((mtime_ns, size, inode), verified document or None)
+        # file name -> ((mtime_ns, ctime_ns, size, inode), verified document or None)
         self._verified: dict[
-            str, tuple[tuple[int, int, int], dict[str, Any] | None]
+            str, tuple[tuple[int, int, int, int], dict[str, Any] | None]
         ] = {}
         self._index_complete: bool | None = None
 
@@ -167,8 +167,10 @@ class StageCheckpointStore:
         SCE-08: lookups used to re-read and re-verify every stored object on every call
         (``candidates_for`` and ``attempt_chain`` per reused stage), so warm reuse cost
         O(stages x objects) parses and was slower than recompute. A file is now verified on
-        first read and again only when its (mtime_ns, size, inode) changes, so a replaced or
-        rewritten object is re-verified and still refused. A refusal is never memoized: an
+        first read and again only when its (mtime_ns, ctime_ns, size, inode) changes, so a
+        replaced or rewritten object is re-verified and still refused. ctime is in the key
+        because a process can restore mtime (``os.utime``) but not ctime, so a same-length
+        rewrite with the original mtime is still seen. A refusal is never memoized: an
         invalid object fails on every read. The returned document is this store's own and
         must not leave it uncopied.
         """
@@ -177,7 +179,7 @@ class StageCheckpointStore:
         except FileNotFoundError:
             self._verified.pop(path.name, None)
             return None
-        state = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+        state = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino)
         cached = self._verified.get(path.name)
         if cached is not None and cached[0] == state:
             return cached[1]

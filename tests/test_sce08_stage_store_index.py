@@ -5,7 +5,8 @@ SCE-07 measured warm staged reuse at about 3.3x slower than cold recompute: ``ca
 every stored object once per reused stage. The store now (``engine/stages.py``):
 
 * verifies an object on its first read in a session and memoizes it by file state
-  (mtime_ns, size, inode), so an object rewritten later is verified again;
+  (mtime_ns, ctime_ns, size, inode), so an object rewritten later is verified again, even
+  in place, at the same length, with its mtime restored;
 * keeps an immutable lookup index, ``index/<compilation key>/<stage ref digest>/<checkpoint>``,
   written after each object, so a lookup verifies only the matching stage's objects;
 * falls back to the memoized full scan for a store that is not fully indexed (written before
@@ -23,6 +24,7 @@ carries real stage work (heavy).
 
 from __future__ import annotations
 
+import os
 import shutil
 import statistics
 import time
@@ -228,6 +230,37 @@ def test_object_rewritten_after_its_first_read_is_verified_again_and_refused(tmp
         reader.candidates_for(key)
     with pytest.raises(InternalFailure, match="checkpoint"):
         reader.candidates_for(key)  # a refusal is not memoized
+
+
+def test_same_length_rewrite_with_restored_mtime_is_verified_again_and_refused(
+    tmp_path,
+):
+    # Codex review on #207: (mtime_ns, size, inode) alone misses an in-place, same-length
+    # rewrite whose mtime is restored with os.utime; ctime cannot be restored, so it is keyed.
+    store, out = tmp_path / "store", tmp_path / "out"
+    first = _compile(LIGHT_SPEC, out, store, "record_only")
+    key = first.provenance["recovery"]["compilation_key"]
+    reader = StageCheckpointStore(store)
+    assert reader.candidates_for(key)  # verified and memoized
+    path = _reusable_object(store, key)
+    before = path.stat()
+    raw = path.read_bytes()
+    marker = b"output_digest: sha256:"
+    at = raw.index(marker) + len(marker)
+    flipped = b"0" if raw[at : at + 1] != b"0" else b"1"
+    time.sleep(0.01)  # let the clock that stamps ctime move
+    with path.open("r+b") as handle:  # in place: same inode, same length
+        handle.seek(at)
+        handle.write(flipped)
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = path.stat()
+    assert (after.st_mtime_ns, after.st_size, after.st_ino) == (
+        before.st_mtime_ns,
+        before.st_size,
+        before.st_ino,
+    )
+    with pytest.raises(InternalFailure, match="checkpoint"):
+        reader.candidates_for(key)
 
 
 def test_a_deleted_object_named_by_the_index_is_not_consumed(tmp_path):

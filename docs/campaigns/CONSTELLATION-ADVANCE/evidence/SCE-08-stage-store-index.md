@@ -11,7 +11,7 @@
 
 | Change | What it does | What it keeps |
 |---|---|---|
-| Per-session memo of verified objects (`_verified_path`) | Each object is parsed and digest-verified on first read. It is verified again only when its `(mtime_ns, size, inode)` changes. | Every check in `_verify_object` is the pre-SCE-08 loop body, unchanged: checkpoint digest, payload digest, receipt family and digest, and the receipt binding. A refusal is never memoized, so an invalid object fails on every read. Public results (`load_all`, `candidates_for`, `attempt_chain`) are deep copies, so a caller cannot alter the memo. |
+| Per-session memo of verified objects (`_verified_path`) | Each object is parsed and digest-verified on first read. It is verified again only when its `(mtime_ns, ctime_ns, size, inode)` changes. `ctime` is included because a process can restore `mtime` but not `ctime`: a same-length in-place rewrite with its `mtime` restored is still seen (Codex review on #207; regression witness `test_same_length_rewrite_with_restored_mtime_is_verified_again_and_refused`). | Every check in `_verify_object` is the pre-SCE-08 loop body, unchanged: checkpoint digest, payload digest, receipt family and digest, and the receipt binding. A refusal is never memoized, so an invalid object fails on every read. Public results (`load_all`, `candidates_for`, `attempt_chain`) are deep copies, so a caller cannot alter the memo. |
 | Lookup index `index/<compilation key>/<stage ref digest>/<checkpoint>` | `write()` adds one immutable marker after each object. `candidates_for(key, stage_ref)` verifies only that stage's checkpoints for that compilation. `attempt_chain` reads only the objects its links name, by content address. | The index is a hint, not authority. Membership is still decided by each verified object's own `compilation_key` and `stage_ref`, and a file whose verified digest is not the one its link names is "missing", as before. |
 | Full-scan fallback (`_indexed`) | A store with any object lacking a marker uses the memoized full scan. That covers stores written before SCE-08 and an interruption between an object and its marker. | Nothing in an older store becomes invisible. |
 | libyaml safe loader for checkpoint objects | Parsing uses `yaml.CSafeLoader` when present; PyYAML 6.0.4 ships it. | Same safe resolver. The digests verified right after parsing bind the parsed document to the digest recorded at write time, so any parse difference would be a refusal, never a wrong reuse. |
@@ -21,7 +21,7 @@ Behaviour kept exactly:
 - stale evidence is not consumed (A3 6b);
 - a missing object is absent and its stage is recomputed (A3 6c). The index skips a marker whose object is gone rather than adding a new refusal.
 
-## (2) Witnesses ([`tests/test_sce08_stage_store_index.py`](../../../../tests/test_sce08_stage_store_index.py), 12 tests)
+## (2) Witnesses ([`tests/test_sce08_stage_store_index.py`](../../../../tests/test_sce08_stage_store_index.py), 13 tests)
 
 There are two non-State fixtures:
 - **light:** `examples/semantic-spec.yaml`, the A3 staged-recovery subject;
@@ -39,7 +39,7 @@ There are two non-State fixtures:
 | `test_no_reuse_across_specs` | light then heavy, one store | negative: heavy reuses nothing of light, then reuses only its own |
 
 **Local runs:**
-- 12 passed (20.9 s);
+- 13 passed (20.9 s);
 - the existing stage, recovery and A3 suites: 54 passed (`test_recovery`, `test_incremental`, `test_sce_a3_continuation_witness`, `test_hardening`, `test_failures`);
 - `test_ci_selection_guard`: 18 passed;
 - the full suite was not run locally (the gate refuses it); CI runs it.
