@@ -1,0 +1,99 @@
+<!-- Lane spec for CONSTELLATION-ADVANCE lane SCE. The brief below is carried verbatim; package sections are appended after it. -->
+
+Brief-SHA256: a63285829d906546382a68c61c8e330fd32e8a59ce57328f5ea1366aad3a5e7f
+
+_The digest is over the brief text between the BRIEF markers, UTF-8, LF line endings, with a single trailing newline, as received by the SCE builder session._
+
+<!-- BRIEF:START -->
+# Lane SCE — CONSTELLATION-ADVANCE
+
+Brief-Kind: builder
+Campaign: CONSTELLATION-ADVANCE. CTO: session_01FYrDGZ7SaEKX7XEmzKugTx (CTO-CONSTELLATION). Repository: Quantum-L9/l9-semantic-compiler-engine. Observed starting main: 238928504fb2fe3951a0249ed59807801435089a.
+
+## WHY
+The Compiler landed fixture IR v2 (#171), product-authored provenance (#175), consumer-owned composition-root disposition (#167) and the v0.22.0 release identity (#186), but the published release is still v0.21.0 and the combination is unqualified. This lane qualifies them, lands #195, and is the producer side of Integration B: Compiler -> State.
+
+## REPOSITORIES
+Campaign repository set: Quantum-L9/l9-meta-injector, Quantum-L9/l9-constellation-topology, Quantum-L9/l9-state, Quantum-L9/l9-semantic-compiler-engine. Every other Quantum-L9 repository (including Quantum-L9/.github, Cursor-Governance, l9-ci-core, l9-ci-sdk, l9-harness, l9-assurance) is READ-ONLY under standing authorization; read it freely, never ask.
+
+## SCOPE
+- Exclusive mutation scope: `Quantum-L9/l9-semantic-compiler-engine` only. You get no cross-repository mutation authority because an integration crosses repositories; cross-repo needs go to the CTO as CTO-QUESTION or CTO-BLOCKER.
+- Non-goals: no Semantic Foundation (Quantum-L9/.github) or Cursor-Governance changes, no production infrastructure, credentials, security settings, semantic admissions, release publication or deployment. Protected Docker/compose/.env/deploy paths are untouchable.
+- Do not create work to stay busy; prefer completing existing PRs over a parallel reimplementation. Inspect the latest main before acting on any reference below: they are discovery coordinates, not instructions to reproduce obsolete work.
+- One PR per work package, each based on fetched origin/main unless it must stack on an open campaign PR (then say so in its spec). Adopting an existing open PR: push your commits to its branch; do not open a duplicate.
+- Never merge. The CTO merges under operator grant CA1. Never contact the operator or any other session; report only by CTO-STATUS / CTO-QUESTION / CTO-BLOCKER lines in your own transcript.
+- Priority order for successive packages: P0 validated defects and open-PR obligations that block integration or qualification; P1 complete already-authorized campaigns and remove satisfied holds; P2 connect existing capabilities and prove producer-consumer compatibility; P3 release-candidate qualification and operational readiness; P4 validated remaining defects that materially increase capability, reliability or simplicity.
+- Efficiency: reuse receipts and existing evidence, targeted tests while developing, full required verification only at the qualification boundary; no new frameworks or orchestration layers; do not convert an upstream problem into a local workaround.
+- Uncertainty (CA4): decide evidence-, policy- and bounded-realization choices yourself and record them in the PR. An authority-reserved or external blocker: write CTO-BLOCKER with exact coordinates, park only the dependent package, continue the rest. When nothing can proceed, end the turn.
+
+## SPEC
+Lane spec path: `docs/campaigns/CONSTELLATION-ADVANCE/SCE.md` (in Quantum-L9/l9-semantic-compiler-engine; carry this brief verbatim there in your first PR).
+
+### SCE-01 — Existing defect remediation (adopt PR #195)
+Validate each narrowed exception boundary and each deliberately retained broad exception in #195. Preserve meaningful failure classification and typed Unknown behaviour; do not narrow mechanically or weaken error reporting to cut scanner counts. Remediate on #195's branch until qualified.
+
+### SCE-02 — Qualify newly admitted realization capabilities
+Establish combined current-main behaviour of #171, #175, #167, the self-host qualification corrections and #186. Verify current authority bindings and exact schema bytes. Required negative controls: unadmitted semantics stay refused or unresolved; modified and untracked source cannot masquerade as provenanced committed source; dependency products get no fabricated composition root; fixture idempotency context survives realization; unsupported schema or authority combinations fail truthfully. Never regenerate or alter upstream authority.
+
+### SCE-03 — State realization witness (Integration B)
+Use the smallest sufficient State realization witness (read-only State checkout at an exact sha) exercising the new capabilities. Record compiler, authority and State source revisions, generated closure, artifact digests and conformance disposition. Classify every failure as compiler defect, product declaration, authority gap or independent-conformance defect. Repair only Compiler-owned failures; never modify State — report State-side findings to the CTO.
+
+### SCE-04 — Release and downstream readiness
+Qualify the v0.22.0 candidate including self-host and installed-artifact behaviour; identify qualified downstream consumers and the smallest compatibility gaps; prepare publication evidence through existing machinery without inventing release authority.
+
+Acceptance:
+- SCE-01: each narrowed handler has a test raising the now-uncaught type or proving the narrowed type is the only one raised; each retained broad handler carries a reason and preserves classification; no error message or Unknown type is lost.
+- SCE-02: a test per negative control (five) fails truthfully on current main and is green after any required repair; authority binding shas and schema digests are recorded.
+- SCE-03: committed witness record under `docs/campaigns/CONSTELLATION-ADVANCE/evidence/` with compiler sha, State sha, authority sha, closure and artifact digests, and the disposition of every failure by class.
+- SCE-04: installed-wheel self-host run recorded for v0.22.0 candidate, with the downstream consumer list and gaps.
+- Repository CI is green on every PR head.
+
+## PUBLISH
+Per work package: scoped commits (explicit pathspecs), then `python3 ops/autonomy/l4_local.py authorize-release` from the governance clone as its own call, then, as a separate call, `PR_REMEDIATE=1 make pr` (equivalently `PR_REMEDIATE=1 l9 pr` / `make -C "$HOME/.cursor-governance" pr WS="$PWD"`). The first PR carries this brief verbatim at the spec path below with a `Brief-SHA256: <sha256 of this brief as sent>` line; later packages append their package section to that same spec file in their own PR. Subscribe to your PR and fix every red check the same turn (fix-first, even when red at base). When CI is green report `CTO-STATUS: ready-for-audit <owner>/<repo>#<n> <40-hex head>`. Repair auditor-delivered failing tests on the same PR and report the new head the same way. After merge, take the next package without waiting for an ASSIGN unless the CTO has redirected you; report `CTO-STATUS: idle` only when every package is done or blocked.
+
+## DECISIONS
+OPERATOR DECISIONS (verbatim from decisions.json; binding on this lane; a superseded decision is omitted):
+CA1 [2026-12-14T02:50:54Z] Merge authority for campaign PRs in l9-meta-injector, l9-constellation-topology, l9-state, l9-semantic-compiler-engine?
+  Answer: GRANTED — CTO merges eligible campaign PRs via cto_train/stack_safe_merge without further operator approval
+  Note: Operator directive CONSTELLATION-ADVANCE 2026-12-13, typed in CTO session session_01FYrDGZ7SaEKX7XEmzKugTx: 'Merge authority is granted for eligible campaign PRs in all four assigned repositories. No additional operator merge approval is required within that grant.' It does not authorize bypassing required checks, explicit holds, admission requirements or release restrictions.
+CA2 [2026-12-14T02:51:14Z] Swarm topology?
+  Answer: GRANTED — one builder per repo (META, TOPO, STATE, SCE) plus exactly one shared auditor, all nested directly under this CTO; no sub-CTOs, PEC workers or auxiliary swarms
+  Note: Operator directive CONSTELLATION-ADVANCE 2026-12-13, typed in CTO session session_01FYrDGZ7SaEKX7XEmzKugTx: 'One dedicated coding agent per repository. Exactly one shared independent auditor. Six agents total, including yourself. All five children must be nested directly under your CTO session.'
+CA3 [2026-12-14T02:51:34Z] Mutation scope boundary?
+  Answer: GRANTED — mutation only in the four repos; every other Quantum-L9 repo read-only; no changes to Semantic Foundation, Cursor-Governance, external repos, production infrastructure, credentials, security settings, semantic admissions, or reserved release/deployment decisions
+  Note: Operator directive CONSTELLATION-ADVANCE 2026-12-13, typed in CTO session session_01FYrDGZ7SaEKX7XEmzKugTx: Section 2 exclusions verbatim; builders get no cross-repo mutation authority because an integration crosses repos.
+CA4 [2026-12-14T02:51:54Z] Uncertainty handling while the operator is unavailable?
+  Answer: GRANTED — A evidence-determined / B policy-determined / C bounded reversible realization: decide and record. D authority-reserved or external / E runtime permission: record the exact blocker, park only dependent work, continue every independent lane
+  Note: Operator directive CONSTELLATION-ADVANCE 2026-12-13, typed in CTO session session_01FYrDGZ7SaEKX7XEmzKugTx: Section 14 zero-human-intervention policy; never send discretionary questions; never invent authorization.
+CA5 [2026-12-14T02:52:14Z] Builder publish path and release limits?
+  Answer: GRANTED — PR_REMEDIATE=1 make pr; builder owns its PR to ready; no release publication that needs an unavailable reserved decision; held PRs (State #31 #46 #55) stay held until their prerequisite is proven
+  Note: Operator directive CONSTELLATION-ADVANCE 2026-12-13, typed in CTO session session_01FYrDGZ7SaEKX7XEmzKugTx: Sections 5, 9 (STATE-04), 7 (META-03), 10 (SCE-04).
+<!-- BRIEF:END -->
+
+---
+
+## SCE-01 record — PR #195 adopted
+
+Adopted: Quantum-L9/l9-semantic-compiler-engine#195 (`agent/claude-code/SCE-NARROW-EXCEPT`), based on main @238928504fb2fe3951a0249ed59807801435089a. No duplicate PR was opened.
+
+The builder validated each site against the code it guards. Disposition:
+
+| Site | Disposition | Why it is correct |
+|---|---|---|
+| `engine/loader.py` `load_document_bytes` | narrowed to `ValueError, RecursionError` | Decode errors (`UnicodeDecodeError`), `JSONDecodeError` and `MalformedYAML` are all `ValueError`. Deep JSON nesting is `RecursionError`. Each still becomes `InvalidSpec("malformed document …")`. |
+| `engine/loader.py` `safe_load_yaml` | **retained broad**, with a reason | The `try` holds only `yaml.safe_load`. PyYAML's safe constructors raise `AttributeError`, `KeyError` or `IndexError` on malformed explicit tags, so any failure there is malformed input. It is re-raised typed as `MalformedYAML(ValueError)` with the original type name kept in the message. |
+| `passes/bind.py` `BindingRegistry` | narrowed to `OSError, ValueError` | The registry is read with `read_text` (`OSError`, `UnicodeDecodeError`) and parsed with `safe_load_yaml`. The `exception_type` diagnostic is unchanged. |
+| `passes/structural.py` `structurally_validate` | narrowed to `ValueError, RecursionError` | A json-schema artifact that is not an object is now refused explicitly. Before, it was refused only because the `AttributeError` was swallowed. |
+| `passes/pattern_port_obligations.py` `load_pinned_inputs` | narrowed to `OSError, SemanticCompilerError` | `load_document` raises only those two (`InvalidSpec` is a `SemanticCompilerError`). The `catalog_bytes_unreadable` classification is kept. |
+| `product/compiler.py` `_pinned_catalog` | narrowed to `OSError, SemanticCompilerError` | Same callee. The `None` result is kept. |
+| `product/compiler.py` `_target_contract_index` | narrowed to `OSError, SemanticCompilerError, TypeError, ValueError, RecursionError` | `digest()` has no canonical JSON form for a YAML date or a non-finite float, so it raises `TypeError` or `ValueError`. A self-referential alias raises `RecursionError`. The fail-closed `None` is kept. |
+| `product/compiler.py` `verify_product_lock` | narrowed to `OSError, ValueError` | The lock is read through `read_text` and `safe_load_yaml`. `lock_unreadable` is kept. |
+| `product/compiler.py` `compile_product` local catalog | narrowed to `OSError, SemanticCompilerError` | `_local_contract_ids` is now shape-total. A non-mapping `semantic_algebra` reads as incomplete, so the only remaining faults are the loader's. |
+| `candidate_synthesis_cli.py` ×2 | **retained broad**, with a reason | CLI boundary. `SemanticCompilerError` is emitted as itself; any other fault becomes a typed internal failure, never a traceback. |
+| `engine/compiler.py` `_render_transactionally` ×4 | **retained broad**, with a reason | Preflight cleanup, staging cleanup, commit with rollback, and per-file rollback. Each one cleans up and re-raises, or records the fault and reports it. |
+| `engine/compiler.py` `SemanticCompiler._at` | **retained broad**, with a reason | Pass boundary. `SemanticCompilerError` is bound to its pass; any other fault becomes `InternalFailure` with `exception_type`. |
+| `product/compiler.py` git object-store wrappers ×4 | **retained broad**, with a reason | `SemanticCompilerError` is re-raised. Raw decoder and I/O faults (`OSError`, `zlib.error`, `struct.error`, `ValueError`, `IndexError`) become `UnresolvedReference` with the error type in the diagnostics. Closing that set cannot be proven. |
+
+That is 12 retained broad handlers (the PR body's 11, plus the `safe_load_yaml` parser boundary added in the second commit), each with an `l9.baseline.python.broad-except` reason. There are 9 narrowed sites. In `tests/test_narrow_except.py`, every narrowed site keeps its prior result for every expected read or parse failure, and has a negative control showing that an unexpected fault now propagates. No error message, diagnostic key or Unknown type is removed.
+
+Builder evidence at head `c23954366ac01decdb21f07443a67caec1b723c5`: `tests/test_narrow_except.py` 53 passed; `ruff check`, `ruff format --check` and `mypy` were clean with the `requirements-ci.txt` toolchain. The fast selection result is recorded on the PR.
