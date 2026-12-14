@@ -62,7 +62,7 @@ No consumer needs a compiler change to adopt 0.22.0. Every gap is a re-pin or re
 
 | Check | Result at `f63152a` |
 |---|---|
-| `tools/release_build.py --revision f63152a…` | exit 0, `identical: true`. Record: `SCE-04-release-build-f63152a.json`. |
+| `tools/release_build.py --revision f63152a…` | exit 0, `identical: true`. Its record is reproduced verbatim at the end of this section. |
 | Wheel | `sha256:416bc40a69842be112be0ed6b2333550a6fcd902429c13d6d2e3e0a30f64f2f6`, both builds and a third rebuild |
 | sdist | `sha256:296939578baf202b13bcea9fc2a08e473ff4b5ee753d8e3d5c9ce0037be3e192`, both builds and a third rebuild |
 | Installed-wheel `self-host --root .` on a clean clone at `f63152a` | exit 0, `fixed_point: PASS`, `proof_digest: sha256:4b3ff21bf561ca0bf54cc251169df5bb1ac3d3e7dc19bf714641250fe17e3e12`. The proof digest is unchanged: #195 moves no generated artifact. |
@@ -70,3 +70,48 @@ No consumer needs a compiler change to adopt 0.22.0. Every gap is a re-pin or re
 | Installed-wheel `node-build --birth-ready` over `l9-state@bf09595d` | exit 0, and the output tree is byte-identical to the SCE-03 witness output |
 
 #195 changed behaviour on malformed and fault paths only. It changed nothing on the qualified paths. This candidate is current as of `f63152a`. The re-qualification trigger in the Candidate section still applies to every later commit.
+
+`tools/release_build.py` record at `f63152a`, verbatim:
+
+```json
+{
+  "authority_revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+  "builds": [
+    {
+      "sdist": {
+        "file": "l9_semantic_compiler-0.22.0.tar.gz",
+        "sha256": "sha256:296939578baf202b13bcea9fc2a08e473ff4b5ee753d8e3d5c9ce0037be3e192"
+      },
+      "wheel": {
+        "file": "l9_semantic_compiler-0.22.0-py3-none-any.whl",
+        "sha256": "sha256:416bc40a69842be112be0ed6b2333550a6fcd902429c13d6d2e3e0a30f64f2f6"
+      }
+    },
+    {
+      "sdist": {
+        "file": "l9_semantic_compiler-0.22.0.tar.gz",
+        "sha256": "sha256:296939578baf202b13bcea9fc2a08e473ff4b5ee753d8e3d5c9ce0037be3e192"
+      },
+      "wheel": {
+        "file": "l9_semantic_compiler-0.22.0-py3-none-any.whl",
+        "sha256": "sha256:416bc40a69842be112be0ed6b2333550a6fcd902429c13d6d2e3e0a30f64f2f6"
+      }
+    }
+  ],
+  "commit": "f63152a7aaec693f4698727da9d88a299d537248",
+  "identical": true,
+  "schema": "l9.semantic-compiler.release-build/v1",
+  "source_date_epoch": 1797219829,
+  "toolchain": {
+    "backend_requires": [
+      "setuptools==84.1.0",
+      "wheel==0.46.2"
+    ],
+    "pip": "26.2.2",
+    "python": "3.13.18",
+    "setuptools": "84.1.0",
+    "wheel": "0.46.2"
+  },
+  "version": "0.22.0"
+}
+```
