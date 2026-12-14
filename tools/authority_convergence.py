@@ -24,6 +24,11 @@ Each key's outcome is one of:
 ``replay_overrides`` holds the current coordinates of exactly the changed keys. That is the entry
 ``_HISTORICAL_REPLAY_CATALOG_PINS[<current revision>]`` needs once the pin moves, so a lock coherent
 at the current revision keeps resolving as a historical replay (the v3.48 -> v3.55 pattern).
+``replay_bytes`` names where each changed key's current bytes move,
+``authority/replay/<current rev8>/<file>``. The move happens in the same change as the pin move,
+never before it: the repository keeps exactly one vendored copy of each pinned blob, the current
+pin's under ``authority/admitted/.github/`` (``tests/test_authority_pin_move_v3_47.py``
+``_catalog_bytes``).
 
 Admission is not decided here. Whether TARGET is an admitted Foundation release is the packet
 runtime's verdict (``.github`` ``verify_released.py`` / ``admission_runtime``), and choosing the
@@ -143,6 +148,13 @@ def convergence_report(authority_root: Path, revision: str) -> dict[str, Any]:
                 ]
                 for name in changed
             }
+        },
+        "replay_bytes": {
+            name: {
+                "from": f"authority/admitted/.github/{name}",
+                "to": f"authority/replay/{_CANONICAL_AUTHORITY_REVISION[:8]}/{name}",
+            }
+            for name in changed
         },
         "admission": "not_evaluated_here",
     }

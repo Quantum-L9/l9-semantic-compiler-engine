@@ -1,4 +1,4 @@
-"""SCE-06 (CONSTELLATION-ADVANCE): the authority-convergence harness and the 88f6f96c replay bytes.
+"""SCE-06 (CONSTELLATION-ADVANCE): the authority-convergence harness and the replay-bytes move.
 
 Two v0.23.0 preparations that do not depend on CA11 (the admission of the G8 profiles,
 Quantum-L9/.github#416), so the canonical pin itself does not move here (no bare SHA swap):
@@ -11,8 +11,10 @@ Quantum-L9/.github#416), so the canonical pin itself does not move here (no bare
   c4037484 (v3.58.0) or a30491ef (v3.60.0) changes exactly ``binding_catalog.yaml`` and
   ``technology_capabilities.yaml``; that run is evidence in the PR, not a test, because CI holds
   no ``.github`` object database.
-* ``authority/replay/88f6f96c/`` preserves the 88f6f96c bytes of those two catalogs, so the lock
-  coherent at 88f6f96c stays replayable once the pin moves (the v3.48 -> v3.55 pattern).
+* ``replay_bytes`` names the move of those two catalogs' 88f6f96c bytes from
+  ``authority/admitted/.github/`` to ``authority/replay/88f6f96c/``, so the lock coherent at
+  88f6f96c stays replayable once the pin moves (the v3.48 -> v3.55 pattern). The bytes move in the
+  same change as the pin, never before it: one vendored copy per pinned blob.
 """
 
 from __future__ import annotations
@@ -244,16 +246,48 @@ def test_unknown_revision_is_refused(authority, capsys):
     assert '"refused"' in capsys.readouterr().out
 
 
-def test_replay_bytes_preserve_the_88f6f96c_coordinates_of_both_moving_keys():
-    # Before the move these are the canonical pins; after it they are the replay overrides for
-    # 88f6f96c. Either way the preserved bytes must be exactly what 88f6f96c names.
+def test_the_88f6f96c_bytes_of_both_moving_keys_have_exactly_one_home_until_the_move():
+    # The repository keeps one vendored copy per pinned blob (test_authority_pin_move_v3_47
+    # _catalog_bytes): the current pin's bytes live under authority/admitted/.github/ and move to
+    # authority/replay/<rev8>/ in the same change as the pin move, never before it. This holds
+    # before the move (88f6f96c is canonical) and, with the replay dir present, after it.
     pins = _catalog_pins_for_revision(_REVISION_88F6F96C)
     assert pins is not None
-    assert sorted(p.name for p in _REPLAY_88F6F96C.iterdir()) == sorted(_REPLAY_KEYS)
     for name in _REPLAY_KEYS:
-        raw = (_REPLAY_88F6F96C / name).read_bytes()
         artifact_id, blob_sha, semantic_digest = pins[name]
-        assert _git_blob_sha(raw) == blob_sha, name
-        document = _document(raw, name)
+        homes = [
+            path
+            for path in (_ADMITTED / name, _REPLAY_88F6F96C / name)
+            if path.is_file() and _git_blob_sha(path.read_bytes()) == blob_sha
+        ]
+        assert len(homes) == 1, (name, homes)
+        if _CANONICAL_AUTHORITY_REVISION == _REVISION_88F6F96C:
+            assert homes == [_ADMITTED / name]  # not moved before the pin moves
+        document = _document(homes[0].read_bytes(), name)
         assert document["artifact_id"] == artifact_id
         assert digest(document) == semantic_digest, name
+
+
+def test_replay_bytes_name_the_move_of_exactly_the_changed_keys(authority):
+    repo, base, commit = authority
+    assert convergence.convergence_report(repo, base)["replay_bytes"] == {}
+    for name in _REPLAY_KEYS:
+        path = repo / "semantics" / name
+        path.write_bytes(path.read_bytes() + b"\n# sce06 probe\n")
+    target = commit("both moving keys change")
+
+    report = convergence.convergence_report(repo, target)
+    rev8 = _CANONICAL_AUTHORITY_REVISION[:8]
+    assert report["changed"] == sorted(_REPLAY_KEYS)
+    assert report["replay_bytes"] == {
+        name: {
+            "from": f"authority/admitted/.github/{name}",
+            "to": f"authority/replay/{rev8}/{name}",
+        }
+        for name in _REPLAY_KEYS
+    }
+    # Every source named is the vendored copy of the coordinates the override preserves.
+    for name, move in report["replay_bytes"].items():
+        raw = (_ROOT / move["from"]).read_bytes()
+        override = report["replay_overrides"][_CANONICAL_AUTHORITY_REVISION][name]
+        assert [_git_blob_sha(raw), digest(_document(raw, name))] == override[1:]
