@@ -15,10 +15,10 @@ This handoff writes nothing in Cursor-Governance or State. It is evidence and co
 | Package version | `0.22.0` (`pyproject.toml`, `SemanticCompiler.version`) | implemented |
 | Canonical authority pin | `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b` (Foundation v3.55.0, `product/compiler.py:161`) | implemented |
 | Compiler-local admitted bindings | `l9.binding/conformance-closure@2` (fixture-ir@2 at `.github@f2e8d0a5`, v3.57.0); implementation-ir@2 `consumer_owned` root (`.github@c4037484`, v3.58.0); harness-surface@2 (`.github@88f6f96c`) | qualified (SCE-02: every vendored schema is byte-identical upstream) |
-| Release v0.22.0 | Preparation PR #201 is held. Its merge commit will be the frozen revision, and publication is CA9 (reserved). The last pre-#201 candidate build is at `d57b7f89`: wheel `sha256:a15d5a5d…36ad`, installed-wheel self-host `fixed_point: PASS` (SCE-04 §5) | **not released** |
+| Release v0.22.0 | Tag `v0.22.0` (annotated object `0ec3d4f490888ffafef21db10f6a5e936fbd6ede`) peels to `a44887207b2aa2b7b27acfd88984f68a23fc82c4` (the merge of #201). Release: https://github.com/Quantum-L9/l9-semantic-compiler-engine/releases/tag/v0.22.0. Wheel `sha256:874ada5b88292ec6da1c244ad7f0ef20c78b53599ab370eabe900df836dd9fcd`; sdist `sha256:e97c7f7d143c467eb64c231effeb0ae2091e93b4be5f9859be0cc3a4ccd41253`; installed-wheel self-host `fixed_point: PASS`, `proof_digest sha256:4b3ff21b…3e12` (SCE-05 evidence) | **released** |
 | Deployment | none | **not deployed** |
 
-The latest published release is v0.21.0 (tag `v0.21.0` at `0f3e789f`).
+The latest published release is v0.22.0. Consumers should pin the tag commit `a44887207b2aa2b7b27acfd88984f68a23fc82c4`, not `4909a67c`.
 
 ## 2. Representations a consumer receives
 
@@ -40,7 +40,7 @@ All of these are digest-bound documents. None of them grants authority.
   - A new session restores P3-P10 from a durable store, reuses valid evidence, invalidates selectively, refuses corrupted evidence and reaches the same successor.
   - On main at `4909a67c` this is qualified by `tests/test_recovery.py` and `tests/test_incremental.py`.
   - The SCE-A3 witness adds the interrupted-session and State-subject cases: `tests/test_sce_a3_continuation_witness.py`, 10 tests. It is **pending**: it lives in Quantum-L9/l9-semantic-compiler-engine#203 at head `0331dd7f2033e453bce9a84890598e67684e8923` and is held unmerged until CA9. Reproduce it from that exact revision.
-  - It is not released, deployed or operationally demonstrated outside tests.
+  - The machinery ships in the released v0.22.0; the witness itself is not yet on main. It is not deployed or operationally demonstrated outside tests.
 - **Product workflow continuation: not implemented.**
   - The WorkflowSpec is validated and carried raw, and **no runtime evaluator exists**.
   - A consumer must not read `l9.workflow-ir/v1` as an executable plan, a frontier or a resume point (SCE-A2 L1-L3).
@@ -95,7 +95,7 @@ A consumer may rely on a compiler output only while all of the following hold:
 | Item | Label |
 |---|---|
 | SCE-01..04 | implemented, qualified (merged) |
-| v0.22.0 | qualified candidate; **not released** (CA9) |
+| v0.22.0 | **released** (tag `v0.22.0` at `a44887207b2aa2b7b27acfd88984f68a23fc82c4`, verified) |
 | SCE-A2 | qualified (read-only) |
 | SCE-A3 staged-recovery witness | qualified at #203 head `0331dd7f2033e453bce9a84890598e67684e8923` (10 tests); **pending**, not on main until CA9 |
 | Product workflow continuation | not implemented |

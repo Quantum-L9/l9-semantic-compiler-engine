@@ -89,5 +89,5 @@ Existing tests that execute (A):
 
 | Item | Label |
 |---|---|
-| (A) staged recovery | **implemented** and **qualified** (`tests/test_recovery.py`, `tests/test_incremental.py` on main; the SCE-A3 witness is pending in #203); part of the v0.22.0 release candidate, so **not released** until CA9; **not deployed**; **not operationally demonstrated** outside tests |
+| (A) staged recovery | **implemented** and **qualified** (`tests/test_recovery.py`, `tests/test_incremental.py` on main; the SCE-A3 witness is pending in #203); **released** in v0.22.0 (tag at `a44887207b2aa2b7b27acfd88984f68a23fc82c4`); **not deployed**; **not operationally demonstrated** outside tests |
 | (B) product workflow continuation | **not implemented** beyond validation and payload carriage |
