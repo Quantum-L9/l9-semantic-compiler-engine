@@ -38,11 +38,13 @@ All of these are digest-bound documents. None of them grants authority.
 
 - **The compiler's own staged recovery: implemented and qualified.**
   - A new session restores P3-P10 from a durable store, reuses valid evidence, invalidates selectively, refuses corrupted evidence and reaches the same successor.
-  - The SCE-A3 witness proves this: `tests/test_sce_a3_continuation_witness.py`, 8 tests.
+  - On main at `4909a67c` this is qualified by `tests/test_recovery.py` and `tests/test_incremental.py`.
+  - The SCE-A3 witness adds the interrupted-session and State-subject cases: `tests/test_sce_a3_continuation_witness.py`, 10 tests. It is **pending**: it lives in Quantum-L9/l9-semantic-compiler-engine#203 at head `0331dd7c` and is held unmerged until CA9. Reproduce it from that exact revision.
   - It is not released, deployed or operationally demonstrated outside tests.
 - **Product workflow continuation: not implemented.**
   - The WorkflowSpec is validated and carried raw, and **no runtime evaluator exists**.
   - A consumer must not read `l9.workflow-ir/v1` as an executable plan, a frontier or a resume point (SCE-A2 L1-L3).
+- **The product realization path has no checkpoint store** (SCE-A3 L9). A State realization resumes by deterministic recomputation. Its successor equivalence (byte-identical closures across sessions) is witnessed in #203 at `0331dd7c`, pending.
 - **Stale evidence is recomputed, not refused** (L4).
 - **The compiler-run authority is a constructor string, not the resolved pin** (L5).
 - **Resume is reachable only through the request document** (L6).
@@ -95,7 +97,7 @@ A consumer may rely on a compiler output only while all of the following hold:
 | SCE-01..04 | implemented, qualified (merged) |
 | v0.22.0 | qualified candidate; **not released** (CA9) |
 | SCE-A2 | qualified (read-only) |
-| SCE-A3 staged-recovery witness | qualified (tests) |
+| SCE-A3 staged-recovery witness | qualified at #203 head `0331dd7c` (10 tests); **pending**, not on main until CA9 |
 | Product workflow continuation | not implemented |
 | Any deployment | not deployed |
 | Operational demonstration | none outside tests and the SCE-03 rehearsal run |
