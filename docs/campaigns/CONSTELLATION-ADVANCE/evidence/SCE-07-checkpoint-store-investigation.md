@@ -136,6 +136,20 @@ The parsing share is the same pattern at smaller scale. The double product build
 | A generic durable artifact-store port in the Foundation, realized by State | **Foundation-vocabulary need, not requested** | It would be the only coupling-clean way to put checkpoints in State. Nothing measured here justifies it, so I am not raising it as a blocker. |
 | Generic compiler-only fixes | **do-now, as a separate generic package** (not this note) | 1. **Index the checkpoint store by `compilation_key`** (and by `checkpoint_digest` for `attempt_chain`), loading and verifying each object once per session rather than once per lookup, so reuse stops costing more than recomputation (engine path, `stages.py:107, 227, 281`). 2. **Build the product and its target contract index once per attempt.** `rehearse` would take the `ProductBuild` that `compile_birth_closure` already computed, rather than calling `compile_product` again and rebuilding the index. That removes about 3.7 s of 9.6 s on the State birth-closure (`product/compiler.py:2651`, `product/rehearsal.py:408, 563`). Both are generic, need no State and no Foundation change, and leave every obligation as it stands. Witnesses would run on ≥2 fixtures, one non-State. 3. **Afterwards, product-path stage receipts** (L9's original remedy), on the compiler's own local store under the admitted resumable-stage contract. The potential saving is large (up to about 9.5 s, (d)), but it pays off only once (1) makes lookups cheap. |
 
+## STATE builder's input, verified
+
+The STATE builder's view came read-only through the CTO (CA-ANS-SCE-7). It is evidence, not a decision. The quotes below are its claims; each is checked against l9-state `ca91dad7`.
+
+| Claim | Verified |
+|---|---|
+| "State is Gate-mediated (STATE-GATE-001)" | Yes. l9-state `invariants.yaml:41`: `STATE-GATE-001`, "All inter-node traffic is Gate-mediated." It agrees with `product-topology.yaml:371` in (c). |
+| "and not deployed" | Yes. l9-state `docs/campaigns/state-first/OPQ/STATE-0.1.0-QUALIFICATION.md:141`: "No deployed l9-state exists". |
+| "the compiler would need a Gate client, credentials and a running node at compile time, which breaks offline determinism" | Consistent with the measurements here. Every compile measured in (d) reads only local bytes: the vendored authority, the specimen and a local stage store. Moving reuse lookups to a networked service would add a runtime dependency and a failure mode that the 0.02 s digest check does not have. That consequence is INFERRED; no Gate-backed store exists to measure. |
+| "State could hold opaque payloads (STATE-DOMAIN-001, STATE-SCHEMA-001), but only as a deployed service" | Yes. l9-state `invariants.yaml:27`: `STATE-DOMAIN-001`, "State core contains no domain-specific WorkItem/agent/business branches"; `:31`: `STATE-SCHEMA-001`, "schema meaning remains external". Each payload must still name an admitted schema and retention policy (`src/l9_state/catalog.py:24-45`), so a compiler checkpoint schema would have to be admitted first. |
+| "A compile-resume checkpoint belongs in the compiler's own output dir, content-addressed." | Agrees with (e). The compiler already has that shape: `StageCheckpointStore` is an immutable content-addressed directory store whose root is chosen by `resume_profile.store_root` ([`stages.py:76-79, 344`](../../../../src/l9_semantic_compiler/engine/stages.py)). What it lacks is the index fix, (e) step 1, and product-path wiring, step 3. |
+
+Both investigations reach the same conclusion: State is not the right carrier, and the remedy is compiler-local.
+
 ## Evidence sources
 
 - **Compiler:** read and measured by me in this session.
