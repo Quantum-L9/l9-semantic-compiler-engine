@@ -180,6 +180,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_harness_data_files.py \
 		tests/test_harness_surface_v2_data_files.py \
 		tests/test_incremental.py \
+		tests/test_mi_activation_lane_a.py \
 		tests/test_missing_node_inputs.py \
 		tests/test_mutation_witness.py \
 		tests/test_narrow_except.py \
