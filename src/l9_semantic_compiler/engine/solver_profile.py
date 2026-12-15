@@ -73,11 +73,17 @@ SOLVER_UNREGISTERED = "solver_unregistered"
 INPUTS_UNRESOLVED = "inputs_unresolved"
 PROFILE_UNRESOLVED = "profile_unresolved"
 STAGE_NOT_IN_PROFILE = "stage_not_in_profile"
+# A solver binding is implemented locally but no admitted binding entry authorizes it yet.
+BINDING_UNADMITTED = "binding_unadmitted"
+# The solver ran and itself returned unknown (resource limit reached, incomplete theory).
+SOLVER_INCONCLUSIVE = "solver_inconclusive"
 UNKNOWN_REASONS = (
     SOLVER_UNREGISTERED,
     INPUTS_UNRESOLVED,
     PROFILE_UNRESOLVED,
     STAGE_NOT_IN_PROFILE,
+    BINDING_UNADMITTED,
+    SOLVER_INCONCLUSIVE,
 )
 
 # Global rules the projection depends on; a profile document that does not assert them is refused.
