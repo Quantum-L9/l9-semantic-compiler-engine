@@ -22,12 +22,14 @@ An identity is exactly `subject_ref` and `subject_kind` (non-empty strings) plus
 reports nothing is `absent`, one that raises or reports another shape is `malformed`, and
 identities that differ between cases are `inconsistent`.
 
-`subject_identified` is not runtime qualification. `runtime_receipt_subject()` carries only an
-identified subject into receipt coordinates, and the existing provider compatibility evaluator
-still decides: `src/l9_semantic_compiler/passes/provider_compatibility.py:316` returns
-`non_live_subject` for any receipt whose `subject_kind` is in `_NON_LIVE_SUBJECTS`
-(`in_memory`, `fake`, `mock`; line 47). An in-memory run therefore names its subject and stays
-non-runtime.
+The run record is evidence only and qualifies nothing (CA-DIR-STATE-17, option ii).
+`subject_identified` names the subject and nothing more; runtime qualification is the consumer's
+responsibility. No compiler path enforces a non-live-subject rule on a run record today.
+`src/l9_semantic_compiler/passes/provider_compatibility.py:316` holds such a rule (it returns
+`non_live_subject` for a receipt whose `subject_kind` is in `_NON_LIVE_SUBJECTS`, line 47), but no
+executed compiler path imports that module; only its own tests do (BLK-1, I0a).
+`runtime_receipt_subject()` only offers an identified subject's coordinates to a consumer and
+decides nothing.
 
 `tools/run_conformance_suite.py` gains `run_record=` / `--run-record`; its return value is
 unchanged. When `L9_CONFORMANCE_RUN` is unset the conftest writes nothing new.
@@ -42,8 +44,8 @@ unchanged. When `L9_CONFORMANCE_RUN` is unset the conftest writes nothing new.
 | negative, malformed | missing key / raises / empty kind | `malformed`, `unqualified` |
 | negative, varying | a different identity per case | `inconsistent`, `unqualified` |
 | negative, driver never starts | the first case's factory raises, later ones report | `absent`, `unqualified` |
-| exclusion | in-memory run subject placed in a receipt | evaluator result is not runtime; receipt ignored |
-| control | live-deployment subject in the same receipt | evaluator result is runtime |
+| consumer view (not enforcement) | in-memory run subject in a receipt, unwired rule applied in the test | not runtime; receipt ignored |
+| consumer view control | live-deployment subject in the same receipt | runtime |
 
 ## Byte pins that moved
 
@@ -58,8 +60,8 @@ The seam closure was built at main `233f893` and with this change from the same 
 
 | Item | Before | After |
 |---|---|---|
-| `suite/conftest.py` | `de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07` | `087c52dc1bf5b8e5a0b59c8ae5dd6a8dc590b38da79a81518cdca483413e18b3` |
-| `closure.json` | `352e05c05c8a7f7828bca6a56b225cc5313b29f6d395d046fe3f4891441d330f` | `3a4014d1975bcc9ba48d1b5f5ad821f793bcd50b9c5019dd49e81c50352b1262` |
+| `suite/conftest.py` | `de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07` | `0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544` |
+| `closure.json` | `352e05c05c8a7f7828bca6a56b225cc5313b29f6d395d046fe3f4891441d330f` | `fc2aaa2d61d8a10614339f40210097893c789896a5d848ab6787632cd3dda8b0` |
 | `conformance-ir.json`, `fixture-ir.json`, cases, eval module, suite test, requirements | unchanged | unchanged |
 
 The only `closure.json` field that differs is the `sha256` entry recording `suite/conftest.py`.

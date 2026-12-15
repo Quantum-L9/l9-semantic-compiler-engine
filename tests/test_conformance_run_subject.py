@@ -4,8 +4,10 @@ Generic gap: the rendered suite's outcome record named no subject, so a run agai
 double and a run against a real provider were indistinguishable. The run record (written to
 ``L9_CONFORMANCE_RUN`` beside the unchanged outcome record) carries the identity the driver reports
 through the optional ``subject_identity()``. A run whose subject is missing, malformed or varies
-between cases is never qualified, and an in-memory subject never runtime-qualifies a provider
-token: the existing D2-EVAL-09 receipt filter (passes/provider_compatibility.py) refuses it.
+between cases is unqualified. The run record is evidence only: ``subject_identified`` names the
+subject and qualifies nothing, and no compiler path enforces a non-live rule on it. The last two
+tests only show what a consumer that applies the existing, unwired non-live receipt rule
+(passes/provider_compatibility.py) would get from these records; they are not enforcement.
 
 The drivers are synthetic: the counter corpus of test_pytest_suite.py plus a store-like double.
 No real product is named.
@@ -257,7 +259,9 @@ def test_a_case_whose_driver_never_starts_leaves_the_run_unqualified(
     assert runtime_receipt_subject(record) is None
 
 
-# --- D2-EVAL-09: an in-memory subject never runtime-qualifies -----------------------------------
+# --- consumer view: the unwired non-live receipt rule applied to run records ---------------------
+# Not enforcement: no compiler path imports passes/provider_compatibility.py (BLK-1). These show
+# that the record carries what that rule needs, if a consumer applies it.
 
 
 def _token_with_run_subject(record, technology_capabilities, ledger_bindings):
@@ -271,7 +275,7 @@ def _token_with_run_subject(record, technology_capabilities, ledger_bindings):
     ]
 
 
-def test_an_in_memory_run_subject_never_runtime_qualifies(
+def test_an_in_memory_run_subject_fails_the_non_live_rule_when_a_consumer_applies_it(
     tmp_path, suite_files, technology_capabilities, ledger_bindings
 ):
     _, record = _run(tmp_path, suite_files, "in_memory_counter")
@@ -281,11 +285,11 @@ def test_an_in_memory_run_subject_never_runtime_qualifies(
     assert token["receipts_ignored"] == 1
 
 
-def test_a_live_run_subject_still_reaches_the_runtime_tier(
+def test_a_live_run_subject_passes_the_non_live_rule_when_a_consumer_applies_it(
     tmp_path, suite_files, technology_capabilities, ledger_bindings
 ):
-    # Control for the witness above: the same receipt with a live subject qualifies, so the
-    # in-memory refusal is the D2-EVAL-09 subject filter and not some other coordinate.
+    # Control for the test above: the same receipt with a live subject passes, so the in-memory
+    # refusal comes from the subject kind and not some other coordinate.
     _, record = _run(tmp_path, suite_files, "store_like")
     token = _token_with_run_subject(record, technology_capabilities, ledger_bindings)
     assert token["result"] == pc.RUNTIME

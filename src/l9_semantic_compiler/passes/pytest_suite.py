@@ -40,10 +40,12 @@ vocabulary for them and infers nothing. The run record's ``subject_status`` is `
 when every executable case's driver reported the same well-formed identity; a driver that reports
 none is ``absent``, one that raises or reports a different shape is ``malformed``, and identities
 that differ between cases are ``inconsistent``. Anything but ``identified`` is
-``qualification: unqualified``. ``subject_identified`` names the subject and nothing more: runtime
-qualification stays the provider compatibility evaluator's decision on a receipt, which refuses an
-in-memory, fake or mock ``subject_kind`` (``passes/provider_compatibility.py``, its non-live
-subject rule).
+``qualification: unqualified``.
+
+The run record is evidence only and qualifies nothing. ``subject_identified`` names the subject and
+nothing more; it is not runtime qualification, and runtime qualification is the consumer's
+responsibility. No compiler path enforces a non-live-subject rule on a run record today:
+``passes/provider_compatibility.py`` holds such a rule but no executed compiler path imports it.
 """
 
 from __future__ import annotations
@@ -69,9 +71,9 @@ SUBJECT_IDENTIFIED = "subject_identified"
 def runtime_receipt_subject(run_record: Mapping[str, Any]) -> dict[str, Any] | None:
     """The receipt coordinates a run record can supply, or None when its subject is not identified.
 
-    Only an identified subject is ever carried into a receipt; an unqualified run supplies nothing,
-    so it can never be counted as runtime evidence. Whether the subject qualifies is not decided
-    here: the provider compatibility evaluator judges ``subject_kind``.
+    Only an identified subject is ever offered; an unqualified run supplies nothing. This is a
+    consumer convenience and decides nothing: whether the subject qualifies as runtime evidence is
+    the consumer's responsibility, and no compiler path judges it.
     """
     if run_record.get("qualification") != SUBJECT_IDENTIFIED:
         return None
@@ -229,8 +231,8 @@ def pytest_sessionfinish(session, exitstatus):
             "outcomes": dict(sorted(_OUTCOMES.items())),
             "subject": subject,
             "subject_status": status,
-            # Names the subject; it never claims runtime qualification, which is the provider
-            # compatibility evaluator's decision on a receipt (passes/provider_compatibility.py).
+            # Evidence only: names the subject and never claims runtime qualification, which is
+            # the consumer's responsibility.
             "qualification": "subject_identified" if status == "identified" else "unqualified",
         }
         with open(run_path, "w", encoding="utf-8") as handle:
