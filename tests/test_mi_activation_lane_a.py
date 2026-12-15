@@ -1,0 +1,554 @@
+"""MI-ACTIVATION Lane A (I0): profile-driven solver identity and honest stage verdicts.
+
+Fixtures ``tests/fixtures/solver_profile/*.yaml`` are byte-exact copies of
+``Quantum-L9/.github`` ``semantics/compilation_profiles.yaml`` and ``semantics/solver_catalog.yaml``
+at 88f6f96c (blobs 248b2bc7 and f6cb6670, unchanged through 56e0bb25); the pins are checked below.
+"""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import inspect
+from pathlib import Path
+
+import pytest
+import yaml
+
+from l9_semantic_compiler.engine import stages as stages_module
+from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.errors import InvalidRequest, UnresolvedReference
+from l9_semantic_compiler.engine.models import PassObservation
+from l9_semantic_compiler.engine.solver_profile import (
+    COMPILATION_PROFILES,
+    FAIL,
+    INPUTS_UNRESOLVED,
+    PASS,
+    PRODUCT_BUILD_PROFILE,
+    PROFILE_UNRESOLVED,
+    SOLVER_CATALOG,
+    SOLVER_PROFILE_AUTHORITY_REVISION,
+    SOLVER_PROFILE_CATALOG_PINS,
+    SOLVER_UNREGISTERED,
+    UNKNOWN,
+    SolverRegistry,
+    StageVerdict,
+    load_pinned_catalogs,
+    resolve_solver_profile,
+    verdict,
+)
+from l9_semantic_compiler.engine.stages import (
+    StageCheckpointSession,
+    operation_verdict,
+    receipt_is_genuine_pass,
+)
+from l9_semantic_compiler.passes import provider_compatibility
+from l9_semantic_compiler.product import stage_validation
+from l9_semantic_compiler.product.stage_validation import (
+    BLK_1,
+    CANONICAL_STAGE_IDS,
+    build_registry,
+    judge_product_build,
+    provider_bindings_verdict,
+    registry_from_lock,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures" / "solver_profile"
+SRC = ROOT / "src" / "l9_semantic_compiler"
+ADMITTED = ROOT / "authority" / "admitted" / ".github"
+
+
+def _docs() -> tuple[dict, dict]:
+    return (
+        yaml.safe_load((FIXTURES / COMPILATION_PROFILES).read_text()),
+        yaml.safe_load((FIXTURES / SOLVER_CATALOG).read_text()),
+    )
+
+
+def _profile_stage_solvers(profiles: dict) -> dict[str, str]:
+    entry = next(p for p in profiles["profiles"] if p["id"] == PRODUCT_BUILD_PROFILE)
+    return {s["id"]: s["validation"]["solver_ref"] for s in entry["stages"]}
+
+
+def _git_blob(raw: bytes) -> str:
+    return hashlib.sha1(
+        b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+    ).hexdigest()
+
+
+def _lock_for(root: Path, *, mutate=None) -> dict:
+    sources = {}
+    for name in (COMPILATION_PROFILES, SOLVER_CATALOG):
+        artifact_id, blob_sha, semantic_digest, sha256 = SOLVER_PROFILE_CATALOG_PINS[
+            name
+        ]
+        sources[name] = {
+            "path": str(FIXTURES / name),
+            "blob_sha": blob_sha,
+            "sha256": sha256,
+            "semantic_digest": semantic_digest,
+            "source_revision": SOLVER_PROFILE_AUTHORITY_REVISION,
+        }
+    if mutate is not None:
+        mutate(sources)
+    return {"authority": {"current_global_sources": sources}}
+
+
+def _all_true_gate() -> dict[str, bool]:
+    names = {n for checks in stage_validation.STAGE_CHECKS.values() for n in checks}
+    return {
+        **{n: True for n in names},
+        "hard_requirements_resolved": True,
+        "provider_bindings_admissible": True,
+    }
+
+
+# --- pins -------------------------------------------------------------------------------------
+
+
+def test_fixture_bytes_match_the_compiler_pins():
+    for name, (
+        artifact_id,
+        blob_sha,
+        semantic_digest,
+        sha256,
+    ) in SOLVER_PROFILE_CATALOG_PINS.items():
+        raw = (FIXTURES / name).read_bytes()
+        assert _git_blob(raw) == blob_sha
+        assert hashlib.sha256(raw).hexdigest() == sha256
+        doc = yaml.safe_load(raw)
+        assert doc["artifact_id"] == artifact_id
+        assert digest(doc) == semantic_digest
+
+
+def test_pinned_catalogs_load_only_from_exact_lock_bound_bytes(tmp_path):
+    profiles, catalog = load_pinned_catalogs(_lock_for(tmp_path), tmp_path)
+    assert profiles["artifact_id"] == "l9.compilation-profiles/global@1"
+    assert catalog["artifact_id"] == "l9.solver-catalog/global@1"
+
+    def wrong_revision(sources):
+        sources[SOLVER_CATALOG]["source_revision"] = "0" * 40
+
+    def tampered(sources):
+        bad = tmp_path / "solver_catalog.yaml"
+        bad.write_bytes((FIXTURES / SOLVER_CATALOG).read_bytes() + b"\n# drift\n")
+        sources[SOLVER_CATALOG]["path"] = str(bad)
+
+    def absent(sources):
+        del sources[COMPILATION_PROFILES]
+
+    for mutate, problem in (
+        (wrong_revision, "catalog_not_bound_at_the_admitted_authority_revision"),
+        (tampered, "catalog_bytes_differ_from_the_pin"),
+        (absent, "catalog_not_pinned_in_lock"),
+    ):
+        with pytest.raises(UnresolvedReference) as exc:
+            load_pinned_catalogs(_lock_for(tmp_path, mutate=mutate), tmp_path)
+        assert exc.value.diagnostics["problem"] == problem
+
+
+# --- A1: profile-driven solver identity ------------------------------------------------------
+
+
+def test_every_canonical_stage_takes_its_solver_from_the_profile():
+    profiles, catalog = _docs()
+    expected = _profile_stage_solvers(profiles)
+    profile = resolve_solver_profile(profiles, catalog)
+    assert profile.stage_ids == tuple(CANONICAL_STAGE_IDS)
+    assert len(profile.stages) == 15
+    assert [s.ordinal for s in profile.stages] == list(range(1, 16))
+    for stage in profile.stages:
+        assert stage.solver_ref == expected[stage.stage_id]
+        assert stage.solver_version == stage.solver_ref.rsplit("/", 1)[1]
+    assert profile.for_stage("laws").solver_ref == "logic-sat/v1"
+
+
+def test_built_registry_binds_every_local_validator_under_the_profile_solver_id():
+    profiles, catalog = _docs()
+    registry = build_registry(profiles, catalog)
+    expected = _profile_stage_solvers(profiles)
+    assert set(registry.registered()) == set(expected.values()) - {"logic-sat/v1"}
+    gate = _all_true_gate()
+    verdicts = judge_product_build(registry, gate=gate, conformance_record={})
+    assert [v.stage_id for v in verdicts] == list(CANONICAL_STAGE_IDS)
+    for v in verdicts:
+        assert v.validator_or_solver_ref == expected[v.stage_id]
+        assert v.validator_or_solver_version == expected[v.stage_id].rsplit("/", 1)[1]
+        assert v.validation_profile_or_ruleset_digest.startswith("sha256:")
+        assert v.applicable_constraint_refs
+
+
+def test_compiler_must_not_select_solver_ad_hoc():
+    profiles, catalog = _docs()
+    rules = profiles["global_rules"]
+    assert rules["compiler_must_not_select_solver_ad_hoc"] is True
+    registry = SolverRegistry(resolve_solver_profile(profiles, catalog))
+    with pytest.raises(InvalidRequest):
+        registry.register("z3-smt/v1", lambda s, subject: verdict(s, PASS))
+
+    # Every solver id a stage verdict can carry comes from the catalog through the profile: no src
+    # module (outside docstrings) spells a catalog solver id as a literal.
+    solver_ids = {s["id"] for s in catalog["solvers"]}
+    offenders = []
+    for path in sorted(SRC.rglob("*.py")):
+        tree = ast.parse(path.read_text())
+        docstrings = {
+            id(node.body[0].value)
+            for node in ast.walk(tree)
+            if isinstance(
+                node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            )
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+        }
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and id(node) not in docstrings
+                and any(sid in node.value for sid in solver_ids)
+            ):
+                offenders.append(f"{path.relative_to(ROOT)}:{node.lineno}")
+    assert offenders == []
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (
+            lambda p, c: p["global_rules"].pop(
+                "compiler_must_not_select_solver_ad_hoc"
+            ),
+            "do not assert profile-projected solver selection",
+        ),
+        (
+            lambda p, c: c["solvers"].__setitem__(
+                slice(None), [s for s in c["solvers"] if s["id"] != "logic-sat/v1"]
+            ),
+            "not in the solver catalog",
+        ),
+        (
+            lambda p, c: next(
+                s for s in c["solvers"] if s["id"] == "logic-sat/v1"
+            ).__setitem__("stage", "fixtures"),
+            "binds the solver to a different stage",
+        ),
+        (
+            lambda p, c: c["compatibility"].__setitem__("selection_source", "compiler"),
+            "does not select from the canonical compilation profile",
+        ),
+    ],
+)
+def test_projection_refuses_what_it_cannot_establish(mutate, message):
+    profiles, catalog = _docs()
+    mutate(profiles, catalog)
+    with pytest.raises(UnresolvedReference, match=message):
+        resolve_solver_profile(profiles, catalog)
+
+
+def test_unregistered_solver_yields_unknown_never_pass():
+    profiles, catalog = _docs()
+    registry = SolverRegistry(resolve_solver_profile(profiles, catalog))
+    for stage_id in CANONICAL_STAGE_IDS:
+        v = registry.judge(stage_id, {"gate": _all_true_gate()})
+        assert v.result == UNKNOWN
+        assert v.unknown_reason == SOLVER_UNREGISTERED
+        assert not v.is_pass
+
+
+def test_stage_7_is_an_explicit_unknown_naming_logic_sat():
+    profiles, catalog = _docs()
+    v = build_registry(profiles, catalog).judge("laws", {"gate": _all_true_gate()})
+    assert v.result == UNKNOWN
+    assert v.unknown_reason == SOLVER_UNREGISTERED
+    assert v.validator_or_solver_ref == "logic-sat/v1"
+    assert v.validator_or_solver_version == "v1"
+
+
+def test_validator_cannot_report_another_solver_identity():
+    profiles, catalog = _docs()
+    profile = resolve_solver_profile(profiles, catalog)
+    registry = SolverRegistry(profile)
+    other = profile.for_stage("ports")
+    registry.register(
+        profile.for_stage("architecture").solver_ref,
+        lambda s, subject: verdict(other, PASS),
+    )
+    with pytest.raises(InvalidRequest):
+        registry.judge("architecture", {})
+
+
+def test_unresolved_profile_reports_every_stage_unknown():
+    registry = SolverRegistry(
+        None, unresolved_reason={"problem": "catalog_not_pinned_in_lock"}
+    )
+    verdicts = judge_product_build(
+        registry, gate=_all_true_gate(), conformance_record={}
+    )
+    assert len(verdicts) == 15
+    assert {v.result for v in verdicts} == {UNKNOWN}
+    assert {v.unknown_reason for v in verdicts} == {PROFILE_UNRESOLVED}
+
+
+def test_registry_from_the_repository_lock_is_honest_about_admission():
+    lock = yaml.safe_load((ROOT / "semantics.lock.yaml").read_text())
+    registry = registry_from_lock(lock, ROOT)
+    sources = lock["authority"]["current_global_sources"]
+    if COMPILATION_PROFILES in sources and SOLVER_CATALOG in sources:
+        assert registry.profile is not None
+    else:
+        assert registry.profile is None
+        assert registry.unresolved_reason["diagnostics"]["problem"] == (
+            "catalog_not_pinned_in_lock"
+        )
+
+
+# --- A2: verdict domain and receipts --------------------------------------------------------
+
+
+def test_verdict_result_stays_inside_the_admitted_domain():
+    profiles, catalog = _docs()
+    stage = resolve_solver_profile(profiles, catalog).for_stage("ports")
+    for bad in ("unavailable", "unresolved", "PASS"):
+        with pytest.raises(InvalidRequest):
+            verdict(stage, bad)
+    with pytest.raises(InvalidRequest):
+        verdict(stage, UNKNOWN)  # unknown without a reason
+    with pytest.raises(InvalidRequest):
+        verdict(stage, PASS, unknown_reason=INPUTS_UNRESOLVED)
+
+
+def test_receipt_fields_carry_the_foundation_validation_semantics():
+    profiles, catalog = _docs()
+    stage = resolve_solver_profile(profiles, catalog).for_stage("ports")
+    fields = verdict(stage, PASS).receipt_fields()
+    receipt_catalog_fields = {
+        "validator_or_solver_ref",
+        "validator_or_solver_version",
+        "validation_profile_or_ruleset_digest",
+        "applicable_constraint_refs",
+        "result",
+        "evidence",
+    }
+    assert receipt_catalog_fields <= set(fields)
+
+
+def test_no_hard_coded_pass_remains_in_the_stage_receipt():
+    source = inspect.getsource(stages_module.StageCheckpointSession._emit_stage_receipt)
+    assert '"result": "pass"' not in source
+    assert "receipt_is_genuine_pass" in inspect.getsource(
+        stages_module.StageCheckpointSession._validate_reuse_candidate
+    )
+
+
+def _session(tmp_path: Path) -> StageCheckpointSession:
+    session = StageCheckpointSession(
+        profile={"enabled": True, "mode": "record_only", "store_root": str(tmp_path)},
+        semantic_spec_ref="l9.example/hello",
+        semantic_spec_revision="l9.revision/example-1",
+        semantic_spec_digest="sha256:" + "b" * 64,
+        compilation_profile={
+            "ref": "l9.compilation/example@1",
+            "revision": "version:1",
+            "digest": "sha256:" + "a" * 64,
+        },
+        outputs=[],
+        equivalence_mode="STRUCTURAL",
+        target_observation_profile=None,
+        authority_revision="r",
+        compiler_version="0",
+    )
+    session.bind_source_coordinates((), "sha256:" + "c" * 64)
+    return session
+
+
+def test_stage_receipt_result_is_the_verdict_and_non_pass_is_never_reusable(tmp_path):
+    payload = {"x": 1}
+    observation = PassObservation(
+        "P4.canonical_normalization", "normalized", digest({}), digest(payload)
+    )
+    session = _session(tmp_path)
+    passed = session.record(observation, payload, operation="normalized")
+    receipt = passed.stage_receipt
+    assert receipt["result"] == PASS
+    assert receipt["validation"]["validator_or_solver_ref"] is None
+    assert receipt["validation"]["evidence"]["basis"] == "compiler_operation_checks"
+    assert passed.reusable is True
+    assert receipt_is_genuine_pass(receipt)
+
+    unknown = StageVerdict(
+        stage_id=observation.pass_id,
+        result=UNKNOWN,
+        validator_or_solver_ref=None,
+        validator_or_solver_version=None,
+        validation_profile_or_ruleset_digest=None,
+        applicable_constraint_refs=(),
+        unknown_reason=SOLVER_UNREGISTERED,
+    )
+    held = _session(tmp_path).record(
+        observation, payload, operation="normalized", verdict=unknown
+    )
+    assert held.stage_receipt["result"] == UNKNOWN
+    assert held.stage_receipt["validation"]["unknown_reason"] == SOLVER_UNREGISTERED
+    assert held.reusable is False
+    assert held.reuse_blocker == "stage_result_not_pass"
+    assert not receipt_is_genuine_pass(held.stage_receipt)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda r: r.__setitem__("result", UNKNOWN),
+        lambda r: r["validation"].__setitem__("unknown_reason", SOLVER_UNREGISTERED),
+        lambda r: r.pop("validation"),
+    ],
+)
+def test_reuse_refuses_every_non_genuine_pass(mutate):
+    receipt = {
+        "result": PASS,
+        "validation": operation_verdict(
+            PassObservation("P3.type_and_dimension_checking", "typed", "a", "b"),
+            operation="typed",
+        ).receipt_fields(),
+    }
+    assert receipt_is_genuine_pass(receipt)
+    mutate(receipt)
+    assert not receipt_is_genuine_pass(receipt)
+
+
+# --- A4: Stage 4 and Stage 11 ---------------------------------------------------------------
+
+
+def test_stage_4_presence_only_check_is_reported_unresolved():
+    profiles, catalog = _docs()
+    registry = build_registry(profiles, catalog)
+    v = registry.judge("requirement_resolution", {"gate": _all_true_gate()})
+    assert v.result == UNKNOWN
+    assert v.unknown_reason == INPUTS_UNRESOLVED
+    assert "requirement_closure_solved" in v.evidence["unresolved_checks"]
+    gate = {**_all_true_gate(), "product_kind_resolved": False}
+    assert registry.judge("requirement_resolution", {"gate": gate}).result == FAIL
+
+
+def test_decided_checks_pass_or_fail_their_stage():
+    profiles, catalog = _docs()
+    registry = build_registry(profiles, catalog)
+    assert registry.judge("ports", {"gate": _all_true_gate()}).result == PASS
+    gate = {**_all_true_gate(), "required_adapters_resolved": False}
+    failed = registry.judge("ports", {"gate": gate})
+    assert failed.result == FAIL
+    assert failed.evidence["failed_checks"] == ["required_adapters_resolved"]
+
+
+def _mongodb_inputs(**overrides):
+    tech = yaml.safe_load((ADMITTED / "technology_capabilities.yaml").read_text())
+    bindings = yaml.safe_load((ADMITTED / "binding_catalog.yaml").read_text())
+    inputs = {
+        "required_capabilities": ["transactions"],
+        "semantics": provider_compatibility.admitted_semantics(tech),
+        "binding": provider_compatibility.provider_bindings(bindings)[
+            "l9.binding/provider/mongodb@1"
+        ],
+        "binding_admission": "admitted",
+        "deployment_profile": "replica_set",
+        "server_version": "9.0",
+    }
+    inputs.update(overrides)
+    return inputs
+
+
+def _stage_11():
+    profiles, catalog = _docs()
+    return resolve_solver_profile(profiles, catalog).for_stage("provider_bindings")
+
+
+def test_stage_11_without_admitted_inputs_is_unresolved_blk_1():
+    v = provider_bindings_verdict(_stage_11(), {"gate": _all_true_gate()})
+    assert v.result == UNKNOWN
+    assert v.unknown_reason == INPUTS_UNRESOLVED
+    assert v.evidence["blocker"] == BLK_1
+    assert v.validator_or_solver_ref == "capability-set-validator/v1"
+
+
+def test_stage_11_runs_provider_compatibility(monkeypatch):
+    calls = []
+    real = provider_compatibility.evaluate
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(provider_compatibility, "evaluate", spy)
+    stage = _stage_11()
+    gate = {"provider_bindings_admissible": True}
+    ok = provider_bindings_verdict(
+        stage, {"gate": gate, "provider_compatibility": _mongodb_inputs()}
+    )
+    assert calls
+    assert ok.result == PASS
+    assert ok.evidence["provider_compatibility"]["overall"] == "semantically_compatible"
+
+    standalone = provider_bindings_verdict(
+        stage,
+        {
+            "gate": gate,
+            "provider_compatibility": _mongodb_inputs(deployment_profile="standalone"),
+        },
+    )
+    assert standalone.result == FAIL
+
+    out_of_range = provider_bindings_verdict(
+        stage,
+        {"gate": gate, "provider_compatibility": _mongodb_inputs(server_version="8.0")},
+    )
+    assert out_of_range.result == UNKNOWN
+    assert out_of_range.unknown_reason == INPUTS_UNRESOLVED
+
+
+def test_stage_11_structural_independence_is_not_compatibility():
+    v = provider_bindings_verdict(
+        _stage_11(),
+        {
+            "gate": {"provider_bindings_admissible": False},
+            "provider_compatibility": _mongodb_inputs(),
+        },
+    )
+    assert v.result == FAIL
+
+
+# --- A3: transport token --------------------------------------------------------------------
+
+
+def test_python_node_transport_guard_is_pinned_to_the_admitted_binding():
+    """The guard follows the admitted mirror (88f6f96c), not Foundation main.
+
+    Foundation main renamed the token to ``gate-sdk-transport`` (.github 5a86419, F-M161); that
+    reaches this engine only through a lock repin, which is outside Lane A.
+    """
+    from l9_semantic_compiler.passes import python_node
+
+    bindings = yaml.safe_load((ADMITTED / "binding_catalog.yaml").read_text())
+    gate_node = next(
+        b for b in bindings["bindings"] if b["id"] == "l9.binding/python-gate-node@1"
+    )
+    assert (
+        python_node.TRANSPORT_TECHNOLOGY == gate_node["target"]["transport_technology"]
+    )
+
+
+# --- wiring ---------------------------------------------------------------------------------
+
+
+def test_compile_product_carries_15_stage_verdicts_and_leaves_the_manifest_unchanged():
+    from l9_semantic_compiler.product.compiler import compile_product
+
+    build = compile_product()
+    assert [v.stage_id for v in build.stage_verdicts] == list(CANONICAL_STAGE_IDS)
+    assert all(
+        v.result in (PASS, FAIL, UNKNOWN, "invalid") for v in build.stage_verdicts
+    )
+    # Verdicts are evidence beside the build, never manifest content.
+    assert "stage_verdicts" not in build.product_manifest
+    assert "validator_or_solver_ref" not in yaml.safe_dump(build.product_manifest)

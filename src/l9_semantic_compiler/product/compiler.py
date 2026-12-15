@@ -38,6 +38,7 @@ from ..engine.loader import load_document, load_document_bytes, safe_load_yaml
 from ..engine.models import ArtifactPlan, TargetIR
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
+from ..engine.solver_profile import StageVerdict
 from ..passes.conformance import COMPILED, compile_conformance_stages
 from ..passes.declared_selection import selection_blocks_realization
 from ..passes.declared_sources import coordinate_contract_index
@@ -142,6 +143,7 @@ from ..passes.repository_projection import (
 from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 from ..repo_contracts import REPO_CONTRACTS_FILE
+from .stage_validation import judge_product_build, registry_from_lock
 
 # The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
 # meaning it implements. Every consumed catalog of a *current* lock must be bound at exactly this
@@ -1267,6 +1269,12 @@ class ProductBuild:
         default=None, compare=False
     )
     target_contract_index_known: bool = dataclass_field(default=False, compare=False)
+    # MI-ACTIVATION A1/A2: one verdict per canonical product-build stage, each naming the solver
+    # the admitted profile projects for it. Evidence beside the build, never part of the
+    # ProductManifest or its gate; excluded from equality.
+    stage_verdicts: tuple[StageVerdict, ...] = dataclass_field(
+        default=(), compare=False
+    )
 
 
 def _missing_declaration_input(path: Any, input_name: str) -> UnsatisfiedPrecondition:
@@ -2920,6 +2928,11 @@ def compile_product(
         lock=lock, lock_root=lock_root, repository=r, repo_root=repo_root
     )
     required_checks.update(conformance_compilation.gate_checks)
+    stage_verdicts = judge_product_build(
+        registry_from_lock(lock, lock_root),
+        gate=required_checks,
+        conformance_record=conformance_compilation.record,
+    )
     failed_checks = tuple(
         sorted(k for k, passed in required_checks.items() if not passed)
     )
@@ -3112,6 +3125,7 @@ def compile_product(
         tuple(manifest_unresolved),
         target_contract_index=target_contract_index,
         target_contract_index_known=True,
+        stage_verdicts=stage_verdicts,
     )
 
 
