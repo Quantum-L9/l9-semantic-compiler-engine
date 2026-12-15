@@ -22,13 +22,28 @@ Semantics of the binding, as rendered:
 * only an ``AssertionError`` in the test body is ``fail`` (raised explicitly, so ``python -O`` cannot
   drop it); any other exception, and a failing teardown, is ``error``;
 * the outcome of every case (``pass`` / ``fail`` / ``error`` / ``unresolved``) is written to
-  ``L9_CONFORMANCE_OUTCOMES`` (JSON) by the conftest; the pytest exit status is not the verdict.
+  ``L9_CONFORMANCE_OUTCOMES`` (JSON) by the conftest; the pytest exit status is not the verdict;
+* when ``L9_CONFORMANCE_RUN`` names a path, the conftest also writes the run record there: the same
+  outcomes plus the subject the run exercised (``subject``, ``subject_status``,
+  ``qualification``). The outcome record itself is unchanged.
 
 The driver is the one runtime input the suite does not carry: ``L9_CONFORMANCE_DRIVER`` names
 ``module:factory``. A driver provides ``fresh_subject()``, ``interface_action(action_ref, request,
 context)``, ``port_fixture(contract_ref, request)``, ``harness_control(ref, request)``,
 ``harness_observation(ref, request)``, ``result_contract(operation, result)`` and optional ``close()``. Without it every executable case is an error. Entry-point plugins are disabled
 by the caller (``PYTEST_DISABLE_PLUGIN_AUTOLOAD=1``); the suite needs none.
+
+A driver may also provide ``subject_identity()``, returning exactly ``subject_ref`` and
+``subject_kind`` (non-empty strings) and ``provider`` and ``provider_server_version`` (non-empty
+strings or ``None``). The values are the driver's own report; the compiler defines no
+vocabulary for them and infers nothing. The run record's ``subject_status`` is ``identified`` only
+when every executable case's driver reported the same well-formed identity; a driver that reports
+none is ``absent``, one that raises or reports a different shape is ``malformed``, and identities
+that differ between cases are ``inconsistent``. Anything but ``identified`` is
+``qualification: unqualified``. ``subject_identified`` names the subject and nothing more: runtime
+qualification stays the provider compatibility evaluator's decision on a receipt, which refuses an
+in-memory, fake or mock ``subject_kind`` (``passes/provider_compatibility.py``, its non-live
+subject rule).
 """
 
 from __future__ import annotations
@@ -46,6 +61,28 @@ EVAL_MODULE = "l9_conformance_eval.py"
 CASES_FILE = "l9_conformance_cases.json"
 CONFTEST = "conftest.py"
 TEST_MODULE = "test_l9_conformance.py"
+# The run record's location: set by the caller, written by the rendered conftest.
+RUN_RECORD_ENV = "L9_CONFORMANCE_RUN"
+SUBJECT_IDENTIFIED = "subject_identified"
+
+
+def runtime_receipt_subject(run_record: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The receipt coordinates a run record can supply, or None when its subject is not identified.
+
+    Only an identified subject is ever carried into a receipt; an unqualified run supplies nothing,
+    so it can never be counted as runtime evidence. Whether the subject qualifies is not decided
+    here: the provider compatibility evaluator judges ``subject_kind``.
+    """
+    if run_record.get("qualification") != SUBJECT_IDENTIFIED:
+        return None
+    subject = run_record.get("subject")
+    if not isinstance(subject, Mapping):
+        return None
+    return {
+        "subject_kind": subject.get("subject_kind"),
+        "provider_server_version": subject.get("provider_server_version"),
+    }
+
 
 # The evaluator surface the suite needs, in dependency order; copied verbatim by source.
 _EVAL_FUNCTIONS = (
@@ -73,7 +110,7 @@ _CLAUSE_PREDICATES = frozenset(
 ) | OPERAND_FREE
 '''
 
-_CONFTEST = '''"""Rendered by l9-semantic-compiler (pytest/v2). Driver fixture and outcome record."""
+_CONFTEST = '''"""Rendered by l9-semantic-compiler (pytest/v2). Driver fixture, outcome record and run record."""
 
 from __future__ import annotations
 
@@ -84,6 +121,10 @@ import os
 import pytest
 
 _OUTCOMES: dict[str, str] = {}
+# Per executable case: the identity the driver reported, or "absent" / "malformed".
+_SUBJECTS: dict[str, object] = {}
+_IDENTITY_KEYS = ("subject_ref", "subject_kind", "provider", "provider_server_version")
+_REQUIRED_IDENTITY_KEYS = ("subject_ref", "subject_kind")
 
 
 class SetupError(Exception):
@@ -98,13 +139,37 @@ class L9EvaluationError(Exception):
     """An assertion that evaluated to error (for example an absent relational path)."""
 
 
+def _subject_identity(driver):
+    """The driver's reported subject identity, or "absent" / "malformed"; never inferred."""
+    report = getattr(driver, "subject_identity", None)
+    if report is None:
+        return "absent"
+    try:
+        identity = report()
+    except Exception:
+        return "malformed"
+    if not isinstance(identity, dict) or set(identity) != set(_IDENTITY_KEYS):
+        return "malformed"
+    for key in _IDENTITY_KEYS:
+        value = identity[key]
+        if key in _REQUIRED_IDENTITY_KEYS:
+            if not isinstance(value, str) or not value:
+                return "malformed"
+        elif value is not None and (not isinstance(value, str) or not value):
+            return "malformed"
+    return {key: identity[key] for key in _IDENTITY_KEYS}
+
+
 @pytest.fixture
-def l9_driver():
+def l9_driver(request):
     spec = os.environ.get("L9_CONFORMANCE_DRIVER", "")
     module, _, factory = spec.partition(":")
     if not module or not factory:
         raise SetupError("no conformance driver: set L9_CONFORMANCE_DRIVER=module:factory")
     driver = getattr(importlib.import_module(module), factory)()
+    case = getattr(request.function, "l9_case", None)
+    if case is not None:
+        _SUBJECTS[case] = _subject_identity(driver)
     yield driver
     close = getattr(driver, "close", None)
     if close is not None:
@@ -134,11 +199,38 @@ def pytest_runtest_makereport(item, call):
         _OUTCOMES[case] = "error"
 
 
+def _run_subject():
+    """The run's subject and its status: identified only when every case reported the same one."""
+    reported = list(_SUBJECTS.values())
+    if any(value == "malformed" for value in reported):
+        return None, "malformed"
+    if not reported or any(value == "absent" for value in reported):
+        return None, "absent"
+    distinct = {json.dumps(value, sort_keys=True) for value in reported}
+    if len(distinct) != 1:
+        return None, "inconsistent"
+    return reported[0], "identified"
+
+
 def pytest_sessionfinish(session, exitstatus):
     path = os.environ.get("L9_CONFORMANCE_OUTCOMES")
     if path:
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(_OUTCOMES, handle, sort_keys=True, indent=1)
+    run_path = os.environ.get("L9_CONFORMANCE_RUN")
+    if run_path:
+        subject, status = _run_subject()
+        record = {
+            "binding": "pytest/v2",
+            "outcomes": dict(sorted(_OUTCOMES.items())),
+            "subject": subject,
+            "subject_status": status,
+            # Names the subject; it never claims runtime qualification, which is the provider
+            # compatibility evaluator's decision on a receipt (passes/provider_compatibility.py).
+            "qualification": "subject_identified" if status == "identified" else "unqualified",
+        }
+        with open(run_path, "w", encoding="utf-8") as handle:
+            json.dump(record, handle, sort_keys=True, indent=1)
 '''
 
 _TEST_HEADER = '''"""Rendered by l9-semantic-compiler (pytest/v2): one test function per fixture case."""
