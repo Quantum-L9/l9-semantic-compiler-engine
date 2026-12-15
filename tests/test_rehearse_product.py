@@ -84,8 +84,9 @@ def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tm
     # sha256:440fcd68a9374294a16117e5a6b1015981be3713a3d77d66d41906b826103447
     # (docs/release/v0.21.0/VERSION-RESTAMP.md).
     # v0.22.0 (B17): version 0.21.0 -> 0.22.0, version-only, moved this digest from sha256:2baff0f816d2310ca9bd188cfe5030a21909b5b4895eb51aac9b8202be1ef98b.
+    # v0.22.1: version 0.22.0 -> 0.22.1, version-only, moved this digest from sha256:964113ddeface79204781ff516ee7089c90cf4868d200134f5228f5501edd9a8.
     assert document["digests"]["conformance_ir"] == (
-        "sha256:964113ddeface79204781ff516ee7089c90cf4868d200134f5228f5501edd9a8"
+        "sha256:a39fe4f4321c903a824dab3561c1598d5d1c49139e2911117525dc8fb4ea1780"
     )
     assert sorted(p.name for p in (tmp_path / "suite").iterdir()) == [
         "conftest.py",
