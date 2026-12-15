@@ -1,6 +1,25 @@
 # Changelog
 
-## 0.22.0 - DATE-AT-TAG
+## 0.22.1 - 2026-12-15
+
+Authority revision: `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b`
+
+The canonical authority pin above is unchanged. Patch release (CONSTELLATION-ADVANCE CA-ANS-STATE-16). The change is additive and
+backward-compatible, so this is a patch bump. Core's release engine (`l9 release DISPATCH=1`)
+publishes this dated section only after separate authorization.
+
+- SCE-10 (#209, #210): the Gate pytest/v2 conftest asks the driver for an optional
+  `subject_identity()`. When `L9_CONFORMANCE_RUN` names a path, it writes a run record with the outcomes,
+  `subject`, `subject_status` (identified / absent / malformed / inconsistent) and `qualification`
+  (`subject_identified` or `unqualified`).
+  - The run record is evidence only and qualifies nothing; runtime qualification is the consumer's
+    responsibility.
+  - `tools/run_conformance_suite.py` gains `run_record=` / `--run-record`.
+  - The outcome record is unchanged.
+- Version 0.22.1 in `pyproject.toml` and `SemanticCompiler.version`. The version-only digest moves are
+  re-recorded with their previous values (`docs/release/v0.22.1/VERSION-RESTAMP.md`).
+
+## 0.22.0 - 2026-12-14
 
 Release notes: `docs/release/v0.22.0/RELEASE-NOTES.md`.
 
@@ -11,8 +30,9 @@ Admitted subjects: Semantic Foundation v3.57.0 release subject
 admitted at `Quantum-L9/.github@f2e8d0a54562749d16c6aec70a062b09616b8951` (ADR-048); v3.58.0
 implementation-ir@2 `consumer_owned` composition root, admitted at
 `Quantum-L9/.github@c40374846c35772be570371b50f52d6f4f61417b` (ADR-050). The canonical authority pin
-above is unchanged. Undated draft: Core's release engine (`l9 release DISPATCH=1`) publishes only a
-dated section, after separate authorization.
+above is unchanged. Dated 2026-12-14 at the exact-revision release preparation (CONSTELLATION-ADVANCE
+SCE-05). The merge commit of that preparation is the frozen release revision. Core's release engine
+(`l9 release DISPATCH=1`) publishes this dated section only after separate authorization.
 
 - Version 0.22.0 in `pyproject.toml` and `SemanticCompiler.version`; version-only digest moves
   re-recorded with their previous values (`docs/release/v0.22.0/VERSION-RESTAMP.md`).

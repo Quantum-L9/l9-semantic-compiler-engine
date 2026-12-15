@@ -49,10 +49,13 @@ def run_suite(
     timeout: int,
     python: str = sys.executable,
     log: Path | None = None,
+    run_record: Path | None = None,
 ) -> tuple[dict[str, str] | None, str]:
     """Per-case outcomes, or None and the reason the suite did not complete.
 
     ``log`` receives the command line and pytest's combined output (evidence; not the verdict).
+    ``run_record`` receives the suite's run record (outcomes plus the subject the driver
+    reported; see ``passes/pytest_suite.py``) when the suite wrote one.
     """
     module_file = product_root / factory["module_path"]
     if (
@@ -67,6 +70,7 @@ def run_suite(
         work = Path(tmp) / "suite"
         shutil.copytree(suite_dir, work)
         outcomes = Path(tmp) / "outcomes.json"
+        run = Path(tmp) / "run.json"
         env = {k: os.environ[k] for k in _SAFE_ENV if k in os.environ}
         env.update(
             PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
@@ -74,6 +78,7 @@ def run_suite(
             PYTHONPATH=str(product_root / factory["import_root"]),
             L9_CONFORMANCE_DRIVER=factory["driver"],
             L9_CONFORMANCE_OUTCOMES=str(outcomes),
+            L9_CONFORMANCE_RUN=str(run),
             HTTP_PROXY="http://127.0.0.1:9",
             HTTPS_PROXY="http://127.0.0.1:9",
             NO_PROXY="",
@@ -98,6 +103,8 @@ def run_suite(
             )
         if not outcomes.is_file():
             return None, "the suite wrote no outcome record"
+        if run_record is not None and run.is_file():
+            run_record.write_bytes(run.read_bytes())
         return json.loads(outcomes.read_text()), ""
 
 
@@ -114,6 +121,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--log", type=Path, help="write the command and pytest output here"
     )
+    parser.add_argument(
+        "--run-record",
+        type=Path,
+        help="write the suite's run record (outcomes plus the reported subject) here",
+    )
     args = parser.parse_args(argv)
     outcomes, reason = run_suite(
         args.suite_dir,
@@ -122,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         args.timeout,
         args.python,
         args.log,
+        args.run_record,
     )
     args.outcomes.write_text(
         json.dumps({"outcomes": outcomes, "reason": reason}, sort_keys=True, indent=1)
