@@ -581,7 +581,7 @@ def _render_transactionally(
 
 
 class SemanticCompiler:
-    version = "0.22.0"
+    version = "0.22.1"
 
     def __init__(
         self,
