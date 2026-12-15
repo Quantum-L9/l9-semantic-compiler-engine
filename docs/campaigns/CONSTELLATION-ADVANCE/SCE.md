@@ -269,3 +269,23 @@ Further design points:
 - **Non-State bound:** for an unchanged `content-to-record` product-build, the saving is bounded by `compile_product`'s 0.19 s of 0.38 s.
 
 **Revisit trigger.** A measured product compile where the cost left after P1 matters, for example repeated birth-closure or product-build runs in CI, self-host or rehearsal. P2 is then planned again from this record, starting with the plan, and no code is written before approval.
+
+### SCE-11: authority convergence at `.github@56e0bb25` (L8b, master ASSIGN MC-A241), evidence only
+
+The specification:
+
+- Run `tools/authority_convergence.py` at `56e0bb25` (`Quantum-L9/.github` main).
+- Record the per-key delta against the pinned `88f6f96c`.
+- The pin does not move.
+
+Brief-SHA256 `b5bb24ed8abd4bcd1bf0edf82e098b21a30e4a155f31ea563c5016b03f122b64`.
+
+The record ([evidence/SCE-11-authority-convergence.md](evidence/SCE-11-authority-convergence.md)):
+
+- **Result:** exit 0, `convergent: true`, nothing refused. Of the nine pinned keys, 7 are unchanged and 2 are changed-valid:
+  - `binding_catalog.yaml`: `454e3187` → `c1869bd3`
+  - `technology_capabilities.yaml`: `153ae7e7` → `00b60a1c`
+- **Cause:** both changes come from `.github` `5a86419` (F-M161), which renames the technology id `gate-sdk` to `gate-sdk-transport`.
+- **Consequence for a pin move:** it is not catalog-only. `passes/python_node.py:51` `TRANSPORT_TECHNOLOGY = "gate-sdk"` and three tests name the old id. They would change in the same change as the pin, together with the `88f6f96c` replay override and the replay bytes.
+- **Not established:** admission of `56e0bb25` (CA11) and a compile at the target. NOT RUN.
+- **Pin:** `_CANONICAL_AUTHORITY_REVISION` stays `88f6f96c`.
