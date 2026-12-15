@@ -162,12 +162,15 @@ def _subject_identity(driver):
 
 @pytest.fixture
 def l9_driver(request):
+    case = getattr(request.function, "l9_case", None)
+    if case is not None:
+        # Absent until the driver exists and reports: a case whose driver never comes up has no identity.
+        _SUBJECTS[case] = "absent"
     spec = os.environ.get("L9_CONFORMANCE_DRIVER", "")
     module, _, factory = spec.partition(":")
     if not module or not factory:
         raise SetupError("no conformance driver: set L9_CONFORMANCE_DRIVER=module:factory")
     driver = getattr(importlib.import_module(module), factory)()
-    case = getattr(request.function, "l9_case", None)
     if case is not None:
         _SUBJECTS[case] = _subject_identity(driver)
     yield driver
@@ -201,6 +204,7 @@ def pytest_runtest_makereport(item, call):
 
 def _run_subject():
     """The run's subject and its status: identified only when every case reported the same one."""
+    # One entry per case that requested the driver, recorded before the driver is constructed.
     reported = list(_SUBJECTS.values())
     if any(value == "malformed" for value in reported):
         return None, "malformed"

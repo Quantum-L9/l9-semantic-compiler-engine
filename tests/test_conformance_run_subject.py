@@ -119,6 +119,16 @@ def empty_kind():
 
 def varying():
     return Varying()
+
+
+_CONSTRUCTED = itertools.count()
+
+
+def fails_first_init():
+    # The first case's driver never comes up; every later case's driver reports a valid identity.
+    if next(_CONSTRUCTED) == 0:
+        raise RuntimeError("driver could not start")
+    return StoreLike()
 """
 
 
@@ -230,6 +240,19 @@ def test_an_identity_that_varies_between_cases_is_unqualified(tmp_path, suite_fi
     _, record = _run(tmp_path, suite_files, "varying")
     assert record["subject"] is None
     assert record["subject_status"] == "inconsistent"
+    assert record["qualification"] == "unqualified"
+    assert runtime_receipt_subject(record) is None
+
+
+def test_a_case_whose_driver_never_starts_leaves_the_run_unqualified(
+    tmp_path, suite_files
+):
+    outcomes, record = _run(tmp_path, suite_files, "fails_first_init")
+    # One case errored in setup, the others ran against a driver that reported an identity.
+    assert "error" in outcomes.values()
+    assert set(outcomes.values()) - {"error"}
+    assert record["subject"] is None
+    assert record["subject_status"] == "absent"
     assert record["qualification"] == "unqualified"
     assert runtime_receipt_subject(record) is None
 

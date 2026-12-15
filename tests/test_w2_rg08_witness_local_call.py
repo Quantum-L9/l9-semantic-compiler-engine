@@ -50,7 +50,7 @@ CLASSIFIES, REFUSES = LAW_REFS
 # de605ed4…); the other three files are unchanged
 # (docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-10-RUN-SUBJECT.md).
 GATE_SUITE_SHA256 = {
-    "conftest.py": "3f20379148ec1b4bc910e16eed046882bd44d9b331cf1384e175a07823e69140",
+    "conftest.py": "087c52dc1bf5b8e5a0b59c8ae5dd6a8dc590b38da79a81518cdca483413e18b3",
     "l9_conformance_cases.json": "fdced5c86316211b18cd733803835afac002deaf1c436b0bc63f84328ff1ce45",
     "l9_conformance_eval.py": "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f",
     "test_l9_conformance.py": "82c082f71c3068301a7b6707b8bfb1b3142a8a1829ad4fff3d5f9e872d4b9836",

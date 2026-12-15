@@ -108,7 +108,7 @@ BASE_NODE_SELECTION = {
 # values: closure.json 352e05c0…, suite/conftest.py de605ed4….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "ec542bd0f5133acbbc088f4c9de435bd6bc08919c1c40e09d29a7d36d0dc3f50"
+        "3a4014d1975bcc9ba48d1b5f5ad821f793bcd50b9c5019dd49e81c50352b1262"
     ),
     "conformance-ir.json": (
         "69c665347c8dafc17bbd18e4b662423d5a00ce3fcd69765b1021aae285468ff7"
@@ -117,7 +117,7 @@ BASE_NODE_CLOSURE_FILES = {
         "832556eea136b964150c150a39e25209962c897a65262dddd16d7e36cc187daa"
     ),
     "suite/conftest.py": (
-        "3f20379148ec1b4bc910e16eed046882bd44d9b331cf1384e175a07823e69140"
+        "087c52dc1bf5b8e5a0b59c8ae5dd6a8dc590b38da79a81518cdca483413e18b3"
     ),
     "suite/l9_conformance_cases.json": (
         "09434268efbf1f39adeea2cb6b392ca2aeed7e7ea3944b1012ca38182f33f32c"

@@ -41,6 +41,7 @@ unchanged. When `L9_CONFORMANCE_RUN` is unset the conftest writes nothing new.
 | negative, missing | no `subject_identity` | `absent`, `unqualified` |
 | negative, malformed | missing key / raises / empty kind | `malformed`, `unqualified` |
 | negative, varying | a different identity per case | `inconsistent`, `unqualified` |
+| negative, driver never starts | the first case's factory raises, later ones report | `absent`, `unqualified` |
 | exclusion | in-memory run subject placed in a receipt | evaluator result is not runtime; receipt ignored |
 | control | live-deployment subject in the same receipt | evaluator result is runtime |
 
@@ -57,8 +58,8 @@ The seam closure was built at main `233f893` and with this change from the same 
 
 | Item | Before | After |
 |---|---|---|
-| `suite/conftest.py` | `de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07` | `3f20379148ec1b4bc910e16eed046882bd44d9b331cf1384e175a07823e69140` |
-| `closure.json` | `352e05c05c8a7f7828bca6a56b225cc5313b29f6d395d046fe3f4891441d330f` | `ec542bd0f5133acbbc088f4c9de435bd6bc08919c1c40e09d29a7d36d0dc3f50` |
+| `suite/conftest.py` | `de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07` | `087c52dc1bf5b8e5a0b59c8ae5dd6a8dc590b38da79a81518cdca483413e18b3` |
+| `closure.json` | `352e05c05c8a7f7828bca6a56b225cc5313b29f6d395d046fe3f4891441d330f` | `3a4014d1975bcc9ba48d1b5f5ad821f793bcd50b9c5019dd49e81c50352b1262` |
 | `conformance-ir.json`, `fixture-ir.json`, cases, eval module, suite test, requirements | unchanged | unchanged |
 
 The only `closure.json` field that differs is the `sha256` entry recording `suite/conftest.py`.
