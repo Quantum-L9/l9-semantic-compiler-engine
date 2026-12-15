@@ -137,7 +137,7 @@ the pinned catalog lists.
 | Admitted capability (pinned catalog) | Compiler support | Label |
 |---|---|---|
 | product kind `node` + `l9.binding/python-gate-node@1` | Full path through Stage 15 lowering (`product/compiler.py:3616-3639` → `lower_python_node`) and node build | F |
-| product kind `dependency` + `l9.binding/python-dependency-package@1` (`authority/admitted/.github/binding_catalog.yaml:188-200`, `semantic_profile: dependency_package`) | **Partial.** The binding is selected and the ImplementationIR is built (`passes/implementation.py:69-91`). Stage 15 has only the Python Gate Node lowering, which refuses any binding whose `(technology, transport_technology)` is not `("python", "gate-sdk")` with `LoweringUnavailable` (`passes/python_node.py:410-417`). So a dependency product cannot be lowered or rendered. | F (refusal) / I (no other lowering exists, from grep) |
+| product kind `dependency` + `l9.binding/python-dependency-package@1` (`authority/admitted/.github/binding_catalog.yaml:188-268`, `semantic_profile: dependency_package`) | **Partial.** The binding is selected and the ImplementationIR is built (`passes/implementation.py:69-91`). Stage 15 has only the Python Gate Node lowering, which refuses any binding whose `(technology, transport_technology)` is not `("python", "gate-sdk")` with `LoweringUnavailable` (`passes/python_node.py:410-417`). So a dependency product cannot be lowered or rendered. At the pin this is also blocked by the ADR-046 composition-root gap (§5). | F (refusal, gap) / I (no other lowering exists, from grep) |
 | product kind `sdk` | Refused, because it is in `unresolved_kinds` (`product/compiler.py:392-415`) | F |
 | product-kind exception `memory-hosted-service@1` | Implemented (`product/compiler.py:630-790`) | F |
 | `l9.binding/pytest/v2`, `json-schema-2020-12@1`, `repository-operations-{pyproject,makefile}@1` | Implemented (`passes/pytest_suite.py:61`, `passes/repository_operations.py:30-31`) | F |
@@ -262,9 +262,24 @@ operational on the current compiler.
 ### 5. Missing compilation functionality that blocks operational use
 
 - **Nothing blocks the current operational path** (State node products at `88f6f96c`) (F, §4).
-- **Dependency-kind lowering.** An admitted dependency product (`python-dependency-package@1`)
-  stops at Stage 15 with `LoweringUnavailable` (F, §1). The capability is admitted at the pin. It
-  blocks any `dependency` product; whether any current consumer declares one is UNKNOWN.
+- **Dependency-kind realization is blocked at the pin by an admitted, unresolved semantic gap, not
+  only by a missing lowering.** Corrected after the CTO approved the lowering, when I read the
+  binding's rules.
+  - (F) `.github` `docs/adr/ADR-046-…` at `88f6f96c`, under "Known semantic gap admitted
+    unresolved", records that both Implementation IR schemas require `composition.root` with
+    disposition `generable`, `bound` or `unresolved`. So every dependency IR carries an unresolved
+    composition root, and "#305 cannot close on v3.55.0 alone".
+  - (F) The binding's own rules forbid lowering through it:
+    `unresolved_contract_port_adapter_or_implementation_ref_fails_closed` and
+    `emits_no_composition_root_…` (`authority/admitted/.github/binding_catalog.yaml:188-268`).
+  - (F) The fix, an IR v2 composition-root disposition `consumer_owned`, lands after the pin, in
+    `.github` `f6cb86e` (#305 option A). `implementation_ir_v2.schema.yaml` at `88f6f96c` has no
+    `consumer_owned`; at `56e0bb25` it does.
+  - (F) The current dependency refusal shape is a frozen interface for the l9-repo-template peer
+    (`tests/test_dependency_realization_seam.py:480-520`, CTO DIRECTIVE DEP-C).
+  - (I) Realizing the dependency kind therefore needs the authority past the pin, or a CTO ANSWER
+    on the frozen refusal shape. It is not a bounded compiler correction at `88f6f96c`. Whether any
+    current consumer declares a `dependency` product is UNKNOWN.
 - **`node-build` never reports `realized`.** `cli.py:930-937` says a final l9-conformance receipt is
   not modelled (F; operator decision R5). This is by decision.
 - **`admitted_*` law sources are refused as unavailable.** `passes/fixture_lowering.py:28-33` (F).
@@ -284,7 +299,7 @@ operational on the current compiler.
 
 | Candidate | Necessary or optional | Changes a contract, interface or pin? | Eligible without a CTO ANSWER? |
 |---|---|---|---|
-| **A. Python dependency-package lowering** for `l9.binding/python-dependency-package@1`, admitted at `88f6f96c` | Necessary for the `dependency` product kind | Yes: new Stage 15 output and new emitted artifacts for a product kind the compiler refuses today | **No — CTO-QUESTION** |
+| A. Python dependency-package lowering for `l9.binding/python-dependency-package@1` | Necessary for the `dependency` product kind | Yes: new Stage 15 output, and the frozen DEP-C refusal shape changes | **Not realizable at the pin.** The binding is admitted at `88f6f96c`, but its composition-root disposition `consumer_owned` is not (ADR-046 known gap; `.github` `f6cb86e` is post-pin). It moves to "not realizable now" below. |
 | B. `admitted_*` law-source verification in `fixture_lowering`, against the admitted ledger in the closure | Necessary only if a product declares one; UNKNOWN that any does | It turns a fail-closed refusal into acceptance, which is behaviour on an existing surface | No — CTO-QUESTION, low priority |
 | C. Remove the stale `PENDING_ADMISSION` `#305` refusal text (`binding_selection.py:30,70`) | Optional cleanup; unreachable at the pin (I) | No | Yes, but it is optional modernization, so it is not done unasked |
 | D. Correct the stale xfail reason in `tests/test_scu_p0_auditor_admission_witness.py:250-258`, which says the closure "has not landed" though `reference_closure` is admitted at `88f6f96c` (`docs/evidence/state-first/SCE-REPIN.md:143`) | Optional; the remaining gap is profile-side and Foundation-owned | No, the marker itself stays | Optional, so it is not done unasked |
@@ -295,6 +310,8 @@ operational on the current compiler.
 - Conformance #26: no reference was found in this repository (UNKNOWN).
 - State #55.
 - v3.57 and v3.58 semantics, which are past the pin.
+- Dependency-kind realization (candidate A): it needs `consumer_owned` (`.github` `f6cb86e`, past
+  the pin).
 - The final conformance receipt (R5).
 - The Python ecosystem (Foundation).
 - Provider-compatibility wiring (BLK-1).
@@ -303,7 +320,7 @@ operational on the current compiler.
 
 | Class | Items |
 |---|---|
-| **Necessary compatibility** | A, dependency lowering (pending a CTO-QUESTION). E, convergence to a newer authority (blocked: no producer tag or binding class; CA11). |
+| **Necessary compatibility** | E, convergence to a newer authority (blocked: no producer tag or binding class; CA11). A, dependency realization, which depends on E because `consumer_owned` is past the pin. |
 | **Conditional** | B, `admitted_*` law sources (only if a product declares one). |
 | **Optional modernization** | C and D (text corrections), SCE-09 P2 checkpoint store, `--resume-profile`, deploy-profile expressiveness, digest attestation for `src/`, WorkflowSpec evaluator, `realized` status. |
 
