@@ -269,3 +269,43 @@ Further design points:
 - **Non-State bound:** for an unchanged `content-to-record` product-build, the saving is bounded by `compile_product`'s 0.19 s of 0.38 s.
 
 **Revisit trigger.** A measured product compile where the cost left after P1 matters, for example repeated birth-closure or product-build runs in CI, self-host or rehearsal. P2 is then planned again from this record, starting with the plan, and no code is written before approval.
+
+### SCE-11: authority convergence at `.github@56e0bb25` (L8b, master ASSIGN MC-A241), evidence only
+
+The specification:
+
+- Run `tools/authority_convergence.py` at `56e0bb25` (`Quantum-L9/.github` main).
+- Record the per-key delta against the pinned `88f6f96c`.
+- The pin does not move.
+
+Brief-SHA256 `b5bb24ed8abd4bcd1bf0edf82e098b21a30e4a155f31ea563c5016b03f122b64`.
+
+The record ([evidence/SCE-11-authority-convergence.md](evidence/SCE-11-authority-convergence.md)):
+
+- **Result:** exit 0, `convergent: true`, nothing refused. Of the nine pinned keys, 7 are unchanged and 2 are changed-valid:
+  - `binding_catalog.yaml`: `454e3187` → `c1869bd3`
+  - `technology_capabilities.yaml`: `153ae7e7` → `00b60a1c`
+- **Cause:** both changes come from `.github` `5a86419` (F-M161), which renames the technology id `gate-sdk` to `gate-sdk-transport`.
+- **Consequence for a pin move:** it is not catalog-only. `passes/python_node.py:51` `TRANSPORT_TECHNOLOGY = "gate-sdk"` and three tests name the old id. They would change in the same change as the pin, together with the `88f6f96c` replay override and the replay bytes.
+- **Not established:** admission of `56e0bb25` (CA11) and a compile at the target. NOT RUN.
+- **Pin:** `_CANONICAL_AUTHORITY_REVISION` stays `88f6f96c`.
+
+### SCE-12: capability-delta assessment (L8b widened by CTO DIRECTIVE MC-A245; stale-pin rule MC-A252), evidence only
+
+The record ([evidence/SCE-11-authority-convergence.md](evidence/SCE-11-authority-convergence.md), section "SCE-12"). Every finding is labelled fact or inference.
+
+- **Operational today:** State's node product compiles at the `88f6f96c` pin. The evidence is the v0.22.1 wheel and `STATE-S3` (validator PASS, suite 78/78). Compiler main `052e650` has the same `src/` as v0.22.1. Nothing blocks the current path.
+- **Admitted but unrealized:** for the `dependency` product kind, `l9.binding/python-dependency-package@1` is admitted at the pin, but Stage 15 has only the Python Gate Node lowering. That lowering refuses the binding with `LoweringUnavailable` (`passes/python_node.py:410-417`). This is the one necessary capability that can be realized without reopening a deferred admission. It is held as a CTO-QUESTION because it adds a new output surface.
+- **Convergence:** a move to `56e0bb25` needs these together: the pin, the replay override and bytes, the `gate-sdk` → `gate-sdk-transport` rename at `passes/python_node.py:51`, and three tests (SCE-11).
+- **Stale-pin rule:** the pin is not enrolled in Core's binding-convergence engine (there is no `.l9/bindings.yaml`). Enrollment alone would not converge it: `.github` publishes no release tag for an admitted Foundation revision (only `v1` and `v3.1.0`), and no binding class fits a Python-constant pin. The pin stays.
+- **State #55:** its blocker is the admission of `.github` #416, not a compiler REVISION_MISMATCH. State's lock is at `88f6f96c` (`l9-state/docs/campaigns/CONSTELLATION-ADVANCE/evidence/STATE-DEPS-416.md`). The earlier framing in this file and in `SCE-A4-handoff.md` is out of date.
+- **Optional modernization, not done:**
+  - stale `PENDING_ADMISSION` `#305` text;
+  - stale xfail reason text;
+  - SCE-09 P2;
+  - `--resume-profile`;
+  - deploy-profile expressiveness;
+  - digest attestation for `src/`;
+  - WorkflowSpec evaluator;
+  - `realized` status.
+- **No correction is made in this PR.**
