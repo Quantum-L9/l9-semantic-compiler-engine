@@ -1,0 +1,301 @@
+"""Per-stage verdicts of a ProductBuild under the canonical ``l9.compilation/product-build@1`` profile.
+
+MI-ACTIVATION Lane A (I0). ``compile_product`` already decides its ``resolved_manifest_gate`` from
+named mechanical checks. This module groups those checks under the 15 canonical stages and judges
+each stage through :class:`~l9_semantic_compiler.engine.solver_profile.SolverRegistry`, so every
+verdict names the solver the admitted profile projects for that stage, never one chosen here.
+
+The verdicts are evidence beside the build. They do not enter the ProductManifest, its digest or
+its gate: what State consumes is unchanged.
+
+Honesty rules this module keeps (L9-UNKNOWN-001, L9-DEGRADE-001):
+
+- Stage 4 (``requirement_resolution``): ``hard_requirements_resolved`` only checks that hard
+  constraints are declared. No requirement closure is solved, so the stage is ``unknown``
+  (``inputs_unresolved``) unless a decided check fails.
+- Stage 7 (``laws``): no local validator is registered for ``logic-sat/v1``; the stage is
+  ``unknown`` (``solver_unregistered``). No law validation is imitated.
+- Stage 11 (``provider_bindings``): judged by ``passes.provider_compatibility.evaluate``. No admitted
+  product-side field carries the required tokens, deployment profile or deployed server version
+  (BLK-1), so without them the stage is ``unknown`` (``inputs_unresolved``). Structural provider
+  independence (``provider_bindings_admissible``) is evidence of independence, never of
+  compatibility; when it is false the stage fails.
+- Stages 8 and 12 are ``pass`` only when the conformance compilation reports ``compiled``;
+  ``refused`` fails, anything else is unresolved.
+- Stages 14 and 15 are not executed by ``compile_product``; their verdict here is unresolved.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from ..engine.errors import SemanticCompilerError
+from ..engine.solver_profile import (
+    FAIL,
+    INPUTS_UNRESOLVED,
+    PASS,
+    SolverRegistry,
+    StageSolver,
+    StageVerdict,
+    checks_verdict,
+    load_pinned_catalogs,
+    resolve_solver_profile,
+    unknown_verdict,
+    verdict,
+)
+from ..passes import provider_compatibility
+from ..passes.conformance import COMPILED, REFUSED
+
+# Canonical stage -> the resolved_manifest_gate checks that decide it. A check absent from a given
+# build's gate (conditional checks) is simply not part of that stage's evidence.
+STAGE_CHECKS: dict[str, tuple[str, ...]] = {
+    "product_topology": (
+        "source_product_topology_valid",
+        "product_topology_schema_valid",
+        "product_topology_exact_binding_current",
+        "self_host_current_root_revisions_resolved",
+    ),
+    "identity_topology_resolution": (
+        "dependency_identity_dimensions_resolved",
+        "governance_profile_separate_from_identity",
+        "identity_resolution_contract_resolved",
+        "identity_topology_resolved",
+    ),
+    "global_baseline": ("derived_authority_lock_verified",),
+    "requirement_resolution": (
+        "product_kind_resolved",
+        "product_archetype_resolved",
+        "admission_requirements_resolved",
+        "admission_authority_resolved",
+        "conformance_requirements_resolved",
+        "product_kind_exception_absent_or_exactly_bound_and_admitted",
+    ),
+    "semantic_resolution": (
+        "unresolved_hard_semantic_gaps_empty",
+        "conformance_profile_coordinate_bound",
+        "conformance_profile_artifact_current",
+        "state_boundary_resolved",
+    ),
+    "product_contracts": (
+        "capability_closure_resolved",
+        "local_contract_catalog_valid",
+        "local_composition_boundary_resolved",
+        "authority_boundaries_valid",
+        "product_relationships_resolved",
+    ),
+    "architecture": ("architecture_obligations_resolved",),
+    "ports": ("required_ports_resolved", "required_adapters_resolved"),
+    "product_manifest": (
+        "repository_structure_realized",
+        "repository_source_surfaces_resolved",
+        "repository_ledger_paths_resolved",
+    ),
+}
+
+# Presence-only checks that a stage cannot treat as solved (named in the stage's evidence).
+REQUIREMENT_CLOSURE_UNSOLVED = "requirement_closure_solved"
+PROVIDER_INDEPENDENCE = "provider_bindings_admissible"
+PROVIDER_COMPATIBILITY = "provider_compatibility"
+BLK_1 = "BLK-1"
+NOT_EXECUTED = "stage_not_executed_by_compile_product"
+# The provider-compatibility inputs; every one must be present and admitted for evaluate() to run.
+PROVIDER_INPUTS = (
+    "required_capabilities",
+    "semantics",
+    "binding",
+    "binding_admission",
+    "deployment_profile",
+    "server_version",
+)
+
+
+def _gate_verdict(solver: StageSolver, subject: Mapping[str, Any]) -> StageVerdict:
+    gate = subject.get("gate") or {}
+    checks = {
+        name: bool(gate[name])
+        for name in STAGE_CHECKS.get(solver.stage_id, ())
+        if name in gate
+    }
+    if not checks:
+        return unknown_verdict(
+            solver,
+            INPUTS_UNRESOLVED,
+            {"detail": "no gate check decides this stage in this build"},
+        )
+    return checks_verdict(solver, checks)
+
+
+def _requirement_verdict(
+    solver: StageSolver, subject: Mapping[str, Any]
+) -> StageVerdict:
+    gate = subject.get("gate") or {}
+    checks = {
+        name: bool(gate[name])
+        for name in STAGE_CHECKS["requirement_resolution"]
+        if name in gate
+    }
+    # Declared hard constraints are recorded, but presence is not a solved closure.
+    checks["hard_requirements_declared"] = bool(gate.get("hard_requirements_resolved"))
+    checks[REQUIREMENT_CLOSURE_UNSOLVED] = False
+    return checks_verdict(solver, checks, unresolved=(REQUIREMENT_CLOSURE_UNSOLVED,))
+
+
+def _conformance_status_verdict(
+    solver: StageSolver, status: Any, gate_check: str, subject: Mapping[str, Any]
+) -> StageVerdict:
+    gate = subject.get("gate") or {}
+    evidence = {"status": status}
+    if gate_check in gate:
+        evidence[gate_check] = bool(gate[gate_check])
+    if status == COMPILED:
+        return verdict(solver, PASS, evidence)
+    if status == REFUSED or gate.get(gate_check) is False:
+        return verdict(solver, FAIL, evidence)
+    return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)
+
+
+def _fixtures_verdict(solver: StageSolver, subject: Mapping[str, Any]) -> StageVerdict:
+    record = (subject.get("conformance_record") or {}).get("fixtures") or {}
+    return _conformance_status_verdict(
+        solver, record.get("status"), "fixture_ir_valid", subject
+    )
+
+
+def _conformance_verdict(
+    solver: StageSolver, subject: Mapping[str, Any]
+) -> StageVerdict:
+    record = (subject.get("conformance_record") or {}).get("conformance") or {}
+    return _conformance_status_verdict(
+        solver, record.get("status"), "conformance_ir_valid", subject
+    )
+
+
+def provider_bindings_verdict(
+    solver: StageSolver, subject: Mapping[str, Any]
+) -> StageVerdict:
+    """Stage 11: provider compatibility through the compiler's single evaluator."""
+    independence = (subject.get("gate") or {}).get(PROVIDER_INDEPENDENCE)
+    provider = subject.get("provider_compatibility") or {}
+    missing = [name for name in PROVIDER_INPUTS if provider.get(name) is None]
+    evidence: dict[str, Any] = {PROVIDER_INDEPENDENCE: independence}
+    if independence is False:
+        evidence["detail"] = "structural provider independence is not declared"
+        return verdict(solver, FAIL, evidence)
+    if missing:
+        evidence.update(
+            {
+                "blocker": BLK_1,
+                "missing_inputs": missing,
+                "detail": "no admitted product-side field carries these compatibility inputs",
+            }
+        )
+        return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)
+    result = provider_compatibility.evaluate(
+        provider["required_capabilities"],
+        semantics=provider["semantics"],
+        binding=provider["binding"],
+        binding_admission=provider["binding_admission"],
+        deployment_profile=provider["deployment_profile"],
+        server_version=provider["server_version"],
+        receipts=provider.get("receipts") or (),
+    )
+    evidence[PROVIDER_COMPATIBILITY] = result
+    outcome = result.get("outcome")
+    if outcome == "resolved":
+        return verdict(solver, PASS, evidence)
+    if outcome == "incompatible":
+        return verdict(solver, FAIL, evidence)
+    return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)
+
+
+def _not_executed_verdict(
+    solver: StageSolver, subject: Mapping[str, Any]
+) -> StageVerdict:
+    return unknown_verdict(solver, INPUTS_UNRESOLVED, {"detail": NOT_EXECUTED})
+
+
+# Canonical stage -> local validator. ``laws`` is deliberately absent (logic-sat/v1 is unbound).
+_VALIDATORS = {
+    "product_topology": _gate_verdict,
+    "identity_topology_resolution": _gate_verdict,
+    "global_baseline": _gate_verdict,
+    "requirement_resolution": _requirement_verdict,
+    "semantic_resolution": _gate_verdict,
+    "product_contracts": _gate_verdict,
+    "fixtures": _fixtures_verdict,
+    "architecture": _gate_verdict,
+    "ports": _gate_verdict,
+    "provider_bindings": provider_bindings_verdict,
+    "conformance": _conformance_verdict,
+    "product_manifest": _gate_verdict,
+    "implementation": _not_executed_verdict,
+    "target_artifacts": _not_executed_verdict,
+}
+
+
+def build_registry(profiles: Any, catalog: Any) -> SolverRegistry:
+    """A registry with every local validator bound under the profile's own solver id."""
+    profile = resolve_solver_profile(profiles, catalog)
+    registry = SolverRegistry(profile)
+    for stage in profile.stages:
+        validator = _VALIDATORS.get(stage.stage_id)
+        if validator is not None:
+            registry.register(stage.solver_ref, validator)
+    return registry
+
+
+def registry_from_lock(lock: Mapping[str, Any], lock_root: Path) -> SolverRegistry:
+    """The registry the lock admits, or an unresolved one naming why it cannot be built."""
+    try:
+        profiles, catalog = load_pinned_catalogs(lock, lock_root)
+        return build_registry(profiles, catalog)
+    except SemanticCompilerError as exc:
+        return SolverRegistry(
+            None,
+            unresolved_reason={
+                "message": str(exc),
+                "diagnostics": dict(getattr(exc, "diagnostics", None) or {}),
+            },
+        )
+
+
+def judge_product_build(
+    registry: SolverRegistry,
+    *,
+    gate: Mapping[str, bool],
+    conformance_record: Mapping[str, Any],
+    provider_inputs: Mapping[str, Any] | None = None,
+) -> tuple[StageVerdict, ...]:
+    """One verdict per canonical stage; the same subject is shown to every stage's validator."""
+    subject = {
+        "gate": dict(gate),
+        "conformance_record": dict(conformance_record),
+        "provider_compatibility": dict(provider_inputs or {}),
+    }
+    if registry.profile is None:
+        return tuple(
+            registry.judge(stage_id, subject) for stage_id in CANONICAL_STAGE_IDS
+        )
+    return registry.judge_all({s: subject for s in registry.profile.stage_ids})
+
+
+# The canonical stage order, used only to report an unresolved profile stage by stage.
+CANONICAL_STAGE_IDS: Sequence[str] = (
+    "product_topology",
+    "identity_topology_resolution",
+    "global_baseline",
+    "requirement_resolution",
+    "semantic_resolution",
+    "product_contracts",
+    "laws",
+    "fixtures",
+    "architecture",
+    "ports",
+    "provider_bindings",
+    "conformance",
+    "product_manifest",
+    "implementation",
+    "target_artifacts",
+)

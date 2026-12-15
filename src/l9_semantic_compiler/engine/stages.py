@@ -12,6 +12,7 @@ import yaml
 from .canonical import atomic_write_immutable_text, digest, normalize
 from .errors import InternalFailure, InvalidRequest
 from .models import Coordinate, PassObservation
+from .solver_profile import PASS, STAGE_RESULTS, StageVerdict
 
 _SAFE_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
@@ -38,6 +39,48 @@ REUSABLE_STAGE_REFS = {
     "P9.target_lowering",
     "P10.artifact_planning",
 }
+
+
+ENGINE_OPERATION_BASIS = "compiler_operation_checks"
+
+
+def operation_verdict(observation: PassObservation, *, operation: str) -> StageVerdict:
+    """The verdict of an engine pass that is not a stage of a canonical compilation profile.
+
+    Engine passes (P0-P15) run under ``l9.workflow/semantic-compilation``, whose profiles are not
+    entries of ``compilation_profiles.yaml``; no solver is projected for them, so none is named.
+    The pass's own mechanical checks raise on failure, and ``record`` has already verified the
+    output digest, so reaching this point is the evidence the result rests on. The receipt says
+    exactly that: ``validator_or_solver_ref`` is null and the basis is named.
+    """
+    return StageVerdict(
+        stage_id=observation.pass_id,
+        result=PASS,
+        validator_or_solver_ref=None,
+        validator_or_solver_version=None,
+        validation_profile_or_ruleset_digest=None,
+        applicable_constraint_refs=(),
+        evidence={
+            "basis": ENGINE_OPERATION_BASIS,
+            "operation": operation,
+            "pass_state": observation.state,
+            "output_digest_verified": True,
+            "solver_projection": "not_projected_by_a_canonical_compilation_profile",
+        },
+    )
+
+
+def receipt_is_genuine_pass(receipt: dict[str, Any]) -> bool:
+    """Reuse keys only on a receipt whose own verdict is a pass with no unknown reason (A2)."""
+    validation = receipt.get("validation")
+    return (
+        receipt.get("result") == PASS
+        and receipt.get("result") in STAGE_RESULTS
+        and isinstance(validation, dict)
+        and validation.get("unknown_reason") is None
+        and "validator_or_solver_ref" in validation
+        and isinstance(validation.get("applicable_constraint_refs"), list)
+    )
 
 
 @dataclass(frozen=True)
@@ -490,10 +533,23 @@ class StageCheckpointSession:
         self._dependency_closure_digest = dependency_closure_digest
 
     def _emit_stage_receipt(
-        self, observation: PassObservation, *, operation: str
+        self,
+        observation: PassObservation,
+        *,
+        operation: str,
+        verdict: StageVerdict,
     ) -> dict[str, Any] | None:
         if self._dependency_closure_digest is None:
             return None
+        if verdict.stage_id != observation.pass_id:
+            raise InternalFailure(
+                "stage verdict judged a different stage",
+                diagnostics={
+                    "stage_ref": observation.pass_id,
+                    "verdict_stage": verdict.stage_id,
+                },
+            )
+        validation = verdict.receipt_fields()
         upstream_receipt_digest = self._upstream_receipt_digest
         predecessor_required = upstream_receipt_digest is not None
         inputs = [
@@ -535,7 +591,21 @@ class StageCheckpointSession:
                 "subject_digest": self.exact_subject_coordinates["digest"],
                 "contract_ref": RESUMABLE_STAGE_CONTRACT,
             },
-            "result": "pass",
+            # A2: the verdict's own result, never a literal; plus the Foundation validation
+            # receipt fields (receipt_catalog.yaml receipts.validation) it was judged under.
+            "result": validation["result"],
+            "validation": {
+                "validator_or_solver_ref": validation["validator_or_solver_ref"],
+                "validator_or_solver_version": validation[
+                    "validator_or_solver_version"
+                ],
+                "validation_profile_or_ruleset_digest": validation[
+                    "validation_profile_or_ruleset_digest"
+                ],
+                "applicable_constraint_refs": validation["applicable_constraint_refs"],
+                "unknown_reason": validation["unknown_reason"],
+                "evidence": validation["evidence"],
+            },
             "currentness_basis": {
                 "input_digest": observation.input_digest,
                 "profile_digest": self.exact_profile_coordinates.get("digest"),
@@ -563,7 +633,12 @@ class StageCheckpointSession:
         return base
 
     def record(
-        self, observation: PassObservation, output_payload: Any, *, operation: str
+        self,
+        observation: PassObservation,
+        output_payload: Any,
+        *,
+        operation: str,
+        verdict: StageVerdict | None = None,
     ) -> StageCheckpoint | None:
         if not self.enabled or self.store is None:
             return None
@@ -578,15 +653,27 @@ class StageCheckpointSession:
                     "observed": output_digest,
                 },
             )
-        receipt = self._emit_stage_receipt(observation, operation=operation)
-        reusable = observation.pass_id in REUSABLE_STAGE_REFS and receipt is not None
+        if verdict is None:
+            verdict = operation_verdict(observation, operation=operation)
+        receipt = self._emit_stage_receipt(
+            observation, operation=operation, verdict=verdict
+        )
+        reusable = (
+            observation.pass_id in REUSABLE_STAGE_REFS
+            and receipt is not None
+            and verdict.is_pass
+        )
         reuse_blocker = (
             None
             if reusable
             else (
-                "stage_not_declared_reusable"
-                if receipt is not None
-                else "dependency_closure_not_yet_resolved"
+                "dependency_closure_not_yet_resolved"
+                if receipt is None
+                else (
+                    "stage_not_declared_reusable"
+                    if observation.pass_id not in REUSABLE_STAGE_REFS
+                    else "stage_result_not_pass"
+                )
             )
         )
         base = {
@@ -714,7 +801,7 @@ class StageCheckpointSession:
             return False
         if receipt.get("dependency_closure_digest") != self._dependency_closure_digest:
             return False
-        if receipt.get("result") != "pass":
+        if not receipt_is_genuine_pass(receipt):
             return False
         governing = receipt.get("governing_coordinates") or {}
         if governing.get("authority_revision") != self.authority_revision:

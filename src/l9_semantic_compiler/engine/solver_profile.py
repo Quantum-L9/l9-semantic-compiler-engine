@@ -1,0 +1,531 @@
+"""Profile-driven stage solver identity and honest stage verdicts (MI-ACTIVATION Lane A, I0).
+
+The admitted Foundation decides which solver judges each compilation stage:
+``compilation_profiles.yaml`` projects ``Solver(Stage_n) = pi_solver(CanonicalCompilationProfile,
+Stage_n)`` and ``solver_catalog.yaml`` declares each solver's class, stage and version. Its global
+rules forbid the compiler from selecting a solver ad hoc (``compiler_must_not_select_solver_ad_hoc``)
+and the catalog's compatibility block requires the solver identity and version to match the profile
+and ``unknown_is_not_pass``.
+
+This module is the compiler's only reader of those two catalogs:
+
+- :func:`resolve_solver_profile` projects one canonical profile into a :class:`SolverProfile`, one
+  :class:`StageSolver` per stage, refusing any stage whose ``solver_ref`` the catalog does not
+  register for that same stage.
+- :class:`SolverRegistry` binds local validators to solver ids. Only an id the profile projects can
+  be registered; there is no other way to name a solver.
+- :meth:`SolverRegistry.judge` returns a :class:`StageVerdict`. A stage whose solver has no local
+  validator is ``unknown`` with ``unknown_reason == "solver_unregistered"``; it is never a pass.
+
+Result vocabulary: a stage verdict's ``result`` is drawn only from the compiler-stage receipt domain
+(``l9.schema/compiler-stage-receipt@1`` ``result``: pass, fail, invalid, unknown), which lies inside
+the Foundation validation domain (``error_taxonomy.yaml`` ``result_domains.validation``). The brief's
+"unavailable" and "unresolved" are both ``unknown`` here, distinguished by ``unknown_reason``, so no
+value outside the admitted domain is ever emitted.
+
+It imports no reasoning plane and no solver dependency.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .canonical import digest
+from .errors import InvalidRequest, SemanticCompilerError, UnresolvedReference
+from .loader import load_document
+
+COMPILATION_PROFILES = "compilation_profiles.yaml"
+SOLVER_CATALOG = "solver_catalog.yaml"
+PRODUCT_BUILD_PROFILE = "l9.compilation/product-build@1"
+
+# Byte pins of the two catalogs at the Foundation revision this engine admits (88f6f96c); the
+# blobs are unchanged through .github 56e0bb25. Same shape as PATTERN_DERIVATION_CATALOG_PINS:
+# artifact id, git blob sha, semantic digest, sha256 of the raw bytes.
+SOLVER_PROFILE_AUTHORITY_REVISION = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+SOLVER_PROFILE_CATALOG_PINS: dict[str, tuple[str, str, str, str]] = {
+    COMPILATION_PROFILES: (
+        "l9.compilation-profiles/global@1",
+        "248b2bc78ff669025f4cb9d9c519b8f28288cc83",
+        "sha256:c90270f3e288ff2c1e9a1d529abe7a2edaf2c7db891caae07c6bab9863462658",
+        "1330eb48074544be8b55d66b9e262ffcb7f831789b3f08862a1d462887ca04bc",
+    ),
+    SOLVER_CATALOG: (
+        "l9.solver-catalog/global@1",
+        "f6cb667010db32deea8bfb2f701d9ae50893aeb5",
+        "sha256:b7a72d4ce46d18a9e4bd69d1ef32eeb7fd5e3eeb50481f3cafcafc0768a57f8a",
+        "9cc64acaec10063d1e6fb87d87bcb97f5fc264fec679a440995c287fe8a16760",
+    ),
+}
+
+PASS = "pass"
+FAIL = "fail"
+INVALID = "invalid"
+UNKNOWN = "unknown"
+# l9.schema/compiler-stage-receipt@1 ``result`` enum.
+STAGE_RESULTS = (PASS, FAIL, INVALID, UNKNOWN)
+
+# Why a verdict is unknown. Each is explicit evidence, never a default (L9-UNKNOWN-001).
+SOLVER_UNREGISTERED = "solver_unregistered"
+INPUTS_UNRESOLVED = "inputs_unresolved"
+PROFILE_UNRESOLVED = "profile_unresolved"
+STAGE_NOT_IN_PROFILE = "stage_not_in_profile"
+UNKNOWN_REASONS = (
+    SOLVER_UNREGISTERED,
+    INPUTS_UNRESOLVED,
+    PROFILE_UNRESOLVED,
+    STAGE_NOT_IN_PROFILE,
+)
+
+# Global rules the projection depends on; a profile document that does not assert them is refused.
+_REQUIRED_GLOBAL_RULES = (
+    "stage_solver_is_projected_from_compilation_profile",
+    "compiler_must_not_select_solver_ad_hoc",
+)
+
+
+@dataclass(frozen=True)
+class StageSolver:
+    """The solver the canonical profile projects for one stage."""
+
+    stage_id: str
+    ordinal: int
+    solver_ref: str
+    solver_version: str
+    solver_class: str
+    subjects: tuple[str, ...]
+    # Digest of the stage's profile entry together with the solver's catalog entry: the exact
+    # ruleset the stage is judged under.
+    ruleset_digest: str
+
+    @property
+    def constraint_refs(self) -> tuple[str, ...]:
+        return (
+            f"{PRODUCT_BUILD_PROFILE_REF_PREFIX}{self.stage_id}.validation",
+            f"{SOLVER_CATALOG}#solvers[id={self.solver_ref}]",
+            f"{SOLVER_CATALOG}#compatibility",
+        )
+
+
+PRODUCT_BUILD_PROFILE_REF_PREFIX = (
+    f"{COMPILATION_PROFILES}#profiles[id={PRODUCT_BUILD_PROFILE}].stages."
+)
+
+
+@dataclass(frozen=True)
+class SolverProfile:
+    profile_ref: str
+    profile_digest: str
+    catalog_digest: str
+    stages: tuple[StageSolver, ...]
+
+    @property
+    def stage_ids(self) -> tuple[str, ...]:
+        return tuple(s.stage_id for s in self.stages)
+
+    def for_stage(self, stage_id: str) -> StageSolver | None:
+        for stage in self.stages:
+            if stage.stage_id == stage_id:
+                return stage
+        return None
+
+
+@dataclass(frozen=True)
+class StageVerdict:
+    """One stage's validation verdict and the solver identity it was judged under."""
+
+    stage_id: str
+    result: str
+    validator_or_solver_ref: str | None
+    validator_or_solver_version: str | None
+    validation_profile_or_ruleset_digest: str | None
+    applicable_constraint_refs: tuple[str, ...]
+    unknown_reason: str | None = None
+    evidence: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.result not in STAGE_RESULTS:
+            raise InvalidRequest(
+                "stage verdict result outside the compiler-stage receipt domain",
+                diagnostics={"stage": self.stage_id, "result": self.result},
+            )
+        if (self.result == UNKNOWN) != (self.unknown_reason is not None):
+            raise InvalidRequest(
+                "an unknown verdict, and only an unknown verdict, carries an unknown_reason",
+                diagnostics={
+                    "stage": self.stage_id,
+                    "result": self.result,
+                    "unknown_reason": self.unknown_reason,
+                },
+            )
+        if (
+            self.unknown_reason is not None
+            and self.unknown_reason not in UNKNOWN_REASONS
+        ):
+            raise InvalidRequest(
+                "unrecognised unknown_reason",
+                diagnostics={
+                    "stage": self.stage_id,
+                    "unknown_reason": self.unknown_reason,
+                },
+            )
+
+    @property
+    def is_pass(self) -> bool:
+        return self.result == PASS
+
+    def receipt_fields(self) -> dict[str, Any]:
+        """The Foundation validation receipt fields (``receipt_catalog.yaml`` receipts.validation)."""
+        return {
+            "result": self.result,
+            "validator_or_solver_ref": self.validator_or_solver_ref,
+            "validator_or_solver_version": self.validator_or_solver_version,
+            "validation_profile_or_ruleset_digest": self.validation_profile_or_ruleset_digest,
+            "applicable_constraint_refs": list(self.applicable_constraint_refs),
+            "unknown_reason": self.unknown_reason,
+            "evidence": dict(self.evidence),
+        }
+
+
+def _solver_version(solver_ref: str) -> str:
+    """The version a solver id declares (``name/v1`` -> ``v1``); the catalog versions by id."""
+    _, sep, version = solver_ref.rpartition("/")
+    if not sep or not version.startswith("v") or not version[1:].isdigit():
+        raise UnresolvedReference(
+            "solver_ref does not declare a version",
+            diagnostics={"solver_ref": solver_ref},
+        )
+    return version
+
+
+def resolve_solver_profile(
+    profiles: Mapping[str, Any],
+    catalog: Mapping[str, Any],
+    profile_ref: str = PRODUCT_BUILD_PROFILE,
+) -> SolverProfile:
+    """Project *profile_ref* of the canonical profiles into its per-stage solvers.
+
+    Refuses (``UnresolvedReference``) anything the projection cannot establish: a missing global
+    rule, an unknown profile, a stage without a ``solver_ref``, a solver the catalog does not
+    register, or a catalog entry bound to a different stage.
+    """
+    rules = profiles.get("global_rules") or {}
+    missing_rules = [r for r in _REQUIRED_GLOBAL_RULES if rules.get(r) is not True]
+    if missing_rules:
+        raise UnresolvedReference(
+            "compilation profiles do not assert profile-projected solver selection",
+            diagnostics={"missing_global_rules": missing_rules},
+        )
+    compat = catalog.get("compatibility") or {}
+    if compat.get("selection_source") != "canonical_compilation_profile":
+        raise UnresolvedReference(
+            "solver catalog does not select from the canonical compilation profile",
+            diagnostics={"selection_source": compat.get("selection_source")},
+        )
+    entry = next(
+        (
+            p
+            for p in profiles.get("profiles") or []
+            if isinstance(p, Mapping) and p.get("id") == profile_ref
+        ),
+        None,
+    )
+    if entry is None:
+        raise UnresolvedReference(
+            "compilation profile is not declared",
+            diagnostics={"profile_ref": profile_ref},
+        )
+    solvers = {
+        s["id"]: s
+        for s in catalog.get("solvers") or []
+        if isinstance(s, Mapping) and isinstance(s.get("id"), str)
+    }
+    stages: list[StageSolver] = []
+    for stage in entry.get("stages") or []:
+        stage_id = stage.get("id")
+        validation = stage.get("validation") or {}
+        solver_ref = validation.get("solver_ref")
+        if not isinstance(stage_id, str) or not isinstance(solver_ref, str):
+            raise UnresolvedReference(
+                "profile stage declares no solver_ref",
+                diagnostics={"profile_ref": profile_ref, "stage": stage_id},
+            )
+        solver = solvers.get(solver_ref)
+        if solver is None:
+            raise UnresolvedReference(
+                "profile stage solver is not in the solver catalog",
+                diagnostics={"stage": stage_id, "solver_ref": solver_ref},
+            )
+        if solver.get("stage") != stage_id:
+            raise UnresolvedReference(
+                "solver catalog binds the solver to a different stage",
+                diagnostics={
+                    "stage": stage_id,
+                    "solver_ref": solver_ref,
+                    "catalog_stage": solver.get("stage"),
+                },
+            )
+        if (solver.get("properties") or {}).get("registered") is not True:
+            raise UnresolvedReference(
+                "solver catalog does not register the solver",
+                diagnostics={"stage": stage_id, "solver_ref": solver_ref},
+            )
+        stages.append(
+            StageSolver(
+                stage_id=stage_id,
+                ordinal=int(stage.get("ordinal")),
+                solver_ref=solver_ref,
+                solver_version=_solver_version(solver_ref),
+                solver_class=str(solver.get("class")),
+                subjects=tuple(validation.get("subjects") or ()),
+                ruleset_digest=digest(
+                    {"profile_stage": dict(stage), "catalog_solver": dict(solver)}
+                ),
+            )
+        )
+    ordinals = [s.ordinal for s in stages]
+    if ordinals != list(range(1, len(stages) + 1)):
+        raise UnresolvedReference(
+            "profile stages are not contiguously ordered",
+            diagnostics={"profile_ref": profile_ref, "ordinals": ordinals},
+        )
+    return SolverProfile(
+        profile_ref=profile_ref,
+        profile_digest=digest(dict(entry)),
+        catalog_digest=digest(dict(catalog)),
+        stages=tuple(stages),
+    )
+
+
+def _git_blob_sha(raw: bytes) -> str:
+    # Git object id (SHA-1 by git's design) used only to match the pinned blob, never for security.
+    return hashlib.sha1(  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
+        b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+    ).hexdigest()
+
+
+def load_pinned_catalogs(
+    lock: Mapping[str, Any], lock_root: Path
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return (compilation profiles, solver catalog) from *lock*'s exact pinned bytes.
+
+    Each catalog must be a ``current_global_sources`` entry bound at
+    :data:`SOLVER_PROFILE_AUTHORITY_REVISION` whose bytes match :data:`SOLVER_PROFILE_CATALOG_PINS`.
+    Anything else is refused with the catalog and the problem; nothing is read unpinned.
+    """
+    authority = lock.get("authority") if isinstance(lock, Mapping) else None
+    sources = (
+        authority.get("current_global_sources")
+        if isinstance(authority, Mapping)
+        else None
+    )
+    documents: list[dict[str, Any]] = []
+    for name in (COMPILATION_PROFILES, SOLVER_CATALOG):
+        artifact_id, blob_sha, semantic_digest, sha256 = SOLVER_PROFILE_CATALOG_PINS[
+            name
+        ]
+        source = sources.get(name) if isinstance(sources, Mapping) else None
+        problem: str | None = None
+        document: Any = None
+        if not isinstance(source, Mapping):
+            problem = "catalog_not_pinned_in_lock"
+        elif source.get("source_revision") != SOLVER_PROFILE_AUTHORITY_REVISION:
+            problem = "catalog_not_bound_at_the_admitted_authority_revision"
+        elif (
+            source.get("blob_sha") != blob_sha
+            or source.get("semantic_digest") != semantic_digest
+            or source.get("sha256") != sha256
+        ):
+            problem = "catalog_coordinates_differ_from_the_compiler_pin"
+        elif not isinstance(source.get("path"), str) or not source["path"].strip():
+            problem = "catalog_path_missing"
+        else:
+            path = Path(source["path"])
+            if not path.is_absolute():
+                path = lock_root / path
+            try:
+                raw = path.read_bytes()
+                document = load_document(path).document
+            except (OSError, SemanticCompilerError):
+                problem = "catalog_bytes_unreadable"
+            else:
+                if (
+                    _git_blob_sha(raw) != blob_sha
+                    or hashlib.sha256(raw).hexdigest() != sha256
+                    or digest(document) != semantic_digest
+                ):
+                    problem = "catalog_bytes_differ_from_the_pin"
+                elif (
+                    not isinstance(document, dict)
+                    or document.get("artifact_id") != artifact_id
+                    or document.get("canonical") is not True
+                ):
+                    problem = "catalog_identity_differs_from_the_pin"
+        if problem is not None:
+            raise UnresolvedReference(
+                "solver profile catalog is not admitted",
+                diagnostics={"catalog": name, "problem": problem},
+            )
+        documents.append(document)
+    return documents[0], documents[1]
+
+
+Validator = Callable[[StageSolver, Mapping[str, Any]], StageVerdict]
+
+
+class SolverRegistry:
+    """Local validators bound to profile-projected solver ids.
+
+    The registry is built from one :class:`SolverProfile` (or from none, when the profile itself is
+    unresolved). It never chooses a solver: :meth:`judge` looks up the profile's solver for the
+    stage and runs the validator registered under exactly that id, or reports ``unknown``.
+    """
+
+    def __init__(
+        self,
+        profile: SolverProfile | None,
+        *,
+        unresolved_reason: Mapping[str, Any] | None = None,
+    ) -> None:
+        self.profile = profile
+        self.unresolved_reason = dict(unresolved_reason or {})
+        self._validators: dict[str, Validator] = {}
+
+    def register(self, solver_ref: str, validator: Validator) -> None:
+        if self.profile is None:
+            return
+        projected = {s.solver_ref for s in self.profile.stages}
+        if solver_ref not in projected:
+            raise InvalidRequest(
+                "a validator may register only under a solver id the canonical profile projects",
+                diagnostics={"solver_ref": solver_ref, "projected": sorted(projected)},
+            )
+        if solver_ref in self._validators:
+            raise InvalidRequest(
+                "solver already has a registered validator",
+                diagnostics={"solver_ref": solver_ref},
+            )
+        self._validators[solver_ref] = validator
+
+    def registered(self) -> tuple[str, ...]:
+        return tuple(sorted(self._validators))
+
+    def solver_for(self, stage_id: str) -> StageSolver | None:
+        return None if self.profile is None else self.profile.for_stage(stage_id)
+
+    def judge(self, stage_id: str, subject: Mapping[str, Any]) -> StageVerdict:
+        if self.profile is None:
+            return StageVerdict(
+                stage_id=stage_id,
+                result=UNKNOWN,
+                validator_or_solver_ref=None,
+                validator_or_solver_version=None,
+                validation_profile_or_ruleset_digest=None,
+                applicable_constraint_refs=(),
+                unknown_reason=PROFILE_UNRESOLVED,
+                evidence=self.unresolved_reason,
+            )
+        solver = self.profile.for_stage(stage_id)
+        if solver is None:
+            return StageVerdict(
+                stage_id=stage_id,
+                result=UNKNOWN,
+                validator_or_solver_ref=None,
+                validator_or_solver_version=None,
+                validation_profile_or_ruleset_digest=self.profile.profile_digest,
+                applicable_constraint_refs=(),
+                unknown_reason=STAGE_NOT_IN_PROFILE,
+                evidence={"profile_ref": self.profile.profile_ref},
+            )
+        validator = self._validators.get(solver.solver_ref)
+        if validator is None:
+            return unknown_verdict(
+                solver,
+                SOLVER_UNREGISTERED,
+                {"detail": "no local validator is registered for the profile's solver"},
+            )
+        verdict = validator(solver, subject)
+        if (
+            verdict.stage_id != stage_id
+            or verdict.validator_or_solver_ref != solver.solver_ref
+            or verdict.validator_or_solver_version != solver.solver_version
+        ):
+            raise InvalidRequest(
+                "validator reported an identity other than the profile's solver",
+                diagnostics={
+                    "stage": stage_id,
+                    "expected": solver.solver_ref,
+                    "reported": verdict.validator_or_solver_ref,
+                },
+            )
+        return verdict
+
+    def judge_all(
+        self, subjects: Mapping[str, Mapping[str, Any]]
+    ) -> tuple[StageVerdict, ...]:
+        """One verdict per profile stage, in profile order."""
+        if self.profile is None:
+            return ()
+        return tuple(
+            self.judge(stage.stage_id, subjects.get(stage.stage_id) or {})
+            for stage in self.profile.stages
+        )
+
+
+def verdict(
+    solver: StageSolver,
+    result: str,
+    evidence: Mapping[str, Any] | None = None,
+    *,
+    unknown_reason: str | None = None,
+) -> StageVerdict:
+    """A verdict carrying exactly *solver*'s projected identity."""
+    return StageVerdict(
+        stage_id=solver.stage_id,
+        result=result,
+        validator_or_solver_ref=solver.solver_ref,
+        validator_or_solver_version=solver.solver_version,
+        validation_profile_or_ruleset_digest=solver.ruleset_digest,
+        applicable_constraint_refs=solver.constraint_refs,
+        unknown_reason=unknown_reason,
+        evidence=dict(evidence or {}),
+    )
+
+
+def unknown_verdict(
+    solver: StageSolver, reason: str, evidence: Mapping[str, Any] | None = None
+) -> StageVerdict:
+    return verdict(solver, UNKNOWN, evidence, unknown_reason=reason)
+
+
+def checks_verdict(
+    solver: StageSolver,
+    checks: Mapping[str, bool],
+    *,
+    unresolved: Sequence[str] = (),
+) -> StageVerdict:
+    """Judge a stage from named mechanical checks.
+
+    A check named in *unresolved* has no admitted input to decide it; the stage is then ``unknown``
+    (``inputs_unresolved``) unless a decided check already fails, which is a ``fail`` on its own.
+    """
+    failed = sorted(
+        name for name, ok in checks.items() if not ok and name not in unresolved
+    )
+    evidence = {
+        "checks": {
+            name: bool(ok)
+            for name, ok in sorted(checks.items())
+            if name not in unresolved
+        },
+        "unresolved_checks": sorted(unresolved),
+        "failed_checks": failed,
+    }
+    if failed:
+        return verdict(solver, FAIL, evidence)
+    if unresolved:
+        return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)
+    return verdict(solver, PASS, evidence)
