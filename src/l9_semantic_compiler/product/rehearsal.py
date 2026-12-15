@@ -63,7 +63,12 @@ from ..passes.harness_surface import (
     harness_surface_violations,
 )
 from ..passes.pytest_suite import render_pytest_suite
-from .compiler import SemanticCompiler, compile_product, target_contract_index
+from .compiler import (
+    ProductBuild,
+    SemanticCompiler,
+    compile_product,
+    target_contract_index,
+)
 
 REHEARSAL_PASSED = "rehearsal_passed"
 REHEARSAL_FAILED = "rehearsal_failed"
@@ -405,6 +410,21 @@ def _resolve_conformance_files(
 HARNESS_SURFACE_V2_KEY = "harness_surface_v2"
 
 
+def _target_contracts(
+    product: ProductBuild, repository: Any, repo_root: Path
+) -> dict[str, str] | None:
+    """The target-contract index for this rehearsal, built at most once per product build.
+
+    SCE-09 P1: ``compile_product`` already builds this index over the same repository document and
+    root, so it is reused when the build carries it; otherwise it is built here, as before. A copy
+    is handed on, so the build's own index cannot be altered downstream.
+    """
+    if product.target_contract_index_known:
+        index = product.target_contract_index
+        return dict(index) if index is not None else None
+    return target_contract_index(repository, repo_root)
+
+
 def rehearse(
     *,
     topology_path: Path,
@@ -414,12 +434,18 @@ def rehearse(
     authority_revision: str,
     schemas: Mapping[str, Mapping[str, Any]],
     driver: str | None = None,
+    product: ProductBuild | None = None,
     **compile_args: Any,
 ) -> dict[str, Any]:
     """Run the rehearsal; its record holds status, stage results, refusals and artifact digests.
 
     ``schemas`` maps ``fixture_ir``, ``conformance_ir`` and ``harness_surface`` to the pinned schema
     documents. The returned ``artifacts`` (conformance IR, suite files) exist only for stages reached.
+
+    SCE-09 P1: *product* is the ``compile_product`` result for exactly these inputs when the caller
+    already holds it (``compile_birth_closure``); it is then not compiled a second time, and its
+    target-contract index is reused rather than rebuilt. Without it the rehearsal compiles the
+    product itself, as before.
     """
     record: dict[str, Any] = {
         "status": REHEARSAL_FAILED,
@@ -430,13 +456,14 @@ def rehearse(
     }
     refusals: list[dict[str, str]] = record["refusals"]
 
-    product = compile_product(
-        topology_path=topology_path,
-        repository_path=repository_path,
-        workflow_path=workflow_path,
-        authority_lock_path=authority_lock_path,
-        **compile_args,
-    )
+    if product is None:
+        product = compile_product(
+            topology_path=topology_path,
+            repository_path=repository_path,
+            workflow_path=workflow_path,
+            authority_lock_path=authority_lock_path,
+            **compile_args,
+        )
     manifest = product.product_manifest
     closure = closure_digest(manifest)
     gate = manifest.get("resolved_manifest_gate") or {}
@@ -560,7 +587,7 @@ def rehearse(
         repository=repository,
         repo_root=repo_root,
         compiler_version=SemanticCompiler.version,
-        target_contracts=target_contract_index(repository, repo_root),
+        target_contracts=_target_contracts(product, repository, repo_root),
     )
     refusals.extend(
         _refusal("fixtures", r["code"], r["field"], r["detail"])

@@ -1,0 +1,40 @@
+{
+  "authority_revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+  "builds": [
+    {
+      "sdist": {
+        "file": "l9_semantic_compiler-0.22.0.tar.gz",
+        "sha256": "sha256:a470d2169f9632460d444ca285bc7307d00ade72aa37bcd455607b48f71cc67b"
+      },
+      "wheel": {
+        "file": "l9_semantic_compiler-0.22.0-py3-none-any.whl",
+        "sha256": "sha256:28bf556d5d356f16295149e11c0a27fb21af37d747824c4f26012a015649f0e1"
+      }
+    },
+    {
+      "sdist": {
+        "file": "l9_semantic_compiler-0.22.0.tar.gz",
+        "sha256": "sha256:a470d2169f9632460d444ca285bc7307d00ade72aa37bcd455607b48f71cc67b"
+      },
+      "wheel": {
+        "file": "l9_semantic_compiler-0.22.0-py3-none-any.whl",
+        "sha256": "sha256:28bf556d5d356f16295149e11c0a27fb21af37d747824c4f26012a015649f0e1"
+      }
+    }
+  ],
+  "commit": "238928504fb2fe3951a0249ed59807801435089a",
+  "identical": true,
+  "schema": "l9.semantic-compiler.release-build/v1",
+  "source_date_epoch": 1797188884,
+  "toolchain": {
+    "backend_requires": [
+      "setuptools==84.1.0",
+      "wheel==0.46.2"
+    ],
+    "pip": "26.2.2",
+    "python": "3.13.18",
+    "setuptools": "84.1.0",
+    "wheel": "0.46.2"
+  },
+  "version": "0.22.0"
+}

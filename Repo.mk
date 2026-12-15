@@ -87,6 +87,12 @@ REPO_TEST_SLOW += tests/test_python_node.py
 REPO_TEST_SLOW += tests/test_realization_closure.py
 # Expense, 12.8 s: rehearsal suite: conformance rehearsal on published l9-state candidates.
 REPO_TEST_SLOW += tests/test_rehearsal_state.py
+# Expense, 17.3 s: continuation witness (CONSTELLATION-ADVANCE SCE-A3): compiles the l9-state specimen twice.
+REPO_TEST_SLOW += tests/test_sce_a3_continuation_witness.py
+# Expense, 20.9 s: stage-store index witness (CONSTELLATION-ADVANCE SCE-08): 5 timed cold/warm rounds per fixture.
+REPO_TEST_SLOW += tests/test_sce08_stage_store_index.py
+# Expense, 24.7 s: single-product-build witness (CONSTELLATION-ADVANCE SCE-09 P1): State birth-closures on two paths.
+REPO_TEST_SLOW += tests/test_sce09_single_product_build.py
 # Expense, 75.3 s: synthesis suite: non-admitted candidate binding.
 REPO_TEST_SLOW += tests/test_schema_synthesis_binding.py
 # Expense, 21.1 s: synthesis suite: schema-synthesis diagnostics.
@@ -153,6 +159,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_compile.py \
 		tests/test_composition_root_consumer_lifecycle.py \
 		tests/test_conformance_ir.py \
+		tests/test_conformance_run_subject.py \
 		tests/test_conformance_stages.py \
 		tests/test_content_to_record_specimen.py \
 		tests/test_core.py \
@@ -175,6 +182,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_incremental.py \
 		tests/test_missing_node_inputs.py \
 		tests/test_mutation_witness.py \
+		tests/test_narrow_except.py \
 		tests/test_node_deploy.py \
 		tests/test_node_deploy_locked_install.py \
 		tests/test_node_docs.py \
@@ -201,6 +209,8 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_repository_operations.py \
 		tests/test_repository_spec_product_ref.py \
 		tests/test_runner_workdir.py \
+		tests/test_sce02_negative_controls.py \
+		tests/test_sce06_authority_convergence.py \
 		tests/test_sce_gdr_01_baseline.py \
 		tests/test_sce_gdr_e1_missing_input.py \
 		tests/test_sce_gdr_e3_templated_text.py \

@@ -46,8 +46,11 @@ CLASSIFIES, REFUSES = LAW_REFS
 
 # pytest/v2 (Gate) suite bytes rendered by the unmodified renderer at origin/main 289ef23, before
 # this lane's edits. A regression pin of existing output only; no digest basis is claimed (U-07).
+# SCE-10 re-pin: conftest.py moved when the Gate conftest gained its optional run record (previous
+# de605ed4…); the other three files are unchanged
+# (docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-10-RUN-SUBJECT.md).
 GATE_SUITE_SHA256 = {
-    "conftest.py": "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07",
+    "conftest.py": "0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544",
     "l9_conformance_cases.json": "fdced5c86316211b18cd733803835afac002deaf1c436b0bc63f84328ff1ce45",
     "l9_conformance_eval.py": "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f",
     "test_l9_conformance.py": "82c082f71c3068301a7b6707b8bfb1b3142a8a1829ad4fff3d5f9e872d4b9836",

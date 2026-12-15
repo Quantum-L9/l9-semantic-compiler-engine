@@ -100,21 +100,28 @@ BASE_NODE_SELECTION = {
 # a928672c…, conformance-ir.json f88dcdf1…, fixture-ir.json e7cbfd00…, cases 8a3d453e…,
 # requirements 02fd356a…, BASE_NODE_MANIFEST sha256:0cf82f92….
 # v0.22.0 (B17) restamp: version 0.21.0 -> 0.22.0, version-only (docs/release/v0.22.0/VERSION-RESTAMP.md). Previous values: closure.json 6b683661…, conformance-ir.json f57f7907…, fixture-ir.json a02c62a9…, cases 66fab49b…, requirements 97d9c3f7…, BASE_NODE_MANIFEST sha256:72abe23b….
+# SCE-10 run-subject re-pin, on top of v0.22.0: the Gate pytest/v2 conftest now also writes an
+# optional run record naming the driver-reported subject. Only suite/conftest.py and the one
+# closure.json field holding its digest move; every other file, the requirements and
+# BASE_NODE_MANIFEST are unchanged. Proof: the closure built at 233f893 and with this change, diffed
+# field by field (docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-10-RUN-SUBJECT.md). Previous
+# values: closure.json 352e05c0…, suite/conftest.py de605ed4….
+# v0.22.1 restamp: version 0.22.0 -> 0.22.1, version-only (docs/release/v0.22.1/VERSION-RESTAMP.md). Previous values: closure.json fc2aaa2d…, conformance-ir.json 69c66534…, fixture-ir.json 832556ee…, cases 09434268…, requirements 34ef29c8…, BASE_NODE_MANIFEST sha256:a8c82f76…. The suite files are unchanged.
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "352e05c05c8a7f7828bca6a56b225cc5313b29f6d395d046fe3f4891441d330f"
+        "cd353330360914f02fc245204f90443d839a46e46194c47a207a4c9e04c270db"
     ),
     "conformance-ir.json": (
-        "69c665347c8dafc17bbd18e4b662423d5a00ce3fcd69765b1021aae285468ff7"
+        "1f599e7e8d4189048ef726b61a9441412978147501b64e90521077148a8f990e"
     ),
     "fixture-ir.json": (
-        "832556eea136b964150c150a39e25209962c897a65262dddd16d7e36cc187daa"
+        "da6f91b113af471128b9167179d85de122e0262363474b5d7abe8bec3b9dedb6"
     ),
     "suite/conftest.py": (
-        "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07"
+        "0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544"
     ),
     "suite/l9_conformance_cases.json": (
-        "09434268efbf1f39adeea2cb6b392ca2aeed7e7ea3944b1012ca38182f33f32c"
+        "6549b0d04ddd09240d6395fa293812b97ea3346204d8da32ec0c7ee160ae5682"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -124,10 +131,10 @@ BASE_NODE_CLOSURE_FILES = {
     ),
 }
 BASE_NODE_REQUIREMENTS = (
-    "34ef29c8bce6fc901d8b957005af7387521a8454b815ad5e164d49f9bddd1a53"
+    "fc0940ce7ab82f596a3e19b8c6ef918fdf0983360e61c73bc0cd4107b8d6781b"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:a8c82f7655b91dbcab5104908ec705bcb5ab58516ecbe6455d656a56c6c5b3c6"
+    "sha256:02a8fdd0e0466fcdfbc212363124b4e1372bf3a9f5157f9666f201fcfb2d51ea"
 )
 
 
