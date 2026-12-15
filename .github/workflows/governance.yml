@@ -51,4 +51,4 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: Quantum-L9/.github/.github/workflows/governance-issue.yml@d0d292721046cc5e6e5083ee798aa652728d9af1  # merge of #176
+    uses: Quantum-L9/.github/.github/workflows/governance-issue.yml@56e0bb2570e32f45c9df3828348212e1e48f4dcd  # merge of #176
