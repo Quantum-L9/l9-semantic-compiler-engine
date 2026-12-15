@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.22.1 - 2026-12-15
+
+Authority revision: `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b`
+
+The canonical authority pin above is unchanged. Patch release (CONSTELLATION-ADVANCE CA-ANS-STATE-16). The change is additive and
+backward-compatible, so this is a patch bump. Core's release engine (`l9 release DISPATCH=1`)
+publishes this dated section only after separate authorization.
+
+- SCE-10 (#209, #210): the Gate pytest/v2 conftest asks the driver for an optional
+  `subject_identity()`. When `L9_CONFORMANCE_RUN` names a path, it writes a run record with the outcomes,
+  `subject`, `subject_status` (identified / absent / malformed / inconsistent) and `qualification`
+  (`subject_identified` or `unqualified`).
+  - The run record is evidence only and qualifies nothing; runtime qualification is the consumer's
+    responsibility.
+  - `tools/run_conformance_suite.py` gains `run_record=` / `--run-record`.
+  - The outcome record is unchanged.
+- Version 0.22.1 in `pyproject.toml` and `SemanticCompiler.version`. The version-only digest moves are
+  re-recorded with their previous values (`docs/release/v0.22.1/VERSION-RESTAMP.md`).
+
 ## 0.22.0 - 2026-12-14
 
 Release notes: `docs/release/v0.22.0/RELEASE-NOTES.md`.
