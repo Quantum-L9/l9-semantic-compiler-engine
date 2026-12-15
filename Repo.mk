@@ -159,6 +159,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_compile.py \
 		tests/test_composition_root_consumer_lifecycle.py \
 		tests/test_conformance_ir.py \
+		tests/test_conformance_run_subject.py \
 		tests/test_conformance_stages.py \
 		tests/test_content_to_record_specimen.py \
 		tests/test_core.py \

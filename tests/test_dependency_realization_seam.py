@@ -100,9 +100,15 @@ BASE_NODE_SELECTION = {
 # a928672c…, conformance-ir.json f88dcdf1…, fixture-ir.json e7cbfd00…, cases 8a3d453e…,
 # requirements 02fd356a…, BASE_NODE_MANIFEST sha256:0cf82f92….
 # v0.22.0 (B17) restamp: version 0.21.0 -> 0.22.0, version-only (docs/release/v0.22.0/VERSION-RESTAMP.md). Previous values: closure.json 6b683661…, conformance-ir.json f57f7907…, fixture-ir.json a02c62a9…, cases 66fab49b…, requirements 97d9c3f7…, BASE_NODE_MANIFEST sha256:72abe23b….
+# SCE-10 run-subject re-pin, on top of v0.22.0: the Gate pytest/v2 conftest now also writes an
+# optional run record naming the driver-reported subject. Only suite/conftest.py and the one
+# closure.json field holding its digest move; every other file, the requirements and
+# BASE_NODE_MANIFEST are unchanged. Proof: the closure built at 233f893 and with this change, diffed
+# field by field (docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-10-RUN-SUBJECT.md). Previous
+# values: closure.json 352e05c0…, suite/conftest.py de605ed4….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "352e05c05c8a7f7828bca6a56b225cc5313b29f6d395d046fe3f4891441d330f"
+        "fc2aaa2d61d8a10614339f40210097893c789896a5d848ab6787632cd3dda8b0"
     ),
     "conformance-ir.json": (
         "69c665347c8dafc17bbd18e4b662423d5a00ce3fcd69765b1021aae285468ff7"
@@ -111,7 +117,7 @@ BASE_NODE_CLOSURE_FILES = {
         "832556eea136b964150c150a39e25209962c897a65262dddd16d7e36cc187daa"
     ),
     "suite/conftest.py": (
-        "de605ed4c1bce8eedc14daa061a21a6f13dab61ad713d91dacc897fbb6c6fb07"
+        "0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544"
     ),
     "suite/l9_conformance_cases.json": (
         "09434268efbf1f39adeea2cb6b392ca2aeed7e7ea3944b1012ca38182f33f32c"
