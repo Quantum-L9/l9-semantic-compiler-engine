@@ -1,6 +1,6 @@
 """Verify a candidate Quantum-L9/.github revision for the compiler's canonical authority pin.
 
-SCE-06 (CONSTELLATION-ADVANCE), v0.23.0 groundwork. This tool changes nothing. It answers one
+SCE-06 (CONSTELLATION-ADVANCE), v0.24.0 groundwork. This tool changes nothing. It answers one
 question before any pin move: if ``_CANONICAL_AUTHORITY_REVISION`` moved from its current revision
 to TARGET, which ``_CANONICAL_CATALOG_PINS`` keys would change, to which exact coordinates, and which
 replay overrides must preserve the current coordinates? A pin move is never a bare SHA swap. This
