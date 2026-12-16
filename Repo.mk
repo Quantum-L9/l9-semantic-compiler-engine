@@ -22,7 +22,7 @@ PYTHON ?= python3
 # ---------------------------------------------------------------------------
 repo-setup: ## Install the Core-pinned toolchain and the compiler package
 	@$(PYTHON) -m pip install --only-binary :all: -r requirements-ci.txt
-	@$(PYTHON) -m pip install -e '.[dev]'
+	@$(PYTHON) -m pip install -e '.[dev,solver]'
 
 # Structural validation of the self-hosted seed contracts (product-topology,
 # repository-spec, workflow-spec). Read-only: no generated artifact is written.
@@ -180,6 +180,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_harness_data_files.py \
 		tests/test_harness_surface_v2_data_files.py \
 		tests/test_incremental.py \
+		tests/test_mi_activation_i1_local_sat.py \
 		tests/test_mi_activation_lane_a.py \
 		tests/test_missing_node_inputs.py \
 		tests/test_mutation_witness.py \
