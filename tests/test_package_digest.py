@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -703,3 +704,28 @@ def test_local_export_attributes_cannot_change_the_digest(tmp_path: Path) -> Non
     after = package_digest.package_digest(repo, "HEAD")
     assert after == before
     assert after["files"] == 2
+
+
+def test_release_declaration_attests_exactly_this_package() -> None:
+    """L8-PKGDIGEST-WIRE (MC-A460): Core's release engine (l9-ci-core ``tools/l9_release``,
+    #638 at f10c68f3) attests the tree named by ``.l9/release.json`` ``package_digest_path``. It
+    must be the path this tool digests, or the published ``package_digest`` would describe
+    another tree.
+    """
+    declaration = json.loads((_ROOT / ".l9" / "release.json").read_text())
+    assert declaration["package_digest_path"] == package_digest.PACKAGE_PATH
+
+
+def test_package_paths_are_ascii_so_utf8_and_code_unit_orders_agree() -> None:
+    """Core's ``.package-tree`` sorts paths in UTF-8 byte order, and this tool (Website-Bot's
+    ``comparePaths``) sorts in UTF-16 code-unit order. The two orders differ only for characters
+    outside the Basic Multilingual Plane. Every package path being ASCII keeps them identical,
+    so the release's ``package_digest`` equals this tool's digest at the same commit.
+    """
+    commit = package_digest.resolve_commit(_ROOT, "HEAD")
+    paths = [path for path, _ in package_digest.tree_entries(_ROOT, commit)]
+    assert paths
+    assert all(path.isascii() for path in paths)
+    assert sorted(paths, key=lambda p: p.encode("utf-8")) == sorted(
+        paths, key=package_digest.code_unit_key
+    )
