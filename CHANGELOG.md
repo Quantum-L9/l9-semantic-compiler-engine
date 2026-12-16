@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.23.0 - 2026-12-16
+
+Authority revision: `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b`
+
+The canonical authority pin above is unchanged. This is a minor release (CONSTELLATION-ADVANCE-2
+L8-PKGDIGEST-RELEASE, MC-A481): #215 adds an optional feature and #214 changes emitted stage
+receipts. The authority-pin move moves to 0.24.0. Core's release engine publishes this dated
+section only after the Founder separately authorizes the dispatch.
+
+Consumer-visible changes:
+
+- MI-ACTIVATION I0 (#214): stage receipts carry each stage's computed verdict instead of a
+  hard-coded `result: pass`.
+  - Each receipt names the stage's validator or solver ref, its version, the ruleset digest and
+    the constraint refs.
+  - A stage is reused only on a genuine pass.
+  - The per-stage solver comes from the admitted compilation profile.
+  - Stage 4's presence-only check is reported `unresolved`.
+  - Stage 7 (laws) is reported `unknown`, naming `logic-sat/v1`.
+  - Stage 11 is judged through `provider_compatibility`, with BLK-1 reported as unknown.
+  - A consumer that read `result: pass` on every receipt can now see `unknown`, `unresolved` or
+    `fail`.
+- MI-ACTIVATION I1 (#215): an optional extra, `solver = ["z3-solver==5.5.0.0"]`, and
+  `engine/local_sat.py` (LocalSATBinding).
+  - With the extra installed and a binding supplied, Stage 7 decides law-set consistency
+    deterministically: `sat` passes, `unsat` fails, and a solver `unknown` stays `unknown`.
+  - Production stays fail-closed. With no admitted binding the result is
+    `unknown`/`binding_unadmitted`. With no admitted `l9.law-ir/v1` it is
+    `unknown`/`inputs_unresolved`. Without z3 it is `unknown`/`solver_unregistered`.
+  - The core compiler never imports z3.
+
+Other changes:
+
+- L8-PKGDIGEST (#216): `tools/package_digest.py` computes sha256 over `src/l9_semantic_compiler`
+  at a commit. It reads raw git objects, excludes `__pycache__` and `*.pyc`, and sorts in code-unit
+  order (MC-A448).
+- L8-PKGDIGEST-WIRE (#217): `.l9/release.json` declares
+  `package_digest_path: src/l9_semantic_compiler`. Core's release engine (#638 and later) then
+  attests the package tree in `SHA256SUMS`, and `l9-release.json` carries `package_digest`.
+- Evidence only (#212, #213): the SCE-11 authority-convergence record and the SCE-12
+  capability-delta assessment, with its correction.
+- Version 0.23.0 in `pyproject.toml` and `SemanticCompiler.version`. The version-only digest moves
+  are re-recorded with their previous values (`docs/release/v0.23.0/VERSION-RESTAMP.md`).
+
 ## 0.22.1 - 2026-12-15
 
 Authority revision: `Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b`
