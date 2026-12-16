@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from ..engine.errors import SemanticCompilerError
+from ..engine.local_sat import Encoder, LocalSATBinding, laws_validator
 from ..engine.solver_profile import (
     FAIL,
     INPUTS_UNRESOLVED,
@@ -39,6 +40,7 @@ from ..engine.solver_profile import (
     SolverRegistry,
     StageSolver,
     StageVerdict,
+    Validator,
     checks_verdict,
     load_pinned_catalogs,
     resolve_solver_profile,
@@ -99,6 +101,7 @@ REQUIREMENT_CLOSURE_UNSOLVED = "requirement_closure_solved"
 PROVIDER_INDEPENDENCE = "provider_bindings_admissible"
 PROVIDER_COMPATIBILITY = "provider_compatibility"
 BLK_1 = "BLK-1"
+LAWS_STAGE = "laws"
 NOT_EXECUTED = "stage_not_executed_by_compile_product"
 # The provider-compatibility inputs; every one must be present and admitted for evaluate() to run.
 PROVIDER_INPUTS = (
@@ -235,12 +238,25 @@ _VALIDATORS = {
 }
 
 
-def build_registry(profiles: Any, catalog: Any) -> SolverRegistry:
-    """A registry with every local validator bound under the profile's own solver id."""
+def build_registry(
+    profiles: Any,
+    catalog: Any,
+    *,
+    local_sat: LocalSATBinding | None = None,
+    law_encoder: Encoder | None = None,
+) -> SolverRegistry:
+    """A registry with every local validator bound under the profile's own solver id.
+
+    Stage 7 (``laws``) is bound only when a :class:`LocalSATBinding` is supplied (MI-ACTIVATION I1);
+    it is then registered under the profile's own Stage 7 solver id, never a name chosen here.
+    Without one, Stage 7 stays ``unknown`` (``solver_unregistered``).
+    """
     profile = resolve_solver_profile(profiles, catalog)
     registry = SolverRegistry(profile)
     for stage in profile.stages:
-        validator = _VALIDATORS.get(stage.stage_id)
+        validator: Validator | None = _VALIDATORS.get(stage.stage_id)
+        if validator is None and stage.stage_id == LAWS_STAGE and local_sat is not None:
+            validator = laws_validator(local_sat, law_encoder)
         if validator is not None:
             registry.register(stage.solver_ref, validator)
     return registry

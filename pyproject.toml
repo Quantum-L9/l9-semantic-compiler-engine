@@ -11,6 +11,9 @@ dependencies = ["PyYAML>=6.0", "jsonschema>=4.20"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "setuptools>=75"]
+# MI-ACTIVATION I1 (Founder D1=1): the local pinned solver that may realize logic-sat/v1 for
+# Stage 7 (LocalSATBinding, validation_binding_only). Optional: the core compiler never imports it.
+solver = ["z3-solver==5.5.0.0"]
 
 [project.scripts]
 l9-semantic-compiler = "l9_semantic_compiler.cli:main"
