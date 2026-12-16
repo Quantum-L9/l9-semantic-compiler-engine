@@ -193,6 +193,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_nonnode_architecture_spec.py \
 		tests/test_observation.py \
 		tests/test_operator_source_projection.py \
+		tests/test_package_digest.py \
 		tests/test_packaging.py \
 		tests/test_phase_f2_declaration_claims.py \
 		tests/test_port_substitution.py \
