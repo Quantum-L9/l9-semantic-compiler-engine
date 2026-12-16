@@ -182,6 +182,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_incremental.py \
 		tests/test_mi_activation_i1_local_sat.py \
 		tests/test_mi_activation_lane_a.py \
+		tests/test_mic_d_enf_stage_enforcement.py \
 		tests/test_missing_node_inputs.py \
 		tests/test_mutation_witness.py \
 		tests/test_narrow_except.py \
