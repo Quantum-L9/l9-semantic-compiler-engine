@@ -291,7 +291,7 @@ _PRE_E3 = {
             "example.yaml": "61468b50430aa00062e67134f0e434e107260561534ebe594221bd9add0b0854",
         },
         "output_digest": "sha256:3ab88fd735ca2498dd85828a82d4a62f3c49e41e4b9ad6581be38d37725a0e45",
-        "receipt_digest": "sha256:d226be1bec8629522c6e512c764f8edb04d6dd0c8af64f969ca5887f12480d6c",
+        "receipt_digest": "sha256:354cdbe7b2b11aa906adfec27589badd7d29de1ad8ff3a5153de8dfd11464530",
     },
     "all_text_targets": {
         "files": {
@@ -301,7 +301,7 @@ _PRE_E3 = {
             "agent.md": "732b9dedb56749bec6b61bbfa699c19eae4e1062d97e6674407f8f2723114ad5",
         },
         "output_digest": "sha256:38f61a7052bb96148a2e63112fb008d3fb4d33c83649f7b83436a83d64edec00",
-        "receipt_digest": "sha256:03bfa5fdaafa32e9a3294978d39893048f29cd13f2d68c5ee6519e57b7e28f11",
+        "receipt_digest": "sha256:22ce7be2153b8de62658a277b0490cd34dcbea23e9a9f7b7462a89f88aae2b02",
     },
 }
 

@@ -107,21 +107,22 @@ BASE_NODE_SELECTION = {
 # field by field (docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-10-RUN-SUBJECT.md). Previous
 # values: closure.json 352e05c0…, suite/conftest.py de605ed4….
 # v0.22.1 restamp: version 0.22.0 -> 0.22.1, version-only (docs/release/v0.22.1/VERSION-RESTAMP.md). Previous values: closure.json fc2aaa2d…, conformance-ir.json 69c66534…, fixture-ir.json 832556ee…, cases 09434268…, requirements 34ef29c8…, BASE_NODE_MANIFEST sha256:a8c82f76…. The suite files are unchanged.
+# v0.23.0 restamp: version 0.22.1 -> 0.23.0, version-only (docs/release/v0.23.0/VERSION-RESTAMP.md). Previous values: closure.json cd353330…, conformance-ir.json 1f599e7e…, fixture-ir.json da6f91b1…, cases 6549b0d0…, requirements fc0940ce…, BASE_NODE_MANIFEST sha256:02a8fdd0…. The other suite files are unchanged.
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "cd353330360914f02fc245204f90443d839a46e46194c47a207a4c9e04c270db"
+        "3a6019dbbbd3d2dc52accd8b380c21d2028c1cd89eb27cce75b375063811fbac"
     ),
     "conformance-ir.json": (
-        "1f599e7e8d4189048ef726b61a9441412978147501b64e90521077148a8f990e"
+        "5db6b12a14fe13b43e180c4b242dae362da89074779dad1e52ea24d5f9fdfd4b"
     ),
     "fixture-ir.json": (
-        "da6f91b113af471128b9167179d85de122e0262363474b5d7abe8bec3b9dedb6"
+        "bd51f4e41342079c35d03c91d97231b506a8d3b88abaf601216e93036b987383"
     ),
     "suite/conftest.py": (
         "0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544"
     ),
     "suite/l9_conformance_cases.json": (
-        "6549b0d04ddd09240d6395fa293812b97ea3346204d8da32ec0c7ee160ae5682"
+        "2b9919054635a6aebf77b1dcbb8334938c44156315ae3f17c1698ff9b0c64bc9"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -131,10 +132,10 @@ BASE_NODE_CLOSURE_FILES = {
     ),
 }
 BASE_NODE_REQUIREMENTS = (
-    "fc0940ce7ab82f596a3e19b8c6ef918fdf0983360e61c73bc0cd4107b8d6781b"
+    "f6e26dab5067aa161253fa3c990be9b72dfef0623917b67352abf58aa2878c6c"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:02a8fdd0e0466fcdfbc212363124b4e1372bf3a9f5157f9666f201fcfb2d51ea"
+    "sha256:da33c9f7780353421a6f4a5a2d73320d1a5759d3708f4f3e0cb4f148d0f80a00"
 )
 
 
