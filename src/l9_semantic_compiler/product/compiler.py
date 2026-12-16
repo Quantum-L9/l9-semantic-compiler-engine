@@ -143,7 +143,12 @@ from ..passes.repository_projection import (
 from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 from ..repo_contracts import REPO_CONTRACTS_FILE
-from .stage_validation import judge_product_build, registry_from_lock
+from .stage_validation import (
+    judge_product_build,
+    profile_from_lock,
+    registry_from_lock,
+    resolve_stage_outcomes,
+)
 
 # The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
 # meaning it implements. Every consumed catalog of a *current* lock must be bound at exactly this
@@ -1274,6 +1279,14 @@ class ProductBuild:
     # ProductManifest or its gate; excluded from equality.
     stage_verdicts: tuple[StageVerdict, ...] = dataclass_field(
         default=(), compare=False
+    )
+    # MI-ACTIVATION-CLOSURE MIC-D-ENF: how the mandatory stage verdicts bear on qualification
+    # (``StageResolution.record``): ``qualified`` only when every mandatory stage passed; every
+    # non-pass mandatory stage with its result and unknown_reason. Evidence beside the build, never
+    # ProductManifest content; excluded from equality. ``resolved`` already reflects the blocking
+    # stages.
+    stage_qualification: Mapping[str, Any] = dataclass_field(
+        default_factory=dict, compare=False
     )
 
 
@@ -2936,7 +2949,15 @@ def compile_product(
     failed_checks = tuple(
         sorted(k for k, passed in required_checks.items() if not passed)
     )
-    resolved = not failed_checks
+    # MIC-D-ENF (Q-MIC1): a mandatory stage the admitted profile marks ``validation.required`` and
+    # whose verdict is ``fail`` or ``invalid`` (a violated mandatory Stage 7 law included) blocks
+    # ``resolved``; one no failed gate check already names is named among the failures. A mandatory
+    # ``unknown`` is recorded as not qualified, with its unknown_reason, and leaves ``resolved``
+    # unchanged: never a pass, and never a failure of every build while its binding is unadmitted.
+    stage_resolution = resolve_stage_outcomes(
+        profile_from_lock(lock, lock_root), stage_verdicts, failed_checks=failed_checks
+    )
+    resolved = not failed_checks and not stage_resolution.blocking
     # Every failed exception requirement is named, and so is every obligation the claimed exception's
     # effective law would leave unmet, so an unbound claim never hides a second defect.
     exception_obligation_failures = (
@@ -2961,6 +2982,7 @@ def compile_product(
     manifest_unresolved = (
         list(unresolved)
         + [f"resolved_manifest_gate:{name}" for name in failed_checks]
+        + list(stage_resolution.failure_names)
         + [f"product_kind_exception:{name}" for name in exception_failures]
         + [
             f"product_kind_exception:effective_obligation:{name}"
@@ -3126,6 +3148,7 @@ def compile_product(
         target_contract_index=target_contract_index,
         target_contract_index_known=True,
         stage_verdicts=stage_verdicts,
+        stage_qualification=stage_resolution.record(),
     )
 
 

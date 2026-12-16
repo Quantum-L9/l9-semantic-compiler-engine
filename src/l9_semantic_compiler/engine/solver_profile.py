@@ -106,6 +106,9 @@ class StageSolver:
     # Digest of the stage's profile entry together with the solver's catalog entry: the exact
     # ruleset the stage is judged under.
     ruleset_digest: str
+    # The profile's own ``validation.required`` for this stage (MIC-D-ENF). True only when the
+    # admitted profile says so; absent or any other value is not mandatory. Never chosen here.
+    required: bool = False
 
     @property
     def constraint_refs(self) -> tuple[str, ...]:
@@ -290,6 +293,7 @@ def resolve_solver_profile(
                 ruleset_digest=digest(
                     {"profile_stage": dict(stage), "catalog_solver": dict(solver)}
                 ),
+                required=validation.get("required") is True,
             )
         )
     ordinals = [s.ordinal for s in stages]
