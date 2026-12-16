@@ -606,7 +606,7 @@ def test_same_commit_same_digest_from_git_archive() -> None:
     assert first == second
     assert first["commit"] == package_digest.resolve_commit(_ROOT, "HEAD")
     assert first["order"] == "code_unit"
-    entries = package_digest.archive_entries(_ROOT, first["commit"])
+    entries = package_digest.tree_entries(_ROOT, first["commit"])
     rows = sorted(
         (
             (path, hashlib.sha256(content).hexdigest(), len(content))
@@ -661,3 +661,45 @@ def test_a_symbolic_link_in_the_package_is_refused(tmp_path: Path) -> None:
     )
     with pytest.raises(package_digest.PackageDigestError, match="symbolic links"):
         package_digest.package_digest(repo, "HEAD")
+
+
+def test_local_export_attributes_cannot_change_the_digest(tmp_path: Path) -> None:
+    """Review finding on #216: ``git archive`` honours ``$GIT_DIR/info/attributes``.
+
+    The override must provably bite on ``git archive`` (control) and leave the digest unchanged.
+    """
+    repo = tmp_path / "repo"
+    package = repo / "src" / "l9_semantic_compiler"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_bytes(b"VERSION = 1\n")
+    (package / "critical.py").write_bytes(b"CRITICAL = True\n")
+    _git(repo, "init", "-q")
+    _git(repo, "add", "src")
+    _git(
+        repo,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "fixture",
+    )
+    before = package_digest.package_digest(repo, "HEAD")
+    info = repo / ".git" / "info"
+    info.mkdir(parents=True, exist_ok=True)
+    (info / "attributes").write_text(
+        "src/l9_semantic_compiler/critical.py export-ignore\n"
+    )
+    archived = subprocess.run(
+        ["git", "-C", str(repo), "archive", "--format=tar", "HEAD", "--", "src"],
+        check=True,
+        capture_output=True,
+    ).stdout
+    assert (
+        b"critical.py" not in archived
+    )  # the override drops the file from git archive
+    after = package_digest.package_digest(repo, "HEAD")
+    assert after == before
+    assert after["files"] == 2

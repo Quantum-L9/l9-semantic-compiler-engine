@@ -10,9 +10,14 @@ a checkout.
 The canonicalization is Website-Bot's ``digestDirectory`` (``src/services/hashing.ts``), with one
 deliberate difference ruled by the master (MC-A448):
 
-* **Input:** the regular files of ``git archive <commit> src/l9_semantic_compiler``, read from git
-  objects and never from a working tree. A symbolic link is refused, as ``collectRegularFiles``
-  refuses one.
+* **Input:** the regular files under ``src/l9_semantic_compiler`` in the commit's tree. They are
+  read as raw tree and blob objects (``git ls-tree -r -z`` and ``git cat-file --batch``), never
+  from a working tree. Neither command applies gitattributes or filters. ``git archive`` does
+  apply them, including ``$GIT_DIR/info/attributes``, so a local ``export-ignore`` could drop a
+  file and change the digest of the same commit. With no export attributes, the file set is
+  exactly ``git archive``'s (for example, there is no ``.gitattributes`` at ``9294e4ef``). A
+  symbolic link (mode 120000) is refused, as ``collectRegularFiles`` refuses one, and so is a
+  submodule entry.
 * **Excluded:** any path with a ``__pycache__`` segment, and any path ending in ``.pyc``
   (``isPackageNoise``).
 * **Path:** relative to the package directory, with ``/`` separators.
@@ -42,11 +47,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 import subprocess
 import sys
-import tarfile
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -104,36 +107,68 @@ def resolve_commit(repo: Path, revision: str) -> str:
     )
 
 
-def archive_entries(repo: Path, commit: str) -> list[tuple[str, bytes]]:
-    """The package's regular files at *commit*, from ``git archive``; a symlink is refused."""
-    raw = _git(repo, "archive", "--format=tar", commit, "--", PACKAGE_PATH)
+_REGULAR_MODES = frozenset({"100644", "100755"})
+
+
+def tree_entries(repo: Path, commit: str) -> list[tuple[str, bytes]]:
+    """The package's regular files at *commit*, read as raw git objects.
+
+    ``ls-tree`` and ``cat-file`` apply no gitattributes and no filters, so nothing outside the
+    commit (``$GIT_DIR/info/attributes``, ``core.attributesFile``) can add or drop a file or change
+    its bytes. A symbolic link or a submodule entry is refused.
+    """
     prefix = f"{PACKAGE_PATH}/"
-    entries: list[tuple[str, bytes]] = []
-    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
-        for member in archive.getmembers():
-            if member.isdir() or member.name == "pax_global_header":
-                continue
-            if not member.name.startswith(prefix):
-                raise PackageDigestError(
-                    f"archive member outside {PACKAGE_PATH}: {member.name}"
-                )
-            relative = member.name[len(prefix) :]
-            if member.issym() or member.islnk():
-                raise PackageDigestError(f"symbolic links are forbidden: {relative}")
-            if not member.isfile():
-                raise PackageDigestError(f"unsupported archive entry: {relative}")
-            handle = archive.extractfile(member)
-            if handle is None:
-                raise PackageDigestError(f"unreadable archive entry: {relative}")
-            entries.append((relative, handle.read()))
-    if not entries:
+    listing = _git(
+        repo, "ls-tree", "-r", "-z", "--full-tree", commit, "--", PACKAGE_PATH
+    )
+    blobs: list[tuple[str, str]] = []
+    for record in listing.split(b"\0"):
+        if not record:
+            continue
+        meta, _, raw_path = record.partition(b"\t")
+        mode, kind, oid = meta.decode().split(" ")
+        path = raw_path.decode("utf-8")
+        if not path.startswith(prefix):
+            raise PackageDigestError(f"tree entry outside {PACKAGE_PATH}: {path}")
+        relative = path[len(prefix) :]
+        if mode == "120000":
+            raise PackageDigestError(f"symbolic links are forbidden: {relative}")
+        if kind != "blob" or mode not in _REGULAR_MODES:
+            raise PackageDigestError(
+                f"unsupported tree entry ({mode} {kind}): {relative}"
+            )
+        blobs.append((relative, oid))
+    if not blobs:
         raise PackageDigestError(f"{PACKAGE_PATH} holds no files at {commit}")
+    try:
+        batch = subprocess.run(
+            ["git", "-C", str(repo), "cat-file", "--batch"],
+            input="".join(f"{oid}\n" for _, oid in blobs).encode(),
+            check=True,
+            capture_output=True,
+        ).stdout
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.decode(errors="replace").strip()
+        raise PackageDigestError(f"git cat-file --batch failed: {detail}") from exc
+    entries: list[tuple[str, bytes]] = []
+    offset = 0
+    for relative, oid in blobs:
+        end = batch.index(b"\n", offset)
+        header = batch[offset:end].decode().split(" ")
+        if len(header) != 3 or header[0] != oid or header[1] != "blob":
+            raise PackageDigestError(
+                f"unreadable blob for {relative}: {' '.join(header)}"
+            )
+        size = int(header[2])
+        start = end + 1
+        entries.append((relative, batch[start : start + size]))
+        offset = start + size + 1
     return entries
 
 
 def package_digest(repo: Path, revision: str) -> dict[str, object]:
     commit = resolve_commit(repo, revision)
-    report = digest_entries(archive_entries(repo, commit))
+    report = digest_entries(tree_entries(repo, commit))
     return {
         "schema": SCHEMA,
         "commit": commit,
