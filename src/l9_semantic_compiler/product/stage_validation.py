@@ -28,6 +28,7 @@ Honesty rules this module keeps (L9-UNKNOWN-001, L9-DEGRADE-001):
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,10 @@ from ..engine.local_sat import Encoder, LocalSATBinding, laws_validator
 from ..engine.solver_profile import (
     FAIL,
     INPUTS_UNRESOLVED,
+    INVALID,
     PASS,
+    UNKNOWN,
+    SolverProfile,
     SolverRegistry,
     StageSolver,
     StageVerdict,
@@ -295,6 +299,148 @@ def judge_product_build(
             registry.judge(stage_id, subject) for stage_id in CANONICAL_STAGE_IDS
         )
     return registry.judge_all({s: subject for s in registry.profile.stage_ids})
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MI-ACTIVATION-CLOSURE MIC-D-ENF (gap G-D): mandatory stage outcomes control resolution
+# ─────────────────────────────────────────────────────────────────────────────
+
+# A decided negative verdict. ``compilation_profiles.yaml`` commits a stage only when its receipt is
+# PASS and ``failed_stage_blocks_downstream_advancement``; ``fail`` and ``invalid`` are the decided
+# non-pass results of the compiler-stage receipt domain.
+BLOCKING_RESULTS = (FAIL, INVALID)
+STAGE_FAILURE_PREFIX = "stage_verdict:"
+
+
+@dataclass(frozen=True)
+class StageResolution:
+    """How the stage verdicts of one build bear on its resolution and qualification.
+
+    - ``blocking``: mandatory stages whose result is ``fail`` or ``invalid``. Each blocks
+      ``resolved`` and qualification (decision Q-MIC1).
+    - ``newly_named``: the blocking stages no failed gate check of the same build already names;
+      they are added to the build's failures as ``stage_verdict:<stage_id>``, so a failure is
+      named once and never hidden.
+    - ``not_qualified``: every mandatory stage that is not ``pass``, with its result and
+      ``unknown_reason``. An ``unknown`` lands here and nowhere else: it is never a pass, and it
+      leaves ``resolved`` unchanged (decision Q-MIC1).
+    - ``mandatory``: the stages the admitted profile marks ``validation.required: true``. With an
+      unresolved profile no stage is known mandatory, so nothing blocks and nothing qualifies.
+    """
+
+    mandatory: tuple[str, ...]
+    blocking: tuple[str, ...]
+    newly_named: tuple[str, ...]
+    not_qualified: tuple[Mapping[str, Any], ...]
+    profile_resolved: bool
+
+    @property
+    def qualified(self) -> bool:
+        return (
+            self.profile_resolved
+            and bool(self.mandatory)
+            and not self.blocking
+            and not self.not_qualified
+        )
+
+    @property
+    def failure_names(self) -> tuple[str, ...]:
+        return tuple(f"{STAGE_FAILURE_PREFIX}{stage}" for stage in self.newly_named)
+
+    def record(self) -> dict[str, Any]:
+        return {
+            "qualified": self.qualified,
+            "profile_resolved": self.profile_resolved,
+            "mandatory_stages": list(self.mandatory),
+            "blocking_stages": list(self.blocking),
+            "not_qualified": [dict(entry) for entry in self.not_qualified],
+        }
+
+
+def _gate_failures_named_by(
+    stage_verdict: StageVerdict, failed_checks: frozenset[str]
+) -> bool:
+    """True only when the verdict's own evidence names a gate check that failed in this build."""
+    evidence = stage_verdict.evidence or {}
+    named = set(evidence.get("failed_checks") or ())
+    named.update(
+        key
+        for key, value in evidence.items()
+        if isinstance(key, str) and value is False
+    )
+    return bool(named & failed_checks)
+
+
+def profile_from_lock(lock: Mapping[str, Any], lock_root: Path) -> SolverProfile | None:
+    """The admitted product-build profile the lock pins, or None when it cannot be established.
+
+    Read from the same exact pinned bytes as :func:`registry_from_lock`; only the profile, never a
+    validator, so the mandatory stage set does not depend on which validators are registered.
+    """
+    try:
+        profiles, catalog = load_pinned_catalogs(lock, lock_root)
+        return resolve_solver_profile(profiles, catalog)
+    except SemanticCompilerError:
+        return None
+
+
+def resolve_stage_outcomes(
+    profile: SolverProfile | None,
+    verdicts: Sequence[StageVerdict],
+    *,
+    failed_checks: Sequence[str] = (),
+) -> StageResolution:
+    """Classify *verdicts* against the mandatory stages of the admitted *profile*.
+
+    Mandatory is read from the profile (``validation.required``), never listed here. A stage the
+    profile does not mark mandatory neither blocks nor counts toward qualification.
+    """
+    if profile is None:
+        return StageResolution(
+            mandatory=(),
+            blocking=(),
+            newly_named=(),
+            not_qualified=(),
+            profile_resolved=False,
+        )
+    mandatory = tuple(s.stage_id for s in profile.stages if s.required)
+    by_stage = {v.stage_id: v for v in verdicts}
+    gate_failed = frozenset(failed_checks)
+    blocking: list[str] = []
+    newly_named: list[str] = []
+    not_qualified: list[dict[str, Any]] = []
+    for stage_id in mandatory:
+        stage_verdict = by_stage.get(stage_id)
+        if stage_verdict is None:
+            # A mandatory stage with no verdict was never judged: unknown, never a pass.
+            not_qualified.append(
+                {
+                    "stage_id": stage_id,
+                    "result": UNKNOWN,
+                    "unknown_reason": INPUTS_UNRESOLVED,
+                }
+            )
+            continue
+        if stage_verdict.result == PASS:
+            continue
+        not_qualified.append(
+            {
+                "stage_id": stage_id,
+                "result": stage_verdict.result,
+                "unknown_reason": stage_verdict.unknown_reason,
+            }
+        )
+        if stage_verdict.result in BLOCKING_RESULTS:
+            blocking.append(stage_id)
+            if not _gate_failures_named_by(stage_verdict, gate_failed):
+                newly_named.append(stage_id)
+    return StageResolution(
+        mandatory=mandatory,
+        blocking=tuple(blocking),
+        newly_named=tuple(newly_named),
+        not_qualified=tuple(not_qualified),
+        profile_resolved=True,
+    )
 
 
 # The canonical stage order, used only to report an unresolved profile stage by stage.
