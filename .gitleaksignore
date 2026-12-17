@@ -26,3 +26,24 @@ c0f369a9242fbc7a704597bfe8026cf85a6f7857:tests/specimens/l9-state-354a177/contra
 c0f369a9242fbc7a704597bfe8026cf85a6f7857:tests/specimens/l9-state-354a177/fixtures/CURSOR_VECTORS.json:generic-api-key:4
 tests/specimens/l9-state-354a177/contracts/STATE_HARNESS_CONTRACTS.yaml:generic-api-key:142
 tests/specimens/l9-state-354a177/fixtures/CURSOR_VECTORS.json:generic-api-key:4
+
+# SCE-GITLEAKS-FP (campaign CTO-STATE-12-17): code-scanning #78, #80 and #82. Each match is the
+# secret_utf8 HMAC key of the public l9-state cursor test vectors, carried byte-exact in specimens
+# 202a630, 281712e and 711da68. Its sha256 (a25e4665f40dd1fe6e0915e7aefc8531ca7cd1dae551111193158fa4d4ddf709)
+# equals the value l9-state#86 ruled a reviewed false positive (l9-state@b60fc2a7
+# fixtures/CURSOR_VECTORS.json:4). Listed fingerprint by fingerprint (file:rule:line, as Core's
+# whole-tree nightly scan reports them); no rule or path disabled.
+tests/specimens/l9-state-202a630/fixtures/CURSOR_VECTORS.json:generic-api-key:4
+tests/specimens/l9-state-281712e/fixtures/CURSOR_VECTORS.json:generic-api-key:4
+tests/specimens/l9-state-711da68/fixtures/CURSOR_VECTORS.json:generic-api-key:4
+
+# SCE-GITLEAKS-FP, extended by the master ruling of 2026-12-17T14:16Z: code-scanning #77, #79 and
+# #81. Each match is the conformance harness's fixture cursor_secret, carried byte-exact in specimens
+# 202a630, 281712e and 711da68. Its sha256 (6a853e0f951400973ed38f0af7fddea3e354a0804f9f4b46120b893db5201209)
+# equals the value l9-state ruled a reviewed false positive at l9-state@b60fc2a7
+# contracts/STATE_HARNESS_CONTRACTS.yaml:143, and the value of the l9-state-354a177 line above
+# (W4-STATE-A1, operator decision D7). Listed fingerprint by fingerprint (file:rule:line); no rule or
+# path disabled.
+tests/specimens/l9-state-202a630/contracts/STATE_HARNESS_CONTRACTS.yaml:generic-api-key:142
+tests/specimens/l9-state-281712e/contracts/STATE_HARNESS_CONTRACTS.yaml:generic-api-key:142
+tests/specimens/l9-state-711da68/contracts/STATE_HARNESS_CONTRACTS.yaml:generic-api-key:142
