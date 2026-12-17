@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import shutil
 import socket
 import subprocess
@@ -267,7 +268,7 @@ def test_the_generated_node_serves_a_state_round_trip(tmp_path: Path) -> None:
             "L9_NODE_SITE": str(site),
             "L9_STATE_MONGO_URI": f"mongodb://127.0.0.1:{port}/?replicaSet=rs-e2e",
             "L9_STATE_MONGO_DATABASE": "l9_state_e2e",
-            "L9_STATE_CURSOR_SECRET": "e2e-cursor-secret-that-is-long-enough",
+            "L9_STATE_CURSOR_SECRET": secrets.token_hex(32),
             "L9_STATE_CONTRACT_CATALOG": str(catalog),
             "L9_REQUIRE_SIGNATURE": "true",
             "L9_SIGNING_KEY": "state-e2e-hmac-key-0001",
