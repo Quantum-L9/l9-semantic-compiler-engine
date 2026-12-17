@@ -58,3 +58,10 @@ unchanged:
 | after, whole tree at the PR head (`gitleaks dir .`) | 0 (`no leaks found`) |
 
 `ruff check` and `ruff format --check` pass on the changed file.
+
+**acceptance test NOT RUN: host denied the run; CI skips it without prerequisites (Repo.mk:102).**
+The prerequisites were provisioned locally (l9-state checkout and venv, mongod 9.0.9), but the session
+host denied the `pytest tests/test_state_runtime_acceptance.py` run. Per CTO ANSWER it was not retried
+in any form. The lane's second acceptance item (a passing run, before and after) is therefore open,
+and merge waits on the master's ruling about how that run gets done. The nearest affected test group
+was not run either, for the same reason.
