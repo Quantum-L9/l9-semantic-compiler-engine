@@ -29,8 +29,8 @@ fingerprint line in l9-state's `.gitleaksignore`.
 3. The specimens and the test file stay byte-exact. Touch no file except `.gitleaksignore` and
    this evidence note.
 4. Re-run gitleaks with the ignore file. Record both runs in the PR body.
-5. Acceptance (narrowed): on the next nightly scan, SCE's gitleaks count goes **7 → 4** and
-   nothing else changes.
+5. Acceptance (as amended by the CTO ANSWERs below): on the next nightly scan, SCE's gitleaks count
+   goes **7 → 1** (6 fingerprints) and nothing else changes.
 
 ## WRITE PATHS
 
@@ -80,15 +80,28 @@ The proof failed for 4 of 7, so the lane stopped and asked. The CTO answered:
 - (c) `tests/test_state_runtime_acceptance.py:270` (key `L9_STATE_CURSOR_SECRET`) has no reviewed
   precedent. It is not ignored; it is out of this lane's scope and sent to the master for triage.
 
+## Extension (CTO ANSWER, master ruling 2026-12-17T14:16Z)
+
+(b) approved: the lane is extended to the 3 exact
+`tests/specimens/l9-state-{202a630,281712e,711da68}/contracts/STATE_HARNESS_CONTRACTS.yaml:142`
+fingerprints. Precedent, proven by sha256 before adding them:
+
+| Precedent value | sha256 |
+|---|---|
+| l9-state@b60fc2a7 `contracts/STATE_HARNESS_CONTRACTS.yaml:143` (l9-state's recorded false positive) | 6a853e0f…01209 |
+| SCE `tests/specimens/l9-state-354a177/contracts/STATE_HARNESS_CONTRACTS.yaml:142` (already ignored, W4-STATE-A1 / D7) | 6a853e0f…01209 |
+| the 3 SCE hits at `contracts/STATE_HARNESS_CONTRACTS.yaml:142` | 6a853e0f…01209 |
+
+Acceptance is 6 fingerprints and gitleaks 7 → 1. (c) stays out of this PR; it becomes the separate
+lane SCE-TEST-SECRET-FIX.
+
 ## Result (step 4)
 
-Same command after the change: 4 findings, exactly the before set minus the three
-`fixtures/CURSOR_VECTORS.json:generic-api-key:4` fingerprints.
+Same command after the change: 1 finding, exactly the before set minus the 6 ignored fingerprints.
 
 ```
 before (7): 202a630 contracts:142, 202a630 CURSOR_VECTORS:4, 281712e contracts:142,
             281712e CURSOR_VECTORS:4, 711da68 contracts:142, 711da68 CURSOR_VECTORS:4,
             tests/test_state_runtime_acceptance.py:270
-after  (4): 202a630 contracts:142, 281712e contracts:142, 711da68 contracts:142,
-            tests/test_state_runtime_acceptance.py:270
+after  (1): tests/test_state_runtime_acceptance.py:270
 ```
