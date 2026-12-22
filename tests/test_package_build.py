@@ -185,8 +185,9 @@ def test_every_stage_runs_through_the_cli_and_the_package_is_built_unrealized(
     code, built = _cli(
         capsys, "product-build", *stage, "--output-dir", str(out / "product")
     )
-    # Product-owned source has no admitted provenance record (W2-3), so the manifest is not
-    # `resolved`; that gate does not stop a build (`manifest_gate_failures`).
+    # This product is not a git checkout, so no committed bytes attest its source (CNV-17) and the
+    # manifest is not `resolved`; that gate does not stop a build (`manifest_gate_failures`). The
+    # committed case is tests/test_dependency_closure.py.
     assert code == 2
     assert built["unresolved"] == [
         "resolved_manifest_gate:repository_structure_realized"

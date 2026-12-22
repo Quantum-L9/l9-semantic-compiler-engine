@@ -21,6 +21,10 @@ The compiler side is ``src/l9_semantic_compiler/product/birth_closure.py:81-88``
 ``birth-closure --output-dir OUT`` writes the closure under ``OUT/conformance/``, every path in
 ``closure.json`` relative to that directory.
 
+A dependency's ``l9.conformance-closure/v2`` (l9-conformance ADR-002, docs/adr/0014) is laid out the
+same way. Its subject is inside the closure, so it names ``subject.dir`` and ``subject.manifest``
+where v1 names the node artifact, and it has no driver harness to look for in the product copy.
+
 Usage::
 
     python tools/runner_workdir.py BIRTH_CLOSURE_OUT PRODUCT_ROOT WORK
@@ -49,13 +53,10 @@ WORK_CLOSURE_FILE = "closure/closure.json"
 WORK_PRODUCT_DIR = "product"
 CONFORMANCE_DIR = "conformance"
 CLOSURE_SCHEMA = "l9.conformance-closure/v1"
-CLOSURE_PATH_FIELDS = (
-    "ir",
-    "fixture_ir",
-    "suite_dir",
-    "artifact_dir",
-    "artifact_manifest",
-)
+CLOSURE_SCHEMA_V2 = "l9.conformance-closure/v2"
+_COMMON_PATH_FIELDS = ("ir", "fixture_ir", "suite_dir")
+CLOSURE_PATH_FIELDS = (*_COMMON_PATH_FIELDS, "artifact_dir", "artifact_manifest")
+SUBJECT_PATH_FIELDS = ("dir", "manifest")
 
 
 class Refused(Exception):
@@ -94,21 +95,8 @@ def _load_json(path: Path) -> Any:
         raise Refused(f"{path}: unparseable JSON: {exc}") from exc
 
 
-def check(birth_closure_out: Path, product_root: Path, work: Path) -> Path:
-    """Check every input the runner's layout needs; return the closure directory to copy."""
-    if work.exists():
-        raise Refused(f"work directory {work} already exists")
-    closure_dir = birth_closure_out / CONFORMANCE_DIR
-    closure_file = closure_dir / "closure.json"
-    if not closure_file.is_file() or closure_file.is_symlink():
-        raise Refused(f"no regular closure.json at {closure_file}")
-    document = _load_json(closure_file)
-    if not isinstance(document, dict) or document.get("schema") != CLOSURE_SCHEMA:
-        raise Refused(f"closure.json schema is not {CLOSURE_SCHEMA}")
-    for field in CLOSURE_PATH_FIELDS:
-        _contained(closure_dir, document.get(field), f"closure.{field}")
-    if not product_root.is_dir():
-        raise Refused(f"product root {product_root} is not a directory")
+def _check_harness_root(document: dict[str, Any], product_root: Path) -> None:
+    """The product copy holds the driver harness a node closure names."""
     driver = document.get("driver_factory")
     if not isinstance(driver, dict):
         raise Refused("closure.driver_factory is missing")
@@ -119,6 +107,35 @@ def check(birth_closure_out: Path, product_root: Path, work: Path) -> Path:
         raise Refused(
             f"closure.driver_factory.harness_root: {harness_root} is not a directory"
         )
+
+
+def check(birth_closure_out: Path, product_root: Path, work: Path) -> Path:
+    """Check every input the runner's layout needs; return the closure directory to copy."""
+    if work.exists():
+        raise Refused(f"work directory {work} already exists")
+    closure_dir = birth_closure_out / CONFORMANCE_DIR
+    closure_file = closure_dir / "closure.json"
+    if not closure_file.is_file() or closure_file.is_symlink():
+        raise Refused(f"no regular closure.json at {closure_file}")
+    document = _load_json(closure_file)
+    schema = document.get("schema") if isinstance(document, dict) else None
+    if schema not in (CLOSURE_SCHEMA, CLOSURE_SCHEMA_V2):
+        raise Refused(
+            f"closure.json schema is not {CLOSURE_SCHEMA} or {CLOSURE_SCHEMA_V2}"
+        )
+    dependency = schema == CLOSURE_SCHEMA_V2
+    for field in _COMMON_PATH_FIELDS if dependency else CLOSURE_PATH_FIELDS:
+        _contained(closure_dir, document.get(field), f"closure.{field}")
+    if not product_root.is_dir():
+        raise Refused(f"product root {product_root} is not a directory")
+    if dependency:
+        subject = document.get("subject")
+        if not isinstance(subject, dict):
+            raise Refused("closure.subject is missing")
+        for field in SUBJECT_PATH_FIELDS:
+            _contained(closure_dir, subject.get(field), f"closure.subject.{field}")
+    else:
+        _check_harness_root(document, product_root)
     target = work.resolve()
     for name, source in (
         ("product root", product_root),

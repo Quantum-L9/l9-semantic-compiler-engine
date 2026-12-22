@@ -1,0 +1,11 @@
+revision: synthetic.tally/invariants@v1
+invariants:
+- id: TALLY-SUM-001
+  statement: The total is the sum of the entries.
+  verification_class: fixture_replay
+- id: TALLY-RESUME-001
+  statement: A tally that starts from an earlier total adds to it.
+  verification_class: fixture_replay
+- id: TALLY-REJECT-001
+  statement: Entries that are not whole numbers are rejected as a result, and nothing is raised.
+  verification_class: fixture_replay

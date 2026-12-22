@@ -1,0 +1,221 @@
+"""The compiled dependency closure, loaded and executed by l9-conformance itself (docs/adr/0014).
+
+The closure is produced through the real CLI (``tests/synthetic_dependency_product.py``) and laid out
+with ``tools/runner_workdir.py``; the runner is the conformance owner's own code, run in its own
+interpreter. The compiler repository depends on neither.
+
+Prerequisite, declared as the State acceptance declares its own:
+
+* ``L9_CONFORMANCE_PYTHON`` -- an interpreter with ``l9-conformance`` (a revision that reads
+  ``l9.conformance-closure/v2``) and pytest installed.
+
+Without it the tests skip and name the variable. ``L9_CONFORMANCE_REQUIRED=1`` makes its absence a
+failure. Nothing here substitutes for the runner: a green run means it executed the cases.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+import synthetic_dependency_product as sdp
+from test_dependency_closure import RESUMES, _build, _case
+from test_product import _canonical_authority_store
+
+from l9_semantic_compiler.cli import main
+
+_SPEC = importlib.util.spec_from_file_location(
+    "runner_workdir", sdp.ROOT / "tools/runner_workdir.py"
+)
+runner_workdir = importlib.util.module_from_spec(_SPEC)  # type: ignore[arg-type]
+_SPEC.loader.exec_module(runner_workdir)  # type: ignore[union-attr]
+
+# The runner's own entry point for a work directory, against a catalog this test supplies.
+_RUN = """
+import json, sys
+from pathlib import Path
+from l9_conformance.runner import ClosureRunRequest, RunnerRefusal, run_closure
+work, catalog = Path(sys.argv[1]), sys.argv[2]
+extra = {"catalog_index": Path(catalog)} if catalog else {}
+try:
+    receipt = run_closure(ClosureRunRequest(
+        closure_path=work / "closure/closure.json", product_root=work / "product",
+        timeout_seconds=60.0, reproduction="test", **extra))
+except RunnerRefusal as exc:
+    print(json.dumps({"refused": str(exc)}))
+else:
+    print(json.dumps(receipt))
+"""
+
+
+def _unavailable(reason: str) -> None:
+    if os.environ.get("L9_CONFORMANCE_REQUIRED") == "1":
+        pytest.fail(f"the conformance runner is required but unavailable: {reason}")
+    pytest.skip(reason)
+
+
+@pytest.fixture(scope="module")
+def runner() -> Path:
+    declared = os.environ.get("L9_CONFORMANCE_PYTHON")
+    if not declared or not Path(declared).is_file():
+        _unavailable(
+            "l9-conformance interpreter not provided: set L9_CONFORMANCE_PYTHON"
+        )
+    probe = subprocess.run(
+        [
+            str(declared),
+            "-c",
+            "from l9_conformance.closure import CLOSURE_SCHEMA_V2; print(CLOSURE_SCHEMA_V2)",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    if probe.stdout.strip() != "l9.conformance-closure/v2":
+        _unavailable(
+            "the l9-conformance of L9_CONFORMANCE_PYTHON does not read "
+            f"l9.conformance-closure/v2: {probe.stderr.strip()[-300:]}"
+        )
+    return Path(str(declared))
+
+
+@pytest.fixture(scope="module")
+def store(tmp_path_factory) -> Path:
+    return _canonical_authority_store(tmp_path_factory.mktemp("authority"))
+
+
+def _run(runner: Path, tmp_path: Path, store: Path, **edits: Any) -> dict[str, Any]:
+    product = sdp.write_product(tmp_path, store, **edits)
+    out = tmp_path / "out"
+    assert main(_build(product, store, out, "--source-revision", product.commit)) == 0
+    work = runner_workdir.assemble(out, product.root, tmp_path / "work")
+    index = str(product.catalog / "catalog/INDEX.yaml") if product.catalog else ""
+    done = subprocess.run(
+        [str(runner), "-c", _RUN, str(work), index],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout.splitlines()[-1])
+
+
+def _verdicts(receipt: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    """(law ref -> obligation verdict, case id -> case verdict)."""
+    outcome = receipt["observation_or_outcome"]
+    laws: dict[str, str] = {}
+    cases: dict[str, str] = {}
+    for obligation in outcome["obligations"]:
+        for law in obligation["governing_laws"]:
+            laws[law["law_ref"]] = obligation["verdict"]
+        for case in obligation["cases"]:
+            cases[case["case_id"]] = case["verdict"]
+    return laws, cases
+
+
+def test_the_runner_loads_and_executes_the_compiled_closure(
+    runner, tmp_path, store, capsys
+):
+    receipt = _run(runner, tmp_path, store)
+    assert "refused" not in receipt, receipt
+    laws, cases = _verdicts(receipt)
+    assert cases == {RESUMES: "pass", "W-SUM": "pass", "W-REJECT": "pass"}
+    assert {laws[law] for law in sdp.LAWS} == {"pass"}
+    # What fixture replay cannot prove stays open: never a pass.
+    assert {laws[law] for law in sdp.PROFILE_LAWS} == {"unresolved"}
+    assert receipt["observation_or_outcome"]["overall_verdict"] == "unresolved"
+
+
+def test_a_wrong_expectation_fails(runner, tmp_path, store, capsys):
+    def fixture(document):
+        document["witnesses"][0]["expected"][1]["operand"] = 11
+
+    laws, cases = _verdicts(_run(runner, tmp_path, store, fixture=fixture))
+    assert cases["W-SUM"] == "fail" and cases["W-REJECT"] == "pass"
+    assert laws["TALLY-SUM-001"] == "fail" and laws["TALLY-REJECT-001"] == "pass"
+
+
+def test_a_defective_product_fails_its_multi_step_case(runner, tmp_path, store, capsys):
+    """The other direction: the expectations hold and the product is wrong."""
+
+    def source(root: Path) -> None:
+        path = root / f"src/{sdp.PACKAGE}/core/service.py"
+        path.write_text(path.read_text().replace("prior + sum", "sum"))
+
+    laws, cases = _verdicts(_run(runner, tmp_path, store, source=source))
+    assert cases[RESUMES] == "fail" and cases["W-SUM"] == "pass"
+    assert laws["TALLY-RESUME-001"] == "fail"
+
+
+def test_an_inexpressible_case_stays_unresolved(runner, tmp_path, store, capsys):
+    def fixture(document):
+        step = _case(document, RESUMES)["when"]["steps"][0]
+        step["context"] = {"tenant_ref": "t", "principal_ref": "p"}
+
+    laws, cases = _verdicts(_run(runner, tmp_path, store, fixture=fixture))
+    assert RESUMES not in cases or cases[RESUMES] == "unresolved"
+    assert laws["TALLY-RESUME-001"] == "unresolved"
+    assert laws["TALLY-SUM-001"] == "unresolved"
+    assert laws["TALLY-REJECT-001"] == "pass"
+
+
+def test_a_v2_fixture_ir_is_accepted(runner, tmp_path, store, capsys):
+    def fixture(document):
+        document["schema"] = "l9.fixture-ir/v2"
+
+    receipt = _run(runner, tmp_path, store, fixture=fixture)
+    assert "refused" not in receipt, receipt
+    assert set(_verdicts(receipt)[1].values()) == {"pass"}
+
+
+def test_a_closure_without_a_bound_profile_is_executed_and_not_birth_passable(
+    runner, tmp_path, store, capsys
+):
+    receipt = _run(runner, tmp_path, store, bind_profile=False)
+    assert "refused" not in receipt, receipt
+    outcome = receipt["observation_or_outcome"]
+    assert outcome["overall_verdict"] == "pass"
+    assert outcome["birth_gate"]["birth_passable"] is False
+
+
+def test_a_closure_whose_ir_lost_a_profile_obligation_is_refused_by_the_runner(
+    runner, tmp_path, store, capsys
+):
+    """The coverage rule the compiler's IR obligations exist for, on the runner's side."""
+    product = sdp.write_product(tmp_path, store)
+    out = tmp_path / "out"
+    assert main(_build(product, store, out, "--source-revision", product.commit)) == 0
+    base = out / "conformance"
+    ir = json.loads((base / "conformance-ir.json").read_text())
+    dropped = next(iter(sdp.PROFILE_LAWS))
+    lost = {o["id"] for o in ir["obligations"] if o["governing_refs"] == [dropped]}
+    ir["obligations"] = [o for o in ir["obligations"] if o["id"] not in lost]
+    ir["unresolved"] = [u for u in ir["unresolved"] if u["obligation_ref"] not in lost]
+    raw = (json.dumps(ir, sort_keys=True, indent=1) + "\n").encode()
+    (base / "conformance-ir.json").write_bytes(raw)
+    closure = json.loads((base / "closure.json").read_text())
+    closure["ir_digest"] = sdp.sha256(raw)
+    (base / "closure.json").write_text(json.dumps(closure))
+    work = runner_workdir.assemble(out, product.root, tmp_path / "work")
+    assert product.catalog is not None
+    done = subprocess.run(
+        [
+            str(runner),
+            "-c",
+            _RUN,
+            str(work),
+            str(product.catalog / "catalog/INDEX.yaml"),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert dropped in json.loads(done.stdout.splitlines()[-1])["refused"]

@@ -1,0 +1,790 @@
+"""The ``l9.conformance-closure/v2`` of a ``dependency`` product (docs/adr/0014).
+
+Contract: l9-conformance ADR-002, "Contract for the compiler (normative)". That ADR is Proposed, so
+everything its form decides is here and in the three passes this module drives:
+:mod:`..passes.local_call_table` (the case table), :mod:`..passes.dependency_subject` (the bound
+source) and :mod:`..passes.profile_obligations` (what the bound profiles require).
+:mod:`.birth_closure` decides only when to call it.
+
+What it does not do: import or run product code, require a conformance driver or a harness surface,
+read a node artifact, or decide an expected value.
+
+One Foundation gap is stated, not hidden. ``l9.schema/fixture-ir`` (@1 and @2) describes a Gate
+product: ``interface_surface.actions`` has at least one entry and every case operation is one of
+them. A dependency's operations are its public programmatic surfaces, and the conformance contract
+refuses a Gate action in its fixture IR. The emitted document therefore has ``actions: []`` and case
+operations that are surface ids, which is the one respect in which it departs from that schema.
+:func:`_interface_view` lets every rule of the schema still be checked, with the surfaces standing
+where the schema has actions, and :data:`FIXTURE_IR_GAP` is recorded in the birth requirements.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from ..engine.canonical import digest, digest_bytes
+from ..engine.errors import SemanticCompilerError
+from ..passes.birth_ready import verify_package_birth_ready
+from ..passes.closure import closure_digest
+from ..passes.conformance_ir import conformance_ir_violations, derive_conformance_ir
+from ..passes.dependency_subject import DependencySubject, compose_subject, evidence
+from ..passes.fixture_ir import FixtureEvidence, fixture_ir_violations
+from ..passes.fixture_lowering import (
+    FIXTURE_IR_SCHEMA_V2,
+    FIXTURE_IR_V2_KEY,
+    Refusal,
+    lower_declared_witnesses,
+    lower_fixture_ir,
+    lower_interface_surface,
+)
+from ..passes.harness_surface import (
+    HARNESS_SURFACE_SCHEMA_V2,
+    harness_surface_violations,
+)
+from ..passes.implementation import verify_source_coordinate
+from ..passes.local_call_table import (
+    CASES_FILE,
+    SUITE_BINDING,
+    SURFACES_BLOCK,
+    case_table,
+    mark_inexpressible,
+    split_target,
+    surface_bindings,
+)
+from ..passes.node_birth import CI_FILE, REPO_MK_FILE, REPO_TARGET, ci_consumer, repo_mk
+from ..passes.product_authored_source import (
+    product_authored_active,
+    product_authored_records,
+)
+from ..passes.profile_obligations import profile_laws
+from .compiler import (
+    ImplementationBuild,
+    PackageBuild,
+    ProductBuild,
+    RepoContractsBuild,
+    SemanticCompiler,
+    _attested_paths,
+    _declared_root_files,
+    compile_package,
+    compile_repo_contracts,
+)
+from .rehearsal import (
+    HARNESS_SURFACE_V2_KEY,
+    _refusal,
+    _target_contracts,
+    bound_fixture_sets,
+    product_gate_refusals,
+    profile_bindings,
+    resolve_conformance_files,
+)
+
+DEPENDENCY_KIND = "dependency"
+CLOSURE_SCHEMA_V2 = "l9.conformance-closure/v2"
+IR_FILE = "conformance-ir.json"
+FIXTURE_IR_FILE = "fixture-ir.json"
+SUITE_DIR = "suite"
+SUBJECT_DIR = "subject"
+SUBJECT_MANIFEST_FILE = "subject-manifest.yaml"
+SUBJECT_EVIDENCE_FILE = "subject-evidence.json"
+PACKAGE_DIR = "package"
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+_WITNESSES_FIELD = "workflow-spec: validation.witnesses"
+
+FIXTURE_IR_GAP: dict[str, str] = {
+    "code": "fixture_ir_states_no_programmatic_surface",
+    "field": "fixture_ir.interface_surface.actions",
+    "owner": "Quantum-L9/.github",
+    "detail": "l9.schema/fixture-ir requires at least one interface action and admits no other "
+    "case operation; this fixture IR carries none and its case operations are the product's "
+    "public programmatic surface ids",
+}
+
+
+@dataclass
+class DependencyConformance:
+    """What one dependency closure is made of, or the typed refusals that leave it unbuilt."""
+
+    refusals: list[dict[str, str]] = field(default_factory=list)
+    # path under conformance/ -> bytes; closure.json excluded
+    files: dict[str, bytes] = field(default_factory=dict)
+    closure: dict[str, Any] = field(default_factory=dict)
+    package: PackageBuild | None = None
+    birth_package: RepoContractsBuild | None = None
+    # merged into birth-requirements.json
+    conformance_requirements: dict[str, Any] = field(default_factory=dict)
+    birth_ready: dict[str, Any] | None = None
+
+
+def _json_bytes(document: Any) -> bytes:
+    return (
+        json.dumps(document, sort_keys=True, indent=1, ensure_ascii=False) + "\n"
+    ).encode()
+
+
+def workflow_witnesses(workflow: Any) -> list[Any]:
+    """The WorkflowSpec's declared ``validation.witnesses``; empty when it declares none."""
+    validation = workflow.get("validation") if isinstance(workflow, Mapping) else None
+    witnesses = validation.get("witnesses") if isinstance(validation, Mapping) else None
+    return list(witnesses) if isinstance(witnesses, list) else []
+
+
+def declares_cases(topology: Mapping[str, Any], workflow: Any) -> bool:
+    """Whether the product declares any conformance case this closure could be lowered from.
+
+    A dependency that declares none keeps the refusal shape frozen for the factory (CTO DIRECTIVE
+    DEP-C; ``tests/test_dependency_realization_seam.py``), which names a driver and a harness
+    surface. Removing that fork needs an operator ruling (docs/adr/0014).
+    """
+    conformance = topology.get("conformance")
+    refs = (
+        conformance.get("fixture_case_refs")
+        if isinstance(conformance, Mapping)
+        else None
+    )
+    return bool(refs) or bool(workflow_witnesses(workflow))
+
+
+def source_coordinate(
+    source_revision: str | None, repository: Mapping[str, Any]
+) -> tuple[str | None, list[dict[str, str]]]:
+    """``<repository id>@<40-hex commit>`` of the supplied revision, or a typed refusal.
+
+    A bare commit is a commit of the RepositorySpec's own repository. A coordinate is taken only
+    when it names that repository. An absent revision is refused by the caller.
+    """
+    supplied = (source_revision or "").strip()
+    if not supplied:
+        return None, []
+    identity = (repository.get("repository") or {}).get("id")
+    named, separator, commit = supplied.rpartition("@")
+    if (
+        isinstance(identity, str)
+        and identity
+        and _COMMIT.fullmatch(commit)
+        and (named == identity if separator else True)
+    ):
+        return f"{identity}@{commit}", []
+    return None, [
+        _refusal(
+            "inputs",
+            "source_revision_not_a_source_coordinate",
+            "--source-revision",
+            f"{supplied!r} is neither a 40-hex commit nor {identity}@<40-hex commit>",
+        )
+    ]
+
+
+def _staged(stage: str, refusals: Sequence[Refusal]) -> list[dict[str, str]]:
+    return [_refusal(stage, r.code, r.field, r.detail) for r in refusals]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cases: the product's fixture documents and the witnesses they declare
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class _Cases:
+    """Lowers the ``witnesses`` block of the fixture documents to ordinary fixture cases."""
+
+    operations: list[str]
+    law_refs: list[str] = field(default_factory=list)
+
+    def prepare(self, documents: list[Any]) -> tuple[list[Any], list[dict[str, str]]]:
+        # A case may cite a law of any set (ADR-0008), so the laws of every document are known
+        # before any witness is lowered.
+        self.law_refs = []
+        for document in documents:
+            laws = document.get("law_index") if isinstance(document, Mapping) else None
+            for law in laws if isinstance(laws, list) else []:
+                ref = law.get("law_ref") if isinstance(law, Mapping) else None
+                if isinstance(ref, str):
+                    self.law_refs.append(ref)
+        prepared: list[Any] = []
+        refusals: list[dict[str, str]] = []
+        for document in documents:
+            if not isinstance(document, Mapping):
+                refusals.append(
+                    _refusal(
+                        "fixtures",
+                        "fixture_document_malformed",
+                        "conformance.fixture_case_refs",
+                        "a fixture-case document is not a mapping",
+                    )
+                )
+                prepared.append({})
+                continue
+            rest = {k: v for k, v in document.items() if k != "witnesses"}
+            if "witnesses" in document:
+                lowered = lower_declared_witnesses(
+                    document["witnesses"],
+                    law_refs=self.law_refs,
+                    operations=self.operations,
+                )
+                refusals.extend(_staged("fixtures", lowered.refusals))
+                # An under-declared witness cannot be a fixture case: the fixture IR has no way to
+                # state one without an assertion, and none is invented. Dropping it would let its
+                # law pass on the remaining cases, so the document is refused.
+                refusals.extend(
+                    _refusal(
+                        "fixtures",
+                        "declared_witness_unresolved",
+                        f"witnesses({entry['witness_ref']})",
+                        ", ".join(entry["reasons"]),
+                    )
+                    for entry in lowered.unresolved
+                )
+                cases = rest.get("fixture_cases", [])
+                if isinstance(cases, list):
+                    rest["fixture_cases"] = [*cases, *lowered.cases]
+                rest.setdefault("unresolved", [])
+            prepared.append(rest)
+        return prepared, refusals
+
+
+def witness_coverage(
+    witnesses: list[Any],
+    cases: Sequence[Mapping[str, Any]],
+    *,
+    law_refs: Sequence[str],
+    operations: Sequence[str],
+) -> dict[str, Any]:
+    """Which WorkflowSpec witnesses a fixture case carries, and why each other one is unresolved.
+
+    A case carries a witness when its id is the witness id or its provenance names
+    ``witness:<id>``. Nothing here makes a witness a case: the closure binds the fixture document
+    the cases were lowered from, and a WorkflowSpec witness is not in it.
+    """
+    lowering = lower_declared_witnesses(
+        witnesses, law_refs=law_refs, operations=operations
+    )
+    reasons = {u["witness_ref"]: u["reasons"] for u in lowering.unresolved}
+    ids = [*reasons, *(c["id"] for c in lowering.cases)]
+    carried: dict[str, list[str]] = {}
+    for case in cases:
+        # Read before the fixture-IR rules have judged the cases, so nothing is assumed of them.
+        case_id = case.get("id") if isinstance(case, Mapping) else None
+        provenance = case.get("provenance") if isinstance(case, Mapping) else None
+        origin = (
+            provenance.get("derivation_ref")
+            if isinstance(provenance, Mapping)
+            else None
+        )
+        for witness in {case_id, str(origin or "").removeprefix("witness:")} & set(ids):
+            carried.setdefault(str(witness), []).append(str(case_id))
+    unresolved = [
+        {
+            "witness_ref": witness,
+            "result": "unresolved",
+            "reasons": reasons.get(witness)
+            or ["witness_not_carried_by_a_fixture_document"],
+        }
+        for witness in sorted(set(ids) - set(carried))
+    ]
+    return {
+        "source": _WITNESSES_FIELD,
+        "declared": len(witnesses),
+        "carried": {k: carried[k] for k in sorted(carried)},
+        "unresolved": unresolved,
+        "malformed": [
+            {"code": r.code, "field": r.field, "detail": r.detail}
+            for r in lowering.refusals
+        ],
+    }
+
+
+def _interface_view(
+    fixture_ir: Mapping[str, Any], surfaces: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
+    """*fixture_ir* with the public surfaces where the schema has interface actions; validation only.
+
+    ``effect_class`` is a placeholder: a surface declares none. It is ``read_observation`` so that
+    an observation, which already leaves its case unresolved, is not reported a second time.
+    """
+    return {
+        **fixture_ir,
+        "interface_surface": {
+            **fixture_ir["interface_surface"],
+            "actions": [
+                {
+                    "action_ref": s["id"],
+                    "request_contract_ref": s["contract_ref"],
+                    "result_contract_ref": s["contract_ref"],
+                    "effect_class": "read_observation",
+                }
+                for s in surfaces
+            ],
+        },
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Subject: product source plus the package build
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _subject(
+    package: PackageBuild,
+    repository: Mapping[str, Any],
+    repo_root: Path,
+    revision: str,
+) -> tuple[DependencySubject | None, list[dict[str, str]]]:
+    emission = package.manifest["emission"]
+    planned = {str(a["path"]) for a in emission["artifacts"]}
+    provenanced = (
+        product_authored_records(
+            repository,
+            repo_root,
+            _declared_root_files(
+                repository.get("repository_structure") or {}, repo_root
+            ),
+            _attested_paths(repo_root),
+        )
+        if product_authored_active()
+        else {}
+    )
+    subject, refusals = compose_subject(
+        emission,
+        {
+            a.relative_path: a.content
+            for a in package.plan.artifacts
+            if a.relative_path in planned
+        },
+        repo_root=repo_root,
+        source_revision=revision,
+        provenanced=provenanced,
+    )
+    return subject, _staged("subject", refusals)
+
+
+def _callable_refusals(
+    bindings: Mapping[str, str], subject: DependencySubject, repo_root: Path
+) -> list[dict[str, str]]:
+    """Every bound target must be one top-level definition of a product-owned subject module."""
+    refusals: list[dict[str, str]] = []
+    for surface, target in sorted(bindings.items()):
+        module, name = split_target(target)
+        stem = module.replace(".", "/")
+        where = f"{SURFACES_BLOCK}.{surface}"
+        found = [
+            path
+            for path in (f"{stem}.py", f"{stem}/__init__.py")
+            if path in subject.files
+        ]
+        if len(found) != 1:
+            refusals.append(
+                _refusal(
+                    "subject",
+                    "local_call_binding_outside_subject",
+                    where,
+                    f"{module} is {len(found)} modules of the bound subject",
+                )
+            )
+            continue
+        problem = verify_source_coordinate(
+            f"{subject.source_paths[found[0]]}::{name}", repo_root
+        )
+        if problem is not None:
+            refusals.append(
+                _refusal(
+                    "subject",
+                    "local_call_callable_not_defined",
+                    where,
+                    f"{target}: {problem[1].replace('implementation_ref ', '')}",
+                )
+            )
+    return refusals
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Birth package: the repository files every born repository carries
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _birth_package(
+    product: ProductBuild,
+    package: PackageBuild,
+    repository: Mapping[str, Any],
+    paths: Mapping[str, Path],
+) -> tuple[RepoContractsBuild, list[dict[str, Any]]]:
+    emission = package.manifest["emission"]
+    kind = (product.product_manifest.get("product") or {}).get("kind")
+    emitted: list[tuple[str, str, Any]] = [(CI_FILE, "json", ci_consumer(kind))]
+    make, unknowns = repo_mk(
+        repository,
+        {"pyproject": emission["installable_artifact"]},
+        package=emission["import_package"],
+        entrypoint=False,
+        product_kind=kind,
+    )
+    if make is not None:
+        emitted.append((REPO_MK_FILE, REPO_TARGET, make))
+    build = compile_repo_contracts(
+        product,
+        topology_path=paths["topology_path"],
+        repository_path=paths["repository_path"],
+        workflow_path=paths["workflow_path"],
+        authority_lock_path=paths["authority_lock_path"],
+        emitted=emitted,
+    )
+    return build, sorted([*unknowns, *build.unknowns], key=lambda u: str(u["field"]))
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The closure
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _closure_schema_binding(
+    record: Mapping[str, Any], fixture_schema: str
+) -> dict[str, Any]:
+    """The bindings of the schemas this closure carries; ``fixture_ir`` names the emitted one.
+
+    The runner requires ``schemas.fixture_ir.ref`` to be the fixture IR's own schema. No harness
+    surface is part of the closure, so no harness-surface schema is bound.
+    """
+    schemas = {
+        k: v
+        for k, v in record["schemas"].items()
+        if k not in ("harness_surface", HARNESS_SURFACE_V2_KEY)
+    }
+    successor = schemas.pop(FIXTURE_IR_V2_KEY, None)
+    if fixture_schema == FIXTURE_IR_SCHEMA_V2 and successor is not None:
+        schemas["fixture_ir"] = successor
+    return {**record, "schemas": schemas}
+
+
+def compile_dependency_conformance(
+    *,
+    topology: Mapping[str, Any],
+    workflow: Any,
+    paths: Mapping[str, Path],
+    product: ProductBuild,
+    implementation: ImplementationBuild | None,
+    source_revision: str | None,
+    authority_revision: str,
+    schemas: Mapping[str, Mapping[str, Any]],
+    schema_binding: Callable[[str], Mapping[str, Any]],
+    strict: bool = False,
+) -> DependencyConformance:
+    """Build the dependency closure in memory, or collect every typed refusal met.
+
+    *paths* are the ``topology_path``, ``repository_path``, ``workflow_path`` and
+    ``authority_lock_path`` inputs. *implementation* is the realizable Stage 14 build, or None when
+    the caller already holds its refusal. *schemas* are the bound candidate schemas.
+    *schema_binding* renders the closure's schema-binding record for one fixture-IR schema.
+    """
+    result = DependencyConformance()
+    refusals = result.refusals
+    repo_root = paths["repository_path"].resolve().parent
+    repository = yaml.safe_load(paths["repository_path"].read_text())
+    manifest = product.product_manifest
+    conformance = topology.get("conformance") or {}
+    profile_refs = list(conformance.get("profile_refs") or [])
+    interfaces = manifest.get("interfaces") or {}
+    surfaces = [
+        s
+        for s in interfaces.get("public_programmatic_surfaces") or []
+        if isinstance(s, Mapping)
+    ]
+    operations = [str(s.get("id")) for s in surfaces]
+
+    revision, revision_refusals = source_coordinate(source_revision, repository)
+    refusals.extend(revision_refusals)
+    if not surfaces:
+        refusals.append(
+            _refusal(
+                "conformance",
+                "no_public_programmatic_surface",
+                "interfaces.public_programmatic_surfaces",
+                "the product declares no public programmatic surface to call in-process",
+            )
+        )
+    if interfaces.get("actions"):
+        refusals.append(
+            _refusal(
+                "conformance",
+                "interface_actions_not_expressible",
+                "interfaces.actions",
+                f"{SUITE_BINDING} carries public programmatic surfaces only; a fixture IR that "
+                "names an action is refused as Gate evidence, and one that omits a declared "
+                "action misstates the product",
+            )
+        )
+    refusals.extend(product_gate_refusals(manifest, repository, repo_root))
+
+    lock_path = paths["authority_lock_path"]
+    lock = yaml.safe_load(lock_path.read_text()) or {}
+    laws, law_refusals = profile_laws(
+        (lock.get("resolved_product_closure") or {}).get("conformance_profiles") or [],
+        lock_path.resolve().parent,
+        profile_refs,
+    )
+    refusals.extend(_staged("conformance", law_refusals))
+
+    bound = profile_bindings(manifest)
+    cases = _Cases(operations)
+    harness, documents, file_refusals, digests, sets = resolve_conformance_files(
+        topology,
+        repository,
+        repo_root,
+        {ref: b["conformance_class"] for ref, b in bound.items()},
+        harness_required=False,
+        prepare=cases.prepare,
+    )
+    refusals.extend(file_refusals)
+    if isinstance(harness, Mapping):
+        refusals.extend(
+            _refusal("harness_surface", v["rule"], "harness_surface", v["detail"])
+            for v in harness_surface_violations(
+                harness,
+                schemas[
+                    HARNESS_SURFACE_V2_KEY
+                    if harness.get("schema") == HARNESS_SURFACE_SCHEMA_V2
+                    else "harness_surface"
+                ],
+                repo_root=repo_root,
+                interface_actions=operations,
+                harness_root=None,
+            )
+        )
+
+    subject: DependencySubject | None = None
+    if implementation is not None:
+        try:
+            result.package = compile_package(
+                product,
+                implementation,
+                authority_lock_path=lock_path,
+                repository_path=paths["repository_path"],
+            )
+        except SemanticCompilerError as exc:
+            refusals.append(
+                _refusal("package", exc.typed_ref, "package-build", str(exc))
+            )
+        else:
+            if revision is not None:
+                subject, subject_refusals = _subject(
+                    result.package, repository, repo_root, revision
+                )
+                refusals.extend(subject_refusals)
+
+    document = documents[0] if len(documents) == 1 and not file_refusals else None
+    bindings: dict[str, str] = {}
+    if isinstance(document, Mapping):
+        bindings, binding_refusals = surface_bindings(
+            document.get(SURFACES_BLOCK), surfaces
+        )
+        refusals.extend(_staged("fixtures", binding_refusals))
+        if subject is not None:
+            refusals.extend(_callable_refusals(bindings, subject, repo_root))
+    witnesses = workflow_witnesses(workflow)
+    fixture_ir: dict[str, Any] | None = None
+    # With a declared action there is no interface surface to lower: refused above.
+    if isinstance(document, Mapping) and not interfaces.get("actions"):
+        marked = mark_inexpressible(document, bindings)
+        if "interface_surface" not in marked:
+            # local-call/v2 states neither a problem contract nor a setup port, so a document that
+            # declares no interface surface has nothing left out.
+            marked["interface_surface"] = lower_interface_surface(
+                manifest, harness, {"problem_contract_refs": [], "setup_ports": []}
+            )
+        lowering = lower_fixture_ir(
+            marked,
+            manifest=manifest,
+            closure_digest=closure_digest(manifest),
+            authority_revision=authority_revision,
+            harness_surface=harness,
+            repository=repository,
+            repo_root=repo_root,
+            compiler_version=SemanticCompiler.version,
+            target_contracts=_target_contracts(product, repository, repo_root),
+            profile_laws=laws,
+        )
+        refusals.extend(_staged("fixtures", lowering.refusals))
+        fixture_ir = lowering.fixture_ir
+    coverage = witness_coverage(
+        witnesses,
+        fixture_ir["fixture_cases"] if fixture_ir is not None else [],
+        law_refs=cases.law_refs,
+        operations=operations,
+    )
+    if witnesses and not conformance.get("fixture_case_refs"):
+        refusals.append(
+            _refusal(
+                "fixtures",
+                "declared_witnesses_not_executable",
+                _WITNESSES_FIELD,
+                _witness_summary(coverage),
+            )
+        )
+    if fixture_ir is None or refusals:
+        return result
+
+    view = _interface_view(fixture_ir, surfaces)
+    v2 = fixture_ir["schema"] == FIXTURE_IR_SCHEMA_V2
+    refusals.extend(
+        _refusal("fixtures", v["rule"], "fixture_ir", v["detail"])
+        for v in fixture_ir_violations(
+            view,
+            schemas[FIXTURE_IR_V2_KEY if v2 else "fixture_ir"],
+            evidence=FixtureEvidence(
+                closure_digest=closure_digest(manifest),
+                interface_surface={
+                    k: view["interface_surface"][k]
+                    for k in (
+                        "actions",
+                        "problem_contract_refs",
+                        "setup_ports",
+                        "forbidden_actions",
+                    )
+                },
+                law_closure={
+                    e["law_ref"]: {"law_kind": e["law_kind"], "source": e["source"]}
+                    for e in fixture_ir["law_index"]
+                },
+                harness_surface=harness,
+            ),
+        )
+    )
+    if refusals:
+        return result
+    conformance_ir = derive_conformance_ir(
+        fixture_ir,
+        authority_revision=authority_revision,
+        compiler_version=SemanticCompiler.version,
+        profile_refs=profile_refs,
+    )
+    refusals.extend(
+        _refusal("conformance", v["rule"], "conformance_ir", v["detail"])
+        for v in conformance_ir_violations(
+            conformance_ir, schemas["conformance_ir"], fixture_ir=fixture_ir
+        )
+    )
+    if refusals or result.package is None or subject is None or revision is None:
+        return result
+
+    result.birth_package, birth_unknowns = _birth_package(
+        product, result.package, repository, paths
+    )
+    package_digest = result.package.receipt["output"]["digest"]
+    subject_evidence = evidence(
+        subject,
+        result.package.manifest["emission"],
+        source_revision=revision,
+        package_manifest_digest=package_digest,
+    )
+    binding = _closure_schema_binding(
+        schema_binding(fixture_ir["schema"]), fixture_ir["schema"]
+    )
+    ir_bytes = _json_bytes(conformance_ir)
+    table_bytes = _json_bytes(case_table(fixture_ir, bindings))
+    result.files = {
+        IR_FILE: ir_bytes,
+        FIXTURE_IR_FILE: _json_bytes(fixture_ir),
+        f"{SUITE_DIR}/{CASES_FILE}": table_bytes,
+        SUBJECT_MANIFEST_FILE: subject.manifest,
+        SUBJECT_EVIDENCE_FILE: _json_bytes(subject_evidence),
+        **{f"{SUBJECT_DIR}/{path}": raw for path, raw in subject.files.items()},
+    }
+    result.closure = {
+        "schema": CLOSURE_SCHEMA_V2,
+        "product_ref": conformance_ir["subject"]["product_ref"],
+        "ir": IR_FILE,
+        "ir_digest": digest_bytes(ir_bytes),
+        "fixture_ir": FIXTURE_IR_FILE,
+        "fixture_ir_digest": digest(fixture_ir),
+        "suite_dir": SUITE_DIR,
+        "suite_files": [{"path": CASES_FILE, "sha256": digest_bytes(table_bytes)}],
+        "suite_binding": SUITE_BINDING,
+        "source_revision": revision,
+        "profile_refs": profile_refs,
+        "authority_revision": authority_revision,
+        "authority_status": binding["authority_status"],
+        "schema_binding": binding,
+        "product_manifest_closure_digest": closure_digest(manifest),
+        "compiler": {
+            "name": "l9-semantic-compiler",
+            "version": SemanticCompiler.version,
+        },
+        "subject": {
+            "kind": DEPENDENCY_KIND,
+            "dir": SUBJECT_DIR,
+            "manifest": SUBJECT_MANIFEST_FILE,
+            "manifest_digest": subject.manifest_digest,
+        },
+        "fixture_case_sets": bound_fixture_sets(sets, bound)
+        or [
+            # One unkeyed document is the case source of every bound profile.
+            {
+                "profile_ref": ref,
+                "fixture_case_ref": conformance["fixture_case_refs"][0]["ref"],
+                "fixture_case_digest": digests["fixture_case_refs[0]"],
+            }
+            for ref in profile_refs
+        ],
+    }
+    birth_files = {
+        a.relative_path: a.content for a in result.birth_package.plan.artifacts
+    }
+    result.conformance_requirements = {
+        "suite_binding": SUITE_BINDING,
+        "unknowns": [dict(FIXTURE_IR_GAP)],
+        "declared_witnesses": coverage,
+        "subject_evidence": {
+            "path": f"conformance/{SUBJECT_EVIDENCE_FILE}",
+            "digest": digest_bytes(result.files[SUBJECT_EVIDENCE_FILE]),
+        },
+        "package": {
+            "path": f"conformance/{PACKAGE_DIR}",
+            "manifest_digest": package_digest,
+        },
+        "birth_package": {
+            "artifacts": [
+                {"path": path, "digest": digest_bytes(raw)}
+                for path, raw in sorted(birth_files.items())
+            ],
+            "unknowns": birth_unknowns,
+        },
+    }
+    if strict:
+        result.birth_ready = verify_package_birth_ready(
+            package_manifest=result.package.manifest,
+            birth_files=birth_files,
+            birth_unknowns=birth_unknowns,
+            topology=topology,
+            product_manifest=manifest,
+        )
+    return result
+
+
+def _witness_summary(coverage: Mapping[str, Any]) -> str:
+    """One line per distinct reason set, so no declared witness goes unnamed."""
+    groups: dict[str, list[str]] = {}
+    for entry in coverage["unresolved"]:
+        groups.setdefault(", ".join(entry["reasons"]), []).append(entry["witness_ref"])
+    named = "; ".join(f"{' '.join(ids)}: {why}" for why, ids in groups.items())
+    malformed = "; ".join(f"{m['field']}: {m['code']}" for m in coverage["malformed"])
+    return (
+        f"{coverage['declared']} declared witnesses and no fixture document carries one as an "
+        f"executable case ({'; '.join(p for p in (named, malformed) if p)})"
+    )
+
+
+__all__ = [
+    "CLOSURE_SCHEMA_V2",
+    "DEPENDENCY_KIND",
+    "DependencyConformance",
+    "FIXTURE_IR_GAP",
+    "compile_dependency_conformance",
+    "declares_cases",
+    "source_coordinate",
+    "witness_coverage",
+]

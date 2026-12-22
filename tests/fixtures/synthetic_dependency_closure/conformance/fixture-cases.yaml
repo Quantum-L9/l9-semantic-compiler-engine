@@ -1,0 +1,62 @@
+# Product-authored. `law_index` is completed with the invariants' raw digest by the test builder.
+schema: l9.fixture-ir/v1
+local_call_surfaces:
+  tally: synthetic_tally.api:tally
+witnesses:
+- id: W-SUM
+  polarity: positive
+  cites: [TALLY-SUM-001]
+  input: {operation: tally, request: {entries: [2, 3, 5]}}
+  expected:
+  - {path: outcome, predicate: equals, operand: ok}
+  - {path: total, predicate: equals, operand: 10}
+  - {path: reason, predicate: is_absent}
+- id: W-REJECT
+  polarity: negative
+  cites: [TALLY-REJECT-001]
+  input: {operation: tally, request: {entries: [2, three]}}
+  expected:
+  - {path: outcome, predicate: equals, operand: rejected}
+  - {path: reason, predicate: equals, operand: entries_not_whole_numbers}
+  - {path: total, predicate: is_absent}
+fixture_cases:
+- id: tally.resumes_from_an_earlier_total
+  disposition: executable
+  source_law_refs: [TALLY-RESUME-001, TALLY-SUM-001]
+  given:
+    steps:
+    - id: first
+      kind: interface_action
+      operation: tally
+      request: {entries: [4]}
+      precondition: {outcome: ok}
+  when:
+    mode: sequence
+    steps:
+    - id: second
+      operation: tally
+      request: {entries: [6], prior: {$from: {step: first, path: total}}}
+    - id: whole
+      operation: tally
+      request: {entries: [4, 6]}
+  expect:
+    observations: []
+    assertions:
+    - id: literal
+      law_ref: TALLY-RESUME-001
+      target: {kind: step, ref: second, path: total}
+      predicate: equals
+      operand: 10
+    - id: same_total
+      law_ref: TALLY-SUM-001
+      target: {kind: step, ref: second, path: total}
+      predicate: equals
+      operand: {$observed: {step: whole, path: total}}
+    - id: fewer_counted
+      law_ref: TALLY-RESUME-001
+      target: {kind: step, ref: second, path: counted}
+      predicate: less_than
+      operand: {$observed: {step: whole, path: counted}}
+  provenance:
+    derived_from: owner_authored_case
+unresolved: []

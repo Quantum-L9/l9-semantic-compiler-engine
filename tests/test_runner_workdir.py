@@ -189,3 +189,48 @@ def test_an_unparseable_closure_is_a_typed_refusal(tmp_path, capsys, raw, needle
     assert tool.main([str(out), str(_product(tmp_path)), str(work)]) == 2
     assert needle in capsys.readouterr().err
     assert not work.exists()
+
+
+def _dependency_closure_out(tmp_path: Path, **subject: object) -> Path:
+    out = tmp_path / "dep-out"
+    conformance = out / "conformance"
+    (conformance / "suite").mkdir(parents=True)
+    (conformance / "subject").mkdir()
+    for name in ("conformance-ir.json", "fixture-ir.json", "subject-manifest.yaml"):
+        (conformance / name).write_text("{}\n")
+    document = {
+        "schema": "l9.conformance-closure/v2",
+        "ir": "conformance-ir.json",
+        "fixture_ir": "fixture-ir.json",
+        "suite_dir": "suite",
+        "subject": {
+            "kind": "dependency",
+            "dir": "subject",
+            "manifest": "subject-manifest.yaml",
+            **subject,
+        },
+    }
+    (conformance / "closure.json").write_text(json.dumps(document))
+    return out
+
+
+def test_a_dependency_closure_needs_no_node_artifact_and_no_harness(
+    tmp_path: Path,
+) -> None:
+    product = tmp_path / "product"
+    product.mkdir()
+    work = tool.assemble(_dependency_closure_out(tmp_path), product, tmp_path / "work")
+    assert (work / "closure/closure.json").is_file()
+    assert (work / "closure/subject-manifest.yaml").is_file()
+
+
+@pytest.mark.parametrize("field", ["dir", "manifest"])
+def test_a_dependency_subject_path_outside_the_closure_is_refused(
+    tmp_path: Path, field: str
+) -> None:
+    product = tmp_path / "product"
+    product.mkdir()
+    out = _dependency_closure_out(tmp_path, **{field: "../elsewhere"})
+    with pytest.raises(tool.Refused, match=f"closure.subject.{field}"):
+        tool.assemble(out, product, tmp_path / "work")
+    assert not (tmp_path / "work").exists()
