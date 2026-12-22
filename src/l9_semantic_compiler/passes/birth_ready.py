@@ -223,6 +223,33 @@ def conformance_waiver(topology: Mapping[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def _manifest_gaps(product_manifest: Any) -> list[dict[str, str]]:
+    """Every gap the ProductManifest still names: a build past it is not a born product."""
+    gaps = (
+        product_manifest.get("unresolved")
+        if isinstance(product_manifest, Mapping)
+        else None
+    )
+    if not isinstance(gaps, list):
+        return [
+            {
+                "obligation": "product.manifest",
+                "field": "unresolved",
+                "detail": "the ProductManifest carries no well-formed unresolved list",
+            }
+        ]
+    return [
+        {
+            "obligation": "product.unresolved",
+            "field": str(gap),
+            "detail": "the ProductManifest is not resolved; a build does not discharge it",
+        }
+        for gap in gaps
+        # W2-3: birth realizes the declared roots; realization is judged after birth.
+        if gap != f"resolved_manifest_gate:{REPOSITORY_STRUCTURE_REALIZED}"
+    ]
+
+
 def verify_birth_ready(
     node: Any,
     *,
@@ -251,30 +278,7 @@ def verify_birth_ready(
     missing: list[dict[str, str]] = []
     # A build may proceed past a material unknown that blocks only a later stage; birth readiness
     # may not. Every gap the ProductManifest still names keeps the node from being born.
-    gaps = (
-        product_manifest.get("unresolved")
-        if isinstance(product_manifest, Mapping)
-        else None
-    )
-    if not isinstance(gaps, list):
-        missing.append(
-            {
-                "obligation": "product.manifest",
-                "field": "unresolved",
-                "detail": "the ProductManifest carries no well-formed unresolved list",
-            }
-        )
-    else:
-        missing.extend(
-            {
-                "obligation": "product.unresolved",
-                "field": str(gap),
-                "detail": "the ProductManifest is not resolved; a build does not discharge it",
-            }
-            for gap in gaps
-            # W2-3: birth realizes the declared roots; realization is judged after birth.
-            if gap != f"resolved_manifest_gate:{REPOSITORY_STRUCTURE_REALIZED}"
-        )
+    missing.extend(_manifest_gaps(product_manifest))
     for entry in _blocking_unknowns(birth):
         missing.append({"obligation": "node.birth.unknown", **entry})
     if SERVER_ENTRYPOINT_OBLIGATION not in obligations:
@@ -340,16 +344,118 @@ def verify_birth_ready(
     }
 
 
+# The repository files a dependency's birth package must carry: the node list without the documents
+# that exist only for a served, Gate-registered runtime (ADR-0014).
+REQUIRED_PACKAGE_BIRTH_ARTIFACTS = (
+    ".l9/architecture.yaml",
+    ".l9/ci.json",
+    ".l9/ownership.yaml",
+    ".l9/repo-contracts.json",
+    "AGENTS.md",
+    "ARCHITECTURE.md",
+    "README.md",
+    "Repo.mk",
+    "llm.txt",
+)
+
+# What a dependency's compiler-side readiness never discharges, with the owner of each.
+BLOCKED_PACKAGE_BIRTH_OBLIGATIONS = (
+    {
+        "obligation": "package.conformance_suite_run",
+        "owner": "l9-conformance",
+        "detail": "the case table is compiled, never run; only l9-conformance issues the final "
+        "conformance receipt",
+    },
+    {
+        "obligation": "package.installability_executed",
+        "owner": "l9-conformance",
+        "detail": "installability is declared, not executed; the conformance subject is bound "
+        "source, which is no evidence that a built artifact installs",
+    },
+    {
+        "obligation": "package.core_files_stamped",
+        "owner": "Core",
+        "detail": ".l9/repo-workflow.json, Makefile and requirements-ci.txt are written by Core's "
+        "tools.l9_repo stamp at birth, never by this compiler",
+    },
+)
+
+
+def verify_package_birth_ready(
+    *,
+    package_manifest: Mapping[str, Any],
+    birth_files: Mapping[str, bytes],
+    birth_unknowns: Sequence[Mapping[str, Any]],
+    topology: Mapping[str, Any],
+    product_manifest: Mapping[str, Any],
+) -> dict[str, Any]:
+    """The birth-ready verdict for a product whose build is an installable package, not a node.
+
+    The kind-neutral rules of ADR-0010 apply unchanged: no gap in the ProductManifest, no blocking
+    Unknown, every birth artifact present, no waived conformance class. The node rules (a server
+    entrypoint, a runtime contract, a Gate registration, a deployment profile) have no subject here
+    and are not evaluated: the consumer owns the process lifecycle.
+    """
+    emission = _mapping(package_manifest.get("emission"))
+    generated = _paths(emission.get("artifacts"))
+    missing = _manifest_gaps(product_manifest)
+    missing.extend(
+        {"obligation": "package.birth.unknown", **entry}
+        for entry in _blocking_unknowns({"unknowns": list(birth_unknowns)})
+    )
+    missing.extend(
+        {
+            "obligation": "package.birth_artifact",
+            "field": path,
+            "detail": "the birth package does not carry this artifact",
+        }
+        for path in REQUIRED_PACKAGE_BIRTH_ARTIFACTS
+        if path not in birth_files
+    )
+    installable = _mapping(emission.get("installable_artifact")).get("path")
+    if installable not in generated:
+        missing.append(
+            {
+                "obligation": "package.distribution",
+                "field": "packaging",
+                "detail": "the package build generated no installable distribution",
+            }
+        )
+    waiver = conformance_waiver(topology)
+    if waiver is not None:
+        missing.append({"obligation": "package.conformance_requirement", **waiver})
+    return {
+        "schema": BIRTH_READY_SCHEMA,
+        "ready": not missing,
+        "status": "birth_ready" if not missing else "refused",
+        "package": str(emission.get("import_package") or ""),
+        "generated": sorted(generated),
+        "birth_artifacts": sorted(birth_files),
+        "missing": missing,
+        "blocked": [dict(entry) for entry in BLOCKED_PACKAGE_BIRTH_OBLIGATIONS],
+        "externally_owned_unknowns": [],
+        "conformance_classes": [
+            c
+            for c in _mapping(topology.get("conformance")).get("required_classes") or []
+            if isinstance(c, str)
+        ],
+        "grants_authority": False,
+    }
+
+
 __all__ = [
     "ASGI_FACTORY",
     "BIRTH_READY_SCHEMA",
     "BLOCKED_BIRTH_OBLIGATIONS",
+    "BLOCKED_PACKAGE_BIRTH_OBLIGATIONS",
     "DEPLOYMENT_COORDINATE",
     "DEPLOYMENT_FIELD",
     "EXTERNALLY_OWNED_UNKNOWNS",
     "REQUIRED_BIRTH_ARTIFACTS",
+    "REQUIRED_PACKAGE_BIRTH_ARTIFACTS",
     "SERVER_ENTRYPOINT_OBLIGATION",
     "conformance_waiver",
     "is_externally_owned",
     "verify_birth_ready",
+    "verify_package_birth_ready",
 ]

@@ -3640,9 +3640,8 @@ def compile_implementation(
     target binding's own rules declare (:func:`implementation_authority` with the binding): a
     binding that consumes ``l9.implementation-ir/v2`` yields the admitted v2 IR, with no
     pending-admission label. Without it the output is the v1 output for every binding. The Stage 14
-    command passes it. ``birth-closure`` does not: its non-node refusal shape is a frozen factory
-    interface (CTO DIRECTIVE DEP-C), and moving it to the binding-declared contract is an operator
-    decision recorded as open in docs/adr/0012.
+    command passes it, and so does ``birth-closure`` for a non-node product (operator ruling
+    2026-12-22, docs/adr/0014). Its node branch does not: no node binding consumes v2.
 
     With *candidate* (only from ``candidate_implementation_authority``, the named gate), the IR is
     the candidate ``l9.implementation-ir/v2`` read at an unadmitted revision and its receipt carries
@@ -4882,8 +4881,13 @@ def compile_repo_contracts(
     workflow_path,
     authority_lock_path,
     pending_admission_gate: str | None = None,
+    emitted: Sequence[tuple[str, str, Any]] = (),
 ) -> RepoContractsBuild:
     """The born repository's contracts from the declared product inputs alone (ADR-0004).
+
+    *emitted* are further ``(path, target, body)`` documents of the same birth package: they join
+    the plan, the ownership list, the contract index and the compiled documents' facts, as
+    ``node-build`` passes its own. The ``repo-contracts`` command passes none.
 
     No implementation stage runs: only the compiled ProductManifest, the RepositorySpec IR, the
     authority lock and the input paths are read, through the same builder ``node-build`` uses.
@@ -4913,6 +4917,7 @@ def compile_repo_contracts(
         manifest,
         sources=sources,
         upstream=upstream,
+        emitted=emitted,
         topology=product.product_topology_ir.get("payload") or {},
         # W2-RG0405 RG-05: CLAUDE.md for every non-node product repository. Whether a Node
         # repository gets it is an open decision, so Node output stays byte-identical here.
@@ -4928,10 +4933,11 @@ def compile_repo_contracts(
             repo_root=repo_root,
             sources=sources,
             upstream=upstream,
-            emitted=[],
+            emitted=[path for path, _, _ in emitted],
             node=None,
         ),
     )
+    contracts = [*emitted, *contracts]
     product_ref = str((manifest.get("product") or {}).get("id"))
     manifest_digest = digest(manifest)
     contracts.sort(key=lambda d: d[0])
