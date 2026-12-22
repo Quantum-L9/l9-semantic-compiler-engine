@@ -1,10 +1,12 @@
-"""Compilation Stage 14 (implementation): resolved ProductManifest -> l9.implementation-ir/v1.
+"""Compilation Stage 14 (implementation): resolved ProductManifest -> l9.implementation-ir/v1 or /v2.
 
-The structure, the three dispositions and the semantic rules are canonical
-(``l9.schema/implementation-ir@1``); this module only produces and checks them. It is generic:
-nothing here names a product, an action, a port or an adapter. Every obligation is lowered from
-the consumed manifest and the selected target binding, and every disposition is one of
-``generable``, ``bound`` or ``unresolved``:
+The structure, the dispositions and the semantic rules are canonical (``l9.schema/implementation-ir@1``
+and its admitted successor ``@2``); this module only produces and checks them. Which of the two a
+build emits is read from the selected target binding's own rules (:func:`binding_consumes_ir_v2`),
+never from a product, a kind or a name. It is generic: nothing here names a product, an action, a
+port or an adapter. Every obligation is lowered from the consumed manifest and the selected target
+binding, and every disposition is one of ``generable``, ``bound`` or ``unresolved`` (plus, under
+``@2`` and on the composition root only, ``consumer_owned``):
 
 * ``generable`` only where the target binding's own map determines the obligation (the composition
   root) or an admitted behavior contract does. No behavior-contract kind is admitted, so no action
@@ -46,10 +48,14 @@ from .declared_selection import (
 from .validate import schema_violations
 
 IMPLEMENTATION_IR_SCHEMA = "l9.implementation-ir/v1"
-# l9.implementation-ir/v2 (l9.schema/implementation-ir@2) is a Foundation candidate, not admitted
-# (Quantum-L9/.github#316). It is emitted only under the named pending-admission gate below, from a
-# candidate schema read at an explicit candidate revision; the admitted path above never emits it.
-# Modelled on the PHASE-F1-2 membership-closure gate (#127); the model, not the authority.
+# l9.implementation-ir/v2 (l9.schema/implementation-ir@2) is admitted at the pinned Foundation
+# revision (product/compiler.py pins implementation_ir_v2.schema.yaml; docs/adr/0012). The admitted
+# route emits it exactly for a target binding whose own rules declare CONSUMES_IMPLEMENTATION_IR_V2_RULE,
+# from the pinned schema; every other binding keeps the v1 output. The named pending-admission gate
+# below is re-scoped, not removed: it remains the only way to read a *candidate* v2 authority (schema
+# and binding catalog at an explicit unadmitted revision), and its output is still labelled pending
+# admission and read by no admitted consumer. Modelled on the PHASE-F1-2 membership-closure gate
+# (#127), which also outlived its subject's admission.
 IMPLEMENTATION_IR_V2_SCHEMA = "l9.implementation-ir/v2"
 IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@2"
 IMPLEMENTATION_IR_V1_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@1"
@@ -57,6 +63,10 @@ IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE = (
     "l9.semantic-compiler.gate/implementation-ir-v2-pending-foundation-admission@1"
 )
 IMPLEMENTATION_IR_V2_PENDING_ADMISSION = "IMPLEMENTATION_IR_V2_PENDING_ADMISSION"
+# Target-binding rule (binding_catalog.yaml): the binding lowers only l9.implementation-ir/v2. A
+# binding that declares it is lowered from l9.schema/implementation-ir@2; one that does not is
+# lowered from @1. The rule is the binding's, so no product kind or binding id is named here.
+CONSUMES_IMPLEMENTATION_IR_V2_RULE = "consumes_only_l9_implementation_ir_v2_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate"
 PUBLIC_PROGRAMMATIC_SURFACES = "public_programmatic_surfaces"
 # l9.schema/implementation-ir@2 interfaces.public_programmatic_surfaces item: exactly these keys.
 PUBLIC_SURFACE_KEYS = ("id", "capability_ref", "contract_ref")
@@ -92,6 +102,13 @@ CONSUMER_OWNED_ROOT_REASON = (
 )
 _PORT_GROUPS = ("inbound", "outbound", "extension")
 _COORDINATE_SEPARATOR = "::"
+
+
+def binding_consumes_ir_v2(binding: Any) -> bool:
+    """True only when *binding*'s own rules declare that it consumes ``l9.implementation-ir/v2``."""
+    return isinstance(binding, Mapping) and CONSUMES_IMPLEMENTATION_IR_V2_RULE in (
+        binding.get("rules") or ()
+    )
 
 
 @dataclass(frozen=True)
@@ -135,7 +152,11 @@ class ImplementationAuthority:
 
     @property
     def emits_v2(self) -> bool:
-        """True only for the candidate ``l9.schema/implementation-ir@2`` authority (gate only)."""
+        """True only when the loaded schema is ``l9.schema/implementation-ir@2``.
+
+        That is the pinned admitted schema for a binding that declares
+        CONSUMES_IMPLEMENTATION_IR_V2_RULE, or a candidate schema under the named gate.
+        """
         return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT
 
     @property

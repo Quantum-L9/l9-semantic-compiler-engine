@@ -622,3 +622,202 @@ def test_the_same_product_before_v358_keeps_the_typed_unknown(tmp_path, monkeypa
     entries = {u["obligation_ref"]: u for u in built.implementation_ir["unresolved"]}
     entry = entries[f"{_DEPENDENCY_BINDING}#{COMPOSITION_ROOT_MAP}"]
     assert entry["reason"] == CONSUMER_LIFECYCLE_ROOT_REASON
+
+
+# ── the admitted route (v3.62.0 pin, docs/adr/0012) ──────────────────────────────────────────
+#
+# The pinned Foundation admits l9.schema/implementation-ir@2 with the consumer_owned disposition, so
+# the admitted route (no gate, no candidate) lowers from it for a target binding whose own rules
+# declare that it consumes l9.implementation-ir/v2, and from @1 for every other binding.
+
+_NODE_BINDING = "l9.binding/python-gate-node@1"
+_PRIOR_PIN = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+_V2_CATALOG = "implementation_ir_v2.schema.yaml"
+
+
+def _admitted_self(monkeypatch, **overrides):
+    monkeypatch.chdir(ROOT)
+    return compile_implementation(
+        compile_product(),
+        authority_lock_path=overrides.pop("lock", "semantics.lock.yaml"),
+        repository_path="repository-spec.yaml",
+        target_binding=_DEPENDENCY_BINDING,
+        **overrides,
+    )
+
+
+def test_the_ir_contract_is_read_from_the_bindings_own_rule(monkeypatch):
+    from l9_semantic_compiler.passes.implementation import (
+        CONSUMES_IMPLEMENTATION_IR_V2_RULE,
+        binding_consumes_ir_v2,
+    )
+    from l9_semantic_compiler.product.compiler import implementation_authority
+
+    monkeypatch.chdir(ROOT)
+    default = implementation_authority("semantics.lock.yaml")
+    assert not default.emits_v2
+    declared = {
+        b["id"]: binding_consumes_ir_v2(b)
+        for b in default.binding_catalog["bindings"]
+        if b.get("class") == "target" and b.get("source_ir") == "implementation_ir"
+    }
+    assert declared == {_NODE_BINDING: False, _DEPENDENCY_BINDING: True}
+    assert (
+        CONSUMES_IMPLEMENTATION_IR_V2_RULE
+        in default.binding(_DEPENDENCY_BINDING)["rules"]
+    )
+    for binding, v2 in declared.items():
+        authority = implementation_authority(
+            "semantics.lock.yaml", target_binding=binding
+        )
+        assert authority.emits_v2 is v2, binding
+        assert authority.admits_consumer_owned_root is v2, binding
+        assert authority.revision == default.revision
+    # A binding the catalog does not hold declares nothing: lowering refuses it by its own rule.
+    assert not implementation_authority(
+        "semantics.lock.yaml", target_binding="l9.binding/absent@1"
+    ).emits_v2
+    assert not binding_consumes_ir_v2(None)
+
+
+def test_the_admitted_route_emits_v2_with_a_consumer_owned_root_and_no_pending_label(
+    monkeypatch,
+):
+    built = _admitted_self(monkeypatch, binding_declared_ir=True)
+    ir, receipt = built.implementation_ir, built.receipt
+    assert ir["schema"] == "l9.implementation-ir/v2"
+    assert ir["composition"]["root"] == {
+        "binding_map": COMPOSITION_ROOT_MAP,
+        "disposition": CONSUMER_OWNED,
+        "reason": CONSUMER_OWNED_ROOT_REASON,
+    }
+    root = f"{_DEPENDENCY_BINDING}#{COMPOSITION_ROOT_MAP}"
+    assert root not in [u["obligation_ref"] for u in ir["unresolved"]]
+    assert root not in [b["obligation_ref"] for b in built.blockers]
+    governing = receipt["governing_coordinates"]
+    assert "pending_admission" not in governing
+    assert receipt["output"]["ref"] == "l9.implementation-ir/v2"
+    # The receipt names the v2 contract it lowered from, never the v1 contract it did not read.
+    refs = [i["ref"] for i in receipt["inputs"]]
+    assert "l9.schema/implementation-ir@2" in refs
+    assert "l9.schema/implementation-ir@1" not in refs
+    # The compiler's own port and action have no bound implementation: genuine product facts.
+    assert receipt["result"] == "unresolved"
+    assert [b["obligation_ref"] for b in built.blockers] == [
+        "l9.semantic-compiler.port/semantic-compilation",
+        "semantic.compile",
+    ]
+
+
+def test_without_the_flag_every_binding_keeps_the_v1_output(monkeypatch):
+    # birth-closure's caller: its non-node refusal shape is a frozen factory interface (DEP-C).
+    built = _admitted_self(monkeypatch)
+    ir = built.implementation_ir
+    assert ir["schema"] == "l9.implementation-ir/v1"
+    assert ir["composition"]["root"] == {
+        "binding_map": COMPOSITION_ROOT_MAP,
+        "disposition": "unresolved",
+    }
+    assert f"{_DEPENDENCY_BINDING}#{COMPOSITION_ROOT_MAP}" in [
+        b["obligation_ref"] for b in built.blockers
+    ]
+    assert "l9.schema/implementation-ir@1" in [
+        i["ref"] for i in built.receipt["inputs"]
+    ]
+
+
+def test_an_admitted_v2_build_is_written_and_read_back_without_the_gate(
+    tmp_path, monkeypatch
+):
+    from l9_semantic_compiler.engine.errors import UnsatisfiedPrecondition
+    from l9_semantic_compiler.product.compiler import (
+        refuse_pending_admission,
+        verify_implementation_build,
+        write_implementation_build,
+    )
+
+    built = _admitted_self(monkeypatch, binding_declared_ir=True)
+    write_implementation_build(built, tmp_path)
+    assert verify_implementation_build(tmp_path) == built.implementation_ir
+    refuse_pending_admission(built.implementation_ir, built.receipt)
+    # Stage 15 lowers only v1: an admitted v2 IR is still not its input.
+    with pytest.raises(UnsatisfiedPrecondition):
+        refuse_pending_admission(
+            built.implementation_ir,
+            built.receipt,
+            admitted_schemas=("l9.implementation-ir/v1",),
+        )
+    # A candidate (gated) v2 build stays refused by every admitted reader.
+    labelled = {
+        **built.receipt,
+        "governing_coordinates": {
+            **built.receipt["governing_coordinates"],
+            "pending_admission": {"status": "IMPLEMENTATION_IR_V2_PENDING_ADMISSION"},
+        },
+    }
+    with pytest.raises(UnsatisfiedPrecondition):
+        refuse_pending_admission(built.implementation_ir, labelled)
+
+
+def _lock_copy(tmp_path, mutate) -> Path:
+    lock = yaml.safe_load((ROOT / "semantics.lock.yaml").read_text())
+    for source in lock["authority"]["current_global_sources"].values():
+        if "path" in source:
+            source["path"] = str(ROOT / source["path"])
+    mutate(lock["authority"]["current_global_sources"])
+    path = tmp_path / "semantics.lock.yaml"
+    path.write_text(yaml.safe_dump(lock, sort_keys=True))
+    return path
+
+
+def test_a_current_lock_without_the_v2_contract_is_refused_never_downgraded(tmp_path):
+    from l9_semantic_compiler.engine.errors import UnresolvedReference
+    from l9_semantic_compiler.product.compiler import implementation_authority
+
+    lock = _lock_copy(tmp_path, lambda sources: sources.pop(_V2_CATALOG))
+    assert not implementation_authority(lock).emits_v2
+    assert not implementation_authority(lock, target_binding=_NODE_BINDING).emits_v2
+    with pytest.raises(UnresolvedReference) as refused:
+        implementation_authority(lock, target_binding=_DEPENDENCY_BINDING)
+    assert refused.value.diagnostics["catalogs"] == [_V2_CATALOG]
+    assert refused.value.diagnostics["binding_ref"] == _DEPENDENCY_BINDING
+
+
+def test_a_replay_lock_at_the_prior_pin_keeps_its_v1_typed_unknown(tmp_path):
+    """88f6f96c never pinned the v2 contract: its replay is the output it had when current."""
+    from l9_semantic_compiler.product.compiler import (
+        _HISTORICAL_REPLAY_CATALOG_PINS,
+        implementation_authority,
+    )
+
+    def relabel(sources):
+        # The v2 entry stays in the lock, relabelled: a replay must not resolve it either way.
+        for name, source in sources.items():
+            if "source_revision" not in source:
+                continue
+            source["source_revision"] = _PRIOR_PIN
+            override = _HISTORICAL_REPLAY_CATALOG_PINS[_PRIOR_PIN].get(name)
+            if override is not None:
+                source.update(
+                    path=str(ROOT / "authority/replay/88f6f96c" / name),
+                    blob_sha=override[1],
+                    semantic_digest=override[2],
+                )
+
+    lock = _lock_copy(tmp_path, relabel)
+    authority = implementation_authority(lock, target_binding=_DEPENDENCY_BINDING)
+    assert authority.revision == _PRIOR_PIN
+    assert not authority.emits_v2 and not authority.admits_consumer_owned_root
+    binding = authority.binding(_DEPENDENCY_BINDING)
+    classified = composition_root_classification(
+        binding, consumer_owned_admitted=authority.admits_consumer_owned_root
+    )
+    assert (classified.disposition, classified.reason) == (
+        "unresolved",
+        CONSUMER_LIFECYCLE_ROOT_REASON,
+    )
+    # The replay reads the 88f6f96c catalogs: the node binding still names the pre-rename id.
+    assert authority.binding(_NODE_BINDING)["target"]["transport_technology"] == (
+        "gate-sdk"
+    )
+    assert "gate-sdk" in authority.technologies()

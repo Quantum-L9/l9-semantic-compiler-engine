@@ -321,11 +321,13 @@ def main(argv=None):
         "--pending-admission-gate",
         default=None,
         help=(
-            "emit the candidate l9.implementation-ir/v2 from the candidate schema at "
-            "--candidate-authority-revision; the value must be "
+            "emit l9.implementation-ir/v2 from a candidate (unadmitted) schema and binding "
+            "catalog at --candidate-authority-revision; the value must be "
             f"{IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE}. Output is labelled pending "
             "admission, claims no operational realization, and no admitted consumer reads it. "
-            "Without it the admitted v1 output is produced, unchanged."
+            "Without it the admitted output is produced from the pinned authority: v2 for a "
+            "target binding whose rules declare that it consumes l9.implementation-ir/v2, "
+            "v1 for every other binding."
         ),
     )
     ib.add_argument(
@@ -776,6 +778,8 @@ def main(argv=None):
                 repository_path=args.repository_spec,
                 target_binding=args.target_binding,
                 candidate=candidate,
+                # The admitted route lowers from the contract the binding's own rules declare.
+                binding_declared_ir=candidate is None,
             )
             paths = write_implementation_build(built, args.output_dir)
         except SemanticCompilerError as exc:
