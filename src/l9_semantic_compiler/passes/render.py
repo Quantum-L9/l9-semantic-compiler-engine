@@ -9,6 +9,7 @@ from ..engine.models import TargetIR
 from .node_birth import REPO_TARGET, render_repo_mk
 from .node_deploy import DOCKERFILE_TARGET, render_dockerfile
 from .node_docs import COMPILED_DOCUMENT_TARGET, render_compiled_document
+from .python_dependency import PYTHON_DEPENDENCY_TARGET, render_python_dependency
 from .python_node import render_python
 from .repository_operations import render_makefile, render_pyproject
 from .templated_text import PINNED_TARGETS, render_pinned_output
@@ -49,6 +50,9 @@ def render_target_ir(ir: TargetIR) -> bytes:
     if ir.target == "python":
         # Stage 15 python-gate-node modules: structured payload rendered through ast.
         return render_python(ir.payload)
+    if ir.target == PYTHON_DEPENDENCY_TARGET:
+        # python-dependency-package@1 (ADR-0013): the generated public-surface module.
+        return render_python_dependency(ir.payload)
     if ir.target == "toml":
         # repository-operations-pyproject@1: structured document, re-parsed before return.
         return render_pyproject(ir.payload)

@@ -58,17 +58,21 @@ from .product.compiler import (
     check_repo_contracts,
     clear_implementation_build,
     clear_node_build,
+    clear_package_build,
     compile_implementation,
     compile_node,
+    compile_package,
     compile_product,
     compile_repo_contracts,
     declared_root_failures,
     generate_product_lock,
     implementation_authority,
     implementation_v2_gate,
+    residuals_summary,
     verify_node_build,
     write_implementation_build,
     write_node_build,
+    write_package_build,
     write_product_build,
     write_repo_contracts,
 )
@@ -389,6 +393,37 @@ def main(argv=None):
         "--source-revision",
         default=None,
         help="exact product source revision the birth-ready closure binds",
+    )
+    kb = sub.add_parser(
+        "package-build",
+        help="Stages 13-15: ProductManifest -> ImplementationIR v2 -> installable package",
+        description=(
+            "Compile one product from its authoritative sources into <output-dir>/product, "
+            "<output-dir>/implementation and <output-dir>/package: the generated installable "
+            "package surface (pyproject.toml and the import package's __init__ module) plus "
+            "evidence/artifact-manifest.yaml and evidence/compilation-receipt.yaml. For a target "
+            "binding that declares a consumer-composed installable package; every other binding "
+            "is refused. Product source is read and verified, never written or copied: the "
+            "manifest names the residual source the product supplies. Exit 0 when the package "
+            "surface is built; it is never reported realized (ADR-0013)."
+        ),
+    )
+    kb.add_argument("--output-dir", default="build")
+    kb.add_argument("--source-root", default=None, help=_SOURCE_ROOT_HELP)
+    kb.add_argument("--topology", default=None)
+    kb.add_argument("--repository-spec", default=None)
+    kb.add_argument("--workflow-spec", default=None)
+    kb.add_argument("--authority-lock", default=None)
+    kb.add_argument("--contract-catalog", default=None)
+    kb.add_argument("--authority-root", default=None)
+    kb.add_argument(
+        "--target-binding",
+        default=None,
+        help=(
+            "admitted target binding coordinate, e.g. l9.binding/python-dependency-package@1; "
+            "optional only when the pinned catalog declares exactly one binding for the "
+            "product kind"
+        ),
     )
     rc = sub.add_parser(
         "repo-contracts",
@@ -804,6 +839,15 @@ def main(argv=None):
             # Only when the binding was selected, so an explicit invocation's output is unchanged.
             report["target_binding"] = args.target_binding
             report["target_binding_selection"] = target_selection
+        residuals = residuals_summary(built.residuals)
+        if residuals is not None and residuals["total"]:
+            # ADR-0013: what the WorkflowSpec leaves to the product. Reported beside the status,
+            # never folded into it: `realizable` speaks only for the ImplementationIR's own
+            # obligations, and no residual obligation is realized by this compiler.
+            report["residual_obligations"] = {
+                **residuals,
+                "file": str(Path(args.output_dir) / "implementation-residuals.yaml"),
+            }
         if candidate is not None:
             # Only under the gate, so default output is unchanged. Never "realizable": a candidate
             # IR claims no admission and no operational realization.
@@ -962,6 +1006,8 @@ def main(argv=None):
         )
         print(yaml.safe_dump(report, sort_keys=True))
         return 0
+    if args.cmd == "package-build":
+        return _package_build_command(args)
     if args.cmd == "birth-closure":
         out = Path(args.output_dir)
         try:
@@ -1163,6 +1209,112 @@ def main(argv=None):
         )
         return 0
     return 1
+
+
+def _package_build_command(args) -> int:
+    """Stages 13-15 for a target binding that declares an installable package (ADR-0013)."""
+    out = Path(args.output_dir)
+    try:
+        inputs = _node_inputs(args)
+    except SemanticCompilerError as exc:
+        print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+        return 2
+    repo_root = inputs["repository_spec"].resolve().parent
+    if out.resolve() == repo_root or repo_root in out.resolve().parents:
+        # Output inside the product source tree could shadow or overwrite bound code.
+        print(
+            yaml.safe_dump(
+                {
+                    "status": "refused",
+                    "typed_failure": OutputPathForbidden.code,
+                    "message": "package-build output must not be inside the product source tree",
+                },
+                sort_keys=True,
+            )
+        )
+        return 2
+    # A refusal must never leave an earlier run's evidence claiming this directory passed.
+    clear_implementation_build(out / "implementation")
+    clear_package_build(out / "package")
+    report: dict = {}
+    try:
+        _require_node_inputs(inputs, args.source_root)
+        product = compile_product(
+            topology_path=inputs["topology"],
+            repository_path=inputs["repository_spec"],
+            workflow_path=inputs["workflow_spec"],
+            authority_lock_path=inputs["authority_lock"],
+            contract_catalog_path=inputs["contract_catalog"],
+            authority_root=args.authority_root,
+        )
+        write_product_build(product, out / "product")
+        if args.target_binding:
+            target_binding = args.target_binding
+            binding_selection: dict = {"selection": "explicit"}
+        else:
+            binding_selection = select_target_binding(
+                implementation_authority(inputs["authority_lock"]),
+                (product.product_manifest.get("product") or {}).get("kind"),
+            )
+            target_binding = binding_selection["binding"]
+        built = compile_implementation(
+            product,
+            authority_lock_path=inputs["authority_lock"],
+            repository_path=inputs["repository_spec"],
+            target_binding=target_binding,
+            # The contract the binding's own rules declare (ADR-0012).
+            binding_declared_ir=True,
+        )
+        write_implementation_build(built, out / "implementation")
+        report["target_binding"] = target_binding
+        report["target_binding_selection"] = binding_selection
+        report["unresolved"] = [
+            {"obligation_ref": u["obligation_ref"], "result": u["result"]}
+            for u in built.implementation_ir["unresolved"]
+        ]
+        if built.blockers:
+            report["realization_blockers"] = [
+                b["obligation_ref"] for b in built.blockers
+            ]
+        residuals = residuals_summary(built.residuals)
+        if residuals is not None:
+            report["residual_obligations"] = {
+                **residuals,
+                "file": str(out / "implementation" / "implementation-residuals.yaml"),
+            }
+        # Not gated on `realizable` here: the emitter itself refuses an ImplementationIR that is
+        # not v2, not consumer-composed or not realizable, with its own typed refusal.
+        package = compile_package(
+            product,
+            built,
+            authority_lock_path=inputs["authority_lock"],
+            repository_path=inputs["repository_spec"],
+        )
+        rewritten = write_package_build(package, out / "package")
+    except SemanticCompilerError as exc:
+        report.update(
+            status="refused",
+            typed_failure=exc.typed_ref,
+            message=str(exc),
+            diagnostics=exc.diagnostics,
+        )
+        print(yaml.safe_dump(report, sort_keys=True))
+        return 2
+    emission = package.manifest["emission"]
+    report.update(
+        # Never `realized`: the binding reserves realization for final conformance, and the
+        # residual and unresolved entries below are still owed.
+        status="built_unrealized",
+        package=emission["import_package"],
+        generated=[a["path"] for a in emission["artifacts"]],
+        residual=[{"kind": r["kind"], "path": r["path"]} for r in emission["residual"]],
+        optional_ports_unrealized=emission["optional_ports_unrealized"],
+        unresolved_realizations=emission["unresolved_realizations"],
+        binding_admission=package.manifest["binding_admission"],
+        rewritten=rewritten,
+    )
+    print(yaml.safe_dump(report, sort_keys=True))
+    return 0
 
 
 def _emit_failure(

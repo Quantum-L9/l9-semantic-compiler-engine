@@ -40,7 +40,10 @@ from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
 from ..engine.solver_profile import StageVerdict
 from ..passes.conformance import COMPILED, compile_conformance_stages
-from ..passes.declared_selection import selection_blocks_realization
+from ..passes.declared_selection import (
+    ECOSYSTEM_CLAUSE,
+    selection_blocks_realization,
+)
 from ..passes.declared_sources import coordinate_contract_index
 from ..passes.distribution_plan import applies as distribution_plan_applies
 from ..passes.distribution_plan import distribution_plan
@@ -134,6 +137,9 @@ from ..passes.product_authored_source import (
     product_authored_active,
     product_authored_records,
 )
+from ..passes.python_dependency import EMISSION_SCHEMA as _PACKAGE_EMISSION_SCHEMA
+from ..passes.python_dependency import applies as python_dependency_applies
+from ..passes.python_dependency import emit_python_dependency_package
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..passes.realization_closure import compile_realization_closure
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
@@ -146,6 +152,15 @@ from ..passes.repository_projection import (
 )
 from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
+from ..passes.workflow_lowering import (
+    FOUNDATION_OBLIGATION as _WORKFLOW_FOUNDATION_OBLIGATION,
+)
+from ..passes.workflow_lowering import (
+    UNLICENSED_PROJECTION,
+    lower_workflow,
+    residual_seams,
+    verify_lowered_workflow,
+)
 from ..repo_contracts import REPO_CONTRACTS_FILE
 from .stage_validation import (
     judge_product_build,
@@ -1311,6 +1326,16 @@ def _current_root_revisions_valid(
     return True
 
 
+def _declared_target_binding_refs(topology: Mapping[str, Any]) -> dict[str, Any]:
+    """``{"build": {"target_binding_refs": ...}}`` when the topology declares it, else nothing."""
+    build = topology.get("build")
+    if not isinstance(build, Mapping) or "target_binding_refs" not in build:
+        return {}
+    return {
+        "build": {"target_binding_refs": copy.deepcopy(build["target_binding_refs"])}
+    }
+
+
 @dataclass(frozen=True)
 class ProductBuild:
     product_topology_ir: dict
@@ -1340,6 +1365,14 @@ class ProductBuild:
     # stages.
     stage_qualification: Mapping[str, Any] = dataclass_field(
         default_factory=dict, compare=False
+    )
+    # ADR-0013: the WorkflowSpec lowered to the compiler-internal pass-pipeline / state IR
+    # (``passes/workflow_lowering.py``). No admitted schema licenses that form, so it is held
+    # beside the build like the stage verdicts and is never written by ``write_product_build`` nor
+    # copied into the ProductManifest or any IR. Stage 14 reports its residual obligations in its
+    # own compiler-owned document. Excluded from equality.
+    workflow_lowering: Mapping[str, Any] | None = dataclass_field(
+        default=None, compare=False
     )
 
 
@@ -2570,6 +2603,9 @@ def compile_product(
     tload, t = _normalized(topology_path, "topology")
     rload, r = _normalized(repository_path, "repository_spec")
     wload, w = _normalized(workflow_path, "workflow_spec")
+    # ADR-0013: an internal stage. A WorkflowSpec that Stage 1 accepts but that cannot be lowered
+    # without inventing meaning is refused here with the lowering's own typed diagnostics.
+    workflow_lowering = lower_workflow(w, source_digest=wload.digest)
     if authority_root is None:
         # Without an authority root the lock is consumed directly, so its absence is a refusal.
         # With one, verify_product_lock judges the lock and an absent lock leaves it unresolved.
@@ -3111,6 +3147,11 @@ def compile_product(
         },
         "relationships": t.get("relationships", {}),
         "technology": t.get("technology", {}),
+        # ADR-0013: a target binding's declared selection reads ``build.target_binding_refs`` of
+        # the resolved manifest (binding_catalog.yaml, python-dependency-package@1 ``selection``),
+        # both to resolve and to refuse. Carried verbatim, and only when the ProductTopology
+        # declares it, so a manifest whose topology does not keeps its shape and digest.
+        **_declared_target_binding_refs(t),
         "bindings": t.get("bindings", {}),
         "providers": t.get("providers", {}),
         "state": t.get("state", {}),
@@ -3229,6 +3270,7 @@ def compile_product(
         target_contract_index_known=True,
         stage_verdicts=stage_verdicts,
         stage_qualification=stage_resolution.record(),
+        workflow_lowering=workflow_lowering,
     )
 
 
@@ -3239,6 +3281,13 @@ def compile_product(
 _IMPLEMENTATION_IR_FILE = "implementation-ir.yaml"
 _IMPLEMENTATION_RECEIPT_FILE = "implementation-ir.receipt.yaml"
 _IMPLEMENTATION_OPERATION = "implementation"
+# ADR-0013: the stage's residual obligations. Compiler-owned evidence beside the IR and its
+# receipt, never a canonical schema: l9.schema/implementation-ir@1 and @2 have no slot for an
+# obligation that is not an action, a port, an adapter or the composition root.
+_IMPLEMENTATION_RESIDUALS_FILE = "implementation-residuals.yaml"
+_IMPLEMENTATION_RESIDUALS_SCHEMA = "l9.semantic-compiler.implementation-residuals/v1"
+_COMPILER_OWNED = "compiler_owned_not_admitted"
+_RESIDUAL_RESULT = "unresolved"
 
 
 @dataclass(frozen=True)
@@ -3246,11 +3295,92 @@ class ImplementationBuild:
     implementation_ir: dict
     receipt: dict
     blockers: tuple[dict, ...]
+    # ADR-0013: what the WorkflowSpec leaves to the product (pass bodies, guard predicates, signal
+    # routing, input bindings, prose transition rules, the outcome classifier). None only when the
+    # product build carried no lowered workflow. Evidence beside the IR: it is not part of the IR,
+    # of the receipt or of ``realizable``, and it is never counted as realized.
+    residuals: dict | None = dataclass_field(default=None, compare=False)
 
     @property
     def realizable(self) -> bool:
         """True only when no required obligation is unresolved; optional ports never block."""
         return not self.blockers
+
+
+def _count_by_kind(obligations: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for obligation in obligations:
+        kind = str(obligation.get("kind"))
+        counts[kind] = counts.get(kind, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def implementation_residuals(build: ProductBuild, ir: Mapping[str, Any]) -> dict | None:
+    """The residual obligations of one Stage 14 output, as a compiler-owned document (ADR-0013).
+
+    Read only from the lowered workflow the product build carries
+    (``passes/workflow_lowering.py``); nothing is interpreted, completed or defaulted. The lowered
+    pass-pipeline / state form itself is not copied here: no admitted schema licenses its
+    publication (``publish_lowered_workflow``). Only its identity, its counts and the obligations
+    it could not lower are reported. Every obligation is ``unresolved`` and none is realized.
+    """
+    lowered = build.workflow_lowering
+    if lowered is None:
+        return None
+    verify_lowered_workflow(lowered)
+    obligations = [
+        {**copy.deepcopy(dict(entry)), "result": _RESIDUAL_RESULT}
+        for entry in lowered["residual_obligations"]
+    ]
+    document: dict[str, Any] = {
+        "schema": _IMPLEMENTATION_RESIDUALS_SCHEMA,
+        "status": _COMPILER_OWNED,
+        "product_ref": (ir.get("subject") or {}).get("product_ref"),
+        "implementation_ir": {"schema": ir.get("schema"), "digest": digest(ir)},
+        "workflow_lowering": {
+            "schema": lowered["schema"],
+            "status": lowered["status"],
+            "digest": lowered["digest"],
+            "source": copy.deepcopy(dict(lowered["source"])),
+            "passes": len(lowered["passes"]),
+            "pass_body_seams": [seam["id"] for seam in residual_seams(lowered)],
+            "unreachable_states": list(lowered["unreachable_states"]),
+            "publication": {
+                "status": "refused",
+                "refusal": UNLICENSED_PROJECTION,
+                "foundation_obligation": _WORKFLOW_FOUNDATION_OBLIGATION,
+            },
+        },
+        "residual_obligations": obligations,
+        "summary": {
+            "total": len(obligations),
+            "by_kind": _count_by_kind(obligations),
+        },
+        "realization": {
+            "status": "not_claimed",
+            "reason": (
+                "a residual obligation is product-owned work the semantics do not determine; "
+                "none is generated, defaulted or counted as realized"
+            ),
+        },
+    }
+    document["document_digest"] = digest(document)
+    return normalize(document)
+
+
+def residuals_summary(residuals: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The report form of a residuals document: its identity and counts, or None without one."""
+    if residuals is None:
+        return None
+    return {
+        "schema": residuals["schema"],
+        "document_digest": residuals["document_digest"],
+        "total": residuals["summary"]["total"],
+        "by_kind": dict(residuals["summary"]["by_kind"]),
+        "unreachable_states": list(
+            residuals["workflow_lowering"]["unreachable_states"]
+        ),
+    }
 
 
 def _load_authority_lock(authority_lock_path) -> dict:
@@ -3630,7 +3760,12 @@ def compile_implementation(
         },
         compiler_version=SemanticCompiler.version,
     )
-    return ImplementationBuild(ir, normalize(asdict(receipt)), blockers)
+    return ImplementationBuild(
+        ir,
+        normalize(asdict(receipt)),
+        blockers,
+        residuals=implementation_residuals(build, ir),
+    )
 
 
 def write_implementation_build(
@@ -3642,10 +3777,17 @@ def write_implementation_build(
         out / _IMPLEMENTATION_IR_FILE,
         out / _IMPLEMENTATION_RECEIPT_FILE,
     )
-    for path, document in (
+    documents = [
         (ir_path, build.implementation_ir),
         (receipt_path, build.receipt),
-    ):
+    ]
+    residuals_path = out / _IMPLEMENTATION_RESIDUALS_FILE
+    if build.residuals is not None:
+        documents.append((residuals_path, build.residuals))
+    else:
+        # No residuals were computed: an earlier run's document must not stand beside this IR.
+        residuals_path.unlink(missing_ok=True)
+    for path, document in documents:
         atomic_write_if_changed_text(
             path, yaml.safe_dump(document, sort_keys=True, allow_unicode=True)
         )
@@ -3661,7 +3803,11 @@ def write_implementation_build(
 def clear_implementation_build(output_dir) -> None:
     """Remove this stage's own outputs, so a refused rebuild cannot leave a prior ``pass`` behind."""
     out = Path(output_dir)
-    for name in (_IMPLEMENTATION_RECEIPT_FILE, _IMPLEMENTATION_IR_FILE):
+    for name in (
+        _IMPLEMENTATION_RECEIPT_FILE,
+        _IMPLEMENTATION_IR_FILE,
+        _IMPLEMENTATION_RESIDUALS_FILE,
+    ):
         (out / name).unlink(missing_ok=True)
 
 
@@ -3715,7 +3861,31 @@ def verify_implementation_build(
         )
     if not allow_pending_admission:
         refuse_pending_admission(ir, receipt)
+    read_implementation_residuals(out, ir)
     return ir
+
+
+def read_implementation_residuals(output_dir, ir: Mapping[str, Any]) -> dict | None:
+    """The written residuals document, verified against itself and *ir*; None when absent.
+
+    An altered document, or one written for another ImplementationIR, fails closed.
+    """
+    path = Path(output_dir) / _IMPLEMENTATION_RESIDUALS_FILE
+    if not path.is_file():
+        return None
+    document = _load_yaml_mapping(path, "implementation residuals")
+    body = {k: v for k, v in document.items() if k != "document_digest"}
+    bound = (document.get("implementation_ir") or {}).get("digest")
+    if (
+        document.get("schema") != _IMPLEMENTATION_RESIDUALS_SCHEMA
+        or document.get("document_digest") != digest(body)
+        or bound != digest(ir)
+    ):
+        raise RevisionMismatch(
+            "implementation residuals do not match their ImplementationIR",
+            diagnostics={"claimed": bound, "observed": digest(ir)},
+        )
+    return document
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -4109,6 +4279,351 @@ def compile_node(
     if distribution.get("status") == DECLARED and DOCKERFILE in paths:
         compile_realization_closure(build)
     return build
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Compilation Stage 15 (target_artifacts): validated ImplementationIR v2 -> installable package
+# (ADR-0013). The peer of compile_node for a binding ``passes/python_dependency.applies`` accepts.
+# ─────────────────────────────────────────────────────────────────────────────
+
+_PACKAGE_MANIFEST_FILE = "evidence/artifact-manifest.yaml"
+_PACKAGE_RECEIPT_FILE = "evidence/compilation-receipt.yaml"
+# Compiler-local evidence shape (like the node manifest), never a canonical schema.
+_PACKAGE_MANIFEST_SCHEMA = "l9.semantic-compiler.package-artifact-manifest/v1"
+# The binding and its declared selection are read from the catalog byte-pinned at the lock's
+# revision; a candidate (pending-admission) ImplementationIR is refused before either is read.
+_PACKAGE_BINDING_ADMISSION = "admitted"
+
+
+@dataclass(frozen=True)
+class PackageBuild:
+    plan: ArtifactPlan
+    manifest: dict
+    receipt: dict
+
+
+def _verified_package_implementation(
+    product: ProductBuild,
+    implementation: ImplementationBuild,
+    authority: ImplementationAuthority,
+    repo_root: Path,
+) -> dict:
+    """Admit only a Stage 14 output whose bytes, receipt and canonical rules still hold.
+
+    Realizability and the IR contract version are judged by the emitter itself
+    (``passes/python_dependency.py``), with its own typed refusals; this function decides only
+    whether the Stage 14 output is the one its receipt attests.
+    """
+    ir = implementation.implementation_ir
+    receipt = implementation.receipt
+    validate_receipt_document(receipt)
+    refuse_pending_admission(ir, receipt)
+    claimed = (receipt.get("output") or {}).get("digest")
+    if receipt.get("operation") != _IMPLEMENTATION_OPERATION or digest(ir) != claimed:
+        raise RevisionMismatch(
+            "ImplementationIR does not match its Stage 14 receipt",
+            diagnostics={"claimed": claimed, "observed": digest(ir)},
+        )
+    if receipt.get("result") != "pass" and not implementation.blockers:
+        raise UnsatisfiedPrecondition(
+            "Stage 14 receipt does not record a passing ImplementationIR",
+            diagnostics={"result": receipt.get("result")},
+        )
+    if authority.emits_v2 and ir.get("schema") == authority.ir_schema:
+        violations = implementation_ir_violations(
+            ir,
+            manifest=product.product_manifest,
+            resolved=product.resolved,
+            authority=authority,
+            repo_root=repo_root,
+        )
+        if violations:
+            raise StructuralValidationFailed(
+                "ImplementationIR violates its canonical contract",
+                diagnostics={"violations": violations},
+            )
+    return ir
+
+
+def _require_ecosystem_resolved(
+    binding: Mapping[str, Any], selection: Mapping[str, Any] | None
+) -> None:
+    """Refuse, naming the binding's own predicate, when it did not resolve the Python ecosystem.
+
+    The emitter refuses the same case through the distribution plan; this names what the product
+    declaration lacks: the predicate's own verdict and the manifest paths the binding reads.
+    """
+    if not isinstance(selection, Mapping):
+        return
+    predicate = (selection.get("predicates") or {}).get(ECOSYSTEM_CLAUSE)
+    if not isinstance(predicate, Mapping) or predicate.get("status") == "resolved":
+        return
+    clause = (binding.get("selection") or {}).get(ECOSYSTEM_CLAUSE) or {}
+    raise UnsatisfiedPrecondition(
+        "the target binding's own python_ecosystem predicate does not resolve over the "
+        "ProductManifest; its installable artifact is an unresolved realization",
+        diagnostics={
+            "binding": binding.get("id"),
+            "predicate": dict(predicate),
+            "resolved_when_any": copy.deepcopy(clause.get("resolved_when_any")),
+            "incompatible_when_any": copy.deepcopy(clause.get("incompatible_when_any")),
+        },
+    )
+
+
+def compile_package(
+    product: ProductBuild,
+    implementation: ImplementationBuild,
+    *,
+    authority_lock_path,
+    repository_path,
+) -> PackageBuild:
+    """Stage 15: lower a validated, realizable ImplementationIR v2 to an installable package.
+
+    The Stage 14 output is re-verified rather than trusted. The target binding's own declared
+    ``selection`` is evaluated here, over the resolved ProductManifest and the pinned catalogs: the
+    binding's rule realizes the installable artifact only when its own ``python_ecosystem``
+    predicate resolves, so that predicate is an input of this stage. The outcome decides nothing
+    about Stage 14 (ADR-0012): every predicate, carried requirement and realization it leaves
+    unresolved is recorded in the emission record, and the package is never reported realized.
+
+    Product source is read and verified, never written: only ``pyproject.toml`` and the import
+    package's ``__init__`` module are generated, plus the evidence of this stage.
+    """
+    ir = implementation.implementation_ir
+    target = ir.get("target") if isinstance(ir, Mapping) else None
+    binding_ref = target.get("binding_ref") if isinstance(target, Mapping) else None
+    if not isinstance(binding_ref, str):
+        raise UnsatisfiedPrecondition(
+            "ImplementationIR names no target binding",
+            diagnostics={"field": "target.binding_ref"},
+        )
+    authority = implementation_authority(
+        authority_lock_path, target_binding=binding_ref
+    )
+    repo_root = Path(repository_path).resolve().parent
+    ir = _verified_package_implementation(product, implementation, authority, repo_root)
+    binding = authority.binding(binding_ref) or {}
+    selection = (
+        select_declared_binding(
+            product.product_manifest,
+            resolved=product.resolved,
+            authority=authority,
+            binding_ref=binding_ref,
+            product_kinds=_pinned_catalog(
+                _load_authority_lock(authority_lock_path),
+                Path(authority_lock_path).resolve().parent,
+                _PRODUCT_KIND_CATALOG,
+            ),
+        )
+        if python_dependency_applies(binding)
+        else None
+    )
+    _require_ecosystem_resolved(binding, selection)
+    ir_digest = digest(ir)
+    package = emit_python_dependency_package(
+        ir,
+        binding=binding,
+        binding_catalog=authority.binding_catalog,
+        repository=product.repository_ir.get("payload") or {},
+        selection=selection,
+        admission=_PACKAGE_BINDING_ADMISSION,
+        repo_root=repo_root,
+        ir_digest=ir_digest,
+        compiler_version=SemanticCompiler.version,
+    )
+    record = normalize(copy.deepcopy(dict(package.record)))
+    product_ref = str(ir["subject"]["product_ref"])
+    residuals = implementation.residuals
+    manifest = {
+        "schema": _PACKAGE_MANIFEST_SCHEMA,
+        "product_ref": product_ref,
+        "target_binding": binding_ref,
+        "authority_revision": ir["authority"]["authority_revision"],
+        "binding_admission": _PACKAGE_BINDING_ADMISSION,
+        "implementation_ir_schema": ir["schema"],
+        "implementation_ir_digest": ir_digest,
+        "manifest_digest": ir["subject"]["manifest_digest"],
+        # The binding's declared selection as evaluated for this stage; what it leaves unresolved
+        # is repeated in ``emission.unresolved_realizations``.
+        "binding_selection": normalize(copy.deepcopy(dict(selection or {}))),
+        # The emitter's own record (EMISSION_SCHEMA): artifacts, residual seams, unresolved
+        # realizations. Carried whole; its record_digest is re-checked on every read.
+        "emission": record,
+        # ADR-0013: the WorkflowSpec's residual obligations, by reference to the Stage 14
+        # document. Never part of the package and never counted as realized.
+        "residual_obligations": residuals_summary(residuals),
+        # Never set by this stage: the binding reserves realization for final conformance.
+        "realized": False,
+    }
+    revision_pins = (
+        _catalog_pins_for_revision(authority.revision) or _CANONICAL_CATALOG_PINS
+    )
+    catalog_pin = revision_pins.get(
+        _BINDING_CATALOG, _CANONICAL_CATALOG_PINS[_BINDING_CATALOG]
+    )
+    receipt = normalize(
+        asdict(
+            emit_receipt(
+                subject_ref=product_ref,
+                operation=_NODE_OPERATION,
+                inputs=[
+                    {"ref": ir["schema"], "digest": ir_digest},
+                    {
+                        "ref": "l9.receipt/compilation@1",
+                        "digest": implementation.receipt["receipt_digest"],
+                    },
+                    {"ref": catalog_pin[0], "digest": catalog_pin[2]},
+                    *(
+                        [
+                            {
+                                "ref": residuals["schema"],
+                                "digest": residuals["document_digest"],
+                            }
+                        ]
+                        if residuals is not None
+                        else []
+                    ),
+                ],
+                profile={
+                    "ref": COMPILATION_PROFILE,
+                    "digest": (product.product_manifest.get("compiler") or {}).get(
+                        "profile_digest"
+                    ),
+                },
+                output={"ref": _PACKAGE_MANIFEST_SCHEMA, "digest": digest(manifest)},
+                governing={
+                    "authority_revision": ir["authority"]["authority_revision"],
+                    "binding_admission": _PACKAGE_BINDING_ADMISSION,
+                    "target_binding": binding_ref,
+                    "stage": _NODE_OPERATION,
+                },
+                result="pass",
+                verification={
+                    "implementation_ir_rules": "pass",
+                    "bound_references_verified": len(package.payload["bound"]),
+                    "generated": len(package.artifacts),
+                    "emission_record": {
+                        "ref": _PACKAGE_EMISSION_SCHEMA,
+                        "digest": record["record_digest"],
+                    },
+                    "unresolved_realizations": len(record["unresolved_realizations"]),
+                    "residual_obligations": (
+                        residuals["summary"]["total"] if residuals is not None else None
+                    ),
+                    "realization": "not_claimed",
+                },
+                compiler_version=SemanticCompiler.version,
+            )
+        )
+    )
+
+    def target_ir(body: Any) -> TargetIR:
+        return TargetIR(
+            "l9.target-ir/v1", product_ref, ir_digest, (binding_ref,), "yaml", body
+        )
+
+    evidence = construct_artifact_plan(
+        (target_ir(manifest), target_ir(receipt)),
+        [
+            {
+                "id": f"{binding_ref}#{_PACKAGE_MANIFEST_FILE}",
+                "path": _PACKAGE_MANIFEST_FILE,
+            },
+            {
+                "id": f"{binding_ref}#{_PACKAGE_RECEIPT_FILE}",
+                "path": _PACKAGE_RECEIPT_FILE,
+            },
+        ],
+    )
+    plan = ArtifactPlan(evidence.schema, package.artifacts + evidence.artifacts)
+    paths = [a.relative_path for a in plan.artifacts]
+    if len(paths) != len(set(paths)):
+        raise InvalidRequest("duplicate output path", diagnostics={"paths": paths})
+    return PackageBuild(plan, manifest, receipt)
+
+
+def clear_package_build(output_dir) -> None:
+    """Remove this stage's evidence, so a refused rebuild cannot leave a prior success behind."""
+    out = Path(output_dir)
+    for name in (_PACKAGE_RECEIPT_FILE, _PACKAGE_MANIFEST_FILE):
+        (out / name).unlink(missing_ok=True)
+
+
+def _package_paths(manifest: Mapping[str, Any]) -> set[str]:
+    """Every file the package manifest attests, plus the two evidence files themselves."""
+    emission = manifest.get("emission") or {}
+    return {_PACKAGE_MANIFEST_FILE, _PACKAGE_RECEIPT_FILE} | {
+        str(entry.get("path")) for entry in emission.get("artifacts") or []
+    }
+
+
+def write_package_build(build: PackageBuild, output_dir) -> list[str]:
+    """Write the generated package files and their evidence transactionally; return rewritten paths.
+
+    Refuses, writing nothing, when the directory already holds anything outside the plan.
+    """
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    planned = {a.relative_path for a in build.plan.artifacts}
+    strays = _stray_node_entries(out, planned)
+    if strays:
+        raise OutputPathForbidden(
+            "package output directory holds entries outside the artifact plan",
+            diagnostics={"output_dir": str(out), "stray": strays},
+        )
+    _, rewritten, _ = _render_transactionally(
+        root=out, plan=build.plan, affected=planned
+    )
+    verify_package_build(out)
+    return rewritten
+
+
+def verify_package_build(output_dir) -> dict:
+    """Every generated file still has the bytes its manifest and receipt claim."""
+    out = Path(output_dir)
+    receipt = _load_yaml_mapping(out / _PACKAGE_RECEIPT_FILE, "package receipt")
+    validate_receipt_document(receipt)
+    manifest = _load_yaml_mapping(out / _PACKAGE_MANIFEST_FILE, "package manifest")
+    if receipt.get("operation") != _NODE_OPERATION or digest(manifest) != (
+        receipt.get("output") or {}
+    ).get("digest"):
+        raise RevisionMismatch(
+            "package artifact manifest does not match its compilation receipt",
+            diagnostics={"observed": digest(manifest)},
+        )
+    emission = manifest.get("emission")
+    if not isinstance(emission, dict) or emission.get("record_digest") != digest(
+        {k: v for k, v in emission.items() if k != "record_digest"}
+    ):
+        raise RevisionMismatch(
+            "package emission record does not match its recorded digest",
+            diagnostics={"schema": _PACKAGE_EMISSION_SCHEMA},
+        )
+    for entry in emission.get("artifacts") or []:
+        path = out / str(entry.get("path"))
+        raw = path.read_bytes() if path.is_file() and not path.is_symlink() else None
+        if raw is None or digest_bytes(raw) != entry.get("digest"):
+            raise RevisionMismatch(
+                "generated artifact does not match its recorded digest",
+                diagnostics={"path": entry.get("path")},
+            )
+        if str(entry.get("path")).endswith(".py"):
+            try:
+                compile(raw, str(entry.get("path")), "exec", dont_inherit=True)
+            except SyntaxError as exc:
+                raise RevisionMismatch(
+                    "generated artifact is not valid Python",
+                    diagnostics={"path": entry.get("path")},
+                ) from exc
+    # The whole directory is attested, not only the listed files.
+    strays = _stray_node_entries(out, _package_paths(manifest))
+    if strays:
+        raise RevisionMismatch(
+            "package directory holds entries its manifest does not attest",
+            diagnostics={"stray": strays},
+        )
+    return manifest
 
 
 _BIRTH_FILES = (
