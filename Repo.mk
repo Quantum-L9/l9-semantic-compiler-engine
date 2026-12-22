@@ -71,6 +71,8 @@ REPO_TEST_SLOW += tests/test_node_distribution.py
 REPO_TEST_SLOW += tests/test_node_lifecycle.py
 # Expense, 9.6 s: node-birth: emitted repository contracts of the birth package.
 REPO_TEST_SLOW += tests/test_node_repo_contracts.py
+# Expense, 35.5 s: dependency package: Stages 13-15 through the CLI (package-build) on a synthetic product; one case builds a wheel and installs it into a fresh venv.
+REPO_TEST_SLOW += tests/test_package_build.py
 # Expense, 28.6 s: end-to-end product: source-class dispatch over compiled products.
 REPO_TEST_SLOW += tests/test_payload_validation_protocol.py
 # Expense, 16.8 s: end-to-end product: per-class conformance profiles and fixture cases.
@@ -81,6 +83,8 @@ REPO_TEST_SLOW += tests/test_product.py
 REPO_TEST_SLOW += tests/test_projection.py
 # Expense, 7.1 s: end-to-end product: source-class-scoped projection compiles.
 REPO_TEST_SLOW += tests/test_projection_source_classes.py
+# Expense, 6.5 s: dependency package: builds a wheel from the emitted tree and installs it into a fresh venv (offline; the venv bootstraps its own pip).
+REPO_TEST_SLOW += tests/test_python_dependency_package_install.py
 # Expense, 21.4 s: node-birth: Stage 15 Python Gate Node package; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_python_node.py
 # Expense, 11.9 s: end-to-end product: sealed structural closure over compile_node output.
@@ -204,6 +208,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_product_authored_source.py \
 		tests/test_provider_compatibility.py \
 		tests/test_pytest_suite.py \
+		tests/test_python_dependency_package.py \
 		tests/test_python_node_lint.py \
 		tests/test_recovery.py \
 		tests/test_reference_integrity.py \
@@ -248,6 +253,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_w2_rg08_witness_local_call.py \
 		tests/test_witness_state_projection_not_declared.py \
 		tests/test_witness_state_unmodified.py \
+		tests/test_workflow_lowering.py \
 		tests/test_workflow_spec_seed_schema.py \
 		tests/test_ci_selection_guard.py
 

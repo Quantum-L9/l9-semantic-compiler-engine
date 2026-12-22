@@ -1,12 +1,18 @@
 """Stage 15 for a consumer-composed Python dependency package (``passes/python_dependency.py``).
 
 The product is a generic synthetic ``dependency`` (``tests/fixtures/synthetic_dependency_package``):
-a hand-built ``l9.implementation-ir/v2`` that the admitted v3.58.0 schema bytes accept, lowered
-through the admitted ``l9.binding/python-dependency-package@1`` entry read from the pinned catalog
+a hand-built ``l9.implementation-ir/v2`` that the admitted schema bytes accept, lowered through
+the admitted ``l9.binding/python-dependency-package@1`` entry read from the pinned catalog
 (``authority/admitted/.github/binding_catalog.yaml``). The binding's own declared selection is
 evaluated by ``declared_selection.evaluate_selection``; nothing here resolves the ecosystem by hand.
 
-The pass is called directly: ``product/compiler.py`` does not call it yet (integration lane).
+The schema is ``l9.schema/implementation-ir@2`` as admitted at v3.58.0 (blob ``61588fa8``). Since
+the pin moved to v3.62.0 (ADR-0012) the compiler pins those same bytes as
+``authority/admitted/.github/implementation_ir_v2.schema.yaml``, so the IR is checked against both
+the carried evidence copy and the pinned file, and the two are shown to be one blob.
+
+The pass is called directly here. ``product/compiler.py`` ``compile_package`` calls it for the
+``package-build`` command (ADR-0013); that route is exercised by ``tests/test_package_build.py``.
 """
 
 from __future__ import annotations
@@ -260,6 +266,10 @@ def _files(package: pd.DependencyPackage) -> dict[str, bytes]:
 
 def test_the_synthetic_ir_has_the_admitted_v2_shape():
     assert schema_violations(_ir(), yaml.safe_load(_V358_SCHEMA_TEXT)) == []
+    # ADR-0012: the pinned v3.62.0 contract is that same blob, so the pinned file accepts it too.
+    pinned = (ADMITTED / "implementation_ir_v2.schema.yaml").read_text("utf-8")
+    assert pinned == _V358_SCHEMA_TEXT
+    assert schema_violations(_ir(), yaml.safe_load(pinned)) == []
 
 
 def test_the_admitted_binding_declares_this_lowering_and_no_node_binding_does():
