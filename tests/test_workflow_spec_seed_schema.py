@@ -224,3 +224,72 @@ def test_the_overlay_value_is_the_admitted_self_host_declaration():
 
     own = yaml.safe_load((ROOT / "workflow-spec.yaml").read_text())
     assert CALCULUS_REF == own["workflow"]["calculus_ref"]
+
+
+# Pass ordinals: every shape failure is a typed Stage 1 refusal naming the pass, never a bare
+# TypeError or KeyError escaping from the ordering comparison.
+
+
+def test_a_missing_pass_ordinal_is_refused_naming_the_pass():
+    document = _own_spec()
+    del document["passes"][1]["ordinal"]
+    error = _refusal(document)
+    assert "passes[1].ordinal" in str(error)
+    assert error.diagnostics == {"field": "passes[1].ordinal", "rule": "required"}
+
+
+@pytest.mark.parametrize(
+    "ordinal", [None, "two", "2", True, [2], {"value": 2}, float("nan")]
+)
+def test_a_non_numeric_pass_ordinal_is_refused_naming_the_pass(ordinal):
+    document = _own_spec()
+    document["passes"][1]["ordinal"] = ordinal
+    error = _refusal(document)
+    assert "passes[1].ordinal" in str(error)
+    assert error.diagnostics == {"field": "passes[1].ordinal", "rule": "type"}
+
+
+def test_uniformly_string_pass_ordinals_are_refused_as_non_numeric():
+    # Strings compare among themselves, so this shape never raised: it was ordered lexically.
+    document = _own_spec()
+    for entry in document["passes"]:
+        entry["ordinal"] = str(entry["ordinal"])
+    assert _refusal(document).diagnostics == {
+        "field": "passes[0].ordinal",
+        "rule": "type",
+    }
+
+
+@pytest.mark.parametrize("entry", ["a-pass", None, 3, ["ordinal", 1]])
+def test_a_pass_that_is_not_a_mapping_is_refused_naming_the_pass(entry):
+    document = _own_spec()
+    document["passes"][1] = entry
+    error = _refusal(document)
+    assert "passes[1]" in str(error)
+    assert error.diagnostics == {"field": "passes[1]", "rule": "type"}
+
+
+def test_fractional_pass_ordinals_stay_accepted():
+    document = _own_spec()
+    ordinals = [entry["ordinal"] for entry in document["passes"]]
+    assert any(isinstance(ordinal, float) for ordinal in ordinals)
+    validate_seed(document)
+
+
+def test_non_monotonic_pass_ordinals_keep_their_refusal():
+    document = _own_spec()
+    document["passes"][0]["ordinal"], document["passes"][1]["ordinal"] = (
+        document["passes"][1]["ordinal"],
+        document["passes"][0]["ordinal"],
+    )
+    error = _refusal(document)
+    assert str(error) == "workflow pass order is not monotonic"
+    assert error.diagnostics == {}
+
+
+def test_equal_adjacent_pass_ordinals_are_not_refused_by_stage_1():
+    # Neither the admitted schema (``passes: array``) nor the admitted calculus's ordered
+    # composition rule speaks of ordinal uniqueness, so Stage 1 does not invent that refusal.
+    document = _own_spec()
+    document["passes"][1]["ordinal"] = document["passes"][0]["ordinal"]
+    validate_seed(document)
