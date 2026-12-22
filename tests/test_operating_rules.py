@@ -256,4 +256,5 @@ def test_a_dependency_claude_md_carries_rules_the_binding_facts_and_a_digest(
 def test_the_phases_heading_names_the_declared_facade(facade, heading):
     from l9_semantic_compiler.passes.node_docs import _phases_heading
 
-    assert _phases_heading(facade) == heading
+    assert _phases_heading(facade, {}) == heading
+    assert _phases_heading(facade, None) == "## Execution phases (make-v1)"

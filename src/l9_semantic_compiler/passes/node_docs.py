@@ -669,7 +669,10 @@ def _identity_lines(facts: Mapping[str, Any]) -> list[str]:
     ]
 
 
-def _phases_heading(facade: Any) -> str:
+def _phases_heading(facade: Any, rules: Mapping[str, Any] | None) -> str:
+    """Documents without operating rules keep the fixed heading they were compiled with."""
+    if rules is None:
+        return "## Execution phases (make-v1)"
     known = "" if _is_unresolved(facade) else f" ({facade})"
     return f"## Execution phases{known}"
 
@@ -883,7 +886,7 @@ def render_agents(
         "",
         *_gate_lines(facts),
         "",
-        _phases_heading(facts["execution"]["facade"]),
+        _phases_heading(facts["execution"]["facade"], rules),
         "",
         *_execution_lines(facts),
         "",
