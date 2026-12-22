@@ -223,3 +223,76 @@ def test_product_build_from_a_directory_without_declarations_refuses(tmp_path):
     assert refusal["typed_failure"] == CODE
     assert refusal["diagnostics"]["inputs"] == {"topology": "product-topology.yaml"}
     assert not out.exists()
+
+
+# ── Stage 14: the authority lock read after the product build ────────────────────────────────
+#
+# With --authority-root, compile_product tolerates an absent lock (the manifest is unresolved, not
+# refused), so Stage 14 is the first reader that needs it. It used to read the lock unguarded and
+# die with FileNotFoundError; it now refuses exactly as every other missing declaration input does.
+
+
+@pytest.mark.parametrize("shape", ["missing", "directory"])
+def test_implementation_authority_refuses_a_missing_lock_by_name(tmp_path, shape):
+    from l9_semantic_compiler.product.compiler import implementation_authority
+
+    absent = _absent(tmp_path, "authority_lock", shape)
+    with pytest.raises(UnsatisfiedPrecondition) as refused:
+        implementation_authority(absent)
+    assert refused.value.typed_ref == CODE
+    assert refused.value.diagnostics == {
+        "missing": [str(absent)],
+        "inputs": {"authority_lock": str(absent)},
+    }
+
+
+@pytest.mark.parametrize(
+    "raw, problem",
+    [
+        (b"- not\n- a mapping\n", "semantics lock is not a mapping"),
+        (b"authority: [unclosed\n", "semantics lock is not parseable YAML"),
+    ],
+)
+def test_implementation_authority_refuses_a_lock_that_is_not_one_mapping(
+    tmp_path, raw, problem
+):
+    from l9_semantic_compiler.engine.errors import InvalidSpec
+    from l9_semantic_compiler.product.compiler import implementation_authority
+
+    lock = tmp_path / "semantics.lock.yaml"
+    lock.write_bytes(raw)
+    with pytest.raises(InvalidSpec) as refused:
+        implementation_authority(lock)
+    assert str(refused.value) == problem
+    assert refused.value.diagnostics["authority_lock"] == str(lock)
+
+
+@pytest.mark.parametrize("target_binding", [None, "l9.binding/python-gate-node@1"])
+def test_implementation_build_command_refuses_a_missing_lock_without_a_traceback(
+    tmp_path, target_binding
+):
+    """The reproduction: implementation-build, --authority-root given, the lock file absent."""
+    absent = tmp_path / "semantics.lock.yaml"
+    out = tmp_path / "out"
+    argv = [sys.executable, "-m", "l9_semantic_compiler", "implementation-build"]
+    argv += ["--output-dir", str(out), "--contract-catalog", str(CATALOG)]
+    argv += ["--topology", str(INPUTS["topology"][1])]
+    argv += ["--repository-spec", str(INPUTS["repository_spec"][1])]
+    argv += ["--workflow-spec", str(INPUTS["workflow_spec"][1])]
+    argv += ["--authority-lock", str(absent), "--authority-root", str(tmp_path)]
+    if target_binding is not None:
+        argv += ["--target-binding", target_binding]
+    result = subprocess.run(argv, capture_output=True, text=True, cwd=ROOT, check=False)
+    assert result.returncode == 2, result.stderr
+    assert "Traceback" not in result.stderr + result.stdout
+    assert yaml.safe_load(result.stdout) == {
+        "status": "refused",
+        "typed_failure": CODE,
+        "message": f"required declaration inputs are missing: {absent}",
+        "diagnostics": {
+            "missing": [str(absent)],
+            "inputs": {"authority_lock": str(absent)},
+        },
+    }
+    assert not (out / "implementation-ir.yaml").exists()
+    assert not (out / "implementation-ir.receipt.yaml").exists()
