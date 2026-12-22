@@ -40,6 +40,8 @@ _SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
 TOOLING_PROFILES = ("python", "python+typescript", "typescript")
 # The compiler-owned root documents, always all four (ADR-0005).
 COMPILED_DOCUMENTS = ("AGENTS.md", "ARCHITECTURE.md", "README.md", "llm.txt")
+# Compiled and recorded only when the repository declares operating rules for it (ADR-0011).
+OPTIONAL_COMPILED_DOCUMENTS = ("CLAUDE.md",)
 
 
 def contract_entries(contracts: Any) -> list[dict[str, str]]:
@@ -131,7 +133,8 @@ def apply_agents_contracts_block(agents_md_text: str | None, block: str) -> str:
 def compiled_document_entries(entries: Any) -> list[dict[str, str]]:
     """Validated ``{path, sha256}`` entries sorted by path (``sha256`` is ``sha256:<64 hex>``).
 
-    Refuses (ValueError) anything but exactly the four compiled root documents, each once.
+    Refuses (ValueError) anything but the four compiled root documents, each once, and optionally
+    ``CLAUDE.md`` when operating rules compile it (ADR-0011).
     """
     if isinstance(entries, (str, bytes)) or not isinstance(entries, Sequence):
         raise ValueError("compiled_documents must be a list of {path, sha256} entries")
@@ -140,16 +143,16 @@ def compiled_document_entries(entries: Any) -> list[dict[str, str]]:
         if not isinstance(entry, Mapping) or set(entry) != {"path", "sha256"}:
             raise ValueError("each compiled document entry is exactly {path, sha256}")
         path, sha = entry["path"], entry["sha256"]
-        if path not in COMPILED_DOCUMENTS:
+        if path not in COMPILED_DOCUMENTS + OPTIONAL_COMPILED_DOCUMENTS:
             raise ValueError(f"not a compiled root document: {path!r}")
         if not isinstance(sha, str) or not _SHA256.fullmatch(sha):
             raise ValueError(f"compiled document digest is not sha256:<hex>: {sha!r}")
         if path in found:
             raise ValueError(f"compiled document listed twice: {path}")
         found[path] = {"path": path, "sha256": sha}
-    if sorted(found) != sorted(COMPILED_DOCUMENTS):
+    if not set(COMPILED_DOCUMENTS) <= set(found):
         raise ValueError(
-            "compiled_documents must list exactly " + ", ".join(COMPILED_DOCUMENTS)
+            "compiled_documents must list all of " + ", ".join(COMPILED_DOCUMENTS)
         )
     return [found[path] for path in sorted(found)]
 
