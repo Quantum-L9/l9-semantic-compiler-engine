@@ -46,8 +46,8 @@ Proposed (candidate). Source: campaign COG-SEMANTIC-REBIRTH-01, compiler train s
   transitions.
 - `verify_implementation_build` checks the document against its own digest and the IR digest.
   `clear_implementation_build` removes it.
-- `implementation-build` reports `residual_obligations` (digest, counts, unreachable states, file)
-  beside `status`. `status` and the exit code still speak only for the IR's own obligations: a
+- `implementation-build` reports `residual_obligations` (digest, counts, unreachable states)
+  beside `status` and lists the document in `files`. `status` and the exit code still speak only for the IR's own obligations: a
   product is not made unresolved by a pass body it has yet to write, and it is not called
   realized either.
 - The IR, its receipt and every node artifact keep their bytes.

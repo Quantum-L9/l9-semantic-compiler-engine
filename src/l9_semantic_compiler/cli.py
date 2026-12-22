@@ -844,10 +844,10 @@ def main(argv=None):
             # ADR-0013: what the WorkflowSpec leaves to the product. Reported beside the status,
             # never folded into it: `realizable` speaks only for the ImplementationIR's own
             # obligations, and no residual obligation is realized by this compiler.
-            report["residual_obligations"] = {
-                **residuals,
-                "file": str(Path(args.output_dir) / "implementation-residuals.yaml"),
-            }
+            report["residual_obligations"] = residuals
+            report["files"].append(
+                str(Path(args.output_dir) / "implementation-residuals.yaml")
+            )
         if candidate is not None:
             # Only under the gate, so default output is unchanged. Never "realizable": a candidate
             # IR claims no admission and no operational realization.
@@ -1278,10 +1278,8 @@ def _package_build_command(args) -> int:
             ]
         residuals = residuals_summary(built.residuals)
         if residuals is not None:
-            report["residual_obligations"] = {
-                **residuals,
-                "file": str(out / "implementation" / "implementation-residuals.yaml"),
-            }
+            # The document itself is <output-dir>/implementation/implementation-residuals.yaml.
+            report["residual_obligations"] = residuals
         # Not gated on `realizable` here: the emitter itself refuses an ImplementationIR that is
         # not v2, not consumer-composed or not realizable, with its own typed refusal.
         package = compile_package(

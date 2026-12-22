@@ -203,6 +203,14 @@ def test_every_stage_runs_through_the_cli_and_the_package_is_built_unrealized(
     assert implementation["target_binding"] == BINDING
     # Realizable, and the residual obligations are stated beside it, never folded into it.
     assert implementation["residual_obligations"]["total"] > 0
+    assert implementation["files"] == [
+        str(out / "implementation" / name)
+        for name in (
+            "implementation-ir.yaml",
+            "implementation-ir.receipt.yaml",
+            RESIDUALS_FILE,
+        )
+    ]
 
     code, report = _package_build(capsys, product, store, tmp_path / "build")
     assert code == 0, report
@@ -450,7 +458,7 @@ def test_the_residual_obligations_are_the_stage_14_evidence(
         document["workflow_lowering"]
     )
     # The CLI report, the package manifest and the package receipt cite this one document.
-    summary = {k: v for k, v in report["residual_obligations"].items() if k != "file"}
+    summary = report["residual_obligations"]
     assert summary["document_digest"] == document["document_digest"]
     assert summary["total"] == document["summary"]["total"]
     manifest = verify_package_build(tmp_path / "build" / "package")
