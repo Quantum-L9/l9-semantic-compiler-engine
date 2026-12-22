@@ -491,6 +491,46 @@ def test_n05_wrong_target_technology(ledger):
 
 
 @pytest.mark.parametrize(
+    ("transport", "lowers"),
+    [
+        ("gate-sdk-transport", True),
+        # The id the same technology carried before Quantum-L9/.github 5a86419 renamed it. Only a
+        # historical-replay binding catalog names it (every catalog is byte-pinned per revision).
+        ("gate-sdk", True),
+        ("gate-sdk-other", False),
+        (None, False),
+    ],
+)
+def test_n05_transport_technology_is_the_renamed_id_or_its_replay_id(
+    ledger, transport, lowers
+):
+    args, product, implementation = ledger
+    binding = implementation_authority(args["authority_lock_path"]).binding(_BINDING)
+    assert binding["target"]["transport_technology"] == "gate-sdk-transport"
+    named = {**binding, "target": {**binding["target"]}}
+    if transport is None:
+        del named["target"]["transport_technology"]
+    else:
+        named["target"]["transport_technology"] = transport
+
+    def lower():
+        return lower_python_node(
+            implementation.implementation_ir,
+            binding=named,
+            repo_root=Path(args["repository_path"]).parent,
+            implementation_roots=["src/"],
+            ir_digest="sha256:" + "0" * 64,
+            compiler_version="test",
+        )
+
+    if lowers:
+        assert lower()["actions"]
+    else:
+        with pytest.raises(LoweringUnavailable):
+            lower()
+
+
+@pytest.mark.parametrize(
     ("label", "actions", "extra", "problem"),
     [
         ("n06_missing_action", _LEDGER_ACTIONS[:-1], "", "missing"),
