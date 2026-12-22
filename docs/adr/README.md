@@ -13,3 +13,4 @@
 | [0009](0009-node-deploy-artifacts.md) | Node deploy artifacts: deployment profile and image build from the birth pipeline | Proposed |
 | [0011](0011-typed-operating-rules.md) | Typed operating rules compiled into agent documents | Proposed |
 | [0012](0012-authority-pin-v3.62.0-and-admitted-implementation-ir-v2.md) | Authority pin at Semantic Foundation v3.62.0 and the admitted ImplementationIR v2 route | Proposed |
+| [0013](0013-workflow-lowering-and-dependency-package-stage.md) | Workflow lowering as an internal stage, and the dependency package stage | Proposed |
