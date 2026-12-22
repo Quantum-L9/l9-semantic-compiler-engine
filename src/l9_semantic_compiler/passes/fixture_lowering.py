@@ -334,8 +334,14 @@ def lower_fixture_ir(
     repo_root: Path,
     compiler_version: str,
     target_contracts: Mapping[str, str] | None,
+    profile_laws: Sequence[Mapping[str, Any]] = (),
 ) -> Lowering:
-    """Derive the fixture IR; refuse every block that differs and every law that does not verify."""
+    """Derive the fixture IR; refuse every block that differs and every law that does not verify.
+
+    *profile_laws* are the obligations of the bound conformance profiles as law entries
+    (:mod:`.profile_obligations`), appended after the product's own laws. A law both state keeps the
+    product's verified entry, and is refused when the two verification classes differ.
+    """
     refusals: list[Refusal] = []
     for name in _PRODUCT_BLOCKS:
         if not isinstance(product_document.get(name), list):
@@ -384,6 +390,31 @@ def lower_fixture_ir(
             refusals.extend(problems)
             if verified is not None:
                 law_index.append(verified)
+    product_laws = list(law_index)
+    own = {law["law_ref"]: law["verification_class"] for law in product_laws}
+    for law in profile_laws:
+        if law["law_ref"] not in own:
+            if law["law_kind"] is None:
+                refusals.append(
+                    Refusal(
+                        "profile_law_kind_undetermined",
+                        f"law_index({law['law_ref']}).law_kind",
+                        f"{law['source']['artifact']} carries an obligation under a ref that names "
+                        "no versioned canonical artifact and that the product's law index does "
+                        "not state",
+                    )
+                )
+                continue
+            law_index.append(copy.deepcopy(dict(law)))
+        elif own[law["law_ref"]] != law["verification_class"]:
+            refusals.append(
+                Refusal(
+                    "profile_obligation_class_differs",
+                    f"law_index({law['law_ref']}).verification_class",
+                    f"the product states {own[law['law_ref']]}, the bound profile "
+                    f"{law['source']['artifact']} {law['verification_class']}",
+                )
+            )
     authored_surface = product_document.get("interface_surface")
     refusals.extend(
         _authored_surface_refusals(
@@ -418,7 +449,9 @@ def lower_fixture_ir(
             continue
         if name == "law_index" and law_refused:
             continue  # its entries are already refused one by one
-        difference = _first_difference(product_document[name], derived[name], name)
+        # The product restates only its own laws, never those a bound profile adds.
+        expected = product_laws if name == "law_index" else derived[name]
+        difference = _first_difference(product_document[name], expected, name)
         if difference is not None:
             refusals.append(
                 Refusal(
