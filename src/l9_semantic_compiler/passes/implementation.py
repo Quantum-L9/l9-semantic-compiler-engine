@@ -384,14 +384,50 @@ def inbound_routes(manifest: Mapping[str, Any]) -> dict[Any, list[Any]]:
     }
 
 
-def required_ports(manifest: Mapping[str, Any]) -> set[Any]:
-    """A port is required unless no adapter realizes it and no inbound action routes to it."""
+def surface_routes(manifest: Mapping[str, Any]) -> dict[Any, list[Any]]:
+    """Public surface id -> the inbound port refs whose contract_refs carry its contract.
+
+    The same correspondence :func:`inbound_routes` reads for an action: l9.schema/implementation-ir@2
+    records that a surface's contract also appears on an inbound port and encodes no other
+    surface-to-port field, so none is read here. A malformed entry routes nowhere; lowering refuses
+    it by its own rule.
+    """
+    surfaces = manifest_public_surfaces(manifest)
+    if not isinstance(surfaces, list):
+        return {}
+    inbound = [entry for group, entry in manifest_ports(manifest) if group == "inbound"]
+    return {
+        surface.get("id"): [
+            port.get("port_ref")
+            for port in inbound
+            if surface.get("contract_ref") in (port.get("contract_refs") or [])
+        ]
+        for surface in surfaces
+        if isinstance(surface, Mapping) and surface.get("contract_ref") is not None
+    }
+
+
+def required_ports(
+    manifest: Mapping[str, Any], *, public_surfaces: bool = False
+) -> set[Any]:
+    """A port is required unless no adapter realizes it and no inbound action routes to it.
+
+    With *public_surfaces* (l9.implementation-ir/v2 only, the IR that carries them), an inbound port
+    serving a declared public programmatic surface is required too. Such a port is the product's
+    public contract: left optional it could be neither bound nor a realization blocker, so a product
+    whose only public port is unrealized would be accepted. v1 has no surface field and is unchanged.
+    """
     realized = {adapter_port(a) for a in manifest_adapters(manifest)}
     routed = {ref for refs in inbound_routes(manifest).values() for ref in refs}
+    served = (
+        {ref for refs in surface_routes(manifest).values() for ref in refs}
+        if public_surfaces
+        else set()
+    )
     return {
         port.get("port_ref")
         for _, port in manifest_ports(manifest)
-        if port.get("port_ref") in realized | routed
+        if port.get("port_ref") in realized | routed | served
     }
 
 
@@ -755,7 +791,7 @@ def classify_obligations(
     behavior-contract references depart from it.
     """
     out: dict[tuple[str, Any], Classification] = {}
-    required = required_ports(manifest)
+    required = required_ports(manifest, public_surfaces=authority.emits_v2)
     for _, port in manifest_ports(manifest):
         ref, coordinate = port.get("port_ref"), port.get("implementation_ref")
         if ref not in required:
@@ -896,7 +932,7 @@ def lower_implementation_ir(
         authority=authority,
         repo_root=repo_root,
     )
-    required = required_ports(manifest)
+    required = required_ports(manifest, public_surfaces=authority.emits_v2)
     ports = [
         {
             "port_ref": port.get("port_ref"),
@@ -1290,10 +1326,14 @@ def _rule_ports_adapters_exact(c: _RuleContext) -> Iterable[str]:
 
 
 def _rule_port_required(c: _RuleContext) -> Iterable[str]:
-    required = required_ports(c.manifest)
+    surfaces = c.authority.emits_v2
+    required = required_ports(c.manifest, public_surfaces=surfaces)
+    basis = (
+        "adapters, actions and public surfaces" if surfaces else "adapters and actions"
+    )
     for port in c.ports():
         if port.get("required") is not (port.get("port_ref") in required):
-            yield f"{port.get('port_ref')}: required flag is not derived from adapters and actions"
+            yield f"{port.get('port_ref')}: required flag is not derived from {basis}"
 
 
 def _rule_bound(c: _RuleContext) -> Iterable[str]:

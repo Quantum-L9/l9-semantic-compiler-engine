@@ -821,3 +821,177 @@ def test_a_replay_lock_at_the_prior_pin_keeps_its_v1_typed_unknown(tmp_path):
         "gate-sdk"
     )
     assert "gate-sdk" in authority.technologies()
+
+
+# ── a port serving a declared public surface is required (v2) ────────────────────────────────
+#
+# A dependency whose public contract is a programmatic surface routes no interface action to its
+# inbound port. Left optional, that port could be neither bound nor a realization blocker, so the
+# product was accepted with its only public port unrealized. Under l9.implementation-ir/v2 (the IR
+# that carries the surfaces) the port a surface's contract appears on is required.
+
+_SURFACE_CONTRACT = "l9.semantic-compiler.contract/compile@1"
+_SURFACE_PORT = "l9.semantic-compiler.port/semantic-compilation"
+_SURFACE = {
+    "id": "compile_api",
+    "capability_ref": "l9.capability/semantic-compilation",
+    "contract_ref": _SURFACE_CONTRACT,
+}
+
+
+def _surface_only_dependency(monkeypatch, *, implementation_ref=None, surfaces=None):
+    """The compiler's own dependency, re-declared with a public surface and no interface action."""
+    from dataclasses import replace
+
+    from l9_semantic_compiler.passes.implementation import manifest_self_digest
+
+    monkeypatch.chdir(ROOT)
+    product = compile_product()
+    manifest = yaml.safe_load(yaml.safe_dump(product.product_manifest))
+    manifest["interfaces"]["actions"] = []
+    manifest["interfaces"]["public_programmatic_surfaces"] = (
+        [dict(_SURFACE)] if surfaces is None else surfaces
+    )
+    manifest["effects"]["consequential_operations"] = []
+    (port,) = manifest["ports"]["inbound"]
+    assert port["port_ref"] == _SURFACE_PORT
+    assert port["contract_refs"] == [_SURFACE_CONTRACT]
+    if implementation_ref is not None:
+        port["implementation_ref"] = implementation_ref
+    manifest["manifest_digest"] = manifest_self_digest(manifest)
+    topology_ir = yaml.safe_load(yaml.safe_dump(product.product_topology_ir))
+    topology_ir["payload"]["interfaces"] = manifest["interfaces"]
+    topology_ir["payload"]["effects"] = manifest["effects"]
+    return replace(product, product_manifest=manifest, product_topology_ir=topology_ir)
+
+
+def _lower_surface_only(product, *, v2: bool):
+    return compile_implementation(
+        product,
+        authority_lock_path="semantics.lock.yaml",
+        repository_path="repository-spec.yaml",
+        target_binding=_DEPENDENCY_BINDING,
+        binding_declared_ir=v2,
+    )
+
+
+def test_an_unbound_port_serving_a_public_surface_blocks_realization(monkeypatch):
+    built = _lower_surface_only(_surface_only_dependency(monkeypatch), v2=True)
+    ir = built.implementation_ir
+    assert ir["interfaces"]["public_programmatic_surfaces"] == [_SURFACE]
+    (port,) = ir["ports"]
+    assert (port["port_ref"], port["required"], port["disposition"]) == (
+        _SURFACE_PORT,
+        True,
+        "unresolved",
+    )
+    assert ir["unresolved"] == [
+        {
+            "obligation_ref": _SURFACE_PORT,
+            "result": "unresolved",
+            "reason": "required port declares no implementation_ref",
+        }
+    ]
+    assert ir["composition"]["dependencies"] == [
+        {"port_ref": _SURFACE_PORT, "satisfied_by": []}
+    ]
+    # The product's only public port is unrealized: never accepted.
+    assert [b["obligation_ref"] for b in built.blockers] == [_SURFACE_PORT]
+    assert not built.realizable
+    assert built.receipt["result"] == "unresolved"
+    assert built.receipt["verification_basis"]["realization_blockers"] == [
+        _SURFACE_PORT
+    ]
+
+
+def test_a_bound_port_serving_a_public_surface_is_realizable(monkeypatch):
+    coordinate = "src/l9_semantic_compiler/engine/compiler.py::SemanticCompiler"
+    built = _lower_surface_only(
+        _surface_only_dependency(monkeypatch, implementation_ref=coordinate), v2=True
+    )
+    ir = built.implementation_ir
+    (port,) = ir["ports"]
+    assert (port["required"], port["disposition"], port["implementation_ref"]) == (
+        True,
+        "bound",
+        coordinate,
+    )
+    assert ir["unresolved"] == []
+    assert ir["composition"]["root"]["disposition"] == CONSUMER_OWNED
+    assert built.blockers == ()
+    assert built.realizable
+    assert built.receipt["result"] == "pass"
+
+
+def test_a_coordinate_that_names_no_code_still_blocks(monkeypatch):
+    built = _lower_surface_only(
+        _surface_only_dependency(
+            monkeypatch, implementation_ref="src/l9_semantic_compiler/absent.py"
+        ),
+        v2=True,
+    )
+    assert [b["obligation_ref"] for b in built.blockers] == [_SURFACE_PORT]
+    assert built.implementation_ir["unresolved"][0]["reason"] == (
+        "implementation_ref names no existing file"
+    )
+
+
+def test_a_port_no_surface_action_or_adapter_names_stays_optional(monkeypatch):
+    other = {**_SURFACE, "contract_ref": "l9.semantic-compiler.contract/other@1"}
+    built = _lower_surface_only(
+        _surface_only_dependency(monkeypatch, surfaces=[other]), v2=True
+    )
+    (port,) = built.implementation_ir["ports"]
+    assert (port["required"], port["disposition"]) == (False, "unresolved")
+    assert built.blockers == ()
+    # The canonical rule's own case is unchanged: no surface at all, no action, no adapter.
+    built = _lower_surface_only(
+        _surface_only_dependency(monkeypatch, surfaces=[]), v2=True
+    )
+    assert built.implementation_ir["ports"][0]["required"] is False
+
+
+def test_v1_has_no_surface_field_and_its_required_rule_is_unchanged(monkeypatch):
+    built = _lower_surface_only(_surface_only_dependency(monkeypatch), v2=False)
+    ir = built.implementation_ir
+    assert ir["schema"] == "l9.implementation-ir/v1"
+    assert "public_programmatic_surfaces" not in ir["interfaces"]
+    (port,) = ir["ports"]
+    assert (port["required"], port["disposition"]) == (False, "unresolved")
+    assert [b["obligation_ref"] for b in built.blockers] == [
+        f"{_DEPENDENCY_BINDING}#{COMPOSITION_ROOT_MAP}"
+    ]
+
+
+def test_the_validator_refuses_a_required_flag_that_ignores_the_surface(monkeypatch):
+    from l9_semantic_compiler.passes.implementation import (
+        implementation_ir_violations,
+        required_ports,
+        surface_routes,
+    )
+    from l9_semantic_compiler.product.compiler import implementation_authority
+
+    product = _surface_only_dependency(monkeypatch)
+    manifest = product.product_manifest
+    assert surface_routes(manifest) == {"compile_api": [_SURFACE_PORT]}
+    assert required_ports(manifest) == set()
+    assert required_ports(manifest, public_surfaces=True) == {_SURFACE_PORT}
+    built = _lower_surface_only(product, v2=True)
+    authority = implementation_authority(
+        "semantics.lock.yaml", target_binding=_DEPENDENCY_BINDING
+    )
+    tampered = yaml.safe_load(yaml.safe_dump(built.implementation_ir))
+    tampered["ports"][0]["required"] = False
+    tampered["composition"]["dependencies"] = []
+    violations = implementation_ir_violations(
+        tampered,
+        manifest=manifest,
+        resolved=product.resolved,
+        authority=authority,
+        repo_root=ROOT,
+    )
+    assert {
+        "rule": "a_port_is_required_unless_the_manifest_declares_no_adapter_and_no_inbound_action_for_it",
+        "detail": f"{_SURFACE_PORT}: required flag is not derived from adapters, "
+        "actions and public surfaces",
+    } in violations
