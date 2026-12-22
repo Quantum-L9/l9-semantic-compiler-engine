@@ -599,17 +599,38 @@ def test_the_carried_candidate_catalog_is_the_audited_blob():
 
     At 575ed15e that blob was a candidate and the admitted catalog did not carry the dependency
     binding. SCE-REPIN re-baseline: admitted v3.55.0 at 88f6f96c carries exactly this blob, so the
-    admitted catalog is now byte-identical to the carried candidate and names the binding.
+    admitted catalog was byte-identical to the carried candidate and named the binding.
+
+    v3.62.0 pin (218057b0, docs/adr/0012): the admitted catalog moved on (a transport id rename
+    in python-gate-node@1 and one added validation binding), so the carried blob is now the
+    88f6f96c replay copy. The dependency binding entry itself is unchanged: the admitted catalog
+    still names it exactly once, identical to the carried candidate's entry.
     """
+    from l9_semantic_compiler.product.compiler import _HISTORICAL_REPLAY_CATALOG_PINS
+
     assert _blob(_CANDIDATE_BINDING_CATALOG.encode()) == _CANDIDATE_BINDING_BLOB
     assert len(_CANDIDATE_HEAD) == 40
+    replay_raw = (ROOT / "authority/replay/88f6f96c/binding_catalog.yaml").read_bytes()
+    assert _blob(replay_raw) == _CANDIDATE_BINDING_BLOB
+    prior_pin = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+    assert (
+        _HISTORICAL_REPLAY_CATALOG_PINS[prior_pin]["binding_catalog.yaml"][1]
+        == _CANDIDATE_BINDING_BLOB
+    )
     admitted_raw = (
         ROOT / "authority/admitted/.github/binding_catalog.yaml"
     ).read_bytes()
-    assert _blob(admitted_raw) == _CANDIDATE_BINDING_BLOB
-    assert _CANONICAL_CATALOG_PINS["binding_catalog.yaml"][1] == _CANDIDATE_BINDING_BLOB
+    assert _blob(admitted_raw) == _CANONICAL_CATALOG_PINS["binding_catalog.yaml"][1]
+    assert _blob(admitted_raw) != _CANDIDATE_BINDING_BLOB
     admitted = yaml.safe_load(admitted_raw)
     assert [b["id"] for b in admitted["bindings"]].count(_DEPENDENCY_BINDING) == 1
+    carried = yaml.safe_load(_CANDIDATE_BINDING_CATALOG)
+
+    def entry(catalog):
+        (found,) = [b for b in catalog["bindings"] if b["id"] == _DEPENDENCY_BINDING]
+        return found
+
+    assert entry(admitted) == entry(carried)
 
 
 # ── A1: the E1-WITNESS self-host lock ──────────────────────────────────────────

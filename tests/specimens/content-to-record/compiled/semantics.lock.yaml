@@ -1,41 +1,41 @@
 authority:
-  baseline_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+  baseline_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
   current_global_sources:
     authority_model.yaml:
       blob_sha: b0337e8912470d76ae64a7cbd0bd95752384f7b2
       path: authority/authority_model.yaml
       semantic_digest: sha256:23a87cfd57ce7676c054b9d0e4861d2edf4382a821130a16ca24fc8be775e63e
-      source_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
     binding_catalog.yaml:
-      blob_sha: 454e3187b6ce46bd5669452b3f3bf844e97bf8fc
+      blob_sha: 3db89eda94e5a693c1fb44e3de7fa3744cafdcb7
       path: authority/binding_catalog.yaml
-      semantic_digest: sha256:b33c06d191ab41f752886dba5f48b8e8191be33fb4aaa90f252ff275c2ceb9da
-      source_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+      semantic_digest: sha256:fd6c9ce76c15d60a050d00fa9338f921d1ae810472cb3419befe43d7f4a863ef
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
     implementation_ir.schema.yaml:
       blob_sha: 79f41ae3b9acbc479cc8125a9ea830061091cf79
       path: authority/implementation_ir.schema.yaml
       semantic_digest: sha256:3acfaf8a068a91d37513e6c2de30fb63b491c759c5e975ac0908ec5e3b953da2
-      source_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
     node_archetypes.yaml:
       blob_sha: c1d0b422c3b7cc7ee9ce1b9cfc34de19ed992571
       path: authority/node_archetypes.yaml
       semantic_digest: sha256:6aa95b453f67006ea9f6ad7b28e5df2967cb870f9a1ab5e2f599cfe868a433a5
-      source_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
     product_kinds.yaml:
       blob_sha: 7f68d961e5f4744cc1ceadd2390fd0fa417e8c48
       path: authority/product_kinds.yaml
       semantic_digest: sha256:cd0adc27357214ed8b7967fdf64683ca5b4df1dbcd6730df6c1d19a976d7d797
-      source_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
     product_topology.schema.yaml:
       blob_sha: 2902124623f9c5eb60bfcd2390f052ac466dd848
       path: authority/product_topology.schema.yaml
       semantic_digest: sha256:0dd59467ce6a22d6eb18b9be5386bc34b2ade305a24a94d5da088016b0175a82
-      source_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
     technology_capabilities.yaml:
-      blob_sha: 153ae7e7af5a89965990e061e5d94180b6d3a9b6
+      blob_sha: 00b60a1c9978f4d907f5b20d225f2a767d8cded0
       path: authority/technology_capabilities.yaml
-      semantic_digest: sha256:849867e49f8b219aa47d9421bec18fc92e25162f2099d06756ec8e30352dbb20
-      source_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
-  effective_revision: Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b
+      semantic_digest: sha256:aed7e8a3fd8ebef33edf488571b6b132454c3636248c6f1cb3bb8cc5e8b428c0
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
+  effective_revision: Quantum-L9/.github@218057b03a76f7af51cf51f5cc647831b1de772e
   repository: Quantum-L9/.github
 schema: l9.semantic-compiler-authority-lock/v3

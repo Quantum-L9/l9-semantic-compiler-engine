@@ -244,7 +244,7 @@ def test_validator_implements_exactly_the_canonical_semantic_rules():
     assert set(RULE_CHECKS) == set(authority.rules)
     assert authority.schema["artifact_id"] == "l9.schema/implementation-ir@1"
     assert authority.revision_ref == (
-        "Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+        "Quantum-L9/.github@218057b03a76f7af51cf51f5cc647831b1de772e"
     )
 
 
@@ -534,7 +534,7 @@ def test_wrong_product_kind_or_binding_is_refused(tmp_path):
     authority = implementation_authority(args["authority_lock_path"])
     catalog = copy.deepcopy(dict(authority.technology_catalog))
     catalog["technologies"] = [
-        t for t in catalog["technologies"] if t["id"] != "gate-sdk"
+        t for t in catalog["technologies"] if t["id"] != "gate-sdk-transport"
     ]
     with pytest.raises(TargetCapabilityInsufficient):
         _lower(product, args, authority=replace(authority, technology_catalog=catalog))

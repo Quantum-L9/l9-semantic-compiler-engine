@@ -4,12 +4,16 @@ Binding selection and birth-closure become product-kind aware:
 
 1. node: selection and the birth closure are byte-identical to before (digests captured at the stack
    base 085a58c over the existing l9-state-711da68 fixture);
+   The v3.62.0 pin (218057b0, docs/adr/0012) moves only the pin-derived digests of that closure;
 2. dependency against the admitted catalog: never a fallback to a Node binding. At @575ed15e the
    kind had no binding and selection was a typed UNRESOLVED_REFERENCE naming the kind, the catalog
    revision and Quantum-L9/.github#305. SCE-REPIN (CTO ANSWER B12 Q1): admitted v3.55.0 @88f6f96c
    carries l9.binding/python-dependency-package@1, so selection now resolves to that binding, and
    the compiler's own dependency stops at the realization stage on the ADR-046:87 composition-root
-   gap. #305 activation (ADR-046:93) stays open; no selection code changed;
+   gap. #305 activation (ADR-046:93) stays open; no selection code changed. At the v3.62.0 pin
+   the Stage 14 command lowers this binding from the admitted implementation-ir@2, where that root
+   is consumer_owned (tests/test_composition_root_consumer_lifecycle.py); birth-closure, whose
+   refusal shape is frozen below, still lowers from @1 and still reports the root;
 3. a dependency closure never calls ``compile_node``;
 4. a TEST-ONLY ``synthetic_*`` dependency binding drives the dependency path through lowering and
    the closure with no node stage;
@@ -46,7 +50,7 @@ import test_birth_closure as tbc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "semantics.lock.yaml"
-ADMITTED_REVISION = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+ADMITTED_REVISION = "218057b03a76f7af51cf51f5cc647831b1de772e"
 PENDING = "Quantum-L9/.github#305"
 NODE_BINDING = "l9.binding/python-gate-node@1"
 SYNTHETIC = (
@@ -108,21 +112,29 @@ BASE_NODE_SELECTION = {
 # values: closure.json 352e05c0…, suite/conftest.py de605ed4….
 # v0.22.1 restamp: version 0.22.0 -> 0.22.1, version-only (docs/release/v0.22.1/VERSION-RESTAMP.md). Previous values: closure.json fc2aaa2d…, conformance-ir.json 69c66534…, fixture-ir.json 832556ee…, cases 09434268…, requirements 34ef29c8…, BASE_NODE_MANIFEST sha256:a8c82f76…. The suite files are unchanged.
 # v0.23.0 restamp: version 0.22.1 -> 0.23.0, version-only (docs/release/v0.23.0/VERSION-RESTAMP.md). Previous values: closure.json cd353330…, conformance-ir.json 1f599e7e…, fixture-ir.json da6f91b1…, cases 6549b0d0…, requirements fc0940ce…, BASE_NODE_MANIFEST sha256:02a8fdd0…. The other suite files are unchanged.
+# v3.62.0 pin (docs/adr/0012): the pin moved 88f6f96c -> 218057b0. The product manifest differs
+# only in its authority-revision fields and the digests derived from them; the ImplementationIR also
+# names the renamed transport technology (gate-sdk -> gate-sdk-transport), so the node artifact
+# manifest moves with it. closure.json, conformance-ir.json, fixture-ir.json, the case file and
+# BASE_NODE_MANIFEST move; the requirements and the other suite files are unchanged (field-diff
+# proof: docs/evidence/authority-pin-v3.62.0/PIN-MOVE.md). Previous values: closure.json 3a6019db…,
+# conformance-ir.json 5db6b12a…, fixture-ir.json bd51f4e4…, cases 2b991905…,
+# BASE_NODE_MANIFEST sha256:da33c9f7….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "3a6019dbbbd3d2dc52accd8b380c21d2028c1cd89eb27cce75b375063811fbac"
+        "bbc97d931923d1b8281acf3da20f6db6259d89d865bcfaf46b448a1fca98df2f"
     ),
     "conformance-ir.json": (
-        "5db6b12a14fe13b43e180c4b242dae362da89074779dad1e52ea24d5f9fdfd4b"
+        "7f50f1597a20f8a8e88c75fca5f37d8a4c47a64838bf51d773a9085e637cc262"
     ),
     "fixture-ir.json": (
-        "bd51f4e41342079c35d03c91d97231b506a8d3b88abaf601216e93036b987383"
+        "6c3a536ba01a59cad562fa4f40058ed02c34369322522423c047cf8577e6657b"
     ),
     "suite/conftest.py": (
         "0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544"
     ),
     "suite/l9_conformance_cases.json": (
-        "2b9919054635a6aebf77b1dcbb8334938c44156315ae3f17c1698ff9b0c64bc9"
+        "8725d8076b74361568b0cca5fdded4eff83d154584fea6a239ec98a2c0734d6c"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -135,7 +147,7 @@ BASE_NODE_REQUIREMENTS = (
     "f6e26dab5067aa161253fa3c990be9b72dfef0623917b67352abf58aa2878c6c"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:da33c9f7780353421a6f4a5a2d73320d1a5759d3708f4f3e0cb4f148d0f80a00"
+    "sha256:b66c926c3925ec992d6e321c6bffda79fb6f0ca2c5c658ac72d5adb657a932df"
 )
 
 
@@ -206,7 +218,7 @@ def test_1_node_selection_still_reads_the_binding_not_a_constant() -> None:
     entry = _admitted().binding(NODE_BINDING)
     assert entry["target"] == {
         "technology": "python",
-        "transport_technology": "gate-sdk",
+        "transport_technology": "gate-sdk-transport",
         "semantic_profile": "gate_node_shell",
     }
     assert not hasattr(binding_selection, "TARGET_TECHNOLOGY")
