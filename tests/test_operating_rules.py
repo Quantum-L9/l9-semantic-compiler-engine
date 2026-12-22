@@ -86,6 +86,8 @@ def test_rules_are_compiled_into_the_document_they_name_only(tmp_path, capsys):
     assert "## Publishing\n\n- Publish through the one governed command.\n" in agents
     assert "- Repository ownership: `repository-spec.yaml#ownership`\n" in agents
     assert "source=docs/rules.yaml digest=sha256:" in agents
+    assert "each opens with an `l9:compiled-document` line" in agents
+    assert "`README.md`, `AGENTS.md`, `llm.txt`" in (plain / "AGENTS.md").read_text()
     for name in ("README.md", "ARCHITECTURE.md", "llm.txt"):
         assert (out / name).read_bytes() == (plain / name).read_bytes()
     assert not (out / "CLAUDE.md").exists()
@@ -223,6 +225,8 @@ def test_a_dependency_claude_md_carries_rules_the_binding_facts_and_a_digest(
     text = (out / "CLAUDE.md").read_text()
     assert "- Publish through the one governed command.\n" in text
     assert "- Product: `l9.semantic-compiler`\n" in text
+    # The binding's prohibitions bind the projection, not the agent that reads it.
+    assert "The projection itself never grants or decides:" in text
     # Every prohibition the plain projection states is still stated.
     projected = (plain / "CLAUDE.md").read_text().split("# forbidden\n")[1]
     forbidden = projected.split("# _l9_projection_metadata")[0].split("\n")
@@ -240,3 +244,16 @@ def test_a_dependency_claude_md_carries_rules_the_binding_facts_and_a_digest(
     assert check_compiled_documents(out) == [
         {"path": "CLAUDE.md", "status": "modified"}
     ]
+
+
+@pytest.mark.parametrize(
+    ("facade", "heading"),
+    [
+        ("make-v2", "## Execution phases (make-v2)"),
+        ({"unresolved": "undeclared"}, "## Execution phases"),
+    ],
+)
+def test_the_phases_heading_names_the_declared_facade(facade, heading):
+    from l9_semantic_compiler.passes.node_docs import _phases_heading
+
+    assert _phases_heading(facade) == heading

@@ -669,6 +669,11 @@ def _identity_lines(facts: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def _phases_heading(facade: Any) -> str:
+    known = "" if _is_unresolved(facade) else f" ({facade})"
+    return f"## Execution phases{known}"
+
+
 def _execution_lines(facts: Mapping[str, Any]) -> list[str]:
     e = facts["execution"]
     lines = [
@@ -833,6 +838,13 @@ def render_readme(facts: Mapping[str, Any], prose: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _compiled_scope(rules: Mapping[str, Any] | None) -> str:
+    """Which root documents are compiled; operating rules can add ``CLAUDE.md`` to the four."""
+    if rules is None:
+        return "The compiled documents (`README.md`, `AGENTS.md`, `llm.txt`, `ARCHITECTURE.md`)"
+    return "The compiled documents (each opens with an `l9:compiled-document` line)"
+
+
 def render_agents(
     facts: Mapping[str, Any],
     prose: Mapping[str, Any],
@@ -847,7 +859,7 @@ def render_agents(
         *(render_operating_rules(rules) if rules is not None else []),
         "## Rules for agents",
         "",
-        "- The compiled documents (`README.md`, `AGENTS.md`, `llm.txt`, `ARCHITECTURE.md`) and "
+        f"- {_compiled_scope(rules)} and "
         "every file listed under Repository contracts are compiler-owned: regenerate them, never "
         "edit them by hand.",
         "- Values marked `unresolved` are not determined by the inputs; never default or infer "
@@ -871,7 +883,7 @@ def render_agents(
         "",
         *_gate_lines(facts),
         "",
-        "## Execution phases (make-v1)",
+        _phases_heading(facts["execution"]["facade"]),
         "",
         *_execution_lines(facts),
         "",
@@ -910,7 +922,7 @@ def render_claude(
         f"- Product: {_v(facts['identity']['product_ref'])}",
         f"- Validation: {_v(facts['execution']['validate'])}",
         "",
-        "Forbidden:",
+        "This file is a projection. The projection itself never grants or decides:",
         *_bullets(claude["forbidden"], code=False),
         "",
         *_provenance_lines(facts),
