@@ -305,16 +305,20 @@ def test_the_v1_closure_binding_record_is_unchanged():
     assert set(record["schemas"]) == {"conformance_ir", "fixture_ir", "harness_surface"}
 
 
-def test_the_v2_closure_binding_record_is_v1_plus_the_successor_pin():
+def test_the_v2_closure_binding_record_rebinds_fixture_ir_to_the_successor_pin():
+    # SCE-CLOSURE-FIXIR2-REF: `fixture_ir` names the v2 pin; no separate fixture_ir_v2 entry.
     binding, _ = bound_schemas()
     v1 = _schema_bindings(binding)
     v2 = _schema_bindings(binding, fixture_ir_v2=True)
     assert v2["binding_ref"] == "l9.binding/conformance-closure@2"
     assert v2["successor_of"] == "l9.binding/conformance-closure@1"
-    pin = v2["schemas"].pop(FIXTURE_IR_V2_KEY)
+    assert FIXTURE_IR_V2_KEY not in v2["schemas"]
+    assert set(v2["schemas"]) == set(v1["schemas"])
+    pin = v2["schemas"].pop("fixture_ir")
     assert pin["ref"] == FIXTURE_IR_SCHEMA_V2
     assert pin["digest"] == "sha256:" + CANDIDATE_SHA256
     assert pin["authority_status"] == "admitted"
+    v1["schemas"].pop("fixture_ir")
     assert {
         k: v for k, v in v2.items() if k not in ("binding_ref", "successor_of")
     } == {k: v for k, v in v1.items() if k != "binding_ref"}
@@ -459,6 +463,27 @@ def test_the_state_v2_closure_binds_conformance_closure_2(state_closures):
         binding, fixture_ir_v2=True
     )
     assert v2["closure"]["authority_status"] == "candidate_not_admitted"
+
+
+def test_closure_fixture_ir_binding_names_the_emitted_fixture_ir_schema(state_closures):
+    # SCE-CLOSURE-FIXIR2-REF: l9-conformance (K2 CONF-FIXIR2) requires the fixture IR's schema to
+    # equal schema_binding.schemas.fixture_ir.ref. Both v1 and v2 builds must satisfy it, each at
+    # the digest of the schema bytes the compiler bound for that version.
+    v1_binding, _ = bound_schemas()
+    v2_record, _ = bound_fixture_ir_v2()
+    expected = {
+        FIXTURE_IR_SCHEMA_V1: v1_binding["schemas"]["fixture_ir"]["digest"],
+        FIXTURE_IR_SCHEMA_V2: v2_record["schemas"][FIXTURE_IR_V2_KEY]["digest"],
+    }
+    seen = set()
+    for build in state_closures:
+        emitted = build["fixture_ir"]["schema"]
+        bound = build["closure"]["schema_binding"]["schemas"]["fixture_ir"]
+        assert bound["ref"] == emitted
+        assert bound["digest"] == expected[emitted]
+        assert FIXTURE_IR_V2_KEY not in build["closure"]["schema_binding"]["schemas"]
+        seen.add(emitted)
+    assert seen == {FIXTURE_IR_SCHEMA_V1, FIXTURE_IR_SCHEMA_V2}
 
 
 # --- per-class sets (ADR-0008): one class never opts another into v2 ---------------------------
