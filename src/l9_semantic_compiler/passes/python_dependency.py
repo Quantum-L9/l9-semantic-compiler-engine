@@ -1,0 +1,748 @@
+"""Compilation Stage 15 (target_artifacts) for a consumer-composed Python dependency package.
+
+Lowers one validated, realizable ``l9.implementation-ir/v2`` into the installable Python package
+surface a dependency target binding determines, and renders it deterministically. The binding fixes
+what is generated; this module only executes it:
+
+* ``installable_artifact`` -> ``pyproject.toml``, only through the existing distribution plan
+  (``passes/distribution_plan.py``) and ``l9.binding/repository-operations-pyproject@1``, and only
+  when the binding's own declared selection resolved the Python ecosystem;
+* ``public_programmatic_surface`` -> the declared import package's ``__init__`` module, whose
+  public names declare exactly the ImplementationIR ``interfaces.public_programmatic_surfaces``,
+  entry for entry and in order;
+* ``inbound_port_implementation``, ``outbound_port``, ``adapter_requirement`` -> bound references:
+  each ``implementation_ref`` is verified against the product source and against the declared
+  package layout, then recorded. It is never regenerated, imported or executed here.
+
+Binding-neutral and product-neutral: a binding is recognized by what it declares (its target
+technology, its maps and its consumer-lifecycle rule), never by an id, and nothing here names a
+product, a kind or an archetype.
+
+Nothing here writes product behavior, and nothing is emitted for a composition root, a process
+entrypoint, a transport, a registration or a service: the consumer owns the process lifecycle.
+What the semantics do not determine is left as a bounded residual seam and recorded:
+
+* product source at the exact bound coordinates (``residual`` kind ``bound_implementation``);
+* the ``__init__`` module of every declared package other than the generated import package
+  (``residual`` kind ``package_initializer``): the layout promises those packages exist, and their
+  content is product-owned;
+* which implementation realizes a public surface. ``l9.schema/implementation-ir@2`` carries no
+  surface-to-implementation field (its ``witness.item_shape``), so no callable is exported, none is
+  inferred from a shared contract ref, and each surface is recorded as an unresolved realization
+  owned by the semantic authority.
+
+Refusals are typed compiler errors and leave nothing emitted. Generated source is built as a
+structured payload and rendered through ``ast`` by the node emitter's layout, so no semantic string
+is ever interpolated into code.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from ..engine.canonical import digest, digest_bytes
+from ..engine.errors import (
+    AmbiguousSemantics,
+    LoweringUnavailable,
+    RenderFailed,
+    UnresolvedReference,
+    UnsatisfiedPrecondition,
+)
+from ..engine.models import ArtifactSpec, TargetIR
+from .declared_selection import SELECTED, ecosystem_resolution
+from .distribution_plan import (
+    PYPROJECT_PATH,
+    RESOLVED,
+    TARGET_DIGEST_BASIS_UNKNOWN,
+    UNRESOLVED,
+    distribution_plan,
+)
+from .implementation import (
+    COMPOSITION_ROOT_MAP,
+    CONSUMER_LIFECYCLE_RULE,
+    CONSUMER_OWNED,
+    IMPLEMENTATION_IR_V2_SCHEMA,
+    PUBLIC_PROGRAMMATIC_SURFACES,
+    PUBLIC_SURFACE_KEYS,
+    realization_blockers,
+    verify_source_coordinate,
+)
+from .python_node import (
+    _assign,
+    _docstring,
+    _emit_module,
+    _is_identifier,
+    split_coordinate,
+)
+from .repository_operations import PYPROJECT_BINDING, render_pyproject
+
+EMISSION_SCHEMA = "l9.semantic-compiler.python-dependency-package/v1"
+# The TargetIR target of a generated module of this package (render dispatch key).
+PYTHON_DEPENDENCY_TARGET = "python-dependency"
+TOML_TARGET = "toml"
+TARGET_IR_SCHEMA = "l9.target-ir/v1"
+TARGET_TECHNOLOGY = "python"
+SURFACE_MAP = "public_programmatic_surface"
+INSTALLABLE_MAP = "installable_artifact"
+# ImplementationIR port direction (or adapter) -> the binding map that determines its realization.
+PORT_MAPS: Mapping[str, str] = {
+    "inbound": "inbound_port_implementation",
+    "outbound": "outbound_port",
+}
+ADAPTER_MAP = "adapter_requirement"
+# Binding rules under which a built package is never reported realized by this stage.
+REALIZATION_RULES = (
+    "selection_is_not_realization_and_no_operational_realization_is_claimed_before_independent_conformance",
+    "final_conformance_is_required_before_generated_artifacts_count_as_realized",
+)
+# l9.schema/implementation-ir@2 witness.item_shape: a surface entry carries no implementation_ref
+# and no surface-to-port cross-reference, so which implementation realizes it is not semantics.
+SURFACE_IMPLEMENTATION_UNADMITTED = "public_surface_implementation_link_unadmitted"
+SEMANTIC_AUTHORITY = "Quantum-L9/.github"
+GENERATED = "generated"
+RESIDUAL_BOUND = "bound_implementation"
+RESIDUAL_INITIALIZER = "package_initializer"
+_INIT = "__init__"
+_SURFACES_NAME = "PUBLIC_PROGRAMMATIC_SURFACES"
+_SURFACE_FIELDS_NAME = "PUBLIC_PROGRAMMATIC_SURFACE_FIELDS"
+
+
+@dataclass(frozen=True)
+class DependencyPackage:
+    """One emitted dependency package: its lowered payload, its artifacts and its record."""
+
+    payload: Mapping[str, Any]
+    artifacts: tuple[ArtifactSpec, ...]
+    record: Mapping[str, Any]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Binding and ImplementationIR admission (nothing is defaulted)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def applies(binding: Mapping[str, Any] | None) -> bool:
+    """True when *binding* declares the consumer-composed Python dependency-package lowering."""
+    if not isinstance(binding, Mapping):
+        return False
+    target = binding.get("target") or {}
+    maps = binding.get("maps") or {}
+    return (
+        isinstance(target, Mapping)
+        and isinstance(maps, Mapping)
+        and target.get("technology") == TARGET_TECHNOLOGY
+        and target.get("transport_technology") is None
+        and bool(maps.get(SURFACE_MAP))
+        and maps.get(INSTALLABLE_MAP) == PYPROJECT_BINDING
+        and COMPOSITION_ROOT_MAP not in maps
+        and CONSUMER_LIFECYCLE_RULE in (binding.get("rules") or ())
+    )
+
+
+def _admit(ir: Mapping[str, Any], binding: Mapping[str, Any]) -> None:
+    if not applies(binding):
+        raise LoweringUnavailable(
+            "no Python dependency-package lowering exists for this binding",
+            diagnostics={
+                "binding": binding.get("id") if isinstance(binding, Mapping) else None,
+                "requires": {
+                    "target.technology": TARGET_TECHNOLOGY,
+                    "target.transport_technology": None,
+                    f"maps.{SURFACE_MAP}": "declared",
+                    f"maps.{INSTALLABLE_MAP}": PYPROJECT_BINDING,
+                    f"maps.{COMPOSITION_ROOT_MAP}": "absent",
+                    "rules": CONSUMER_LIFECYCLE_RULE,
+                },
+            },
+        )
+    if ir.get("schema") != IMPLEMENTATION_IR_V2_SCHEMA:
+        raise UnsatisfiedPrecondition(
+            "a dependency package is lowered only from l9.implementation-ir/v2",
+            diagnostics={"schema": ir.get("schema")},
+        )
+    target = ir.get("target") or {}
+    subject = ir.get("subject") or {}
+    kind = (binding.get("applies_to") or {}).get("product_kind")
+    if (
+        target.get("binding_ref") != binding.get("id")
+        or target.get("technology") != TARGET_TECHNOLOGY
+        or target.get("transport_technology") is not None
+        or kind is None
+        or subject.get("product_kind") != kind
+    ):
+        raise UnsatisfiedPrecondition(
+            "ImplementationIR was not lowered for this binding and product kind",
+            diagnostics={
+                "binding": binding.get("id"),
+                "binding_product_kind": kind,
+                "ir_target": dict(target),
+                "ir_product_kind": subject.get("product_kind"),
+            },
+        )
+    root = (ir.get("composition") or {}).get("root") or {}
+    if root.get("disposition") != CONSUMER_OWNED:
+        raise UnsatisfiedPrecondition(
+            "composition root is not consumer-owned; this lowering emits no composition root",
+            diagnostics={"root": dict(root)},
+        )
+    blockers = realization_blockers(ir)
+    if blockers:
+        raise UnsatisfiedPrecondition(
+            "ImplementationIR records unresolved required obligations; nothing is realized",
+            diagnostics={"blockers": [b.get("obligation_ref") for b in blockers]},
+        )
+    contracts = (ir.get("provenance") or {}).get("behavior_contracts") or []
+    if contracts:
+        # No behavior-contract kind is admitted and the binding maps no behavior construct.
+        raise LoweringUnavailable(
+            "no dependency-package lowering exists for a behavior contract",
+            diagnostics={"behavior_contracts": [c.get("ref") for c in contracts]},
+        )
+
+
+def _surfaces(ir: Mapping[str, Any]) -> list[dict[str, str]]:
+    """The IR's public programmatic surfaces, exactly; refused unless declared and well formed."""
+    declared = (ir.get("interfaces") or {}).get(PUBLIC_PROGRAMMATIC_SURFACES)
+    if not isinstance(declared, list) or not declared:
+        raise UnsatisfiedPrecondition(
+            "ImplementationIR declares no public programmatic surface; the package public API "
+            "surface has nothing to be lowered from",
+            diagnostics={"field": f"interfaces.{PUBLIC_PROGRAMMATIC_SURFACES}"},
+        )
+    surfaces: list[dict[str, str]] = []
+    for index, entry in enumerate(declared):
+        if (
+            not isinstance(entry, Mapping)
+            or set(entry) != set(PUBLIC_SURFACE_KEYS)
+            or not all(isinstance(entry[k], str) and entry[k] for k in entry)
+        ):
+            raise UnresolvedReference(
+                "a public programmatic surface entry is not the admitted item shape",
+                diagnostics={"index": index, "keys": list(PUBLIC_SURFACE_KEYS)},
+            )
+        surfaces.append({key: entry[key] for key in PUBLIC_SURFACE_KEYS})
+    ids = [s["id"] for s in surfaces]
+    if len(ids) != len(set(ids)):
+        raise AmbiguousSemantics(
+            "public programmatic surface ids are not unique",
+            diagnostics={"ids": ids},
+        )
+    return surfaces
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Installable artifact: the existing distribution plan, never a second pyproject path
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _distribution(
+    binding: Mapping[str, Any],
+    *,
+    binding_catalog: Mapping[str, Any] | None,
+    repository: Mapping[str, Any],
+    selection: Mapping[str, Any] | None,
+    admission: str,
+) -> dict[str, Any]:
+    if (
+        not isinstance(selection, Mapping)
+        or selection.get("result") != SELECTED
+        or selection.get("binding") != binding.get("id")
+    ):
+        raise UnsatisfiedPrecondition(
+            "the binding's declared selection did not select it for this product",
+            diagnostics={"binding": binding.get("id")},
+        )
+    plan = distribution_plan(
+        repository=repository,
+        binding_catalog=binding_catalog,
+        # None unless the binding's own python_ecosystem predicate resolved (never inferred here).
+        ecosystem_resolution=ecosystem_resolution(selection, admission=admission),
+    )
+    if plan.get("status") != RESOLVED:
+        raise UnsatisfiedPrecondition(
+            "installable artifact is an unresolved realization",
+            diagnostics={
+                "binding": plan.get("binding"),
+                "ecosystem": plan.get("ecosystem"),
+                "unresolved": plan.get("unresolved"),
+            },
+        )
+    return plan
+
+
+def package_directory(package: str, package_dir: Mapping[str, str]) -> str:
+    """The repository-relative directory of *package* under an explicit ``package_dir`` mapping.
+
+    The longest declared package prefix wins and applies to its subpackages; the empty key is the
+    root of every package no other key covers.
+    """
+    parts = package.split(".")
+    for cut in range(len(parts), 0, -1):
+        prefix = ".".join(parts[:cut])
+        if prefix in package_dir:
+            return "/".join([package_dir[prefix], *parts[cut:]])
+    if "" in package_dir:
+        return "/".join([package_dir[""], *parts])
+    return "/".join(parts)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Bound references: verified against source and layout, never regenerated
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _layout_module(path: str, layout: Mapping[str, Any]) -> str | None:
+    """The module *path* is inside the declared package layout, or None when it ships nowhere.
+
+    Read from the declared layout alone: the installable artifact ships exactly the declared
+    packages, so a module is importable from it only as a member of one of them.
+    """
+    directory, _, filename = path.rpartition("/")
+    stem = filename[: -len(".py")]
+    if not filename.endswith(".py") or not _is_identifier(stem):
+        return None
+    packages = [
+        package
+        for package in layout["packages"]
+        if package_directory(package, layout["package_dir"]) == directory
+    ]
+    if len(packages) > 1:
+        raise AmbiguousSemantics(
+            "more than one declared package maps to the same directory",
+            diagnostics={"directory": directory, "packages": packages},
+        )
+    if not packages:
+        return None
+    return packages[0] if stem == _INIT else f"{packages[0]}.{stem}"
+
+
+def _bound_reference(
+    obligation: Mapping[str, Any],
+    *,
+    ref_key: str,
+    binding_map: str,
+    repo_root: Path,
+    layout: Mapping[str, Any],
+) -> dict[str, Any]:
+    """The verified reference of one bound port or adapter, or a typed refusal."""
+    obligation_ref = obligation.get(ref_key)
+    coordinate = obligation.get("implementation_ref")
+    if obligation.get("disposition") != "bound" or not isinstance(coordinate, str):
+        raise UnsatisfiedPrecondition(
+            "a required obligation is not bound to an implementation_ref",
+            diagnostics={"obligation_ref": obligation_ref},
+        )
+    failure = verify_source_coordinate(coordinate, repo_root)
+    if failure is not None:
+        raise UnresolvedReference(
+            "bound implementation_ref does not name existing product source",
+            diagnostics={
+                "obligation_ref": obligation_ref,
+                "implementation_ref": coordinate,
+                "result": failure[0],
+                "reason": failure[1],
+            },
+        )
+    path, symbol = split_coordinate(coordinate)
+    module = _layout_module(path, layout)
+    if module is None:
+        # A bound implementation outside the declared packages would not be in the installable
+        # artifact this binding realizes.
+        raise UnsatisfiedPrecondition(
+            "bound implementation is not inside the declared package layout",
+            diagnostics={
+                "obligation_ref": obligation_ref,
+                "implementation_ref": coordinate,
+                "declared_packages": list(layout["packages"]),
+            },
+        )
+    return {
+        "obligation_ref": obligation_ref,
+        "binding_map": binding_map,
+        "implementation_ref": coordinate,
+        "path": path,
+        "module": module,
+        "symbol": symbol,
+    }
+
+
+def _bound_references(
+    ir: Mapping[str, Any],
+    maps: Mapping[str, Any],
+    *,
+    repo_root: Path,
+    layout: Mapping[str, Any],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Every bound port and adapter reference, in IR order, and the optional ports left alone."""
+    bound: list[dict[str, Any]] = []
+    unrealized: list[str] = []
+    for port in ir.get("ports") or []:
+        if not port.get("required") and port.get("disposition") != "bound":
+            # An optional port without a declared adapter is never given an invented one.
+            unrealized.append(port.get("port_ref"))
+            continue
+        binding_map = PORT_MAPS.get(port.get("direction"))
+        if binding_map is None or not maps.get(binding_map):
+            raise LoweringUnavailable(
+                "target binding maps no realization for this port direction",
+                diagnostics={
+                    "port_ref": port.get("port_ref"),
+                    "direction": port.get("direction"),
+                },
+            )
+        bound.append(
+            _bound_reference(
+                port,
+                ref_key="port_ref",
+                binding_map=binding_map,
+                repo_root=repo_root,
+                layout=layout,
+            )
+        )
+    for adapter in ir.get("adapters") or []:
+        if not maps.get(ADAPTER_MAP):
+            raise LoweringUnavailable(
+                "target binding maps no realization for an adapter",
+                diagnostics={"adapter_ref": adapter.get("adapter_ref")},
+            )
+        bound.append(
+            _bound_reference(
+                adapter,
+                ref_key="adapter_ref",
+                binding_map=ADAPTER_MAP,
+                repo_root=repo_root,
+                layout=layout,
+            )
+        )
+    port_refs = {
+        b["obligation_ref"]: b["implementation_ref"]
+        for b in bound
+        if b["binding_map"] == PORT_MAPS["inbound"]
+    }
+    for action in (ir.get("interfaces") or {}).get("actions") or []:
+        behavior = action.get("behavior") or {}
+        if (
+            behavior.get("disposition") != "bound"
+            or port_refs.get(action.get("inbound_port_ref")) is None
+            or behavior.get("implementation_ref")
+            != port_refs[action.get("inbound_port_ref")]
+        ):
+            raise UnsatisfiedPrecondition(
+                "action behavior is not bound to its inbound port implementation",
+                diagnostics={"action_ref": action.get("action_ref")},
+            )
+    return bound, unrealized
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Lowering: validated ImplementationIR -> structured dependency-package payload
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def lower_python_dependency(
+    ir: Mapping[str, Any],
+    *,
+    binding: Mapping[str, Any],
+    binding_catalog: Mapping[str, Any] | None,
+    repository: Mapping[str, Any],
+    selection: Mapping[str, Any] | None,
+    admission: str,
+    repo_root: Path,
+    ir_digest: str,
+    compiler_version: str,
+) -> dict[str, Any]:
+    """The structured payload of one dependency package; refuses anything undetermined.
+
+    *ir* must already be the validated Stage 14 output for *binding*; its dispositions are executed
+    and never reclassified. *repository* is the RepositorySpec payload (only ``packaging`` is
+    read). *selection* is the outcome of the binding's own declared
+    selection over the product manifest (``declared_selection.evaluate_selection``), and
+    *admission* (``admitted`` or ``pending_admission``) is the authority status of the binding
+    that outcome was evaluated from; the caller states it, this pass never assumes it.
+    """
+    _admit(ir, binding)
+    surfaces = _surfaces(ir)
+    plan = _distribution(
+        binding,
+        binding_catalog=binding_catalog,
+        repository=repository,
+        selection=selection,
+        admission=admission,
+    )
+    layout = plan["fields"]["package_layout"]["value"]
+    import_package = (repository.get("packaging") or {}).get("import_package")
+    if not isinstance(import_package, str) or import_package not in layout["packages"]:
+        # A resolved plan already holds this; restated so nothing below reads an unresolved name.
+        raise UnsatisfiedPrecondition(
+            "import package is not resolved in the declared package layout",
+            diagnostics={"field": "/packaging/import_package"},
+        )
+    bound, unrealized = _bound_references(
+        ir, binding.get("maps") or {}, repo_root=repo_root, layout=layout
+    )
+    surface_path = (
+        f"{package_directory(import_package, layout['package_dir'])}/{_INIT}.py"
+    )
+    collisions = [b["obligation_ref"] for b in bound if b["path"] == surface_path]
+    if collisions:
+        raise AmbiguousSemantics(
+            "a bound implementation collides with the generated package surface module",
+            diagnostics={"path": surface_path, "obligations": collisions},
+        )
+    return {
+        "product_ref": ir["subject"]["product_ref"],
+        "binding_ref": binding["id"],
+        "authority_revision": ir["authority"]["authority_revision"],
+        "implementation_ir_digest": ir_digest,
+        "compiler_version": compiler_version,
+        "import_package": import_package,
+        "surface_path": surface_path,
+        "surfaces": surfaces,
+        "layout": {
+            "package_dir": dict(layout["package_dir"]),
+            "packages": list(layout["packages"]),
+        },
+        "bound": bound,
+        "optional_ports_unrealized": unrealized,
+        "distribution_plan": plan,
+        "selection": {
+            key: selection[key]
+            for key in ("predicates", "carried", "unresolved_realizations")
+            if isinstance(selection, Mapping) and key in selection
+        },
+        "realization_rules": [
+            rule for rule in REALIZATION_RULES if rule in (binding.get("rules") or ())
+        ],
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Rendering: structured payload -> Python source through ast (no string templating of code)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _surface_module(payload: Mapping[str, Any]) -> ast.Module:
+    surfaces = payload["surfaces"]
+    return ast.Module(
+        body=[
+            _docstring(
+                f"Public programmatic surface of {payload['product_ref']!r}.\n\n"
+                "Generated by l9-semantic-compiler Stage 15 (target_artifacts) through "
+                f"{payload['binding_ref']} from ImplementationIR "
+                f"{payload['implementation_ir_digest']}.\n"
+                f"Authority: {payload['authority_revision']}. Do not edit: regenerate.\n\n"
+                "The consumer owns the process lifecycle: this package has no composition "
+                "root, entrypoint, transport or registration. Product behavior is bound, not "
+                "generated; it lives at the product's own implementation coordinates.\n"
+            ),
+            _assign(_SURFACE_FIELDS_NAME, list(PUBLIC_SURFACE_KEYS)),
+            _assign(
+                _SURFACES_NAME,
+                [[s[key] for key in PUBLIC_SURFACE_KEYS] for s in surfaces],
+            ),
+            _assign("__all__", [_SURFACE_FIELDS_NAME, _SURFACES_NAME]),
+        ],
+        type_ignores=[],
+    )
+
+
+_MODULES = {_INIT: _surface_module}
+
+
+def render_python_dependency(payload: Mapping[str, Any]) -> bytes:
+    """Render one generated module of a dependency package; re-parsed before it is returned."""
+    kind = payload.get("module")
+    builder = _MODULES.get(kind) if isinstance(kind, str) else None
+    if builder is None:
+        raise RenderFailed(
+            "unknown dependency-package module kind", diagnostics={"module": kind}
+        )
+    package = payload["package"]
+    if not all(_is_identifier(p) for p in str(package["import_package"]).split(".")):
+        raise RenderFailed(
+            "import package is not a dotted Python identifier",
+            diagnostics={"import_package": package["import_package"]},
+        )
+    tree = ast.fix_missing_locations(builder(package))
+    text = _emit_module(tree, frozenset({package["import_package"].split(".")[0]}))
+    try:
+        compile(text, f"<{kind}>", "exec", dont_inherit=True)
+    except SyntaxError as exc:
+        raise RenderFailed(
+            "rendered Python is not valid source",
+            diagnostics={"module": kind, "line": exc.lineno},
+        ) from exc
+    return text.encode("utf-8")
+
+
+def dependency_modules(payload: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """(relative path, render payload) for every generated module, in a stable order."""
+    package = {
+        key: payload[key]
+        for key in (
+            "product_ref",
+            "binding_ref",
+            "authority_revision",
+            "implementation_ir_digest",
+            "import_package",
+            "surfaces",
+        )
+    }
+    return [(payload["surface_path"], {"module": _INIT, "package": package})]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Emission: the artifacts and the record that binds them to their inputs
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _residual(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """What the product supplies: bound source, and the initializer of every other package."""
+    layout = payload["layout"]
+    initializers = [
+        {
+            "kind": RESIDUAL_INITIALIZER,
+            "package": package,
+            "path": f"{package_directory(package, layout['package_dir'])}/{_INIT}.py",
+        }
+        for package in layout["packages"]
+        if package != payload["import_package"]
+    ]
+    bound = [{"kind": RESIDUAL_BOUND, **entry} for entry in payload["bound"]]
+    return [*initializers, *bound]
+
+
+def _unresolved_realizations(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+    selection = payload["selection"]
+    carried = [
+        {"source": "binding_selection", **dict(entry)}
+        for key in ("carried", "unresolved_realizations")
+        for entry in selection.get(key) or []
+    ]
+    predicates = [
+        {"source": "binding_selection", "predicate": name, **dict(record)}
+        for name, record in (selection.get("predicates") or {}).items()
+        if isinstance(record, Mapping) and record.get("status") != RESOLVED
+    ]
+    surfaces = [
+        {
+            "realization": SURFACE_MAP,
+            "surface": surface["id"],
+            "status": UNRESOLVED,
+            "reason": SURFACE_IMPLEMENTATION_UNADMITTED,
+            "owner": SEMANTIC_AUTHORITY,
+        }
+        for surface in payload["surfaces"]
+    ]
+    return [*carried, *predicates, *surfaces]
+
+
+def emit_python_dependency_package(
+    ir: Mapping[str, Any],
+    *,
+    binding: Mapping[str, Any],
+    binding_catalog: Mapping[str, Any] | None,
+    repository: Mapping[str, Any],
+    selection: Mapping[str, Any] | None,
+    admission: str,
+    repo_root: Path,
+    ir_digest: str,
+    compiler_version: str,
+) -> DependencyPackage:
+    """Lower and render one dependency package: its artifacts, residual seams and record.
+
+    Deterministic: the same inputs yield the same bytes and the same record. The record never
+    reports the package realized; the binding's own rules reserve that for final conformance.
+    """
+    payload = lower_python_dependency(
+        ir,
+        binding=binding,
+        binding_catalog=binding_catalog,
+        repository=repository,
+        selection=selection,
+        admission=admission,
+        repo_root=repo_root,
+        ir_digest=ir_digest,
+        compiler_version=compiler_version,
+    )
+    binding_ref = payload["binding_ref"]
+    product_ref = str(payload["product_ref"])
+
+    def target(kind: str, body: Any, chain: tuple[str, ...]) -> TargetIR:
+        return TargetIR(TARGET_IR_SCHEMA, product_ref, ir_digest, chain, kind, body)
+
+    planned = [
+        (
+            f"{binding_ref}#{path}",
+            path,
+            target(PYTHON_DEPENDENCY_TARGET, body, (binding_ref,)),
+            render_python_dependency(body),
+            binding_ref,
+        )
+        for path, body in dependency_modules(payload)
+    ]
+    document = payload["distribution_plan"]["pyproject"]["document"]
+    planned.append(
+        (
+            f"{PYPROJECT_BINDING}#{PYPROJECT_PATH}",
+            PYPROJECT_PATH,
+            target(TOML_TARGET, document, (binding_ref, PYPROJECT_BINDING)),
+            render_pyproject(document),
+            PYPROJECT_BINDING,
+        )
+    )
+    planned.sort(key=lambda item: item[1])
+    artifacts = tuple(
+        ArtifactSpec(ref, path, tir.target, digest(tir), content)
+        for ref, path, tir, content, _ in planned
+    )
+    generated = [
+        {
+            "path": art.relative_path,
+            "classification": GENERATED,
+            "artifact_ref": art.artifact_ref,
+            "binding": owner,
+            "target": art.target,
+            "target_ir_digest": art.target_ir_digest,
+            "digest": digest_bytes(art.content),
+            # Master ruling U-07: the target-artifact digest basis is an UNKNOWN owned by the
+            # semantic authority; ``digest`` is the digest of these exact bytes and claims no more.
+            "digest_basis": {
+                "status": UNRESOLVED,
+                "unknown": TARGET_DIGEST_BASIS_UNKNOWN,
+            },
+        }
+        for art, (_, _, _, _, owner) in zip(artifacts, planned, strict=True)
+    ]
+    plan = payload["distribution_plan"]
+    record: dict[str, Any] = {
+        "schema": EMISSION_SCHEMA,
+        "product_ref": product_ref,
+        "binding": binding_ref,
+        "authority_revision": payload["authority_revision"],
+        "implementation_ir_digest": ir_digest,
+        "compiler_version": compiler_version,
+        "import_package": payload["import_package"],
+        "package_layout": payload["layout"],
+        "ecosystem": plan["ecosystem"],
+        "installable_artifact": {
+            "binding": plan["binding"],
+            "path": PYPROJECT_PATH,
+            "fields": plan["fields"],
+        },
+        "public_programmatic_surfaces": payload["surfaces"],
+        "artifacts": generated,
+        "residual": _residual(payload),
+        "optional_ports_unrealized": payload["optional_ports_unrealized"],
+        "unresolved_realizations": _unresolved_realizations(payload),
+        "realization": {
+            "status": "not_claimed",
+            "rules": payload["realization_rules"],
+        },
+    }
+    record["record_digest"] = digest(record)
+    return DependencyPackage(payload, artifacts, record)

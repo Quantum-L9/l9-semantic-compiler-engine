@@ -362,3 +362,25 @@ def selection_blocks_realization(outcome: Mapping[str, Any] | None) -> bool:
         or bool(outcome.get("carried"))
         or bool(outcome.get("unresolved_realizations"))
     )
+
+
+def ecosystem_resolution(
+    outcome: Mapping[str, Any] | None, *, admission: str
+) -> dict[str, Any] | None:
+    """The Python ecosystem resolution a selection outcome supports, for the distribution plan.
+
+    Not None only when *outcome* selected its binding and that binding's own declared
+    ``python_ecosystem`` predicate resolved; an unresolved, undeclared or absent predicate resolves
+    nothing here. *admission* is the authority status of the binding the outcome was evaluated
+    from, stated by the caller and validated by the plan, never assumed.
+    """
+    if not isinstance(outcome, Mapping) or outcome.get("result") != SELECTED:
+        return None
+    predicate = (outcome.get("predicates") or {}).get(ECOSYSTEM_CLAUSE)
+    if not isinstance(predicate, Mapping) or predicate.get("status") != RESOLVED:
+        return None
+    return {
+        "binding": outcome.get("binding"),
+        "ecosystem": "python",
+        "admission": admission,
+    }

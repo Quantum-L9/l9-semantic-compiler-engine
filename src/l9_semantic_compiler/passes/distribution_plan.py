@@ -36,6 +36,11 @@ defaulted. The declared ``/packaging/requires_python`` is carried as data (``pyt
 and decides nothing about the ecosystem. The node path is unaffected: ``python-gate-node@1`` resolves
 the ecosystem there.
 
+A resolution is supplied by a binding whose own declared ``selection`` resolves its
+``python_ecosystem`` predicate over the product manifest: ``declared_selection.ecosystem_resolution``
+builds it from that outcome, and ``passes/python_dependency.py`` passes it here when it lowers a
+dependency package. Nothing else resolves the ecosystem.
+
 Fail closed, never default: an absent required field is ``not_declared``; a declared ``unknown`` is
 ``declared_unknown``; a malformed value is ``malformed``. Each yields an ``unresolved`` plan that
 names the exact field, and no pyproject is rendered. ``package_layout`` needs an explicit package
