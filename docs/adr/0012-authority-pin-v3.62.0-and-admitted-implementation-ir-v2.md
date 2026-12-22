@@ -112,7 +112,8 @@ uses.
 
 ## Not decided here
 
-- **`birth-closure` still lowers a non-node product from v1.** Its refusal shape is the frozen
+- **`birth-closure` still lowers a non-node product from v1** (closed by
+  [ADR-0014](0014-dependency-conformance-closure.md)). Its refusal shape is the frozen
   factory interface of CTO DIRECTIVE DEP-C
   (`tests/test_dependency_realization_seam.py::test_cli_dependency_refusal_shape_is_frozen`).
   Moving it to the binding-declared contract removes the `…#composition_root` refusal from that

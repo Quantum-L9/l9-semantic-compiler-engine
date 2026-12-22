@@ -66,6 +66,7 @@ l9-semantic-compiler package-build        --source-root <root> --output-dir <out
 | `repo-contracts` | `.l9/*`, `AGENTS.md`, `ARCHITECTURE.md`, `README.md`, `llm.txt`, `.l9/repo-contracts.json` | `status: emitted` | the projection is reported `not_admitted` per output and never presented as admitted |
 | `package-build` | `product/`, `implementation/`, `package/{pyproject.toml, <import package>/__init__.py, evidence/}` | `status: built_unrealized` (never `realized`) | `typed_failure` plus `diagnostics`: an IR that is not v2 or not realizable, an unresolved `python_ecosystem` predicate, an unresolved `packaging` field |
 | `birth-closure` | `conformance/closure.json`, `fixture-ir.json`, `conformance-ir.json`, `suite/` | `closure_compiled` | without `--source-revision` it refuses with `source_revision_not_supplied`: the closure binds the exact product commit |
+| `birth-closure` for a `dependency` that declares conformance cases (ADR-0014) | the same files with `suite/l9_local_call_cases.json` only, plus `subject/`, `subject-manifest.yaml`, `subject-evidence.json` and `package/`; `birth-package/` beside `conformance/` | `closure_compiled` | needs no conformance driver and no harness surface; the fixture document binds its surfaces under `local_call_surfaces` |
 
 `implementation-build` chooses `--target-binding` itself when exactly one catalog entry applies, and reports `target_binding_selection`. Pass `--target-binding` to override.
 
