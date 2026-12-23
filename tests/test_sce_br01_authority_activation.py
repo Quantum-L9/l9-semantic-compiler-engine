@@ -37,6 +37,7 @@ from test_product import (
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.errors import InvalidSpec
 from l9_semantic_compiler.engine.solver_profile import (
     COMPILATION_PROFILES,
     FAIL,
@@ -305,7 +306,6 @@ def _damaged_product(
         (_damage_bytes, "catalog_bytes_differ_from_the_pin"),
         (_remove_file, "catalog_bytes_unreadable"),
         (_wrong_blob, "catalog_coordinates_differ_from_the_compiler_pin"),
-        (_not_a_mapping, "catalog_not_pinned_in_lock"),
         (_integer_path, "catalog_path_missing"),
         (_drop_entry, "catalog_not_pinned_in_lock"),
     ],
@@ -318,6 +318,17 @@ def test_a_named_stage_catalog_that_does_not_load_leaves_the_product_unresolved(
     build = compile_product(**args)
     assert build.resolved is False
     assert f"stage_profile:{name}:{problem}" in build.unresolved
+
+
+def test_a_stage_catalog_entry_that_is_no_mapping_makes_the_lock_invalid(
+    resolved_product, tmp_path
+):
+    args = _damaged_product(resolved_product, tmp_path, SOLVER_CATALOG, _not_a_mapping)
+    with pytest.raises(InvalidSpec) as refused:
+        compile_product(**args)
+    assert refused.value.diagnostics["fields"] == [
+        f"authority.current_global_sources.{SOLVER_CATALOG}"
+    ]
 
 
 def test_a_lock_that_names_no_stage_catalog_compiles_as_before(
