@@ -899,8 +899,23 @@ def _rewrite_text(args: dict, change) -> None:
             "server_version",
         ),
         (lambda s: s + "x-note:\n- [{a: 1, 'a': 2}]\n", "a"),
+        (lambda s: s + "x-note: {<<: {a: 1, a: 2}}\n", "a"),
+        (lambda s: s + "x-note: {<<: [{b: 1}, {a: 1, a: 2}]}\n", "a"),
+        (lambda s: s + "x-note:\n  <<: &here\n    a: 1\n    a: 2\n", "a"),
+        (lambda s: s + "x-note: {=: 1, =: 2}\n", "="),
+        (lambda s: s + "x-note: {<<: {a: 1}, <<: {b: 1}}\n", "<<"),
     ],
-    ids=["field", "section", "entry_in_a_list", "descriptive_at_depth"],
+    ids=[
+        "field",
+        "section",
+        "entry_in_a_list",
+        "descriptive_at_depth",
+        "under_a_merge",
+        "in_a_list_under_a_merge",
+        "in_an_anchor_under_a_merge",
+        "value_key",
+        "two_merges",
+    ],
 )
 def test_a_repeated_key_is_refused_under_the_gate_and_named(
     tmp_path, candidate, change, key
@@ -912,7 +927,13 @@ def test_a_repeated_key_is_refused_under_the_gate_and_named(
     with pytest.raises(InvalidSpec) as refused:
         compile_product(**args, topology_inputs=candidate)
     assert refused.value.diagnostics["repeated_key"] == key
-    assert refused.value.diagnostics["mapping_starts_at_line"] >= 1
+    # The line of the second statement of the key.
+    line = (
+        args["topology_path"]
+        .read_text()
+        .splitlines()[refused.value.diagnostics["line"] - 1]
+    )
+    assert key in line
     # Without the gate the parse is what it was: a recorded follow-up, not a change.
     assert compile_product(**args).product_manifest
 
@@ -933,6 +954,23 @@ def test_aliases_and_merge_keys_are_no_repeated_keys(tmp_path, candidate):
         "a": "other",
         "b": 2,
     }
+
+
+@pytest.mark.parametrize("levels", [100, 280, 400])
+@pytest.mark.parametrize("shape", ["{a: %s}", "[%s]"], ids=["mappings", "lists"])
+def test_the_check_reaches_every_depth_the_parse_accepts(tmp_path, levels, shape):
+    """It walks without recursion: the parse is the only limit of a nested document."""
+    path = tmp_path / "product-topology.yaml"
+    before, after = shape.split("%s")
+    for inner, repeated in (("{b: 1, c: 1}", False), ("{b: 1, b: 1}", True)):
+        path.write_text(f"x: {before * levels}{inner}{after * levels}\n")
+        yaml.safe_load(path.read_text())
+        if not repeated:
+            require_unrepeated_keys(path)
+            continue
+        with pytest.raises(InvalidSpec) as refused:
+            require_unrepeated_keys(path)
+        assert refused.value.diagnostics == {"repeated_key": "b", "line": 1}
 
 
 @pytest.mark.parametrize("text", ['{"a": {"b": 1, "b": 2}}', '{"b": 1, "b": 1}'])
