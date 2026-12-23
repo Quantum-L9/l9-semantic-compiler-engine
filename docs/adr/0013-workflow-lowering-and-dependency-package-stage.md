@@ -86,10 +86,10 @@ Proposed (candidate). Source: campaign COG-SEMANTIC-REBIRTH-01, compiler train s
   source the product supplies: the bound files, the other packages' initializers and every module
   the bound files import, by the import closure `node-build` packages with
   (`passes/packaging.py`). An import that no declared package supplies is refused.
-- A public surface whose `contract_ref` is not in the product's contract index, or whose
-  `capability_ref` the topology does not declare, is refused naming the surface, before any file
-  is written. `compile_package` applies the same check for every caller. Stage 14 alone
-  does not: it carries the surface into the IR and publishes nothing.
+- Stage 14 owns the rules of a public surface (ADR-0012): its shape, its unique id and a contract
+  that an inbound port carries; the manifest gate resolves that port's contracts. It relates no
+  capability, so `compile_package` and `package-build` refuse a `capability_ref` the topology does
+  not declare, naming the surface. `package-build` writes nothing until Stage 14 has accepted.
 - The report status is `built_unrealized` and `realized` is always `false`. The binding reserves
   realization for final conformance.
 

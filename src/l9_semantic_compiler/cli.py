@@ -56,6 +56,7 @@ from .product.birth_closure import (
     write_birth_closure,
 )
 from .product.compiler import (
+    _load_authority_lock,
     candidate_implementation_authority,
     check_repo_contracts,
     clear_implementation_build,
@@ -70,7 +71,7 @@ from .product.compiler import (
     generate_product_lock,
     implementation_authority,
     implementation_v2_gate,
-    require_public_surfaces_resolved,
+    require_public_surface_capabilities,
     residuals_summary,
     verify_node_build,
     write_implementation_build,
@@ -891,6 +892,10 @@ def main(argv=None):
             report["files"].append(
                 str(Path(args.output_dir) / "implementation-residuals.yaml")
             )
+        selection = built.receipt["verification_basis"].get("binding_selection")
+        if candidate is None and selection is not None:
+            # "realizable" never reads as "this binding was found compatible" (ADR-0012).
+            report["binding_selection"] = selection
         if candidate is not None:
             # Only under the gate, so default output is unchanged. Never "realizable": a candidate
             # IR claims no admission and no operational realization.
@@ -1277,9 +1282,7 @@ def _package_build_command(args) -> int:
             contract_catalog_path=inputs["contract_catalog"],
             authority_root=args.authority_root,
         )
-        # Before any file is written; compile_package judges it again for every caller.
-        require_public_surfaces_resolved(product, inputs["repository_spec"])
-        write_product_build(product, out / "product")
+        require_public_surface_capabilities(product)
         if args.target_binding:
             target_binding = args.target_binding
             binding_selection: dict = {"selection": "explicit"}
@@ -1297,6 +1300,8 @@ def _package_build_command(args) -> int:
             # The contract the binding's own rules declare (ADR-0012).
             binding_declared_ir=True,
         )
+        # Written only now: Stage 14 refuses a public surface it cannot admit before any file is.
+        write_product_build(product, out / "product")
         write_implementation_build(built, out / "implementation")
         report["target_binding"] = target_binding
         report["target_binding_selection"] = binding_selection
@@ -1382,7 +1387,7 @@ def _pattern_port_obligations_command(args) -> int:
 
     try:
         lock_path = Path(args.authority_lock)
-        lock = load_document(lock_path).document
+        lock = _load_authority_lock(lock_path)
         topology = (
             load_document(args.topology).document if args.topology is not None else None
         )
@@ -1395,7 +1400,7 @@ def _pattern_port_obligations_command(args) -> int:
         if isinstance(topology, dict) and isinstance(topology.get("product"), dict):
             subject = {"product_ref": topology["product"].get("id")}
         ir = derive_from_lock(
-            lock=lock if isinstance(lock, dict) else {},
+            lock=lock,
             lock_root=lock_path.resolve().parent,
             selection=selection,
             subject=subject,
@@ -1408,7 +1413,7 @@ def _pattern_port_obligations_command(args) -> int:
             output = {
                 "port_obligation_ir": ir,
                 "binding_satisfaction": resolve_from_lock(
-                    lock=lock if isinstance(lock, dict) else {},
+                    lock=lock,
                     lock_root=lock_path.resolve().parent,
                     port_obligation_ir=ir,
                     topology=topology if isinstance(topology, dict) else None,

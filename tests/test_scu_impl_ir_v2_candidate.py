@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -525,10 +526,23 @@ def _w2_surfaces():
 
 
 def _declare(args, surfaces):
+    """Declare *surfaces* and serve them, as the witness topology does (:161-164).
+
+    Each surface's contract is a product-owned schema on an inbound port. A surface no inbound
+    port serves is refused before any IR exists (test_composition_root_consumer_lifecycle).
+    """
+    contracts = [s["contract_ref"] for s in surfaces if "contract_ref" in s]
+
     def mutate(topology):
         topology.setdefault("interfaces", {})["public_programmatic_surfaces"] = surfaces
+        topology["ports"]["inbound"][0]["contract_refs"] += contracts
 
     _rewrite_topology(args, mutate)
+    schemas = Path(args["repository_path"]).parent / "contracts/schemas"
+    for index, ref in enumerate(contracts):
+        (schemas / f"Surface{index}.schema.json").write_text(
+            json.dumps({"$id": ref, "type": "object"})
+        )
 
 
 def _candidate(args, root, revision, gate=IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE):

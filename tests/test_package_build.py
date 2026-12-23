@@ -638,27 +638,49 @@ def test_an_unbound_public_port_is_refused_by_the_emitter(tmp_path, capsys, stor
     assert (tmp_path / "build" / "implementation" / RESIDUALS_FILE).is_file()
 
 
-@pytest.mark.parametrize(
-    ("key", "ref"),
-    [
-        ("contract_ref", "l9.semantic-compiler.contract/nothing@9"),
-        ("contract_ref", "elsewhere.contract/nothing@1"),
-        ("capability_ref", "l9.capability/nothing"),
-    ],
-)
-def test_a_public_surface_the_product_cannot_resolve_is_refused_before_any_file(
-    tmp_path, capsys, store, key, ref
+_MISSING = "l9.semantic-compiler.contract/nothing@9"
+
+
+@pytest.mark.parametrize("on_port", [False, True])
+def test_a_public_surface_with_an_unknown_contract_is_refused_before_any_file(
+    tmp_path, capsys, store, on_port
 ):
     def dangle(topology: dict[str, Any]) -> None:
-        topology["interfaces"]["public_programmatic_surfaces"][0][key] = ref
+        topology["interfaces"]["public_programmatic_surfaces"][0]["contract_ref"] = (
+            _MISSING
+        )
+        if on_port:
+            topology["ports"]["inbound"][0]["contract_refs"].append(_MISSING)
+
+    report = _refused(tmp_path, capsys, store, topology=dangle)
+    if on_port:
+        # The port that carries it does not resolve, so the manifest gate refuses first.
+        assert report["typed_failure"] == _UNSATISFIED
+        assert "required_ports_resolved" in str(report["diagnostics"])
+    else:
+        assert report["typed_failure"] == _UNRESOLVED_REFERENCE
+        assert report["diagnostics"] == {
+            "surfaces": [{"id": SURFACE["id"], "contract_ref": _MISSING}]
+        }
+    assert _tree(tmp_path / "build") == {}
+
+
+def test_a_public_surface_with_an_undeclared_capability_is_refused_before_any_file(
+    tmp_path, capsys, store
+):
+    ref = "l9.capability/nothing"
+
+    def dangle(topology: dict[str, Any]) -> None:
+        topology["interfaces"]["public_programmatic_surfaces"][0]["capability_ref"] = (
+            ref
+        )
 
     report = _refused(tmp_path, capsys, store, topology=dangle)
     assert report["typed_failure"] == _UNRESOLVED_REFERENCE
-    assert SURFACE["id"] in report["message"]
     assert report["diagnostics"] == {
-        "unresolved": [{"surface": SURFACE["id"], "field": key, "ref": ref}]
+        "surfaces": [{"surface": SURFACE["id"], "capability_ref": ref}]
     }
-    assert not (tmp_path / "build").exists()
+    assert _tree(tmp_path / "build") == {}
 
 
 def test_an_import_of_a_product_module_with_no_source_is_refused(
