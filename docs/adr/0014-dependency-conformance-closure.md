@@ -132,14 +132,22 @@ runner and are tested with it.
   the kind. `repo_mk` takes the kind and drops node wording, node extras and the node binding
   citation. No birth binding is admitted for the kind, so the files cite
   `unresolved`, as `repo-contracts` does.
-- `repo-check` names the declared implementation and validation roots for mypy (`typed_roots`).
-  Core's stamped `mypy.ini` names no path, so the bare `mypy` emitted before exited 2 and failed
-  every birth. A root that holds no Python is left out. The node leaf had the same defect and has the
-  same fix: one line of its `Repo.mk` changes, and the digests of the node manifest and closure with
-  it.
-- `repo-setup` installs a dependency's `dev` extra when `packaging.optional_dependencies.dev` is
-  declared. A node still installs only the extras its `node_distribution.extras` carries: leaving
-  `dev` out is its owner's recorded decision.
+- `repo-check` names the declared implementation and validation roots for mypy (`typed_roots`), after
+  `--` so that no root can be read as an option. Core's stamped `mypy.ini` names no path, so the bare
+  `mypy` emitted before exited 2 and failed every birth. A root is named only when mypy finds Python
+  under it: an empty root, an absent root, a root under `docs/` (excluded by Core's `mypy.ini`) and a
+  root whose Python lies only where mypy never looks are left out, because one such root fails the
+  whole check. The same commit therefore gives the same bytes from a clone.
+- `repo-setup` provides the declared development tools, because `repo-check` and `repo-test` need them.
+  A dependency installs its `dev` extra. A node distribution does not carry `dev`, by its owner's
+  recorded decision ("The node distribution carries only runtime extras"), which decides what is
+  shipped and not what the repository installs to check itself. A node's `repo-setup` therefore names
+  the `dev` requirements beside the distribution, and the distribution is unchanged.
+- The generated node entrypoint declares as `Any` each constructed object that may be generic: every
+  external class or factory, whose type parameters the compiler does not know, and a product class or
+  function that is generic by its own definition. Strict mypy rejects the bare assignment. Every other
+  object keeps its inferred type. The digests of the node manifest and closure change with these
+  files.
 - `--birth-ready` applies the kind-neutral rules of ADR-0010 (no manifest gap, no blocking Unknown,
   every birth artifact, no waived class). The node rules have no subject here and are not evaluated.
 - It currently refuses every dependency on `repository.role`: no admitted record determines a

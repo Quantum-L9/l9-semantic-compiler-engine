@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -950,7 +952,7 @@ def test_repo_check_names_the_declared_source_and_test_roots(tmp_path, capsys, s
     lines = _repo_mk(
         capsys, sdp.write_product(tmp_path, store), store, tmp_path / "out"
     )
-    assert "\t@$(PYTHON) -m mypy src tests" in lines
+    assert "\t@$(PYTHON) -m mypy -- src tests" in lines
 
     def moved(root: Path) -> None:
         (root / "tests").rename(root / "checks")
@@ -969,7 +971,90 @@ def test_repo_check_names_the_declared_source_and_test_roots(tmp_path, capsys, s
     )
     lines = _repo_mk(capsys, product, store, tmp_path / "moved-out")
     # Declared, not assumed; a root inside another is checked once, one without Python never.
-    assert "\t@$(PYTHON) -m mypy src checks" in lines
+    assert "\t@$(PYTHON) -m mypy -- src checks" in lines
+
+
+def test_an_empty_and_an_absent_root_give_the_same_birth_package(
+    tmp_path, capsys, store
+):
+    """F-232-3: git records no empty directory, so a clone must compile to the same bytes."""
+
+    def repository(document):
+        document["repository_structure"]["validation_roots"] = ["tests/", "checks/"]
+
+    def source(root: Path) -> None:
+        (root / "checks").mkdir()
+
+    product = sdp.write_product(tmp_path, store, source=source, repository=repository)
+    clone = tmp_path / "clone"
+    sdp.git(tmp_path, "clone", "-q", str(product.root), str(clone))
+    assert (product.root / "checks").is_dir() and not (clone / "checks").exists()
+    _closure(capsys, product, store, tmp_path / "a")
+    _closure(capsys, replace(product, root=clone), store, tmp_path / "b")
+    assert _tree(tmp_path / "a") == _tree(tmp_path / "b")
+    lines = (tmp_path / "a/birth-package/Repo.mk").read_text().splitlines()
+    assert "\t@$(PYTHON) -m mypy -- src tests" in lines
+
+
+def test_a_root_mypy_would_not_read_is_left_out_and_none_is_an_option(
+    tmp_path, capsys, store
+):
+    """F-232-4: one root without Python fails the whole check; a dash must not end it."""
+    roots = ["docs/examples", "vendored", "tests", "tests/.hidden", "--version"]
+    held = [
+        "docs/examples/a.py",
+        "vendored/node_modules/b.py",
+        "tests/.hidden/c.py",
+        "--version/d.py",
+    ]
+
+    def repository(document):
+        document["repository_structure"]["validation_roots"] = roots
+
+    def source(root: Path) -> None:
+        for path in held:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text("VALUE: int = 1\n")
+
+    product = sdp.write_product(tmp_path, store, source=source, repository=repository)
+    lines = _repo_mk(capsys, product, store, tmp_path / "out")
+    named = ["src", "tests", "tests/.hidden", "--version"]
+    assert f"\t@$(PYTHON) -m mypy -- {' '.join(named)}" in lines
+
+    # mypy itself agrees, under Core's exclusion: every named root is read, and each root left out
+    # alone makes it refuse.
+    (product.root / "mypy.ini").write_text("[mypy]\nexclude = ^docs/\n")
+
+    def check(*paths: str) -> str:
+        done = subprocess.run(
+            [sys.executable, "-m", "mypy", "--ignore-missing-imports", "-v", "--"]
+            + list(paths),
+            cwd=product.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return done.stdout + done.stderr
+
+    found = check(*named)
+    assert "no .py[i] files" not in found
+    assert all(
+        path in found for path in held if path.split("/")[0] in ("tests", "--version")
+    )
+    for root in ("docs/examples", "vendored"):
+        assert "no .py[i] files" in check(root)
+
+
+@pytest.mark.parametrize("extra", ["docs/examples", "vendored"])
+def test_a_product_with_only_unread_roots_beside_its_source_still_checks_it(
+    tmp_path, capsys, store, extra
+):
+    def repository(document):
+        document["repository_structure"]["validation_roots"] = [extra]
+
+    product = sdp.write_product(tmp_path, store, repository=repository)
+    lines = _repo_mk(capsys, product, store, tmp_path / "out")
+    assert "\t@$(PYTHON) -m mypy -- src" in lines
 
 
 @pytest.mark.parametrize(

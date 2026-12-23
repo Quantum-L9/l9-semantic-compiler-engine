@@ -67,6 +67,32 @@ def _run(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+def assert_phases_pass(born: Path, core: Path, environment: Path) -> None:
+    """Stamp *born* as the factory does and run its four phases in a fresh *environment*."""
+    stamped = _run(
+        [
+            sys.executable,
+            "-m",
+            "tools.l9_repo",
+            "--workspace",
+            str(born),
+            "--profile",
+            "python",
+            "stamp",
+        ],
+        core,
+    )
+    assert stamped.returncode == 0, stamped.stdout + stamped.stderr
+    venv.EnvBuilder(with_pip=True).create(environment)
+    python = environment / "bin/python"
+    failed = {}
+    for phase in ("setup", "validate", "check", "test"):
+        done = _run(["make", phase, f"PYTHON={python}"], born)
+        if done.returncode != 0:
+            failed[phase] = (done.stdout + done.stderr)[-3000:]
+    assert not failed, "\n".join(f"{k}: {v}" for k, v in failed.items())
+
+
 def test_every_phase_of_a_born_dependency_passes_from_its_emitted_repo_mk(
     tmp_path, core, capsys
 ):
@@ -92,30 +118,4 @@ def test_every_phase_of_a_born_dependency_passes_from_its_emitted_repo_mk(
         ignore=shutil.ignore_patterns("evidence"),
     )
     shutil.copytree(out / "birth-package", born, dirs_exist_ok=True)
-    stamped = _run(
-        [
-            sys.executable,
-            "-m",
-            "tools.l9_repo",
-            "--workspace",
-            str(born),
-            "--profile",
-            "python",
-            "stamp",
-        ],
-        core,
-    )
-    assert stamped.returncode == 0, stamped.stdout + stamped.stderr
-    environment = tmp_path / "venv"
-    venv.EnvBuilder(with_pip=True).create(environment)
-    python = environment / "bin/python"
-    results = {
-        phase: _run(["make", phase, f"PYTHON={python}"], born)
-        for phase in ("setup", "validate", "check", "test")
-    }
-    failed = {
-        phase: (done.stdout + done.stderr)[-1500:]
-        for phase, done in results.items()
-        if done.returncode != 0
-    }
-    assert not failed, "\n".join(f"{k}: {v}" for k, v in failed.items())
+    assert_phases_pass(born, core, tmp_path / "venv")
