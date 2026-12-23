@@ -1597,6 +1597,11 @@ def _entries(topology: Mapping[str, Any], key: str) -> list[Mapping[str, Any]]:
     )
 
 
+def _texts(values: Iterable[Any]) -> set[str]:
+    """The texts among *values*. A list or mapping where a text belongs names nothing."""
+    return {value for value in values if isinstance(value, str)}
+
+
 def _operations(topology: Mapping[str, Any]) -> list[tuple[str, Mapping[str, Any]]]:
     return [(INTERFACE_ACTION, e) for e in _entries(topology, "actions")] + [
         (PUBLIC_SURFACE, e) for e in _entries(topology, "public_programmatic_surfaces")
@@ -1617,7 +1622,7 @@ def _declared_documents(topology: Mapping[str, Any]) -> dict[str, str]:
     if not isinstance(declared, list):
         problems.append("contracts.behavior is not a list")
         declared = []
-    named = {e.get("behavior_contract_ref") for _, e in _operations(topology)}
+    named = _texts(e.get("behavior_contract_ref") for _, e in _operations(topology))
     for index, entry in enumerate(declared):
         where = f"contracts.behavior[{index}]"
         if (
@@ -1681,15 +1686,15 @@ def _agreement(
         f"the entry's {result_key}",
     )
     outbound = _mapping(topology.get("ports")).get("outbound")
-    ports = {
+    ports = _texts(
         p.get("port_ref")
         for p in (outbound if isinstance(outbound, list) else [])
         if isinstance(p, Mapping)
-    }
+    )
     for port in document["ports"]:
         if port["port_ref"] not in ports:
             problems.append(f"port_ref {port['port_ref']!r} is no outbound port")
-    ids = {e.get("id") for _, e in _operations(topology)}
+    ids = _texts(e.get("id") for _, e in _operations(topology))
     for effect in document["effects"]:
         for key in ("reconciled_by", "settled_by"):
             if key in effect and effect[key] not in ids:

@@ -59,7 +59,12 @@ there). Nothing here is admitted.
 9. **The label travels.** The Stage 14 receipt, the node manifest, the node receipt and the birth
    requirements carry it. An admitted consumer refuses the output, another candidate revision refuses
    it, and no birth-ready claim is made under the gate.
-10. **A binding that is selected only when named** stays out of `applicable_bindings`, so a catalog that
+10. **A name that Python would read as another is refused**, for an object of the construction graph, a keyword
+    argument and a bound source module. Python normalizes identifiers to NFKC, and two ids that normalize to
+    one were one variable of the entrypoint. This holds for a node without generated behavior too.
+11. **A gate emits only the ImplementationIR the binding consumes.** Each pending-admission gate refuses a
+    binding whose own rules name another contract than the gate brings.
+12. **A binding that is selected only when named** stays out of `applicable_bindings`, so a catalog that
     holds it still offers one implied choice.
 
 ## Consequences

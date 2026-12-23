@@ -283,7 +283,9 @@ def resolve_node_runtime(
         )
         adapter_ref = raw.get("adapter_ref")
         if adapter_ref is not None:
-            adapter = adapters.get(adapter_ref)
+            adapter = (
+                adapters.get(adapter_ref) if isinstance(adapter_ref, str) else None
+            )
             if adapter is None or adapter.get("disposition") != "bound":
                 raise _refuse(
                     "adapter_ref is not a bound ImplementationIR adapter",

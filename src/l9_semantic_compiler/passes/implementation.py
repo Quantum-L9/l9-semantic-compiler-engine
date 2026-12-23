@@ -820,15 +820,21 @@ def _admit_inputs(
 def _admit_interfaces(manifest: Mapping[str, Any]) -> None:
     """Contradictory interface or effect declarations have no admissible lowering."""
     actions = manifest_actions(manifest)
-    ids = [a.get("id") for a in actions]
+    ids = {
+        i for i in (a.get("id") for a in actions) if isinstance(i, str) and i.strip()
+    }
+    forbidden = manifest_forbidden(manifest)
     problems = []
-    if any(not isinstance(i, str) or not i.strip() for i in ids) or len(ids) != len(
-        set(ids)
-    ):
+    if len(ids) != len(actions):
         problems.append("action ids are missing or repeated")
-    if set(ids) & set(manifest_forbidden(manifest)):
+    if any(not isinstance(ref, str) for ref in forbidden):
+        problems.append("a forbidden action is no action id")
+    elif ids & set(forbidden):
         problems.append("a forbidden action is declared as an interface action")
-    if not set(manifest_consequential(manifest)) <= set(ids):
+    if any(
+        not isinstance(ref, str) or ref not in ids
+        for ref in manifest_consequential(manifest)
+    ):
         problems.append("a consequential operation is not a declared interface action")
     effect_classes = _section(manifest, "effects").get("effect_classes")
     for action in actions:

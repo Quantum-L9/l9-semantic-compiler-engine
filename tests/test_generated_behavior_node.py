@@ -1380,6 +1380,42 @@ def test_a_generated_module_name_is_lower_case_ascii_whatever_the_id():
         assert name.isascii() and name == name.lower()
 
 
+@pytest.mark.parametrize("value", [[], {}, [[]], {"a": 1}, 7], ids=repr)
+@pytest.mark.parametrize(
+    ("document", "field"),
+    [
+        ("topology", ("interfaces", "actions", 0, "id")),
+        ("topology", ("interfaces", "actions", 0, "behavior_contract_ref")),
+        ("topology", ("ports", "outbound", 0, "port_ref")),
+        ("topology", ("contracts", "behavior")),
+        ("topology", ("contracts", "behavior", 0, "ref")),
+        ("topology", ("effects", "consequential_operations")),
+        ("topology", ("effects", "consequential_operations", 0)),
+        ("topology", ("interfaces", "forbidden_actions", 0)),
+        ("repository", ("node_runtime", "objects", 0, "adapter_ref")),
+        ("repository", ("node_runtime", "objects", 0, "id")),
+        ("repository", ("node_runtime", "objects", 0, "kwargs")),
+    ],
+    ids=lambda v: ".".join(map(str, v)) if isinstance(v, tuple) else v,
+)
+def test_a_malformed_field_never_ends_in_an_untyped_error(
+    tmp_path, store, document, field, value
+):
+    """A list or mapping where a text belongs is refused, or leaves its operation unresolved."""
+
+    def edit(d: dict[str, Any]) -> None:
+        for step in field[:-1]:
+            d = d[step]
+        d[field[-1]] = value
+
+    args = sbn.write_product(tmp_path / "p", "slots", **{document: edit})
+    try:
+        _build_node(args, store)
+    except SemanticCompilerError:
+        return
+    assert field[-1] == "kwargs" and not value  # no keyword arguments, either way
+
+
 # ── the gate and the ImplementationIR a binding consumes ─────────────────────
 
 
