@@ -1,0 +1,131 @@
+# Law-level result ceilings (law_ir.schema.yaml#result_mapping.law_result), decided from the document alone by
+# law_ir.py verdict_ceiling. UNKNOWN: no solver answer can make the law PASS. UNCAPPED: the document does not
+# exclude PASS; the bound logic-sat/v1 provider decides. Not a verdict.
+# l9_revision_001 indices: obligations 0 o1 1 o2 2 o3; unresolved 0 u_successor_meaning 1 u_content_identity;
+# variables 4 proposed_content; transitions[0] branches 2 b_successor.
+document: l9_revision_001
+cases:
+- id: l9_revision_specimen_records_unbounded_domain
+  expect: UNKNOWN
+  reason: unbounded_domain_recorded
+- id: state_fence_specimen_records_unbounded_domain
+  document: state_fence_001
+  expect: UNKNOWN
+  reason: unbounded_domain_recorded
+- id: every_obligation_realized_only_by_unresolved
+  document: state_fence_001
+  expect: UNKNOWN
+  reason: obligation_without_proving_query
+  mutation:
+  - {op: set, path: [law, obligations, 0, realized_by], value: [unresolved:u_ttl_and_erasure]}
+  - {op: set, path: [law, obligations, 1, realized_by], value: [unresolved:u_ttl_and_erasure]}
+  - {op: set, path: [law, obligations, 2, realized_by], value: [unresolved:u_ttl_and_erasure]}
+  - {op: set, path: [law, obligations, 3, realized_by], value: [unresolved:u_ttl_and_erasure]}
+  - {op: set, path: [law, obligations, 4, realized_by], value: [unresolved:u_ttl_and_erasure]}
+  - {op: set, path: [law, obligations, 5, realized_by], value: [unresolved:u_ttl_and_erasure]}
+- id: rejected_document_is_invalid
+  expect: INVALID
+  reason: every_mapping_carries_only_the_fields_this_schema_declares_for_it
+  mutation:
+  - {op: set, path: [verdict], value: PASS}
+# A variant with no unresolved entry and no escaping update (content := proposed_content stays within 0..5;
+# successors is framed) that still carries q_reach: a bounded_reachability query is never PASS, so law_result
+# can never be PASS and the ceiling stays UNKNOWN.
+- id: closed_bounds_no_unresolved
+  expect: UNKNOWN
+  reason: bounded_reachability_query_present
+  mutation:
+  - {op: delete, path: [law, obligations, 2]}
+  - {op: set, path: [unresolved], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, updates], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, frame], value: [admitted, content, successors]}
+  - {op: set, path: [law, obligations, 1, realized_by], value: [invariant:change_to_admitted_creates_successor, query:q_preserve]}
+# The same variant without q_reach: no query, unresolved entry or obligation excludes a law-level PASS.
+- id: closed_bounds_no_unresolved_no_bounded_query
+  expect: UNCAPPED
+  mutation:
+  - {op: delete, path: [law, obligations, 2]}
+  - {op: set, path: [unresolved], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, updates], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, frame], value: [admitted, content, successors]}
+  - {op: set, path: [law, obligations, 1, realized_by], value: [invariant:change_to_admitted_creates_successor, query:q_preserve]}
+  - {op: set, path: [law, obligations, 0, realized_by], value: [invariant:admitted_content_unchanged, invariant:admission_is_not_revoked, query:q_preserve]}
+  - {op: delete, path: [queries, 3]}
+  - {op: append, path: [queries], value: {id: q_initial_consistency, kind: initial_consistency}}
+# Vacuity (F-ra418-7). Initial AND content == 6 is unsatisfiable within content 0..5, so q_initial's UNSAT
+# would be a vacuous PASS. Without an initial_consistency query nothing in the document can expose that, so
+# the law is capped at UNKNOWN.
+- id: vacuous_initial_without_initial_consistency
+  expect: UNKNOWN
+  reason: initial_invariant_without_initial_consistency
+  mutation:
+  - {op: delete, path: [law, obligations, 2]}
+  - {op: set, path: [unresolved], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, updates], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, frame], value: [admitted, content, successors]}
+  - {op: set, path: [law, obligations, 1, realized_by], value: [invariant:change_to_admitted_creates_successor, query:q_preserve]}
+  - {op: set, path: [law, obligations, 0, realized_by], value: [invariant:admitted_content_unchanged, invariant:admission_is_not_revoked, query:q_preserve]}
+  - {op: delete, path: [queries, 3]}
+  - {op: append, path: [initial, args], value: {op: eq, args: [{var: content}, {const: 6}]}}
+# The same vacuous document with q_initial_consistency is not capped by the document: the provider's answer to
+# q_initial_consistency (Bounds AND Initial) is UNSAT, which is FAIL, so the law is FAIL, never PASS.
+- id: vacuous_initial_with_initial_consistency
+  expect: UNCAPPED
+  mutation:
+  - {op: delete, path: [law, obligations, 2]}
+  - {op: set, path: [unresolved], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, updates], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, frame], value: [admitted, content, successors]}
+  - {op: set, path: [law, obligations, 1, realized_by], value: [invariant:change_to_admitted_creates_successor, query:q_preserve]}
+  - {op: set, path: [law, obligations, 0, realized_by], value: [invariant:admitted_content_unchanged, invariant:admission_is_not_revoked, query:q_preserve]}
+  - {op: delete, path: [queries, 3]}
+  - {op: append, path: [initial, args], value: {op: eq, args: [{var: content}, {const: 6}]}}
+  - {op: append, path: [queries], value: {id: q_initial_consistency, kind: initial_consistency}}
+# q_preserve assuming content_is_six (unsatisfiable within 0..5) with no consistency query on that assume set:
+# its UNSAT would be vacuous, so the law is capped at UNKNOWN.
+- id: vacuous_assume_without_matching_consistency
+  expect: UNKNOWN
+  reason: proving_query_without_matching_consistency
+  mutation:
+  - {op: delete, path: [law, obligations, 2]}
+  - {op: set, path: [unresolved], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, updates], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, frame], value: [admitted, content, successors]}
+  - {op: set, path: [law, obligations, 1, realized_by], value: [invariant:change_to_admitted_creates_successor, query:q_preserve]}
+  - {op: set, path: [law, obligations, 0, realized_by], value: [invariant:admitted_content_unchanged, invariant:admission_is_not_revoked, query:q_preserve]}
+  - {op: delete, path: [queries, 3]}
+  - {op: append, path: [queries], value: {id: q_initial_consistency, kind: initial_consistency}}
+  - {op: append, path: [invariants], value: {id: content_is_six, kind: state, expr: {op: eq, args: [{var: content}, {const: 6}]}}}
+  - {op: set, path: [queries, 2, assume], value: [content_is_six]}
+- id: obligation_proved_only_by_bounded_reachability
+  expect: UNKNOWN
+  reason: obligation_without_proving_query
+  mutation:
+  - {op: delete, path: [law, obligations, 2]}
+  - {op: set, path: [unresolved], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, updates], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, frame], value: [admitted, content, successors]}
+  - {op: set, path: [law, obligations, 1, realized_by], value: [invariant:change_to_admitted_creates_successor, query:q_preserve]}
+  - {op: set, path: [law, obligations, 0, realized_by], value: [invariant:admitted_content_unchanged, query:q_reach]}
+- id: input_wider_than_target_escapes
+  # the same variant with proposed_content bounded 0..6: content := proposed_content can leave 0..5
+  expect: INVALID
+  reason: a_law_ir_with_an_int_state_update_that_can_leave_its_bounds_records_an_unbounded_domain_unresolved_entry
+  mutation:
+  - {op: delete, path: [law, obligations, 2]}
+  - {op: set, path: [unresolved], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, updates], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, frame], value: [admitted, content, successors]}
+  - {op: set, path: [law, obligations, 1, realized_by], value: [invariant:change_to_admitted_creates_successor, query:q_preserve]}
+  - {op: set, path: [variables, 4, bounds, max], value: 6}
+- id: input_below_target_escapes
+  # the same variant with proposed_content bounded -1..5: content := proposed_content can leave 0..5 below
+  expect: INVALID
+  reason: a_law_ir_with_an_int_state_update_that_can_leave_its_bounds_records_an_unbounded_domain_unresolved_entry
+  mutation:
+  - {op: delete, path: [law, obligations, 2]}
+  - {op: set, path: [unresolved], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, updates], value: []}
+  - {op: set, path: [transitions, 0, branches, 2, frame], value: [admitted, content, successors]}
+  - {op: set, path: [law, obligations, 1, realized_by], value: [invariant:change_to_admitted_creates_successor, query:q_preserve]}
+  - {op: set, path: [variables, 4, bounds, min], value: -1}

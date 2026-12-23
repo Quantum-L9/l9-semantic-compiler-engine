@@ -328,15 +328,18 @@ def test_unresolved_profile_reports_every_stage_unknown():
 
 def test_registry_from_the_repository_lock_is_honest_about_admission():
     lock = yaml.safe_load((ROOT / "semantics.lock.yaml").read_text())
+    # The repository lock pins both catalogs (docs/adr/0015); this branch used to be conditional.
     registry = registry_from_lock(lock, ROOT)
-    sources = lock["authority"]["current_global_sources"]
-    if COMPILATION_PROFILES in sources and SOLVER_CATALOG in sources:
-        assert registry.profile is not None
-    else:
-        assert registry.profile is None
-        assert registry.unresolved_reason["diagnostics"]["problem"] == (
-            "catalog_not_pinned_in_lock"
-        )
+    assert registry.profile is not None
+    assert registry.profile.stage_ids == tuple(CANONICAL_STAGE_IDS)
+    # A lock that names neither still reports why it has no profile.
+    for name in (COMPILATION_PROFILES, SOLVER_CATALOG):
+        del lock["authority"]["current_global_sources"][name]
+    registry = registry_from_lock(lock, ROOT)
+    assert registry.profile is None
+    assert registry.unresolved_reason["diagnostics"]["problem"] == (
+        "catalog_not_pinned_in_lock"
+    )
 
 
 # --- A2: verdict domain and receipts --------------------------------------------------------
