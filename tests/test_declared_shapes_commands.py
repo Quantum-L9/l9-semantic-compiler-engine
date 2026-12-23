@@ -82,7 +82,7 @@ class Product:
                 *COMMANDS[command],
             ]
         )
-        # node-build writes what Stage 13 made before it asks for anything later.
+        # node-build writes what Stage 13 made before a later stage reads anything.
         files = sorted(
             p.relative_to(out).as_posix()
             for p in out.rglob("*")
@@ -168,6 +168,25 @@ def test_the_closure_of_a_node_names_the_field_of_an_action(
     )
     assert (code, report["typed_failure"], files) == (2, INVALID, [])
     assert f"interfaces.actions[{at}].{field}" in str(report["diagnostics"])
+
+
+@pytest.mark.parametrize("value", [False, 0])
+@pytest.mark.parametrize(
+    "path",
+    [
+        ["node_runtime", "objects", 0, "args"],
+        ["node_runtime", "objects", 0, "kwargs"],
+        ["deployment", "environment"],
+    ],
+    ids=lambda path: str(path[-1]),
+)
+def test_a_field_with_a_refusal_of_its_own_refuses_false_too(
+    product, capsys, path, value
+):
+    code, report, files = product.run(capsys, "node-build", REPOSITORY, path, value)
+    # Stages 13 and 14 do not read these fields, and what they made is kept; there is no node.
+    assert code == 2 and {f.split("/")[0] for f in files} == {"implementation"}
+    assert report["typed_failure"].endswith("/UNRESOLVED_REFERENCE")
 
 
 @pytest.mark.parametrize("command", COMMANDS)
