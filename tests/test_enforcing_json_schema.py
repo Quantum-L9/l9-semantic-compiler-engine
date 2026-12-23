@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import copy
+import itertools
 import json
+import signal
 from collections import Counter
 
 import pytest
@@ -29,6 +31,7 @@ from l9_semantic_compiler.passes.observe import (
 )
 from l9_semantic_compiler.passes.structural import structurally_validate
 from l9_semantic_compiler.passes.structural_requirements import (
+    document_violations,
     structural_requirements_digest,
 )
 
@@ -292,7 +295,12 @@ def test_a_construct_without_a_deciding_instance_is_not_called_proven():
     rendered = enforcing.lower_structural_requirements(document, BINDING)
     report = check(document, rendered)
     assert report["result"] == "INCOMPLETE"
-    assert report["not_witnessed"] == ["$.definitions.node one_of exclusivity"]
+    assert report["not_witnessed"] == [
+        {
+            "construct": "$.definitions.node one_of exclusivity",
+            "reason": "no_deciding_instance",
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -338,3 +346,191 @@ def test_the_self_check_reads_patterns_apart_from_the_renderer(monkeypatch):
     with pytest.raises(SemanticDivergence) as refusal:
         check(document, rendered)
     assert refusal.value.first_divergence["instance"] is not None
+
+
+# --- the self-check's work is bounded ----------------------------------------------------------
+
+_HUGE = 10**9
+_TEXT = {"type": "string"}
+_REASONS = {
+    "no_deciding_instance",
+    "instance_over_size_bound",
+    "work_budget_spent",
+    "pattern_work_unbounded",
+    "nesting_over_validator_depth",
+}
+
+
+def _fields(count: int) -> dict:
+    bounded = {"type": "integer", "minimum": 0, "maximum": 9}
+    names = [f"f{index}" for index in range(count)]
+    return {
+        "type": "object",
+        "additional_properties": False,
+        "required": names,
+        "properties": dict.fromkeys(names, bounded),
+    }
+
+
+def _nested_not(levels: int) -> dict:
+    shape: dict = {"type": "integer"}
+    for _ in range(levels):
+        shape = {"not": shape}
+    return shape
+
+
+_EXPENSIVE = {
+    "min_items": {"type": "array", "items": _TEXT, "min_items": _HUGE},
+    "largest min_items": {"type": "array", "items": _TEXT, "min_items": 2**53 - 1},
+    "unique items": {
+        "type": "array",
+        "items": _fields(3),
+        "unique_items": True,
+        "max_items": _HUGE,
+    },
+    "many unique items": {
+        "type": "array",
+        "items": _fields(3),
+        "unique_items": True,
+        "min_items": 9_000,
+    },
+    "min_length": {"type": "string", "min_length": _HUGE},
+    "min_length and pattern": {**_TEXT, "min_length": _HUGE, "pattern": "^a+$"},
+    "min_properties": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additional_properties": {"type": "null"},
+        "min_properties": _HUGE,
+    },
+    "long texts in long lists": {
+        "type": "array",
+        "items": {"type": "string", "min_length": 12_000},
+        "min_items": 11_000,
+    },
+    "200 bounded fields": _fields(200),
+    "2000 bounded fields": _fields(2_000),
+    "nested loops": {**_TEXT, "max_length": 60, "pattern": "^(?:a+)+$"},
+    "ambiguous alternatives": {**_TEXT, "max_length": 60, "pattern": "^(?:a|a)*b$"},
+    "six loops": {**_TEXT, "max_length": 900, "pattern": "^a*a*a*a*a*a*b$"},
+    "nested counts": {**_TEXT, "pattern": "^(?:a{60000}){60000}$"},
+    "80 negations": _nested_not(80),
+    "40 alternatives": {
+        "one_of": [{**_fields(2), "min_properties": n} for n in range(1, 41)]
+    },
+    "enum of 40000 literals": {"enum": list(range(40_000))},
+}
+
+
+@pytest.fixture
+def stopped_after_a_minute():
+    """These documents used to run for minutes or for ever; a regression must not hang the suite."""
+
+    def stop(*_: object) -> None:
+        raise TimeoutError("the self-check is not bounded")
+
+    before = signal.signal(signal.SIGALRM, stop)
+    signal.alarm(60)
+    yield
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, before)
+
+
+@pytest.mark.parametrize("name", list(_EXPENSIVE))
+def test_a_valid_document_never_outgrows_the_self_check(stopped_after_a_minute, name):
+    """A bound is any interoperable integer and a pattern any dialect text: all are compiled."""
+    document = support.specimen("parcel_manifest")
+    document["root"], document["definitions"] = _EXPENSIVE[name], {}
+    document[support.DIGEST] = structural_requirements_digest(document)
+    assert document_violations(document, SCHEMA) == []
+    rendered = enforcing.lower_structural_requirements(document, BINDING)
+    assert _verify(document, rendered)["result"] == "PASS"
+    report = check(document, rendered)
+    budget = report["work_budget"]
+    assert 0 < budget["spent"] <= budget["steps"] + budget["steps_per_construct"]
+    assert report["result"] == ("INCOMPLETE" if report["not_witnessed"] else "PASS")
+    assert {entry["reason"] for entry in report["not_witnessed"]} <= _REASONS
+
+
+def test_the_report_does_not_depend_on_what_was_checked_before():
+    """The work is counted, not timed, and a cached match costs what the first one did."""
+    document = complete("parcel_manifest")
+    rendered = enforcing.lower_structural_requirements(document, BINDING)
+    first = check(document, rendered)
+    other = complete("outline")
+    check(other, enforcing.lower_structural_requirements(other, BINDING))
+    assert check(document, rendered) == first
+
+
+def test_the_matching_walk_agrees_with_the_matcher_it_measures():
+    """The count bounds the work of ``re`` only if the walk explores what ``re`` explores."""
+    pieces = [
+        "a",
+        "b",
+        "[ab]",
+        "(?:a|b)",
+        "(?:a|)",
+        "(?=a)",
+        "(?!b)",
+        "(?:(?:a?b){0,3})",
+    ]
+    counts = ["", "*", "+?", "{2}", "{1,3}"]
+    atoms = [
+        p + c for p in pieces for c in (counts if p[:3] not in ("(?=", "(?!") else [""])
+    ]
+    texts = ["", "a", "ab", "ba", "aabb", "abab", "a\n"]
+    for left, right in itertools.product(atoms, repeat=2):
+        for pattern in (f"^{left}{right}$", f"{left}{right}"):
+            group = enforcement_witness._parsed(pattern)
+            judge = enforcement_witness._judge(pattern)
+            for text in texts:
+                walk = enforcement_witness._Matching(text)
+                found = any(walk.walk(group, start) for start in range(len(text) + 1))
+                assert found is (judge.search(text) is not None), (pattern, text)
+
+
+def test_a_shape_rendered_as_true_is_a_divergence():
+    """It used to end in a raw ``TypeError`` when no instance showed it first."""
+    document = complete("parcel_manifest")
+    document["root"], document["definitions"] = _fields(2), {}
+    rendered = enforcing.lower_structural_requirements(document, BINDING)
+    rendered["properties"]["f1"] = True
+    with pytest.raises(SemanticDivergence, match="states nothing at"):
+        check(document, rendered)
+
+
+@pytest.mark.parametrize(
+    ("name", "construct", "reason"),
+    [
+        ("min_items", "$.root min_items", "instance_over_size_bound"),
+        ("min_length", "$.root min_length", "instance_over_size_bound"),
+        ("nested loops", "$.root pattern", None),
+        ("2000 bounded fields", "$.root required[f1999]", "work_budget_spent"),
+    ],
+)
+def test_what_the_budget_does_not_reach_is_named_with_its_reason(
+    stopped_after_a_minute, name, construct, reason
+):
+    document = support.specimen("parcel_manifest")
+    document["root"], document["definitions"] = _EXPENSIVE[name], {}
+    report = check(document, enforcing.lower_structural_requirements(document, BINDING))
+    found = {e["construct"]: e["reason"] for e in report["not_witnessed"]}
+    assert found.get(construct) == reason
+
+
+def test_a_wide_object_is_witnessed_field_by_field():
+    """200 bounded fields took 23 s and left 1121 constructs open."""
+    document = support.specimen("parcel_manifest")
+    document["root"], document["definitions"] = _fields(200), {}
+    report = check(document, enforcing.lower_structural_requirements(document, BINDING))
+    assert report["not_witnessed"] == []
+    assert sum(report["witnessed"].values()) == 200 * 6 + 2
+
+
+def test_an_unreachable_construct_is_still_covered_by_the_keyword_comparison():
+    document = support.specimen("parcel_manifest")
+    document["root"], document["definitions"] = _EXPENSIVE["min_items"], {}
+    rendered = enforcing.lower_structural_requirements(document, BINDING)
+    for change in ({"minItems": _HUGE - 1}, {"minItems": 0}):
+        with pytest.raises(SemanticDivergence):
+            _verify(document, {**rendered, **change})
