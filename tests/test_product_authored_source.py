@@ -336,9 +336,48 @@ def test_a_product_in_a_subfolder_is_attested_by_the_enclosing_commit(tmp_path):
     # The record names where in the committed tree its paths start, only when they do not start at it.
     assert {r["repository_subtree"] for r in enclosing.values()} == {"payloads/product"}
     assert not any("repository_subtree" in r for r in own.values())
+    # F-236-1: the enclosing commit is never put beside the product's own repository id.
+    assert not any("repository" in r for r in enclosing.values())
+    assert all(r["repository"] == spec["repository"]["id"] for r in own.values())
     # The enclosing repository attests committed bytes only, as an own repository does.
     (inner / "src/example/service.py").write_text("def serve():\n    return 2\n")
     assert declared_root_failures(spec, inner) == ["unprovenanced_root:src/"]
+
+
+@pytest.mark.parametrize("broken", ["non-text file", "non-text HEAD", "unreadable"])
+def test_a_checkout_that_cannot_be_read_attests_nothing(tmp_path, monkeypatch, broken):
+    """F-236-3: a parent directory's ``.git`` is not this product's to fail on."""
+    repo, spec = _product(tmp_path)
+    outer = tmp_path / "outer"
+    inner = outer / "product"
+    shutil.copytree(repo, inner, ignore=shutil.ignore_patterns(".git"))
+    if broken == "non-text file":
+        (outer / ".git").write_bytes(b"\xff\xfe\x00")
+    else:
+        (outer / ".git/objects").mkdir(parents=True)
+        (outer / ".git/HEAD").write_bytes(b"\xff\xfe\x00")
+    if broken == "unreadable":
+        read = Path.read_text
+
+        def refuse(path, *args, **kwargs):
+            if path == outer / ".git/HEAD":
+                raise PermissionError(13, "Permission denied", str(path))
+            return read(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", refuse)
+    assert bound_commit(spec, inner) is None
+    assert len(declared_root_failures(spec, inner)) == 3
+
+
+def test_objects_borrowed_through_several_stores_are_read(tmp_path):
+    """F-236-4: a shared clone of a shared clone holds no object of its own."""
+    repo, spec = _product(tmp_path)
+    source = repo
+    for name in ("one", "two", "three"):
+        clone = tmp_path / name
+        _git(tmp_path, "clone", "-q", "--shared", str(source), str(clone))
+        assert _records(clone, spec) == _records(repo, spec) != {}
+        source = clone
 
 
 def test_an_undeclared_root_is_never_provenanced(tmp_path):

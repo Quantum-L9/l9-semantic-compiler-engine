@@ -1135,11 +1135,13 @@ def test_a_committed_product_with_real_source_is_resolved(tmp_path, capsys, stor
 def _nested(tmp_path: Path, product: sdp.Product) -> sdp.Product:
     """The same committed product as one subfolder of a larger repository."""
     outer = tmp_path / "outer"
-    root = outer / "payloads/product"
+    root = outer / SUBTREE
     shutil.copytree(product.root, root, ignore=shutil.ignore_patterns(".git"))
     (outer / "README.md").write_text("another repository\n")
-    sdp.commit(outer)
-    return sdp.Product(root, product.commit, product.repository_id, product.catalog)
+    return replace(product, root=root, commit=f"{ENCLOSING}@{sdp.commit(outer)}")
+
+
+GENERATED_DIRECTORIES = ("conformance/package", "birth-package")
 
 
 def test_a_subfolder_of_a_larger_repository_compiles_to_the_same_bytes(
@@ -1148,12 +1150,20 @@ def test_a_subfolder_of_a_larger_repository_compiles_to_the_same_bytes(
     product = sdp.write_product(tmp_path, store)
     _closure(capsys, product, store, tmp_path / "toplevel")
     nested = _nested(tmp_path, product)
-    _closure(capsys, nested, store, tmp_path / "subfolder")
-    assert _tree(tmp_path / "subfolder") == _tree(tmp_path / "toplevel")
+    closure = _closure(capsys, nested, store, tmp_path / "subfolder")
+    top, sub = _tree(tmp_path / "toplevel"), _tree(tmp_path / "subfolder")
+    # The commit the source is named by differs, and what states it; nothing else does.
+    assert {p for p in top if top[p] != sub.get(p)} == {
+        "conformance/closure.json",
+        "conformance/subject-evidence.json",
+        "conformance/subject-manifest.yaml",
+        "birth-requirements.json",
+    }
+    assert top.keys() == sub.keys()
+    assert closure["source_revision"] == nested.commit
     # The documented route: everything generated from one, installed and committed in the other, is
     # reproduced by the next build.
-    generated = ("conformance/package", "birth-package")
-    for directory in generated:
+    for directory in GENERATED_DIRECTORIES:
         shutil.copytree(
             tmp_path / "subfolder" / directory,
             product.root,
@@ -1162,25 +1172,94 @@ def test_a_subfolder_of_a_larger_repository_compiles_to_the_same_bytes(
         )
     product.commit = sdp.commit(product.root)
     _closure(capsys, product, store, tmp_path / "installed")
-    for directory in generated:
+    for directory in GENERATED_DIRECTORIES:
         assert _tree(tmp_path / "installed" / directory) == _tree(
             tmp_path / "toplevel" / directory
         )
 
 
-def test_a_file_generated_before_the_source_was_committed_is_refused_with_the_route(
+def test_a_file_changed_only_in_the_enclosing_repository_is_not_the_products_commit(
     tmp_path, capsys, store
 ):
-    """Uncommitted source is a real provenance difference: it changes the ImplementationIR."""
+    """F-236-1: the enclosing commit attests its own bytes, under its own repository only."""
+    product = sdp.write_product(tmp_path, store)
+    nested = _nested(tmp_path, product)
+    outer = tmp_path / "outer"
+    own = f"{product.repository_id}@{product.commit}"
+    service = nested.root / SERVICE
+    service.write_text(service.read_text() + "\n\nCHANGED = True\n")
+    changed = sdp.commit(outer)
+    out = tmp_path / "out"
+    # The product's own commit is not in this checkout.
+    assert _refusals(capsys, _at(nested, own), store, out) == {UNKNOWN_COMMIT}
+    # Nor does it hold these bytes when it is.
+    sdp.git(outer, "fetch", "-q", str(product.root), product.commit)
+    assert _refusals(capsys, _at(nested, own), store, out) == {(*DIFFERS, SERVICE)}
+    # The enclosing commit is refused under the product's id, and unnamed.
+    for claimed in (changed, f"{product.repository_id}@{changed}"):
+        assert _refusals(capsys, _at(nested, claimed), store, out) == {NOT_NAMED}
+    # The older enclosing commit holds other bytes.
+    assert _refusals(capsys, nested, store, out) == {(*DIFFERS, SERVICE)}
+    closure = _closure(capsys, _at(nested, f"{ENCLOSING}@{changed}"), store, out)
+    evidence = json.loads((out / "conformance/subject-evidence.json").read_text())
+    assert closure["source_revision"] == f"{ENCLOSING}@{changed}"
+    assert evidence["source_subtree"] == SUBTREE
+    assert product.commit not in json.dumps([closure, evidence])
+
+
+def test_a_nested_source_equal_to_the_products_commit_may_name_that_commit(
+    tmp_path, capsys, store
+):
+    product = sdp.write_product(tmp_path, store)
+    nested = _nested(tmp_path, product)
+    sdp.git(tmp_path / "outer", "fetch", "-q", str(product.root), product.commit)
+    out = tmp_path / "out"
+    closure = _closure(capsys, _at(nested, product.commit), store, out)
+    assert closure["source_revision"] == f"{product.repository_id}@{product.commit}"
+    manifest = yaml.safe_load((out / "conformance/subject-manifest.yaml").read_text())
+    assert manifest["source_path"] == "src"
+
+
+def test_a_shared_clone_of_a_shared_clone_compiles_to_the_same_bytes(
+    tmp_path, capsys, store
+):
+    """F-236-4, through the command."""
+    product = sdp.write_product(tmp_path, store)
+    _closure(capsys, product, store, tmp_path / "own")
+    source = product.root
+    for name in ("one", "two"):
+        sdp.git(tmp_path, "clone", "-q", "--shared", str(source), name)
+        source = tmp_path / name
+    _closure(capsys, replace(product, root=source), store, tmp_path / "borrowed")
+    assert _tree(tmp_path / "own") == _tree(tmp_path / "borrowed")
+
+
+def _package_build(capsys, product, store, out: Path) -> Path:
+    code, report = _cli(
+        capsys,
+        [
+            "package-build",
+            *("--source-root", str(product.root)),
+            *("--authority-root", str(store)),
+            *("--output-dir", str(out)),
+        ],
+    )
+    assert code == 0, report
+    return out / "package"
+
+
+def test_a_stale_generated_file_is_refused_with_a_route_that_works(
+    tmp_path, capsys, store
+):
+    """F-236-2. Uncommitted source is a real provenance difference: it changes the IR digest."""
     product = sdp.write_product(tmp_path, store)
     plain = tmp_path / "plain"
     shutil.copytree(product.root, plain, ignore=shutil.ignore_patterns(".git"))
-    early = sdp.Product(plain, product.commit, product.repository_id, product.catalog)
-    _closure(capsys, early, store, tmp_path / "early")
-    relative = f"src/{sdp.PACKAGE}/__init__.py"
-    shutil.copy(
-        tmp_path / "early/conformance/package" / relative, product.root / relative
+    early = _package_build(
+        capsys, replace(product, root=plain), store, tmp_path / "early"
     )
+    relative = f"src/{sdp.PACKAGE}/__init__.py"
+    shutil.copy(early / relative, product.root / relative)
     product.commit = sdp.commit(product.root)
     code, report = _cli(
         capsys,
@@ -1189,7 +1268,15 @@ def test_a_file_generated_before_the_source_was_committed_is_refused_with_the_ro
     assert code == 2
     (refusal,) = report["diagnostics"]["refusals"]
     assert refusal["code"] == "generated_path_holds_other_source"
-    assert "commit the product source first" in refusal["detail"]
+    assert "run package-build" in refusal["detail"]
+    assert f"package/{relative}" in refusal["detail"]
+    assert not (tmp_path / "out/conformance").exists()
+
+    # The route, followed as it is stated, with the stale file still there.
+    current = _package_build(capsys, product, store, tmp_path / "current")
+    shutil.copy(current / relative, product.root / relative)
+    product.commit = sdp.commit(product.root)
+    _closure(capsys, product, store, tmp_path / "out")
 
 
 # ── the documents of a product that is not a node ────────────────────────────

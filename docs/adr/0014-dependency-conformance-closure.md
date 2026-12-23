@@ -70,10 +70,16 @@ The emitted form is defined by l9-conformance ADR-002 (l9-conformance PR #38, `f
   read committed bytes only from `<source root>/.git`, so one commit gave two digests: one for the
   payload in a subfolder of a larger repository, one for the same files as their own checkout.
   `bound_commit` now reads the checkout that holds the source root and judges its committed subtree.
+  Objects a checkout borrows are followed as git follows them. A checkout that cannot be read attests
+  nothing.
+- **An enclosing commit is never the product's.** A record of a file attested in a subfolder names the
+  subfolder and the commit, and not the product's repository id.
 - **Generation route.** Uncommitted source is a real provenance difference and does change the
   digest. So: commit the product source; run `birth-closure`; install the generated files from
   `conformance/package/` and `birth-package/`; commit them. A rebuild then reproduces every byte. A
-  file generated before that commit is refused, and the refusal states this route.
+  stale generated file is refused, and then `birth-closure` writes no package to install from. Replace
+  the file with the one `package-build` writes from the same commit, which it does while the stale file
+  is present. The refusal states this route.
 - `--source-revision` must be a 40-hex commit or `<repository>@<commit>`, and the source checkout
   must hold that commit. Every product-authored file of the subject must have the bytes the
   commit holds, and every module the commit holds in a declared package must be in the

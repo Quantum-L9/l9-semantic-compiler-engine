@@ -6,8 +6,9 @@ checkable: :func:`committed_source` finds the product's directory in the named c
 
 Where the product's directory lies in the commit is read from the commit, never from a path the
 caller claims. The product is at the top of the commit when that is the source root's committed tree;
-otherwise it is wherever the commit holds that same tree. The second is a payload in a subfolder of a
-larger repository, and it is also the factory's case: the engine is given the payload commit and a
+otherwise it is wherever the commit holds that same tree, or the source root's own place in its
+checkout. The second is a payload in a subfolder of a larger repository, and it is also the factory's
+case: the engine is given the payload commit and a
 scratch checkout of the payload directory alone. A wrong place cannot pass, because every file is
 then compared.
 
@@ -22,12 +23,12 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from ..engine.errors import SemanticCompilerError
 from ..engine.registry import _GitObjectStore
 from .fixture_lowering import Refusal
-from .product_authored_source import _head_commit
+from .product_authored_source import _checkout, _head_commit
 
 _TREE = b"40000"
 _FILES = (b"100644", b"100755")
@@ -47,18 +48,7 @@ class CommittedSource:
 
     def files(self, directory: str) -> list[str]:
         """The names of the regular files directly in *directory*; empty when there is none."""
-        tree: str | None = self.tree
-        for part in PurePosixPath(directory).parts:
-            if tree is None:
-                return []
-            tree = next(
-                (
-                    oid
-                    for mode, name, oid in _entries(self.store, tree)
-                    if name == part and mode == _TREE
-                ),
-                None,
-            )
+        tree = self.store.tree_at(self.tree, directory)
         if tree is None:
             return []
         return [n for mode, n, _ in _entries(self.store, tree) if mode in _FILES]
@@ -100,14 +90,22 @@ def _place(store: _GitObjectStore, root: str, wanted: str) -> str | None:
 def committed_source(repo_root: Path, commit: str) -> CommittedSource | None:
     """The product's directory in *commit*, or None when the checkout does not hold that commit."""
     try:
-        store = _GitObjectStore(repo_root)
+        checkout = _checkout(repo_root)
+        if checkout is None:
+            return None
+        top, prefix = checkout
+        store = _GitObjectStore(top)
         named = store.commit_tree(commit)
-        head = _head_commit(repo_root)
-        if head is not None:
-            source = store.commit_tree(head)
-            place = _place(store, named, source)
+        there = store.tree_at(named, prefix)
+        head = _head_commit(top)
+        source = store.tree_at(store.commit_tree(head), prefix) if head else None
+        if source is not None and source != named:
+            # Its own place in the checkout first: the same tree may lie elsewhere too.
+            place = prefix if source == there else _place(store, named, source)
             if place is not None:
                 return CommittedSource(store, source, place)
+        if prefix and there is not None and source != named:
+            return CommittedSource(store, there, prefix)
         return CommittedSource(store, named, "")
     except _UNREADABLE:
         return None

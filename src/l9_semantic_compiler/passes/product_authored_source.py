@@ -243,20 +243,21 @@ def bound_commit(
 
     The bound commit is the one whose committed ``product_binding.topology.source_path`` bytes have
     the raw-byte digest ``product_binding.topology.digest``. A repository that is not a git work
-    tree, an unresolvable HEAD, an absent topology or a different digest decides nothing.
+    tree, an unresolvable HEAD, an absent topology or a different digest decides nothing. Neither does
+    a checkout that cannot be read, wherever above *repo_root* it lies.
     """
     binding = (repository.get("product_binding") or {}).get("topology") or {}
     source_path, digest = binding.get("source_path"), binding.get("digest")
     if not isinstance(source_path, str) or not isinstance(digest, str):
         return None
-    checkout = _checkout(Path(repo_root))
-    if checkout is None:
-        return None
-    top, subtree = checkout
-    commit = _head_commit(top)
-    if commit is None:
-        return None
     try:
+        checkout = _checkout(Path(repo_root))
+        if checkout is None:
+            return None
+        top, subtree = checkout
+        commit = _head_commit(top)
+        if commit is None:
+            return None
         store = _GitObjectStore(top)
         tree = store.tree_at(store.commit_tree(commit), subtree)
         if tree is None:
@@ -310,9 +311,14 @@ def product_authored_records(
                 continue
             found[rel] = {
                 "class": ARTIFACT_CLASS,
-                "repository": str(repo.get("id") or ""),
+                # A commit that holds the product in a subfolder is the enclosing repository's. Git
+                # objects do not name it, so the record never puts the product's own id beside it.
+                **(
+                    {"repository_subtree": subtree}
+                    if subtree
+                    else {"repository": str(repo.get("id") or "")}
+                ),
                 "commit": commit,
-                **({"repository_subtree": subtree} if subtree else {}),
                 "product_topology_digest": topology_digest,
                 "path": rel,
                 "digest": _sha256(committed),
