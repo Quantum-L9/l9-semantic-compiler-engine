@@ -19,6 +19,7 @@ from l9_semantic_compiler.engine.errors import (
     TargetObservationFailed,
 )
 from l9_semantic_compiler.engine.models import ArtifactPlan, ArtifactSpec
+from l9_semantic_compiler.passes import enforcement_witness
 from l9_semantic_compiler.passes import enforcing_json_schema as enforcing
 from l9_semantic_compiler.passes.enforcement_witness import witness_enforcement
 from l9_semantic_compiler.passes.equivalence import compare_observations
@@ -299,6 +300,25 @@ def test_the_self_check_catches_a_fault_both_renderings_share(construct, keyword
     with pytest.raises(SemanticDivergence) as refusal:
         check(document, rendered, binding)
     assert refusal.value.first_divergence["kind"] == "enforcement_mismatch"
+
+
+def test_the_self_check_judges_by_the_document_not_by_its_normal_form(monkeypatch):
+    """The rendering, its reference and the constructs all start from the normal form."""
+    real = enforcing.normal_form
+
+    def lossy(document: dict) -> dict:
+        out = real(document)
+        out["root"] = {"all_of": out["root"]["all_of"][:1]}
+        return out
+
+    monkeypatch.setattr(enforcing, "normal_form", lossy)
+    monkeypatch.setattr(enforcement_witness, "normal_form", lossy)
+    document = complete("parcel_manifest")
+    rendered = enforcing.lower_structural_requirements(document, BINDING)
+    assert _verify(document, rendered)["result"] == "PASS"
+    with pytest.raises(SemanticDivergence) as refusal:
+        check(document, rendered)
+    assert refusal.value.first_divergence["kind"] == "normal_form_mismatch"
 
 
 def test_the_self_check_reads_patterns_apart_from_the_renderer(monkeypatch):

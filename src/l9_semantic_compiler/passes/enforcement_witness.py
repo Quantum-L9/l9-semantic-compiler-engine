@@ -847,6 +847,14 @@ def witness_enforcement(
     search = _Search(shapes["definitions"])
     whole = _Scope(search, shapes, schema)
     for value in whole.seeds:
+        # The rendering starts from the normal form, so the document itself is the judge here.
+        if whole.verdict(value) is not holds(
+            document["root"], value, document["definitions"]
+        ):
+            raise SemanticDivergence(
+                "the normal form does not mean what the document says",
+                first_divergence={"path": "$", "kind": "normal_form_mismatch"},
+            )
         whole.judge(value, "$")
     witnessed: dict[str, list[dict[str, str]]] = {
         "in_document": [],
