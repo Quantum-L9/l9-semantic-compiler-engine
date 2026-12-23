@@ -38,17 +38,26 @@ What is residual (never fabricated). Each is one entry of ``residual_obligations
 * ``pass_body`` - one typed seam per pass: declared inputs, outputs and signals. No behavior
   contract is admitted, so no body is produced; every pass field this pass does not lower is bound
   to the seam by digest so that nothing is dropped silently.
-* ``guard_predicate`` - a declared guard is a name or prose; its truth is not derivable.
-* ``signal_routing`` - a declared failure or block signal that no declared transition routes.
+* ``guard_predicate`` - a declared guard is a name or prose; its truth is not derivable. Every
+  other key of its transition is bound to it by digest.
+* ``signal_routing`` - a declared failure or block signal that no declared transition carries out of
+  the state its pass runs in. A pass that declares no states keeps the obligation.
 * ``input_binding`` - a consumed name that is neither a predecessor output nor a declared input.
 * ``pass_state_binding`` - a pass that declares no ``from_state`` / ``to_state``.
 * ``transition_rule`` - a ``transitions`` entry that is prose or otherwise not ``{from, to, guard}``.
 * ``outcome_classifier`` - which declared outcome a run yields.
 
+Everything else the document states is named, not interpreted: ``sections_not_covered`` lists the
+path of every declaration outside passes and transitions that this pass does not read, so the
+residual obligations never read as an account of the whole WorkflowSpec.
+
 Refusals are typed compiler errors. A spec that declares an unknown state, an edge out of a
 terminal state, an unresolvable or state-inconsistent ``success_transition``, a duplicate pass or
 a non-increasing ordinal is refused (``WorkflowLoweringRefused``); nothing is repaired or
-defaulted.
+defaulted. A declaration this pass must bind by digest but that has no canonical JSON form (an
+unquoted YAML date, a set) is refused as well, naming the field: a digest over a spelling chosen
+here would bind bytes the document does not state. The same value in a section that is not covered
+is never digested and changes nothing.
 
 :func:`advance` and :func:`drive` are the reference semantics of the control-flow skeleton that an
 emitter may later produce from this IR: sequence the passes, admit only lowered transitions, refuse
@@ -63,7 +72,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, NoReturn
 
-from ..engine.canonical import digest
+from ..engine.canonical import canonical_json, digest
 from ..engine.errors import (
     AmbiguousSemantics,
     InvalidSpec,
@@ -71,6 +80,7 @@ from ..engine.errors import (
     UnsatisfiedPrecondition,
 )
 from .implementation import UNRESOLVED_RESULTS
+from .parse import require_canonical_values
 from .validate import WORKFLOW_SPEC_SCHEMA_REF, validate_seed
 
 WORKFLOW_SPEC_SCHEMA = "l9.workflow-spec/v1"
@@ -120,6 +130,22 @@ _LOWERED_PASS_KEYS = frozenset(
     }
 )
 
+# What is read outside passes and transitions; every other declaration is named as not covered.
+_READ_SECTIONS = frozenset(
+    {
+        "schema",
+        "workflow",
+        "inputs",
+        "state_machine",
+        "passes",
+        "transitions",
+        "failure_semantics",
+    }
+)
+_READ_WORKFLOW_KEYS = frozenset({"id", "version", "calculus_ref"})
+_READ_MACHINE_KEYS = frozenset({"initial_state", "terminal_states", "states"})
+_READ_FAILURE_KEYS = frozenset({"outcomes", "resolution_model_ref"})
+
 PassBody = Callable[[Mapping[str, Any]], tuple[str, Mapping[str, Any]]]
 OutcomeClassifier = Callable[[Mapping[str, Any]], str]
 
@@ -158,10 +184,25 @@ def _illegal(rule: str, message: str, **diagnostics: Any) -> NoReturn:
     )
 
 
+def _canonical(value: Any, field: str) -> Any:
+    """*value* unchanged, or a typed refusal naming *field* when it has no canonical JSON form."""
+    try:
+        require_canonical_values({field: value} if field else value)
+        canonical_json(value)
+    # A self-referential alias or a lone surrogate.
+    except (RecursionError, ValueError) as exc:
+        _refuse(
+            "no_canonical_form",
+            f"{field or 'the document'} has no canonical JSON form ({type(exc).__name__})",
+            field=field,
+        )
+    return value
+
+
 def _name(value: Any, field: str) -> str:
     if not isinstance(value, str) or not value.strip():
         _refuse("name_shape", f"{field} is not a non-blank string", field=field)
-    return value
+    return _canonical(value, field)
 
 
 def _names(value: Any, field: str) -> list[str]:
@@ -211,7 +252,7 @@ def _states(machine: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str,
                     state=state,
                 )
             terminal_class[state] = str(cls)
-    initial = machine["initial_state"]
+    initial = _name(machine["initial_state"], "state_machine.initial_state")
     if initial not in declared:
         _refuse(
             "unknown_state",
@@ -225,12 +266,20 @@ def _states(machine: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str,
         states.append(
             {
                 "id": state,
-                "class": entry.get("class") if isinstance(entry, Mapping) else None,
+                "class": _canonical(
+                    entry.get("class"), f"state_machine.states.{state}.class"
+                )
+                if isinstance(entry, Mapping)
+                else None,
                 "initial": state == initial,
                 "terminal_class": terminal_class.get(state),
             }
         )
     return states, terminal_class
+
+
+def _is_name_list(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
 def _workflow_inputs(document: Mapping[str, Any]) -> list[dict[str, str]]:
@@ -240,7 +289,7 @@ def _workflow_inputs(document: Mapping[str, Any]) -> list[dict[str, str]]:
     for section, body in document["inputs"].items():
         if isinstance(body, Mapping):
             names = [str(key) for key in body]
-        elif isinstance(body, list) and all(isinstance(item, str) for item in body):
+        elif _is_name_list(body):
             names = list(body)
         else:
             continue
@@ -256,11 +305,43 @@ def _workflow_inputs(document: Mapping[str, Any]) -> list[dict[str, str]]:
     return found
 
 
+def _sections_not_covered(document: Mapping[str, Any]) -> list[str]:
+    """The path of every declaration outside passes and transitions that is not read here.
+
+    A pass or transition key that is not read is bound by digest to its residual obligation instead.
+    """
+    found: list[str] = []
+
+    def unread(body: Any, prefix: str, read: frozenset[str]) -> None:
+        if isinstance(body, Mapping):
+            found.extend(f"{prefix}.{key}" for key in body if key not in read)
+        elif body is not None:
+            found.append(prefix)
+
+    found.extend(str(key) for key in document if key not in _READ_SECTIONS)
+    machine = document["state_machine"]
+    unread(document["workflow"], "workflow", _READ_WORKFLOW_KEYS)
+    unread(machine, "state_machine", _READ_MACHINE_KEYS)
+    for state, entry in machine["states"].items():
+        unread(entry, f"state_machine.states.{state}", frozenset({"class"}))
+    unread(document["failure_semantics"], "failure_semantics", _READ_FAILURE_KEYS)
+    for section, body in document["inputs"].items():
+        if isinstance(body, Mapping):
+            found.extend(
+                f"inputs.{section}.{name}"
+                for name in body
+                if body[name] not in (None, {})
+            )
+        elif body is not None and not _is_name_list(body):
+            found.append(f"inputs.{section}")
+    return sorted(found)
+
+
 def _pass_ids(declared: Any) -> list[str]:
     """The pass ids in declared order; refuses a malformed pass, a repeated id or ordinal disorder.
 
-    Runs before Stage 1 validation as well: Stage 1 compares ordinals without checking that they
-    are numbers, so a non-numeric ordinal must be refused here first, as a typed refusal.
+    Runs before Stage 1 validation as well, so that a malformed ordinal is refused with this pass's
+    own diagnostics. Stage 1 refuses it too.
     """
     ids: list[str] = []
     previous: float | None = None
@@ -276,7 +357,11 @@ def _pass_ids(declared: Any) -> list[str]:
                 field=f"{field}.id",
             )
         ordinal = item.get("ordinal")
-        if isinstance(ordinal, bool) or not isinstance(ordinal, (int, float)):
+        if (
+            isinstance(ordinal, bool)
+            or not isinstance(ordinal, (int, float))
+            or ordinal != ordinal  # NaN orders against nothing
+        ):
             _refuse(
                 "ordinal_shape",
                 f"{field}.ordinal is not a number",
@@ -335,6 +420,16 @@ class _Lowering:
                 state=value,
             )
         return str(value)
+
+    def unlowered(
+        self, item: Mapping[str, Any], field: str, lowered: frozenset[str]
+    ) -> dict[str, str]:
+        """The digest of every key of *item* that is not lowered, so none is dropped silently."""
+        return {
+            str(key): digest(_canonical(item[key], f"{field}.{key}"))
+            for key in sorted(item, key=str)
+            if key not in lowered
+        }
 
     def edge(
         self, source: str, target: str, origin: Mapping[str, Any], guard: Mapping
@@ -457,11 +552,11 @@ class _Lowering:
                 f"{field} declares one signal name in two roles",
                 field=field,
             )
-        unlowered = {
-            str(key): digest(item[key])
-            for key in sorted(item, key=str)
-            if key not in _LOWERED_PASS_KEYS or (key == "conditions" and not branches)
-        }
+        unlowered = self.unlowered(
+            item,
+            field,
+            _LOWERED_PASS_KEYS if branches else _LOWERED_PASS_KEYS - {"conditions"},
+        )
         outputs = _names(item.get("produces"), f"{field}.produces")
         consumes = _names(item.get("consumes"), f"{field}.consumes")
         seam = self.residual(
@@ -478,7 +573,7 @@ class _Lowering:
         return {
             "ordinal": item["ordinal"],
             "id": pass_id,
-            "name": item.get("name"),
+            "name": _canonical(item.get("name"), f"{field}.name"),
             "operations": operations,
             "from_state": source,
             "to_state": target,
@@ -578,7 +673,7 @@ class _Lowering:
                         "transition_rule",
                         field,
                         field=field,
-                        declaration_digest=digest(entry),
+                        declaration_digest=digest(_canonical(entry, field)),
                         reason="not a {from, to, guard} transition; not structurally lowerable",
                     )
 
@@ -604,10 +699,16 @@ class _Lowering:
             sources = [s for s in self.state_ids if s not in self.terminal_class]
         else:
             sources = [self.state(selector, f"{field}.from")]
-        guard = self.residual("guard_predicate", field, field=field, text=text)
+        guard = self.residual(
+            "guard_predicate",
+            field,
+            field=field,
+            text=text,
+            unlowered_declarations=self.unlowered(
+                entry, field, frozenset({"from", "to", guards[0]})
+            ),
+        )
         for source in sources:
-            if source == target:
-                continue
             self.edge(
                 source,
                 target,
@@ -618,7 +719,12 @@ class _Lowering:
     # -- signals and outcomes -----------------------------------------------------------------
 
     def route_signals(self, lowered: Sequence[dict[str, Any]]) -> None:
-        """Bind each declared non-success signal to the declared transitions that carry it."""
+        """Bind each declared non-success signal to the declared transitions that carry it.
+
+        A pass runs in its ``from_state``, so only a transition leaving that state can carry its
+        signal (:func:`advance` takes no other). A pass that declares no states names none, so its
+        signals stay residual.
+        """
         for entry in lowered:
             routing = {}
             for signal in (*entry["signals"]["failure"], *entry["signals"]["block"]):
@@ -627,6 +733,7 @@ class _Lowering:
                     for t in self.transitions
                     if t["guard"].get("text") == signal
                     and t["origin"]["kind"] == "declared"
+                    and t["from"] == entry["from_state"]
                 ]
                 if routes:
                     routing[signal] = {"kind": "declared", "transition_refs": routes}
@@ -643,7 +750,10 @@ class _Lowering:
         semantics = self.document["failure_semantics"]
         declared = semantics.get("outcomes") if isinstance(semantics, Mapping) else None
         domain_ref = (
-            semantics.get("resolution_model_ref")
+            _canonical(
+                semantics.get("resolution_model_ref"),
+                "failure_semantics.resolution_model_ref",
+            )
             if isinstance(semantics, Mapping)
             else None
         )
@@ -669,9 +779,10 @@ class _Lowering:
                         f"{RESOLUTION_MODEL_REF}",
                         field=f"failure_semantics.outcomes.{outcome}",
                     )
-                entries.append(
-                    {"id": outcome, "definition_digest": digest(declared[key])}
+                definition = _canonical(
+                    declared[key], f"failure_semantics.outcomes.{outcome}"
                 )
+                entries.append({"id": outcome, "definition_digest": digest(definition)})
             classifier = self.residual(
                 "outcome_classifier",
                 self.workflow_id,
@@ -740,11 +851,11 @@ def lower_workflow(
             "schema": WORKFLOW_SPEC_SCHEMA,
             "schema_ref": WORKFLOW_SPEC_SCHEMA_REF,
             "workflow_id": lowering.workflow_id,
-            "workflow_version": workflow.get("version"),
+            "workflow_version": _canonical(workflow.get("version"), "workflow.version"),
             "calculus_ref": workflow.get("calculus_ref"),
             "digest": source_digest
             if source_digest is not None
-            else digest(dict(document)),
+            else digest(_canonical(dict(document), "")),
         },
         "initial_state": document["state_machine"]["initial_state"],
         "states": lowering.states,
@@ -758,11 +869,13 @@ def lower_workflow(
         ),
         "outcomes": outcomes,
         "residual_obligations": sorted(lowering.residuals, key=lambda r: r["id"]),
+        "sections_not_covered": _sections_not_covered(document),
     }
     refs = [r["id"] for r in lowered["residual_obligations"]]
     if len(set(refs)) != len(refs):
         _refuse("duplicate_residual", "two residual obligations share one identity")
-    lowered["digest"] = digest(lowered)
+    # Every value above was checked where it was read; this catches a key that has no canonical form.
+    lowered["digest"] = digest(_canonical(lowered, ""))
     return lowered
 
 
@@ -846,7 +959,9 @@ def advance(
 
     Only lowered transitions are taken. A signal the pass does not declare, a pass entered from a
     state other than its ``from_state``, and a declared signal that no declared transition routes
-    from *state* are all refused; nothing is routed by convention.
+    from *state* are all refused; nothing is routed by convention. Success and a declared branch
+    both complete the pass, so each takes its state edge first and leaves from its ``to_state``,
+    exactly where the lowering starts the branch transition.
     """
     entry = next((p for p in lowered["passes"] if p["id"] == pass_id), None)
     if entry is None:
@@ -859,18 +974,21 @@ def advance(
         taken.extend(check_transition(lowered, state_now, target)[:1])
         return target
 
+    def complete() -> str:
+        if entry["from_state"] is None:
+            return state
+        if state != entry["from_state"]:
+            _illegal(
+                "pass_entered_from_wrong_state",
+                f"pass {pass_id!r} runs from {entry['from_state']!r}, not {state!r}",
+                pass_id=pass_id,
+                state=state,
+            )
+        return state if entry["to_state"] == state else move(entry["to_state"])
+
     state_now = state
     if signal == SUCCESS:
-        if entry["from_state"] is not None:
-            if state_now != entry["from_state"]:
-                _illegal(
-                    "pass_entered_from_wrong_state",
-                    f"pass {pass_id!r} runs from {entry['from_state']!r}, not {state_now!r}",
-                    pass_id=pass_id,
-                    state=state_now,
-                )
-            if entry["to_state"] != state_now:
-                state_now = move(entry["to_state"])
+        state_now = complete()
         target = entry["success"]
         if target["kind"] == "pass":
             next_pass = target["ref"]
@@ -911,6 +1029,7 @@ def advance(
                 pass_id=pass_id,
                 signal=signal,
             )
+        state_now = complete()
         if branch["target"]["kind"] == "pass":
             next_pass = branch["target"]["ref"]
         elif branch["target"]["ref"] != state_now:

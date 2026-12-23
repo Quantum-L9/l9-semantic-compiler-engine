@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -219,20 +222,117 @@ def test_every_shipped_file_is_accounted_for_by_origin(tmp_path, capsys, store):
     assert {f["provenance"] for f in committed} == {"product_authored_source"}
 
 
-def test_an_uncommitted_source_file_is_bound_and_named_unattested(
+SERVICE = f"src/{sdp.PACKAGE}/core/service.py"
+DIFFERS = ("subject", "source_differs_from_revision")
+UNKNOWN_COMMIT = ("inputs", "source_revision_commit_unknown", "--source-revision")
+NOT_NAMED = ("inputs", "source_revision_repository_not_named", "--source-revision")
+
+
+def _at(product: sdp.Product, commit: str) -> sdp.Product:
+    return replace(product, commit=commit)
+
+
+def _add_module(root: Path) -> str:
+    path = f"src/{sdp.PACKAGE}/core/late.py"
+    (root / path).write_text("VALUE = 1\n")
+    return path
+
+
+def test_a_closure_never_names_a_commit_it_is_not_the_source_of(
+    tmp_path, capsys, store
+):
+    """F-231-1: the subject's product files are exactly those of ``--source-revision``."""
+    product = sdp.write_product(tmp_path, store)
+    out = tmp_path / "out"
+    service = product.root / SERVICE
+    service.write_text(service.read_text() + "\n\nCHANGED = True\n")
+    late = _add_module(product.root)
+    both = {(*DIFFERS, SERVICE), (*DIFFERS, late)}
+
+    # Modified and added, never committed.
+    assert _refusals(capsys, product, store, out) == both
+    current = _at(product, sdp.commit(product.root))
+    # An older commit of the same checkout, then a commit nobody made.
+    assert _refusals(capsys, product, store, out) == both
+    assert _refusals(capsys, _at(product, "0" * 40), store, out) == {UNKNOWN_COMMIT}
+    assert not out.exists()
+    _closure(capsys, current, store, out)
+
+    # A module the commit holds and the working tree lost.
+    (product.root / late).unlink()
+    assert _refusals(capsys, current, store, tmp_path / "lost") == {(*DIFFERS, late)}
+
+
+def test_an_older_commit_with_the_same_source_is_its_source(tmp_path, capsys, store):
+    product = sdp.write_product(tmp_path, store)
+    (product.root / "NOTES.md").write_text("not source\n")
+    assert sdp.commit(product.root) != product.commit
+    closure = _closure(capsys, product, store, tmp_path / "out")
+    assert closure["source_revision"] == f"{product.repository_id}@{product.commit}"
+
+
+def test_a_source_that_is_no_checkout_has_no_revision(tmp_path, capsys, store):
+    product = sdp.write_product(tmp_path, store)
+    shutil.rmtree(product.root / ".git")
+    assert _refusals(capsys, product, store, tmp_path / "out") == {UNKNOWN_COMMIT}
+
+
+ENCLOSING = "Quantum-L9/example-payloads"
+SUBTREE = "payloads/product"
+
+
+def _factory_checkout(tmp_path: Path, product: sdp.Product) -> sdp.Product:
+    """The payload as one directory of a larger repository, in the scratch checkout the factory
+    hands the engine: a commit holding that directory's tree alone, beside the fetched real commit
+    (l9-repo-template ``product_resolution._materialize_subtree``)."""
+    outer = tmp_path / "outer"
+    shutil.copytree(
+        product.root, outer / SUBTREE, ignore=shutil.ignore_patterns(".git")
+    )
+    payload = sdp.commit(outer)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    sdp.git(scratch, "init", "-q")
+    sdp.git(scratch, "fetch", "-q", "--no-tags", "--depth=1", str(outer), payload)
+    tree = sdp.git(scratch, "rev-parse", f"{payload}:{SUBTREE}")
+    made = sdp.git(scratch, "commit-tree", tree, "-m", "engine source")
+    sdp.git(scratch, "checkout", "-q", "--detach", made)
+    return replace(product, root=scratch, commit=payload)
+
+
+def test_a_payload_commit_is_named_with_its_own_repository_and_subfolder(
+    tmp_path, capsys, store
+):
+    payload = _factory_checkout(tmp_path, sdp.write_product(tmp_path, store))
+    # The enclosing repository's commit is never printed under the product's id.
+    for claimed in (payload.commit, f"{payload.repository_id}@{payload.commit}"):
+        assert _refusals(
+            capsys, _at(payload, claimed), store, tmp_path / "refused"
+        ) == {NOT_NAMED}
+
+    named = _at(payload, f"{ENCLOSING}@{payload.commit}")
+    out = tmp_path / "out"
+    closure = _closure(capsys, named, store, out)
+    base = out / "conformance"
+    manifest = yaml.safe_load((base / "subject-manifest.yaml").read_text())
+    evidence = json.loads((base / "subject-evidence.json").read_text())
+    for document in (closure, manifest, evidence):
+        assert document["source_revision"] == named.commit
+    assert manifest["source_path"] == f"{SUBTREE}/src"
+    assert evidence["source_subtree"] == SUBTREE
+
+    # The scratch checkout is judged against that commit's bytes, not trusted.
+    (payload.root / SERVICE).write_text("class TallyService: ...\n")
+    assert _refusals(capsys, named, store, tmp_path / "edited") == {(*DIFFERS, SERVICE)}
+
+
+def test_a_payload_at_the_top_of_another_repository_is_named_by_it(
     tmp_path, capsys, store
 ):
     product = sdp.write_product(tmp_path, store)
-    extra = product.root / f"src/{sdp.PACKAGE}/core/late.py"
-    extra.write_text("VALUE = 1\n")
-    out = tmp_path / "out"
-    _closure(capsys, product, store, out)
-    evidence = json.loads((out / "conformance/subject-evidence.json").read_text())
-    assert {
-        f["path"]: f["provenance"]
-        for f in evidence["files"]
-        if f["origin"] == "product_authored"
-    }[f"{sdp.PACKAGE}/core/late.py"] == "unattested"
+    named = _at(product, f"{ENCLOSING}@{product.commit}")
+    closure = _closure(capsys, named, store, tmp_path / "out")
+    assert closure["source_revision"] == named.commit
 
 
 def test_the_case_table_states_the_declared_cases_and_nothing_else(
@@ -348,9 +448,14 @@ def _observation(case):
     ]
 
 
+def _no_operand(case):
+    case["expect"]["assertions"][0].pop("operand")
+
+
 @pytest.mark.parametrize(
     ("edit", "reason"),
     [
+        (_no_operand, "local_call_operand_not_declared"),
         (_parallel, "local_call_has_no_parallel_group"),
         (_context, "local_call_has_no_invocation_context"),
         (_result_contract, "local_call_has_no_result_contract_or_group"),
@@ -443,24 +548,64 @@ def test_a_declared_harness_control_is_known_and_its_case_unresolved(
     assert row["blocked_by"] == ["local_call_has_no_harness_control"]
 
 
+def _coverage(tmp_path, capsys, store, witnesses, **edits) -> dict[str, Any]:
+    def workflow(document):
+        document["validation"]["witnesses"] = witnesses
+
+    product = sdp.write_product(tmp_path, store, workflow=workflow, **edits)
+    out = tmp_path / "out"
+    _closure(capsys, product, store, out)
+    requirements = json.loads((out / "birth-requirements.json").read_text())
+    return requirements["conformance"]["declared_witnesses"]
+
+
+def _unresolved(coverage: dict[str, Any]) -> dict[str, list[str]]:
+    return {u["witness_ref"]: u["reasons"] for u in coverage["unresolved"]}
+
+
 def test_a_workflow_witness_no_fixture_carries_is_reported_never_dropped(
     tmp_path, capsys, store
 ):
     prose = {"id": "W-PROSE", "given": "Some state.", "expect": "Some outcome."}
     carried = {"id": "W-SUM", "given": "Entries.", "expect": "Their sum."}
-
-    def workflow(document):
-        document["validation"]["witnesses"] = [prose, carried]
-
-    product = sdp.write_product(tmp_path, store, workflow=workflow)
-    out = tmp_path / "out"
-    _closure(capsys, product, store, out)
-    requirements = json.loads((out / "birth-requirements.json").read_text())
-    coverage = requirements["conformance"]["declared_witnesses"]
+    coverage = _coverage(tmp_path, capsys, store, [prose, carried])
     assert coverage["carried"] == {"W-SUM": ["W-SUM"]}
-    (entry,) = coverage["unresolved"]
-    assert entry["witness_ref"] == "W-PROSE"
-    assert "witness_expected_result_not_declared" in entry["reasons"]
+    unresolved = _unresolved(coverage)
+    assert set(unresolved) == {"W-PROSE"}
+    assert "witness_expected_result_not_declared" in unresolved["W-PROSE"]
+
+
+def test_a_witness_is_carried_only_by_an_executable_case_that_states_it(
+    tmp_path, capsys, store
+):
+    """F-231-4: sharing an id with a case carries nothing."""
+    declared = yaml.safe_load(
+        (sdp.FIXTURE / "conformance/fixture-cases.yaml").read_text()
+    )["witnesses"]
+    same, other = (dict(w) for w in declared)
+    other["expected"] = [{"path": "total", "predicate": "equals", "operand": 999}]
+    blocked = {"id": RESUMES, "given": "An earlier total.", "expect": "It is added."}
+    # A witness that declares its input and cites nothing is still compared by that input.
+    partial = {
+        "id": "W-PARTIAL",
+        "input": {"operation": "tally", "request": {"entries": [100]}},
+    }
+
+    def fixture(document):
+        _context(_case(document, RESUMES))
+        document["fixture_cases"][0]["provenance"]["derivation_ref"] = (
+            "witness:W-PARTIAL"
+        )
+
+    coverage = _coverage(
+        tmp_path, capsys, store, [same, other, blocked, partial], fixture=fixture
+    )
+    assert coverage["carried"] == {"W-SUM": ["W-SUM"]}
+    assert _unresolved(coverage) == {
+        "W-REJECT": ["witness_case_differs_from_its_declaration"],
+        "W-PARTIAL": ["witness_case_differs_from_its_declaration"],
+        RESUMES: ["witness_case_unresolved"],
+    }
 
 
 def test_the_foundation_gap_is_recorded_beside_the_closure(tmp_path, capsys, store):
@@ -550,13 +695,30 @@ def test_a_defective_fixture_document_is_refused(
     assert _refusals(capsys, product, store, tmp_path / "out") == {expected}
 
 
-@pytest.mark.parametrize("revision", ["6fa635d", "Other/repository@" + "0" * 40])
+@pytest.mark.parametrize("revision", ["6fa635d", "not a repository@" + "0" * 40])
 def test_a_source_revision_that_is_no_coordinate_is_refused(
     tmp_path, capsys, store, revision
 ):
     product = sdp.write_product(tmp_path, store)
     assert _refusals(capsys, product, store, tmp_path / "out", revision=revision) == {
         ("inputs", "source_revision_not_a_source_coordinate", "--source-revision")
+    }
+
+
+def test_a_declared_package_without_its_initializer_is_refused(tmp_path, capsys, store):
+    """A package nothing imports: only the subject finds that its initializer is missing."""
+
+    def repository(document):
+        build = document["packaging"]["build_system"]
+        build["packages"] = [*build["packages"], f"{sdp.PACKAGE}.extra"]
+
+    product = sdp.write_product(tmp_path, store, repository=repository)
+    assert _refusals(capsys, product, store, tmp_path / "out") == {
+        (
+            "subject",
+            "residual_source_missing",
+            f"src/{sdp.PACKAGE}/extra/__init__.py",
+        )
     }
 
 
@@ -590,11 +752,12 @@ def _link(root: Path) -> None:
             ),
         ),
         (
+            # The package build follows the bound source's imports, so it refuses this first.
             lambda root: (root / f"src/{sdp.PACKAGE}/core/__init__.py").unlink(),
             (
-                "subject",
-                "residual_source_missing",
-                f"src/{sdp.PACKAGE}/core/__init__.py",
+                "package",
+                "l9.semantic-compiler.error/UNRESOLVED_REFERENCE",
+                "package-build",
             ),
         ),
         (
@@ -682,6 +845,45 @@ def test_a_profile_obligation_the_ir_cannot_carry_exactly_is_refused(
     assert _refusals(capsys, product, store, tmp_path / "out") == {expected}
 
 
+def _malformed_surface(document):
+    document["interfaces"]["public_programmatic_surfaces"][0].pop("contract_ref")
+
+
+def _malformed(field: str, value: Any):
+    def edit(document):
+        case = _case(document, RESUMES)
+        (case if field == "id" else case["given"]["steps"][0])[field] = value
+
+    return edit
+
+
+@pytest.mark.parametrize(
+    ("edits", "field"),
+    [
+        (
+            {"topology": _malformed_surface},
+            "interfaces.public_programmatic_surfaces[0].contract_ref",
+        ),
+        ({"fixture": _malformed("id", ["a"])}, ".id"),
+        ({"fixture": _malformed("kind", ["interface_action"])}, ".kind"),
+        ({"fixture": _malformed("operation", {"a": 1})}, ".operation"),
+    ],
+    ids=["surface", "case-id", "step-kind", "step-operation"],
+)
+def test_malformed_product_input_is_a_typed_refusal_naming_the_field(
+    tmp_path, capsys, store, edits, field
+):
+    """F-231-3: never a traceback."""
+    product = sdp.write_product(tmp_path, store, **edits)
+    code, report = _cli(
+        capsys,
+        _build(product, store, tmp_path / "out", "--source-revision", product.commit),
+    )
+    assert code == 2
+    refusals = report["diagnostics"]["refusals"]
+    assert any(field in f"{r['field']} {r['detail']}" for r in refusals), refusals
+
+
 def test_witnesses_without_a_fixture_document_are_named_and_need_no_driver(
     tmp_path, capsys, store
 ):
@@ -767,7 +969,7 @@ def test_repo_check_names_the_declared_source_and_test_roots(tmp_path, capsys, s
     lines = _repo_mk(
         capsys, sdp.write_product(tmp_path, store), store, tmp_path / "out"
     )
-    assert "\t@$(PYTHON) -m mypy src tests" in lines
+    assert "\t@$(PYTHON) -m mypy -- src tests" in lines
 
     def moved(root: Path) -> None:
         (root / "tests").rename(root / "checks")
@@ -786,7 +988,90 @@ def test_repo_check_names_the_declared_source_and_test_roots(tmp_path, capsys, s
     )
     lines = _repo_mk(capsys, product, store, tmp_path / "moved-out")
     # Declared, not assumed; a root inside another is checked once, one without Python never.
-    assert "\t@$(PYTHON) -m mypy src checks" in lines
+    assert "\t@$(PYTHON) -m mypy -- src checks" in lines
+
+
+def test_an_empty_and_an_absent_root_give_the_same_birth_package(
+    tmp_path, capsys, store
+):
+    """F-232-3: git records no empty directory, so a clone must compile to the same bytes."""
+
+    def repository(document):
+        document["repository_structure"]["validation_roots"] = ["tests/", "checks/"]
+
+    def source(root: Path) -> None:
+        (root / "checks").mkdir()
+
+    product = sdp.write_product(tmp_path, store, source=source, repository=repository)
+    clone = tmp_path / "clone"
+    sdp.git(tmp_path, "clone", "-q", str(product.root), str(clone))
+    assert (product.root / "checks").is_dir() and not (clone / "checks").exists()
+    _closure(capsys, product, store, tmp_path / "a")
+    _closure(capsys, replace(product, root=clone), store, tmp_path / "b")
+    assert _tree(tmp_path / "a") == _tree(tmp_path / "b")
+    lines = (tmp_path / "a/birth-package/Repo.mk").read_text().splitlines()
+    assert "\t@$(PYTHON) -m mypy -- src tests" in lines
+
+
+def test_a_root_mypy_would_not_read_is_left_out_and_none_is_an_option(
+    tmp_path, capsys, store
+):
+    """F-232-4: one root without Python fails the whole check; a dash must not end it."""
+    roots = ["docs/examples", "vendored", "tests", "tests/.hidden", "--version"]
+    held = [
+        "docs/examples/a.py",
+        "vendored/node_modules/b.py",
+        "tests/.hidden/c.py",
+        "--version/d.py",
+    ]
+
+    def repository(document):
+        document["repository_structure"]["validation_roots"] = roots
+
+    def source(root: Path) -> None:
+        for path in held:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text("VALUE: int = 1\n")
+
+    product = sdp.write_product(tmp_path, store, source=source, repository=repository)
+    lines = _repo_mk(capsys, product, store, tmp_path / "out")
+    named = ["src", "tests", "tests/.hidden", "--version"]
+    assert f"\t@$(PYTHON) -m mypy -- {' '.join(named)}" in lines
+
+    # mypy itself agrees, under Core's exclusion: every named root is read, and each root left out
+    # alone makes it refuse.
+    (product.root / "mypy.ini").write_text("[mypy]\nexclude = ^docs/\n")
+
+    def check(*paths: str) -> str:
+        done = subprocess.run(
+            [sys.executable, "-m", "mypy", "--ignore-missing-imports", "-v", "--"]
+            + list(paths),
+            cwd=product.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return done.stdout + done.stderr
+
+    found = check(*named)
+    assert "no .py[i] files" not in found
+    assert all(
+        path in found for path in held if path.split("/")[0] in ("tests", "--version")
+    )
+    for root in ("docs/examples", "vendored"):
+        assert "no .py[i] files" in check(root)
+
+
+@pytest.mark.parametrize("extra", ["docs/examples", "vendored"])
+def test_a_product_with_only_unread_roots_beside_its_source_still_checks_it(
+    tmp_path, capsys, store, extra
+):
+    def repository(document):
+        document["repository_structure"]["validation_roots"] = [extra]
+
+    product = sdp.write_product(tmp_path, store, repository=repository)
+    lines = _repo_mk(capsys, product, store, tmp_path / "out")
+    assert "\t@$(PYTHON) -m mypy -- src" in lines
 
 
 @pytest.mark.parametrize(
@@ -841,3 +1126,193 @@ def test_a_committed_product_with_real_source_is_resolved(tmp_path, capsys, stor
     assert report["unresolved"] == [
         "resolved_manifest_gate:repository_structure_realized"
     ]
+
+
+# ── where and how the engine is invoked ──────────────────────────────────────
+
+
+def _nested(tmp_path: Path, product: sdp.Product) -> sdp.Product:
+    """The same committed product as one subfolder of a larger repository."""
+    outer = tmp_path / "outer"
+    root = outer / SUBTREE
+    shutil.copytree(product.root, root, ignore=shutil.ignore_patterns(".git"))
+    (outer / "README.md").write_text("another repository\n")
+    return replace(product, root=root, commit=f"{ENCLOSING}@{sdp.commit(outer)}")
+
+
+GENERATED_DIRECTORIES = ("conformance/package", "birth-package")
+
+
+def test_a_subfolder_of_a_larger_repository_compiles_to_the_same_bytes(
+    tmp_path, capsys, store
+):
+    product = sdp.write_product(tmp_path, store)
+    _closure(capsys, product, store, tmp_path / "toplevel")
+    nested = _nested(tmp_path, product)
+    closure = _closure(capsys, nested, store, tmp_path / "subfolder")
+    top, sub = _tree(tmp_path / "toplevel"), _tree(tmp_path / "subfolder")
+    # The commit the source is named by differs, and what states it; nothing else does.
+    assert {p for p in top if top[p] != sub.get(p)} == {
+        "conformance/closure.json",
+        "conformance/subject-evidence.json",
+        "conformance/subject-manifest.yaml",
+        "birth-requirements.json",
+    }
+    assert top.keys() == sub.keys()
+    assert closure["source_revision"] == nested.commit
+    # The documented route: everything generated from one, installed and committed in the other, is
+    # reproduced by the next build.
+    for directory in GENERATED_DIRECTORIES:
+        shutil.copytree(
+            tmp_path / "subfolder" / directory,
+            product.root,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("evidence"),
+        )
+    product.commit = sdp.commit(product.root)
+    _closure(capsys, product, store, tmp_path / "installed")
+    for directory in GENERATED_DIRECTORIES:
+        assert _tree(tmp_path / "installed" / directory) == _tree(
+            tmp_path / "toplevel" / directory
+        )
+
+
+def test_a_file_changed_only_in_the_enclosing_repository_is_not_the_products_commit(
+    tmp_path, capsys, store
+):
+    """F-236-1: the enclosing commit attests its own bytes, under its own repository only."""
+    product = sdp.write_product(tmp_path, store)
+    nested = _nested(tmp_path, product)
+    outer = tmp_path / "outer"
+    own = f"{product.repository_id}@{product.commit}"
+    service = nested.root / SERVICE
+    service.write_text(service.read_text() + "\n\nCHANGED = True\n")
+    changed = sdp.commit(outer)
+    out = tmp_path / "out"
+    # The product's own commit is not in this checkout.
+    assert _refusals(capsys, _at(nested, own), store, out) == {UNKNOWN_COMMIT}
+    # Nor does it hold these bytes when it is.
+    sdp.git(outer, "fetch", "-q", str(product.root), product.commit)
+    assert _refusals(capsys, _at(nested, own), store, out) == {(*DIFFERS, SERVICE)}
+    # The enclosing commit is refused under the product's id, and unnamed.
+    for claimed in (changed, f"{product.repository_id}@{changed}"):
+        assert _refusals(capsys, _at(nested, claimed), store, out) == {NOT_NAMED}
+    # The older enclosing commit holds other bytes.
+    assert _refusals(capsys, nested, store, out) == {(*DIFFERS, SERVICE)}
+    closure = _closure(capsys, _at(nested, f"{ENCLOSING}@{changed}"), store, out)
+    evidence = json.loads((out / "conformance/subject-evidence.json").read_text())
+    assert closure["source_revision"] == f"{ENCLOSING}@{changed}"
+    assert evidence["source_subtree"] == SUBTREE
+    assert product.commit not in json.dumps([closure, evidence])
+
+
+def test_a_nested_source_equal_to_the_products_commit_may_name_that_commit(
+    tmp_path, capsys, store
+):
+    product = sdp.write_product(tmp_path, store)
+    nested = _nested(tmp_path, product)
+    sdp.git(tmp_path / "outer", "fetch", "-q", str(product.root), product.commit)
+    out = tmp_path / "out"
+    closure = _closure(capsys, _at(nested, product.commit), store, out)
+    assert closure["source_revision"] == f"{product.repository_id}@{product.commit}"
+    manifest = yaml.safe_load((out / "conformance/subject-manifest.yaml").read_text())
+    assert manifest["source_path"] == "src"
+
+
+def test_a_shared_clone_of_a_shared_clone_compiles_to_the_same_bytes(
+    tmp_path, capsys, store
+):
+    """F-236-4, through the command."""
+    product = sdp.write_product(tmp_path, store)
+    _closure(capsys, product, store, tmp_path / "own")
+    source = product.root
+    for name in ("one", "two"):
+        sdp.git(tmp_path, "clone", "-q", "--shared", str(source), name)
+        source = tmp_path / name
+    _closure(capsys, replace(product, root=source), store, tmp_path / "borrowed")
+    assert _tree(tmp_path / "own") == _tree(tmp_path / "borrowed")
+
+
+def _package_build(capsys, product, store, out: Path) -> Path:
+    code, report = _cli(
+        capsys,
+        [
+            "package-build",
+            *("--source-root", str(product.root)),
+            *("--authority-root", str(store)),
+            *("--output-dir", str(out)),
+        ],
+    )
+    assert code == 0, report
+    return out / "package"
+
+
+def test_a_stale_generated_file_is_refused_with_a_route_that_works(
+    tmp_path, capsys, store
+):
+    """F-236-2. Uncommitted source is a real provenance difference: it changes the IR digest."""
+    product = sdp.write_product(tmp_path, store)
+    plain = tmp_path / "plain"
+    shutil.copytree(product.root, plain, ignore=shutil.ignore_patterns(".git"))
+    early = _package_build(
+        capsys, replace(product, root=plain), store, tmp_path / "early"
+    )
+    relative = f"src/{sdp.PACKAGE}/__init__.py"
+    shutil.copy(early / relative, product.root / relative)
+    product.commit = sdp.commit(product.root)
+    code, report = _cli(
+        capsys,
+        _build(product, store, tmp_path / "out", "--source-revision", product.commit),
+    )
+    assert code == 2
+    (refusal,) = report["diagnostics"]["refusals"]
+    assert refusal["code"] == "generated_path_holds_other_source"
+    assert "run package-build" in refusal["detail"]
+    assert f"package/{relative}" in refusal["detail"]
+    assert not (tmp_path / "out/conformance").exists()
+
+    # The route, followed as it is stated, with the stale file still there.
+    current = _package_build(capsys, product, store, tmp_path / "current")
+    shutil.copy(current / relative, product.root / relative)
+    product.commit = sdp.commit(product.root)
+    _closure(capsys, product, store, tmp_path / "out")
+
+
+# ── the documents of a product that is not a node ────────────────────────────
+
+
+def test_the_documents_of_a_dependency_state_its_package_and_never_a_node(
+    tmp_path, capsys, store
+):
+    product = sdp.write_product(tmp_path, store)
+    out = tmp_path / "out"
+    _closure(capsys, product, store, out)
+    documents = {
+        name: (out / "birth-package" / name).read_text()
+        for name in ("README.md", "AGENTS.md", "ARCHITECTURE.md", "llm.txt")
+    }
+    for text in documents.values():
+        assert "node package" not in text and "the node's semantic" not in text
+    readme = documents["README.md"]
+    assert f"- Package: {sdp.PACKAGE}" in readme.replace("`", "")
+    assert "- Distribution: synthetic-tally 0.1.0" in readme.replace("`", "")
+    assert "the consumer owns the process lifecycle" in readme
+    assert "- Realized: false" in readme.replace("`", "")
+    assert sdp.BINDING in documents["ARCHITECTURE.md"]
+
+    contracts = tmp_path / "contracts"
+    code, report = _cli(
+        capsys,
+        [
+            "repo-contracts",
+            *product.inputs(),
+            "--authority-lock",
+            str(product.root / "semantics.lock.yaml"),
+            "--output-dir",
+            str(contracts),
+        ],
+    )
+    assert code == 0, report
+    standalone = (contracts / "README.md").read_text()
+    # That command builds nothing, and says so without calling the product a node.
+    assert "no package was built" in standalone and "node package" not in standalone

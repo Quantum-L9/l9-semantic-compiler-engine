@@ -14,7 +14,8 @@ are never emitted: Core's ``tools.l9_repo stamp`` writes them at birth.
 Emitted, each only when fully determined:
 
 * ``Repo.mk`` - the four Repository Execution V2 leaves, from the node distribution's carried
-  extras and the RepositorySpec's declared ``commands.validate``;
+  extras, the declared ``dev`` requirements, the declared source and test roots that hold Python and
+  the RepositorySpec's declared ``commands.validate``;
 * ``.l9/ci.json`` - ``l9.ci-consumer/v1`` with ``product_kind`` from the resolved ProductManifest;
 * ``src/<package>/asgi.py`` - rendered by ``python_node`` from the declared ``node_runtime`` block;
 * ``.l9/node-runtime.json`` - the machine-readable runtime environment contract;
@@ -52,6 +53,7 @@ from ..repo_contracts import (
     compiled_document_entries,
     contract_entries,
 )
+from .node_distribution import requirement_module
 from .node_docs import (
     COMPILED_DOCUMENT_FILES,
     COMPILED_DOCUMENT_TARGET,
@@ -180,13 +182,35 @@ def _product_tops(repo_root: Path, roots: Sequence[Any]) -> set[str]:
     return tops
 
 
+def _generic(definition: ast.AST) -> bool:
+    """Whether what *definition* constructs may leave a type parameter unsolved.
+
+    A class is generic only through its own type parameters or a subscripted base, and a function
+    can return such an object only through its own type parameters or a subscripted return type.
+    """
+    if isinstance(definition, ast.ClassDef):
+        declared: list[ast.expr | None] = [*definition.bases]
+    elif isinstance(definition, ast.FunctionDef):
+        declared = [definition.returns]
+    else:
+        return True
+    # A quoted annotation is subscripted in its text.
+    return bool(getattr(definition, "type_params", None)) or any(
+        isinstance(node, ast.Subscript)
+        or (isinstance(node, ast.Constant) and "[" in str(node.value))
+        for expression in declared
+        if expression is not None
+        for node in ast.walk(expression)
+    )
+
+
 def _callable(
     call: Any,
     field: str,
     *,
     repo_root: Path,
     roots: Sequence[Any],
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """A product coordinate ``<path>::<Symbol>`` (verified by AST) or an external ``<module>:<attr>``."""
     if not isinstance(call, str):
         raise _refuse("call must be a string coordinate", field)
@@ -207,6 +231,7 @@ def _callable(
             "path": path,
             "module": module_for_source(path, repo_root, roots),
             "symbol": symbol,
+            **({"generic": True} if _generic(found[0]) else {}),
         }
     if not _EXTERNAL.fullmatch(call):
         raise _refuse(
@@ -487,16 +512,29 @@ def _unknown(field: str, reason: str, blocks: str) -> dict[str, str]:
 
 _TYPED_ROOT_GROUPS = ("implementation_roots", "validation_roots")
 _TYPED_SUFFIXES = frozenset({".py", ".pyi"})
+_MYPY_SKIPPED = frozenset({"__pycache__", "node_modules", "site-packages"})
 DEV_EXTRA = "dev"
+
+
+def _mypy_reads(path: PurePosixPath) -> bool:
+    """Whether mypy looks at *path* when it walks a directory above it.
+
+    mypy skips the names in :data:`_MYPY_SKIPPED` and every name with a leading dot, and Core's
+    stamped ``mypy.ini`` excludes the top-level ``docs`` directory.
+    """
+    return path.parts[:1] != ("docs",) and not any(
+        part in _MYPY_SKIPPED or part.startswith(".") for part in path.parts
+    )
 
 
 def typed_roots(repository: Mapping[str, Any], repo_root: Path) -> list[str]:
     """The declared source and test roots mypy is run on, in declaration order.
 
     Core's stamped ``mypy.ini`` names no path and mypy reads no other configuration beside it, so
-    the leaf must. A root inside another is left to the outer one, since mypy refuses a module it
-    finds twice. A root that exists and holds no Python is left out, since mypy refuses that too; a
-    root that does not exist yet stays, so the check fails until it is realized.
+    the leaf must. A root is named only when mypy finds Python under it, because one root without
+    any fails the whole check. An empty directory and an absent one are therefore the same, as they
+    are to git. A root that mypy reaches through another declared root is left to the outer one,
+    since mypy refuses a module it finds twice.
     """
     structure = repository.get("repository_structure") or {}
     problems = root_grammar_violations(structure)
@@ -506,18 +544,27 @@ def typed_roots(repository: Mapping[str, Any], repo_root: Path) -> list[str]:
             "repository_structure",
             problems=problems,
         )
-    declared = [
+    declared = dict.fromkeys(
         PurePosixPath(root)
         for group in _TYPED_ROOT_GROUPS
         for root in structure.get(group) or []
-    ]
-    outer = [r for r in dict.fromkeys(declared) if not set(r.parents) & set(declared)]
-    return [
-        root.as_posix()
-        for root in outer
-        if not (repo_root / root).is_dir()
-        or any(p.suffix in _TYPED_SUFFIXES for p in (repo_root / root).rglob("*"))
-    ]
+    )
+
+    def holds_python(root: PurePosixPath) -> bool:
+        return root.parts[:1] != ("docs",) and any(
+            found.suffix in _TYPED_SUFFIXES
+            and found.is_file()
+            and _mypy_reads(PurePosixPath(found.relative_to(repo_root / root)))
+            for found in (repo_root / root).rglob("*")
+        )
+
+    def reached(root: PurePosixPath) -> bool:
+        return any(
+            outer in root.parents and _mypy_reads(root.relative_to(outer))
+            for outer in declared
+        )
+
+    return [r.as_posix() for r in declared if holds_python(r) and not reached(r)]
 
 
 def repo_mk(
@@ -534,8 +581,9 @@ def repo_mk(
     The leaves are the same for every product kind. A kind other than ``node`` installs its one
     declared distribution, with its ``dev`` extra when it declares one; imports its package instead
     of a node entrypoint; and cites no node binding: the payload carries the binding line
-    :func:`render_repo_mk` prints. A node installs exactly the extras its node distribution carries,
-    which is its owner's declaration.
+    :func:`render_repo_mk` prints. A node installs the extras its node distribution carries, which is
+    its owner's declaration, and beside it the requirements the product declares as ``dev``: the
+    repository's checks need those tools and the shipped distribution does not carry them.
     """
     node = product_kind == "node"
     unknowns: list[dict] = []
@@ -579,10 +627,15 @@ def repo_mk(
     if unknowns or test_args is None:
         return None, unknowns
     packaging = repository.get("packaging") or {}
+    groups = packaging.get("optional_dependencies") or {}
+    tools: list[str] = []
     if node:
         extras = sorted((packaging.get("node_distribution") or {}).get("extras") or [])
+        if DEV_EXTRA not in extras:
+            tools = list(groups.get(DEV_EXTRA) or [])
+            for tool in tools:
+                requirement_module(tool)  # refuses what is no requirement
     else:
-        groups = packaging.get("optional_dependencies") or {}
         extras = [DEV_EXTRA] if DEV_EXTRA in groups else []
     target = "." + (f"[{','.join(extras)}]" if extras else "")
     validate_module = f"{package}.asgi" if entrypoint else package
@@ -591,11 +644,20 @@ def repo_mk(
         "leaves": [
             {
                 "name": "repo-setup",
-                "help": "Install the node distribution with its carried extras and the Core-pinned toolchain"
+                "help": "Install the node distribution with its carried extras, the declared dev tools and the Core-pinned toolchain"
                 if node
                 else "Install the declared distribution and the Core-pinned toolchain",
                 "recipes": [
-                    ["-m", "pip", "install", "-e", target, "-r", CORE_REQUIREMENTS]
+                    [
+                        "-m",
+                        "pip",
+                        "install",
+                        "-e",
+                        target,
+                        *tools,
+                        "-r",
+                        CORE_REQUIREMENTS,
+                    ]
                 ],
             },
             {
@@ -616,7 +678,7 @@ def repo_mk(
                 "recipes": [
                     ["-m", "ruff", "check", "."],
                     ["-m", "ruff", "format", "--check", "."],
-                    ["-m", "mypy", *roots],
+                    ["-m", "mypy", "--", *roots],
                 ],
             },
             {

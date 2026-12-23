@@ -62,7 +62,7 @@ from __future__ import annotations
 import copy
 import json
 import shutil
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
@@ -644,7 +644,7 @@ def compile_birth_closure(
         lowerable = not exposed
 
     binding, schemas = bound_schemas()
-    lock = yaml.safe_load(Path(authority_lock_path).read_text()) or {}
+    lock = _compiler._load_authority_lock(authority_lock_path)
     authority_revision = str(
         (lock.get("authority") or {}).get("effective_revision") or ""
     )
@@ -873,26 +873,48 @@ def _fixture_ir_from(
     return fixture_ir
 
 
-def clear_birth_closure(output_dir: Path) -> None:
-    """Remove everything a previous run wrote, so a refused run leaves no stale closure behind."""
+def birth_closure_outputs(output_dir: Path) -> dict[str, Callable[[], None]]:
+    """Everything this stage writes under *output_dir*, with the call that removes each.
+
+    Two of them are whole directories, so a caller must establish that an entry is not product
+    source before it runs that entry's call (``cli._claim_output``).
+    """
     out = Path(output_dir)
-    (out / REQUIREMENTS_FILE).unlink(missing_ok=True)
-    shutil.rmtree(out / CONFORMANCE_DIR, ignore_errors=True)
-    shutil.rmtree(out / BIRTH_PACKAGE_DIR, ignore_errors=True)
+
+    def tree(name: str) -> Callable[[], None]:
+        return lambda: shutil.rmtree(out / name, ignore_errors=True)
+
+    return {
+        REQUIREMENTS_FILE: lambda: (out / REQUIREMENTS_FILE).unlink(missing_ok=True),
+        CONFORMANCE_DIR: tree(CONFORMANCE_DIR),
+        BIRTH_PACKAGE_DIR: tree(BIRTH_PACKAGE_DIR),
+    }
+
+
+def clear_birth_closure(output_dir: Path, *, product_root: Path) -> None:
+    """Remove everything a previous run wrote, so a refused run leaves no stale closure behind.
+
+    Nothing is removed when any of it is, contains or lies inside *product_root*.
+    """
+    outputs = birth_closure_outputs(output_dir)
+    root = Path(product_root).resolve()
+    for name in outputs:
+        path = (Path(output_dir) / name).resolve()
+        if path == root or root in path.parents or path in root.parents:
+            raise OutputPathForbidden(
+                "birth-closure output must not be, contain or lie in the product source tree",
+                diagnostics={"output_dir": str(output_dir), "meets_source_root": name},
+            )
+    for clear in outputs.values():
+        clear()
 
 
 def write_birth_closure(
     build: BirthClosure, output_dir: Path, *, product_root: Path
 ) -> list[str]:
-    """Write the closure; refuses an output directory inside the product source tree."""
+    """Write the closure; refuses an output that is, contains or lies in the product source tree."""
     out = Path(output_dir).resolve()
-    root = Path(product_root).resolve()
-    if out == root or root in out.parents:
-        raise OutputPathForbidden(
-            "birth-closure output must not be inside the product source tree",
-            diagnostics={"output_dir": str(out)},
-        )
-    clear_birth_closure(out)
+    clear_birth_closure(out, product_root=product_root)
     out.mkdir(parents=True, exist_ok=True)
     written = []
     for rel, content in sorted(build.files.items()):
@@ -919,6 +941,7 @@ __all__ = [
     "BirthClosure",
     "BirthClosureRefused",
     "CLOSURE_SCHEMA",
+    "birth_closure_outputs",
     "bound_fixture_ir_v2",
     "bound_schemas",
     "clear_birth_closure",

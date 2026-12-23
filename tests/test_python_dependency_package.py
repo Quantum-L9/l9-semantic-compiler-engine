@@ -479,6 +479,66 @@ def test_residual_seams_are_exactly_the_bound_coordinates_and_the_other_initiali
     assert not generated & {r["path"] for r in record["residual"]}
 
 
+def _imported(record) -> list[tuple[str, str]]:
+    return [
+        (r["path"], r["module"])
+        for r in record["residual"]
+        if r["kind"] == "imported_module"
+    ]
+
+
+def test_every_module_the_bound_source_imports_is_residual_and_no_other(tmp_path):
+    root = product_repository(tmp_path)
+    core = root / f"src/{PACKAGE}/core"
+    with (core / "service.py").open("a", encoding="utf-8") as handle:
+        # The generated surface is importable from bound source and is never residual.
+        handle.write(
+            f"import json\nfrom {PACKAGE} import PUBLIC_PROGRAMMATIC_SURFACES\n"
+            "from . import first\n"
+        )
+    (core / "first.py").write_text("from .second import X\n", "utf-8")
+    (core / "second.py").write_text("X = 1\n", "utf-8")
+    (core / "unused.py").write_text("Y = 1\n", "utf-8")
+    assert _imported(emit(root).record) == [
+        (f"src/{PACKAGE}/core/first.py", f"{PACKAGE}.core.first"),
+        (f"src/{PACKAGE}/core/second.py", f"{PACKAGE}.core.second"),
+    ]
+
+
+def test_an_import_from_a_package_the_artifact_does_not_ship_is_refused(tmp_path):
+    root = product_repository(tmp_path)
+    other = root / f"src/{PACKAGE}/undeclared"
+    other.mkdir()
+    (other / "__init__.py").write_text("", "utf-8")
+    with (root / f"src/{PACKAGE}/core/service.py").open("a", encoding="utf-8") as f:
+        f.write(f"import {PACKAGE}.undeclared\n")
+    with pytest.raises(UnresolvedReference) as caught:
+        emit(root)
+    assert caught.value.diagnostics["module"] == f"{PACKAGE}.undeclared"
+
+
+def test_the_import_closure_follows_a_renamed_package_directory(tmp_path):
+    root = product_repository(tmp_path)
+    (root / f"src/{PACKAGE}/core").rename(root / "lib")
+    (root / "lib/helper.py").write_text("X = 1\n", "utf-8")
+    with (root / "lib/service.py").open("a", encoding="utf-8") as handle:
+        handle.write(f"from {PACKAGE}.core.helper import X\n")
+    packaging = copy.deepcopy(PACKAGING)
+    packaging["build_system"]["package_dir"][f"{PACKAGE}.core"] = "lib"
+
+    def relocate(node):
+        if isinstance(node, dict):
+            return {k: relocate(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [relocate(v) for v in node]
+        if isinstance(node, str):
+            return node.replace(f"src/{PACKAGE}/core/", "lib/")
+        return node
+
+    record = emit(root, ir=relocate(_ir()), repository={"packaging": packaging}).record
+    assert _imported(record) == [("lib/helper.py", f"{PACKAGE}.core.helper")]
+
+
 def test_an_optional_port_without_an_adapter_is_left_alone(tmp_path):
     record = emit(product_repository(tmp_path)).record
     assert record["optional_ports_unrealized"] == [AUDIT]

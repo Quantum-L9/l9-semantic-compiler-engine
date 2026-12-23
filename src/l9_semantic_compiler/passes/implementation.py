@@ -40,6 +40,7 @@ from ..engine.errors import (
     StructuralValidationFailed,
     TargetBindingMissing,
     TargetCapabilityInsufficient,
+    UnresolvedReference,
     UnsatisfiedPrecondition,
 )
 from .behavior_contract import (
@@ -380,7 +381,9 @@ def manifest_public_surfaces(manifest: Mapping[str, Any]) -> list[Any] | None:
 
 
 def malformed_public_surfaces(manifest: Mapping[str, Any]) -> list[dict]:
-    """Manifest surface entries the v2 item shape does not admit: missing or extra keys, or not a mapping.
+    """Manifest surface entries the v2 item shape does not admit.
+
+    Not a mapping, missing or extra keys, or a value that is not a reference (a non-blank string).
 
     Under l9.schema/implementation-ir@2 such an entry is an unresolved realization and is never
     lowered, truncated or completed.
@@ -397,9 +400,30 @@ def malformed_public_surfaces(manifest: Mapping[str, Any]) -> list[dict]:
             continue
         missing = sorted(set(PUBLIC_SURFACE_KEYS) - set(entry))
         extra = sorted(str(k) for k in set(entry) - set(PUBLIC_SURFACE_KEYS))
-        if missing or extra:
-            found.append({"index": index, "missing": missing, "extra": extra})
+        blank = [
+            k
+            for k in PUBLIC_SURFACE_KEYS
+            if k in entry and not (isinstance(entry[k], str) and entry[k].strip())
+        ]
+        if missing or extra or blank:
+            problem = {"index": index, "missing": missing, "extra": extra}
+            found.append({**problem, "not_a_reference": blank} if blank else problem)
     return found
+
+
+def repeated_public_surface_ids(manifest: Mapping[str, Any]) -> list[str]:
+    """Surface ids more than one entry carries, sorted; a repeated id names no one surface."""
+    ids = [surface.get("id") for surface, _ in surface_routes(manifest)]
+    return sorted({i for i in ids if isinstance(i, str) and ids.count(i) > 1})
+
+
+def unserved_public_surfaces(manifest: Mapping[str, Any]) -> list[dict]:
+    """Surfaces whose contract no inbound port carries: nothing could realize them."""
+    return [
+        {"id": surface.get("id"), "contract_ref": surface.get("contract_ref")}
+        for surface, ports in surface_routes(manifest)
+        if not ports
+    ]
 
 
 def manifest_consequential(manifest: Mapping[str, Any]) -> list[Any]:
@@ -458,8 +482,10 @@ def inbound_routes(manifest: Mapping[str, Any]) -> dict[Any, list[Any]]:
     }
 
 
-def surface_routes(manifest: Mapping[str, Any]) -> dict[Any, list[Any]]:
-    """Public surface id -> the inbound port refs whose contract_refs carry its contract.
+def surface_routes(manifest: Mapping[str, Any]) -> list[tuple[dict, list[Any]]]:
+    """Each public surface entry with the inbound port refs whose contract_refs carry its contract.
+
+    One pair per entry, in manifest order and never keyed by id, so no entry can hide another.
 
     The same correspondence :func:`inbound_routes` reads for an action: l9.schema/implementation-ir@2
     records that a surface's contract also appears on an inbound port and encodes no other
@@ -468,17 +494,20 @@ def surface_routes(manifest: Mapping[str, Any]) -> dict[Any, list[Any]]:
     """
     surfaces = manifest_public_surfaces(manifest)
     if not isinstance(surfaces, list):
-        return {}
+        return []
     inbound = [entry for group, entry in manifest_ports(manifest) if group == "inbound"]
-    return {
-        surface.get("id"): [
-            port.get("port_ref")
-            for port in inbound
-            if surface.get("contract_ref") in (port.get("contract_refs") or [])
-        ]
+    return [
+        (
+            surface,
+            [
+                port.get("port_ref")
+                for port in inbound
+                if surface["contract_ref"] in (port.get("contract_refs") or [])
+            ],
+        )
         for surface in surfaces
-        if isinstance(surface, Mapping) and surface.get("contract_ref") is not None
-    }
+        if isinstance(surface, dict) and isinstance(surface.get("contract_ref"), str)
+    ]
 
 
 def required_ports(
@@ -494,7 +523,7 @@ def required_ports(
     realized = {adapter_port(a) for a in manifest_adapters(manifest)}
     routed = {ref for refs in inbound_routes(manifest).values() for ref in refs}
     served = (
-        {ref for refs in surface_routes(manifest).values() for ref in refs}
+        {ref for _, refs in surface_routes(manifest) for ref in refs}
         if public_surfaces
         else set()
     )
@@ -779,7 +808,37 @@ def _admit_inputs(
             diagnostics={"binding_ref": binding_ref, "unknown": unknown},
         )
     _admit_interfaces(manifest)
+    if authority.emits_v2:
+        _admit_public_surfaces(manifest)
     return binding
+
+
+def _admit_public_surfaces(manifest: Mapping[str, Any]) -> None:
+    """v2 only: every declared public surface is well formed, uniquely named and served.
+
+    A surface no inbound port serves is refused as an interface action with no inbound port is:
+    lowered, it would leave no obligation to block on, and the product would read as realizable.
+    """
+    # An entry the item shape does not admit is an unresolved realization and is never lowered,
+    # truncated or completed, so no IR is produced from this manifest.
+    malformed = malformed_public_surfaces(manifest)
+    if malformed:
+        raise UnsatisfiedPrecondition(
+            "a public programmatic surface entry is an unresolved realization; it is never lowered",
+            diagnostics={"entries": malformed},
+        )
+    repeated = repeated_public_surface_ids(manifest)
+    if repeated:
+        raise AmbiguousSemantics(
+            "public programmatic surface ids are not unique",
+            diagnostics={"surface_ids": repeated},
+        )
+    unserved = unserved_public_surfaces(manifest)
+    if unserved:
+        raise UnresolvedReference(
+            "a public programmatic surface's contract is on no inbound port",
+            diagnostics={"surfaces": unserved},
+        )
 
 
 def _admit_interfaces(manifest: Mapping[str, Any]) -> None:
@@ -1217,14 +1276,6 @@ def lower_implementation_ir(
         "forbidden_actions": manifest_forbidden(manifest),
     }
     if authority.emits_v2:
-        # v2 only: an entry the item shape does not admit is an unresolved realization and is
-        # never lowered, truncated or completed, so no IR is produced from this manifest.
-        malformed = malformed_public_surfaces(manifest)
-        if malformed:
-            raise UnsatisfiedPrecondition(
-                "a public programmatic surface entry is an unresolved realization; it is never lowered",
-                diagnostics={"entries": malformed},
-            )
         # Present exactly when the manifest declares them, preserved entry for entry.
         surfaces = manifest_public_surfaces(manifest)
         if surfaces is not None:
@@ -1507,6 +1558,10 @@ def _rule_public_surfaces(c: _RuleContext) -> Iterable[str]:
 def _rule_public_surface_entries(c: _RuleContext) -> Iterable[str]:
     for entry in malformed_public_surfaces(c.manifest):
         yield f"public programmatic surface entry {entry.get('index')} is an unresolved realization: {entry}"
+    for surface_id in repeated_public_surface_ids(c.manifest):
+        yield f"public programmatic surface id {surface_id} is not unique"
+    for surface in unserved_public_surfaces(c.manifest):
+        yield f"public programmatic surface {surface['id']} is served by no inbound port"
 
 
 def _rule_ports_adapters_exact(c: _RuleContext) -> Iterable[str]:

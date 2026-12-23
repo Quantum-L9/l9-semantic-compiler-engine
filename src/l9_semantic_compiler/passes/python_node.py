@@ -1310,6 +1310,10 @@ def _asgi_module(payload: Mapping[str, Any]) -> ast.Module:
     """
     runtime = payload["runtime"]
     objects = runtime["objects"]
+    # Strict type checking rejects a constructed generic object whose type parameters nothing solves,
+    # and how many parameters an external class has is not known here. Such an object is declared
+    # ``Any``: the entrypoint only passes it on. Every other object keeps its inferred type.
+    untyped = [o["kind"] == "external" or o.get("generic", False) for o in objects]
     required = [e["name"] for e in runtime["environment"]]
     imports = sorted(
         (_dotted(o["module"]), o["symbol"], f"_Construct_{o['id']}") for o in objects
@@ -1327,6 +1331,11 @@ def _asgi_module(payload: Mapping[str, Any]) -> ast.Module:
             module="__future__", names=[ast.alias(name="annotations")], level=0
         ),
         ast.Import(names=[ast.alias(name="os")]),
+        *(
+            [ast.ImportFrom(module="typing", names=[ast.alias(name="Any")], level=0)]
+            if any(untyped)
+            else []
+        ),
         ast.Import(names=[ast.alias(name="fastapi")]),
         ast.ImportFrom(
             module=GATE_SDK_MODULE,
@@ -1401,18 +1410,19 @@ def _asgi_module(payload: Mapping[str, Any]) -> ast.Module:
             orelse=[],
         ),
     ]
-    for obj in objects:
+    for obj, is_untyped in zip(objects, untyped, strict=True):
+        target = ast.Name(id=f"obj_{obj['id']}", ctx=ast.Store())
+        constructed = ast.Call(
+            func=_name(f"_Construct_{obj['id']}"),
+            args=[_argument(a) for a in obj["args"]],
+            keywords=[ast.keyword(arg=k, value=_argument(v)) for k, v in obj["kwargs"]],
+        )
         build.append(
-            ast.Assign(
-                targets=[ast.Name(id=f"obj_{obj['id']}", ctx=ast.Store())],
-                value=ast.Call(
-                    func=_name(f"_Construct_{obj['id']}"),
-                    args=[_argument(a) for a in obj["args"]],
-                    keywords=[
-                        ast.keyword(arg=k, value=_argument(v)) for k, v in obj["kwargs"]
-                    ],
-                ),
+            ast.AnnAssign(
+                target=target, annotation=_name("Any"), value=constructed, simple=1
             )
+            if is_untyped
+            else ast.Assign(targets=[target], value=constructed)
         )
     keywords = [ast.keyword(arg="config", value=_call("get_runtime_config"))]
     if runtime.get("behavior_ports"):
@@ -1928,6 +1938,9 @@ def _statement(node: ast.stmt, depth: int) -> list[str]:
         return _headed(head, node.value, "", depth)
     if isinstance(node, ast.AnnAssign) and node.value is None:
         return _lines((*_seq(node.target), ": ", *_seq(node.annotation)), depth)
+    if isinstance(node, ast.AnnAssign) and node.value is not None:
+        left = (*_seq(node.target), ": ", *_seq(node.annotation), " = ")
+        return _lines((*left, *_parenthesizable(node.value)), depth)
     if isinstance(node, ast.Return):
         if node.value is None:
             return [_INDENT * depth + "return"]

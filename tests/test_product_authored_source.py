@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -310,6 +311,73 @@ def test_a_directory_that_is_not_a_git_repository_decides_nothing(tmp_path):
         "repository_structure": dict(ROOTS),
     }
     assert len(declared_root_failures(spec, repo, product_authored_gate=GATE)) == 3
+
+
+def _nested(tmp_path: Path, repo: Path) -> tuple[Path, Path]:
+    outer = tmp_path / "outer"
+    inner = outer / "payloads/product"
+    shutil.copytree(repo, inner, ignore=shutil.ignore_patterns(".git"))
+    _git(outer, "init", "-q", "-b", "main")
+    return outer, inner
+
+
+def test_a_product_in_a_subfolder_is_attested_by_the_enclosing_commit(tmp_path):
+    repo, spec = _product(tmp_path)
+    outer, inner = _nested(tmp_path, repo)
+    # Inside a repository and committed by none of its commits: still unprovenanced.
+    assert _records(inner, spec) == {}
+    _git(outer, "add", "-A")
+    _git(outer, "commit", "-q", "-m", "payload")
+    assert declared_root_failures(spec, inner) == []
+    own, enclosing = _records(repo, spec), _records(inner, spec)
+    assert {p: r["digest"] for p, r in own.items()} == {
+        p: r["digest"] for p, r in enclosing.items()
+    }
+    # The record names where in the committed tree its paths start, only when they do not start at it.
+    assert {r["repository_subtree"] for r in enclosing.values()} == {"payloads/product"}
+    assert not any("repository_subtree" in r for r in own.values())
+    # F-236-1: the enclosing commit is never put beside the product's own repository id.
+    assert not any("repository" in r for r in enclosing.values())
+    assert all(r["repository"] == spec["repository"]["id"] for r in own.values())
+    # The enclosing repository attests committed bytes only, as an own repository does.
+    (inner / "src/example/service.py").write_text("def serve():\n    return 2\n")
+    assert declared_root_failures(spec, inner) == ["unprovenanced_root:src/"]
+
+
+@pytest.mark.parametrize("broken", ["non-text file", "non-text HEAD", "unreadable"])
+def test_a_checkout_that_cannot_be_read_attests_nothing(tmp_path, monkeypatch, broken):
+    """F-236-3: a parent directory's ``.git`` is not this product's to fail on."""
+    repo, spec = _product(tmp_path)
+    outer = tmp_path / "outer"
+    inner = outer / "product"
+    shutil.copytree(repo, inner, ignore=shutil.ignore_patterns(".git"))
+    if broken == "non-text file":
+        (outer / ".git").write_bytes(b"\xff\xfe\x00")
+    else:
+        (outer / ".git/objects").mkdir(parents=True)
+        (outer / ".git/HEAD").write_bytes(b"\xff\xfe\x00")
+    if broken == "unreadable":
+        read = Path.read_text
+
+        def refuse(path, *args, **kwargs):
+            if path == outer / ".git/HEAD":
+                raise PermissionError(13, "Permission denied", str(path))
+            return read(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", refuse)
+    assert bound_commit(spec, inner) is None
+    assert len(declared_root_failures(spec, inner)) == 3
+
+
+def test_objects_borrowed_through_several_stores_are_read(tmp_path):
+    """F-236-4: a shared clone of a shared clone holds no object of its own."""
+    repo, spec = _product(tmp_path)
+    source = repo
+    for name in ("one", "two", "three"):
+        clone = tmp_path / name
+        _git(tmp_path, "clone", "-q", "--shared", str(source), str(clone))
+        assert _records(clone, spec) == _records(repo, spec) != {}
+        source = clone
 
 
 def test_an_undeclared_root_is_never_provenanced(tmp_path):

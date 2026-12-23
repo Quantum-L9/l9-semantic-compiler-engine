@@ -349,6 +349,10 @@ def _sibling(base: str, name: Any) -> str:
 _PACK_TYPES = {1: b"commit", 2: b"tree", 3: b"blob", 4: b"tag"}
 
 
+# How many alternates git follows from one object store to the next (object-file.c).
+_ALTERNATE_DEPTH = 5
+
+
 class _GitObjectStore:
     """Read-only, stdlib-only reader of a git object database (loose objects and v2 packs).
 
@@ -381,13 +385,24 @@ class _GitObjectStore:
             if common.is_file()
             else gitdir
         )
-        self._dirs = [base / "objects"]
-        alternates = base / "objects" / "info" / "alternates"
-        if alternates.is_file():
-            for line in alternates.read_text().splitlines():
-                if line.strip() and not line.startswith("#"):
-                    self._dirs.append((base / "objects" / line.strip()).resolve())
+        self._dirs: list[Path] = []
+        self._borrow(base / "objects", 0)
         self._packs: list[tuple[dict[bytes, int], Any]] | None = None
+
+    def _borrow(self, objects: Path, depth: int) -> None:
+        """Read *objects* and every store it borrows from, as git follows ``info/alternates``.
+
+        An alternate has alternates of its own; git follows them five levels deep.
+        """
+        if objects in self._dirs:
+            return
+        self._dirs.append(objects)
+        alternates = objects / "info" / "alternates"
+        if depth > _ALTERNATE_DEPTH or not alternates.is_file():
+            return
+        for line in alternates.read_text().splitlines():
+            if line.strip() and not line.startswith("#"):
+                self._borrow((objects / line.strip()).resolve(), depth + 1)
 
     def _load_packs(self) -> list[tuple[dict[bytes, int], Any]]:
         if self._packs is None:
@@ -554,9 +569,21 @@ class _GitObjectStore:
         return first[5:].decode()
 
     def blob_at(self, tree: str, path: str) -> bytes | None:
+        entry = self._entry_at(tree, path)
+        if entry is None or entry[0] not in (b"100644", b"100755"):
+            return None
+        kind, content = self.read(entry[1])
+        return content if kind == b"blob" else None
+
+    def tree_at(self, tree: str, path: str) -> str | None:
+        """The id of the directory *path* of *tree*, or None when it names no directory."""
+        entry = self._entry_at(tree, path)
+        return entry[1] if entry is not None and entry[0] == b"40000" else None
+
+    def _entry_at(self, tree: str, path: str) -> tuple[bytes, str] | None:
         parts = PurePosixPath(path).parts
-        current = tree
-        for index, part in enumerate(parts):
+        mode, current = b"40000", tree
+        for part in parts:
             kind, content = self.read(current)
             if kind != b"tree":
                 return None
@@ -574,11 +601,7 @@ class _GitObjectStore:
             if found is None:
                 return None
             mode, current = found
-            last = index == len(parts) - 1
-            if last and mode not in (b"100644", b"100755"):
-                return None
-        kind, content = self.read(current)
-        return content if kind == b"blob" else None
+        return mode, current
 
 
 class CanonicalAuthority:
