@@ -41,7 +41,9 @@ there). Nothing here is admitted.
 6. **The module is built as `ast` nodes** and printed by the existing emitter, which gained the
    statements and operators it needs. The fixed helpers are real source in
    `passes/behavior_runtime.py`, copied as `ast`. RFC 8785 is one of them, carried only by a module
-   whose document names it, so no node gains a dependency.
+   whose document names it, so no node gains a dependency. Every helper that walks a value is iterative,
+   both serializers included: an admitted port answer may nest 1024 levels, and `json.dumps` raises
+   `RecursionError` there on Python 3.11.
 7. **Two forms differ from the literal map and are equal in effect.** An operator expression inside a
    record or list is computed into a local just before it. A test against null, absence or a boolean
    constant is written with `is`, because the organization lint preset refuses `not x is y` and
