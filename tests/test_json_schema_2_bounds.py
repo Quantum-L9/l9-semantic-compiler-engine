@@ -18,6 +18,8 @@ import yaml
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.compiler import CompilationRequest, SemanticCompiler
 from l9_semantic_compiler.engine.models import (
+    ArtifactPlan,
+    ArtifactSpec,
     CompilationFailure,
 )
 from l9_semantic_compiler.engine.registry import SemanticRegistry
@@ -34,6 +36,17 @@ from l9_semantic_compiler.passes.structural_requirements import (
 
 BINDING = yaml.safe_load(support.BINDING_PATH.read_text())[0]
 SCHEMA = yaml.safe_load(support.SCHEMA_PATH.read_text())
+
+
+def _plan(content: bytes) -> ArtifactPlan:
+    spec = ArtifactSpec(
+        "schema",
+        "contract.schema.json",
+        enforcing.ENFORCING_JSON_SCHEMA_TARGET,
+        "d",
+        content,
+    )
+    return ArtifactPlan("l9.artifact-plan/v1", (spec,))
 
 
 def _verify(document: dict, schema: dict, *, binding: dict | None = BINDING) -> dict:
