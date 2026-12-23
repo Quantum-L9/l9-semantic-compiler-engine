@@ -849,6 +849,10 @@ def main(argv=None):
                 "placements": list(b.pattern_obligations["placements"]),
                 **b.pattern_obligations["summary"],
             }
+            if "pending_admission" in b.pattern_obligations:
+                report["pattern_obligations"]["pending_admission"] = dict(
+                    b.pattern_obligations["pending_admission"]
+                )
         if args.pattern_obligations_out is not None:
             report["pattern_obligations_file"] = args.pattern_obligations_out
         print(yaml.safe_dump(report, sort_keys=True))

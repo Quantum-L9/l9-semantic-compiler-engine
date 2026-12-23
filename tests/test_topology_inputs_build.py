@@ -275,6 +275,35 @@ def test_a_manifest_that_names_a_candidate_decision_is_labelled(
     }
 
 
+@pytest.mark.parametrize("declared", ["placed", "refused", "undecided"])
+def test_a_pattern_record_that_read_roles_is_labelled(tmp_path, candidate, declared):
+    """F-235-3: the placements, and what stays residual, are decisions from candidate fields."""
+    args = _state(tmp_path)
+    if declared == "undecided":
+        _without(args, DERIVATION_GROUP)
+    roles = [{**ROLE, "item": "no_such_role"}] if declared == "refused" else [PORT_ROLE]
+    _declare(args, mutate=lambda t: _port(t, STORE).update(pattern_role_refs=roles))
+    record = compile_product(**args, topology_inputs=candidate).pattern_obligations
+    assert record["pending_admission"] == candidate.label
+    unsealed = {k: v for k, v in record.items() if k != "document_digest"}
+    assert record["document_digest"] == digest(unsealed)
+    assert "pending_admission" not in compile_product(**args).pattern_obligations
+
+
+def test_a_pattern_record_that_read_no_role_is_the_record_without_the_gate(
+    tmp_path, candidate
+):
+    def no_roles(topology):
+        for entry in (_port(topology, STORE), _adapter(topology, PROVIDER_ADAPTER)):
+            del entry["pattern_role_refs"]
+
+    args = _state(tmp_path)
+    _declare(args, mutate=no_roles)
+    gated = compile_product(**args, topology_inputs=candidate)
+    assert gated.topology_inputs_label is not None  # the provider inputs were read
+    assert gated.pattern_obligations == compile_product(**args).pattern_obligations
+
+
 def test_the_gate_changes_nothing_for_a_topology_that_declares_no_candidate_field(
     tmp_path, candidate
 ):
@@ -990,7 +1019,13 @@ def test_the_commands_report_the_provider_result_only_under_the_gate(
     ]
     main(_argv("product-build", args, tmp_path / "plain"))
     plain = yaml.safe_load(capsys.readouterr().out)
-    assert set(plain) <= {"resolved", "unresolved", "unresolved_detail", "files"}
+    assert set(plain) <= {
+        "resolved",
+        "unresolved",
+        "unresolved_detail",
+        "files",
+        "stage_qualification",
+    }
     written = sorted(p.name for p in (tmp_path / "plain").iterdir())
     record = tmp_path / "pattern-obligations.yaml"
     out = ["--pattern-obligations-out", str(record)]
@@ -1007,6 +1042,12 @@ def test_the_commands_report_the_provider_result_only_under_the_gate(
     assert entry["result"] == "semantically_compatible"
     assert gated["stage_11"]["evidence"]["provider_compatibility"]["entries"] == [entry]
     assert gated["pattern_obligations"]["placed"] == 2
+    assert gated["pattern_obligations"]["pending_admission"]["gate"] == GATE
+    main(_argv("product-build", args, tmp_path / "gated-out", *gate, *out))
+    capsys.readouterr()
+    labelled = yaml.safe_load(record.read_text())
+    assert labelled["pending_admission"]["candidate_authority_revision"] == revision
+    assert "pending_admission" not in document
     assert {k: v for k, v in gated.items() if k in ("resolved", "unresolved")} == {
         k: v for k, v in plain.items() if k in ("resolved", "unresolved")
     }

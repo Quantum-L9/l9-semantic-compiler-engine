@@ -34,6 +34,7 @@ from ..passes.topology_inputs import (
     ProviderAuthority,
     TopologyInputsCandidate,
     declares_candidate_inputs,
+    declares_pattern_roles,
     declares_provider_inputs,
     descriptive_fields,
     names_a_provider,
@@ -96,8 +97,11 @@ def topology_semantics(
 
     *problem* says why it does not.
     """
+    # The obligation record holds a decision made from a candidate field exactly when a role is
+    # declared; otherwise it is the record of a build without the gate.
+    roles_candidate = candidate if declares_pattern_roles(topology) else None
     obligations, refused, undecided = _pattern_obligations(
-        topology, topology_digest, lock, lock_root, catalog, candidate
+        topology, topology_digest, lock, lock_root, catalog, roles_candidate
     )
     providers: dict[str, Any] = {}
     if candidate is not None:
@@ -151,6 +155,11 @@ def _pattern_obligations(
         "port_obligation_ir": None,
         "placements": [],
         "residual_obligations": [],
+        **(
+            {"pending_admission": copy.deepcopy(dict(candidate.label))}
+            if candidate is not None
+            else {}
+        ),
     }
     if not selection:
         # Nothing is selected, so every well-formed role names a pattern that is not.
