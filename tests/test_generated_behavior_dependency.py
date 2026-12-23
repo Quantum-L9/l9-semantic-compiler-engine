@@ -1123,6 +1123,37 @@ def test_a_package_for_an_older_python_is_refused(tmp_path, authority, foundatio
     assert refused.value.diagnostics["field"] == "/packaging/requires_python"
 
 
+@pytest.mark.parametrize("value", [[], {}, [[]], {"a": 1}, 7], ids=repr)
+@pytest.mark.parametrize(
+    "field",
+    [
+        ("interfaces", "public_programmatic_surfaces", 1, "id"),
+        ("interfaces", "public_programmatic_surfaces", 1, "contract_ref"),
+        ("interfaces", "public_programmatic_surfaces", 1, "behavior_contract_ref"),
+        ("ports", "inbound", 1, "port_ref"),
+        ("ports", "inbound", 1, "contract_refs", 0),
+        ("ports", "outbound", 0, "port_ref"),
+        ("adapters", "outbound", 0, "adapter_ref"),
+        ("adapters", "outbound", 0, "realizes_port"),
+        ("contracts", "behavior", 0, "ref"),
+    ],
+    ids=lambda v: ".".join(map(str, v)) if isinstance(v, tuple) else repr(v),
+)
+def test_a_malformed_field_never_ends_in_an_untyped_error(
+    tmp_path, authority, foundation, field, value
+):
+    """A list or mapping where a text belongs is refused, or leaves its surface unresolved."""
+
+    def edit(t: dict[str, Any]) -> None:
+        for step in field[:-1]:
+            t = t[step]
+        t[field[-1]] = value
+
+    product = sbd.write_product(tmp_path, authority, topology=edit)
+    with pytest.raises(SemanticCompilerError):
+        _package(_stages(product, foundation))
+
+
 def test_product_source_at_a_generated_path_is_refused(tmp_path, authority, foundation):
     def source(root: Path) -> None:
         (root / f"src/{PACKAGE}/behavior_bump_counter.py").write_text("VALUE = 1\n")

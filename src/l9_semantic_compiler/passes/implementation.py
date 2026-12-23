@@ -512,7 +512,9 @@ def surface_routes(manifest: Mapping[str, Any]) -> dict[Any, list[Any]]:
             if surface.get("contract_ref") in (port.get("contract_refs") or [])
         ]
         for surface in surfaces
-        if isinstance(surface, Mapping) and surface.get("contract_ref") is not None
+        if isinstance(surface, Mapping)
+        and isinstance(surface.get("id"), str)
+        and surface.get("contract_ref") is not None
     }
 
 
@@ -995,12 +997,16 @@ def classify_obligations(
 
 
 def contracted_surfaces(manifest: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-    """The manifest's public surfaces that name a behavior contract, in order."""
+    """The manifest's public surfaces that name a behavior contract, in order.
+
+    One whose id is no text is left to the shape of the ImplementationIR, which refuses it.
+    """
     surfaces = manifest_public_surfaces(manifest)
     return [
         surface
         for surface in (surfaces if isinstance(surfaces, list) else [])
         if isinstance(surface, Mapping)
+        and isinstance(surface.get("id"), str)
         and surface.get(BEHAVIOR_CONTRACT_REF) is not None
     ]
 
