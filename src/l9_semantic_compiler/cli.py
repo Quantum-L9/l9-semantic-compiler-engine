@@ -620,14 +620,14 @@ def main(argv=None):
     )
     ppo = sub.add_parser(
         "pattern-port-obligations",
-        help="derive pending-admission port_obligation_ir from explicitly selected patterns",
+        help="derive l9.port-obligation-ir/v1 from explicitly selected patterns",
         description=(
             "Lower explicitly selected, admitted architecture patterns through "
             "l9.derivation/pattern-to-port-obligations@1 using the lock's pinned catalogs. "
-            "port_obligation_ir is a pending Foundation candidate: output is produced only "
-            "with --pending-admission-gate and never claims admitted status. A selection is "
+            "The output is the admitted l9.schema/port-obligation-ir@1 document. A selection is "
             "never inferred: it is --selection, else the topology's "
-            "architecture.required_pattern_refs, else refused."
+            "architecture.required_pattern_refs, else refused. The product is --product-ref, "
+            "else the topology's product.id, else refused."
         ),
     )
     ppo.add_argument("--authority-lock", default="semantics.lock.yaml")
@@ -640,13 +640,21 @@ def main(argv=None):
         default=None,
         help="selected pattern id (repeatable)",
     )
-    ppo.add_argument("--pending-admission-gate", default=None)
+    ppo.add_argument(
+        "--product-ref", default=None, help="the product the obligations belong to"
+    )
+    ppo.add_argument(
+        "--pending-admission-gate",
+        default=None,
+        help="accepted for earlier callers and without effect: the IR is admitted",
+    )
     ppo.add_argument("--out", help="optional new file for the IR (JSON)")
     ppo.add_argument(
         "--with-binding-satisfaction",
         action="store_true",
-        help="also resolve each obligation against the pinned binding catalog and the "
-        "--topology (pending admission); output is {port_obligation_ir, binding_satisfaction}",
+        help="also report where each obligation's token appears in the pinned binding catalog "
+        "and the --topology (a diagnostic, never a placement); output is "
+        "{port_obligation_ir, binding_satisfaction}",
     )
     args = p.parse_args(argv)
     if args.cmd == "schema-synthesize":
@@ -1342,7 +1350,7 @@ def _emit_failure(
 
 
 def _pattern_port_obligations_command(args) -> int:
-    """Derive pending-admission port_obligation_ir; refuse without an explicit selection."""
+    """Derive l9.port-obligation-ir/v1; refuse without an explicit selection and product."""
     from .passes.pattern_port_obligations import (
         derive_from_lock,
         selection_from_topology,
@@ -1351,17 +1359,19 @@ def _pattern_port_obligations_command(args) -> int:
     try:
         lock_path = Path(args.authority_lock)
         lock = load_document(lock_path).document
-        topology = (
-            load_document(args.topology).document if args.topology is not None else None
-        )
+        loaded = load_document(args.topology) if args.topology is not None else None
+        topology = loaded.document if loaded is not None else None
         selection = (
             args.selection
             if args.selection is not None
             else selection_from_topology(topology)
         )
-        subject = None
+        subject: dict = {"product_ref": args.product_ref}
         if isinstance(topology, dict) and isinstance(topology.get("product"), dict):
-            subject = {"product_ref": topology["product"].get("id")}
+            subject = {
+                "product_ref": args.product_ref or topology["product"].get("id"),
+                "topology_digest": loaded.digest if loaded is not None else None,
+            }
         ir = derive_from_lock(
             lock=lock if isinstance(lock, dict) else {},
             lock_root=lock_path.resolve().parent,
