@@ -11,6 +11,10 @@ Three owners, none of them this module:
 - what SAT and UNSAT mean: ``#result_mapping``, implemented once in :func:`query_result` and
   :func:`judge_law`. The binding may only narrow a result to UNKNOWN.
 
+The schema also leaves four ``solver_obligations`` to the solver. Two hold by how results are mapped
+and recorded. :func:`judge_law` decides the other two, and a law with one that is undecided or
+violated is never ``pass`` (:func:`_source_obligation`, :func:`_guard_obligation`).
+
 Identity, admission and qualification are read from the admitted binding catalog's entry
 (:meth:`LocalSATBinding.from_catalog`). While a required capability is ``unknown``, or the entry
 does not name the provider this compiler pins, the binding is ``incompatible_until_resolved``: the
@@ -27,12 +31,13 @@ from __future__ import annotations
 
 import importlib
 import importlib.metadata
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .canonical import digest
-from .errors import InvalidRequest, UnresolvedReference
+from .canonical import digest, digest_bytes
+from .errors import InvalidRequest, InvalidSpec, UnresolvedReference
 from .law_encoding import LawEncoder
 from .law_ir import (
     BOUNDED_REACHABILITY,
@@ -44,7 +49,9 @@ from .law_ir import (
     normalize,
     pass_blockers,
     records_unbounded_domain,
+    undigestible,
 )
+from .loader import load_document_bytes
 from .solver_profile import (
     BINDING_CAPABILITY_UNKNOWN,
     BINDING_PROVIDER_UNRESOLVED,
@@ -55,6 +62,7 @@ from .solver_profile import (
     LAW_RESULT_CEILING,
     PASS,
     SOLVER_INCONCLUSIVE,
+    SOLVER_OBLIGATION_UNSATISFIED,
     SOLVER_UNREGISTERED,
     UNKNOWN,
     StageSolver,
@@ -124,6 +132,34 @@ WITHIN_DECLARED_BOUNDS = "within_declared_bounds"
 BOUNDED_K = "bounded_k"
 
 LAW_DOCUMENTS = "law_documents"
+LAW_OWNER_ARTIFACTS = "law_owner_artifacts"
+# (owner, artifact, revision) -> the artifact's bytes at that revision, or None when the owner has no
+# such artifact there. An absent key says nothing. The supplier answers for the bytes being the
+# owner's at that revision; the bytes alone cannot show it.
+OwnerArtifacts = Mapping[tuple[str, str, str], bytes | None]
+
+# law_ir.schema.yaml#solver_obligations
+SOURCE_OBLIGATION = (
+    "law_source_digest_equals_the_semantic_digest_of_the_owner_record_at_its_revision"
+)
+GUARD_OBLIGATION = (
+    "a_guard_that_is_unsatisfiable_within_bounds_is_vacuous_and_is_reported_by_a_"
+    "consistency_query_not_by_this_schema"
+)
+# Held by judge_law and query_result for every law, so they are not judged law by law.
+OBLIGATIONS_HELD_BY_CONSTRUCTION = frozenset(
+    {
+        "every_query_result_is_recorded_as_a_validation_receipt_and_unknown_is_never_pass",
+        "no_result_is_pass_while_the_law_ir_records_an_unbounded_domain_entry_and_"
+        "bounded_reachability_unsat_is_never_pass",
+    }
+)
+SATISFIED = "satisfied"
+VIOLATED = "violated"
+UNDECIDED = "undecided"
+# The two forms the Foundation's specimens use: a top-level field, or the entry of a top-level list
+# with that id. The schema states no locator grammar, so any other form leaves the source undecided.
+_LOCATOR = re.compile(r"(?P<field>[^.\[\]]+)(?:\[id=(?P<id>[^\[\]]+)\])?")
 # Most severe first; the law and the stage take the first one present.
 _SEVERITY = (INVALID, FAIL, UNKNOWN, PASS)
 _REASON_ORDER = (
@@ -132,6 +168,7 @@ _REASON_ORDER = (
     SOLVER_UNREGISTERED,
     SOLVER_INCONCLUSIVE,
     LAW_RESULT_CEILING,
+    SOLVER_OBLIGATION_UNSATISFIED,
 )
 
 
@@ -465,17 +502,143 @@ def _judge_query(
     }
 
 
+# --- solver obligations (law_ir.schema.yaml#solver_obligations) ---------------------------------
+
+
+def _obligation(name: str, status: str, finding: str | None, **facts: Any) -> dict:
+    return {"obligation": name, "status": status, "finding": finding, **facts}
+
+
+def _source_obligation(
+    law: Mapping[str, Any], owner_artifacts: OwnerArtifacts
+) -> dict[str, Any]:
+    """Compare ``law.source.digest`` with the semantic digest of the owner record it names."""
+    source = law["source"]
+    key = (law["owner"], source["artifact"], source["revision"])
+
+    def outcome(status: str, finding: str | None, **facts: Any) -> dict[str, Any]:
+        return _obligation(SOURCE_OBLIGATION, status, finding, **facts)
+
+    if key not in owner_artifacts:
+        return outcome(UNDECIDED, "owner_artifact_not_supplied")
+    raw = owner_artifacts[key]
+    if raw is None:
+        return outcome(VIOLATED, "owner_artifact_missing_at_revision")
+    facts: dict[str, Any] = {"owner_artifact_digest": digest_bytes(raw)}
+    located = _LOCATOR.fullmatch(source["locator"])
+    if located is None:
+        return outcome(UNDECIDED, "locator_form_not_supported", **facts)
+    try:
+        artifact = load_document_bytes(source["artifact"], raw).document
+    except InvalidSpec:
+        return outcome(UNDECIDED, "owner_artifact_unreadable", **facts)
+    field, wanted = located["field"], located["id"]
+    records = (
+        [artifact[field]] if isinstance(artifact, Mapping) and field in artifact else []
+    )
+    if wanted is not None:
+        entries = records[0] if records and isinstance(records[0], list) else []
+        records = [
+            e for e in entries if isinstance(e, Mapping) and e.get("id") == wanted
+        ]
+    if not records:
+        return outcome(VIOLATED, "owner_record_missing_at_revision", **facts)
+    if len(records) > 1:
+        return outcome(UNDECIDED, "locator_names_more_than_one_record", **facts)
+    if undigestible(records[0]) is not None:
+        return outcome(UNDECIDED, "owner_record_has_no_semantic_digest", **facts)
+    facts["owner_record_digest"] = digest(records[0])
+    if facts["owner_record_digest"] != source["digest"]:
+        return outcome(VIOLATED, "source_digest_is_not_the_owner_records", **facts)
+    return outcome(SATISFIED, None, **facts)
+
+
+def _guard_obligation(
+    encoder: LawEncoder | None, binding: LocalSATBinding
+) -> tuple[dict[str, Any], str | None]:
+    """Ask the solver for each branch guard whether any state and input within bounds satisfies it.
+
+    A consistency query cannot show a dead guard while another branch still applies, so the guards
+    are asked for directly. Also returns why the law is unknown when an answer is missing.
+    """
+    if encoder is None:
+        return (
+            _obligation(GUARD_OBLIGATION, UNDECIDED, "no_solver"),
+            SOLVER_UNREGISTERED,
+        )
+    answers = {
+        ref: check_satisfiable(
+            encoder.z3, asked.assertions, rlimit=binding.rlimit, context=asked.context
+        ).status
+        for ref, asked in encoder.guards()
+    }
+    facts = {
+        "guards_unsatisfiable_within_bounds": sorted(
+            ref for ref, answer in answers.items() if answer == UNSAT
+        ),
+        "guards_not_decided": sorted(
+            ref for ref, answer in answers.items() if answer not in (SAT, UNSAT)
+        ),
+    }
+    unqualified = binding.unqualified_reason()
+    if unqualified is not None:
+        return (
+            _obligation(GUARD_OBLIGATION, UNDECIDED, "binding_not_qualified", **facts),
+            unqualified,
+        )
+    if facts["guards_unsatisfiable_within_bounds"]:
+        return (
+            _obligation(GUARD_OBLIGATION, VIOLATED, "a_guard_is_vacuous", **facts),
+            SOLVER_OBLIGATION_UNSATISFIED,
+        )
+    if facts["guards_not_decided"]:
+        return (
+            _obligation(GUARD_OBLIGATION, UNDECIDED, "solver_inconclusive", **facts),
+            SOLVER_INCONCLUSIVE,
+        )
+    return _obligation(GUARD_OBLIGATION, SATISFIED, None, **facts), None
+
+
+def _solver_obligations(
+    law: Mapping[str, Any],
+    schema: Mapping[str, Any],
+    encoder: LawEncoder | None,
+    binding: LocalSATBinding,
+    owner_artifacts: OwnerArtifacts,
+) -> tuple[list[dict[str, Any]], set[str]]:
+    """Every obligation judged for this law, and the typed reasons that keep it from ``pass``."""
+    source = _source_obligation(law, owner_artifacts)
+    guards, reason = _guard_obligation(encoder, binding)
+    judged = [source, guards]
+    known = {SOURCE_OBLIGATION, GUARD_OBLIGATION} | OBLIGATIONS_HELD_BY_CONSTRUCTION
+    judged += [
+        _obligation(name, UNDECIDED, "not_realized_by_this_compiler")
+        for name in schema.get("solver_obligations") or []
+        if name not in known
+    ]
+    reasons = {reason} if reason is not None else set()
+    if any(o["status"] != SATISFIED for o in judged if o is not guards):
+        reasons.add(SOLVER_OBLIGATION_UNSATISFIED)
+    return judged, reasons
+
+
+# --- one law ----------------------------------------------------------------------------------
+
+
 def judge_law(
     document: Any,
     schema: Mapping[str, Any],
     solver: StageSolver,
     binding: LocalSATBinding,
     z3: Any | None,
+    owner_artifacts: OwnerArtifacts | None = None,
 ) -> dict[str, Any]:
     """One law's result and one record per query, each with the validation receipt fields.
 
     A document the schema rejects is ``invalid`` whether or not the binding is qualified, and never
-    reaches the solver.
+    reaches the solver. *owner_artifacts* holds the owner bytes the law's source digest is compared
+    with. ``#result_mapping.law_result`` gives a source that differs, or a missing record, no result
+    of its own; both fall under its "Otherwise UNKNOWN".
     """
     violations = law_ir_violations(document, schema)
     declared = document.get("law_ir_digest") if isinstance(document, Mapping) else None
@@ -514,14 +677,17 @@ def judge_law(
         judged["evidence"]["declared_variables_digest"] = variables_digest
         queries.append({**record, **judged})
     blockers = pass_blockers(document)
+    obligations, unmet = _solver_obligations(
+        law, schema, encoder, binding, owner_artifacts or {}
+    )
     results = {q["result"] for q in queries}
     if FAIL in results:
         result = FAIL
-    elif results == {PASS} and not blockers:
+    elif results == {PASS} and not blockers and not unmet:
         result = PASS
     else:
         result = UNKNOWN
-    reasons = {r for q in queries for r in q["unknown_reasons"]}
+    reasons = {r for q in queries for r in q["unknown_reasons"]} | unmet
     if blockers:
         reasons.add(LAW_RESULT_CEILING)
     return {
@@ -534,6 +700,7 @@ def judge_law(
                 q["applicable_constraint_refs"][0]: q["result"] for q in queries
             },
             "pass_blockers": blockers,
+            "solver_obligations": obligations,
             "declared_variables_digest": variables_digest,
         },
         "queries": queries,
@@ -583,7 +750,11 @@ def laws_validator(
             evidence["detail"] = (
                 f"{Z3_DISTRIBUTION}=={Z3_PINNED_VERSION} is not installed"
             )
-        laws = [judge_law(d, law_ir_schema, solver, binding, z3) for d in documents]
+        owner_artifacts = subject.get(LAW_OWNER_ARTIFACTS) or {}
+        laws = [
+            judge_law(d, law_ir_schema, solver, binding, z3, owner_artifacts)
+            for d in documents
+        ]
         evidence["laws"] = laws
         results = {law["result"] for law in laws}
         result = next(r for r in _SEVERITY if r in results)

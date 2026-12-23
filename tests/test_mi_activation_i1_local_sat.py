@@ -18,7 +18,7 @@ from pathlib import Path
 import law_ir_authority as authority
 import pytest
 import yaml
-from law_ir_oracle import door_law, with_digest
+from law_ir_oracle import DOOR_ARTIFACT, door_artifacts, door_law, with_digest
 
 from l9_semantic_compiler.engine import local_sat
 from l9_semantic_compiler.engine.canonical import digest
@@ -55,6 +55,7 @@ from l9_semantic_compiler.engine.solver_profile import (
     PASS,
     SOLVER_CATALOG,
     SOLVER_INCONCLUSIVE,
+    SOLVER_OBLIGATION_UNSATISFIED,
     SOLVER_PROFILE_AUTHORITY_REVISION,
     SOLVER_UNREGISTERED,
     UNKNOWN,
@@ -97,13 +98,14 @@ def _admitted_binding():
     )
 
 
-def _judge(document, binding=None, z3m=z3):
+def _judge(document, binding=None, z3m=z3, artifacts=None):
     return judge_law(
         document,
         SCHEMA,
         authority.laws_solver(),
         binding or authority.unadmitted_qualified_binding(),
         z3m,
+        door_artifacts() if artifacts is None else artifacts,
     )
 
 
@@ -436,6 +438,157 @@ def test_a_law_passes_only_with_every_witness_and_no_ceiling():
         ]
 
 
+def _obligation(record, name):
+    return next(
+        o for o in record["evidence"]["solver_obligations"] if o["obligation"] == name
+    )
+
+
+def test_every_solver_obligation_of_the_schema_is_accounted_for():
+    judged = {local_sat.SOURCE_OBLIGATION, local_sat.GUARD_OBLIGATION}
+    by_construction = local_sat.OBLIGATIONS_HELD_BY_CONSTRUCTION
+    assert judged | by_construction == set(SCHEMA["solver_obligations"])
+    assert not judged & by_construction
+
+
+@needs_z3
+def test_a_law_whose_source_was_never_compared_does_not_pass():
+    document = door_law()
+    document["law"]["source"] |= {
+        "artifact": "no/such/file.yaml",
+        "digest": "sha256:" + "f" * 64,
+    }
+    record = _judge(with_digest(document))
+    assert {q["result"] for q in record["queries"]} == {PASS}
+    assert record["evidence"]["pass_blockers"] == []
+    assert record["result"] == UNKNOWN
+    assert record["unknown_reasons"] == [SOLVER_OBLIGATION_UNSATISFIED]
+    source = _obligation(record, local_sat.SOURCE_OBLIGATION)
+    assert (source["status"], source["finding"]) == (
+        "undecided",
+        "owner_artifact_not_supplied",
+    )
+    assert _judge(door_law(), artifacts={})["result"] == UNKNOWN
+
+
+@needs_z3
+@pytest.mark.parametrize(
+    ("raw", "locator", "status", "finding"),
+    [
+        (DOOR_ARTIFACT, "laws[id=door]", "satisfied", None),
+        (None, "laws[id=door]", "violated", "owner_artifact_missing_at_revision"),
+        (
+            DOOR_ARTIFACT.replace(b"at most once", b"twice"),
+            "laws[id=door]",
+            "violated",
+            "source_digest_is_not_the_owner_records",
+        ),
+        (DOOR_ARTIFACT, "laws", "violated", "source_digest_is_not_the_owner_records"),
+        *[
+            (raw, locator, "violated", "owner_record_missing_at_revision")
+            for raw, locator in (
+                (DOOR_ARTIFACT, "laws[id=gate]"),
+                (DOOR_ARTIFACT, "rules[id=door]"),
+                (b"- id: door\n", "laws"),
+                (b"laws: {id: door}\n", "laws[id=door]"),
+            )
+        ],
+        *[
+            (DOOR_ARTIFACT, locator, "undecided", "locator_form_not_supported")
+            for locator in ("laws[0]", "$.laws", "laws[id=door].statement", "laws\n[")
+        ],
+        *[
+            (raw, "laws[id=door]", "undecided", "owner_artifact_unreadable")
+            for raw in (b"", b"laws: [", b"\xff", b"laws: !!timestamp x")
+        ],
+        (
+            DOOR_ARTIFACT + b"- id: door\n",
+            "laws[id=door]",
+            "undecided",
+            "locator_names_more_than_one_record",
+        ),
+        *[
+            (raw, "laws", "undecided", "owner_record_has_no_semantic_digest")
+            for raw in (
+                b"laws: 2026-12-23\n",
+                b"laws: {1: x}\n",
+                b"laws: &a [*a]\n",
+                b'laws: "\\ud800"\n',
+            )
+        ],
+    ],
+)
+def test_the_source_digest_is_compared_with_the_owner_record(
+    raw, locator, status, finding
+):
+    document = door_law()
+    document["law"]["source"]["locator"] = locator
+    record = _judge(with_digest(document), artifacts=door_artifacts(raw))
+    source = _obligation(record, local_sat.SOURCE_OBLIGATION)
+    assert (source["status"], source["finding"]) == (status, finding)
+    assert record["result"] == (PASS if status == "satisfied" else UNKNOWN)
+    if raw is not None:
+        assert source["owner_artifact_digest"] == (
+            "sha256:" + hashlib.sha256(raw).hexdigest()
+        )
+
+
+@needs_z3
+def test_a_violated_law_fails_whatever_its_source():
+    """``law_result``: FAIL if any query is FAIL."""
+    weakened = authority.foundation("positive/state_fence_001.law_ir.yaml")
+    record = _judge(weakened, artifacts={})
+    assert record["result"] == FAIL
+    source = _obligation(record, local_sat.SOURCE_OBLIGATION)
+    assert source["status"] == "undecided"
+
+
+@needs_z3
+def test_a_guard_no_bounded_state_satisfies_is_named_and_the_law_does_not_pass():
+    """Another branch still applies, so the law's consistency query cannot show the dead guard."""
+    document = door_law()
+    door = document["transitions"][0]
+    dead = {**door["branches"][1], "id": "never"}
+    dead["guard"] = {
+        "op": "gt",
+        "args": [{"var": "count", "at": "pre"}, {"const": 2}],
+    }
+    door["branches"].append(dead)
+    record = _judge(with_digest(document))
+    assert record["evidence"]["query_results"]["q_cons"] == PASS
+    assert {q["result"] for q in record["queries"]} == {PASS}
+    assert record["result"] == UNKNOWN
+    assert record["unknown_reasons"] == [SOLVER_OBLIGATION_UNSATISFIED]
+    guards = _obligation(record, local_sat.GUARD_OBLIGATION)
+    assert guards["status"] == "violated"
+    assert guards["guards_unsatisfiable_within_bounds"] == [
+        "transition:door/branch:never"
+    ]
+    assert _obligation(_judge(door_law()), local_sat.GUARD_OBLIGATION) == {
+        "obligation": local_sat.GUARD_OBLIGATION,
+        "status": "satisfied",
+        "finding": None,
+        "guards_unsatisfiable_within_bounds": [],
+        "guards_not_decided": [],
+    }
+
+
+@needs_z3
+def test_an_obligation_a_later_schema_adds_keeps_the_law_unknown():
+    schema = {**SCHEMA, "solver_obligations": [*SCHEMA["solver_obligations"], "new"]}
+    record = judge_law(
+        door_law(),
+        schema,
+        authority.laws_solver(),
+        authority.unadmitted_qualified_binding(),
+        z3,
+        door_artifacts(),
+    )
+    assert record["result"] == UNKNOWN
+    assert record["unknown_reasons"] == [SOLVER_OBLIGATION_UNSATISFIED]
+    assert _obligation(record, "new")["finding"] == "not_realized_by_this_compiler"
+
+
 @needs_z3
 def test_a_vacuous_proof_fails_through_its_witness_query():
     document = door_law()
@@ -506,7 +659,8 @@ def test_resource_limits_are_unknown_never_a_verdict():
 
 def _stage(binding, *documents, schema=SCHEMA, **options):
     return laws_validator(binding, lambda: schema, **options)(
-        authority.laws_solver(), {"law_documents": list(documents)}
+        authority.laws_solver(),
+        {"law_documents": list(documents), "law_owner_artifacts": door_artifacts()},
     )
 
 
@@ -697,6 +851,22 @@ def test_no_lock_makes_production_take_a_qualified_binding(monkeypatch, tmp_path
         qualified
     )
     assert judged(lock).unknown_reason == SOLVER_UNREGISTERED
+
+
+def test_the_product_build_judge_hands_the_owner_artifacts_to_the_stage(monkeypatch):
+    lock = _lock(monkeypatch, *STAGE_CATALOGS, "binding_catalog.yaml", LAW_IR_SCHEMA)
+    for artifacts, status in ((None, "undecided"), (door_artifacts(), "satisfied")):
+        v = judge_product_build(
+            registry_from_lock(lock, ROOT),
+            gate={},
+            conformance_record={},
+            law_documents=[door_law()],
+            law_owner_artifacts=artifacts,
+        )[CANONICAL_STAGE_IDS.index("laws")]
+        assert (v.result, v.unknown_reason) == (UNKNOWN, BINDING_CAPABILITY_UNKNOWN)
+        (law,) = v.evidence["laws"]
+        source = _obligation(law, local_sat.SOURCE_OBLIGATION)
+        assert source["status"] == status
 
 
 def test_a_lock_without_the_law_sources_says_so(monkeypatch):

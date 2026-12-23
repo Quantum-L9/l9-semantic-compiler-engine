@@ -285,6 +285,15 @@ def _not_json(value: Any) -> str | None:
     return None
 
 
+def undigestible(value: Any) -> str | None:
+    """Why *value* has no semantic digest here, or None: a bounded check that never raises."""
+    if _depth(value) > MAX_DEPTH:
+        return f"it nests deeper than {MAX_DEPTH} levels"
+    if node_count(value) > MAX_NODES:
+        return f"it holds more than {MAX_NODES} nodes"
+    return _not_json(value)
+
+
 def law_ir_digest(document: Mapping[str, Any]) -> str:
     """The digest of the normal form; *document* has the shape the schema declares."""
     if _depth(document) > MAX_DEPTH:

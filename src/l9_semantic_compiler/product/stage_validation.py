@@ -38,7 +38,13 @@ from typing import Any
 
 from ..engine.errors import SemanticCompilerError
 from ..engine.law_ir import LAW_IR_SCHEMA
-from ..engine.local_sat import LAW_DOCUMENTS, LocalSATBinding, laws_validator
+from ..engine.local_sat import (
+    LAW_DOCUMENTS,
+    LAW_OWNER_ARTIFACTS,
+    LocalSATBinding,
+    OwnerArtifacts,
+    laws_validator,
+)
 from ..engine.solver_profile import (
     FAIL,
     INPUTS_UNRESOLVED,
@@ -329,13 +335,19 @@ def judge_product_build(
     conformance_record: Mapping[str, Any],
     provider_inputs: Mapping[str, Any] | None = None,
     law_documents: Sequence[Mapping[str, Any]] = (),
+    law_owner_artifacts: OwnerArtifacts | None = None,
 ) -> tuple[StageVerdict, ...]:
-    """One verdict per canonical stage; the same subject is shown to every stage's validator."""
+    """One verdict per canonical stage; the same subject is shown to every stage's validator.
+
+    *law_owner_artifacts* holds the owner bytes each law's source digest is compared with. A law
+    whose owner record is not among them never passes.
+    """
     subject = {
         "gate": dict(gate),
         "conformance_record": dict(conformance_record),
         "provider_compatibility": dict(provider_inputs or {}),
         LAW_DOCUMENTS: list(law_documents),
+        LAW_OWNER_ARTIFACTS: dict(law_owner_artifacts or {}),
     }
     if registry.profile is None:
         return tuple(

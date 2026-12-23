@@ -16,7 +16,7 @@ bounds state and input only, and the transition fixes every observation to its v
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -84,6 +84,23 @@ class LawEncoder:
         if kind == BOUNDED_REACHABILITY:
             return self._reachability(query)
         return self._single_step(query)
+
+    def guards(self) -> Iterator[tuple[str, EncodedQuery]]:
+        """Each branch guard over one bounded pre-state and input, by its element reference."""
+        for name, transition in self.transitions.items():
+            for branch in transition["branches"]:
+                self.context = self.z3.Context()
+                pre, post = self.declare("state", "s0"), self.declare("state", "s1")
+                step = self.step(0, pre, post)
+                assertions = (
+                    self.bounds(pre),
+                    self.bounds(step.inputs),
+                    self.expression(branch["guard"], step),
+                )
+                yield (
+                    f"transition:{name}/branch:{branch['id']}",
+                    EncodedQuery(self.context, assertions, lambda model: {}),
+                )
 
     # --- query kinds -------------------------------------------------------------------------
 

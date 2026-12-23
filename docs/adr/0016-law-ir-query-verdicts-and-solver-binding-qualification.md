@@ -33,7 +33,7 @@ Semantic Foundation v3.62.0 (`218057b0`).
    solver input.
 3. **Results follow `result_mapping`**, in one place (`local_sat.query_result`, `judge_law`): one
    record per query and one for the law, each with the `l9.receipt/validation@1` fields. The law
-   passes only when no ceiling applies and every query passes.
+   passes only when no ceiling applies, every query passes and decision 8 leaves nothing open.
 4. **The binding is read from the admitted catalog entry.** Identity, admission and qualification
    are not arguments and not constants. A capability counts as resolved only with status `provided`,
    a vendor citation and an executed runtime qualification, the way `l9.binding/provider/mongodb@1`
@@ -47,6 +47,22 @@ Semantic Foundation v3.62.0 (`218057b0`).
 7. **The only qualified binding is in the tests** (`tests/law_ir_authority.py`,
    `unadmitted_qualified_catalog`). Production reads the binding from the lock's pinned bytes, and no
    lock can carry that document under the compiler's pin.
+
+8. **Every entry of `solver_obligations` is accounted for.** A law with one that is undecided or
+   violated is never `pass`; the law record names it under `evidence.solver_obligations`, with the
+   typed reason `solver_obligation_unsatisfied` where no other reason explains it.
+
+   | Obligation | How |
+   |---|---|
+   | The source digest equals the semantic digest of the owner record at its revision | Decided from owner bytes the caller supplies (`law_owner_artifacts`, keyed by owner, artifact and revision). Without them it is undecided |
+   | A guard unsatisfiable within bounds is vacuous and is reported | The solver is asked for each branch guard. A `consistency` query cannot show a dead guard while another branch applies |
+   | Every query result is a validation receipt, and unknown is never pass | Holds by construction |
+   | No result is pass with an `unbounded_domain` entry; a `bounded_reachability` UNSAT is never pass | Holds by construction for the law. For a `consistency` query see "Not decided here" |
+   | An entry a later schema adds | Undecided until this compiler realizes it |
+
+   A source digest that differs, and a record or artifact that is missing at the revision, make the
+   law `unknown`, not `invalid`: `law_result` gives them no result of their own, so its "Otherwise
+   UNKNOWN" applies. A `fail` stays `fail`.
 
 ## Consequences
 
@@ -65,7 +81,19 @@ Semantic Foundation v3.62.0 (`218057b0`).
 ## Not decided here
 
 - Whether the binding is qualified: `Quantum-L9/.github`.
-- How a product supplies law documents, and who derives them. No admitted field exists.
+- How a product supplies law documents and the owner bytes they are compared with, and who derives
+  the documents. No admitted field exists. Whoever supplies the bytes answers for them being the
+  owner's at that revision; the bytes cannot show it.
+- The grammar of `law.source.locator`. The schema states none. The compiler reads the two forms the
+  Foundation's specimens use, `field` and `field[id=value]`; any other leaves the source undecided.
+- Whether a law whose source digest is wrong is `invalid`. `error_taxonomy.yaml` has
+  `INVALID_SOURCE` and `STALE_SOURCE` with that result, and the law-ir schema does not use them.
+- The digests of `law.supporting`. No obligation names them, so they are not compared.
+- Whether a `consistency` SAT may be `pass` in a law with an `unbounded_domain` entry:
+  `result_mapping.verdicts` says yes and `solver_obligations` says no result is. The compiler follows
+  `result_mapping`; the law is `unknown` either way.
+- Whether the declared bounds are as wide as the owner law's domain. `bounds_escape` says the
+  document alone cannot decide it, and no obligation asks the solver to.
 
 ## Evidence
 
