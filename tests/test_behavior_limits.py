@@ -447,3 +447,43 @@ def test_what_an_interpreter_cannot_hold_is_a_typed_refusal_that_names_the_place
     assert refused.value.diagnostics["construct"] == place
     assert refused.value.diagnostics["error"] == "RecursionError"
     assert checked.value.diagnostics["stage"] == "behavior_contract_violations"
+
+
+def test_every_document_the_check_accepts_has_a_digest_and_is_lowered_or_refused():
+    """One text at a time replaced by text that is hard to carry, in every place of a document."""
+    hard = ("", "\0", "\ud800", "\udc00x", "é\u2028\U0001f600", "\n", "a" * 5000)
+
+    def places(node: Any, path: tuple = ()) -> Iterator[tuple]:
+        if isinstance(node, dict):
+            for key, child in node.items():
+                yield (*path, key)
+                yield from places(child, (*path, key))
+        elif isinstance(node, list):
+            for index, child in enumerate(node):
+                yield from places(child, (*path, index))
+
+    accepted = 0
+    for name in ("slot.reconcile", "coverage.judge"):
+        for path in places(document(name)):
+            for text in hard:
+                for as_key in (False, True):
+                    found = document(name)
+                    parent = found
+                    for step in path[:-1]:
+                        parent = parent[step]
+                    if as_key:
+                        parent[text] = parent.pop(path[-1])
+                    elif isinstance(parent[path[-1]], str):
+                        parent[path[-1]] = text
+                    else:
+                        continue
+                    if bc.behavior_contract_violations(found, SCHEMA):
+                        continue
+                    accepted += 1
+                    assert digest(found).startswith("sha256:")
+                    try:
+                        source, _ = lower(found)
+                    except SemanticCompilerError:
+                        continue
+                    compile(source, "<b>", "exec")
+    assert accepted > 50

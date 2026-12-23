@@ -107,6 +107,9 @@ _GRANT_FIELDS = frozenset(
     }
 )
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
+# No coordinate or identifier holds one; free text and constants may.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_BYTE_ORDER_MARK = "\ufeff"
 _COMPARES = re.compile(rf"{_NAME.pattern}\.{_NAME.pattern}")
 _RESERVED_PARAMETERS = ("writes", "self")
 # Line breaks in YAML 1.1 and content in YAML 1.2.
@@ -371,6 +374,8 @@ def load_behavior_document(raw: bytes, *, source: str) -> dict[str, Any]:
     """The one mapping *raw* states, or a typed refusal naming the rule it breaks."""
     try:
         text = raw.decode("utf-8")
+        if text.startswith(_BYTE_ORDER_MARK):
+            raise _unreadable(source, "the document has a byte order mark", SHAPE)
         if any(char in text for char in _BREAKS_OF_YAML_1_1):
             raise _unreadable(
                 source, "U+0085, U+2028 or U+2029 is not escaped", R_ONE_READING
@@ -398,8 +403,13 @@ def _open_world(descriptor: Any) -> bool:
 
 
 def _closed(value: Any, descriptor: Any, path: str) -> Iterator[Violation]:
-    """Fields the schema does not name, and optional fields stated as null."""
+    """What the open-world interpreter lets through: fields the schema does not name, optional fields
+    stated as null, and a control character in a coordinate."""
     if not isinstance(descriptor, Mapping):
+        return
+    if descriptor.get("type") == "semantic_ref" and isinstance(value, str):
+        if _CONTROL.search(value):
+            yield Violation(SHAPE, path, "the coordinate holds a control character")
         return
     if descriptor.get("type") == "object" and isinstance(value, Mapping):
         if _open_world(descriptor):
@@ -1463,6 +1473,21 @@ def _shape_details(document: Any, schema: Mapping[str, Any]) -> list[Violation]:
     return found
 
 
+def _is_unicode(document: Any) -> bool:
+    """Whether no key and no value holds a lone surrogate, which is no text and has no digest. Iterative."""
+    pending = [document]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, Mapping):
+            pending.extend(node.keys())
+            pending.extend(node.values())
+        elif isinstance(node, list):
+            pending.extend(node)
+        elif isinstance(node, str) and not is_text(node):
+            return False
+    return True
+
+
 def _within_limits(document: Any) -> bool:
     """Whether a parsed document keeps the limits the loader applies to a text. Iterative."""
     count = 1
@@ -1509,6 +1534,8 @@ def behavior_contract_violations(
     if not _within_limits(document):
         detail = f"more than {MAX_NODES} nodes or {MAX_DEPTH} levels"
         return [Violation(R_LIMITS, "$", detail)]
+    if not _is_unicode(document):
+        return [Violation(SHAPE, "$", "a text holds a lone surrogate")]
     shape = _shape_details(document, schema)
     if shape:
         return shape

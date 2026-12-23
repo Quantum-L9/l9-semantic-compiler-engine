@@ -1038,8 +1038,8 @@ def test_a_module_imports_only_the_standard_library_and_nothing_that_reads_the_w
 def test_product_text_only_ever_becomes_a_constant():
     hostile = '"""); import os; os.system("x") #\n{}\\'
     found = _pure([_input("x", "string", path=[hostile])], {"const": hostile})
-    found["operation"]["ref"] = hostile
-    found["contract"]["ref"] = hostile
+    # A coordinate holds no control character; everything else of the text is as hostile there.
+    found["operation"]["ref"] = found["contract"]["ref"] = hostile.replace("\n", " ")
     result = _run(found, {hostile: "a"})
     assert result.value == {"v": hostile}
     tree = ast.parse(pb.render_python_behavior(_payload(found)))

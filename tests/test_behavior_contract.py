@@ -108,6 +108,12 @@ def _doubling(lines: int) -> bytes:
         pytest.param(b"", bc.SHAPE, id="empty"),
         pytest.param(b"a: [1\n", bc.SHAPE, id="not-yaml"),
         pytest.param(b"\xff\xfe", bc.SHAPE, id="not-utf-8"),
+        pytest.param("a: 1\n".encode("utf-16"), bc.SHAPE, id="utf-16"),
+        pytest.param("a: 1\n".encode("utf-16-le"), bc.SHAPE, id="utf-16-le"),
+        pytest.param(b"\xef\xbb\xbfa: 1\n", bc.SHAPE, id="byte-order-mark"),
+        pytest.param(b'"\\udc00": 1\n', bc.SHAPE, id="lone-surrogate-in-a-key"),
+        pytest.param(b"a: 0001-01-01 00:00:00+23:00\n", bc.R_ONE_READING, id="no-date"),
+        pytest.param(b"a: 2030-13-45\n", bc.R_ONE_READING, id="no-such-day"),
     ],
 )
 def test_ambiguous_oversized_and_non_json_documents_are_refused(raw, rule):
@@ -264,6 +270,56 @@ def test_a_grant_field_is_named_by_its_own_rule():
 def test_an_optional_field_stated_as_null_breaks_the_shape():
     found = document("slot.revise")
     found["outcomes"][0]["reason_code"] = None
+    assert _rules(found) == {bc.SHAPE}
+
+
+def _set(found, path, value):
+    for step in path[:-1]:
+        found = found[step]
+    found[path[-1]] = value
+
+
+@pytest.mark.parametrize("char", ["\x00", "\t", "\n", "\x1f", "\x7f"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("contract", "ref"),
+        ("contract", "owner"),
+        ("contract", "source", "locator"),
+        ("operation", "ref"),
+        ("operation", "problem_contract_ref"),
+        ("ports", 0, "port_ref"),
+        ("effects", 0, "reconciled_by"),
+    ],
+)
+def test_a_coordinate_holds_no_control_character(path, char):
+    found = document("slot.revise")
+    _set(found, path, f"example{char}x")
+    assert _rules(found) == {bc.SHAPE}
+
+
+def test_free_text_and_constants_may_hold_a_control_character():
+    found = document("slot.revise")
+    found["contract"]["statement"] = "one\n\x00\x7f two"
+    invalid = next(o for o in found["outcomes"] if o["id"] == "invalid_request")
+    invalid["result"]["record"]["note\n"] = {"const": "\t\x00"}
+    assert _rules(found) == set()
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("contract", "statement"), "a\ud800"),
+        (("contract", "ref"), "example.behavior/a\udfff@1"),
+        (("outcomes", 0, "result"), {"record": {"\ud800": {"const": 1}}}),
+        (("outcomes", 0, "result"), {"const": "\ud83d"}),
+        (("contract", "\udc00"), 1),
+    ],
+)
+def test_no_text_of_a_document_holds_a_lone_surrogate(path, value):
+    """Judged on a parsed document too: it could not be digested."""
+    found = document("slot.revise")
+    _set(found, path, value)
     assert _rules(found) == {bc.SHAPE}
 
 
