@@ -874,6 +874,24 @@ def test_a_contract_changed_after_stage_14_refuses_the_package(
     assert STALE in {v["rule"] for v in refused.value.diagnostics["violations"]}
 
 
+@pytest.mark.parametrize("part", ["maps", "rules"])
+def test_a_binding_whose_text_changed_is_refused(built, part):
+    """The maps are prose, so a text this lowering was not written against is never lowered."""
+    catalog = copy.deepcopy(built.candidate.authority.binding_catalog)
+    (binding,) = [b for b in catalog["bindings"] if b["id"] == sbd.BINDING]
+    if part == "maps":
+        binding["maps"]["generated_behavior"] += " Each outcome is a success."
+    else:
+        binding["rules"].append("a_rule_this_lowering_does_not_know")
+    changed = replace(
+        built.candidate,
+        authority=replace(built.candidate.authority, binding_catalog=catalog),
+    )
+    with pytest.raises(LoweringUnavailable) as refused:
+        _package(built, candidate=changed)
+    assert refused.value.diagnostics["binding_ref"] == sbd.BINDING
+
+
 def test_the_largest_documents_are_built_whatever_stack_the_caller_has(
     tmp_path, authority, foundation
 ):
@@ -1053,6 +1071,8 @@ def _renamed(new: str):
         ("bump-counter", LoweringUnavailable),
         ("counter.bump", LoweringUnavailable),
         ("class", LoweringUnavailable),
+        ("async", LoweringUnavailable),
+        ("None", LoweringUnavailable),
         ("core", AmbiguousSemantics),
         ("api", AmbiguousSemantics),
         ("GENERATED_BEHAVIOR", AmbiguousSemantics),

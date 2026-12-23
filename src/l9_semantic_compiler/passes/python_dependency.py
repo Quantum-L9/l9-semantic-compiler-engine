@@ -89,6 +89,7 @@ from .python_node import (
     _emit_module,
     _is_identifier,
     misread_names,
+    require_behavior_target,
     split_coordinate,
 )
 from .repository_operations import PYPROJECT_BINDING, render_pyproject
@@ -222,7 +223,9 @@ def _admit(ir: Mapping[str, Any], binding: Mapping[str, Any]) -> None:
             diagnostics={"blockers": [b.get("obligation_ref") for b in blockers]},
         )
     contracts = (ir.get("provenance") or {}).get("behavior_contracts") or []
-    if contracts and not (binding.get("maps") or {}).get(GENERATED_BEHAVIOR_MAP):
+    if (binding.get("maps") or {}).get(GENERATED_BEHAVIOR_MAP):
+        require_behavior_target(binding)
+    elif contracts:
         # The binding maps no behavior construct.
         raise LoweringUnavailable(
             "no dependency-package lowering exists for a behavior contract",
