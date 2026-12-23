@@ -47,6 +47,7 @@ from ..passes.semantic_ir import construct_semantic_ir
 from ..passes.structural import structurally_validate
 from ..passes.structural_requirements import (
     STRUCTURAL_REQUIREMENTS_SCHEMA,
+    read_document,
     require_document,
 )
 from ..passes.templated_text import PINNED_TARGETS
@@ -57,7 +58,6 @@ from ..passes.validate import (
     validate_profile,
     validate_seed,
 )
-from .candidate_authority import strict_candidate_preflight
 from .canonical import (
     atomic_write_if_changed_bytes,
     atomic_write_immutable_bytes,
@@ -91,6 +91,7 @@ from .models import (
     SemanticIR,
     TargetIR,
 )
+from .own_stack import own_stack
 from .owned_regions import materialize_artifact_bytes
 from .receipts import emit_receipt, validate_receipt_document
 from .registry import (
@@ -746,7 +747,7 @@ class SemanticCompiler:
     ) -> CompilationResult:
         """Strict compile API. Semantic failures raise typed SemanticCompilerError exceptions."""
         tracker: dict[str, Any] = {"pass_ref": "P0.parsing", "passes": []}
-        return self._compile_impl(request, registry=registry, tracker=tracker)
+        return self._run(request, registry=registry, tracker=tracker)
 
     def compile_outcome(
         self,
@@ -757,7 +758,7 @@ class SemanticCompiler:
         """Canonical machine outcome API. Failures are returned as typed workflow results."""
         tracker: dict[str, Any] = {"pass_ref": "P0.parsing", "passes": []}
         try:
-            return self._compile_impl(request, registry=registry, tracker=tracker)
+            return self._run(request, registry=registry, tracker=tracker)
         except SemanticCompilerError as exc:
             failure = build_failure(
                 error=exc,
@@ -773,6 +774,19 @@ class SemanticCompiler:
                 diagnostics["recovery"] = stage_session.report(tracker["passes"])
                 failure = replace(failure, diagnostic_coordinates=diagnostics)
             return failure
+
+    def _run(
+        self,
+        request: CompilationRequest,
+        *,
+        registry: SemanticRegistry | None,
+        tracker: dict[str, Any],
+    ) -> CompilationResult:
+        run = self._compile_impl
+        if self.structural_candidate is not None:
+            # Its documents may nest as deep as their schema allows, whoever calls the compiler.
+            run = own_stack(run)
+        return run(request, registry=registry, tracker=tracker)
 
     def _compile_impl(
         self,
@@ -878,9 +892,18 @@ class SemanticCompiler:
                 )
             return ArtifactPlan(value["schema"], tuple(artifacts))
 
+        structural = self.structural_candidate
+        enforcing_binding = structural.binding if structural is not None else None
+
         def p0():
             check_preconditions(req)
+            if structural is not None:
+                path = Path(request.semantic_spec_path)
+                strict = read_document(str(path), path.read_bytes())
             loaded = load_document(request.semantic_spec_path)
+            # A repeated key would let the compiled requirement differ from the reviewed text.
+            if structural is not None and strict != loaded.document:
+                raise RevisionMismatch("semantic spec changed while it was read")
             if loaded.digest != request.semantic_spec_digest:
                 raise RevisionMismatch(
                     f"semantic spec digest mismatch: expected {request.semantic_spec_digest}, got {loaded.digest}",
@@ -896,9 +919,6 @@ class SemanticCompiler:
         loaded, parsed = self._at(tracker, "P0.parsing", p0)
         record_pass("P0.parse", "parsing", loaded.document, parsed)
 
-        structural = self.structural_candidate
-        enforcing_binding = structural.binding if structural is not None else None
-
         def p1():
             validate_profile(request.compilation_profile)
             if structural is None:
@@ -909,12 +929,6 @@ class SemanticCompiler:
                     f"the pending-admission gate compiles only {STRUCTURAL_REQUIREMENTS_SCHEMA}",
                     diagnostics={"schema": parsed["schema"]},
                 )
-            # A repeated key would let the compiled requirement differ from the reviewed text.
-            strict = strict_candidate_preflight(
-                str(loaded.path), loaded.path.read_bytes()
-            )
-            if strict != loaded.document:
-                raise RevisionMismatch("semantic spec changed while it was read")
             require_document(parsed, structural.schema)
 
         self._at(tracker, "P1.contract_validation", p1)

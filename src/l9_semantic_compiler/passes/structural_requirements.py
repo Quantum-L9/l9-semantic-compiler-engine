@@ -16,6 +16,7 @@ import re
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+from ..engine.candidate_authority import strict_candidate_preflight
 from ..engine.canonical import canonical_json, digest
 from ..engine.errors import InvalidSpec, UnknownSemanticOperator
 from .validate import schema_violations
@@ -599,9 +600,28 @@ def document_violations(document: Any, schema: Mapping[str, Any]) -> list[Violat
     return out
 
 
+def read_document(path: str, raw: bytes) -> Any:
+    """The exact document of *raw*, refused if it is ambiguous or past the bounds of its schema.
+
+    The bounds come before any other check: nothing may digest or walk a document first, because a
+    few hundred bytes of aliases can stand for more values than fit in memory.
+    """
+    # A scalar is one level below the container that holds it, and one level more lets the rule of
+    # the schema refuse the first document that is too deep.
+    document = strict_candidate_preflight(
+        path, raw, max_depth=MAX_DEPTH + 2, max_aliases=MAX_NODES
+    )
+    problem = _bound_problem(document)
+    _refuse([problem] if problem else [])
+    return document
+
+
 def require_document(document: Any, schema: Mapping[str, Any]) -> None:
     """A valid document, or a typed refusal naming every broken rule and where."""
-    violations = document_violations(document, schema)
+    _refuse(document_violations(document, schema))
+
+
+def _refuse(violations: list[Violation]) -> None:
     if violations:
         raise InvalidSpec(
             "the document is not a valid l9.structural-requirements-ir/v1",

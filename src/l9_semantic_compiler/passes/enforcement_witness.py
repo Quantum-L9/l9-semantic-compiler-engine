@@ -51,12 +51,13 @@ _MATCHING_STEP = 2
 MAX_VALUES = 80
 _ANCHORS = 12
 _DEPTH = 4
+_DEEP = 60  # steps of a path past which values are derived from the bottom up
 
 NO_INSTANCE = "no_deciding_instance"
 OVER_SIZE = "instance_over_size_bound"
 OVER_BUDGET = "work_budget_spent"
 OVER_MATCHING = "pattern_work_unbounded"
-OVER_NESTING = "nesting_over_validator_depth"
+OVER_NESTING = "nesting_over_stack_depth"
 
 _ANY: dict[str, Any] = {"type": "any"}
 _FOREIGN: tuple[Any, ...] = ("a", 1, 1.5, True, None, [], {}, ["a"], {"a": 1})
@@ -486,7 +487,7 @@ class _Search:
             self.memo[key] = []  # a definition cycle met again yields nothing new
             try:
                 self.memo[key] = self._found(shape, depth)
-            except _OutOfReach:
+            except (_OutOfReach, RecursionError):
                 del self.memo[key]
                 raise
         return self.memo[key]
@@ -1206,6 +1207,8 @@ def witness_enforcement(
                 return attempt()
         except _OutOfReach as stop:
             return stop
+        except RecursionError:
+            return _OutOfReach(OVER_NESTING)
 
     def same_meaning(scope: _Scope) -> None:
         # The rendering starts from the normal form, so the document itself is the judge here.
@@ -1217,7 +1220,16 @@ def witness_enforcement(
                     first_divergence={"path": "$", "kind": "normal_form_mismatch"},
                 )
 
-    whole = shared(for_document, lambda: _opened(search, judge, shapes, schema, "$"))
+    # The deepest shapes first: a parent finds its parts derived, and a wide root starves nothing.
+    nodes = sorted(_nodes(shapes), key=lambda node: -len(node[0]))
+
+    def open_whole() -> Any:
+        if len(nodes[0][0]) > _DEEP:
+            for _, shape in nodes:
+                search.values(shape)
+        return _opened(search, judge, shapes, schema, "$")
+
+    whole = shared(for_document, open_whole)
     if isinstance(whole, _Scope):
         shared(CONSTRUCT_STEPS, lambda: same_meaning(whole))
     witnessed: dict[str, list[dict[str, str]]] = {
@@ -1244,8 +1256,7 @@ def witness_enforcement(
             return _OutOfReach(NO_INSTANCE)
         return scope.witness(("root",), same, name)
 
-    # The deepest shapes first: they are the small ones, and a wide root must not starve them.
-    for path, shape in sorted(_nodes(shapes), key=lambda node: -len(node[0])):
+    for path, shape in nodes:
         at_path = location(path)
         rendered = _rendered_at(schema, path, binding)
         local: Any = whole

@@ -195,7 +195,7 @@ def _bad(message: str, path: str) -> None:
     raise InvalidSpec(message, diagnostics={"path": path})
 
 
-def _yaml_preflight(text: str, path: str) -> Any:
+def _yaml_preflight(text: str, path: str, max_depth: int, max_aliases: int) -> Any:
     # Event-level bounds apply before composing a graph or constructing any values.
     depth = aliases = count = 0
     for event in yaml.parse(text, Loader=yaml.SafeLoader):
@@ -204,13 +204,13 @@ def _yaml_preflight(text: str, path: str) -> Any:
             _bad("candidate YAML event limit exceeded", path)
         if isinstance(event, (MappingStartEvent, SequenceStartEvent)):
             depth += 1
-            if depth > MAX_DEPTH:
+            if depth > max_depth:
                 _bad("candidate YAML depth limit exceeded", path)
         elif isinstance(event, (MappingEndEvent, SequenceEndEvent)):
             depth -= 1
         elif isinstance(event, AliasEvent):
             aliases += 1
-            if aliases > MAX_ALIASES:
+            if aliases > max_aliases:
                 _bad("candidate YAML alias limit exceeded", path)
 
     # compose represents aliases as shared nodes, without expanding merge keys or
@@ -223,14 +223,14 @@ def _yaml_preflight(text: str, path: str) -> Any:
     memo: dict[int, tuple[int, int]] = {}
 
     def visit(node: Node, depth: int) -> tuple[int, int]:
-        if depth > MAX_DEPTH:
+        if depth > max_depth:
             _bad("candidate YAML alias-expanded depth limit exceeded", path)
         ident = id(node)
         if ident in active:
             _bad("candidate YAML contains a recursive alias", path)
         if ident in memo:
             work, height = memo[ident]
-            if depth + height - 1 > MAX_DEPTH:
+            if depth + height - 1 > max_depth:
                 _bad("candidate YAML alias-expanded depth limit exceeded", path)
             return work, height
         if len(memo) + len(active) >= MAX_NODES:
@@ -273,7 +273,7 @@ def _yaml_preflight(text: str, path: str) -> Any:
     return yaml.safe_load(text)
 
 
-def _json_preflight(text: str, path: str) -> Any:
+def _json_preflight(text: str, path: str, max_depth: int) -> Any:
     # Bound structure *before* json.loads builds containers. JSON has no aliases
     # or merge expansion. String contents are skipped while counting syntax.
     stack: list[str] = []
@@ -298,7 +298,7 @@ def _json_preflight(text: str, path: str) -> Any:
             i += 1
         elif char in "[{":
             stack.append(char)
-            if len(stack) > MAX_DEPTH:
+            if len(stack) > max_depth:
                 _bad("candidate JSON depth limit exceeded", path)
             i += 1
         elif char in "]}":
@@ -329,7 +329,13 @@ def _json_preflight(text: str, path: str) -> Any:
     return json.loads(text, object_pairs_hook=pairs)
 
 
-def strict_candidate_preflight(path: str, raw: bytes) -> Any:
+def strict_candidate_preflight(
+    path: str,
+    raw: bytes,
+    *,
+    max_depth: int | None = None,
+    max_aliases: int | None = None,
+) -> Any:
     """Return a strictly preflighted representation of exact YAML/JSON bytes.
 
     Raises ``InvalidSpec`` for ambiguity, unsupported constructs, malformed
@@ -337,7 +343,12 @@ def strict_candidate_preflight(path: str, raw: bytes) -> Any:
     legacy loader: only ``.json`` selects JSON; all other suffixes select YAML.
     The representation is suitable for comparison with the legacy parse; it
     does not establish document schema, source ownership or admission.
+
+    The limits are those of a catalog. A document whose schema states its own maximum passes that
+    one, with room for one level more, so that the schema's rule is what refuses it.
     """
+    max_depth = MAX_DEPTH if max_depth is None else max_depth
+    max_aliases = MAX_ALIASES if max_aliases is None else max_aliases
     if type(raw) is not bytes or len(raw) > MAX_DOCUMENT_BYTES:
         _bad(
             "candidate document exceeds supported byte limit or is not bytes", str(path)
@@ -345,9 +356,9 @@ def strict_candidate_preflight(path: str, raw: bytes) -> Any:
     try:
         text = raw.decode("utf-8")
         result = (
-            _json_preflight(text, str(path))
+            _json_preflight(text, str(path), max_depth)
             if Path(path).suffix.lower() == ".json"
-            else _yaml_preflight(text, str(path))
+            else _yaml_preflight(text, str(path), max_depth, max_aliases)
         )
         if result is None:
             _bad("empty candidate document", str(path))

@@ -534,3 +534,54 @@ def test_an_unreachable_construct_is_still_covered_by_the_keyword_comparison():
     for change in ({"minItems": _HUGE - 1}, {"minItems": 0}):
         with pytest.raises(SemanticDivergence):
             _verify(document, {**rendered, **change})
+
+
+# --- reading a schema back -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("levels", [0, 1, 15, 16, 17, 40, 250])
+@pytest.mark.parametrize(
+    "holds_a_schema",
+    [
+        *(
+            lambda s, k=k: {k: s}
+            for k in ("items", "additionalProperties", "propertyNames", "not")
+        ),
+        lambda s: {"if": s, "then": {}, "else": {}},
+        lambda s: {"if": {}, "then": s},
+        lambda s: {"if": {}, "else": s},
+        lambda s: {"properties": {"a": {}, "b": s}},
+        *(lambda s, k=k: {k: [{}, s]} for k in ("allOf", "anyOf", "oneOf")),
+    ],
+)
+def test_a_broken_schema_is_found_at_any_depth(holds_a_schema, levels):
+    """A deep schema is judged in layers; the layers must hide nothing."""
+
+    def content(leaf: dict) -> bytes:
+        for _ in range(levels):
+            leaf = holds_a_schema(leaf)
+        return json.dumps({**leaf, "$schema": BINDING["schema_uri"]}).encode()
+
+    assert enforcing.parse_enforcing_schema(content({"minLength": 1}))
+    with pytest.raises(ValueError, match="violates the 2020-12 meta-schema"):
+        enforcing.parse_enforcing_schema(content({"minLength": -1}))
+
+
+def test_a_definition_is_judged_too_and_a_long_schema_is_read():
+    schema = {"$schema": BINDING["schema_uri"], "$defs": {"a": {"minLength": -1}}}
+    with pytest.raises(ValueError, match="violates the 2020-12 meta-schema"):
+        enforcing.parse_enforcing_schema(json.dumps(schema).encode())
+    schema["$defs"]["a"]["minLength"] = 1
+    # The rendering of a valid document can pass the byte limit of a catalog.
+    content = json.dumps(schema).encode() + b" " * (5 * 2**20)
+    assert enforcing.parse_enforcing_schema(content) == schema
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['{"minLength": 1, "minLength": 2}', '{"minimum": NaN}', '{"minimum": -Infinity}'],
+)
+def test_text_that_two_readers_read_differently_is_no_schema(text):
+    content = text.replace("{", '{"$schema": "%s", ' % BINDING["schema_uri"], 1)
+    with pytest.raises(ValueError, match="repeated|not JSON"):
+        enforcing.parse_enforcing_schema(content.encode())

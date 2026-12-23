@@ -228,6 +228,116 @@ def test_a_verdict_is_inherited_only_from_the_same_verification(
     assert result.provenance["incremental"]["reason"] == "verification_profile_changed"
 
 
+# --- a document as deep as the text allows --------------------------------------------------
+_LEAF = {"type": "integer", "minimum": 0}
+_NESTINGS = {
+    "not": lambda inner: {"not": inner},
+    "items": lambda inner: {"type": "array", "items": inner},
+    # Two kinds in turn: a composition inside one of its own kind is flattened.
+    "any_of": lambda inner: {
+        "any_of": [{"all_of": [inner, {"not": {"const": 7}}]}, {"type": "null"}]
+    },
+    "one_of": lambda inner: {"one_of": [{"type": "null"}, inner]},
+    "when": lambda inner: {"when": {"type": "null"}, "then": _LEAF, "else": inner},
+    "properties": lambda inner: {
+        "type": "object",
+        "properties": {"n": inner},
+        "required": ["n"],
+        "additional_properties": False,
+    },
+    "property_names": lambda inner: {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additional_properties": {"type": "null"},
+        "property_names": {"any_of": [{"type": "string"}, inner]},
+    },
+}
+
+
+def _levels(value) -> int:
+    if not isinstance(value, (dict, list)):
+        return 0
+    children = value.values() if isinstance(value, dict) else value
+    return 1 + max(map(_levels, children), default=0)
+
+
+def _deepest(nesting: str, over: int = 0) -> dict:
+    """A document of 256 levels, the maximum of the text, or of *over* levels more."""
+    document = support.specimen("parcel_manifest")
+    document["definitions"] = {}
+    wrap, shape = _NESTINGS[nesting], _LEAF
+    while 1 + _levels(wrap(shape)) <= 256 + over:
+        shape = wrap(shape)
+    while 1 + _levels(shape) < 256 + over:
+        shape = {"not": shape}
+    document["root"] = shape
+    document[support.DIGEST] = structural_requirements_digest(document)
+    return document
+
+
+def _from_a_deep_caller(function, frames: int = 700):
+    return function() if frames == 0 else _from_a_deep_caller(function, frames - 1)
+
+
+def _at(tmp_path: Path, text: str) -> dict:
+    source = tmp_path / "document.yaml"
+    source.write_text(text)
+    return support.request(source, tmp_path / "out")
+
+
+@pytest.mark.parametrize("nesting", list(_NESTINGS))
+def test_a_document_as_deep_as_the_text_allows_is_compiled(
+    tmp_path, candidate, nesting
+):
+    document = _deepest(nesting)
+    assert _levels(document) == 256
+    request = _at(tmp_path, json.dumps(document))
+    result = _from_a_deep_caller(lambda: _compile(candidate, request))
+    assert not isinstance(result, CompilationFailure), result.diagnostic_coordinates
+    assert (result.status, result.equivalence_result) == ("succeeded", "PASS")
+
+
+@pytest.mark.parametrize("nesting", list(_NESTINGS))
+def test_one_level_more_is_refused_by_its_rule(tmp_path, candidate, nesting):
+    request = _at(tmp_path, json.dumps(_deepest(nesting, over=1)))
+    outcome = _from_a_deep_caller(lambda: _compile(candidate, request))
+    _refused(outcome, "INVALID_SPEC", "P0.parsing", tmp_path)
+    assert [v["rule"] for v in outcome.diagnostic_coordinates["violations"]] == [
+        "the_document_nests_at_most_max_depth_levels"
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[" * 5_000 + "]" * 5_000,
+        "{a: " * 3_000 + "1" + "}" * 3_000,
+        # Nine aliases of nine aliases of ...: 10^9 values in a few hundred bytes.
+        "schema: l9.structural-requirements-ir/v1\na0: &a0 [1]\n"
+        + "".join(f"a{n}: &a{n} [{f'*a{n - 1},' * 9}]\n" for n in range(1, 10)),
+    ],
+    ids=["arrays", "objects", "aliases"],
+)
+def test_a_text_far_past_the_maximum_is_a_typed_refusal(tmp_path, candidate, text):
+    outcome = _compile(candidate, _at(tmp_path, text))
+    _refused(outcome, "INVALID_SPEC", "P0.parsing", tmp_path)
+
+
+def test_the_deepest_document_through_the_command_line(tmp_path, capsys, store):
+    root, revision = store
+    request = _at(tmp_path, json.dumps(_deepest("any_of")))
+    code, report = _cli(
+        tmp_path,
+        capsys,
+        request,
+        *("--pending-admission-gate", support.GATE),
+        *("--candidate-authority-root", str(root)),
+        *("--candidate-authority-revision", revision),
+    )
+    assert (code, report["status"]) == (0, "succeeded")
+
+
 # --- refusals ----------------------------------------------------------------------------------
 
 
@@ -268,7 +378,7 @@ def test_a_repeated_key_is_refused_before_the_last_one_wins(tmp_path, candidate)
     source = tmp_path / "contract.yaml"
     source.write_text(text.replace(line, "      seal: {type: any}\n" + line))
     outcome = _compile(candidate, support.request(source, tmp_path / "out"))
-    _refused(outcome, "INVALID_SPEC", "P1.contract_validation", tmp_path / "out")
+    _refused(outcome, "INVALID_SPEC", "P0.parsing", tmp_path / "out")
 
 
 def test_the_gate_compiles_nothing_but_a_structural_contract(tmp_path, candidate):

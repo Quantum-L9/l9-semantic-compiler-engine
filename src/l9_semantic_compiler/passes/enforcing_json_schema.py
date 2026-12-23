@@ -17,12 +17,10 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
-from ..engine.candidate_authority import strict_candidate_preflight
 from ..engine.canonical import canonical_json
 from ..engine.errors import (
     InvalidTargetBinding,
     LoweringUnavailable,
-    SemanticCompilerError,
 )
 from .structural_requirements import (
     COMPOSITIONS,
@@ -198,17 +196,72 @@ def _references(node: Any) -> Iterator[str]:
             yield from _references(child)
 
 
+# Where a schema holds schemas, among the keywords the binding renders.
+_ONE_SCHEMA = frozenset(
+    {"items", "additionalProperties", "propertyNames", "not", "if", "then", "else"}
+)
+_SCHEMAS_BY_NAME = frozenset({"properties", "$defs"})
+_SCHEMA_LISTS = frozenset({"allOf", "anyOf", "oneOf"})
+_LAYER = 16
+
+
+def _layers(document: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """*document* in layers of a few levels, each of which is valid iff the schemas in it are.
+
+    ``jsonschema`` spends many frames on one level of the meta-schema, so a schema as deep as its
+    source may be does not fit in one call. Being a valid schema is a property of each schema and
+    of the schemas inside it, so the deeper ones can be judged beside it.
+    """
+    here: list[Any] = [document]
+    while here:
+        below: list[Any] = []
+
+        def cut(schema: Any, room: int, deeper: list[Any]) -> Any:
+            if not isinstance(schema, dict):
+                return schema
+            if room == 0:
+                deeper.append(schema)
+                return {}
+            out = dict(schema)
+            for keyword, value in schema.items():
+                if keyword in _ONE_SCHEMA:
+                    out[keyword] = cut(value, room - 1, deeper)
+                elif keyword in _SCHEMAS_BY_NAME and isinstance(value, dict):
+                    out[keyword] = {
+                        n: cut(s, room - 1, deeper) for n, s in value.items()
+                    }
+                elif keyword in _SCHEMA_LISTS and isinstance(value, list):
+                    out[keyword] = [cut(s, room - 1, deeper) for s in value]
+            return out
+
+        yield {"allOf": [cut(schema, _LAYER, below) for schema in here]}
+        here = below
+
+
+def _unambiguous(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        # A repeated keyword is read differently by different validators.
+        raise ValueError("a keyword or name is repeated")
+    return out
+
+
+def _not_json(constant: str) -> Any:
+    raise ValueError(f"{constant} is not JSON")
+
+
 def parse_enforcing_schema(content: bytes) -> dict[str, Any]:
     """The schema document of *content*; ``ValueError`` unless it is a valid, local 2020-12 one."""
-    try:
-        document = strict_candidate_preflight("schema.json", content)
-    except SemanticCompilerError as exc:
-        # A repeated keyword is read differently by different validators.
-        raise ValueError(str(exc)) from exc
+    document = json.loads(
+        content.decode("utf-8"),
+        object_pairs_hook=_unambiguous,
+        parse_constant=_not_json,
+    )
     if not isinstance(document, dict) or document.get("$schema") != JSON_SCHEMA_2020_12:
         raise ValueError("not a JSON Schema 2020-12 document")
     try:
-        Draft202012Validator.check_schema(document)
+        for layer in _layers(document):
+            Draft202012Validator.check_schema(layer)
     except SchemaError as exc:
         raise ValueError(f"violates the 2020-12 meta-schema: {exc.message}") from exc
     definitions = document.get("$defs", {})
