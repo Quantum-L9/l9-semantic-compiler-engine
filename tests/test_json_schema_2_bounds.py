@@ -17,12 +17,16 @@ import yaml
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.compiler import CompilationRequest, SemanticCompiler
-from l9_semantic_compiler.engine.models import CompilationFailure
+from l9_semantic_compiler.engine.models import (
+    CompilationFailure,
+)
 from l9_semantic_compiler.engine.registry import SemanticRegistry
 from l9_semantic_compiler.engine.structural_candidate import structural_candidate
 from l9_semantic_compiler.passes import enforcement_witness
 from l9_semantic_compiler.passes import enforcing_json_schema as enforcing
 from l9_semantic_compiler.passes.enforcement_witness import witness_enforcement
+from l9_semantic_compiler.passes.equivalence import compare_observations
+from l9_semantic_compiler.passes.observe import project_artifact_plan
 from l9_semantic_compiler.passes.structural_requirements import (
     document_violations,
     structural_requirements_digest,
@@ -30,6 +34,16 @@ from l9_semantic_compiler.passes.structural_requirements import (
 
 BINDING = yaml.safe_load(support.BINDING_PATH.read_text())[0]
 SCHEMA = yaml.safe_load(support.SCHEMA_PATH.read_text())
+
+
+def _verify(document: dict, schema: dict, *, binding: dict | None = BINDING) -> dict:
+    """The engine's comparison: a fresh rendering of the source against the observed keywords."""
+    fresh = enforcing.lower_structural_requirements(document, BINDING)
+    expected = {"schema": enforcing.enforced_constraints(fresh, BINDING)}
+    observed = project_artifact_plan(
+        _plan(support.as_bytes(schema)), enforcing_binding=binding
+    )
+    return compare_observations({"$artifact_expectations": expected}, observed)
 
 
 def check(document: dict, schema: dict) -> dict:
@@ -135,6 +149,7 @@ def test_a_valid_document_never_outgrows_the_self_check(
     document[support.DIGEST] = structural_requirements_digest(document)
     assert document_violations(document, SCHEMA) == []
     rendered = enforcing.lower_structural_requirements(document, BINDING)
+    assert _verify(document, rendered)["result"] == "PASS"
     report = check(document, rendered)
     budget = report["work_budget"]
     assert 0 < budget["spent"] <= budget["steps"] + budget["steps_per_construct"]
