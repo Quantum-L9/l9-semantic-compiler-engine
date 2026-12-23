@@ -23,6 +23,9 @@ entrypoint, a transport, a registration or a service: the consumer owns the proc
 What the semantics do not determine is left as a bounded residual seam and recorded:
 
 * product source at the exact bound coordinates (``residual`` kind ``bound_implementation``);
+* every other product module those files import, transitively (``residual`` kind
+  ``imported_module``), by the import closure ``node-build`` packages with; an import that no
+  declared package supplies is refused;
 * the ``__init__`` module of every declared package other than the generated import package
   (``residual`` kind ``package_initializer``): the layout promises those packages exist, and their
   content is product-owned;
@@ -71,6 +74,7 @@ from .implementation import (
     realization_blockers,
     verify_source_coordinate,
 )
+from .packaging import PackageLayout, bound_import_closure
 from .python_node import (
     _assign,
     _docstring,
@@ -106,6 +110,7 @@ SEMANTIC_AUTHORITY = "Quantum-L9/.github"
 GENERATED = "generated"
 RESIDUAL_BOUND = "bound_implementation"
 RESIDUAL_INITIALIZER = "package_initializer"
+RESIDUAL_IMPORTED = "imported_module"
 _INIT = "__init__"
 _SURFACES_NAME = "PUBLIC_PROGRAMMATIC_SURFACES"
 _SURFACE_FIELDS_NAME = "PUBLIC_PROGRAMMATIC_SURFACE_FIELDS"
@@ -600,8 +605,11 @@ def dependency_modules(payload: Mapping[str, Any]) -> list[tuple[str, dict[str, 
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _residual(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """What the product supplies: bound source, and the initializer of every other package."""
+def _residual(
+    payload: Mapping[str, Any], repo_root: Path, generated: Mapping[str, bytes]
+) -> list[dict[str, Any]]:
+    """What the product supplies: bound source, the initializer of every other package, and every
+    module the bound source imports from the declared packages."""
     layout = payload["layout"]
     initializers = [
         {
@@ -613,7 +621,29 @@ def _residual(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
         if package != payload["import_package"]
     ]
     bound = [{"kind": RESIDUAL_BOUND, **entry} for entry in payload["bound"]]
-    return [*initializers, *bound]
+    closure = bound_import_closure(
+        repo_root,
+        [entry["implementation_ref"] for entry in payload["bound"]],
+        implementation_roots=(),
+        layout=PackageLayout(
+            {
+                package: package_directory(package, layout["package_dir"])
+                for package in layout["packages"]
+            },
+            generated,
+        ),
+    )
+    named = {entry["path"] for entry in (*initializers, *bound)} | set(generated)
+    imported = [
+        {
+            "kind": RESIDUAL_IMPORTED,
+            "path": path,
+            "module": _layout_module(path, layout),
+        }
+        for path in closure.files
+        if path not in named
+    ]
+    return [*initializers, *bound, *imported]
 
 
 def _unresolved_realizations(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -736,7 +766,9 @@ def emit_python_dependency_package(
         },
         "public_programmatic_surfaces": payload["surfaces"],
         "artifacts": generated,
-        "residual": _residual(payload),
+        "residual": _residual(
+            payload, repo_root, {a.relative_path: a.content for a in artifacts}
+        ),
         "optional_ports_unrealized": payload["optional_ports_unrealized"],
         "unresolved_realizations": _unresolved_realizations(payload),
         "realization": {

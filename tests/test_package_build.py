@@ -14,6 +14,7 @@ Nothing here names a product, and no pass is called directly except to state an 
 from __future__ import annotations
 
 import copy
+import datetime
 import shutil
 import subprocess
 import sys
@@ -56,6 +57,8 @@ RESIDUALS_FILE = "implementation-residuals.yaml"
 RESIDUALS_SCHEMA = "l9.semantic-compiler.implementation-residuals/v1"
 GENERATED = ["pyproject.toml", SURFACE_PATH]
 EVIDENCE = ["evidence/artifact-manifest.yaml", "evidence/compilation-receipt.yaml"]
+_INVALID_SPEC = "l9.semantic-compiler.error/INVALID_SPEC"
+_UNRESOLVED_REFERENCE = "l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
 _UNSATISFIED = "l9.semantic-compiler.error/UNSATISFIED_PRECONDITION"
 # Authoritative sources the RepositorySpec declares besides the three roots and the catalog.
 _DECLARED_SOURCES = (
@@ -224,6 +227,8 @@ def test_every_stage_runs_through_the_cli_and_the_package_is_built_unrealized(
     assert report["residual"] == [
         {"kind": "package_initializer", "path": f"src/{PACKAGE}/core/__init__.py"},
         {"kind": "bound_implementation", "path": f"src/{PACKAGE}/core/service.py"},
+        # The bound service imports it.
+        {"kind": "imported_module", "path": f"src/{PACKAGE}/core/ports.py"},
     ]
     # The stage-by-stage commands and the one command produce the same Stage 13 and 14 bytes.
     for name in ("product", "implementation"):
@@ -282,13 +287,14 @@ def test_the_emitted_tree_builds_installs_and_imports(tmp_path, capsys, product,
     assert code == 0, report
     package = tmp_path / "build" / "package"
     tree = tmp_path / "tree"
-    shutil.copytree(RESIDUAL, tree)
+    # Exactly the generated files and the residual source the report names: nothing else is needed.
+    for residual in report["residual"]:
+        (tree / residual["path"]).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(product / residual["path"], tree / residual["path"])
     for path in GENERATED:
         assert not (tree / path).exists(), "a generated path collides with residual"
         (tree / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(package / path, tree / path)
-    for residual in report["residual"]:
-        assert (tree / residual["path"]).is_file(), residual
     dist = tmp_path / "dist"
     dist.mkdir()
     wheel = dist / _run([sys.executable, "-c", _BUILD, str(dist)], tree).split()[-1]
@@ -469,9 +475,20 @@ def test_the_residual_obligations_are_the_stage_14_evidence(
     assert {"ref": RESIDUALS_SCHEMA, "digest": document["document_digest"]} in receipt[
         "inputs"
     ]
-    # The admitted IR and its receipt carry none of it.
-    for name in ("implementation-ir.yaml", "implementation-ir.receipt.yaml"):
-        assert b"residual" not in (out / name).read_bytes()
+    # What the lowering does not read is named, and the summary says that it exists.
+    uncovered = document["workflow_lowering"]["sections_not_covered"]
+    assert uncovered == lowered["sections_not_covered"]
+    assert {"failure_semantics.rules", "recovery", "preconditions"} <= set(uncovered)
+    assert summary["sections_not_covered"] == len(uncovered)
+    # The admitted IR carries none of it; its receipt names the document by digest only.
+    assert b"residual" not in (out / "implementation-ir.yaml").read_bytes()
+    stage_14 = yaml.safe_load(
+        (out / "implementation-ir.receipt.yaml").read_text("utf-8")
+    )
+    assert stage_14["verification_basis"]["residual_obligations"] == {
+        "ref": RESIDUALS_SCHEMA,
+        "digest": document["document_digest"],
+    }
 
 
 def test_an_altered_residuals_document_fails_closed(tmp_path, capsys, product, store):
@@ -479,11 +496,25 @@ def test_an_altered_residuals_document_fails_closed(tmp_path, capsys, product, s
     assert code == 0
     out = tmp_path / "build" / "implementation"
     path = out / RESIDUALS_FILE
-    document = yaml.safe_load(path.read_text("utf-8"))
+    original = path.read_text("utf-8")
+    document = yaml.safe_load(original)
     document["residual_obligations"].pop()
     path.write_text(yaml.safe_dump(document, sort_keys=True), "utf-8")
     with pytest.raises(RevisionMismatch):
         verify_implementation_build(out)
+    # Rewritten with a recomputed digest: consistent with itself, not with the receipt.
+    document["residual_obligations"] = []
+    document["realization"]["status"] = "realized"
+    del document["document_digest"]
+    document["document_digest"] = digest(document)
+    path.write_text(yaml.safe_dump(document, sort_keys=True), "utf-8")
+    with pytest.raises(RevisionMismatch):
+        verify_implementation_build(out)
+    path.unlink()
+    with pytest.raises(RevisionMismatch):
+        verify_implementation_build(out)
+    path.write_text(original, "utf-8")
+    verify_implementation_build(out)
 
 
 def test_a_workflow_stage_1_accepts_but_lowering_refuses_is_a_typed_refusal(
@@ -520,6 +551,66 @@ def test_a_workflow_stage_1_accepts_but_lowering_refuses_is_a_typed_refusal(
     assert not _tree(tmp_path / "k")
 
 
+_DATE = datetime.date(2026, 1, 1)
+
+
+def _dated_pass(workflow: dict[str, Any]) -> None:
+    workflow["passes"][0]["effective_from"] = _DATE
+
+
+def _dated_rule(workflow: dict[str, Any]) -> None:
+    workflow["transitions"]["rules"] = [{"rule": "prose", "since": _DATE}]
+
+
+def _dated_outcome(workflow: dict[str, Any]) -> None:
+    workflow["failure_semantics"]["outcomes"] = {"resolved": {"since": _DATE}}
+
+
+def _listed_initial_state(workflow: dict[str, Any]) -> None:
+    workflow["state_machine"]["initial_state"] = ["requested"]
+
+
+@pytest.mark.parametrize(
+    ("edit", "field"),
+    [
+        (_dated_pass, "passes[0].effective_from"),
+        (_dated_rule, "transitions.rules[0].since"),
+        (_dated_outcome, "failure_semantics.outcomes.resolved.since"),
+        (_listed_initial_state, "state_machine.initial_state"),
+    ],
+)
+def test_a_workflow_value_the_lowering_cannot_bind_is_a_typed_refusal_in_every_command(
+    tmp_path, capsys, store, edit, field
+):
+    root = _product(tmp_path / "product", workflow=edit)
+    _lock(capsys, root, store)
+    for command in ("product-build", "implementation-build", "package-build"):
+        code, report = _cli(
+            capsys,
+            command,
+            "--source-root",
+            str(root),
+            "--authority-root",
+            str(store),
+            "--output-dir",
+            str(tmp_path / command),
+        )
+        assert code == 2, command
+        assert report["typed_failure"] == _INVALID_SPEC, command
+        assert report["diagnostics"]["field"] == field, command
+
+
+def test_a_date_the_lowering_does_not_read_still_builds(tmp_path, capsys, store):
+    def dated(workflow: dict[str, Any]) -> None:
+        workflow["provenance"]["accepted_on"] = _DATE
+        workflow["failure_semantics"]["reviewed_on"] = _DATE
+
+    root = _product(tmp_path / "product", workflow=dated)
+    _lock(capsys, root, store)
+    code, report = _package_build(capsys, root, store, tmp_path / "build")
+    assert code == 0, report
+
+
 # ── refusals of the package stage ────────────────────────────────────────────
 
 
@@ -545,6 +636,55 @@ def test_an_unbound_public_port_is_refused_by_the_emitter(tmp_path, capsys, stor
     assert report["diagnostics"] == {"blockers": [PORT, "semantic.compile"]}
     # Stage 14 still wrote its unresolved IR and the residuals document beside it.
     assert (tmp_path / "build" / "implementation" / RESIDUALS_FILE).is_file()
+
+
+@pytest.mark.parametrize(
+    ("key", "ref"),
+    [
+        ("contract_ref", "l9.semantic-compiler.contract/nothing@9"),
+        ("contract_ref", "elsewhere.contract/nothing@1"),
+        ("capability_ref", "l9.capability/nothing"),
+    ],
+)
+def test_a_public_surface_the_product_cannot_resolve_is_refused_before_any_file(
+    tmp_path, capsys, store, key, ref
+):
+    def dangle(topology: dict[str, Any]) -> None:
+        topology["interfaces"]["public_programmatic_surfaces"][0][key] = ref
+
+    report = _refused(tmp_path, capsys, store, topology=dangle)
+    assert report["typed_failure"] == _UNRESOLVED_REFERENCE
+    assert SURFACE["id"] in report["message"]
+    assert report["diagnostics"] == {
+        "unresolved": [{"surface": SURFACE["id"], "field": key, "ref": ref}]
+    }
+    assert not (tmp_path / "build").exists()
+    # Stage 14 refuses it for every other caller.
+    code, report = _cli(
+        capsys,
+        "implementation-build",
+        "--source-root",
+        str(tmp_path / "product"),
+        "--authority-root",
+        str(store),
+        "--output-dir",
+        str(tmp_path / "implementation"),
+    )
+    assert code == 2 and report["typed_failure"] == _UNRESOLVED_REFERENCE
+
+
+def test_an_import_of_a_product_module_with_no_source_is_refused(
+    tmp_path, capsys, product, store
+):
+    (product / f"src/{PACKAGE}/core/ports.py").unlink()
+    code, report = _package_build(capsys, product, store, tmp_path / "build")
+    assert code == 2
+    assert report["typed_failure"] == _UNRESOLVED_REFERENCE
+    assert report["diagnostics"] == {
+        "module": f"{PACKAGE}.core.ports",
+        "importer": f"{PACKAGE}.core.service",
+    }
+    assert not (tmp_path / "build" / "package").exists()
 
 
 def test_a_bound_coordinate_outside_the_declared_layout_is_refused(
@@ -638,6 +778,60 @@ def test_a_refused_rebuild_leaves_no_earlier_evidence(tmp_path, capsys, product,
     assert code == 2 and report["status"] == "refused"
     for name in EVIDENCE:
         assert not (out / "package" / name).exists()
+
+
+def test_a_refusal_before_the_inputs_resolve_leaves_no_earlier_evidence(
+    tmp_path, capsys, product, store
+):
+    out = tmp_path / "build"
+    code, _ = _package_build(capsys, product, store, out)
+    assert code == 0
+    code, report = _package_build(
+        capsys, product, store, out, "--workflow-spec", "../workflow-spec.yaml"
+    )
+    assert code == 2 and "escapes --source-root" in report["message"]
+    for name in EVIDENCE:
+        assert not (out / "package" / name).exists()
+    assert not (out / "implementation" / "implementation-ir.receipt.yaml").exists()
+
+
+@pytest.mark.parametrize(
+    ("command", "source", "met"),
+    [
+        ("package-build", "product", "product"),
+        ("package-build", "implementation", "implementation"),
+        ("package-build", "package/source", "package"),
+        ("node-build", "product", "product"),
+        ("node-build", "node", "node"),
+        ("node-build", "conformance", "conformance"),
+    ],
+)
+def test_an_output_subdirectory_that_meets_the_source_root_is_refused(
+    tmp_path, capsys, store, command, source, met
+):
+    root = _product(tmp_path / source)
+    _lock(capsys, root, store)
+    before = _tree(root)
+    # Evidence of an earlier run, in a stage directory that is not the source.
+    stale = tmp_path / "implementation" / "implementation-ir.receipt.yaml"
+    if met != "implementation":
+        stale.parent.mkdir()
+        stale.write_text("result: pass\n", "utf-8")
+    code, report = _cli(
+        capsys,
+        command,
+        "--source-root",
+        str(root),
+        "--authority-root",
+        str(store),
+        "--output-dir",
+        str(tmp_path),
+    )
+    assert code == 2
+    assert report["typed_failure"].endswith("OUTPUT_PATH_FORBIDDEN")
+    assert report["diagnostics"]["meets_source_root"] == [met]
+    assert _tree(root) == before
+    assert not stale.exists()
 
 
 def test_a_stray_entry_or_an_altered_artifact_is_refused(
