@@ -476,7 +476,8 @@ def test_every_emitted_closure_keeps_the_one_status_the_runner_interprets():
             "release_status": "ADDITIVE SUCCESSOR CANDIDATE",
         }
         for key in ("fixture_ir", "conformance_ir", "harness_surface"):
-            assert set(emitted["schemas"][key]) == {"ref", "digest"}
+            # The runner reads these two; an entry may say more about its schema.
+            assert {"ref", "digest"} <= set(emitted["schemas"][key])
         assert "schema_admission" not in yaml.safe_dump(emitted)
         assert "ADR-041" not in yaml.safe_dump(emitted)
 
