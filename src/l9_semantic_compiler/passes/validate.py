@@ -416,6 +416,43 @@ def _validate_calculus_ref(document: dict) -> None:
     )
 
 
+def _pass_ordinals(passes: list) -> list[int | float]:
+    """Every pass's ``ordinal`` in declaration order, or a typed refusal naming the pass.
+
+    The ordering comparison in ``validate_seed`` needs mutually comparable numbers. A pass that is
+    not a mapping, a pass without an ``ordinal``, and an ``ordinal`` that is not a number (a
+    boolean, a NaN, a string, null, a container) are each refused as ``InvalidSpec`` here rather
+    than escaping as a bare ``TypeError`` or ``KeyError``. Fractional ordinals are numbers and
+    pass. Uniqueness is not judged here.
+    """
+    ordinals: list[int | float] = []
+    for index, entry in enumerate(passes):
+        field = f"passes[{index}]"
+        if not isinstance(entry, dict):
+            detail, rule = "expected object", "type"
+        elif "ordinal" not in entry:
+            field, detail, rule = (
+                f"{field}.ordinal",
+                "required field missing",
+                "required",
+            )
+        else:
+            ordinal = entry["ordinal"]
+            if (
+                not isinstance(ordinal, bool)
+                and isinstance(ordinal, (int, float))
+                and ordinal == ordinal
+            ):
+                ordinals.append(ordinal)
+                continue
+            field, detail, rule = f"{field}.ordinal", "expected number", "type"
+        raise InvalidSpec(
+            f"WorkflowSpec {field}: {detail}",
+            diagnostics={"field": field, "rule": rule},
+        )
+    return ordinals
+
+
 SEED_SCHEMAS = {
     "l9.product-topology/v1",
     "l9.repository-semantics/v1",
@@ -423,7 +460,16 @@ SEED_SCHEMAS = {
 }
 
 
+def _require_mapping(value: Any, field: str) -> None:
+    if not isinstance(value, dict):
+        raise InvalidSpec(
+            f"{field or 'semantic spec document'}: expected object",
+            diagnostics={"field": field, "rule": "type"},
+        )
+
+
 def validate_seed(document: dict) -> None:
+    _require_mapping(document, "")
     schema = document.get("schema")
     if schema == "l9.product-topology/v1":
         for k in (
@@ -446,6 +492,8 @@ def validate_seed(document: dict) -> None:
         ):
             if k not in document:
                 raise InvalidSpec(f"ProductTopology missing {k}")
+        for section in ("capabilities", "relationships"):
+            _require_mapping(document[section], section)
         if "requires" not in document["capabilities"]:
             raise InvalidSpec("ProductTopology capabilities.requires missing")
         if "products" not in document["relationships"]:
@@ -463,7 +511,7 @@ def validate_seed(document: dict) -> None:
                 raise InvalidSpec(f"RepositorySpec missing {k}")
     elif schema == "l9.workflow-spec/v1":
         _validate_workflow_spec(document)
-        ordinals = [p["ordinal"] for p in document["passes"]]
+        ordinals = _pass_ordinals(document["passes"])
         if ordinals != sorted(ordinals):
             raise InvalidSpec("workflow pass order is not monotonic")
     elif schema == "l9.semantic-spec/v1":
