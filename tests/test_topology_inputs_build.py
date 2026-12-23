@@ -898,6 +898,24 @@ def test_aliases_and_merge_keys_are_no_repeated_keys(tmp_path, candidate):
     }
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["x: !!omap [? [a, b] : 1]", "x: !!pairs [? {a: 1} : 1]", "{<<: {a: 1}, '<<': 2}"],
+)
+def test_what_the_parser_keeps_apart_is_no_repeated_key(tmp_path, text):
+    path = tmp_path / "product-topology.yaml"
+    path.write_text(text)
+    yaml.safe_load(text)
+    require_unrepeated_keys(path)
+
+
+def test_json_nested_deeper_than_the_check_reaches_is_refused_typed(tmp_path):
+    path = tmp_path / "product-topology.json"
+    path.write_text('{"a":' * 100_000 + "1" + "}" * 100_000)
+    with pytest.raises(InvalidSpec, match="nested too deeply"):
+        require_unrepeated_keys(path)
+
+
 @pytest.mark.parametrize("levels", [100, 280, 400])
 @pytest.mark.parametrize("shape", ["{a: %s}", "[%s]"], ids=["mappings", "lists"])
 def test_the_check_reaches_every_depth_the_parse_accepts(tmp_path, levels, shape):
