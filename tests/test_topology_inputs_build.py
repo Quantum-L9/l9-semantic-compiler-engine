@@ -333,6 +333,20 @@ def test_a_contradictory_provider_name_is_invalid_not_unknown(tmp_path, candidat
     assert product.resolved is False
 
 
+def test_a_version_given_as_a_number_is_invalid_and_its_entry_says_nothing_else(
+    tmp_path, candidate
+):
+    args = _state(tmp_path)
+    _declare(args, entry={"server_version": 9.0})
+    product = compile_product(**args, topology_inputs=candidate)
+    code = f"topology_input:server_version_invalid:{PROVIDER_ADAPTER}"
+    assert code in product.unresolved
+    assert _stage(product).result == INVALID
+    (entry,) = product.provider_compatibility["entries"]
+    assert entry["invalid"] == ["server_version_invalid"]
+    assert (entry["result"], entry["outcome"]) == (None, None)
+
+
 def test_a_missing_optional_capability_degrades_only_under_a_resolved_contract(
     tmp_path, candidate
 ):

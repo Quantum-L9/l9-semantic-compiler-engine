@@ -8,7 +8,8 @@ reporting BLK-1.
 * Providers. Every ``bindings.provider_bindings`` entry is judged once for each port its adapter
   realizes, by the compiler's one evaluator (``passes/provider_compatibility.py``) over the pinned
   catalogs. No entry answers for another, a missing input stays unknown, a missing optional
-  capability is a named degradation, and nothing is selected, ordered or failed over.
+  capability is a named degradation, and nothing is selected, ordered or failed over. An entry with
+  an invalid input is not judged: it names the refusal and carries no result.
 * Pattern roles. A coordinate ``{pattern_ref, source_field, item}`` places one obligation of a
   selected pattern on the port or adapter that declares it. Placement is where an obligation lives,
   never evidence that it holds.
@@ -277,6 +278,7 @@ class _Providers:
         self.adapters = _adapters(self.topology)
         self.declared = _provider_entries(self.topology)
         self.refusals: list[dict[str, Any]] = []
+        self.invalid_ports: set[str] = set()
         providers = _mapping(self.topology.get("providers"))
         self.allowed = self._provider_list(providers.get("allowed"))
         self.prohibited = self._provider_list(providers.get("prohibited"))
@@ -308,9 +310,11 @@ class _Providers:
                 if key in port and (
                     not isinstance(port[key], list) or not all(map(_text, port[key]))
                 ):
-                    self.refuse("capability_list_invalid", ref)
+                    self.invalid_ports.add(ref)
                 named += [aliases.get(token, token) for token in _tokens(port, key)]
             if len(named) != len(set(named)):
+                self.invalid_ports.add(ref)
+            if ref in self.invalid_ports:
                 self.refuse("capability_list_invalid", ref)
 
     def judged(self) -> list[tuple[Mapping[str, Any], Mapping[str, Any]]]:
@@ -337,28 +341,34 @@ class _Providers:
 
     def binding_of(
         self, entry: Mapping[str, Any], adapter: Mapping[str, Any]
-    ) -> tuple[Mapping[str, Any] | None, list[str]]:
-        """The provider binding the entry names, with the codes that keep it from resolving."""
+    ) -> tuple[Mapping[str, Any] | None, list[str], list[str]]:
+        """The binding the entry names, the codes that keep it from resolving, its invalid inputs."""
         semantics = self.authority.semantics
         at = adapter["adapter_ref"]
+        invalid: list[str] = []
+
+        def refuse(code: str, where: Any) -> None:
+            self.refuse(code, where)
+            invalid.append(code)
+
         profile = entry.get("deployment_profile", _UNKNOWN)
         known_profile = profile in semantics.deployment_profiles
         if profile != _UNKNOWN and not known_profile:
-            self.refuse("deployment_profile_undefined", at)
+            refuse("deployment_profile_undefined", at)
         version = entry.get("server_version", _UNKNOWN)
         if version != _UNKNOWN and not (
             isinstance(version, str) and _VERSION.match(version)
         ):
-            self.refuse("server_version_invalid", at)
+            refuse("server_version_invalid", at)
         ref = entry.get("provider_binding_ref", _UNKNOWN)
         if ref == _UNKNOWN:
-            return None, ["provider_binding_undeclared"]
+            return None, ["provider_binding_undeclared"], invalid
         binding = self.authority.bindings.get(ref) if isinstance(ref, str) else None
         if binding is None:
-            return None, ["provider_binding_unresolved"]
+            return None, ["provider_binding_unresolved"], invalid
         if binding.get("class") != "provider":
-            self.refuse("provider_binding_class_invalid", ref)
-            return None, []
+            refuse("provider_binding_class_invalid", ref)
+            return None, [], invalid
         codes: list[str] = []
         technology = _mapping(binding.get("provider")).get("technology")
         identity = {_name(technology), _name(ref)}
@@ -368,14 +378,30 @@ class _Providers:
             if name in identity:
                 continue
             if name in self.authority.provider_names:
-                self.refuse("provider_name_contradicted", at)
+                refuse("provider_name_contradicted", at)
             else:
                 codes.append("provider_name_unconfirmed")
         if not identity & self.allowed or identity & self.prohibited:
             codes.append("provider_not_permitted")
         if known_profile and profile not in _list(binding.get("deployment_profiles")):
             codes.append("deployment_profile_not_covered")
-        return binding, codes
+        return binding, codes, invalid
+
+    def not_judged(self, port_ref: str, invalid: Sequence[str]) -> dict[str, Any]:
+        """What an entry says about *port_ref* when an input is invalid; empty when none is."""
+        codes = {*invalid}
+        if port_ref in self.invalid_ports:
+            codes.add("capability_list_invalid")
+        if not codes:
+            return {}
+        return {
+            "result": None,
+            "outcome": None,
+            "invalid": sorted(codes),
+            "unresolved": [],
+            "required": {},
+            "optional": {},
+        }
 
     def evaluate(
         self,
@@ -403,7 +429,7 @@ class _Providers:
     def judge(
         self, entry: Mapping[str, Any], adapter: Mapping[str, Any]
     ) -> list[dict[str, Any]]:
-        binding, qualifiers = self.binding_of(entry, adapter)
+        binding, qualifiers, invalid = self.binding_of(entry, adapter)
         records = []
         for port_ref in _realized_ports(adapter, self.ports):
             port = self.ports[port_ref]
@@ -437,9 +463,11 @@ class _Providers:
                     "server_version": entry.get("server_version"),
                     "result": result,
                     "outcome": self.authority.semantics.outcomes[result],
+                    "invalid": [],
                     "unresolved": sorted(set(codes)),
                     "required": required,
                     "optional": optional,
+                    **self.not_judged(port_ref, invalid),
                 }
             )
         return records
@@ -463,9 +491,11 @@ class _Providers:
                             "outcome": self.authority.semantics.outcomes[
                                 UNTIL_RESOLVED
                             ],
+                            "invalid": [],
                             "unresolved": ["provider_binding_undeclared"],
                             "required": {},
                             "optional": {},
+                            **self.not_judged(port_ref, ()),
                         }
                     )
                 else:

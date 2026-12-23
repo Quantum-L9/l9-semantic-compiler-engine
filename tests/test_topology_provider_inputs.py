@@ -5,6 +5,10 @@ candidate's ``ops/fixtures/topology-provider-inputs/`` (v3.66.0, ADR-056; not ad
 ``foundation_verdicts.json`` is the whole answer of the Foundation's own checker
 (``scripts/topology_provider_inputs.py``) for each case, recorded for the blobs it names: the
 candidate revision moves, its content does not. Parity is equality of the whole answer, not of a pass mark.
+
+One difference is deliberate. The reference checker still evaluates an entry whose own input it refuses,
+so its answer calls an entry with an invalid ``server_version`` compatible. Here such an entry carries no
+result, and ``_expected`` states which entries those are from the recorded refusals alone.
 """
 
 from __future__ import annotations
@@ -107,6 +111,7 @@ def _answer(name: str) -> dict:
                 "unresolved": e["unresolved"],
                 "required": {t: d["result"] for t, d in e["required"].items()},
                 "optional": {t: d["state"] for t, d in e["optional"].items()},
+                "invalid": e["invalid"],
             }
             for e in providers["entries"]
         ],
@@ -115,6 +120,25 @@ def _answer(name: str) -> dict:
         "substitutable": providers["substitutable"],
         "placements": roles["placements"],
     }
+
+
+def _expected(name: str) -> dict:
+    """The recorded answer, with no result for an entry one of its refusals is about."""
+    topology, _, _ = CASES[name]
+    declared = (topology.get("bindings") or {}).get("provider_bindings") or []
+    answer = copy.deepcopy(GOLDEN["cases"][name])
+    for entry in answer["entries"]:
+        about = {entry["adapter_ref"], entry["port_ref"]} | {
+            d["provider_binding_ref"]
+            for d in declared
+            if d.get("adapter_ref") == entry["adapter_ref"]
+            and "provider_binding_ref" in d
+        }
+        invalid = sorted({r["code"] for r in answer["refusals"] if r["at"] in about})
+        if invalid:
+            entry.update(result=None, unresolved=[], required={}, optional={})
+        entry["invalid"] = invalid
+    return answer
 
 
 def test_the_vendored_fixtures_are_the_bytes_the_verdicts_were_recorded_for():
@@ -136,7 +160,44 @@ def test_the_vendored_fixtures_are_the_bytes_the_verdicts_were_recorded_for():
 
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_the_whole_answer_equals_the_foundation_checkers(name):
-    assert _answer(name) == GOLDEN["cases"][name]
+    assert _answer(name) == _expected(name)
+
+
+@pytest.mark.parametrize(
+    ("case", "code"),
+    [
+        ("an_unquoted_version_is_refused", "server_version_invalid"),
+        ("a_version_range_is_not_a_version", "server_version_invalid"),
+        ("an_undefined_deployment_profile_is_refused", "deployment_profile_undefined"),
+        (
+            "a_target_binding_is_not_a_provider_binding",
+            "provider_binding_class_invalid",
+        ),
+        (
+            "the_adapter_provider_name_contradicts_the_binding",
+            "provider_name_contradicted",
+        ),
+        ("a_capability_in_both_lists_is_refused", "capability_list_invalid"),
+    ],
+)
+def test_an_entry_with_an_invalid_input_carries_no_compatibility_result(case, code):
+    topology, authority, _ = CASES[f"one-provider/{case}"]
+    found = ti.resolve_providers(topology, authority, resolved_contracts=[])
+    (entry,) = found["entries"]
+    assert entry["invalid"] == [code]
+    assert (entry["result"], entry["outcome"]) == (None, None)
+    assert (entry["unresolved"], entry["required"], entry["optional"]) == ([], {}, {})
+    assert found["substitutable"] == found["degradations"] == []
+
+
+def test_an_adapter_without_an_entry_on_a_port_with_an_invalid_list_has_no_result():
+    topology, authority, _ = CASES["one-provider/a_capability_in_both_lists_is_refused"]
+    topology = copy.deepcopy(topology)
+    topology["bindings"]["provider_bindings"] = []
+    (entry,) = ti.resolve_providers(topology, authority, resolved_contracts=[])[
+        "entries"
+    ]
+    assert (entry["result"], entry["invalid"]) == (None, ["capability_list_invalid"])
 
 
 def test_every_implemented_code_is_exercised_by_a_parity_case():
