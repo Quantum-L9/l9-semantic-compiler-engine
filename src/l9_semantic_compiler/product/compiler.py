@@ -2853,6 +2853,7 @@ def compile_product(
         require_readable_inputs(t)
     rload, r = _normalized(repository_path, "repository_spec")
     wload, w = _normalized(workflow_path, "workflow_spec")
+    require_declared_shapes(t, r, w)
     require_readable_declarations(t, r, w)
     # ADR-0013: an internal stage. A WorkflowSpec that Stage 1 accepts but that cannot be lowered
     # without inventing meaning is refused here with the lowering's own typed diagnostics.

@@ -1,13 +1,17 @@
-"""The shape of every declaration a stage after the ProductManifest reads, judged before it is read.
+"""The shape of every declaration the compiler's stages read, judged before it is read.
 
-Those stages ask a declaration ``is it a mapping?`` and take ``no`` for ``it is not declared``. A malformed
+The readers ask a declaration ``is it a mapping?`` and take ``no`` for ``it is not declared``. A malformed
 value was therefore dropped: ``adapters.outbound: true`` gave architecture documents without adapters and no
 unknown. Here a value that says something in another shape is refused and named. A value that says nothing
 (null, an empty text, list or mapping, whatever the field holds otherwise) stays what it was: not declared.
 
-Only the shape is judged. What a declaration of the right shape leaves open is the reader's own unknown, and
-Stage 13 keeps judging a malformed port or adapter group as an unresolved gate of ``product-build``. A field
-whose reader has its own refusal for another shape (``build.target_binding_refs``, ``ownership``, ``deployment``,
+Only the shape is judged, and never more strictly than the pinned l9.schema/product-topology@1 where that says
+one. Where it says none, a row stands here only for a field that a reader of the compiler needs in that shape;
+tests/test_declared_shapes.py names each reader. What a declaration of the right shape leaves open is the
+reader's own unknown.
+
+``compile_product`` asks this as soon as its three inputs are read. Under the topology-inputs gate the check of
+``topology_inputs`` is asked before it, and says the same of a field that both judge. A field whose reader has its own refusal for another shape (``build.target_binding_refs``, ``ownership``, ``deployment``,
 ``node_runtime``, ``packaging``) is not in the table.
 """
 
@@ -25,11 +29,12 @@ _SHAPES: dict[str, Callable[[Any], bool]] = {
     "list": lambda value: isinstance(value, list),
     "text": lambda value: isinstance(value, str),
     "flag": lambda value: isinstance(value, bool),
+    "text or mapping": lambda value: isinstance(value, (str, Mapping)),
 }
 
 # path -> shape. ``[]`` after a name is every entry of that list and ``*`` every member of a mapping. The
 # top-level sections of a topology are mappings in l9.schema/product-topology@1.
-_PORT = {"port_ref": "text", "name": "text", "implementation_ref": "text"}
+_PORT = {"port_ref": "text", "implementation_ref": "text"}
 _ADAPTER = {
     "adapter_ref": "text",
     "realizes_port": "text",
@@ -68,7 +73,7 @@ DECLARED_SHAPES: dict[str, dict[str, str]] = {
             *("bindings", "providers", "technology", "state", "runtime"),
             *("communication", "effects", "admission", "lifecycle", "conformance"),
             *("distribution", "build", "provenance", "unknowns"),
-            *("identity.dimensions", "identity.dimensions.*"),
+            *("identity.dimensions", "identity.dimensions.*", "identity.resolution"),
             "unknowns.non_material[].decided_profile_identities",
         ),
         **_each(
@@ -80,13 +85,20 @@ DECLARED_SHAPES: dict[str, dict[str, str]] = {
         "conformance.final_conformance_required": "flag",
         **_texts(
             *("purpose.non_goals", "boundary.does_not_own"),
-            *("requirements.hard_constraints", "interfaces.forbidden_actions"),
+            *("identity.identity_contract_refs", "purpose.capability_refs"),
+            *("capabilities.forbidden", "interfaces.forbidden_actions"),
+            *("consumption.forbidden_consumption_modes", "contracts.public"),
+            "architecture.required_pattern_refs",
             *("adapters.forbidden", "effects.consequential_operations"),
             *("effects.effect_classes", "lifecycle.applicable_state_refs"),
             *("conformance.required_classes", "conformance.profile_refs"),
             *("distribution.artifact_forms", "consumption.public_entry_modes"),
             "communication.transport_contract_refs",
             "runtime.degradation_contract_refs",
+        ),
+        **_each("list", "requirements.hard_constraints", "unknowns.material"),
+        **_each(
+            "text or mapping", "requirements.hard_constraints[]", "unknowns.material[]"
         ),
         # What an entry of these is, their readers judge.
         **_each(
@@ -175,7 +187,7 @@ def shape_problems(name: str, document: Any) -> list[str]:
 def require_declared_shapes(
     topology: Any, repository: Any, workflow: Any = None
 ) -> None:
-    """Refuse declarations a later stage would read as absent, naming every such field."""
+    """Refuse declarations a reader would take for absent ones or fail on, naming every such field."""
     problems = [
         *shape_problems(TOPOLOGY, topology),
         *shape_problems(REPOSITORY, repository),

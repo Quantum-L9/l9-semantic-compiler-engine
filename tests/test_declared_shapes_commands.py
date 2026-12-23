@@ -25,6 +25,7 @@ from l9_semantic_compiler.passes.declared_shapes import (
 INVALID = "l9.semantic-compiler.error/INVALID_SPEC"
 FILES = {TOPOLOGY: "topology_path", REPOSITORY: "repository_path"}
 COMMANDS = {
+    "product-build": (),
     "repo-contracts": (),
     "node-build": (),
     "birth-closure": ("--source-revision", "1" * 40),
@@ -86,7 +87,8 @@ class Product:
         files = sorted(
             p.relative_to(out).as_posix()
             for p in out.rglob("*")
-            if p.is_file() and p.relative_to(out).parts[0] != "product"
+            if p.is_file()
+            and (command == "product-build" or p.relative_to(out).parts[0] != "product")
         )
         return code, yaml.safe_load(capsys.readouterr().out), files
 
@@ -190,9 +192,20 @@ def test_a_field_with_a_refusal_of_its_own_refuses_false_too(
 
 
 @pytest.mark.parametrize("command", COMMANDS)
-def test_the_unchanged_product_builds(product, capsys, command):
-    status = product.documents[REPOSITORY]["repository"]["status"]
-    code, _, files = product.run(
-        capsys, command, REPOSITORY, ["repository", "status"], status
-    )
-    assert code == 0 and files
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (["product", "versioning_family"], "l9.version-family/state"),
+        (["requirements", "hard_constraints"], [{"id": "c-1", "rule": "x"}, "y"]),
+        (["ports", "outbound", 0, "name"], {"en": "Store"}),
+        (["unknowns", "material"], []),
+    ],
+    ids=["another_text", "inline_constraint", "descriptive_field", "no_unknown"],
+)
+def test_a_document_the_pinned_schema_admits_is_read(
+    product, capsys, command, path, value
+):
+    code, report, files = product.run(capsys, command, TOPOLOGY, path, value)
+    assert files and "typed_failure" not in report
+    # The specimen holds no sources of its own, so product-build leaves the realization gate open.
+    assert code == (2 if command == "product-build" else 0), report

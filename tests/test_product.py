@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from l9_semantic_compiler.engine.errors import InvalidSpec
 from l9_semantic_compiler.product.compiler import (
     compile_product,
     declared_root_failures,
@@ -273,7 +274,8 @@ def test_product_topology_full_schema_rejects_wrong_field_type_even_with_current
     args = _product_fixture(tmp_path)
     topology_path = Path(args["topology_path"])
     topology = yaml.safe_load(topology_path.read_text())
-    topology["purpose"]["capability_refs"] = "NOT_A_LIST"
+    # A field that no reader of the compiler needs; those are refused before the schema is asked.
+    topology["product"]["versioning_family"] = ["NOT_A_TEXT"]
     topology_path.write_text(yaml.safe_dump(topology, sort_keys=False))
     repo_path = Path(args["repository_path"])
     repo = yaml.safe_load(repo_path.read_text())
@@ -1495,8 +1497,19 @@ def test_malformed_port_and_adapter_coordinates_are_unresolved_not_a_crash(tmp_p
             {"provider": [_fixture_adapter()], "forbidden": [{"x": 1}]},
         ),
     }
+    refused = {
+        "adapter_port_list": "adapters.provider[0].port_ref is not a text",
+        "adapter_forbidden_mapping": "adapters.forbidden[0] is not a text",
+    }
     for name, (ports, adapters) in cases.items():
         (tmp_path / name).mkdir()
+        if name in refused:
+            with pytest.raises(InvalidSpec) as error:  # the fixture compiles it
+                _target_fixture(tmp_path / name, ports=ports, adapters=adapters)
+            assert error.value.diagnostics["problems"] == [
+                f"product-topology: {refused[name]}"
+            ]
+            continue
         build, gate = _gate_of(
             _target_fixture(tmp_path / name, ports=ports, adapters=adapters)
         )
@@ -1525,7 +1538,8 @@ def test_schema_with_unrecognized_declared_dialect_fails_closed(tmp_path):
     assert gate["capability_closure_resolved"] is False
 
 
-def test_non_list_port_or_adapter_group_is_unresolved_not_a_crash(tmp_path):
+def test_non_list_port_or_adapter_group_is_refused_by_its_name(tmp_path):
+    """It was an unresolved gate until compile_product asked the table of declared shapes."""
     cases = {
         "ports_outbound": ({"inbound": [_fixture_port()], "outbound": 1}, None),
         "ports_extension": ({"inbound": [_fixture_port()], "extension": 1}, None),
@@ -1536,14 +1550,11 @@ def test_non_list_port_or_adapter_group_is_unresolved_not_a_crash(tmp_path):
     }
     for name, (ports, adapters) in cases.items():
         (tmp_path / name).mkdir()
-        build, gate = _gate_of(
+        with pytest.raises(InvalidSpec) as error:  # the fixture compiles it
             _target_fixture(tmp_path / name, ports=ports, adapters=adapters)
-        )
-        assert build.resolved is False, name
-        assert (
-            gate["required_ports_resolved"] is False
-            or gate["required_adapters_resolved"] is False
-        ), name
+        assert error.value.diagnostics["problems"] == [
+            f"product-topology: {name.replace('_', '.')} is not a list"
+        ]
 
 
 def _edit_target_schema(tmp_path, name, mutate):
