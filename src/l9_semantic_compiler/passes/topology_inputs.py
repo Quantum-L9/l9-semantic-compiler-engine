@@ -200,12 +200,12 @@ def _about_the_subject(value: Any) -> Any:
 
 def declares_candidate_inputs(topology: Mapping[str, Any]) -> bool:
     """True when *topology* declares at least one candidate field, so the gate changes something."""
-    return (
-        declares_pattern_roles(topology)
-        or any(map(_declares_capabilities, _ports(topology).values()))
-        or any(
-            k in entry for entry in _provider_entries(topology) for k in ENTRY_INPUTS
-        )
+    return declares_pattern_roles(topology) or declares_provider_inputs(topology)
+
+
+def declares_provider_inputs(topology: Mapping[str, Any]) -> bool:
+    return any(map(_declares_capabilities, _ports(topology).values())) or any(
+        k in entry for entry in _provider_entries(topology) for k in ENTRY_INPUTS
     )
 
 

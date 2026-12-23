@@ -29,6 +29,7 @@ from l9_semantic_compiler.engine.solver_profile import (
     FAIL,
     INVALID,
     PASS,
+    SOLVER_PROFILE_CATALOG_PINS,
     UNKNOWN,
 )
 from l9_semantic_compiler.passes.pattern_port_obligations import (
@@ -370,6 +371,49 @@ def test_stage_11_aggregates_what_the_entry_decides(
         assert "provider_bindings" in product.stage_qualification["blocking_stages"]
         with pytest.raises(UnsatisfiedPrecondition):
             _implement(args, product)
+
+
+STAGE_GROUP = tuple(SOLVER_PROFILE_CATALOG_PINS)
+
+
+@pytest.mark.parametrize("absent", [(), STAGE_GROUP], ids=["whole", "no_stage_group"])
+def test_an_incompatible_provider_is_named_and_never_lowered_with_any_valid_lock(
+    tmp_path, candidate, absent
+):
+    """F-235-1: without the stage group no stage is mandatory, and the decision still stands."""
+    args = _without(_state(tmp_path), absent)
+    _declare(args, entry={"deployment_profile": "standalone"})
+    product = compile_product(**args, topology_inputs=candidate)
+    assert product.stage_qualification["profile_resolved"] is (absent == ())
+    assert f"provider_incompatible:{PROVIDER_ADAPTER}:{STORE}" in product.unresolved
+    assert product.resolved is False
+    assert product.product_manifest["pending_admission"] == candidate.label
+    with pytest.raises(UnsatisfiedPrecondition):
+        _implement(args, product)
+    # A compatible provider under the same lock lowers.
+    _declare(args)
+    assert _implement(args, compile_product(**args, topology_inputs=candidate))
+
+
+@pytest.mark.parametrize(
+    "catalog", ["technology_capabilities.yaml", "binding_catalog.yaml"]
+)
+def test_provider_inputs_no_catalog_can_judge_leave_the_product_unresolved(
+    tmp_path, candidate, catalog
+):
+    args = _state(tmp_path)
+    _declare(args, entry={"deployment_profile": "standalone"})
+    path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(path.read_text())
+    lock["authority"]["current_global_sources"][catalog]["blob_sha"] = "0" * 40
+    path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    product = compile_product(**args, topology_inputs=candidate)
+    assert product.provider_compatibility["applicability"] == "authority_unresolved"
+    assert product.unresolved[-1] == (
+        f"provider_inputs_undecided:{catalog}:"
+        "catalog_coordinates_differ_from_the_compiler_pin"
+    )
+    assert product.resolved is False
 
 
 def test_a_contradictory_provider_name_is_invalid_not_unknown(tmp_path, candidate):

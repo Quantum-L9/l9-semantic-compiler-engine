@@ -27,12 +27,14 @@ from ..passes.pattern_port_obligations import (
     load_pinned_inputs,
     selection_from_topology,
 )
+from ..passes.provider_compatibility import INCOMPATIBLE
 from ..passes.topology_inputs import (
     COORDINATE,
     PLACEABLE_SOURCE_FIELDS,
     ProviderAuthority,
     TopologyInputsCandidate,
     declares_candidate_inputs,
+    declares_provider_inputs,
     names_a_provider,
     resolve_pattern_roles,
     resolve_providers,
@@ -65,13 +67,17 @@ class TopologySemantics:
     provider_compatibility: dict[str, Any]
     # ``topology_input:<code>:<where>`` for every refusal; each makes the topology invalid.
     refusals: tuple[str, ...]
-    # ``pattern_role_refs_undecided:<reason>`` when a declared role is neither placed nor refused.
+    # ``pattern_role_refs_undecided:<reason>`` when a declared role is neither placed nor refused, and
+    # ``provider_inputs_undecided:<reason>`` when no catalog could judge a declared provider input.
     undecided: tuple[str, ...] = ()
+    # ``provider_incompatible:<adapter>:<port>`` for every entry decided incompatible. Stated here and
+    # not only by Stage 11: a valid lock may carry no stage profile, and then no stage blocks.
+    incompatible: tuple[str, ...] = ()
 
     @property
     def unresolved(self) -> tuple[str, ...]:
         """What keeps the product unresolved; empty without the candidate."""
-        return (*self.refusals, *self.undecided)
+        return (*self.refusals, *self.incompatible, *self.undecided)
 
 
 def topology_semantics(
@@ -83,20 +89,38 @@ def topology_semantics(
     catalog: Callable[[str], Mapping[str, Any] | None],
     resolved_contracts: set[str] | None,
     candidate: TopologyInputsCandidate | None,
+    problem: Callable[[str], str | None] = lambda name: None,
 ) -> TopologySemantics:
-    """*catalog* returns a pinned catalog of *lock* by name, or None when it does not resolve."""
+    """*catalog* returns a pinned catalog of *lock* by name, or None when it does not resolve.
+
+    *problem* says why it does not.
+    """
     obligations, refused, undecided = _pattern_obligations(
         topology, topology_digest, lock, lock_root, catalog, candidate
     )
     providers: dict[str, Any] = {}
     if candidate is not None:
-        providers = _provider_record(topology, catalog, resolved_contracts, candidate)
+        providers = _provider_record(
+            topology, catalog, problem, resolved_contracts, candidate
+        )
         refused = [*providers.get("refusals", []), *refused]
+        if providers[
+            "applicability"
+        ] == AUTHORITY_UNRESOLVED and declares_provider_inputs(topology):
+            undecided = [
+                *(f"provider_inputs_undecided:{r}" for r in providers["reasons"]),
+                *undecided,
+            ]
     return TopologySemantics(
         obligations,
         providers,
         tuple(f"topology_input:{r['code']}:{r['at']}" for r in refused),
         tuple(undecided),
+        tuple(
+            f"provider_incompatible:{e['adapter_ref']}:{e['port_ref']}"
+            for e in providers.get("entries", [])
+            if e["outcome"] == INCOMPATIBLE
+        ),
     )
 
 
@@ -265,6 +289,7 @@ def _sealed(record: dict[str, Any]) -> dict[str, Any]:
 def _provider_record(
     topology: Mapping[str, Any],
     catalog: Callable[[str], Mapping[str, Any] | None],
+    problem: Callable[[str], str | None],
     resolved_contracts: set[str] | None,
     candidate: TopologyInputsCandidate,
 ) -> dict[str, Any]:
@@ -276,14 +301,20 @@ def _provider_record(
     catalogs = {n: catalog(n) for n in (_TECHNOLOGY_CATALOG, _BINDING_CATALOG)}
     missing = sorted(name for name, document in catalogs.items() if document is None)
     if missing:
-        return {**record, "applicability": AUTHORITY_UNRESOLVED, "catalogs": missing}
+        reasons = [f"{name}:{problem(name) or 'does_not_resolve'}" for name in missing]
+        return {**record, "applicability": AUTHORITY_UNRESOLVED, "reasons": reasons}
     try:
         authority = ProviderAuthority.from_catalogs(
             catalogs[_TECHNOLOGY_CATALOG] or {}, catalogs[_BINDING_CATALOG] or {}
         )
     except SemanticCompilerError as exc:
         # A replay revision older than the admitted tiers has no evaluation to run.
-        return {**record, "applicability": AUTHORITY_UNRESOLVED, "message": str(exc)}
+        return {
+            **record,
+            "applicability": AUTHORITY_UNRESOLVED,
+            "reasons": [exc.typed_ref],
+            "message": str(exc),
+        }
     found = resolve_providers(
         topology, authority, resolved_contracts=resolved_contracts or ()
     )

@@ -454,14 +454,24 @@ def _lock_source_revision(lock: dict) -> str | None:
 
 
 def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
+    """The catalog *lock* pins under *name*, or None when it does not resolve."""
+    return _load_pinned_catalog(lock, lock_root, name)[0]
+
+
+def _load_pinned_catalog(
+    lock: dict, lock_root: Path, name: Any
+) -> tuple[dict | None, str | None]:
+    """The catalog *lock* pins under *name*, or None with the problem that keeps it from resolving."""
     if not isinstance(name, str):
-        return None
+        return None, "catalog_not_pinned_in_lock"
     source = (lock.get("authority", {}).get("current_global_sources", {}) or {}).get(
         name, {}
     ) or {}
+    if not isinstance(source, dict) or not source:
+        return None, "catalog_not_pinned_in_lock"
     source_revision = source.get("source_revision")
     if not isinstance(source_revision, str) or not source_revision:
-        return None
+        return None, "catalog_not_bound_at_the_admitted_authority_revision"
     # Never mixed: a catalog at the current revision is current authority on its own (a stale or
     # foreign sibling is refused individually); a catalog at any other revision is a historical
     # replay and resolves only when the whole lock is coherent at that one revision.
@@ -469,22 +479,19 @@ def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
         source_revision != _CANONICAL_AUTHORITY_REVISION
         and source_revision != _lock_source_revision(lock)
     ):
-        return None
-    pins = _catalog_pins_for_revision(source_revision)
-    if pins is None:
-        return None
-    pin = pins.get(name)
+        return None, "lock_sources_are_bound_at_mixed_revisions"
+    pin = (_catalog_pins_for_revision(source_revision) or {}).get(name)
     if pin is None:
-        return None
+        return None, "catalog_not_bound_at_the_admitted_authority_revision"
     artifact_id, blob_sha, semantic_digest = pin
     path = source.get("path")
     if (
         source.get("blob_sha") != blob_sha
         or source.get("semantic_digest") != semantic_digest
     ):
-        return None
+        return None, "catalog_coordinates_differ_from_the_compiler_pin"
     if not isinstance(path, str) or not path.strip():
-        return None
+        return None, "catalog_path_missing"
     resolved_path = Path(path)
     if not resolved_path.is_absolute():
         resolved_path = lock_root / resolved_path
@@ -492,17 +499,17 @@ def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
         raw = resolved_path.read_bytes()
         loaded = load_document(resolved_path)
     except (OSError, SemanticCompilerError):
-        return None
+        return None, "catalog_bytes_unreadable"
     document = loaded.document
     if _git_blob_sha(raw) != blob_sha or digest(document) != semantic_digest:
-        return None
+        return None, "catalog_bytes_differ_from_the_pin"
     if (
         not isinstance(document, dict)
         or document.get("artifact_id") != artifact_id
         or document.get("canonical") is not True
     ):
-        return None
-    return document
+        return None, "catalog_identity_differs_from_the_pin"
+    return document, None
 
 
 def _str_list(value: Any) -> bool:
@@ -3139,6 +3146,7 @@ def compile_product(
         lock=lock,
         lock_root=lock_root,
         catalog=lambda name: _pinned_catalog(lock, lock_root, name),
+        problem=lambda name: _load_pinned_catalog(lock, lock_root, name)[1],
         resolved_contracts=target_contracts,
         candidate=topology_inputs,
     )
