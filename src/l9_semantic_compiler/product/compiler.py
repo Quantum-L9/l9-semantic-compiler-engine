@@ -2674,6 +2674,147 @@ def _derived_profile_failures(lock: dict, lock_dir: Path, topology_path) -> list
     return failures
 
 
+# What Stage 13 reads before anything judges it: the sections it needs as mappings, the lists whose
+# entries it reads as mappings, the lists of references it iterates, and the keys it needs. A section in
+# the second tuple may be empty in any form, which reads as absent.
+_TOPOLOGY_SECTIONS = (
+    (
+        "product",
+        "identity",
+        "interfaces",
+        "ports",
+        "provenance",
+        "unknowns",
+        "conformance",
+        "state",
+        "architecture",
+        "purpose",
+        "requirements",
+        "providers",
+        "boundary",
+        "build",
+        "identity.resolution",
+    ),
+    (
+        "adapters",
+        "contracts",
+        "capabilities",
+        "consumption",
+        "deployment",
+        "admission",
+        "communication",
+        "identity.dimensions",
+    ),
+)
+_REPOSITORY_SECTIONS = (
+    ("provenance", "product_binding", "unknowns", "repository_structure"),
+    ("capabilities", "repository", "product_binding.topology"),
+)
+_TOPOLOGY_ENTRY_LISTS = ("capabilities.provides", "interfaces.actions", "ports.inbound")
+_TOPOLOGY_REFERENCE_LISTS = (
+    "architecture.required_pattern_refs",
+    "purpose.capability_refs",
+    "capabilities.forbidden",
+)
+# Iterated as they are, so a number there is refused. An entry's contract_refs are iterated too.
+_LISTS = {
+    "product-topology": (
+        *_TOPOLOGY_REFERENCE_LISTS,
+        "contracts.public",
+        "contracts.produced",
+        "consumption.forbidden_consumption_modes",
+        "identity.identity_contract_refs",
+        "state.state_semantic_refs",
+        "unknowns.material",
+        "conformance.required_classes",
+        "conformance.profile_refs",
+    ),
+    "repository-spec": (
+        "unknowns.material",
+        "repository_structure.semantic_roots",
+        "repository_structure.implementation_roots",
+        "repository_structure.validation_roots",
+    ),
+    "workflow-spec": ("unknowns.material",),
+}
+_TOPOLOGY_KEYS = (
+    "product.id",
+    "product.kind",
+    "product.archetype_ref",
+    "identity.semantic_owner",
+)
+
+
+def _declared(document: Mapping[str, Any], path: str) -> Any:
+    """The value at a dotted *path*, or an empty mapping where a parent does not hold it."""
+    value: Any = document
+    for key in path.split("."):
+        value = value.get(key, {}) if isinstance(value, Mapping) else {}
+    return value
+
+
+def require_readable_declarations(
+    topology: Mapping[str, Any],
+    repository: Mapping[str, Any],
+    workflow: Mapping[str, Any],
+) -> None:
+    """Refuse a declaration whose shape Stage 13 cannot read, naming every such field.
+
+    Only the shape: what a readable declaration leaves open stays an unresolved gate of the manifest.
+    """
+    problems = [
+        f"{name}: {path} is not a mapping"
+        for name, document, (needed, optional) in (
+            ("product-topology", topology, _TOPOLOGY_SECTIONS),
+            ("repository-spec", repository, _REPOSITORY_SECTIONS),
+        )
+        for path in (*needed, *optional)
+        if not isinstance(value := _declared(document, path), Mapping)
+        and (value or path in needed)
+    ]
+    for path in _TOPOLOGY_ENTRY_LISTS:
+        entries = _declared(topology, path)
+        if entries and not (
+            isinstance(entries, list) and all(isinstance(e, Mapping) for e in entries)
+        ):
+            problems.append(f"product-topology: {path} is not a list of mappings")
+            continue
+        problems += [
+            f"product-topology: {path}[{index}].contract_refs is not a list"
+            for index, entry in enumerate(entries or [])
+            if isinstance(entry.get("contract_refs"), (int, float))
+            and entry["contract_refs"]
+        ]
+    for path in _TOPOLOGY_REFERENCE_LISTS:
+        entries = _declared(topology, path)
+        if isinstance(entries, list) and any(
+            isinstance(e, (list, dict)) for e in entries
+        ):
+            problems.append(
+                f"product-topology: {path} holds an entry that is no reference"
+            )
+    for name, document in (
+        ("product-topology", topology),
+        ("repository-spec", repository),
+        ("workflow-spec", workflow),
+    ):
+        problems += [
+            f"{name}: {path} is not a list"
+            for path in _LISTS[name]
+            if (value := _declared(document, path)) and isinstance(value, (int, float))
+        ]
+    problems += [
+        f"product-topology: {path} is not declared"
+        for path in _TOPOLOGY_KEYS
+        if _declared(topology, path) == {}
+    ]
+    if problems:
+        raise InvalidSpec(
+            "a declaration does not have the shape Stage 13 reads",
+            diagnostics={"problems": sorted(set(problems))},
+        )
+
+
 def compile_product(
     *,
     topology_path="product-topology.yaml",
@@ -2699,6 +2840,7 @@ def compile_product(
     tload, t = _normalized(topology_path, "topology")
     rload, r = _normalized(repository_path, "repository_spec")
     wload, w = _normalized(workflow_path, "workflow_spec")
+    require_readable_declarations(t, r, w)
     # ADR-0013: an internal stage. A WorkflowSpec that Stage 1 accepts but that cannot be lowered
     # without inventing meaning is refused here with the lowering's own typed diagnostics.
     workflow_lowering = lower_workflow(w, source_digest=wload.digest)
