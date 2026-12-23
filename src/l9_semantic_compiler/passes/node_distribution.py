@@ -224,7 +224,7 @@ def node_distribution(
         node, "version_source", "packaging.node_distribution.version_source"
     )
     source_ref = source.get("ref") if isinstance(source, Mapping) else None
-    if source_ref not in _VERSION_SOURCES:
+    if not isinstance(source_ref, str) or source_ref not in _VERSION_SOURCES:
         raise UnresolvedReference(
             "node version source is not a declared, realizable field reference",
             diagnostics={

@@ -270,6 +270,15 @@ def test_absent_packaging_declares_no_distribution():
             ),
             "packaging.node_distribution.version_source.ref",
         ),
+        *(
+            (
+                lambda p, ref=ref: p["node_distribution"]["version_source"].update(
+                    ref=ref
+                ),
+                "packaging.node_distribution.version_source.ref",
+            )
+            for ref in ([], {}, ["packaging.version"], {"a": 1}, 7, None)
+        ),
         (lambda p: p.pop("version"), "packaging.version"),
         (
             lambda p: p["node_distribution"].pop("extras"),
