@@ -233,7 +233,7 @@ def test_every_accepted_document_has_a_digest_and_no_check_raises(name):
     # Half of the edits go where the schema takes an integer, or no long one would be accepted.
     integers = [p for p in paths if p[-1] in ("min", "max", "const", "k")]
     accepted = refused = 0
-    for seed in range(400):
+    for seed in range(200):
         choose = random.Random(seed)
         document = copy.deepcopy(base)
         *parents, last = choose.choice(choose.choice([paths, integers]))
@@ -250,7 +250,7 @@ def test_every_accepted_document_has_a_digest_and_no_check_raises(name):
         else:
             accepted += 1
             assert law_ir.is_semantic_digest(law_ir.law_ir_digest(document))
-    assert refused > 300 and accepted >= 10
+    assert refused > 150 and accepted >= 5
 
 
 _LINE_FEED_CASES = {

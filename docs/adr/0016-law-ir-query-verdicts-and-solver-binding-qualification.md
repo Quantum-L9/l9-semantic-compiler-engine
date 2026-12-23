@@ -53,7 +53,6 @@ Semantic Foundation v3.62.0 (`218057b0`).
 7. **The only qualified binding is in the tests** (`tests/law_ir_authority.py`,
    `unadmitted_qualified_catalog`). Production reads the binding from the lock's pinned bytes, and no
    lock can carry that document under the compiler's pin.
-
 8. **Every entry of `solver_obligations` is accounted for.** A law with one that is undecided or
    violated is never `pass`; the law record names it under `evidence.solver_obligations`, with the
    typed reason `solver_obligation_unsatisfied` where no other reason explains it.
@@ -69,7 +68,6 @@ Semantic Foundation v3.62.0 (`218057b0`).
    A source digest that differs, and a record or artifact that is missing at the revision, make the
    law `unknown`, not `invalid`: `law_result` gives them no result of their own, so its "Otherwise
    UNKNOWN" applies. A `fail` stays `fail`.
-
 9. **The named artifact is compared with the installed solver, by its files.** Neither the version
    string nor the installed metadata can do it: all nine locked artifacts have one version, the
    installer writes `RECORD`, and nothing installed names the wheel's digest. The compiler records,
@@ -87,8 +85,9 @@ Semantic Foundation v3.62.0 (`218057b0`).
   `unknown`/`inputs_unresolved`: no product field carries law documents. A supplied law stays
   `unknown`/`binding_capability_unknown`. A malformed one is `invalid` and blocks.
 - A lock without the binding entry (every revision before v3.62.0) keeps `solver_unregistered`.
-- When the owner qualifies the binding, verdicts become live from the catalog alone, if the entry
-  records the qualification in the shape decision 4 reads. The admitted catalog has no example of an
+- When the owner qualifies the binding, query verdicts become live from the catalog alone, if the
+  entry records the qualification in the shape decision 4 reads, and only where the artifact it names
+  is installed: one digest covers one platform. A law `pass` also needs the owner's bytes. The admitted catalog has no example of an
   executed runtime qualification or of an artifact digest, so
   `runtime_qualification_obligation: {status: executed, verdict: pass}` and
   `provider.artifact_digest` are the compiler's reading. `mongodb@1` keeps the qualification out of

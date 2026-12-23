@@ -173,6 +173,23 @@ def test_the_installed_artifact_is_shown_by_its_files_not_by_its_version(tmp_pat
         assert local_sat._artifact_of(other) is None, name
 
 
+def test_the_lane_record_states_what_its_evidence_holds():
+    record = ROOT / "docs/campaigns/SCE-BEHAVIORAL-REALIZATION-01"
+    evidence = json.loads(
+        (record / "evidence/local_sat_runtime_qualification.json").read_text()
+    )
+    decided = evidence["probes"]["decides_qf_lia_bounded"]
+    total = sum(decided["queries_by_enumerated_answer"].values())
+    text = (record / "C2.md").read_text()
+    assert f"| {total} answers, {len(decided['disagreements'])} disagreements" in text
+    assert f"{decided['laws']} in the evidence run ({total} queries)" in text
+    # The digests that identify an installed wheel, as recomputed from the wheels.
+    assert {
+        w["artifact_digest"]: w["package_contents_digest"]
+        for w in evidence["provider"]["wheels"]
+    } == {a: c for a, c in local_sat.Z3_PINNED_ARTIFACTS.items() if c is not None}
+
+
 @needs_z3
 def test_a_library_from_the_working_directory_is_not_the_installed_artifact(tmp_path):
     """z3 looks there before its own package, and nothing about the version string changes."""
