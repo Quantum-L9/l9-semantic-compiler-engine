@@ -17,10 +17,6 @@ import yaml
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.errors import InvalidSpec
-from l9_semantic_compiler.passes.node_birth import (
-    agent_instructions,
-    architecture_spec,
-)
 from l9_semantic_compiler.product import compiler
 from l9_semantic_compiler.product.compiler import (
     compile_product,
@@ -164,32 +160,6 @@ def test_the_stage_and_the_command_refuse_it(capsys, documents, tmp_path):
         2,
         "l9.semantic-compiler.error/INVALID_SPEC",
     )
-
-
-@pytest.mark.parametrize("value", ["x", [[]], 7])
-@pytest.mark.parametrize("section", ["commands", "mission"])
-def test_a_repository_section_that_is_no_mapping_declares_nothing(section, value):
-    """The birth files read it as an absent one: the file is withheld and the Unknown named."""
-    manifest = {
-        "product": {"id": "example.product", "kind": "node"},
-        "manifest_digest": "sha256:" + "a" * 64,
-    }
-    found = []
-    bound = {"product_binding": {"product_ref": "example.product"}}
-    for repository in (bound, bound | {section: value}):
-        found.append(
-            (
-                agent_instructions(repository, manifest),
-                architecture_spec(
-                    repository,
-                    manifest,
-                    coordinate="example/product",
-                    sources={},
-                    upstream=None,
-                ),
-            )
-        )
-    assert found[0] == found[1]
 
 
 @pytest.mark.parametrize("value", ["x", [[]], 7])

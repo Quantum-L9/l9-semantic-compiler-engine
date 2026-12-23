@@ -34,6 +34,7 @@ from ..engine.errors import SemanticCompilerError, TargetBindingMissing
 from ..passes.birth_ready import verify_package_birth_ready
 from ..passes.closure import closure_digest
 from ..passes.conformance_ir import conformance_ir_violations, derive_conformance_ir
+from ..passes.declared_shapes import says_nothing
 from ..passes.dependency_subject import (
     PRODUCT_AUTHORED,
     DependencySubject,
@@ -620,11 +621,21 @@ def compile_dependency_conformance(
     profile_refs = list(conformance.get("profile_refs") or [])
     interfaces = manifest.get("interfaces") or {}
     declared = interfaces.get("public_programmatic_surfaces")
+    declared = [] if says_nothing(declared) else declared
     surfaces = [
         s
         for s in (declared if isinstance(declared, list) else [])
         if isinstance(s, Mapping)
     ]
+    if not isinstance(declared, list) or len(surfaces) != len(declared):
+        refusals.append(
+            _refusal(
+                "conformance",
+                "public_surface_malformed",
+                "interfaces.public_programmatic_surfaces",
+                "the public programmatic surfaces are a list of mappings",
+            )
+        )
     malformed = [
         (index, key)
         for index, surface in enumerate(surfaces)

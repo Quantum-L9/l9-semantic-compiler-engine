@@ -65,6 +65,8 @@ REPO_TEST_SLOW += tests/test_born_dependency_phases.py
 REPO_TEST_SLOW += tests/test_born_node_phases.py
 # Expense, 24.4 s: end-to-end product: catalog-declared provenance over compiled products.
 REPO_TEST_SLOW += tests/test_composition_provenance.py
+# Expense, 85 s: repo-contracts, node-build and birth-closure of the State specimen, once per malformed declaration; the check itself is in tests/test_declared_shapes.py.
+REPO_TEST_SLOW += tests/test_declared_shapes_commands.py
 # Expense, 49.4 s: dependency closure: birth-closure through the CLI on a synthetic dependency product, one product compile per case.
 REPO_TEST_SLOW += tests/test_dependency_closure.py
 # External runtime: loads and executes the compiled dependency closure with l9-conformance (L9_CONFORMANCE_PYTHON); skips without it, 16.5 s when provisioned.
@@ -201,6 +203,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_conformance_stages.py \
 		tests/test_content_to_record_specimen.py \
 		tests/test_core.py \
+		tests/test_declared_shapes.py \
 		tests/test_declared_sources.py \
 		tests/test_dependency_realization_seam.py \
 		tests/test_driver_factory.py \

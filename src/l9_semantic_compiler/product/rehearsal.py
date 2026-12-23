@@ -45,6 +45,7 @@ from ..passes.conformance_ir import (
     derive_conformance_ir,
     obligation_verdict,
 )
+from ..passes.declared_shapes import require_action_fields
 from ..passes.declared_sources import (
     coordinate_contract_index,
     resolve_declared_source,
@@ -357,8 +358,7 @@ def resolve_conformance_files(
     the returned ``sets`` record each class's profile, ref, digest, case ids and law refs.
     """
     conformance = topology.get("conformance") or {}
-    declared = conformance.get("fixture_case_refs")
-    entries = declared if isinstance(declared, list) else []
+    entries = conformance.get("fixture_case_refs") or []
     keyed = any(isinstance(r, Mapping) and "conformance_class" in r for r in entries)
     harness_ref = conformance.get("harness_surface_ref")
     surface, digest_, refusal = (
@@ -586,6 +586,7 @@ def rehearse(
     if file_refusals or surface is None:
         return record
 
+    require_action_fields(manifest)
     actions = [a["id"] for a in (manifest.get("interfaces") or {}).get("actions") or []]
     surface_schema: Mapping[str, Any] = schemas["harness_surface"]
     if (

@@ -45,6 +45,7 @@ from ..passes.declared_selection import (
     ECOSYSTEM_CLAUSE,
     selection_blocks_realization,
 )
+from ..passes.declared_shapes import require_declared_shapes
 from ..passes.declared_sources import coordinate_contract_index
 from ..passes.distribution_plan import applies as distribution_plan_applies
 from ..passes.distribution_plan import distribution_plan
@@ -4026,6 +4027,9 @@ def compile_implementation(
     ``behavior_candidate.candidate_behavior_authority``, each under its named gate), the IR is lowered
     from that authority at an unadmitted revision and its receipt carries the pending-admission label.
     """
+    require_declared_shapes(
+        build.product_topology_ir.get("payload"), build.repository_ir.get("payload")
+    )
     repo_root = Path(repository_path).resolve().parent
     if candidate is not None:
         authority = candidate.authority
@@ -5435,6 +5439,9 @@ def compile_repo_contracts(
     """
     if pending_admission_gate is not None:
         repository_projection_gate(pending_admission_gate)
+    require_declared_shapes(
+        product.product_topology_ir.get("payload"), product.repository_ir.get("payload")
+    )
     repo_root = Path(repository_path).resolve().parent
     sources, source_unknowns = authority_sources(
         {

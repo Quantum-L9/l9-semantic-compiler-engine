@@ -88,6 +88,7 @@ from ..passes.birth_requirements import (
     birth_class,
     conformance_requirement,
 )
+from ..passes.declared_shapes import require_declared_shapes
 from ..passes.driver_factory import (
     declared_harness_data_files,
     resolve_driver_factory,
@@ -530,6 +531,9 @@ def compile_birth_closure(
     topology = yaml.safe_load(Path(topology_path).read_text())
     repository = yaml.safe_load(Path(repository_path).read_text())
     repo_root = Path(repository_path).resolve().parent
+    require_declared_shapes(
+        topology, repository, _readable_workflow(Path(workflow_path))
+    )
     requirement = conformance_requirement(topology)
     product = topology.get("product") or {}
     requirements: dict[str, Any] = {

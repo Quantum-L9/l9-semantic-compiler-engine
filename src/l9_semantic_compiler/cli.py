@@ -39,6 +39,7 @@ from .engine.structural_candidate import (
 from .passes.behavior_contract import BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE
 from .passes.binding_selection import product_target_binding
 from .passes.birth_ready import verify_birth_ready
+from .passes.declared_shapes import require_declared_shapes
 from .passes.implementation import (
     IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
     ImplementationAuthority,
@@ -1329,9 +1330,11 @@ def main(argv=None):
                 "candidate_revision": args.candidate_authority_revision,
             }
             candidate = behavior_candidate_from_flags(inputs["authority_lock"], **gate)
+            topology = yaml.safe_load(Path(inputs["topology"]).read_text())
+            require_declared_shapes(topology, None)
             target_binding, _ = _target_binding(
                 args.target_binding,
-                yaml.safe_load(Path(inputs["topology"]).read_text()),
+                topology,
                 _binding_authority(inputs["authority_lock"], candidate),
             )
             closure = compile_birth_closure(

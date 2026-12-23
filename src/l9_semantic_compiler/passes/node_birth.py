@@ -53,6 +53,7 @@ from ..repo_contracts import (
     compiled_document_entries,
     contract_entries,
 )
+from .declared_shapes import says_nothing
 from .node_distribution import requirement_module
 from .node_docs import (
     COMPILED_DOCUMENT_FILES,
@@ -340,8 +341,9 @@ def resolve_node_runtime(
                     implementation_ref=adapter["implementation_ref"],
                     call=target["coordinate"],
                 )
-        args = raw.get("args") or []
-        kwargs = raw.get("kwargs") or {}
+        args, kwargs = raw.get("args"), raw.get("kwargs")
+        args = [] if says_nothing(args) else args
+        kwargs = {} if says_nothing(kwargs) else kwargs
         if not isinstance(args, list) or not isinstance(kwargs, Mapping):
             raise _refuse("args must be a list and kwargs a mapping", field)
         misread = misread_names(kwargs)
@@ -597,7 +599,7 @@ def repo_mk(
                 REPO_MK_FILE,
             )
         )
-    command = _section(repository, "commands").get("validate")
+    command = (repository.get("commands") or {}).get("validate")
     test_args: list[str] | None = None
     if command is None:
         unknowns.append(
@@ -995,12 +997,6 @@ AGENT_INSTRUCTIONS_TARGET = "markdown"
 PRODUCT_MANIFEST_REF_PREFIX = "l9.product-manifest/"
 
 
-def _section(repository: Mapping[str, Any], name: str) -> Mapping[str, Any]:
-    """A section of the RepositorySpec; one that is no mapping declares nothing."""
-    value = repository.get(name)
-    return value if isinstance(value, Mapping) else {}
-
-
 def agent_instructions(
     repository: Mapping[str, Any], manifest: Mapping[str, Any]
 ) -> tuple[dict | None, list[dict]]:
@@ -1035,7 +1031,7 @@ def agent_instructions(
                 AGENT_INSTRUCTIONS_FILE,
             )
         ]
-    validate = _section(repository, "commands").get("validate")
+    validate = (repository.get("commands") or {}).get("validate")
     if not isinstance(validate, str) or not validate.strip():
         return None, [
             _unknown(
@@ -1141,7 +1137,7 @@ def architecture_spec(
                 f"{ARCHITECTURE_FILE} metadata.role, identity.role",
             )
         )
-    summary = _section(repository, "mission").get("summary")
+    summary = (repository.get("mission") or {}).get("summary")
     if isinstance(summary, str) and summary.strip():
         identity["description"] = " ".join(summary.split())
     else:
