@@ -19,6 +19,11 @@ engine-owned half of that class:
   equal those committed bytes. Its evidence is the repository-relative path and the raw-byte sha256
   of the committed file (``fixture_ir.schema.yaml#digest_bases.product_authored_file``).
 
+The commit is read from the git checkout that holds the source root, which need not be the root
+itself: a payload that is one subfolder of a larger repository is judged on that repository's
+committed subtree. Provenance is a fact about committed bytes, so it does not depend on which
+directory the engine was pointed at.
+
 Nothing here reads a repository-authored list, header or manifest claim; a path the compiler's own
 node manifest attests stays a compiled artifact; the class grants no authority and admits nothing.
 Unattested, untracked, modified or digest-mismatched files stay unprovenanced, so
@@ -185,6 +190,16 @@ def _gitdir(root: Path) -> Path | None:
     return dot_git if dot_git.is_dir() else None
 
 
+def _checkout(root: Path) -> tuple[Path, str] | None:
+    """The nearest directory at or above *root* that holds a ``.git``, and *root*'s path under it."""
+    resolved = root.resolve()
+    for candidate in (resolved, *resolved.parents):
+        if (candidate / ".git").exists():
+            prefix = resolved.relative_to(candidate).as_posix()
+            return candidate, "" if prefix == "." else prefix
+    return None
+
+
 def _head_commit(root: Path) -> str | None:
     """The commit HEAD names in *root*'s repository, from its refs; None when unresolvable."""
     gitdir = _gitdir(root)
@@ -220,8 +235,11 @@ def _sha256(raw: bytes) -> str:
 
 def bound_commit(
     repository: Mapping[str, Any], repo_root: Path
-) -> tuple[_GitObjectStore, str, str] | None:
-    """``(store, commit, tree)`` when HEAD's committed topology matches the bound digest, else None.
+) -> tuple[_GitObjectStore, str, str, str] | None:
+    """``(store, commit, tree, subtree)`` when HEAD's committed topology matches the bound digest.
+
+    *tree* is the committed directory of *repo_root* and *subtree* its path in the commit, empty when
+    *repo_root* is the top of its checkout. None when nothing is bound.
 
     The bound commit is the one whose committed ``product_binding.topology.source_path`` bytes have
     the raw-byte digest ``product_binding.topology.digest``. A repository that is not a git work
@@ -231,18 +249,24 @@ def bound_commit(
     source_path, digest = binding.get("source_path"), binding.get("digest")
     if not isinstance(source_path, str) or not isinstance(digest, str):
         return None
-    commit = _head_commit(Path(repo_root))
+    checkout = _checkout(Path(repo_root))
+    if checkout is None:
+        return None
+    top, subtree = checkout
+    commit = _head_commit(top)
     if commit is None:
         return None
     try:
-        store = _GitObjectStore(Path(repo_root))
-        tree = store.commit_tree(commit)
+        store = _GitObjectStore(top)
+        tree = store.tree_at(store.commit_tree(commit), subtree)
+        if tree is None:
+            return None
         topology = store.blob_at(tree, PurePosixPath(source_path).as_posix())
     except (SemanticCompilerError, OSError, ValueError, KeyError):
         return None
     if topology is None or _sha256(topology) != digest:
         return None
-    return store, commit, tree
+    return store, commit, tree, subtree
 
 
 def product_authored_records(
@@ -264,7 +288,7 @@ def product_authored_records(
     bound = bound_commit(repository, repo_root)
     if bound is None:
         return {}
-    store, commit, tree = bound
+    store, commit, tree, subtree = bound
     repo = repository.get("repository") or {}
     topology_digest = repository["product_binding"]["topology"]["digest"]
     roles: dict[str, set[str]] = {}
@@ -288,6 +312,7 @@ def product_authored_records(
                 "class": ARTIFACT_CLASS,
                 "repository": str(repo.get("id") or ""),
                 "commit": commit,
+                **({"repository_subtree": subtree} if subtree else {}),
                 "product_topology_digest": topology_digest,
                 "path": rel,
                 "digest": _sha256(committed),

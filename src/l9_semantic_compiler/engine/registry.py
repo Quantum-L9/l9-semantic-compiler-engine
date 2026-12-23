@@ -554,9 +554,21 @@ class _GitObjectStore:
         return first[5:].decode()
 
     def blob_at(self, tree: str, path: str) -> bytes | None:
+        entry = self._entry_at(tree, path)
+        if entry is None or entry[0] not in (b"100644", b"100755"):
+            return None
+        kind, content = self.read(entry[1])
+        return content if kind == b"blob" else None
+
+    def tree_at(self, tree: str, path: str) -> str | None:
+        """The id of the directory *path* of *tree*, or None when it names no directory."""
+        entry = self._entry_at(tree, path)
+        return entry[1] if entry is not None and entry[0] == b"40000" else None
+
+    def _entry_at(self, tree: str, path: str) -> tuple[bytes, str] | None:
         parts = PurePosixPath(path).parts
-        current = tree
-        for index, part in enumerate(parts):
+        mode, current = b"40000", tree
+        for part in parts:
             kind, content = self.read(current)
             if kind != b"tree":
                 return None
@@ -574,11 +586,7 @@ class _GitObjectStore:
             if found is None:
                 return None
             mode, current = found
-            last = index == len(parts) - 1
-            if last and mode not in (b"100644", b"100755"):
-                return None
-        kind, content = self.read(current)
-        return content if kind == b"blob" else None
+        return mode, current
 
 
 class CanonicalAuthority:

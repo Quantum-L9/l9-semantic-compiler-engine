@@ -841,3 +841,106 @@ def test_a_committed_product_with_real_source_is_resolved(tmp_path, capsys, stor
     assert report["unresolved"] == [
         "resolved_manifest_gate:repository_structure_realized"
     ]
+
+
+# ── where and how the engine is invoked ──────────────────────────────────────
+
+
+def _nested(tmp_path: Path, product: sdp.Product) -> sdp.Product:
+    """The same committed product as one subfolder of a larger repository."""
+    outer = tmp_path / "outer"
+    root = outer / "payloads/product"
+    shutil.copytree(product.root, root, ignore=shutil.ignore_patterns(".git"))
+    (outer / "README.md").write_text("another repository\n")
+    sdp.commit(outer)
+    return sdp.Product(root, product.commit, product.repository_id, product.catalog)
+
+
+def test_a_subfolder_of_a_larger_repository_compiles_to_the_same_bytes(
+    tmp_path, capsys, store
+):
+    product = sdp.write_product(tmp_path, store)
+    _closure(capsys, product, store, tmp_path / "toplevel")
+    nested = _nested(tmp_path, product)
+    _closure(capsys, nested, store, tmp_path / "subfolder")
+    assert _tree(tmp_path / "subfolder") == _tree(tmp_path / "toplevel")
+    # The documented route: everything generated from one, installed and committed in the other, is
+    # reproduced by the next build.
+    generated = ("conformance/package", "birth-package")
+    for directory in generated:
+        shutil.copytree(
+            tmp_path / "subfolder" / directory,
+            product.root,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("evidence"),
+        )
+    product.commit = sdp.commit(product.root)
+    _closure(capsys, product, store, tmp_path / "installed")
+    for directory in generated:
+        assert _tree(tmp_path / "installed" / directory) == _tree(
+            tmp_path / "toplevel" / directory
+        )
+
+
+def test_a_file_generated_before_the_source_was_committed_is_refused_with_the_route(
+    tmp_path, capsys, store
+):
+    """Uncommitted source is a real provenance difference: it changes the ImplementationIR."""
+    product = sdp.write_product(tmp_path, store)
+    plain = tmp_path / "plain"
+    shutil.copytree(product.root, plain, ignore=shutil.ignore_patterns(".git"))
+    early = sdp.Product(plain, product.commit, product.repository_id, product.catalog)
+    _closure(capsys, early, store, tmp_path / "early")
+    relative = f"src/{sdp.PACKAGE}/__init__.py"
+    shutil.copy(
+        tmp_path / "early/conformance/package" / relative, product.root / relative
+    )
+    product.commit = sdp.commit(product.root)
+    code, report = _cli(
+        capsys,
+        _build(product, store, tmp_path / "out", "--source-revision", product.commit),
+    )
+    assert code == 2
+    (refusal,) = report["diagnostics"]["refusals"]
+    assert refusal["code"] == "generated_path_holds_other_source"
+    assert "commit the product source first" in refusal["detail"]
+
+
+# ── the documents of a product that is not a node ────────────────────────────
+
+
+def test_the_documents_of_a_dependency_state_its_package_and_never_a_node(
+    tmp_path, capsys, store
+):
+    product = sdp.write_product(tmp_path, store)
+    out = tmp_path / "out"
+    _closure(capsys, product, store, out)
+    documents = {
+        name: (out / "birth-package" / name).read_text()
+        for name in ("README.md", "AGENTS.md", "ARCHITECTURE.md", "llm.txt")
+    }
+    for text in documents.values():
+        assert "node package" not in text and "the node's semantic" not in text
+    readme = documents["README.md"]
+    assert f"- Package: {sdp.PACKAGE}" in readme.replace("`", "")
+    assert "- Distribution: synthetic-tally 0.1.0" in readme.replace("`", "")
+    assert "the consumer owns the process lifecycle" in readme
+    assert "- Realized: false" in readme.replace("`", "")
+    assert sdp.BINDING in documents["ARCHITECTURE.md"]
+
+    contracts = tmp_path / "contracts"
+    code, report = _cli(
+        capsys,
+        [
+            "repo-contracts",
+            *product.inputs(),
+            "--authority-lock",
+            str(product.root / "semantics.lock.yaml"),
+            "--output-dir",
+            str(contracts),
+        ],
+    )
+    assert code == 0, report
+    standalone = (contracts / "README.md").read_text()
+    # That command builds nothing, and says so without calling the product a node.
+    assert "no package was built" in standalone and "node package" not in standalone
