@@ -325,7 +325,7 @@ _PROJECTION_DECLARED = frozenset({"forbidden", "rules"})
 # caller explicitly enters ``pending_admission_membership_closure()``. Outside tests the one way
 # in is the named gate ``MEMBERSHIP_CLOSURE_PENDING_ADMISSION_GATE``, passed as the CLI's
 # ``--pending-admission-gate`` on the projection commands (PHASE-AUDIT F1-2), as A3's
-# port_obligation_ir gate is. Without it nothing changes. Output produced under it carries
+# port_obligation_ir gate was before its admission. Without it nothing changes. Output produced under it carries
 # ``MEMBERSHIP_CLOSURE_PENDING_ADMISSION`` and the candidate pin, never an admitted status;
 # admission of the selector model stays with the Foundation. No admitted profile uses the
 # operation, so admitted output is unchanged. The opt-in is a successor profile entry whose

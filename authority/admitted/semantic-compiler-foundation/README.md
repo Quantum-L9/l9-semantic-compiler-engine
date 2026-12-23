@@ -81,3 +81,5 @@ four files under `semantics/` and the six patches are not carried by admitted v3
 projection-metadata artifact, and neither workflow projection binding, Quantum-L9/.github#323),
 so they stay assumed through this bundle: typed Unknowns owned by Quantum-L9/.github, never
 claimed admitted. Evidence: `docs/evidence/state-first/SCE-REPIN.md`.
+
+`ADMISSION_STATE.yaml` lists, per coordinate, what `218057b0` (v3.62.0) carries and what stays assumed.

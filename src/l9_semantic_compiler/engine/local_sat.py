@@ -1,21 +1,23 @@
-"""LocalSATBinding: the local pinned solver that may realize the Stage 7 satisfiability solver.
+"""LocalSATBinding: the local pinned solver that realizes the Stage 7 satisfiability solver.
 
-MI-ACTIVATION I1 (Founder D1=1, D2=1). The canonical profile projects a ``satisfiability``-class
-solver for Stage 7 (``laws``); this module is a *validation binding only*: it decides whether an
-already-encoded law set is satisfiable and reports the result as a :class:`StageVerdict` under the
-solver identity the profile projects. It never selects a solver, never admits a law, never repairs
-or rewrites its subject, and grants no authority (L9-VALIDATION-001, L9-EVIDENCE-001).
+It judges ``l9.law-ir/v1`` documents under the solver identity the canonical profile projects for
+Stage 7 (``laws``). It is a *validation binding only*: it never selects a solver, admits a law,
+repairs its subject or grants authority (L9-VALIDATION-001, L9-EVIDENCE-001).
 
-What it does not do yet, by decision (MC-A355):
+Three owners, none of them this module:
 
-- It does not parse ``l9.law-ir/v1``. That structural schema is an owner-owned Foundation Unknown;
-  Lane B authors the candidate. Until an encoder for the admitted schema is supplied, Stage 7 is
-  ``unknown`` (``inputs_unresolved``).
-- It does not treat itself as admitted. The binding entry is a Foundation candidate; until it is
-  admitted the compiler pins are UNKNOWN and Stage 7 is ``unknown`` (``binding_unadmitted``).
+- the document rules and the ceilings: ``l9.schema/law-ir@1`` (:mod:`.law_ir`);
+- what each query encodes: ``law_ir.schema.yaml#query_kinds`` (:mod:`.law_encoding`);
+- what SAT and UNSAT mean: ``#result_mapping``, implemented once in :func:`query_result` and
+  :func:`judge_law`. The binding may only narrow a result to UNKNOWN.
 
-Determinism: the solver runs with a fixed ``random_seed`` and a deterministic resource limit
-(``rlimit``), never a wall-clock timeout, so the same input yields the same result on any host.
+Identity, admission and qualification are read from the admitted binding catalog's entry
+(:meth:`LocalSATBinding.from_catalog`). While a required capability is ``unknown``, or the entry
+does not name the provider this compiler pins, the binding is ``incompatible_until_resolved``: the
+solver still runs and its raw answers are recorded, and every query and law result is ``unknown``.
+
+Determinism: each query runs in a fresh solver context with a fixed ``random_seed`` and a
+deterministic resource limit (``rlimit``), never a wall-clock timeout.
 
 The ``z3`` module is imported lazily and only at the pinned distribution version; the core
 compiler does not depend on it (optional extra ``solver``).
@@ -29,14 +31,32 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .errors import InvalidRequest
+from .canonical import digest
+from .errors import InvalidRequest, UnresolvedReference
+from .law_encoding import LawEncoder
+from .law_ir import (
+    BOUNDED_REACHABILITY,
+    LAW_IR,
+    LAW_IR_SCHEMA,
+    LAW_IR_SCHEMA_ID,
+    WITNESS_KINDS,
+    law_ir_violations,
+    normalize,
+    pass_blockers,
+    records_unbounded_domain,
+)
 from .solver_profile import (
+    BINDING_CAPABILITY_UNKNOWN,
+    BINDING_PROVIDER_UNRESOLVED,
     BINDING_UNADMITTED,
     FAIL,
     INPUTS_UNRESOLVED,
+    INVALID,
+    LAW_RESULT_CEILING,
     PASS,
     SOLVER_INCONCLUSIVE,
     SOLVER_UNREGISTERED,
+    UNKNOWN,
     StageSolver,
     StageVerdict,
     unknown_verdict,
@@ -45,17 +65,67 @@ from .solver_profile import (
 
 Z3_DISTRIBUTION = "z3-solver"
 Z3_PINNED_VERSION = "5.5.0.0"
+# The wheels requirements.txt pins for that version. The binding's pin_rule: the provider is pinned
+# by exact version and artifact digest in the compiler's own lock before the binding is selectable.
+Z3_PINNED_ARTIFACT_DIGESTS = frozenset(
+    {
+        "sha256:239cde079c115b0ae0cc5fea8c1d4e03c2ed769730080465ee8ae0a94205af1f",
+        "sha256:671188afcc1f551c7ca6001e33be5ba5ffeafe1c99aeb592bda8cb8dd54d989a",
+        "sha256:9dcffbd8f18f12307611d484d37eb562dacb2c7bb2df3fedbc93e9c61ed1c915",
+        "sha256:a48f023c77cbd15a9b1a91289e72a4cf186670478a06434e1bc77c98c76b2374",
+        "sha256:bbd26dcdadf3e40f234fa51680298602831746741edb5346a55b6ee898d2834a",
+        "sha256:c5b8e9128dc835a341ab603541e8439af2c8643ee90900f77dc37e8edd6442f4",
+        "sha256:da263914d924fae7893d4c85a6fcecfe5fd114a6db44919d38ed7b7ff7efef5c",
+        "sha256:e891d3a0e31f5899d3beed8345b4565787cb59d9e2bb205ec86a776674096e89",
+        "sha256:fd14a8733748c4e5a6f8aa458ab592753436c97ee0900a17bcfd6f618bc7d060",
+    }
+)
 SATISFIABILITY_CLASS = "satisfiability"
-# Deterministic work bound (z3 resource units). A law set that needs more is reported unknown.
+# Deterministic work bound (z3 resource units) per query. A query that needs more is unknown.
 DEFAULT_RLIMIT = 50_000_000
+# Terms one query may encode. Only an explicit reachability depth can reach it.
+MAX_ENCODED_TERMS = 250_000
 RANDOM_SEED = 0
 
 SAT = "sat"
 UNSAT = "unsat"
 SOLVER_UNKNOWN = "unknown"
 
-# An encoder turns a validated law document into assertions over the given z3 module.
-Encoder = Callable[[Any, Any], Sequence[Any]]
+BINDING_FAMILY = "LocalSATBinding"
+INCOMPATIBLE_UNTIL_RESOLVED = "incompatible_until_resolved"
+QUALIFIED = "qualified"
+RESULT_MAPPING_REF = f"{LAW_IR_SCHEMA}#result_mapping"
+NARROW_ONLY_RULE = (
+    "the_binding_may_only_narrow_a_law_ir_result_to_unknown_and_never_reinterprets_"
+    "sat_unsat_or_a_verdict"
+)
+_REALIZED_ENCODING_KEYS = frozenset({"input", "lowering", "result_mapping"})
+# Keys through which a binding would state its own SAT, UNSAT or verdict meaning (Foundation RC-049).
+_REINTERPRETING_KEYS = frozenset(
+    {
+        "sat_means",
+        "unsat_means",
+        "verdicts",
+        "query_kinds",
+        "law_result",
+        "result_overrides",
+    }
+)
+
+VALIDATION_RECEIPT = "l9.receipt/validation@1"
+WITHIN_DECLARED_BOUNDS = "within_declared_bounds"
+BOUNDED_K = "bounded_k"
+
+LAW_DOCUMENTS = "law_documents"
+# Most severe first; the law and the stage take the first one present.
+_SEVERITY = (INVALID, FAIL, UNKNOWN, PASS)
+_REASON_ORDER = (
+    BINDING_CAPABILITY_UNKNOWN,
+    BINDING_PROVIDER_UNRESOLVED,
+    SOLVER_UNREGISTERED,
+    SOLVER_INCONCLUSIVE,
+    LAW_RESULT_CEILING,
+)
 
 
 @dataclass(frozen=True)
@@ -64,30 +134,205 @@ class SatOutcome:
     assertion_count: int
     reason_unknown: str | None
     rlimit: int
+    model: Any = None
+
+
+# --- the binding ------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class LocalSATBinding:
-    """The binding's identity and admission state.
+    """The admitted binding entry that authorizes this solver, or none.
 
-    ``binding_ref`` and ``admitted`` come from the admitted binding catalog once Lane B's candidate
-    is admitted; until then they are ``None`` and ``False``, and the binding judges nothing.
+    Without an entry the binding is unadmitted and judges nothing. Nothing here asserts
+    qualification: :meth:`gaps` derives it from the entry's own facts.
     """
 
-    binding_ref: str | None = None
-    admitted: bool = False
+    entry: Mapping[str, Any] | None = None
+    owner: str | None = None
     rlimit: int = DEFAULT_RLIMIT
-    validation_binding_only: bool = True
+
+    @classmethod
+    def from_catalog(
+        cls,
+        catalog: Mapping[str, Any],
+        solver: StageSolver,
+        *,
+        rlimit: int = DEFAULT_RLIMIT,
+    ) -> LocalSATBinding:
+        """The catalog's one validation binding for *solver*; unadmitted when it has none.
+
+        Refuses (``UnresolvedReference``) an entry this module does not realize exactly: another
+        family, stage, IR or schema, or one that changes what a result means.
+        """
+        entries = [
+            b
+            for b in catalog.get("bindings") or []
+            if isinstance(b, Mapping) and b.get("solver_ref") == solver.solver_ref
+        ]
+        if not entries:
+            return cls(rlimit=rlimit)
+        problems = (
+            ["more_than_one_binding_realizes_the_solver"]
+            if len(entries) > 1
+            else _entry_problems(entries[0], solver)
+        )
+        if problems:
+            raise UnresolvedReference(
+                "the binding catalog entry is not one LocalSATBinding realizes",
+                diagnostics={
+                    "solver_ref": solver.solver_ref,
+                    "binding_refs": [b.get("id") for b in entries],
+                    "problems": problems,
+                },
+            )
+        return cls(
+            entry=entries[0],
+            owner=(catalog.get("authority") or {}).get("owner"),
+            rlimit=rlimit,
+        )
+
+    @property
+    def admitted(self) -> bool:
+        return self.entry is not None
+
+    @property
+    def binding_ref(self) -> str | None:
+        return None if self.entry is None else self.entry["id"]
+
+    def _provider(self) -> Mapping[str, Any]:
+        return (self.entry or {}).get("provider") or {}
+
+    def gaps(self) -> list[dict[str, str]]:
+        """What still keeps the binding ``incompatible_until_resolved``; empty when qualified.
+
+        A capability is resolved the way ``l9.binding/provider/mongodb@1`` records a fact: status
+        ``provided``, at least one vendor citation, and an executed runtime qualification. Any
+        other value, or a shape this does not recognise, stays a gap.
+        """
+        out: list[dict[str, str]] = []
+        capabilities = (self.entry or {}).get("required_capabilities") or {}
+        for name, fact in sorted(capabilities.items()):
+            fact = fact if isinstance(fact, Mapping) else {}
+            qualification = fact.get("runtime_qualification_obligation") or {}
+            if fact.get("status") == "not_provided":
+                gap = "capability_not_provided"
+            elif fact.get("status") != "provided":
+                gap = "capability_unknown"
+            elif not fact.get("citations") or fact.get("fact_basis") in (None, "none"):
+                gap = "capability_without_vendor_citation"
+            elif qualification.get("status") != "executed":
+                gap = "capability_without_executed_runtime_qualification"
+            else:
+                continue
+            out.append({"subject": f"required_capabilities.{name}", "gap": gap})
+        version = self._provider().get("version")
+        if version != Z3_PINNED_VERSION:
+            out.append(
+                {
+                    "subject": "provider.version",
+                    "gap": "provider_version_unresolved"
+                    if version in (None, "UNRESOLVED")
+                    else "provider_version_is_not_the_compiler_pin",
+                }
+            )
+        artifact = self._provider().get("artifact_digest")
+        if artifact not in Z3_PINNED_ARTIFACT_DIGESTS:
+            out.append(
+                {
+                    "subject": "provider.artifact_digest",
+                    "gap": "provider_artifact_digest_unresolved"
+                    if artifact is None
+                    else "provider_artifact_digest_is_not_in_the_compiler_lock",
+                }
+            )
+        return out
+
+    def unqualified_reason(self) -> str | None:
+        gaps = [g["gap"] for g in self.gaps()]
+        if any(g.startswith("capability_") for g in gaps):
+            return BINDING_CAPABILITY_UNKNOWN
+        return BINDING_PROVIDER_UNRESOLVED if gaps else None
+
+    def provider_version(self) -> dict[str, Any]:
+        """The provider version and artifact digest *the binding entry* states."""
+        return {
+            "version": self._provider().get("version"),
+            "artifact_digest": self._provider().get("artifact_digest"),
+        }
 
     def identity(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "binding_ref": self.binding_ref,
             "admitted": self.admitted,
-            "validation_binding_only": self.validation_binding_only,
-            "provider": {"distribution": Z3_DISTRIBUTION, "version": Z3_PINNED_VERSION},
+            "compiler_pin": {
+                "distribution": Z3_DISTRIBUTION,
+                "version": Z3_PINNED_VERSION,
+            },
             "rlimit": self.rlimit,
             "random_seed": RANDOM_SEED,
         }
+        if self.entry is not None:
+            gaps = self.gaps()
+            out |= {
+                "class": self.entry["class"],
+                "entry_digest": digest(dict(self.entry)),
+                "provider": self.provider_version(),
+                "qualification": {
+                    "status": INCOMPATIBLE_UNTIL_RESOLVED if gaps else QUALIFIED,
+                    "gaps": gaps,
+                    "requires": [
+                        self.entry.get("capability_rule"),
+                        self._provider().get("pin_rule"),
+                    ],
+                    "owner": self.owner,
+                },
+            }
+        return out
+
+
+def _entry_problems(entry: Mapping[str, Any], solver: StageSolver) -> list[str]:
+    expected = {
+        "class": "validation",
+        "family": BINDING_FAMILY,
+        "stage": solver.stage_id,
+        "source_ir": "law_ir",
+        "schema_ref": LAW_IR_SCHEMA_ID,
+    }
+    problems = [
+        f"{field}_is_not_{want}"
+        for field, want in expected.items()
+        if entry.get(field) != want
+    ]
+    ownership = (entry.get("provider") or {}).get("semantic_ownership") or {}
+    if ownership.get("implied") is not False:
+        problems.append("provider_claims_semantic_ownership")
+    encoding = entry.get("encoding") or {}
+    if not str(encoding.get("result_mapping") or "").startswith(RESULT_MAPPING_REF):
+        problems.append("result_mapping_is_not_taken_by_reference")
+    if NARROW_ONLY_RULE not in (entry.get("rules") or []):
+        problems.append("narrow_only_rule_is_missing")
+    problems += [
+        f"encoding_declares_unrealized_{key}"
+        for key in sorted(set(encoding) - _REALIZED_ENCODING_KEYS)
+    ]
+    problems += [f"restates_{key}" for key in sorted(_restated(entry))]
+    if not entry.get("required_capabilities"):
+        problems.append("no_required_capability_is_declared")
+    return problems
+
+
+def _restated(node: Any) -> set[str]:
+    if isinstance(node, Mapping):
+        return (set(node) & _REINTERPRETING_KEYS).union(
+            *(_restated(child) for child in node.values())
+        )
+    if isinstance(node, list):
+        return set().union(*(_restated(child) for child in node))
+    return set()
+
+
+# --- the solver -------------------------------------------------------------------------------
 
 
 def z3_module() -> Any | None:
@@ -105,17 +350,21 @@ def z3_module() -> Any | None:
 
 
 def check_satisfiable(
-    z3: Any, assertions: Sequence[Any], *, rlimit: int = DEFAULT_RLIMIT
+    z3: Any,
+    assertions: Sequence[Any],
+    *,
+    rlimit: int = DEFAULT_RLIMIT,
+    context: Any = None,
 ) -> SatOutcome:
     """Decide the conjunction of *assertions* with a fresh, deterministically configured solver."""
-    solver = z3.Solver()
+    solver = z3.Solver(ctx=context)
     solver.set("random_seed", RANDOM_SEED)
     solver.set("rlimit", rlimit)
     for assertion in assertions:
         solver.add(assertion)
     result = solver.check()
     if result == z3.sat:
-        return SatOutcome(SAT, len(assertions), None, rlimit)
+        return SatOutcome(SAT, len(assertions), None, rlimit, solver.model())
     if result == z3.unsat:
         return SatOutcome(UNSAT, len(assertions), None, rlimit)
     return SatOutcome(
@@ -123,30 +372,173 @@ def check_satisfiable(
     )
 
 
-def outcome_verdict(
-    solver: StageSolver, outcome: SatOutcome, binding: LocalSATBinding
-) -> StageVerdict:
-    """sat: the law set is consistent (pass); unsat: it is contradictory (fail); else unknown."""
-    evidence = {
-        "binding": binding.identity(),
-        "sat_result": outcome.status,
-        "assertion_count": outcome.assertion_count,
-        "reason_unknown": outcome.reason_unknown,
+# --- results (law_ir.schema.yaml#result_mapping) ----------------------------------------------
+
+
+def query_result(
+    kind: str, raw_answer: str | None, *, unbounded_domain: bool
+) -> tuple[str, str | None]:
+    """The verdict *raw_answer* has for a query of *kind*, and the qualifier of a ceiling.
+
+    ``unbounded_domain`` says whether the law IR records that reason; it caps the UNSAT of a proving
+    query, which would otherwise rest on steps the bounds excluded.
+    """
+    if raw_answer not in (SAT, UNSAT):
+        return UNKNOWN, None
+    if kind in WITNESS_KINDS:
+        return (PASS if raw_answer == SAT else FAIL), None
+    if raw_answer == SAT:
+        return FAIL, None
+    if kind == BOUNDED_REACHABILITY:
+        return UNKNOWN, BOUNDED_K
+    return (UNKNOWN, WITHIN_DECLARED_BOUNDS) if unbounded_domain else (PASS, None)
+
+
+def _ordered(reasons: set[str]) -> list[str]:
+    return [r for r in _REASON_ORDER if r in reasons]
+
+
+def _judge_query(
+    query: Mapping[str, Any],
+    encoder: LawEncoder | None,
+    binding: LocalSATBinding,
+    *,
+    unbounded_domain: bool,
+) -> dict[str, Any]:
+    kind = query["kind"]
+    evidence: dict[str, Any] = {"query_kind": kind, "raw_answer": None}
+    if kind == BOUNDED_REACHABILITY:
+        evidence["k"] = query["k"]
+    reasons: set[str] = set()
+    if encoder is None:
+        reasons.add(SOLVER_UNREGISTERED)
+    elif encoder.cost(query) > MAX_ENCODED_TERMS:
+        evidence["solver_reason_unknown"] = (
+            f"the query encodes more than {MAX_ENCODED_TERMS} terms"
+        )
+        reasons.add(SOLVER_INCONCLUSIVE)
+    else:
+        encoded = encoder.encode(query)
+        outcome = check_satisfiable(
+            encoder.z3,
+            encoded.assertions,
+            rlimit=binding.rlimit,
+            context=encoded.context,
+        )
+        evidence["raw_answer"] = outcome.status
+        if outcome.status == SAT:
+            evidence["model"] = encoded.witness(outcome.model)
+        elif outcome.status == SOLVER_UNKNOWN:
+            evidence["solver_reason_unknown"] = outcome.reason_unknown
+            reasons.add(SOLVER_INCONCLUSIVE)
+    result, qualifier = query_result(
+        kind, evidence["raw_answer"], unbounded_domain=unbounded_domain
+    )
+    if qualifier is not None:
+        evidence["qualifier"] = qualifier
+        reasons.add(LAW_RESULT_CEILING)
+    unqualified = binding.unqualified_reason()
+    if unqualified is not None:
+        result = UNKNOWN
+        reasons.add(unqualified)
+    return {
+        "applicable_constraint_refs": [query["id"]],
+        "result": result,
+        "unknown_reasons": _ordered(reasons),
+        "evidence": evidence,
     }
-    if outcome.status == SAT:
-        return verdict(solver, PASS, evidence)
-    if outcome.status == UNSAT:
-        return verdict(solver, FAIL, evidence)
-    return unknown_verdict(solver, SOLVER_INCONCLUSIVE, evidence)
+
+
+def judge_law(
+    document: Any,
+    schema: Mapping[str, Any],
+    solver: StageSolver,
+    binding: LocalSATBinding,
+    z3: Any | None,
+) -> dict[str, Any]:
+    """One law's result and one record per query, each with the validation receipt fields.
+
+    A document the schema rejects is ``invalid`` whether or not the binding is qualified, and never
+    reaches the solver.
+    """
+    violations = law_ir_violations(document, schema)
+    declared = document.get("law_ir_digest") if isinstance(document, Mapping) else None
+    record: dict[str, Any] = {
+        "receipt_family": VALIDATION_RECEIPT,
+        "candidate_ref": None,
+        "candidate_digest": declared,
+        "validator_or_solver_ref": solver.solver_ref,
+        "provider_binding_ref": binding.binding_ref,
+        "validator_or_solver_version": binding.provider_version(),
+        "validation_profile_or_ruleset_digest": digest(dict(schema)),
+    }
+    if violations:
+        return {
+            **record,
+            "applicable_constraint_refs": sorted({v[0] for v in violations}),
+            "result": INVALID,
+            "unknown_reasons": [],
+            "evidence": {
+                "violations": [
+                    {"rule": rule, "location": location, "detail": detail}
+                    for rule, location, detail in violations
+                ]
+            },
+            "queries": [],
+        }
+    law = document["law"]
+    record["candidate_ref"] = f"{LAW_IR}#{law['ref']}"
+    normal = normalize(document)
+    variables_digest = digest(normal["variables"])
+    encoder = None if z3 is None else LawEncoder(z3, document)
+    unbounded = records_unbounded_domain(document)
+    queries = []
+    for query in normal["queries"]:
+        judged = _judge_query(query, encoder, binding, unbounded_domain=unbounded)
+        judged["evidence"]["declared_variables_digest"] = variables_digest
+        queries.append({**record, **judged})
+    blockers = pass_blockers(document)
+    results = {q["result"] for q in queries}
+    if FAIL in results:
+        result = FAIL
+    elif results == {PASS} and not blockers:
+        result = PASS
+    else:
+        result = UNKNOWN
+    reasons = {r for q in queries for r in q["unknown_reasons"]}
+    if blockers:
+        reasons.add(LAW_RESULT_CEILING)
+    return {
+        **record,
+        "applicable_constraint_refs": [o["id"] for o in law["obligations"]],
+        "result": result,
+        "unknown_reasons": _ordered(reasons) if result == UNKNOWN else [],
+        "evidence": {
+            "query_results": {
+                q["applicable_constraint_refs"][0]: q["result"] for q in queries
+            },
+            "pass_blockers": blockers,
+            "declared_variables_digest": variables_digest,
+        },
+        "queries": queries,
+    }
+
+
+# --- Stage 7 ----------------------------------------------------------------------------------
 
 
 def laws_validator(
     binding: LocalSATBinding,
-    encoder: Encoder | None = None,
+    law_ir_schema_loader: Callable[[], Mapping[str, Any] | None],
     *,
     z3_loader: Callable[[], Any | None] = z3_module,
 ) -> Callable[[StageSolver, Mapping[str, Any]], StageVerdict]:
-    """A Stage 7 validator realized by *binding*; register it under the profile's own solver id."""
+    """A Stage 7 validator realized by *binding*; register it under the profile's own solver id.
+
+    *law_ir_schema_loader* returns the admitted ``l9.schema/law-ir@1`` document, or None. It is
+    called only when there is a law to check. The stage takes the most severe law result; it passes
+    only when every supplied law passes.
+    """
 
     def validate(solver: StageSolver, subject: Mapping[str, Any]) -> StageVerdict:
         if solver.solver_class != SATISFIABILITY_CLASS:
@@ -158,45 +550,30 @@ def laws_validator(
                     "solver_class": solver.solver_class,
                 },
             )
-        identity = {"binding": binding.identity()}
-        if not binding.validation_binding_only:
-            raise InvalidRequest(
-                "LocalSATBinding is a validation binding only", diagnostics=identity
-            )
+        evidence: dict[str, Any] = {"binding": binding.identity()}
+        documents = list(subject.get(LAW_DOCUMENTS) or ())
+        if not documents:
+            evidence["detail"] = f"no {LAW_IR} document is supplied to this stage"
+            return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)
         if not binding.admitted:
-            return unknown_verdict(
-                solver,
-                BINDING_UNADMITTED,
-                {
-                    **identity,
-                    "detail": "no admitted binding entry authorizes this solver",
-                },
-            )
+            evidence["detail"] = "no admitted binding entry authorizes this solver"
+            return unknown_verdict(solver, BINDING_UNADMITTED, evidence)
+        law_ir_schema = law_ir_schema_loader()
+        if law_ir_schema is None:
+            evidence["detail"] = f"{LAW_IR_SCHEMA_ID} is not resolved from the lock"
+            return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)
         z3 = z3_loader()
         if z3 is None:
-            return unknown_verdict(
-                solver,
-                SOLVER_UNREGISTERED,
-                {
-                    **identity,
-                    "detail": f"{Z3_DISTRIBUTION}=={Z3_PINNED_VERSION} is not installed",
-                },
+            evidence["detail"] = (
+                f"{Z3_DISTRIBUTION}=={Z3_PINNED_VERSION} is not installed"
             )
-        law_ir = subject.get("law_ir")
-        if encoder is None or law_ir is None:
-            return unknown_verdict(
-                solver,
-                INPUTS_UNRESOLVED,
-                {
-                    **identity,
-                    "detail": "no admitted l9.law-ir/v1 schema and encoder, or no law input",
-                    "law_ir_present": law_ir is not None,
-                    "encoder_present": encoder is not None,
-                },
-            )
-        assertions = list(encoder(law_ir, z3))
-        return outcome_verdict(
-            solver, check_satisfiable(z3, assertions, rlimit=binding.rlimit), binding
-        )
+        laws = [judge_law(d, law_ir_schema, solver, binding, z3) for d in documents]
+        evidence["laws"] = laws
+        results = {law["result"] for law in laws}
+        result = next(r for r in _SEVERITY if r in results)
+        if result != UNKNOWN:
+            return verdict(solver, result, evidence)
+        reasons = _ordered({r for law in laws for r in law["unknown_reasons"]})
+        return unknown_verdict(solver, reasons[0], evidence)
 
     return validate

@@ -38,7 +38,7 @@ from ..engine.loader import load_document, load_document_bytes, safe_load_yaml
 from ..engine.models import ArtifactPlan, TargetIR
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
-from ..engine.solver_profile import StageVerdict
+from ..engine.solver_profile import SOLVER_PROFILE_CATALOG_PINS, StageVerdict
 from ..passes.conformance import COMPILED, compile_conformance_stages
 from ..passes.declared_selection import (
     ECOSYSTEM_CLAUSE,
@@ -132,6 +132,7 @@ from ..passes.packaging import (
     require_packaging_mode,
     verify_included_sources,
 )
+from ..passes.pattern_port_obligations import PATTERN_DERIVATION_CATALOG_PINS
 from ..passes.plan import construct_artifact_plan
 from ..passes.product_authored_source import (
     product_authored_active,
@@ -150,6 +151,7 @@ from ..passes.repository_projection import (
     projection_plan,
     repository_projection_gate,
 )
+from ..passes.topology_inputs import TopologyInputsCandidate
 from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 from ..passes.workflow_lowering import (
@@ -168,6 +170,7 @@ from .stage_validation import (
     registry_from_lock,
     resolve_stage_outcomes,
 )
+from .topology_semantics import consumed_label, topology_semantics
 
 # The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
 # meaning it implements. Every consumed catalog of a *current* lock must be bound at exactly this
@@ -204,6 +207,8 @@ _BINDING_CATALOG = "binding_catalog.yaml"
 _IMPLEMENTATION_IR_SCHEMA_CATALOG = "implementation_ir.schema.yaml"
 _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG = "implementation_ir_v2.schema.yaml"
 _TECHNOLOGY_CAPABILITIES_CATALOG = "technology_capabilities.yaml"
+_LAW_IR_SCHEMA_CATALOG = "law_ir.schema.yaml"
+_PORT_OBLIGATION_IR_SCHEMA_CATALOG = "port_obligation_ir.schema.yaml"
 _CANONICAL_CATALOG_PINS = {
     _PRODUCT_KIND_CATALOG: (
         "l9.product-kinds/global@1",
@@ -261,7 +266,38 @@ _CANONICAL_CATALOG_PINS = {
         "00b60a1c9978f4d907f5b20d225f2a767d8cded0",
         "sha256:aed7e8a3fd8ebef33edf488571b6b132454c3636248c6f1cb3bb8cc5e8b428c0",
     ),
+    # Stage-profile authority (docs/adr/0015): compilation_profiles.yaml and solver_catalog.yaml.
+    # Their one pin table is engine/solver_profile.py; the coordinates are read from it, never
+    # restated.
+    **{name: pin[:3] for name, pin in SOLVER_PROFILE_CATALOG_PINS.items()},
+    # Pattern-derivation authority (docs/adr/0017): architecture_patterns.yaml and
+    # derivation_profiles.yaml, read from their one pin table in passes/pattern_port_obligations.py.
+    **{name: pin[:3] for name, pin in PATTERN_DERIVATION_CATALOG_PINS.items()},
+    # l9.schema/law-ir@1 (first admitted by v3.62.0) and l9.schema/port-obligation-ir@1. Pinned so
+    # the passes that consume them read verified bytes; no product lock carries the first yet.
+    _LAW_IR_SCHEMA_CATALOG: (
+        "l9.schema/law-ir@1",
+        "69e718c7ba0fcb599801078c4c9512a190fafb90",
+        "sha256:cdff2b0a9e2c66f6614b8876dd1dbb0cfd64cb0130108d6a01af78c86b386ac1",
+    ),
+    _PORT_OBLIGATION_IR_SCHEMA_CATALOG: (
+        "l9.schema/port-obligation-ir@1",
+        "e9813adfe011a7dcaa5d6d7263bd95009fb28322",
+        "sha256:78448b205e5283ded1521420710ee4261609f7f9ecf680d361492dfeca47dc02",
+    ),
 }
+
+# Lock sources a derived product lock may carry beyond the applicable catalogs, in groups that are
+# whole or absent. generate_product_lock writes every group; verify_product_lock verifies a carried
+# group exactly as an applicable catalog and refuses a partial one, and a lock without it stays
+# valid: a lock derived before the group existed keeps verifying, and compiles with what the group
+# carries unresolved and reported as such. The stage profile (docs/adr/0015): every stage verdict is
+# profile_unresolved. The pattern derivation (docs/adr/0017): the obligation record names the
+# catalog the lock does not pin, and no obligation is derived.
+_OPTIONAL_LOCK_CATALOG_GROUPS: tuple[frozenset[str], ...] = (
+    frozenset(SOLVER_PROFILE_CATALOG_PINS),
+    frozenset({*PATTERN_DERIVATION_CATALOG_PINS, _PORT_OBLIGATION_IR_SCHEMA_CATALOG}),
+)
 
 # Historical replay pins: for each prior canonical revision whose derived locks this compiler still
 # resolves, the catalog coordinates whose bytes changed when the pin moved. A lock whose
@@ -337,9 +373,19 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
 # Catalogs a historical replay revision never resolves, because this compiler first pinned them at
 # a later revision. A replay lock carries no such source; one that names it anyway (for example the
 # current bytes relabelled with a historical revision) resolves nothing, so a replay keeps exactly
-# the outputs it had when its revision was current.
+# the outputs it had when its revision was current. The pattern-derivation loader replays its own two
+# catalogs where they are byte-identical (passes/pattern_port_obligations.py REPLAY_REVISIONS); what
+# it derives is evidence beside the build, never one of those outputs.
 _REPLAY_UNPINNED_CATALOGS = {
-    revision: frozenset({_IMPLEMENTATION_IR_V2_SCHEMA_CATALOG})
+    revision: frozenset(
+        {
+            _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG,
+            _LAW_IR_SCHEMA_CATALOG,
+            _PORT_OBLIGATION_IR_SCHEMA_CATALOG,
+            *SOLVER_PROFILE_CATALOG_PINS,
+            *PATTERN_DERIVATION_CATALOG_PINS,
+        }
+    )
     for revision in _HISTORICAL_REPLAY_CATALOG_PINS
 }
 
@@ -1366,6 +1412,19 @@ class ProductBuild:
     stage_qualification: Mapping[str, Any] = dataclass_field(
         default_factory=dict, compare=False
     )
+    # ADR-0017: the obligations of the selected patterns (the admitted l9.port-obligation-ir/v1, what
+    # is placed on a port or adapter and what is residual), and the per-entry provider judgements
+    # Stage 11 reports. ``topology_inputs_label`` is the pending-admission label, present only when
+    # the gated candidate fields were read. Evidence beside the build, excluded from equality.
+    pattern_obligations: Mapping[str, Any] = dataclass_field(
+        default_factory=dict, compare=False
+    )
+    provider_compatibility: Mapping[str, Any] = dataclass_field(
+        default_factory=dict, compare=False
+    )
+    topology_inputs_label: Mapping[str, Any] | None = dataclass_field(
+        default=None, compare=False
+    )
     # ADR-0013: the WorkflowSpec lowered to the compiler-internal pass-pipeline / state IR
     # (``passes/workflow_lowering.py``). No admitted schema licenses that form, so it is held
     # beside the build like the stage verdicts and is never written by ``write_product_build`` nor
@@ -2379,7 +2438,10 @@ def generate_product_lock(
         _BINDING_CATALOG, canonical_bytes(_BINDING_CATALOG)
     )
     resolved = {}
-    for name in _applicable_catalogs(topology, kinds_catalog, binding_catalog):
+    for name in (
+        *_applicable_catalogs(topology, kinds_catalog, binding_catalog),
+        *sorted(frozenset().union(*_OPTIONAL_LOCK_CATALOG_GROUPS)),
+    ):
         raw = kinds_raw if name == _PRODUCT_KIND_CATALOG else canonical_bytes(name)
         _verify_canonical_catalog(name, raw)
         resolved[name] = raw
@@ -2441,7 +2503,8 @@ def verify_product_lock(
 
     Nothing in the lock is trusted because a compiler wrote it. The shape must be exactly the derived
     v3 shape; the authority must be the one canonical repository at the one verified revision; the
-    sources must be exactly the catalogs the target's declarations make applicable; every path must
+    sources must be exactly the catalogs the target's declarations make applicable, plus whole
+    groups of :data:`_OPTIONAL_LOCK_CATALOG_GROUPS`, each verified the same way; every path must
     stay inside the lock's directory; and every materialized byte must equal both the compiler's pin
     and the canonical object at that revision.
     """
@@ -2551,9 +2614,16 @@ def verify_product_lock(
             f"applicable_source_missing:{name}"
             for name in sorted(applicable - set(sources))
         )
+        optional = frozenset().union(*_OPTIONAL_LOCK_CATALOG_GROUPS)
         failures.extend(
             f"source_not_applicable:{name}"
-            for name in sorted(set(sources) - applicable)
+            for name in sorted(set(sources) - applicable - optional)
+        )
+    for group in _OPTIONAL_LOCK_CATALOG_GROUPS:
+        carried = group & set(sources)
+        failures.extend(
+            f"optional_source_group_incomplete:{name}"
+            for name in sorted(group - carried if carried else ())
         )
     return failures
 
@@ -2592,6 +2662,7 @@ def compile_product(
     contract_catalog_path="contracts/compiler-core.yaml",
     authority_revision=None,
     authority_root=None,
+    topology_inputs: TopologyInputsCandidate | None = None,
 ) -> ProductBuild:
     """Compile one ProductManifest.
 
@@ -2599,6 +2670,10 @@ def compile_product(
     lock and is independently verified first (verify_product_lock); a lock that fails verification,
     including one that cannot be read as a mapping, leaves the manifest unresolved. Without it, the
     lock is consumed as before.
+
+    With *topology_inputs* (only from ``candidate_topology_inputs``, the named gate), the
+    topology's provider inputs and pattern role refs are read under the unadmitted candidate.
+    Without it those fields stay descriptive and the build is unchanged.
     """
     tload, t = _normalized(topology_path, "topology")
     rload, r = _normalized(repository_path, "repository_spec")
@@ -3057,10 +3132,20 @@ def compile_product(
         lock=lock, lock_root=lock_root, repository=r, repo_root=repo_root
     )
     required_checks.update(conformance_compilation.gate_checks)
+    topology_facts = topology_semantics(
+        t,
+        topology_digest=tload.digest,
+        lock=lock,
+        lock_root=lock_root,
+        catalog=lambda name: _pinned_catalog(lock, lock_root, name),
+        resolved_contracts=target_contracts,
+        candidate=topology_inputs,
+    )
     stage_verdicts = judge_product_build(
         registry_from_lock(lock, lock_root),
         gate=required_checks,
         conformance_record=conformance_compilation.record,
+        provider_record=topology_facts.provider_compatibility,
     )
     failed_checks = tuple(
         sorted(k for k, passed in required_checks.items() if not passed)
@@ -3073,7 +3158,11 @@ def compile_product(
     stage_resolution = resolve_stage_outcomes(
         profile_from_lock(lock, lock_root), stage_verdicts, failed_checks=failed_checks
     )
-    resolved = not failed_checks and not stage_resolution.blocking
+    resolved = (
+        not failed_checks
+        and not stage_resolution.blocking
+        and not topology_facts.refusals
+    )
     # Every failed exception requirement is named, and so is every obligation the claimed exception's
     # effective law would leave unmet, so an unbound claim never hides a second defect.
     exception_obligation_failures = (
@@ -3099,6 +3188,7 @@ def compile_product(
         list(unresolved)
         + [f"resolved_manifest_gate:{name}" for name in failed_checks]
         + list(stage_resolution.failure_names)
+        + list(topology_facts.refusals)
         + [f"product_kind_exception:{name}" for name in exception_failures]
         + [
             f"product_kind_exception:effective_obligation:{name}"
@@ -3270,6 +3360,9 @@ def compile_product(
         target_contract_index_known=True,
         stage_verdicts=stage_verdicts,
         stage_qualification=stage_resolution.record(),
+        pattern_obligations=topology_facts.pattern_obligations,
+        provider_compatibility=topology_facts.provider_compatibility,
+        topology_inputs_label=consumed_label(t, topology_inputs),
         workflow_lowering=workflow_lowering,
     )
 
@@ -3688,6 +3781,7 @@ def compile_implementation(
         binding_ref=target_binding,
         repo_root=Path(repository_path).resolve().parent,
         compiler_version=SemanticCompiler.version,
+        pattern_placements=build.pattern_obligations.get("placements") or (),
     )
     blockers = tuple(realization_blockers(ir))
     selection_blocked = selection_blocks_realization(selection)
@@ -3738,6 +3832,12 @@ def compile_implementation(
             },
         ]
         governing["pending_admission"] = copy.deepcopy(candidate.label)
+    elif build.topology_inputs_label is not None:
+        # The product build read gated candidate fields, so what is lowered from it is candidate
+        # output too: labelled, and refused by every admitted consumer.
+        governing["pending_admission"] = copy.deepcopy(
+            dict(build.topology_inputs_label)
+        )
     receipt = emit_receipt(
         subject_ref=str(manifest["product"]["id"]),
         operation=_IMPLEMENTATION_OPERATION,
@@ -4131,6 +4231,7 @@ def compile_node(
         runtime,
         distribution,
         target,
+        repo_root=repo_root,
         sources=sources,
         source_unknowns=source_unknowns,
         upstream=upstream,
@@ -4646,6 +4747,7 @@ def _birth_plan(
     distribution,
     target,
     *,
+    repo_root: Path,
     sources,
     source_unknowns,
     upstream,
@@ -4664,6 +4766,7 @@ def _birth_plan(
     make, make_unknowns = repo_mk(
         repository,
         distribution,
+        repo_root=repo_root,
         package=payload["package"],
         entrypoint=runtime is not None,
     )
@@ -5201,6 +5304,25 @@ def verify_node_build(output_dir) -> dict:
             diagnostics={"stray": strays},
         )
     return manifest
+
+
+def write_pattern_obligations(build: ProductBuild, path) -> Path:
+    """Write the build's pattern-obligation record to *path*, only where a caller asks for it.
+
+    It is not part of :func:`write_product_build`: a product build's files stay the ones every
+    recorded build has.
+    """
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_if_changed_text(
+        target,
+        yaml.safe_dump(
+            normalize(dict(build.pattern_obligations)),
+            sort_keys=True,
+            allow_unicode=True,
+        ),
+    )
+    return target
 
 
 def write_product_build(build: ProductBuild, output_dir="build/product"):

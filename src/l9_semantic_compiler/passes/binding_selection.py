@@ -25,9 +25,17 @@ from typing import Any
 from ..engine.errors import AmbiguousSemantics, UnresolvedReference
 from ..product.compiler import ImplementationAuthority
 
-# A kind whose target binding is known to be pending admission at the authority owner: named in
-# the refusal so the gap points at where it is being closed, not at the caller.
-PENDING_ADMISSION = {"dependency": "Quantum-L9/.github#305"}
+# A kind whose target binding was admitted after the oldest revisions this compiler replays. Under a
+# lock bound at an earlier revision the catalog holds no binding for the kind; the refusal then names
+# the admission, so the remedy is a lock at a later revision and not an open admission. For
+# ``dependency``: requested in Quantum-L9/.github#305, admitted by v3.55.0 (ADR-046).
+ADMITTED_SINCE = {
+    "dependency": {
+        "binding_ref": "l9.binding/python-dependency-package@1",
+        "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "release": "v3.55.0",
+    }
+}
 
 
 def applicable_bindings(
@@ -67,7 +75,7 @@ def select_target_binding(
     candidates = applicable_bindings(authority, product_kind)
     refs = sorted(str(entry.get("id")) for entry in candidates if entry.get("id"))
     if not refs:
-        pending = PENDING_ADMISSION.get(str(product_kind))
+        admitted = ADMITTED_SINCE.get(str(product_kind))
         message = (
             f"the pinned binding catalog at revision {authority.revision} declares no target "
             f"binding for product kind {product_kind!r}"
@@ -78,9 +86,12 @@ def select_target_binding(
             "catalog_revision": authority.revision,
             "revision": authority.revision,
         }
-        if pending:
-            message += f"; its binding is pending admission at {pending}"
-            diagnostics["pending_admission"] = pending
+        if admitted:
+            message += (
+                f"; {admitted['binding_ref']} is admitted since Quantum-L9/.github"
+                f"@{admitted['revision'][:8]} ({admitted['release']}), after this lock's revision"
+            )
+            diagnostics["admitted_since"] = dict(admitted)
         raise UnresolvedReference(message, diagnostics=diagnostics)
     if len(refs) > 1:
         raise AmbiguousSemantics(

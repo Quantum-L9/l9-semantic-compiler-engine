@@ -757,6 +757,58 @@ def test_the_birth_package_carries_the_kind_neutral_repository_files(
     assert not {".l9/node-runtime.json", ".l9/gate-registration.json"} & set(files)
 
 
+def _repo_mk(capsys, product, store, out) -> list[str]:
+    _closure(capsys, product, store, out)
+    return (out / "birth-package/Repo.mk").read_text().splitlines()
+
+
+def test_repo_check_names_the_declared_source_and_test_roots(tmp_path, capsys, store):
+    """Core's mypy.ini names no path, so a bare ``mypy`` checks nothing and exits 2."""
+    lines = _repo_mk(
+        capsys, sdp.write_product(tmp_path, store), store, tmp_path / "out"
+    )
+    assert "\t@$(PYTHON) -m mypy src tests" in lines
+
+    def moved(root: Path) -> None:
+        (root / "tests").rename(root / "checks")
+        (root / "shell-checks").mkdir()
+        (root / "shell-checks/run.sh").write_text("exit 0\n")
+
+    def repository(document):
+        document["repository_structure"]["validation_roots"] = [
+            "checks/",
+            "checks/nested",
+            "shell-checks/",
+        ]
+
+    product = sdp.write_product(
+        tmp_path / "moved", store, source=moved, repository=repository
+    )
+    lines = _repo_mk(capsys, product, store, tmp_path / "moved-out")
+    # Declared, not assumed; a root inside another is checked once, one without Python never.
+    assert "\t@$(PYTHON) -m mypy src checks" in lines
+
+
+@pytest.mark.parametrize(
+    ("groups", "target"),
+    [
+        (None, "."),
+        ({"docs": ["sphinx"]}, "."),
+        ({"dev": ["pytest>=8"], "docs": ["sphinx"]}, "'.[dev]'"),
+    ],
+)
+def test_repo_setup_installs_the_dev_extra_only_when_declared(
+    tmp_path, capsys, store, groups, target
+):
+    def repository(document):
+        if groups is not None:
+            document["packaging"]["optional_dependencies"] = groups
+
+    product = sdp.write_product(tmp_path, store, repository=repository)
+    lines = _repo_mk(capsys, product, store, tmp_path / "out")
+    assert f"\t@$(PYTHON) -m pip install -e {target} -r requirements-ci.txt" in lines
+
+
 def test_birth_ready_refuses_only_what_no_admitted_record_determines(
     tmp_path, capsys, store
 ):

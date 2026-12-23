@@ -1,0 +1,2224 @@
+{
+ "cases": {
+  "descriptive-provider-bindings/a_descriptive_entry_without_adapter_ref_stays_descriptive": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "descriptive-provider-bindings/an_adapter_id_is_not_an_adapter_ref_once_an_input_is_declared": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "fixture-product:adapter/alpha-projection@1",
+     "code": "provider_binding_adapter_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "descriptive-provider-bindings/base": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "descriptive-provider-bindings/two_descriptive_entries_may_name_one_adapter": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "no-provider/a_required_capability_no_provider_answers_is_named_not_passed": {
+   "entries": [],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalClock:1.0",
+     "port_ref": "urn:fixture:port:Clock:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Clock:1.0"
+   ],
+   "refusals": [],
+   "substitutable": []
+  },
+  "no-provider/absent_sections_change_nothing": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "no-provider/an_empty_requirement_is_not_a_vacuous_pass": {
+   "entries": [],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalClock:1.0",
+     "port_ref": "urn:fixture:port:Clock:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Clock:1.0"
+   ],
+   "refusals": [],
+   "substitutable": []
+  },
+  "no-provider/an_optional_capability_no_provider_answers_is_named_not_silent": {
+   "entries": [],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalClock:1.0",
+     "port_ref": "urn:fixture:port:Clock:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Clock:1.0"
+   ],
+   "refusals": [],
+   "substitutable": []
+  },
+  "no-provider/base": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_capability_in_both_lists_is_refused": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {
+      "transactions": "provided"
+     },
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Store:1.0",
+     "code": "capability_list_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/a_capability_list_is_a_list": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Store:1.0",
+     "code": "capability_list_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/a_capability_the_provider_does_not_provide_is_incompatible": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "change_notifications": "incompatible"
+     },
+     "result": "incompatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_degradation_contract_never_repairs_a_required_capability": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "change_notifications": "incompatible"
+     },
+     "result": "incompatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_deployment_profile_the_binding_does_not_cover_is_unresolved": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "deployment_profile_not_covered"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_descriptive_entry_on_a_port_with_requirements_is_judged": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_binding_undeclared"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_forbidden_adapter_is_refused": {
+   "entries": [],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Store:1.0"
+   ],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_binding_adapter_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/a_missing_optional_capability_is_a_named_degradation_under_a_contract": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {
+      "change_notifications": "degraded"
+     },
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_missing_optional_capability_without_a_contract_is_not_silent": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {
+      "change_notifications": "unresolved"
+     },
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "optional_capability_missing_without_degradation_contract"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_prohibited_provider_is_not_permitted": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_not_permitted"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_provided_optional_capability_is_reported_provided": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {
+      "conditional_updates": "provided"
+     },
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "transactions": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_provider_the_product_does_not_allow_is_not_permitted": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_not_permitted"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_receipt_for_another_version_leaves_the_declared_line_unproven_at_runtime": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "transactions": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_receipt_for_the_declared_version_qualifies_the_token_at_runtime": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "transactions": "runtime_qualified"
+     },
+     "result": "runtime_qualified",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_target_binding_is_not_a_provider_binding": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "pytest/v2",
+     "code": "provider_binding_class_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/a_version_range_is_not_a_version": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "server_version_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/an_adapter_declared_twice_is_not_one_adapter": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Store:1.0"
+   ],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_binding_adapter_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/an_adapter_that_names_a_provider_needs_an_entry": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_binding_undeclared"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Store:1.0"
+   ],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/an_adapter_that_realizes_no_declared_port_is_refused": {
+   "entries": [],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Store:1.0"
+   ],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_binding_adapter_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/an_alias_and_its_token_are_one_capability": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {
+      "unique_key": "provided"
+     },
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Store:1.0",
+     "code": "capability_list_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/an_entry_names_a_declared_adapter": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_binding_undeclared"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Store:1.0"
+   ],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:Absent:1.0",
+     "code": "provider_binding_adapter_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/an_entry_with_an_input_names_an_adapter": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_binding_undeclared"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Store:1.0"
+   ],
+   "refusals": [
+    {
+     "at": null,
+     "code": "provider_binding_adapter_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/an_entry_without_required_capabilities_is_not_vacuously_compatible": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/an_optional_capability_the_deployment_lacks_is_a_degradation_too": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {
+      "transactions": "unresolved"
+     },
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "optional_capability_missing_without_degradation_contract"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/an_undefined_deployment_profile_is_refused": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "incompatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "incompatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "deployment_profile_undefined"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/an_undefined_optional_token_is_unresolved": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {
+      "fixture_undefined_capability": "unresolved"
+     },
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "optional_capability_unresolved"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/an_unknown_optional_capability_is_neither_provided_nor_degraded": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {
+      "serializable_isolation": "unresolved"
+     },
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "optional_capability_unresolved"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/an_unquoted_version_is_refused": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "server_version_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/an_unregistered_provider_binding_is_unresolved": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_binding_unresolved"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/base": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/descriptive_fields_and_a_matching_technology_ref_are_tolerated": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/each_port_of_one_adapter_is_judged_against_its_own_requirement": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Feed:1.0",
+     "required": {
+      "change_notifications": "incompatible"
+     },
+     "result": "incompatible",
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "transactions": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/free_text_that_names_no_known_provider_confirms_nothing": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_name_unconfirmed"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/missing_deployment_profile_is_unresolved": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/missing_provider_binding_ref_is_unresolved": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_binding_undeclared"
+     ]
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/missing_server_version_is_unresolved": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/the_adapter_provider_name_contradicts_the_binding": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_name_contradicted"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/the_adapter_provider_ref_contradicts_the_binding": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_name_contradicted"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/the_entry_technology_ref_contradicts_the_binding": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_name_contradicted"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/two_entries_for_one_adapter_are_ambiguous": {
+   "entries": [],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Store:1.0"
+   ],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_binding_ambiguous"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/undefined_required_token_is_unresolved": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "fixture_undefined_capability": "incompatible_until_resolved",
+      "transactions": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/unknown_server_version_is_unresolved": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/wrong_deployment_is_incompatible": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "incompatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "incompatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/wrong_server_version_is_unresolved": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "pattern-roles/a_coordinate_claims_no_status": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_role_ref_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/a_coordinate_without_its_field": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_role_ref_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/a_forbidden_use_is_placed_nowhere": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_source_field_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/a_role_is_matched_exactly_never_by_likeness": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_item_unknown"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/a_selected_pattern_the_catalog_does_not_admit": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_not_admitted"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/an_admitted_but_unselected_pattern_is_not_selected": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_not_selected"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/an_edge_has_no_coordinate": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_source_field_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/an_empty_list_places_nothing": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "pattern-roles/an_obligation_id_is_not_a_coordinate": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_role_ref_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/an_optional_pattern_is_not_selected": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_not_selected"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/an_unknown_role": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_item_unknown"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/base": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Extract:1.0",
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "pattern-roles/one_entry_places_an_obligation_once": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "public_contract_is_provider_neutral",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "guarantees"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:adapter:LocalStore:1.0"
+     ],
+     "item": "storage_adapter",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Extract:1.0",
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Extract:1.0",
+     "code": "pattern_role_ref_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "pattern-roles/roles_are_a_list": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "storage_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/provider-neutral-persistence@1",
+     "source_field": "structure.nodes"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "contract_versioning",
+     "operator": "capability_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "architecture_obligations"
+    },
+    {
+     "applies_to": [
+      "urn:fixture:port:Extract:1.0",
+      "urn:fixture:port:Store:1.0"
+     ],
+     "item": "semantic_port",
+     "operator": "structural_requirement",
+     "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+     "source_field": "structure.nodes"
+    }
+   ],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:LocalStore:1.0",
+     "code": "pattern_role_ref_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "two-providers-on-one-port/a_compatible_provider_never_answers_for_an_incompatible_one": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "unique_key": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "unique_key": "incompatible"
+     },
+     "result": "incompatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "two-providers-on-one-port/a_provider_outside_providers_allowed_is_never_a_substitute": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_not_permitted"
+     ]
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "two-providers-on-one-port/an_entry_never_inherits_the_inputs_of_another": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": [
+      "provider_binding_undeclared"
+     ]
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "two-providers-on-one-port/base": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": [
+    [
+     "urn:fixture:adapter:Alpha:1.0",
+     "urn:fixture:adapter:Beta:1.0"
+    ]
+   ]
+  },
+  "two-providers-on-one-port/composed_providers_without_a_substitution_contract_are_not_substitutable": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "two-providers-on-one-port/each_entry_keeps_its_own_server_version": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  }
+ },
+ "purpose": "Whole answer of the Foundation reference checker for every fixture case in this directory.",
+ "source": {
+  "authority_status": "candidate_not_admitted",
+  "checker_blob": "c8f2c31a5cbdc07f9637804116aebabbce3e9d5b",
+  "evaluator_blob": "399e844a53e576c750113f7a83d9f68806c5f8ef",
+  "fixture_blobs": {
+   "descriptive-provider-bindings.yaml": "dd975c8cf09fdeb362af77340a5be257119dd87d",
+   "no-provider.yaml": "6af0260c35f006dd33d35ea450c4d4a82d0f4ae0",
+   "one-provider.yaml": "d71c1dfa2facb3f4aa63381c4819b5cfd1f1e8aa",
+   "pattern-roles.yaml": "8152f797d2e52c8572d9cd0b2f6352b2de8dc08f",
+   "two-providers-on-one-port.yaml": "f09a02d9c99a3c8a6c77d9332203c720a9925602"
+  },
+  "release": "v3.66.0 candidate (ADR-056), as carried by the combined candidate",
+  "repository": "Quantum-L9/.github",
+  "schema_blob": "b6606fd4b5fa7e3ed4d844b705bc59d14f9b30be"
+ }
+}

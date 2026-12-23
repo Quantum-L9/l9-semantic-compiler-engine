@@ -38,21 +38,18 @@ FORBIDDEN = "p#forbidden_surface/forbidden:implicit_gate_registration"
 def _statuses(marker: str) -> dict[str, str]:
     result = resolve_binding_satisfaction(
         port_obligation_ir={
-            "kind": "port_obligation_ir",
-            "obligation_digest": "sha256:audit",
+            "schema": "l9.port-obligation-ir/v1",
             "subject": None,
             "obligations": [
                 {
-                    "id": CAPABILITY,
+                    "obligation_id": CAPABILITY,
                     "operator": "capability_requirement",
-                    "value": "independent_deployment",
-                    "trace": {},
+                    "item": "independent_deployment",
                 },
                 {
-                    "id": FORBIDDEN,
+                    "obligation_id": FORBIDDEN,
                     "operator": "forbidden_surface",
-                    "value": "implicit_gate_registration",
-                    "trace": {},
+                    "item": "implicit_gate_registration",
                 },
             ],
         },

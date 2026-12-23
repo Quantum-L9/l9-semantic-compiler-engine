@@ -52,6 +52,10 @@ from .passes.repository_projection import (
     REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE,
     repository_projection_gate,
 )
+from .passes.topology_inputs import (
+    TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE,
+    TopologyInputsCandidate,
+)
 from .passes.validate import validate_seed
 from .product.birth_closure import (
     clear_birth_closure,
@@ -78,9 +82,11 @@ from .product.compiler import (
     write_implementation_build,
     write_node_build,
     write_package_build,
+    write_pattern_obligations,
     write_product_build,
     write_repo_contracts,
 )
+from .product.topology_inputs_candidate import candidate_topology_inputs
 from .selfhost.reconcile import reconcile
 
 NODE_INPUT_FILES = {
@@ -160,6 +166,36 @@ def _unresolved_detail(build: Any, repository_path: str) -> dict[str, Any]:
             Path(repository_path).resolve().parent,
         )
     return detail
+
+
+def _topology_inputs(args: argparse.Namespace) -> TopologyInputsCandidate | None:
+    """The gated topology-input candidate the arguments name, or None without the gate."""
+    root = args.candidate_authority_root
+    revision = args.candidate_authority_revision
+    if args.pending_admission_gate is None:
+        if root is not None or revision is not None:
+            raise InvalidRequest(
+                "a candidate authority is read only under the pending-admission gate",
+                diagnostics={
+                    "candidate_authority_revision": revision,
+                    "candidate_authority_root": root,
+                    "gate": TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE,
+                },
+            )
+        return None
+    return candidate_topology_inputs(
+        gate=args.pending_admission_gate,
+        authority_root=root,
+        candidate_revision=revision,
+    )
+
+
+def _stage_receipt(build: Any, stage_id: str) -> dict[str, Any] | None:
+    """The validation-receipt fields of one canonical stage's verdict."""
+    for verdict in build.stage_verdicts:
+        if verdict.stage_id == stage_id:
+            return verdict.receipt_fields()
+    return None
 
 
 _SOURCE_ROOT_HELP = (
@@ -347,6 +383,34 @@ def main(argv=None):
         default=None,
         help="Quantum-L9/.github object store: verify the lock as a derived target lock first",
     )
+    pb.add_argument(
+        "--pending-admission-gate",
+        default=None,
+        help=(
+            "read the topology's provider inputs and pattern role refs from the unadmitted "
+            "candidate schema at --candidate-authority-revision; the value must be "
+            f"{TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE}. Without it those fields are descriptive "
+            "and Stage 11 reports BLK-1."
+        ),
+    )
+    pb.add_argument(
+        "--candidate-authority-root",
+        default=None,
+        help="Quantum-L9/.github object store holding the candidate (requires the gate)",
+    )
+    pb.add_argument(
+        "--candidate-authority-revision",
+        default=None,
+        help="exact Quantum-L9/.github commit of the candidate (requires the gate)",
+    )
+    pb.add_argument(
+        "--pattern-obligations-out",
+        default=None,
+        help=(
+            "also write the selected patterns' obligations to this file: the admitted "
+            "l9.port-obligation-ir/v1, what is placed on a port or adapter, and every residual"
+        ),
+    )
     ib = sub.add_parser(
         "implementation-build",
         help="Stage 14: lower the resolved ProductManifest to a validated ImplementationIR",
@@ -377,7 +441,9 @@ def main(argv=None):
             "admission, claims no operational realization, and no admitted consumer reads it. "
             "Without it the admitted output is produced from the pinned authority: v2 for a "
             "target binding whose rules declare that it consumes l9.implementation-ir/v2, "
-            "v1 for every other binding."
+            "v1 for every other binding. The value "
+            f"{TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE} instead reads the topology's candidate "
+            "provider inputs and pattern role refs, as product-build does."
         ),
     )
     ib.add_argument(
@@ -666,14 +732,14 @@ def main(argv=None):
     )
     ppo = sub.add_parser(
         "pattern-port-obligations",
-        help="derive pending-admission port_obligation_ir from explicitly selected patterns",
+        help="derive l9.port-obligation-ir/v1 from explicitly selected patterns",
         description=(
             "Lower explicitly selected, admitted architecture patterns through "
             "l9.derivation/pattern-to-port-obligations@1 using the lock's pinned catalogs. "
-            "port_obligation_ir is a pending Foundation candidate: output is produced only "
-            "with --pending-admission-gate and never claims admitted status. A selection is "
+            "The output is the admitted l9.schema/port-obligation-ir@1 document. A selection is "
             "never inferred: it is --selection, else the topology's "
-            "architecture.required_pattern_refs, else refused."
+            "architecture.required_pattern_refs, else refused. The product is --product-ref, "
+            "else the topology's product.id, else refused."
         ),
     )
     ppo.add_argument("--authority-lock", default="semantics.lock.yaml")
@@ -686,13 +752,21 @@ def main(argv=None):
         default=None,
         help="selected pattern id (repeatable)",
     )
-    ppo.add_argument("--pending-admission-gate", default=None)
+    ppo.add_argument(
+        "--product-ref", default=None, help="the product the obligations belong to"
+    )
+    ppo.add_argument(
+        "--pending-admission-gate",
+        default=None,
+        help="accepted for earlier callers and without effect: the IR is admitted",
+    )
     ppo.add_argument("--out", help="optional new file for the IR (JSON)")
     ppo.add_argument(
         "--with-binding-satisfaction",
         action="store_true",
-        help="also resolve each obligation against the pinned binding catalog and the "
-        "--topology (pending admission); output is {port_obligation_ir, binding_satisfaction}",
+        help="also report where each obligation's token appears in the pinned binding catalog "
+        "and the --topology (a diagnostic, never a placement); output is "
+        "{port_obligation_ir, binding_satisfaction}",
     )
     args = p.parse_args(argv)
     if args.cmd == "schema-synthesize":
@@ -801,6 +875,7 @@ def main(argv=None):
         return 0
     if args.cmd == "product-build":
         try:
+            topology_inputs = _topology_inputs(args)
             _rebase_on_source_root(args)
             b = compile_product(
                 topology_path=args.topology,
@@ -809,8 +884,11 @@ def main(argv=None):
                 authority_lock_path=args.authority_lock,
                 contract_catalog_path=args.contract_catalog,
                 authority_root=args.authority_root,
+                topology_inputs=topology_inputs,
             )
             paths = write_product_build(b, args.output_dir)
+            if args.pattern_obligations_out is not None:
+                write_pattern_obligations(b, args.pattern_obligations_out)
         except SemanticCompilerError as exc:
             print(yaml.safe_dump(_refusal(exc), sort_keys=True))
             return 2
@@ -822,14 +900,28 @@ def main(argv=None):
         detail = _unresolved_detail(b, args.repository_spec)
         if detail:
             report["unresolved_detail"] = detail
+        if topology_inputs is not None:
+            # Only under the gate, so default output is unchanged.
+            report["provider_compatibility"] = dict(b.provider_compatibility)
+            report["stage_11"] = _stage_receipt(b, "provider_bindings")
+            report["pattern_obligations"] = {
+                "derivation": b.pattern_obligations["derivation"]["status"],
+                "placements": list(b.pattern_obligations["placements"]),
+                **b.pattern_obligations["summary"],
+            }
+        if args.pattern_obligations_out is not None:
+            report["pattern_obligations_file"] = args.pattern_obligations_out
         print(yaml.safe_dump(report, sort_keys=True))
         return 0 if b.resolved else 2
     if args.cmd == "implementation-build":
         # A refusal must never leave an earlier run's receipt claiming this directory passed.
         clear_implementation_build(args.output_dir)
         candidate = None
+        topology_inputs = None
         try:
-            if args.pending_admission_gate is not None:
+            if args.pending_admission_gate == TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE:
+                topology_inputs = _topology_inputs(args)
+            elif args.pending_admission_gate is not None:
                 # Refused before any input is read when the gate value is unknown.
                 implementation_v2_gate(args.pending_admission_gate)
             elif (
@@ -852,6 +944,7 @@ def main(argv=None):
                 authority_lock_path=args.authority_lock,
                 contract_catalog_path=args.contract_catalog,
                 authority_root=args.authority_root,
+                topology_inputs=topology_inputs,
             )
             target_selection = None
             if args.target_binding is None:
@@ -860,7 +953,7 @@ def main(argv=None):
                     (product.product_manifest.get("product") or {}).get("kind"),
                 )
                 args.target_binding = target_selection["binding"]
-            if args.pending_admission_gate is not None:
+            if args.pending_admission_gate is not None and topology_inputs is None:
                 candidate = candidate_implementation_authority(
                     args.authority_lock,
                     gate=args.pending_admission_gate,
@@ -908,8 +1001,9 @@ def main(argv=None):
             report["files"].append(
                 str(Path(args.output_dir) / "implementation-residuals.yaml")
             )
-        if candidate is not None:
-            # Only under the gate, so default output is unchanged. Never "realizable": a candidate
+        label = candidate.label if candidate else product.topology_inputs_label
+        if label is not None:
+            # Only under a gate, so default output is unchanged. Never "realizable": a candidate
             # IR claims no admission and no operational realization.
             report["status"] = (
                 "pending_admission"
@@ -917,16 +1011,12 @@ def main(argv=None):
                 else "pending_admission_unresolved"
             )
             report["pending_admission"] = {
-                "gate": candidate.label["gate"],
-                "status": candidate.label["status"],
+                "gate": label["gate"],
+                "status": label["status"],
                 "admitted": False,
                 "operational_realization": "not_claimed",
-                "candidate_authority_revision": candidate.label[
-                    "candidate_authority_revision"
-                ],
-                "admitted_authority_revision": candidate.label[
-                    "admitted_authority_revision"
-                ],
+                "candidate_authority_revision": label["candidate_authority_revision"],
+                "admitted_authority_revision": label["admitted_authority_revision"],
             }
         print(yaml.safe_dump(report, sort_keys=True))
         return 0 if built.realizable else 2
@@ -1402,7 +1492,7 @@ def _emit_failure(
 
 
 def _pattern_port_obligations_command(args) -> int:
-    """Derive pending-admission port_obligation_ir; refuse without an explicit selection."""
+    """Derive l9.port-obligation-ir/v1; refuse without an explicit selection and product."""
     from .passes.pattern_port_obligations import (
         derive_from_lock,
         selection_from_topology,
@@ -1411,17 +1501,19 @@ def _pattern_port_obligations_command(args) -> int:
     try:
         lock_path = Path(args.authority_lock)
         lock = load_document(lock_path).document
-        topology = (
-            load_document(args.topology).document if args.topology is not None else None
-        )
+        loaded = load_document(args.topology) if args.topology is not None else None
+        topology = loaded.document if loaded is not None else None
         selection = (
             args.selection
             if args.selection is not None
             else selection_from_topology(topology)
         )
-        subject = None
+        subject: dict = {"product_ref": args.product_ref}
         if isinstance(topology, dict) and isinstance(topology.get("product"), dict):
-            subject = {"product_ref": topology["product"].get("id")}
+            subject = {
+                "product_ref": args.product_ref or topology["product"].get("id"),
+                "topology_digest": loaded.digest if loaded is not None else None,
+            }
         ir = derive_from_lock(
             lock=lock if isinstance(lock, dict) else {},
             lock_root=lock_path.resolve().parent,

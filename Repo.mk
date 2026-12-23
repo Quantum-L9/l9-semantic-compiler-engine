@@ -57,6 +57,8 @@ REPO_TEST_SLOW += tests/test_birth_ready.py
 REPO_TEST_SLOW += tests/test_candidate_synthesis_cli.py
 # Expense, 11.5 s: synthesis suite: typed-failure boundaries.
 REPO_TEST_SLOW += tests/test_candidate_typed_boundaries.py
+# External runtime: stamps a born dependency from an l9-ci-core checkout (L9_CI_CORE_SOURCE) and runs its emitted phases in a fresh venv, which needs a package index; skips without the checkout, 10.5 s when provisioned.
+REPO_TEST_SLOW += tests/test_born_dependency_phases.py
 # Expense, 24.4 s: end-to-end product: catalog-declared provenance over compiled products.
 REPO_TEST_SLOW += tests/test_composition_provenance.py
 # Expense, 49.4 s: dependency closure: birth-closure through the CLI on a synthetic dependency product, one product compile per case.
@@ -79,6 +81,8 @@ REPO_TEST_SLOW += tests/test_node_lifecycle.py
 REPO_TEST_SLOW += tests/test_node_repo_contracts.py
 # Expense, 35.5 s: dependency package: Stages 13-15 through the CLI (package-build) on a synthetic product; one case builds a wheel and installs it into a fresh venv.
 REPO_TEST_SLOW += tests/test_package_build.py
+# Expense, 18.4 s: pattern-derivation lock group: a node and a dependency compiled under three locks each.
+REPO_TEST_SLOW += tests/test_pattern_derivation_lock.py
 # Expense, 28.6 s: end-to-end product: source-class dispatch over compiled products.
 REPO_TEST_SLOW += tests/test_payload_validation_protocol.py
 # Expense, 16.8 s: end-to-end product: per-class conformance profiles and fixture cases.
@@ -99,6 +103,8 @@ REPO_TEST_SLOW += tests/test_realization_closure.py
 REPO_TEST_SLOW += tests/test_rehearsal_state.py
 # Expense, 17.3 s: continuation witness (CONSTELLATION-ADVANCE SCE-A3): compiles the l9-state specimen twice.
 REPO_TEST_SLOW += tests/test_sce_a3_continuation_witness.py
+# Expense, 24.0 s: authority activation (SCE-BEHAVIORAL-REALIZATION-01 C1): one product compile per lock case and per prior-pin replay.
+REPO_TEST_SLOW += tests/test_sce_br01_authority_activation.py
 # Expense, 20.9 s: stage-store index witness (CONSTELLATION-ADVANCE SCE-08): 5 timed cold/warm rounds per fixture.
 REPO_TEST_SLOW += tests/test_sce08_stage_store_index.py
 # Expense, 24.7 s: single-product-build witness (CONSTELLATION-ADVANCE SCE-09 P1): State birth-closures on two paths.
@@ -111,6 +117,8 @@ REPO_TEST_SLOW += tests/test_schema_synthesis_diagnostic.py
 REPO_TEST_SLOW += tests/test_schema_synthesis_end_to_end.py
 # External runtime: needs an l9-state checkout (L9_STATE_SOURCE), its interpreter and mongod; the repository's most expensive test when provisioned (skips without it, 1.7 s).
 REPO_TEST_SLOW += tests/test_state_runtime_acceptance.py
+# Expense, 55.1 s: gated topology inputs: one l9-state product compile per declared provider or role case.
+REPO_TEST_SLOW += tests/test_topology_inputs_build.py
 # Expense, 10.6 s: W2-3 birth before realization: compiles the A10 State specimen and its birth closure.
 REPO_TEST_SLOW += tests/test_w2_3_birth_before_realization.py
 
@@ -193,6 +201,8 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_harness_surface_v2_data_files.py \
 		tests/test_incremental.py \
 		tests/test_json_schema_2_candidate.py \
+		tests/test_law_ir_document.py \
+		tests/test_law_ir_solver_oracle.py \
 		tests/test_mi_activation_i1_local_sat.py \
 		tests/test_mi_activation_lane_a.py \
 		tests/test_mic_d_enf_stage_enforcement.py \
@@ -211,6 +221,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_package_digest.py \
 		tests/test_packaging.py \
 		tests/test_phase_f2_declaration_claims.py \
+		tests/test_port_obligation_ir_conformance.py \
 		tests/test_port_substitution.py \
 		tests/test_post_build_conformance_gates.py \
 		tests/test_product_authored_source.py \
@@ -257,6 +268,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_suite_baseline.py \
 		tests/test_target_contract_index.py \
 		tests/test_tooling_profile.py \
+		tests/test_topology_provider_inputs.py \
 		tests/test_w2_3_structure_realized.py \
 		tests/test_w2_rg03_distribution_plan.py \
 		tests/test_w2_rg08_witness_local_call.py \
