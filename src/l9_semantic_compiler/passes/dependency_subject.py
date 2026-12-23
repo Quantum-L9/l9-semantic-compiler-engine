@@ -98,13 +98,15 @@ def compose_subject(
     repo_root: Path,
     source_revision: str,
     provenanced: Mapping[str, Mapping[str, str]],
+    source_subtree: str = "",
 ) -> tuple[DependencySubject | None, list[Refusal]]:
     """The subject of one built package, or typed refusals.
 
     *emission* is the package build's emission record, *generated* its generated files by
     repository-relative path. *provenanced* holds the ``product_authored_source`` records
     (``passes/product_authored_source.py``) by path: a product file without one is still bound, and
-    the evidence says it is unattested.
+    the evidence says it is unattested. *source_subtree* is the product's directory in the commit
+    *source_revision* names, empty when it is the top.
     """
     layout = emission["package_layout"]
     where = "packaging.build_system"
@@ -229,7 +231,7 @@ def compose_subject(
     manifest = {
         "schema": SUBJECT_MANIFEST_SCHEMA,
         "source_revision": source_revision,
-        "source_path": source,
+        "source_path": f"{source_subtree}/{source}" if source_subtree else source,
         "packages": list(packages),
         "files": [
             {"path": path, "sha256": digest_bytes(content)}
@@ -257,6 +259,7 @@ def evidence(
     *,
     source_revision: str,
     package_manifest_digest: str,
+    source_subtree: str = "",
 ) -> dict[str, Any]:
     """Where every file came from, bound to the subject manifest and the package build."""
     bound = set(subject.source_paths.values())
@@ -265,6 +268,7 @@ def evidence(
         "status": EVIDENCE_STATUS,
         "product_ref": emission["product_ref"],
         "source_revision": source_revision,
+        **({"source_subtree": source_subtree} if source_subtree else {}),
         "subject_manifest": {
             "schema": SUBJECT_MANIFEST_SCHEMA,
             "digest": subject.manifest_digest,

@@ -5,7 +5,9 @@
 Proposed. Source: campaign COG-SEMANTIC-REBIRTH-01, compiler train stage C, 2026-12-22, with one
 operator ruling of the same date (decision 1). Builds on
 [ADR-0012](0012-authority-pin-v3.62.0-and-admitted-implementation-ir-v2.md) and
-[ADR-0013](0013-workflow-lowering-and-dependency-package-stage.md).
+[ADR-0013](0013-workflow-lowering-and-dependency-package-stage.md). For a dependency that declares
+conformance cases it replaces two rules of [ADR-0007](0007-birth-closure.md): the required
+conformance driver (decision 2) and the refusal of `--birth-ready` (decision 8).
 
 The emitted form is defined by l9-conformance ADR-002 (l9-conformance PR #38, `f8410be`), section
 "Contract for the compiler (normative)". That ADR is itself Proposed.
@@ -63,7 +65,16 @@ The emitted form is defined by l9-conformance ADR-002 (l9-conformance PR #38, `f
 - Refused: a symlink, a missing initializer or residual file, a layout with no single source
   directory, and product source at a generated path with other bytes. That last case includes a
   stale generated file: conformance must not run bytes the repository does not hold.
-- `--source-revision` must be a 40-hex commit or `<RepositorySpec repository id>@<commit>`.
+- `--source-revision` must be a 40-hex commit or `<repository>@<commit>`, and the source checkout
+  must hold that commit. Every product-authored file of the subject must have the bytes the
+  commit holds, and every module the commit holds in a declared package must be in the subject. An older, unknown or uncommitted source is refused; no closure names a commit it is not
+  the source of. The product's directory in the commit is found by content (`source_revision.py`).
+- A commit that holds the product in a subfolder belongs to the repository enclosing it, not to the
+  product's. Such a revision must be given as `<enclosing repository>@<commit>`; a bare commit, or
+  the product's own id, is refused (`source_revision_repository_not_named`). The closure and the
+  subject manifest then name that repository and commit, `source_path` includes the subfolder, and
+  the evidence records it as `source_subtree`. Git objects do not name their repository, so its name
+  is the caller's statement; the commit, the subfolder and every byte are checked.
 
 ### 4. Cases are lowered, never completed
 
@@ -83,8 +94,9 @@ The emitted form is defined by l9-conformance ADR-002 (l9-conformance PR #38, `f
   closure. A fixture case needs an assertion, none is invented, and dropping the witness would let
   its law pass on the remaining cases.
 - WorkflowSpec witnesses are not lowered into the table: the closure binds the fixture document, and
-  they are not in it. Each one that no case carries (by id, or by provenance `witness:<id>`) is
-  listed unresolved with its reasons in the birth requirements.
+  they are not in it. A case names a witness by id, or by provenance `witness:<id>`. It carries the
+  witness only when it is executable and states the input and expectations the witness declares.
+  Every other witness is listed unresolved with its reasons in the birth requirements.
 
 ### 5. The conformance IR carries every obligation of every bound profile
 
