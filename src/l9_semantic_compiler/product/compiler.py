@@ -4131,6 +4131,7 @@ def compile_node(
         runtime,
         distribution,
         target,
+        repo_root=repo_root,
         sources=sources,
         source_unknowns=source_unknowns,
         upstream=upstream,
@@ -4646,6 +4647,7 @@ def _birth_plan(
     distribution,
     target,
     *,
+    repo_root: Path,
     sources,
     source_unknowns,
     upstream,
@@ -4664,6 +4666,7 @@ def _birth_plan(
     make, make_unknowns = repo_mk(
         repository,
         distribution,
+        repo_root=repo_root,
         package=payload["package"],
         entrypoint=runtime is not None,
     )
