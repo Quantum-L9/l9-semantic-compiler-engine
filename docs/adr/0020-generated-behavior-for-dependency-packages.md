@@ -34,10 +34,11 @@ admitted. One decision changes the default path: decision 1.
    the gate brings: `@1` under this gate, and `@2` under the implementation-ir-v2 gate.
 4. **A surface is one callable.** Each generable surface is its own behavior module and is exported from the
    import package by its id. An id that is no identifier, that Python would read as another (it is not in NFKC
-   form), or that another member already has, is refused. Ids that differ only in case are two exports; their
-   module files are lower-case ASCII and numbered, so no file system folds them. Product code that Python or a
-   file system folding case would take instead of a generated module is refused. A surface without a contract is
-   emitted exactly as under `@1`, so one product may mix both.
+   form), or that another member already has, is refused. So is a bound surface whose id Python reads as a
+   generated one: asking for it by name would run the generated behavior. Ids that differ only in case are two
+   exports; their module files are lower-case ASCII and numbered, so no file system folds them. Product code
+   that Python or a file system folding case would take instead of a generated module is refused. A surface
+   without a contract is emitted exactly as under `@1`, so one product may mix both.
 5. **The consumer supplies the ports.** A surface that calls an outbound port takes the port objects as a
    parameter. The package names each bound adapter of that port, says when its class cannot answer the call, and
    constructs none. There is no composition root, entrypoint, transport or registration.
