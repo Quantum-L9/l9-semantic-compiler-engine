@@ -529,14 +529,15 @@ def judge_law(
 
 def laws_validator(
     binding: LocalSATBinding,
-    law_ir_schema: Mapping[str, Any] | None = None,
+    law_ir_schema_loader: Callable[[], Mapping[str, Any] | None],
     *,
     z3_loader: Callable[[], Any | None] = z3_module,
 ) -> Callable[[StageSolver, Mapping[str, Any]], StageVerdict]:
     """A Stage 7 validator realized by *binding*; register it under the profile's own solver id.
 
-    *law_ir_schema* is the admitted ``l9.schema/law-ir@1`` document. The stage takes the most
-    severe law result; it passes only when every supplied law passes.
+    *law_ir_schema_loader* returns the admitted ``l9.schema/law-ir@1`` document, or None. It is
+    called only when there is a law to check. The stage takes the most severe law result; it passes
+    only when every supplied law passes.
     """
 
     def validate(solver: StageSolver, subject: Mapping[str, Any]) -> StageVerdict:
@@ -557,6 +558,7 @@ def laws_validator(
         if not binding.admitted:
             evidence["detail"] = "no admitted binding entry authorizes this solver"
             return unknown_verdict(solver, BINDING_UNADMITTED, evidence)
+        law_ir_schema = law_ir_schema_loader()
         if law_ir_schema is None:
             evidence["detail"] = f"{LAW_IR_SCHEMA_ID} is not resolved from the lock"
             return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)

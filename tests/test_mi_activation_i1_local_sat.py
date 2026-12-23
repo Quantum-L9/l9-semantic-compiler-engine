@@ -490,7 +490,7 @@ def test_resource_limits_are_unknown_never_a_verdict():
 
 
 def _stage(binding, *documents, schema=SCHEMA, **options):
-    return laws_validator(binding, schema, **options)(
+    return laws_validator(binding, lambda: schema, **options)(
         authority.laws_solver(), {"law_documents": list(documents)}
     )
 
@@ -560,7 +560,10 @@ def test_missing_solver_is_unknown():
 
 
 def test_missing_inputs_are_named():
-    nothing = _stage(_admitted_binding())
+    def not_read():
+        raise AssertionError("the law-ir schema was read with no law to check")
+
+    nothing = laws_validator(_admitted_binding(), not_read)(authority.laws_solver(), {})
     assert nothing.unknown_reason == INPUTS_UNRESOLVED
     assert nothing.evidence["detail"] == (
         "no l9.law-ir/v1 document is supplied to this stage"
@@ -585,7 +588,7 @@ def test_the_stage_takes_its_most_severe_law():
 def test_binding_realizes_only_a_satisfiability_solver():
     ports = resolve_solver_profile(*_docs()).for_stage("ports")
     with pytest.raises(InvalidRequest):
-        laws_validator(_admitted_binding(), SCHEMA)(
+        laws_validator(_admitted_binding(), lambda: SCHEMA)(
             ports, {"law_documents": [door_law()]}
         )
 

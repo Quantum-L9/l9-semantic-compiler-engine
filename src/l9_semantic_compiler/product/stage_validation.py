@@ -31,7 +31,7 @@ Honesty rules this module keeps (L9-UNKNOWN-001, L9-DEGRADE-001):
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -253,21 +253,21 @@ def build_registry(
     catalog: Any,
     *,
     local_sat: LocalSATBinding | None = None,
-    law_ir_schema: Mapping[str, Any] | None = None,
+    law_ir_schema_loader: Callable[[], Mapping[str, Any] | None] = lambda: None,
 ) -> SolverRegistry:
     """A registry with every local validator bound under the profile's own solver id.
 
     Stage 7 (``laws``) is bound only when a :class:`LocalSATBinding` is supplied (MI-ACTIVATION I1);
     it is then registered under the profile's own Stage 7 solver id, never a name chosen here.
-    Without one, Stage 7 stays ``unknown`` (``solver_unregistered``). *law_ir_schema* is the
-    admitted ``l9.schema/law-ir@1`` document that stage checks its subjects against.
+    Without one, Stage 7 stays ``unknown`` (``solver_unregistered``). *law_ir_schema_loader* returns
+    the admitted ``l9.schema/law-ir@1`` document that stage checks its subjects against.
     """
     profile = resolve_solver_profile(profiles, catalog)
     registry = SolverRegistry(profile)
     for stage in profile.stages:
         validator: Validator | None = _VALIDATORS.get(stage.stage_id)
         if validator is None and stage.stage_id == LAWS_STAGE and local_sat is not None:
-            validator = laws_validator(local_sat, law_ir_schema)
+            validator = laws_validator(local_sat, law_ir_schema_loader)
         if validator is not None:
             registry.register(stage.solver_ref, validator)
     return registry
@@ -277,11 +277,13 @@ def registry_from_lock(lock: Mapping[str, Any], lock_root: Path) -> SolverRegist
     """The registry the lock admits, or an unresolved one naming why it cannot be built."""
     try:
         profiles, catalog = load_pinned_catalogs(lock, lock_root)
-        local_sat, law_ir_schema = _law_authority(
-            lock, lock_root, resolve_solver_profile(profiles, catalog)
-        )
         return build_registry(
-            profiles, catalog, local_sat=local_sat, law_ir_schema=law_ir_schema
+            profiles,
+            catalog,
+            local_sat=_law_binding(
+                lock, lock_root, resolve_solver_profile(profiles, catalog)
+            ),
+            law_ir_schema_loader=lambda: _pinned(lock, lock_root, LAW_IR_SCHEMA),
         )
     except SemanticCompilerError as exc:
         return SolverRegistry(
@@ -293,24 +295,28 @@ def registry_from_lock(lock: Mapping[str, Any], lock_root: Path) -> SolverRegist
         )
 
 
-def _law_authority(
-    lock: Mapping[str, Any], lock_root: Path, profile: SolverProfile
-) -> tuple[LocalSATBinding | None, Mapping[str, Any] | None]:
-    """Stage 7's binding and law-ir schema, each from the lock's exact pinned bytes or None.
-
-    A lock whose binding catalog has no entry for the stage's solver (every revision before
-    v3.62.0) yields no binding, so its replay keeps the verdict it had.
-    """
+def _pinned(
+    lock: Mapping[str, Any], lock_root: Path, name: str
+) -> dict[str, Any] | None:
+    """A Foundation source from the lock's exact pinned bytes, or None."""
     from .compiler import _pinned_catalog
 
+    return _pinned_catalog(dict(lock), lock_root, name)
+
+
+def _law_binding(
+    lock: Mapping[str, Any], lock_root: Path, profile: SolverProfile
+) -> LocalSATBinding | None:
+    """Stage 7's binding from the lock's binding catalog, or None when it has no entry.
+
+    Every revision before v3.62.0 has none, so its replay keeps the verdict it had.
+    """
     solver = profile.for_stage(LAWS_STAGE)
-    catalog = _pinned_catalog(dict(lock), lock_root, BINDING_CATALOG)
+    catalog = _pinned(lock, lock_root, BINDING_CATALOG)
     if solver is None or catalog is None:
-        return None, None
+        return None
     binding = LocalSATBinding.from_catalog(catalog, solver)
-    if not binding.admitted:
-        return None, None
-    return binding, _pinned_catalog(dict(lock), lock_root, LAW_IR_SCHEMA)
+    return binding if binding.admitted else None
 
 
 def judge_product_build(
