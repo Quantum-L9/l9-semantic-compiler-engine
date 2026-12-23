@@ -523,6 +523,18 @@ def test_a_registry_file_can_neither_name_the_target_nor_shadow_the_binding(
         SemanticCompiler(bindings_path=path, structural_candidate=candidate)
 
 
+def test_the_readme_does_not_claim_that_json_schema_is_read_back_as_semantics():
+    text = Path("README.md").read_text()
+    assert "JSON-Schema targets back to semantics" not in text
+    assert "docs/adr/0018-enforcing-json-schema.md" in text
+    for flag in (
+        "--pending-admission-gate",
+        "--candidate-authority-root",
+        "--candidate-authority-revision",
+    ):
+        assert flag in text
+
+
 def test_no_source_module_names_a_candidate_revision():
     """The candidate moves until it is admitted; a revision is an input, never code."""
     package = Path("src/l9_semantic_compiler")
