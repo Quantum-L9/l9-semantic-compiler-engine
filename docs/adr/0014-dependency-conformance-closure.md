@@ -75,6 +75,10 @@ The emitted form is defined by l9-conformance ADR-002 (l9-conformance PR #38, `f
   subject manifest then name that repository and commit, `source_path` includes the subfolder, and
   the evidence records it as `source_subtree`. Git objects do not name their repository, so its name
   is the caller's statement; the commit, the subfolder and every byte are checked.
+- `birth-closure` removes an earlier run's `conformance/`, `birth-package/` and
+  `birth-requirements.json` before it compiles. An output entry that is, contains or lies in the
+  product source tree, or that holds an input, is refused before that entry is touched. `node-build`
+  and `package-build` use the same check (`cli._claim_output`), and the writer repeats it.
 
 ### 4. Cases are lowered, never completed
 
