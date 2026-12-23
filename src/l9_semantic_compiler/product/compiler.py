@@ -36,6 +36,7 @@ from ..engine.errors import (
 )
 from ..engine.loader import load_document, load_document_bytes, safe_load_yaml
 from ..engine.models import ArtifactPlan, TargetIR
+from ..engine.own_stack import own_stack
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
 from ..engine.solver_profile import StageVerdict
@@ -4120,7 +4121,11 @@ def compile_node(
         (f"src/{payload['package']}/{name}.py", body)
         for name, body in behavior_modules.items()
     ]
-    code_plan = construct_artifact_plan(
+    # A behavior document may nest as deep as its schema allows, whoever calls this stage.
+    plan_code = (
+        own_stack(construct_artifact_plan) if behaviors else construct_artifact_plan
+    )
+    code_plan = plan_code(
         tuple(target(PYTHON_TARGET, body) for _, body in modules)
         + tuple(target(PYTHON_BEHAVIOR_TARGET, body) for _, body in behavior_outputs),
         [{"id": f"{binding_ref}#{path}", "path": path} for path, _ in modules]

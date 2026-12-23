@@ -15,7 +15,6 @@ from typing import Any
 import yaml
 from synthetic_behavior_node import CANDIDATE
 
-from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.errors import LoweringUnavailable
 from l9_semantic_compiler.passes import behavior_contract as bc
 from l9_semantic_compiler.passes import python_behavior as pb
@@ -45,6 +44,6 @@ def lower(document: Mapping[str, Any]) -> tuple[str, str]:
         function=FUNCTION,
         product_ref="example.product",
         contract_ref=str(document["contract"]["ref"]),
-        contract_digest=digest(document),
+        contract_digest=bc.behavior_contract_digest(document),
     )
     return pb.render_python_behavior(payload).decode("utf-8"), FUNCTION

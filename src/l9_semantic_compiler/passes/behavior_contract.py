@@ -38,11 +38,13 @@ from yaml.events import (
 )
 from yaml.nodes import ScalarNode
 
+from ..engine.canonical import digest
 from ..engine.errors import (
     InvalidSpec,
     SemanticCompilerError,
     StructuralValidationFailed,
 )
+from ..engine.own_stack import own_stack
 from .declared_sources import resolve_declared_source
 from .validate import schema_violations
 
@@ -321,7 +323,8 @@ class _DocumentReader:
             value = self.loader.construct_object(ScalarNode(tag, event.value))
             # repr tells 1 from 1.0 and True.
             one_reading = not plain or repr(value) == repr(_core_value(event.value))
-        except (ValueError, KeyError, yaml.YAMLError):
+        except (ArithmeticError, LookupError, TypeError, ValueError, yaml.YAMLError):
+            # A scalar PyYAML resolves and cannot build, a date out of range for example.
             one_reading = False
         if not one_reading:
             raise self.refuse(f"plain scalar {shown!r} has two readings", R_ONE_READING)
@@ -473,6 +476,8 @@ class _Checker:
         self.outcomes: dict[str, Mapping[str, Any]] = {}
         self.inputs: dict[str, Variable] = {}
         self.sites: list[Site] = []
+        # Targets already judged with one set of variables and proofs; the set is kept alive by its site.
+        self.judged: set[tuple[str, str, int, Facts]] = set()
         self.called: set[tuple[str, str]] = set()
         self.selected_outcomes: set[str] = set()
         self.selected_effects: set[str] = set()
@@ -1174,6 +1179,11 @@ class _Checker:
             return
         here = Site(target, env, facts, path, index, after_read)
         self.sites.append(here)
+        ((kind, selected),) = target.items()
+        judged = (kind, selected, id(env), facts)
+        if judged in self.judged:
+            return
+        self.judged.add(judged)
         self.undefined = R_DEFINED
         try:
             self.selected(target, here)
@@ -1468,6 +1478,13 @@ def _within_limits(document: Any) -> bool:
     return True
 
 
+@own_stack
+def behavior_contract_digest(document: Mapping[str, Any]) -> str:
+    """The semantic digest of a resolved document, whatever its nesting."""
+    return digest(document)
+
+
+@own_stack
 def behavior_contract_violations(
     document: Mapping[str, Any], schema: Mapping[str, Any]
 ) -> list[Violation]:
