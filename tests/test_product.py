@@ -154,6 +154,12 @@ def _product_fixture(tmp_path):
         "dependency_archetypes.yaml",
         "authority_model.yaml",
         "repository_registry.yaml",
+        # The two optional groups of the lock (docs/adr/0015, 0017): a catalog it names must load.
+        "compilation_profiles.yaml",
+        "solver_catalog.yaml",
+        "architecture_patterns.yaml",
+        "derivation_profiles.yaml",
+        "port_obligation_ir.schema.yaml",
     ):
         shutil.copy(f"authority/admitted/.github/{name}", schema_dir / name)
     return {
@@ -2773,6 +2779,12 @@ def _canonical_authority_store(tmp_path, omit=(), forge=None, corrupt=()):
         "implementation_ir.schema.yaml",
         "implementation_ir_v2.schema.yaml",
         "technology_capabilities.yaml",
+        "compilation_profiles.yaml",
+        "solver_catalog.yaml",
+        "law_ir.schema.yaml",
+        "port_obligation_ir.schema.yaml",
+        "architecture_patterns.yaml",
+        "derivation_profiles.yaml",
     ):
         if name in omit:
             continue
@@ -2886,7 +2898,16 @@ def test_derived_lock_binds_only_the_target_applicable_authority(tmp_path):
     # A Node without an exception claim: no dependency archetypes, no registry, and nothing of the
     # compiler's self-host lock (assumed-admitted bundle, conformance profile, state boundary,
     # repository ledgers, informational blob-only entries).
-    assert tuple(sorted(authority["current_global_sources"])) == _STATE_CATALOGS
+    # docs/adr/0015 and 0017: beside the applicable catalogs, the lock carries the whole stage-profile
+    # group and the whole pattern-derivation group.
+    assert set(authority["current_global_sources"]) == {
+        *_STATE_CATALOGS,
+        "compilation_profiles.yaml",
+        "solver_catalog.yaml",
+        "architecture_patterns.yaml",
+        "derivation_profiles.yaml",
+        "port_obligation_ir.schema.yaml",
+    }
     for name, source in authority["current_global_sources"].items():
         assert source["path"] == f"authority/{name}"
         assert source["source_revision"] == _CANONICAL_AUTHORITY_REVISION

@@ -118,8 +118,16 @@ runner and are tested with it.
 - A dependency closure also writes `<out>/birth-package/`: `Repo.mk`, `.l9/ci.json` and the
   `repo-contracts` output, through the projections `node-build` uses. `ci_consumer` already admitted
   the kind. `repo_mk` takes the kind and drops node wording, node extras and the node binding
-  citation; node bytes are unchanged. No birth binding is admitted for the kind, so the files cite
+  citation. No birth binding is admitted for the kind, so the files cite
   `unresolved`, as `repo-contracts` does.
+- `repo-check` names the declared implementation and validation roots for mypy (`typed_roots`).
+  Core's stamped `mypy.ini` names no path, so the bare `mypy` emitted before exited 2 and failed
+  every birth. A root that holds no Python is left out. The node leaf had the same defect and has the
+  same fix: one line of its `Repo.mk` changes, and the digests of the node manifest and closure with
+  it.
+- `repo-setup` installs a dependency's `dev` extra when `packaging.optional_dependencies.dev` is
+  declared. A node still installs only the extras its `node_distribution.extras` carries: leaving
+  `dev` out is its owner's recorded decision.
 - `--birth-ready` applies the kind-neutral rules of ADR-0010 (no manifest gap, no blocking Unknown,
   every birth artifact, no waived class). The node rules have no subject here and are not evaluated.
 - It currently refuses every dependency on `repository.role`: no admitted record determines a
@@ -170,5 +178,6 @@ today.
   `passes/profile_obligations.py`; `passes/fixture_lowering.py`; `passes/birth_ready.py`;
   `passes/node_birth.py`; `tools/runner_workdir.py`
 - `tests/test_dependency_closure.py`; `tests/test_dependency_closure_runner.py` (the real runner,
-  `L9_CONFORMANCE_PYTHON`); `tests/test_w2_rg08_witness_local_call.py`;
+  `L9_CONFORMANCE_PYTHON`); `tests/test_born_dependency_phases.py` (a born repository's phases,
+  `L9_CI_CORE_SOURCE`); `tests/test_w2_rg08_witness_local_call.py`;
   `tests/test_dependency_realization_seam.py`

@@ -1,0 +1,54 @@
+# Specimen: an object-rooted contract that the grammar states completely (unresolved is empty).
+schema: l9.structural-requirements-ir/v1
+contract:
+  ref: urn:example:contract:parcel-manifest:1.0
+  owner: example.carrier
+  source:
+    artifact: ops/fixtures/structural-requirements-ir/contracts.yaml
+    locator: urn:example:contract:parcel-manifest:1.0
+    revision: 448ddd5da8731e8125785cd2f389e6f27c3afe0e
+    digest: sha256:ea582681d14ac542d72e381b49d74cf175061ed213cdf991e838169d4665a42c
+root:
+  all_of:
+  - type: object
+    additional_properties: false
+    required: [manifest_version, manifest_id, issued_at, content_digest, carrier_ref, phase, parcels]
+    properties:
+      manifest_version: {const: '1.0'}
+      manifest_id: {type: string, min_length: 1, max_length: 120, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]*$'}
+      issued_at: {type: string, format: rfc3339_date_time_no_leap_second}
+      content_digest: {type: semantic_digest}
+      carrier_ref: {type: reference}
+      phase: {enum: [draft, sealed, void]}
+      parcels: {type: array, items: {definition: parcel}, min_items: 1, max_items: 50, unique_items: true}
+      tags:
+        type: object
+        properties: {}
+        required: []
+        additional_properties: {type: string, max_length: 200}
+        property_names: {type: string, pattern: '^[a-z][a-z0-9-]{0,31}$'}
+        max_properties: 16
+      seal: {type: string, pattern: '^[A-Z0-9]{12}$'}
+  - when: {type: object, additional_properties: true, required: [phase], properties: {phase: {const: sealed}}}
+    then: {type: object, additional_properties: true, required: [seal], properties: {seal: {type: any}}}
+    else:
+      not: {type: object, additional_properties: true, required: [seal], properties: {seal: {type: any}}}
+definitions:
+  parcel:
+    type: object
+    additional_properties: false
+    required: [weight_grams, fragile]
+    properties:
+      weight_grams: {type: integer, minimum: 1, maximum: 70000}
+      fragile: {type: boolean}
+      declared_value: {type: number, exclusive_minimum: 0, maximum: 100000}
+      label:
+        any_of:
+        - {type: string, max_length: 80}
+        - {type: 'null'}
+unresolved: []
+provenance:
+  ir_transition: {from: l9.contract-ir/v1, to: l9.structural-requirements-ir/v1}
+  operations: [derivation]
+  authoring: owner_authored
+structural_requirements_digest: sha256:da4cccc296dbf0d31b4513296dece04583aa1b9591052d3330c78d9a5ddff158

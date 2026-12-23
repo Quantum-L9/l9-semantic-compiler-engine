@@ -17,7 +17,8 @@ import pytest
 import yaml
 
 from l9_semantic_compiler.cli import main
-from l9_semantic_compiler.engine.errors import UnsatisfiedPrecondition
+from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.errors import InvalidRequest, UnsatisfiedPrecondition
 from l9_semantic_compiler.passes import obligation_binding_satisfaction as obs
 from l9_semantic_compiler.passes import pattern_port_obligations as ppo
 from l9_semantic_compiler.product.compiler import (
@@ -82,14 +83,14 @@ def test_every_obligation_gets_exactly_one_status_with_a_field_level_trace(case)
     topology = _topology(case)
     ir = _derive(topology)
     result = _resolve(topology, ir)
-    ids = [o["id"] for o in ir["obligations"]]
+    ids = [o["obligation_id"] for o in ir["obligations"]]
     assert ids, case
     assert [r["obligation_id"] for r in result["records"]] == ids
     catalog = _pinned_catalog(_lock(), ROOT, _BINDING_CATALOG)
     for record in result["records"]:
         assert record["status"] in STATUSES
         assert record["reason"]
-        assert record["obligation_trace"]["json_pointer"]
+        assert record["obligation_trace"]["source_field"]
         if record["status"] == obs.DECLARED:
             assert record["evidence"]
             for evidence in record["evidence"]:
@@ -241,27 +242,36 @@ def test_both_witnesses_run_through_the_same_code_path(monkeypatch):
     )
 
 
-# ── Gate; A3 output and existing receipts untouched ───────────────────────────
+def test_no_build_path_reads_the_diagnostic():
+    """Equal tokens are not a placement, so nothing under product/ or in Stage 14 imports it."""
+    importers = [
+        path.relative_to(ROOT).as_posix()
+        for path in sorted((ROOT / "src").rglob("*.py"))
+        if "obligation_binding_satisfaction import" in path.read_text("utf-8")
+    ]
+    assert importers == ["src/l9_semantic_compiler/cli.py"]
 
 
-@pytest.mark.parametrize("gate", [None, "", "admitted"])
-def test_satisfaction_is_produced_only_behind_the_pending_admission_gate(gate):
-    with pytest.raises(UnsatisfiedPrecondition):
-        _resolve(_topology("W-STATE"), gate=gate)
+# ── Retired gate; A3 output untouched ─────────────────────────────────────────
 
 
-def test_the_output_records_pending_admission_and_leaves_the_a3_ir_unchanged():
+def test_the_retired_gate_changes_nothing_and_an_unknown_gate_is_refused():
+    topology = _topology("W-STATE")
+    assert _resolve(topology, gate=None) == _resolve(topology, gate=GATE)
+    for gate in ("", "admitted"):
+        with pytest.raises(InvalidRequest):
+            _resolve(topology, gate=gate)
+
+
+def test_the_output_names_itself_a_diagnostic_and_leaves_the_a3_ir_unchanged():
     topology = _topology("W-STATE")
     ir = _derive(topology)
     before = json.dumps(ir, sort_keys=True)
     result = _resolve(topology, ir)
     assert json.dumps(ir, sort_keys=True) == before
-    assert result["admission"] == {
-        "status": "pending_admission",
-        "gate": GATE,
-        "canonical": False,
-    }
-    assert result["port_obligation_ir_digest"] == ir["obligation_digest"]
+    assert result["role"] == "diagnostic_never_placement"
+    assert result["canonical"] is False
+    assert result["port_obligation_ir_digest"] == digest(ir)
     assert "l9.port-ir/v1" not in json.dumps(result)
 
 
@@ -297,7 +307,7 @@ def test_the_command_emits_satisfaction_alongside_the_ir_and_keeps_its_default(
     assert main([*base, "--with-binding-satisfaction", "--out", str(both)]) == 0
     plain_ir = json.loads(plain.read_text())
     combined = json.loads(both.read_text())
-    assert plain_ir["kind"] == "port_obligation_ir"
+    assert plain_ir["schema"] == "l9.port-obligation-ir/v1"
     assert combined["port_obligation_ir"] == plain_ir
     assert combined["binding_satisfaction"]["kind"] == obs.SATISFACTION_KIND
 
@@ -327,15 +337,13 @@ def test_the_command_emits_satisfaction_alongside_the_ir_and_keeps_its_default(
 def test_a_key_declares_its_token_only_when_its_value_is_boolean_true(value, declared):
     """F120-1..3: a key name declares its token only when its value is the boolean ``true``."""
     ir = {
-        "kind": "port_obligation_ir",
-        "obligation_digest": "sha256:synthetic",
+        "schema": "l9.port-obligation-ir/v1",
         "subject": None,
         "obligations": [
             {
-                "id": "p#capability_requirement/guarantee:capability_x",
+                "obligation_id": "p#capability_requirement/guarantee:capability_x",
                 "operator": "capability_requirement",
-                "value": "capability_x",
-                "trace": {},
+                "item": "capability_x",
             }
         ],
     }
@@ -363,15 +371,13 @@ def test_a_key_declares_its_token_only_when_its_value_is_boolean_true(value, dec
 def test_a_scalar_value_equal_to_the_token_is_an_explicit_declaration():
     """Declaration by VALUE is unchanged: ``technology: capability-x`` declares capability_x."""
     ir = {
-        "kind": "port_obligation_ir",
-        "obligation_digest": "sha256:synthetic",
+        "schema": "l9.port-obligation-ir/v1",
         "subject": None,
         "obligations": [
             {
-                "id": "p#capability_requirement/guarantee:capability_x",
+                "obligation_id": "p#capability_requirement/guarantee:capability_x",
                 "operator": "capability_requirement",
-                "value": "capability_x",
-                "trace": {},
+                "item": "capability_x",
             }
         ],
     }
@@ -410,6 +416,6 @@ def test_no_record_claims_satisfaction_from_declarations(case):
     assert statuses <= {obs.DECLARED, obs.UNSATISFIED, obs.UNRESOLVED}
     assert set(result["counts"]) == {"DECLARED", "UNSATISFIED", "UNRESOLVED"}
     assert result["schema"] == (
-        "l9.semantic-compiler.port-obligation-binding-satisfaction.pending/v2"
+        "l9.semantic-compiler.port-obligation-binding-satisfaction/v3"
     )
     assert not hasattr(obs, "SATISFIED")

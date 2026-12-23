@@ -40,7 +40,7 @@ import ast
 import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from ..engine.canonical import digest_bytes
@@ -60,6 +60,7 @@ from .node_docs import (
     cited_binding,
     render_compiled_document,
 )
+from .product_authored_source import root_grammar_violations
 from .python_node import (
     _is_identifier,
     _parse,
@@ -484,10 +485,46 @@ def _unknown(field: str, reason: str, blocks: str) -> dict[str, str]:
     return {"field": field, "reason": reason, "blocks": blocks}
 
 
+_TYPED_ROOT_GROUPS = ("implementation_roots", "validation_roots")
+_TYPED_SUFFIXES = frozenset({".py", ".pyi"})
+DEV_EXTRA = "dev"
+
+
+def typed_roots(repository: Mapping[str, Any], repo_root: Path) -> list[str]:
+    """The declared source and test roots mypy is run on, in declaration order.
+
+    Core's stamped ``mypy.ini`` names no path and mypy reads no other configuration beside it, so
+    the leaf must. A root inside another is left to the outer one, since mypy refuses a module it
+    finds twice. A root that exists and holds no Python is left out, since mypy refuses that too; a
+    root that does not exist yet stays, so the check fails until it is realized.
+    """
+    structure = repository.get("repository_structure") or {}
+    problems = root_grammar_violations(structure)
+    if problems:
+        raise _refuse(
+            "declared roots are not repository-relative directories",
+            "repository_structure",
+            problems=problems,
+        )
+    declared = [
+        PurePosixPath(root)
+        for group in _TYPED_ROOT_GROUPS
+        for root in structure.get(group) or []
+    ]
+    outer = [r for r in dict.fromkeys(declared) if not set(r.parents) & set(declared)]
+    return [
+        root.as_posix()
+        for root in outer
+        if not (repo_root / root).is_dir()
+        or any(p.suffix in _TYPED_SUFFIXES for p in (repo_root / root).rglob("*"))
+    ]
+
+
 def repo_mk(
     repository: Mapping[str, Any],
     distribution: Mapping[str, Any],
     *,
+    repo_root: Path,
     package: str,
     entrypoint: bool,
     product_kind: Any = "node",
@@ -495,8 +532,10 @@ def repo_mk(
     """The four make-v1 leaves, or ``None`` and the Unknowns that keep a leaf undetermined.
 
     The leaves are the same for every product kind. A kind other than ``node`` installs its one
-    declared distribution (no node extras), imports its package instead of a node entrypoint, and
-    cites no node binding: the payload carries the binding line :func:`render_repo_mk` prints.
+    declared distribution, with its ``dev`` extra when it declares one; imports its package instead
+    of a node entrypoint; and cites no node binding: the payload carries the binding line
+    :func:`render_repo_mk` prints. A node installs exactly the extras its node distribution carries,
+    which is its owner's declaration.
     """
     node = product_kind == "node"
     unknowns: list[dict] = []
@@ -527,18 +566,24 @@ def repo_mk(
                 command=command,
             )
         test_args = argv[1:]
+    roots = typed_roots(repository, repo_root)
+    if not roots:
+        unknowns.append(
+            _unknown(
+                "repository_structure.implementation_roots",
+                "no declared source or test root holds Python, so repo-check has nothing to "
+                "type-check",
+                REPO_MK_FILE,
+            )
+        )
     if unknowns or test_args is None:
         return None, unknowns
-    extras = (
-        sorted(
-            ((repository.get("packaging") or {}).get("node_distribution") or {}).get(
-                "extras"
-            )
-            or []
-        )
-        if node
-        else []
-    )
+    packaging = repository.get("packaging") or {}
+    if node:
+        extras = sorted((packaging.get("node_distribution") or {}).get("extras") or [])
+    else:
+        groups = packaging.get("optional_dependencies") or {}
+        extras = [DEV_EXTRA] if DEV_EXTRA in groups else []
     target = "." + (f"[{','.join(extras)}]" if extras else "")
     validate_module = f"{package}.asgi" if entrypoint else package
     return {
@@ -571,7 +616,7 @@ def repo_mk(
                 "recipes": [
                     ["-m", "ruff", "check", "."],
                     ["-m", "ruff", "format", "--check", "."],
-                    ["-m", "mypy"],
+                    ["-m", "mypy", *roots],
                 ],
             },
             {

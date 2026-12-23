@@ -1,0 +1,83 @@
+# Falsifying cases on the domain-neutral specimen: the same rules reject the same defects in a non-State law.
+# variables 0 admitted 1 content 2 successors 3 request 4 proposed_content 5 outcome. transitions[0] revise
+# branches 0 b_admit 1 b_noop 2 b_successor.
+document: l9_revision_001
+cases:
+- id: otherwise_update_reads_post_state
+  violates: guards_updates_and_observation_values_read_only_pre_state_and_input_and_invariants_read_only_their_declared_context
+  mutation:
+  - {op: set, path: [transitions, 0, otherwise, updates, 0, value], value: {var: content, at: post}}
+- id: initial_with_at
+  violates: state_variables_carry_at_pre_or_post_only_in_step_contexts_and_input_and_observation_variables_never_carry_at
+  mutation:
+  - {op: set, path: [initial, args, 0], value: {op: not, args: [{var: admitted, at: pre}]}}
+- id: nonlinear_successor_count
+  violates: every_operator_is_a_qf_lia_operator_and_anything_outside_the_fragment_is_listed_in_unresolved_never_encoded
+  mutation:
+  - {op: set, path: [transitions, 0, branches, 2, updates, 0, value], value: {op: mod, args: [{var: successors, at: pre}, {const: 2}]}}
+- id: content_compared_with_request
+  violates: every_operator_receives_operands_of_its_declared_sorts_and_arity
+  mutation:
+  - {op: set, path: [transitions, 0, branches, 1, guard], value: {op: eq, args: [{var: request}, {var: proposed_content}]}}
+- id: successor_branch_drops_content
+  violates: every_branch_and_otherwise_assigns_every_state_variable_exactly_once_by_update_or_frame_and_updates_target_only_state_variables
+  mutation:
+  - {op: set, path: [transitions, 0, branches, 2, frame], value: [admitted]}
+- id: missing_law_owner
+  violates: structural
+  mutation:
+  - {op: delete, path: [law, owner]}
+- id: successor_counter_escapes_without_unbounded_domain
+  # the counter pattern of the bounds-truncation probe: successors := successors + 1 can leave 0..5
+  violates: a_law_ir_with_an_int_state_update_that_can_leave_its_bounds_records_an_unbounded_domain_unresolved_entry
+  mutation:
+  - {op: delete, path: [unresolved, 1]}
+# --- non-name node values and alias fan-out (F-pr418-5, F-pr418-9) -----------------------------------
+# A var, op, sym or sort that is a list or a mapping is a reported violation, never a TypeError.
+- id: var_is_a_list
+  violates: every_var_node_names_a_declared_variable
+  mutation:
+  - {op: set, path: [initial], value: {var: [admitted]}}
+- id: var_is_a_mapping
+  violates: every_var_node_names_a_declared_variable
+  mutation:
+  - {op: set, path: [initial], value: {var: {x: 1}}}
+# A non-name var in the value of an int state update also reaches the bounds-escape check, which must not
+# look it up (F-ra418-4): otherwise updates content (int, 0..5); the ite arm is the same path one level down.
+- id: update_value_var_is_a_list
+  violates: every_var_node_names_a_declared_variable
+  mutation:
+  - {op: set, path: [transitions, 0, otherwise, updates, 0, value], value: {var: [proposed_content]}}
+- id: update_value_var_is_a_mapping
+  violates: every_var_node_names_a_declared_variable
+  mutation:
+  - {op: set, path: [transitions, 0, otherwise, updates, 0, value], value: {var: {proposed_content: 1}}}
+- id: update_ite_arm_var_is_a_list
+  violates: every_var_node_names_a_declared_variable
+  mutation:
+  - {op: set, path: [transitions, 0, otherwise, updates, 0, value], value: {op: ite, args: [{var: admitted, at: pre}, {var: [x]}, {var: proposed_content}]}}
+# initial_consistency (F-ra418-7) takes no parameter; a transition on it is another kind's parameter.
+- id: initial_consistency_with_a_transition
+  violates: every_query_names_a_declared_kind_existing_subjects_and_its_kind_specific_parameters_and_carries_no_sat_or_unsat_meaning_of_its_own
+  mutation:
+  - {op: append, path: [queries], value: {id: q_initial_consistency, kind: initial_consistency, transition: revise}}
+- id: op_is_a_list
+  violates: every_operator_is_a_qf_lia_operator_and_anything_outside_the_fragment_is_listed_in_unresolved_never_encoded
+  mutation:
+  - {op: set, path: [initial], value: {op: [and], args: [{var: admitted}, {var: admitted}]}}
+- id: sym_sort_is_a_list
+  violates: every_sym_node_names_a_declared_enum_sort_and_one_of_its_values
+  mutation:
+  - {op: set, path: [initial], value: {op: eq, args: [{var: request}, {sym: admit, sort: [request_t]}]}}
+- id: alias_fanout_exceeds_max_nodes
+  # Five levels of ten YAML aliases: 10**5 leaves from a few lines. The walk stops at MAX_NODES.
+  violates: the_document_holds_at_most_max_nodes_nodes
+  aliases:
+    l0: &l0 {var: admitted, at: pre}
+    l1: &l1 {op: and, args: [*l0, *l0, *l0, *l0, *l0, *l0, *l0, *l0, *l0, *l0]}
+    l2: &l2 {op: and, args: [*l1, *l1, *l1, *l1, *l1, *l1, *l1, *l1, *l1, *l1]}
+    l3: &l3 {op: and, args: [*l2, *l2, *l2, *l2, *l2, *l2, *l2, *l2, *l2, *l2]}
+    l4: &l4 {op: and, args: [*l3, *l3, *l3, *l3, *l3, *l3, *l3, *l3, *l3, *l3]}
+    l5: &l5 {op: and, args: [*l4, *l4, *l4, *l4, *l4, *l4, *l4, *l4, *l4, *l4]}
+  mutation:
+  - {op: set, path: [transitions, 0, branches, 0, guard], value: *l5}

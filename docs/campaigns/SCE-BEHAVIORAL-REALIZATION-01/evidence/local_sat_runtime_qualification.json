@@ -1,0 +1,203 @@
+{
+  "status": "runtime evidence for the owner; not an admission, a qualification or a receipt",
+  "subject": {
+    "binding_ref": "l9.binding/validation/local-sat-law-ir@1",
+    "binding_entry_digest": "sha256:c5d16910b24de2d711f96ddf7a24f6d570661945739d60db1abce494f5434cb5",
+    "owner": "Quantum-L9/.github",
+    "admitted_capability_status": {
+      "decides_qf_lia_bounded": "unknown",
+      "deterministic_for_identical_input_and_version": "unknown",
+      "reports_unknown_on_resource_limit": "unknown",
+      "returns_model_on_sat": "unknown"
+    }
+  },
+  "executed_at": "2026-12-23T06:54:41+00:00",
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+    "rlimit": 50000000,
+    "random_seed": 0
+  },
+  "provider": {
+    "distribution": "z3-solver",
+    "version": "5.5.0.0",
+    "compiler_pin": "5.5.0.0",
+    "installed_artifact": "sha256:fd14a8733748c4e5a6f8aa458ab592753436c97ee0900a17bcfd6f618bc7d060",
+    "wheels": [
+      {
+        "file": "z3_solver-5.5.0.0-py3-none-macosx_13_0_arm64.whl",
+        "artifact_digest": "sha256:e891d3a0e31f5899d3beed8345b4565787cb59d9e2bb205ec86a776674096e89",
+        "pinned_by_requirements_txt": true,
+        "package_files": 37,
+        "package_contents_digest": "sha256:280973899959230a9f034390fb6218d5f6f3b3eca6af99184b4905b7459bb075",
+        "is_the_compiler_record": true
+      },
+      {
+        "file": "z3_solver-5.5.0.0-py3-none-macosx_13_0_x86_64.whl",
+        "artifact_digest": "sha256:a48f023c77cbd15a9b1a91289e72a4cf186670478a06434e1bc77c98c76b2374",
+        "pinned_by_requirements_txt": true,
+        "package_files": 37,
+        "package_contents_digest": "sha256:f9d99cf54cb073ac7cc9ec00e58c14c05433aa2d905ff76fde5c7b7b9d87780c",
+        "is_the_compiler_record": true
+      },
+      {
+        "file": "z3_solver-5.5.0.0-py3-none-manylinux_2_27_x86_64.whl",
+        "artifact_digest": "sha256:fd14a8733748c4e5a6f8aa458ab592753436c97ee0900a17bcfd6f618bc7d060",
+        "pinned_by_requirements_txt": true,
+        "package_files": 40,
+        "package_contents_digest": "sha256:a4def52932b7c93eb13480066e2e1c4d2aa5fa2481c21fdb22310c33941dabe8",
+        "is_the_compiler_record": true
+      },
+      {
+        "file": "z3_solver-5.5.0.0-py3-none-manylinux_2_38_aarch64.whl",
+        "artifact_digest": "sha256:c5b8e9128dc835a341ab603541e8439af2c8643ee90900f77dc37e8edd6442f4",
+        "pinned_by_requirements_txt": true,
+        "package_files": 40,
+        "package_contents_digest": "sha256:e5ba04da24d4b60a173b4033a2f8436e012da0e9bec45b90ee7eb66adb20ea42",
+        "is_the_compiler_record": true
+      },
+      {
+        "file": "z3_solver-5.5.0.0-py3-none-manylinux_2_38_riscv64.whl",
+        "artifact_digest": "sha256:239cde079c115b0ae0cc5fea8c1d4e03c2ed769730080465ee8ae0a94205af1f",
+        "pinned_by_requirements_txt": true,
+        "package_files": 40,
+        "package_contents_digest": "sha256:67df393c2826d61cb869cbfe7a5db0265fde42166589516ad6ca83b8c6adf3ea",
+        "is_the_compiler_record": true
+      },
+      {
+        "file": "z3_solver-5.5.0.0-py3-none-win32.whl",
+        "artifact_digest": "sha256:671188afcc1f551c7ca6001e33be5ba5ffeafe1c99aeb592bda8cb8dd54d989a",
+        "pinned_by_requirements_txt": true,
+        "package_files": 34,
+        "package_contents_digest": "sha256:5644d2acd19403c99be2fe2b55970d4f057d66ddb307ed056e861ce7a6b4ad7c",
+        "is_the_compiler_record": true
+      },
+      {
+        "file": "z3_solver-5.5.0.0-py3-none-win_amd64.whl",
+        "artifact_digest": "sha256:da263914d924fae7893d4c85a6fcecfe5fd114a6db44919d38ed7b7ff7efef5c",
+        "pinned_by_requirements_txt": true,
+        "package_files": 35,
+        "package_contents_digest": "sha256:3fca775270674b09920b6e4849247eaeb3909c9af7128a2cd64f63a30b893ffb",
+        "is_the_compiler_record": true
+      },
+      {
+        "file": "z3_solver-5.5.0.0-py3-none-win_arm64.whl",
+        "artifact_digest": "sha256:bbd26dcdadf3e40f234fa51680298602831746741edb5346a55b6ee898d2834a",
+        "pinned_by_requirements_txt": true,
+        "package_files": 35,
+        "package_contents_digest": "sha256:67b9c4b9db2576342a7ca97171925fba894003ee9540767cd219ff5ad0aeb66b",
+        "is_the_compiler_record": true
+      }
+    ]
+  },
+  "probes": {
+    "decides_qf_lia_bounded": {
+      "method": "each query of each law compared with exhaustive enumeration",
+      "laws": 123,
+      "queries_by_enumerated_answer": {
+        "bounded_reachability:sat": 63,
+        "bounded_reachability:unsat": 60,
+        "consistency:sat": 86,
+        "consistency:unsat": 38,
+        "inductive_preservation:sat": 73,
+        "inductive_preservation:unsat": 171,
+        "initial_consistency:sat": 91,
+        "initial_consistency:unsat": 30,
+        "initial_invariant:sat": 44,
+        "initial_invariant:unsat": 79,
+        "refinement:sat": 41,
+        "refinement:unsat": 81
+      },
+      "operator_occurrences": {
+        "add": 311,
+        "and": 599,
+        "eq": 510,
+        "ge": 294,
+        "gt": 457,
+        "iff": 401,
+        "implies": 414,
+        "ite": 1849,
+        "le": 425,
+        "lt": 433,
+        "ne": 531,
+        "neg": 281,
+        "not": 679,
+        "or": 576,
+        "scale": 248,
+        "sub": 278
+      },
+      "disagreements": []
+    },
+    "returns_model_on_sat": {
+      "method": "each model replayed by the enumerator: bounds, assumptions, step, violation",
+      "sat_answers": 398,
+      "models_not_confirmed": []
+    },
+    "reports_unknown_on_resource_limit": {
+      "method": "the hand-written law and both specimens under increasing rlimit",
+      "answers_by_rlimit": {
+        "1": {
+          "unknown": 17
+        },
+        "100": {
+          "enumerated_answer": 3,
+          "unknown": 14
+        },
+        "1000": {
+          "enumerated_answer": 4,
+          "unknown": 13
+        },
+        "3000": {
+          "enumerated_answer": 8,
+          "unknown": 9
+        },
+        "10000": {
+          "enumerated_answer": 14,
+          "unknown": 3
+        },
+        "30000": {
+          "enumerated_answer": 15,
+          "unknown": 2
+        },
+        "100000": {
+          "enumerated_answer": 17
+        },
+        "300000": {
+          "enumerated_answer": 17
+        },
+        "1000000": {
+          "enumerated_answer": 17
+        }
+      },
+      "reason_unknown": {
+        "canceled": 1,
+        "max. resource limit exceeded": 57
+      },
+      "wrong_answers": [],
+      "no_unknown_observed": false
+    },
+    "deterministic_for_identical_input_and_version": {
+      "method": "digest of all answers and models in fresh processes, two solving orders",
+      "laws": 23,
+      "transcript_digests": {
+        "PYTHONHASHSEED=0 forward": "sha256:cb25bfafbd9a1cb8117bf2fb402ead78fe1245bbcaec624694fd5e1cc2c24c46",
+        "PYTHONHASHSEED=0 reverse": "sha256:cb25bfafbd9a1cb8117bf2fb402ead78fe1245bbcaec624694fd5e1cc2c24c46",
+        "PYTHONHASHSEED=1 forward": "sha256:cb25bfafbd9a1cb8117bf2fb402ead78fe1245bbcaec624694fd5e1cc2c24c46",
+        "PYTHONHASHSEED=1 reverse": "sha256:cb25bfafbd9a1cb8117bf2fb402ead78fe1245bbcaec624694fd5e1cc2c24c46",
+        "PYTHONHASHSEED=random forward": "sha256:cb25bfafbd9a1cb8117bf2fb402ead78fe1245bbcaec624694fd5e1cc2c24c46",
+        "PYTHONHASHSEED=random reverse": "sha256:cb25bfafbd9a1cb8117bf2fb402ead78fe1245bbcaec624694fd5e1cc2c24c46"
+      },
+      "distinct": 1
+    }
+  },
+  "any_probe_failed": false,
+  "still_needed_from_the_owner": [
+    "a vendor citation for each capability, recorded as l9.binding/provider/mongodb@1 records its facts",
+    "a decision on whether this execution, or another, is the runtime qualification",
+    "provider.version and the artifact digest in the binding entry"
+  ],
+  "not_shown_here": [
+    "completeness of the solver on bounded laws larger than enumeration can cover",
+    "any platform, interpreter or wheel other than the one recorded above"
+  ]
+}

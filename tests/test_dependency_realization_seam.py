@@ -40,6 +40,7 @@ import yaml
 from l9_semantic_compiler.engine.errors import (
     AmbiguousSemantics,
     TargetCapabilityInsufficient,
+    UnresolvedReference,
 )
 from l9_semantic_compiler.passes import binding_selection
 from l9_semantic_compiler.product import birth_closure as bc
@@ -51,7 +52,6 @@ import test_birth_closure as tbc  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "semantics.lock.yaml"
 ADMITTED_REVISION = "218057b03a76f7af51cf51f5cc647831b1de772e"
-PENDING = "Quantum-L9/.github#305"
 NODE_BINDING = "l9.binding/python-gate-node@1"
 SYNTHETIC = (
     ROOT
@@ -120,9 +120,15 @@ BASE_NODE_SELECTION = {
 # proof: docs/evidence/authority-pin-v3.62.0/PIN-MOVE.md). Previous values: closure.json 3a6019db…,
 # conformance-ir.json 5db6b12a…, fixture-ir.json bd51f4e4…, cases 2b991905…,
 # BASE_NODE_MANIFEST sha256:da33c9f7….
+# Repo.mk mypy roots (docs/adr/0014): the emitted repo-check leaf ran mypy with no path, which exits
+# 2 under Core's stamped mypy.ini; it now names the declared source and test roots that hold Python.
+# One line of the node's Repo.mk changes, so its digest in the artifact manifest, that manifest's
+# digest and closure.json's artifact_manifest_digest move; nothing else does (proof: the closure
+# built at 877e375 and with this change, diffed file by file). Previous values: closure.json
+# bbc97d93…, BASE_NODE_MANIFEST sha256:b66c926c….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "bbc97d931923d1b8281acf3da20f6db6259d89d865bcfaf46b448a1fca98df2f"
+        "cf49f0b618ee02a7396841714e366e7fbec1f625b8b6fa5d68c484252f2ceac7"
     ),
     "conformance-ir.json": (
         "7f50f1597a20f8a8e88c75fca5f37d8a4c47a64838bf51d773a9085e637cc262"
@@ -147,7 +153,7 @@ BASE_NODE_REQUIREMENTS = (
     "f6e26dab5067aa161253fa3c990be9b72dfef0623917b67352abf58aa2878c6c"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:b66c926c3925ec992d6e321c6bffda79fb6f0ca2c5c658ac72d5adb657a932df"
+    "sha256:762f346c57c9167adaff5959d3c4d72804053237371ceae95806192c5c222a8c"
 )
 
 
@@ -253,8 +259,32 @@ def test_2_dependency_selects_the_admitted_dependency_binding() -> None:
         "catalog_revision": ADMITTED_REVISION,
         "candidates": [ADMITTED_DEPENDENCY_BINDING],
     }
-    # The pending-admission table is unchanged code; it is reached only for a kind with no binding.
-    assert binding_selection.PENDING_ADMISSION == {"dependency": PENDING}
+
+
+def test_2_a_catalog_older_than_the_dependency_binding_names_its_admission() -> None:
+    # The 575ed15e catalog (v3.48.0) predates the binding. The refusal used to say the binding was
+    # "pending admission at #305"; v3.55.0 (ADR-046) admitted it at 88f6f96c, so it now says that.
+    old = yaml.safe_load(
+        (ROOT / "authority/replay/575ed15e/binding_catalog.yaml").read_text("utf-8")
+    )
+    authority = replace(
+        _admitted(),
+        binding_catalog=old,
+        revision="575ed15e534530ae9f94af3b50fbdd37a12535dc",
+    )
+    with pytest.raises(UnresolvedReference) as refused:
+        binding_selection.select_target_binding(authority, "dependency")
+    assert refused.value.diagnostics["admitted_since"] == {
+        "binding_ref": ADMITTED_DEPENDENCY_BINDING,
+        "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "release": "v3.55.0",
+    }
+    assert "pending" not in str(refused.value)
+    assert "pending_admission" not in refused.value.diagnostics
+    # A kind no revision admits a binding for names no admission.
+    with pytest.raises(UnresolvedReference) as other:
+        binding_selection.select_target_binding(_admitted(), "sdk")
+    assert "admitted_since" not in other.value.diagnostics
 
 
 def test_2_dependency_never_falls_back_to_a_node_binding() -> None:

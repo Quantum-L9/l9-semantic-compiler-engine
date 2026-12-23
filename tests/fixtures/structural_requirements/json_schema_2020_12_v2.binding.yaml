@@ -1,0 +1,106 @@
+- id: l9.binding/json-schema-2020-12@2
+  class: target
+  source_ir: structural_requirements_ir
+  target_ir: json_schema_ir
+  target:
+    technology: json-schema
+    version: 2020-12
+  successor_of: l9.binding/json-schema-2020-12@1
+  schema_ref: l9.schema/structural-requirements-ir@1
+  schema_uri: https://json-schema.org/draft/2020-12/schema
+  semantic_type_map:
+    string:
+      type: string
+    integer:
+      type: integer
+    number:
+      type: number
+    boolean:
+      type: boolean
+    'null':
+      type: 'null'
+    object:
+      type: object
+    array:
+      type: array
+    semantic_digest:
+      type: string
+      pattern: ^sha256:[0-9a-f]{64}$
+    reference:
+      type: string
+      minLength: 1
+    any: {}
+  maps:
+    min_length: minLength
+    max_length: maxLength
+    pattern: pattern
+    format: pattern
+    minimum: minimum
+    maximum: maximum
+    exclusive_minimum: exclusiveMinimum
+    exclusive_maximum: exclusiveMaximum
+    properties: properties
+    required: required
+    additional_properties: additionalProperties
+    property_names: propertyNames
+    min_properties: minProperties
+    max_properties: maxProperties
+    items: items
+    min_items: minItems
+    max_items: maxItems
+    unique_items: uniqueItems
+    const: const
+    enum: enum
+    definition: $ref
+    definitions: $defs
+    all_of: allOf
+    any_of: anyOf
+    one_of: oneOf
+    not: not
+    when: if
+    then: then
+    else: else
+  value_rendering:
+    shape: Each shape is one schema object. It holds the keywords of its own node and no others.
+    definition: The JSON pointer '#/$defs/' followed by the definition name. $defs stands at the document root and is
+      emitted iff definitions is not empty.
+    pattern: The dialect text with every end-of-input anchor ($ outside a class) replaced by (?![\s\S]). JSON Schema
+      patterns are ECMA-262, where $ alone would be exact, but a validator that evaluates them with Python re accepts a
+      final line feed before $. The replacement decides the same in both, and source text cannot contain it, so two
+      different source patterns never render alike. It applies to every pattern this binding emits, semantic_type_map
+      and format_map included.
+    literal_and_bound: The scalar, integer, list or boolean of the source, unchanged. An empty list or mapping and
+      additional_properties true are emitted as stated.
+  format_map:
+    rfc3339_date_time_no_leap_second: ^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$
+  document:
+    $schema: schema_uri
+    $id: contract.ref when it is an absolute URI without a fragment; otherwise not emitted.
+    $comment: This binding id, one space, and the structural_requirements_digest of the source.
+    order: Object keys are sorted by code point; required, enum and the members of allOf, anyOf and oneOf are in the
+      order of the source's normal form. One source has exactly one rendering.
+  observation:
+    input: The keywords of the observed schema document. Nothing else is read, and no copy of the source inside it.
+    absent_keyword: Absent properties, required and additionalProperties beside type object mean {}, [] and true, and
+      absent items beside type array means {}, as 2020-12 defines.
+    ignored: [$comment, title, description, default, examples, deprecated, readOnly, writeOnly]
+    identity: $schema equals schema_uri. $schema and $id stand only at the document root and are not constraints.
+    unmapped: Any other keyword is a divergence, format included, because whether it enforces depends on the validator
+      or is not established.
+    result: Equivalent iff the observed document equals the rendering of the source once both have lost the ignored and
+      identity keywords and gained the absent keywords, with required, enum, allOf, anyOf and oneOf compared in any
+      order. A keyword that is missing, weaker, stronger or added is a divergence that names its location.
+  rules:
+  - required_contract_field_maps_to_required_json_schema_field
+  - enum_maps_to_enum
+  - unknown_semantic_type_fails_closed
+  - binding_does_not_invent_field_type
+  - every_constraint_of_the_source_is_emitted_as_an_enforcing_keyword
+  - no_source_construct_is_preserved_only_as_metadata
+  - no_emitted_keyword_adds_a_constraint_the_source_does_not_state
+  - format_is_never_emitted_because_2020_12_defines_it_as_an_annotation_unless_the_format_assertion_vocabulary_is_active
+  - a_format_outside_format_map_is_refused_as_format_not_exactly_enforceable
+  - provenance_is_a_digest_reference_and_never_an_equivalence_input
+  - an_observed_schema_is_judged_only_by_its_enforcing_keywords
+  - a_source_with_unresolved_entries_is_refused_and_never_rendered_because_its_schema_would_be_weaker_than_its_contract
+  - one_source_has_exactly_one_rendering

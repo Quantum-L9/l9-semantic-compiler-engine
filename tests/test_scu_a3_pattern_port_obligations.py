@@ -19,6 +19,7 @@ import yaml
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.errors import (
+    InvalidRequest,
     UnresolvedReference,
     UnsatisfiedPrecondition,
 )
@@ -45,19 +46,23 @@ def _lock() -> dict:
     return yaml.safe_load(LOCK.read_text())
 
 
-def _derive(selection, subject=None, gate=GATE, lock=None):
+def _derive(selection, subject=None, gate=None, lock=None):
     return ppo.derive_from_lock(
         lock=_lock() if lock is None else lock,
         lock_root=ROOT,
         selection=selection,
-        subject=subject,
+        subject={"product_ref": "witness"} if subject is None else subject,
         pending_admission_gate=gate,
     )
 
 
+def _report(ir):
+    return ppo.derivation_report(ir, pattern_catalog=_catalog())
+
+
 def _ids(ir, operator, pattern=None):
     return sorted(
-        o["id"].partition("#")[2].partition("/")[2]
+        o["obligation_id"].partition("#")[2].partition("/")[2]
         for o in ir["obligations"]
         if o["operator"] == operator
         and (pattern is None or o["pattern_ref"] == pattern)
@@ -162,28 +167,29 @@ def test_each_coverage_pattern_derives_under_all_three_operators_with_a_trace(pa
         "forbidden_surface",
     ):
         assert _ids(ir, operator) == sorted(expected[operator]), operator
-        assert ir["patterns"][0]["operators"][operator] == "DERIVED"
+        assert _report(ir)["patterns"][0]["operators"][operator] == "DERIVED"
+    assert ir["derivation"] == {"profile_ref": ppo.DERIVATION_PROFILE_REF}
+    record = next(p for p in catalog["patterns"] if p["id"] == pattern)
     for obligation in ir["obligations"]:
-        trace = obligation["trace"]
-        assert trace["pattern_ref"] == pattern
-        assert trace["derivation_profile"] == ppo.DERIVATION_PROFILE_REF
-        # The trace resolves to a declared item of the pinned record, and that item is the value.
-        node = catalog
-        for part in trace["json_pointer"].strip("/").split("/"):
-            node = node[int(part)] if isinstance(node, list) else node[part]
-        if obligation["kind"] == "edge":
-            node = f"{node['from']}-{node['relation']}->{node['to']}"
-        assert node == obligation["value"]
-        assert trace["field"].split(".")[0] in {
-            "structure",
-            "guarantees",
-            "architecture_obligations",
-            "forbidden",
+        assert obligation["pattern_ref"] == pattern
+        # The source field resolves in the pinned record, and the item is one it declares.
+        node = record
+        for part in obligation["source_field"].split("."):
+            node = node[part]
+        assert obligation["item"] in [
+            f"{i['from']}-{i['relation']}->{i['to']}" if isinstance(i, dict) else i
+            for i in node
+        ]
+        # The IR binds nothing to a topology: it has no slot for it.
+        assert set(obligation) == {
+            "obligation_id",
+            "pattern_ref",
+            "operator",
+            "source_field",
+            "item",
         }
-        # Role obligations stay unbound to ProductTopology slots.
-        assert obligation["topology_binding"] == "UNBOUND"
     not_consumed = sorted(
-        u["field"]
+        u["source_field"]
         for u in ir["unresolved"]
         if u["reason"] == "non_uniform_field_not_consumed"
     )
@@ -192,7 +198,7 @@ def test_each_coverage_pattern_derives_under_all_three_operators_with_a_trace(pa
 
 def test_the_coverage_patterns_declare_preconditions_reported_but_never_passed():
     for pattern in CASES["coverage_order"]:
-        applicability = _derive([pattern])["patterns"][0]["applicability"]
+        applicability = _report(_derive([pattern]))["patterns"][0]["applicability"]
         assert applicability["status"] == "PRECONDITIONS_DECLARED_NOT_EVALUATED"
         assert applicability["preconditions"]
         assert {p["status"] for p in applicability["preconditions"]} == {ppo.UNRESOLVED}
@@ -204,20 +210,107 @@ def test_the_coverage_patterns_declare_preconditions_reported_but_never_passed()
 def test_a_pattern_without_forbidden_or_preconditions_is_unresolved_not_empty():
     case = CASES["metamorphic"]["M8_absent_forbidden"]
     ir = _derive(case["selection"])
-    summary = ir["patterns"][0]
+    report = _report(ir)
+    summary = report["patterns"][0]
     assert summary["operators"]["forbidden_surface"] == ppo.UNRESOLVED
     assert summary["applicability"]["status"] == ppo.UNRESOLVED
-    scopes = {(u["scope"], u["field"], u["status"]) for u in ir["unresolved"]}
-    assert ("forbidden_surface", "forbidden", ppo.UNRESOLVED) in scopes
-    assert ("applicability", "preconditions", ppo.UNRESOLVED) in scopes
-    assert ir["counts"]["forbidden_surface"] == 0
+    listed = {
+        (u.get("operator"), u["source_field"], u["reason"]) for u in ir["unresolved"]
+    }
+    assert ("forbidden_surface", "forbidden", "required_field_absent") in listed
+    assert (None, "preconditions", "required_field_absent") in listed
+    assert report["counts"]["forbidden_surface"] == 0
 
 
 def test_a_pattern_without_preconditions_but_with_forbidden_is_only_applicability_unresolved():
     ir = _derive(["l9.pattern/authority-candidate-admission@1"])
-    summary = ir["patterns"][0]
+    summary = _report(ir)["patterns"][0]
     assert summary["applicability"]["status"] == ppo.UNRESOLVED
     assert summary["operators"]["forbidden_surface"] == "DERIVED"
+
+
+# ── A source field an operator reads and the pattern does not declare is listed ─
+
+SOURCE_FIELDS = {
+    "structure": "structural_requirement",
+    "guarantees": "capability_requirement",
+    "architecture_obligations": "capability_requirement",
+    "forbidden": "forbidden_surface",
+}
+
+
+def _derive_from(catalog, pattern):
+    _, profiles = ppo.load_pinned_inputs(_lock(), ROOT, _CANONICAL_AUTHORITY_REVISION)
+    return ppo.derive_port_obligations(
+        pattern_catalog=catalog,
+        derivation_profiles=profiles,
+        selection=[pattern],
+        subject={"product_ref": "witness"},
+        authority_revision=_CANONICAL_AUTHORITY_REVISION,
+    )
+
+
+def _absent(ir):
+    return {
+        (u["pattern_ref"], u["operator"], u["source_field"])
+        for u in ir["unresolved"]
+        if u["reason"] == "required_field_absent" and "operator" in u
+    }
+
+
+def test_every_source_field_an_admitted_pattern_does_not_declare_is_listed():
+    catalog = _catalog()
+    ir = _derive([p["id"] for p in catalog["patterns"]])
+    undeclared = {
+        (p["id"], operator, field)
+        for p in catalog["patterns"]
+        for field, operator in SOURCE_FIELDS.items()
+        if field not in p
+    }
+    assert sum(field == "structure" for _, _, field in undeclared) == 10
+    assert _absent(ir) == undeclared
+
+
+@pytest.mark.parametrize("field", SOURCE_FIELDS)
+def test_a_pattern_that_loses_a_source_field_lists_it_and_keeps_the_rest(field):
+    pattern = "l9.pattern/semantic-core-provider-adapter@1"
+    catalog = copy.deepcopy(_catalog())
+    record = next(p for p in catalog["patterns"] if p["id"] == pattern)
+    assert set(SOURCE_FIELDS) <= set(record)
+    whole = _derive_from(catalog, pattern)
+    assert _absent(whole) == set()
+    del record[field]
+    ir = _derive_from(catalog, pattern)
+    assert _absent(ir) == {(pattern, SOURCE_FIELDS[field], field)}
+    assert ir["obligations"] == [
+        o for o in whole["obligations"] if o["source_field"].split(".")[0] != field
+    ]
+    # An operator another of its fields still feeds stays derived; one left with nothing does not.
+    (summary,) = ppo.derivation_report(ir, pattern_catalog=catalog)["patterns"]
+    operator = SOURCE_FIELDS[field]
+    derived = any(o["operator"] == operator for o in ir["obligations"])
+    assert summary["operators"][operator] == ("DERIVED" if derived else ppo.UNRESOLVED)
+    # The document's own rule check names an entry that is taken out.
+    ir["unresolved"] = [u for u in ir["unresolved"] if u["source_field"] != field]
+    assert ppo.port_obligation_rule_violations(ir, pattern_catalog=catalog) == [
+        f"{pattern}: {field} is not declared and not listed"
+    ]
+
+
+@pytest.mark.parametrize("structure", ["text", [], {}, {"zones": ["a"]}, None])
+def test_a_structure_without_a_readable_list_is_listed_not_dropped(structure):
+    catalog = copy.deepcopy(_catalog())
+    record = catalog["patterns"][0]
+    record["structure"] = structure
+    ir = _derive_from(catalog, record["id"])
+    assert {
+        "pattern_ref": record["id"],
+        "operator": "structural_requirement",
+        "source_field": "structure",
+        "reason": "field_not_in_uniform_shape",
+    } in ir["unresolved"]
+    (summary,) = ppo.derivation_report(ir, pattern_catalog=catalog)["patterns"]
+    assert summary["operators"]["structural_requirement"] == ppo.UNRESOLVED
 
 
 # ── Witnesses through one generic path ───────────────────────────────────────
@@ -229,8 +322,9 @@ def test_state_witness_derives_the_a5_obligations_from_its_declared_selection():
     selection = ppo.selection_from_topology(topology)
     assert selection == witness["selection"]
     ir = _derive(selection, subject={"product_ref": topology["product"]["id"]})
-    assert ir["counts"] == witness["counts"]
-    by_pattern = {p["pattern_ref"]: p for p in ir["patterns"]}
+    report = _report(ir)
+    assert report["counts"] == witness["counts"]
+    by_pattern = {p["pattern_ref"]: p for p in report["patterns"]}
     assert sorted(
         p
         for p, s in by_pattern.items()
@@ -262,7 +356,7 @@ def test_cog_declared_candidate_derives_dependency_package_only():
     # Optional pattern refs are not a selection.
     assert selection == witness["selection"]
     ir = _derive(selection, subject={"product_ref": topology["product"]["id"]})
-    assert ir["counts"] == witness["counts"]
+    assert _report(ir)["counts"] == witness["counts"]
     assert {o["pattern_ref"] for o in ir["obligations"]} == set(witness["selection"])
 
 
@@ -279,9 +373,9 @@ def test_both_witnesses_run_through_the_same_code_path(monkeypatch):
     calls = []
     original = ppo._derive_pattern
 
-    def spy(pattern_id, position, record, operators):
+    def spy(pattern_id, record, operators):
         calls.append(pattern_id)
-        return original(pattern_id, position, record, operators)
+        return original(pattern_id, record, operators)
 
     monkeypatch.setattr(ppo, "_derive_pattern", spy)
     for case in ("W-STATE", "W-COG/C1"):
@@ -332,13 +426,11 @@ def test_m1_cross_subject_invariance_and_m2_subject_relabel():
     state = _derive(case["selection"], subject={"product_ref": "l9.state"})
     cog = _derive(case["selection"], subject={"product_ref": "l9.cognitive-runtime"})
     relabelled = _derive(case["selection"], subject={"product_ref": "relabelled"})
-    assert state["counts"] == case["counts"]
+    assert _report(state)["counts"] == case["counts"]
     assert state["obligations"] == cog["obligations"] == relabelled["obligations"]
-    assert (
-        state["obligation_digest"]
-        == cog["obligation_digest"]
-        == relabelled["obligation_digest"]
-    )
+    # Only the subject coordinate differs; it never changes what is derived.
+    without = [{k: v for k, v in ir.items() if k != "subject"} for ir in (state, cog)]
+    assert without[0] == without[1]
     assert state["subject"] != cog["subject"]
 
 
@@ -376,90 +468,124 @@ def test_the_derived_obligations_do_not_depend_on_unconsumed_descriptive_fields(
         pattern_catalog=catalog,
         derivation_profiles=profiles,
         selection=selection,
-        pending_admission_gate=GATE,
+        subject={"product_ref": "witness"},
+        authority_revision=_CANONICAL_AUTHORITY_REVISION,
     )
     stripped = ppo.derive_port_obligations(
         pattern_catalog=mutated,
         derivation_profiles=profiles,
         selection=selection,
-        pending_admission_gate=GATE,
+        subject={"product_ref": "witness"},
+        authority_revision=_CANONICAL_AUTHORITY_REVISION,
     )
     assert base["obligations"] == stripped["obligations"]
 
 
-# ── Pending-admission gate; no l9.port-ir/v1 ──────────────────────────────────
+# ── Admitted document; retired gate; replay ───────────────────────────────────
 
 
-@pytest.mark.parametrize("gate", [None, "", "admitted", "l9.port-ir/v1"])
-def test_port_obligation_ir_is_produced_only_behind_the_pending_admission_gate(gate):
-    with pytest.raises(UnsatisfiedPrecondition) as refused:
-        _derive(["l9.pattern/runnable-node@1"], gate=gate)
-    assert (
-        refused.value.diagnostics["precondition"]
-        == "port_obligation_ir_pending_admission_gate"
-    )
+def test_the_retired_gate_changes_nothing_and_an_unknown_gate_is_refused():
+    selection = ["l9.pattern/runnable-node@1"]
+    assert _derive(selection, gate=GATE) == _derive(selection)
+    for gate in ("", "admitted", "l9.port-ir/v1"):
+        with pytest.raises(InvalidRequest) as refused:
+            _derive(selection, gate=gate)
+        assert refused.value.diagnostics["expected"] == GATE
 
 
-def test_the_ir_records_pending_admission_and_never_names_l9_port_ir():
+def test_the_document_is_the_admitted_ir_and_never_names_l9_port_ir():
     ir = _derive(CASES["witnesses"]["W-STATE"]["selection"])
-    assert ir["kind"] == "port_obligation_ir"
-    assert ir["admission"] == {
-        "status": "pending_admission",
-        "gate": GATE,
-        "canonical": False,
-        "ir_catalog_registration": "pending_foundation_candidate",
-    }
+    assert ir["schema"] == "l9.port-obligation-ir/v1"
+    assert "pending" not in json.dumps(ir)
     assert "l9.port-ir/v1" not in json.dumps(ir)
 
 
-def test_the_command_refuses_without_the_gate_or_a_selection_and_emits_behind_it(
+def test_a_document_without_a_product_is_refused():
+    with pytest.raises(UnsatisfiedPrecondition) as refused:
+        _derive(["l9.pattern/runnable-node@1"], subject={})
+    assert refused.value.diagnostics["precondition"] == "subject.product_ref"
+
+
+def _lock_at(revision: str, *names: str) -> dict:
+    """A lock whose sources are the pinned bytes, bound at *revision* (all, or only *names*)."""
+    lock = _lock()
+    sources = lock["authority"]["current_global_sources"]
+    for name in names or tuple(sources):
+        if sources[name].get("source_revision") is not None:
+            sources[name]["source_revision"] = revision
+    return lock
+
+
+def test_the_derivation_replays_at_a_prior_pin_with_identical_bytes():
+    (replay,) = ppo.REPLAY_REVISIONS
+    selection = CASES["witnesses"]["W-STATE"]["selection"]
+    current, replayed = _derive(selection), _derive(selection, lock=_lock_at(replay))
+    assert current["provenance"].pop("authority_revision") == (
+        _CANONICAL_AUTHORITY_REVISION
+    )
+    # A replay is labelled with its own revision, never as current authority.
+    assert replayed["provenance"].pop("authority_revision") == replay
+    assert replayed == current
+
+
+@pytest.mark.parametrize(
+    "lock",
+    [
+        # One catalog at the replay revision and the rest at the pin: no single revision.
+        lambda: _lock_at(next(iter(ppo.REPLAY_REVISIONS)), ppo.PATTERN_CATALOG),
+        # v3.48.0 holds the same bytes, but the IR was first admitted by v3.55.0.
+        lambda: _lock_at("575ed15e534530ae9f94af3b50fbdd37a12535dc"),
+    ],
+)
+def test_a_mixed_or_older_lock_is_not_a_replay(lock):
+    with pytest.raises(UnresolvedReference) as refused:
+        _derive(["l9.pattern/runnable-node@1"], lock=lock())
+    assert refused.value.diagnostics["reason"] == (
+        "catalog_not_bound_at_the_canonical_authority_revision"
+    )
+
+
+@pytest.mark.parametrize(
+    ("mutate", "names"),
+    [
+        (lambda ir: ir["obligations"].pop(0), "was dropped"),
+        (lambda ir: ir["obligations"][0].update(item="x"), "not declared"),
+        (
+            lambda ir: ir["obligations"][0].update(operator="forbidden_surface"),
+            "does not carry its operator",
+        ),
+        (
+            lambda ir: ir["obligations"][0].update(pattern_ref="x"),
+            "not in the selection",
+        ),
+        (lambda ir: ir["obligations"].append(ir["obligations"][0]), "repeated"),
+        (lambda ir: ir["selection"].update(selected_pattern_refs=[]), "empty"),
+    ],
+)
+def test_an_altered_document_breaks_a_canonical_rule(mutate, names):
+    ir = _derive(["l9.pattern/semantic-core-provider-adapter@1"])
+    assert ppo.port_obligation_rule_violations(ir, pattern_catalog=_catalog()) == []
+    mutate(ir)
+    problems = ppo.port_obligation_rule_violations(ir, pattern_catalog=_catalog())
+    assert any(names in problem for problem in problems), problems
+
+
+def test_the_command_refuses_without_a_selection_or_product_and_emits_the_document(
     tmp_path, capsys
 ):
     topology = CASES["witnesses"]["W-COG/C1"]["topology"]
-    lock = str(LOCK)
-    assert (
-        main(
-            [
-                "pattern-port-obligations",
-                "--authority-lock",
-                lock,
-                "--topology",
-                topology,
-            ]
-        )
-        == 2
-    )
-    capsys.readouterr()
-    assert (
-        main(
-            [
-                "pattern-port-obligations",
-                "--authority-lock",
-                lock,
-                "--pending-admission-gate",
-                GATE,
-            ]
-        )
-        == 2
-    )
+    base = ["pattern-port-obligations", "--authority-lock", str(LOCK)]
+    assert main(base) == 2
     assert "selected_pattern_identity" in capsys.readouterr().out
-    out = tmp_path / "ir.json"
-    assert (
-        main(
-            [
-                "pattern-port-obligations",
-                "--authority-lock",
-                lock,
-                "--topology",
-                topology,
-                "--pending-admission-gate",
-                GATE,
-                "--out",
-                str(out),
-            ]
-        )
-        == 0
-    )
-    ir = json.loads(out.read_text())
-    assert ir["counts"] == CASES["witnesses"]["W-COG/C1"]["counts"]
-    assert ir["admission"]["status"] == "pending_admission"
+    assert main([*base, "--selection", "l9.pattern/runnable-node@1"]) == 2
+    assert "subject.product_ref" in capsys.readouterr().out
+    assert main([*base, "--selection", "l9.pattern/x@1", "--product-ref", "p"]) == 2
+    capsys.readouterr()
+    plain, gated = tmp_path / "ir.json", tmp_path / "gated.json"
+    run = [*base, "--topology", topology]
+    assert main([*run, "--out", str(plain)]) == 0
+    assert main([*run, "--pending-admission-gate", GATE, "--out", str(gated)]) == 0
+    assert plain.read_bytes() == gated.read_bytes()
+    ir = json.loads(plain.read_text())
+    assert _report(ir)["counts"] == CASES["witnesses"]["W-COG/C1"]["counts"]
+    assert ir["subject"]["topology_digest"].startswith("sha256:")

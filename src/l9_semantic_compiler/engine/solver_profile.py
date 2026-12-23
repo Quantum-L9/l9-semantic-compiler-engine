@@ -81,6 +81,14 @@ STAGE_NOT_IN_PROFILE = "stage_not_in_profile"
 BINDING_UNADMITTED = "binding_unadmitted"
 # The solver ran and itself returned unknown (resource limit reached, incomplete theory).
 SOLVER_INCONCLUSIVE = "solver_inconclusive"
+# The admitted binding is incompatible until resolved: a required capability of it is not
+# established, or it does not name the provider version and artifact the compiler pins.
+BINDING_CAPABILITY_UNKNOWN = "binding_capability_unknown"
+BINDING_PROVIDER_UNRESOLVED = "binding_provider_unresolved"
+# The solver decided, and the law IR's own result mapping caps that answer at unknown.
+LAW_RESULT_CEILING = "law_result_ceiling"
+# An obligation the law IR schema leaves to the solver was not decided, or was decided against it.
+SOLVER_OBLIGATION_UNSATISFIED = "solver_obligation_unsatisfied"
 UNKNOWN_REASONS = (
     SOLVER_UNREGISTERED,
     INPUTS_UNRESOLVED,
@@ -88,6 +96,10 @@ UNKNOWN_REASONS = (
     STAGE_NOT_IN_PROFILE,
     BINDING_UNADMITTED,
     SOLVER_INCONCLUSIVE,
+    BINDING_CAPABILITY_UNKNOWN,
+    BINDING_PROVIDER_UNRESOLVED,
+    LAW_RESULT_CEILING,
+    SOLVER_OBLIGATION_UNSATISFIED,
 )
 
 # Global rules the projection depends on; a profile document that does not assert them is refused.
@@ -328,6 +340,10 @@ def load_pinned_catalogs(
 
     Each catalog must be a ``current_global_sources`` entry bound at
     :data:`SOLVER_PROFILE_AUTHORITY_REVISION` (or a byte-identical replay revision) whose bytes match :data:`SOLVER_PROFILE_CATALOG_PINS`.
+    Its revision must be the one every other revision-bound source of the lock names: a stage
+    profile is never taken from a mixed lock. ``sha256`` is optional in the entry, because a derived
+    product lock's entry shape has no such field; a declared one must equal the pin, and the bytes
+    are checked against the pinned sha256 either way.
     Anything else is refused with the catalog and the problem; nothing is read unpinned.
     """
     authority = lock.get("authority") if isinstance(lock, Mapping) else None
@@ -336,6 +352,11 @@ def load_pinned_catalogs(
         if isinstance(authority, Mapping)
         else None
     )
+    lock_revisions = {
+        str(entry["source_revision"])
+        for entry in (sources.values() if isinstance(sources, Mapping) else ())
+        if isinstance(entry, Mapping) and entry.get("source_revision") is not None
+    }
     documents: list[dict[str, Any]] = []
     for name in (COMPILATION_PROFILES, SOLVER_CATALOG):
         artifact_id, blob_sha, semantic_digest, sha256 = SOLVER_PROFILE_CATALOG_PINS[
@@ -354,7 +375,7 @@ def load_pinned_catalogs(
         elif (
             source.get("blob_sha") != blob_sha
             or source.get("semantic_digest") != semantic_digest
-            or source.get("sha256") != sha256
+            or source.get("sha256", sha256) != sha256
         ):
             problem = "catalog_coordinates_differ_from_the_compiler_pin"
         elif not isinstance(source.get("path"), str) or not source["path"].strip():
@@ -387,6 +408,14 @@ def load_pinned_catalogs(
                 diagnostics={"catalog": name, "problem": problem},
             )
         documents.append(document)
+    if len(lock_revisions) != 1:
+        raise UnresolvedReference(
+            "solver profile catalog is not admitted",
+            diagnostics={
+                "catalog": COMPILATION_PROFILES,
+                "problem": "lock_sources_are_bound_at_mixed_revisions",
+            },
+        )
     return documents[0], documents[1]
 
 

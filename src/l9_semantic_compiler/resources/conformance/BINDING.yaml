@@ -1,10 +1,18 @@
 # Compiler-local candidate binding of the conformance-closure IR schemas (ADR-0007).
 #
 # The three files beside this record are byte-exact copies of Quantum-L9/.github semantics at the
-# commit that introduced them (Semantic Foundation v3.40.0, ADR-037). That release is an ADDITIVE
-# SUCCESSOR CANDIDATE: these schemas are NOT admitted. Every closure built from them records
-# `authority_status: candidate_not_admitted`; a closure is derived evidence input, never authority
-# (L9-DERIVED-001), and a conformance run over it is at most a candidate-authority rehearsal.
+# commit that introduced them (Semantic Foundation v3.40.0, ADR-037). Two states are recorded here
+# and must not be read as one:
+#
+# * The binding. `l9.binding/conformance-closure@1` is compiler-local: no Quantum-L9/.github binding
+#   admits it. `authority_status` and `source` below are what every closure emits, and they stay
+#   `candidate_not_admitted` at the v3.40.0 commit. The l9-conformance runner interprets exactly that
+#   one value and refuses any other (l9_conformance/closure.py AUTHORITY_STATUS), so the emitted
+#   value can change only after the runner accepts a new one. A closure is derived evidence input,
+#   never authority (L9-DERIVED-001), and a conformance run over it is at most a
+#   candidate-authority rehearsal.
+# * The schemas. The three IR schemas themselves were admitted by v3.44.0 (ADR-041).
+#   `schema_admission` records that. No closure, digest or refusal reads it.
 #
 # The compiler verifies each file's SHA-256 `digest` before use; a mismatch is a refusal, never a
 # fallback. `git_blob_sha1` is provenance (the source blob), proven by the test suite. Replacing
@@ -36,3 +44,23 @@ schemas:
     source_path: semantics/harness_surface.schema.yaml
     git_blob_sha1: b3a468b415c1bb5838b4fac968638d331b25da6f
     digest: sha256:e7182acefd2d28b25bf057b70a3c034c3be5bff22c86bc0ca919d5737a0efe7b
+schema_admission:
+  authority_status: admitted
+  repository: Quantum-L9/.github
+  pull_request: '275'
+  revision: 08b2d072651083011a708c1ffd07497fc0d0e6b3
+  release: v3.44.0
+  release_status: ADMITTED ADDITIVE SUCCESSOR
+  decision_record:
+    path: docs/adr/ADR-041-claude-code-surface-correction-and-admission-of-v3.44.0.md
+    git_blob_sha1: 7ffcd85e36f4c508f4dd61ab78a6b470aea21bee
+  release_hashes:
+    path: docs/semantic-foundation/v3.44.0/HASHES.sha256
+    git_blob_sha1: 47bcf386eb1678c2e9512973d3a1f89afe577ff2
+    sha256: sha256:43559b11f67af87bcb463106585b6417859d6dc71a366f038759df7b052c4edd
+  approved_semantics_tree: c971aaca00a5efa3ff4d5860d73329f1b8530d86
+  subject_digest: sha256:f5e953d03df1da40b1a6d4bf0bc7067926ee43f957a2b68837630cb87a109143
+  schemas:
+  - conformance_ir
+  - fixture_ir
+  - harness_surface

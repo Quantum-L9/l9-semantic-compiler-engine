@@ -217,7 +217,14 @@ def test_compile_product_stage_7_fail_blocks_resolved(monkeypatch):
     assert name in failed.unresolved
     assert name in failed.product_manifest["unresolved"]
     assert name not in baseline.unresolved
-    assert failed.stage_qualification["blocking_stages"] == ["laws"]
+    # The lock pins the stage profile (docs/adr/0015), so the other stages carry real verdicts and a
+    # checkout whose own realization gate fails blocks at product_manifest in both builds. Stage 7
+    # adds exactly itself.
+    assert set(failed.stage_qualification["blocking_stages"]) == {
+        *baseline.stage_qualification["blocking_stages"],
+        "laws",
+    }
+    assert "laws" not in baseline.stage_qualification["blocking_stages"]
     assert failed.stage_qualification["qualified"] is False
 
 

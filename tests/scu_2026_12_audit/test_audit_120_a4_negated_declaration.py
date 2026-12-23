@@ -35,21 +35,18 @@ from l9_semantic_compiler.passes.pattern_port_obligations import (
 CAPABILITY = "p#capability_requirement/guarantee:independent_deployment"
 FORBIDDEN = "p#forbidden_surface/forbidden:implicit_gate_registration"
 IR = {
-    "kind": "port_obligation_ir",
-    "obligation_digest": "sha256:audit",
+    "schema": "l9.port-obligation-ir/v1",
     "subject": None,
     "obligations": [
         {
-            "id": CAPABILITY,
+            "obligation_id": CAPABILITY,
             "operator": "capability_requirement",
-            "value": "independent_deployment",
-            "trace": {},
+            "item": "independent_deployment",
         },
         {
-            "id": FORBIDDEN,
+            "obligation_id": FORBIDDEN,
             "operator": "forbidden_surface",
-            "value": "implicit_gate_registration",
-            "trace": {},
+            "item": "implicit_gate_registration",
         },
     ],
 }

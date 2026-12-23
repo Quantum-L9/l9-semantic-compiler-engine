@@ -1,0 +1,79 @@
+schema: l9.fixture.topology-provider-inputs/v1
+purpose: >
+  The shape of an existing product topology that already uses provider_bindings with descriptive fields only:
+  two providers on one port, ports and adapters identified by id. None of the new inputs is declared, so no
+  rule of the provider binding shape applies and the document keeps its outcome.
+topology:
+  architecture:
+    required_pattern_refs:
+    - l9.pattern/semantic-core-provider-adapter@1
+  ports:
+    inbound: []
+    outbound:
+    - id: fixture-product:port/record-store@1
+      semantic_owner: fixture-product:authority/architecture
+      module: fixture_product.ports.record_store
+    - id: fixture-product:port/projection@1
+      semantic_owner: fixture-product:authority/architecture
+      module: fixture_product.ports.projection
+    extension: []
+    forbidden: []
+  adapters:
+    inbound: []
+    outbound:
+    - id: fixture-product:adapter/local-store@1
+      port_ref: fixture-product:port/record-store@1
+    provider:
+    - id: fixture-product:adapter/alpha-projection@1
+      port_ref: fixture-product:port/projection@1
+    - id: fixture-product:adapter/beta-projection@1
+      port_ref: fixture-product:port/projection@1
+    integration: []
+    forbidden: []
+  bindings:
+    product_bindings: []
+    protocol_bindings: []
+    provider_bindings:
+    - target_id: projection:alpha:primary
+      adapter_ref: fixture-product:adapter/alpha-projection@1
+      target_state: active
+      manifest: config/projections/targets.yaml
+      technology_ref: alpha-service
+    - target_id: projection:beta:primary
+      adapter_ref: fixture-product:adapter/beta-projection@1
+      target_state: shadow
+      manifest: config/projections/targets.yaml
+      rule: shadow results are measured only and never change returned results
+      technology_ref: beta
+  providers:
+    allowed:
+    - {id: alpha_service, role: projection_provider, authority: derived}
+    - {id: beta, role: projection_provider, authority: derived}
+    prohibited: []
+    substitution_contract_refs:
+    - Fixture-Org/fixture-product/docs/adr/ADR-001-vendor-neutrality.md
+    provider_independence_required: true
+  runtime:
+    degradation_contract_refs: []
+expect:
+  refusals: []
+  entries: []
+  not_applicable: []
+  port_capabilities_unjudged: []
+  substitutable: []
+  placements: []
+positive:
+- id: two_descriptive_entries_may_name_one_adapter
+  set:
+    bindings.provider_bindings.1.adapter_ref: fixture-product:adapter/alpha-projection@1
+  expect: {refusals: [], entries: [], port_capabilities_unjudged: []}
+- id: a_descriptive_entry_without_adapter_ref_stays_descriptive
+  set:
+    bindings.provider_bindings.0.adapter_ref: '@delete'
+  expect: {refusals: [], entries: [], port_capabilities_unjudged: []}
+negative:
+- id: an_adapter_id_is_not_an_adapter_ref_once_an_input_is_declared
+  set:
+    bindings.provider_bindings.0.deployment_profile: replica_set
+  falsifies: [provider_binding_adapter_invalid]
+  expect: {refusals: [provider_binding_adapter_invalid], entries: []}

@@ -211,7 +211,9 @@ def test_node_build_emits_the_state_birth_package(tmp_path, capsys):
     )
     assert "\t@$(PYTHON) -m ruff check ." in text
     assert "\t@$(PYTHON) -m ruff format --check ." in text
-    assert "\t@$(PYTHON) -m mypy" in text
+    # The declared roots that hold Python (the specimen's tests/ holds none): Core's mypy.ini names
+    # no path, and a bare mypy exits 2.
+    assert "\t@$(PYTHON) -m mypy src\n" in text
     assert "\t@$(PYTHON) -m pytest" in text
     for forbidden in ("\nsetup:", "\nvalidate:", "\ncheck:", "\ntest:", "\nhelp:"):
         assert forbidden not in text

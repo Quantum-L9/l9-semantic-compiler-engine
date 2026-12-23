@@ -1118,8 +1118,14 @@ def lower_implementation_ir(
     binding_ref: str,
     repo_root: Path,
     compiler_version: str,
+    pattern_placements: Iterable[Mapping[str, Any]] = (),
 ) -> dict:
-    """Lower one resolved ProductManifest to a validated ImplementationIR, or raise a typed refusal."""
+    """Lower one resolved ProductManifest to a validated ImplementationIR, or raise a typed refusal.
+
+    *pattern_placements* are the selected patterns' obligations a port or adapter declares it
+    carries (``{obligation_ref, applies_to}``); each becomes a conformance obligation of exactly
+    those elements. None is ever reported as satisfied here.
+    """
     binding = _admit_inputs(manifest, topology_ir, resolved, authority, binding_ref)
     product = _section(manifest, "product")
     classified = classify_obligations(
@@ -1198,6 +1204,12 @@ def lower_implementation_ir(
         {"obligation_ref": ref, "applies_to": [product.get("id")]}
         for key in ("profile_refs", "negative_proof_refs")
         for ref in (conformance_section.get(key) or [])
+    ] + [
+        {
+            "obligation_ref": placement["obligation_ref"],
+            "applies_to": list(placement["applies_to"]),
+        }
+        for placement in pattern_placements
     ]
     provenance = _section(manifest, "provenance")
     interfaces: dict[str, Any] = {

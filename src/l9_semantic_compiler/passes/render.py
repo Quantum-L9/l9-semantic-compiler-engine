@@ -6,6 +6,10 @@ import yaml
 
 from ..engine.errors import LoweringUnavailable
 from ..engine.models import TargetIR
+from .enforcing_json_schema import (
+    ENFORCING_JSON_SCHEMA_TARGET,
+    render_enforcing_json_schema,
+)
 from .node_birth import REPO_TARGET, render_repo_mk
 from .node_deploy import DOCKERFILE_TARGET, render_dockerfile
 from .node_docs import COMPILED_DOCUMENT_TARGET, render_compiled_document
@@ -75,6 +79,9 @@ def render_target_ir(ir: TargetIR) -> bytes:
     if ir.target in PINNED_TARGETS:
         # Generic templated-text and opaque-asset targets (GDR-E3): pinned-input bytes.
         return render_pinned_output(ir.target, ir.payload)
+    if ir.target == ENFORCING_JSON_SCHEMA_TARGET:
+        # json-schema-2020-12@2 (candidate, ADR-0018): enforcing keywords only.
+        return render_enforcing_json_schema(ir.payload)
     if ir.target == "json-schema":
         payload = {
             "$schema": "https://json-schema.org/draft/2020-12/schema",

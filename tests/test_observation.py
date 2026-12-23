@@ -1,21 +1,31 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
 
+from l9_semantic_compiler.engine.canonical import digest_bytes
 from l9_semantic_compiler.engine.compiler import CompilationRequest, SemanticCompiler
 from l9_semantic_compiler.engine.errors import TargetObservationFailed
 from l9_semantic_compiler.engine.loader import load_document
-from l9_semantic_compiler.engine.models import ArtifactPlan, ArtifactSpec
+from l9_semantic_compiler.engine.models import (
+    ArtifactPlan,
+    ArtifactSpec,
+    CompilationFailure,
+    TargetIR,
+)
 from l9_semantic_compiler.engine.registry import SemanticRegistry
-from l9_semantic_compiler.passes.equivalence import compare_observations
+from l9_semantic_compiler.passes.equivalence import compare, compare_observations
 from l9_semantic_compiler.passes.observe import (
+    UNENFORCED_JSON_SCHEMA,
     observation_profile_digest,
     observe_filesystem,
     project_artifact_plan,
 )
+from l9_semantic_compiler.passes.render import render_target_ir
 
 
 def _profile(observer: str = "filesystem/v1") -> dict:
@@ -198,3 +208,77 @@ def test_runtime_observation_receipt_is_output_root_independent(tmp_path):
         _request(tmp_path / "right", profile=profile), registry=SemanticRegistry()
     )
     assert left.receipt.receipt_digest == right.receipt.receipt_digest
+
+
+# --- l9.binding/json-schema-2020-12@1 enforces nothing (ADR-0018) -------------------------------
+
+_V1_SOURCE = {"fields": {"amount": "integer"}, "required": ["amount"]}
+
+
+def _v1_plan(content: bytes) -> ArtifactPlan:
+    spec = ArtifactSpec("schema", "s.schema.json", "json-schema", "d", content)
+    return ArtifactPlan("l9.artifact-plan/v1", (spec,))
+
+
+def _v1_bytes() -> bytes:
+    return render_target_ir(
+        TargetIR("l9.json-schema-ir/v1", "urn:s", "d", (), "json-schema", _V1_SOURCE)
+    )
+
+
+def test_the_v1_rendering_keeps_its_bytes_and_accepts_any_object():
+    content = _v1_bytes()
+    assert digest_bytes(content) == (
+        "sha256:936f0eda6bd0aba5e884cedb893a8993e25a96cfb943bf5e430ed66df805494f"
+    )
+    assert Draft202012Validator(json.loads(content)).is_valid({"amount": "no"})
+
+
+@pytest.mark.parametrize("weaken", [False, True])
+def test_a_v1_schema_never_passes_equivalence_on_its_source_copy(tmp_path, weaken):
+    document = json.loads(_v1_bytes())
+    if weaken:
+        del document["type"]
+    assert document["x-l9-source"] == _V1_SOURCE
+    plan = _v1_plan(json.dumps(document).encode())
+    (tmp_path / "s.schema.json").write_bytes(plan.artifacts[0].content)
+    for observed in (
+        project_artifact_plan(plan),
+        observe_filesystem(plan=plan, output_root=tmp_path, profile=_profile()),
+    ):
+        assert observed.observations[0].semantics_available is False
+        assert observed.observations[0].observed_semantics is None
+        report = compare_observations(_V1_SOURCE, observed)
+        assert report["result"] == "UNRESOLVED"
+        assert report["evaluated_artifacts"] == []
+        assert [a["reason"] for a in report["skipped_artifacts"]] == [
+            UNENFORCED_JSON_SCHEMA
+        ]
+    assert compare(_V1_SOURCE, plan) == "UNRESOLVED"
+
+
+def test_a_v1_schema_is_undecided_beside_an_artifact_that_passes():
+    schema = _v1_plan(_v1_bytes()).artifacts[0]
+    data = ArtifactSpec("data", "d.json", "json", "d", json.dumps(_V1_SOURCE).encode())
+    plan = ArtifactPlan("l9.artifact-plan/v1", (data, schema))
+    report = compare_observations(_V1_SOURCE, project_artifact_plan(plan))
+    assert [a["artifact_ref"] for a in report["evaluated_artifacts"]] == ["data"]
+    assert report["result"] == "UNRESOLVED"
+
+
+def test_an_undecided_equivalence_ends_the_compilation_without_a_receipt(
+    tmp_path, monkeypatch
+):
+    undecided = {"result": "UNRESOLVED", "skipped_artifacts": [{"reason": "r"}]}
+    monkeypatch.setattr(
+        "l9_semantic_compiler.engine.compiler.compare_observations",
+        lambda *_, **__: dict(undecided),
+    )
+    outcome = SemanticCompiler().compile_outcome(
+        _request(tmp_path), registry=SemanticRegistry()
+    )
+    assert isinstance(outcome, CompilationFailure)
+    assert outcome.failing_pass_ref == "P15.semantic_equivalence"
+    assert outcome.typed_failure == (
+        "l9.semantic-compiler.error/MATERIAL_SEMANTIC_UNKNOWN"
+    )
