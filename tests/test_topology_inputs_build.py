@@ -40,6 +40,7 @@ from l9_semantic_compiler.passes.pattern_port_obligations import (
 from l9_semantic_compiler.passes.topology_inputs import (
     TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE as GATE,
 )
+from l9_semantic_compiler.passes.topology_inputs import unreadable_inputs
 from l9_semantic_compiler.product.compiler import (
     _catalog_pins_for_revision,
     _pinned_catalog,
@@ -594,10 +595,6 @@ def _second(*, entry=None, group="provider", **adapter):
             _second(provider="MongoDB", group="providers"),
             {"adapter_ref": SECOND, "reason": "provider_adapter_in_no_adapter_group"},
         ),
-        (
-            _second(entry="l9.binding/provider/mongodb@1"),
-            {"adapter_ref": None, "entry": 1, "reason": "entry_is_not_an_object"},
-        ),
     ],
     ids=[
         "misspelt_entry",
@@ -605,7 +602,6 @@ def _second(*, entry=None, group="provider", **adapter):
         "provider_without_entry",
         "provider_ref_without_entry",
         "misspelt_group",
-        "not_an_object",
     ],
 )
 def test_one_judged_provider_never_answers_for_one_nothing_judged(
@@ -620,6 +616,179 @@ def test_one_judged_provider_never_answers_for_one_nothing_judged(
     assert record["unjudged"] == [unjudged]
     assert _stage(product).result == UNKNOWN
     assert _stage(product).evidence["provider_compatibility"]["unjudged"] == [unjudged]
+
+
+def _put(path: str, value):
+    """Set *path* of the topology; ``+`` as the last name appends to the list."""
+
+    def mutate(topology):
+        *parents, last = path.split(".")
+        for key in parents:
+            topology = topology.setdefault(key, {})
+        if last == "+":
+            topology.append(value)
+        else:
+            topology[last] = value
+
+    return mutate
+
+
+# (path, value, the field the refusal names). The first is the serious one: the text prohibits the
+# provider the entry binds, and the entry used to read compatible with Stage 11 pass.
+MALFORMED = [
+    ("providers.prohibited", "MongoDB", "providers.prohibited is not a list"),
+    (
+        "providers.prohibited",
+        {"provider": "MongoDB"},
+        "providers.prohibited is not a list",
+    ),
+    ("providers.prohibited", True, "providers.prohibited is not a list"),
+    (
+        "providers.prohibited",
+        [["MongoDB"]],
+        "providers.prohibited[0] names no provider",
+    ),
+    (
+        "providers.prohibited",
+        [{"name": "MongoDB"}],
+        "providers.prohibited[0] names no provider",
+    ),
+    (
+        "providers.prohibited",
+        [{"provider": ["MongoDB"]}],
+        "providers.prohibited[0] names no provider",
+    ),
+    ("providers.allowed", "MongoDB", "providers.allowed is not a list"),
+    ("providers.allowed.+", 7, "providers.allowed[1] names no provider"),
+    (
+        "providers.substitution_contract_refs",
+        "x",
+        "providers.substitution_contract_refs is not a list",
+    ),
+    ("bindings", True, "bindings is not a mapping"),
+    ("bindings.provider_bindings", {}, "bindings.provider_bindings is not a list"),
+    ("bindings.provider_bindings", True, "bindings.provider_bindings is not a list"),
+    (
+        "bindings.provider_bindings.+",
+        "x",
+        "bindings.provider_bindings[1] is not a mapping",
+    ),
+    (
+        "bindings.provider_bindings.+",
+        None,
+        "bindings.provider_bindings[1] is not a mapping",
+    ),
+    ("adapters.outbound", True, "adapters.outbound is not a list"),
+    ("adapters.integration", "x", "adapters.integration is not a list"),
+    ("adapters.provider.+", "x", "adapters.provider[2] is not a mapping"),
+    ("adapters.forbidden", PROVIDER_ADAPTER, "adapters.forbidden is not a list"),
+    ("ports.extension", True, "ports.extension is not a list"),
+    ("runtime", True, "runtime is not a mapping"),
+    (
+        "runtime.degradation_contract_refs",
+        "x",
+        "runtime.degradation_contract_refs is not a list",
+    ),
+    (
+        "runtime.degradation_contract_refs",
+        [7],
+        "runtime.degradation_contract_refs[0] is not a text",
+    ),
+    (
+        "architecture.required_pattern_refs",
+        "x",
+        "architecture.required_pattern_refs is not a list",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "problem"), MALFORMED, ids=[str(c[:2]) for c in MALFORMED]
+)
+def test_a_malformed_section_is_refused_by_field_and_never_read_as_absent(
+    tmp_path, candidate, path, value, problem
+):
+    args = _state(tmp_path)
+    _declare(args, mutate=_put(path, value))
+    with pytest.raises(InvalidSpec) as refused:
+        compile_product(**args, topology_inputs=candidate)
+    assert problem in refused.value.diagnostics["problems"]
+    # Without the gate the pinned schema already keeps the product unresolved, as before.
+    plain = compile_product(**args)
+    assert "resolved_manifest_gate:product_topology_schema_valid" in plain.unresolved
+    with pytest.raises(UnsatisfiedPrecondition):
+        _implement(args, plain)
+
+
+@pytest.mark.parametrize(
+    ("path", "problem"),
+    [
+        ("ports", "ports is not a mapping"),
+        ("adapters", "adapters is not a mapping"),
+        ("providers", "providers is not a mapping"),
+        ("architecture", "architecture is not a mapping"),
+        ("ports.inbound", "ports.inbound is not a list"),
+        (
+            "architecture.required_pattern_refs",
+            "architecture.required_pattern_refs is not a list",
+        ),
+    ],
+)
+def test_the_gated_check_comes_before_any_reader_that_would_crash(
+    tmp_path, candidate, path, problem
+):
+    """The gates of compile_product read these with no typed failure of their own."""
+    args = _state(tmp_path)
+    _declare(args, mutate=_put(path, True))
+    with pytest.raises(InvalidSpec) as refused:
+        compile_product(**args, topology_inputs=candidate)
+    assert problem in refused.value.diagnostics["problems"]
+
+
+@pytest.mark.parametrize(
+    ("field", "entry"),
+    [
+        ("port_ref", {"port_ref": 7, "required_capabilities": ["transactions"]}),
+        ("adapter_ref", {"adapter_ref": ["x"], "provider": "MongoDB"}),
+        ("realizes_port", {"adapter_ref": "a", "realizes_port": {"x": 1}}),
+    ],
+)
+def test_an_identity_of_another_type_is_named_and_not_dropped(field, entry):
+    section, group = (
+        ("ports", "outbound") if field == "port_ref" else ("adapters", "provider")
+    )
+    assert unreadable_inputs({section: {group: [entry]}}) == [
+        f"{section}.{group}[0].{field} is not a text"
+    ]
+
+
+def test_absent_null_and_empty_declarations_stay_absent(tmp_path, candidate):
+    paths = ("providers.prohibited", "adapters.outbound", "ports.extension", "runtime")
+    args = _state(tmp_path)
+    _declare(args)
+    default = compile_product(**args, topology_inputs=candidate)
+    assert _stage(default).result == PASS
+    for index, path in enumerate(paths):
+        args = _state(tmp_path / str(index))
+        _declare(args, mutate=_put(path, None))
+        product = compile_product(**args, topology_inputs=candidate)
+        assert (
+            product.provider_compatibility["entries"]
+            == (default.provider_compatibility["entries"])
+        )
+    assert unreadable_inputs({}) == []
+    assert unreadable_inputs({"providers": {"allowed": [{"role": "x"}]}}) == []
+
+
+def test_every_committed_topology_is_readable():
+    found = [
+        Path("product-topology.yaml"),
+        *Path("tests/specimens").glob("*/product-topology.yaml"),
+        *Path("docs/evidence").rglob("product-topology.yaml"),
+    ]
+    assert len(found) > 10
+    for path in found:
+        assert unreadable_inputs(yaml.safe_load(path.read_text())) == [], path
 
 
 def test_a_field_the_candidate_does_not_list_is_permitted_and_recorded(
