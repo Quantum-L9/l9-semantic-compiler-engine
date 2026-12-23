@@ -392,10 +392,12 @@ def _identity_dimensions(manifest: Mapping[str, Any]) -> Any:
     return rows
 
 
-def _node_facts(node: Mapping[str, Any] | None) -> dict[str, Any]:
+def _node_facts(node: Mapping[str, Any] | None, kind: Any) -> dict[str, Any]:
+    """The facts of the package this build made, or why there is none; worded for its kind."""
     if node is None:
         reason = (
-            "no node package was built (repo-contracts compiles declared inputs only)"
+            f"no {'node package' if kind == 'node' else 'package'} was built "
+            "(repo-contracts compiles declared inputs only)"
         )
         return {
             "package": _unresolved(reason),
@@ -559,7 +561,7 @@ def document_facts(
             or _unresolved("the authority lock declares no source repository"),
         },
         "contracts": [{"path": c["path"], "schema": c["schema"]} for c in contracts],
-        "node": _node_facts(node),
+        "node": _node_facts(node, kind),
     }
 
 
@@ -614,7 +616,8 @@ def _header(document: str, facts: Mapping[str, Any]) -> list[str]:
         f"{HEADER_MARKER} schema={COMPILED_DOCUMENTS_SCHEMA} document={document} "
         f"generator=l9-semantic-compiler binding={binding} "
         f"authority_status=candidate_not_admitted -->",
-        "<!-- Compiled from the node's semantic inputs. Do not edit: a hand edit outside the "
+        f"<!-- Compiled from the {'node' if facts['identity']['kind'] == 'node' else 'product'}'s "
+        "semantic inputs. Do not edit: a hand edit outside the "
         "product-prose region is drift. Regenerate with l9-semantic-compiler. -->",
     ]
 

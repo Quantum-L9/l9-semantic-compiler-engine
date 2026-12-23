@@ -15,8 +15,10 @@ import copy
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
+import tomllib
 import types
 from pathlib import Path
 
@@ -39,6 +41,7 @@ from l9_semantic_compiler.passes.node_birth import (
     OWNERSHIP_FILE,
     REPO_MK_FILE,
     RUNTIME_CONTRACT_FILE,
+    _generic,
 )
 from l9_semantic_compiler.product.compiler import verify_node_build, write_node_build
 from l9_semantic_compiler.repo_contracts import REPO_CONTRACTS_FILE
@@ -204,7 +207,18 @@ def test_node_build_emits_the_state_birth_package(tmp_path, capsys):
         line.split(":")[0] for line in text.splitlines() if line.startswith("repo-")
     ]
     assert leaves == ["repo-setup", "repo-validate", "repo-check", "repo-test"]
-    assert "\t@$(PYTHON) -m pip install -e '.[server]' -r requirements-ci.txt" in text
+    # The carried extras through the distribution; the declared dev tools beside it, because the
+    # shipped distribution does not carry them and the repository's own checks need them.
+    assert "dev" not in tomllib.loads((node / "pyproject.toml").read_text())[
+        "project"
+    ].get("optional-dependencies", {})
+    tools = " ".join(
+        shlex.quote(r) for r in STATE_PACKAGING["optional_dependencies"]["dev"]
+    )
+    assert (
+        f"\t@$(PYTHON) -m pip install -e '.[server]' {tools} -r requirements-ci.txt\n"
+        in text
+    )
     assert (
         "\t@$(PYTHON) -c 'import importlib; importlib.import_module(\"l9_state_node.asgi\")'"
         in text
@@ -213,7 +227,7 @@ def test_node_build_emits_the_state_birth_package(tmp_path, capsys):
     assert "\t@$(PYTHON) -m ruff format --check ." in text
     # The declared roots that hold Python (the specimen's tests/ holds none): Core's mypy.ini names
     # no path, and a bare mypy exits 2.
-    assert "\t@$(PYTHON) -m mypy src\n" in text
+    assert "\t@$(PYTHON) -m mypy -- src\n" in text
     assert "\t@$(PYTHON) -m pytest" in text
     for forbidden in ("\nsetup:", "\nvalidate:", "\ncheck:", "\ntest:", "\nhelp:"):
         assert forbidden not in text
@@ -230,6 +244,67 @@ def test_node_build_emits_the_state_birth_package(tmp_path, capsys):
     # Core-owned files are never emitted.
     for core in ("Makefile", ".l9/repo-workflow.json", "requirements-ci.txt"):
         assert not (node / core).exists()
+
+
+@pytest.mark.parametrize(
+    ("definition", "generic"),
+    [
+        ("class Built: ...", False),
+        ("class Built(Base): ...", False),
+        ("class Built(Generic[T]): ...", True),
+        ("class Built(Protocol[T], Base): ...", True),
+        ("def Built() -> Base: ...", False),
+        ("def Built() -> Box[T]: ...", True),
+        ("def Built() -> 'Box[T]': ...", True),
+        ("def Built(): ...", False),
+    ],
+)
+def test_a_constructed_object_is_untyped_only_when_it_may_be_generic(
+    definition, generic
+):
+    assert _generic(ast.parse(definition).body[0]) is generic
+
+
+def test_a_generic_product_class_passes_strict_type_checking(tmp_path):
+    """F-232-1: strict mypy rejects ``x = Generic()`` when nothing solves its parameters."""
+    args = _birth_args(tmp_path / "state")
+    root = Path(args["repository_path"]).parent
+    cursor = root / "src/l9_state/cursor.py"
+    text = cursor.read_text()
+    assert "\nclass CursorCodec:" in text
+    cursor.write_text(
+        text.replace(
+            "\nclass CursorCodec:", "\nclass CursorCodec(Generic[_Payload]):"
+        ).replace(
+            "\nCursorPurpose = ",
+            '\nfrom typing import Generic, TypeVar\n\n_Payload = TypeVar("_Payload")\n'
+            "CursorPurpose = ",
+            1,
+        )
+    )
+    source = next(
+        a.content.decode()
+        for a in _node(args).plan.artifacts
+        if a.relative_path == "src/l9_state_node/asgi.py"
+    )
+    assert "obj_cursor_codec: Any = _Construct_cursor_codec(" in source
+    # The generated statements, over a generic class nothing solves.
+    probe = tmp_path / "probe.py"
+    bodies = {"typed": "obj_x: Any = Box()", "bare": "obj_x = Box()"}
+    for name, statement in bodies.items():
+        probe.write_text(
+            "from typing import Any, Generic, TypeVar\n\nT = TypeVar('T')\n\n\n"
+            f"class Box(Generic[T]):\n    pass\n\n\ndef build() -> Any:\n    {statement}\n"
+            "    return obj_x\n"
+        )
+        checked = subprocess.run(
+            [sys.executable, "-m", "mypy", "--strict", "--config-file=", str(probe)],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (checked.returncode == 0) is (name == "typed"), checked.stdout
 
 
 def test_asgi_entrypoint_constructs_exactly_the_declared_graph(tmp_path):
@@ -254,7 +329,14 @@ def test_asgi_entrypoint_constructs_exactly_the_declared_graph(tmp_path):
         ("l9_state.cursor", "CursorCodec", "_Construct_cursor_codec"),
         ("l9_state.service", "StateService", "_Construct_service"),
         ("pymongo", "AsyncMongoClient", "_Construct_mongo_client"),
+        ("typing", "Any", None),
     ]
+    # Only what may be generic is untyped: no product class of this graph is.
+    assert [
+        n.target.id
+        for n in ast.walk(tree)
+        if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name)
+    ] == ["obj_mongo_client"]
     # The entrypoint's product imports are carried in the bound closure.
     included = {
         e["path"] for e in build.manifest["packaging"]["included_bound_sources"]
