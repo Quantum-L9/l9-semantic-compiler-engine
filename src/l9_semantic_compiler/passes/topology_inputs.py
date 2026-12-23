@@ -93,8 +93,8 @@ IMPLEMENTED_PARTS: dict[str, str] = {
     "properties.architecture.fields.required_pattern_refs": (
         "sha256:f6e2946cc96f43d06c6141ca57ab60163503371fcc059536de3e508224cdd936"
     ),
-    "properties.bindings.fields.provider_bindings": (
-        "sha256:66de453f04267786b620f7096dd41f138d00a827fb7c88e9b039edf816747ddc"
+    "properties.bindings": (
+        "sha256:d2a9b1abdb8d3d15e15eae78ac7e1c6726a3878f74437e84130eb444675faf9f"
     ),
     "properties.ports": (
         "sha256:6afae7e12971f86f30d4a0215182d346bb82a76cb2c3f3ddf25bd46bc7432dcc"
@@ -108,6 +108,9 @@ IMPLEMENTED_PARTS: dict[str, str] = {
     "provider_input_resolution": (
         "sha256:c03e46e5fdc218ad2f8711176dc21d459b07d03e6f6be72480738aecec5207aa"
     ),
+    "required": (
+        "sha256:ed57be7411e445b330ac66d8c5d4e472a175fc9200ebc8d4a559e643aedce7d7"
+    ),
     "semantic_rules": (
         "sha256:e2d619a38a95284fa0e30c6ffdb950b8e41e83a0f8ea2e8d000e4952a951e38f"
     ),
@@ -117,9 +120,27 @@ SHARED_PARTS = frozenset(
     {
         "entry_shapes.adapter_requirement_list",
         "entry_shapes.port_binding_list",
+        "required",
         "semantic_rules",
     }
 )
+# Properties of other subjects whose name mentions one of these words, as they are admitted. Any
+# other property that does is a statement about these inputs this module does not implement.
+_OTHER_PROPERTIES: dict[str, Any] = {
+    "properties.architecture.fields.forbidden_pattern_refs": "semantic_ref_list",
+    "properties.architecture.fields.optional_pattern_refs": "semantic_ref_list",
+    "properties.capabilities.fields.degraded_without": "capability_requirement_list",
+    "properties.capabilities.fields.optional": "capability_requirement_list",
+    "properties.capabilities.fields.provides": "capability_binding_list",
+    "properties.capabilities.fields.requires": "capability_requirement_list",
+    "properties.compatibility.fields.provider_compatibility_refs": "semantic_ref_list",
+    "properties.conformance.fields.provider_conformance_refs": "semantic_ref_list",
+    "properties.failure.fields.degradable_conditions": "semantic_ref_or_string_list",
+    "properties.observability.fields.capability_metrics": "semantic_ref_or_string_list",
+    "properties.observability.fields.provider_metrics": "semantic_ref_or_string_list",
+    "properties.purpose.fields.capability_refs": "semantic_ref_list",
+    "properties.purpose.required": ["statement", "capability_refs"],
+}
 _SUBJECT = re.compile(
     "provider|capabilit|pattern|port_ref|realizes_port|adapter_ref"
     "|server_version|deployment_profile|degrad|substitut",
@@ -155,8 +176,8 @@ def topology_inputs_gate(gate: Any) -> None:
 def candidate_parts(schema: Mapping[str, Any]) -> dict[str, Any]:
     """Every part of *schema* that says something about what this module reads, by its path.
 
-    Beside the implemented parts, that is any other block that mentions them. The rest of the schema
-    belongs to other subjects and is never read. A part that is absent has the value None.
+    Beside the implemented parts, that is any other block or property that mentions them. The rest of
+    the schema belongs to other subjects and is never read. A part that is absent has the value None.
     """
     parts: dict[str, Any] = {}
     for path in IMPLEMENTED_PARTS:
@@ -165,16 +186,37 @@ def candidate_parts(schema: Mapping[str, Any]) -> dict[str, Any]:
             value = _mapping(value).get(key)
         parts[path] = _about_the_subject(value) if path in SHARED_PARTS else value
     blocks = {
-        str(k): v
-        for k, v in schema.items()
-        if k not in ("entry_shapes", "properties", "required")
+        str(k): v for k, v in schema.items() if k not in ("entry_shapes", "properties")
     }
     shapes = _mapping(schema.get("entry_shapes"))
     blocks.update({f"entry_shapes.{k}": v for k, v in shapes.items()})
+    blocks.update(_other_properties(_mapping(schema.get("properties"))))
     for path, value in blocks.items():
-        if path not in parts and _SUBJECT.search(f"{path} {value}"):
+        name = path.rsplit(".", 1)[-1]
+        if path not in parts and _SUBJECT.search(f"{name} {value}"):
             parts[path] = value
     return parts
+
+
+def _other_properties(properties: Mapping[str, Any]) -> dict[str, Any]:
+    """Every property outside the implemented parts, by path, without the ones known as admitted.
+
+    A section named for the subject is one property, so it is named once. ``capabilities`` is not:
+    it holds the semantic capabilities of the product, not the tokens of a port.
+    """
+    found: dict[str, Any] = {}
+    for section, declared in properties.items():
+        path = f"properties.{section}"
+        whole = section != "capabilities" and _SUBJECT.search(str(section))
+        if path in IMPLEMENTED_PARTS or whole or not isinstance(declared, Mapping):
+            found[path] = declared
+            continue
+        for key, value in declared.items():
+            if key == "fields" and isinstance(value, Mapping):
+                found.update({f"{path}.fields.{k}": v for k, v in value.items()})
+            else:
+                found[f"{path}.{key}"] = value
+    return {k: v for k, v in found.items() if v != _OTHER_PROPERTIES.get(k)}
 
 
 def unimplemented_parts(schema: Mapping[str, Any]) -> list[str]:

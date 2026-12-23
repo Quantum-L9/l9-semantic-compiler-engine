@@ -944,6 +944,47 @@ def _invert_optional_rule(schema):
             ),
             "properties.providers",
         ),
+        (
+            lambda s: s["properties"]["bindings"]["fields"].update(
+                provider_defaults={"rule": "An entry without a version has defaults."}
+            ),
+            "properties.bindings",
+        ),
+        (
+            lambda s: s["properties"]["bindings"].update(
+                defaults="An entry without a version is judged with defaults."
+            ),
+            "properties.bindings",
+        ),
+        (
+            lambda s: s["properties"].update(
+                provider_inputs={"type": "object", "fields": {"order": "string"}}
+            ),
+            "properties.provider_inputs",
+        ),
+        (
+            lambda s: s["properties"]["deployment"]["fields"].update(
+                server_version="server_version_line"
+            ),
+            "properties.deployment.fields.server_version",
+        ),
+        (
+            lambda s: s["properties"]["runtime"].update(
+                rule="A missing capability is a degradation without a contract."
+            ),
+            "properties.runtime.rule",
+        ),
+        (
+            lambda s: s["properties"]["observability"]["fields"].update(
+                provider_metrics="provider_input_list"
+            ),
+            "properties.observability.fields.provider_metrics",
+        ),
+        (
+            lambda s: s["properties"].update(selection="The first provider wins."),
+            "properties.selection",
+        ),
+        (lambda s: s["required"].append("providers"), "required"),
     ],
 )
 def test_a_candidate_part_with_another_meaning_is_refused_by_name(tmp_path, mutate, at):
@@ -961,6 +1002,9 @@ def _without_behavior(schema):
 
 def _with_unrelated(schema):
     schema["properties"]["contracts"]["fields"]["other"] = "semantic_ref_list"
+    schema["properties"]["runtime"]["fields"]["other_refs"] = "semantic_ref_list"
+    schema["properties"]["other"] = {"type": "object", "fields": {"a": "string"}}
+    schema["required"].append("other")
     schema["entry_shapes"]["port_binding_list"]["fields"]["other_ref"] = "semantic_ref"
     schema["entry_shapes"]["other_list"] = {"item_type": "string"}
     schema["semantic_rules"].append("other_refs_resolve_through_their_owner")
