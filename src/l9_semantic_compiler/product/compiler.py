@@ -38,7 +38,7 @@ from ..engine.loader import load_document, load_document_bytes, safe_load_yaml
 from ..engine.models import ArtifactPlan, TargetIR
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
-from ..engine.solver_profile import StageVerdict
+from ..engine.solver_profile import SOLVER_PROFILE_CATALOG_PINS, StageVerdict
 from ..passes.conformance import COMPILED, compile_conformance_stages
 from ..passes.declared_selection import (
     ECOSYSTEM_CLAUSE,
@@ -204,6 +204,8 @@ _BINDING_CATALOG = "binding_catalog.yaml"
 _IMPLEMENTATION_IR_SCHEMA_CATALOG = "implementation_ir.schema.yaml"
 _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG = "implementation_ir_v2.schema.yaml"
 _TECHNOLOGY_CAPABILITIES_CATALOG = "technology_capabilities.yaml"
+_LAW_IR_SCHEMA_CATALOG = "law_ir.schema.yaml"
+_PORT_OBLIGATION_IR_SCHEMA_CATALOG = "port_obligation_ir.schema.yaml"
 _CANONICAL_CATALOG_PINS = {
     _PRODUCT_KIND_CATALOG: (
         "l9.product-kinds/global@1",
@@ -261,7 +263,32 @@ _CANONICAL_CATALOG_PINS = {
         "00b60a1c9978f4d907f5b20d225f2a767d8cded0",
         "sha256:aed7e8a3fd8ebef33edf488571b6b132454c3636248c6f1cb3bb8cc5e8b428c0",
     ),
+    # Stage-profile authority (docs/adr/0015): compilation_profiles.yaml and solver_catalog.yaml.
+    # Their one pin table is engine/solver_profile.py; the coordinates are read from it, never
+    # restated.
+    **{name: pin[:3] for name, pin in SOLVER_PROFILE_CATALOG_PINS.items()},
+    # l9.schema/law-ir@1 (first admitted by v3.62.0) and l9.schema/port-obligation-ir@1. Pinned so
+    # the passes that consume them read verified bytes; no product lock carries either yet.
+    _LAW_IR_SCHEMA_CATALOG: (
+        "l9.schema/law-ir@1",
+        "69e718c7ba0fcb599801078c4c9512a190fafb90",
+        "sha256:cdff2b0a9e2c66f6614b8876dd1dbb0cfd64cb0130108d6a01af78c86b386ac1",
+    ),
+    _PORT_OBLIGATION_IR_SCHEMA_CATALOG: (
+        "l9.schema/port-obligation-ir@1",
+        "e9813adfe011a7dcaa5d6d7263bd95009fb28322",
+        "sha256:78448b205e5283ded1521420710ee4261609f7f9ecf680d361492dfeca47dc02",
+    ),
 }
+
+# Lock sources a derived product lock may carry beyond the applicable catalogs, in groups that are
+# whole or absent. generate_product_lock writes every group; verify_product_lock verifies a carried
+# group exactly as an applicable catalog and refuses a partial one, and a lock without it stays
+# valid: a lock derived before the group existed keeps verifying, and compiles with the stage
+# profile unresolved, reported per stage as profile_unresolved (docs/adr/0015).
+_OPTIONAL_LOCK_CATALOG_GROUPS: tuple[frozenset[str], ...] = (
+    frozenset(SOLVER_PROFILE_CATALOG_PINS),
+)
 
 # Historical replay pins: for each prior canonical revision whose derived locks this compiler still
 # resolves, the catalog coordinates whose bytes changed when the pin moved. A lock whose
@@ -339,7 +366,14 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
 # current bytes relabelled with a historical revision) resolves nothing, so a replay keeps exactly
 # the outputs it had when its revision was current.
 _REPLAY_UNPINNED_CATALOGS = {
-    revision: frozenset({_IMPLEMENTATION_IR_V2_SCHEMA_CATALOG})
+    revision: frozenset(
+        {
+            _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG,
+            _LAW_IR_SCHEMA_CATALOG,
+            _PORT_OBLIGATION_IR_SCHEMA_CATALOG,
+            *SOLVER_PROFILE_CATALOG_PINS,
+        }
+    )
     for revision in _HISTORICAL_REPLAY_CATALOG_PINS
 }
 
@@ -2379,7 +2413,10 @@ def generate_product_lock(
         _BINDING_CATALOG, canonical_bytes(_BINDING_CATALOG)
     )
     resolved = {}
-    for name in _applicable_catalogs(topology, kinds_catalog, binding_catalog):
+    for name in (
+        *_applicable_catalogs(topology, kinds_catalog, binding_catalog),
+        *sorted(frozenset().union(*_OPTIONAL_LOCK_CATALOG_GROUPS)),
+    ):
         raw = kinds_raw if name == _PRODUCT_KIND_CATALOG else canonical_bytes(name)
         _verify_canonical_catalog(name, raw)
         resolved[name] = raw
@@ -2441,7 +2478,8 @@ def verify_product_lock(
 
     Nothing in the lock is trusted because a compiler wrote it. The shape must be exactly the derived
     v3 shape; the authority must be the one canonical repository at the one verified revision; the
-    sources must be exactly the catalogs the target's declarations make applicable; every path must
+    sources must be exactly the catalogs the target's declarations make applicable, plus whole
+    groups of :data:`_OPTIONAL_LOCK_CATALOG_GROUPS`, each verified the same way; every path must
     stay inside the lock's directory; and every materialized byte must equal both the compiler's pin
     and the canonical object at that revision.
     """
@@ -2551,9 +2589,16 @@ def verify_product_lock(
             f"applicable_source_missing:{name}"
             for name in sorted(applicable - set(sources))
         )
+        optional = frozenset().union(*_OPTIONAL_LOCK_CATALOG_GROUPS)
         failures.extend(
             f"source_not_applicable:{name}"
-            for name in sorted(set(sources) - applicable)
+            for name in sorted(set(sources) - applicable - optional)
+        )
+    for group in _OPTIONAL_LOCK_CATALOG_GROUPS:
+        carried = group & set(sources)
+        failures.extend(
+            f"optional_source_group_incomplete:{name}"
+            for name in sorted(group - carried if carried else ())
         )
     return failures
 

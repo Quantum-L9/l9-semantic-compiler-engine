@@ -1,0 +1,137 @@
+schema: l9.schema-definition/v1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  authority_class: canonical
+  scope: l9_global_port_obligation_ir_schema
+artifact_id: l9.schema/port-obligation-ir@1
+canonical_source:
+  format: yaml
+  artifact: port_obligation_ir.schema.yaml
+governed_by:
+  contracts:
+  - l9.contract/semantic-resolution@1
+  - l9.contract/derived-artifact@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/unknown-and-degradation@1
+purpose: Structural contract of l9.port-obligation-ir/v1, the output of l9.derivation/pattern-to-port-obligations@1
+  (semantics/derivation_profiles.yaml:37-51). It fixes the shape a deriver must produce and a validator must check.
+  Every obligation follows from one field of one explicitly selected admitted pattern under one of the profile's three
+  operators. It adds no pattern semantics, binds no provider, names no product-specific rule and grants no authority.
+operators:
+  structural_requirement: An obligation that follows from the selected pattern's structure.
+  capability_requirement: An obligation that follows from the selected pattern's guarantees or architecture
+    obligations.
+  forbidden_surface: An obligation that follows from the selected pattern's forbidden uses.
+type: object
+required:
+- schema
+- subject
+- derivation
+- selection
+- obligations
+- unresolved
+- provenance
+properties:
+  schema:
+    const: l9.port-obligation-ir/v1
+  subject:
+    type: object
+    required:
+    - product_ref
+    properties:
+      product_ref:
+        type: semantic_ref
+      topology_digest:
+        type: string
+  derivation:
+    type: object
+    required:
+    - profile_ref
+    properties:
+      profile_ref:
+        const: l9.derivation/pattern-to-port-obligations@1
+  selection:
+    type: object
+    required:
+    - selected_pattern_refs
+    properties:
+      selected_pattern_refs:
+        type: array
+        items:
+          type: semantic_ref
+  obligations:
+    type: array
+    items:
+      type: object
+      required:
+      - obligation_id
+      - pattern_ref
+      - operator
+      - source_field
+      - item
+      properties:
+        obligation_id:
+          type: string
+        pattern_ref:
+          type: semantic_ref
+        operator:
+          enum:
+          - structural_requirement
+          - capability_requirement
+          - forbidden_surface
+        source_field:
+          type: string
+        item:
+          type: string
+  unresolved:
+    type: array
+    items:
+      type: object
+      required:
+      - pattern_ref
+      - reason
+      properties:
+        pattern_ref:
+          type: semantic_ref
+        operator:
+          enum:
+          - structural_requirement
+          - capability_requirement
+          - forbidden_surface
+        source_field:
+          type: string
+        reason:
+          type: string
+  provenance:
+    type: object
+    required:
+    - authority_revision
+    - pattern_catalog_digest
+    - derivation_profile_digest
+    properties:
+      authority_revision:
+        type: string
+      pattern_catalog_digest:
+        type: string
+      derivation_profile_digest:
+        type: string
+semantic_rules:
+- the_selection_is_explicit_and_every_selected_pattern_ref_resolves_to_an_admitted_pattern
+- an_empty_or_absent_selection_refuses_derivation_and_is_never_an_empty_pass
+- every_obligation_pattern_ref_is_in_the_selection
+- every_obligation_follows_from_the_named_source_field_of_its_pattern_under_its_operator
+- obligation_ids_are_unique
+- no_obligation_names_a_provider_unless_the_pattern_explicitly_requires_one
+- a_source_field_the_operator_needs_that_the_pattern_does_not_declare_is_listed_in_unresolved_not_dropped
+- the_ir_adds_no_pattern_semantics_and_is_never_semantic_authority
+enforcement:
+  structural: This schema, through the l9.schema-definition/v1 interpreter.
+  semantic_rules: UNKNOWN. No compilation stage consumes port_obligation_ir in compilation_profiles.yaml, so no stage
+    solver is named. The RC-035 precedent names the solver of the stage that produces or consumes the IR.
+notes:
+- The operator enum repeats derivation_profiles.yaml:40-43 allowed_operators. It is NORMATIVE in the F0-1 sense (the
+  closed operator set of the producing profile), not a selection-membership pin.
+- The rules restate derivation_profiles.yaml:49-51 and the refusal and UNRESOLVED behaviour the A5 witness census
+  expects (Quantum-L9/l9-semantic-compiler-engine#113, sections 1.1 and 7.2, cases M5, M6 and M8). Obligation id
+  syntax is left to the deriver; the census's form is one valid choice, not law.

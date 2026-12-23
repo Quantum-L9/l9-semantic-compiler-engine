@@ -80,5 +80,9 @@ and the three IR documents are written and the unresolved set is reported. That 
 outcome — a candidate with six declared unknowns cannot compile resolved, and the test asserts the
 unresolved ids are exactly the declared ones rather than a subset that happened to pass.
 
+SCE-BEHAVIORAL-REALIZATION-01 C1 (2026-12-23, `docs/adr/0015`) re-recorded `semantics.lock.yaml` alone,
+at `Quantum-L9/.github@218057b0`: `product-lock` now also writes the two stage-profile catalogs. The
+other four documents are byte-identical to the previous record.
+
 The test regenerates everything from the source files; it does not read `compiled/`. The directory
 is kept so the compiled node can be inspected without running the compiler.

@@ -94,7 +94,6 @@ def test_current_global_authority_is_pinned():
         == "31b4f4f699becb1437b4804c308650bbad60c00e"
     )
     assert "repository_registry.yaml" in lock["authority"]["current_global_sources"]
-    assert "repository_classes.yaml" in lock["authority"]["current_global_sources"]
     # Every catalog the compiler consumes is bound at one verified canonical revision.
     consumed = (
         "product_kinds.yaml",
@@ -108,6 +107,10 @@ def test_current_global_authority_is_pinned():
         "technology_capabilities.yaml",
     )
     sources = lock["authority"]["current_global_sources"]
-    assert {sources[name]["source_revision"] for name in consumed} == {
+    assert set(consumed) <= set(sources)
+    # No source is a bare blob id: canonical_sources, generic_compiler_manifest, projection_profiles
+    # and repository_classes were, at a revision older than the first pin, and nothing resolved them
+    # (docs/adr/0015). Every remaining source is bound at the one verified revision.
+    assert {source["source_revision"] for source in sources.values()} == {
         "218057b03a76f7af51cf51f5cc647831b1de772e"
     }

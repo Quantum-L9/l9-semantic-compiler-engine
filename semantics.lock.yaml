@@ -52,8 +52,16 @@ authority:
         l9.binding/validation/local-sat-law-ir@1. It does not carry the two workflow projection
         bindings (Quantum-L9/.github#323); those stay assumed through the admitted_bundle patch, a
         typed Unknown owned by Quantum-L9/.github.
-    canonical_sources.yaml:
-      blob_sha: cfee96bf74d4400ad406ddd39ce6fd8891da0b58
+    compilation_profiles.yaml:
+      blob_sha: 248b2bc78ff669025f4cb9d9c519b8f28288cc83
+      path: authority/admitted/.github/compilation_profiles.yaml
+      sha256: 1330eb48074544be8b55d66b9e262ffcb7f831789b3f08862a1d462887ca04bc
+      semantic_digest: sha256:c90270f3e288ff2c1e9a1d529abe7a2edaf2c7db891caae07c6bab9863462658
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
+      admission_note: Byte-exact from Quantum-L9/.github main at 218057b0 (#434, admits v3.62.0); the
+        blob is identical at 88f6f96c (v3.55.0), 575ed15e (v3.48.0), 95015fcb (v3.47.0) and acbd296b
+        (v3.46.0), and differs at dcd9d009 (v3.36.0). Read only by engine/solver_profile.py, which
+        projects each compilation stage's solver from it (docs/adr/0015).
     derivation_profiles.yaml:
       blob_sha: 7f35ecfbdd921bbf817bfa325e6ad4f04c3bac15
       path: authority/admitted/.github/derivation_profiles.yaml
@@ -68,8 +76,6 @@ authority:
       path: authority/admitted/.github/dependency_archetypes.yaml
       semantic_digest: sha256:934ccbcd322ae4244061cacf81e965234405542a773e4d7ee2fa5c964bceeb0b
       source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
-    generic_compiler_manifest.yaml:
-      blob_sha: 406e5e9d3d896fe4a2ae99970333e034ff3e938c
     implementation_ir.schema.yaml:
       blob_sha: 79f41ae3b9acbc479cc8125a9ea830061091cf79
       path: authority/admitted/.github/implementation_ir.schema.yaml
@@ -85,30 +91,53 @@ authority:
         since the Semantic Foundation v3.58.0 admission (c4037484, ADR-050), which adds the
         composition-root disposition consumer_owned. Consumed only for a target binding whose own
         rules declare that it consumes l9.implementation-ir/v2 (docs/adr/0012).
+    law_ir.schema.yaml:
+      blob_sha: 69e718c7ba0fcb599801078c4c9512a190fafb90
+      path: authority/admitted/.github/law_ir.schema.yaml
+      sha256: d0a51d7db6d2011ddcbed697bd892938a03221e26d72a07cdc870486757c2776
+      semantic_digest: sha256:cdff2b0a9e2c66f6614b8876dd1dbb0cfd64cb0130108d6a01af78c86b386ac1
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
+      admission_note: Byte-exact from Quantum-L9/.github main at 218057b0 (#434, admits v3.62.0).
+        l9.schema/law-ir@1, first admitted by v3.62.0 and absent from every prior pin. The document
+        form of the validation binding l9.binding/validation/local-sat-law-ir@1.
     node_archetypes.yaml:
       blob_sha: c1d0b422c3b7cc7ee9ce1b9cfc34de19ed992571
       path: authority/admitted/.github/node_archetypes.yaml
       semantic_digest: sha256:6aa95b453f67006ea9f6ad7b28e5df2967cb870f9a1ab5e2f599cfe868a433a5
       source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
+    port_obligation_ir.schema.yaml:
+      blob_sha: e9813adfe011a7dcaa5d6d7263bd95009fb28322
+      path: authority/admitted/.github/port_obligation_ir.schema.yaml
+      sha256: a78b76fc556572705bab645d5a5ab02ee4bf10492d007e006fc2453a24090e7d
+      semantic_digest: sha256:78448b205e5283ded1521420710ee4261609f7f9ecf680d361492dfeca47dc02
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
+      admission_note: Byte-exact from Quantum-L9/.github main at 218057b0 (#434, admits v3.62.0).
+        l9.schema/port-obligation-ir@1, admitted through v3.55.0 (ADR-046); the blob is identical at
+        88f6f96c and 575ed15e. Output contract of l9.derivation/pattern-to-port-obligations@1.
     product_kinds.yaml:
       blob_sha: 7f68d961e5f4744cc1ceadd2390fd0fa417e8c48
       path: authority/admitted/.github/product_kinds.yaml
       semantic_digest: sha256:cd0adc27357214ed8b7967fdf64683ca5b4df1dbcd6730df6c1d19a976d7d797
       source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
-    projection_profiles.yaml:
-      blob_sha: 82965d1551ef148adcaf3ddf74a0649adf992275
     product_topology.schema.yaml:
       blob_sha: 2902124623f9c5eb60bfcd2390f052ac466dd848
       path: authority/admitted/.github/product_topology.schema.yaml
       semantic_digest: sha256:0dd59467ce6a22d6eb18b9be5386bc34b2ade305a24a94d5da088016b0175a82
       source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
-    repository_classes.yaml:
-      blob_sha: af8442702292b1cb9ce38530fc17a934b03abc8d
     repository_registry.yaml:
       blob_sha: 5f00e5211dc8b10ef2e497733ad44fdc9d8003a9
       path: authority/admitted/.github/repository_registry.yaml
       semantic_digest: sha256:5b6d6ba951420d887e5f5eb422f84c0719808480e74e5ca044e6b1536428e4aa
       source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
+    solver_catalog.yaml:
+      blob_sha: f6cb667010db32deea8bfb2f701d9ae50893aeb5
+      path: authority/admitted/.github/solver_catalog.yaml
+      sha256: 9cc64acaec10063d1e6fb87d87bcb97f5fc264fec679a440995c287fe8a16760
+      semantic_digest: sha256:b7a72d4ce46d18a9e4bd69d1ef32eeb7fd5e3eeb50481f3cafcafc0768a57f8a
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
+      admission_note: Byte-exact from Quantum-L9/.github main at 218057b0 (#434, admits v3.62.0); the
+        blob is identical at every prior pin back to dcd9d009 (v3.36.0). Read only by
+        engine/solver_profile.py, beside compilation_profiles.yaml (docs/adr/0015).
     technology_capabilities.yaml:
       blob_sha: 00b60a1c9978f4d907f5b20d225f2a767d8cded0
       path: authority/admitted/.github/technology_capabilities.yaml
