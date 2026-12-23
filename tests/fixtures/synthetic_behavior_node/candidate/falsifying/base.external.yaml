@@ -1,0 +1,72 @@
+# Synthetic valid document. The falsifying cases that name it as base differ from it in one stated change.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/item-send@1
+  owner: example/item-owner
+  status: authoritative
+  statement: Send an approved item once.
+  source: {artifact: example/contracts/item.md, locator: section-send, revision: example-revision-1}
+operation:
+  kind: interface_action
+  ref: item.send
+  request_contract_ref: example.contract/item-send-request@1
+  result_contract_ref: example.contract/item-sent@1
+  problem_contract_ref: example.contract/item-problem@1
+enums: []
+inputs:
+- {name: item_id, from: request, path: [item_id], sort: string, optional: false, nullable: false}
+ports:
+- port_ref: example.port/items
+  operations:
+  - operation: read_intent
+    class: read
+    parameters:
+    - {name: item_id, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - outcome: found
+      class: returned
+      fields:
+      - {name: approved, sort: bool, optional: false, nullable: false}
+      - {name: call_identity, sort: string, optional: false, nullable: false}
+    - {outcome: no_answer, class: unavailable, fields: []}
+- port_ref: example.port/carrier
+  operations:
+  - operation: send
+    class: external
+    parameters:
+    - {name: call_identity, role: identity, sort: string, optional: false, nullable: false}
+    outcomes:
+    - {outcome: sent, class: performed, fields: []}
+    - {outcome: refused, class: not_performed, fields: []}
+    - {outcome: undecided, class: unknown, fields: []}
+invalid_input: invalid
+steps:
+- read:
+    name: intent
+    port_ref: example.port/items
+    operation: read_intent
+    arguments: {item_id: {var: input.item_id}}
+    outcome_map: {found: continue, no_answer: {outcome: no_answer}}
+- guard:
+    require: {var: intent.approved}
+    otherwise: {outcome: not_approved}
+finish: {effect: send}
+effects:
+- id: send
+  boundary: external
+  port_ref: example.port/carrier
+  operation: send
+  arguments: {call_identity: {var: intent.call_identity}}
+  outcome_map: {sent: sent, refused: refused, undecided: undecided}
+  prepared_by: intent
+  settled_by: item.settle
+  reconciled_by: item.settle
+outcomes:
+- {id: sent, class: success, contract: result, result: {record: {item_id: {var: input.item_id}}}}
+- {id: refused, class: refusal, contract: problem, reason_code: REFUSED, result: {record: {code: {const: REFUSED}}}}
+- {id: undecided, class: unknown, contract: problem, reason_code: UNDECIDED, result: {record: {code: {const: UNDECIDED}}}}
+- {id: not_approved, class: refusal, contract: problem, reason_code: NOT_APPROVED, result: {record: {code: {const: NOT_APPROVED}}}}
+- {id: no_answer, class: unavailable, contract: problem, reason_code: NO_ANSWER, result: {record: {code: {const: NO_ANSWER}}}}
+- {id: invalid, class: refusal, contract: problem, reason_code: INVALID, result: {record: {code: {const: INVALID}}}}
+idempotency: {mode: operation_identity}
+unresolved: []

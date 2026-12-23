@@ -63,6 +63,8 @@ REPO_TEST_SLOW += tests/test_composition_provenance.py
 REPO_TEST_SLOW += tests/test_dependency_closure.py
 # External runtime: loads and executes the compiled dependency closure with l9-conformance (L9_CONFORMANCE_PYTHON); skips without it, 16.5 s when provisioned.
 REPO_TEST_SLOW += tests/test_dependency_closure_runner.py
+# Expense, 51.3 s: node-birth: Gate Nodes with generated behavior compiled end to end; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
+REPO_TEST_SLOW += tests/test_generated_behavior_node.py
 # Expense, 14.2 s: node-birth: conformance harness roots over generated nodes.
 REPO_TEST_SLOW += tests/test_harness_roots.py
 # Expense, 17.2 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.
@@ -153,6 +155,8 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_authority_pin_move_v3_48.py \
 		tests/test_authority_pin_move_v3_55.py \
 		tests/test_authority_pin_move_v3_62.py \
+		tests/test_behavior_contract.py \
+		tests/test_behavior_contract_cases.py \
 		tests/test_behavior_pilot_c3.py \
 		tests/test_build_rehearsal_venv.py \
 		tests/test_build_rehearsal_venv_harness.py \
@@ -212,6 +216,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_product_authored_source.py \
 		tests/test_provider_compatibility.py \
 		tests/test_pytest_suite.py \
+		tests/test_python_behavior.py \
 		tests/test_python_dependency_package.py \
 		tests/test_python_node_lint.py \
 		tests/test_recovery.py \

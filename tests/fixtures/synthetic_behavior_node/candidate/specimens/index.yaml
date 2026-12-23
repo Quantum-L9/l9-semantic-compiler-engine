@@ -1,0 +1,27 @@
+# Synthetic specimens of l9.schema/behavior-contract@1 and their hand-written examples. semantic_digest is what ImplementationIR
+# provenance.behavior_contracts records; file_digest is what a topology contracts.behavior entry records.
+specimens:
+- document: slot.revise.yaml
+  examples: slot.revise.examples.yaml
+  semantic_digest: sha256:6b5bd8365d91074edd7ec6bd5b5057eb9b73b6358eeaabbee651b56644c742b4
+  file_digest: sha256:1b122ab7be6c5eb63bc37675cea8a6b85194482a098618517db679aeb65e92f4
+- document: slot.reconcile.yaml
+  examples: slot.reconcile.examples.yaml
+  semantic_digest: sha256:716089c7000c928d0c556ccba7e3adac80cf4063a7c18329794b1091a7ccac49
+  file_digest: sha256:199222a862c6a96e9e0a6a777024e983e1dcbadf621232e64e90264ac8b91935
+- document: order.prepare.yaml
+  examples: order.prepare.examples.yaml
+  semantic_digest: sha256:f1d0e45ae68d7723b1d814b5f8b66c316c565a2c0adf3815ec56cedc5b8f2dca
+  file_digest: sha256:b99d1c904d992fa42b19c4578b2186b3a0e319956c2113ab76579cda844ab09d
+- document: order.perform.yaml
+  examples: order.perform.examples.yaml
+  semantic_digest: sha256:486c9a115717a6eed2dd588a5be67a88f01805f78c82c15091ef96bea23e6e0b
+  file_digest: sha256:ab4383808b2fa13ec6ec369068b22906ffc1dad59b9547959c585b2a36dd36e8
+- document: order.settle.yaml
+  examples: order.settle.examples.yaml
+  semantic_digest: sha256:0af126f4fe5232f84a731500b70f7aa19136e84733e1d1bc67a81a7ad9ef617d
+  file_digest: sha256:05bc27edc24582f2bd792effa4742bd29baeed62df355e3fc609abef6f38f611
+- document: coverage.judge.yaml
+  examples: coverage.judge.examples.yaml
+  semantic_digest: sha256:f07952e3937dfe7cd47bfaf7276345c36c676639489317a6669e717fa0d0ade0
+  file_digest: sha256:3cb3f9f8b25c0e1a7ccb3beb66a537e27dd44e89a7ac5b076a8a3e2972c3a351

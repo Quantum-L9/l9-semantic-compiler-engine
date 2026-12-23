@@ -1,0 +1,928 @@
+schema: l9.binding-catalog/v1
+artifact_id: l9.binding-catalog/global@1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_global_binding_catalog
+  authority_class: canonical
+canonical_source:
+  format: yaml
+  artifact: binding_catalog.yaml
+binding_families:
+  provider:
+    purpose: Map an abstract semantic port or capability requirement onto a concrete implementation provider.
+  target:
+    purpose: Map semantic or intermediate-representation concepts onto a concrete target artifact, runtime,
+      language, framework, protocol, or execution environment.
+  validation:
+    purpose: Map a validation contract onto a mechanically checkable validator implementation without
+      changing validation semantics.
+bindings:
+- id: l9.binding/json-schema-2020-12@1
+  class: target
+  source_ir: structural_requirements_ir
+  target_ir: json_schema_ir
+  target:
+    technology: json-schema
+    version: 2020-12
+  schema_uri: https://json-schema.org/draft/2020-12/schema
+  semantic_type_map:
+    string:
+      type: string
+    integer:
+      type: integer
+    number:
+      type: number
+    boolean:
+      type: boolean
+    object:
+      type: object
+    array:
+      type: array
+    semantic_digest:
+      type: string
+      pattern: ^sha256:[0-9a-f]{64}$
+    reference:
+      type: string
+      minLength: 1
+    any: {}
+  rules:
+  - required_contract_field_maps_to_required_json_schema_field
+  - enum_maps_to_enum
+  - descriptions_may_be_preserved
+  - unknown_semantic_type_fails_closed
+  - binding_does_not_invent_field_type
+- id: l9.binding/json-schema-2020-12@2
+  class: target
+  source_ir: structural_requirements_ir
+  target_ir: json_schema_ir
+  target:
+    technology: json-schema
+    version: 2020-12
+  successor_of: l9.binding/json-schema-2020-12@1
+  schema_ref: l9.schema/structural-requirements-ir@1
+  schema_uri: https://json-schema.org/draft/2020-12/schema
+  semantic_type_map:
+    string:
+      type: string
+    integer:
+      type: integer
+    number:
+      type: number
+    boolean:
+      type: boolean
+    'null':
+      type: 'null'
+    object:
+      type: object
+    array:
+      type: array
+    semantic_digest:
+      type: string
+      pattern: ^sha256:[0-9a-f]{64}$
+    reference:
+      type: string
+      minLength: 1
+    any: {}
+  maps:
+    min_length: minLength
+    max_length: maxLength
+    pattern: pattern
+    format: pattern
+    minimum: minimum
+    maximum: maximum
+    exclusive_minimum: exclusiveMinimum
+    exclusive_maximum: exclusiveMaximum
+    properties: properties
+    required: required
+    additional_properties: additionalProperties
+    property_names: propertyNames
+    min_properties: minProperties
+    max_properties: maxProperties
+    items: items
+    min_items: minItems
+    max_items: maxItems
+    unique_items: uniqueItems
+    const: const
+    enum: enum
+    definition: $ref
+    definitions: $defs
+    all_of: allOf
+    any_of: anyOf
+    one_of: oneOf
+    not: not
+    when: if
+    then: then
+    else: else
+  value_rendering:
+    shape: Each shape is one schema object. It holds the keywords of its own node and no others.
+    definition: The JSON pointer '#/$defs/' followed by the definition name. $defs stands at the document root and is
+      emitted iff definitions is not empty.
+    pattern: The dialect text with every end-of-input anchor ($ outside a class) replaced by (?![\s\S]). JSON Schema
+      patterns are ECMA-262, where $ alone would be exact, but a validator that evaluates them with Python re accepts a
+      final line feed before $. The replacement decides the same in both, and source text cannot contain it, so two
+      different source patterns never render alike. It applies to every pattern this binding emits, semantic_type_map
+      and format_map included.
+    literal_and_bound: The scalar, integer, list or boolean of the source, unchanged. An empty list or mapping and
+      additional_properties true are emitted as stated.
+  format_map:
+    rfc3339_date_time_no_leap_second: ^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$
+  document:
+    $schema: schema_uri
+    $id: contract.ref when it is an absolute URI without a fragment; otherwise not emitted.
+    $comment: This binding id, one space, and the structural_requirements_digest of the source.
+    order: Object keys are sorted by code point; required, enum and the members of allOf, anyOf and oneOf are in the
+      order of the source's normal form. One source has exactly one rendering.
+  observation:
+    input: The keywords of the observed schema document. Nothing else is read, and no copy of the source inside it.
+    absent_keyword: Absent properties, required and additionalProperties beside type object mean {}, [] and true, and
+      absent items beside type array means {}, as 2020-12 defines.
+    ignored: [$comment, title, description, default, examples, deprecated, readOnly, writeOnly]
+    identity: $schema equals schema_uri. $schema and $id stand only at the document root and are not constraints.
+    unmapped: Any other keyword is a divergence, format included, because whether it enforces depends on the validator
+      or is not established.
+    result: Equivalent iff the observed document equals the rendering of the source once both have lost the ignored and
+      identity keywords and gained the absent keywords, with required, enum, allOf, anyOf and oneOf compared in any
+      order. A keyword that is missing, weaker, stronger or added is a divergence that names its location.
+  rules:
+  - required_contract_field_maps_to_required_json_schema_field
+  - enum_maps_to_enum
+  - unknown_semantic_type_fails_closed
+  - binding_does_not_invent_field_type
+  - every_constraint_of_the_source_is_emitted_as_an_enforcing_keyword
+  - no_source_construct_is_preserved_only_as_metadata
+  - no_emitted_keyword_adds_a_constraint_the_source_does_not_state
+  - format_is_never_emitted_because_2020_12_defines_it_as_an_annotation_unless_the_format_assertion_vocabulary_is_active
+  - a_format_outside_format_map_is_refused_as_format_not_exactly_enforceable
+  - provenance_is_a_digest_reference_and_never_an_equivalence_input
+  - an_observed_schema_is_judged_only_by_its_enforcing_keywords
+  - a_source_with_unresolved_entries_never_yields_a_result_better_than_unresolved_for_its_contract
+  - one_source_has_exactly_one_rendering
+- id: pytest/v1
+  class: target
+  source_ir: fixture_ir
+  target_ir: pytest_ir
+  target:
+    technology: pytest
+  maps:
+    fixture_case: pytest_test_function
+    given: setup_phase
+    when.operation: system_under_test_call
+    expect: pytest_assertions
+  rules:
+  - binding_declares_mapping
+  - binding_does_not_perform_lowering
+- id: pytest/v2
+  class: target
+  source_ir: fixture_ir
+  target_ir: pytest_ir
+  target:
+    technology: pytest
+  successor_of: pytest/v1
+  maps:
+    fixture_case: pytest_test_function
+    given: setup_phase
+    given.steps.interface_action: setup_system_under_test_call
+    given.steps.port_fixture: setup_port_fixture
+    given.steps.harness_control: setup_harness_control
+    given.steps.precondition: setup_precondition_error_not_failure
+    when.operation: system_under_test_call
+    when.steps.sequence: ordered_system_under_test_calls
+    when.steps.parallel: concurrently_issued_system_under_test_calls
+    context: gate_invocation_context
+    expect: pytest_assertions
+    expect.observations.interface_action: post_call_observation_call
+    expect.observations.harness_observation: post_call_harness_observation
+    disposition.unresolved: unresolved_case_reported_never_passed
+    expect.observations.context: gate_invocation_context_of_the_observation_call
+    expect.group.count_where: exact_count_of_group_member_results_satisfying_every_where_clause
+    expect.presence: path_resolution_check_where_absence_is_a_value_not_an_error
+  rules:
+  - binding_declares_mapping
+  - binding_does_not_perform_lowering
+  - unresolved_case_never_renders_as_a_passing_or_skipped_success
+  - parallel_group_renders_as_concurrently_issued_calls_without_ordering_guarantee
+  - setup_precondition_failure_renders_as_error_never_as_assertion_failure
+  - value_references_resolve_from_recorded_step_results_only
+  - harness_controls_and_observations_render_only_through_the_product_declared_harness_surface
+  - context_renders_as_the_gate_invocation_context_of_its_step_and_never_as_request_payload
+- id: l9.binding/repository-operations-pyproject@1
+  class: target
+  source_ir: repository_operations_ir
+  target_ir: target_ir
+  target:
+    technology: toml
+    artifact: pyproject.toml
+    semantic_profile: python_project_metadata
+  maps:
+    package_identity: project_identity
+    version_declaration: project_version_or_dynamic_version
+    description: project_description
+    python_runtime_constraint: project_requires_python
+    dependency_intent: project_dependencies
+    optional_dependency_groups: project_optional_dependencies
+    cli_entrypoints: project_scripts
+    build_system: build_system
+    package_layout: package_discovery_configuration
+  rules:
+  - applies_only_when_python_ecosystem_is_resolved
+  - package_identity_must_resolve_from_authoritative_repository_or_product_input
+  - version_declaration_must_resolve_from_authoritative_versioning_intent
+  - build_backend_and_build_requirements_must_be_authoritatively_resolved
+  - dependency_ranges_and_groups_must_be_authoritatively_resolved
+  - observed_imports_must_not_invent_dependency_constraints
+  - projected_cli_entrypoint_must_be_authorized_and_observed_or_declared_build_output
+  - unresolved_required_project_metadata_fails_closed
+  - existing_pyproject_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
+- id: l9.binding/repository-operations-makefile@1
+  class: target
+  source_ir: repository_operations_ir
+  target_ir: target_ir
+  target:
+    technology: makefile
+    artifact: Makefile
+    semantic_profile: repository_operator_facade
+  maps:
+    build: build
+    test: test
+    validate: validate
+  rules:
+  - first_binding_version_renders_only_build_test_validate
+  - operation_must_be_resolved_and_applicable_before_target_is_emitted
+  - recipe_must_come_from_resolved_repository_operation_realization
+  - makefile_must_not_contain_unique_business_or_product_logic
+  - make_target_name_does_not_create_operation_semantics
+  - missing_unknown_blocked_or_not_applicable_operation_omits_target
+  - dummy_success_targets_are_forbidden
+  - existing_makefile_bytes_have_no_authority_or_preservation_privilege
+  - additional_operator_targets_require_a_successor_binding_version
+- id: l9.binding/python-gate-node@1
+  class: target
+  source_ir: implementation_ir
+  target_ir: target_ir
+  target:
+    technology: python
+    transport_technology: gate-sdk-transport
+    semantic_profile: gate_node_shell
+  applies_to:
+    product_kind: node
+  maps:
+    inbound_interface_action: gate_sdk_registered_action_handler
+    action_request_contract: handler_request_validation_against_the_declared_contract
+    consequential_operation: gate_runtime_idempotency_requirement
+    forbidden_action: absent_registration
+    inbound_port_implementation: bound_implementation_reference
+    outbound_port: bound_port_interface_reference
+    adapter_requirement: bound_adapter_implementation_reference
+    composition_root: gate_sdk_node_app_factory
+  rules:
+  - consumes_only_implementation_ir_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate
+  - every_registered_action_is_exactly_one_manifest_interfaces_action_and_every_manifest_action_is_registered
+  - registered_actions_are_reached_only_through_gate_sdk_transport
+  - every_manifest_effects_consequential_operation_requires_gate_runtime_idempotency
+  - forbidden_actions_are_never_registered
+  - port_and_adapter_implementations_are_bound_by_manifest_implementation_ref_and_verified_not_regenerated
+  - behavior_code_is_emitted_only_where_an_admitted_behavior_contract_determines_it
+  - unresolved_action_contract_effect_port_adapter_or_implementation_ref_fails_closed
+  - optional_port_without_a_declared_adapter_is_not_given_an_invented_adapter
+  - binding_emits_no_http_route_authentication_peer_url_or_routing_logic
+  - generated_artifacts_are_derived_and_never_semantic_authority
+  - final_conformance_is_required_before_generated_artifacts_count_as_realized
+  - existing_target_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
+- id: l9.binding/python-dependency-package@1
+  class: target
+  source_ir: implementation_ir
+  target_ir: target_ir
+  target:
+    technology: python
+    semantic_profile: dependency_package
+  applies_to:
+    product_kind: dependency
+  maps:
+    public_programmatic_surface: package_public_api_surface
+    inbound_port_implementation: bound_implementation_reference
+    outbound_port: bound_port_interface_reference
+    adapter_requirement: bound_adapter_implementation_reference
+    installable_artifact: l9.binding/repository-operations-pyproject@1
+  selection:
+    phase: selection
+    rule: Selection reads only declared paths of the resolved ProductManifest and admitted catalogs. It demands nothing
+      that only realization produces. An undecidable predicate is a typed unknown with an owner, never a selection.
+    product_kind:
+      path: product.kind
+      selected_when: equals dependency
+      otherwise: refused
+    kind_exception:
+      path: product.kind_exception_ref
+      selected_when: absent
+      otherwise: not_selected
+      protected_requirements_remain: Every product_kinds.yaml#kind_exception_model.protected_requirements entry the binding
+        maps (installable_artifact, public_programmatic_contract) stays in force as an unresolved realization; not
+        selecting this binding never discharges it.
+    gate_exposure:
+      grounded_in: product_kinds.yaml#kinds.dependency.forbidden
+      forbidden: implicit_gate_registration
+      selection_path: none
+      carried_as: unresolved_realization
+      protected_requirements_remain: No admitted ProductTopology path declares Gate registration (interfaces.actions is a
+        plain interface_entry_list), so Gate exposure is not a selection predicate. The dependency kind's forbidden
+        implicit_gate_registration stays in force on every outcome that is not refused, as an unresolved realization
+        requirement that only realization conformance discharges.
+    python_ecosystem:
+      resolved_when_any:
+      - path: technology.language_constraints
+        contains: technology_capabilities.yaml#technologies[python]
+      - path: build.target_binding_refs
+        contains: l9.binding/python-dependency-package@1
+      incompatible_when_any:
+      - path: technology.language_constraints
+        contains_a_technology_ref_other_than: technology_capabilities.yaml#technologies[python]
+      - path: build.target_binding_refs
+        contains_a_binding_other_than_this_one_whose_source_ir_is: implementation_ir
+      incompatible_result: incompatible_until_resolved
+      otherwise: unknown
+      unknown_code: python_ecosystem_unresolved
+      unknown_owner: identity.semantic_owner
+      not_resolved_by:
+      - deployment.artifact_forms
+      - deployment.deployment_unit
+      - distribution.artifact_forms
+      - consumption.public_entry_modes
+      not_resolved_by_reason: Free strings with no admitted vocabulary. Reading an ecosystem from them would be inference
+        from labels; they are carried as evidence only.
+    distribution_form:
+      status: unknown
+      unknown_code: artifact_form_vocabulary_unadmitted
+      unknown_owner: Quantum-L9/.github
+      reason: No admitted artifact-form vocabulary exists, so a declared artifact form neither selects nor refuses this
+        binding.
+  rules:
+  - consumes_only_l9_implementation_ir_v2_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate
+  - applies_only_to_a_resolved_manifest_of_product_kind_dependency_and_every_other_kind_is_refused
+  - the_package_public_api_surface_is_exactly_the_implementation_ir_interfaces_public_programmatic_surfaces
+  - installable_package_metadata_is_rendered_only_through_l9_binding_repository_operations_pyproject_at_1
+  - installable_artifact_is_realized_only_through_exactly_l9_binding_repository_operations_pyproject_at_1_and_only_when_this_bindings_python_ecosystem_predicate_resolves_otherwise_it_is_an_unresolved_realization
+  - selection_is_not_realization_and_no_operational_realization_is_claimed_before_independent_conformance
+  - emits_no_composition_root_process_entrypoint_or_lifecycle_control_because_the_consumer_owns_the_process_lifecycle
+  - emits_no_gate_sdk_transport_gate_registration_or_constellation_runtime_identity
+  - the_dependency_kinds_forbidden_implicit_gate_registration_stays_an_unresolved_realization_requirement_on_every_outcome_that_is_not_refused
+  - port_and_adapter_implementations_are_bound_by_manifest_implementation_ref_and_verified_not_regenerated
+  - behavior_code_is_emitted_only_where_an_admitted_behavior_contract_determines_it
+  - unresolved_contract_port_adapter_or_implementation_ref_fails_closed
+  - optional_port_without_a_declared_adapter_is_not_given_an_invented_adapter
+  - binding_emits_no_http_route_authentication_peer_url_or_routing_logic
+  - generated_artifacts_are_derived_and_never_semantic_authority
+  - final_conformance_is_required_before_generated_artifacts_count_as_realized
+  - existing_target_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
+- id: l9.binding/python-gate-node@2
+  class: target
+  source_ir: implementation_ir
+  target_ir: target_ir
+  target:
+    technology: python
+    transport_technology: gate-sdk-transport
+    semantic_profile: gate_node_shell
+  successor_of: l9.binding/python-gate-node@1
+  applies_to:
+    product_kind: node
+  maps:
+    inbound_interface_action: gate_sdk_registered_action_handler
+    action_request_contract: handler_request_validation_against_the_declared_contract
+    consequential_operation: gate_runtime_idempotency_requirement
+    forbidden_action: absent_registration
+    inbound_port_implementation: bound_implementation_reference
+    outbound_port: bound_port_interface_reference
+    adapter_requirement: bound_adapter_implementation_reference
+    composition_root: gate_sdk_node_app_factory
+    generated_behavior: l9.binding/python-behavior@1
+    generated_inbound_port: dispatch_of_each_routed_action_to_its_generated_behavior_callable
+    generated_inbound_adapter: generated_gate_sdk_handler_registration_of_the_routed_actions
+    generated_behavior_outbound_port: bound_port_object_injected_at_the_composition_root
+    behavior_request: payload_of_the_verified_transport_packet
+    behavior_context:
+      tenant_ref: tenant.org_id
+      principal_ref: tenant.actor
+      budget_ms: header.timeout_ms
+      idempotency_key: header.idempotency_key
+    behavior_context_rule: Each context field is read from the named field of the verified TransportPacket. A packet field
+      without a value is absent. authorization_ref is always absent, because the packet carries none.
+    behavior_outcome: The handler returns the outcome value as the response payload, unchanged. The outcome id, class and
+      reason code are not added to it, because the product's contracts own the payload.
+  rules:
+  - consumes_only_implementation_ir_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate
+  - every_registered_action_is_exactly_one_manifest_interfaces_action_and_every_manifest_action_is_registered
+  - registered_actions_are_reached_only_through_gate_sdk_transport
+  - every_manifest_effects_consequential_operation_requires_gate_runtime_idempotency
+  - forbidden_actions_are_never_registered
+  - outbound_port_and_adapter_implementations_and_those_of_an_inbound_port_that_serves_a_bound_action_are_bound_by_manifest_implementation_ref_and_verified_not_regenerated
+  - an_inbound_port_or_its_adapter_is_generated_exactly_when_every_action_routed_to_the_port_is_generable_and_the_manifest_gives_it_no_implementation_ref
+  - an_inbound_port_or_its_adapter_with_an_implementation_ref_whose_every_routed_action_is_generable_is_ambiguous_and_fails_closed
+  - an_inbound_port_that_serves_bound_and_generable_actions_keeps_its_bound_implementation_and_adapter_for_the_bound_actions_only
+  - an_action_with_a_behavior_contract_ref_is_realized_only_by_generated_behavior_and_never_by_a_bound_implementation
+  - generated_behavior_is_realized_only_through_l9_binding_python_behavior_at_1
+  - every_outbound_port_that_generated_behavior_calls_is_bound_and_otherwise_the_action_is_unresolved
+  - an_action_whose_behavior_contract_can_return_a_value_that_is_neither_a_record_nor_a_replay_is_refused
+  - behavior_code_is_emitted_only_where_an_admitted_behavior_contract_determines_it
+  - unresolved_action_contract_effect_port_adapter_or_implementation_ref_fails_closed
+  - optional_port_without_a_declared_adapter_is_not_given_an_invented_adapter
+  - binding_emits_no_http_route_authentication_peer_url_or_routing_logic
+  - generated_artifacts_are_derived_and_never_semantic_authority
+  - final_conformance_is_required_before_generated_artifacts_count_as_realized
+  - existing_target_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
+  - is_selected_only_when_named_explicitly_and_is_never_the_implied_choice_of_a_product_that_names_no_target_binding
+- id: l9.binding/python-dependency-package@2
+  class: target
+  source_ir: implementation_ir
+  target_ir: target_ir
+  target:
+    technology: python
+    semantic_profile: dependency_package
+  successor_of: l9.binding/python-dependency-package@1
+  applies_to:
+    product_kind: dependency
+  maps:
+    public_programmatic_surface: package_public_api_surface
+    inbound_port_implementation: bound_implementation_reference
+    outbound_port: bound_port_interface_reference
+    adapter_requirement: bound_adapter_implementation_reference
+    installable_artifact: l9.binding/repository-operations-pyproject@1
+    generated_behavior: l9.binding/python-behavior@1
+    generated_public_programmatic_surface: exported_generated_behavior_callable_named_by_the_surface_id
+    generated_inbound_port: exported_callables_of_the_surfaces_it_serves
+    generated_behavior_outbound_port: port_object_injected_by_the_consumer_at_the_call
+  selection:
+    phase: selection
+    rule: Selection reads only declared paths of the resolved ProductManifest and admitted catalogs. It demands nothing
+      that only realization produces. An undecidable predicate is a typed unknown with an owner, never a selection.
+    product_kind:
+      path: product.kind
+      selected_when: equals dependency
+      otherwise: refused
+    kind_exception:
+      path: product.kind_exception_ref
+      selected_when: absent
+      otherwise: not_selected
+      protected_requirements_remain: Every product_kinds.yaml#kind_exception_model.protected_requirements entry the binding
+        maps (installable_artifact, public_programmatic_contract) stays in force as an unresolved realization; not
+        selecting this binding never discharges it.
+    gate_exposure:
+      grounded_in: product_kinds.yaml#kinds.dependency.forbidden
+      forbidden: implicit_gate_registration
+      selection_path: none
+      carried_as: unresolved_realization
+      protected_requirements_remain: No admitted ProductTopology path declares Gate registration (interfaces.actions is a
+        plain interface_entry_list), so Gate exposure is not a selection predicate. The dependency kind's forbidden
+        implicit_gate_registration stays in force on every outcome that is not refused, as an unresolved realization
+        requirement that only realization conformance discharges.
+    python_ecosystem:
+      resolved_when_any:
+      - path: technology.language_constraints
+        contains: technology_capabilities.yaml#technologies[python]
+      - path: build.target_binding_refs
+        contains: l9.binding/python-dependency-package@2
+      incompatible_when_any:
+      - path: technology.language_constraints
+        contains_a_technology_ref_other_than: technology_capabilities.yaml#technologies[python]
+      - path: build.target_binding_refs
+        contains_a_binding_other_than_this_one_whose_source_ir_is: implementation_ir
+      incompatible_result: incompatible_until_resolved
+      otherwise: unknown
+      unknown_code: python_ecosystem_unresolved
+      unknown_owner: identity.semantic_owner
+      not_resolved_by:
+      - deployment.artifact_forms
+      - deployment.deployment_unit
+      - distribution.artifact_forms
+      - consumption.public_entry_modes
+      not_resolved_by_reason: Free strings with no admitted vocabulary. Reading an ecosystem from them would be inference
+        from labels; they are carried as evidence only.
+    distribution_form:
+      status: unknown
+      unknown_code: artifact_form_vocabulary_unadmitted
+      unknown_owner: Quantum-L9/.github
+      reason: No admitted artifact-form vocabulary exists, so a declared artifact form neither selects nor refuses this
+        binding.
+  rules:
+  - consumes_only_l9_implementation_ir_v3_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate
+  - applies_only_to_a_resolved_manifest_of_product_kind_dependency_and_every_other_kind_is_refused
+  - the_package_public_api_surface_is_exactly_the_implementation_ir_interfaces_public_programmatic_surfaces
+  - installable_package_metadata_is_rendered_only_through_l9_binding_repository_operations_pyproject_at_1
+  - installable_artifact_is_realized_only_through_exactly_l9_binding_repository_operations_pyproject_at_1_and_only_when_this_bindings_python_ecosystem_predicate_resolves_otherwise_it_is_an_unresolved_realization
+  - selection_is_not_realization_and_no_operational_realization_is_claimed_before_independent_conformance
+  - emits_no_composition_root_process_entrypoint_or_lifecycle_control_because_the_consumer_owns_the_process_lifecycle
+  - emits_no_gate_sdk_transport_gate_registration_or_constellation_runtime_identity
+  - the_dependency_kinds_forbidden_implicit_gate_registration_stays_an_unresolved_realization_requirement_on_every_outcome_that_is_not_refused
+  - port_and_adapter_implementations_are_bound_by_manifest_implementation_ref_and_verified_not_regenerated_except_a_generated_inbound_port
+  - an_inbound_port_is_generated_exactly_when_every_surface_it_serves_is_generable_and_the_manifest_gives_it_no_implementation_ref
+  - an_outbound_port_that_generated_behavior_calls_is_injected_by_the_consumer_and_a_bound_implementation_of_it_is_offered_and_never_constructed
+  - generated_behavior_is_realized_only_through_l9_binding_python_behavior_at_1
+  - every_generable_public_programmatic_surface_is_exported_as_one_generated_callable_named_by_its_id_and_an_id_that_is_not_a_python_identifier_is_refused
+  - a_public_programmatic_surface_with_a_behavior_contract_ref_is_never_realized_by_a_bound_implementation
+  - a_public_programmatic_surface_without_a_behavior_contract_ref_is_realized_as_l9_binding_python_dependency_package_at_1_realizes_it
+  - behavior_code_is_emitted_only_where_an_admitted_behavior_contract_determines_it
+  - unresolved_contract_port_adapter_or_implementation_ref_fails_closed
+  - optional_port_without_a_declared_adapter_is_not_given_an_invented_adapter
+  - binding_emits_no_http_route_authentication_peer_url_or_routing_logic
+  - generated_artifacts_are_derived_and_never_semantic_authority
+  - final_conformance_is_required_before_generated_artifacts_count_as_realized
+  - existing_target_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
+  - is_selected_only_when_named_explicitly_and_is_never_the_implied_choice_of_a_product_that_names_no_target_binding
+- id: l9.binding/python-behavior@1
+  class: target
+  source_ir: behavior_contract
+  target_ir: target_ir
+  schema_ref: l9.schema/behavior-contract@1
+  target:
+    technology: python
+    semantic_profile: behavior_module
+  maps:
+    callable:
+      form: One module-level function for one document. It is async def when the document declares a port and def when it
+        declares none. Its parameters are keyword-only and each is present only when the document uses it, in the order
+        request, context, ports.
+      request: The JSON request as json.loads returns it, present when an input is from request.
+      context: A mapping from context field name to value, present when an input is from context. A missing key is absent.
+      ports: A mapping from port_ref to an injected object, present when the document declares a port. Before it binds the
+        inputs the callable resolves the method named by every declared operation. A missing port_ref or method raises
+        TypeError, because no port has been called.
+      returns: A NamedTuple with exactly the fields outcome, outcome_class, reason_code, contract and value. outcome is the
+        outcome id, outcome_class its class, reason_code its reason_code or None, contract result or problem, and value the
+        result.
+    absent: A sentinel object private to the module. It is never None, never passed to a port and never returned.
+    'null': None.
+    sorts:
+      bool: isinstance(v, bool).
+      int: isinstance(v, int) and not isinstance(v, bool). 1.0 is a float and is refused, never converted.
+      string: isinstance(v, str) and no code point from U+D800 to U+DFFF.
+      enum: A string, as above, that equals one of the declared values.
+      digest: A str that matches (?:sha256:)?[0-9a-f]{64} with re.fullmatch.
+      opaque: None, a bool, an int, a finite float, a string as above, a list of such values, or a dict from such strings to
+        such values. Anything else is refused, a tuple or another object included. The check is iterative, so depth raises
+        nothing.
+    input_binding:
+      path: One lookup per segment, starting at the request or context. A missing key, or a None where a dict is needed,
+        gives absent. Any other value where a dict is needed selects invalid_input.
+      check: An absent value is accepted only when the input is optional, None only when it is nullable, and any other value
+        only when its sort check holds. Otherwise the callable returns the invalid_input outcome before any port is called.
+    nodes:
+      const: The literal.
+      sym: The value as a str.
+      var: The bound local value.
+      op: The operator below.
+    operators:
+      and: a and b, left to right with short circuit.
+      or: a or b, left to right with short circuit.
+      not: not a.
+      eq: a == b. Both operands have one checked sort, so True never meets 1.
+      ne: a != b.
+      lt: a < b.
+      le: a <= b.
+      gt: a > b.
+      ge: a >= b.
+      add: The sum of the operands. int has no bound and never wraps.
+      sub: a - b.
+      ite: b if a else c. Only the chosen value is evaluated.
+    predicates:
+      is_present: v is not the absent sentinel.
+      is_null: v is None.
+    digest:
+      projection_engine_canonical_json: json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) encoded
+        as UTF-8.
+      rfc8785: The RFC 8785 serialization of the value. Keys are sorted by UTF-16 code units, numbers have their ECMAScript
+        form and strings the escapes of RFC 8785 section 3.2.2.2. json.dumps does not realize it. The serializer is generated
+        code or a runtime dependency the product declares, and it reproduces the vectors of RFC 8785.
+      prefixed: '"sha256:" + hashlib.sha256(data).hexdigest().'
+      bare: hashlib.sha256(data).hexdigest().
+      undigestible: Before it serializes for rfc8785, the callable tests every int of the value, at any depth, for a magnitude
+        above 2**53 - 1. One such int selects the undigestible target and no digest is computed.
+    values:
+      record: A new dict with the members in the written order. A member whose value is the absent sentinel is left out.
+      list: A new list in the written order.
+      unchanged: An opaque value is the object that was received. The module mutates no value it received.
+    steps:
+      derive: A local assignment.
+      read: One port call. The outcome mapped to continue binds its fields, a missing optional field as absent. Every other
+        outcome returns through its target.
+      guard: if not require, then return through otherwise.
+      finish: Return through the target after the last step.
+    port_call:
+      form: The method of the injected object that has the name of the operation, called once with one keyword argument for
+        each parameter in the declared order. An absent argument is left out of the call and a null one is None.
+      writes: A commit receives one more keyword argument, writes, a tuple of (record, fields) pairs in the declared order.
+        fields is a dict from field name to value in the declared order, without absent fields.
+      await: An awaitable return value is awaited once.
+      answer: A tuple of exactly two items, the operation outcome as a str and a dict from field name to value.
+      answered: The outcome is declared for the operation, every field that is not optional is a key, None stands only for a
+        nullable field, and every other value passes its sort check. Other keys are ignored.
+      unanswered: An Exception raised by the call, the await or the check, or an answer that is not answered as above. A read then takes its first declared outcome of class unavailable, and a commit or external operation its
+        first declared outcome of class unknown. It is never success, never not_committed or not_performed, and the call is
+        never repeated.
+      not_caught: A BaseException that is not an Exception, such as a cancellation, passes through. The callable then returns
+        nothing, and an effect that was in flight is unknown to its caller.
+    parameter_roles:
+      value: The keyword argument, nothing else.
+      condition: The keyword argument, nothing else. The port decides it inside the commit; the module compares nothing.
+      identity: The keyword argument, nothing else. The port rejects the duplicate; the module keeps no record of a call.
+    effects:
+      atomic: The one port call with writes. The module opens no transaction and makes no other call after it.
+      external: The one port call. The module makes no other call after it.
+      outcome_map: The returned operation outcome selects the document outcome. Its fields are the effect variables.
+    outcomes:
+      result: The value of the outcome, built when the outcome is selected.
+      replay: The opaque variable, unchanged. Its stored class is not read.
+      success: outcome_class success.
+      refusal: outcome_class refusal with its reason_code. It is returned, never raised.
+      unavailable: outcome_class unavailable with its reason_code. It is returned, never raised.
+      unknown: outcome_class unknown with its reason_code. It is returned, never raised.
+    idempotency:
+      gate_runtime: No code. The Gate runtime deduplicates before the callable runs.
+      operation_identity: No code beyond the identity argument.
+      none: No code.
+  rules:
+  - applies_to_no_product_kind_by_itself_and_only_where_a_selected_target_binding_maps_generated_behavior_to_it
+  - is_never_the_target_binding_of_an_implementation_ir_or_a_product
+  - consumes_only_a_document_that_the_reference_check_of_its_schema_accepts_and_that_supports_generable
+  - every_construct_of_the_document_is_emitted_exactly_as_mapped_and_an_unmapped_construct_fails_closed
+  - adds_no_guard_effect_outcome_default_retry_or_compensation_the_document_does_not_state
+  - behavior_is_the_same_for_every_product_kind
+  - a_parameter_or_operation_name_that_is_a_python_keyword_is_refused_and_never_renamed
+  - the_module_has_no_effect_on_import_and_keeps_no_state_between_calls
+  - the_module_reads_no_clock_random_source_environment_file_or_network_and_imports_no_product_code
+  - the_module_emulates_no_commit_transaction_lock_or_deduplication
+  - the_module_logs_nothing_and_exposes_no_request_port_or_result_value_except_as_mapped
+  - binding_emits_no_http_route_authentication_peer_url_or_routing_logic
+  - generated_artifacts_are_derived_and_never_semantic_authority
+  - final_conformance_is_required_before_generated_artifacts_count_as_realized
+  - existing_target_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
+- id: l9.binding/provider/mongodb@1
+  class: provider
+  provider:
+    technology: mongodb
+    semantic_ownership:
+      implied: false
+  fact_source:
+    kind: vendor_documentation
+    documentation: MongoDB Database Manual, https://www.mongodb.com/docs/manual/ (version selector "Version 9.0 (current)")
+    retrieved: '2026-11-11'
+    quotes_rematched_against_raw_page_html: '2026-11-12'
+  server_version_range:
+    min_inclusive: '9.0'
+    max_exclusive: '9.1'
+    basis: >
+      Every fact below was read from the manual's current line, labelled Version
+      9.0 on the retrieval date. Other server lines are Unknown until their own
+      documentation is cited; deployments outside the range are
+      incompatible_until_resolved for every token.
+  deployment_profiles:
+    - standalone
+    - replica_set
+    - sharded_cluster
+  rules:
+    - provider_does_not_become_semantic_owner
+    - every_fact_names_a_defined_token_or_alias
+    - a_provided_fact_cites_vendor_documentation_with_a_verbatim_quote
+    - an_inferred_fact_is_labelled_inference_from_vendor_statements
+    - a_fact_without_vendor_citation_is_unknown
+    - runtime_qualification_is_a_separate_obligation_and_never_part_of_the_fact
+  facts:
+    transactions:
+      status: provided
+      fact_basis: vendor_statement
+      requires_deployment: [replica_set, sharded_cluster]
+      preconditions:
+        - featureCompatibilityVersion at least 4.0 on a replica set and 4.2 on a sharded cluster
+        - a transaction runs for less than transactionLifetimeLimitSeconds (60 s by default) or is aborted
+      citations:
+        - url: https://www.mongodb.com/docs/manual/core/transactions/
+          quote: MongoDB supports distributed transactions, including transactions on replica sets and sharded clusters.
+        - url: https://www.mongodb.com/docs/manual/core/transactions-production-consideration/
+          quote: MongoDB standalone deployments do not support transactions.
+        - url: https://www.mongodb.com/docs/manual/core/transactions-production-consideration/
+          quote: the featureCompatibilityVersion for all members of the deployment must be at least
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/transactions@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+    conditional_updates:
+      status: provided
+      fact_basis: vendor_statement
+      requires_deployment: []
+      caveats:
+        - the predicate must include the expected current value; a filter on the identifier alone loses concurrent updates
+      citations:
+        - url: https://www.mongodb.com/docs/manual/core/write-operations-atomicity/
+          quote: In MongoDB, write operations are atomic on the single-document level, even if modifying multiple values.
+        - url: https://www.mongodb.com/docs/manual/core/write-operations-atomicity/
+          quote: include the expected current value in the update filter
+        - url: https://www.mongodb.com/docs/manual/reference/command/findAndModify/
+          quote: When modifying a single document, both findAndModify and the updateOne() method atomically update the document.
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/conditional-updates@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+    snapshot_isolation:
+      status: provided
+      fact_basis: inference_from_vendor_statements
+      inference: >
+        The vendor does not use the term snapshot isolation. Snapshot reads of
+        majority-committed data at one point in time, together with a write
+        conflict abort when a document modified outside the transaction is
+        later modified inside it, match the token's guarantee.
+      requires_deployment: [replica_set, sharded_cluster]
+      preconditions:
+        - transaction read concern "snapshot"
+        - the transaction commits with write concern "majority"
+      citations:
+        - url: https://www.mongodb.com/docs/manual/reference/read-concern-snapshot/
+          quote: provides its guarantees only if the transaction commits with write concern "majority"
+        - url: https://www.mongodb.com/docs/manual/reference/read-concern-snapshot/
+          quote: returns majority-committed data as it appears across shards from a specific single point in time in the recent past.
+        - url: https://www.mongodb.com/docs/manual/core/transactions-production-consideration/
+          quote: the transaction aborts because of a write conflict
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/snapshot-isolation@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+    serializable_isolation:
+      status: unknown
+      fact_basis: none
+      note: >
+        The vendor claims serializability only for single-document operations on
+        a replica set in the absence of rollback, and states nothing about
+        multi-document transactions or write skew.
+      citations:
+        - url: https://www.mongodb.com/docs/manual/core/read-isolation-consistency-recency/
+          quote: is serializable only in the absence of a rollback
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/serializable-isolation@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+    replicated_durable_commit:
+      status: provided
+      fact_basis: vendor_statement
+      requires_deployment: [replica_set, sharded_cluster]
+      preconditions:
+        - write concern "majority" set at the transaction level, not per operation
+      caveats:
+        - 'j: true alone does not prevent rollback after a primary failover'
+        - 'w: 1 writes can be rolled back if the primary steps down before replication'
+      citations:
+        - url: https://www.mongodb.com/docs/manual/reference/write-concern/
+          quote: have durably written the change to their local oplog
+        - url: https://www.mongodb.com/docs/manual/reference/write-concern/
+          quote: you set the write concern at the transaction level, not at the individual operation level
+        - url: https://www.mongodb.com/docs/manual/core/transactions/
+          quote: 'applies w: "majority" as the write concern when retrying'
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/replicated-durable-commit@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+    commit_outcome_unknown_signal:
+      status: provided
+      fact_basis: vendor_statement
+      requires_deployment: [replica_set, sharded_cluster]
+      provider_signal:
+        ambiguous_commit: error label UnknownTransactionCommitResult
+        retryable_abort: error label TransientTransactionError
+      caveats:
+        - the core transaction API retries neither label; the callback API may retry and run the callback more than once
+      citations:
+        - url: https://www.mongodb.com/docs/manual/core/transactions-in-applications/
+          quote: To retry the commit operation if the commit encounters an UnknownTransactionCommitResult error.
+        - url: https://www.mongodb.com/docs/manual/core/transactions-in-applications/
+          quote: associated with the label "TransientTransactionError"
+        - url: https://www.mongodb.com/docs/languages/python/pymongo-driver/current/crud/transactions/
+          quote: this method may retry the commit or the entire transaction, which may invoke the callback multiple times by a single call to with_transaction().
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/commit-outcome-unknown-signal@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+    server_authoritative_time_in_update_expressions:
+      status: provided
+      fact_basis: vendor_statement
+      requires_deployment: []
+      citations:
+        - url: https://www.mongodb.com/docs/manual/reference/aggregation-variables/
+          quote: returns the same value for all members of the deployment
+        - url: https://www.mongodb.com/docs/manual/tutorial/update-documents-with-aggregation-pipeline/
+          quote: The operation uses the aggregation variable NOW for the current datetime.
+        - url: https://www.mongodb.com/docs/manual/reference/method/db.collection.updateOne/
+          quote: The aggregation variable NOW resolves to the current datetime value and remains the same throughout the pipeline.
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/server-time-update-expressions@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+    server_authoritative_time_in_query_filters:
+      status: unknown
+      fact_basis: none
+      note: >
+        No vendor page read shows the server time variable inside a query filter
+        through $expr. It stays Unknown until a vendor citation or a passing
+        live receipt is recorded.
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/server-time-query-filters@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+    unique_key:
+      status: provided
+      fact_basis: vendor_statement
+      requires_deployment: []
+      provider_signal:
+        duplicate_key: error code 11000 DuplicateKey
+      citations:
+        - url: https://www.mongodb.com/docs/manual/core/index-unique/
+          quote: A unique index ensures that the indexed fields do not store duplicate values
+        - url: https://www.mongodb.com/docs/manual/reference/error-codes/
+          quote: 11000 DuplicateKey
+        - url: https://www.mongodb.com/docs/manual/reference/command/findAndModify/
+          quote: Upserts can create duplicate documents, unless there is a unique index to prevent duplicates.
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/unique-key@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+    change_notifications:
+      status: provided
+      fact_basis: vendor_statement
+      requires_deployment: [replica_set, sharded_cluster]
+      citations:
+        - url: https://www.mongodb.com/docs/manual/changestreams/
+          quote: 'Change streams are available for replica sets and sharded clusters:'
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/change-notifications@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+    document_storage:
+      status: unknown
+      fact_basis: none
+      note: No vendor citation was recorded for this token.
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/document-storage@1
+        deployment_profiles: [replica_set]
+        status: not_executed
+- id: l9.binding/validation/local-sat-law-ir@1
+  class: validation
+  family: LocalSATBinding
+  solver_ref: logic-sat/v1
+  stage: laws
+  source_ir: law_ir
+  schema_ref: l9.schema/law-ir@1
+  provider:
+    placement: compiler_local
+    candidate: Z3 SMT solver, Python binding (PyPI z3-solver)
+    version: UNRESOLVED
+    pin_rule: The provider is pinned by exact version and artifact digest in the compiler's own lock before this
+      binding is selectable; an unpinned or floating provider is not this binding.
+    semantic_ownership:
+      implied: false
+  required_capabilities:
+    decides_qf_lia_bounded:
+      status: unknown
+      fact_basis: none
+    returns_model_on_sat:
+      status: unknown
+      fact_basis: none
+    reports_unknown_on_resource_limit:
+      status: unknown
+      fact_basis: none
+    deterministic_for_identical_input_and_version:
+      status: unknown
+      fact_basis: none
+  capability_rule: Every required capability is unknown at this revision, so the binding is
+    incompatible_until_resolved (compatibility.unknown_capability). Each capability is resolved only by a vendor
+    citation recorded the way l9.binding/provider/mongodb@1 records its facts, plus an executed runtime
+    qualification; neither exists yet.
+  encoding:
+    input: An l9.law-ir/v1 document that l9.schema/law-ir@1 accepts. A rejected document is INVALID and is never sent.
+    lowering: Each query is encoded exactly as law_ir.schema.yaml#query_kinds states. The lowering lives in the
+      compiler, produces provider input only, and never rewrites the law IR.
+    result_mapping: law_ir.schema.yaml#result_mapping. unknown, timeout and resource limit are UNKNOWN, never PASS.
+  receipt: l9.receipt/validation@1, one per query, with validator_or_solver_ref logic-sat/v1 plus this binding id and
+    the pinned provider version.
+  rules:
+  - provider_does_not_become_semantic_owner
+  - binding_does_not_change_validation_semantics
+  - validation_is_observational_and_does_not_repair_the_law_ir
+  - the_provider_runs_inside_the_compiler_process_and_reaches_no_network_gate_or_reasoning_plane_participant
+  - an_unpinned_or_unqualified_provider_leaves_stage_7_validation_unknown
+  - this_binding_is_not_a_reasoning_plane_capability
+  - the_binding_may_only_narrow_a_law_ir_result_to_unknown_and_never_reinterprets_sat_unsat_or_a_verdict
+
+validation_binding_families:
+- LocalSATBinding
+- GraphConstraintBinding
+- SchemaBinding
+- FixtureBinding
+- ConformanceBinding
+compatibility:
+  provider: RequiredCapabilities ⊆ ProviderCapabilities
+  target: RequiredTargetCapabilities ⊆ TargetCapabilities
+  unknown_capability: incompatible_until_resolved
+  optimization_permitted_only_after_compatibility: true
+  provider_does_not_become_semantic_owner: true
+  binding_selection_does_not_transform_source_ir: true

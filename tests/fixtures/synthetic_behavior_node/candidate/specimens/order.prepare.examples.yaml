@@ -1,0 +1,104 @@
+# Hand-written expectations. No implementation computed them.
+document: order.prepare.yaml
+digests: []
+examples:
+- id: prepared
+  why: 6 used and 4 requested reach the limit of 10 exactly.
+  context: &context {tenant_ref: tenant-a, principal_ref: user-1}
+  request: &request {order_id: order-1, account_id: acc-1, units: 4, session: {generation: 3}}
+  calls:
+  - &account
+    port_ref: example.port/order-store
+    operation: read_account
+    arguments: &account_arguments {tenant: tenant-a, account_id: acc-1}
+    answer: {outcome: found, fields: {used: 6, limit: 10, generation: 3}}
+  - port_ref: example.port/order-store
+    operation: commit_intent
+    arguments: &commit_arguments {tenant: tenant-a, order_id: order-1, account_id: acc-1, expected_used: 6, expected_generation: 3}
+    writes: &writes
+    - {record: account, fields: {used: 10}}
+    - {record: intent, fields: {state: prepared, units: 4, call_identity: order-1}}
+    answer: {outcome: committed, fields: {}}
+  expect: {outcome: prepared, outcome_class: success, reason_code: null, contract: result, value: {order_id: order-1, state: prepared, units: 4}}
+- id: already_prepared
+  why: The order was prepared before with 2 units. The stored intent is reported and nothing more is reserved.
+  context: *context
+  request: *request
+  calls:
+  - *account
+  - {port_ref: example.port/order-store, operation: commit_intent, arguments: *commit_arguments, writes: *writes, answer: {outcome: order_known, fields: {state: settled, units: 2}}}
+  expect: {outcome: already_prepared, outcome_class: success, reason_code: null, contract: result, value: {order_id: order-1, state: settled, units: 2}}
+- id: invalid_request
+  why: Zero units is refused by the first guard, before any port is called.
+  context: *context
+  request: {order_id: order-1, account_id: acc-1, units: 0, session: {generation: 3}}
+  calls: []
+  expect: &invalid {outcome: invalid_request, outcome_class: refusal, reason_code: INVALID_REQUEST, contract: problem, value: {code: INVALID_REQUEST}}
+- id: session_is_not_an_object
+  why: The path session.generation passes a value that is neither an object nor null.
+  context: *context
+  request: {order_id: order-1, account_id: acc-1, units: 4, session: three}
+  calls: []
+  expect: *invalid
+- id: session_is_null
+  why: A path through null is absent, and the generation is required.
+  context: *context
+  request: {order_id: order-1, account_id: acc-1, units: 4, session: null}
+  calls: []
+  expect: *invalid
+- id: account_missing
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/order-store, operation: read_account, arguments: *account_arguments, answer: {outcome: missing, fields: {}}}
+  expect: {outcome: account_missing, outcome_class: refusal, reason_code: ACCOUNT_MISSING, contract: problem, value: {code: ACCOUNT_MISSING, order_id: order-1}}
+- id: generation_stale
+  why: The session is one generation behind and the limit would also be exceeded. The generation is decided first.
+  context: *context
+  request: {order_id: order-1, account_id: acc-1, units: 5, session: {generation: 2}}
+  calls:
+  - *account
+  expect: {outcome: generation_stale, outcome_class: refusal, reason_code: GENERATION_STALE, contract: problem, value: {code: GENERATION_STALE, order_id: order-1}}
+- id: limit_exceeded
+  context: *context
+  request: {order_id: order-1, account_id: acc-1, units: 5, session: {generation: 3}}
+  calls:
+  - *account
+  expect: {outcome: limit_exceeded, outcome_class: refusal, reason_code: LIMIT_EXCEEDED, contract: problem, value: {code: LIMIT_EXCEEDED, order_id: order-1, available: 4}}
+- id: store_unavailable
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/order-store, operation: read_account, arguments: *account_arguments, answer: {outcome: store_unavailable, fields: {}}}
+  expect: {outcome: store_unavailable, outcome_class: unavailable, reason_code: STORE_UNAVAILABLE, contract: problem, value: {code: STORE_UNAVAILABLE, order_id: order-1}}
+- id: account_moved
+  why: The used total or the generation changed after the read. The commit's conditions decide.
+  context: *context
+  request: *request
+  calls:
+  - *account
+  - {port_ref: example.port/order-store, operation: commit_intent, arguments: *commit_arguments, writes: *writes, answer: {outcome: account_moved, fields: {}}}
+  expect: {outcome: account_moved, outcome_class: refusal, reason_code: ACCOUNT_MOVED, contract: problem, value: {code: ACCOUNT_MOVED, order_id: order-1}}
+- id: aborted
+  context: *context
+  request: *request
+  calls:
+  - *account
+  - {port_ref: example.port/order-store, operation: commit_intent, arguments: *commit_arguments, writes: *writes, answer: {outcome: aborted, fields: {}}}
+  expect: {outcome: aborted, outcome_class: unavailable, reason_code: COMMIT_ABORTED, contract: problem, value: {code: COMMIT_ABORTED, order_id: order-1}}
+- id: undecided
+  context: *context
+  request: *request
+  calls:
+  - *account
+  - {port_ref: example.port/order-store, operation: commit_intent, arguments: *commit_arguments, writes: *writes, answer: {outcome: undecided, fields: {}}}
+  expect: &undecided {outcome: undecided, outcome_class: unknown, reason_code: COMMIT_UNDECIDED, contract: problem, value: {code: COMMIT_UNDECIDED, order_id: order-1}}
+- id: reserve_answers_with_a_wrong_sort
+  unanswered_effect: reserve
+  why: The state is not a declared value, so the answer says nothing that can be trusted.
+  context: *context
+  request: *request
+  calls:
+  - *account
+  - {port_ref: example.port/order-store, operation: commit_intent, arguments: *commit_arguments, writes: *writes, answer: {outcome: order_known, fields: {state: archived, units: 2}}}
+  expect: *undecided

@@ -1,0 +1,91 @@
+schema: l9.semantic-compiler.carried-candidate/v1
+source:
+  repository: Quantum-L9/.github
+  branch: agent/claude-code/sce-br01-fs3
+  commit: 4988dfb7d717a4b122f465e77fd3f2ca3aba6127
+  authority_status: candidate_not_admitted
+files:
+  semantics/behavior_contract.schema.yaml:
+    source: semantics/behavior_contract.schema.yaml
+    git_blob_sha1: 694d629fe8612afff9f5e32fd4afabac9be459a6
+    sha256: sha256:09c2e67216598e3bd6ec1566f80ee215119c92fc1a8a4aeaddccca5cd7b8c211
+  semantics/binding_catalog.yaml:
+    source: semantics/binding_catalog.yaml
+    git_blob_sha1: 52c8918407245055cbded2511eb0cb421cc9b55b
+    sha256: sha256:03ab2deac9c7079c3a235a5f49e6c39882bdaab241718e3b0add9135de069fb3
+  semantics/product_topology.schema.yaml:
+    source: semantics/product_topology.schema.yaml
+    git_blob_sha1: b6606fd4b5fa7e3ed4d844b705bc59d14f9b30be
+    sha256: sha256:2ea129fc4cc78414be520b7617224cbbbda4b817a825de311fa8db1128d33ef5
+  falsifying/base.atomic.yaml:
+    source: docs/candidates/sce-br01-fs3/falsifying/base.atomic.yaml
+    git_blob_sha1: 2ed2acac34d6ee33cfe081362620f21718749c80
+    sha256: sha256:b21959ec9bdd2795c4e9f1ccdcfe158d42259f8ea0d74b7d0dc851e25800d3f1
+  falsifying/base.external.yaml:
+    source: docs/candidates/sce-br01-fs3/falsifying/base.external.yaml
+    git_blob_sha1: 607f3abafe758f318c823f1816fef9dbcd27fcd5
+    sha256: sha256:f1d0d1dad333380e09bcbda9c04ff08f3134b7099132460053ccff35a3eb370d
+  falsifying/base.pure.yaml:
+    source: docs/candidates/sce-br01-fs3/falsifying/base.pure.yaml
+    git_blob_sha1: 75fae1aba901c5544e2ab1d46d121560a9bf2ee7
+    sha256: sha256:d610571b6fbc07019dec2cda5dd7fcf80ee5315c72162a34d86d8198e4a78b74
+  falsifying/cases.yaml:
+    source: docs/candidates/sce-br01-fs3/falsifying/cases.yaml
+    git_blob_sha1: c65d8191530b3bde9c15968ba15e95a25fdc0532
+    sha256: sha256:acce2031545d5c5b4a9c295dd4b701cb7eea3226b7b78148f9e8ecfa7a337d1f
+  specimens/coverage.judge.examples.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/coverage.judge.examples.yaml
+    git_blob_sha1: b0be267f76d344df2d0aee99e8fc8fba9b120a0f
+    sha256: sha256:8813a1962b5af09362785f19671b0224c65400c3e0cd3d4ba738d5175d70b95d
+  specimens/coverage.judge.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/coverage.judge.yaml
+    git_blob_sha1: e7ff197e558b78d863d41a18c9ae597721154974
+    sha256: sha256:3cb3f9f8b25c0e1a7ccb3beb66a537e27dd44e89a7ac5b076a8a3e2972c3a351
+  specimens/index.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/index.yaml
+    git_blob_sha1: b834cf185289f3427d6741777dcea6543107ad11
+    sha256: sha256:ddd54a364d61b991b49c2123fad8103e6f2cc3f133fa982e23f1dbbc1c679c22
+  specimens/order.perform.examples.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/order.perform.examples.yaml
+    git_blob_sha1: 8f027ee4aae18d2840d5d42d4f3405cfbac8405c
+    sha256: sha256:f1bdb0dc341a3ec18cb4a4fc3eedfa611cad8bf3f0c80262f6ad5b5541bd3dd1
+  specimens/order.perform.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/order.perform.yaml
+    git_blob_sha1: af41df5c946a6a48b6aa8fb197c9f464d16488c1
+    sha256: sha256:ab4383808b2fa13ec6ec369068b22906ffc1dad59b9547959c585b2a36dd36e8
+  specimens/order.prepare.examples.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/order.prepare.examples.yaml
+    git_blob_sha1: fecd696500853662cc366b6ff6391e706b3cd5fc
+    sha256: sha256:cbe4281c2141e6b1279c2df90dd410c9ba0dedf4dc9dc5decf5589cb21e21289
+  specimens/order.prepare.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/order.prepare.yaml
+    git_blob_sha1: 2c71ae0ea5e9d860b73eff6588b1ede732d5080b
+    sha256: sha256:b99d1c904d992fa42b19c4578b2186b3a0e319956c2113ab76579cda844ab09d
+  specimens/order.settle.examples.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/order.settle.examples.yaml
+    git_blob_sha1: b056b7f042f59789fe6392eff83e9bc1af1afdd8
+    sha256: sha256:ac24a3e79f99f6084b721c693990c611444a3ad83c85441622c2f595ee9d6c9c
+  specimens/order.settle.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/order.settle.yaml
+    git_blob_sha1: 9cfcc86fc0aba8a3e6aa7b79a8d42cf5d54b814e
+    sha256: sha256:05bc27edc24582f2bd792effa4742bd29baeed62df355e3fc609abef6f38f611
+  specimens/slot.reconcile.examples.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/slot.reconcile.examples.yaml
+    git_blob_sha1: ea2050d866db498ad8a674435c2966d95d09beca
+    sha256: sha256:89f88d2f4269cc482406d0e3f33c545fc66383aeee6f86686df8bba951b694e8
+  specimens/slot.reconcile.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/slot.reconcile.yaml
+    git_blob_sha1: 9825aa7c6f8959a4b7867eafae6f4343c978d813
+    sha256: sha256:199222a862c6a96e9e0a6a777024e983e1dcbadf621232e64e90264ac8b91935
+  specimens/slot.revise.examples.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/slot.revise.examples.yaml
+    git_blob_sha1: bb34eab2bc46d827583ee724119e0bda23799322
+    sha256: sha256:4b43301b54e175dfc0df51fc853bf96a403d40dedd9a71fa088a0a5965ee8be8
+  specimens/slot.revise.yaml:
+    source: docs/candidates/sce-br01-fs3/specimens/slot.revise.yaml
+    git_blob_sha1: 71a79ba74471799f0b2e38581597277e21d8b0eb
+    sha256: sha256:1b122ab7be6c5eb63bc37675cea8a6b85194482a098618517db679aeb65e92f4
+  behavior_contract_cases.py:
+    source: scripts/behavior_contract_cases.py
+    git_blob_sha1: d8db909a719f7cf47539d05240ccd93845b1934a
+    sha256: sha256:043cf3162f873c8fa641b29c5c8528b7c9084d2600eb144417dab6c95ec7f496

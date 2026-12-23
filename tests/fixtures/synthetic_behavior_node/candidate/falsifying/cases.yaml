@@ -1,0 +1,929 @@
+# Falsifying cases of l9.schema/behavior-contract@1. scripts/behavior_contract_cases.py turns a case into its document text:
+# the base document with the edits applied in order. That document breaks exactly the named rule. structural is a refusal by
+# the schema's shape. generable asks whether the document's own content may support a generable disposition; without it the
+# document is judged only for validity.
+cases:
+- id: field-unknown-at-top
+  rule: every_object_carries_only_the_fields_this_schema_names_and_an_unknown_field_is_invalid
+  base: base.atomic.yaml
+  change: A top-level field retries is added.
+  edits: [{set: [retries], value: 3}]
+- id: field-unknown-in-effect
+  rule: every_object_carries_only_the_fields_this_schema_names_and_an_unknown_field_is_invalid
+  base: base.atomic.yaml
+  change: The effect gains a field retry.
+  edits: [{set: [effects, 0, retry], value: {times: 3}}]
+- id: limits-nesting
+  rule: the_document_nests_and_grows_within_the_limits_enforcement_states
+  base: base.atomic.yaml
+  change: A condition is wrapped in 140 negations, which nests the document deeper than 256 levels.
+  edits: [{nest: [steps, 2, guard, require], times: 140}]
+- id: limits-size
+  rule: the_document_nests_and_grows_within_the_limits_enforcement_states
+  base: base.atomic.yaml
+  change: Repeated YAML aliases make a short text a document of more than 50000 nodes.
+  edits:
+  - find: 'unresolved: []'
+    replace: |-
+      unresolved:
+      - &a0 [x, x, x, x, x, x, x, x, x, x]
+      - &a1 [*a0, *a0, *a0, *a0, *a0, *a0, *a0, *a0, *a0, *a0]
+      - &a2 [*a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1]
+      - &a3 [*a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2]
+      - &a4 [*a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3]
+- id: step-of-two-kinds
+  rule: every_step_is_exactly_one_of_derive_read_or_guard_and_every_target_is_exactly_one_of_outcome_or_effect
+  base: base.atomic.yaml
+  change: One step is both a guard and a derive.
+  edits: [{set: [steps, 2, derive], value: {name: extra, sort: int, value: {const: 1}}}]
+- id: step-of-no-kind
+  rule: every_step_is_exactly_one_of_derive_read_or_guard_and_every_target_is_exactly_one_of_outcome_or_effect
+  base: base.atomic.yaml
+  change: An empty step is added.
+  edits: [{insert: [steps, 4], value: {}}]
+- id: target-of-two-kinds
+  rule: every_step_is_exactly_one_of_derive_read_or_guard_and_every_target_is_exactly_one_of_outcome_or_effect
+  base: base.atomic.yaml
+  change: A guard's target names an outcome and an effect.
+  edits: [{set: [steps, 2, guard, otherwise, effect], value: put}]
+- id: target-a-bare-name
+  rule: every_step_is_exactly_one_of_derive_read_or_guard_and_every_target_is_exactly_one_of_outcome_or_effect
+  base: base.atomic.yaml
+  change: A read outcome maps to a bare name instead of a target.
+  edits: [{set: [steps, 1, read, outcome_map, missing], value: missing}]
+- id: name-derived-twice
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: A second derive step takes the name of the first.
+  edits: [{insert: [steps, 4], value: {derive: {name: fingerprint, sort: int, value: {const: 1}}}}]
+- id: name-read-before-derived
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: A guard reads a name that a later step derives.
+  edits:
+  - insert: [steps, 4]
+    value: {derive: {name: doubled, sort: int, value: {op: add, args: [{var: input.amount}, {var: input.amount}]}}}
+  - insert: [steps, 2]
+    value: {guard: {require: {op: ge, args: [{var: doubled}, {const: 2}]}, otherwise: {outcome: invalid}}}
+- id: name-reserved
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: A derive step is called input.
+  edits: [{insert: [steps, 4], value: {derive: {name: input, sort: int, value: {const: 1}}}}]
+- id: name-malformed
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: An input is called Extra-Note.
+  edits:
+  - insert: [inputs, 5]
+    value: {name: Extra-Note, from: request, path: [extra], sort: string, optional: true, nullable: false}
+- id: name-reserved-parameter
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: A parameter is called writes.
+  edits:
+  - insert: [ports, 0, operations, 0, parameters, 2]
+    value: {name: writes, role: value, sort: string, optional: true, nullable: false}
+- id: name-of-no-outcome
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: A guard's target names an outcome that is not declared.
+  edits: [{set: [steps, 3, guard, otherwise, outcome], value: rejected}]
+- id: effect-maps-to-no-outcome
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: An effect maps an operation outcome to an outcome that is not declared.
+  edits: [{set: [effects, 0, outcome_map, moved], value: gone}, {delete: [outcomes, 2]}]
+- id: key-stated-twice
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: finish is stated twice in the text.
+  edits:
+  - find: 'finish: {effect: put}'
+    replace: |-
+      finish: {outcome: done}
+      finish: {effect: put}
+- id: sort-undeclared
+  rule: every_sort_is_built_in_or_a_declared_enum_with_unique_values
+  base: base.atomic.yaml
+  change: An input has the sort date, which is neither built in nor declared.
+  edits: [{set: [inputs, 3, sort], value: date}, {delete: [effects, 0, writes, 0, fields, note]}]
+- id: enum-value-repeated
+  rule: every_sort_is_built_in_or_a_declared_enum_with_unique_values
+  base: base.atomic.yaml
+  change: An enum lists one value twice.
+  edits: [{insert: [enums, 0, values, 2], value: open}]
+- id: operator-outside-the-grammar
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A guard multiplies.
+  edits: [{set: [steps, 3, guard, require, args, 0], value: {op: mul, args: [{var: input.amount}, {const: 2}]}}]
+- id: operator-law-ir-only
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A guard uses implies, a law IR operator this grammar does not reuse.
+  edits:
+  - set: [steps, 3, guard, require]
+    value: {op: implies, args: [{op: ge, args: [{var: input.amount}, {const: 1}]}, {const: true}]}
+- id: operands-of-two-sorts
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: An integer is compared with a string.
+  edits: [{set: [steps, 3, guard, require], value: {op: eq, args: [{var: input.amount}, {var: input.item_id}]}}]
+- id: string-ordered
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: Two strings are ordered.
+  edits: [{set: [steps, 3, guard, require], value: {op: lt, args: [{var: input.item_id}, {var: input.tenant}]}}]
+- id: opaque-compared
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: Two opaque values are compared.
+  edits: [{set: [steps, 3, guard, require], value: {op: eq, args: [{var: input.body}, {var: input.body}]}}]
+- id: opaque-chosen
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: An ite chooses between two opaque values.
+  edits:
+  - set: [effects, 0, writes, 0, fields, body]
+    value: {op: ite, args: [{op: ge, args: [{var: input.amount}, {const: 5}]}, {var: input.body}, {var: input.body}]}
+- id: and-of-one-operand
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: An and has one operand.
+  edits:
+  - {set: [steps, 3, guard, require], value: {op: and, args: [{op: ge, args: [{var: input.amount}, {const: 1}]}]}}
+- id: sum-of-one-operand
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A sum has one operand.
+  edits: [{set: [steps, 3, guard, require, args, 0], value: {op: add, args: [{var: input.amount}]}}]
+- id: constant-with-a-fraction
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A constant is 1.5.
+  edits: [{set: [steps, 3, guard, require, args, 1, const], value: 1.5}]
+- id: condition-not-boolean
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A guard requires an integer.
+  edits: [{set: [steps, 3, guard, require], value: {var: input.amount}}]
+- id: symbol-undeclared
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A symbol is not a value of its enum.
+  edits:
+  - set: [steps, 2, guard, require]
+    value: {op: ne, args: [{var: current.state}, {sym: archived, sort: item_state}]}
+- id: presence-of-a-required-input
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: is_present names an input that is never absent.
+  edits: [{set: [steps, 3, guard, require], value: {op: is_present, var: input.amount}}]
+- id: digest-compared-with-a-string
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A digest is compared with a string.
+  edits: [{set: [steps, 3, guard, require], value: {op: ne, args: [{var: fingerprint}, {var: input.item_id}]}}]
+- id: node-without-a-kind
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: An operand is a bare text instead of a node.
+  edits: [{set: [steps, 3, guard, require], value: {op: eq, args: [{var: input.item_id}, item-1]}}]
+- id: derived-under-another-sort
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A derive step binds an integer and declares bool.
+  edits:
+  - insert: [steps, 4]
+    value: {derive: {name: more, sort: bool, value: {op: add, args: [{var: input.amount}, {const: 1}]}}}
+- id: digest-derived-under-another-sort
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A derive step binds a digest and declares string.
+  edits:
+  - insert: [steps, 4]
+    value:
+      derive:
+        name: other
+        sort: string
+        value:
+          op: digest
+          canonicalization: projection_engine_canonical_json
+          encoding: bare
+          of: {var: input.item_id}
+- id: record-of-a-list
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A record is stated as a list.
+  edits: [{set: [outcomes, 0, result, record], value: [{var: input.item_id}]}]
+- id: record-member-named-by-a-number
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A record member is named by a number.
+  edits: [{set: [outcomes, 0, result, record, 1], value: {var: input.amount}}]
+- id: list-of-a-record
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A list is stated as a mapping.
+  edits: [{set: [outcomes, 0, result, record, notes], value: {list: {first: {var: input.amount}}}}]
+- id: optional-read-unproven
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: A guard reads an optional field that nothing proves present.
+  edits: [{set: [steps, 3, guard, require, args, 0, var], value: current.revision}]
+- id: proof-after-its-use
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.pure.yaml
+  change: The presence test stands after the operand that needs it.
+  edits:
+  - set: [steps, 0, guard, require, args]
+    value: [{op: le, args: [{var: input.left}, {var: input.right}]}, {op: is_present, var: input.right}]
+- id: proof-only-in-one-branch
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: An or proves presence in one operand only.
+  edits:
+  - insert: [steps, 4]
+    value: {derive: {name: next, sort: int, value: {op: add, args: [{var: current.revision}, {const: 1}]}}}
+  - set: [steps, 3, guard, require]
+    value:
+      op: or
+      args: [{op: is_present, var: current.revision}, {op: ge, args: [{var: input.amount}, {const: 1}]}]
+- id: proof-through-a-derived-boolean
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: Presence is tested in a derived boolean, which proves nothing.
+  edits:
+  - insert: [steps, 4]
+    value: {derive: {name: next, sort: int, value: {op: add, args: [{var: current.revision}, {const: 1}]}}}
+  - {insert: [steps, 2], value: {guard: {require: {var: known}, otherwise: {outcome: missing}}}}
+  - {insert: [steps, 2], value: {derive: {name: known, sort: bool, value: {op: is_present, var: current.revision}}}}
+- id: nullable-passed-to-a-required-field
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: A nullable input is written to a field that is not nullable.
+  edits: [{set: [ports, 0, operations, 1, writes, 0, fields, 1, nullable], value: false}]
+- id: null-for-a-required-field
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: null is written to a field that is not nullable.
+  edits: [{set: [effects, 0, writes, 0, fields, amount], value: {const: null}}]
+- id: null-as-an-operand
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: A guard compares an input with null.
+  edits: [{set: [steps, 3, guard, require], value: {op: ne, args: [{var: input.item_id}, {const: null}]}}]
+- id: absent-list-element
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: A list holds a value that may be absent.
+  edits: [{set: [outcomes, 0, result, record, notes], value: {list: [{var: input.note}]}}]
+- id: proof-taken-on-the-failed-side
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: An outcome reads a field where the guard that tests its presence has failed.
+  edits:
+  - insert: [steps, 3]
+    value: {guard: {require: {op: is_present, var: current.revision}, otherwise: {outcome: closed_at}}}
+  - insert: [outcomes, 8]
+    value:
+      id: closed_at
+      class: refusal
+      contract: problem
+      reason_code: CLOSED_AT
+      result: {record: {next: {op: add, args: [{var: current.revision}, {const: 1}]}}}
+- id: proof-from-one-failed-operand
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: An outcome reads a field where an and has failed, which does not show which operand failed.
+  edits:
+  - insert: [steps, 3]
+    value:
+      guard:
+        require:
+          op: and
+          args:
+          - {op: not, args: [{op: is_present, var: current.revision}]}
+          - {op: ge, args: [{var: input.amount}, {const: 1}]}
+        otherwise: {outcome: closed_at}
+  - insert: [outcomes, 8]
+    value:
+      id: closed_at
+      class: refusal
+      contract: problem
+      reason_code: CLOSED_AT
+      result: {record: {next: {op: add, args: [{var: current.revision}, {const: 1}]}}}
+- id: proof-inside-an-or
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: The second operand of an or reads a field that the first shows absent.
+  edits:
+  - set: [steps, 3, guard, require]
+    value:
+      op: or
+      args: [{op: is_present, var: current.revision}, {op: ge, args: [{var: current.revision}, {const: 1}]}]
+- id: proof-in-the-other-branch-of-ite
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  base: base.atomic.yaml
+  change: The value for a failed presence test reads the absent field.
+  edits:
+  - insert: [steps, 4]
+    value:
+      derive:
+        name: next
+        sort: int
+        value: {op: ite, args: [{op: is_present, var: current.revision}, {const: 0}, {var: current.revision}]}
+- id: record-as-an-operand
+  rule: a_constructed_record_or_list_is_a_value_only_and_is_never_read_by_an_operator
+  base: base.atomic.yaml
+  change: A guard compares a constructed record.
+  edits:
+  - set: [steps, 3, guard, require]
+    value: {op: eq, args: [{record: {a: {var: input.amount}}}, {record: {a: {var: input.amount}}}]}
+- id: record-derived
+  rule: a_constructed_record_or_list_is_a_value_only_and_is_never_read_by_an_operator
+  base: base.atomic.yaml
+  change: A derive step binds a constructed record.
+  edits:
+  - {insert: [steps, 4], value: {derive: {name: pair, sort: opaque, value: {record: {amount: {var: input.amount}}}}}}
+- id: digest-inside-a-guard
+  rule: a_digest_is_the_whole_value_of_a_derive_step_and_states_its_canonicalization_and_encoding
+  base: base.atomic.yaml
+  change: A guard computes a digest itself.
+  edits:
+  - set: [steps, 3, guard, require]
+    value:
+      op: ne
+      args:
+      - {var: fingerprint}
+      - {op: digest, canonicalization: projection_engine_canonical_json, encoding: bare, of: {var: input.item_id}}
+- id: digest-without-an-encoding
+  rule: a_digest_is_the_whole_value_of_a_derive_step_and_states_its_canonicalization_and_encoding
+  base: base.atomic.yaml
+  change: A digest states no encoding.
+  edits: [{delete: [steps, 0, derive, value, encoding]}]
+- id: digest-of-an-unnamed-canonicalization
+  rule: a_digest_is_the_whole_value_of_a_derive_step_and_states_its_canonicalization_and_encoding
+  base: base.atomic.yaml
+  change: A digest names a canonicalization the schema does not define.
+  edits: [{set: [steps, 0, derive, value, canonicalization], value: sorted_json}]
+- id: digest-of-a-constant-out-of-range
+  rule: a_digest_is_the_whole_value_of_a_derive_step_and_states_its_canonicalization_and_encoding
+  base: base.atomic.yaml
+  change: An rfc8785 digest covers the constant 2^53.
+  edits: [{set: [steps, 0, derive, value, of, record, version], value: {const: 9007199254740992}}]
+- id: undigestible-missing
+  rule: undigestible_is_stated_exactly_when_an_rfc8785_digest_covers_an_opaque_value_or_an_integer_that_is_not_a_constant
+  base: base.atomic.yaml
+  change: An rfc8785 digest of an opaque value names no undigestible target.
+  edits: [{delete: [steps, 0, derive, undigestible]}]
+- id: undigestible-missing-for-an-integer
+  rule: undigestible_is_stated_exactly_when_an_rfc8785_digest_covers_an_opaque_value_or_an_integer_that_is_not_a_constant
+  base: base.atomic.yaml
+  change: An rfc8785 digest of a computed integer names no undigestible target.
+  edits:
+  - {delete: [steps, 0, derive, undigestible]}
+  - {set: [steps, 0, derive, value, of, record], value: {total: {op: add, args: [{var: input.amount}, {const: 1}]}}}
+- id: undigestible-missing-for-one-opaque-value
+  rule: undigestible_is_stated_exactly_when_an_rfc8785_digest_covers_an_opaque_value_or_an_integer_that_is_not_a_constant
+  base: base.atomic.yaml
+  change: An rfc8785 digest of one opaque value names no undigestible target.
+  edits: [{delete: [steps, 0, derive, undigestible]}, {set: [steps, 0, derive, value, of], value: {var: input.body}}]
+- id: undigestible-unreachable
+  rule: undigestible_is_stated_exactly_when_an_rfc8785_digest_covers_an_opaque_value_or_an_integer_that_is_not_a_constant
+  base: base.atomic.yaml
+  change: undigestible is stated for a canonicalization that refuses nothing.
+  edits: [{set: [steps, 0, derive, value, canonicalization], value: projection_engine_canonical_json}]
+- id: undigestible-without-a-digest
+  rule: undigestible_is_stated_exactly_when_an_rfc8785_digest_covers_an_opaque_value_or_an_integer_that_is_not_a_constant
+  base: base.atomic.yaml
+  change: undigestible is stated for a sum.
+  edits:
+  - insert: [steps, 4]
+    value:
+      derive:
+        name: more
+        sort: int
+        value: {op: add, args: [{var: input.amount}, {const: 1}]}
+        undigestible: {outcome: invalid}
+- id: operation-undeclared
+  rule: every_called_operation_is_declared_under_its_port_and_receives_exactly_its_parameters
+  base: base.atomic.yaml
+  change: A read calls an operation its port does not declare.
+  edits:
+  - insert: [steps, 4]
+    value: {read: {name: other, port_ref: example.port/items, operation: find_item, arguments: {}, outcome_map: {}}}
+- id: argument-missing
+  rule: every_called_operation_is_declared_under_its_port_and_receives_exactly_its_parameters
+  base: base.atomic.yaml
+  change: A read leaves out a required parameter.
+  edits: [{delete: [steps, 1, read, arguments, tenant]}]
+- id: argument-undeclared
+  rule: every_called_operation_is_declared_under_its_port_and_receives_exactly_its_parameters
+  base: base.atomic.yaml
+  change: A read passes a parameter that is not declared.
+  edits: [{set: [steps, 1, read, arguments, limit], value: {const: 1}}]
+- id: argument-of-another-sort
+  rule: every_called_operation_is_declared_under_its_port_and_receives_exactly_its_parameters
+  base: base.atomic.yaml
+  change: A read passes an integer for a string.
+  edits: [{set: [steps, 1, read, arguments, item_id, var], value: input.amount}]
+- id: argument-constructed
+  rule: every_called_operation_is_declared_under_its_port_and_receives_exactly_its_parameters
+  base: base.atomic.yaml
+  change: A read passes a constructed record for a string.
+  edits: [{set: [steps, 1, read, arguments, item_id], value: {record: {id: {var: input.item_id}}}}]
+- id: outcome-unused
+  rule: every_declared_port_operation_effect_and_outcome_is_used
+  base: base.atomic.yaml
+  change: An outcome is declared and never selected.
+  edits: [{insert: [outcomes, 8], value: {id: spare, class: success, contract: result, result: {record: {}}}}]
+- id: effect-unused
+  rule: every_declared_port_operation_effect_and_outcome_is_used
+  base: base.atomic.yaml
+  change: An effect is declared and never selected.
+  edits:
+  - insert: [effects, 1]
+    value:
+      id: put_again
+      boundary: atomic
+      port_ref: example.port/items
+      operation: put_item
+      arguments:
+        tenant: {var: input.tenant}
+        item_id: {var: input.item_id}
+        expected_revision: {var: current.revision}
+      writes:
+      - {record: item, fields: {amount: {var: input.amount}, note: {var: input.note}, body: {var: input.body}}}
+      - {record: mark, fields: {fingerprint: {var: fingerprint}}}
+      outcome_map: {committed: done, known: replayed, moved: moved, undecided: undecided}
+      reconciled_by: item.put
+- id: operation-unused
+  rule: every_declared_port_operation_effect_and_outcome_is_used
+  base: base.atomic.yaml
+  change: A port operation is declared and never called.
+  edits:
+  - insert: [ports, 0, operations, 2]
+    value:
+      operation: list_items
+      class: read
+      parameters:
+      - {name: tenant, role: value, sort: string, optional: false, nullable: false}
+      - {name: item_id, role: value, sort: string, optional: false, nullable: false}
+      outcomes:
+      - outcome: looked_up
+        class: returned
+        fields:
+        - {name: state, sort: item_state, optional: false, nullable: false}
+        - {name: revision, sort: int, optional: true, nullable: false}
+        - {name: stored, sort: opaque, optional: true, nullable: false}
+      - {outcome: missing, class: returned, fields: []}
+      - {outcome: no_answer, class: unavailable, fields: []}
+- id: read-step-calls-a-commit
+  rule: a_read_step_calls_only_a_read_operation_and_an_effect_calls_only_an_operation_of_its_boundary
+  base: base.atomic.yaml
+  change: A read step calls a commit operation.
+  edits:
+  - insert: [steps, 4]
+    value: {read: {name: again, port_ref: example.port/items, operation: put_item, arguments: {}, outcome_map: {}}}
+- id: atomic-effect-calls-an-external-operation
+  rule: a_read_step_calls_only_a_read_operation_and_an_effect_calls_only_an_operation_of_its_boundary
+  base: base.external.yaml
+  change: The effect of an external operation is declared atomic.
+  edits:
+  - {delete: [effects, 0, prepared_by]}
+  - {delete: [effects, 0, settled_by]}
+  - {set: [effects, 0, boundary], value: atomic}
+- id: read-that-commits
+  rule: every_operation_declares_only_outcome_classes_of_its_class_and_at_least_one_of_each_required_class
+  base: base.atomic.yaml
+  change: A read operation declares an outcome of class committed.
+  edits:
+  - {insert: [ports, 0, operations, 0, outcomes, 3], value: {outcome: stored_now, class: committed, fields: []}}
+  - {set: [steps, 1, read, outcome_map, stored_now], value: {outcome: missing}}
+- id: commit-without-unknown
+  rule: every_operation_declares_only_outcome_classes_of_its_class_and_at_least_one_of_each_required_class
+  base: base.atomic.yaml
+  change: A commit operation declares no outcome of class unknown.
+  edits:
+  - {delete: [ports, 0, operations, 1, outcomes, 3]}
+  - {delete: [effects, 0, outcome_map, undecided]}
+  - {delete: [outcomes, 3]}
+- id: outcome-not-mapped
+  rule: every_operation_outcome_is_mapped_exactly_once_at_each_call
+  base: base.atomic.yaml
+  change: An effect leaves one operation outcome unmapped.
+  edits: [{delete: [effects, 0, outcome_map, moved]}, {delete: [outcomes, 2]}]
+- id: outcome-mapped-but-undeclared
+  rule: every_operation_outcome_is_mapped_exactly_once_at_each_call
+  base: base.atomic.yaml
+  change: A read maps an outcome its operation does not declare.
+  edits: [{set: [steps, 1, read, outcome_map, expired], value: {outcome: missing}}]
+- id: two-outcomes-continue
+  rule: a_read_maps_exactly_one_returned_outcome_to_continue
+  base: base.atomic.yaml
+  change: Two returned outcomes continue.
+  edits: [{set: [steps, 1, read, outcome_map, missing], value: continue}]
+- id: no-outcome-continues
+  rule: a_read_maps_exactly_one_returned_outcome_to_continue
+  base: base.external.yaml
+  change: No returned outcome continues.
+  edits:
+  - {delete: [ports, 1]}
+  - {delete: [steps, 1]}
+  - {set: [steps, 0, read, outcome_map, found], value: {outcome: no_answer}}
+  - {set: [finish], value: {outcome: sent}}
+  - {delete: [effects, 0]}
+  - {set: [idempotency, mode], value: none}
+- id: unavailable-continues
+  rule: a_read_maps_exactly_one_returned_outcome_to_continue
+  base: base.atomic.yaml
+  change: An unavailable outcome continues beside a returned one.
+  edits: [{set: [steps, 1, read, outcome_map, no_answer], value: continue}]
+- id: only-unavailable-continues
+  rule: a_read_maps_exactly_one_returned_outcome_to_continue
+  base: base.external.yaml
+  change: The unavailable outcome is the one that continues.
+  edits:
+  - {delete: [ports, 1]}
+  - {delete: [steps, 1]}
+  - {set: [steps, 0, read, outcome_map], value: {found: {outcome: no_answer}, no_answer: continue}}
+  - {set: [finish], value: {outcome: sent}}
+  - {delete: [effects, 0]}
+  - {set: [idempotency, mode], value: none}
+- id: write-missing
+  rule: a_commit_declares_at_least_one_write_and_receives_exactly_its_declared_writes_and_no_other_class_declares_writes
+  base: base.atomic.yaml
+  change: The effect supplies one of two declared records.
+  edits: [{delete: [effects, 0, writes, 1]}]
+- id: writes-in-another-order
+  rule: a_commit_declares_at_least_one_write_and_receives_exactly_its_declared_writes_and_no_other_class_declares_writes
+  base: base.atomic.yaml
+  change: The effect supplies the declared records in another order.
+  edits:
+  - {delete: [effects, 0, writes, 1]}
+  - {insert: [effects, 0, writes, 0], value: {record: mark, fields: {fingerprint: {var: fingerprint}}}}
+- id: write-field-missing
+  rule: a_commit_declares_at_least_one_write_and_receives_exactly_its_declared_writes_and_no_other_class_declares_writes
+  base: base.atomic.yaml
+  change: A record is written without a required field.
+  edits: [{delete: [effects, 0, writes, 0, fields, body]}]
+- id: write-field-undeclared
+  rule: a_commit_declares_at_least_one_write_and_receives_exactly_its_declared_writes_and_no_other_class_declares_writes
+  base: base.atomic.yaml
+  change: A record is written with a field its operation does not declare.
+  edits: [{set: [effects, 0, writes, 1, fields, author], value: {const: x}}]
+- id: read-that-writes
+  rule: a_commit_declares_at_least_one_write_and_receives_exactly_its_declared_writes_and_no_other_class_declares_writes
+  base: base.atomic.yaml
+  change: A read operation declares writes.
+  edits:
+  - set: [ports, 0, operations, 0, writes]
+    value: [{record: trace, fields: [{name: item_id, sort: string, optional: false, nullable: false}]}]
+- id: commit-without-writes
+  rule: a_commit_declares_at_least_one_write_and_receives_exactly_its_declared_writes_and_no_other_class_declares_writes
+  base: base.atomic.yaml
+  change: A commit operation declares no write and receives none.
+  edits: [{delete: [ports, 0, operations, 1, writes]}, {delete: [effects, 0, writes]}]
+- id: condition-that-compares-nothing
+  rule: a_condition_parameter_is_only_for_a_commit_and_names_what_it_compares_and_no_other_role_does
+  base: base.atomic.yaml
+  change: A condition parameter does not say what it compares.
+  edits: [{delete: [ports, 0, operations, 1, parameters, 2, compares]}]
+- id: condition-on-a-read
+  rule: a_condition_parameter_is_only_for_a_commit_and_names_what_it_compares_and_no_other_role_does
+  base: base.atomic.yaml
+  change: A read operation has a condition parameter.
+  edits:
+  - {set: [ports, 0, operations, 0, parameters, 1, role], value: condition}
+  - {set: [ports, 0, operations, 0, parameters, 1, compares], value: item.id}
+- id: value-that-compares
+  rule: a_condition_parameter_is_only_for_a_commit_and_names_what_it_compares_and_no_other_role_does
+  base: base.atomic.yaml
+  change: A value parameter says what it compares.
+  edits: [{set: [ports, 0, operations, 1, parameters, 0, compares], value: item.tenant}]
+- id: two-identities
+  rule: an_operation_has_at_most_one_identity_parameter_an_external_operation_has_exactly_one_and_a_read_has_none
+  base: base.atomic.yaml
+  change: A commit operation has two identity parameters.
+  edits: [{set: [ports, 0, operations, 1, parameters, 0, role], value: identity}]
+- id: external-without-identity
+  rule: an_operation_has_at_most_one_identity_parameter_an_external_operation_has_exactly_one_and_a_read_has_none
+  base: base.external.yaml
+  change: An external operation has no identity parameter. The Gate runtime deduplicates instead.
+  edits:
+  - {set: [ports, 1, operations, 0, parameters, 0, role], value: value}
+  - {set: [idempotency, mode], value: gate_runtime}
+- id: identity-on-a-read
+  rule: an_operation_has_at_most_one_identity_parameter_an_external_operation_has_exactly_one_and_a_read_has_none
+  base: base.atomic.yaml
+  change: A read operation has an identity parameter.
+  edits: [{set: [ports, 0, operations, 0, parameters, 1, role], value: identity}]
+- id: identity-optional
+  rule: an_identity_parameter_is_neither_optional_nor_nullable
+  base: base.atomic.yaml
+  change: An identity parameter is optional.
+  edits: [{set: [ports, 0, operations, 1, parameters, 1, optional], value: true}]
+- id: already-applied-without-identity
+  rule: already_applied_and_already_performed_exist_only_with_an_identity_parameter
+  base: base.atomic.yaml
+  change: A commit without an identity parameter reports already_applied.
+  edits:
+  - {set: [ports, 0, operations, 1, parameters, 1, role], value: value}
+  - {set: [idempotency, mode], value: gate_runtime}
+- id: both-boundaries
+  rule: a_document_never_declares_both_an_atomic_and_an_external_effect
+  base: base.external.yaml
+  change: A document with an external effect records its refusal in an atomic one.
+  edits:
+  - insert: [ports, 0, operations, 1]
+    value:
+      operation: record_refusal
+      class: commit
+      parameters: [{name: item_id, role: identity, sort: string, optional: false, nullable: false}]
+      writes: [{record: refusal, fields: [{name: code, sort: string, optional: false, nullable: false}]}]
+      outcomes:
+      - {outcome: committed, class: committed, fields: []}
+      - {outcome: aborted, class: not_committed, fields: []}
+      - {outcome: undecided, class: unknown, fields: []}
+  - {set: [steps, 1, guard, otherwise], value: {effect: record}}
+  - insert: [effects, 1]
+    value:
+      id: record
+      boundary: atomic
+      port_ref: example.port/items
+      operation: record_refusal
+      arguments: {item_id: {var: input.item_id}}
+      writes: [{record: refusal, fields: {code: {const: NOT_APPROVED}}}]
+      outcome_map: {committed: not_approved, aborted: no_answer, undecided: undecided}
+      reconciled_by: item.send
+- id: external-without-settled-by
+  rule: an_external_effect_names_prepared_by_and_settled_by_and_an_atomic_effect_names_neither
+  base: base.external.yaml
+  change: An external effect does not name what settles it.
+  edits: [{delete: [effects, 0, settled_by]}]
+- id: atomic-with-settled-by
+  rule: an_external_effect_names_prepared_by_and_settled_by_and_an_atomic_effect_names_neither
+  base: base.atomic.yaml
+  change: An atomic effect names settled_by.
+  edits: [{set: [effects, 0, settled_by], value: item.put}]
+- id: external-without-a-guard
+  rule: prepared_by_names_a_read_before_every_site_that_selects_the_effect_and_a_guard_between_them_reads_its_fields
+  base: base.external.yaml
+  change: No guard reads the intent before the external call.
+  edits: [{delete: [steps, 1]}, {delete: [outcomes, 3]}]
+- id: external-behind-an-unrelated-guard
+  rule: prepared_by_names_a_read_before_every_site_that_selects_the_effect_and_a_guard_between_them_reads_its_fields
+  base: base.external.yaml
+  change: The guard before the external call reads no field of the intent.
+  edits: [{set: [steps, 1, guard, require], value: {op: ne, args: [{var: input.item_id}, {const: item-0}]}}]
+- id: external-selected-before-the-guard
+  rule: prepared_by_names_a_read_before_every_site_that_selects_the_effect_and_a_guard_between_them_reads_its_fields
+  base: base.external.yaml
+  change: The external call is also reached before the guard that reads the intent.
+  edits:
+  - insert: [steps, 1]
+    value: {guard: {require: {op: eq, args: [{var: input.item_id}, {const: item-0}]}, otherwise: {effect: send}}}
+- id: external-selected-by-its-only-guard
+  rule: prepared_by_names_a_read_before_every_site_that_selects_the_effect_and_a_guard_between_them_reads_its_fields
+  base: base.external.yaml
+  change: The one guard that reads the intent is the step that selects the external call.
+  edits:
+  - {set: [steps, 1, guard], value: {require: {op: not, args: [{var: intent.approved}]}, otherwise: {effect: send}}}
+  - {set: [finish], value: {outcome: not_approved}}
+- id: external-identity-from-the-request
+  rule: the_identity_argument_of_an_external_effect_is_a_bare_field_of_the_read_prepared_by_names
+  base: base.external.yaml
+  change: The external call takes its identity from the request instead of the intent.
+  edits: [{set: [effects, 0, arguments, call_identity, var], value: input.item_id}]
+- id: external-identity-made-anew
+  rule: the_identity_argument_of_an_external_effect_is_a_bare_field_of_the_read_prepared_by_names
+  base: base.external.yaml
+  change: The external call takes a new identity each time.
+  edits:
+  - insert: [ports, 2]
+    value:
+      port_ref: example.port/ids
+      operations:
+      - operation: new_id
+        class: read
+        parameters: []
+        outcomes:
+        - {outcome: made, class: returned, fields: [{name: id, sort: string, optional: false, nullable: false}]}
+        - {outcome: no_answer, class: unavailable, fields: []}
+  - insert: [steps, 2]
+    value:
+      read:
+        name: fresh
+        port_ref: example.port/ids
+        operation: new_id
+        arguments: {}
+        outcome_map: {made: continue, no_answer: {outcome: no_answer}}
+  - {set: [effects, 0, arguments, call_identity, var], value: fresh.id}
+- id: unknown-becomes-success
+  rule: an_unknown_class_operation_outcome_maps_only_to_an_unknown_class_outcome_and_a_step_reaches_one_only_after_a_read
+  base: base.atomic.yaml
+  change: An undecided commit is reported as done.
+  edits: [{set: [effects, 0, outcome_map, undecided], value: done}, {delete: [outcomes, 3]}]
+- id: unknown-becomes-refusal
+  rule: an_unknown_class_operation_outcome_maps_only_to_an_unknown_class_outcome_and_a_step_reaches_one_only_after_a_read
+  base: base.external.yaml
+  change: An undecided call is reported as refused.
+  edits: [{set: [effects, 0, outcome_map, undecided], value: refused}, {delete: [outcomes, 2]}]
+- id: unknown-before-any-read
+  rule: an_unknown_class_operation_outcome_maps_only_to_an_unknown_class_outcome_and_a_step_reaches_one_only_after_a_read
+  base: base.atomic.yaml
+  change: A guard reports unknown before anything was read.
+  edits:
+  - insert: [steps, 0]
+    value: {guard: {require: {op: ge, args: [{var: input.amount}, {const: 1}]}, otherwise: {outcome: undecided}}}
+- id: committed-becomes-unavailable
+  rule: outcome_classes_follow_outcomes_consistency
+  base: base.atomic.yaml
+  change: A commit that took effect is reported as unavailable.
+  edits: [{set: [effects, 0, outcome_map, committed], value: no_answer}, {delete: [outcomes, 0]}]
+- id: not-committed-becomes-success
+  rule: outcome_classes_follow_outcomes_consistency
+  base: base.atomic.yaml
+  change: A commit that wrote nothing is reported as done.
+  edits: [{set: [effects, 0, outcome_map, moved], value: done}, {delete: [outcomes, 2]}]
+- id: performed-becomes-refusal
+  rule: outcome_classes_follow_outcomes_consistency
+  base: base.external.yaml
+  change: An effect that happened is reported as refused.
+  edits: [{set: [effects, 0, outcome_map, sent], value: refused}, {delete: [outcomes, 0]}]
+- id: already-applied-becomes-refusal
+  rule: outcome_classes_follow_outcomes_consistency
+  base: base.atomic.yaml
+  change: A commit that was applied before is reported as refused.
+  edits: [{set: [effects, 0, outcome_map, known], value: closed}, {delete: [outcomes, 1]}]
+- id: committed-in-two-classes
+  rule: outcome_classes_follow_outcomes_consistency
+  base: base.atomic.yaml
+  change: Two committed outcomes of one effect map to a success and to a refusal.
+  edits:
+  - {insert: [ports, 0, operations, 1, outcomes, 1], value: {outcome: committed_late, class: committed, fields: []}}
+  - {set: [effects, 0, outcome_map, committed_late], value: closed}
+- id: no-answer-becomes-success
+  rule: outcome_classes_follow_outcomes_consistency
+  base: base.atomic.yaml
+  change: A read that got no answer ends in success.
+  edits: [{set: [steps, 1, read, outcome_map, no_answer, outcome], value: done}, {delete: [outcomes, 6]}]
+- id: no-answer-selects-an-effect
+  rule: outcome_classes_follow_outcomes_consistency
+  base: base.atomic.yaml
+  change: A read that got no answer goes on to the commit.
+  edits: [{set: [steps, 1, read, outcome_map, no_answer], value: {effect: put}}, {delete: [outcomes, 6]}]
+- id: invalid-input-is-success
+  rule: outcome_classes_follow_outcomes_consistency
+  base: base.pure.yaml
+  change: invalid_input names an outcome of class success.
+  edits: [{set: [invalid_input], value: not_within}, {delete: [outcomes, 2]}]
+- id: problem-without-a-contract
+  rule: outcome_classes_follow_outcomes_consistency
+  base: base.atomic.yaml
+  change: An outcome uses the problem contract and the operation names none.
+  edits: [{delete: [operation, problem_contract_ref]}]
+- id: refusal-without-a-reason
+  rule: every_outcome_of_class_refusal_unavailable_or_unknown_carries_a_reason_code_and_no_other_does
+  base: base.atomic.yaml
+  change: A refusal carries no reason_code.
+  edits: [{delete: [outcomes, 5, reason_code]}]
+- id: success-with-a-reason
+  rule: every_outcome_of_class_refusal_unavailable_or_unknown_carries_a_reason_code_and_no_other_does
+  base: base.atomic.yaml
+  change: A success carries a reason_code.
+  edits: [{set: [outcomes, 0, reason_code], value: DONE}]
+- id: success-returns-a-stored-value-whole
+  rule: only_a_replay_returns_an_opaque_variable_as_its_entire_result
+  base: base.atomic.yaml
+  change: An outcome of class success returns an opaque variable as its entire result.
+  edits: [{set: [outcomes, 1, class], value: success}]
+- id: replay-returns-a-new-record
+  rule: only_a_replay_returns_an_opaque_variable_as_its_entire_result
+  base: base.atomic.yaml
+  change: A replay returns a constructed record.
+  edits: [{set: [outcomes, 1, result], value: {record: {stored: {var: effect.stored}}}}]
+- id: outcome-reads-a-later-read
+  rule: every_variable_an_outcome_or_effect_reads_is_defined_at_every_site_that_selects_it
+  base: base.atomic.yaml
+  change: An outcome reads a field of a read that runs after one of its sites.
+  edits: [{set: [outcomes, 7, result, record, state], value: {var: current.state}}]
+- id: unknown-reads-an-effect-field
+  rule: every_variable_an_outcome_or_effect_reads_is_defined_at_every_site_that_selects_it
+  base: base.atomic.yaml
+  change: An outcome of class unknown reads a field of the undecided call.
+  edits:
+  - set: [ports, 0, operations, 1, outcomes, 3, fields]
+    value: [{name: attempt, sort: string, optional: false, nullable: false}]
+  - {set: [outcomes, 3, result, record, attempt], value: {var: effect.attempt}}
+- id: outcome-shared-without-its-field
+  rule: every_variable_an_outcome_or_effect_reads_is_defined_at_every_site_that_selects_it
+  base: base.atomic.yaml
+  change: One of two operation outcomes that select an outcome lacks the field it reads.
+  edits:
+  - {insert: [ports, 0, operations, 1, outcomes, 4], value: {outcome: aborted, class: not_committed, fields: []}}
+  - {set: [effects, 0, outcome_map, aborted], value: moved}
+- id: effect-selected-before-its-reads
+  rule: every_variable_an_outcome_or_effect_reads_is_defined_at_every_site_that_selects_it
+  base: base.atomic.yaml
+  change: An effect is also selected before the steps that define what it writes.
+  edits:
+  - insert: [steps, 0]
+    value: {guard: {require: {op: ne, args: [{var: input.amount}, {const: 0}]}, otherwise: {effect: put}}}
+- id: effect-without-idempotency
+  rule: idempotency_is_none_exactly_for_a_document_with_no_effect_and_gate_runtime_is_only_for_an_interface_action
+  base: base.atomic.yaml
+  change: A document with an effect declares none.
+  edits: [{set: [idempotency, mode], value: none}]
+- id: idempotency-without-an-effect
+  rule: idempotency_is_none_exactly_for_a_document_with_no_effect_and_gate_runtime_is_only_for_an_interface_action
+  base: base.pure.yaml
+  change: A document without an effect declares operation_identity.
+  edits: [{set: [idempotency, mode], value: operation_identity}]
+- id: gate-runtime-on-a-surface
+  rule: idempotency_is_none_exactly_for_a_document_with_no_effect_and_gate_runtime_is_only_for_an_interface_action
+  base: base.atomic.yaml
+  change: A public surface relies on the Gate runtime to deduplicate.
+  edits:
+  - {set: [operation, kind], value: public_programmatic_surface}
+  - {set: [operation, ref], value: item_put}
+  - {set: [inputs, 0, from], value: request}
+  - {set: [inputs, 0, path], value: [tenant]}
+  - {set: [idempotency, mode], value: gate_runtime}
+- id: operation-identity-without-a-parameter
+  rule: operation_identity_requires_an_identity_parameter_on_the_operation_of_every_effect
+  base: base.atomic.yaml
+  change: The mode is operation_identity and the called operation has no identity parameter.
+  edits:
+  - {set: [ports, 0, operations, 1, parameters, 1, role], value: value}
+  - {delete: [ports, 0, operations, 1, outcomes, 1]}
+  - {delete: [effects, 0, outcome_map, known]}
+  - {delete: [outcomes, 1]}
+- id: context-on-a-surface
+  rule: an_input_from_context_is_only_for_an_interface_action_and_names_a_fixture_ir_v2_context_field_of_its_sort
+  base: base.pure.yaml
+  change: A public surface reads the Gate context.
+  edits:
+  - insert: [inputs, 2]
+    value: {name: tenant, from: context, path: [tenant_ref], sort: string, optional: false, nullable: false}
+- id: context-field-undeclared
+  rule: an_input_from_context_is_only_for_an_interface_action_and_names_a_fixture_ir_v2_context_field_of_its_sort
+  base: base.atomic.yaml
+  change: An input reads a context field that fixture_ir_v2 does not name.
+  edits:
+  - insert: [inputs, 5]
+    value: {name: packet, from: context, path: [packet_id], sort: string, optional: true, nullable: false}
+- id: context-field-nested
+  rule: an_input_from_context_is_only_for_an_interface_action_and_names_a_fixture_ir_v2_context_field_of_its_sort
+  base: base.atomic.yaml
+  change: An input reads a member behind a context field.
+  edits:
+  - insert: [inputs, 5]
+    value: {name: org, from: context, path: [tenant_ref, org], sort: string, optional: true, nullable: false}
+- id: context-field-of-another-sort
+  rule: an_input_from_context_is_only_for_an_interface_action_and_names_a_fixture_ir_v2_context_field_of_its_sort
+  base: base.atomic.yaml
+  change: budget_ms is read as a string.
+  edits:
+  - insert: [inputs, 5]
+    value: {name: budget, from: context, path: [budget_ms], sort: string, optional: true, nullable: false}
+- id: candidate-status
+  rule: a_document_with_unresolved_entries_or_status_candidate_never_supports_generable
+  base: base.atomic.yaml
+  change: The status is candidate. The document is valid and supports no generable disposition.
+  generable: true
+  edits: [{set: [contract, status], value: candidate}]
+- id: unresolved-obligation
+  rule: a_document_with_unresolved_entries_or_status_candidate_never_supports_generable
+  base: base.atomic.yaml
+  change: One obligation is unresolved. The document is valid and supports no generable disposition.
+  generable: true
+  edits:
+  - {set: [unresolved], value: [{obligation: Sort the notes., reason: outside_fragment, owner: example/item-owner}]}
+- id: claims-admission
+  rule: a_document_adds_no_authority_and_grants_no_admission_routing_credential_or_execution_right
+  base: base.atomic.yaml
+  change: The document states its own admission.
+  edits: [{set: [admission], value: granted}]
+- id: claims-permissions
+  rule: a_document_adds_no_authority_and_grants_no_admission_routing_credential_or_execution_right
+  base: base.atomic.yaml
+  change: A port operation carries permissions.
+  edits: [{set: [ports, 0, operations, 1, permissions], value: [write]}]
+- id: finish-missing
+  rule: structural
+  base: base.atomic.yaml
+  change: finish is left out.
+  edits: [{delete: [finish]}]
+- id: optional-field-stated-null
+  rule: structural
+  base: base.pure.yaml
+  change: problem_contract_ref is stated as null instead of being left out.
+  edits: [{set: [operation, problem_contract_ref], value: null}]
+- id: name-read-as-a-boolean
+  rule: structural
+  base: base.atomic.yaml
+  change: A guard's target is the unquoted word no, which YAML reads as false.
+  edits: [{find: 'otherwise: {outcome: closed}', replace: 'otherwise: {outcome: no}'}]

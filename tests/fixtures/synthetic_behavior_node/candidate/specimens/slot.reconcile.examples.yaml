@@ -1,0 +1,44 @@
+# Hand-written expectations. No implementation computed them.
+document: slot.reconcile.yaml
+digests: []
+examples:
+- id: decided
+  context: &context {tenant_ref: tenant-a, principal_ref: user-1}
+  request: &request {operation_id: op-1}
+  calls:
+  - port_ref: example.port/slot-store
+    operation: read_receipt
+    arguments: &arguments {tenant: tenant-a, operation_id: op-1}
+    answer: {outcome: looked_up, fields: {receipt: {operation_id: op-1, status: committed, revision: 5}}}
+  expect:
+    outcome: decided
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {operation_id: op-1, decided: true, receipt: {operation_id: op-1, status: committed, revision: 5}}
+- id: still_undecided
+  why: No receipt does not prove that the commit failed.
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/slot-store, operation: read_receipt, arguments: *arguments, answer: {outcome: looked_up, fields: {}}}
+  expect: {outcome: still_undecided, outcome_class: unknown, reason_code: STILL_UNDECIDED, contract: result, value: {operation_id: op-1, decided: false}}
+- id: store_unavailable
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/slot-store, operation: read_receipt, arguments: *arguments, answer: {outcome: store_unavailable, fields: {}}}
+  expect: &unavailable
+    {outcome: store_unavailable, outcome_class: unavailable, reason_code: STORE_UNAVAILABLE, contract: problem, value: {code: STORE_UNAVAILABLE, operation_id: op-1}}
+- id: receipt_is_null
+  why: The field may be absent but not null, so the read is unanswered.
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/slot-store, operation: read_receipt, arguments: *arguments, answer: {outcome: looked_up, fields: {receipt: null}}}
+  expect: *unavailable
+- id: invalid_request
+  context: *context
+  request: {}
+  calls: []
+  expect: {outcome: invalid_request, outcome_class: refusal, reason_code: INVALID_REQUEST, contract: problem, value: {code: INVALID_REQUEST}}

@@ -1,0 +1,121 @@
+# Synthetic valid document. The falsifying cases that name it as base differ from it in one stated change.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/item-put@1
+  owner: example/item-owner
+  status: authoritative
+  statement: Store an item once.
+  source: {artifact: example/contracts/item.md, locator: section-put, revision: example-revision-1}
+operation:
+  kind: interface_action
+  ref: item.put
+  request_contract_ref: example.contract/item-put-request@1
+  result_contract_ref: example.contract/item@1
+  problem_contract_ref: example.contract/item-problem@1
+enums:
+- {id: item_state, values: [open, closed]}
+inputs:
+- {name: tenant, from: context, path: [tenant_ref], sort: string, optional: false, nullable: false}
+- {name: item_id, from: request, path: [item_id], sort: string, optional: false, nullable: false}
+- {name: amount, from: request, path: [amount], sort: int, optional: false, nullable: false}
+- {name: note, from: request, path: [note], sort: string, optional: true, nullable: true}
+- {name: body, from: request, path: [body], sort: opaque, optional: false, nullable: false}
+ports:
+- port_ref: example.port/items
+  operations:
+  - operation: read_item
+    class: read
+    parameters:
+    - {name: tenant, role: value, sort: string, optional: false, nullable: false}
+    - {name: item_id, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - outcome: looked_up
+      class: returned
+      fields:
+      - {name: state, sort: item_state, optional: false, nullable: false}
+      - {name: revision, sort: int, optional: true, nullable: false}
+      - {name: stored, sort: opaque, optional: true, nullable: false}
+    - {outcome: missing, class: returned, fields: []}
+    - {outcome: no_answer, class: unavailable, fields: []}
+  - operation: put_item
+    class: commit
+    parameters:
+    - {name: tenant, role: value, sort: string, optional: false, nullable: false}
+    - {name: item_id, role: identity, sort: string, optional: false, nullable: false}
+    - {name: expected_revision, role: condition, compares: item.revision, sort: int, optional: true, nullable: false}
+    writes:
+    - record: item
+      fields:
+      - {name: amount, sort: int, optional: false, nullable: false}
+      - {name: note, sort: string, optional: true, nullable: true}
+      - {name: body, sort: opaque, optional: false, nullable: false}
+    - record: mark
+      fields:
+      - {name: fingerprint, sort: digest, optional: false, nullable: false}
+    outcomes:
+    - {outcome: committed, class: committed, fields: []}
+    - outcome: known
+      class: already_applied
+      fields:
+      - {name: stored, sort: opaque, optional: false, nullable: false}
+    - outcome: moved
+      class: not_committed
+      fields:
+      - {name: revision, sort: int, optional: false, nullable: false}
+    - {outcome: undecided, class: unknown, fields: []}
+invalid_input: invalid
+steps:
+- derive:
+    name: fingerprint
+    sort: digest
+    value:
+      op: digest
+      canonicalization: rfc8785
+      encoding: bare
+      of: {record: {amount: {var: input.amount}, note: {var: input.note}, body: {var: input.body}}}
+    undigestible: {outcome: invalid}
+- read:
+    name: current
+    port_ref: example.port/items
+    operation: read_item
+    arguments: {tenant: {var: input.tenant}, item_id: {var: input.item_id}}
+    outcome_map:
+      looked_up: continue
+      missing: {outcome: missing}
+      no_answer: {outcome: no_answer}
+- guard:
+    require: {op: eq, args: [{var: current.state}, {sym: open, sort: item_state}]}
+    otherwise: {outcome: closed}
+- guard:
+    require: {op: ge, args: [{var: input.amount}, {const: 1}]}
+    otherwise: {outcome: invalid}
+finish: {effect: put}
+effects:
+- id: put
+  boundary: atomic
+  port_ref: example.port/items
+  operation: put_item
+  arguments:
+    tenant: {var: input.tenant}
+    item_id: {var: input.item_id}
+    expected_revision: {var: current.revision}
+  writes:
+  - {record: item, fields: {amount: {var: input.amount}, note: {var: input.note}, body: {var: input.body}}}
+  - {record: mark, fields: {fingerprint: {var: fingerprint}}}
+  outcome_map: {committed: done, known: replayed, moved: moved, undecided: undecided}
+  reconciled_by: item.put
+outcomes:
+- {id: done, class: success, contract: result, result: {record: {item_id: {var: input.item_id}}}}
+- {id: replayed, class: replay, contract: result, result: {var: effect.stored}}
+- id: moved
+  class: refusal
+  contract: problem
+  reason_code: MOVED
+  result: {record: {code: {const: MOVED}, revision: {var: effect.revision}}}
+- {id: undecided, class: unknown, contract: problem, reason_code: UNDECIDED, result: {record: {code: {const: UNDECIDED}}}}
+- {id: missing, class: refusal, contract: problem, reason_code: MISSING, result: {record: {code: {const: MISSING}}}}
+- {id: closed, class: refusal, contract: problem, reason_code: CLOSED, result: {record: {code: {const: CLOSED}}}}
+- {id: no_answer, class: unavailable, contract: problem, reason_code: NO_ANSWER, result: {record: {code: {const: NO_ANSWER}}}}
+- {id: invalid, class: refusal, contract: problem, reason_code: INVALID, result: {record: {code: {const: INVALID}}}}
+idempotency: {mode: operation_identity}
+unresolved: []

@@ -1,0 +1,133 @@
+# Hand-written expectations. No implementation computed them.
+document: order.perform.yaml
+digests: []
+examples:
+- id: performed
+  context: &context {tenant_ref: tenant-a, principal_ref: user-1, budget_ms: 1500}
+  request: &request {order_id: order-1}
+  calls:
+  - &intent
+    port_ref: example.port/order-store
+    operation: read_intent
+    arguments: &intent_arguments {tenant: tenant-a, order_id: order-1}
+    answer: {outcome: found, fields: {state: prepared, units: 4, call_identity: order-1}}
+  - &authority
+    port_ref: example.port/order-authority
+    operation: is_current
+    arguments: &authority_arguments {tenant: tenant-a, principal: user-1, order_id: order-1}
+    answer: {outcome: decided, fields: {current: true}}
+  - port_ref: example.port/fulfiller
+    operation: perform
+    arguments: &perform_arguments {call_identity: order-1, units: 4, budget_ms: 1500}
+    answer: {outcome: performed, fields: {reference: ref-9}}
+  expect: {outcome: performed, outcome_class: success, reason_code: null, contract: result, value: {order_id: order-1, reference: ref-9, first_call: true}}
+- id: performed_without_a_budget
+  why: The absent budget is left out of the call.
+  context: {tenant_ref: tenant-a, principal_ref: user-1}
+  request: *request
+  calls:
+  - *intent
+  - *authority
+  - port_ref: example.port/fulfiller
+    operation: perform
+    arguments: {call_identity: order-1, units: 4}
+    answer: {outcome: performed, fields: {reference: ref-9}}
+  expect: {outcome: performed, outcome_class: success, reason_code: null, contract: result, value: {order_id: order-1, reference: ref-9, first_call: true}}
+- id: already_performed
+  context: *context
+  request: *request
+  calls:
+  - *intent
+  - *authority
+  - {port_ref: example.port/fulfiller, operation: perform, arguments: *perform_arguments, answer: {outcome: identity_known, fields: {reference: ref-9}}}
+  expect: {outcome: already_performed, outcome_class: success, reason_code: null, contract: result, value: {order_id: order-1, reference: ref-9, first_call: false}}
+- id: rejected
+  why: The detail is absent, so the problem carries none.
+  context: *context
+  request: *request
+  calls:
+  - *intent
+  - *authority
+  - {port_ref: example.port/fulfiller, operation: perform, arguments: *perform_arguments, answer: {outcome: rejected, fields: {}}}
+  expect: {outcome: rejected, outcome_class: refusal, reason_code: FULFILLER_REJECTED, contract: problem, value: {code: FULFILLER_REJECTED, order_id: order-1}}
+- id: rejected_with_a_null_detail
+  why: The detail is null, so the problem carries null.
+  context: *context
+  request: *request
+  calls:
+  - *intent
+  - *authority
+  - {port_ref: example.port/fulfiller, operation: perform, arguments: *perform_arguments, answer: {outcome: rejected, fields: {detail: null}}}
+  expect: {outcome: rejected, outcome_class: refusal, reason_code: FULFILLER_REJECTED, contract: problem, value: {code: FULFILLER_REJECTED, order_id: order-1, detail: null}}
+- id: undecided
+  context: *context
+  request: *request
+  calls:
+  - *intent
+  - *authority
+  - {port_ref: example.port/fulfiller, operation: perform, arguments: *perform_arguments, answer: {outcome: undecided, fields: {}}}
+  expect: &undecided
+    {outcome: undecided, outcome_class: unknown, reason_code: PERFORM_UNDECIDED, contract: problem, value: {code: PERFORM_UNDECIDED, order_id: order-1, decide_with: order.settle}}
+- id: perform_raises
+  unanswered_effect: perform
+  why: A lost connection does not show whether the order was performed.
+  context: *context
+  request: *request
+  calls:
+  - *intent
+  - *authority
+  - {port_ref: example.port/fulfiller, operation: perform, arguments: *perform_arguments, raises: connection lost}
+  expect: *undecided
+- id: perform_answers_without_a_reference
+  unanswered_effect: perform
+  context: *context
+  request: *request
+  calls:
+  - *intent
+  - *authority
+  - {port_ref: example.port/fulfiller, operation: perform, arguments: *perform_arguments, answer: {outcome: performed, fields: {}}}
+  expect: *undecided
+- id: not_prepared
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/order-store, operation: read_intent, arguments: *intent_arguments, answer: {outcome: missing, fields: {}}}
+  expect: &not_prepared {outcome: not_prepared, outcome_class: refusal, reason_code: NOT_PREPARED, contract: problem, value: {code: NOT_PREPARED, order_id: order-1}}
+- id: settled_before
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/order-store, operation: read_intent, arguments: *intent_arguments, answer: {outcome: found, fields: {state: settled, units: 4, call_identity: order-1}}}
+  expect: *not_prepared
+- id: order_cancelled
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/order-store, operation: read_intent, arguments: *intent_arguments, answer: {outcome: found, fields: {state: cancelled, units: 4, call_identity: order-1}}}
+  expect: {outcome: order_cancelled, outcome_class: refusal, reason_code: ORDER_CANCELLED, contract: problem, value: {code: ORDER_CANCELLED, order_id: order-1}}
+- id: authority_not_current
+  context: *context
+  request: *request
+  calls:
+  - *intent
+  - {port_ref: example.port/order-authority, operation: is_current, arguments: *authority_arguments, answer: {outcome: decided, fields: {current: false}}}
+  expect: {outcome: authority_not_current, outcome_class: refusal, reason_code: AUTHORITY_NOT_CURRENT, contract: problem, value: {code: AUTHORITY_NOT_CURRENT, order_id: order-1}}
+- id: store_unavailable
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/order-store, operation: read_intent, arguments: *intent_arguments, answer: {outcome: store_unavailable, fields: {}}}
+  expect: {outcome: store_unavailable, outcome_class: unavailable, reason_code: STORE_UNAVAILABLE, contract: problem, value: {code: STORE_UNAVAILABLE, order_id: order-1}}
+- id: authority_unavailable
+  why: The verdict is 1, which is not a boolean. The read is unanswered, and the order is not performed.
+  context: *context
+  request: *request
+  calls:
+  - *intent
+  - {port_ref: example.port/order-authority, operation: is_current, arguments: *authority_arguments, answer: {outcome: decided, fields: {current: 1}}}
+  expect: {outcome: authority_unavailable, outcome_class: unavailable, reason_code: AUTHORITY_UNAVAILABLE, contract: problem, value: {code: AUTHORITY_UNAVAILABLE, order_id: order-1}}
+- id: invalid_request
+  context: {tenant_ref: tenant-a, principal_ref: user-1, budget_ms: 1500.0}
+  request: *request
+  calls: []
+  expect: {outcome: invalid_request, outcome_class: refusal, reason_code: INVALID_REQUEST, contract: problem, value: {code: INVALID_REQUEST}}

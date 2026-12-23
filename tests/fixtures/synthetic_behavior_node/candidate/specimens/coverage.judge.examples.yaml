@@ -1,0 +1,145 @@
+# Hand-written expectations. No implementation computed them. A sha256 below is that of the UTF-8 bytes of the hand-written
+# canonical_text next to it; the identity a judgment carries is "sha256:" and those digits.
+document: coverage.judge.yaml
+digests:
+- name: plain
+  canonicalization: projection_engine_canonical_json
+  canonical_text: '{"declaration":{"source":"rule-7"},"semantics":"coverage-judge-1","subject":"unit-a"}'
+  sha256: "e2846ad047f679536730896abd6a176c09b166d317ae1f9b67779135296ab1ed"
+- name: null_subject
+  why: A null subject is a member with the value null.
+  canonicalization: projection_engine_canonical_json
+  canonical_text: '{"declaration":{"source":"rule-7"},"semantics":"coverage-judge-1","subject":null}'
+  sha256: "0407254eeca98afd24da7c7ae29465ca9798cb5537edfbe9a23aa9e142a13189"
+- name: whole_float_and_large_integer
+  why: The projection engine's canonical JSON writes 1.0 as 1.0 and admits 2^53. RFC 8785 writes 1.0 as 1 and refuses 2^53.
+  canonicalization: projection_engine_canonical_json
+  canonical_text: '{"declaration":{"total":9007199254740992,"weight":1.0},"semantics":"coverage-judge-1","subject":"unit-a"}'
+  sha256: "de35a833f43cb27b0a33f9ce8007a4c1ac920929b7c9d5200a6392bd0862b5ba"
+- name: key_outside_the_basic_plane
+  why: The projection engine's canonical JSON sorts keys by code point, so U+E000 comes before U+1F600.
+  canonicalization: projection_engine_canonical_json
+  canonical_text: "{\"declaration\":{\"\uE000\":1,\"\U0001F600\":2},\"semantics\":\"coverage-judge-1\",\"subject\":\"unit-a\"}"
+  sha256: "5850d268e160e818679dd8285fe1f3a00a4a60de918e21bde4725ca1da0f40e4"
+  if_canonicalizations_are_swapped:
+    canonical_text: "{\"declaration\":{\"\U0001F600\":2,\"\uE000\":1},\"semantics\":\"coverage-judge-1\",\"subject\":\"unit-a\"}"
+    sha256: "1bf5b8da1c33fa63e90623d8af06bf6162a68684d5f080f95daf1b1253647297"
+examples:
+- id: satisfied
+  context: {}
+  request: &request
+    requirement: &requirement {id: r-1, revision: rev-3, declaration: {source: rule-7}}
+    subject: unit-a
+    record: {subject: unit-a, revision: rev-3, verified: true, verdict: satisfied}
+  calls: []
+  expect:
+    outcome: satisfied
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: satisfied, reasons: []}, identity: &plain "sha256:e2846ad047f679536730896abd6a176c09b166d317ae1f9b67779135296ab1ed", authorization: false}
+- id: violated
+  why: The evidence differs from the one above and the identity does not.
+  context: {}
+  request: {requirement: *requirement, subject: unit-a, record: {subject: unit-a, revision: rev-3, verified: true, verdict: violated}}
+  calls: []
+  expect:
+    outcome: violated
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: violated, reasons: [VERDICT_VIOLATED]}, identity: *plain, authorization: false}
+- id: unbound
+  why: The subject and the revision are both null. The subject is decided first.
+  context: {}
+  request: {requirement: {id: r-1, revision: null, declaration: {source: rule-7}}, subject: null}
+  calls: []
+  expect:
+    outcome: unbound
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: blocked, reasons: [UNBOUND]}, identity: "sha256:0407254eeca98afd24da7c7ae29465ca9798cb5537edfbe9a23aa9e142a13189", authorization: false}
+- id: source_not_bound
+  context: {}
+  request: {requirement: {id: r-1, revision: null, declaration: {source: rule-7}}, subject: unit-a, record: {subject: unit-a, revision: rev-3, verified: true, verdict: satisfied}}
+  calls: []
+  expect:
+    outcome: source_not_bound
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: unresolved, reasons: [SOURCE_NOT_BOUND]}, identity: *plain, authorization: false}
+- id: no_evidence
+  why: The record is null, so every value behind it is absent.
+  context: {}
+  request: {requirement: *requirement, subject: unit-a, record: null}
+  calls: []
+  expect:
+    outcome: no_evidence
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: unresolved, reasons: [NO_EVIDENCE]}, identity: *plain, authorization: false}
+- id: evidence_not_verified
+  why: The record is also about another subject. Verification is decided first.
+  context: {}
+  request: {requirement: *requirement, subject: unit-a, record: {subject: unit-b, revision: rev-3, verified: false, verdict: satisfied}}
+  calls: []
+  expect:
+    outcome: evidence_not_verified
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: unresolved, reasons: [NOT_VERIFIED]}, identity: *plain, authorization: false}
+- id: subject_mismatch
+  context: {}
+  request: {requirement: *requirement, subject: unit-a, record: {subject: unit-b, revision: rev-2, verified: true, verdict: satisfied}}
+  calls: []
+  expect:
+    outcome: subject_mismatch
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: unresolved, reasons: [SUBJECT_MISMATCH]}, identity: *plain, authorization: false}
+- id: evidence_not_current
+  context: {}
+  request: {requirement: *requirement, subject: unit-a, record: {subject: unit-a, revision: rev-2, verified: true, verdict: satisfied}}
+  calls: []
+  expect:
+    outcome: evidence_not_current
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: unresolved, reasons: [NOT_CURRENT]}, identity: *plain, authorization: false}
+- id: identity_of_a_whole_float_and_a_large_integer
+  context: {}
+  request: {requirement: {id: r-1, revision: rev-3, declaration: {weight: 1.0, total: 9007199254740992}}, subject: unit-a}
+  calls: []
+  expect:
+    outcome: no_evidence
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: unresolved, reasons: [NO_EVIDENCE]}, identity: "sha256:de35a833f43cb27b0a33f9ce8007a4c1ac920929b7c9d5200a6392bd0862b5ba", authorization: false}
+- id: identity_of_a_key_outside_the_basic_plane
+  context: {}
+  request: {requirement: {id: r-1, revision: rev-3, declaration: {"\U0001F600": 2, "\uE000": 1}}, subject: unit-a}
+  calls: []
+  expect:
+    outcome: no_evidence
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: unresolved, reasons: [NO_EVIDENCE]}, identity: "sha256:5850d268e160e818679dd8285fe1f3a00a4a60de918e21bde4725ca1da0f40e4", authorization: false}
+- id: invalid_request
+  why: The subject is missing. It may be null and it may not be absent.
+  context: {}
+  request: {requirement: *requirement}
+  calls: []
+  expect: &invalid {outcome: invalid_request, outcome_class: refusal, reason_code: INVALID_REQUEST, contract: problem, value: {code: INVALID_REQUEST}}
+- id: verdict_is_not_declared
+  context: {}
+  request: {requirement: *requirement, subject: unit-a, record: {subject: unit-a, revision: rev-3, verified: true, verdict: partial}}
+  calls: []
+  expect: *invalid

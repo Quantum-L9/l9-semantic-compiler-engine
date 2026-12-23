@@ -1,0 +1,358 @@
+# Synthetic specimen. No product owns it, and its status fields describe an invented owner's document.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/slot-revise@1
+  owner: example/slot-owner
+  status: authoritative
+  statement: Revise the content of an open slot when the caller holds its current revision. A repeated operation returns the
+    stored receipt. A refused revision of a missing, closed or moved slot is recorded and changes no slot.
+  source: {artifact: example/contracts/slot.md, locator: section-revise, revision: example-revision-1}
+operation:
+  kind: interface_action
+  ref: slot.revise
+  request_contract_ref: example.contract/slot-revise-request@1
+  result_contract_ref: example.contract/slot-receipt@1
+  problem_contract_ref: example.contract/slot-problem@1
+enums:
+- {id: slot_state, values: [open, closed]}
+inputs:
+- {name: transport_key, from: context, path: [idempotency_key], sort: string, optional: false, nullable: false}
+- {name: tenant, from: context, path: [tenant_ref], sort: string, optional: false, nullable: false}
+- {name: operation_id, from: request, path: [operation_id], sort: string, optional: false, nullable: false}
+- {name: slot_id, from: request, path: [slot_id], sort: string, optional: false, nullable: false}
+- {name: expected_revision, from: request, path: [expected_revision], sort: int, optional: false, nullable: false}
+- {name: claim_id, from: request, path: [claim, id], sort: string, optional: true, nullable: false}
+- {name: claim_number, from: request, path: [claim, number], sort: int, optional: true, nullable: false}
+- {name: content, from: request, path: [content], sort: opaque, optional: false, nullable: false}
+- {name: note, from: request, path: [note], sort: string, optional: true, nullable: true}
+ports:
+- port_ref: example.port/clock
+  operations:
+  - operation: now
+    class: read
+    parameters: []
+    outcomes:
+    - outcome: read_time
+      class: returned
+      fields:
+      - {name: instant, sort: string, optional: false, nullable: false}
+    - {outcome: clock_unavailable, class: unavailable, fields: []}
+- port_ref: example.port/slot-store
+  operations:
+  - operation: read_receipt
+    class: read
+    parameters:
+    - {name: tenant, role: value, sort: string, optional: false, nullable: false}
+    - {name: operation_id, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - outcome: looked_up
+      class: returned
+      fields:
+      - {name: request_digest, sort: digest, optional: true, nullable: false}
+      - {name: receipt, sort: opaque, optional: true, nullable: false}
+    - {outcome: store_unavailable, class: unavailable, fields: []}
+  - operation: read_slot
+    class: read
+    parameters:
+    - {name: tenant, role: value, sort: string, optional: false, nullable: false}
+    - {name: slot_id, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - outcome: looked_up
+      class: returned
+      fields:
+      - {name: revision, sort: int, optional: true, nullable: false}
+      - {name: state, sort: slot_state, optional: true, nullable: false}
+    - {outcome: store_unavailable, class: unavailable, fields: []}
+  - operation: commit_revision
+    class: commit
+    parameters:
+    - {name: tenant, role: value, sort: string, optional: false, nullable: false}
+    - {name: operation_id, role: identity, sort: string, optional: false, nullable: false}
+    - {name: request_digest, role: value, sort: digest, optional: false, nullable: false}
+    - {name: slot_id, role: value, sort: string, optional: false, nullable: false}
+    - {name: expected_revision, role: condition, compares: slot.revision, sort: int, optional: false, nullable: false}
+    writes:
+    - record: slot
+      fields:
+      - {name: revision, sort: int, optional: false, nullable: false}
+      - {name: content, sort: opaque, optional: false, nullable: false}
+      - {name: note, sort: string, optional: true, nullable: true}
+    - record: event
+      fields:
+      - {name: body, sort: opaque, optional: false, nullable: false}
+    - record: receipt
+      fields:
+      - {name: request_digest, sort: digest, optional: false, nullable: false}
+      - {name: body, sort: opaque, optional: false, nullable: false}
+    outcomes:
+    - {outcome: committed, class: committed, fields: []}
+    - outcome: identity_known
+      class: already_applied
+      fields:
+      - {name: receipt, sort: opaque, optional: false, nullable: false}
+    - {outcome: identity_conflict, class: not_committed, fields: []}
+    - {outcome: revision_moved, class: not_committed, fields: []}
+    - {outcome: aborted, class: not_committed, fields: []}
+    - {outcome: undecided, class: unknown, fields: []}
+  - operation: commit_refusal
+    class: commit
+    parameters:
+    - {name: tenant, role: value, sort: string, optional: false, nullable: false}
+    - {name: operation_id, role: identity, sort: string, optional: false, nullable: false}
+    - {name: request_digest, role: value, sort: digest, optional: false, nullable: false}
+    writes:
+    - record: receipt
+      fields:
+      - {name: request_digest, sort: digest, optional: false, nullable: false}
+      - {name: body, sort: opaque, optional: false, nullable: false}
+    outcomes:
+    - {outcome: committed, class: committed, fields: []}
+    - outcome: identity_known
+      class: already_applied
+      fields:
+      - {name: receipt, sort: opaque, optional: false, nullable: false}
+    - {outcome: identity_conflict, class: not_committed, fields: []}
+    - {outcome: aborted, class: not_committed, fields: []}
+    - {outcome: undecided, class: unknown, fields: []}
+invalid_input: invalid_request
+steps:
+- guard:
+    require: {op: eq, args: [{var: input.transport_key}, {var: input.operation_id}]}
+    otherwise: {outcome: key_mismatch}
+- guard:
+    require: {op: eq, args: [{op: is_present, var: input.claim_id}, {op: is_present, var: input.claim_number}]}
+    otherwise: {outcome: invalid_pair}
+- derive:
+    name: request_digest
+    sort: digest
+    value:
+      op: digest
+      canonicalization: rfc8785
+      encoding: bare
+      of:
+        record:
+          action: {const: slot.revise}
+          request:
+            record:
+              slot_id: {var: input.slot_id}
+              expected_revision: {var: input.expected_revision}
+              claim_id: {var: input.claim_id}
+              claim_number: {var: input.claim_number}
+              content: {var: input.content}
+              note: {var: input.note}
+    undigestible: {outcome: invalid_request}
+- read:
+    name: prior
+    port_ref: example.port/slot-store
+    operation: read_receipt
+    arguments:
+      tenant: {var: input.tenant}
+      operation_id: {var: input.operation_id}
+    outcome_map:
+      looked_up: continue
+      store_unavailable: {outcome: store_unavailable}
+- guard:
+    require:
+      op: or
+      args:
+      - {op: not, args: [{op: is_present, var: prior.receipt}]}
+      - op: and
+        args:
+        - {op: is_present, var: prior.request_digest}
+        - {op: eq, args: [{var: prior.request_digest}, {var: request_digest}]}
+    otherwise: {outcome: key_reused}
+- guard:
+    require: {op: not, args: [{op: is_present, var: prior.receipt}]}
+    otherwise: {outcome: replayed}
+- read:
+    name: clock
+    port_ref: example.port/clock
+    operation: now
+    arguments: {}
+    outcome_map:
+      read_time: continue
+      clock_unavailable: {outcome: clock_unavailable}
+- read:
+    name: slot
+    port_ref: example.port/slot-store
+    operation: read_slot
+    arguments:
+      tenant: {var: input.tenant}
+      slot_id: {var: input.slot_id}
+    outcome_map:
+      looked_up: continue
+      store_unavailable: {outcome: store_unavailable}
+- guard:
+    require: {op: and, args: [{op: is_present, var: slot.revision}, {op: is_present, var: slot.state}]}
+    otherwise: {effect: record_missing}
+- guard:
+    require: {op: eq, args: [{var: slot.state}, {sym: open, sort: slot_state}]}
+    otherwise: {effect: record_closed}
+- guard:
+    require: {op: eq, args: [{var: slot.revision}, {var: input.expected_revision}]}
+    otherwise: {effect: record_stale}
+- derive:
+    name: next_revision
+    sort: int
+    value: {op: add, args: [{var: slot.revision}, {const: 1}]}
+finish: {effect: revise}
+effects:
+- id: revise
+  boundary: atomic
+  port_ref: example.port/slot-store
+  operation: commit_revision
+  arguments:
+    tenant: {var: input.tenant}
+    operation_id: {var: input.operation_id}
+    request_digest: {var: request_digest}
+    slot_id: {var: input.slot_id}
+    expected_revision: {var: slot.revision}
+  writes:
+  - record: slot
+    fields:
+      revision: {var: next_revision}
+      content: {var: input.content}
+      note: {var: input.note}
+  - record: event
+    fields:
+      body:
+        record:
+          kind: {const: slot.revised}
+          slot_id: {var: input.slot_id}
+          revision: {var: next_revision}
+          at: {var: clock.instant}
+  - record: receipt
+    fields:
+      request_digest: {var: request_digest}
+      body: &revised_receipt
+        record:
+          operation_id: {var: input.operation_id}
+          status: {const: committed}
+          slot_id: {var: input.slot_id}
+          revision: {var: next_revision}
+          reason_codes: {list: []}
+          at: {var: clock.instant}
+  outcome_map:
+    committed: committed
+    identity_known: replayed_in_commit
+    identity_conflict: key_reused
+    revision_moved: precondition_failed
+    aborted: aborted
+    undecided: undecided
+  reconciled_by: slot.reconcile
+- id: record_missing
+  boundary: atomic
+  port_ref: example.port/slot-store
+  operation: commit_refusal
+  arguments: &refusal_arguments
+    tenant: {var: input.tenant}
+    operation_id: {var: input.operation_id}
+    request_digest: {var: request_digest}
+  writes:
+  - record: receipt
+    fields:
+      request_digest: {var: request_digest}
+      body: &missing_receipt
+        record:
+          operation_id: {var: input.operation_id}
+          status: {const: refused}
+          slot_id: {var: input.slot_id}
+          reason_codes: {list: [{const: SLOT_MISSING}]}
+          at: {var: clock.instant}
+  outcome_map: &missing_map
+    committed: slot_missing
+    identity_known: replayed_in_commit
+    identity_conflict: key_reused
+    aborted: aborted
+    undecided: undecided
+  reconciled_by: slot.reconcile
+- id: record_closed
+  boundary: atomic
+  port_ref: example.port/slot-store
+  operation: commit_refusal
+  arguments: *refusal_arguments
+  writes:
+  - record: receipt
+    fields:
+      request_digest: {var: request_digest}
+      body: &closed_receipt
+        record:
+          operation_id: {var: input.operation_id}
+          status: {const: refused}
+          slot_id: {var: input.slot_id}
+          reason_codes: {list: [{const: SLOT_CLOSED}]}
+          at: {var: clock.instant}
+  outcome_map:
+    committed: slot_closed
+    identity_known: replayed_in_commit
+    identity_conflict: key_reused
+    aborted: aborted
+    undecided: undecided
+  reconciled_by: slot.reconcile
+- id: record_stale
+  boundary: atomic
+  port_ref: example.port/slot-store
+  operation: commit_refusal
+  arguments: *refusal_arguments
+  writes:
+  - record: receipt
+    fields:
+      request_digest: {var: request_digest}
+      body: &stale_receipt
+        record:
+          operation_id: {var: input.operation_id}
+          status: {const: refused}
+          slot_id: {var: input.slot_id}
+          reason_codes: {list: [{const: REVISION_STALE}]}
+          current_revision: {var: slot.revision}
+          at: {var: clock.instant}
+  outcome_map:
+    committed: revision_stale
+    identity_known: replayed_in_commit
+    identity_conflict: key_reused
+    aborted: aborted
+    undecided: undecided
+  reconciled_by: slot.reconcile
+outcomes:
+- {id: invalid_request, class: refusal, contract: problem, reason_code: INVALID_REQUEST,
+   result: {record: {code: {const: INVALID_REQUEST}}}}
+- {id: key_mismatch, class: refusal, contract: problem, reason_code: KEY_MISMATCH,
+   result: {record: {code: {const: KEY_MISMATCH}, operation_id: {var: input.operation_id}}}}
+- {id: invalid_pair, class: refusal, contract: problem, reason_code: INVALID_PAIR,
+   result: {record: {code: {const: INVALID_PAIR}, operation_id: {var: input.operation_id}}}}
+- {id: key_reused, class: refusal, contract: problem, reason_code: KEY_REUSED,
+   result: {record: {code: {const: KEY_REUSED}, operation_id: {var: input.operation_id}}}}
+- {id: store_unavailable, class: unavailable, contract: problem, reason_code: STORE_UNAVAILABLE,
+   result: {record: {code: {const: STORE_UNAVAILABLE}, operation_id: {var: input.operation_id}}}}
+- {id: clock_unavailable, class: unavailable, contract: problem, reason_code: CLOCK_UNAVAILABLE,
+   result: {record: {code: {const: CLOCK_UNAVAILABLE}, operation_id: {var: input.operation_id}}}}
+- {id: replayed, class: replay, contract: result, result: {var: prior.receipt}}
+- {id: replayed_in_commit, class: replay, contract: result, result: {var: effect.receipt}}
+- id: committed
+  class: success
+  contract: result
+  result: *revised_receipt
+- id: slot_missing
+  class: refusal
+  contract: result
+  reason_code: SLOT_MISSING
+  result: *missing_receipt
+- id: slot_closed
+  class: refusal
+  contract: result
+  reason_code: SLOT_CLOSED
+  result: *closed_receipt
+- id: revision_stale
+  class: refusal
+  contract: result
+  reason_code: REVISION_STALE
+  result: *stale_receipt
+- {id: precondition_failed, class: refusal, contract: problem, reason_code: PRECONDITION_FAILED,
+   result: {record: {code: {const: PRECONDITION_FAILED}, operation_id: {var: input.operation_id}}}}
+- {id: aborted, class: unavailable, contract: problem, reason_code: COMMIT_ABORTED,
+   result: {record: {code: {const: COMMIT_ABORTED}, operation_id: {var: input.operation_id}}}}
+- {id: undecided, class: unknown, contract: problem, reason_code: COMMIT_UNDECIDED,
+   result: {record: {code: {const: COMMIT_UNDECIDED}, operation_id: {var: input.operation_id},
+     reconcile_with: {const: slot.reconcile}}}}
+idempotency: {mode: operation_identity}
+unresolved: []
