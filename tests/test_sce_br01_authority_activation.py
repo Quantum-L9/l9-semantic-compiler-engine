@@ -35,6 +35,7 @@ from test_product import (
     _lock_failures,
 )
 
+from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.solver_profile import (
     COMPILATION_PROFILES,
@@ -49,6 +50,7 @@ from l9_semantic_compiler.product import birth_closure as bc
 from l9_semantic_compiler.product import stage_validation
 from l9_semantic_compiler.product.compiler import (
     _git_blob_sha,
+    _pinned_catalog,
     compile_product,
 )
 
@@ -329,6 +331,61 @@ def test_a_lock_that_names_no_stage_catalog_compiles_as_before(
     build = compile_product(**args)
     assert build.resolved is True and build.unresolved == ()
     assert build.stage_qualification["profile_resolved"] is False
+
+
+@pytest.mark.parametrize(
+    ("revision", "resolves"),
+    [(PRIOR_PIN, True), ("575ed15e534530ae9f94af3b50fbdd37a12535dc", False)],
+)
+def test_the_stage_loader_replays_only_the_prior_pin_with_identical_bytes(
+    tmp_path, revision, resolves
+):
+    args = _derived_state(tmp_path)
+
+    def relabel(lock: dict[str, Any]) -> None:
+        for source in lock["authority"]["current_global_sources"].values():
+            source["source_revision"] = revision
+
+    _edit_derived_lock(args, relabel)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    registry = stage_validation.registry_from_lock(lock, lock_path.parent)
+    assert (registry.profile is not None) is resolves
+    # The canonical reader resolves neither catalog at a replay revision.
+    for name in STAGE_CATALOGS:
+        assert _pinned_catalog(lock, lock_path.parent, name) is None
+
+
+def test_product_build_reports_whether_the_build_is_qualified(
+    resolved_product, tmp_path, capsys
+):
+    def drop_both(path: Path, sources: dict[str, Any], name: str) -> None:
+        for catalog in STAGE_CATALOGS:
+            del sources[catalog]
+
+    def report(args: dict[str, Any], out: Path) -> dict[str, Any]:
+        argv = ["product-build", "--output-dir", str(out)]
+        for flag, key in (
+            ("--topology", "topology_path"),
+            ("--repository-spec", "repository_path"),
+            ("--workflow-spec", "workflow_path"),
+            ("--authority-lock", "authority_lock_path"),
+            ("--contract-catalog", "contract_catalog_path"),
+        ):
+            argv += [flag, str(args[key])]
+        assert main(argv) == 0
+        printed: dict[str, Any] = yaml.safe_load(capsys.readouterr().out)
+        return printed
+
+    fresh = report(_without_authority_root(resolved_product), tmp_path / "fresh")
+    assert fresh["resolved"] is True
+    assert fresh["stage_qualification"]["profile_resolved"] is True
+    assert fresh["stage_qualification"]["qualified"] is False
+    assert fresh["stage_qualification"]["not_qualified"]
+    older = _damaged_product(resolved_product, tmp_path, SOLVER_CATALOG, drop_both)
+    without = report(older, tmp_path / "older")
+    assert without["resolved"] is True
+    assert without["stage_qualification"]["profile_resolved"] is False
 
 
 def test_a_missing_hard_constraint_is_named_once(resolved_product, tmp_path):

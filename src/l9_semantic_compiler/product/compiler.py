@@ -365,7 +365,9 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
 # Catalogs a historical replay revision never resolves, because this compiler first pinned them at
 # a later revision. A replay lock carries no such source; one that names it anyway (for example the
 # current bytes relabelled with a historical revision) resolves nothing, so a replay keeps exactly
-# the outputs it had when its revision was current.
+# the outputs it had when its revision was current. The stage catalogs have a second reader, the stage
+# loader, which does load them from a lock coherent at 88f6f96c, where their bytes are identical
+# (engine/solver_profile.py SOLVER_PROFILE_REPLAY_REVISIONS). That gives stage verdicts, not outputs.
 _REPLAY_UNPINNED_CATALOGS = {
     revision: frozenset(
         {
