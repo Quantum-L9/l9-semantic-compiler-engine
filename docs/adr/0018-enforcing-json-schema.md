@@ -36,8 +36,8 @@ reach this today: P9 refuses @1 because its source IR is never produced.
   comparing names would accept a grammar that turns `const` around. Sections that only name, place or
   explain the schema are listed and may change. A pin moves together with the code for the new text.
 - The grammar digest and the binding entry are inputs of every stage, of the incremental snapshot and
-  of the receipt. The snapshot of a gated compile also holds the compiler version, the validator
-  version and the equivalence mode, because a no-change compile inherits the verdict they produced.
+  of the receipt. The snapshot of a gated compile also holds the validator version, because a no-change
+  compile inherits the verdict that validator produced.
 - The keyword of each construct comes from the catalog entry. The code holds only how a value is
   rendered.
 - The receipt and the provenance carry the label `admitted: false`. The schema file itself carries
@@ -94,9 +94,25 @@ the self-check must not depend on them.
   limit is not raised.
 - One input limit is the compiler's own: a source text has at most 4 MiB.
 
+### 7. Two older defects of the default route are fixed beside it
+
+Neither belongs to the candidate. Both were there before it and concern every compile.
+
+- **Stale reuse.** A no-change compile inherits the verdict of the prior receipt. The compiler version,
+  the equivalence mode, the inputs and the content digests that receipt states must be the current ones.
+  Otherwise the outputs are judged again and the incremental record gives the reason. A receipt that
+  does not state the version or the mode is not current. An unknown mode is refused at P0. When only the
+  judgement changed, a missing output is written. The values are compared with the receipt and are not
+  added to the snapshot, so a compile without a prior receipt keeps its bytes. Stage reuse already held
+  the version and the mode in its key.
+- **Alias expansion.** The loader refuses a YAML document whose aliases add more than 200,000 values or
+  4 MiB of text to it, or that contains itself. Before, the first digest wrote every alias out. The
+  limits are those of the candidate preflight. A document without aliases is never refused by them.
+
 ## Consequences
 
-- Default output does not change.
+- The output, receipt and provenance of a default compile without a prior receipt do not change. With one,
+  a no-change receipt now also states the equivalence mode of the verdict it inherits.
 - The self-check takes less than 1 s for a contract of the size of the published ones, about 2 s for
   an object of 200 bounded fields, and less than 10 s for the largest documents measured.
 - A Foundation candidate with any other text for a consumed part needs a compiler change first.
