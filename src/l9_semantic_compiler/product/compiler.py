@@ -150,6 +150,7 @@ from ..passes.repository_projection import (
     projection_plan,
     repository_projection_gate,
 )
+from ..passes.topology_inputs import TopologyInputsCandidate
 from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 from ..passes.workflow_lowering import (
@@ -168,6 +169,7 @@ from .stage_validation import (
     registry_from_lock,
     resolve_stage_outcomes,
 )
+from .topology_semantics import consumed_label, topology_semantics
 
 # The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
 # meaning it implements. Every consumed catalog of a *current* lock must be bound at exactly this
@@ -1365,6 +1367,19 @@ class ProductBuild:
     # stages.
     stage_qualification: Mapping[str, Any] = dataclass_field(
         default_factory=dict, compare=False
+    )
+    # ADR-0017: the obligations of the selected patterns (the admitted l9.port-obligation-ir/v1, what
+    # is placed on a port or adapter and what is residual), and the per-entry provider judgements
+    # Stage 11 reports. ``topology_inputs_label`` is the pending-admission label, present only when
+    # the gated candidate fields were read. Evidence beside the build, excluded from equality.
+    pattern_obligations: Mapping[str, Any] = dataclass_field(
+        default_factory=dict, compare=False
+    )
+    provider_compatibility: Mapping[str, Any] = dataclass_field(
+        default_factory=dict, compare=False
+    )
+    topology_inputs_label: Mapping[str, Any] | None = dataclass_field(
+        default=None, compare=False
     )
     # ADR-0013: the WorkflowSpec lowered to the compiler-internal pass-pipeline / state IR
     # (``passes/workflow_lowering.py``). No admitted schema licenses that form, so it is held
@@ -2592,6 +2607,7 @@ def compile_product(
     contract_catalog_path="contracts/compiler-core.yaml",
     authority_revision=None,
     authority_root=None,
+    topology_inputs: TopologyInputsCandidate | None = None,
 ) -> ProductBuild:
     """Compile one ProductManifest.
 
@@ -2599,6 +2615,10 @@ def compile_product(
     lock and is independently verified first (verify_product_lock); a lock that fails verification,
     including one that cannot be read as a mapping, leaves the manifest unresolved. Without it, the
     lock is consumed as before.
+
+    With *topology_inputs* (only from ``candidate_topology_inputs``, the named gate), the
+    topology's provider inputs and pattern role refs are read under the unadmitted candidate.
+    Without it those fields stay descriptive and the build is unchanged.
     """
     tload, t = _normalized(topology_path, "topology")
     rload, r = _normalized(repository_path, "repository_spec")
@@ -3057,10 +3077,20 @@ def compile_product(
         lock=lock, lock_root=lock_root, repository=r, repo_root=repo_root
     )
     required_checks.update(conformance_compilation.gate_checks)
+    topology_facts = topology_semantics(
+        t,
+        topology_digest=tload.digest,
+        lock=lock,
+        lock_root=lock_root,
+        catalog=lambda name: _pinned_catalog(lock, lock_root, name),
+        resolved_contracts=target_contracts,
+        candidate=topology_inputs,
+    )
     stage_verdicts = judge_product_build(
         registry_from_lock(lock, lock_root),
         gate=required_checks,
         conformance_record=conformance_compilation.record,
+        provider_record=topology_facts.provider_compatibility,
     )
     failed_checks = tuple(
         sorted(k for k, passed in required_checks.items() if not passed)
@@ -3073,7 +3103,11 @@ def compile_product(
     stage_resolution = resolve_stage_outcomes(
         profile_from_lock(lock, lock_root), stage_verdicts, failed_checks=failed_checks
     )
-    resolved = not failed_checks and not stage_resolution.blocking
+    resolved = (
+        not failed_checks
+        and not stage_resolution.blocking
+        and not topology_facts.refusals
+    )
     # Every failed exception requirement is named, and so is every obligation the claimed exception's
     # effective law would leave unmet, so an unbound claim never hides a second defect.
     exception_obligation_failures = (
@@ -3099,6 +3133,7 @@ def compile_product(
         list(unresolved)
         + [f"resolved_manifest_gate:{name}" for name in failed_checks]
         + list(stage_resolution.failure_names)
+        + list(topology_facts.refusals)
         + [f"product_kind_exception:{name}" for name in exception_failures]
         + [
             f"product_kind_exception:effective_obligation:{name}"
@@ -3270,6 +3305,9 @@ def compile_product(
         target_contract_index_known=True,
         stage_verdicts=stage_verdicts,
         stage_qualification=stage_resolution.record(),
+        pattern_obligations=topology_facts.pattern_obligations,
+        provider_compatibility=topology_facts.provider_compatibility,
+        topology_inputs_label=consumed_label(t, topology_inputs),
         workflow_lowering=workflow_lowering,
     )
 
@@ -3688,6 +3726,7 @@ def compile_implementation(
         binding_ref=target_binding,
         repo_root=Path(repository_path).resolve().parent,
         compiler_version=SemanticCompiler.version,
+        pattern_placements=build.pattern_obligations.get("placements") or (),
     )
     blockers = tuple(realization_blockers(ir))
     selection_blocked = selection_blocks_realization(selection)
@@ -3738,6 +3777,12 @@ def compile_implementation(
             },
         ]
         governing["pending_admission"] = copy.deepcopy(candidate.label)
+    elif build.topology_inputs_label is not None:
+        # The product build read gated candidate fields, so what is lowered from it is candidate
+        # output too: labelled, and refused by every admitted consumer.
+        governing["pending_admission"] = copy.deepcopy(
+            dict(build.topology_inputs_label)
+        )
     receipt = emit_receipt(
         subject_ref=str(manifest["product"]["id"]),
         operation=_IMPLEMENTATION_OPERATION,
@@ -5201,6 +5246,25 @@ def verify_node_build(output_dir) -> dict:
             diagnostics={"stray": strays},
         )
     return manifest
+
+
+def write_pattern_obligations(build: ProductBuild, path) -> Path:
+    """Write the build's pattern-obligation record to *path*, only where a caller asks for it.
+
+    It is not part of :func:`write_product_build`: a product build's files stay the ones every
+    recorded build has.
+    """
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_if_changed_text(
+        target,
+        yaml.safe_dump(
+            normalize(dict(build.pattern_obligations)),
+            sort_keys=True,
+            allow_unicode=True,
+        ),
+    )
+    return target
 
 
 def write_product_build(build: ProductBuild, output_dir="build/product"):

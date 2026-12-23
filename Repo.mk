@@ -109,6 +109,8 @@ REPO_TEST_SLOW += tests/test_schema_synthesis_diagnostic.py
 REPO_TEST_SLOW += tests/test_schema_synthesis_end_to_end.py
 # External runtime: needs an l9-state checkout (L9_STATE_SOURCE), its interpreter and mongod; the repository's most expensive test when provisioned (skips without it, 1.7 s).
 REPO_TEST_SLOW += tests/test_state_runtime_acceptance.py
+# Expense, 55.1 s: gated topology inputs: one l9-state product compile per declared provider or role case.
+REPO_TEST_SLOW += tests/test_topology_inputs_build.py
 # Expense, 10.6 s: W2-3 birth before realization: compiles the A10 State specimen and its birth closure.
 REPO_TEST_SLOW += tests/test_w2_3_birth_before_realization.py
 

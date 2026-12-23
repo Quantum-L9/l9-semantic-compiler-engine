@@ -43,7 +43,7 @@ from l9_semantic_compiler.engine.stages import (
     operation_verdict,
     receipt_is_genuine_pass,
 )
-from l9_semantic_compiler.passes import provider_compatibility
+from l9_semantic_compiler.passes import topology_inputs
 from l9_semantic_compiler.product import stage_validation
 from l9_semantic_compiler.product.stage_validation import (
     BLK_1,
@@ -476,21 +476,30 @@ def test_decided_checks_pass_or_fail_their_stage():
     assert failed.evidence["failed_checks"] == ["required_adapters_resolved"]
 
 
-def _mongodb_inputs(**overrides):
+def _provider_record(*, required=("transactions",), **entry):
+    """The provider record of a one-provider topology, as the gated product build computes it."""
     tech = yaml.safe_load((ADMITTED / "technology_capabilities.yaml").read_text())
     bindings = yaml.safe_load((ADMITTED / "binding_catalog.yaml").read_text())
-    inputs = {
-        "required_capabilities": ["transactions"],
-        "semantics": provider_compatibility.admitted_semantics(tech),
-        "binding": provider_compatibility.provider_bindings(bindings)[
-            "l9.binding/provider/mongodb@1"
-        ],
-        "binding_admission": "admitted",
-        "deployment_profile": "replica_set",
-        "server_version": "9.0",
+    topology = {
+        "ports": {
+            "outbound": [{"port_ref": "p", "required_capabilities": list(required)}]
+        },
+        "adapters": {"provider": [{"adapter_ref": "a", "realizes_port": "p"}]},
+        "bindings": {
+            "provider_bindings": [
+                {
+                    "adapter_ref": "a",
+                    "provider_binding_ref": "l9.binding/provider/mongodb@1",
+                    "deployment_profile": "replica_set",
+                    "server_version": "9.0",
+                    **entry,
+                }
+            ]
+        },
+        "providers": {"allowed": ["mongodb"]},
     }
-    inputs.update(overrides)
-    return inputs
+    authority = topology_inputs.ProviderAuthority.from_catalogs(tech, bindings)
+    return topology_inputs.resolve_providers(topology, authority, resolved_contracts=())
 
 
 def _stage_11():
@@ -508,37 +517,32 @@ def test_stage_11_without_admitted_inputs_is_unresolved_blk_1():
 
 def test_stage_11_runs_provider_compatibility(monkeypatch):
     calls = []
-    real = provider_compatibility.evaluate
+    real = topology_inputs.evaluate
 
     def spy(*args, **kwargs):
         calls.append(args)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(provider_compatibility, "evaluate", spy)
+    monkeypatch.setattr(topology_inputs, "evaluate", spy)
     stage = _stage_11()
     gate = {"provider_bindings_admissible": True}
-    ok = provider_bindings_verdict(
-        stage, {"gate": gate, "provider_compatibility": _mongodb_inputs()}
-    )
+
+    def judged(**entry):
+        return provider_bindings_verdict(
+            stage, {"gate": gate, "provider_compatibility": _provider_record(**entry)}
+        )
+
+    ok = judged()
     assert calls
     assert ok.result == PASS
-    assert ok.evidence["provider_compatibility"]["overall"] == "semantically_compatible"
-
-    standalone = provider_bindings_verdict(
-        stage,
-        {
-            "gate": gate,
-            "provider_compatibility": _mongodb_inputs(deployment_profile="standalone"),
-        },
-    )
-    assert standalone.result == FAIL
-
-    out_of_range = provider_bindings_verdict(
-        stage,
-        {"gate": gate, "provider_compatibility": _mongodb_inputs(server_version="8.0")},
-    )
+    (entry,) = ok.evidence["provider_compatibility"]["entries"]
+    assert entry["result"] == "semantically_compatible"
+    assert judged(deployment_profile="standalone").result == FAIL
+    out_of_range = judged(server_version="8.0")
     assert out_of_range.result == UNKNOWN
     assert out_of_range.unknown_reason == INPUTS_UNRESOLVED
+    # An invalid declaration is a decided non-pass, not an unknown.
+    assert judged(server_version=9.0).result == "invalid"
 
 
 def test_stage_11_structural_independence_is_not_compatibility():
@@ -546,7 +550,7 @@ def test_stage_11_structural_independence_is_not_compatibility():
         _stage_11(),
         {
             "gate": {"provider_bindings_admissible": False},
-            "provider_compatibility": _mongodb_inputs(),
+            "provider_compatibility": _provider_record(),
         },
     )
     assert v.result == FAIL

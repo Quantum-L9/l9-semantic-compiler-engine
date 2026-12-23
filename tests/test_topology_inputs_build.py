@@ -1,0 +1,675 @@
+"""Pattern obligations and provider compatibility in a product build (ADR-0017).
+
+The subject is the l9-state specimen: one Node with two adapters on its store port. Without the gate
+the candidate fields are descriptive. With it they are read from the candidate schema carried under
+``tests/fixtures/topology-provider-inputs/candidate/`` (Foundation v3.66.0, not admitted), served
+from a git object store as any candidate revision is.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+from test_implementation import _BINDING, _compile, _rewrite_topology
+from test_implementation import _state as _specimen
+
+from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.errors import (
+    InvalidRequest,
+    InvalidSpec,
+    UnsatisfiedPrecondition,
+)
+from l9_semantic_compiler.engine.solver_profile import (
+    FAIL,
+    INVALID,
+    PASS,
+    SOLVER_PROFILE_AUTHORITY_REVISION,
+    SOLVER_PROFILE_CATALOG_PINS,
+    UNKNOWN,
+)
+from l9_semantic_compiler.passes.pattern_port_obligations import (
+    PATTERN_DERIVATION_CATALOG_PINS,
+    REPLAY_REVISIONS,
+)
+from l9_semantic_compiler.passes.topology_inputs import (
+    TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE as GATE,
+)
+from l9_semantic_compiler.product.compiler import (
+    _catalog_pins_for_revision,
+    _pinned_catalog,
+    compile_implementation,
+    compile_product,
+    refuse_pending_admission,
+    verify_implementation_build,
+    write_implementation_build,
+)
+from l9_semantic_compiler.product.stage_validation import BLK_1
+from l9_semantic_compiler.product.topology_inputs_candidate import (
+    candidate_topology_inputs,
+)
+from l9_semantic_compiler.product.topology_semantics import topology_semantics
+
+FIXTURES = Path("tests/fixtures/topology-provider-inputs")
+SCHEMA = FIXTURES / "candidate/product_topology.schema.yaml"
+STORE = "urn:l9:state:port:StateStore:1.0"
+PROVIDER_ADAPTER = "urn:l9:state:adapter:MongoStateStore:1.0"
+LOCAL_ADAPTER = "urn:l9:state:adapter:MemoryStateStore:1.0"
+PATTERN = "l9.pattern/provider-neutral-persistence@1"
+ROLE = {"pattern_ref": PATTERN, "source_field": "structure.nodes"}
+PORT_ROLE = {**ROLE, "item": "storage_port"}
+ADAPTER_ROLE = {**ROLE, "item": "storage_adapter"}
+PORT_OBLIGATION = f"{PATTERN}#structural_requirement/role:storage_port"
+ADAPTER_OBLIGATION = f"{PATTERN}#structural_requirement/role:storage_adapter"
+ENTRY = {
+    "adapter_ref": PROVIDER_ADAPTER,
+    "provider_binding_ref": "l9.binding/provider/mongodb@1",
+    "deployment_profile": "replica_set",
+    "server_version": "9.0",
+}
+
+
+def _state(tmp_path: Path) -> dict:
+    """The specimen, with the stage profile in its lock: without it no stage is known mandatory."""
+    args = _specimen(tmp_path)
+    path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(path.read_text())
+    sources = lock["authority"]["current_global_sources"]
+    for name, (_, blob, semantic, sha256) in SOLVER_PROFILE_CATALOG_PINS.items():
+        sources.setdefault(
+            name,
+            {
+                "source_revision": SOLVER_PROFILE_AUTHORITY_REVISION,
+                "path": str(Path("tests/fixtures/solver_profile", name).resolve()),
+                "blob_sha": blob,
+                "semantic_digest": semantic,
+                "sha256": sha256,
+            },
+        )
+    path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    return args
+
+
+def _git(root: Path, *argv: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root), *argv], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _store(root: Path, schema: bytes) -> tuple[Path, str]:
+    (root / "semantics").mkdir(parents=True)
+    (root / "semantics/product_topology.schema.yaml").write_bytes(schema)
+    _git(root, "init", "-q")
+    _git(root, "add", "--", "semantics")
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    _git(root, *identity, "commit", "-q", "-m", "candidate")
+    return root / ".git", _git(root, "rev-parse", "HEAD")
+
+
+@pytest.fixture(scope="module")
+def store(tmp_path_factory) -> tuple[Path, str]:
+    return _store(tmp_path_factory.mktemp("candidate"), SCHEMA.read_bytes())
+
+
+@pytest.fixture(scope="module")
+def candidate(store):
+    root, revision = store
+    return candidate_topology_inputs(
+        gate=GATE, authority_root=root, candidate_revision=revision
+    )
+
+
+def _port(topology: dict, ref: str) -> dict:
+    return next(p for p in topology["ports"]["outbound"] if p["port_ref"] == ref)
+
+
+def _adapter(topology: dict, ref: str) -> dict:
+    return next(a for a in topology["adapters"]["provider"] if a["adapter_ref"] == ref)
+
+
+def _declare(args: dict, *, entry=None, required=("transactions",), **extra) -> None:
+    def mutate(topology):
+        port = _port(topology, STORE)
+        port["required_capabilities"] = list(required)
+        port["pattern_role_refs"] = [dict(PORT_ROLE)]
+        if "optional" in extra:
+            port["optional_capabilities"] = list(extra["optional"])
+        _adapter(topology, PROVIDER_ADAPTER)["pattern_role_refs"] = [dict(ADAPTER_ROLE)]
+        topology["bindings"] = {"provider_bindings": [{**ENTRY, **(entry or {})}]}
+        if "mutate" in extra:
+            extra["mutate"](topology)
+
+    _rewrite_topology(args, mutate)
+
+
+def _stage(build, stage_id="provider_bindings"):
+    return next(v for v in build.stage_verdicts if v.stage_id == stage_id)
+
+
+def _implement(args, build):
+    return compile_implementation(
+        build,
+        authority_lock_path=args["authority_lock_path"],
+        repository_path=args["repository_path"],
+        target_binding=_BINDING,
+    )
+
+
+# ── Without the gate ─────────────────────────────────────────────────────────
+
+
+def test_every_selected_pattern_obligation_is_derived_once_and_visible(tmp_path):
+    build = compile_product(**_state(tmp_path))
+    record = build.pattern_obligations
+    assert record["derivation"]["status"] == "derived"
+    ir = record["port_obligation_ir"]
+    assert (
+        ir["subject"]["topology_digest"] == build.product_topology_ir["source_digest"]
+    )
+    assert record["placements"] == []
+    # Every obligation is listed, none is reported as realized, and none blocks the build.
+    assert [r["id"] for r in record["residual_obligations"]] == [
+        o["obligation_id"] for o in ir["obligations"]
+    ]
+    assert {r["result"] for r in record["residual_obligations"]} == {"unresolved"}
+    assert record["realization"]["status"] == "not_claimed"
+    assert not any("pattern" in str(u) for u in build.unresolved)
+    assert "port_obligation_ir" not in build.product_manifest
+    # Foundation RC-035: no stage claims to consume the IR.
+    assert "port_obligation" not in json.dumps(
+        [v.receipt_fields() for v in build.stage_verdicts]
+    )
+
+
+def test_the_candidate_fields_are_descriptive_without_the_gate(tmp_path):
+    args = _state(tmp_path)
+    _declare(args, entry={"deployment_profile": "standalone"})
+    product, built = _compile(args)
+    assert product.provider_compatibility == {}
+    assert product.topology_inputs_label is None
+    assert product.pattern_obligations["placements"] == []
+    assert not any(str(u).startswith("topology_input:") for u in product.unresolved)
+    assert "pattern/" not in yaml.safe_dump(built.implementation_ir["conformance"])
+    assert "pending_admission" not in built.receipt["governing_coordinates"]
+    verdict = _stage(product)
+    assert (verdict.result, verdict.evidence["blocker"]) == (UNKNOWN, BLK_1)
+
+
+# ── With the gate: placement ─────────────────────────────────────────────────
+
+
+def test_a_declared_role_becomes_a_conformance_obligation_of_its_port_or_adapter(
+    tmp_path, candidate
+):
+    args = _state(tmp_path)
+    _declare(args)
+    default = compile_product(**args)
+    product = compile_product(**args, topology_inputs=candidate)
+    # The manifest is the same document: nothing candidate enters it.
+    assert product.product_manifest == default.product_manifest
+    built = _implement(args, product)
+    plain = _implement(args, default)
+    added = built.implementation_ir["conformance"][
+        len(plain.implementation_ir["conformance"]) :
+    ]
+    assert added == [
+        {"obligation_ref": ADAPTER_OBLIGATION, "applies_to": [PROVIDER_ADAPTER]},
+        {"obligation_ref": PORT_OBLIGATION, "applies_to": [STORE]},
+    ]
+    without = copy.deepcopy(built.implementation_ir)
+    without["conformance"] = plain.implementation_ir["conformance"]
+    assert without == plain.implementation_ir
+    # Placed obligations leave the residual list; every other one stays there.
+    record = product.pattern_obligations
+    residual = {r["id"] for r in record["residual_obligations"]}
+    assert residual.isdisjoint({PORT_OBLIGATION, ADAPTER_OBLIGATION})
+    assert record["summary"]["placed"] + record["summary"]["residual"] == len(
+        record["port_obligation_ir"]["obligations"]
+    )
+
+
+def test_output_that_read_candidate_fields_is_labelled_and_refused_by_consumers(
+    tmp_path, candidate
+):
+    args = _state(tmp_path)
+    _declare(args)
+    built = _implement(args, compile_product(**args, topology_inputs=candidate))
+    label = built.receipt["governing_coordinates"]["pending_admission"]
+    assert label["gate"] == GATE
+    assert label["admitted"] is False
+    with pytest.raises(UnsatisfiedPrecondition):
+        refuse_pending_admission(built.implementation_ir, built.receipt)
+    write_implementation_build(built, tmp_path / "out")
+    with pytest.raises(UnsatisfiedPrecondition):
+        verify_implementation_build(tmp_path / "out")
+
+
+def test_the_gate_changes_nothing_for_a_topology_that_declares_no_candidate_field(
+    tmp_path, candidate
+):
+    args = _state(tmp_path)
+    default, plain = _compile(args)
+    gated = compile_product(**args, topology_inputs=candidate)
+    built = _implement(args, gated)
+    assert built.implementation_ir == plain.implementation_ir
+    assert built.receipt == plain.receipt
+    assert gated.unresolved == default.unresolved
+    # It names a provider and gives none of its inputs: said so, and never a pass.
+    assert gated.provider_compatibility["applicability"] == "inputs_undeclared"
+    assert _stage(gated).result == UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("role", "code"),
+    [
+        ({**ROLE, "item": "no_such_role"}, "pattern_item_unknown"),
+        (
+            {
+                "pattern_ref": "l9.pattern/semantic-core-provider-adapter@1",
+                "source_field": "structure.nodes",
+                "item": "semantic_port",
+            },
+            "pattern_not_selected",
+        ),
+        ({**PORT_ROLE, "source_field": "forbidden"}, "pattern_source_field_invalid"),
+        ({**PORT_ROLE, "status": "satisfied"}, "pattern_role_ref_invalid"),
+    ],
+)
+def test_an_invalid_role_refuses_the_topology_by_code_and_place(
+    tmp_path, candidate, role, code
+):
+    args = _state(tmp_path)
+    _declare(
+        args,
+        mutate=lambda t: _port(t, STORE).update(pattern_role_refs=[role]),
+    )
+    product = compile_product(**args, topology_inputs=candidate)
+    assert f"topology_input:{code}:{STORE}" in product.unresolved
+    assert product.resolved is False
+    assert PORT_OBLIGATION not in {
+        p["obligation_ref"] for p in product.pattern_obligations["placements"]
+    }
+    with pytest.raises(UnsatisfiedPrecondition):
+        _implement(args, product)
+
+
+# ── With the gate: Stage 11 ──────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("declared", "result", "outcome", "codes"),
+    [
+        ({}, PASS, "resolved", []),
+        ({"entry": {"deployment_profile": "standalone"}}, FAIL, "incompatible", []),
+        ({"entry": {"server_version": "8.0"}}, UNKNOWN, "unresolved", []),
+        ({"required": ["no_such_token"]}, UNKNOWN, "unresolved", []),
+        (
+            {"entry": {"provider_binding_ref": "unknown"}},
+            UNKNOWN,
+            "unresolved",
+            ["provider_binding_undeclared"],
+        ),
+        (
+            {"optional": ["serializable_isolation"]},
+            UNKNOWN,
+            "unresolved",
+            ["optional_capability_unresolved"],
+        ),
+    ],
+)
+def test_stage_11_aggregates_what_the_entry_decides(
+    tmp_path, candidate, declared, result, outcome, codes
+):
+    args = _state(tmp_path)
+    _declare(args, **declared)
+    product = compile_product(**args, topology_inputs=candidate)
+    record = product.provider_compatibility
+    (entry,) = record["entries"]
+    assert (entry["outcome"], entry["unresolved"]) == (outcome, codes)
+    # The in-memory adapter claims no provider: named, and never evidence for the port.
+    assert record["not_applicable"] == [
+        {"adapter_ref": LOCAL_ADAPTER, "port_ref": STORE}
+    ]
+    verdict = _stage(product)
+    assert verdict.result == result
+    assert verdict.evidence["provider_compatibility"] == record
+    # A decided incompatibility blocks through the mandatory-stage rule; an unknown never does.
+    assert ("stage_verdict:provider_bindings" in product.unresolved) is (result == FAIL)
+    if result == FAIL:
+        assert product.resolved is False
+        assert "provider_bindings" in product.stage_qualification["blocking_stages"]
+        with pytest.raises(UnsatisfiedPrecondition):
+            _implement(args, product)
+
+
+def test_a_contradictory_provider_name_is_invalid_not_unknown(tmp_path, candidate):
+    args = _state(tmp_path)
+    _declare(args, entry={"technology_ref": "postgresql"})
+    product = compile_product(**args, topology_inputs=candidate)
+    assert _stage(product).result == INVALID
+    code = f"topology_input:provider_name_contradicted:{PROVIDER_ADAPTER}"
+    assert code in product.unresolved
+    assert product.resolved is False
+
+
+def test_a_missing_optional_capability_degrades_only_under_a_resolved_contract(
+    tmp_path, candidate
+):
+    """Transactions need a replicated deployment, so a standalone one lacks them."""
+
+    def compiled(where: Path, contract: str | None):
+        args = _state(where)
+        _declare(
+            args,
+            required=["conditional_updates"],
+            optional=["transactions"],
+            entry={"deployment_profile": "standalone"},
+            mutate=lambda t: (
+                t.setdefault("runtime", {}).update(degradation_contract_refs=[contract])
+                if contract
+                else None
+            ),
+        )
+        return compile_product(**args, topology_inputs=candidate)
+
+    # A contract the product's own declared sources resolve.
+    contract = "urn:l9:state:contract:StateStorePort:1.0"
+    accepted = compiled(tmp_path / "accepted", contract)
+    assert _stage(accepted).result == PASS
+    assert accepted.provider_compatibility["degradations"] == [
+        {
+            "port_ref": STORE,
+            "adapter_ref": PROVIDER_ADAPTER,
+            "capability": "transactions",
+            "contract_refs": [contract],
+        }
+    ]
+    for name, ref in (("none", None), ("foreign", "urn:example:contract:Absent:1.0")):
+        refused = compiled(tmp_path / name, ref)
+        assert _stage(refused).result == UNKNOWN
+        assert refused.provider_compatibility["degradations"] == []
+        (entry,) = refused.provider_compatibility["entries"]
+        assert entry["unresolved"] == [
+            "optional_capability_missing_without_degradation_contract"
+        ]
+
+
+def test_two_providers_on_one_port_are_judged_apart_and_never_chosen_between(
+    tmp_path, candidate
+):
+    second = "urn:l9:state:adapter:SecondStateStore:1.0"
+
+    def two(entry):
+        def mutate(topology):
+            twin = {**_adapter(topology, PROVIDER_ADAPTER), "adapter_ref": second}
+            twin.pop("pattern_role_refs")
+            topology["adapters"]["provider"].append(twin)
+            topology["bindings"]["provider_bindings"].append(
+                {**ENTRY, "adapter_ref": second, **entry}
+            )
+
+        return mutate
+
+    args = _state(tmp_path / "both")
+    _declare(args, mutate=two({}))
+    both = compile_product(**args, topology_inputs=candidate)
+    assert _stage(both).result == PASS
+    record = both.provider_compatibility
+    assert [e["adapter_ref"] for e in record["entries"]] == [PROVIDER_ADAPTER, second]
+    # No substitution contract is named, so none is implied by both being compatible.
+    assert record["substitutable"] == []
+    assert not {"selected", "primary", "fallback"} & set(record)
+
+    args = _state(tmp_path / "one")
+    _declare(args, mutate=two({"deployment_profile": "standalone"}))
+    one = compile_product(**args, topology_inputs=candidate)
+    assert [e["outcome"] for e in one.provider_compatibility["entries"]] == [
+        "resolved",
+        "incompatible",
+    ]
+    assert _stage(one).result == FAIL
+
+
+def test_a_product_without_a_provider_is_not_applicable_and_not_blocked(
+    tmp_path, candidate
+):
+    args = _state(tmp_path)
+
+    def provider_free(topology):
+        topology["providers"]["allowed"] = []
+        _adapter(topology, PROVIDER_ADAPTER).pop("provider")
+
+    _rewrite_topology(args, provider_free)
+    default = compile_product(**args)
+    product = compile_product(**args, topology_inputs=candidate)
+    assert product.provider_compatibility["applicability"] == "not_applicable"
+    assert product.provider_compatibility["entries"] == []
+    # The stage result domain has no not_applicable: unknown, stated, and never blocking.
+    assert _stage(product).result == UNKNOWN
+    assert product.unresolved == default.unresolved
+
+
+def test_a_replay_lock_derives_and_judges_under_its_own_revision(tmp_path, candidate):
+    """88f6f96c: byte-identical derivation inputs; its own binding and technology catalogs."""
+    (replay,) = REPLAY_REVISIONS
+    pins = _catalog_pins_for_revision(replay)
+    lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
+    sources = lock["authority"]["current_global_sources"]
+    for name in list(sources):
+        if name not in {*pins, *PATTERN_DERIVATION_CATALOG_PINS}:
+            del sources[name]
+            continue
+        sources[name]["source_revision"] = replay
+        carried = Path("authority/replay", replay[:8], name)
+        if carried.is_file():
+            _, blob, semantic = pins[name]
+            sources[name].update(
+                path=str(carried), blob_sha=blob, semantic_digest=semantic
+            )
+    args = _specimen(tmp_path)
+    _declare(args)
+    found = topology_semantics(
+        yaml.safe_load(Path(args["topology_path"]).read_text()),
+        topology_digest="sha256:" + "0" * 64,
+        lock=lock,
+        lock_root=Path.cwd(),
+        catalog=lambda name: _pinned_catalog(lock, Path.cwd(), name),
+        resolved_contracts=set(),
+        candidate=candidate,
+    )
+    ir = found.pattern_obligations["port_obligation_ir"]
+    assert ir["provenance"]["authority_revision"] == replay
+    assert found.pattern_obligations["summary"]["placed"] == 2
+    (entry,) = found.provider_compatibility["entries"]
+    assert entry["result"] == "semantically_compatible"
+
+
+def test_an_ir_the_pinned_schema_rejects_is_never_placed(tmp_path, candidate):
+    """The schema stands in for any pin: whichever one the lock names is the one that decides."""
+    args = _specimen(tmp_path)
+    _declare(args)
+    lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
+
+    def catalog(name):
+        if name == "port_obligation_ir.schema.yaml":
+            return {"type": "object", "required": ["absent"], "properties": {}}
+        return _pinned_catalog(lock, Path.cwd(), name)
+
+    found = topology_semantics(
+        yaml.safe_load(Path(args["topology_path"]).read_text()),
+        topology_digest="sha256:" + "0" * 64,
+        lock=lock,
+        lock_root=Path.cwd(),
+        catalog=catalog,
+        resolved_contracts=set(),
+        candidate=candidate,
+    ).pattern_obligations
+    assert found["derivation"]["status"] == "unresolved"
+    assert found["derivation"]["pattern_role_refs"] == "undecided"
+    assert found["placements"] == []
+
+
+def test_a_lock_without_the_derivation_catalogs_says_so_and_builds(tmp_path):
+    args = _specimen(tmp_path)
+    path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(path.read_text())
+    for name in PATTERN_DERIVATION_CATALOG_PINS:
+        del lock["authority"]["current_global_sources"][name]
+    path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    build = compile_product(**args)
+    derivation = build.pattern_obligations["derivation"]
+    assert derivation["status"] == "unresolved"
+    assert derivation["diagnostics"]["reason"] == "catalog_not_pinned_in_lock"
+    assert build.pattern_obligations["port_obligation_ir"] is None
+    assert not any("pattern" in str(u) for u in build.unresolved)
+
+
+# ── The candidate loader ─────────────────────────────────────────────────────
+
+
+def test_the_candidate_is_read_only_under_the_exact_gate_and_revision(store):
+    root, revision = store
+    for changed in (
+        {"gate": None},
+        {"gate": "admitted"},
+        {"authority_root": None},
+        {"candidate_revision": "HEAD"},
+    ):
+        with pytest.raises(InvalidRequest):
+            candidate_topology_inputs(
+                **{
+                    "gate": GATE,
+                    "authority_root": root,
+                    "candidate_revision": revision,
+                    **changed,
+                }
+            )
+
+
+@pytest.mark.parametrize(
+    ("mutate", "at"),
+    [
+        (
+            lambda s: s["provider_input_resolution"]["refusals"].pop(
+                "server_version_invalid"
+            ),
+            "provider_input_resolution.refusals",
+        ),
+        (
+            lambda s: s["entry_shapes"]["port_binding_list"]["fields"].pop(
+                "pattern_role_refs"
+            ),
+            "entry_shapes.port_binding_list.pattern_role_refs",
+        ),
+        (
+            lambda s: s["pattern_role_resolution"]["source_fields"].update(
+                forbidden="forbidden_surface"
+            ),
+            "pattern_role_resolution.source_fields",
+        ),
+        (
+            lambda s: s["provider_input_resolution"].update(evaluation="other"),
+            "provider_input_resolution.evaluation",
+        ),
+    ],
+)
+def test_a_candidate_this_compiler_does_not_implement_is_refused(tmp_path, mutate, at):
+    schema = yaml.safe_load(SCHEMA.read_text())
+    mutate(schema)
+    root, revision = _store(tmp_path / "x", yaml.safe_dump(schema).encode())
+    with pytest.raises(InvalidSpec) as refused:
+        candidate_topology_inputs(
+            gate=GATE, authority_root=root, candidate_revision=revision
+        )
+    assert refused.value.diagnostics["differs_at"] == [at]
+
+
+def test_the_admitted_schema_is_not_the_candidate(tmp_path):
+    admitted = Path("authority/admitted/.github/product_topology.schema.yaml")
+    root, revision = _store(tmp_path / "x", admitted.read_bytes())
+    with pytest.raises(InvalidSpec):
+        candidate_topology_inputs(
+            gate=GATE, authority_root=root, candidate_revision=revision
+        )
+
+
+# ── The commands ─────────────────────────────────────────────────────────────
+
+
+def _argv(command: str, args: dict, out: Path, *extra: str) -> list[str]:
+    return [
+        command,
+        "--topology",
+        str(args["topology_path"]),
+        "--repository-spec",
+        str(args["repository_path"]),
+        "--workflow-spec",
+        str(args["workflow_path"]),
+        "--authority-lock",
+        str(args["authority_lock_path"]),
+        "--contract-catalog",
+        str(args["contract_catalog_path"]),
+        "--output-dir",
+        str(out),
+        *extra,
+    ]
+
+
+def test_the_commands_report_the_provider_result_only_under_the_gate(
+    tmp_path, capsys, store
+):
+    root, revision = store
+    args = _state(tmp_path)
+    _declare(args)
+    gate = [
+        "--pending-admission-gate",
+        GATE,
+        "--candidate-authority-root",
+        str(root),
+        "--candidate-authority-revision",
+        revision,
+    ]
+    main(_argv("product-build", args, tmp_path / "plain"))
+    plain = yaml.safe_load(capsys.readouterr().out)
+    assert set(plain) <= {"resolved", "unresolved", "unresolved_detail", "files"}
+    written = sorted(p.name for p in (tmp_path / "plain").iterdir())
+    record = tmp_path / "pattern-obligations.yaml"
+    out = ["--pattern-obligations-out", str(record)]
+    main(_argv("product-build", args, tmp_path / "again", *out))
+    capsys.readouterr()
+    # The record is written only where it is asked for; the build's own files do not change.
+    assert sorted(p.name for p in (tmp_path / "again").iterdir()) == written
+    document = yaml.safe_load(record.read_text())
+    assert document["port_obligation_ir"]["schema"] == "l9.port-obligation-ir/v1"
+    assert document["summary"]["residual"] == len(document["residual_obligations"])
+    main(_argv("product-build", args, tmp_path / "gated", *gate))
+    gated = yaml.safe_load(capsys.readouterr().out)
+    (entry,) = gated["provider_compatibility"]["entries"]
+    assert entry["result"] == "semantically_compatible"
+    assert gated["stage_11"]["evidence"]["provider_compatibility"]["entries"] == [entry]
+    assert gated["pattern_obligations"]["placed"] == 2
+    assert {k: v for k, v in gated.items() if k in ("resolved", "unresolved")} == {
+        k: v for k, v in plain.items() if k in ("resolved", "unresolved")
+    }
+    binding = ["--target-binding", _BINDING]
+    main(_argv("implementation-build", args, tmp_path / "ir", *binding, *gate))
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert report["status"].startswith("pending_admission")
+    assert report["pending_admission"]["gate"] == GATE
+
+
+@pytest.mark.parametrize("command", ["product-build", "implementation-build"])
+def test_the_commands_refuse_an_unknown_gate_and_an_ungated_candidate(
+    tmp_path, capsys, command, store
+):
+    args = _state(tmp_path)
+    for extra in (
+        ["--pending-admission-gate", "admitted"],
+        ["--candidate-authority-revision", store[1]],
+    ):
+        assert main(_argv(command, args, tmp_path / "out", *extra)) == 2
+        assert "INVALID_REQUEST" in capsys.readouterr().out

@@ -15,10 +15,15 @@ Honesty rules this module keeps (L9-UNKNOWN-001, L9-DEGRADE-001):
   (``inputs_unresolved``) unless a decided check fails.
 - Stage 7 (``laws``): no local validator is registered for ``logic-sat/v1``; the stage is
   ``unknown`` (``solver_unregistered``). No law validation is imitated.
-- Stage 11 (``provider_bindings``): judged by ``passes.provider_compatibility.evaluate``. No admitted
-  product-side field carries the required tokens, deployment profile or deployed server version
-  (BLK-1), so without them the stage is ``unknown`` (``inputs_unresolved``). Structural provider
-  independence (``provider_bindings_admissible``) is evidence of independence, never of
+- Stage 11 (``provider_bindings``): judged by ``passes.provider_compatibility.evaluate``, once per
+  declared provider entry and port. No admitted product-side field carries the required tokens,
+  deployment profile or server version (BLK-1), so by default the stage is ``unknown``
+  (``inputs_unresolved``). Behind the candidate gate the topology declares them
+  (``passes/topology_inputs.py``) and the stage aggregates the entries: a refusal is ``invalid``,
+  one incompatible entry is ``fail``, one unresolved entry or unjudged port is ``unknown``, and
+  only every entry compatible is ``pass``. A product with no provider has nothing to judge; the
+  result domain has no ``not_applicable``, so the stage stays ``unknown`` and says so. Structural
+  provider independence (``provider_bindings_admissible``) is evidence of independence, never of
   compatibility; when it is false the stage fails.
 - Stages 8 and 12 are ``pass`` only when the conformance compilation reports ``compiled``;
   ``refused`` fails, anything else is unresolved.
@@ -107,7 +112,7 @@ PROVIDER_COMPATIBILITY = "provider_compatibility"
 BLK_1 = "BLK-1"
 LAWS_STAGE = "laws"
 NOT_EXECUTED = "stage_not_executed_by_compile_product"
-# The provider-compatibility inputs; every one must be present and admitted for evaluate() to run.
+# The provider-compatibility inputs a product build needs per provider entry (BLK-1).
 PROVIDER_INPUTS = (
     "required_capabilities",
     "semantics",
@@ -182,38 +187,34 @@ def _conformance_verdict(
 def provider_bindings_verdict(
     solver: StageSolver, subject: Mapping[str, Any]
 ) -> StageVerdict:
-    """Stage 11: provider compatibility through the compiler's single evaluator."""
+    """Stage 11: the build's provider record (``product/topology_semantics.py``), aggregated."""
     independence = (subject.get("gate") or {}).get(PROVIDER_INDEPENDENCE)
-    provider = subject.get("provider_compatibility") or {}
-    missing = [name for name in PROVIDER_INPUTS if provider.get(name) is None]
+    record = subject.get("provider_compatibility") or {}
     evidence: dict[str, Any] = {PROVIDER_INDEPENDENCE: independence}
     if independence is False:
         evidence["detail"] = "structural provider independence is not declared"
         return verdict(solver, FAIL, evidence)
-    if missing:
+    if not record:
         evidence.update(
             {
                 "blocker": BLK_1,
-                "missing_inputs": missing,
+                "missing_inputs": list(PROVIDER_INPUTS),
                 "detail": "no admitted product-side field carries these compatibility inputs",
             }
         )
         return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)
-    result = provider_compatibility.evaluate(
-        provider["required_capabilities"],
-        semantics=provider["semantics"],
-        binding=provider["binding"],
-        binding_admission=provider["binding_admission"],
-        deployment_profile=provider["deployment_profile"],
-        server_version=provider["server_version"],
-        receipts=provider.get("receipts") or (),
-    )
-    evidence[PROVIDER_COMPATIBILITY] = result
-    outcome = result.get("outcome")
-    if outcome == "resolved":
-        return verdict(solver, PASS, evidence)
-    if outcome == "incompatible":
+    evidence[PROVIDER_COMPATIBILITY] = dict(record)
+    outcomes = {entry["outcome"] for entry in record.get("entries") or ()}
+    if record.get("refusals"):
+        return verdict(solver, INVALID, evidence)
+    if provider_compatibility.INCOMPATIBLE in outcomes:
         return verdict(solver, FAIL, evidence)
+    if outcomes == {provider_compatibility.RESOLVED} and not record.get(
+        "port_capabilities_unjudged"
+    ):
+        return verdict(solver, PASS, evidence)
+    # Unresolved entries, an unjudged port, a provider named without its inputs, unresolved
+    # catalogs, or no provider at all: each is stated in the record, and none is a pass.
     return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)
 
 
@@ -286,13 +287,13 @@ def judge_product_build(
     *,
     gate: Mapping[str, bool],
     conformance_record: Mapping[str, Any],
-    provider_inputs: Mapping[str, Any] | None = None,
+    provider_record: Mapping[str, Any] | None = None,
 ) -> tuple[StageVerdict, ...]:
     """One verdict per canonical stage; the same subject is shown to every stage's validator."""
     subject = {
         "gate": dict(gate),
         "conformance_record": dict(conformance_record),
-        "provider_compatibility": dict(provider_inputs or {}),
+        "provider_compatibility": dict(provider_record or {}),
     }
     if registry.profile is None:
         return tuple(
