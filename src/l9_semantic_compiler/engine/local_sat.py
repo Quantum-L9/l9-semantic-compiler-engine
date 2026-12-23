@@ -100,6 +100,13 @@ NARROW_ONLY_RULE = (
     "sat_unsat_or_a_verdict"
 )
 _REALIZED_ENCODING_KEYS = frozenset({"input", "lowering", "result_mapping"})
+# What this module relies on the solver for. An entry that leaves one out would qualify without it.
+_RELIED_ON_CAPABILITIES = (
+    "decides_qf_lia_bounded",
+    "deterministic_for_identical_input_and_version",
+    "reports_unknown_on_resource_limit",
+    "returns_model_on_sat",
+)
 # Keys through which a binding would state its own SAT, UNSAT or verdict meaning (Foundation RC-049).
 _REINTERPRETING_KEYS = frozenset(
     {
@@ -214,7 +221,9 @@ class LocalSATBinding:
         capabilities = (self.entry or {}).get("required_capabilities") or {}
         for name, fact in sorted(capabilities.items()):
             fact = fact if isinstance(fact, Mapping) else {}
-            qualification = fact.get("runtime_qualification_obligation") or {}
+            qualification = fact.get("runtime_qualification_obligation")
+            if not isinstance(qualification, Mapping):
+                qualification = {}
             if fact.get("status") == "not_provided":
                 gap = "capability_not_provided"
             elif fact.get("status") != "provided":
@@ -317,8 +326,15 @@ def _entry_problems(entry: Mapping[str, Any], solver: StageSolver) -> list[str]:
         for key in sorted(set(encoding) - _REALIZED_ENCODING_KEYS)
     ]
     problems += [f"restates_{key}" for key in sorted(_restated(entry))]
-    if not entry.get("required_capabilities"):
+    declared = entry.get("required_capabilities")
+    if not isinstance(declared, Mapping) or not declared:
         problems.append("no_required_capability_is_declared")
+    else:
+        problems += [
+            f"required_capability_is_not_declared:{name}"
+            for name in _RELIED_ON_CAPABILITIES
+            if name not in declared
+        ]
     return problems
 
 
