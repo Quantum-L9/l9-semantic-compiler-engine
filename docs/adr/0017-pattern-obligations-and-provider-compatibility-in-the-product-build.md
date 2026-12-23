@@ -39,17 +39,21 @@ reads behind a gate are a Foundation candidate (v3.66.0, `Quantum-L9/.github` AD
    `product_topology.schema.yaml` at an explicit candidate revision. The compiler binds each part of
    that schema it reads by semantic digest (`IMPLEMENTED_PARTS`): the provider and role blocks, their
    entry shapes and the properties they use. A part with another text, a missing part, or a new block
-   that mentions these inputs is refused by name. The rest of the file is not read, so an unrelated
-   addition never refuses a candidate. Without the gate the fields are descriptive. An
+   or property that mentions these inputs is refused by name. The rest of the file is not read, so an
+   unrelated addition never refuses a candidate. Without the gate the fields are descriptive. An
    ImplementationIR lowered from them carries the pending-admission label, so every admitted consumer
    refuses it. A ProductManifest carries the same label when its unresolved set names a decision made
    from them.
 5. **Stage 11 aggregates one judgement per provider entry and port.** An invalid declaration is
    `invalid`, one incompatible entry is `fail`, one unresolved entry or unjudged port is `unknown`,
    and only every entry compatible is `pass`. An entry with an invalid input carries no compatibility
-   result; it names its refusals under `invalid`. `fail` and `invalid` block through the mandatory-stage
-   rule that already exists. An invalid declaration is also named `topology_input:<code>:<where>`, so
-   it is refused even when the lock carries no stage profile.
+   result; it names its refusals under `invalid`. A provider entry with none of the inputs, or an
+   adapter that names a provider and has no entry, was not judged: it is listed under `unjudged` and
+   keeps the stage `unknown`, whatever else was judged. `fail` and `invalid` block through the mandatory-stage
+   rule that already exists. An invalid declaration is also named `topology_input:<code>:<where>`, and
+   an incompatible entry `provider_incompatible:<adapter>:<port>`, so both keep the product unresolved
+   even when the lock carries no stage profile. Provider inputs that no catalog could judge do too, as
+   `provider_inputs_undecided:<catalog>:<problem>`.
 6. **A product with no provider is `not_applicable` in the record and `unknown` in the stage.** The
    stage result domain has no other value for it, and nothing was validated. It never blocks.
 
@@ -58,12 +62,21 @@ reads behind a gate are a Foundation candidate (v3.66.0, `Quantum-L9/.github` AD
    `_OPTIONAL_LOCK_CATALOG_GROUPS` (ADR-0015, decision 2). `product-lock` always writes all three;
    `verify_product_lock` checks them like any applicable catalog and refuses a part of the group. A lock
    without the group stays valid. Its build derives nothing and names the catalog the lock does not pin.
+   A member the lock names must load, also where no authority store is given: one that does not leaves
+   the build unresolved, `pattern_derivation:<catalog>:<problem>`. The compiler's own locks at pins
+   older than the derivation keep the replay they had.
+8. **A field the candidate does not list is recorded, not refused.** `entry_shapes.purpose` permits it
+   and says that it never makes anything resolve. A misspelt input is such a field. The provider record
+   names every one under `descriptive_fields`.
+9. **`3` and `3.0` are one version line.** The declared version and a receipt's version reach the
+   admitted evaluator with the trailing zero components that the binding's range writes out. The
+   evaluator does not change. The published candidate text does not decide this.
 
 ## What a consumer sees
 
 | Where | Default | With the gate |
 | --- | --- | --- |
-| `ProductBuild.pattern_obligations` | IR and residuals | also placements |
+| `ProductBuild.pattern_obligations` | IR and residuals | also placements and the label, only when a role is declared |
 | `ProductBuild.provider_compatibility` | empty | per-entry record |
 | Stage 11 verdict | `unknown`, BLK-1 | the aggregate, with the record as evidence |
 | `product-build` report | unchanged | provider record, Stage 11 receipt fields, placement summary |
