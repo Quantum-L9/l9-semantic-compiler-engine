@@ -243,20 +243,58 @@ def lower_node_behaviors(
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """The generable actions of *ir* lowered: action -> what a composition root needs of it, and
     module name -> render payload.
+    """
+    return _lower_operations(
+        ir,
+        documents,
+        [
+            (a["action_ref"], a["behavior"].get("behavior_contract_ref"))
+            for a in ir["interfaces"]["actions"]
+            if a["behavior"]["disposition"] == "generable"
+        ],
+    )
 
-    One module and one callable per action, both named ``behavior_<action id>``. Two ids that give one
-    name are numbered in the ImplementationIR's action order.
+
+def lower_surface_behaviors(
+    ir: Mapping[str, Any], documents: Mapping[str, Any]
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """The public surfaces of a realizable *ir* that name a behavior contract, lowered the same way.
+
+    A surface carries no disposition. In an ImplementationIR without blockers each one that names a
+    contract is generable, so one whose document is missing here is refused and never left out.
+    """
+    contracted = [
+        (surface["id"], surface["behavior_contract_ref"])
+        for surface in ir["interfaces"].get("public_programmatic_surfaces") or []
+        if surface.get("behavior_contract_ref") is not None
+    ]
+    missing = [ref for _, ref in contracted if ref not in documents]
+    if missing:
+        raise LoweringUnavailable(
+            "a public surface names a behavior contract that is not resolved here",
+            diagnostics={"behavior_contracts": missing},
+        )
+    return _lower_operations(ir, documents, contracted)
+
+
+def _lower_operations(
+    ir: Mapping[str, Any],
+    documents: Mapping[str, Any],
+    operations: Sequence[tuple[str, Any]],
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """One module and one callable per operation, both named ``behavior_<operation id>``.
+
+    Two ids that give one name are numbered in the ImplementationIR's order.
     """
     digests = {e["ref"]: e["digest"] for e in ir["provenance"]["behavior_contracts"]}
     names = _Names(set())
     described: dict[str, dict[str, Any]] = {}
     modules: dict[str, dict[str, Any]] = {}
-    for action in ir["interfaces"]["actions"]:
-        ref = action["behavior"].get("behavior_contract_ref")
+    for operation, ref in operations:
         document = documents.get(ref)
-        if action["behavior"]["disposition"] != "generable" or document is None:
+        if document is None:
             continue
-        slug = re.sub(r"[^0-9a-z]+", "_", action["action_ref"].lower()).strip("_")
+        slug = re.sub(r"[^0-9a-z]+", "_", operation.lower()).strip("_")
         function = names.fresh(f"behavior_{slug}")
         modules[function] = lower_python_behavior(
             document,
@@ -265,8 +303,8 @@ def lower_node_behaviors(
             contract_ref=ref,
             contract_digest=str(digests.get(ref)),
         )
-        described[action["action_ref"]] = {
-            "action_ref": action["action_ref"],
+        described[operation] = {
+            "action_ref": operation,
             "kind": document["schema"],
             "contract_ref": ref,
             "contract_digest": digests.get(ref),
@@ -1129,6 +1167,7 @@ __all__ = [
     "callable_parameters",
     "lower_node_behaviors",
     "lower_python_behavior",
+    "lower_surface_behaviors",
     "render_python_behavior",
     "require_behavior_binding",
     "returns_only_records",

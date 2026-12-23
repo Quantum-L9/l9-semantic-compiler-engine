@@ -282,7 +282,7 @@ def _target_binding(
 
 
 def _behavior_gate_arguments(parser: argparse.ArgumentParser) -> None:
-    """The behavior-contract gate of a command that builds a node (docs/adr/0019)."""
+    """The behavior-contract gate of a command that builds a product (docs/adr/0019, 0020)."""
     parser.add_argument(
         "--pending-admission-gate",
         default=None,
@@ -588,6 +588,7 @@ def main(argv=None):
             "product kind"
         ),
     )
+    _behavior_gate_arguments(kb)
     rc = sub.add_parser(
         "repo-contracts",
         help="Born-repository contracts from declared product inputs (no implementation stage)",
@@ -1488,6 +1489,12 @@ def _package_build_command(args) -> int:
     report: dict = {}
     try:
         _require_node_inputs(inputs, args.source_root)
+        gate = {
+            "gate": args.pending_admission_gate,
+            "authority_root": args.candidate_authority_root,
+            "candidate_revision": args.candidate_authority_revision,
+        }
+        candidate = behavior_candidate_from_flags(inputs["authority_lock"], **gate)
         product = compile_product(
             topology_path=inputs["topology"],
             repository_path=inputs["repository_spec"],
@@ -1500,15 +1507,24 @@ def _package_build_command(args) -> int:
         target_binding, binding_selection = _target_binding(
             args.target_binding,
             product.product_manifest,
-            implementation_authority(inputs["authority_lock"]),
+            candidate.authority
+            if candidate is not None
+            else implementation_authority(inputs["authority_lock"]),
         )
+        if candidate is not None:
+            # The ImplementationIR contract the selected binding's own rules declare.
+            candidate = behavior_candidate_from_flags(
+                inputs["authority_lock"], **gate, target_binding=target_binding
+            )
+            report["pending_admission"] = candidate.label if candidate else None
         built = compile_implementation(
             product,
             authority_lock_path=inputs["authority_lock"],
             repository_path=inputs["repository_spec"],
             target_binding=target_binding,
+            candidate=candidate,
             # The contract the binding's own rules declare (ADR-0012).
-            binding_declared_ir=True,
+            binding_declared_ir=candidate is None,
         )
         write_implementation_build(built, out / "implementation")
         report["target_binding"] = target_binding
@@ -1532,6 +1548,7 @@ def _package_build_command(args) -> int:
             built,
             authority_lock_path=inputs["authority_lock"],
             repository_path=inputs["repository_spec"],
+            candidate=candidate,
         )
         rewritten = write_package_build(package, out / "package")
     except SemanticCompilerError as exc:
@@ -1544,6 +1561,11 @@ def _package_build_command(args) -> int:
         print(yaml.safe_dump(report, sort_keys=True))
         return 2
     emission = package.manifest["emission"]
+    if "generated_behavior" in emission:
+        # Only for a package with generated behavior, so every other report is unchanged.
+        report["generated_behavior"] = [
+            b["surface"] for b in emission["generated_behavior"]
+        ]
     report.update(
         # Never `realized`: the binding reserves realization for final conformance, and the
         # residual and unresolved entries below are still owed.

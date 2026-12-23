@@ -39,7 +39,8 @@ is ever interpolated into code.
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -62,14 +63,25 @@ from .distribution_plan import (
     distribution_plan,
 )
 from .implementation import (
+    BEHAVIOR_CONTRACT_REF,
     COMPOSITION_ROOT_MAP,
     CONSUMER_LIFECYCLE_RULE,
     CONSUMER_OWNED,
+    GENERATED_BEHAVIOR_MAP,
     IMPLEMENTATION_IR_V2_SCHEMA,
+    IMPLEMENTATION_IR_V3_SCHEMA,
     PUBLIC_PROGRAMMATIC_SURFACES,
     PUBLIC_SURFACE_KEYS,
+    binding_consumes_ir_v3,
     realization_blockers,
     verify_source_coordinate,
+)
+from .python_behavior import (
+    PYTHON_BEHAVIOR_BINDING,
+    PYTHON_BEHAVIOR_TARGET,
+    adapter_problem,
+    lower_surface_behaviors,
+    render_python_behavior,
 )
 from .python_node import (
     _assign,
@@ -109,6 +121,13 @@ RESIDUAL_INITIALIZER = "package_initializer"
 _INIT = "__init__"
 _SURFACES_NAME = "PUBLIC_PROGRAMMATIC_SURFACES"
 _SURFACE_FIELDS_NAME = "PUBLIC_PROGRAMMATIC_SURFACE_FIELDS"
+# Only in a package with generated behavior (docs/adr/0020).
+_BEHAVIOR_NAME = "GENERATED_BEHAVIOR"
+_BEHAVIOR_PORTS_NAME = "BEHAVIOR_PORTS"
+SURFACE_ID_RULE = "every_generable_public_programmatic_surface_is_exported_as_one_generated_callable_named_by_its_id_and_an_id_that_is_not_a_python_identifier_is_refused"
+# The oldest interpreter every construct of a generated behavior module runs on.
+_BEHAVIOR_MINIMUM_MINOR = 10
+_AT_LEAST = re.compile(r"\s*(?:>=|~=|==)\s*3\.(\d+)(?:\.(?:\d+|\*))*\s*")
 
 
 @dataclass(frozen=True)
@@ -159,9 +178,15 @@ def _admit(ir: Mapping[str, Any], binding: Mapping[str, Any]) -> None:
                 },
             },
         )
-    if ir.get("schema") != IMPLEMENTATION_IR_V2_SCHEMA:
+    # The ImplementationIR this binding's own rules declare: v2 unless they name v3.
+    consumed = (
+        IMPLEMENTATION_IR_V3_SCHEMA
+        if binding_consumes_ir_v3(binding)
+        else IMPLEMENTATION_IR_V2_SCHEMA
+    )
+    if ir.get("schema") != consumed:
         raise UnsatisfiedPrecondition(
-            "a dependency package is lowered only from l9.implementation-ir/v2",
+            f"a dependency package is lowered only from {consumed}",
             diagnostics={"schema": ir.get("schema")},
         )
     target = ir.get("target") or {}
@@ -196,8 +221,8 @@ def _admit(ir: Mapping[str, Any], binding: Mapping[str, Any]) -> None:
             diagnostics={"blockers": [b.get("obligation_ref") for b in blockers]},
         )
     contracts = (ir.get("provenance") or {}).get("behavior_contracts") or []
-    if contracts:
-        # No behavior-contract kind is admitted and the binding maps no behavior construct.
+    if contracts and not (binding.get("maps") or {}).get(GENERATED_BEHAVIOR_MAP):
+        # The binding maps no behavior construct.
         raise LoweringUnavailable(
             "no dependency-package lowering exists for a behavior contract",
             diagnostics={"behavior_contracts": [c.get("ref") for c in contracts]},
@@ -206,6 +231,10 @@ def _admit(ir: Mapping[str, Any], binding: Mapping[str, Any]) -> None:
 
 def _surfaces(ir: Mapping[str, Any]) -> list[dict[str, str]]:
     """The IR's public programmatic surfaces, exactly; refused unless declared and well formed."""
+    # Only l9.implementation-ir/v3 admits a behavior_contract_ref in an entry.
+    admitted = [set(PUBLIC_SURFACE_KEYS)]
+    if ir.get("schema") == IMPLEMENTATION_IR_V3_SCHEMA:
+        admitted.append({*PUBLIC_SURFACE_KEYS, BEHAVIOR_CONTRACT_REF})
     declared = (ir.get("interfaces") or {}).get(PUBLIC_PROGRAMMATIC_SURFACES)
     if not isinstance(declared, list) or not declared:
         raise UnsatisfiedPrecondition(
@@ -217,14 +246,20 @@ def _surfaces(ir: Mapping[str, Any]) -> list[dict[str, str]]:
     for index, entry in enumerate(declared):
         if (
             not isinstance(entry, Mapping)
-            or set(entry) != set(PUBLIC_SURFACE_KEYS)
+            or set(entry) not in admitted
             or not all(isinstance(entry[k], str) and entry[k] for k in entry)
         ):
             raise UnresolvedReference(
                 "a public programmatic surface entry is not the admitted item shape",
                 diagnostics={"index": index, "keys": list(PUBLIC_SURFACE_KEYS)},
             )
-        surfaces.append({key: entry[key] for key in PUBLIC_SURFACE_KEYS})
+        surfaces.append(
+            {
+                key: entry[key]
+                for key in (*PUBLIC_SURFACE_KEYS, BEHAVIOR_CONTRACT_REF)
+                if key in entry
+            }
+        )
     ids = [s["id"] for s in surfaces]
     if len(ids) != len(set(ids)):
         raise AmbiguousSemantics(
@@ -385,6 +420,9 @@ def _bound_references(
             # An optional port without a declared adapter is never given an invented one.
             unrealized.append(port.get("port_ref"))
             continue
+        if port.get("disposition") == "generable":
+            # An inbound port whose every surface is generated is those exported callables.
+            continue
         binding_map = PORT_MAPS.get(port.get("direction"))
         if binding_map is None or not maps.get(binding_map):
             raise LoweringUnavailable(
@@ -443,6 +481,128 @@ def _bound_references(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _importable_names(directory: Path) -> set[str]:
+    """The module and subpackage names product source already has directly in *directory*."""
+    if not directory.is_dir():
+        return set()
+    return {
+        found.stem if found.is_file() else found.name
+        for found in directory.iterdir()
+        if (found.is_file() and found.suffix == ".py")
+        or (found.is_dir() and found.name != "__pycache__")
+    }
+
+
+def _requires_minimum_python(declared: Any) -> bool:
+    """Whether the declared ``requires_python`` itself excludes every older interpreter."""
+    clauses = declared.split(",") if isinstance(declared, str) else []
+    return any(
+        found and int(found.group(1)) >= _BEHAVIOR_MINIMUM_MINOR
+        for found in map(_AT_LEAST.fullmatch, clauses)
+    )
+
+
+def _offered(
+    ir: Mapping[str, Any],
+    port_ref: str,
+    operations: Sequence[Mapping[str, Any]],
+    repo_root: Path,
+) -> list[dict[str, Any]]:
+    """The bound adapters of a port generated behavior calls. Offered to the consumer, never built.
+
+    ``problem`` says why an adapter's class cannot answer the generated call, or is None.
+    """
+    return [
+        {
+            "adapter_ref": adapter["adapter_ref"],
+            "implementation_ref": adapter["implementation_ref"],
+            "problem": adapter_problem(
+                repo_root, adapter["implementation_ref"], operations
+            ),
+        }
+        for adapter in ir.get("adapters") or []
+        if adapter.get("realizes_port_ref") == port_ref
+        and adapter.get("disposition") == "bound"
+    ]
+
+
+def _generated_behaviors(
+    ir: Mapping[str, Any],
+    documents: Mapping[str, Any],
+    *,
+    layout: Mapping[str, Any],
+    import_package: str,
+    repository: Mapping[str, Any],
+    repo_root: Path,
+) -> list[dict[str, Any]]:
+    """Every public surface with a behavior contract: its module, its export and its ports."""
+    described, modules = lower_surface_behaviors(ir, documents)
+    if not described:
+        return []
+    ids = list(described)
+    unusable = [i for i in ids if not _is_identifier(i)]
+    if unusable:
+        raise LoweringUnavailable(
+            "a generated public surface is exported by its id, and this id is no Python identifier",
+            diagnostics={"rule": SURFACE_ID_RULE, "surfaces": unusable},
+        )
+    directory = package_directory(import_package, layout["package_dir"])
+    generated = {described[i]["module"] for i in ids}
+    prefix = f"{import_package}."
+    taken = {
+        _SURFACES_NAME,
+        _SURFACE_FIELDS_NAME,
+        _BEHAVIOR_NAME,
+        _BEHAVIOR_PORTS_NAME,
+        *generated,
+        *(
+            p.removeprefix(prefix).split(".")[0]
+            for p in layout["packages"]
+            if p.startswith(prefix)
+        ),
+        *_importable_names(repo_root / directory),
+    }
+    colliding = [i for i in ids if i in taken or (i[:2] == i[-2:] == "__")]
+    if colliding:
+        raise AmbiguousSemantics(
+            "a generated public surface has the name of another member of the import package",
+            diagnostics={"package": import_package, "surfaces": colliding},
+        )
+    requires = (repository.get("packaging") or {}).get("requires_python")
+    if not _requires_minimum_python(requires):
+        raise UnsatisfiedPrecondition(
+            f"generated behavior needs Python 3.{_BEHAVIOR_MINIMUM_MINOR}, and "
+            "packaging.requires_python does not exclude an older one",
+            diagnostics={"field": "/packaging/requires_python", "declared": requires},
+        )
+    return [
+        {
+            "surface": surface,
+            "behavior_contract_ref": entry["contract_ref"],
+            "behavior_contract_digest": entry["contract_digest"],
+            "module": entry["module"],
+            "function": entry["function"],
+            "path": f"{directory}/{entry['module']}.py",
+            "exported_as": f"{import_package}:{surface}",
+            "parameters": entry["parameters"],
+            "awaitable": bool(entry["ports"]),
+            "ports": [
+                {
+                    "port_ref": port["port_ref"],
+                    "operations": [o["operation"] for o in port["operations"]],
+                    "supplied_by": "consumer",
+                    "offered": _offered(
+                        ir, port["port_ref"], port["operations"], repo_root
+                    ),
+                }
+                for port in modules[entry["module"]]["document"]["ports"]
+            ],
+            "payload": modules[entry["module"]],
+        }
+        for surface, entry in described.items()
+    ]
+
+
 def lower_python_dependency(
     ir: Mapping[str, Any],
     *,
@@ -454,6 +614,7 @@ def lower_python_dependency(
     repo_root: Path,
     ir_digest: str,
     compiler_version: str,
+    behavior_contracts: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The structured payload of one dependency package; refuses anything undetermined.
 
@@ -463,6 +624,7 @@ def lower_python_dependency(
     selection over the product manifest (``declared_selection.evaluate_selection``), and
     *admission* (``admitted`` or ``pending_admission``) is the authority status of the binding
     that outcome was evaluated from; the caller states it, this pass never assumes it.
+    *behavior_contracts* are the resolved documents by ref, for a binding that maps generated behavior.
     """
     _admit(ir, binding)
     surfaces = _surfaces(ir)
@@ -493,6 +655,14 @@ def lower_python_dependency(
             "a bound implementation collides with the generated package surface module",
             diagnostics={"path": surface_path, "obligations": collisions},
         )
+    behaviors = _generated_behaviors(
+        ir,
+        behavior_contracts or {},
+        layout=layout,
+        import_package=import_package,
+        repository=repository,
+        repo_root=repo_root,
+    )
     return {
         "product_ref": ir["subject"]["product_ref"],
         "binding_ref": binding["id"],
@@ -517,6 +687,19 @@ def lower_python_dependency(
         "realization_rules": [
             rule for rule in REALIZATION_RULES if rule in (binding.get("rules") or ())
         ],
+        # Only for a package with generated behavior, so every other payload is unchanged.
+        **(
+            {
+                "behaviors": behaviors,
+                "generated_inbound_ports": [
+                    port["port_ref"]
+                    for port in ir.get("ports") or []
+                    if port.get("disposition") == "generable"
+                ],
+            }
+            if behaviors
+            else {}
+        ),
     }
 
 
@@ -527,6 +710,40 @@ def lower_python_dependency(
 
 def _surface_module(payload: Mapping[str, Any]) -> ast.Module:
     surfaces = payload["surfaces"]
+    behaviors = payload.get("behaviors") or []
+    behavior = (
+        "The behavior of every surface GENERATED_BEHAVIOR names is generated from its contract and "
+        "exported here by the surface id; product behavior of any other surface is bound, not "
+        "generated. The consumer supplies each port object BEHAVIOR_PORTS names at the call; none "
+        "is constructed here.\n"
+        if behaviors
+        else "Product behavior is bound, not "
+        "generated; it lives at the product's own implementation coordinates.\n"
+    )
+    ports = [
+        [b["surface"], [[p["port_ref"], p["operations"]] for p in b["ports"]]]
+        for b in behaviors
+        if b["ports"]
+    ]
+    tables: list[tuple[str, Any]] = [
+        (_SURFACE_FIELDS_NAME, list(PUBLIC_SURFACE_KEYS)),
+        (_SURFACES_NAME, [[s[key] for key in PUBLIC_SURFACE_KEYS] for s in surfaces]),
+    ]
+    if behaviors:
+        tables += [
+            (
+                _BEHAVIOR_NAME,
+                [
+                    [
+                        b["surface"],
+                        b["behavior_contract_ref"],
+                        b["behavior_contract_digest"],
+                    ]
+                    for b in behaviors
+                ],
+            ),
+            (_BEHAVIOR_PORTS_NAME, ports),
+        ]
     return ast.Module(
         body=[
             _docstring(
@@ -536,15 +753,21 @@ def _surface_module(payload: Mapping[str, Any]) -> ast.Module:
                 f"{payload['implementation_ir_digest']}.\n"
                 f"Authority: {payload['authority_revision']}. Do not edit: regenerate.\n\n"
                 "The consumer owns the process lifecycle: this package has no composition "
-                "root, entrypoint, transport or registration. Product behavior is bound, not "
-                "generated; it lives at the product's own implementation coordinates.\n"
+                f"root, entrypoint, transport or registration. {behavior}"
             ),
-            _assign(_SURFACE_FIELDS_NAME, list(PUBLIC_SURFACE_KEYS)),
+            *(
+                ast.ImportFrom(
+                    module=b["module"],
+                    names=[ast.alias(name=b["function"], asname=b["surface"])],
+                    level=1,
+                )
+                for b in behaviors
+            ),
+            *(_assign(name, value) for name, value in tables),
             _assign(
-                _SURFACES_NAME,
-                [[s[key] for key in PUBLIC_SURFACE_KEYS] for s in surfaces],
+                "__all__",
+                [name for name, _ in tables] + [b["surface"] for b in behaviors],
             ),
-            _assign("__all__", [_SURFACE_FIELDS_NAME, _SURFACES_NAME]),
         ],
         type_ignores=[],
     )
@@ -592,6 +815,10 @@ def dependency_modules(payload: Mapping[str, Any]) -> list[tuple[str, dict[str, 
             "surfaces",
         )
     }
+    if "behaviors" in payload:
+        package["behaviors"] = [
+            {k: v for k, v in b.items() if k != "payload"} for b in payload["behaviors"]
+        ]
     return [(payload["surface_path"], {"module": _INIT, "package": package})]
 
 
@@ -637,6 +864,8 @@ def _unresolved_realizations(payload: Mapping[str, Any]) -> list[dict[str, Any]]
             "owner": SEMANTIC_AUTHORITY,
         }
         for surface in payload["surfaces"]
+        # A surface whose behavior is generated is realized by its generated callable.
+        if BEHAVIOR_CONTRACT_REF not in surface
     ]
     return [*carried, *predicates, *surfaces]
 
@@ -652,6 +881,7 @@ def emit_python_dependency_package(
     repo_root: Path,
     ir_digest: str,
     compiler_version: str,
+    behavior_contracts: Mapping[str, Any] | None = None,
 ) -> DependencyPackage:
     """Lower and render one dependency package: its artifacts, residual seams and record.
 
@@ -668,6 +898,7 @@ def emit_python_dependency_package(
         repo_root=repo_root,
         ir_digest=ir_digest,
         compiler_version=compiler_version,
+        behavior_contracts=behavior_contracts,
     )
     binding_ref = payload["binding_ref"]
     product_ref = str(payload["product_ref"])
@@ -685,6 +916,34 @@ def emit_python_dependency_package(
         )
         for path, body in dependency_modules(payload)
     ]
+    behaviors = payload.get("behaviors") or []
+    planned += [
+        (
+            f"{PYTHON_BEHAVIOR_BINDING}#{b['path']}",
+            b["path"],
+            target(
+                PYTHON_BEHAVIOR_TARGET,
+                b["payload"],
+                (binding_ref, PYTHON_BEHAVIOR_BINDING),
+            ),
+            render_python_behavior(b["payload"]),
+            PYTHON_BEHAVIOR_BINDING,
+        )
+        for b in behaviors
+    ]
+    held = [
+        path
+        for _, path, _, content, _ in planned[1:]
+        if (repo_root / path).exists()
+        and not (
+            (repo_root / path).is_file() and (repo_root / path).read_bytes() == content
+        )
+    ]
+    if held:
+        raise AmbiguousSemantics(
+            "product source stands at the path of a generated behavior module",
+            diagnostics={"paths": held},
+        )
     document = payload["distribution_plan"]["pyproject"]["document"]
     planned.append(
         (
@@ -744,5 +1003,11 @@ def emit_python_dependency_package(
             "rules": payload["realization_rules"],
         },
     }
+    if behaviors:
+        record["generated_behavior"] = [
+            {k: v for k, v in b.items() if k not in ("payload", "function")}
+            for b in behaviors
+        ]
+        record["generated_inbound_ports"] = payload["generated_inbound_ports"]
     record["record_digest"] = digest(record)
     return DependencyPackage(payload, artifacts, record)

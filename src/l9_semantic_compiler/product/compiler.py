@@ -4041,6 +4041,21 @@ class NodeBuild:
     receipt: dict
 
 
+def _require_candidate_label(
+    receipt: Mapping[str, Any], candidate: ImplementationV2Candidate
+) -> None:
+    """A gated Stage 15 reads only the Stage 14 output of the exact same candidate."""
+    label = (receipt.get("governing_coordinates") or {}).get("pending_admission")
+    if label != candidate.label:
+        raise RevisionMismatch(
+            "the Stage 14 output was not produced under this candidate authority",
+            diagnostics={
+                "expected": candidate.label["candidate_authority_revision"],
+                "observed": (label or {}).get("candidate_authority_revision"),
+            },
+        )
+
+
 def _verified_implementation(
     product: ProductBuild,
     implementation: ImplementationBuild,
@@ -4053,19 +4068,12 @@ def _verified_implementation(
     receipt = implementation.receipt
     validate_receipt_document(receipt)
     # Stage 15 lowers only l9.implementation-ir/v1 (the Python Gate Node binding consumes v1).
-    label = (receipt.get("governing_coordinates") or {}).get("pending_admission")
     if candidate is None or ir.get("schema") != IMPLEMENTATION_IR_SCHEMA:
         refuse_pending_admission(
             ir, receipt, admitted_schemas=(IMPLEMENTATION_IR_SCHEMA,)
         )
-    if candidate is not None and label != candidate.label:
-        raise RevisionMismatch(
-            "the Stage 14 output was not produced under this candidate authority",
-            diagnostics={
-                "expected": candidate.label["candidate_authority_revision"],
-                "observed": (label or {}).get("candidate_authority_revision"),
-            },
-        )
+    if candidate is not None:
+        _require_candidate_label(receipt, candidate)
     claimed = (receipt.get("output") or {}).get("digest")
     if receipt.get("operation") != _IMPLEMENTATION_OPERATION or digest(ir) != claimed:
         raise RevisionMismatch(
@@ -4509,6 +4517,7 @@ def _verified_package_implementation(
     implementation: ImplementationBuild,
     authority: ImplementationAuthority,
     repo_root: Path,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> dict:
     """Admit only a Stage 14 output whose bytes, receipt and canonical rules still hold.
 
@@ -4519,7 +4528,10 @@ def _verified_package_implementation(
     ir = implementation.implementation_ir
     receipt = implementation.receipt
     validate_receipt_document(receipt)
-    refuse_pending_admission(ir, receipt)
+    if candidate is None:
+        refuse_pending_admission(ir, receipt)
+    else:
+        _require_candidate_label(receipt, candidate)
     claimed = (receipt.get("output") or {}).get("digest")
     if receipt.get("operation") != _IMPLEMENTATION_OPERATION or digest(ir) != claimed:
         raise RevisionMismatch(
@@ -4531,7 +4543,7 @@ def _verified_package_implementation(
             "Stage 14 receipt does not record a passing ImplementationIR",
             diagnostics={"result": receipt.get("result")},
         )
-    if authority.emits_v2 and ir.get("schema") == authority.ir_schema:
+    if authority.carries_public_surfaces and ir.get("schema") == authority.ir_schema:
         violations = implementation_ir_violations(
             ir,
             manifest=product.product_manifest,
@@ -4579,6 +4591,7 @@ def compile_package(
     *,
     authority_lock_path,
     repository_path,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> PackageBuild:
     """Stage 15: lower a validated, realizable ImplementationIR v2 to an installable package.
 
@@ -4591,6 +4604,10 @@ def compile_package(
 
     Product source is read and verified, never written: only ``pyproject.toml`` and the import
     package's ``__init__`` module are generated, plus the evidence of this stage.
+
+    *candidate* is the behavior-contract candidate the Stage 14 output was produced under
+    (docs/adr/0020). Only with it is an ``l9.implementation-ir/v3`` read; the package then also holds
+    one module per generated public surface and carries the same pending-admission label.
     """
     ir = implementation.implementation_ir
     target = ir.get("target") if isinstance(ir, Mapping) else None
@@ -4602,12 +4619,17 @@ def compile_package(
         )
     repo_root = Path(repository_path).resolve().parent
     authority = _with_product_behavior(
-        implementation_authority(authority_lock_path, target_binding=binding_ref),
+        implementation_authority(authority_lock_path, target_binding=binding_ref)
+        if candidate is None
+        else candidate.authority,
         product,
         target_binding=binding_ref,
         repo_root=repo_root,
     )
-    ir = _verified_package_implementation(product, implementation, authority, repo_root)
+    admission = _PACKAGE_BINDING_ADMISSION if candidate is None else "pending_admission"
+    ir = _verified_package_implementation(
+        product, implementation, authority, repo_root, candidate
+    )
     binding = authority.binding(binding_ref) or {}
     selection = (
         select_declared_binding(
@@ -4626,16 +4648,23 @@ def compile_package(
     )
     _require_ecosystem_resolved(binding, selection)
     ir_digest = digest(ir)
-    package = emit_python_dependency_package(
+    # A behavior document may nest as deep as its schema allows, whoever calls this stage.
+    emit = (
+        own_stack(emit_python_dependency_package)
+        if authority.behavior_contracts
+        else emit_python_dependency_package
+    )
+    package = emit(
         ir,
         binding=binding,
         binding_catalog=authority.binding_catalog,
         repository=product.repository_ir.get("payload") or {},
         selection=selection,
-        admission=_PACKAGE_BINDING_ADMISSION,
+        admission=admission,
         repo_root=repo_root,
         ir_digest=ir_digest,
         compiler_version=SemanticCompiler.version,
+        behavior_contracts=authority.behavior_contracts,
     )
     record = normalize(copy.deepcopy(dict(package.record)))
     product_ref = str(ir["subject"]["product_ref"])
@@ -4645,7 +4674,7 @@ def compile_package(
         "product_ref": product_ref,
         "target_binding": binding_ref,
         "authority_revision": ir["authority"]["authority_revision"],
-        "binding_admission": _PACKAGE_BINDING_ADMISSION,
+        "binding_admission": admission,
         "implementation_ir_schema": ir["schema"],
         "implementation_ir_digest": ir_digest,
         "manifest_digest": ir["subject"]["manifest_digest"],
@@ -4660,6 +4689,12 @@ def compile_package(
         "residual_obligations": residuals_summary(residuals),
         # Never set by this stage: the binding reserves realization for final conformance.
         "realized": False,
+        # Only under the behavior-contract gate. A label, never admission.
+        **(
+            {"pending_admission": copy.deepcopy(candidate.label)}
+            if candidate is not None
+            else {}
+        ),
     }
     revision_pins = (
         _catalog_pins_for_revision(authority.revision) or _CANONICAL_CATALOG_PINS
@@ -4678,7 +4713,14 @@ def compile_package(
                         "ref": "l9.receipt/compilation@1",
                         "digest": implementation.receipt["receipt_digest"],
                     },
-                    {"ref": catalog_pin[0], "digest": catalog_pin[2]},
+                    {
+                        "ref": catalog_pin[0],
+                        "digest": catalog_pin[2]
+                        if candidate is None
+                        else digest(authority.binding_catalog),
+                    },
+                    # Empty for every ImplementationIR but v3.
+                    *(dict(e) for e in ir["provenance"]["behavior_contracts"]),
                     *(
                         [
                             {
@@ -4699,9 +4741,14 @@ def compile_package(
                 output={"ref": _PACKAGE_MANIFEST_SCHEMA, "digest": digest(manifest)},
                 governing={
                     "authority_revision": ir["authority"]["authority_revision"],
-                    "binding_admission": _PACKAGE_BINDING_ADMISSION,
+                    "binding_admission": admission,
                     "target_binding": binding_ref,
                     "stage": _NODE_OPERATION,
+                    **(
+                        {"pending_admission": copy.deepcopy(candidate.label)}
+                        if candidate is not None
+                        else {}
+                    ),
                 },
                 result="pass",
                 verification={
