@@ -56,6 +56,7 @@ from l9_semantic_compiler.passes.implementation import (
 from l9_semantic_compiler.product import behavior_candidate
 from l9_semantic_compiler.product.behavior_candidate import candidate_behavior_authority
 from l9_semantic_compiler.product.compiler import (
+    _with_product_behavior,
     compile_implementation,
     compile_package,
     compile_product,
@@ -741,6 +742,76 @@ def test_a_changed_ir_breaks_the_rule_that_states_it(built, edit, rule):
     assert _violated(built, ir) == set()
     edit(ir)
     assert _rule(rule) in _violated(built, ir)
+
+
+def test_an_ir_that_hides_what_is_not_generable_breaks_the_rules_that_list_it(
+    tmp_path, authority, foundation
+):
+    """The IR of a product with an undetermined surface and an inbound port realized twice."""
+
+    def draft(found: dict[str, Any]) -> None:
+        found["contract"]["status"] = "candidate"
+
+    def both(t: dict[str, Any]) -> None:
+        _bound_inbound(t)
+        port = t["ports"]["inbound"][1]
+        port["contract_refs"] = ["example.contract/coverage-judge@1"]
+
+    product = sbd.write_product(
+        tmp_path, authority, topology=both, contracts={"bump_counter": draft}
+    )
+    stages = _stages(product, foundation)
+    # What the product's own documents support, as every stage resolves it.
+    authority_used = _with_product_behavior(
+        stages.candidate.authority,
+        stages.product,
+        target_binding=sbd.BINDING,
+        repo_root=product.root,
+    )
+    ir = stages.implementation.implementation_ir
+    listed = {e["obligation_ref"]: e["result"] for e in ir["unresolved"]}
+    assert listed == {"bump_counter": "unresolved", sbd.INBOUND: "ambiguous"}
+
+    def violated(changed: Any) -> set[str]:
+        return {
+            v["rule"]
+            for v in implementation_ir_violations(
+                changed,
+                manifest=stages.product.product_manifest,
+                resolved=stages.product.resolved,
+                authority=authority_used,
+                repo_root=product.root,
+            )
+        }
+
+    def broken(edit: Any) -> set[str]:
+        changed = copy.deepcopy(ir)
+        edit(changed["unresolved"])
+        return violated(changed)
+
+    assert violated(ir) == set()
+
+    def drop(entries: list[dict[str, Any]]) -> None:
+        entries[:] = [e for e in entries if e["obligation_ref"] != "bump_counter"]
+
+    def soften(entries: list[dict[str, Any]]) -> None:
+        for entry in entries:
+            entry["result"] = "unresolved"
+
+    assert _rule("a_public_programmatic_surface_whose_behavior") in broken(drop)
+    assert _rule("an_inbound_port_or_its_adapter_with_a_manifest") in broken(soften)
+
+
+def test_a_manifest_surface_with_another_key_is_never_lowered(built):
+    manifest = copy.deepcopy(built.product.product_manifest)
+    manifest["interfaces"]["public_programmatic_surfaces"][0]["extra"] = "x"
+    changed = SimpleNamespace(
+        root=built.root,
+        candidate=built.candidate,
+        product=SimpleNamespace(product_manifest=manifest, resolved=True),
+    )
+    violated = _violated(changed, built.implementation.implementation_ir)
+    assert _rule("a_manifest_public_programmatic_surface_entry") in violated
 
 
 def test_a_changed_contract_digest_makes_the_ir_stale(built):
