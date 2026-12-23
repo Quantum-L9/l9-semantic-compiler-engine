@@ -1,0 +1,70 @@
+# ADR-0016: Law IR query verdicts, and a solver binding that stays unknown until qualified
+
+## Status
+
+Proposed. Source: campaign SCE-BEHAVIORAL-REALIZATION-01, lane C2, 2026-12-23. Builds on
+[ADR-0012](0012-authority-pin-v3.62.0-and-admitted-implementation-ir-v2.md), which moved the pin to
+Semantic Foundation v3.62.0 (`218057b0`).
+
+## Context
+
+- v3.62.0 admitted `l9.schema/law-ir@1` and `l9.binding/validation/local-sat-law-ir@1`. The
+  compiler's Stage 7 (laws) code predates both.
+- `engine/local_sat.py` mapped SAT to pass and UNSAT to fail for every query. The admitted
+  `law_ir.schema.yaml#result_mapping` says that only for `consistency` and `initial_consistency`.
+  For `initial_invariant`, `inductive_preservation` and `refinement` it says the reverse: SAT is a
+  counterexample. A `bounded_reachability` UNSAT is never a pass.
+- There was no encoder. A caller supplied one, and asserted the binding's own admission.
+- The admitted binding entry marks its four required capabilities `unknown` and its provider version
+  `UNRESOLVED`. By the entry's own rule, `an_unpinned_or_unqualified_provider_leaves_stage_7_validation_unknown`.
+
+## Decision
+
+1. **The document check is a port of the Foundation reference validator**, not a smaller
+   equivalent (`engine/law_ir.py`). Each of its rules is one the encoder relies on, or one the owner
+   requires a refusal for. A document the schema rejects is `invalid` and never reaches the solver.
+2. **The encoder lowers the six query kinds as `query_kinds` states them** (`engine/law_encoding.py`):
+   ordered first-match branches, frames, simultaneous updates, observations and bounds. It encodes
+   the document's normal form, in a fresh solver context per query, so one `law_ir_digest` gives one
+   solver input.
+3. **Results follow `result_mapping`**, in one place (`local_sat.query_result`, `judge_law`): one
+   record per query and one for the law, each with the `l9.receipt/validation@1` fields. The law
+   passes only when no ceiling applies and every query passes.
+4. **The binding is read from the admitted catalog entry.** Identity, admission and qualification
+   are not arguments and not constants. A capability counts as resolved only with status `provided`,
+   a vendor citation and an executed runtime qualification, the way `l9.binding/provider/mongodb@1`
+   records a fact. The entry must also name the version and an artifact digest the compiler pins.
+   Anything else is a named gap.
+5. **An unqualified binding narrows every query and law result to `unknown`**, with the typed reason
+   `binding_capability_unknown` or `binding_provider_unresolved`. The solver still runs. Its raw
+   answers and models are recorded as evidence and decide nothing.
+6. **The stage takes its most severe law** (`invalid`, `fail`, `unknown`, `pass`). The Foundation
+   defines the result of one law, not of several. This order never reports a law better than it is.
+7. **The only qualified binding is in the tests** (`tests/law_ir_authority.py`,
+   `unadmitted_qualified_catalog`). Production reads the binding from the lock's pinned bytes, and no
+   lock can carry that document under the compiler's pin.
+
+## Consequences
+
+- With the stage catalogs and `law_ir.schema.yaml` in the lock (lane C1), Stage 7 is
+  `unknown`/`inputs_unresolved`: no product field carries law documents. A supplied law stays
+  `unknown`/`binding_capability_unknown`. A malformed one is `invalid` and blocks.
+- A lock without the binding entry (every revision before v3.62.0) keeps `solver_unregistered`.
+- When the owner qualifies the binding, verdicts become live from the catalog alone, if the entry
+  records the qualification in the shape decision 4 reads. The admitted catalog has no example of an
+  executed runtime qualification or of an artifact digest, so the names
+  `runtime_qualification_obligation.status: executed` and `provider.artifact_digest` are the
+  compiler's reading. Another shape stays a gap, never a pass.
+- `result_narrowing`, which Foundation check RC-049 permits a binding to declare, is refused here
+  until an admitted entry uses it.
+
+## Not decided here
+
+- Whether the binding is qualified: `Quantum-L9/.github`.
+- How a product supplies law documents, and who derives them. No admitted field exists.
+
+## Evidence
+
+- `tests/test_law_ir_document.py`, `tests/test_law_ir_solver_oracle.py`,
+  `tests/test_mi_activation_i1_local_sat.py`
+- `docs/campaigns/SCE-BEHAVIORAL-REALIZATION-01/C2.md` and `evidence/local_sat_runtime_qualification.json`
