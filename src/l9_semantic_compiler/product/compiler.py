@@ -3779,8 +3779,9 @@ def compile_implementation(
     authority = _with_product_behavior(
         authority, build, target_binding=target_binding, repo_root=repo_root
     )
-    # W2-RG02: the target binding's declared selection, under the candidate route only. The admitted
-    # path passes no product kinds and never evaluates a selection, so its output is unchanged.
+    # W2-RG02: the target binding's declared selection, under the ImplementationIR v2 candidate route
+    # only. The admitted path passes no product kinds and never evaluates a selection, so its output is
+    # unchanged. The behavior-contract route follows the admitted one: Stage 15 evaluates it.
     selection = (
         select_declared_binding(
             build.product_manifest,
@@ -3793,7 +3794,7 @@ def compile_implementation(
                 _PRODUCT_KIND_CATALOG,
             ),
         )
-        if candidate is not None
+        if candidate is not None and candidate.authority.behavior_schema is None
         else None
     )
     if selection is not None:

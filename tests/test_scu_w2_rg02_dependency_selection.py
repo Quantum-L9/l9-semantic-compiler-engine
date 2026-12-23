@@ -866,7 +866,7 @@ def test_stage_14_refuses_an_undeclared_selection_as_an_invalid_binding(self_bui
     catalog = _mutated(lambda s: s.update(phase="realization"))
 
     class _Authority:
-        emits_v2 = True
+        emits_v2 = carries_public_surfaces = True
         binding_catalog = catalog
 
         def binding(self, ref):
@@ -922,7 +922,7 @@ def test_v1_emission_is_byte_identical_and_carries_no_selection(tmp_path):
 
 def test_the_admitted_authority_never_evaluates_a_selection(self_build):
     class _Admitted:
-        emits_v2 = False
+        emits_v2 = carries_public_surfaces = False
 
         def binding(self, ref):  # pragma: no cover - must not be reached
             raise AssertionError("the admitted path read a selection")

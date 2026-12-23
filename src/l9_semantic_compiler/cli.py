@@ -1021,11 +1021,12 @@ def main(argv=None):
                 if candidate
                 else implementation_authority(args.authority_lock),
             )
-            if (
-                args.pending_admission_gate is not None
-                and topology_inputs is None
-                and not gated_behavior
-            ):
+            if gated_behavior:
+                # The ImplementationIR contract the selected binding's own rules declare.
+                candidate = candidate_behavior_authority(
+                    args.authority_lock, **behavior, target_binding=args.target_binding
+                )
+            elif args.pending_admission_gate is not None and topology_inputs is None:
                 candidate = candidate_implementation_authority(
                     args.authority_lock, **behavior
                 )
