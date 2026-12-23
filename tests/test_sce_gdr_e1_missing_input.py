@@ -296,3 +296,88 @@ def test_implementation_build_command_refuses_a_missing_lock_without_a_traceback
     }
     assert not (out / "implementation-ir.yaml").exists()
     assert not (out / "implementation-ir.receipt.yaml").exists()
+
+
+# ── F-229-5: every command that reads the lock refuses a missing or malformed one ───────────
+
+
+_BAD_LOCKS = {
+    "missing": None,
+    "list": "- not\n- a mapping\n",
+    "empty": "",
+    "unparseable": "authority: [unclosed\n",
+    "bad_tag": "authority: !!timestamp not-a-date\n",
+    "authority_list": "authority: [x]\n",
+    "sources_list": "authority: {current_global_sources: [x]}\n",
+    "source_list": "authority: {current_global_sources: {binding_catalog.yaml: [x]}}\n",
+}
+
+
+@pytest.mark.parametrize("authority_root", [False, True], ids=["plain", "root"])
+@pytest.mark.parametrize("shape", ["missing", "list", "bad_tag", "source_list"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        "product-build",
+        "implementation-build",
+        "node-build",
+        "repo-contracts",
+        "birth-closure",
+    ],
+)
+def test_no_command_prints_a_traceback_for_a_bad_lock(
+    tmp_path, capsys, monkeypatch, command, shape, authority_root
+):
+    from l9_semantic_compiler.cli import main
+
+    monkeypatch.chdir(ROOT)
+    lock = tmp_path / "semantics.lock.yaml"
+    if _BAD_LOCKS[shape] is not None:
+        lock.write_text(_BAD_LOCKS[shape])
+    argv = [command, "--output-dir", str(tmp_path / "out")]
+    argv += ["--contract-catalog", str(CATALOG), "--authority-lock", str(lock)]
+    for name, flag in (
+        ("topology", "--topology"),
+        ("repository_spec", "--repository-spec"),
+        ("workflow_spec", "--workflow-spec"),
+    ):
+        argv += [flag, str(INPUTS[name][1])]
+    if authority_root:
+        argv += ["--authority-root", str(tmp_path)]
+    if command == "birth-closure":
+        argv += ["--source-revision", "0" * 40]
+    # An untyped error would propagate out of main().
+    assert main(argv) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    if command == "product-build" and authority_root:
+        # A derived lock that fails verification leaves the manifest unresolved, never refused.
+        assert "typed_failure" not in report
+        return
+    assert report["status"] == "refused"
+    assert report["typed_failure"] in {
+        CODE,
+        "l9.semantic-compiler.error/INVALID_SPEC",
+    }
+
+
+@pytest.mark.parametrize("shape", sorted(_BAD_LOCKS))
+def test_pattern_port_obligations_refuses_a_bad_lock(tmp_path, capsys, shape):
+    from l9_semantic_compiler.cli import main
+
+    lock = tmp_path / "semantics.lock.yaml"
+    if _BAD_LOCKS[shape] is not None:
+        lock.write_text(_BAD_LOCKS[shape])
+    argv = ["pattern-port-obligations", "--authority-lock", str(lock)]
+    assert main([*argv, "--selection", "hexagonal"]) == 2
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("shape", sorted(set(_BAD_LOCKS) - {"missing"}))
+def test_compile_product_refuses_a_malformed_lock_by_name(tmp_path, shape):
+    from l9_semantic_compiler.engine.errors import InvalidSpec
+
+    lock = tmp_path / "semantics.lock.yaml"
+    lock.write_text(_BAD_LOCKS[shape])
+    with pytest.raises(InvalidSpec) as refused:
+        compile_product(**_kwargs(authority_lock_path=lock))
+    assert refused.value.diagnostics["authority_lock"] == str(lock)
