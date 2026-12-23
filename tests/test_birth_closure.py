@@ -26,7 +26,11 @@ from locked_products import give_lock
 from workflow_calculus_overlay import overlay_calculus_ref
 
 from l9_semantic_compiler.engine.canonical import digest, digest_bytes
-from l9_semantic_compiler.engine.errors import InvalidSpec, UnsatisfiedPrecondition
+from l9_semantic_compiler.engine.errors import (
+    InvalidSpec,
+    OutputPathForbidden,
+    UnsatisfiedPrecondition,
+)
 from l9_semantic_compiler.passes.birth_requirements import (
     NODE_BIRTH_CLASS,
     admission_candidates,
@@ -38,6 +42,7 @@ from l9_semantic_compiler.product.birth_closure import (
     CLOSURE_SCHEMA,
     BirthClosureRefused,
     bound_schemas,
+    clear_birth_closure,
     compile_birth_closure,
     write_birth_closure,
 )
@@ -399,3 +404,68 @@ def test_cli_refuses_output_inside_the_product_source_tree(tmp_path):
     result = _cli(*_cli_args(args, inside), "--source-revision", REVISION)
     assert result.returncode == 2
     assert "OUTPUT_PATH_FORBIDDEN" in result.stdout
+
+
+@pytest.mark.parametrize("command", ["birth-closure", "node-build"])
+@pytest.mark.parametrize(
+    "source",
+    ["conformance", "conformance/node", "birth-package", "birth-requirements.json"],
+)
+def test_no_command_deletes_product_source_it_finds_in_its_output(
+    tmp_path, command, source
+):
+    """Clearing earlier evidence removes whole directories; product source is never in one."""
+    out = tmp_path / "out"
+    root = out / source
+    root.mkdir(parents=True)
+    (root / "repository-spec.yaml").write_text("schema: any\n")
+    (root / "src").mkdir()
+    (root / "src/kept.py").write_text("KEPT = 1\n")
+    # Evidence of an earlier run in an entry that does not meet the source is still cleared.
+    entry = source.split("/")[0]
+    stale = next(
+        out / name / "stale.json"
+        for name in ("conformance", "birth-package")
+        if name != entry
+    )
+    stale.parent.mkdir()
+    stale.write_text("{}\n")
+    done = _cli(command, "--source-root", str(root), "--output-dir", str(out))
+    assert done.returncode == 2, done.stdout + done.stderr
+    report = yaml.safe_load(done.stdout)
+    assert report["typed_failure"].endswith("OUTPUT_PATH_FORBIDDEN")
+    assert report["diagnostics"]["meets_source_root"] == [entry]
+    assert (root / "src/kept.py").read_text() == "KEPT = 1\n"
+    assert (root / "repository-spec.yaml").is_file()
+    assert not stale.exists()
+
+
+def test_an_input_inside_a_cleared_directory_is_not_deleted(tmp_path):
+    out = tmp_path / "out"
+    held = out / "conformance/product-topology.yaml"
+    held.parent.mkdir(parents=True)
+    held.write_text("schema: any\n")
+    product = tmp_path / "product"
+    product.mkdir()
+    done = _cli(
+        "birth-closure",
+        "--topology",
+        str(held),
+        "--repository-spec",
+        str(product / "repository-spec.yaml"),
+        "--output-dir",
+        str(out),
+    )
+    assert done.returncode == 2
+    assert "OUTPUT_PATH_FORBIDDEN" in done.stdout
+    assert held.is_file()
+
+
+@pytest.mark.parametrize("name", ["conformance", "birth-package"])
+def test_the_writer_refuses_before_it_removes_anything(tmp_path, name):
+    root = tmp_path / name
+    root.mkdir()
+    (root / "kept.py").write_text("KEPT = 1\n")
+    with pytest.raises(OutputPathForbidden):
+        clear_birth_closure(tmp_path, product_root=root)
+    assert (root / "kept.py").is_file()

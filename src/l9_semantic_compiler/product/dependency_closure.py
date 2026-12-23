@@ -34,7 +34,12 @@ from ..engine.errors import SemanticCompilerError
 from ..passes.birth_ready import verify_package_birth_ready
 from ..passes.closure import closure_digest
 from ..passes.conformance_ir import conformance_ir_violations, derive_conformance_ir
-from ..passes.dependency_subject import DependencySubject, compose_subject, evidence
+from ..passes.dependency_subject import (
+    PRODUCT_AUTHORED,
+    DependencySubject,
+    compose_subject,
+    evidence,
+)
 from ..passes.fixture_ir import FixtureEvidence, fixture_ir_violations
 from ..passes.fixture_lowering import (
     FIXTURE_IR_SCHEMA_V2,
@@ -64,6 +69,12 @@ from ..passes.product_authored_source import (
     product_authored_records,
 )
 from ..passes.profile_obligations import profile_laws
+from ..passes.python_dependency import package_directory
+from ..passes.source_revision import (
+    CommittedSource,
+    committed_source,
+    revision_differences,
+)
 from .compiler import (
     ImplementationBuild,
     PackageBuild,
@@ -96,6 +107,7 @@ SUBJECT_MANIFEST_FILE = "subject-manifest.yaml"
 SUBJECT_EVIDENCE_FILE = "subject-evidence.json"
 PACKAGE_DIR = "package"
 _COMMIT = re.compile(r"[0-9a-f]{40}")
+_REPOSITORY = re.compile(r"[\w.-]+/[\w.-]+")
 _WITNESSES_FIELD = "workflow-spec: validation.witnesses"
 
 FIXTURE_IR_GAP: dict[str, str] = {
@@ -153,33 +165,59 @@ def declares_cases(topology: Mapping[str, Any], workflow: Any) -> bool:
 
 
 def source_coordinate(
-    source_revision: str | None, repository: Mapping[str, Any]
-) -> tuple[str | None, list[dict[str, str]]]:
-    """``<repository id>@<40-hex commit>`` of the supplied revision, or a typed refusal.
+    source_revision: str | None, repository: Mapping[str, Any], repo_root: Path
+) -> tuple[str | None, CommittedSource | None, list[dict[str, str]]]:
+    """``<repository>@<40-hex commit>`` of the supplied revision with the source that commit holds.
 
-    A bare commit is a commit of the RepositorySpec's own repository. A coordinate is taken only
-    when it names that repository. An absent revision is refused by the caller.
+    A bare commit is a commit of the RepositorySpec's own repository, which holds the product at its
+    top. A commit that holds the product in a subfolder belongs to the repository enclosing it; the
+    caller must name that repository, because the closure would otherwise state the commit under an
+    id it does not belong to. An absent revision is refused by the caller.
     """
     supplied = (source_revision or "").strip()
     if not supplied:
-        return None, []
+        return None, None, []
     identity = (repository.get("repository") or {}).get("id")
     named, separator, commit = supplied.rpartition("@")
-    if (
-        isinstance(identity, str)
-        and identity
-        and _COMMIT.fullmatch(commit)
-        and (named == identity if separator else True)
-    ):
-        return f"{identity}@{commit}", []
-    return None, [
-        _refusal(
-            "inputs",
-            "source_revision_not_a_source_coordinate",
-            "--source-revision",
-            f"{supplied!r} is neither a 40-hex commit nor {identity}@<40-hex commit>",
+
+    def refuse(code: str, detail: str) -> tuple[None, None, list[dict[str, str]]]:
+        return (
+            None,
+            None,
+            [_refusal("inputs", code, "--source-revision", detail)],
         )
-    ]
+
+    if (
+        not isinstance(identity, str)
+        or not identity
+        or not _COMMIT.fullmatch(commit)
+        or (separator and named != identity and not _REPOSITORY.fullmatch(named))
+    ):
+        return refuse(
+            "source_revision_not_a_source_coordinate",
+            f"{supplied!r} is neither a 40-hex commit nor <repository>@<40-hex commit>",
+        )
+    committed = committed_source(repo_root, commit)
+    if committed is None:
+        return refuse(
+            "source_revision_commit_unknown",
+            f"the source checkout does not hold commit {commit}, so the subject cannot be shown "
+            "to be its source",
+        )
+    if committed.subtree and named in ("", identity):
+        return refuse(
+            "source_revision_repository_not_named",
+            f"commit {commit} holds the product in {committed.subtree}, so it is a commit of the "
+            f"enclosing repository and not of {identity}; pass "
+            f"<enclosing repository>@{commit}",
+        )
+    if not committed.subtree and separator and named != identity:
+        return refuse(
+            "source_revision_not_a_source_coordinate",
+            f"commit {commit} holds the product at its top, so it is a commit of {identity}, not "
+            f"of {named}",
+        )
+    return f"{named or identity}@{commit}", committed, []
 
 
 def _staged(stage: str, refusals: Sequence[Refusal]) -> list[dict[str, str]]:
@@ -250,6 +288,45 @@ class _Cases:
         return prepared, refusals
 
 
+def _states(case: Mapping[str, Any], witness: Mapping[str, Any]) -> bool:
+    """Whether *case* has every structured part *witness* declares: its input and its expectations.
+
+    A witness written in prose declares neither, so only its identity can be compared.
+    """
+    if "input" in witness:
+        when = case["when"]
+        declared = witness["input"]
+        if (
+            case["given"]["steps"]
+            or when["mode"] != "single"
+            or declared != {"operation": when["operation"], "request": when["request"]}
+        ):
+            return False
+    if "expected" not in witness:
+        return True
+    expected = witness["expected"]
+    if not isinstance(expected, list) or not all(
+        isinstance(e, Mapping) for e in expected
+    ):
+        return False
+
+    def rows(entries: list[Any], path: Callable[[Any], Any]) -> list[str]:
+        return sorted(
+            digest(
+                {
+                    "path": path(e),
+                    "predicate": e.get("predicate"),
+                    **({"operand": e["operand"]} if "operand" in e else {}),
+                }
+            )
+            for e in entries
+        )
+
+    return rows(expected, lambda e: e.get("path", "")) == rows(
+        case["expect"]["assertions"], lambda a: a["target"].get("path", "")
+    )
+
+
 def witness_coverage(
     witnesses: list[Any],
     cases: Sequence[Mapping[str, Any]],
@@ -259,40 +336,49 @@ def witness_coverage(
 ) -> dict[str, Any]:
     """Which WorkflowSpec witnesses a fixture case carries, and why each other one is unresolved.
 
-    A case carries a witness when its id is the witness id or its provenance names
-    ``witness:<id>``. Nothing here makes a witness a case: the closure binds the fixture document
-    the cases were lowered from, and a WorkflowSpec witness is not in it.
+    A case names a witness when its id is the witness id or its provenance names ``witness:<id>``.
+    It carries the witness only when it is executable and states the input and expectations the
+    witness declares (:func:`_states`). *cases* satisfy the fixture-IR shape. Nothing here makes a
+    witness a case: the closure binds the fixture document the cases were lowered from, and a
+    WorkflowSpec witness is not in it.
     """
     lowering = lower_declared_witnesses(
         witnesses, law_refs=law_refs, operations=operations
     )
     reasons = {u["witness_ref"]: u["reasons"] for u in lowering.unresolved}
-    ids = [*reasons, *(c["id"] for c in lowering.cases)]
+    ids = {*reasons, *(c["id"] for c in lowering.cases)}
+    declared = {
+        w["id"]: w
+        for w in reversed(witnesses)
+        if isinstance(w, Mapping) and isinstance(w.get("id"), str)
+    }
     carried: dict[str, list[str]] = {}
-    for case in cases:
-        # Read before the fixture-IR rules have judged the cases, so nothing is assumed of them.
-        case_id = case.get("id") if isinstance(case, Mapping) else None
-        provenance = case.get("provenance") if isinstance(case, Mapping) else None
-        origin = (
-            provenance.get("derivation_ref")
-            if isinstance(provenance, Mapping)
-            else None
+    unresolved = []
+    for witness in sorted(ids):
+        named = [
+            c
+            for c in cases
+            if witness == c["id"]
+            or f"witness:{witness}" == c["provenance"].get("derivation_ref")
+        ]
+        stated = [c for c in named if _states(c, declared[witness])]
+        executable = [c["id"] for c in stated if c["disposition"] == "executable"]
+        if executable:
+            carried[witness] = executable
+            continue
+        if stated:
+            why = ["witness_case_unresolved"]
+        elif named:
+            why = ["witness_case_differs_from_its_declaration"]
+        else:
+            why = reasons.get(witness) or ["witness_not_carried_by_a_fixture_document"]
+        unresolved.append(
+            {"witness_ref": witness, "result": "unresolved", "reasons": why}
         )
-        for witness in {case_id, str(origin or "").removeprefix("witness:")} & set(ids):
-            carried.setdefault(str(witness), []).append(str(case_id))
-    unresolved = [
-        {
-            "witness_ref": witness,
-            "result": "unresolved",
-            "reasons": reasons.get(witness)
-            or ["witness_not_carried_by_a_fixture_document"],
-        }
-        for witness in sorted(set(ids) - set(carried))
-    ]
     return {
         "source": _WITNESSES_FIELD,
         "declared": len(witnesses),
-        "carried": {k: carried[k] for k in sorted(carried)},
+        "carried": carried,
         "unresolved": unresolved,
         "malformed": [
             {"code": r.code, "field": r.field, "detail": r.detail}
@@ -336,7 +422,9 @@ def _subject(
     repository: Mapping[str, Any],
     repo_root: Path,
     revision: str,
+    committed: CommittedSource,
 ) -> tuple[DependencySubject | None, list[dict[str, str]]]:
+    """The subject, refused unless its product files are exactly those of *revision*."""
     emission = package.manifest["emission"]
     planned = {str(a["path"]) for a in emission["artifacts"]}
     provenanced = (
@@ -361,8 +449,25 @@ def _subject(
         repo_root=repo_root,
         source_revision=revision,
         provenanced=provenanced,
+        source_subtree=committed.subtree,
     )
-    return subject, _staged("subject", refusals)
+    if subject is not None:
+        layout = emission["package_layout"]
+        refusals = revision_differences(
+            committed,
+            {
+                record["source_path"]: subject.files[record["path"]]
+                for record in subject.accounted
+                if record["origin"] == PRODUCT_AUTHORED
+            },
+            directories={
+                package_directory(package, layout["package_dir"])
+                for package in layout["packages"]
+            },
+            generated=planned,
+            commit=revision,
+        )
+    return (None if refusals else subject), _staged("subject", refusals)
 
 
 def _callable_refusals(
@@ -511,11 +616,31 @@ def compile_dependency_conformance(
         for s in interfaces.get("public_programmatic_surfaces") or []
         if isinstance(s, Mapping)
     ]
-    operations = [str(s.get("id")) for s in surfaces]
+    malformed = [
+        (index, key)
+        for index, surface in enumerate(surfaces)
+        for key in ("id", "contract_ref")
+        if not isinstance(surface.get(key), str) or not surface[key]
+    ]
+    refusals.extend(
+        _refusal(
+            "conformance",
+            "public_surface_malformed",
+            f"interfaces.public_programmatic_surfaces[{index}].{key}",
+            f"a public programmatic surface declares a {key}",
+        )
+        for index, key in malformed
+    )
+    surfaces = [
+        s for i, s in enumerate(surfaces) if i not in {index for index, _ in malformed}
+    ]
+    operations = [str(s["id"]) for s in surfaces]
 
-    revision, revision_refusals = source_coordinate(source_revision, repository)
+    revision, committed, revision_refusals = source_coordinate(
+        source_revision, repository, repo_root
+    )
     refusals.extend(revision_refusals)
-    if not surfaces:
+    if not surfaces and not malformed:
         refusals.append(
             _refusal(
                 "conformance",
@@ -584,12 +709,19 @@ def compile_dependency_conformance(
             )
         except SemanticCompilerError as exc:
             refusals.append(
-                _refusal("package", exc.typed_ref, "package-build", str(exc))
+                _refusal(
+                    "package",
+                    exc.typed_ref,
+                    "package-build",
+                    f"{exc}: {json.dumps(exc.diagnostics, sort_keys=True, default=str)}"
+                    if exc.diagnostics
+                    else str(exc),
+                )
             )
         else:
-            if revision is not None:
+            if revision is not None and committed is not None:
                 subject, subject_refusals = _subject(
-                    result.package, repository, repo_root, revision
+                    result.package, repository, repo_root, revision, committed
                 )
                 refusals.extend(subject_refusals)
 
@@ -627,19 +759,17 @@ def compile_dependency_conformance(
         )
         refusals.extend(_staged("fixtures", lowering.refusals))
         fixture_ir = lowering.fixture_ir
-    coverage = witness_coverage(
-        witnesses,
-        fixture_ir["fixture_cases"] if fixture_ir is not None else [],
-        law_refs=cases.law_refs,
-        operations=operations,
-    )
     if witnesses and not conformance.get("fixture_case_refs"):
         refusals.append(
             _refusal(
                 "fixtures",
                 "declared_witnesses_not_executable",
                 _WITNESSES_FIELD,
-                _witness_summary(coverage),
+                _witness_summary(
+                    witness_coverage(
+                        witnesses, [], law_refs=cases.law_refs, operations=operations
+                    )
+                ),
             )
         )
     if fixture_ir is None or refusals:
@@ -697,6 +827,7 @@ def compile_dependency_conformance(
         result.package.manifest["emission"],
         source_revision=revision,
         package_manifest_digest=package_digest,
+        source_subtree=committed.subtree if committed is not None else "",
     )
     binding = _closure_schema_binding(
         schema_binding(fixture_ir["schema"]), fixture_ir["schema"]
@@ -754,7 +885,12 @@ def compile_dependency_conformance(
     result.conformance_requirements = {
         "suite_binding": SUITE_BINDING,
         "unknowns": [dict(FIXTURE_IR_GAP)],
-        "declared_witnesses": coverage,
+        "declared_witnesses": witness_coverage(
+            witnesses,
+            fixture_ir["fixture_cases"],
+            law_refs=cases.law_refs,
+            operations=operations,
+        ),
         "subject_evidence": {
             "path": f"conformance/{SUBJECT_EVIDENCE_FILE}",
             "digest": digest_bytes(result.files[SUBJECT_EVIDENCE_FILE]),

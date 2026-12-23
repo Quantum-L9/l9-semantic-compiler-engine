@@ -166,6 +166,22 @@ def test_an_inexpressible_case_stays_unresolved(runner, tmp_path, store, capsys)
     assert laws["TALLY-REJECT-001"] == "pass"
 
 
+def test_an_assertion_without_its_operand_stays_unresolved(
+    runner, tmp_path, store, capsys
+):
+    """F-231-2: the runner refuses the whole closure when the table carries such a case."""
+
+    def fixture(document):
+        _case(document, RESUMES)["expect"]["assertions"][0].pop("operand")
+
+    receipt = _run(runner, tmp_path, store, fixture=fixture)
+    assert "refused" not in receipt, receipt
+    laws, cases = _verdicts(receipt)
+    assert cases.get(RESUMES, "unresolved") == "unresolved"
+    assert laws["TALLY-RESUME-001"] == "unresolved"
+    assert laws["TALLY-REJECT-001"] == "pass"
+
+
 def test_a_v2_fixture_ir_is_accepted(runner, tmp_path, store, capsys):
     def fixture(document):
         document["schema"] = "l9.fixture-ir/v2"

@@ -95,7 +95,9 @@ _V1_IR_SHA256 = "f712c64e3e786fdd45e03614fa45382f1a2e8ab07b304bf9233e9f580d9a50a
 # docs/release/v0.21.0/VERSION-RESTAMP.md).
 # v0.22.0 (B17): version 0.21.0 -> 0.22.0, version-only (previous: 2540bd4297b78d2e6d482e790531582afd073f9e19d81b3219c3471103f77d62).
 # v0.22.1: version 0.22.0 -> 0.22.1, version-only (previous: e2179072177a8eee818ba4001040632743899bcf29d06b81868aea535e5c6d0a).
-_V1_RECEIPT_SHA256 = "6b842e41190661671fc6e9bcd72e12bda203f0f80c47012fc8213744236d5600"
+# PR #230 (F-230-6): verification_basis gains residual_obligations, the digest of the residuals document
+# written beside the IR; the IR bytes above do not move (previous: 6b842e41190661671fc6e9bcd72e12bda203f0f80c47012fc8213744236d5600).
+_V1_RECEIPT_SHA256 = "cd9c386b5cb4fd4c56160b26e7a4bdb3e86c5ed31a62b0380f1eade95f6854b1"
 
 _V2_SCHEMA_TEXT = r"""schema: l9.schema-definition/v1
 canonical: true
@@ -620,6 +622,10 @@ def test_default_v1_emission_is_byte_identical_to_main(tmp_path):
     assert hashlib.sha256(receipt.encode()).hexdigest() == _V1_RECEIPT_SHA256
     assert built.implementation_ir["schema"] == IMPLEMENTATION_IR_SCHEMA
     assert "pending_admission" not in built.receipt["governing_coordinates"]
+    assert built.receipt["verification_basis"]["residual_obligations"] == {
+        "ref": built.residuals["schema"],
+        "digest": built.residuals["document_digest"],
+    }
 
 
 def test_v1_never_carries_public_surfaces_even_when_declared(tmp_path):
