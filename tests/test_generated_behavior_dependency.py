@@ -534,13 +534,13 @@ def test_the_gate_selects_by_name_and_never_builds_the_admitted_binding(
         topology=named([sbd.ADMITTED_BINDING, sbd.BINDING]),
     )
     assert refused(both) == "AMBIGUOUS_SEMANTICS"
-    # A caller cannot settle it: the binding's own ecosystem predicate finds two bindings.
-    assert refused(both, "--target-binding", sbd.BINDING) == "UNSATISFIED_PRECONDITION"
+    # A caller cannot settle what the product leaves open.
+    assert refused(both, "--target-binding", sbd.BINDING) == "AMBIGUOUS_SEMANTICS"
     first = sbd.write_product(
         tmp_path / "first", authority, topology=named([sbd.ADMITTED_BINDING])
     )
     assert refused(first) == "INVALID_REQUEST"
-    assert refused(first, "--target-binding", sbd.BINDING) == "UNSATISFIED_PRECONDITION"
+    assert refused(first, "--target-binding", sbd.BINDING) == "AMBIGUOUS_SEMANTICS"
 
     def unnamed(t):
         del t["build"]["target_binding_refs"]
@@ -561,6 +561,42 @@ def test_the_gate_selects_by_name_and_never_builds_the_admitted_binding(
     )
     assert code == 0, report
     assert report["target_binding_selection"] == {"selection": "explicit"}
+
+
+@pytest.mark.parametrize(
+    ("named", "option"),
+    [
+        ([sbd.ADMITTED_BINDING], sbd.BINDING),
+        ([sbd.ADMITTED_BINDING, sbd.BINDING], sbd.BINDING),
+        ([sbd.BINDING], sbd.ADMITTED_BINDING),
+        ([sbd.ADMITTED_BINDING, sbd.BINDING], None),
+    ],
+)
+def test_every_command_refuses_an_option_the_product_contradicts(
+    capsys, tmp_path, authority, foundation, named, option
+):
+    product = sbd.write_product(
+        tmp_path,
+        authority,
+        topology=lambda t: t["build"].update(target_binding_refs=named),
+    )
+    extra = ("--target-binding", option) if option else ()
+    out = tmp_path / "out"
+    for command in ("implementation-build", "package-build", "birth-closure"):
+        source = ("--source-revision", product.commit)
+        code, report = _command(
+            capsys,
+            command,
+            product,
+            authority,
+            out,
+            *sbd.flags(foundation),
+            *extra,
+            *(source if command == "birth-closure" else ()),
+        )
+        assert code == 2, (command, report)
+        assert report["typed_failure"] == ERROR + "AMBIGUOUS_SEMANTICS", command
+    assert not list(out.rglob("implementation-ir.yaml"))
 
 
 def test_the_commands_refuse_another_gate_and_ungated_candidate_inputs(

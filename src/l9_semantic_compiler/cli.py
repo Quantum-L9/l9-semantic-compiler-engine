@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -36,7 +37,7 @@ from .engine.structural_candidate import (
     structural_candidate,
 )
 from .passes.behavior_contract import BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE
-from .passes.binding_selection import named_target_bindings, product_target_binding
+from .passes.binding_selection import product_target_binding
 from .passes.birth_ready import verify_birth_ready
 from .passes.implementation import (
     IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
@@ -72,6 +73,7 @@ from .product.birth_closure import (
     write_birth_closure,
 )
 from .product.compiler import (
+    ImplementationV2Candidate,
     candidate_implementation_authority,
     check_repo_contracts,
     clear_implementation_build,
@@ -264,21 +266,33 @@ def _section(document: Any, name: str) -> dict[str, Any]:
 
 
 def _target_binding(
-    explicit: str | None, declared: Any, authority: ImplementationAuthority
+    explicit: str | None,
+    declared: Any,
+    authority: Callable[[], ImplementationAuthority],
 ) -> tuple[str, dict[str, Any]]:
-    """The target binding of one build and why: the caller's, the product's own, or the implied one.
+    """The target binding of one build and why, by the one rule of :func:`product_target_binding`.
 
     *declared* is a ProductManifest or ProductTopology; both state ``product.kind`` and
-    ``build.target_binding_refs``. What the product names is judged beside an explicit binding too.
+    ``build.target_binding_refs``. *authority* is read only when there is something to judge: an explicit
+    binding of a product that names none is the caller's alone.
     """
     named = _section(declared, "build").get("target_binding_refs")
-    if explicit:
-        if authority.binding(explicit) is not None:
-            named_target_bindings(authority, named)
+    if explicit and not named:
         return explicit, {"selection": "explicit"}
     kind = _section(declared, "product").get("kind")
-    selection = product_target_binding(authority, kind, named)
+    selection = product_target_binding(authority(), kind, named, explicit or None)
+    if explicit:
+        return explicit, {"selection": "explicit"}
     return selection["binding"], selection
+
+
+def _binding_authority(
+    authority_lock: Path, candidate: ImplementationV2Candidate | None
+) -> Callable[[], ImplementationAuthority]:
+    """The authority whose catalog the target binding is chosen from, read when it is asked for."""
+    if candidate is not None:
+        return lambda: candidate.authority
+    return lambda: implementation_authority(authority_lock)
 
 
 def _behavior_gate_arguments(parser: argparse.ArgumentParser) -> None:
@@ -1018,9 +1032,7 @@ def main(argv=None):
             args.target_binding, target_selection = _target_binding(
                 explicit,
                 product.product_manifest,
-                candidate.authority
-                if candidate
-                else implementation_authority(args.authority_lock),
+                _binding_authority(args.authority_lock, candidate),
             )
             if gated_behavior:
                 # The ImplementationIR contract the selected binding's own rules declare.
@@ -1149,9 +1161,7 @@ def main(argv=None):
             target_binding, binding_selection = _target_binding(
                 args.target_binding,
                 product.product_manifest,
-                candidate.authority
-                if candidate is not None
-                else implementation_authority(inputs["authority_lock"]),
+                _binding_authority(inputs["authority_lock"], candidate),
             )
             built = compile_implementation(
                 product,
@@ -1268,15 +1278,10 @@ def main(argv=None):
                 "candidate_revision": args.candidate_authority_revision,
             }
             candidate = behavior_candidate_from_flags(inputs["authority_lock"], **gate)
-            target_binding = (
-                args.target_binding
-                or _target_binding(
-                    None,
-                    yaml.safe_load(Path(inputs["topology"]).read_text()),
-                    candidate.authority
-                    if candidate is not None
-                    else implementation_authority(inputs["authority_lock"]),
-                )[0]
+            target_binding, _ = _target_binding(
+                args.target_binding,
+                yaml.safe_load(Path(inputs["topology"]).read_text()),
+                _binding_authority(inputs["authority_lock"], candidate),
             )
             closure = compile_birth_closure(
                 # The ImplementationIR contract the selected binding's own rules declare.
@@ -1510,9 +1515,7 @@ def _package_build_command(args) -> int:
         target_binding, binding_selection = _target_binding(
             args.target_binding,
             product.product_manifest,
-            candidate.authority
-            if candidate is not None
-            else implementation_authority(inputs["authority_lock"]),
+            _binding_authority(inputs["authority_lock"], candidate),
         )
         if candidate is not None:
             # The ImplementationIR contract the selected binding's own rules declare.

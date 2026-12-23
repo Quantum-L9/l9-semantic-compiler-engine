@@ -29,7 +29,6 @@ from l9_semantic_compiler.passes.binding_selection import (
     product_target_binding,
     select_target_binding,
 )
-from l9_semantic_compiler.product import birth_closure
 from l9_semantic_compiler.product.compiler import (
     ImplementationAuthority,
     implementation_authority,
@@ -80,6 +79,15 @@ def _naming(*refs: str):
     return edit
 
 
+def _without_closure(topology: dict[str, Any]) -> None:
+    """A product that declares no final conformance proof: birth-closure writes only requirements."""
+    topology["conformance"] = {
+        "profile_refs": [],
+        "required_classes": [],
+        "final_conformance_required": False,
+    }
+
+
 def _run(capsys, command: str, product: sdp.Product, store: Path, out: Path, *extra):
     revision = (
         ("--source-revision", product.commit) if command == "birth-closure" else ()
@@ -107,14 +115,35 @@ def _run(capsys, command: str, product: sdp.Product, store: Path, out: Path, *ex
 COMMANDS = ("implementation-build", "package-build", "birth-closure")
 
 
+OPTIONS = (
+    (),
+    ("--target-binding", DEPENDENCY),
+    ("--target-binding", NODE),
+    ("--target-binding", DEPENDENCY_2),
+    ("--target-binding", UNKNOWN),
+)
+
+
+@pytest.mark.parametrize("closure", [True, False], ids=["closure", "no-closure"])
 @pytest.mark.parametrize("ref", [DEPENDENCY_2, UNKNOWN])
 def test_a_dependency_naming_a_binding_the_lock_does_not_hold_is_refused(
-    capsys, tmp_path, store, ref
+    capsys, tmp_path, store, ref, closure
 ):
-    """(a) @2 without its gate and (b) an unknown name, implied or beside an explicit binding (d)."""
-    product = sdp.write_product(tmp_path, store, topology=_naming(DEPENDENCY, ref))
+    """(a) @2 without its gate and (b) an unknown name (d) beside whatever the caller names.
+
+    One rule for every command, also for ``birth-closure`` of a product that needs no closure.
+    """
+
+    def topology(t: dict[str, Any]) -> None:
+        _naming(DEPENDENCY, ref)(t)
+        if not closure:
+            _without_closure(t)
+
+    product = sdp.write_product(
+        tmp_path, store, topology=topology, bind_profile=closure
+    )
     for command in COMMANDS:
-        for extra in ((), ("--target-binding", DEPENDENCY)):
+        for extra in OPTIONS:
             code, report = _run(
                 capsys, command, product, store, tmp_path / "out", *extra
             )
@@ -154,6 +183,29 @@ def test_a_node_naming_a_binding_the_lock_does_not_hold_is_refused(
         assert report["diagnostics"]["binding_refs"] == [ref]
 
 
+@pytest.mark.parametrize("option", [DEPENDENCY, NODE, DEPENDENCY_2, UNKNOWN])
+def test_a_product_that_needs_no_closure_and_names_a_held_binding_keeps_its_requirements(
+    capsys, tmp_path, store, option
+):
+    """No binding is used for them, so an option is no reason to refuse; the default path is kept."""
+
+    def topology(t: dict[str, Any]) -> None:
+        _naming(DEPENDENCY)(t)
+        _without_closure(t)
+
+    product = sdp.write_product(tmp_path, store, topology=topology, bind_profile=False)
+    code, report = _run(
+        capsys,
+        "birth-closure",
+        product,
+        store,
+        tmp_path / "out",
+        "--target-binding",
+        option,
+    )
+    assert (code, report["status"]) == (0, "conformance_not_required")
+
+
 def test_a_product_naming_what_is_implied_or_nothing_is_built_as_before(
     capsys, tmp_path, store
 ):
@@ -183,56 +235,75 @@ def test_a_lock_older_than_the_dependency_binding_keeps_its_own_refusal(older, n
         "build": {"target_binding_refs": named},
     }
     with pytest.raises(UnresolvedReference) as refused:
-        cli._target_binding(None, topology, older)
+        cli._target_binding(None, topology, lambda: older)
     assert refused.value.diagnostics == expected.value.diagnostics
     assert refused.value.diagnostics["admitted_since"]["release"] == "v3.55.0"
     assert str(refused.value) == str(expected.value)
 
 
-def test_the_closure_keeps_its_refusals_and_then_judges_the_name(
-    monkeypatch, admitted, older
-):
-    """The explicit binding is judged first; a name it does not hold is refused after that."""
+def _choose(authority, explicit, *named, kind="dependency"):
+    topology = {
+        "product": {"kind": kind},
+        "build": {"target_binding_refs": list(named)},
+    }
+    return cli._target_binding(explicit, topology, lambda: authority)
 
-    def check(authority, binding, named, kind="dependency"):
-        monkeypatch.setattr(
-            birth_closure._compiler, "implementation_authority", lambda lock: authority
-        )
-        birth_closure.check_target_binding(
-            Path("lock"), kind, binding, None, named=named
-        )
 
-    for named in (None, [], [DEPENDENCY], "x"):
-        check(admitted, DEPENDENCY, named)
-    with pytest.raises(TargetBindingMissing) as refused:
-        check(admitted, DEPENDENCY, [DEPENDENCY, UNKNOWN])
-    assert refused.value.diagnostics["field"] == FIELD
-    with pytest.raises(TargetBindingMissing) as explicit:
-        check(admitted, UNKNOWN, [UNKNOWN])
-    assert explicit.value.diagnostics["field"] == "--target-binding"
-    with pytest.raises(UnresolvedReference) as frozen:
-        check(older, DEPENDENCY, [UNKNOWN])
-    assert "admitted_since" in frozen.value.diagnostics
-    # A node naming an unknown explicit binding keeps its node-stage refusal.
-    check(admitted, UNKNOWN, [UNKNOWN], kind="node")
+@pytest.mark.parametrize("explicit", [DEPENDENCY, DEPENDENCY_2, UNKNOWN])
+def test_an_older_lock_keeps_that_refusal_beside_an_explicit_binding(older, explicit):
+    """(c) and (d): the names are not held there, and the frozen refusal says why."""
+    with pytest.raises(UnresolvedReference) as refused:
+        _choose(older, explicit, DEPENDENCY)
+    assert "admitted_since" in refused.value.diagnostics
+    # A product that names nothing leaves the option to the stage that uses it, as before.
+    assert _choose(older, explicit) == (explicit, {"selection": "explicit"})
 
 
 def test_an_explicit_binding_is_the_callers_and_never_hides_a_missing_name(admitted):
-    """(d) The names are judged beside it, and an unknown explicit binding keeps its own refusal."""
-
-    def choose(explicit, *named):
-        topology = {"build": {"target_binding_refs": list(named)}}
-        return cli._target_binding(explicit, topology, admitted)
-
+    """(d) The names are judged beside it, whether or not the catalog holds the option itself."""
     explicit = {"selection": "explicit"}
-    assert choose(DEPENDENCY) == (DEPENDENCY, explicit)
-    assert choose(DEPENDENCY, DEPENDENCY) == (DEPENDENCY, explicit)
-    # Two bindings the catalog holds: the binding's own predicate judges the pair at Stage 15.
-    assert choose(DEPENDENCY, NODE) == (DEPENDENCY, explicit)
-    assert choose(UNKNOWN, UNKNOWN) == (UNKNOWN, explicit)
-    with pytest.raises(TargetBindingMissing) as refused:
-        choose(DEPENDENCY, DEPENDENCY, UNKNOWN, DEPENDENCY_2)
-    assert refused.value.diagnostics["binding_refs"] == [UNKNOWN, DEPENDENCY_2]
+    for option in (DEPENDENCY, NODE, UNKNOWN):
+        assert _choose(admitted, option) == (option, explicit)
+        assert _choose(admitted, option, DEPENDENCY) == (option, explicit)
+        # Two admitted bindings: the binding's own predicate judges the pair at Stage 15.
+        assert _choose(admitted, option, DEPENDENCY, NODE) == (option, explicit)
+        for named in ([UNKNOWN], [DEPENDENCY, UNKNOWN, DEPENDENCY_2]):
+            with pytest.raises(TargetBindingMissing) as refused:
+                _choose(admitted, option, *named)
+            assert refused.value.diagnostics["binding_refs"] == [
+                n for n in named if n != DEPENDENCY
+            ]
+
+
+def test_the_lock_is_read_only_when_there_is_something_to_judge():
+    def unread() -> ImplementationAuthority:
+        raise AssertionError("the authority was read")
+
+    for build in ({}, {"target_binding_refs": []}, {"target_binding_refs": None}, "x"):
+        chosen = cli._target_binding(DEPENDENCY, {"build": build}, unread)
+        assert chosen == (DEPENDENCY, {"selection": "explicit"})
+
+
+def test_a_binding_chosen_only_by_name_agrees_with_everything_the_product_names(
+    candidate,
+):
+    """One rule beside an explicit binding and without one."""
+    explicit = {"selection": "explicit"}
+    assert _choose(candidate, DEPENDENCY_2) == (DEPENDENCY_2, explicit)
+    assert _choose(candidate, DEPENDENCY_2, DEPENDENCY_2) == (DEPENDENCY_2, explicit)
+    for option, named in (
+        (DEPENDENCY_2, [DEPENDENCY]),
+        (DEPENDENCY_2, [DEPENDENCY, DEPENDENCY_2]),
+        (DEPENDENCY_2, [NODE]),
+        (DEPENDENCY, [DEPENDENCY_2]),
+        (DEPENDENCY, [DEPENDENCY, DEPENDENCY_2]),
+        (NODE, [DEPENDENCY_2]),
+        (UNKNOWN, [DEPENDENCY_2]),
+    ):
+        with pytest.raises(AmbiguousSemantics) as refused:
+            _choose(candidate, option, *named)
+        assert refused.value.diagnostics["target_binding"] == option
+        assert refused.value.diagnostics["candidates"] == sorted(named)
 
 
 def test_an_explicit_binding_beside_another_held_name_is_refused_as_before(
@@ -292,4 +363,4 @@ def test_a_binding_chosen_only_by_name_needs_the_name_and_only_that_name(candida
 @pytest.mark.parametrize("document", [None, [], "x", {"build": []}, {"product": "x"}])
 def test_an_input_that_is_no_topology_is_a_typed_refusal(admitted, document):
     with pytest.raises(UnresolvedReference):
-        cli._target_binding(None, document, admitted)
+        cli._target_binding(None, document, lambda: admitted)
