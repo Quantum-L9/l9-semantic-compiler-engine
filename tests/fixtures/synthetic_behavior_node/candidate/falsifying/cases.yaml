@@ -31,6 +31,43 @@ cases:
       - &a2 [*a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1, *a1]
       - &a3 [*a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2, *a2]
       - &a4 [*a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3, *a3]
+- id: scalar-read-as-a-boolean
+  rule: the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+  base: base.atomic.yaml
+  change: A guard's target is the unquoted word no, which YAML 1.1 reads as false and YAML 1.2 as text.
+  edits: [{find: 'otherwise: {outcome: closed}', replace: 'otherwise: {outcome: no}'}]
+- id: scalar-read-as-octal
+  rule: the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+  base: base.atomic.yaml
+  change: A constant is written 010, which YAML 1.1 reads as 8 and YAML 1.2 as 10.
+  edits: [{find: '{const: 1}', replace: '{const: 010}'}]
+- id: scalar-with-an-exponent
+  rule: the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+  base: base.atomic.yaml
+  change: A constant is written 1e3, which YAML 1.1 reads as text and YAML 1.2 as a number.
+  edits: [{find: '{const: 1}', replace: '{const: 1e3}'}]
+- id: scalar-read-as-a-date
+  rule: the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+  base: base.atomic.yaml
+  change: The source revision is an unquoted date, which YAML 1.1 reads as a date and YAML 1.2 as text.
+  edits: [{find: 'revision: example-revision-1', replace: 'revision: 2030-01-01'}]
+- id: scalar-merge-key
+  rule: the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+  base: base.atomic.yaml
+  change: An operation outcome uses a merge key, which YAML 1.2 reads as a member of that name.
+  edits:
+  - find: '- {outcome: missing, class: returned, fields: []}'
+    replace: '- {<<: {class: returned}, outcome: missing, fields: []}'
+- id: text-with-a-line-separator
+  rule: the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+  base: base.atomic.yaml
+  change: The statement holds a raw U+2028, which only YAML 1.1 reads as a line break.
+  edits: [{find: 'statement: Store an item once.', replace: "statement: Store an item\u2028once."}]
+- id: text-with-a-next-line-character
+  rule: the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+  base: base.pure.yaml
+  change: A comment holds a raw U+0085.
+  edits: [{find: 'schema: l9.behavior-contract/v1', replace: "schema: l9.behavior-contract/v1 # one\x85"}]
 - id: step-of-two-kinds
   rule: every_step_is_exactly_one_of_derive_read_or_guard_and_every_target_is_exactly_one_of_outcome_or_effect
   base: base.atomic.yaml
@@ -84,6 +121,18 @@ cases:
   edits:
   - insert: [ports, 0, operations, 0, parameters, 2]
     value: {name: writes, role: value, sort: string, optional: true, nullable: false}
+- id: name-reserved-parameter-self
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: A parameter is called self.
+  edits:
+  - insert: [ports, 0, operations, 0, parameters, 2]
+    value: {name: self, role: value, sort: string, optional: true, nullable: false}
+- id: effect-maps-to-a-target
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: An effect maps an operation outcome to a target instead of the id of an outcome.
+  edits: [{set: [effects, 0, outcome_map, committed], value: {outcome: done}}]
 - id: name-of-no-outcome
   rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
   base: base.atomic.yaml
@@ -163,6 +212,16 @@ cases:
   base: base.atomic.yaml
   change: A constant is 1.5.
   edits: [{set: [steps, 3, guard, require, args, 1, const], value: 1.5}]
+- id: constant-out-of-range
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: A guard compares an input with the constant 2^64.
+  edits: [{set: [steps, 3, guard, require, args, 1, const], value: 18446744073709551616}]
+- id: operator-stated-as-a-list
+  rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+  base: base.atomic.yaml
+  change: An operator is stated as a list.
+  edits: [{set: [steps, 3, guard, require, op], value: [ge]}]
 - id: condition-not-boolean
   rule: every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
   base: base.atomic.yaml
@@ -373,6 +432,20 @@ cases:
   base: base.atomic.yaml
   change: An rfc8785 digest covers the constant 2^53.
   edits: [{set: [steps, 0, derive, value, of, record, version], value: {const: 9007199254740992}}]
+- id: digest-of-a-sum-with-a-constant-out-of-range
+  rule: a_digest_is_the_whole_value_of_a_derive_step_and_states_its_canonicalization_and_encoding
+  base: base.atomic.yaml
+  change: An rfc8785 digest covers a sum with the constant 2^53.
+  edits:
+  - set: [steps, 0, derive, value, of, record, total]
+    value: {op: add, args: [{var: input.amount}, {const: 9007199254740992}]}
+- id: digest-of-a-choice-with-a-constant-out-of-range
+  rule: a_digest_is_the_whole_value_of_a_derive_step_and_states_its_canonicalization_and_encoding
+  base: base.atomic.yaml
+  change: An rfc8785 digest covers an ite whose second value is the constant 2^53.
+  edits:
+  - set: [steps, 0, derive, value, of, record, total]
+    value: {op: ite, args: [{op: ge, args: [{var: input.amount}, {const: 1}]}, {const: 0}, {const: 9007199254740992}]}
 - id: undigestible-missing
   rule: undigestible_is_stated_exactly_when_an_rfc8785_digest_covers_an_opaque_value_or_an_integer_that_is_not_a_constant
   base: base.atomic.yaml
@@ -591,6 +664,16 @@ cases:
   base: base.atomic.yaml
   change: A condition parameter does not say what it compares.
   edits: [{delete: [ports, 0, operations, 1, parameters, 2, compares]}]
+- id: condition-that-names-no-record
+  rule: a_condition_parameter_is_only_for_a_commit_and_names_what_it_compares_and_no_other_role_does
+  base: base.atomic.yaml
+  change: A condition parameter names a field without its record.
+  edits: [{set: [ports, 0, operations, 1, parameters, 2, compares], value: revision}]
+- id: condition-that-names-a-path
+  rule: a_condition_parameter_is_only_for_a_commit_and_names_what_it_compares_and_no_other_role_does
+  base: base.atomic.yaml
+  change: A condition parameter names a path of three names.
+  edits: [{set: [ports, 0, operations, 1, parameters, 2, compares], value: store.item.revision}]
 - id: condition-on-a-read
   rule: a_condition_parameter_is_only_for_a_commit_and_names_what_it_compares_and_no_other_role_does
   base: base.atomic.yaml
@@ -922,8 +1005,3 @@ cases:
   base: base.pure.yaml
   change: problem_contract_ref is stated as null instead of being left out.
   edits: [{set: [operation, problem_contract_ref], value: null}]
-- id: name-read-as-a-boolean
-  rule: structural
-  base: base.atomic.yaml
-  change: A guard's target is the unquoted word no, which YAML reads as false.
-  edits: [{find: 'otherwise: {outcome: closed}', replace: 'otherwise: {outcome: no}'}]

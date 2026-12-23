@@ -50,7 +50,7 @@ PYTHON_BEHAVIOR_BINDING = "l9.binding/python-behavior@1"
 # prose, so an amended sentence can change what a construct means while every key stays; a text that
 # differs is refused until this lowering is checked against it.
 IMPLEMENTED_BEHAVIOR_BINDING_DIGEST = (
-    "sha256:f4e16ddeb6ac042731edb5600932d660d00cbc0bec0fb99ae91119ba8ded9b7b"
+    "sha256:a1c8271cb41674a05a2e8be011ea88073d93dec2f1e791c48b6b14a70cca18b7"
 )
 KEYWORD_RULE = "a_parameter_or_operation_name_that_is_a_python_keyword_is_refused_and_never_renamed"
 _RUNTIME = "behavior_runtime.py"
@@ -595,7 +595,8 @@ class _Callable:
     def value(self, node: Mapping[str, Any], before: list[ast.stmt]) -> ast.expr:
         """One value; *before* receives the locals its operator expressions are computed into."""
         if "record" in node:
-            return self.members(node["record"], before)
+            # The order of a record's members is not meaning: they are built in code point order.
+            return self.members(dict(sorted(node["record"].items())), before)
         if "list" in node:
             elements = [self.value(child, before) for child in node["list"]]
             return ast.List(elts=elements, ctx=ast.Load())
@@ -608,7 +609,7 @@ class _Callable:
     def members(
         self, members: Mapping[str, Any], before: list[ast.stmt], *, call: bool = False
     ) -> ast.expr:
-        """A new dict in the written order, without the members that are absent.
+        """A new dict in the given order, without the members that are absent.
 
         The arguments of a call keep an absent member: ``_call`` leaves it out.
         """
@@ -627,6 +628,7 @@ class _Callable:
             looked_up = _call(
                 "_input",
                 _load(entry["from"]),
+                _load("dict" if entry["from"] == "request" else "Mapping"),
                 _literal(tuple(entry["path"])),
                 *self.place(entry),
             )
@@ -865,8 +867,6 @@ class _Callable:
             )
         ]
         body += self.declare_operations()
-        if "context" in accepted:
-            body.append(_set("context", _call("dict", _load("context"))))
         body += self.inputs()
         body += self.steps()
         mapping = ast.Subscript(

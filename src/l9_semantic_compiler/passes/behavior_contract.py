@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -56,6 +56,8 @@ BEHAVIOR_CONTRACT_PENDING_ADMISSION = "BEHAVIOR_CONTRACT_PENDING_ADMISSION"
 # behavior_contract.schema.yaml enforcement.max_depth and max_nodes.
 MAX_DEPTH = 256
 MAX_NODES = 50_000
+# sorts.int: every constant and every integer that is read has a magnitude below this.
+INTEGER_BOUND = 2**64
 # RFC 8785 refuses an integer whose magnitude exceeds this (expression_grammar.digest).
 MAX_EXACT_INTEGER = 2**53 - 1
 
@@ -103,16 +105,37 @@ _GRANT_FIELDS = frozenset(
     }
 )
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
+_COMPARES = re.compile(rf"{_NAME.pattern}\.{_NAME.pattern}")
+_RESERVED_PARAMETERS = ("writes", "self")
 _JSON_TAGS = frozenset(
     f"tag:yaml.org,2002:{kind}" for kind in ("str", "int", "float", "bool", "null")
 )
 _STR_TAG = "tag:yaml.org,2002:str"
+# Line breaks in YAML 1.1 and content in YAML 1.2.
+_BREAKS_OF_YAML_1_1 = "\x85\u2028\u2029"
+# The YAML 1.2 core schema (section 10.3.2). A plain scalar none of these match is text.
+_CORE_SCALARS: tuple[tuple[re.Pattern[str], Callable[[str], Any]], ...] = (
+    (re.compile(r"null|Null|NULL|~|"), lambda _: None),
+    (re.compile(r"true|True|TRUE"), lambda _: True),
+    (re.compile(r"false|False|FALSE"), lambda _: False),
+    (re.compile(r"[-+]?[0-9]+"), int),
+    (re.compile(r"0o[0-7]+|0x[0-9a-fA-F]+"), lambda text: int(text, 0)),
+    (re.compile(r"[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?"), float),
+    (
+        re.compile(r"[-+]?\.(inf|Inf|INF)"),
+        lambda text: float(text.replace(".", "")),
+    ),
+    (re.compile(r"\.(nan|NaN|NAN)"), lambda _: math.nan),
+)
 
 # The semantic rules of l9.schema/behavior-contract@1, named once. ``SHAPE`` is the structural
 # schema itself, not a declared rule.
 SHAPE = "shape"
 R_CLOSED = "every_object_carries_only_the_fields_this_schema_names_and_an_unknown_field_is_invalid"
 R_LIMITS = "the_document_nests_and_grows_within_the_limits_enforcement_states"
+R_ONE_READING = (
+    "the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema"
+)
 R_STEP = "every_step_is_exactly_one_of_derive_read_or_guard_and_every_target_is_exactly_one_of_outcome_or_effect"
 R_NAMES = "every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared"
 R_SORTS = "every_sort_is_built_in_or_a_declared_enum_with_unique_values"
@@ -189,6 +212,14 @@ def is_text(value: Any) -> bool:
     return isinstance(value, str) and not any(
         0xD800 <= ord(char) <= 0xDFFF for char in value
     )
+
+
+def _core_value(text: str) -> Any:
+    """What the YAML 1.2 core schema makes of one plain scalar."""
+    for pattern, construct in _CORE_SCALARS:
+        if pattern.fullmatch(text):
+            return construct(text)
+    return text
 
 
 @dataclass
@@ -277,6 +308,8 @@ class _DocumentReader:
     def _scalar(self, event: ScalarEvent) -> None:
         if not self._at_key():
             self._count(1, 0)
+        shown = event.value[:40]
+        plain = event.implicit[0]
         tag = event.tag
         if tag is None or tag == "!":
             tag = (
@@ -284,14 +317,18 @@ class _DocumentReader:
                 if tag == "!"
                 else self.loader.resolve(ScalarNode, event.value, event.implicit)
             )
-        if tag not in _JSON_TAGS:
+        if tag not in _JSON_TAGS and not plain:
             raise self.refuse(f"tag {tag} is not a JSON value", SHAPE)
         try:
             value = self.loader.construct_object(ScalarNode(tag, event.value))
+            # repr tells 1 from 1.0 and True.
+            one_value = not plain or repr(value) == repr(_core_value(event.value))
         except (ValueError, KeyError, yaml.YAMLError) as exc:
-            raise self.refuse(f"scalar {event.value[:40]!r} is malformed", SHAPE) from (
-                exc
-            )
+            raise self.refuse(
+                f"scalar {shown!r} is malformed", R_ONE_READING if plain else SHAPE
+            ) from exc
+        if not one_value:
+            raise self.refuse(f"plain scalar {shown!r} has two readings", R_ONE_READING)
         if isinstance(value, float) and not math.isfinite(value):
             raise self.refuse("a number is not finite", SHAPE)
         if isinstance(value, str) and not is_text(value):
@@ -334,7 +371,12 @@ class _DocumentReader:
 def load_behavior_document(raw: bytes, *, source: str) -> dict[str, Any]:
     """The one mapping *raw* states, or a typed refusal naming the rule it breaks."""
     try:
-        document = _DocumentReader(raw.decode("utf-8"), source).read()
+        text = raw.decode("utf-8")
+        if any(char in text for char in _BREAKS_OF_YAML_1_1):
+            raise _unreadable(
+                source, "U+0085, U+2028 or U+2029 is not escaped", R_ONE_READING
+            )
+        document = _DocumentReader(text, source).read()
     except UnicodeDecodeError as exc:
         raise _unreadable(source, "the document is not UTF-8", SHAPE) from exc
     except yaml.YAMLError as exc:
@@ -543,13 +585,15 @@ class _Checker:
         identities = 0
         for index, parameter in enumerate(parameters):
             where = f"{path}.parameters[{index}]"
-            if parameter["name"] == "writes":
-                self.fail(R_NAMES, where, "a parameter is called writes")
+            if parameter["name"] in _RESERVED_PARAMETERS:
+                self.fail(R_NAMES, where, "the name is reserved")
             role = parameter["role"]
             if (role == "condition") != ("compares" in parameter):
                 self.fail(
                     R_CONDITION, where, "exactly a condition names what it compares"
                 )
+            elif role == "condition" and not _COMPARES.fullmatch(parameter["compares"]):
+                self.fail(R_CONDITION, where, "compares is not <record>.<field>")
             if role == "condition" and kind != "commit":
                 self.fail(R_CONDITION, where, f"a {kind} operation has a condition")
             if role == "identity":
@@ -639,14 +683,14 @@ class _Checker:
     def constant(self, value: Any, path: str) -> _Typed:
         if isinstance(value, bool):
             return _Typed("bool")
-        if isinstance(value, int):
+        if isinstance(value, int) and abs(value) < INTEGER_BOUND:
             return _Typed("int")
-        if isinstance(value, str):
+        if is_text(value):
             return _Typed("string")
         detail = (
             "null is not accepted here"
             if value is None
-            else "not a boolean, integer or string"
+            else "not a boolean, an integer below 2^64 or text"
         )
         self.fail(R_OPTIONAL if value is None else R_EXPRESSION, path, detail)
         return _ILL
@@ -806,7 +850,7 @@ class _Checker:
             if keys == {"record"} and isinstance(node["record"], Mapping):
                 for member, child in node["record"].items():
                     where = f"{path}.record.{member}"
-                    if not isinstance(member, str) or not member:
+                    if not is_text(member) or not member:
                         self.fail(R_EXPRESSION, where, "a record member has no name")
                     self.value(child, env, facts, where, absent=True, null=True)
                 return "opaque"
@@ -861,6 +905,20 @@ class _Checker:
         elif isinstance(node, Mapping):
             yield node
 
+    @staticmethod
+    def digested_constants(leaf: Mapping[str, Any]) -> Iterator[int]:
+        """The integer constants that can become part of a value: never one a condition reads."""
+        pending: list[Any] = [leaf]
+        while pending:
+            node = pending.pop()
+            if not isinstance(node, Mapping):
+                continue
+            value, args = node.get("const"), node.get("args")
+            if isinstance(value, int) and not isinstance(value, bool):
+                yield value
+            if isinstance(args, list) and node.get("op") in ("add", "sub", "ite"):
+                pending += args[1:] if node["op"] == "ite" else args
+
     def digest_step(
         self,
         step: Mapping[str, Any],
@@ -889,11 +947,10 @@ class _Checker:
         refusable = False
         if node["canonicalization"] == RFC8785:
             for leaf in self.digest_leaves(node["of"]):
-                value = leaf.get("const")
-                if isinstance(value, int) and not isinstance(value, bool):
+                for value in self.digested_constants(leaf):
                     if abs(value) > MAX_EXACT_INTEGER:
                         self.fail(R_DIGEST, path, f"{value} has no exact RFC 8785 form")
-                elif "const" not in leaf:
+                if "const" not in leaf:
                     refusable |= self.quiet_sort(leaf, env) in ("opaque", "int")
         if refusable != ("undigestible" in step):
             self.fail(
@@ -1400,6 +1457,21 @@ def _shape_details(document: Any, schema: Mapping[str, Any]) -> list[Violation]:
     return found
 
 
+def _within_limits(document: Any) -> bool:
+    """Whether a parsed document keeps the limits the loader applies to a text. Iterative."""
+    count = 1
+    pending = [(document, 1)]
+    while pending:
+        node, depth = pending.pop()
+        if isinstance(node, (Mapping, list)):
+            count += len(node)
+            if depth > MAX_DEPTH or count > MAX_NODES:
+                return False
+            children = node.values() if isinstance(node, Mapping) else node
+            pending.extend((child, depth + 1) for child in children)
+    return True
+
+
 def behavior_contract_violations(
     document: Mapping[str, Any], schema: Mapping[str, Any]
 ) -> list[Violation]:
@@ -1421,6 +1493,9 @@ def behavior_contract_violations(
     ]
     if unknown:
         return unknown
+    if not _within_limits(document):
+        detail = f"more than {MAX_NODES} nodes or {MAX_DEPTH} levels"
+        return [Violation(R_LIMITS, "$", detail)]
     shape = _shape_details(document, schema)
     if shape:
         return shape

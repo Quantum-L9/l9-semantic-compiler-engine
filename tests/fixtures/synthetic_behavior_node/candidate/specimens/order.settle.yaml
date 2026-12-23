@@ -138,6 +138,9 @@ steps:
     name: next_revision
     sort: int
     value: {op: add, args: [{var: intent.revision}, {const: 1}]}
+- guard:
+    require: {op: le, args: [{var: next_revision}, {const: 18446744073709551615}]}
+    otherwise: {outcome: revision_exhausted}
 finish: {effect: settle}
 effects:
 - id: settle
@@ -187,6 +190,11 @@ outcomes:
   contract: problem
   reason_code: IDENTITY_MISMATCH
   result: {record: {code: {const: IDENTITY_MISMATCH}, order_id: {var: input.order_id}}}
+- id: revision_exhausted
+  class: refusal
+  contract: problem
+  reason_code: REVISION_EXHAUSTED
+  result: {record: {code: {const: REVISION_EXHAUSTED}, order_id: {var: input.order_id}}}
 - id: intent_moved
   class: refusal
   contract: problem

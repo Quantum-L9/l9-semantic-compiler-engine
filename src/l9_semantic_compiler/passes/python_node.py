@@ -1674,6 +1674,10 @@ def _seq(node: ast.expr) -> tuple:
         )
         return (*value, "." + node.attr)
     if isinstance(node, ast.Call):
+        if len(node.args) == 1 and not node.keywords:
+            # A generator that is the only argument has the brackets of the call.
+            if isinstance(node.args[0], ast.GeneratorExp):
+                return (*_seq(node.func), *_seq(node.args[0]))
         items = [_seq(arg) for arg in node.args]
         for kw in node.keywords:
             items.append(
@@ -1718,11 +1722,10 @@ def _seq(node: ast.expr) -> tuple:
             _flat(_seq(b)) if b is not None else "" for b in (node.lower, node.upper)
         ]
         return (":".join(bounds),)
-    if isinstance(node, ast.GeneratorExp):
-        return _comprehension(_seq(node.elt), node.generators)
-    if isinstance(node, ast.ListComp):
+    if isinstance(node, (ast.GeneratorExp, ast.ListComp)):
         body = _comprehension(_seq(node.elt), node.generators)
-        return (_Group("[", [body], "]", delimited=False),)
+        opening, closing = "()" if isinstance(node, ast.GeneratorExp) else "[]"
+        return (_Group(opening, [body], closing, delimited=False),)
     if isinstance(node, ast.DictComp):
         head = (*_seq(node.key), ": ", *_seq(node.value))
         body = _comprehension(head, node.generators)
@@ -1810,13 +1813,19 @@ def _headed(head: str, value: ast.expr, tail: str, depth: int) -> list[str]:
         and isinstance(group.items[0][0], _Chain)
     ):
         chain = group.items[0][0]
+        body = _body(group, depth + 1)
         if chain.ends_in_a_bracket():
             lines = _split_brackets(head, chain.parts(), tail, depth)
-            if all(_width(text) <= _LINE_LENGTH for text in lines):
+            # Parentheses that would not make the value fit are not added.
+            if _fits(lines) or not _fits(body):
                 return lines
         pad = _INDENT * depth
-        return [f"{pad}{head}(", *_body(group, depth + 1), f"{pad}){tail}"]
+        return [f"{pad}{head}(", *body, f"{pad}){tail}"]
     return _lines(line, depth)
+
+
+def _fits(lines: Sequence[str]) -> bool:
+    return all(_width(text) <= _LINE_LENGTH for text in lines)
 
 
 def _split_brackets(head: str, parts: tuple, tail: str, depth: int) -> list[str]:

@@ -156,7 +156,7 @@ bindings:
   - a_format_outside_format_map_is_refused_as_format_not_exactly_enforceable
   - provenance_is_a_digest_reference_and_never_an_equivalence_input
   - an_observed_schema_is_judged_only_by_its_enforcing_keywords
-  - a_source_with_unresolved_entries_never_yields_a_result_better_than_unresolved_for_its_contract
+  - a_source_with_unresolved_entries_is_refused_and_never_rendered_because_its_schema_would_be_weaker_than_its_contract
   - one_source_has_exactly_one_rendering
 - id: pytest/v1
   class: target
@@ -546,10 +546,12 @@ bindings:
         declares none. Its parameters are keyword-only and each is present only when the document uses it, in the order
         request, context, ports.
       request: The JSON request as json.loads returns it, present when an input is from request.
-      context: A mapping from context field name to value, present when an input is from context. A missing key is absent.
+      context: Any Mapping from context field name to value, present when an input is from context. A missing key is
+        absent.
       ports: A mapping from port_ref to an injected object, present when the document declares a port. Before it binds the
-        inputs the callable resolves the method named by every declared operation. A missing port_ref or method raises
-        TypeError, because no port has been called.
+        inputs the callable resolves the method named by every declared operation. A port_ref that is missing, or a method
+        that is missing, is not callable or raises an Exception when it is read, raises TypeError, because no port has been
+        called.
       returns: A NamedTuple with exactly the fields outcome, outcome_class, reason_code, contract and value. outcome is the
         outcome id, outcome_class its class, reason_code its reason_code or None, contract result or problem, and value the
         result.
@@ -557,16 +559,21 @@ bindings:
     'null': None.
     sorts:
       bool: isinstance(v, bool).
-      int: isinstance(v, int) and not isinstance(v, bool). 1.0 is a float and is refused, never converted.
+      int: isinstance(v, int) and not isinstance(v, bool) and abs(v) < 2**64. 1.0 is a float and is refused, never
+        converted.
       string: isinstance(v, str) and no code point from U+D800 to U+DFFF.
       enum: A string, as above, that equals one of the declared values.
       digest: A str that matches (?:sha256:)?[0-9a-f]{64} with re.fullmatch.
-      opaque: None, a bool, an int, a finite float, a string as above, a list of such values, or a dict from such strings to
-        such values. Anything else is refused, a tuple or another object included. The check is iterative, so depth raises
-        nothing.
+      opaque: None, a bool, an int as above, a finite float, a string as above, a list of such values, or a dict from such
+        strings to such values, by isinstance. Anything else is refused, a tuple or another object included. In a value of
+        the request or context a list or dict inside 128 others is refused, and so are more than 1000000 values. In a field
+        of an answer the limits are 1024 and 16000000. The value itself and every member and element count, each at every
+        use; keys do not. The check is iterative and stops at the limit, so depth, size or a container inside itself raises
+        nothing. Nothing the module does with an admitted value raises RecursionError at the default recursion limit.
     input_binding:
       path: One lookup per segment, starting at the request or context. A missing key, or a None where a dict is needed,
-        gives absent. Any other value where a dict is needed selects invalid_input.
+        gives absent. Any other value where a dict is needed selects invalid_input. Only the context itself may be another
+        Mapping. A key no input names is not read.
       check: An absent value is accepted only when the input is optional, None only when it is nullable, and any other value
         only when its sort check holds. Otherwise the callable returns the invalid_input outcome before any port is called.
     nodes:
@@ -584,26 +591,32 @@ bindings:
       le: a <= b.
       gt: a > b.
       ge: a >= b.
-      add: The sum of the operands. int has no bound and never wraps.
+      add: The sum of the operands. A computed int has no bound and never wraps.
       sub: a - b.
       ite: b if a else c. Only the chosen value is evaluated.
     predicates:
       is_present: v is not the absent sentinel.
       is_null: v is None.
     digest:
-      projection_engine_canonical_json: json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) encoded
-        as UTF-8.
+      projection_engine_canonical_json: The text json.dumps(value, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False) defines, encoded as UTF-8. On some Python versions json.dumps raises RecursionError for a value
+        nested about 1000 deep, which an answer may be, so the module does not depend on it for such a value.
       rfc8785: The RFC 8785 serialization of the value. Keys are sorted by UTF-16 code units, numbers have their ECMAScript
         form and strings the escapes of RFC 8785 section 3.2.2.2. json.dumps does not realize it. The serializer is generated
-        code or a runtime dependency the product declares, and it reproduces the vectors of RFC 8785.
+        code or a runtime dependency the product declares. It reproduces the vectors of RFC 8785 and serializes every
+        admitted value without RecursionError, so a generated one is iterative.
       prefixed: '"sha256:" + hashlib.sha256(data).hexdigest().'
       bare: hashlib.sha256(data).hexdigest().
       undigestible: Before it serializes for rfc8785, the callable tests every int of the value, at any depth, for a magnitude
-        above 2**53 - 1. One such int selects the undigestible target and no digest is computed.
+        above 2**53 - 1. One such int selects the undigestible target and no digest is computed. Where the document states
+        no undigestible there is none to find.
     values:
-      record: A new dict with the members in the written order. A member whose value is the absent sentinel is left out.
+      record: A new dict with the members in ascending code point order of their names, whatever order the document writes. A
+        member whose value is the absent sentinel is left out.
       list: A new list in the written order.
-      unchanged: An opaque value is the object that was received. The module mutates no value it received.
+      unchanged: An opaque value is the object that was received, also inside an argument, a write and a result. The module
+        mutates no value it received. Neither a port nor the caller changes a value the callable received or gave out while
+        the call runs. That is their obligation, and the module neither copies nor checks against it.
     steps:
       derive: A local assignment.
       read: One port call. The outcome mapped to continue binds its fields, a missing optional field as absent. Every other
@@ -615,8 +628,9 @@ bindings:
         each parameter in the declared order. An absent argument is left out of the call and a null one is None.
       writes: A commit receives one more keyword argument, writes, a tuple of (record, fields) pairs in the declared order.
         fields is a dict from field name to value in the declared order, without absent fields.
-      await: An awaitable return value is awaited once.
-      answer: A tuple of exactly two items, the operation outcome as a str and a dict from field name to value.
+      await: A return value for which inspect.isawaitable holds is awaited once.
+      answer: A tuple of exactly two items, a NamedTuple included. The first is the operation outcome as a str and the
+        second a dict from field name to value.
       answered: The outcome is declared for the operation, every field that is not optional is a key, None stands only for a
         nullable field, and every other value passes its sort check. Other keys are ignored.
       unanswered: An Exception raised by the call, the await or the check, or an answer that is not answered as above. A read then takes its first declared outcome of class unavailable, and a commit or external operation its

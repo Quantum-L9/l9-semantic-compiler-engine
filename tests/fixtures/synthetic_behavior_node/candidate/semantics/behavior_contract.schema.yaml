@@ -55,19 +55,26 @@ names:
   free_text: An enum value, a member of a record and a segment of an input path are any non-empty text, because the
     product's contracts own them.
   unique: A name is declared once in its list. Inputs are one list; derived names and read steps are one list. No derived
-    name or read step is called input or effect. No enum takes the name of a built-in sort. No parameter is called writes.
+    name or read step is called input or effect. No enum takes the name of a built-in sort. No parameter is called writes
+    or self.
 sorts:
   bool: As law_ir.schema.yaml fragment.sorts.
-  int: Integer. No bounds are declared here; a law IR that formalizes a document declares its own. A number written with a
-    fraction or an exponent is not an integer, even when its value is whole.
+  int: Integer. One that is read, from an input or a field of a port outcome, alone or inside an opaque value, has a
+    magnitude below 2^64, and so has a constant; any other is not of the sort. A computed one has no bound. A document that
+    stores a computed one guards it, because a later read refuses a magnitude of 2^64 or more. A law IR that formalizes a
+    document declares its own bounds. A number written with a fraction or an exponent is not an integer, even when its
+    value is whole.
   enum: A declared sort with a non-empty list of unique symbolic values, as law_ir.schema.yaml. Values compare with
     eq and ne only.
   string: Unicode text, a sequence of Unicode scalar values. A lone surrogate is not text. Values compare with eq and ne
     only, by code point sequence. No case folding, normalization, ordering, concatenation or parsing exists.
   digest: The text a digest operator produces, in either encoding. Compares with eq and ne only, and only with digest. Two
     digests in different encodings are never equal.
-  opaque: A JSON value carried unchanged, whose numbers are finite and whose strings are Unicode text. No operator reads
-    it. It is passed, written, returned or digested whole.
+  opaque: A JSON value carried unchanged, whose numbers are finite, whose integers keep the bound of int and whose strings
+    are Unicode text. One of the request or context has at most 128 lists and objects inside each other and holds at most
+    1000000 values. One of a port outcome has at most 1024 and holds at most 16000000, which lets a stored record that
+    holds a request value be read again. The value itself and every member and element count, each at every use; a key does
+    not. Any other is not of the sort. No operator reads it. It is passed, written, returned or digested whole.
 variables:
   naming: A variable is read as {var, name}. Names are input.<name>, <read>.<field>, effect.<field> and
     <derived name>.
@@ -111,22 +118,26 @@ expression_grammar:
     place: It is the whole value of a derive step and stands nowhere else.
     canonicalizations:
       projection_engine_canonical_json: projection_engine_contract.yaml canonical_json. It admits every value a document
-        can build.
+        can build. The bound of int and max_nodes keep every computed integer below 2200 digits.
       rfc8785: RFC 8785, JSON Canonicalization Scheme. It refuses an integer whose magnitude exceeds 2^53 - 1, at any depth.
-        A constant outside that range is invalid here.
+        A constant outside that range is invalid where it can become part of the digested value, which is as the value, a
+        member or an element, under add and sub, and as either value of ite. One inside a comparison or a condition is not
+        limited by this.
     encodings:
       prefixed: '"sha256:" and 64 lowercase hex digits.'
       bare: 64 lowercase hex digits.
     undigestible: The target the derive step names for a value the canonicalization refuses. It is stated exactly when the
-      canonicalization is rfc8785 and the digested value holds an opaque variable or an integer that is not a constant,
-      because only those can be refused. A document that digests only its inputs usually names its invalid_input outcome.
+      canonicalization is rfc8785 and the digested value holds an opaque variable or an integer that is not a constant.
+      Nothing else can be refused. The test looks at the document and not at the values, so the target may be one no call
+      reaches. A document that digests only its inputs usually names its invalid_input outcome.
     rule: Both names are always stated. The two canonicalizations are not byte-equal, for example for 1.0 and for keys
       outside the basic multilingual plane, so one is never substituted for the other.
 values:
   purpose: A value is what a parameter, write field, digest or result receives. It is an expression or one of the two
     constructors below. A constructed value is never read by an operator. It fits a parameter or write field of sort
     opaque; an expression fits only one of its own sort.
-  record: '{record: {<member>: <value>}}. A member whose value is a bare absent variable is omitted.'
+  record: '{record: {<member>: <value>}}. A member whose value is a bare absent variable is omitted. The order of the
+    members is not meaning.'
   list: '{list: [<value>...]}, of the written length.'
 outside_fragment: Quantification, iteration, collection filter, sort, group, count and map, membership in a supplied
   set, string ordering, concatenation and matching, multiplication, division, modulo, floating point arithmetic, clock
@@ -167,7 +178,8 @@ operation_classes:
 parameter_roles:
   value: An argument the operation uses.
   condition: A commit applies its writes only when the stored value named by compares equals this argument, decided
-    inside the commit. An absent argument requires the stored value to be absent. A failed condition is a
+    inside the commit. compares has the form <record>.<field>, two names joined by one dot, in the port contract's own
+    terms; nothing here resolves it. An absent argument requires the stored value to be absent. A failed condition is a
     not_committed outcome.
   identity: The operation takes effect at most once per value, decided inside the operation. It is neither optional nor
     nullable. already_applied and already_performed exist only for an operation with an identity parameter.
@@ -175,7 +187,7 @@ program:
   order: The steps run in their listed order. There is no loop, backward jump, recursion, concurrency or exception.
   input_binding: Every input is read once from its source before the first step. A path through a missing or null member is
     absent. An input that is absent and not optional, null and not nullable, not of its sort, or behind a member that is
-    neither an object nor null selects invalid_input.
+    neither an object nor null selects invalid_input. A member of the request or context that no input names is not read.
   context: The request is the request contract's value. The context fields are those of fixture_ir_v2.schema.yaml harness
     context; budget_ms is int and every other one is string.
   invalid_input: The id of an outcome of class refusal. No variable is defined there.
@@ -253,7 +265,7 @@ stateful_patterns:
   authenticated_ingress: A read of a declared verification port and a guard on its verdict, before any other read.
 normalization:
   digest: The digest of a document is the semantic_digest of projection_engine_contract.yaml over the whole parsed
-    document. Order of steps, guards and writes is meaning and is kept.
+    document. Order of steps, guards, writes and lists is meaning and is kept.
   two_digests: ImplementationIR provenance.behavior_contracts records that semantic digest. contracts.behavior of the
     topology records the sha256 of the raw bytes of the file, as every product file ref does. Neither stands for the other.
 type: object
@@ -665,6 +677,7 @@ properties:
 semantic_rules:
 - every_object_carries_only_the_fields_this_schema_names_and_an_unknown_field_is_invalid
 - the_document_nests_and_grows_within_the_limits_enforcement_states
+- the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
 - every_step_is_exactly_one_of_derive_read_or_guard_and_every_target_is_exactly_one_of_outcome_or_effect
 - every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
 - every_sort_is_built_in_or_a_declared_enum_with_unique_values
@@ -708,6 +721,10 @@ enforcement:
   max_nodes: A document holding more than 50000 mapping, list and scalar nodes, a YAML alias counted at each use, is
     invalid before any other check.
   duplicate_keys: A mapping that states one key twice is invalid, because a parser would keep only one of them.
+  one_reading: A plain scalar, a key included, is invalid when YAML 1.1 as PyYAML resolves it and the YAML 1.2 core schema
+    give it different values, for example no, 010, 1e3, 2030-01-01 or the merge key <<. So is a raw U+0085, U+2028 or
+    U+2029 anywhere in the text, which only YAML 1.1 reads as a line break. The author quotes or escapes it. This is
+    decided on the text, before the document is read.
   semantic_rules: scripts/behavior_contract.py is the reference check of a document. It evaluates no document and
     calls no port. A consumer must refuse every document it refuses. The conditions of content_admission that need a
     topology or a file are the compiler's obligation.

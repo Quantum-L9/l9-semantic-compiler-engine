@@ -24,6 +24,16 @@ digests:
   if_canonicalizations_are_swapped:
     canonical_text: "{\"declaration\":{\"\U0001F600\":2,\"\uE000\":1},\"semantics\":\"coverage-judge-1\",\"subject\":\"unit-a\"}"
     sha256: "1bf5b8da1c33fa63e90623d8af06bf6162a68684d5f080f95daf1b1253647297"
+- name: largest_admitted_integer
+  why: 2^64 - 1 is the largest integer an opaque value may hold.
+  canonicalization: projection_engine_canonical_json
+  canonical_text: '{"declaration":{"total":18446744073709551615},"semantics":"coverage-judge-1","subject":"unit-a"}'
+  sha256: "24073a8f8704536cbf279c7aaf242879c33ff98a8cf9310e5722762d16f7da6d"
+- name: deepest_admitted_value
+  why: The declaration is 128 lists inside each other, the most an opaque value may nest.
+  canonicalization: projection_engine_canonical_json
+  canonical_text: '{"declaration":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],"semantics":"coverage-judge-1","subject":"unit-a"}'
+  sha256: "303f0895a2596bad7898848c726a1030be1e441f3837bee0092b93a5e633a014"
 examples:
 - id: satisfied
   context: {}
@@ -141,5 +151,39 @@ examples:
 - id: verdict_is_not_declared
   context: {}
   request: {requirement: *requirement, subject: unit-a, record: {subject: unit-a, revision: rev-3, verified: true, verdict: partial}}
+  calls: []
+  expect: *invalid
+- id: identity_of_the_largest_admitted_integer
+  why: An integer below 2^64 is of its sort inside an opaque value.
+  context: {}
+  request: {requirement: {id: r-1, revision: rev-3, declaration: {total: 18446744073709551615}}, subject: unit-a}
+  calls: []
+  expect:
+    outcome: no_evidence
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: unresolved, reasons: [NO_EVIDENCE]}, identity: "sha256:24073a8f8704536cbf279c7aaf242879c33ff98a8cf9310e5722762d16f7da6d", authorization: false}
+- id: integer_out_of_range
+  why: 2^64 is not of sort int, so the opaque value that holds it is not of its sort.
+  context: {}
+  request: {requirement: {id: r-1, revision: rev-3, declaration: {total: 18446744073709551616}}, subject: unit-a}
+  calls: []
+  expect: *invalid
+- id: identity_of_the_deepest_admitted_value
+  why: 128 lists inside each other are admitted and digested.
+  context: {}
+  request: {requirement: {id: r-1, revision: rev-3, declaration: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}, subject: unit-a}
+  calls: []
+  expect:
+    outcome: no_evidence
+    outcome_class: success
+    reason_code: null
+    contract: result
+    value: {requirement_id: r-1, judgment: {status: unresolved, reasons: [NO_EVIDENCE]}, identity: "sha256:303f0895a2596bad7898848c726a1030be1e441f3837bee0092b93a5e633a014", authorization: false}
+- id: value_nested_too_deep
+  why: A list inside 128 others is refused.
+  context: {}
+  request: {requirement: {id: r-1, revision: rev-3, declaration: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}, subject: unit-a}
   calls: []
   expect: *invalid

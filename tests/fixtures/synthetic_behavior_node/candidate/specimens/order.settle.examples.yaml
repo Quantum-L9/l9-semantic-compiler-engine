@@ -91,6 +91,15 @@ examples:
   - *intent
   - {port_ref: example.port/fulfiller, operation: look_up, arguments: *outside_arguments, answer: {outcome: answered, fields: {call_identity: order-2, verdict: fulfilled}}}
   expect: {outcome: identity_mismatch, outcome_class: refusal, reason_code: IDENTITY_MISMATCH, contract: problem, value: {code: IDENTITY_MISMATCH, order_id: order-1}}
+- id: revision_exhausted
+  why: The next revision would be 2^64. A later read would refuse it, so it is not stored.
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - {port_ref: example.port/order-store, operation: read_intent, arguments: *intent_arguments, answer: {outcome: found, fields: {state: prepared, call_identity: order-1, revision: 18446744073709551615}}}
+  - *outside
+  expect: {outcome: revision_exhausted, outcome_class: refusal, reason_code: REVISION_EXHAUSTED, contract: problem, value: {code: REVISION_EXHAUSTED, order_id: order-1}}
 - id: intent_moved
   context: *context
   request: *request

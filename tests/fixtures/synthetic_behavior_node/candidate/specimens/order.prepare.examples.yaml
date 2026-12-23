@@ -71,6 +71,20 @@ examples:
   calls:
   - {port_ref: example.port/order-store, operation: read_account, arguments: *account_arguments, answer: {outcome: store_unavailable, fields: {}}}
   expect: {outcome: store_unavailable, outcome_class: unavailable, reason_code: STORE_UNAVAILABLE, contract: problem, value: {code: STORE_UNAVAILABLE, order_id: order-1}}
+- id: used_total_out_of_range
+  why: The stored total is 2^64, which is not of sort int, so the read is unanswered.
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/order-store, operation: read_account, arguments: *account_arguments, answer: {outcome: found, fields: {used: 18446744073709551616, limit: 10, generation: 3}}}
+  expect: {outcome: store_unavailable, outcome_class: unavailable, reason_code: STORE_UNAVAILABLE, contract: problem, value: {code: STORE_UNAVAILABLE, order_id: order-1}}
+- id: computed_total_above_the_bound
+  why: The bound is for integers that are read. The sum is 2^64, does not wrap, and exceeds the limit.
+  context: *context
+  request: {order_id: order-1, account_id: acc-1, units: 1, session: {generation: 3}}
+  calls:
+  - {port_ref: example.port/order-store, operation: read_account, arguments: *account_arguments, answer: {outcome: found, fields: {used: 18446744073709551615, limit: 18446744073709551615, generation: 3}}}
+  expect: {outcome: limit_exceeded, outcome_class: refusal, reason_code: LIMIT_EXCEEDED, contract: problem, value: {code: LIMIT_EXCEEDED, order_id: order-1, available: 0}}
 - id: account_moved
   why: The used total or the generation changed after the read. The commit's conditions decide.
   context: *context

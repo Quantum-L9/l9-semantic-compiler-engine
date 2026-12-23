@@ -19,8 +19,8 @@ specimens:
   file_digest: sha256:ab4383808b2fa13ec6ec369068b22906ffc1dad59b9547959c585b2a36dd36e8
 - document: order.settle.yaml
   examples: order.settle.examples.yaml
-  semantic_digest: sha256:0af126f4fe5232f84a731500b70f7aa19136e84733e1d1bc67a81a7ad9ef617d
-  file_digest: sha256:05bc27edc24582f2bd792effa4742bd29baeed62df355e3fc609abef6f38f611
+  semantic_digest: sha256:482b7d5c19a25f05f335842e52aed70eaa3d831570118c92bbc3a7e73e51bfa3
+  file_digest: sha256:fcac3402a9fbb5bbeb264020b9cb38275fad2dd62183d6dfbb6a7dd5dbf4564a
 - document: coverage.judge.yaml
   examples: coverage.judge.examples.yaml
   semantic_digest: sha256:f07952e3937dfe7cd47bfaf7276345c36c676639489317a6669e717fa0d0ade0

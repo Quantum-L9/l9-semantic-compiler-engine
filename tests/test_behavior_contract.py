@@ -97,11 +97,9 @@ def _doubling(lines: int) -> bytes:
         pytest.param(_nested(5_000), bc.R_LIMITS, id="far-too-deep"),
         pytest.param(_doubling(20), bc.R_LIMITS, id="alias-expansion"),
         pytest.param(b"a: &x [*x]\n", bc.SHAPE, id="recursive-alias"),
-        pytest.param(b"a: 2026-01-01\n", bc.SHAPE, id="timestamp"),
         pytest.param(b"a: .nan\n", bc.SHAPE, id="not-finite"),
         pytest.param(b"a: !!python/name:os.system x\n", bc.SHAPE, id="python-tag"),
         pytest.param(b"a: !!binary aGk=\n", bc.SHAPE, id="binary"),
-        pytest.param(b"<<: {a: 1}\n", bc.SHAPE, id="merge-key"),
         pytest.param(b"? [a]\n: 1\n", bc.SHAPE, id="key-not-scalar"),
         pytest.param(b'a: "\\ud800"\n', bc.SHAPE, id="lone-surrogate"),
         pytest.param(b"a: 1\n---\nb: 1\n", bc.SHAPE, id="two-documents"),
@@ -116,6 +114,97 @@ def test_ambiguous_oversized_and_non_json_documents_are_refused(raw, rule):
         bc.load_behavior_document(raw, source="doc.yaml")
     assert refused.value.diagnostics["rule"] == rule
     assert refused.value.diagnostics["source"] == "doc.yaml"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("yes", "No", "on", "OFF"),
+        *("010", "-0b1", "0o17", "1_000", "08", "-0x1F", "1:30", "9" * 5000),
+        *("1e3", "1.5e3", "1_0.5", "1:30.5"),
+        *("2026-01-01", "2026-01-01 10:00:00", "<<", "="),
+    ],
+)
+def test_a_plain_scalar_with_two_readings_is_refused_until_it_is_quoted(text):
+    for raw in (f"a: {text}\n", f"- {text}\n", f"{text}: 1\n"):
+        with pytest.raises(InvalidSpec) as refused:
+            bc.load_behavior_document(raw.encode(), source="d")
+        assert refused.value.diagnostics["rule"] == bc.R_ONE_READING
+    if len(text) < 100:
+        found = bc.load_behavior_document(f"'{text}': \"{text}\"".encode(), source="d")
+        assert found == {text: text}
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        *(("~", None), ("", None), ("null", None), ("true", True), ("False", False)),
+        *(("0", 0), ("-7", -7), ("+7", 7), ("00", 0), ("0x1F", 31)),
+        *(("1.5", 1.5), (".5", 0.5), ("1.5e+3", 1500.0), ("y", "y"), ("1.2.3", "1.2.3")),
+        *(("a=b", "a=b"), ("n", "n"), ("nil", "nil"), ("example.port/x", "example.port/x")),
+    ],
+)  # fmt: skip
+def test_a_plain_scalar_with_one_reading_keeps_it(text, value):
+    found = bc.load_behavior_document(f"a: {text}\n".encode(), source="d")
+    assert repr(found) == repr({"a": value})
+
+
+@pytest.mark.parametrize("char", ["\x85", "\u2028", "\u2029"])
+def test_a_raw_line_break_of_yaml_1_1_is_refused_until_it_is_escaped(char):
+    for raw in (f"a: x{char}y\n", f'a: "x{char}y"\n', f"a: 1 #{char}\n"):
+        with pytest.raises(InvalidSpec) as refused:
+            bc.load_behavior_document(raw.encode(), source="d")
+        assert refused.value.diagnostics["rule"] == bc.R_ONE_READING
+    escaped = f'a: "x\\u{ord(char):04x}y"'
+    found = bc.load_behavior_document(escaped.encode(), source="d")
+    assert found == {"a": f"x{char}y"}
+
+
+_LARGE, _SMALL = {"const": 2**53}, {"const": 1}
+_CONDITION = {"op": "lt", "args": [_LARGE, _SMALL]}
+
+
+@pytest.mark.parametrize(
+    ("value", "refused"),
+    [
+        (_LARGE, True),
+        ({"record": {"a": {"list": [_LARGE]}}}, True),
+        ({"op": "add", "args": [_SMALL, _LARGE]}, True),
+        ({"op": "sub", "args": [_LARGE, _SMALL]}, True),
+        ({"op": "ite", "args": [_CONDITION, _SMALL, _LARGE]}, True),
+        ({"op": "ite", "args": [_CONDITION, {"op": "add", "args": [_LARGE, _SMALL]}, _SMALL]}, True),
+        ({"op": "ite", "args": [_CONDITION, _SMALL, {"const": 1 - 2**53}]}, False),
+        (_CONDITION, False),
+    ],
+)  # fmt: skip
+def test_the_rfc_8785_limit_covers_each_constant_that_can_be_digested(value, refused):
+    found = document("slot.revise")
+    (derive,) = [
+        s["derive"]
+        for s in found["steps"]
+        if isinstance(s.get("derive", {}).get("value"), dict)
+        and s["derive"]["value"].get("op") == "digest"
+    ]
+    record = derive["value"]["of"]["record"]
+    derive["value"]["of"] = {"record": {**record, "extra": value}}
+    assert _rules(found) == ({bc.R_DIGEST} if refused else set())
+
+
+def test_a_parsed_document_past_the_limits_is_refused_without_recursion():
+    for value in (
+        [0] * bc.MAX_NODES,
+        _nested_value(bc.MAX_DEPTH),
+        _nested_value(99_999),
+    ):
+        found = {**document("slot.revise"), "steps": value}
+        assert _rules(found) == {bc.R_LIMITS}
+
+
+def _nested_value(levels: int) -> list:
+    value: list = []
+    for _ in range(levels):
+        value = [value]
+    return value
 
 
 def test_nodes_are_counted_once_each(monkeypatch):

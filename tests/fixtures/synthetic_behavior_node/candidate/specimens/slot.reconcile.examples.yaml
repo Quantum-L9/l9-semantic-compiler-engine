@@ -16,10 +16,19 @@ examples:
     reason_code: null
     contract: result
     value: {operation_id: op-1, decided: true, receipt: {operation_id: op-1, status: committed, revision: 5}}
+  value_json: '{"decided":true,"operation_id":"op-1","receipt":{"operation_id":"op-1","status":"committed","revision":5}}'
+  why: The members of a generated record are in code point order. The receipt is the received object, in its own order.
 - id: still_undecided
   why: No receipt does not prove that the commit failed.
   context: *context
   request: *request
+  calls:
+  - {port_ref: example.port/slot-store, operation: read_receipt, arguments: *arguments, answer: {outcome: looked_up, fields: {}}}
+  expect: {outcome: still_undecided, outcome_class: unknown, reason_code: STILL_UNDECIDED, contract: result, value: {operation_id: op-1, decided: false}}
+- id: a_member_no_input_names
+  why: The request holds a member the document does not read. It changes nothing.
+  context: *context
+  request: {operation_id: op-1, trace: {depth: 2}}
   calls:
   - {port_ref: example.port/slot-store, operation: read_receipt, arguments: *arguments, answer: {outcome: looked_up, fields: {}}}
   expect: {outcome: still_undecided, outcome_class: unknown, reason_code: STILL_UNDECIDED, contract: result, value: {operation_id: op-1, decided: false}}

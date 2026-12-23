@@ -14,23 +14,28 @@ import hashlib
 import inspect
 import json
 import struct
+import sys
+import types
+from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 import yaml
-from synthetic_behavior_node import CANDIDATE, SPECIMENS, document
+from behavior_lowering import BINDING, SCHEMA, lower
+from synthetic_behavior_node import SPECIMENS, document
 from test_python_node_lint import _assert_core_preset_accepts, _lay_out
 
-from l9_semantic_compiler.engine.errors import LoweringUnavailable, RenderFailed
+from l9_semantic_compiler.engine.errors import (
+    LoweringUnavailable,
+    RenderFailed,
+    SemanticCompilerError,
+)
 from l9_semantic_compiler.passes import behavior_contract as bc
 from l9_semantic_compiler.passes import behavior_runtime as runtime
 from l9_semantic_compiler.passes import python_behavior as pb
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = yaml.safe_load((CANDIDATE / "behavior_contract.schema.yaml").read_text())
-CATALOG = yaml.safe_load((CANDIDATE / "binding_catalog.yaml").read_text())
-(BINDING,) = [b for b in CATALOG["bindings"] if b["id"] == pb.PYTHON_BEHAVIOR_BINDING]
 SPECIMEN_NAMES = [
     entry["document"].removesuffix(".yaml")
     for entry in yaml.safe_load((SPECIMENS / "index.yaml").read_text())["specimens"]
@@ -49,9 +54,10 @@ def _payload(found: dict[str, Any], function: str = "behavior") -> dict[str, Any
 
 def _module(found: dict[str, Any]) -> dict[str, Any]:
     """The rendered module, executed; its names."""
-    assert bc.behavior_contract_violations(found, SCHEMA) == []
+    source, function = lower(found)
+    assert function == "behavior"
     names: dict[str, Any] = {"__name__": "generated_behavior"}
-    exec(compile(pb.render_python_behavior(_payload(found)), "<b>", "exec"), names)
+    exec(compile(source, "<b>", "exec"), names)
     return names
 
 
@@ -76,6 +82,12 @@ class _ScriptedPort:
                     (w["record"], w["fields"]) for w in call["writes"]
                 )
             assert _same(arguments, expected)
+            # Parameters and write fields come in their declared order.
+            assert list(arguments) == list(expected)
+            for (_, found), (_, fields) in zip(
+                arguments.get("writes", ()), expected.get("writes", ()), strict=True
+            ):
+                assert list(found) == list(fields)
             if "raises" in call:
                 raise RuntimeError(call["raises"])
             answer = call["answer"]
@@ -85,11 +97,11 @@ class _ScriptedPort:
 
 
 def _same(found: Any, expected: Any) -> bool:
-    """Equal in value, type and written order: True is not 1 and 1.0 is not 1."""
+    """Equal in value and type: True is not 1 and 1.0 is not 1."""
     if type(found) is not type(expected):
         return False
     if isinstance(found, dict):
-        return list(found) == list(expected) and all(
+        return found.keys() == expected.keys() and all(
             _same(found[k], expected[k]) for k in found
         )
     if isinstance(found, (list, tuple)):
@@ -139,6 +151,9 @@ def test_each_example_of_each_specimen_runs_as_written(specimen_modules, name, e
     assert script == []
     assert result._asdict() == example["expect"]
     assert _same(result.value, example["expect"]["value"])
+    if "value_json" in example:
+        text = json.dumps(result.value, separators=(",", ":"), ensure_ascii=False)
+        assert text == example["value_json"]
     # The module mutates nothing it received.
     assert (accepted["request"], accepted["context"]) == before
 
@@ -273,9 +288,25 @@ def test_the_callable_has_the_mapped_form(specimen_modules):
     assert pb.callable_parameters(document("coverage.judge")) == ["request"]
 
 
-@pytest.mark.parametrize("missing", ["port", "method"])
+class _Unreadable:
+    @property
+    def read_receipt(self) -> Any:
+        raise RuntimeError("no attribute")
+
+
+@pytest.mark.parametrize(
+    "ports",
+    [
+        {},
+        {"example.port/slot-store": None},
+        {"example.port/slot-store": object()},
+        {"example.port/slot-store": types.SimpleNamespace(read_receipt=1)},
+        {"example.port/slot-store": _Unreadable()},
+    ],
+    ids=["no-port", "null-port", "no-method", "not-callable", "raises-when-read"],
+)
 def test_a_missing_port_or_method_raises_before_the_inputs_are_bound(
-    specimen_modules, missing
+    specimen_modules, ports
 ):
     called = []
 
@@ -283,7 +314,6 @@ def test_a_missing_port_or_method_raises_before_the_inputs_are_bound(
         async def read_receipt(self, **_: Any) -> Any:
             called.append(1)
 
-    ports = {} if missing == "port" else {"example.port/slot-store": object()}
     behavior = specimen_modules["slot.reconcile"]["behavior"]
     with pytest.raises(TypeError):
         asyncio.run(behavior(request={"operation_id": 1}, context={}, ports=ports))
@@ -295,13 +325,27 @@ def test_a_missing_port_or_method_raises_before_the_inputs_are_bound(
 
 _SORT_CASES = {
     "bool": ([True, False], [0, 1, "true", 1.0]),
-    "int": ([0, -3, 2**80], [True, 1.0, "1"]),
+    "int": (
+        [0, -3, 2**64 - 1, 1 - 2**64],
+        [True, 1.0, "1", 2**64, -(2**64), 10**5000],
+    ),
     "string": (["", "é", "\U0001f600"], [1, "\ud800", b"a", ["a"]]),
     "color": (["red", "blue"], ["green", "Red", 1]),
     "digest": (["a" * 64, "sha256:" + "0" * 64], ["A" * 64, "a" * 63, "a" * 64 + "\n"]),
     "opaque": (
-        [True, 1, 1.5, "a", [1, {"a": None}], {}],
-        [float("nan"), float("inf"), (1,), {1: 2}, {"a": {1}}, ["\udc00"], object()],
+        [True, 1, 1.5, "a", [1, {"a": None}], {}, {"a": [2**64 - 1]}],
+        [
+            float("nan"),
+            float("inf"),
+            (1,),
+            {1: 2},
+            {"a": {1}},
+            ["\udc00"],
+            {"\udc00": 1},
+            object(),
+            {"a": [2**64]},
+            types.MappingProxyType({}),
+        ],
     ),
 }
 
@@ -318,18 +362,57 @@ def test_each_sort_check_accepts_and_refuses_as_mapped(sort):
     assert behavior(request={}).outcome == "invalid"
 
 
-def test_a_deep_value_is_checked_and_a_cyclic_one_refused():
+def _deep(levels: int, value: Any = None) -> Any:
+    """*levels* containers inside each other, lists and dicts by turns."""
+    for level in range(levels):
+        value = [value] if level % 2 else {"a": value}
+    return value
+
+
+def test_an_opaque_value_is_bounded_in_depth_and_size():
     behavior = _module(_pure([_input("x", "opaque")], IX))["behavior"]
-    deep: Any = []
-    for _ in range(50_000):
-        deep = [deep]
-    assert behavior(request={"x": deep}).value["v"] is deep
+
+    def outcome(value: Any) -> str:
+        return behavior(request={"x": value}).outcome
+
+    assert (outcome(_deep(128)), outcome(_deep(129))) == ("done", "invalid")
+    assert (outcome(_deep(127, [])), outcome(_deep(128, []))) == ("done", "invalid")
+    assert outcome(_deep(100_000)) == "invalid"
     cyclic: list[Any] = []
     cyclic.append(cyclic)
-    assert behavior(request={"x": cyclic}).outcome == "invalid"
-    # One object used twice is no cycle.
-    shared = [1]
-    assert behavior(request={"x": [shared, shared]}).outcome == "done"
+    assert outcome(cyclic) == "invalid"
+    # The value itself counts, and a value used twice counts twice.
+    assert (outcome([0] * 999_999), outcome([0] * 1_000_000)) == ("done", "invalid")
+    shared = [0] * 499_998
+    assert outcome([shared, shared]) == "done"
+    assert outcome([shared, [*shared, 0]]) == "done"
+    assert outcome([shared, [*shared, 0, 0]]) == "invalid"
+    # Exponential reuse stops at the limit instead of walking 2^100 values.
+    doubled: list[Any] = []
+    for _ in range(100):
+        doubled = [doubled, doubled]
+    assert outcome(doubled) == "invalid"
+
+
+def test_a_port_answer_has_wider_limits_than_an_input(specimen_modules):
+    """What a document stored, an input inside a larger record, can always be read again."""
+    assert runtime._INPUT_LIMITS == (128, 1_000_000)
+    assert runtime._ANSWER_LIMITS == (1_024, 16_000_000)
+
+    def outcome(receipt: Any) -> str:
+        port = _Store(("looked_up", {"receipt": receipt}))
+        return _reconcile(specimen_modules["slot.reconcile"], port).outcome
+
+    assert outcome(_deep(1_024)) == outcome([0] * 1_000_000) == "decided"
+    assert outcome(_deep(1_025)) == outcome([0] * 16_000_000) == "store_unavailable"
+
+
+def test_the_size_counts_the_value_and_each_member_and_no_key():
+    value = {"a": [1, 2], "b": {"c": None}}
+    assert runtime._is_json(value, (2, 6))
+    assert not runtime._is_json(value, (2, 5))
+    assert not runtime._is_json(value, (1, 6))
+    assert runtime._is_json(0, (0, 1)) and not runtime._is_json([], (0, 1))
 
 
 def test_an_input_path_is_absent_behind_a_missing_or_null_member():
@@ -338,8 +421,48 @@ def test_an_input_path_is_absent_behind_a_missing_or_null_member():
     assert behavior(request={"a": {"b": 1}}).value == {"v": 1}
     for request in ({}, {"a": None}, {"a": {}}, None):
         assert behavior(request=request).value == {}
-    for request in ({"a": 1}, {"a": []}, {"a": {"b": None}}, [], "a"):
+    proxy = types.MappingProxyType({"a": {"b": 1}})
+    for request in ({"a": 1}, {"a": []}, {"a": {"b": None}}, [], "a", proxy):
         assert behavior(request=request).outcome == "invalid"
+
+
+class _Context(Mapping):
+    """A context that is no dict and refuses every key but the ones it is told to give."""
+
+    def __init__(self, **given: Any) -> None:
+        self.given = given
+
+    def __getitem__(self, name: str) -> Any:
+        if name == "budget_ms":
+            raise AssertionError("no input names this field")
+        return self.given[name]
+
+    def __iter__(self) -> Iterator[str]:
+        raise AssertionError("the context is not iterated")
+
+    def __len__(self) -> int:
+        raise AssertionError("the context is not measured")
+
+
+def test_the_context_is_any_mapping_and_only_named_fields_are_read(specimen_modules):
+    behavior = specimen_modules["slot.reconcile"]["behavior"]
+
+    def outcome(context: Any) -> str:
+        port = _Store(("looked_up", {}))
+        ports = {"example.port/slot-store": port}
+        request = {"operation_id": "op"}
+        return asyncio.run(
+            behavior(request=request, context=context, ports=ports)
+        ).outcome
+
+    for context in (
+        _Context(tenant_ref="t"),
+        types.MappingProxyType({"tenant_ref": "t"}),
+        {"tenant_ref": "t", "budget_ms": object()},
+    ):
+        assert outcome(context) == "still_undecided"
+    for context in (_Context(), {}, None, [("tenant_ref", "t")]):
+        assert outcome(context) == "invalid_request"
 
 
 def test_absent_and_null_stay_distinct_through_a_record():
@@ -400,7 +523,10 @@ def test_and_or_and_ite_stop_before_an_operand_that_is_not_defined():
 
 def test_sums_are_exact_and_unbounded():
     total = _op("add", IX, IY, {"const": 1})
-    assert _run(_pure([X, Y], total), {"x": 2**70, "y": 2}).value["v"] == 2**70 + 3
+    # The bound is for integers that are read.
+    largest = 2**64 - 1
+    found = _run(_pure([X, Y], total), {"x": largest, "y": largest})
+    assert found.value["v"] == 2**65 - 1
     left = _op("sub", _op("sub", IX, IY), {"const": 1})
     assert _run(_pure([X, Y], left), {"x": 10, "y": 3}).value["v"] == 6
     right = _op("sub", IX, _op("sub", IY, {"const": 1}))
@@ -438,6 +564,23 @@ def test_values_are_new_and_carried_values_are_the_received_objects():
     found = _run(_pure([_input("x", "opaque")], result), {"x": carried})
     assert found.value == {"v": [carried, None, {"n": -1}]}
     assert found.value["v"][0] is carried
+
+
+def test_the_members_of_a_record_are_in_code_point_order():
+    """Whatever order the document writes; a received object keeps its own."""
+    written = {
+        "\U0001f600": {"const": 1},
+        "b": _var("input.x"),
+        "\ue000": {"const": 2},
+        "B": {"record": {"z": {"const": 3}, "a": _op("add", {"const": 1}, IY)}},
+    }
+    received = {"z": 1, "a": 2}
+    inputs = [_input("x", "opaque"), Y]
+    found = _run(_pure(inputs, {"record": written}), {"x": received, "y": 1})
+    value = found.value["v"]
+    assert list(value) == ["B", "b", "\ue000", "\U0001f600"]
+    assert list(value["B"]) == ["a", "z"] and value["B"] == {"a": 2, "z": 3}
+    assert value["b"] is received and list(received) == ["z", "a"]
 
 
 def test_guard_order_is_meaning():
@@ -509,6 +652,54 @@ def test_each_canonicalization_is_the_one_the_document_names(value, exact, canon
         assert bare.value == {"v": hexdigest(exact)}
     plain = _digest("projection_engine_canonical_json", "prefixed", IX, refusable=False)
     assert _run(plain, {"x": value}).value == {"v": "sha256:" + hexdigest(canonical)}
+
+
+def _receipt_digest(canonicalization: str, levels: int) -> dict[str, Any]:
+    """slot.reconcile returning the digest of its stored receipt inside *levels* records."""
+    found = document("slot.reconcile")
+    value: Any = _var("prior.receipt")
+    for _ in range(levels):
+        value = {"record": {"r": value}}
+    derive = _digest(canonicalization, "bare", value, refusable=False)["steps"][0]
+    if canonicalization == "rfc8785":
+        derive["derive"]["undigestible"] = {"outcome": "still_undecided"}
+    found["steps"].append(derive)
+    (decided,) = [o for o in found["outcomes"] if o["id"] == "decided"]
+    decided["result"]["record"]["receipt"] = _var("identity")
+    return found
+
+
+@pytest.mark.parametrize("canonicalization", bc.CANONICALIZATIONS)
+def test_the_deepest_admitted_value_is_digested_at_the_default_recursion_limit(
+    monkeypatch, canonicalization
+):
+    """1024 containers of a stored value inside the deepest record a document can build."""
+    levels = (bc.MAX_DEPTH - 8) // 2
+    module = _module(_receipt_digest(canonicalization, levels))
+    stored: Any = 0
+    for _ in range(512):
+        stored = {"a": [stored]}
+    expected = '{"r":' * levels + '{"a":[' * 512 + "0" + "]}" * 512 + "}" * levels
+    assert sys.getrecursionlimit() == 1000
+    # Without the C encoder json.dumps recurses in Python; no result may depend on which one runs.
+    monkeypatch.setattr(json.encoder, "c_make_encoder", None)
+    found = _reconcile(module, _Store(("looked_up", {"receipt": stored})))
+    identity = hashlib.sha256(expected.encode()).hexdigest()
+    assert (found.outcome, found.value["receipt"]) == ("decided", identity)
+
+
+def test_canonical_json_is_the_bytes_of_json_dumps():
+    """The binding names json.dumps; the carried form differs from it only in needing no recursion."""
+    values = [value for value, _, _ in _DISCRIMINATING] + [
+        {"b": [1, {"z": None, "a": True}], "a": {}, "": []},
+        [[], [[]], {}, "", False, -1, 2**70, 0.1, 5e-324, 1.7976931348623157e308],
+        {chr(point): point for point in (0, 9, 10, 31, 34, 47, 92, 127, 233, 0x1F600)},
+    ]
+    for value in values:
+        text = json.dumps(
+            value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+        assert runtime._canonical_json(value) == text.encode()
 
 
 def test_an_absent_member_is_left_out_of_a_digested_record():
@@ -650,6 +841,8 @@ _UNANSWERED = [
     (1, {}),
     (["looked_up"], {}),
     ("looked_up", []),
+    ("looked_up", types.MappingProxyType({})),
+    ("looked_up", {"receipt": {"n": 2**64}}),
     ("looked_up", {"receipt": None}),
     ("looked_up", {"receipt": (1,)}),
     ("looked_up", {"receipt": float("nan")}),
@@ -680,10 +873,39 @@ def test_a_cancellation_passes_through(specimen_modules):
         _reconcile(specimen_modules["slot.reconcile"], _Store(asyncio.CancelledError()))
 
 
-def test_a_method_that_answers_at_once_is_not_awaited(specimen_modules):
+class _Answer(NamedTuple):
+    outcome: str
+    fields: dict[str, Any]
+
+
+class _Awaitable:
+    def __await__(self) -> Iterator[Any]:
+        yield from asyncio.sleep(0).__await__()
+        return "looked_up", {"receipt": 7}
+
+
+@types.coroutine
+def _generated() -> Any:
+    yield from asyncio.sleep(0).__await__()
+    return "looked_up", {"receipt": 7}
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        lambda: ("looked_up", {"receipt": 7}),
+        lambda: _Answer("looked_up", {"receipt": 7}),
+        _Awaitable,
+        _generated,
+    ],
+    ids=["at-once", "named-tuple", "awaitable-object", "generator-coroutine"],
+)
+def test_what_a_method_may_return(specimen_modules, answer):
+    """Awaited exactly when ``inspect.isawaitable`` holds; the answer is any tuple of two items."""
+
     class Store:
         def read_receipt(self, **_: Any) -> Any:
-            return "looked_up", {"receipt": 7}
+            return answer()
 
     assert _reconcile(specimen_modules["slot.reconcile"], Store()).value["receipt"] == 7
 
@@ -747,6 +969,9 @@ def test_every_generated_module_passes_the_core_ruff_preset(tmp_path):
         ],
     )
     artifacts["src/generated/wide.py"] = pb.render_python_behavior(_payload(wide))
+    for kind in _DEEPEST:
+        name = kind.replace("-", "_")
+        artifacts[f"src/generated/{name}.py"] = lower(_deepest(kind))[0].encode()
     artifacts["src/generated/__init__.py"] = b""
     _assert_core_preset_accepts(_lay_out(tmp_path, artifacts), "generated")
 
@@ -844,7 +1069,61 @@ def test_local_names_never_collide():
     assert _run(found, request).value == {"v": [1, 2, 3, 4, 5, 6, 0]}
 
 
+_DEEPEST = ("record", "list", "ite", "add", "not", "and-or")
+
+
+def _deepest(kind: str) -> dict[str, Any]:
+    """A document that fills the depth limit with one construct."""
+    levels = (bc.MAX_DEPTH - 6) // 2
+    value: Any = {"const": 1}
+    if kind in ("record", "list"):
+        for _ in range(levels):
+            value = {kind: {"r": value} if kind == "record" else [value]}
+        return _pure([], value)
+    if kind == "ite":
+        for _ in range(levels):
+            value = _op("ite", {"const": True}, value, {"const": 0})
+        return _pure([], value)
+    if kind == "add":
+        for _ in range(levels):
+            value = _op("add", {"const": 1}, value)
+        return _pure([], value)
+    require: Any = _op("eq", {"const": 1}, {"const": 1})
+    for level in range(levels - 1):
+        if kind == "not":
+            require = _op("not", require)
+        else:
+            require = _op("or" if level % 2 else "and", {"const": True}, require)
+    return _pure([], {"const": 1}, [_guard(require, "no")])
+
+
+@pytest.mark.parametrize("kind", _DEEPEST)
+def test_the_deepest_document_is_lowered_at_the_default_recursion_limit(kind):
+    found = _deepest(kind)
+    assert sys.getrecursionlimit() == 1000
+    result = _module(found)["behavior"]()
+    assert result.outcome in ("done", "no")
+    if kind == "add":
+        assert result.value == {"v": (bc.MAX_DEPTH - 6) // 2 + 1}
+
+
 # ── what fails closed ────────────────────────────────────────────────────────
+
+
+def test_the_black_box_entry_refuses_what_a_build_refuses():
+    source, function = lower(document("slot.revise"))
+    assert f"async def {function}(" in source
+    broken = document("slot.revise")
+    broken["finish"] = {"outcome": "nowhere"}
+    candidate = document("slot.revise")
+    candidate["contract"]["status"] = "candidate"
+    incomplete = document("slot.revise")
+    incomplete["unresolved"].append({"obligation": "o", "reason": "r", "owner": "w/o"})
+    deep = document("slot.revise")
+    deep["contract"]["statement"] = _deep(100_000)
+    for found in (broken, candidate, incomplete, deep, {}):
+        with pytest.raises(SemanticCompilerError):
+            lower(found)
 
 
 def test_only_the_binding_text_this_lowering_implements_is_accepted():

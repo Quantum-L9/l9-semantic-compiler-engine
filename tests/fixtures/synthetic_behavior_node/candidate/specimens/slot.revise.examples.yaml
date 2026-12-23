@@ -127,6 +127,12 @@ examples:
   request: {operation_id: op-1, slot_id: slot-1, expected_revision: true, content: {title: alpha}}
   calls: []
   expect: *invalid
+- id: revision_out_of_range
+  why: 2^64 is not of sort int.
+  context: *context
+  request: {operation_id: op-1, slot_id: slot-1, expected_revision: 18446744073709551616, content: {title: alpha}}
+  calls: []
+  expect: *invalid
 - id: content_is_null
   why: content is required and not nullable; null is not absent and neither is accepted.
   context: *context
@@ -160,6 +166,16 @@ examples:
     arguments: {tenant: tenant-a, operation_id: op-1}
     answer: {outcome: looked_up, fields: {request_digest: *plain, receipt: {operation_id: op-1, status: refused, reason_codes: [SLOT_CLOSED]}}}
   expect: {outcome: replayed, outcome_class: replay, reason_code: null, contract: result, value: {operation_id: op-1, status: refused, reason_codes: [SLOT_CLOSED]}}
+- id: replayed_receipt_deeper_than_a_request_may_be
+  why: The stored receipt wraps a request value of 128 lists in one more object. A port answer may be that deep.
+  context: *context
+  request: *request
+  calls:
+  - port_ref: example.port/slot-store
+    operation: read_receipt
+    arguments: {tenant: tenant-a, operation_id: op-1}
+    answer: {outcome: looked_up, fields: {request_digest: *plain, receipt: {content: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}}
+  expect: {outcome: replayed, outcome_class: replay, reason_code: null, contract: result, value: {content: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}
 - id: key_reused
   context: *context
   request: *request
