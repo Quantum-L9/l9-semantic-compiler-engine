@@ -118,7 +118,8 @@ def test_birth_closure_refusal_clears_a_previous_successful_closure(tmp_path):
     assert not (out / REQUIREMENTS_FILE).exists()
 
 
-def test_node_build_refusal_clears_previous_build_evidence(tmp_path):
+@pytest.mark.parametrize("escaping", [False, True])
+def test_node_build_refusal_clears_previous_build_evidence(tmp_path, escaping):
     """Every evidence file node-build clears on a refusal is gone after a missing-input refusal."""
     root = tmp_path / "product"
     root.mkdir()
@@ -134,6 +135,14 @@ def test_node_build_refusal_clears_previous_build_evidence(tmp_path):
     for path in stale:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("stale\n")
-    result = _run("node-build", root, out)
-    _assert_refused(result, list(REQUIRED.values()))
+    if escaping:
+        # Refused while the inputs are resolved, before any of them is looked for.
+        result = _cli(
+            *("node-build", "--output-dir", str(out), "--source-root", str(root)),
+            *("--workflow-spec", "../workflow-spec.yaml"),
+        )
+        assert result.returncode == 2 and "escapes --source-root" in result.stdout
+    else:
+        result = _run("node-build", root, out)
+        _assert_refused(result, list(REQUIRED.values()))
     assert [p for p in stale if p.exists()] == []
