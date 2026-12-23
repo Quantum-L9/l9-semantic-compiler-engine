@@ -126,9 +126,13 @@ BASE_NODE_SELECTION = {
 # digest and closure.json's artifact_manifest_digest move; nothing else does (proof: the closure
 # built at 877e375 and with this change, diffed file by file). Previous values: closure.json
 # bbc97d93…, BASE_NODE_MANIFEST sha256:b66c926c….
+# Repo.mk again (audit of PR #232, docs/adr/0014 decision 8): repo-setup also installs the product's
+# declared dev requirements, which repo-check needs, and the mypy roots follow ``--``. Only these two
+# recipes and the leaf's help text change; the closure's other files are byte-identical (same proof).
+# Previous values: closure.json cf49f0b6…, BASE_NODE_MANIFEST sha256:762f346c….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "cf49f0b618ee02a7396841714e366e7fbec1f625b8b6fa5d68c484252f2ceac7"
+        "b90e0b54243fa1a5efd5c934cc597ac32b5b379f724e0f7a19a71fb3fba51d01"
     ),
     "conformance-ir.json": (
         "7f50f1597a20f8a8e88c75fca5f37d8a4c47a64838bf51d773a9085e637cc262"
@@ -153,7 +157,7 @@ BASE_NODE_REQUIREMENTS = (
     "f6e26dab5067aa161253fa3c990be9b72dfef0623917b67352abf58aa2878c6c"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:762f346c57c9167adaff5959d3c4d72804053237371ceae95806192c5c222a8c"
+    "sha256:313ea9840cdf26399c192eca25d30898fbb5e974c2444fd19eef87f5404a3782"
 )
 
 

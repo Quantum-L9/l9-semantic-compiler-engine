@@ -78,16 +78,9 @@ def sha256(raw: bytes) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
-def commit(root: Path) -> str:
-    """Commit everything under *root* as one commit and return its id."""
-    for args in (
-        ["init", "-q"],
-        ["add", "."],
-        ["commit", "-q", "--no-gpg-sign", "-m", "synthetic"],
-    ):
-        subprocess.run(["git", *args], cwd=root, env=_GIT_ENV, check=True)
+def git(root: Path, *args: str) -> str:
     done = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
+        ["git", *args],
         cwd=root,
         env=_GIT_ENV,
         check=True,
@@ -95,6 +88,14 @@ def commit(root: Path) -> str:
         text=True,
     )
     return done.stdout.strip()
+
+
+def commit(root: Path) -> str:
+    """Commit everything under *root* and return the commit's id."""
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "--no-gpg-sign", "-m", "synthetic")
+    return git(root, "rev-parse", "HEAD")
 
 
 @dataclass

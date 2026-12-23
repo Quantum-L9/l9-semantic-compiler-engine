@@ -558,7 +558,11 @@ def _witness_assertions(
             continue
         predicate = entry.get("predicate")
         path = entry.get("path", "")
-        if predicate not in _WITNESS_PREDICATES or not isinstance(path, str):
+        if (
+            not isinstance(predicate, str)
+            or predicate not in _WITNESS_PREDICATES
+            or not isinstance(path, str)
+        ):
             reasons.append("witness_expected_result_malformed")
             continue
         if set(entry) - {"path", "predicate", "operand", "law_ref"}:
