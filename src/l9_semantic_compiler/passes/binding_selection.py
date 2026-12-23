@@ -69,13 +69,11 @@ def named_target_bindings(authority: ImplementationAuthority, named: Any) -> lis
     """The bindings lowering an ImplementationIR that the product names, in its order.
 
     *named* is the topology's ``build.target_binding_refs``. A name the catalog does not hold is
-    refused: no other binding is ever used in its place.
+    refused: no other binding is ever used in its place. An entry that is no text names nothing here;
+    the resolved-manifest gate refuses the topology that states it.
     """
-    refs = [
-        ref
-        for ref in dict.fromkeys(named if isinstance(named, list) else [])
-        if isinstance(ref, str)
-    ]
+    entries = named if isinstance(named, list) else []
+    refs = list(dict.fromkeys(ref for ref in entries if isinstance(ref, str)))
     missing = [ref for ref in refs if authority.binding(ref) is None]
     if missing:
         raise TargetBindingMissing(

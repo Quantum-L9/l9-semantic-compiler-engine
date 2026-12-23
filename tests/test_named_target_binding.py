@@ -252,6 +252,27 @@ def test_an_explicit_binding_beside_another_held_name_is_refused_as_before(
         }
 
 
+@pytest.mark.parametrize(
+    "entries",
+    [[[DEPENDENCY]], [{"ref": DEPENDENCY}], [DEPENDENCY, []], [[]], [{}], [None], 7],
+    ids=repr,
+)
+def test_an_entry_that_is_no_text_is_a_typed_refusal(capsys, tmp_path, store, entries):
+    """The resolved-manifest gate refuses the topology, as it did before the names were read."""
+
+    def topology(t: dict[str, Any]) -> None:
+        t["build"]["target_binding_refs"] = entries
+
+    product = sdp.write_product(tmp_path, store, topology=topology)
+    for command in COMMANDS:
+        for extra in ((), ("--target-binding", DEPENDENCY)):
+            code, report = _run(
+                capsys, command, product, store, tmp_path / "out", *extra
+            )
+            assert code == 2, (command, extra)
+            assert report["typed_failure"].endswith("/UNSATISFIED_PRECONDITION")
+
+
 def test_a_binding_chosen_only_by_name_needs_the_name_and_only_that_name(candidate):
     for named in (None, [], [DEPENDENCY], "x"):
         chosen = product_target_binding(candidate, "dependency", named)
