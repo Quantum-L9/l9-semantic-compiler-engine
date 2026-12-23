@@ -662,6 +662,18 @@ MALFORMED = [
         [{"provider": ["MongoDB"]}],
         "providers.prohibited[0] names no provider",
     ),
+    ("providers.prohibited", [""], "providers.prohibited[0] names no provider"),
+    (
+        "providers.prohibited",
+        ["postgresql", " \t"],
+        "providers.prohibited[1] names no provider",
+    ),
+    (
+        "providers.prohibited",
+        [{"provider": ""}],
+        "providers.prohibited[0] names no provider",
+    ),
+    ("providers.allowed.+", " ", "providers.allowed[1] names no provider"),
     ("providers.allowed", "MongoDB", "providers.allowed is not a list"),
     ("providers.allowed.+", 7, "providers.allowed[1] names no provider"),
     (
@@ -764,6 +776,18 @@ def test_an_identity_of_another_type_is_named_and_not_dropped(field, entry):
     assert unreadable_inputs({section: {group: [entry]}}) == [
         f"{section}.{group}[0].{field} is not a text"
     ]
+
+
+def test_a_blank_name_in_an_allowed_mapping_is_refused(tmp_path, candidate):
+    """The pinned schema does not see this one: without the gate the product builds."""
+    args = _state(tmp_path)
+    _declare(args, mutate=_put("providers.allowed.+", {"provider": " "}))
+    with pytest.raises(InvalidSpec) as refused:
+        compile_product(**args, topology_inputs=candidate)
+    assert refused.value.diagnostics["problems"] == [
+        "providers.allowed[1] names no provider"
+    ]
+    assert _implement(args, compile_product(**args)).realizable is True
 
 
 def test_absent_null_and_empty_declarations_stay_absent(tmp_path, candidate):

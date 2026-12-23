@@ -274,9 +274,7 @@ def _text(value: Any) -> bool:
 
 
 def _provider_name_given(entry: Any) -> bool:
-    return isinstance(entry, str) or (
-        isinstance(entry, Mapping) and isinstance(entry.get("provider"), str)
-    )
+    return _text(entry.get("provider") if isinstance(entry, Mapping) else entry)
 
 
 def _allowed_entry(entry: Any) -> bool:
