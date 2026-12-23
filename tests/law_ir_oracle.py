@@ -50,6 +50,10 @@ def value_of(node: dict, read: Callable[[dict], Any]) -> Any:
     return _APPLY[node["op"]](*args)
 
 
+def _key(state: State) -> tuple:
+    return tuple(sorted(state.items()))
+
+
 class Oracle:
     """Every step of every transition, enumerated once per document."""
 
@@ -179,18 +183,23 @@ class Oracle:
 
     def _reaches_violation(self, query: dict) -> bool:
         states = [t for t in query["invariants"] if self.kind(t) == "state"]
-        reached = [s for s in self.states if self.initial(s)]
-        if any(not self.holds_at(t, s) for t in states for s in reached):
+        reached = {_key(s) for s in self.states if self.initial(s)}
+        if any(
+            not self.holds_at(t, s)
+            for t in states
+            for s in self.states
+            if _key(s) in reached
+        ):
             return True
         for _ in range(query["k"]):
             following = [
-                step for step in self.steps(query["transition"]) if step[0] in reached
+                step
+                for step in self.steps(query["transition"])
+                if _key(step[0]) in reached
             ]
             if any(self.broken(query["invariants"], step) for step in following):
                 return True
-            reached = [
-                s for s in self.states if any(step[2] == s for step in following)
-            ]
+            reached = {_key(step[2]) for step in following}
         return False
 
     # --- whether a reported model really witnesses the SAT answer ------------------------------

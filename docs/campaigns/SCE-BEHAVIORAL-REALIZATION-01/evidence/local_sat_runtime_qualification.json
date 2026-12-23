@@ -1,0 +1,143 @@
+{
+  "status": "runtime evidence for the owner; not an admission, a qualification or a receipt",
+  "subject": {
+    "binding_ref": "l9.binding/validation/local-sat-law-ir@1",
+    "binding_entry_digest": "sha256:c5d16910b24de2d711f96ddf7a24f6d570661945739d60db1abce494f5434cb5",
+    "owner": "Quantum-L9/.github",
+    "admitted_capability_status": {
+      "decides_qf_lia_bounded": "unknown",
+      "deterministic_for_identical_input_and_version": "unknown",
+      "reports_unknown_on_resource_limit": "unknown",
+      "returns_model_on_sat": "unknown"
+    }
+  },
+  "executed_at": "2026-12-23T01:01:20+00:00",
+  "environment": {
+    "python": "3.12.13",
+    "platform": "Linux-6.18.44-fc-v4990-x86_64-with-glibc2.39",
+    "rlimit": 50000000,
+    "random_seed": 0
+  },
+  "provider": {
+    "distribution": "z3-solver",
+    "version": "5.5.0.0",
+    "compiler_pin": "5.5.0.0",
+    "wheel": {
+      "file": "z3_solver-5.5.0.0-py3-none-manylinux_2_27_x86_64.whl",
+      "artifact_digest": "sha256:fd14a8733748c4e5a6f8aa458ab592753436c97ee0900a17bcfd6f618bc7d060",
+      "pinned_by_requirements_txt": true,
+      "package_files_compared": 40,
+      "installed_files_that_differ": []
+    }
+  },
+  "probes": {
+    "decides_qf_lia_bounded": {
+      "method": "each query of each law compared with exhaustive enumeration",
+      "laws": 123,
+      "queries_by_enumerated_answer": {
+        "bounded_reachability:sat": 63,
+        "bounded_reachability:unsat": 60,
+        "consistency:sat": 86,
+        "consistency:unsat": 38,
+        "inductive_preservation:sat": 73,
+        "inductive_preservation:unsat": 171,
+        "initial_consistency:sat": 91,
+        "initial_consistency:unsat": 30,
+        "initial_invariant:sat": 44,
+        "initial_invariant:unsat": 79,
+        "refinement:sat": 41,
+        "refinement:unsat": 81
+      },
+      "operator_occurrences": {
+        "add": 311,
+        "and": 599,
+        "eq": 510,
+        "ge": 294,
+        "gt": 457,
+        "iff": 401,
+        "implies": 414,
+        "ite": 1849,
+        "le": 425,
+        "lt": 433,
+        "ne": 531,
+        "neg": 281,
+        "not": 679,
+        "or": 576,
+        "scale": 248,
+        "sub": 278
+      },
+      "disagreements": []
+    },
+    "returns_model_on_sat": {
+      "method": "each model replayed by the enumerator: bounds, assumptions, step, violation",
+      "sat_answers": 398,
+      "models_not_confirmed": []
+    },
+    "reports_unknown_on_resource_limit": {
+      "method": "the hand-written law and both specimens under increasing rlimit",
+      "answers_by_rlimit": {
+        "1": {
+          "unknown": 17
+        },
+        "100": {
+          "enumerated_answer": 3,
+          "unknown": 14
+        },
+        "1000": {
+          "enumerated_answer": 4,
+          "unknown": 13
+        },
+        "3000": {
+          "enumerated_answer": 8,
+          "unknown": 9
+        },
+        "10000": {
+          "enumerated_answer": 14,
+          "unknown": 3
+        },
+        "30000": {
+          "enumerated_answer": 15,
+          "unknown": 2
+        },
+        "100000": {
+          "enumerated_answer": 17
+        },
+        "300000": {
+          "enumerated_answer": 17
+        },
+        "1000000": {
+          "enumerated_answer": 17
+        }
+      },
+      "reason_unknown": {
+        "canceled": 1,
+        "max. resource limit exceeded": 57
+      },
+      "wrong_answers": [],
+      "no_unknown_observed": false
+    },
+    "deterministic_for_identical_input_and_version": {
+      "method": "digest of all answers and models in fresh processes, two solving orders",
+      "laws": 23,
+      "transcript_digests": {
+        "PYTHONHASHSEED=0 forward": "sha256:be1a18514b12b15194af6858e37ea3a2ad38afe937537208f83fa6f7e6bc5137",
+        "PYTHONHASHSEED=0 reverse": "sha256:be1a18514b12b15194af6858e37ea3a2ad38afe937537208f83fa6f7e6bc5137",
+        "PYTHONHASHSEED=1 forward": "sha256:be1a18514b12b15194af6858e37ea3a2ad38afe937537208f83fa6f7e6bc5137",
+        "PYTHONHASHSEED=1 reverse": "sha256:be1a18514b12b15194af6858e37ea3a2ad38afe937537208f83fa6f7e6bc5137",
+        "PYTHONHASHSEED=random forward": "sha256:be1a18514b12b15194af6858e37ea3a2ad38afe937537208f83fa6f7e6bc5137",
+        "PYTHONHASHSEED=random reverse": "sha256:be1a18514b12b15194af6858e37ea3a2ad38afe937537208f83fa6f7e6bc5137"
+      },
+      "distinct": 1
+    }
+  },
+  "any_probe_failed": false,
+  "still_needed_from_the_owner": [
+    "a vendor citation for each capability, recorded as l9.binding/provider/mongodb@1 records its facts",
+    "a decision on whether this execution, or another, is the runtime qualification",
+    "provider.version and the artifact digest in the binding entry"
+  ],
+  "not_shown_here": [
+    "completeness of the solver on bounded laws larger than enumeration can cover",
+    "any platform, interpreter or wheel other than the one recorded above"
+  ]
+}
