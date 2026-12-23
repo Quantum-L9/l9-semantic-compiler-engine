@@ -73,6 +73,8 @@ REPO_TEST_SLOW += tests/test_generated_behavior_node.py
 REPO_TEST_SLOW += tests/test_harness_roots.py
 # Expense, 17.2 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.
 REPO_TEST_SLOW += tests/test_implementation.py
+# Expense, 20 s: target-binding selection through the four build commands: one product compile per refusal.
+REPO_TEST_SLOW += tests/test_named_target_binding.py
 # Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_node_birth.py
 # Expense, 6.2 s: node-birth: distribution pyproject over generated nodes.

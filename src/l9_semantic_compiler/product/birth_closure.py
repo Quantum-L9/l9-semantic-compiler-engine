@@ -80,7 +80,11 @@ from ..engine.errors import (
     UnsatisfiedPrecondition,
 )
 from ..engine.loader import load_document
-from ..passes.binding_selection import applicable_bindings, select_target_binding
+from ..passes.binding_selection import (
+    applicable_bindings,
+    named_target_bindings,
+    select_target_binding,
+)
 from ..passes.birth_ready import verify_birth_ready
 from ..passes.birth_requirements import (
     BIRTH_REQUIREMENTS_SCHEMA,
@@ -330,6 +334,7 @@ def check_target_binding(
     kind: Any,
     target_binding: str,
     candidate: ImplementationV2Candidate | None = None,
+    named: Any = None,
 ) -> None:
     """Binding stage: the binding the closure lowers under must be one of the product kind's.
 
@@ -341,7 +346,9 @@ def check_target_binding(
     * several applicable bindings are not refused here: an explicit binding names one of them;
     * an explicit binding whose ``applies_to.product_kind`` is another kind:
       ``TARGET_CAPABILITY_INSUFFICIENT``; it is never silently used;
-    * a non-node kind naming a binding the catalog does not hold: ``TARGET_BINDING_MISSING``.
+    * a non-node kind naming a binding the catalog does not hold: ``TARGET_BINDING_MISSING``;
+    * *named*, the topology's ``build.target_binding_refs``, holding one the catalog does not hold:
+      ``TARGET_BINDING_MISSING`` with ``field: build.target_binding_refs``.
 
     A ``node`` naming an unknown binding keeps its existing node-stage refusal from lowering.
     """
@@ -375,6 +382,7 @@ def check_target_binding(
             f"applicable: {', '.join(sorted(str(e.get('id')) for e in applicable_bindings(authority, kind))) or 'none'}",
             diagnostics={**diagnostics, "binding_product_kind": applies},
         )
+    named_target_bindings(authority, named)
 
 
 def _lower_without_node(
@@ -576,11 +584,13 @@ def compile_birth_closure(
         return BirthClosure(requirements)
 
     # Binding stage, before any other: a typed error, never a fallback to another kind's binding.
+    build = topology.get("build")
     check_target_binding(
         Path(authority_lock_path),
         requirements["product_kind"],
         target_binding,
         candidate,
+        build.get("target_binding_refs") if isinstance(build, Mapping) else None,
     )
 
     refusals: list[dict[str, str]] = []
