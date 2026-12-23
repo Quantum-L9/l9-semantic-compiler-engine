@@ -5,12 +5,16 @@ A port of the Foundation reference validator (``Quantum-L9/.github`` ``scripts/l
 reference refuses is refused here under the same rules; ``tests/test_law_ir_document.py`` proves that
 over the Foundation's own falsifying cases and generated mutants, against the reference script.
 
-Two things differ, both only in how a refusal is reached:
+Three things differ. Two only in how a refusal is reached:
 
 - the shape interpreter is the compiler's own ``passes.validate.schema_violations``;
 - the reference raises on a value that is not JSON (a YAML date, a non-string key, a lone
   surrogate) and on an operator whose ``args`` is a number or ``true``. Here the first is a
   ``structural`` violation and the second a typing one.
+
+One is a refusal the reference does not make: its patterns end in ``$``, which also matches before
+a final line feed, so it accepts an id, revision or digest with one. The schema asks for a full
+revision and a semantic digest; here every pattern matches the whole string.
 
 This module decides no query and imports no solver. A rejected document is INVALID and is never
 encoded (``law_ir.schema.yaml#result_mapping``).
@@ -126,8 +130,10 @@ UNRESOLVED_REASONS = frozenset(
         "not_modelled_in_this_revision",
     }
 )
-_ID = re.compile(r"^[a-z][a-z0-9_.]*$")
-_REVISION = re.compile(r"^[0-9a-f]{40}$")
+# Used with fullmatch only: ``$`` would also match before a final line feed.
+_ID = re.compile(r"[a-z][a-z0-9_.]*")
+_REVISION = re.compile(r"[0-9a-f]{40}")
+_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 _IR_TRANSITION = {"from": "l9.contract-ir/v1", "to": LAW_IR}
 _OPERATIONS = ["derivation", "formalization"]
 
@@ -514,7 +520,7 @@ class _Checker:
         seen: dict[str, dict] = {}
         for i, item in enumerate(items or []):
             ident = item.get(key) if isinstance(item, dict) else None
-            if not isinstance(ident, str) or not _ID.match(ident) or ident in seen:
+            if not isinstance(ident, str) or not _ID.fullmatch(ident) or ident in seen:
                 self.add(
                     R_NAMES,
                     f"$.{scope}[{i}]",
@@ -689,8 +695,8 @@ def law_ir_violations(document: Any, schema: Mapping[str, Any]) -> list[Violatio
 
 def _bound_revision(source: Mapping[str, Any]) -> bool:
     return bool(
-        _REVISION.match(str(source.get("revision", "")))
-        and str(source.get("digest", "")).startswith("sha256:")
+        _REVISION.fullmatch(str(source.get("revision", "")))
+        and _DIGEST.fullmatch(str(source.get("digest", "")))
     )
 
 

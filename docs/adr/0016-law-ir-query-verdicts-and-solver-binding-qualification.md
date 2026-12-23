@@ -23,6 +23,10 @@ Semantic Foundation v3.62.0 (`218057b0`).
 1. **The document check is a port of the Foundation reference validator**, not a smaller
    equivalent (`engine/law_ir.py`). Each of its rules is one the encoder relies on, or one the owner
    requires a refusal for. A document the schema rejects is `invalid` and never reaches the solver.
+   It is stricter in one point. The reference's patterns end in `$`, which in Python also matches
+   before a final line feed, so it accepts an id, a revision or a digest with one. The schema asks
+   for a full revision and a semantic digest, so the compiler matches the whole string. The schema
+   states no grammar for ids; the compiler reads the reference's pattern as the whole id.
 2. **The encoder lowers the six query kinds as `query_kinds` states them** (`engine/law_encoding.py`):
    ordered first-match branches, frames, simultaneous updates, observations and bounds. It encodes
    the document's normal form, in a fresh solver context per query, so one `law_ir_digest` gives one

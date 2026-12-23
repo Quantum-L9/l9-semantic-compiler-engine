@@ -1,5 +1,8 @@
 """``engine.law_ir`` refuses what the Foundation reference validator refuses, under the same rules.
 
+It refuses one thing more, stated in
+``test_a_final_line_feed_is_refused_where_the_reference_accepts_it``.
+
 The reference is ``Quantum-L9/.github`` ``scripts/law_ir.py`` at 218057b0, run from its exact pinned
 bytes. The subjects are the Foundation's own positive, falsifying and ceiling cases (the suite
 ``.github/workflows/law-ir-suite.yml`` runs), and seeded random edits of its two specimens.
@@ -177,6 +180,42 @@ def test_values_that_are_not_json_are_refused_not_raised():
         assert _agree(document)[0][0] == law_ir.STRUCTURAL
     for document in (None, [], "text", 1):
         assert _agree(document)[0][0] == law_ir.STRUCTURAL
+
+
+_LINE_FEED_CASES = {
+    "obligation_id": (0, lambda d: d["law"]["obligations"][0], "id", law_ir.R_NAMES),
+    "unresolved_id": (0, lambda d: d["unresolved"][0], "id", law_ir.R_NAMES),
+    "revision": (0, lambda d: d["law"]["source"], "revision", law_ir.R_SOURCE),
+    "digest": (0, lambda d: d["law"]["source"], "digest", law_ir.R_SOURCE),
+    "supporting_revision": (
+        1, lambda d: d["law"]["supporting"][1], "revision", law_ir.R_SOURCE,
+    ),
+    "supporting_digest": (
+        1, lambda d: d["law"]["supporting"][1], "digest", law_ir.R_SOURCE,
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", _LINE_FEED_CASES)
+def test_a_final_line_feed_is_refused_where_the_reference_accepts_it(case):
+    """The one known difference from the reference, whose patterns end in ``$``.
+
+    The schema asks for a full revision and a semantic digest, and a value with a line feed is
+    neither. It states no grammar for ids; the reference's pattern is the only one there is.
+    """
+    specimen, holder, key, rule = _LINE_FEED_CASES[case]
+    document = _specimen(SPECIMENS[specimen])
+    old = holder(document)[key]
+    holder(document)[key] = old + "\n"
+    if key == "id":  # the references to it follow, so nothing dangles
+        for obligation in document["law"]["obligations"]:
+            obligation["realized_by"] = [
+                ref + "\n" if ref.endswith(f":{old}") else ref
+                for ref in obligation["realized_by"]
+            ]
+    document["law_ir_digest"] = REFERENCE.law_ir_digest(document)
+    assert REFERENCE.law_ir_violations(document, SCHEMA) == []
+    assert rule in {r for r, _, _ in law_ir.law_ir_violations(document, SCHEMA)}
 
 
 def test_an_operator_without_an_operand_list_is_refused_not_raised():
