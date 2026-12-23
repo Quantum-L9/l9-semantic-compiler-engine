@@ -97,6 +97,8 @@ REPO_TEST_SLOW += tests/test_realization_closure.py
 REPO_TEST_SLOW += tests/test_rehearsal_state.py
 # Expense, 17.3 s: continuation witness (CONSTELLATION-ADVANCE SCE-A3): compiles the l9-state specimen twice.
 REPO_TEST_SLOW += tests/test_sce_a3_continuation_witness.py
+# Expense, 24.0 s: authority activation (SCE-BEHAVIORAL-REALIZATION-01 C1): one product compile per lock case and per prior-pin replay.
+REPO_TEST_SLOW += tests/test_sce_br01_authority_activation.py
 # Expense, 20.9 s: stage-store index witness (CONSTELLATION-ADVANCE SCE-08): 5 timed cold/warm rounds per fixture.
 REPO_TEST_SLOW += tests/test_sce08_stage_store_index.py
 # Expense, 24.7 s: single-product-build witness (CONSTELLATION-ADVANCE SCE-09 P1): State birth-closures on two paths.
