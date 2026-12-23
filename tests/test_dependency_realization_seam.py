@@ -120,9 +120,15 @@ BASE_NODE_SELECTION = {
 # proof: docs/evidence/authority-pin-v3.62.0/PIN-MOVE.md). Previous values: closure.json 3a6019db…,
 # conformance-ir.json 5db6b12a…, fixture-ir.json bd51f4e4…, cases 2b991905…,
 # BASE_NODE_MANIFEST sha256:da33c9f7….
+# Repo.mk mypy roots (docs/adr/0014): the emitted repo-check leaf ran mypy with no path, which exits
+# 2 under Core's stamped mypy.ini; it now names the declared source and test roots that hold Python.
+# One line of the node's Repo.mk changes, so its digest in the artifact manifest, that manifest's
+# digest and closure.json's artifact_manifest_digest move; nothing else does (proof: the closure
+# built at 877e375 and with this change, diffed file by file). Previous values: closure.json
+# bbc97d93…, BASE_NODE_MANIFEST sha256:b66c926c….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "bbc97d931923d1b8281acf3da20f6db6259d89d865bcfaf46b448a1fca98df2f"
+        "cf49f0b618ee02a7396841714e366e7fbec1f625b8b6fa5d68c484252f2ceac7"
     ),
     "conformance-ir.json": (
         "7f50f1597a20f8a8e88c75fca5f37d8a4c47a64838bf51d773a9085e637cc262"
@@ -147,7 +153,7 @@ BASE_NODE_REQUIREMENTS = (
     "f6e26dab5067aa161253fa3c990be9b72dfef0623917b67352abf58aa2878c6c"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:b66c926c3925ec992d6e321c6bffda79fb6f0ca2c5c658ac72d5adb657a932df"
+    "sha256:762f346c57c9167adaff5959d3c4d72804053237371ceae95806192c5c222a8c"
 )
 
 
