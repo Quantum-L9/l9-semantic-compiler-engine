@@ -1209,6 +1209,43 @@ def test_an_id_python_would_read_as_another_is_refused(
     assert refused.value.diagnostics["read_as"] == {ligature: "find"}
 
 
+def _bound_id(new: str):
+    """coverage_ratio, a surface with code of its own, under another id."""
+
+    def topology(t: dict[str, Any]) -> None:
+        (surface,) = [
+            s
+            for s in t["interfaces"]["public_programmatic_surfaces"]
+            if "behavior_contract_ref" not in s
+        ]
+        surface["id"] = new
+
+    return topology
+
+
+@pytest.mark.parametrize("new", ["\uff42ump_counter", "bump_counte\U0001d42b"])
+def test_a_bound_surface_python_would_read_as_a_generated_one_is_refused(
+    tmp_path, authority, foundation, new
+):
+    """Asking for the bound surface by name would run the behavior of the generated one."""
+    product = sbd.write_product(tmp_path, authority, topology=_bound_id(new))
+    stages = _stages(product, foundation)
+    assert stages.implementation.realizable
+    with pytest.raises(AmbiguousSemantics) as refused:
+        _package(stages)
+    assert refused.value.diagnostics["read_as"] == {
+        "bump_counter": sorted(["bump_counter", new])
+    }
+
+
+def test_a_bound_surface_id_that_collides_with_nothing_generated_is_kept(
+    tmp_path, authority, foundation
+):
+    """It is no exported name, so its form is its owner's business, as under the admitted binding."""
+    product = sbd.write_product(tmp_path, authority, topology=_bound_id("\ufb01nd"))
+    assert _package(_stages(product, foundation)).manifest
+
+
 def test_ids_that_differ_only_in_case_have_files_that_do_not(
     tmp_path, authority, foundation
 ):

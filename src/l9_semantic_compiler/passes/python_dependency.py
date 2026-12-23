@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import ast
 import re
+import unicodedata
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -553,6 +554,15 @@ def _offered(
     ]
 
 
+def _ids_read_as(name: str, ir: Mapping[str, Any]) -> set[str]:
+    """The ids of all public surfaces, bound and generated, that Python reads as *name*."""
+    return {
+        surface["id"]
+        for surface in ir["interfaces"].get("public_programmatic_surfaces") or []
+        if unicodedata.normalize("NFKC", surface["id"]) == name
+    }
+
+
 def _generated_behaviors(
     ir: Mapping[str, Any],
     documents: Mapping[str, Any],
@@ -576,6 +586,14 @@ def _generated_behaviors(
                 "surfaces": list(misread),
                 "read_as": misread,
             },
+        )
+    read_as = {
+        name: sorted(same) for name in ids if len(same := _ids_read_as(name, ir)) > 1
+    }
+    if read_as:
+        raise AmbiguousSemantics(
+            "Python would read the id of a public surface as the name of a generated one",
+            diagnostics={"rule": SURFACE_ID_RULE, "read_as": read_as},
         )
     unusable = [i for i in ids if not _is_identifier(i)]
     if unusable:
