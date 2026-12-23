@@ -1,0 +1,121 @@
+schema: l9.fixture.topology-provider-inputs/v1
+purpose: Ports and adapters name the selected pattern obligations they carry. Placement is a declaration, not a proof.
+topology:
+  architecture:
+    required_pattern_refs:
+    - l9.pattern/semantic-core-provider-adapter@1
+    - l9.pattern/provider-neutral-persistence@1
+    optional_pattern_refs:
+    - l9.pattern/reference-model-conformance@1
+  ports:
+    outbound:
+    - port_ref: urn:fixture:port:Store:1.0
+      contract_refs: [urn:fixture:contract:Store:1.0]
+      pattern_role_refs:
+      - {pattern_ref: l9.pattern/semantic-core-provider-adapter@1, source_field: structure.nodes, item: semantic_port}
+      - {pattern_ref: l9.pattern/provider-neutral-persistence@1, source_field: structure.nodes, item: storage_port}
+      - {pattern_ref: l9.pattern/semantic-core-provider-adapter@1, source_field: architecture_obligations, item: contract_versioning}
+    - port_ref: urn:fixture:port:Extract:1.0
+      contract_refs: [urn:fixture:contract:Extract:1.0]
+      pattern_role_refs:
+      - {pattern_ref: l9.pattern/semantic-core-provider-adapter@1, source_field: structure.nodes, item: semantic_port}
+  adapters:
+    provider:
+    - adapter_ref: urn:fixture:adapter:LocalStore:1.0
+      realizes_port: urn:fixture:port:Store:1.0
+      pattern_role_refs:
+      - {pattern_ref: l9.pattern/provider-neutral-persistence@1, source_field: structure.nodes, item: storage_adapter}
+      - {pattern_ref: l9.pattern/provider-neutral-persistence@1, source_field: guarantees, item: public_contract_is_provider_neutral}
+expect:
+  refusals: []
+  entries: []
+  not_applicable: []
+  port_capabilities_unjudged: []
+  placements:
+  - pattern_ref: l9.pattern/provider-neutral-persistence@1
+    source_field: guarantees
+    item: public_contract_is_provider_neutral
+    operator: capability_requirement
+    applies_to: ['urn:fixture:adapter:LocalStore:1.0']
+  - pattern_ref: l9.pattern/provider-neutral-persistence@1
+    source_field: structure.nodes
+    item: storage_adapter
+    operator: structural_requirement
+    applies_to: ['urn:fixture:adapter:LocalStore:1.0']
+  - pattern_ref: l9.pattern/provider-neutral-persistence@1
+    source_field: structure.nodes
+    item: storage_port
+    operator: structural_requirement
+    applies_to: ['urn:fixture:port:Store:1.0']
+  - pattern_ref: l9.pattern/semantic-core-provider-adapter@1
+    source_field: architecture_obligations
+    item: contract_versioning
+    operator: capability_requirement
+    applies_to: ['urn:fixture:port:Store:1.0']
+  - pattern_ref: l9.pattern/semantic-core-provider-adapter@1
+    source_field: structure.nodes
+    item: semantic_port
+    operator: structural_requirement
+    applies_to: ['urn:fixture:port:Extract:1.0', 'urn:fixture:port:Store:1.0']
+positive:
+- id: an_empty_list_places_nothing
+  set:
+    ports.outbound.0.pattern_role_refs: []
+    ports.outbound.1.pattern_role_refs: []
+    adapters.provider.0.pattern_role_refs: []
+  expect: {refusals: [], placements: []}
+negative:
+- id: an_optional_pattern_is_not_selected
+  set: {ports.outbound.1.pattern_role_refs.0: {pattern_ref: l9.pattern/reference-model-conformance@1, source_field: structure.nodes, item: semantic_contract}}
+  falsifies: [pattern_not_selected]
+  expect: {refusals: [pattern_not_selected]}
+- id: an_admitted_but_unselected_pattern_is_not_selected
+  set: {ports.outbound.1.pattern_role_refs.0.pattern_ref: l9.pattern/runnable-node@1}
+  falsifies: [pattern_not_selected]
+  expect: {refusals: [pattern_not_selected]}
+- id: a_selected_pattern_the_catalog_does_not_admit
+  set:
+    architecture.required_pattern_refs.0: l9.pattern/fixture-unadmitted@1
+    ports.outbound.0.pattern_role_refs: []
+    ports.outbound.1.pattern_role_refs.0.pattern_ref: l9.pattern/fixture-unadmitted@1
+  falsifies: [pattern_not_admitted]
+  expect: {refusals: [pattern_not_admitted]}
+- id: an_unknown_role
+  set: {ports.outbound.1.pattern_role_refs.0.item: storage_port}
+  falsifies: [pattern_item_unknown]
+  expect: {refusals: [pattern_item_unknown]}
+- id: a_role_is_matched_exactly_never_by_likeness
+  set: {ports.outbound.1.pattern_role_refs.0.item: Semantic-Port}
+  falsifies: [pattern_item_unknown]
+  expect: {refusals: [pattern_item_unknown]}
+- id: a_forbidden_use_is_placed_nowhere
+  set: {ports.outbound.1.pattern_role_refs.0: {pattern_ref: l9.pattern/semantic-core-provider-adapter@1, source_field: forbidden, item: provider_becomes_semantic_owner}}
+  falsifies: [pattern_source_field_invalid]
+  expect: {refusals: [pattern_source_field_invalid]}
+- id: an_edge_has_no_coordinate
+  set: {ports.outbound.1.pattern_role_refs.0: {pattern_ref: l9.pattern/semantic-core-provider-adapter@1, source_field: structure.edges, item: provider_adapter-implements->semantic_port}}
+  falsifies: [pattern_source_field_invalid]
+  expect: {refusals: [pattern_source_field_invalid]}
+- id: an_obligation_id_is_not_a_coordinate
+  set: {ports.outbound.1.pattern_role_refs: ['l9.pattern/semantic-core-provider-adapter@1#structural_requirement/role:semantic_port']}
+  falsifies: [pattern_role_ref_invalid]
+  expect: {refusals: [pattern_role_ref_invalid]}
+- id: a_coordinate_claims_no_status
+  set: {ports.outbound.1.pattern_role_refs.0: {pattern_ref: l9.pattern/semantic-core-provider-adapter@1, source_field: structure.nodes, item: semantic_port, status: satisfied}}
+  falsifies: [pattern_role_ref_invalid]
+  expect: {refusals: [pattern_role_ref_invalid]}
+- id: a_coordinate_without_its_field
+  set: {ports.outbound.1.pattern_role_refs.0.source_field: '@delete'}
+  falsifies: [pattern_role_ref_invalid]
+  expect: {refusals: [pattern_role_ref_invalid]}
+- id: one_entry_places_an_obligation_once
+  set:
+    ports.outbound.1.pattern_role_refs:
+    - {pattern_ref: l9.pattern/semantic-core-provider-adapter@1, source_field: structure.nodes, item: semantic_port}
+    - {pattern_ref: l9.pattern/semantic-core-provider-adapter@1, source_field: structure.nodes, item: semantic_port}
+  falsifies: [pattern_role_ref_invalid]
+  expect: {refusals: [pattern_role_ref_invalid]}
+- id: roles_are_a_list
+  set: {adapters.provider.0.pattern_role_refs: storage_adapter}
+  falsifies: [pattern_role_ref_invalid]
+  expect: {refusals: [pattern_role_ref_invalid]}

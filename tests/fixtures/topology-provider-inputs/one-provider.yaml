@@ -1,0 +1,281 @@
+schema: l9.fixture.topology-provider-inputs/v1
+purpose: One provider-realized port. Every field is supplied, so the admitted evaluation decides it.
+synthetic_providers:
+  technologies:
+  - {id: fixture-alpha, class: datastore, provides: [], target_roles: []}
+  - {id: fixture-beta, class: datastore, provides: [], target_roles: []}
+  bindings:
+  - id: l9.binding/provider/fixture-alpha@1
+    class: provider
+    provider: {technology: fixture-alpha}
+    server_version_range: {min_inclusive: '2.0', max_exclusive: '3.0'}
+    deployment_profiles: [standalone, replica_set]
+    facts:
+      transactions: &replicated
+        status: provided
+        requires_deployment: [replica_set]
+        citations: &cited
+        - {url: https://vendor.example/docs, quote: synthetic fixture citation}
+      conditional_updates: &anywhere {status: provided, requires_deployment: [], citations: *cited}
+      unique_key: *anywhere
+      change_notifications: {status: not_provided, citations: *cited}
+      serializable_isolation: {status: unknown}
+topology:
+  ports:
+    outbound:
+    - port_ref: urn:fixture:port:Store:1.0
+      contract_refs: [urn:fixture:contract:Store:1.0]
+      required_capabilities: [transactions, conditional_updates, unique_indexes]
+  adapters:
+    provider:
+    - adapter_ref: urn:fixture:adapter:AlphaStore:1.0
+      realizes_port: urn:fixture:port:Store:1.0
+      provider: Fixture-Alpha
+    - adapter_ref: urn:fixture:adapter:LocalStore:1.0
+      realizes_port: urn:fixture:port:Store:1.0
+    forbidden: []
+  bindings:
+    provider_bindings:
+    - adapter_ref: urn:fixture:adapter:AlphaStore:1.0
+      provider_binding_ref: l9.binding/provider/fixture-alpha@1
+      deployment_profile: replica_set
+      server_version: '2.4'
+  providers:
+    allowed:
+    - {provider: Fixture-Alpha, role: private store realization}
+    prohibited: [provider_becomes_semantic_owner]
+  runtime:
+    degradation_contract_refs: []
+expect:
+  refusals: []
+  entries:
+  - adapter_ref: urn:fixture:adapter:AlphaStore:1.0
+    port_ref: urn:fixture:port:Store:1.0
+    result: semantically_compatible
+    unresolved: []
+    required:
+      transactions: semantically_compatible
+      conditional_updates: semantically_compatible
+      unique_indexes: semantically_compatible
+    optional: {}
+  not_applicable:
+  - {adapter_ref: 'urn:fixture:adapter:LocalStore:1.0', port_ref: 'urn:fixture:port:Store:1.0'}
+  port_capabilities_unjudged: []
+  substitutable: []
+  placements: []
+positive:
+- id: descriptive_fields_and_a_matching_technology_ref_are_tolerated
+  set:
+    bindings.provider_bindings.0.technology_ref: fixture-alpha
+    bindings.provider_bindings.0.target_state: active
+  expect: {refusals: [], entries: [{result: semantically_compatible}]}
+- id: a_provided_optional_capability_is_reported_provided
+  set:
+    ports.outbound.0.required_capabilities: [transactions]
+    ports.outbound.0.optional_capabilities: [conditional_updates]
+  expect: {entries: [{result: semantically_compatible, optional: {conditional_updates: provided}}]}
+- id: a_missing_optional_capability_is_a_named_degradation_under_a_contract
+  set:
+    ports.outbound.0.optional_capabilities: [change_notifications]
+    runtime.degradation_contract_refs: [urn:fixture:contract:PollingFallback:1.0]
+  expect: {entries: [{result: semantically_compatible, optional: {change_notifications: degraded}}]}
+- id: a_receipt_for_the_declared_version_qualifies_the_token_at_runtime
+  set: {ports.outbound.0.required_capabilities: [transactions]}
+  receipts:
+  - &receipt
+    family: l9.receipt/conformance@1
+    provider_binding_id: l9.binding/provider/fixture-alpha@1
+    provider_binding_digest_sha256: '@binding'
+    token: transactions
+    probe_id: l9.probe/datastore/transactions@1
+    deployment_profile: replica_set
+    provider_server_version: '2.4'
+    verdict: pass
+    executed_at: '2026-12-01T00:00:00Z'
+    executor_identity: fixture-executor
+  expect: {entries: [{result: runtime_qualified}]}
+- id: a_receipt_for_another_version_leaves_the_declared_line_unproven_at_runtime
+  set: {ports.outbound.0.required_capabilities: [transactions]}
+  receipts:
+  - <<: *receipt
+    provider_server_version: '2.5'
+  expect: {entries: [{result: semantically_compatible}]}
+negative:
+- id: each_port_of_one_adapter_is_judged_against_its_own_requirement
+  set:
+    ports.outbound:
+    - {port_ref: 'urn:fixture:port:Feed:1.0', contract_refs: ['urn:fixture:contract:Feed:1.0'], required_capabilities: [change_notifications]}
+    - {port_ref: 'urn:fixture:port:Store:1.0', contract_refs: ['urn:fixture:contract:Store:1.0'], required_capabilities: [transactions]}
+    adapters.provider.0.port_ref: 'urn:fixture:port:Feed:1.0'
+  others_stay_compatible: true
+  falsifies: []
+  expect:
+    entries:
+    - {port_ref: 'urn:fixture:port:Feed:1.0', result: incompatible}
+    - {port_ref: 'urn:fixture:port:Store:1.0', result: semantically_compatible}
+- id: undefined_required_token_is_unresolved
+  set: {ports.outbound.0.required_capabilities: [transactions, fixture_undefined_capability]}
+  falsifies: []
+  expect:
+    entries: [{result: incompatible_until_resolved, required: {transactions: semantically_compatible, fixture_undefined_capability: incompatible_until_resolved}}]
+- id: a_capability_the_provider_does_not_provide_is_incompatible
+  set: {ports.outbound.0.required_capabilities: [change_notifications]}
+  falsifies: []
+  expect: {entries: [{result: incompatible}]}
+- id: wrong_deployment_is_incompatible
+  set: {bindings.provider_bindings.0.deployment_profile: standalone}
+  falsifies: []
+  expect: {entries: [{result: incompatible}]}
+- id: wrong_server_version_is_unresolved
+  set: {bindings.provider_bindings.0.server_version: '3.1'}
+  falsifies: []
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: missing_server_version_is_unresolved
+  set: {bindings.provider_bindings.0.server_version: '@delete'}
+  falsifies: []
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: unknown_server_version_is_unresolved
+  set: {bindings.provider_bindings.0.server_version: unknown}
+  falsifies: []
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: missing_deployment_profile_is_unresolved
+  set: {bindings.provider_bindings.0.deployment_profile: '@delete'}
+  falsifies: []
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: an_entry_without_required_capabilities_is_not_vacuously_compatible
+  set: {ports.outbound.0.required_capabilities: '@delete'}
+  falsifies: []
+  expect: {entries: [{result: incompatible_until_resolved, required: {}}]}
+- id: missing_provider_binding_ref_is_unresolved
+  set: {bindings.provider_bindings.0.provider_binding_ref: '@delete'}
+  falsifies: [provider_binding_undeclared]
+  expect: {entries: [{result: incompatible_until_resolved, required: {transactions: incompatible_until_resolved, conditional_updates: incompatible_until_resolved, unique_indexes: incompatible_until_resolved}}]}
+- id: a_descriptive_entry_on_a_port_with_requirements_is_judged
+  set:
+    bindings.provider_bindings: [{adapter_ref: 'urn:fixture:adapter:AlphaStore:1.0', target_state: active}]
+  falsifies: [provider_binding_undeclared]
+  expect: {entries: [{result: incompatible_until_resolved}], port_capabilities_unjudged: []}
+- id: an_adapter_that_names_a_provider_needs_an_entry
+  set: {bindings.provider_bindings: []}
+  falsifies: [port_capabilities_unjudged, provider_binding_undeclared]
+  expect:
+    entries: [{adapter_ref: 'urn:fixture:adapter:AlphaStore:1.0', result: incompatible_until_resolved}]
+    port_capabilities_unjudged: ['urn:fixture:port:Store:1.0']
+- id: an_unregistered_provider_binding_is_unresolved
+  set: {bindings.provider_bindings.0.provider_binding_ref: l9.binding/provider/fixture-omega@1}
+  falsifies: [provider_binding_unresolved]
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: a_target_binding_is_not_a_provider_binding
+  set: {bindings.provider_bindings.0.provider_binding_ref: pytest/v2}
+  falsifies: [provider_binding_class_invalid]
+  expect: {refusals: [provider_binding_class_invalid], entries: [{result: incompatible_until_resolved}]}
+- id: the_adapter_provider_name_contradicts_the_binding
+  set: {adapters.provider.0.provider: fixture-beta}
+  falsifies: [provider_name_contradicted]
+  expect: {refusals: [provider_name_contradicted]}
+- id: the_adapter_provider_ref_contradicts_the_binding
+  set: {adapters.provider.0.provider_ref: fixture-beta}
+  falsifies: [provider_name_contradicted]
+  expect: {refusals: [provider_name_contradicted]}
+- id: the_entry_technology_ref_contradicts_the_binding
+  set: {bindings.provider_bindings.0.technology_ref: fixture-beta}
+  falsifies: [provider_name_contradicted]
+  expect: {refusals: [provider_name_contradicted]}
+- id: free_text_that_names_no_known_provider_confirms_nothing
+  set: {adapters.provider.0.provider: managed alpha service}
+  falsifies: [provider_name_unconfirmed]
+  expect: {refusals: [], entries: [{result: incompatible_until_resolved}]}
+- id: a_provider_the_product_does_not_allow_is_not_permitted
+  set: {providers.allowed: []}
+  falsifies: [provider_not_permitted]
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: a_prohibited_provider_is_not_permitted
+  set: {providers.prohibited: [fixture-alpha]}
+  falsifies: [provider_not_permitted]
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: an_undefined_deployment_profile_is_refused
+  set: {bindings.provider_bindings.0.deployment_profile: serverless}
+  falsifies: [deployment_profile_undefined]
+  expect: {refusals: [deployment_profile_undefined]}
+- id: a_deployment_profile_the_binding_does_not_cover_is_unresolved
+  set:
+    ports.outbound.0.required_capabilities: [conditional_updates]
+    bindings.provider_bindings.0.deployment_profile: sharded_cluster
+  falsifies: [deployment_profile_not_covered]
+  expect: {entries: [{result: incompatible_until_resolved, required: {conditional_updates: semantically_compatible}}]}
+- id: an_unquoted_version_is_refused
+  set: {bindings.provider_bindings.0.server_version: 2.4}
+  falsifies: [server_version_invalid]
+  expect: {refusals: [server_version_invalid]}
+- id: a_version_range_is_not_a_version
+  set: {bindings.provider_bindings.0.server_version: '>=2.0'}
+  falsifies: [server_version_invalid]
+  expect: {refusals: [server_version_invalid]}
+- id: a_capability_in_both_lists_is_refused
+  set: {ports.outbound.0.optional_capabilities: [transactions]}
+  falsifies: [capability_list_invalid]
+  expect: {refusals: [capability_list_invalid]}
+- id: an_alias_and_its_token_are_one_capability
+  set: {ports.outbound.0.optional_capabilities: [unique_key]}
+  falsifies: [capability_list_invalid]
+  expect: {refusals: [capability_list_invalid]}
+- id: a_capability_list_is_a_list
+  set: {ports.outbound.0.required_capabilities: transactions}
+  falsifies: [capability_list_invalid]
+  expect: {refusals: [capability_list_invalid]}
+- id: an_entry_names_a_declared_adapter
+  set: {bindings.provider_bindings.0.adapter_ref: 'urn:fixture:adapter:Absent:1.0'}
+  falsifies: [port_capabilities_unjudged, provider_binding_adapter_invalid, provider_binding_undeclared]
+  expect: {refusals: [provider_binding_adapter_invalid]}
+- id: an_entry_with_an_input_names_an_adapter
+  set: {bindings.provider_bindings.0.adapter_ref: '@delete'}
+  falsifies: [port_capabilities_unjudged, provider_binding_adapter_invalid, provider_binding_undeclared]
+  expect: {refusals: [provider_binding_adapter_invalid]}
+- id: an_adapter_declared_twice_is_not_one_adapter
+  set: {adapters.provider.1.adapter_ref: 'urn:fixture:adapter:AlphaStore:1.0'}
+  falsifies: [port_capabilities_unjudged, provider_binding_adapter_invalid]
+  expect: {refusals: [provider_binding_adapter_invalid], entries: []}
+- id: a_forbidden_adapter_is_refused
+  set: {adapters.forbidden: ['urn:fixture:adapter:AlphaStore:1.0']}
+  falsifies: [port_capabilities_unjudged, provider_binding_adapter_invalid]
+  expect: {refusals: [provider_binding_adapter_invalid], entries: []}
+- id: an_adapter_that_realizes_no_declared_port_is_refused
+  set: {adapters.provider.0.realizes_port: 'urn:fixture:port:Absent:1.0'}
+  falsifies: [port_capabilities_unjudged, provider_binding_adapter_invalid]
+  expect: {refusals: [provider_binding_adapter_invalid], entries: []}
+- id: two_entries_for_one_adapter_are_ambiguous
+  set:
+    bindings.provider_bindings:
+    - {adapter_ref: 'urn:fixture:adapter:AlphaStore:1.0', provider_binding_ref: l9.binding/provider/fixture-alpha@1, deployment_profile: replica_set, server_version: '2.4'}
+    - {adapter_ref: 'urn:fixture:adapter:AlphaStore:1.0', target_state: shadow}
+  falsifies: [port_capabilities_unjudged, provider_binding_ambiguous]
+  expect: {refusals: [provider_binding_ambiguous], entries: []}
+- id: a_missing_optional_capability_without_a_contract_is_not_silent
+  set: {ports.outbound.0.optional_capabilities: [change_notifications]}
+  falsifies: [optional_capability_missing_without_degradation_contract]
+  expect: {entries: [{result: incompatible_until_resolved, optional: {change_notifications: unresolved}}]}
+- id: an_optional_capability_the_deployment_lacks_is_a_degradation_too
+  set:
+    ports.outbound.0.required_capabilities: [conditional_updates]
+    ports.outbound.0.optional_capabilities: [transactions]
+    bindings.provider_bindings.0.deployment_profile: standalone
+  falsifies: [optional_capability_missing_without_degradation_contract]
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: an_unknown_optional_capability_is_neither_provided_nor_degraded
+  set:
+    ports.outbound.0.optional_capabilities: [serializable_isolation]
+    runtime.degradation_contract_refs: [urn:fixture:contract:PollingFallback:1.0]
+  falsifies: [optional_capability_unresolved]
+  expect: {entries: [{result: incompatible_until_resolved, optional: {serializable_isolation: unresolved}}]}
+- id: an_undefined_optional_token_is_unresolved
+  set:
+    ports.outbound.0.optional_capabilities: [fixture_undefined_capability]
+    runtime.degradation_contract_refs: [urn:fixture:contract:PollingFallback:1.0]
+  falsifies: [optional_capability_unresolved]
+  expect: {entries: [{result: incompatible_until_resolved, optional: {fixture_undefined_capability: unresolved}}]}
+- id: a_degradation_contract_never_repairs_a_required_capability
+  set:
+    ports.outbound.0.required_capabilities: [change_notifications]
+    runtime.degradation_contract_refs: [urn:fixture:contract:PollingFallback:1.0]
+  falsifies: []
+  expect: {entries: [{result: incompatible}]}
