@@ -30,6 +30,11 @@ from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
 from .engine.registry import CanonicalAuthority, SemanticRegistry
+from .engine.structural_candidate import (
+    JSON_SCHEMA_2_PENDING_ADMISSION_GATE,
+    StructuralCandidate,
+    structural_candidate,
+)
 from .passes.binding_selection import resolve_target_binding, select_target_binding
 from .passes.birth_ready import verify_birth_ready
 from .passes.implementation import IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE
@@ -282,12 +287,53 @@ def _strict_birth_ready(
     return report
 
 
+def _structural_candidate(args) -> StructuralCandidate | None:
+    """The json-schema-2 candidate of a ``compile`` call, read only under its named gate."""
+    root, revision = args.candidate_authority_root, args.candidate_authority_revision
+    if args.pending_admission_gate is None:
+        if root is not None or revision is not None:
+            raise InvalidRequest(
+                "a candidate authority is read only under the pending-admission gate",
+                diagnostics={
+                    "candidate_authority_revision": revision,
+                    "candidate_authority_root": root,
+                },
+            )
+        return None
+    return structural_candidate(
+        gate=args.pending_admission_gate,
+        authority_root=root,
+        candidate_revision=revision,
+    )
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="l9-semantic-compiler")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("validate-seeds")
     c = sub.add_parser("compile")
     c.add_argument("request")
+    c.add_argument(
+        "--pending-admission-gate",
+        default=None,
+        help=(
+            "compile an l9.structural-requirements-ir/v1 document to an enforcing JSON Schema "
+            "through the candidate (unadmitted) l9.binding/json-schema-2020-12@2 at "
+            "--candidate-authority-revision; the value must be "
+            f"{JSON_SCHEMA_2_PENDING_ADMISSION_GATE}. The receipt is labelled pending admission. "
+            "Without it that document is refused."
+        ),
+    )
+    c.add_argument(
+        "--candidate-authority-root",
+        default=None,
+        help="Quantum-L9/.github object store holding the candidate (requires the gate)",
+    )
+    c.add_argument(
+        "--candidate-authority-revision",
+        default=None,
+        help="exact Quantum-L9/.github commit of the candidate (requires the gate)",
+    )
     pb = sub.add_parser("product-build")
     pb.add_argument("--output-dir", default="build/product")
     pb.add_argument("--source-root", default=None, help=_SOURCE_ROOT_HELP)
@@ -723,7 +769,21 @@ def main(argv=None):
             )
             print(yaml.safe_dump(asdict(failure), sort_keys=True))
             return 2
-        compiler = SemanticCompiler()
+        try:
+            compiler = SemanticCompiler(
+                structural_candidate=_structural_candidate(args)
+            )
+        except SemanticCompilerError as exc:
+            failure = build_failure(
+                error=exc,
+                pass_ref="P0.parsing",
+                subject_ref=req.semantic_spec_ref,
+                subject_revision=req.semantic_spec_revision,
+                subject_digest=req.semantic_spec_digest,
+                passes=(),
+            )
+            print(yaml.safe_dump(asdict(failure), sort_keys=True))
+            return 2
         result = compiler.compile_outcome(req, registry=registry)
         if isinstance(result, CompilationFailure):
             print(yaml.safe_dump(asdict(result), sort_keys=True))

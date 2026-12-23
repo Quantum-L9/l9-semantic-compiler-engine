@@ -87,6 +87,15 @@ class BindingRegistry:
             bindings[binding_id] = item
         self.bindings = bindings
 
+    def add_candidate(self, binding: dict[str, Any]) -> None:
+        """Add one pending-admission binding; a registry file can neither hold nor shadow it."""
+        if binding["id"] in self.bindings:
+            raise InvalidProfile(
+                "a candidate binding is already defined by the binding registry",
+                diagnostics={"binding_id": binding["id"]},
+            )
+        self.bindings[binding["id"]] = binding
+
     def definition_digest_for_outputs(self, outputs: list[dict[str, Any]]) -> str:
         selected: dict[str, dict[str, Any]] = {}
         for output in outputs:

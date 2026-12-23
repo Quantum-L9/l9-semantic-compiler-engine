@@ -12,6 +12,11 @@ from typing import Any, TypeVar
 from ..passes.bind import DEFAULT_BINDINGS_PATH, BindingRegistry
 from ..passes.common import observed
 from ..passes.dependency import construct_dependency_graph
+from ..passes.enforcement_witness import witness_enforcement
+from ..passes.enforcing_json_schema import (
+    enforced_constraints,
+    lower_structural_requirements,
+)
 from ..passes.equivalence import compare_observations
 from ..passes.expand import expand_calculi
 from ..passes.lower import lower_to_target_ir
@@ -40,6 +45,10 @@ from ..passes.reference import reference_interpret
 from ..passes.resolve import resolve_dependency_set
 from ..passes.semantic_ir import construct_semantic_ir
 from ..passes.structural import structurally_validate
+from ..passes.structural_requirements import (
+    STRUCTURAL_REQUIREMENTS_SCHEMA,
+    require_document,
+)
 from ..passes.templated_text import PINNED_TARGETS
 from ..passes.typecheck import type_and_dimension_check
 from ..passes.validate import (
@@ -48,6 +57,7 @@ from ..passes.validate import (
     validate_profile,
     validate_seed,
 )
+from .candidate_authority import strict_candidate_preflight
 from .canonical import (
     atomic_write_if_changed_bytes,
     atomic_write_immutable_bytes,
@@ -64,6 +74,7 @@ from .errors import (
     RevisionMismatch,
     SemanticCompilerError,
     StructuralValidationFailed,
+    TargetCapabilityInsufficient,
     UnresolvedReference,
 )
 from .failures import build_failure
@@ -88,6 +99,7 @@ from .registry import (
     SemanticRegistry,
 )
 from .stages import StageCheckpointSession
+from .structural_candidate import StructuralCandidate
 
 T = TypeVar("T")
 
@@ -589,9 +601,14 @@ class SemanticCompiler:
         *,
         bindings_path: str | Path | None = None,
         authority_revision: str = "assumed-admitted-semantic-compiler-foundation@1",
+        structural_candidate: StructuralCandidate | None = None,
     ):
         self.bindings = BindingRegistry(bindings_path or DEFAULT_BINDINGS_PATH)
         self.authority_revision = authority_revision
+        # json-schema-2020-12@2 exists only when its pending-admission candidate was read (ADR-0018).
+        self.structural_candidate = structural_candidate
+        if structural_candidate is not None:
+            self.bindings.add_candidate(structural_candidate.local_binding())
 
     @staticmethod
     def _at(tracker: dict[str, Any], pass_ref: str, fn: Callable[[], T]) -> T:
@@ -879,9 +896,26 @@ class SemanticCompiler:
         loaded, parsed = self._at(tracker, "P0.parsing", p0)
         record_pass("P0.parse", "parsing", loaded.document, parsed)
 
+        structural = self.structural_candidate
+        enforcing_binding = structural.binding if structural is not None else None
+
         def p1():
             validate_profile(request.compilation_profile)
-            validate_seed(parsed)
+            if structural is None:
+                validate_seed(parsed)
+                return
+            if parsed["schema"] != STRUCTURAL_REQUIREMENTS_SCHEMA:
+                raise InvalidRequest(
+                    f"the pending-admission gate compiles only {STRUCTURAL_REQUIREMENTS_SCHEMA}",
+                    diagnostics={"schema": parsed["schema"]},
+                )
+            # A repeated key would let the compiled requirement differ from the reviewed text.
+            strict = strict_candidate_preflight(
+                str(loaded.path), loaded.path.read_bytes()
+            )
+            if strict != loaded.document:
+                raise RevisionMismatch("semantic spec changed while it was read")
+            require_document(parsed, structural.schema)
 
         self._at(tracker, "P1.contract_validation", p1)
         record_pass("P1.contract_validation", "contract_validation", parsed, parsed)
@@ -1004,6 +1038,14 @@ class SemanticCompiler:
                 coords,
                 root_dependencies=resolved.root_dependencies,
                 dependency_edges=resolved.edges,
+                **(
+                    {}
+                    if structural is None
+                    else {
+                        "ir_schema": STRUCTURAL_REQUIREMENTS_SCHEMA,
+                        "subject_ref": parsed["contract"]["ref"],
+                    }
+                ),
             ),
             decode_semantic_ir,
         )
@@ -1079,11 +1121,18 @@ class SemanticCompiler:
             # Pinned-input outputs (GDR-E3) carry their template or asset coordinates and values,
             # so those bind the lowering stage; other compilations keep their exact stage input.
             lowering_input["pinned_outputs"] = pinned_outputs
-        tirs = run_reusable_stage(
-            "P9.target_lowering",
-            "target_lowering",
-            lowering_input,
-            lambda: tuple(
+
+        def p9() -> tuple[TargetIR, ...]:
+            if structural is not None and set(chains) != {(structural.binding["id"],)}:
+                # @1 names the same source IR and enforces nothing of it.
+                raise TargetCapabilityInsufficient(
+                    "only the candidate binding enforces structural requirements",
+                    diagnostics={
+                        "binding_chains": [list(chain) for chain in chains],
+                        "enforcing_binding": structural.binding["id"],
+                    },
+                )
+            return tuple(
                 lower_to_target_ir(
                     sir,
                     chain,
@@ -1093,7 +1142,13 @@ class SemanticCompiler:
                     output=out,
                 )
                 for out, chain in zip(request.outputs, binding_defs, strict=True)
-            ),
+            )
+
+        tirs = run_reusable_stage(
+            "P9.target_lowering",
+            "target_lowering",
+            lowering_input,
+            p9,
             lambda value: tuple(decode_target_ir(v) for v in value),
         )
 
@@ -1165,6 +1220,8 @@ class SemanticCompiler:
             "binding_chains": [list(c) for c in chains],
             "incremental": snapshot_coordinates(snapshot),
         }
+        if structural is not None:
+            governing["pending_admission"] = structural.label
         prior_receipt_digest = (prior_receipt or {}).get("receipt_digest")
         if prior_receipt_digest:
             governing["prior_receipt_digest"] = prior_receipt_digest
@@ -1270,7 +1327,9 @@ class SemanticCompiler:
                     "reused_stage_refs": recovery.get("reused_stage_refs", []),
                 },
             }
-            no_change_observation = project_artifact_plan(plan)
+            no_change_observation = project_artifact_plan(
+                plan, enforcing_binding=enforcing_binding
+            )
             # Equivalence was not re-evaluated on this path; currentness is what the receipt attests.
             no_change_equivalence = {
                 "result": "NOT_EXECUTED",
@@ -1299,10 +1358,32 @@ class SemanticCompiler:
         rewritten: list[str] = []
         byte_preserved: list[str] = []
 
+        def enforced_reference(authority: StructuralCandidate) -> dict[str, Any]:
+            # Rendered again from the source, never from P9's target IR.
+            schema = lower_structural_requirements(sir.payload, authority.binding)
+            enforced = enforced_constraints(schema, authority.binding)
+            return {
+                "$artifact_expectations": {
+                    art.artifact_ref: enforced for art in plan.artifacts
+                }
+            }
+
+        enforcement: dict[str, Any] = {}
+
         def p11():
             # Validate planned representation before any filesystem mutation, then
             # materialize all affected outputs as one rollback-capable transaction.
             structurally_validate(plan)
+            if structural is not None:
+                # A schema weaker or stronger than its source is refused before it is written.
+                compare_observations(
+                    enforced_reference(structural),
+                    project_artifact_plan(plan, enforcing_binding=structural.binding),
+                )
+                for art in plan.artifacts:
+                    enforcement[art.artifact_ref] = witness_enforcement(
+                        sir.payload, art.content, structural.binding
+                    )
             return _render_transactionally(root=root, plan=plan, affected=affected)
 
         all_paths, rewritten, byte_preserved = self._at(tracker, "P11.rendering", p11)
@@ -1327,11 +1408,20 @@ class SemanticCompiler:
         has_output_projection = any(
             chain and chain[-1].get("projection") for chain in binding_defs
         )
+        if structural is not None:
+            reference_source = "producer_fresh_rendering_of_the_source"
+        elif has_output_projection:
+            reference_source = "producer_target_ir"
+        else:
+            reference_source = "producer_reference_interpreter"
+
         reference = self._at(
             tracker,
             "P13.reference_interpretation",
             lambda: (
-                {
+                enforced_reference(structural)
+                if structural is not None
+                else {
                     "$artifact_expectations": {
                         art.artifact_ref: tir.payload
                         for art, tir in zip(plan.artifacts, tirs, strict=True)
@@ -1354,8 +1444,9 @@ class SemanticCompiler:
                     plan=plan,
                     output_root=root,
                     profile=request.target_observation_profile,
+                    enforcing_binding=enforcing_binding,
                 )
-            return project_artifact_plan(plan)
+            return project_artifact_plan(plan, enforcing_binding=enforcing_binding)
 
         target_observation = self._at(tracker, "P14.target_observation", p14)
         record_pass(
@@ -1365,13 +1456,15 @@ class SemanticCompiler:
             asdict(target_observation),
         )
 
-        eq_report = self._at(
-            tracker,
-            "P15.semantic_equivalence",
-            lambda: compare_observations(
+        def p15():
+            report = compare_observations(
                 reference, target_observation, mode=request.equivalence_mode
-            ),
-        )
+            )
+            if enforcement:
+                report["enforcement_self_check"] = enforcement
+            return report
+
+        eq_report = self._at(tracker, "P15.semantic_equivalence", p15)
         eq = eq_report["result"]
         if eq != "PASS":
             raise MaterialSemanticUnknown(
@@ -1389,11 +1482,7 @@ class SemanticCompiler:
             # self-consistency verdict, not independent semantic verification (phase 3).
             "semantic_equivalence": {
                 **eq_report,
-                "reference_source": (
-                    "producer_target_ir"
-                    if has_output_projection
-                    else "producer_reference_interpreter"
-                ),
+                "reference_source": reference_source,
                 "independence": "producer_self_check",
             },
             "target_observation": asdict(target_observation),
@@ -1438,6 +1527,11 @@ class SemanticCompiler:
             "binding_chains": [list(c) for c in chains],
             "output_digest": out_digest,
             **({"pinned_inputs": pinned_inputs} if pinned_inputs else {}),
+            **(
+                {"pending_admission": structural.label}
+                if structural is not None
+                else {}
+            ),
             "recovery": recovery,
             "target_observation": asdict(target_observation),
             "incremental": {

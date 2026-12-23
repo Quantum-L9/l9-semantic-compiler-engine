@@ -63,6 +63,8 @@ REPO_TEST_SLOW += tests/test_composition_provenance.py
 REPO_TEST_SLOW += tests/test_dependency_closure.py
 # External runtime: loads and executes the compiled dependency closure with l9-conformance (L9_CONFORMANCE_PYTHON); skips without it, 16.5 s when provisioned.
 REPO_TEST_SLOW += tests/test_dependency_closure_runner.py
+# Expense, 18 s: json-schema-2 candidate: every damaged keyword of two specimens and fixed-seed random documents; the short cases of each are in tests/test_enforcing_json_schema.py.
+REPO_TEST_SLOW += tests/test_enforcing_json_schema_sweep.py
 # Expense, 14.2 s: node-birth: conformance harness roots over generated nodes.
 REPO_TEST_SLOW += tests/test_harness_roots.py
 # Expense, 17.2 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.
@@ -175,6 +177,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_declared_sources.py \
 		tests/test_dependency_realization_seam.py \
 		tests/test_driver_factory.py \
+		tests/test_enforcing_json_schema.py \
 		tests/test_evolution_witness.py \
 		tests/test_experimental_grammar_projection.py \
 		tests/test_f1_corpus.py \
@@ -189,6 +192,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_harness_data_files.py \
 		tests/test_harness_surface_v2_data_files.py \
 		tests/test_incremental.py \
+		tests/test_json_schema_2_candidate.py \
 		tests/test_mi_activation_i1_local_sat.py \
 		tests/test_mi_activation_lane_a.py \
 		tests/test_mic_d_enf_stage_enforcement.py \

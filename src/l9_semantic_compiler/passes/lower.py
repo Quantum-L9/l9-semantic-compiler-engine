@@ -7,6 +7,10 @@ from ..engine.errors import (
     TargetCapabilityInsufficient,
 )
 from ..engine.models import SemanticIR, TargetIR
+from .enforcing_json_schema import (
+    ENFORCING_JSON_SCHEMA_TARGET,
+    lower_structural_requirements,
+)
 from .projection import _eval_shape, project_for_binding
 from .templated_text import PINNED_TARGETS, lower_pinned_output
 
@@ -36,10 +40,15 @@ def lower_to_target_ir(
             },
         )
     target = bindings[-1].get("target")
-    if target not in SUPPORTED_TARGETS:
+    if target not in SUPPORTED_TARGETS and target != ENFORCING_JSON_SCHEMA_TARGET:
         raise LoweringUnavailable(str(target))
     resolved_sources = sources or {"$root": semantic_ir.payload}
-    if target in PINNED_TARGETS:
+    if target == ENFORCING_JSON_SCHEMA_TARGET:
+        # json-schema-2020-12@2 (candidate, ADR-0018): the catalog entry states the keywords.
+        payload = lower_structural_requirements(
+            semantic_ir.payload, bindings[-1]["catalog_entry"]
+        )
+    elif target in PINNED_TARGETS:
         # Generic pinned-input targets: the output names its own template or asset and values.
         if not isinstance(output, dict):
             raise InvalidRequest(
