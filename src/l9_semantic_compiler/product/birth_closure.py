@@ -391,6 +391,7 @@ def _lower_without_node(
     repository_path: Path,
     authority_lock_path: Path,
     target_binding: str,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> tuple[ImplementationBuild | None, list[dict[str, str]]]:
     """Stages 13-14 for a non-node kind: the product and its ImplementationIR, never a node.
 
@@ -406,7 +407,8 @@ def _lower_without_node(
             authority_lock_path=authority_lock_path,
             repository_path=repository_path,
             target_binding=target_binding,
-            binding_declared_ir=True,
+            candidate=candidate,
+            binding_declared_ir=candidate is None,
         )
     except SemanticCompilerError as exc:
         return None, [
@@ -444,6 +446,7 @@ def _dependency_closure(
     schemas: Mapping[str, Any],
     binding: Mapping[str, Any],
     strict: bool,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> BirthClosure:
     """The ``l9.conformance-closure/v2`` of a dependency that declares conformance cases."""
     implementation = None
@@ -454,6 +457,7 @@ def _dependency_closure(
             repository_path=paths["repository_path"],
             authority_lock_path=paths["authority_lock_path"],
             target_binding=target_binding,
+            candidate=candidate,
         )
     built = compile_dependency_conformance(
         topology=topology,
@@ -468,6 +472,7 @@ def _dependency_closure(
             binding, fixture_ir_v2=schema == FIXTURE_IR_SCHEMA_V2
         ),
         strict=strict,
+        candidate=candidate,
     )
     refusals = [*refusals, *built.refusals, *lowering]
     if not refusals and built.birth_ready is not None:
@@ -525,8 +530,8 @@ def compile_birth_closure(
 ) -> BirthClosure:
     """Build the birth requirements and, when required, the conformance closure (in memory).
 
-    *candidate* is a behavior-contract candidate (docs/adr/0019), for a node only. The node artifact
-    and the requirements then carry its pending-admission label, and no birth-ready claim is made.
+    *candidate* is a behavior-contract candidate (docs/adr/0019, 0020), for a node or a dependency. The
+    artifact and the requirements then carry its pending-admission label, and no birth-ready claim is made.
     """
     topology = yaml.safe_load(Path(topology_path).read_text())
     repository = yaml.safe_load(Path(repository_path).read_text())
@@ -555,9 +560,10 @@ def compile_birth_closure(
         },
     }
     if candidate is not None:
-        if strict or requirements["product_kind"] != NODE_KIND:
+        if strict or requirements["product_kind"] not in (NODE_KIND, DEPENDENCY_KIND):
             raise InvalidRequest(
-                "a candidate authority builds only a node closure and never a birth-ready one",
+                "a candidate authority builds only a node or dependency closure and never a "
+                "birth-ready one",
                 diagnostics={
                     "product_kind": requirements["product_kind"],
                     "birth_ready": strict,
@@ -692,6 +698,7 @@ def compile_birth_closure(
             schemas=schemas,
             binding=binding,
             strict=strict,
+            candidate=candidate,
         )
     record = rehearse(
         topology_path=Path(topology_path),
@@ -725,6 +732,7 @@ def compile_birth_closure(
                     repository_path=repository_path,
                     authority_lock_path=authority_lock_path,
                     target_binding=target_binding,
+                    candidate=candidate,
                 )[1]
             )
         if strict:

@@ -69,6 +69,8 @@ REPO_TEST_SLOW += tests/test_dependency_closure.py
 REPO_TEST_SLOW += tests/test_dependency_closure_runner.py
 # Expense, 18 s: json-schema-2 candidate: every damaged keyword of two specimens and fixed-seed random documents; the short cases of each are in tests/test_enforcing_json_schema.py.
 REPO_TEST_SLOW += tests/test_enforcing_json_schema_sweep.py
+# Expense, 11 s: dependency closure: birth-closure of a package with generated behavior; three cases also need a Foundation object store (L9_CANDIDATE_AUTHORITY_ROOT) and skip without it.
+REPO_TEST_SLOW += tests/test_generated_behavior_closure.py
 # Expense, 70 s: dependency package: generated public surfaces built, installed and called; most cases also need a Foundation object store (L9_CANDIDATE_AUTHORITY_ROOT) and skip without it.
 REPO_TEST_SLOW += tests/test_generated_behavior_dependency.py
 # Expense, 51.3 s: node-birth: Gate Nodes with generated behavior compiled end to end; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).

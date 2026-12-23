@@ -1262,12 +1262,12 @@ def main(argv=None):
             # A refusal must never leave an earlier run's closure claiming this product has one.
             clear_birth_closure(out)
             _require_node_inputs(inputs, args.source_root)
-            candidate = behavior_candidate_from_flags(
-                inputs["authority_lock"],
-                gate=args.pending_admission_gate,
-                authority_root=args.candidate_authority_root,
-                candidate_revision=args.candidate_authority_revision,
-            )
+            gate = {
+                "gate": args.pending_admission_gate,
+                "authority_root": args.candidate_authority_root,
+                "candidate_revision": args.candidate_authority_revision,
+            }
+            candidate = behavior_candidate_from_flags(inputs["authority_lock"], **gate)
             target_binding = (
                 args.target_binding
                 or _target_binding(
@@ -1279,7 +1279,10 @@ def main(argv=None):
                 )[0]
             )
             closure = compile_birth_closure(
-                candidate=candidate,
+                # The ImplementationIR contract the selected binding's own rules declare.
+                candidate=behavior_candidate_from_flags(
+                    inputs["authority_lock"], **gate, target_binding=target_binding
+                ),
                 topology_path=inputs["topology"],
                 repository_path=inputs["repository_spec"],
                 workflow_path=inputs["workflow_spec"],

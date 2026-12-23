@@ -30,7 +30,7 @@ from typing import Any
 import yaml
 
 from ..engine.canonical import digest, digest_bytes
-from ..engine.errors import SemanticCompilerError
+from ..engine.errors import SemanticCompilerError, TargetBindingMissing
 from ..passes.birth_ready import verify_package_birth_ready
 from ..passes.closure import closure_digest
 from ..passes.conformance_ir import conformance_ir_violations, derive_conformance_ir
@@ -66,6 +66,7 @@ from ..passes.product_authored_source import (
 from ..passes.profile_obligations import profile_laws
 from .compiler import (
     ImplementationBuild,
+    ImplementationV2Candidate,
     PackageBuild,
     ProductBuild,
     RepoContractsBuild,
@@ -414,15 +415,25 @@ def _birth_package(
     package: PackageBuild,
     repository: Mapping[str, Any],
     paths: Mapping[str, Path],
+    candidate: ImplementationV2Candidate | None = None,
 ) -> tuple[RepoContractsBuild, list[dict[str, Any]]]:
     emission = package.manifest["emission"]
     kind = (product.product_manifest.get("product") or {}).get("kind")
     emitted: list[tuple[str, str, Any]] = [(CI_FILE, "json", ci_consumer(kind))]
     fields = emission["installable_artifact"]["fields"]
     target_binding = package.manifest["target_binding"]
-    binding = implementation_authority(
-        paths["authority_lock_path"], target_binding=target_binding
-    ).binding(target_binding)
+    if candidate is None:
+        binding = implementation_authority(
+            paths["authority_lock_path"], target_binding=target_binding
+        ).binding(target_binding)
+    else:
+        # The admitted lock holds no candidate binding; the package was built under this authority.
+        binding = candidate.authority.binding(target_binding)
+    if not (binding or {}).get("rules"):
+        raise TargetBindingMissing(
+            "the documents state the target binding's rules, and its authority holds none",
+            diagnostics={"binding_ref": target_binding},
+        )
     make, unknowns = repo_mk(
         repository,
         {"pyproject": emission["installable_artifact"]},
@@ -490,6 +501,7 @@ def compile_dependency_conformance(
     schemas: Mapping[str, Mapping[str, Any]],
     schema_binding: Callable[[str], Mapping[str, Any]],
     strict: bool = False,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> DependencyConformance:
     """Build the dependency closure in memory, or collect every typed refusal met.
 
@@ -497,6 +509,7 @@ def compile_dependency_conformance(
     ``authority_lock_path`` inputs. *implementation* is the realizable Stage 14 build, or None when
     the caller already holds its refusal. *schemas* are the bound candidate schemas.
     *schema_binding* renders the closure's schema-binding record for one fixture-IR schema.
+    *candidate* is the behavior-contract candidate *implementation* was produced under (docs/adr/0020).
     """
     result = DependencyConformance()
     refusals = result.refusals
@@ -581,6 +594,7 @@ def compile_dependency_conformance(
                 implementation,
                 authority_lock_path=lock_path,
                 repository_path=paths["repository_path"],
+                candidate=candidate,
             )
         except SemanticCompilerError as exc:
             refusals.append(
@@ -689,7 +703,7 @@ def compile_dependency_conformance(
         return result
 
     result.birth_package, birth_unknowns = _birth_package(
-        product, result.package, repository, paths
+        product, result.package, repository, paths, candidate
     )
     package_digest = result.package.receipt["output"]["digest"]
     subject_evidence = evidence(
