@@ -45,9 +45,10 @@ from typing import Any
 import yaml
 
 _NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+# Finds a direct URL so that a moving one is refused; one before a last line feed is found too.
 _DIRECT = re.compile(r"@\s*(\S+)$")
-_COMMIT = re.compile(r"@([0-9a-f]{40})$")
-_EXACT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9.+!_-]+$")
+_COMMIT = re.compile(r"@([0-9a-f]{40})\Z")
+_EXACT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9.+!_-]+\Z")
 # The Gate SDK's moving ref is refused by name: its owner's policy pins the immutable commit, and
 # this tool never chooses an SDK channel or a commit itself.
 GATE_SDK_DISTRIBUTION = "constellation-node-sdk"
@@ -57,7 +58,7 @@ GATE_SDK_OWNER = "Gate_SDK"
 HARNESS_SOURCES = {
     "l9-conformance": "git+https://github.com/Quantum-L9/l9-conformance.git",
 }
-_HARNESS_PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)@([0-9a-f]{40})$")
+_HARNESS_PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)@([0-9a-f]{40})\Z")
 
 
 class RefusedRequirements(ValueError):

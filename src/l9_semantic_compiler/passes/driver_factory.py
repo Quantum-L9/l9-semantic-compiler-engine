@@ -56,7 +56,7 @@ from .harness_surface import (
 DATA_FILES_UNDECLARED = "harness_data_files_undeclared"
 _DECLARED_DATA_FILE_FIELDS = ("harness_surface_ref",)
 
-_SPEC = re.compile(r"^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*):([A-Za-z_]\w*)$")
+_SPEC = re.compile(r"^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*):([A-Za-z_]\w*)\Z")
 
 
 def _refusal(code: str, detail: str) -> dict[str, str]:

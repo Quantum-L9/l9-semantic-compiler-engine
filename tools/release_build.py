@@ -62,7 +62,7 @@ AUTHORITY_SOURCE = Path("src/l9_semantic_compiler/product/compiler.py")
 _AUTHORITY_REVISION = re.compile(
     r'^_CANONICAL_AUTHORITY_REVISION = "([0-9a-f]{40})"$', re.MULTILINE
 )
-_PINNED = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9.+!-]+)$")
+_PINNED = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9.+!-]+)\Z")
 _BUILD_HOOKS = (
     "import json, sys\n"
     "import setuptools.build_meta as backend\n"

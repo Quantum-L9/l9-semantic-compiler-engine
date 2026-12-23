@@ -198,7 +198,7 @@ class SemanticRegistry:
 # and artifact schemas, the compiler contract declares the source registry and profile catalogs,
 # and each profile catalog declares the canonical artifact of every source class.
 
-_FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+_FULL_SHA = re.compile(r"^[0-9a-f]{40}\Z")
 DEFAULT_COMPILER_MANIFEST_PATH = "semantics/generic_compiler_manifest.yaml"
 
 

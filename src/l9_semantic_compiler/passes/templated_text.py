@@ -48,7 +48,7 @@ PINNED_TARGETS = frozenset({TEMPLATED_TEXT_TARGET, OPAQUE_ASSET_TARGET})
 
 _OPEN = "<<l9:"
 _PLACEHOLDER = re.compile(r"<<l9:(?:(json):)?([A-Za-z_][A-Za-z0-9_]*)>>")
-_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}\Z")
 
 
 def _pin(output: dict[str, Any], role: str) -> dict[str, str]:

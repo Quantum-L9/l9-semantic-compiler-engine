@@ -39,7 +39,7 @@ HARNESS_SURFACE_SCHEMA = "l9.harness-surface/v1"
 HARNESS_SURFACE_SCHEMA_V2 = "l9.harness-surface/v2"
 _PATTERN_CHARS = frozenset("*?[]{}")
 _PORT_KINDS = frozenset({"fault_injection", "internal_setup"})
-_SYMBOL = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_SYMBOL = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 
 
 @dataclass(frozen=True)

@@ -29,7 +29,7 @@ from ..engine.errors import InvalidSpec
 
 BIRTH_REQUIREMENTS_SCHEMA = "l9.semantic-compiler.birth-requirements/v1"
 NODE_BIRTH_CLASS = "org_seeded_self_governed"
-_CLASS_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+_CLASS_NAME = re.compile(r"^[a-z][a-z0-9_]*\Z")
 _DECISION_SOURCE = (
     "product-topology: unknowns.non_material[{id}].decided_profile_identities.by_class"
 )

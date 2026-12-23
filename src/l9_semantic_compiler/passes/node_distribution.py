@@ -36,7 +36,7 @@ _REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?
 # A direct-URL requirement's ref must be an immutable 40-hex commit, never a moving ref (branch or
 # tag). This compiler never chooses an SDK channel or pins the commit itself: a moving ref is
 # recorded with the owner that must pin it, and the rehearsal venv fails closed until it is pinned.
-_COMMIT_REF = re.compile(r"@([0-9a-f]{40})$")
+_COMMIT_REF = re.compile(r"@([0-9a-f]{40})\Z")
 
 
 def _normalized(name: str) -> str:
