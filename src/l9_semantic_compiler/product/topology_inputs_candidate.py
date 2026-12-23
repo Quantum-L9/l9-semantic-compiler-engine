@@ -2,8 +2,8 @@
 
 Reads exactly one file, ``product_topology.schema.yaml``, at an explicit candidate revision of a
 Quantum-L9/.github object store. Capability tokens, provider bindings and patterns stay the pinned,
-admitted catalogs. A candidate whose fields, codes or evaluation differ from what
-``passes/topology_inputs.py`` implements is refused, never approximated.
+admitted catalogs. A candidate with a part whose meaning is not the one ``passes/topology_inputs.py``
+implements is refused with the name of that part, never approximated. Its other parts are not read.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from ..passes.topology_inputs import (
     TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE,
     TopologyInputsCandidate,
     topology_inputs_gate,
-    undeclared_or_unimplemented,
+    unimplemented_parts,
 )
 from .compiler import (
     _CANONICAL_AUTHORITY_REVISION,
@@ -51,7 +51,7 @@ def candidate_topology_inputs(
         store, tree, _PRODUCT_TOPOLOGY_SCHEMA_CATALOG, candidate_revision
     )
     expected = _CANONICAL_CATALOG_PINS[_PRODUCT_TOPOLOGY_SCHEMA_CATALOG][0]
-    problems = undeclared_or_unimplemented(schema)
+    problems = unimplemented_parts(schema)
     if schema.get("artifact_id") != expected or problems:
         raise InvalidSpec(
             "the candidate topology schema is not the provider-input revision this compiler "

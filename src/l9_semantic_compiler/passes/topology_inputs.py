@@ -15,8 +15,9 @@ reporting BLK-1.
   never evidence that it holds.
 
 A code under ``refusals`` makes the topology invalid; one under ``unresolved`` keeps an entry
-``incompatible_until_resolved``. The codes are the candidate schema's own, checked against it when
-it is loaded (:func:`undeclared_or_unimplemented`).
+``incompatible_until_resolved``. The codes are the candidate schema's own. A candidate is accepted only
+when every part of it that speaks about these inputs is, by digest, the text implemented here
+(:data:`IMPLEMENTED_PARTS`); what it says about other subjects is not read.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from ..engine.canonical import digest
 from ..engine.errors import InvalidRequest
 from .pattern_port_obligations import SOURCE_FIELD_OPERATORS
 from .provider_compatibility import (
@@ -33,7 +35,6 @@ from .provider_compatibility import (
     INCOMPATIBLE,
     RUNTIME,
     SEMANTIC,
-    TIERS_REF,
     UNTIL_RESOLVED,
     CapabilitySemantics,
     admitted_semantics,
@@ -58,47 +59,72 @@ _UNKNOWN = "unknown"
 _VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*\Z")
 _COMPATIBLE = (SEMANTIC, RUNTIME)
 
-# Schema block -> every code this module reports from it.
-CODES: dict[str, frozenset[str]] = {
-    "provider_input_resolution.unresolved": frozenset(
-        {
-            "provider_binding_undeclared",
-            "provider_binding_unresolved",
-            "provider_name_unconfirmed",
-            "provider_not_permitted",
-            "deployment_profile_not_covered",
-            "port_capabilities_unjudged",
-            "optional_capability_missing_without_degradation_contract",
-            "optional_capability_unresolved",
-        }
+# The parts of the candidate schema this module implements -> the semantic digest of each as it was
+# implemented. The digest covers the text of every rule and code, so a part that keeps its names and
+# changes its meaning is another part.
+IMPLEMENTED_PARTS: dict[str, str] = {
+    "entry_shapes.adapter_requirement_list": (
+        "sha256:9e97eb80e9ee695dccb65093ce0b180934adbd9fbc3aa7159f7b5d5b23325936"
     ),
-    "provider_input_resolution.refusals": frozenset(
-        {
-            "capability_list_invalid",
-            "provider_binding_adapter_invalid",
-            "provider_binding_ambiguous",
-            "provider_binding_class_invalid",
-            "provider_name_contradicted",
-            "deployment_profile_undefined",
-            "server_version_invalid",
-        }
+    "entry_shapes.binding_requirement_list": (
+        "sha256:dee17c4dd871ff3cbf8bd4abefca7f33feee1caa4bf3d59c0dfc59384549dc68"
     ),
-    "pattern_role_resolution.refusals": frozenset(
-        {
-            "pattern_role_ref_invalid",
-            "pattern_not_selected",
-            "pattern_not_admitted",
-            "pattern_source_field_invalid",
-            "pattern_item_unknown",
-        }
+    "entry_shapes.capability_token_list": (
+        "sha256:245f565933bd14e4ed0d285c5d727ed3a70918d5884e17a22b3743bed68e9d8d"
+    ),
+    "entry_shapes.pattern_obligation_coordinate_list": (
+        "sha256:b482f95323431247ad0d1da20e47232a4b335d74e5e6a74a96558b76a6506406"
+    ),
+    "entry_shapes.port_binding_list": (
+        "sha256:f6aa6406001a9216732fc1f564f4808c1a191e403d1e5fcc563e36e05d6c6cc2"
+    ),
+    "entry_shapes.purpose": (
+        "sha256:beb5f8294b0f75592622e8bbfe4de0d46f82f904c518793bd19a45e357c536e8"
+    ),
+    "entry_shapes.server_version_line": (
+        "sha256:c32acdc388c7723a51fe0d98f6f2353473a81c7ecc37b2944b18d4cdde82ad31"
+    ),
+    "pattern_role_resolution": (
+        "sha256:db2cad321e2e8d473685ddf9f1e2d033bff6d7a1edc3bfe7fe187229e9c5788e"
+    ),
+    "properties.adapters": (
+        "sha256:c2934faa5e48cb221894d7f043fe383ce31349be12b9ae306330421d15889c6a"
+    ),
+    "properties.architecture.fields.required_pattern_refs": (
+        "sha256:f6e2946cc96f43d06c6141ca57ab60163503371fcc059536de3e508224cdd936"
+    ),
+    "properties.bindings.fields.provider_bindings": (
+        "sha256:66de453f04267786b620f7096dd41f138d00a827fb7c88e9b039edf816747ddc"
+    ),
+    "properties.ports": (
+        "sha256:6afae7e12971f86f30d4a0215182d346bb82a76cb2c3f3ddf25bd46bc7432dcc"
+    ),
+    "properties.providers": (
+        "sha256:c7db749c4cd05974cb814e0024ea6809085c8370d9186378253f42cbc7085b3e"
+    ),
+    "properties.runtime.fields.degradation_contract_refs": (
+        "sha256:f6e2946cc96f43d06c6141ca57ab60163503371fcc059536de3e508224cdd936"
+    ),
+    "provider_input_resolution": (
+        "sha256:c03e46e5fdc218ad2f8711176dc21d459b07d03e6f6be72480738aecec5207aa"
+    ),
+    "semantic_rules": (
+        "sha256:e2d619a38a95284fa0e30c6ffdb950b8e41e83a0f8ea2e8d000e4952a951e38f"
     ),
 }
-# Entry shape -> the candidate fields read from it.
-_CANDIDATE_FIELDS = {
-    "port_binding_list": (*CAPABILITY_LISTS, PATTERN_ROLE_REFS),
-    "adapter_requirement_list": (PATTERN_ROLE_REFS,),
-    "binding_requirement_list": ("adapter_ref", *ENTRY_INPUTS, "technology_ref"),
-}
+# Parts other subjects share: only the fields and rules that mention what this module reads count.
+SHARED_PARTS = frozenset(
+    {
+        "entry_shapes.adapter_requirement_list",
+        "entry_shapes.port_binding_list",
+        "semantic_rules",
+    }
+)
+_SUBJECT = re.compile(
+    "provider|capabilit|pattern|port_ref|realizes_port|adapter_ref"
+    "|server_version|deployment_profile|degrad|substitut",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -106,8 +132,8 @@ class TopologyInputsCandidate:
     """The candidate topology schema behind the gate, and its pending-admission label.
 
     Loaded only by ``product/topology_inputs_candidate.py``. The admitted pin never moves: the
-    product's topology is still validated against the pinned schema, and only the fields above are
-    read under the candidate.
+    product's topology is still validated against the pinned schema, and only the candidate fields of
+    the parts above are read under the candidate.
     """
 
     schema: Mapping[str, Any]
@@ -126,24 +152,50 @@ def topology_inputs_gate(gate: Any) -> None:
         )
 
 
-def undeclared_or_unimplemented(schema: Mapping[str, Any]) -> list[str]:
-    """Where the candidate *schema* and this module differ; empty when they agree exactly."""
-    problems: list[str] = []
+def candidate_parts(schema: Mapping[str, Any]) -> dict[str, Any]:
+    """Every part of *schema* that says something about what this module reads, by its path.
+
+    Beside the implemented parts, that is any other block that mentions them. The rest of the schema
+    belongs to other subjects and is never read. A part that is absent has the value None.
+    """
+    parts: dict[str, Any] = {}
+    for path in IMPLEMENTED_PARTS:
+        value: Any = schema
+        for key in path.split("."):
+            value = _mapping(value).get(key)
+        parts[path] = _about_the_subject(value) if path in SHARED_PARTS else value
+    blocks = {
+        str(k): v
+        for k, v in schema.items()
+        if k not in ("entry_shapes", "properties", "required")
+    }
     shapes = _mapping(schema.get("entry_shapes"))
-    for shape, fields in _CANDIDATE_FIELDS.items():
-        declared = _mapping(_mapping(shapes.get(shape)).get("fields"))
-        problems += [f"entry_shapes.{shape}.{f}" for f in fields if f not in declared]
-    for path, codes in CODES.items():
-        block, member = path.split(".")
-        if set(_mapping(_mapping(schema.get(block)).get(member))) != codes:
-            problems.append(path)
-    if _mapping(schema.get("provider_input_resolution")).get("evaluation") != TIERS_REF:
-        problems.append("provider_input_resolution.evaluation")
-    placeable = {f: SOURCE_FIELD_OPERATORS[f][0] for f in PLACEABLE_SOURCE_FIELDS}
-    roles = _mapping(schema.get("pattern_role_resolution"))
-    if roles.get("source_fields") != placeable:
-        problems.append("pattern_role_resolution.source_fields")
-    return problems
+    blocks.update({f"entry_shapes.{k}": v for k, v in shapes.items()})
+    for path, value in blocks.items():
+        if path not in parts and _SUBJECT.search(f"{path} {value}"):
+            parts[path] = value
+    return parts
+
+
+def unimplemented_parts(schema: Mapping[str, Any]) -> list[str]:
+    """The parts of the candidate *schema* whose meaning is not the one implemented here."""
+    return sorted(
+        path
+        for path, value in candidate_parts(schema).items()
+        if value is None or digest(value) != IMPLEMENTED_PARTS.get(path)
+    )
+
+
+def _about_the_subject(value: Any) -> Any:
+    """A shared list or shape without the items, fields and rules of other subjects."""
+    if isinstance(value, list):
+        return [item for item in value if _SUBJECT.search(str(item))]
+    kept: dict[Any, Any] = {}
+    for key, inner in _mapping(value).items():
+        if isinstance(inner, Mapping):
+            inner = {k: v for k, v in inner.items() if _SUBJECT.search(f"{k} {v}")}
+        kept[key] = _about_the_subject(inner) if isinstance(inner, list) else inner
+    return kept or None
 
 
 def declares_candidate_inputs(topology: Mapping[str, Any]) -> bool:

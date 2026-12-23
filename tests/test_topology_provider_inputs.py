@@ -23,6 +23,8 @@ import yaml
 
 from l9_semantic_compiler.engine.errors import InvalidRequest
 from l9_semantic_compiler.passes import topology_inputs as ti
+from l9_semantic_compiler.passes.pattern_port_obligations import SOURCE_FIELD_OPERATORS
+from l9_semantic_compiler.passes.provider_compatibility import TIERS_REF
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests/fixtures/topology-provider-inputs"
@@ -153,7 +155,7 @@ def test_the_vendored_fixtures_are_the_bytes_the_verdicts_were_recorded_for():
     assert {p.name: blob(p) for p in FIXTURES.glob("*.yaml")} == source["fixture_blobs"]
     schema = FIXTURES / "candidate/product_topology.schema.yaml"
     assert blob(schema) == source["schema_blob"]
-    assert ti.undeclared_or_unimplemented(_load(schema)) == []
+    assert ti.unimplemented_parts(_load(schema)) == []
     assert sorted(GOLDEN["cases"]) == sorted(CASES)
     assert len(CASES) == 73
 
@@ -200,14 +202,79 @@ def test_an_adapter_without_an_entry_on_a_port_with_an_invalid_list_has_no_resul
     assert (entry["result"], entry["invalid"]) == (None, ["capability_list_invalid"])
 
 
-def test_every_implemented_code_is_exercised_by_a_parity_case():
+CANDIDATE = _load(FIXTURES / "candidate/product_topology.schema.yaml")
+
+
+def _leaves(value, path=()):
+    """The path of every scalar inside *value*."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            yield from _leaves(inner, (*path, key))
+    elif isinstance(value, list):
+        for index, inner in enumerate(value):
+            yield from _leaves(inner, (*path, index))
+    else:
+        yield path
+
+
+@pytest.mark.parametrize("part", sorted(ti.IMPLEMENTED_PARTS))
+def test_every_sentence_of_an_implemented_part_is_bound(part):
+    """Change any one scalar the resolver is bound by, or drop the part, and it is refused."""
+    keys = part.split(".")
+    consumed = set(_leaves(ti.candidate_parts(CANDIDATE)[part]))
+    assert consumed
+    # The value as the schema holds it: a shared part also has fields and rules of other subjects.
+    whole = CANDIDATE
+    for key in keys:
+        whole = whole[key]
+    bound = 0
+    for leaf in _leaves(whole):
+        schema = copy.deepcopy(CANDIDATE)
+        holder, path = schema, [*keys, *leaf]
+        for key in path[:-1]:
+            holder = holder[key]
+        value = holder[path[-1]]
+        holder[path[-1]] = f"{value} not"
+        found = ti.unimplemented_parts(schema)
+        assert found in ([], [part])
+        bound += found == [part]
+        if found == []:
+            assert part in ti.SHARED_PARTS
+            assert not any(word in str(value) for word in ("provider", "capabilit"))
+    assert bound == len(consumed)
+    dropped = copy.deepcopy(CANDIDATE)
+    holder = dropped
+    for key in keys[:-1]:
+        holder = holder[key]
+    del holder[keys[-1]]
+    assert ti.unimplemented_parts(dropped) == [part]
+
+
+def test_the_module_implements_the_names_the_candidate_text_uses():
+    providers = CANDIDATE["provider_input_resolution"]
+    roles = CANDIDATE["pattern_role_resolution"]
+    assert providers["evaluation"] == TIERS_REF
+    assert roles["source_fields"] == {
+        field: SOURCE_FIELD_OPERATORS[field][0] for field in ti.PLACEABLE_SOURCE_FIELDS
+    }
+    shape = CANDIDATE["entry_shapes"]["binding_requirement_list"]["fields"]
+    assert set(shape) == {"adapter_ref", *ti.ENTRY_INPUTS, "technology_ref"}
+    coordinate = CANDIDATE["entry_shapes"]["pattern_obligation_coordinate_list"]
+    assert tuple(coordinate["required"]) == ti.COORDINATE
+
+
+def test_every_code_of_the_candidate_is_exercised_by_a_parity_case():
     seen: set[str] = set()
     for answer in GOLDEN["cases"].values():
         seen |= {r["code"] for r in answer["refusals"]}
         seen |= {code for e in answer["entries"] for code in e["unresolved"]}
         if answer["port_capabilities_unjudged"]:
             seen.add("port_capabilities_unjudged")
-    assert seen == set().union(*ti.CODES.values())
+    assert seen == {
+        *CANDIDATE["provider_input_resolution"]["unresolved"],
+        *CANDIDATE["provider_input_resolution"]["refusals"],
+        *CANDIDATE["pattern_role_resolution"]["refusals"],
+    }
 
 
 def test_a_named_degradation_contract_the_product_does_not_resolve_accepts_nothing():

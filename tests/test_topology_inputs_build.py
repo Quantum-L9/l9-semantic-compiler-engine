@@ -688,42 +688,111 @@ def test_the_candidate_is_read_only_under_the_exact_gate_and_revision(store):
             )
 
 
+def _load_schema(where: Path, mutate) -> list[str]:
+    """The parts the loader refuses in the mutated candidate; empty when it accepts it."""
+    schema = yaml.safe_load(SCHEMA.read_text())
+    mutate(schema)
+    root, revision = _store(where, yaml.safe_dump(schema).encode())
+    try:
+        candidate_topology_inputs(
+            gate=GATE, authority_root=root, candidate_revision=revision
+        )
+    except InvalidSpec as refused:
+        return refused.diagnostics["differs_at"]
+    return []
+
+
+def _invert_optional_rule(schema):
+    block = schema["provider_input_resolution"]
+    said = "An optional capability never makes an entry"
+    assert said in block["optional_capabilities"]
+    block["optional_capabilities"] = block["optional_capabilities"].replace(
+        said, "An optional capability always makes an entry"
+    )
+
+
 @pytest.mark.parametrize(
     ("mutate", "at"),
     [
+        (_invert_optional_rule, "provider_input_resolution"),
+        (
+            lambda s: s["provider_input_resolution"]["refusals"].update(
+                server_version_invalid="server_version is a number."
+            ),
+            "provider_input_resolution",
+        ),
         (
             lambda s: s["provider_input_resolution"]["refusals"].pop(
                 "server_version_invalid"
             ),
-            "provider_input_resolution.refusals",
+            "provider_input_resolution",
         ),
         (
             lambda s: s["entry_shapes"]["port_binding_list"]["fields"].pop(
                 "pattern_role_refs"
             ),
-            "entry_shapes.port_binding_list.pattern_role_refs",
+            "entry_shapes.port_binding_list",
+        ),
+        (
+            lambda s: s["entry_shapes"]["port_binding_list"]["resolution"].append(
+                "required_capabilities_are_advisory"
+            ),
+            "entry_shapes.port_binding_list",
         ),
         (
             lambda s: s["pattern_role_resolution"]["source_fields"].update(
                 forbidden="forbidden_surface"
             ),
-            "pattern_role_resolution.source_fields",
+            "pattern_role_resolution",
         ),
         (
             lambda s: s["provider_input_resolution"].update(evaluation="other"),
-            "provider_input_resolution.evaluation",
+            "provider_input_resolution",
+        ),
+        (
+            lambda s: s["semantic_rules"].append(
+                "the_first_compatible_provider_binding_entry_is_selected"
+            ),
+            "semantic_rules",
+        ),
+        (
+            lambda s: s.update(
+                entry_order={"rule": "Provider entries are tried in order."}
+            ),
+            "entry_order",
+        ),
+        (
+            lambda s: s["properties"]["providers"]["fields"].update(
+                allowed="semantic_ref_list"
+            ),
+            "properties.providers",
         ),
     ],
 )
-def test_a_candidate_this_compiler_does_not_implement_is_refused(tmp_path, mutate, at):
-    schema = yaml.safe_load(SCHEMA.read_text())
-    mutate(schema)
-    root, revision = _store(tmp_path / "x", yaml.safe_dump(schema).encode())
-    with pytest.raises(InvalidSpec) as refused:
-        candidate_topology_inputs(
-            gate=GATE, authority_root=root, candidate_revision=revision
-        )
-    assert refused.value.diagnostics["differs_at"] == [at]
+def test_a_candidate_part_with_another_meaning_is_refused_by_name(tmp_path, mutate, at):
+    assert _load_schema(tmp_path / "x", mutate) == [at]
+
+
+def _without_behavior(schema):
+    """The behavior-contract fields the carried file also holds are no part of these inputs."""
+    del schema["interface_behavior"]
+    del schema["properties"]["contracts"]["fields"]["behavior"]
+    schema["semantic_rules"] = [
+        r for r in schema["semantic_rules"] if "behavior" not in r
+    ]
+
+
+def _with_unrelated(schema):
+    schema["properties"]["contracts"]["fields"]["other"] = "semantic_ref_list"
+    schema["entry_shapes"]["port_binding_list"]["fields"]["other_ref"] = "semantic_ref"
+    schema["entry_shapes"]["other_list"] = {"item_type": "string"}
+    schema["semantic_rules"].append("other_refs_resolve_through_their_owner")
+    schema["other_resolution"] = {"rule": "Another subject."}
+
+
+@pytest.mark.parametrize("mutate", [_without_behavior, _with_unrelated])
+def test_what_the_compiler_does_not_consume_never_refuses_a_candidate(tmp_path, mutate):
+    assert _load_schema(tmp_path / "x", mutate) == []
 
 
 def test_the_admitted_schema_is_not_the_candidate(tmp_path):
