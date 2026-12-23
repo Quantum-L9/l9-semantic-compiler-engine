@@ -937,18 +937,197 @@ def test_a_coordinate_that_names_no_code_still_blocks(monkeypatch):
 
 
 def test_a_port_no_surface_action_or_adapter_names_stays_optional(monkeypatch):
-    other = {**_SURFACE, "contract_ref": "l9.semantic-compiler.contract/other@1"}
+    # The canonical rule's own case: no surface at all, no action, no adapter. A declared surface
+    # that no inbound port serves is not this case: the binding's rule
+    # unresolved_contract_port_adapter_or_implementation_ref_fails_closed refuses it (below).
     built = _lower_surface_only(
-        _surface_only_dependency(monkeypatch, surfaces=[other]), v2=True
+        _surface_only_dependency(monkeypatch, surfaces=[]), v2=True
     )
     (port,) = built.implementation_ir["ports"]
     assert (port["required"], port["disposition"]) == (False, "unresolved")
     assert built.blockers == ()
-    # The canonical rule's own case is unchanged: no surface at all, no action, no adapter.
-    built = _lower_surface_only(
-        _surface_only_dependency(monkeypatch, surfaces=[]), v2=True
+
+
+_BOUND = "src/l9_semantic_compiler/engine/compiler.py::SemanticCompiler"
+_SERVED = "l9.semantic-compiler.contract/semantic-spec@1"
+_UNSERVED = {
+    "id": "spec_api",
+    "capability_ref": "l9.capability/semantic-compilation",
+    "contract_ref": _SERVED,
+}
+
+
+def _reseal(product, mutate):
+    from dataclasses import replace
+
+    from l9_semantic_compiler.passes.implementation import manifest_self_digest
+
+    manifest = yaml.safe_load(yaml.safe_dump(product.product_manifest))
+    mutate(manifest)
+    manifest["manifest_digest"] = manifest_self_digest(manifest)
+    return replace(product, product_manifest=manifest)
+
+
+def _outbound_only(manifest):
+    manifest["ports"]["outbound"] = [
+        {"port_ref": "l9.semantic-compiler.port/out", "contract_refs": [_SERVED]}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("surfaces", "mutate"),
+    [
+        ([_UNSERVED], None),
+        ([_UNSERVED], _outbound_only),
+        ([{**_UNSERVED, "contract_ref": "l9.nonexistent.contract/nope@9"}], None),
+        ([_SURFACE, _UNSERVED], None),
+        ([_UNSERVED, _SURFACE], None),
+    ],
+    ids=["unserved", "outbound_only", "unknown_contract", "second", "first"],
+)
+def test_a_public_surface_no_inbound_port_serves_is_refused_by_name(
+    monkeypatch, tmp_path, capsys, surfaces, mutate
+):
+    """F-229-1: as an interface action with no inbound port is; no IR and no receipt are made."""
+    from l9_semantic_compiler import cli
+    from l9_semantic_compiler.engine.errors import UnresolvedReference
+
+    product = _surface_only_dependency(
+        monkeypatch,
+        implementation_ref=_BOUND,
+        surfaces=[dict(s) for s in surfaces],
     )
-    assert built.implementation_ir["ports"][0]["required"] is False
+    if mutate is not None:
+        product = _reseal(product, mutate)
+    with pytest.raises(UnresolvedReference) as refused:
+        _lower_surface_only(product, v2=True)
+    (unserved,) = refused.value.diagnostics["surfaces"]
+    assert unserved["id"] == "spec_api"
+
+    monkeypatch.setattr(cli, "compile_product", lambda **_: product)
+    out = tmp_path / "out"
+    argv = ["implementation-build", "--output-dir", str(out)]
+    assert cli.main([*argv, "--target-binding", _DEPENDENCY_BINDING]) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert report["status"] == "refused"
+    assert report["diagnostics"]["surfaces"] == [unserved]
+    assert not out.exists() or not any(out.iterdir())
+
+
+def test_the_validator_names_a_surface_no_inbound_port_serves(monkeypatch):
+    from l9_semantic_compiler.passes.implementation import implementation_ir_violations
+    from l9_semantic_compiler.product.compiler import implementation_authority
+
+    product = _surface_only_dependency(monkeypatch, implementation_ref=_BOUND)
+    ir = _lower_surface_only(product, v2=True).implementation_ir
+    unserved = _surface_only_dependency(
+        monkeypatch, implementation_ref=_BOUND, surfaces=[_SURFACE, _UNSERVED]
+    )
+    details = [
+        v["detail"]
+        for v in implementation_ir_violations(
+            ir,
+            manifest=unserved.product_manifest,
+            resolved=unserved.resolved,
+            authority=implementation_authority(
+                "semantics.lock.yaml", target_binding=_DEPENDENCY_BINDING
+            ),
+            repo_root=ROOT,
+        )
+    ]
+    assert any("spec_api" in d and "no inbound port" in d for d in details)
+
+
+@pytest.mark.parametrize("order", [1, -1], ids=["declared", "reversed"])
+def test_every_surface_entry_is_counted_and_a_repeated_id_is_refused(
+    monkeypatch, order
+):
+    """F-229-2: neither the ids nor the order of the surfaces hides a port."""
+    from l9_semantic_compiler.engine.errors import AmbiguousSemantics
+    from l9_semantic_compiler.passes.implementation import (
+        required_ports,
+        surface_routes,
+    )
+
+    bound_port = "l9.semantic-compiler.port/spec"
+
+    def two_ports(manifest):
+        manifest["ports"]["inbound"].append(
+            {
+                "port_ref": bound_port,
+                "contract_refs": [_SERVED],
+                "implementation_ref": _BOUND,
+            }
+        )
+
+    def product(second_id):
+        surfaces = [dict(_SURFACE), {**_UNSERVED, "id": second_id}][::order]
+        return _reseal(
+            _surface_only_dependency(monkeypatch, surfaces=surfaces), two_ports
+        )
+
+    repeated = product(_SURFACE["id"])
+    assert len(surface_routes(repeated.product_manifest)) == 2
+    assert required_ports(repeated.product_manifest, public_surfaces=True) == {
+        _SURFACE_PORT,
+        bound_port,
+    }
+    with pytest.raises(AmbiguousSemantics) as refused:
+        _lower_surface_only(repeated, v2=True)
+    assert refused.value.diagnostics["surface_ids"] == [_SURFACE["id"]]
+    # Distinct ids: the unimplemented port is the blocker in both orders.
+    built = _lower_surface_only(product("spec_api"), v2=True)
+    assert [b["obligation_ref"] for b in built.blockers] == [_SURFACE_PORT]
+
+
+@pytest.mark.parametrize("key", ["id", "capability_ref", "contract_ref"])
+@pytest.mark.parametrize("value", [["x"], {"x": 1}, 7, "", " ", None])
+def test_a_surface_field_that_is_not_a_reference_is_a_typed_refusal(
+    monkeypatch, key, value
+):
+    from l9_semantic_compiler.engine.errors import UnsatisfiedPrecondition
+
+    product = _surface_only_dependency(
+        monkeypatch, implementation_ref=_BOUND, surfaces=[{**_SURFACE, key: value}]
+    )
+    with pytest.raises(UnsatisfiedPrecondition) as refused:
+        _lower_surface_only(product, v2=True)
+    (entry,) = refused.value.diagnostics["entries"]
+    assert (entry["index"], entry["not_a_reference"]) == (0, [key])
+
+
+# ── the admitted route says the binding's selection was not evaluated (F-229-4) ──────────────
+
+
+def test_the_admitted_route_states_that_selection_was_not_evaluated(
+    monkeypatch, tmp_path, capsys
+):
+    from l9_semantic_compiler import cli
+
+    product = _surface_only_dependency(monkeypatch, implementation_ref=_BOUND)
+
+    def typescript(manifest):
+        manifest["technology"] = {
+            "language_constraints": [
+                "technology_capabilities.yaml#technologies[typescript]"
+            ]
+        }
+
+    product = _reseal(product, typescript)
+    built = _lower_surface_only(product, v2=True)
+    stated = built.receipt["verification_basis"]["binding_selection"]
+    assert stated["status"] == "not_evaluated"
+    assert stated["binding_ref"] == _DEPENDENCY_BINDING
+
+    monkeypatch.setattr(cli, "compile_product", lambda **_: product)
+    argv = ["implementation-build", "--output-dir", str(tmp_path / "out")]
+    assert cli.main([*argv, "--target-binding", _DEPENDENCY_BINDING]) == 0
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert report["status"] == "realizable"
+    assert report["binding_selection"] == stated
+    # A v1 lowering keeps its receipt.
+    v1 = _lower_surface_only(product, v2=False)
+    assert "binding_selection" not in v1.receipt["verification_basis"]
 
 
 def test_v1_has_no_surface_field_and_its_required_rule_is_unchanged(monkeypatch):
@@ -973,7 +1152,7 @@ def test_the_validator_refuses_a_required_flag_that_ignores_the_surface(monkeypa
 
     product = _surface_only_dependency(monkeypatch)
     manifest = product.product_manifest
-    assert surface_routes(manifest) == {"compile_api": [_SURFACE_PORT]}
+    assert surface_routes(manifest) == [(_SURFACE, [_SURFACE_PORT])]
     assert required_ports(manifest) == set()
     assert required_ports(manifest, public_surfaces=True) == {_SURFACE_PORT}
     built = _lower_surface_only(product, v2=True)

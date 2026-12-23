@@ -2570,10 +2570,8 @@ def compile_product(
     tload, t = _normalized(topology_path, "topology")
     rload, r = _normalized(repository_path, "repository_spec")
     wload, w = _normalized(workflow_path, "workflow_spec")
-    if authority_root is None:
-        # Without an authority root the lock is consumed directly, so its absence is a refusal.
-        # With one, verify_product_lock judges the lock and an absent lock leaves it unresolved.
-        _require_declaration_input(authority_lock_path, "authority_lock")
+    # Without an authority root the lock is consumed directly, so an absent or malformed one is a
+    # refusal. With one, verify_product_lock judges the lock and either leaves it unresolved.
     lock_failures: list[str] = []
     if authority_root is not None:
         lock_failures = verify_product_lock(
@@ -2582,15 +2580,8 @@ def compile_product(
             repository_path=repository_path,
             authority_root=authority_root,
         )
-    try:
-        lock = _load_yaml_mapping(authority_lock_path, "semantics lock")
-    except (OSError, ValueError, yaml.YAMLError):
-        if authority_root is None:
-            raise
-        lock = {}
-    if lock_failures:
-        # A derived lock that failed verification is never consumed, whatever its shape.
-        lock = {}
+    # A derived lock that failed verification is never consumed, whatever its shape.
+    lock = {} if lock_failures else _load_authority_lock(authority_lock_path)
     lock_root = Path(authority_lock_path).resolve().parent
     repo_root = Path(repository_path).resolve().parent
 
@@ -3256,17 +3247,20 @@ class ImplementationBuild:
 def _load_authority_lock(authority_lock_path) -> dict:
     """The semantics lock as a mapping, or a typed refusal (never a traceback).
 
+    Every stage reads the lock through here; :func:`verify_product_lock` alone judges raw bytes.
+
     A missing or unreadable lock file refuses exactly as any other missing declaration input does
-    (:func:`_missing_declaration_input`); bytes that are not one YAML mapping are an invalid spec.
+    (:func:`_missing_declaration_input`); bytes that are not one YAML mapping, or an
+    ``authority``, ``current_global_sources`` or source entry that is not one, are an invalid spec.
     """
     _require_declaration_input(authority_lock_path, "authority_lock")
     try:
-        document = yaml.safe_load(Path(authority_lock_path).read_text())
+        document = safe_load_yaml(Path(authority_lock_path).read_text())
     except OSError:
         raise _missing_declaration_input(
             authority_lock_path, "authority_lock"
         ) from None
-    except (yaml.YAMLError, UnicodeDecodeError) as exc:
+    except ValueError as exc:
         raise InvalidSpec(
             "semantics lock is not parseable YAML",
             diagnostics={"authority_lock": str(authority_lock_path), "error": str(exc)},
@@ -3276,7 +3270,40 @@ def _load_authority_lock(authority_lock_path) -> dict:
             "semantics lock is not a mapping",
             diagnostics={"authority_lock": str(authority_lock_path)},
         )
+    authority = document.get("authority", {})
+    sources = (
+        authority.get("current_global_sources", {})
+        if isinstance(authority, dict)
+        else {}
+    )
+    entries = sources.items() if isinstance(sources, dict) else ()
+    malformed = [
+        field
+        for field, value in (
+            ("authority", authority),
+            ("authority.current_global_sources", sources),
+            *((f"authority.current_global_sources.{k}", v) for k, v in entries),
+        )
+        if not isinstance(value, dict)
+    ]
+    if malformed:
+        raise InvalidSpec(
+            "semantics lock fields are not mappings",
+            diagnostics={
+                "authority_lock": str(authority_lock_path),
+                "fields": malformed,
+            },
+        )
     return document
+
+
+def _authority_pins(authority: ImplementationAuthority) -> dict:
+    """The catalog pins of *authority*'s own revision: what a receipt over it names.
+
+    A historical replay names its replay coordinates, never the current pin's. A candidate
+    revision has no pin table; its receipt names the candidate catalogs itself.
+    """
+    return _catalog_pins_for_revision(authority.revision) or _CANONICAL_CATALOG_PINS
 
 
 def implementation_authority(
@@ -3491,6 +3518,20 @@ def candidate_implementation_authority(
     return ImplementationV2Candidate(authority, label)
 
 
+def _selection_not_evaluated(
+    authority: ImplementationAuthority, binding_ref: str
+) -> dict[str, Any] | None:
+    """The statement that *binding_ref*'s declared ``selection`` was not evaluated, else None."""
+    if "selection" not in (authority.binding(binding_ref) or {}):
+        return None
+    return {
+        "status": "not_evaluated",
+        "binding_ref": binding_ref,
+        "reason": "the implementation stage does not evaluate the binding's declared selection; "
+        "whether this binding is compatible with the product is not claimed",
+    }
+
+
 def compile_implementation(
     build: ProductBuild,
     *,
@@ -3562,12 +3603,13 @@ def compile_implementation(
     )
     blockers = tuple(realization_blockers(ir))
     selection_blocked = selection_blocks_realization(selection)
-    # The receipt names the catalogs actually consumed: the pins of the authority's own revision (a
-    # historical replay names its replay coordinates, never the current pin's), and the v2 contract
-    # in place of v1 when the admitted route lowered from it.
-    revision_pins = (
-        _catalog_pins_for_revision(authority.revision) or _CANONICAL_CATALOG_PINS
-    )
+    if candidate is None and authority.emits_v2:
+        # The admitted v2 route does not evaluate the binding's declared selection (ADR-0012), and
+        # its receipt says so: ``pass`` is a claim about the lowering, never about selection.
+        selection = _selection_not_evaluated(authority, target_binding)
+    # The receipt names the catalogs actually consumed: the pins of the authority's own revision,
+    # and the v2 contract in place of v1 when the admitted route lowered from it.
+    revision_pins = _authority_pins(authority)
     pins = {
         name: revision_pins.get(
             (
@@ -3625,7 +3667,8 @@ def compile_implementation(
             "semantic_rules_checked": len(authority.rules),
             "semantic_rules": "pass",
             "realization_blockers": [b["obligation_ref"] for b in blockers],
-            # Present only under the candidate route, for a binding that declares a selection.
+            # Present only for a binding that declares a selection: its evaluation under the
+            # candidate route, or the statement that the admitted v2 route did not evaluate it.
             **({"binding_selection": selection} if selection is not None else {}),
         },
         compiler_version=SemanticCompiler.version,
@@ -3940,9 +3983,7 @@ def compile_node(
         },
         repo_root,
     )
-    upstream = upstream_authority(
-        _load_yaml_mapping(authority_lock_path, "semantics lock")
-    )
+    upstream = upstream_authority(_load_authority_lock(authority_lock_path))
     package = payload["package"]
     node_facts = {
         "package": package,
@@ -4045,8 +4086,8 @@ def compile_node(
                         "digest": implementation.receipt["receipt_digest"],
                     },
                     {
-                        "ref": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][0],
-                        "digest": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][2],
+                        "ref": _authority_pins(authority)[_BINDING_CATALOG][0],
+                        "digest": _authority_pins(authority)[_BINDING_CATALOG][2],
                     },
                     # The exact behavior dependency closure the IR was validated against, so a
                     # changed behavior-contract digest changes this receipt's inputs.
@@ -4288,7 +4329,7 @@ def _documents_for(
     lock does not bind leaves it ``unresolved``. Declared product prose is read (and refused when
     malformed) before any document is planned.
     """
-    lock = _load_yaml_mapping(authority_lock_path, "semantics lock")
+    lock = _load_authority_lock(authority_lock_path)
     kinds = _pinned_catalog(
         lock, Path(authority_lock_path).resolve().parent, _PRODUCT_KIND_CATALOG
     )
@@ -4390,9 +4431,7 @@ def compile_repo_contracts(
     )
     repository = product.repository_ir.get("payload") or {}
     manifest = product.product_manifest
-    upstream = upstream_authority(
-        _load_yaml_mapping(authority_lock_path, "semantics lock")
-    )
+    upstream = upstream_authority(_load_authority_lock(authority_lock_path))
     contracts, unknowns = repository_contract_documents(
         repository,
         manifest,
