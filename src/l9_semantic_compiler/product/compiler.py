@@ -67,6 +67,7 @@ from ..passes.implementation import (
     binding_consumes_ir_v2,
     implementation_ir_violations,
     lower_implementation_ir,
+    manifest_public_surfaces,
     realization_blockers,
     select_declared_binding,
 )
@@ -3288,6 +3289,8 @@ _IMPLEMENTATION_RESIDUALS_FILE = "implementation-residuals.yaml"
 _IMPLEMENTATION_RESIDUALS_SCHEMA = "l9.semantic-compiler.implementation-residuals/v1"
 _COMPILER_OWNED = "compiler_owned_not_admitted"
 _RESIDUAL_RESULT = "unresolved"
+# The Stage 14 receipt's verification_basis entry that names the document and its digest.
+_RESIDUALS_BASIS = "residual_obligations"
 
 
 @dataclass(frozen=True)
@@ -3297,8 +3300,8 @@ class ImplementationBuild:
     blockers: tuple[dict, ...]
     # ADR-0013: what the WorkflowSpec leaves to the product (pass bodies, guard predicates, signal
     # routing, input bindings, prose transition rules, the outcome classifier). None only when the
-    # product build carried no lowered workflow. Evidence beside the IR: it is not part of the IR,
-    # of the receipt or of ``realizable``, and it is never counted as realized.
+    # product build carried no lowered workflow. Evidence beside the IR: it is not part of the IR
+    # or of ``realizable``, and it is never counted as realized; the receipt names its digest only.
     residuals: dict | None = dataclass_field(default=None, compare=False)
 
     @property
@@ -3345,6 +3348,8 @@ def implementation_residuals(build: ProductBuild, ir: Mapping[str, Any]) -> dict
             "passes": len(lowered["passes"]),
             "pass_body_seams": [seam["id"] for seam in residual_seams(lowered)],
             "unreachable_states": list(lowered["unreachable_states"]),
+            # The limit of this account: what the lowering does not read is named, not judged.
+            "sections_not_covered": list(lowered["sections_not_covered"]),
             "publication": {
                 "status": "refused",
                 "refusal": UNLICENSED_PROJECTION,
@@ -3379,6 +3384,10 @@ def residuals_summary(residuals: Mapping[str, Any] | None) -> dict[str, Any] | N
         "by_kind": dict(residuals["summary"]["by_kind"]),
         "unreachable_states": list(
             residuals["workflow_lowering"]["unreachable_states"]
+        ),
+        # ``total`` counts what the lowering reads; the document names what it does not.
+        "sections_not_covered": len(
+            residuals["workflow_lowering"]["sections_not_covered"]
         ),
     }
 
@@ -3621,6 +3630,47 @@ def candidate_implementation_authority(
     return ImplementationV2Candidate(authority, label)
 
 
+def require_public_surfaces_resolved(build: ProductBuild, repository_path) -> None:
+    """Refuse a declared public surface whose contract or capability the product does not have.
+
+    Judged where a surface is published, not in Stage 14, which only carries it into the IR.
+    A surface is published API, so its coordinates resolve as a port's do (:func:`_resolved_ports`):
+    the contract through the product's own authoritative sources, the capability through the
+    topology's declared capabilities. An entry that lacks a key is refused by the ImplementationIR
+    contract itself (``malformed_public_surfaces``) and is not judged here.
+    """
+    surfaces = manifest_public_surfaces(build.product_manifest)
+    if not isinstance(surfaces, list) or not surfaces:
+        return
+    index = (
+        build.target_contract_index
+        if build.target_contract_index_known
+        else _target_contract_index(
+            build.repository_ir.get("payload") or {},
+            Path(repository_path).resolve().parent,
+        )
+    )
+    known = {
+        "contract_ref": set(index or ()),
+        "capability_ref": _declared_capability_refs(
+            build.product_manifest.get("capabilities") or {}
+        ),
+    }
+    unresolved = [
+        {"surface": surface.get("id"), "field": key, "ref": surface[key]}
+        for surface in surfaces
+        if isinstance(surface, Mapping)
+        for key, refs in known.items()
+        if key in surface and not (_explicit_ref(surface[key]) and surface[key] in refs)
+    ]
+    if unresolved:
+        raise UnresolvedReference(
+            "a public programmatic surface names a contract or capability the product does not "
+            "have: " + ", ".join(sorted({str(u["surface"]) for u in unresolved})),
+            diagnostics={"unresolved": unresolved},
+        )
+
+
 def compile_implementation(
     build: ProductBuild,
     *,
@@ -3738,6 +3788,7 @@ def compile_implementation(
             },
         ]
         governing["pending_admission"] = copy.deepcopy(candidate.label)
+    residuals = implementation_residuals(build, ir)
     receipt = emit_receipt(
         subject_ref=str(manifest["product"]["id"]),
         operation=_IMPLEMENTATION_OPERATION,
@@ -3756,6 +3807,18 @@ def compile_implementation(
             "realization_blockers": [b["obligation_ref"] for b in blockers],
             # Present only under the candidate route, for a binding that declares a selection.
             **({"binding_selection": selection} if selection is not None else {}),
+            # The document written beside the IR, bound here so that a missing or replaced one
+            # fails verification (verify_implementation_build).
+            **(
+                {
+                    _RESIDUALS_BASIS: {
+                        "ref": residuals["schema"],
+                        "digest": residuals["document_digest"],
+                    }
+                }
+                if residuals is not None
+                else {}
+            ),
         },
         compiler_version=SemanticCompiler.version,
     )
@@ -3763,7 +3826,7 @@ def compile_implementation(
         ir,
         normalize(asdict(receipt)),
         blockers,
-        residuals=implementation_residuals(build, ir),
+        residuals=residuals,
     )
 
 
@@ -3843,6 +3906,9 @@ def verify_implementation_build(
 ) -> dict:
     """The written IR still has the exact bytes its receipt claims; an altered IR fails closed.
 
+    So does a residuals document the receipt names when it is missing, altered or replaced. A
+    receipt written before the receipt named it claims none.
+
     A pending-admission (candidate v2) build is refused unless the caller is the gated writer
     itself, re-reading what it just wrote.
     """
@@ -3860,7 +3926,16 @@ def verify_implementation_build(
         )
     if not allow_pending_admission:
         refuse_pending_admission(ir, receipt)
-    read_implementation_residuals(out, ir)
+    residuals = read_implementation_residuals(out, ir)
+    named = (receipt.get("verification_basis") or {}).get(_RESIDUALS_BASIS)
+    if named is not None:
+        expected = named.get("digest")
+        observed = (residuals or {}).get("document_digest")
+        if observed != expected:
+            raise RevisionMismatch(
+                "implementation residuals are missing or are not the document the receipt names",
+                diagnostics={"claimed": expected, "observed": observed},
+            )
     return ir
 
 
@@ -4389,6 +4464,7 @@ def compile_package(
     Product source is read and verified, never written: only ``pyproject.toml`` and the import
     package's ``__init__`` module are generated, plus the evidence of this stage.
     """
+    require_public_surfaces_resolved(product, repository_path)
     ir = implementation.implementation_ir
     target = ir.get("target") if isinstance(ir, Mapping) else None
     binding_ref = target.get("binding_ref") if isinstance(target, Mapping) else None
