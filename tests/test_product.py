@@ -2777,6 +2777,8 @@ def _canonical_authority_store(tmp_path, omit=(), forge=None, corrupt=()):
         "solver_catalog.yaml",
         "law_ir.schema.yaml",
         "port_obligation_ir.schema.yaml",
+        "architecture_patterns.yaml",
+        "derivation_profiles.yaml",
     ):
         if name in omit:
             continue
@@ -2890,11 +2892,15 @@ def test_derived_lock_binds_only_the_target_applicable_authority(tmp_path):
     # A Node without an exception claim: no dependency archetypes, no registry, and nothing of the
     # compiler's self-host lock (assumed-admitted bundle, conformance profile, state boundary,
     # repository ledgers, informational blob-only entries).
-    # docs/adr/0015: beside the applicable catalogs, the lock carries the whole stage-profile group.
+    # docs/adr/0015 and 0017: beside the applicable catalogs, the lock carries the whole stage-profile
+    # group and the whole pattern-derivation group.
     assert set(authority["current_global_sources"]) == {
         *_STATE_CATALOGS,
         "compilation_profiles.yaml",
         "solver_catalog.yaml",
+        "architecture_patterns.yaml",
+        "derivation_profiles.yaml",
+        "port_obligation_ir.schema.yaml",
     }
     for name, source in authority["current_global_sources"].items():
         assert source["path"] == f"authority/{name}"

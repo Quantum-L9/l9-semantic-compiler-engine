@@ -15,8 +15,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from test_implementation import _BINDING, _compile, _rewrite_topology
-from test_implementation import _state as _specimen
+from test_implementation import _BINDING, _compile, _rewrite_topology, _state
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.errors import (
@@ -28,8 +27,6 @@ from l9_semantic_compiler.engine.solver_profile import (
     FAIL,
     INVALID,
     PASS,
-    SOLVER_PROFILE_AUTHORITY_REVISION,
-    SOLVER_PROFILE_CATALOG_PINS,
     UNKNOWN,
 )
 from l9_semantic_compiler.passes.pattern_port_obligations import (
@@ -71,27 +68,6 @@ ENTRY = {
     "deployment_profile": "replica_set",
     "server_version": "9.0",
 }
-
-
-def _state(tmp_path: Path) -> dict:
-    """The specimen, with the stage profile in its lock: without it no stage is known mandatory."""
-    args = _specimen(tmp_path)
-    path = Path(args["authority_lock_path"])
-    lock = yaml.safe_load(path.read_text())
-    sources = lock["authority"]["current_global_sources"]
-    for name, (_, blob, semantic, sha256) in SOLVER_PROFILE_CATALOG_PINS.items():
-        sources.setdefault(
-            name,
-            {
-                "source_revision": SOLVER_PROFILE_AUTHORITY_REVISION,
-                "path": str(Path("tests/fixtures/solver_profile", name).resolve()),
-                "blob_sha": blob,
-                "semantic_digest": semantic,
-                "sha256": sha256,
-            },
-        )
-    path.write_text(yaml.safe_dump(lock, sort_keys=False))
-    return args
 
 
 def _git(root: Path, *argv: str) -> str:
@@ -470,7 +446,7 @@ def test_a_replay_lock_derives_and_judges_under_its_own_revision(tmp_path, candi
             sources[name].update(
                 path=str(carried), blob_sha=blob, semantic_digest=semantic
             )
-    args = _specimen(tmp_path)
+    args = _state(tmp_path)
     _declare(args)
     found = topology_semantics(
         yaml.safe_load(Path(args["topology_path"]).read_text()),
@@ -490,7 +466,7 @@ def test_a_replay_lock_derives_and_judges_under_its_own_revision(tmp_path, candi
 
 def test_an_ir_the_pinned_schema_rejects_is_never_placed(tmp_path, candidate):
     """The schema stands in for any pin: whichever one the lock names is the one that decides."""
-    args = _specimen(tmp_path)
+    args = _state(tmp_path)
     _declare(args)
     lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
 
@@ -514,7 +490,7 @@ def test_an_ir_the_pinned_schema_rejects_is_never_placed(tmp_path, candidate):
 
 
 def test_a_lock_without_the_derivation_catalogs_says_so_and_builds(tmp_path):
-    args = _specimen(tmp_path)
+    args = _state(tmp_path)
     path = Path(args["authority_lock_path"])
     lock = yaml.safe_load(path.read_text())
     for name in PATTERN_DERIVATION_CATALOG_PINS:

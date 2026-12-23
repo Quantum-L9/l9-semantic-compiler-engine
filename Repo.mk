@@ -79,6 +79,8 @@ REPO_TEST_SLOW += tests/test_node_lifecycle.py
 REPO_TEST_SLOW += tests/test_node_repo_contracts.py
 # Expense, 35.5 s: dependency package: Stages 13-15 through the CLI (package-build) on a synthetic product; one case builds a wheel and installs it into a fresh venv.
 REPO_TEST_SLOW += tests/test_package_build.py
+# Expense, 18.4 s: pattern-derivation lock group: a node and a dependency compiled under three locks each.
+REPO_TEST_SLOW += tests/test_pattern_derivation_lock.py
 # Expense, 28.6 s: end-to-end product: source-class dispatch over compiled products.
 REPO_TEST_SLOW += tests/test_payload_validation_protocol.py
 # Expense, 16.8 s: end-to-end product: per-class conformance profiles and fixture cases.

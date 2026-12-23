@@ -132,6 +132,7 @@ from ..passes.packaging import (
     require_packaging_mode,
     verify_included_sources,
 )
+from ..passes.pattern_port_obligations import PATTERN_DERIVATION_CATALOG_PINS
 from ..passes.plan import construct_artifact_plan
 from ..passes.product_authored_source import (
     product_authored_active,
@@ -269,8 +270,11 @@ _CANONICAL_CATALOG_PINS = {
     # Their one pin table is engine/solver_profile.py; the coordinates are read from it, never
     # restated.
     **{name: pin[:3] for name, pin in SOLVER_PROFILE_CATALOG_PINS.items()},
+    # Pattern-derivation authority (docs/adr/0017): architecture_patterns.yaml and
+    # derivation_profiles.yaml, read from their one pin table in passes/pattern_port_obligations.py.
+    **{name: pin[:3] for name, pin in PATTERN_DERIVATION_CATALOG_PINS.items()},
     # l9.schema/law-ir@1 (first admitted by v3.62.0) and l9.schema/port-obligation-ir@1. Pinned so
-    # the passes that consume them read verified bytes; no product lock carries either yet.
+    # the passes that consume them read verified bytes; no product lock carries the first yet.
     _LAW_IR_SCHEMA_CATALOG: (
         "l9.schema/law-ir@1",
         "69e718c7ba0fcb599801078c4c9512a190fafb90",
@@ -286,10 +290,13 @@ _CANONICAL_CATALOG_PINS = {
 # Lock sources a derived product lock may carry beyond the applicable catalogs, in groups that are
 # whole or absent. generate_product_lock writes every group; verify_product_lock verifies a carried
 # group exactly as an applicable catalog and refuses a partial one, and a lock without it stays
-# valid: a lock derived before the group existed keeps verifying, and compiles with the stage
-# profile unresolved, reported per stage as profile_unresolved (docs/adr/0015).
+# valid: a lock derived before the group existed keeps verifying, and compiles with what the group
+# carries unresolved and reported as such. The stage profile (docs/adr/0015): every stage verdict is
+# profile_unresolved. The pattern derivation (docs/adr/0017): the obligation record names the
+# catalog the lock does not pin, and no obligation is derived.
 _OPTIONAL_LOCK_CATALOG_GROUPS: tuple[frozenset[str], ...] = (
     frozenset(SOLVER_PROFILE_CATALOG_PINS),
+    frozenset({*PATTERN_DERIVATION_CATALOG_PINS, _PORT_OBLIGATION_IR_SCHEMA_CATALOG}),
 )
 
 # Historical replay pins: for each prior canonical revision whose derived locks this compiler still
@@ -366,7 +373,9 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
 # Catalogs a historical replay revision never resolves, because this compiler first pinned them at
 # a later revision. A replay lock carries no such source; one that names it anyway (for example the
 # current bytes relabelled with a historical revision) resolves nothing, so a replay keeps exactly
-# the outputs it had when its revision was current.
+# the outputs it had when its revision was current. The pattern-derivation loader replays its own two
+# catalogs where they are byte-identical (passes/pattern_port_obligations.py REPLAY_REVISIONS); what
+# it derives is evidence beside the build, never one of those outputs.
 _REPLAY_UNPINNED_CATALOGS = {
     revision: frozenset(
         {
@@ -374,6 +383,7 @@ _REPLAY_UNPINNED_CATALOGS = {
             _LAW_IR_SCHEMA_CATALOG,
             _PORT_OBLIGATION_IR_SCHEMA_CATALOG,
             *SOLVER_PROFILE_CATALOG_PINS,
+            *PATTERN_DERIVATION_CATALOG_PINS,
         }
     )
     for revision in _HISTORICAL_REPLAY_CATALOG_PINS
