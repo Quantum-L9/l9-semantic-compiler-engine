@@ -1283,14 +1283,17 @@ def test_an_object_of_another_package_is_annotated_as_the_formatter_lays_it_out(
         )
 
     args = sbn.write_product(tmp_path / "p", "slots", repository=repository)
-    write_node_build(_build_node(args, store), tmp_path / "node")
-    (asgi,) = (tmp_path / "node/src").glob("*/asgi.py")
-    source = asgi.read_text()
-    assert (
-        "obj_options_of_the_clock: Any = _Construct_options_of_the_clock(\n" in source
-    )
-    artifacts = {f"src/generated/{n}.py": source.encode() for n in ("__init__", "asgi")}
-    _assert_core_preset_accepts(_lay_out(tmp_path, artifacts), "generated")
+    node = _build_node(args, store)
+    write_node_build(node, tmp_path / "node")
+    package = node.manifest["package"]
+    source = (tmp_path / f"node/src/{package}/asgi.py").read_text()
+    declared = "obj_options_of_the_clock: Any = _Construct_options_of_the_clock("
+    assert f"    {declared}\n" in source
+    artifacts = {
+        p.relative_to(tmp_path / "node").as_posix(): p.read_bytes()
+        for p in (tmp_path / "node/src").rglob("*.py")
+    }
+    _assert_core_preset_accepts(_lay_out(tmp_path, artifacts), package)
 
 
 def _two_clocks(root: Path, first: str, second: str) -> dict[str, Path]:
