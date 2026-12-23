@@ -17,6 +17,7 @@ from typing import Any
 
 from ..engine.canonical import digest
 from ..engine.errors import (
+    InvalidSpec,
     SemanticCompilerError,
     StructuralValidationFailed,
     UnresolvedReference,
@@ -46,6 +47,7 @@ from ..passes.topology_inputs import (
     names_a_provider,
     resolve_pattern_roles,
     resolve_providers,
+    unreadable_inputs,
 )
 from ..passes.validate import schema_violations
 
@@ -111,6 +113,13 @@ def topology_semantics(
 
     *problem* says why it does not.
     """
+    if candidate is not None and (problems := unreadable_inputs(topology)):
+        # Only under the gate: without it nothing here reads these sections, and the pinned schema
+        # check of the build judges them.
+        raise InvalidSpec(
+            "the topology declares an input of the provider and role check in another shape",
+            diagnostics={"problems": problems},
+        )
     # The obligation record holds a decision made from a candidate field exactly when a role is
     # declared; otherwise it is the record of a build without the gate.
     roles_candidate = candidate if declares_pattern_roles(topology) else None
