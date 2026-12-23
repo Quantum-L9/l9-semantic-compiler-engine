@@ -798,6 +798,11 @@ class SemanticCompiler:
         registry = registry or SemanticRegistry()
         passes = tracker["passes"]
         req = {"authorized": request.authorized, "outputs": request.outputs}
+        structural = self.structural_candidate
+        # What every receipt and provenance of a compile under the gate carries.
+        candidate_label = (
+            {"pending_admission": structural.label} if structural is not None else {}
+        )
         stage_session = StageCheckpointSession(
             profile=request.resume_profile,
             semantic_spec_ref=request.semantic_spec_ref,
@@ -809,6 +814,7 @@ class SemanticCompiler:
             target_observation_profile=request.target_observation_profile,
             authority_revision=self.authority_revision,
             compiler_version=self.version,
+            pending_admission=candidate_label.get("pending_admission"),
         )
         tracker["stage_session"] = stage_session
 
@@ -892,7 +898,6 @@ class SemanticCompiler:
                 )
             return ArtifactPlan(value["schema"], tuple(artifacts))
 
-        structural = self.structural_candidate
         enforcing_binding = structural.binding if structural is not None else None
 
         def p0():
@@ -1285,9 +1290,8 @@ class SemanticCompiler:
             "authority_revision": self.authority_revision,
             "binding_chains": [list(c) for c in chains],
             "incremental": snapshot_coordinates(snapshot),
+            **candidate_label,
         }
-        if structural is not None:
-            governing["pending_admission"] = structural.label
         prior_receipt_digest = (prior_receipt or {}).get("receipt_digest")
         if prior_receipt_digest:
             governing["prior_receipt_digest"] = prior_receipt_digest
@@ -1303,6 +1307,12 @@ class SemanticCompiler:
                 "evaluated_artifacts": [],
                 "skipped_artifacts": [],
             }
+            if structural is not None:
+                # How much of the contract the inherited check covered, as its receipt states it.
+                judged = prior_receipt["verification_basis"]["semantic_equivalence"]
+                no_change_equivalence["enforcement_self_check"] = judged.get(
+                    "enforcement_self_check"
+                )
             receipt = self._at(
                 tracker,
                 "P16.receipt_and_provenance",
@@ -1348,6 +1358,7 @@ class SemanticCompiler:
                 "profile": request.compilation_profile,
                 "binding_chains": [list(c) for c in chains],
                 "output_digest": out_digest,
+                **candidate_label,
                 "recovery": recovery,
                 "no_change": True,
                 "incremental": {
@@ -1555,11 +1566,7 @@ class SemanticCompiler:
             "binding_chains": [list(c) for c in chains],
             "output_digest": out_digest,
             **({"pinned_inputs": pinned_inputs} if pinned_inputs else {}),
-            **(
-                {"pending_admission": structural.label}
-                if structural is not None
-                else {}
-            ),
+            **candidate_label,
             "recovery": recovery,
             "target_observation": asdict(target_observation),
             "incremental": {

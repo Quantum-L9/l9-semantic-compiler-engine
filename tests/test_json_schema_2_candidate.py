@@ -190,6 +190,48 @@ def compiled(tmp_path, candidate):
     return again
 
 
+def test_a_no_change_result_says_what_the_first_result_said(compiled, candidate):
+    """Its provenance had no label, and nothing in it told how much the self-check had covered."""
+    first = compiled(candidate, equivalence_mode="EXACT")
+    assert first.status == "succeeded"
+    unchanged = compiled(candidate)
+    assert unchanged.status == "no_change"
+    for result in (first, unchanged):
+        assert result.provenance["pending_admission"] == candidate.label
+        assert result.receipt.governing_coordinates["pending_admission"] == (
+            candidate.label
+        )
+    stated = [
+        result.receipt.verification_basis["semantic_equivalence"][
+            "enforcement_self_check"
+        ]
+        for result in (first, unchanged)
+    ]
+    assert stated[0] == stated[1]
+    assert stated[0]["schema"]["coverage"]["whole_contract"] is True
+
+
+def test_every_stage_receipt_under_the_gate_is_labelled(tmp_path, candidate):
+    resume = {"enabled": True, "mode": "reuse", "store_root": str(tmp_path / "ledger")}
+    request = support.request(_SPECIMEN, tmp_path / "out", resume_profile=resume)
+    assert not _compile(candidate, request).provenance["recovery"]["stage_reuse"]
+    receipts = [
+        checkpoint["stage_receipt"]
+        for path in (tmp_path / "ledger").rglob("*.yaml")
+        if (checkpoint := yaml.safe_load(path.read_text())).get("stage_receipt")
+    ]
+    assert len(receipts) > 5
+    for receipt in receipts:
+        label = receipt["governing_coordinates"].get("pending_admission")
+        assert label == candidate.label, receipt["stage"]
+    assert _compile(candidate, request).provenance["recovery"]["stage_reuse"]
+    # A stage that states another candidate revision is not this one's evidence.
+    other = replace(
+        candidate, label={**candidate.label, "candidate_authority_revision": "0" * 40}
+    )
+    assert not _compile(other, request).provenance["recovery"]["stage_reuse"]
+
+
 @pytest.mark.parametrize("changed", ["grammar", "binding"])
 def test_a_changed_meaning_makes_the_schema_stale(compiled, candidate, changed):
     """The loader refuses both texts today. A compiler that accepts both must still not reuse."""

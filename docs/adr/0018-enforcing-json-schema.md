@@ -40,8 +40,9 @@ reach this today: P9 refuses @1 because its source IR is never produced.
   compile inherits the verdict that validator produced.
 - The keyword of each construct comes from the catalog entry. The code holds only how a value is
   rendered.
-- The receipt and the provenance carry the label `admitted: false`. The schema file itself carries
-  only the digest reference the binding defines.
+- The receipt and the provenance of every result under the gate carry the label `admitted: false`, a
+  no-change result and the receipt of each stage included. A stage recorded for another candidate
+  revision is not reused. The schema file itself carries only the digest reference the binding defines.
 
 ### 3. A schema weaker than its contract is never emitted
 
