@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -68,12 +68,14 @@ from .product.behavior_candidate import (
     candidate_behavior_authority,
 )
 from .product.birth_closure import (
+    birth_closure_outputs,
     clear_birth_closure,
     compile_birth_closure,
     write_birth_closure,
 )
 from .product.compiler import (
     ImplementationV2Candidate,
+    _load_authority_lock,
     candidate_implementation_authority,
     check_repo_contracts,
     clear_implementation_build,
@@ -88,6 +90,7 @@ from .product.compiler import (
     generate_product_lock,
     implementation_authority,
     implementation_v2_gate,
+    require_public_surface_capabilities,
     residuals_summary,
     verify_node_build,
     write_implementation_build,
@@ -241,6 +244,55 @@ def _require_node_inputs(inputs: dict, source_root: str | None) -> None:
         )
 
 
+def _claim_output(
+    args, out: Path, stages: Mapping[str, Callable[[], None] | None]
+) -> dict | None:
+    """Clear every earlier run's evidence under *out*; the refusal when *out* meets the source tree.
+
+    *stages* maps each entry the command writes to the call that clears it, if it has any; a call
+    removes nothing outside its own entry. An entry that is the product source root, lies in it or
+    contains it is refused: generated files could shadow or overwrite product source. So is one that
+    holds an input the caller names. Such an entry is never cleared either, but every other one is,
+    so no refusal leaves a passing receipt behind. Callers run this before they resolve an input,
+    because resolving one can already refuse.
+    """
+    root = Path(args.source_root or "")
+    spec = root / (args.repository_spec or NODE_INPUT_FILES["repository_spec"])
+    sources = {spec.resolve().parent}
+    if args.source_root:
+        sources.add(root.resolve())
+    inputs = {
+        (root / value).resolve()
+        for value in (getattr(args, name) for name in NODE_INPUT_FILES)
+        if value
+    }
+    if args.authority_root:
+        inputs.add(Path(args.authority_root).resolve())
+    met = []
+    for name, clear in stages.items():
+        stage = (out / name).resolve()
+        if any(
+            stage == source or source in stage.parents or stage in source.parents
+            for source in sources
+        ) or any(stage == held or stage in held.parents for held in inputs):
+            met.append(name)
+        elif clear is not None:
+            clear()
+    if not met:
+        return None
+    return {
+        "status": "refused",
+        "typed_failure": OutputPathForbidden.code,
+        "message": f"{args.cmd} output must not be, contain or lie in the product source tree "
+        "or hold an input",
+        "diagnostics": {
+            "output_dir": str(out),
+            "meets_source_root": met,
+            "source_root": sorted(str(source) for source in sources),
+        },
+    }
+
+
 def _input_label(path: Path, root: Path | None) -> str:
     """The input as the caller can find it: relative to ``--source-root`` when it lies under it."""
     resolved = path.resolve()
@@ -371,7 +423,7 @@ def _strict_birth_ready(
     # Compare *before* persisting anything: a mismatch is a refusal, and a refusal must not leave
     # a closure on disk that reads as evidence for an artifact this command did not produce.
     if bound != written_:
-        clear_birth_closure(out)
+        clear_birth_closure(out, product_root=repo_root)
         raise RevisionMismatch(
             "the closure bound a different node artifact than this command wrote",
             diagnostics={"written": written_, "closure": bound},
@@ -1091,6 +1143,10 @@ def main(argv=None):
             report["files"].append(
                 str(Path(args.output_dir) / "implementation-residuals.yaml")
             )
+        selection = built.receipt["verification_basis"].get("binding_selection")
+        if candidate is None and selection is not None:
+            # "realizable" never reads as "this binding was found compatible" (ADR-0012).
+            report["binding_selection"] = selection
         label = candidate.label if candidate else product.topology_inputs_label
         if label is not None:
             # Only under a gate, so default output is unchanged. Never "realizable": a candidate
@@ -1112,30 +1168,24 @@ def main(argv=None):
         return 0 if built.realizable else 2
     if args.cmd == "node-build":
         out = Path(args.output_dir)
+        forbidden = _claim_output(
+            args,
+            out,
+            {
+                "product": None,
+                "implementation": lambda: clear_implementation_build(
+                    out / "implementation"
+                ),
+                "node": lambda: clear_node_build(out / "node"),
+                **birth_closure_outputs(out),
+            },
+        )
+        if forbidden is not None:
+            print(yaml.safe_dump(forbidden, sort_keys=True))
+            return 2
         try:
             inputs = _node_inputs(args)
-        except SemanticCompilerError as exc:
-            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
-            return 2
-        repo_root = inputs["repository_spec"].resolve().parent
-        if out.resolve() == repo_root or repo_root in out.resolve().parents:
-            # Output inside the product source tree could shadow or overwrite bound code.
-            print(
-                yaml.safe_dump(
-                    {
-                        "status": "refused",
-                        "typed_failure": OutputPathForbidden.code,
-                        "message": "node-build output must not be inside the product source tree",
-                    },
-                    sort_keys=True,
-                )
-            )
-            return 2
-        # A refusal must never leave an earlier run's evidence claiming this directory passed.
-        clear_implementation_build(out / "implementation")
-        clear_node_build(out / "node")
-        clear_birth_closure(out)
-        try:
+            repo_root = inputs["repository_spec"].resolve().parent
             _require_node_inputs(inputs, args.source_root)
         except SemanticCompilerError as exc:
             print(yaml.safe_dump(_refusal(exc), sort_keys=True))
@@ -1264,20 +1314,14 @@ def main(argv=None):
         return _package_build_command(args)
     if args.cmd == "birth-closure":
         out = Path(args.output_dir)
+        # A refusal must never leave an earlier run's closure claiming this product has one.
+        forbidden = _claim_output(args, out, birth_closure_outputs(out))
+        if forbidden is not None:
+            print(yaml.safe_dump(forbidden, sort_keys=True))
+            return 2
         try:
             inputs = _node_inputs(args)
-        except SemanticCompilerError as exc:
-            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
-            return 2
-        repo_root = inputs["repository_spec"].resolve().parent
-        try:
-            if out.resolve() == repo_root or repo_root in out.resolve().parents:
-                raise OutputPathForbidden(
-                    "birth-closure output must not be inside the product source tree",
-                    diagnostics={"output_dir": str(out)},
-                )
-            # A refusal must never leave an earlier run's closure claiming this product has one.
-            clear_birth_closure(out)
+            repo_root = inputs["repository_spec"].resolve().parent
             _require_node_inputs(inputs, args.source_root)
             gate = {
                 "gate": args.pending_admission_gate,
@@ -1479,30 +1523,23 @@ def main(argv=None):
 def _package_build_command(args) -> int:
     """Stages 13-15 for a target binding that declares an installable package (ADR-0013)."""
     out = Path(args.output_dir)
-    try:
-        inputs = _node_inputs(args)
-    except SemanticCompilerError as exc:
-        print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+    forbidden = _claim_output(
+        args,
+        out,
+        {
+            "product": None,
+            "implementation": lambda: clear_implementation_build(
+                out / "implementation"
+            ),
+            "package": lambda: clear_package_build(out / "package"),
+        },
+    )
+    if forbidden is not None:
+        print(yaml.safe_dump(forbidden, sort_keys=True))
         return 2
-    repo_root = inputs["repository_spec"].resolve().parent
-    if out.resolve() == repo_root or repo_root in out.resolve().parents:
-        # Output inside the product source tree could shadow or overwrite bound code.
-        print(
-            yaml.safe_dump(
-                {
-                    "status": "refused",
-                    "typed_failure": OutputPathForbidden.code,
-                    "message": "package-build output must not be inside the product source tree",
-                },
-                sort_keys=True,
-            )
-        )
-        return 2
-    # A refusal must never leave an earlier run's evidence claiming this directory passed.
-    clear_implementation_build(out / "implementation")
-    clear_package_build(out / "package")
     report: dict = {}
     try:
+        inputs = _node_inputs(args)
         _require_node_inputs(inputs, args.source_root)
         gate = {
             "gate": args.pending_admission_gate,
@@ -1518,7 +1555,7 @@ def _package_build_command(args) -> int:
             contract_catalog_path=inputs["contract_catalog"],
             authority_root=args.authority_root,
         )
-        write_product_build(product, out / "product")
+        require_public_surface_capabilities(product)
         target_binding, binding_selection = _target_binding(
             args.target_binding,
             product.product_manifest,
@@ -1539,6 +1576,8 @@ def _package_build_command(args) -> int:
             # The contract the binding's own rules declare (ADR-0012).
             binding_declared_ir=candidate is None,
         )
+        # Written only now: Stage 14 refuses a public surface it cannot admit before any file is.
+        write_product_build(product, out / "product")
         write_implementation_build(built, out / "implementation")
         report["target_binding"] = target_binding
         report["target_binding_selection"] = binding_selection
@@ -1630,7 +1669,7 @@ def _pattern_port_obligations_command(args) -> int:
 
     try:
         lock_path = Path(args.authority_lock)
-        lock = load_document(lock_path).document
+        lock = _load_authority_lock(lock_path)
         loaded = load_document(args.topology) if args.topology is not None else None
         topology = loaded.document if loaded is not None else None
         selection = (
@@ -1645,7 +1684,7 @@ def _pattern_port_obligations_command(args) -> int:
                 "topology_digest": loaded.digest if loaded is not None else None,
             }
         ir = derive_from_lock(
-            lock=lock if isinstance(lock, dict) else {},
+            lock=lock,
             lock_root=lock_path.resolve().parent,
             selection=selection,
             subject=subject,
@@ -1658,7 +1697,7 @@ def _pattern_port_obligations_command(args) -> int:
             output = {
                 "port_obligation_ir": ir,
                 "binding_satisfaction": resolve_from_lock(
-                    lock=lock if isinstance(lock, dict) else {},
+                    lock=lock,
                     lock_root=lock_path.resolve().parent,
                     port_obligation_ir=ir,
                     topology=topology if isinstance(topology, dict) else None,

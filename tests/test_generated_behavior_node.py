@@ -1264,6 +1264,35 @@ def test_a_declared_name_that_is_no_name_in_python_is_refused(tmp_path, store, n
         assert "identifier" in str(refused.value)
 
 
+def test_an_object_of_another_package_is_annotated_as_the_formatter_lays_it_out(
+    tmp_path, store
+):
+    """The type of an external call is not known here, so its local is declared ``Any``."""
+
+    def repository(r: dict[str, Any]) -> None:
+        objects = r["node_runtime"]["objects"]
+        (clock,) = [o for o in objects if o["call"].endswith("::FixedClock")]
+        clock["kwargs"] = {"instant": {"ref": "options_of_the_clock"}}
+        objects.insert(
+            0,
+            {
+                "id": "options_of_the_clock",
+                "call": "collections:OrderedDict",
+                "kwargs": {f"a_long_option_{i}": {"value": "x" * 20} for i in range(4)},
+            },
+        )
+
+    args = sbn.write_product(tmp_path / "p", "slots", repository=repository)
+    write_node_build(_build_node(args, store), tmp_path / "node")
+    (asgi,) = (tmp_path / "node/src").glob("*/asgi.py")
+    source = asgi.read_text()
+    assert (
+        "obj_options_of_the_clock: Any = _Construct_options_of_the_clock(\n" in source
+    )
+    artifacts = {f"src/generated/{n}.py": source.encode() for n in ("__init__", "asgi")}
+    _assert_core_preset_accepts(_lay_out(tmp_path, artifacts), "generated")
+
+
 def _two_clocks(root: Path, first: str, second: str) -> dict[str, Path]:
     """The slots product with a second port whose adapter has exactly the methods of the first.
 

@@ -5,7 +5,9 @@
 Proposed. Source: campaign COG-SEMANTIC-REBIRTH-01, compiler train stage C, 2026-12-22, with one
 operator ruling of the same date (decision 1). Builds on
 [ADR-0012](0012-authority-pin-v3.62.0-and-admitted-implementation-ir-v2.md) and
-[ADR-0013](0013-workflow-lowering-and-dependency-package-stage.md).
+[ADR-0013](0013-workflow-lowering-and-dependency-package-stage.md). For a dependency that declares
+conformance cases it replaces two rules of [ADR-0007](0007-birth-closure.md): the required
+conformance driver (decision 2) and the refusal of `--birth-ready` (decision 8).
 
 The emitted form is defined by l9-conformance ADR-002 (l9-conformance PR #38, `f8410be`), section
 "Contract for the compiler (normative)". That ADR is itself Proposed.
@@ -68,11 +70,33 @@ The emitted form is defined by l9-conformance ADR-002 (l9-conformance PR #38, `f
   read committed bytes only from `<source root>/.git`, so one commit gave two digests: one for the
   payload in a subfolder of a larger repository, one for the same files as their own checkout.
   `bound_commit` now reads the checkout that holds the source root and judges its committed subtree.
+  Objects a checkout borrows are followed as git follows them. A checkout that cannot be read attests
+  nothing.
+- **An enclosing commit is never the product's.** A record of a file attested in a subfolder names the
+  subfolder and the commit, and not the product's repository id.
 - **Generation route.** Uncommitted source is a real provenance difference and does change the
   digest. So: commit the product source; run `birth-closure`; install the generated files from
   `conformance/package/` and `birth-package/`; commit them. A rebuild then reproduces every byte. A
-  file generated before that commit is refused, and the refusal states this route.
-- `--source-revision` must be a 40-hex commit or `<RepositorySpec repository id>@<commit>`.
+  stale generated file is refused, and then `birth-closure` writes no package to install from. Replace
+  the file with the one `package-build` writes from the same commit, which it does while the stale file
+  is present. The refusal states this route.
+- `--source-revision` must be a 40-hex commit or `<repository>@<commit>`, and the source checkout
+  must hold that commit. Every product-authored file of the subject must have the bytes the
+  commit holds, and every module the commit holds in a declared package must be in the
+  subject. An older, unknown or uncommitted source is refused; no closure names a commit it is not
+  the source of. The product's directory in the commit is found by content (`source_revision.py`).
+- A commit that holds the product in a subfolder belongs to the repository enclosing it, not to the
+  product's. Such a revision must be given as `<enclosing repository>@<commit>`; a bare commit, or
+  the product's own id, is refused (`source_revision_repository_not_named`). The closure and the
+  subject manifest then name that repository and commit, `source_path` includes the subfolder, and
+  the evidence records it as `source_subtree`. Git objects do not name their repository, so its name
+  is the caller's statement; the commit, the subfolder and every byte are checked. A caller that
+  compiles a payload from another repository should always name it, also when the payload is at the
+  top: a bare commit states that the commit is the product's own repository's.
+- `birth-closure` removes an earlier run's `conformance/`, `birth-package/` and
+  `birth-requirements.json` before it compiles. An output entry that is, contains or lies in the
+  product source tree, or that holds an input, is refused before that entry is touched. `node-build`
+  and `package-build` use the same check (`cli._claim_output`), and the writer repeats it.
 
 ### 4. Cases are lowered, never completed
 
@@ -92,8 +116,9 @@ The emitted form is defined by l9-conformance ADR-002 (l9-conformance PR #38, `f
   closure. A fixture case needs an assertion, none is invented, and dropping the witness would let
   its law pass on the remaining cases.
 - WorkflowSpec witnesses are not lowered into the table: the closure binds the fixture document, and
-  they are not in it. Each one that no case carries (by id, or by provenance `witness:<id>`) is
-  listed unresolved with its reasons in the birth requirements.
+  they are not in it. A case names a witness by id, or by provenance `witness:<id>`. It carries the
+  witness only when it is executable and states the input and expectations the witness declares.
+  Every other witness is listed unresolved with its reasons in the birth requirements.
 
 ### 5. The conformance IR carries every obligation of every bound profile
 
@@ -129,14 +154,22 @@ runner and are tested with it.
   the kind. `repo_mk` takes the kind and drops node wording, node extras and the node binding
   citation. No birth binding is admitted for the kind, so the files cite
   `unresolved`, as `repo-contracts` does.
-- `repo-check` names the declared implementation and validation roots for mypy (`typed_roots`).
-  Core's stamped `mypy.ini` names no path, so the bare `mypy` emitted before exited 2 and failed
-  every birth. A root that holds no Python is left out. The node leaf had the same defect and has the
-  same fix: one line of its `Repo.mk` changes, and the digests of the node manifest and closure with
-  it.
-- `repo-setup` installs a dependency's `dev` extra when `packaging.optional_dependencies.dev` is
-  declared. A node still installs only the extras its `node_distribution.extras` carries: leaving
-  `dev` out is its owner's recorded decision.
+- `repo-check` names the declared implementation and validation roots for mypy (`typed_roots`), after
+  `--` so that no root can be read as an option. Core's stamped `mypy.ini` names no path, so the bare
+  `mypy` emitted before exited 2 and failed every birth. A root is named only when mypy finds Python
+  under it: an empty root, an absent root, a root under `docs/` (excluded by Core's `mypy.ini`) and a
+  root whose Python lies only where mypy never looks are left out, because one such root fails the
+  whole check. The same commit therefore gives the same bytes from a clone.
+- `repo-setup` provides the declared development tools, because `repo-check` and `repo-test` need them.
+  A dependency installs its `dev` extra. A node distribution does not carry `dev`, by its owner's
+  recorded decision ("The node distribution carries only runtime extras"), which decides what is
+  shipped and not what the repository installs to check itself. A node's `repo-setup` therefore names
+  the `dev` requirements beside the distribution, and the distribution is unchanged.
+- The generated node entrypoint declares as `Any` each constructed object that may be generic: every
+  external class or factory, whose type parameters the compiler does not know, and a product class or
+  function that is generic by its own definition. Strict mypy rejects the bare assignment. Every other
+  object keeps its inferred type. The digests of the node manifest and closure change with these
+  files.
 - The compiled documents state the dependency's own package, distribution and binding, and that it
   has no entrypoint. For a kind other than `node`, no document speaks of a node package.
 - `.l9/repo-workflow.json` is not emitted. Core's `tools.l9_repo stamp` writes it with the

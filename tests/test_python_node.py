@@ -329,6 +329,60 @@ def test_node_output_is_byte_deterministic_and_replay_rewrites_nothing(tmp_path)
     assert outputs[0] == outputs[1]
 
 
+@pytest.mark.parametrize("revision", ["current", "88f6f96c", "575ed15e"])
+def test_the_node_receipt_names_the_binding_catalog_of_the_locks_revision(
+    tmp_path, revision
+):
+    """F-229-3: a replayed node names the catalog its lock binds, never the current pin's."""
+    args = _state_with_registration_symbol(tmp_path)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    if revision != "current":
+        _bind_at(lock, revision)
+        lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    product, implementation = _stages(args)
+    build = _node_from(args, product, implementation)
+    bound = lock["authority"]["current_global_sources"]["binding_catalog.yaml"]
+    for receipt in (implementation.receipt, build.receipt):
+        assert [
+            i["digest"]
+            for i in receipt["inputs"]
+            if i["ref"] == "l9.binding-catalog/global@1"
+        ] == [bound["semantic_digest"]]
+        assert (
+            receipt["governing_coordinates"]["authority_revision"]
+            .split("@")[1]
+            .startswith("218057b0" if revision == "current" else revision)
+        )
+
+
+def _bind_at(lock, prefix):
+    """Rebind *lock* coherently at the historical replay revision named by *prefix*."""
+    pins = product_compiler._HISTORICAL_REPLAY_CATALOG_PINS
+    (revision,) = [r for r in pins if r.startswith(prefix)]
+    sources = lock["authority"]["current_global_sources"]
+    # A lock of that revision never named a catalog the compiler first pinned later.
+    for name in product_compiler._REPLAY_UNPINNED_CATALOGS[revision]:
+        sources.pop(name, None)
+    for source in sources.values():
+        if "source_revision" in source:
+            source["source_revision"] = revision
+    for name, (_, blob, semantic) in pins[revision].items():
+        replayed = [
+            p
+            for p in Path("authority/replay").resolve().glob(f"*/{name}")
+            if product_compiler._git_blob_sha(p.read_bytes()) == blob
+        ]
+        raw = replayed[0].read_bytes()
+        sources[name].update(
+            path=str(replayed[0]), blob_sha=blob, semantic_digest=semantic
+        )
+        if "sha256" in sources[name]:
+            sources[name]["sha256"] = digest_bytes(raw).removeprefix("sha256:")
+    lock["authority"]["baseline_revision"] = revision
+    lock["authority"]["effective_revision"] = f"Quantum-L9/.github@{revision}"
+
+
 def test_altered_output_fails_verification(tmp_path):
     build = _node(_state_with_registration_symbol(tmp_path))
     out = tmp_path / "node"

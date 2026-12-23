@@ -33,7 +33,7 @@ version for anything else). The admitted revision is not changed.
 
   | File | Determined by |
   | --- | --- |
-  | `Repo.mk` | `packaging.node_distribution.extras` (repo-setup), the generated package (repo-validate), Core's ACTIVATION.md ruff/mypy leaves (repo-check), `commands.validate` (repo-test) |
+  | `Repo.mk` | `packaging.node_distribution.extras` and the requirements of `packaging.optional_dependencies.dev` (repo-setup), the generated package (repo-validate), Core's ACTIVATION.md ruff/mypy leaves and the `repository_structure` implementation and validation roots that hold Python mypy reads (repo-check), `commands.validate` (repo-test). For a dependency see [ADR-0014](0014-dependency-conformance-closure.md), decision 8 |
   | `.l9/ci.json` | ProductManifest `product.kind`; `repo_class: python` by `python-gate-node@1` |
   | `src/<package>/asgi.py` | RepositorySpec `node_runtime` (below), rendered through `ast` |
   | `.l9/node-runtime.json` | `node_runtime` env names, the IR action surface, and SDK facts of `gate_sdk_node_app_factory` (health `/v1/health`, readiness `/v1/ready`, `PORT`/8000, signed-ingress preflight) |

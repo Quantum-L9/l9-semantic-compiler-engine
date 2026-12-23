@@ -173,6 +173,51 @@ class ImportClosure:
     external_modules: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class PackageLayout:
+    """The import namespace of an installable artifact, in place of the implementation roots.
+
+    ``directories`` maps every declared package to its repository-relative directory, so a module
+    outside them does not exist in the artifact. ``generated`` holds the content of the files the
+    build itself emits; each stands for the source file at its path.
+    """
+
+    directories: Mapping[str, str]
+    generated: Mapping[str, bytes]
+
+    def file(self, base: Path, dotted: str) -> PurePosixPath | None:
+        parent, _, stem = dotted.rpartition(".")
+        candidates = [
+            PurePosixPath(self.directories[package], name)
+            for package, name in ((parent, f"{stem}.py"), (dotted, "__init__.py"))
+            if package in self.directories
+        ]
+        found = [
+            c
+            for c in candidates
+            if str(c) in self.generated or (base / Path(*c.parts)).is_file()
+        ]
+        if len(found) > 1:
+            raise UnresolvedReference(
+                "module resolves to more than one source file",
+                diagnostics={"module": dotted, "files": [str(f) for f in found]},
+            )
+        return found[0] if found else None
+
+    def module(self, path: PurePosixPath) -> str:
+        owners = [
+            package
+            for package, directory in self.directories.items()
+            if PurePosixPath(directory) == path.parent
+        ]
+        if len(owners) != 1 or not path.stem.isidentifier() or path.suffix != ".py":
+            raise UnresolvedReference(
+                "bound source is not a module of exactly one declared package",
+                diagnostics={"path": str(path), "packages": owners},
+            )
+        return owners[0] if path.stem == "__init__" else f"{owners[0]}.{path.stem}"
+
+
 def _module_file(
     base: Path, roots: Sequence[PurePosixPath], dotted: str
 ) -> PurePosixPath | None:
@@ -300,6 +345,7 @@ def bound_import_closure(
     implementation_roots: Sequence[Any],
     excluded_roots: Sequence[tuple[str, ...]] = (),
     harness_seeds: Iterable[str] = (),
+    layout: PackageLayout | None = None,
 ) -> ImportClosure:
     """The bound files plus every product module statically importable from them (operator D-CLOSURE).
 
@@ -317,6 +363,10 @@ def bound_import_closure(
     and contribute no external modules (harness-only dependencies are not node dependencies). A
     harness seed not under a declared harness root, or a product module the harness imports that has
     no source file, is refused -- never silently omitted.
+
+    With a *layout*, modules resolve in the declared packages of an installable artifact instead of
+    under *implementation_roots*. A generated file is followed like source and is part of the
+    returned files at its own path; a parent that is not a declared package has no ``__init__``.
     """
     roots = []
     for root in implementation_roots:
@@ -326,17 +376,32 @@ def bound_import_closure(
             )
         roots.append(_relative(root.rstrip("/")))
     base = repo_root.resolve()
-    product_tops = {
-        p.name if p.is_dir() else p.stem
-        for r in roots
-        if (base / Path(*r.parts)).is_dir()
-        for p in (base / Path(*r.parts)).iterdir()
-        if (p.is_dir() and (p / "__init__.py").is_file()) or p.suffix == ".py"
-    }
+    product_tops = (
+        {package.partition(".")[0] for package in layout.directories}
+        if layout is not None
+        else {
+            p.name if p.is_dir() else p.stem
+            for r in roots
+            if (base / Path(*r.parts)).is_dir()
+            for p in (base / Path(*r.parts)).iterdir()
+            if (p.is_dir() and (p / "__init__.py").is_file()) or p.suffix == ".py"
+        }
+    )
+    generated = layout.generated if layout is not None else {}
     files: set[PurePosixPath] = set()
     harness_files: set[PurePosixPath] = set()
     external: set[str] = set()
     pending: list[PurePosixPath] = []
+
+    def file_of(dotted: str) -> PurePosixPath | None:
+        if layout is not None:
+            return layout.file(base, dotted)
+        return _module_file(base, roots, dotted)
+
+    def name_of(path: PurePosixPath) -> str:
+        if layout is not None:
+            return layout.module(path)
+        return _module_name(path, roots)[1]
 
     def in_harness(path: PurePosixPath) -> bool:
         return any(path.parts[: len(r)] == r for r in excluded_roots)
@@ -364,7 +429,7 @@ def bound_import_closure(
     def add_module(
         dotted: str, *, required: bool, importer: str, from_harness: bool = False
     ) -> bool:
-        resolved = _module_file(base, roots, dotted)
+        resolved = file_of(dotted)
         if resolved is None:
             if required:
                 raise UnresolvedReference(
@@ -375,7 +440,9 @@ def bound_import_closure(
         admit(resolved, dotted, importer, from_harness)
         parts = dotted.split(".")
         for i in range(1, len(parts)):
-            parent = _module_file(base, roots, ".".join(parts[:i]))
+            if layout is not None and ".".join(parts[:i]) not in layout.directories:
+                continue
+            parent = file_of(".".join(parts[:i]))
             if parent is None or parent.name != "__init__.py":
                 raise UnresolvedReference(
                     "package on the import path has no __init__.py",
@@ -390,8 +457,9 @@ def bound_import_closure(
             raise UnresolvedReference(
                 "bound source is not a file", diagnostics={"path": str(path)}
             )
-        _, dotted = _module_name(path, roots)
-        add_module(dotted, required=True, importer=f"<bound coordinate {coordinate}>")
+        add_module(
+            name_of(path), required=True, importer=f"<bound coordinate {coordinate}>"
+        )
     for seed in harness_seeds:
         path = _relative(str(seed).partition("::")[0])
         if not in_harness(path):
@@ -403,9 +471,8 @@ def bound_import_closure(
             raise UnresolvedReference(
                 "conformance driver seed is not a file", diagnostics={"path": str(path)}
             )
-        _, dotted = _module_name(path, roots)
         add_module(
-            dotted,
+            name_of(path),
             required=True,
             importer=f"<conformance driver {seed}>",
             from_harness=True,
@@ -413,15 +480,19 @@ def bound_import_closure(
     while pending:
         current = pending.pop()
         absolute = base / Path(*current.parts)
-        if absolute.is_symlink():
+        if absolute.is_symlink() and str(current) not in generated:
             raise UnresolvedReference(
                 "bound source is reached through a symlink",
                 diagnostics={"path": str(current)},
             )
-        _, module = _module_name(current, roots)
+        module = name_of(current)
         from_harness = current in harness_files
         try:
-            tree = ast.parse(absolute.read_bytes(), filename=str(current))
+            content = generated.get(str(current))
+            tree = ast.parse(
+                absolute.read_bytes() if content is None else content,
+                filename=str(current),
+            )
         except SyntaxError as exc:
             raise UnresolvedReference(
                 "bound source does not parse", diagnostics={"path": str(current)}

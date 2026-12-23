@@ -69,6 +69,7 @@ from ..passes.implementation import (
     binding_consumes_ir_v2,
     implementation_ir_violations,
     lower_implementation_ir,
+    manifest_public_surfaces,
     realization_blockers,
     require_consumed_ir,
     select_declared_binding,
@@ -2701,10 +2702,8 @@ def compile_product(
     # ADR-0013: an internal stage. A WorkflowSpec that Stage 1 accepts but that cannot be lowered
     # without inventing meaning is refused here with the lowering's own typed diagnostics.
     workflow_lowering = lower_workflow(w, source_digest=wload.digest)
-    if authority_root is None:
-        # Without an authority root the lock is consumed directly, so its absence is a refusal.
-        # With one, verify_product_lock judges the lock and an absent lock leaves it unresolved.
-        _require_declaration_input(authority_lock_path, "authority_lock")
+    # Without an authority root the lock is consumed directly, so an absent or malformed one is a
+    # refusal. With one, verify_product_lock judges the lock and either leaves it unresolved.
     lock_failures: list[str] = []
     if authority_root is not None:
         lock_failures = verify_product_lock(
@@ -2713,15 +2712,8 @@ def compile_product(
             repository_path=repository_path,
             authority_root=authority_root,
         )
-    try:
-        lock = _load_yaml_mapping(authority_lock_path, "semantics lock")
-    except (OSError, ValueError, yaml.YAMLError):
-        if authority_root is None:
-            raise
-        lock = {}
-    if lock_failures:
-        # A derived lock that failed verification is never consumed, whatever its shape.
-        lock = {}
+    # A derived lock that failed verification is never consumed, whatever its shape.
+    lock = {} if lock_failures else _load_authority_lock(authority_lock_path)
     lock_root = Path(authority_lock_path).resolve().parent
     repo_root = Path(repository_path).resolve().parent
 
@@ -3421,6 +3413,8 @@ _IMPLEMENTATION_RESIDUALS_FILE = "implementation-residuals.yaml"
 _IMPLEMENTATION_RESIDUALS_SCHEMA = "l9.semantic-compiler.implementation-residuals/v1"
 _COMPILER_OWNED = "compiler_owned_not_admitted"
 _RESIDUAL_RESULT = "unresolved"
+# The Stage 14 receipt's verification_basis entry that names the document and its digest.
+_RESIDUALS_BASIS = "residual_obligations"
 
 
 @dataclass(frozen=True)
@@ -3430,8 +3424,8 @@ class ImplementationBuild:
     blockers: tuple[dict, ...]
     # ADR-0013: what the WorkflowSpec leaves to the product (pass bodies, guard predicates, signal
     # routing, input bindings, prose transition rules, the outcome classifier). None only when the
-    # product build carried no lowered workflow. Evidence beside the IR: it is not part of the IR,
-    # of the receipt or of ``realizable``, and it is never counted as realized.
+    # product build carried no lowered workflow. Evidence beside the IR: it is not part of the IR
+    # or of ``realizable``, and it is never counted as realized; the receipt names its digest only.
     residuals: dict | None = dataclass_field(default=None, compare=False)
 
     @property
@@ -3478,6 +3472,8 @@ def implementation_residuals(build: ProductBuild, ir: Mapping[str, Any]) -> dict
             "passes": len(lowered["passes"]),
             "pass_body_seams": [seam["id"] for seam in residual_seams(lowered)],
             "unreachable_states": list(lowered["unreachable_states"]),
+            # The limit of this account: what the lowering does not read is named, not judged.
+            "sections_not_covered": list(lowered["sections_not_covered"]),
             "publication": {
                 "status": "refused",
                 "refusal": UNLICENSED_PROJECTION,
@@ -3513,23 +3509,30 @@ def residuals_summary(residuals: Mapping[str, Any] | None) -> dict[str, Any] | N
         "unreachable_states": list(
             residuals["workflow_lowering"]["unreachable_states"]
         ),
+        # ``total`` counts what the lowering reads; the document names what it does not.
+        "sections_not_covered": len(
+            residuals["workflow_lowering"]["sections_not_covered"]
+        ),
     }
 
 
 def _load_authority_lock(authority_lock_path) -> dict:
     """The semantics lock as a mapping, or a typed refusal (never a traceback).
 
+    Every stage reads the lock through here; :func:`verify_product_lock` alone judges raw bytes.
+
     A missing or unreadable lock file refuses exactly as any other missing declaration input does
-    (:func:`_missing_declaration_input`); bytes that are not one YAML mapping are an invalid spec.
+    (:func:`_missing_declaration_input`); bytes that are not one YAML mapping, or an
+    ``authority``, ``current_global_sources`` or source entry that is not one, are an invalid spec.
     """
     _require_declaration_input(authority_lock_path, "authority_lock")
     try:
-        document = yaml.safe_load(Path(authority_lock_path).read_text())
+        document = safe_load_yaml(Path(authority_lock_path).read_text())
     except OSError:
         raise _missing_declaration_input(
             authority_lock_path, "authority_lock"
         ) from None
-    except (yaml.YAMLError, UnicodeDecodeError) as exc:
+    except ValueError as exc:
         raise InvalidSpec(
             "semantics lock is not parseable YAML",
             diagnostics={"authority_lock": str(authority_lock_path), "error": str(exc)},
@@ -3539,7 +3542,40 @@ def _load_authority_lock(authority_lock_path) -> dict:
             "semantics lock is not a mapping",
             diagnostics={"authority_lock": str(authority_lock_path)},
         )
+    authority = document.get("authority", {})
+    sources = (
+        authority.get("current_global_sources", {})
+        if isinstance(authority, dict)
+        else {}
+    )
+    entries = sources.items() if isinstance(sources, dict) else ()
+    malformed = [
+        field
+        for field, value in (
+            ("authority", authority),
+            ("authority.current_global_sources", sources),
+            *((f"authority.current_global_sources.{k}", v) for k, v in entries),
+        )
+        if not isinstance(value, dict)
+    ]
+    if malformed:
+        raise InvalidSpec(
+            "semantics lock fields are not mappings",
+            diagnostics={
+                "authority_lock": str(authority_lock_path),
+                "fields": malformed,
+            },
+        )
     return document
+
+
+def _authority_pins(authority: ImplementationAuthority) -> dict:
+    """The catalog pins of *authority*'s own revision: what a receipt over it names.
+
+    A historical replay names its replay coordinates, never the current pin's. A candidate
+    revision has no pin table; its receipt names the candidate catalogs itself.
+    """
+    return _catalog_pins_for_revision(authority.revision) or _CANONICAL_CATALOG_PINS
 
 
 def implementation_authority(
@@ -3774,6 +3810,48 @@ def candidate_implementation_authority(
     return ImplementationV2Candidate(authority, label)
 
 
+def require_public_surface_capabilities(build: ProductBuild) -> None:
+    """Refuse a public surface whose capability the topology does not declare, naming the surface.
+
+    Judged where a surface is published. Stage 14 owns every other rule of a surface: its shape, its
+    unique id, and a contract an inbound port carries, which that port's own gate resolves
+    (``passes/implementation.py`` ``_admit_public_surfaces``). It relates no capability.
+    """
+    declared = _declared_capability_refs(
+        build.product_manifest.get("capabilities") or {}
+    )
+    surfaces = manifest_public_surfaces(build.product_manifest)
+    unresolved = [
+        {"surface": surface.get("id"), "capability_ref": surface["capability_ref"]}
+        for surface in (surfaces if isinstance(surfaces, list) else [])
+        if isinstance(surface, Mapping)
+        and "capability_ref" in surface
+        and not (
+            _explicit_ref(surface["capability_ref"])
+            and surface["capability_ref"] in declared
+        )
+    ]
+    if unresolved:
+        raise UnresolvedReference(
+            "a public programmatic surface names a capability the product does not declare",
+            diagnostics={"surfaces": unresolved},
+        )
+
+
+def _selection_not_evaluated(
+    authority: ImplementationAuthority, binding_ref: str
+) -> dict[str, Any] | None:
+    """The statement that *binding_ref*'s declared ``selection`` was not evaluated, else None."""
+    if "selection" not in (authority.binding(binding_ref) or {}):
+        return None
+    return {
+        "status": "not_evaluated",
+        "binding_ref": binding_ref,
+        "reason": "the implementation stage does not evaluate the binding's declared selection; "
+        "whether this binding is compatible with the product is not claimed",
+    }
+
+
 def compile_implementation(
     build: ProductBuild,
     *,
@@ -3851,12 +3929,13 @@ def compile_implementation(
     )
     blockers = tuple(realization_blockers(ir))
     selection_blocked = selection_blocks_realization(selection)
-    # The receipt names the catalogs actually consumed: the pins of the authority's own revision (a
-    # historical replay names its replay coordinates, never the current pin's), and the v2 contract
-    # in place of v1 when the admitted route lowered from it.
-    revision_pins = (
-        _catalog_pins_for_revision(authority.revision) or _CANONICAL_CATALOG_PINS
-    )
+    if candidate is None and authority.emits_v2:
+        # The admitted v2 route does not evaluate the binding's declared selection (ADR-0012), and
+        # its receipt says so: ``pass`` is a claim about the lowering, never about selection.
+        selection = _selection_not_evaluated(authority, target_binding)
+    # The receipt names the catalogs actually consumed: the pins of the authority's own revision,
+    # and the v2 contract in place of v1 when the admitted route lowered from it.
+    revision_pins = _authority_pins(authority)
     pins = {
         name: revision_pins.get(
             (
@@ -3907,6 +3986,7 @@ def compile_implementation(
         governing["pending_admission"] = copy.deepcopy(
             dict(build.topology_inputs_label)
         )
+    residuals = implementation_residuals(build, ir)
     receipt = emit_receipt(
         subject_ref=str(manifest["product"]["id"]),
         operation=_IMPLEMENTATION_OPERATION,
@@ -3924,8 +4004,21 @@ def compile_implementation(
             "semantic_rules_checked": len(authority.rules),
             "semantic_rules": "pass",
             "realization_blockers": [b["obligation_ref"] for b in blockers],
-            # Present only under the candidate route, for a binding that declares a selection.
+            # Present only for a binding that declares a selection: its evaluation under the
+            # candidate route, or the statement that the admitted v2 route did not evaluate it.
             **({"binding_selection": selection} if selection is not None else {}),
+            # The document written beside the IR, bound here so that a missing or replaced one
+            # fails verification (verify_implementation_build).
+            **(
+                {
+                    _RESIDUALS_BASIS: {
+                        "ref": residuals["schema"],
+                        "digest": residuals["document_digest"],
+                    }
+                }
+                if residuals is not None
+                else {}
+            ),
         },
         compiler_version=SemanticCompiler.version,
     )
@@ -3933,7 +4026,7 @@ def compile_implementation(
         ir,
         normalize(asdict(receipt)),
         blockers,
-        residuals=implementation_residuals(build, ir),
+        residuals=residuals,
     )
 
 
@@ -4013,6 +4106,9 @@ def verify_implementation_build(
 ) -> dict:
     """The written IR still has the exact bytes its receipt claims; an altered IR fails closed.
 
+    So does a residuals document the receipt names when it is missing, altered or replaced. A
+    receipt written before the receipt named it claims none.
+
     A pending-admission (candidate v2) build is refused unless the caller is the gated writer
     itself, re-reading what it just wrote.
     """
@@ -4030,7 +4126,16 @@ def verify_implementation_build(
         )
     if not allow_pending_admission:
         refuse_pending_admission(ir, receipt)
-    read_implementation_residuals(out, ir)
+    residuals = read_implementation_residuals(out, ir)
+    named = (receipt.get("verification_basis") or {}).get(_RESIDUALS_BASIS)
+    if named is not None:
+        expected = named.get("digest")
+        observed = (residuals or {}).get("document_digest")
+        if observed != expected:
+            raise RevisionMismatch(
+                "implementation residuals are missing or are not the document the receipt names",
+                diagnostics={"claimed": expected, "observed": observed},
+            )
     return ir
 
 
@@ -4335,9 +4440,7 @@ def compile_node(
         },
         repo_root,
     )
-    upstream = upstream_authority(
-        _load_yaml_mapping(authority_lock_path, "semantics lock")
-    )
+    upstream = upstream_authority(_load_authority_lock(authority_lock_path))
     package = payload["package"]
     node_facts = {
         "package": package,
@@ -4452,8 +4555,8 @@ def compile_node(
                         "digest": implementation.receipt["receipt_digest"],
                     },
                     {
-                        "ref": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][0],
-                        "digest": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][2]
+                        "ref": _authority_pins(authority)[_BINDING_CATALOG][0],
+                        "digest": _authority_pins(authority)[_BINDING_CATALOG][2]
                         if candidate is None
                         else digest(authority.binding_catalog),
                     },
@@ -4643,6 +4746,7 @@ def compile_package(
     (docs/adr/0020). Only with it is an ``l9.implementation-ir/v3`` read; the package then also holds
     one module per generated public surface and carries the same pending-admission label.
     """
+    require_public_surface_capabilities(product)
     ir = implementation.implementation_ir
     target = ir.get("target") if isinstance(ir, Mapping) else None
     binding_ref = target.get("binding_ref") if isinstance(target, Mapping) else None
@@ -4730,12 +4834,7 @@ def compile_package(
             else {}
         ),
     }
-    revision_pins = (
-        _catalog_pins_for_revision(authority.revision) or _CANONICAL_CATALOG_PINS
-    )
-    catalog_pin = revision_pins.get(
-        _BINDING_CATALOG, _CANONICAL_CATALOG_PINS[_BINDING_CATALOG]
-    )
+    catalog_pin = _authority_pins(authority)[_BINDING_CATALOG]
     receipt = normalize(
         asdict(
             emit_receipt(
@@ -5091,7 +5190,7 @@ def _documents_for(
     lock does not bind leaves it ``unresolved``. Declared product prose is read (and refused when
     malformed) before any document is planned.
     """
-    lock = _load_yaml_mapping(authority_lock_path, "semantics lock")
+    lock = _load_authority_lock(authority_lock_path)
     kinds = _pinned_catalog(
         lock, Path(authority_lock_path).resolve().parent, _PRODUCT_KIND_CATALOG
     )
@@ -5200,9 +5299,7 @@ def compile_repo_contracts(
     )
     repository = product.repository_ir.get("payload") or {}
     manifest = product.product_manifest
-    upstream = upstream_authority(
-        _load_yaml_mapping(authority_lock_path, "semantics lock")
-    )
+    upstream = upstream_authority(_load_authority_lock(authority_lock_path))
     contracts, unknowns = repository_contract_documents(
         repository,
         manifest,

@@ -58,8 +58,16 @@ Coordinates of the three new vendored files, computed by the compiler's own code
 - The `88f6f96c` bytes of the two changed catalogs went to `authority/replay/88f6f96c/` in the
   same change, as `tools/authority_convergence.py` `replay_bytes` names.
 - The four unbound fingerprint entries of the self-host lock are left as they are, as in SCE-REPIN.
-  Two of them differ at the new pin: `generic_compiler_manifest.yaml` and
-  `projection_profiles.yaml`. The compiler resolves none of them.
+  None of them equals the blob at the new pin, and none equalled the blob at `88f6f96c`. The
+  compiler resolves none of them.
+
+  | Entry | Recorded blob | Blob at `88f6f96c` | Blob at `218057b0` |
+  | --- | --- | --- | --- |
+  | canonical_sources.yaml | cfee96bf | a7ca1a72 | a7ca1a72 |
+  | generic_compiler_manifest.yaml | 406e5e9d | 1e642fe3 | 93e2b175 |
+  | projection_profiles.yaml | 82965d15 | f8c158f3 | b78b4878 |
+  | repository_classes.yaml | af844270 | e4f3d7e1 | e4f3d7e1 |
+
 - Unchanged between the two revisions, so nothing was reconciled: `workflow_spec.schema.yaml`,
   `workflow_calculus.yaml`, `harness_surface_v2.schema.yaml`, `selector_model_v2.yaml`,
   `compilation_profiles.yaml`, `solver_catalog.yaml`, `product_manifest.schema.yaml`.
@@ -83,6 +91,9 @@ Coordinates of the three new vendored files, computed by the compiler's own code
   a replay revision resolve nothing.
 - A replay lock at `88f6f96c` for the dependency binding still gives the v1 IR with the typed
   unresolved composition root.
+- Measured: with a lock coherent at `88f6f96c`, `node-build` and `birth-closure` on the State
+  specimen, and `product-build`, `implementation-build` and `repo-contracts` on the compiler's own
+  product, write the same bytes from `d2488487` and from this branch.
 - `tests/test_product.py` `_CANONICAL_GIT_OBJECTS` is regenerated from the real `218057b0` commit,
   root tree `15fd82b2` and semantics tree `1643885e`. Each id was re-verified. The `88f6f96c`
   objects moved verbatim into `tests/test_authority_pin_move_v3_55.py`.
@@ -193,7 +204,46 @@ Each is the outcome of unchanged code under the new catalog bytes.
   and gains none.
 - Negative tests are unchanged: stale, mixed and unknown revisions are still refused.
 
-## 8. Not run here
+## 8. What was run, and what was not
 
 - No wheel was built and no version was changed. The release is a separate change (ADR-0012).
-- No hosted CI ran. The local results are in the pull request body at its published head.
+- The whole suite was not run for the audit fixes (F-229-1 to F-229-6). What was run on their tree,
+  with Python 3.12: `make validate check` passes, and `python -m pytest -p no:cacheprovider` over
+  the 29 modules below gives 950 passed, 3 skipped, 1 failed. The failure is
+  `test_rehearse_product::test_the_interpreter_is_bound_to_its_venv_receipt`, which needs `pip` in
+  the interpreter's venv and there was none.
+- Hosted CI results are the pull request's own checks. None is recorded here.
+
+<details><summary>Modules run</summary>
+
+- `test_composition_root_consumer_lifecycle.py`
+- `test_sce_gdr_e1_missing_input.py`
+- `test_python_node.py`
+- `test_scu_impl_ir_v2_candidate.py`
+- `test_scu_w2_rg02_dependency_selection.py`
+- `test_implementation.py`
+- `test_product.py`
+- `test_birth_closure.py`
+- `test_dependency_realization_seam.py`
+- `test_authority_pin_move_v3_55.py`
+- `test_authority_pin_move_v3_62.py`
+- `test_node_birth.py`
+- `test_node_repo_contracts.py`
+- `test_scu_a3_pattern_port_obligations.py`
+- `test_scu_a4_obligation_binding_satisfaction.py`
+- `test_missing_node_inputs.py`
+- `test_selfhost.py`
+- `test_acceptance_l9_state.py`
+- `test_w2_rg03_distribution_plan.py`
+- `test_sce_gdr_01_baseline.py`
+- `test_rehearse_product.py`
+- `test_sce09_single_product_build.py`
+- `test_birth_ready.py`
+- `test_a04b_revision_coherence.py`
+- `test_cli_stage_source_root.py`
+- `test_content_to_record_specimen.py`
+- `test_narrow_except.py`
+- `test_ci_selection_guard.py`
+- `test_mi_activation_lane_a.py`
+
+</details>

@@ -790,8 +790,9 @@ def test_an_ir_that_hides_what_is_not_generable_breaks_the_rules_that_list_it(
 
     def both(t: dict[str, Any]) -> None:
         _bound_inbound(t)
-        port = t["ports"]["inbound"][1]
+        first, port = t["ports"]["inbound"]
         port["contract_refs"] = ["example.contract/coverage-judge@1"]
+        first["contract_refs"].append("example.contract/counter-bump@1")
 
     product = sbd.write_product(
         tmp_path, authority, topology=both, contracts={"bump_counter": draft}
@@ -836,6 +837,21 @@ def test_an_ir_that_hides_what_is_not_generable_breaks_the_rules_that_list_it(
 
     assert _rule("a_public_programmatic_surface_whose_behavior") in broken(drop)
     assert _rule("an_inbound_port_or_its_adapter_with_a_manifest") in broken(soften)
+
+
+def test_a_generated_surface_no_inbound_port_serves_is_refused(
+    tmp_path, authority, foundation
+):
+    """As one bound to product code: nothing of the product publishes its contract."""
+
+    def unserved(t: dict[str, Any]) -> None:
+        t["ports"]["inbound"][1]["contract_refs"].remove(
+            "example.contract/counter-bump@1"
+        )
+
+    with pytest.raises(UnresolvedReference) as refused:
+        _stages(sbd.write_product(tmp_path, authority, topology=unserved), foundation)
+    assert [s["id"] for s in refused.value.diagnostics["surfaces"]] == ["bump_counter"]
 
 
 def test_a_manifest_surface_with_another_key_is_never_lowered(built):

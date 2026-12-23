@@ -349,6 +349,10 @@ def _sibling(base: str, name: Any) -> str:
 _PACK_TYPES = {1: b"commit", 2: b"tree", 3: b"blob", 4: b"tag"}
 
 
+# How many alternates git follows from one object store to the next (object-file.c).
+_ALTERNATE_DEPTH = 5
+
+
 class _GitObjectStore:
     """Read-only, stdlib-only reader of a git object database (loose objects and v2 packs).
 
@@ -381,13 +385,24 @@ class _GitObjectStore:
             if common.is_file()
             else gitdir
         )
-        self._dirs = [base / "objects"]
-        alternates = base / "objects" / "info" / "alternates"
-        if alternates.is_file():
-            for line in alternates.read_text().splitlines():
-                if line.strip() and not line.startswith("#"):
-                    self._dirs.append((base / "objects" / line.strip()).resolve())
+        self._dirs: list[Path] = []
+        self._borrow(base / "objects", 0)
         self._packs: list[tuple[dict[bytes, int], Any]] | None = None
+
+    def _borrow(self, objects: Path, depth: int) -> None:
+        """Read *objects* and every store it borrows from, as git follows ``info/alternates``.
+
+        An alternate has alternates of its own; git follows them five levels deep.
+        """
+        if objects in self._dirs:
+            return
+        self._dirs.append(objects)
+        alternates = objects / "info" / "alternates"
+        if depth > _ALTERNATE_DEPTH or not alternates.is_file():
+            return
+        for line in alternates.read_text().splitlines():
+            if line.strip() and not line.startswith("#"):
+                self._borrow((objects / line.strip()).resolve(), depth + 1)
 
     def _load_packs(self) -> list[tuple[dict[bytes, int], Any]]:
         if self._packs is None:
