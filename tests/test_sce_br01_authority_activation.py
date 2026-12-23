@@ -35,6 +35,7 @@ from test_product import (
     _lock_failures,
 )
 
+from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.solver_profile import (
     COMPILATION_PROFILES,
@@ -49,6 +50,7 @@ from l9_semantic_compiler.product import birth_closure as bc
 from l9_semantic_compiler.product import stage_validation
 from l9_semantic_compiler.product.compiler import (
     _git_blob_sha,
+    _pinned_catalog,
     compile_product,
 )
 
@@ -195,8 +197,9 @@ def test_a_tampered_or_mixed_stage_catalog_is_refused_on_both_lock_paths(
     # With the authority store the lock itself is refused.
     assert failure in _lock_failures(args)
     assert compile_product(**args).resolved is False
-    # Without it, no stage profile is taken from the lock.
+    # Without it, no stage profile is taken from the lock and the build stays unresolved.
     build = compile_product(**_without_authority_root(args))
+    assert build.resolved is False
     assert {v.unknown_reason for v in build.stage_verdicts} == {PROFILE_UNRESOLVED}
     # The loader itself names the reason (compile_product drops a mislabelled lock before it).
     lock_path = Path(args["authority_lock_path"])
@@ -250,6 +253,139 @@ def test_a_mandatory_stage_fail_alone_blocks_resolved(resolved_product, monkeypa
     assert build.resolved is False
     assert build.unresolved == ("stage_verdict:ports",)
     assert build.stage_qualification["blocking_stages"] == ["ports"]
+
+
+def _damage_bytes(path: Path, sources: dict[str, Any], name: str) -> None:
+    file = path.parent / sources[name]["path"]
+    file.write_bytes(file.read_bytes() + b"\n")
+
+
+def _remove_file(path: Path, sources: dict[str, Any], name: str) -> None:
+    (path.parent / sources[name]["path"]).unlink()
+
+
+def _wrong_blob(path: Path, sources: dict[str, Any], name: str) -> None:
+    sources[name]["blob_sha"] = "0" * 40
+
+
+def _not_a_mapping(path: Path, sources: dict[str, Any], name: str) -> None:
+    sources[name] = "authority/" + name
+
+
+def _integer_path(path: Path, sources: dict[str, Any], name: str) -> None:
+    sources[name]["path"] = 7
+
+
+def _drop_entry(path: Path, sources: dict[str, Any], name: str) -> None:
+    del sources[name]
+
+
+def _damaged_product(
+    resolved_product: dict[str, Any], base: Path, name: str, damage: Callable[..., None]
+) -> dict[str, Any]:
+    """A copy of the resolved product, read without an authority store, one stage catalog damaged."""
+    source = Path(resolved_product["topology_path"]).parent
+    root = base / "product"
+    shutil.copytree(source, root)
+    args = {
+        key: root / Path(value).relative_to(source)
+        for key, value in _without_authority_root(resolved_product).items()
+    }
+    lock_path = args["authority_lock_path"]
+    lock = yaml.safe_load(lock_path.read_text())
+    damage(lock_path, lock["authority"]["current_global_sources"], name)
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=True))
+    return args
+
+
+@pytest.mark.parametrize("name", STAGE_CATALOGS)
+@pytest.mark.parametrize(
+    ("damage", "problem"),
+    [
+        (_damage_bytes, "catalog_bytes_differ_from_the_pin"),
+        (_remove_file, "catalog_bytes_unreadable"),
+        (_wrong_blob, "catalog_coordinates_differ_from_the_compiler_pin"),
+        (_not_a_mapping, "catalog_not_pinned_in_lock"),
+        (_integer_path, "catalog_path_missing"),
+        (_drop_entry, "catalog_not_pinned_in_lock"),
+    ],
+)
+def test_a_named_stage_catalog_that_does_not_load_leaves_the_product_unresolved(
+    resolved_product, tmp_path, name, damage, problem
+):
+    # Without a stage profile no stage is mandatory, so a damaged lock would switch enforcement off.
+    args = _damaged_product(resolved_product, tmp_path, name, damage)
+    build = compile_product(**args)
+    assert build.resolved is False
+    assert f"stage_profile:{name}:{problem}" in build.unresolved
+
+
+def test_a_lock_that_names_no_stage_catalog_compiles_as_before(
+    resolved_product, tmp_path
+):
+    def drop_both(path: Path, sources: dict[str, Any], name: str) -> None:
+        for catalog in STAGE_CATALOGS:
+            del sources[catalog]
+
+    args = _damaged_product(resolved_product, tmp_path, SOLVER_CATALOG, drop_both)
+    build = compile_product(**args)
+    assert build.resolved is True and build.unresolved == ()
+    assert build.stage_qualification["profile_resolved"] is False
+
+
+@pytest.mark.parametrize(
+    ("revision", "resolves"),
+    [(PRIOR_PIN, True), ("575ed15e534530ae9f94af3b50fbdd37a12535dc", False)],
+)
+def test_the_stage_loader_replays_only_the_prior_pin_with_identical_bytes(
+    tmp_path, revision, resolves
+):
+    args = _derived_state(tmp_path)
+
+    def relabel(lock: dict[str, Any]) -> None:
+        for source in lock["authority"]["current_global_sources"].values():
+            source["source_revision"] = revision
+
+    _edit_derived_lock(args, relabel)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    registry = stage_validation.registry_from_lock(lock, lock_path.parent)
+    assert (registry.profile is not None) is resolves
+    # The canonical reader resolves neither catalog at a replay revision.
+    for name in STAGE_CATALOGS:
+        assert _pinned_catalog(lock, lock_path.parent, name) is None
+
+
+def test_product_build_reports_whether_the_build_is_qualified(
+    resolved_product, tmp_path, capsys
+):
+    def drop_both(path: Path, sources: dict[str, Any], name: str) -> None:
+        for catalog in STAGE_CATALOGS:
+            del sources[catalog]
+
+    def report(args: dict[str, Any], out: Path) -> dict[str, Any]:
+        argv = ["product-build", "--output-dir", str(out)]
+        for flag, key in (
+            ("--topology", "topology_path"),
+            ("--repository-spec", "repository_path"),
+            ("--workflow-spec", "workflow_path"),
+            ("--authority-lock", "authority_lock_path"),
+            ("--contract-catalog", "contract_catalog_path"),
+        ):
+            argv += [flag, str(args[key])]
+        assert main(argv) == 0
+        printed: dict[str, Any] = yaml.safe_load(capsys.readouterr().out)
+        return printed
+
+    fresh = report(_without_authority_root(resolved_product), tmp_path / "fresh")
+    assert fresh["resolved"] is True
+    assert fresh["stage_qualification"]["profile_resolved"] is True
+    assert fresh["stage_qualification"]["qualified"] is False
+    assert fresh["stage_qualification"]["not_qualified"]
+    older = _damaged_product(resolved_product, tmp_path, SOLVER_CATALOG, drop_both)
+    without = report(older, tmp_path / "older")
+    assert without["resolved"] is True
+    assert without["stage_qualification"]["profile_resolved"] is False
 
 
 def test_a_missing_hard_constraint_is_named_once(resolved_product, tmp_path):
@@ -340,7 +476,8 @@ def test_every_emitted_closure_keeps_the_one_status_the_runner_interprets():
             "release_status": "ADDITIVE SUCCESSOR CANDIDATE",
         }
         for key in ("fixture_ir", "conformance_ir", "harness_surface"):
-            assert set(emitted["schemas"][key]) == {"ref", "digest"}
+            # The runner reads these two; an entry may say more about its schema.
+            assert {"ref", "digest"} <= set(emitted["schemas"][key])
         assert "schema_admission" not in yaml.safe_dump(emitted)
         assert "ADR-041" not in yaml.safe_dump(emitted)
 

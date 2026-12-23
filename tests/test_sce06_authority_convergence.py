@@ -30,7 +30,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+from l9_semantic_compiler.engine import solver_profile
 from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.errors import UnresolvedReference
 from l9_semantic_compiler.engine.loader import load_document_bytes
 from l9_semantic_compiler.engine.solver_profile import (
     COMPILATION_PROFILES,
@@ -90,8 +92,11 @@ def _git(repo: Path, *args: str) -> str:
 
 
 @pytest.fixture
-def authority(tmp_path: Path):
-    """A ``.github`` git repository whose first commit carries every pinned catalog unchanged."""
+def authority(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """A ``.github`` git repository whose first commit carries every pinned catalog unchanged.
+
+    The admitted selector model is pinned by hash and not vendored, so a stand-in takes its place.
+    """
     repo = tmp_path / "dotgithub"
     (repo / "semantics").mkdir(parents=True)
     _git(repo, "init", "--quiet")
@@ -99,6 +104,16 @@ def authority(tmp_path: Path):
         shutil.copyfile(_ADMITTED / name, repo / "semantics" / name)
     for name in convergence.packaged_schema_pins():
         shutil.copyfile(_PACKAGED / name, repo / "semantics" / name)
+    admission = convergence.MEMBERSHIP_CLOSURE_ADMISSION
+    model = admission["selector_model"]
+    raw = f"artifact_id: {model['ref']}\ncanonical: true\n".encode()
+    (repo / model["path"]).write_bytes(raw)
+    pinned = {**model, "digest": f"sha256:{hashlib.sha256(raw).hexdigest()}"}
+    monkeypatch.setattr(
+        convergence,
+        "MEMBERSHIP_CLOSURE_ADMISSION",
+        {**admission, "selector_model": pinned},
+    )
 
     def commit(message: str) -> str:
         _git(repo, "add", "--all", "semantics")
@@ -357,10 +372,66 @@ def test_a_changed_stage_or_pattern_catalog_names_its_table_and_all_coordinates(
         "semantic_digest": pins[name][2],
         "sha256": hashlib.sha256(raw).hexdigest(),
     }
-    # These tables carry a raw sha256, so the replay override preserves all four coordinates.
-    assert report["replay_overrides"][_CANONICAL_AUTHORITY_REVISION] == {
-        name: list(pins[name])
+    # Its loader holds one set of bytes, so no entry of the canonical replay table could serve it.
+    assert report["no_replay_route"] == {name: table}
+    assert report["replay_overrides"] == {_CANONICAL_AUTHORITY_REVISION: {}}
+    assert report["replay_bytes"] == {}
+    assert table not in report["replay_revisions_to_add"]
+
+
+def test_a_replay_override_has_the_shape_its_table_holds(authority):
+    repo, _, commit = authority
+    for name in _REPLAY_KEYS:
+        path = repo / "semantics" / name
+        path.write_bytes(path.read_bytes() + b"\n# c1 probe\n")
+    report = convergence.convergence_report(repo, commit("canonical catalogs change"))
+    overrides = report["replay_overrides"][_CANONICAL_AUTHORITY_REVISION]
+    assert set(overrides) == set(_REPLAY_KEYS) and report["no_replay_route"] == {}
+    for name, entry in overrides.items():
+        assert tuple(entry) == _CANONICAL_CATALOG_PINS[name]
+
+
+def test_the_advised_revision_keeps_an_existing_lock_loading_after_a_move(
+    authority, monkeypatch
+):
+    repo, _, commit = authority
+    (repo / "semantics" / "unrelated.yaml").write_bytes(b"canonical: false\n")
+    target = commit("a move that changes neither stage nor pattern catalog")
+    advised = convergence.convergence_report(repo, target)["replay_revisions_to_add"]
+    assert advised == {
+        convergence.SOLVER_TABLE: _CANONICAL_AUTHORITY_REVISION,
+        convergence.PATTERN_TABLE: _CANONICAL_AUTHORITY_REVISION,
     }
+    lock = yaml.safe_load((_ROOT / "semantics.lock.yaml").read_text())
+    monkeypatch.setattr(solver_profile, "SOLVER_PROFILE_AUTHORITY_REVISION", target)
+    with pytest.raises(UnresolvedReference):
+        solver_profile.load_pinned_catalogs(lock, _ROOT)
+    monkeypatch.setattr(
+        solver_profile,
+        "SOLVER_PROFILE_REPLAY_REVISIONS",
+        solver_profile.SOLVER_PROFILE_REPLAY_REVISIONS
+        | {advised[convergence.SOLVER_TABLE]},
+    )
+    profiles, catalog = solver_profile.load_pinned_catalogs(lock, _ROOT)
+    assert profiles and catalog
+
+
+def test_a_target_without_the_admitted_selector_model_is_refused(authority):
+    repo, base, commit = authority
+    name = "selector_model_v2.yaml"
+    path = repo / "semantics" / name
+    pinned = convergence.convergence_report(repo, base)["admitted_operations"][name]
+    assert pinned["status"] == "unchanged"
+    path.write_bytes(path.read_bytes() + b"\n# c1 probe\n")
+    changed = convergence.convergence_report(repo, commit("the selector model changes"))
+    assert changed["admitted_operations"][name]["status"] == "changed"
+    assert changed["refused"] == []
+    path.unlink()
+    target = commit("the selector model is gone")
+    report = convergence.convergence_report(repo, target)
+    assert report["refused"] == [name] and report["convergent"] is False
+    argv = ["--authority-root", str(repo), "--revision", target]
+    assert convergence.main(argv) == 2
 
 
 def test_a_changed_packaged_schema_needs_a_successor_binding_and_is_no_pin_change(

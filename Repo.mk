@@ -81,6 +81,8 @@ REPO_TEST_SLOW += tests/test_generated_behavior_node.py
 REPO_TEST_SLOW += tests/test_harness_roots.py
 # Expense, 17.2 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.
 REPO_TEST_SLOW += tests/test_implementation.py
+# Expense, 38 s: json-schema-2 candidate: every nesting at 256 levels and the documents that used to outgrow the self-check; one short case of each is in tests/test_json_schema_2_candidate.py and tests/test_enforcing_json_schema.py.
+REPO_TEST_SLOW += tests/test_json_schema_2_bounds.py
 # Expense, 20 s: target-binding selection through the four build commands: one product compile per refusal.
 REPO_TEST_SLOW += tests/test_named_target_binding.py
 # Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
@@ -170,6 +172,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/scu_2026_12_audit/test_audit_143_w2_8_e1_revision.py \
 		tests/test_a04b_revision_coherence.py \
 		tests/test_agent_instructions_claude.py \
+		tests/test_alias_expansion.py \
 		tests/test_authority_pin_move.py \
 		tests/test_authority_pin_move_v3_47.py \
 		tests/test_authority_pin_move_v3_48.py \

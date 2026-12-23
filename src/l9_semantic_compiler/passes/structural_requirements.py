@@ -2,9 +2,8 @@
 
 The contract is ``l9.schema/structural-requirements-ir@1``, a Foundation candidate read at an exact
 revision (``engine/structural_candidate.py``). Every rule below is one of its ``semantic_rules`` and
-is reported under that exact string. The grammar this module implements is stated as tables, and
-:func:`require_implemented_grammar` refuses a candidate schema whose grammar is not exactly these
-tables, so a construct is never read by one side alone.
+is reported under that exact string. :func:`require_implemented_grammar` refuses a candidate whose
+text is not the one this module implements, by a digest of each section it consumes.
 
 A document states what a JSON value must be. Whether a value is that is decided in
 ``passes/enforcement_witness.py``; how a target enforces it, in ``passes/enforcing_json_schema.py``.
@@ -17,6 +16,7 @@ import re
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+from ..engine.candidate_authority import strict_candidate_preflight
 from ..engine.canonical import canonical_json, digest
 from ..engine.errors import InvalidSpec, UnknownSemanticOperator
 from .validate import schema_violations
@@ -28,7 +28,9 @@ STRUCTURAL = "structural"
 MAX_DEPTH = 256
 MAX_NODES = 50_000
 MAX_REPORTED = 20
+# To the very end of the text: $ would also match before a final line feed.
 _REVISION = re.compile(r"[0-9a-f]{40}\Z")
+_SEMANTIC_DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 Violation = tuple[str, str, str]
 
 # --- rules (structural_requirements_ir.schema.yaml#semantic_rules) ---------------------------
@@ -119,13 +121,6 @@ IR_TRANSITION = {"from": "l9.contract-ir/v1", "to": "l9.structural-requirements-
 DEFINITION_NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
 
 
-def grammar_constructs() -> set[str]:
-    """Every construct a target binding must map, the semantic types excepted."""
-    constraints = {c for names in TYPE_CONSTRAINTS.values() for c in names}
-    fields = {f for req, opt in NODE_KINDS.values() for f in (*req, *opt)}
-    return constraints | (fields - {"type"}) | {"definitions"}
-
-
 # --- pattern dialect -------------------------------------------------------------------------
 _SYNTAX = frozenset("^$\\.*+?()[]{}|")
 _CONTROL = {"t": "\t", "n": "\n", "r": "\r", "f": "\f", "v": "\v"}
@@ -168,12 +163,8 @@ def _class_end(text: str, i: int) -> int:
     i += 2 if text.startswith("[^", i) else 1
     start = i
     while i < len(text) and text[i] != "]":
-        if text.startswith(_SET_OPERATORS, i):
-            raise _Outside(f"{text[i : i + 2]} in a class")
         low, i = _class_member(text, i)
         if text[i : i + 1] == "-" and text[i + 1 : i + 2] not in ("", "]"):
-            if text.startswith("--", i):
-                raise _Outside("-- in a class")
             high, i = _class_member(text, i + 1)
             if low > high:
                 raise _Outside(f"class range {low!r} to {high!r} descends")
@@ -181,6 +172,9 @@ def _class_end(text: str, i: int) -> int:
         raise _Outside("class does not end")
     if i == start:
         raise _Outside("empty class")
+    for pair in _SET_OPERATORS:
+        if pair in text[start:i]:
+            raise _Outside(f"{pair} in a class")
     return i + 1
 
 
@@ -587,8 +581,10 @@ def document_violations(document: Any, schema: Mapping[str, Any]) -> list[Violat
     contract = document["contract"]
     sources = [contract["source"], *(contract.get("supporting") or [])]
     for index, source in enumerate(sources):
-        if not _REVISION.match(source["revision"]):
-            out.append((R_SOURCE, f"$.contract source {index}", "revision is not full"))
+        for field, form in (("revision", _REVISION), ("digest", _SEMANTIC_DIGEST)):
+            if not form.match(source[field]):
+                where = f"$.contract source {index}.{field}"
+                out.append((R_SOURCE, where, f"{source[field]!r}"))
     out.extend(shape_problems(document["root"], "$.root"))
     for name, shape_ in document["definitions"].items():
         out.extend(shape_problems(shape_, f"$.definitions.{name}"))
@@ -607,9 +603,28 @@ def document_violations(document: Any, schema: Mapping[str, Any]) -> list[Violat
     return out
 
 
+def read_document(path: str, raw: bytes) -> Any:
+    """The exact document of *raw*, refused if it is ambiguous or past the bounds of its schema.
+
+    The bounds come before any other check: nothing may digest or walk a document first, because a
+    few hundred bytes of aliases can stand for more values than fit in memory.
+    """
+    # A scalar is one level below the container that holds it, and one level more lets the rule of
+    # the schema refuse the first document that is too deep.
+    document = strict_candidate_preflight(
+        path, raw, max_depth=MAX_DEPTH + 2, max_aliases=MAX_NODES
+    )
+    problem = _bound_problem(document)
+    _refuse([problem] if problem else [])
+    return document
+
+
 def require_document(document: Any, schema: Mapping[str, Any]) -> None:
     """A valid document, or a typed refusal naming every broken rule and where."""
-    violations = document_violations(document, schema)
+    _refuse(document_violations(document, schema))
+
+
+def _refuse(violations: list[Violation]) -> None:
     if violations:
         raise InvalidSpec(
             "the document is not a valid l9.structural-requirements-ir/v1",
@@ -623,37 +638,80 @@ def require_document(document: Any, schema: Mapping[str, Any]) -> None:
         )
 
 
+# --- the grammar this module implements ------------------------------------------------------
+# Sections of the schema that name, place or explain it. No verdict and no rendering turns on them.
+_NOT_CONSUMED = frozenset(
+    {
+        "schema",
+        "canonical",
+        "authority",
+        "artifact_id",
+        "canonical_source",
+        "governed_by",
+        "purpose",
+        "naming",
+        "authorship",
+        "external_obligations",
+        "source_digest",
+        "enforcement.structural",
+        "enforcement.semantic_rules",
+    }
+)
+# The semantic digest of every other section, as this module was written against it. The meanings are
+# prose, so a reworded sentence can turn a construct around while every name stays. A pin moves only
+# together with the code that implements the new text.
+IMPLEMENTED_GRAMMAR: dict[str, str] = {
+    "grammar.shape": "sha256:1230eed652f74750bd8d5f2e1fbe7ff80715160a96bbf43a3eade81b98dc1343",
+    "grammar.json_equality": "sha256:d3dca83d43684bb8e050ef6f503d92baad427972beb65a347fb77e3825cdc30d",
+    "grammar.node_kinds": "sha256:dd9e64732ba8705ddfa66b9b235bbffd2012b27d5821f6f2512d44cf529a24e9",
+    "grammar.semantic_types": "sha256:f1c510188ee56c0f2025c2e9457b418a3d991d99aca3c7c5099bf792e0c1247e",
+    "grammar.constraints": "sha256:7f4bdcd767df272146374465e7b873b981b700a83ea34d66222546bb115d285c",
+    "grammar.literals": "sha256:d6fb31c91478dabc394ba635e592745a32de952502063ecfce2710cde037f1ca",
+    "grammar.definitions": "sha256:2b718ecf2bb9da952dcfc2e74a647c0cfcd4f9f4059e2f49d876bf9df9c97b06",
+    "grammar.recursion": "sha256:e54c4d4363cf90a9f4d469e454a024318c8bca0083cc2e85ac52a65d1e935fb9",
+    "grammar.formats": "sha256:09dcbbc807a30e09b99cb8a1cf9b23af0b0fc4b8aa419a800ebb1987d01f3dda",
+    "grammar.formats_refused": "sha256:bf4bb3081843e831584af7992800337e19d316ccb302f66b4ba19b61952cd053",
+    "grammar.expressed_by": "sha256:da280f4bbcfd5be7429a83af17d6d7a13629679cb0b29a3243506c7d9c84ef33",
+    "pattern_dialect": "sha256:4a5d0ee3aee121761e01bfd27b49dd2edb8a31aee6b366c1888a97e340ba08b8",
+    "normalization": "sha256:e3420b2ad6851dade9a1ed1d45fc7fa3eea9a26821b738caf8bdfe117cbcde7e",
+    "completeness": "sha256:8996acaf8bfad33396798da53f66a2cd6e9ff303a448089c3fdcac6883ce04f8",
+    "type": "sha256:626992da9517ee49930ee1340383a0cc334563d9aa429619a17842d0eeecb524",
+    "required": "sha256:5a3ed69d6a14f26df5ec468e210059fab89a41c3431860154d8c939262918c9b",
+    "properties": "sha256:73766abb16a82b8893fbce021f40ebb11c4f1559106574aca14c4715fd0437dd",
+    "semantic_rules": "sha256:b4eff8ec1b3b2e7d219744187fc289f2bec14f0a2689057a67c9b1a2758f878d",
+    "unresolved_reasons": "sha256:a548529471722a7ba32cf1187a5381b60f32576839325c76c59a1bbb08980eda",
+    "enforcement.max_depth": "sha256:9985a198ea5e5f88a7f6acc23d0918c8ac34af7ccc571ef684a73f4a8e2cc3c7",
+    "enforcement.max_nodes": "sha256:77db075e39d55266bcbabf709ac9052cfc0baae318021b82ce9f4615ce34288b",
+}
+
+
+def differing_parts(
+    observed: Mapping[str, Any], implemented: Mapping[str, str]
+) -> list[str]:
+    """Parts that are missing, added or not the implemented ones, by name."""
+    return sorted(
+        name
+        for name in {*observed, *implemented}
+        if name not in observed or digest(observed[name]) != implemented.get(name)
+    )
+
+
+def consumed_grammar(schema: Mapping[str, Any]) -> dict[str, Any]:
+    """The sections of a grammar this compiler consumes, by name; an unknown one is one of them."""
+    parts: dict[str, Any] = {}
+    for name, section in schema.items():
+        if name in ("grammar", "enforcement") and isinstance(section, Mapping):
+            parts |= {f"{name}.{key}": value for key, value in section.items()}
+        else:
+            parts[name] = section
+    return {name: part for name, part in parts.items() if name not in _NOT_CONSUMED}
+
+
 def require_implemented_grammar(schema: Mapping[str, Any]) -> None:
-    """Refuse a candidate schema whose grammar or rules are not exactly the ones implemented here."""
-    grammar = schema.get("grammar") or {}
-    types = grammar.get("semantic_types") or {}
-    stated = {
-        "semantic_types": {t: tuple(e["constraints"]) for t, e in types.items()},
-        "always_stated": {
-            t: tuple(e["always_stated"])
-            for t, e in types.items()
-            if e.get("always_stated")
-        },
-        "node_kinds": set(grammar.get("node_kinds") or {}),
-        "constraints": set(grammar.get("constraints") or {}),
-        "formats": set(grammar.get("formats") or {}),
-        "unresolved_reasons": set(schema.get("unresolved_reasons") or {}),
-        "semantic_rules": set(schema.get("semantic_rules") or []),
-    }
-    implemented = {
-        "semantic_types": TYPE_CONSTRAINTS,
-        "always_stated": ALWAYS_STATED,
-        "node_kinds": set(NODE_KINDS),
-        "constraints": {c for names in TYPE_CONSTRAINTS.values() for c in names},
-        "formats": set(FORMATS),
-        "unresolved_reasons": set(UNRESOLVED_REASONS),
-        "semantic_rules": {
-            value for name, value in globals().items() if name.startswith("R_")
-        },
-    }
-    differing = sorted(key for key in stated if stated[key] != implemented[key])
+    """Refuse a candidate grammar whose meaning is not the one implemented here, naming the parts."""
+    differing = differing_parts(consumed_grammar(schema), IMPLEMENTED_GRAMMAR)
     if differing:
         raise UnknownSemanticOperator(
             "the candidate grammar is not the grammar this compiler implements",
-            diagnostics={"differing_sections": differing},
+            diagnostics={"differing_parts": differing},
         )

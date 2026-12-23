@@ -29,7 +29,6 @@ from l9_semantic_compiler.passes.observe import (
 )
 from l9_semantic_compiler.passes.structural import structurally_validate
 from l9_semantic_compiler.passes.structural_requirements import (
-    grammar_constructs,
     structural_requirements_digest,
 )
 
@@ -79,7 +78,12 @@ def test_the_specimens_use_every_construct_the_binding_maps():
         for keyword in node
     }
     assert set(BINDING["maps"].values()) <= keywords
-    assert set(BINDING["maps"]) == grammar_constructs()
+    grammar = SCHEMA["grammar"]
+    kinds = set(grammar["node_kinds"]) - {"type"}
+    assert set(BINDING["maps"]) == {
+        *(set(grammar["constraints"]) | kinds),
+        *("then", "else", "definitions"),
+    }
 
 
 @pytest.mark.parametrize("name", support.SPECIMENS)
@@ -147,7 +151,12 @@ def test_an_unresolved_source_is_refused_and_every_entry_is_named(name):
         ("semantic_type_map", lambda b: b["semantic_type_map"].pop("null")),
         ("successor_of", lambda b: b.pop("successor_of")),
         ("schema_ref", lambda b: b.update(schema_ref="l9.schema/law-ir@1")),
-        ("value_rendering.pattern", lambda b: b["value_rendering"].update(pattern="$")),
+        ("value_rendering", lambda b: b["value_rendering"].update(pattern="$")),
+        # The rendered keywords would be the same; what the entry says of them is not.
+        ("observation", lambda b: b["observation"]["ignored"].append("minLength")),
+        ("rules", lambda b: b["rules"].pop()),
+        ("document", lambda b: b["document"].update(order="Any order.")),
+        ("exceptions", lambda b: b.update(exceptions=["x"])),
     ],
 )
 def test_a_binding_this_compiler_does_not_render_is_refused(field, damage):
@@ -156,7 +165,7 @@ def test_a_binding_this_compiler_does_not_render_is_refused(field, damage):
     damage(other)
     with pytest.raises(InvalidTargetBinding) as refusal:
         enforcing.require_enforcing_binding(other)
-    assert field in refusal.value.diagnostics["differing_fields"]
+    assert refusal.value.diagnostics["differing_parts"] == [field]
 
 
 # --- structure and observation -----------------------------------------------------------------
@@ -283,7 +292,12 @@ def test_a_construct_without_a_deciding_instance_is_not_called_proven():
     rendered = enforcing.lower_structural_requirements(document, BINDING)
     report = check(document, rendered)
     assert report["result"] == "INCOMPLETE"
-    assert report["not_witnessed"] == ["$.definitions.node one_of exclusivity"]
+    assert report["not_witnessed"] == [
+        {
+            "construct": "$.definitions.node one_of exclusivity",
+            "reason": "no_deciding_instance",
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -294,7 +308,6 @@ def test_the_self_check_catches_a_fault_both_renderings_share(construct, keyword
     """A wrong map reaches the rendering and the reference alike, so equality cannot see it."""
     binding = copy.deepcopy(BINDING)
     binding["maps"][construct] = keyword
-    enforcing.require_enforcing_binding(binding)
     document = complete("parcel_manifest")
     rendered = enforcing.lower_structural_requirements(document, binding)
     with pytest.raises(SemanticDivergence) as refusal:
@@ -330,3 +343,106 @@ def test_the_self_check_reads_patterns_apart_from_the_renderer(monkeypatch):
     with pytest.raises(SemanticDivergence) as refusal:
         check(document, rendered)
     assert refusal.value.first_divergence["instance"] is not None
+
+
+# --- the self-check's work is bounded (all cases: tests/test_json_schema_2_bounds.py) ----------
+
+
+def test_an_instance_past_the_size_bound_is_never_built():
+    """``min_items: 1000000000`` ended in INTERNAL_FAILURE."""
+    document = support.specimen("parcel_manifest")
+    document["root"] = {"type": "array", "items": {"type": "null"}, "min_items": 10**9}
+    document["definitions"] = {}
+    report = check(document, enforcing.lower_structural_requirements(document, BINDING))
+    assert report["result"] == "INCOMPLETE"
+    assert report["not_witnessed"] == [
+        {"construct": "$.root min_items", "reason": "instance_over_size_bound"}
+    ]
+    assert report["work_budget"]["spent"] < report["work_budget"]["steps"] // 100
+
+
+def test_an_unreachable_construct_is_still_covered_by_the_keyword_comparison():
+    document = support.specimen("parcel_manifest")
+    items = {"type": "array", "items": {"type": "null"}, "min_items": 10**9}
+    document["root"], document["definitions"] = items, {}
+    rendered = enforcing.lower_structural_requirements(document, BINDING)
+    for change in ({"minItems": 10**9 - 1}, {"minItems": 0}):
+        with pytest.raises(SemanticDivergence):
+            _verify(document, {**rendered, **change})
+
+
+def test_the_report_does_not_depend_on_what_was_checked_before():
+    """The work is counted, not timed, and a cached match costs what the first one did."""
+    document = complete("parcel_manifest")
+    rendered = enforcing.lower_structural_requirements(document, BINDING)
+    first = check(document, rendered)
+    other = complete("outline")
+    check(other, enforcing.lower_structural_requirements(other, BINDING))
+    assert check(document, rendered) == first
+
+
+def test_a_shape_rendered_as_true_is_a_divergence():
+    """It used to end in a raw ``TypeError`` when no instance showed it first."""
+    document = complete("parcel_manifest")
+    document["root"] = {
+        "type": "object",
+        "properties": {"f0": {"type": "null"}, "f1": {"type": "integer"}},
+        "required": [],
+        "additional_properties": False,
+    }
+    document["definitions"] = {}
+    rendered = enforcing.lower_structural_requirements(document, BINDING)
+    rendered["properties"]["f1"] = True
+    with pytest.raises(SemanticDivergence, match="states nothing at"):
+        check(document, rendered)
+
+
+# --- reading a schema back -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("levels", [0, 1, 15, 16, 17, 40, 250])
+@pytest.mark.parametrize(
+    "holds_a_schema",
+    [
+        *(
+            lambda s, k=k: {k: s}
+            for k in ("items", "additionalProperties", "propertyNames", "not")
+        ),
+        lambda s: {"if": s, "then": {}, "else": {}},
+        lambda s: {"if": {}, "then": s},
+        lambda s: {"if": {}, "else": s},
+        lambda s: {"properties": {"a": {}, "b": s}},
+        *(lambda s, k=k: {k: [{}, s]} for k in ("allOf", "anyOf", "oneOf")),
+    ],
+)
+def test_a_broken_schema_is_found_at_any_depth(holds_a_schema, levels):
+    """A deep schema is judged in layers; the layers must hide nothing."""
+
+    def content(leaf: dict) -> bytes:
+        for _ in range(levels):
+            leaf = holds_a_schema(leaf)
+        return json.dumps({**leaf, "$schema": BINDING["schema_uri"]}).encode()
+
+    assert enforcing.parse_enforcing_schema(content({"minLength": 1}))
+    with pytest.raises(ValueError, match="violates the 2020-12 meta-schema"):
+        enforcing.parse_enforcing_schema(content({"minLength": -1}))
+
+
+def test_a_definition_is_judged_too_and_a_long_schema_is_read():
+    schema = {"$schema": BINDING["schema_uri"], "$defs": {"a": {"minLength": -1}}}
+    with pytest.raises(ValueError, match="violates the 2020-12 meta-schema"):
+        enforcing.parse_enforcing_schema(json.dumps(schema).encode())
+    schema["$defs"]["a"]["minLength"] = 1
+    # The rendering of a valid document can pass the byte limit of a catalog.
+    content = json.dumps(schema).encode() + b" " * (5 * 2**20)
+    assert enforcing.parse_enforcing_schema(content) == schema
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['{"minLength": 1, "minLength": 2}', '{"minimum": NaN}', '{"minimum": -Infinity}'],
+)
+def test_text_that_two_readers_read_differently_is_no_schema(text):
+    content = text.replace("{", '{"$schema": "%s", ' % BINDING["schema_uri"], 1)
+    with pytest.raises(ValueError, match="repeated|not JSON"):
+        enforcing.parse_enforcing_schema(content.encode())

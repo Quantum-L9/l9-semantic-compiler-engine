@@ -6,9 +6,13 @@ the opposite verdict that the construct's shape also decides. One is accepted an
 the document, and ``jsonschema`` must agree with the document on both. Verdicts of the document come
 from :func:`holds`, which reads the grammar and never the rendering.
 
-A construct for which no such pair is derived is reported ``not_witnessed``, never proven. The
-search is deterministic and bounded. It runs in the compiler that produced the schema, so it is a
-self-check and no conformance evidence.
+A construct for which no such pair is derived is reported ``not_witnessed`` with the reason, never
+proven. It runs in the compiler that produced the schema, so it is a self-check and no conformance
+evidence.
+
+The work is counted, not timed, so one document has one report on every machine. A document may state
+any bound, any number of shapes and any pattern of the dialect; what the budget does not reach is
+not witnessed, and that never makes a valid document fail.
 """
 
 from __future__ import annotations
@@ -17,25 +21,43 @@ import calendar
 import functools
 import json
 import re
-from collections.abc import Iterator, Mapping
+from collections import deque
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from typing import Any
 
 from jsonschema import Draft202012Validator
+from jsonschema.validators import extend
 
 from ..engine.canonical import canonical_json, digest
 from ..engine.errors import SemanticDivergence
 from .structural_requirements import Path, children, location, normal_form
 
 SELF_CHECK_ROLE = "producer_self_check"
-# Bounds of the search. Past one of them a construct is reported not witnessed.
+# The budget, in steps. One step is one shape judged against one value; the rest is stated in steps
+# of about the same time. The whole document may take the first half, each shape by itself the rest.
+WORK_STEPS = 6_000_000
+CONSTRUCT_STEPS = 250_000
+_KEYWORD_STEPS = 4  # one jsonschema keyword
+_COPIED = 16  # entries of a container copied in one step
+# The largest derived instance, in values, and the longest derived text, in characters.
 MAX_NODES = 12_000
 MAX_TEXT = 12_000
-MAX_VERDICTS = 200_000
+# Steps a backtracking matcher may take for one pattern and one text.
+MAX_MATCHING = 20_000
+_MATCHING_STEP = 2
 MAX_VALUES = 80
 _ANCHORS = 12
 _DEPTH = 4
+_DEEP = 60  # steps of a path past which values are derived from the bottom up
+
+NO_INSTANCE = "no_deciding_instance"
+OVER_SIZE = "instance_over_size_bound"
+OVER_BUDGET = "work_budget_spent"
+OVER_MATCHING = "pattern_work_unbounded"
+OVER_NESTING = "nesting_over_stack_depth"
 
 _ANY: dict[str, Any] = {"type": "any"}
 _FOREIGN: tuple[Any, ...] = ("a", 1, 1.5, True, None, [], {}, ["a"], {"a": 1})
@@ -52,6 +74,35 @@ _DATE_TIMES = (
     "2024-02-29T23:59:59Z\n",
     "2024-02-29",
 )
+
+
+class _OutOfReach(Exception):
+    """The check stops here for one construct; the reason is what it reports."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class _Budget:
+    """The steps that are left, and the share one attempt may take of them."""
+
+    def __init__(self, steps: int) -> None:
+        self.left, self._floor = steps, 0
+
+    def spend(self, steps: int) -> None:
+        if self.left - steps < self._floor:
+            raise _OutOfReach(OVER_BUDGET)
+        self.left -= steps
+
+    @contextmanager
+    def share(self, steps: int) -> Iterator[None]:
+        before = self._floor
+        self._floor = max(before, self.left - steps)
+        try:
+            yield
+        finally:
+            self._floor = before
 
 
 # --- the meaning of a shape ------------------------------------------------------------------
@@ -88,7 +139,12 @@ def _counted(shape: Mapping[str, Any], size: int, unit: str) -> bool:
     return low <= size <= high
 
 
-def _typed(shape: Mapping[str, Any], value: Any, named: Mapping[str, Any]) -> bool:
+def _typed(
+    shape: Mapping[str, Any],
+    value: Any,
+    named: Mapping[str, Any],
+    budget: _Budget | None,
+) -> bool:
     kind = shape["type"]
     if kind == "any":
         return True
@@ -110,24 +166,26 @@ def _typed(shape: Mapping[str, Any], value: Any, named: Mapping[str, Any]) -> bo
         return (
             isinstance(value, list)
             and _counted(shape, len(value), "items")
-            and all(holds(shape["items"], item, named) for item in value)
-            and not (shape.get("unique_items") and _repeats(value))
+            and all(holds(shape["items"], item, named, budget) for item in value)
+            and not (shape.get("unique_items") and _repeats(value, budget))
         )
     if kind == "object":
-        return isinstance(value, dict) and _object(shape, value, named)
+        return isinstance(value, dict) and _object(shape, value, named, budget)
     if not isinstance(value, str):
         return False
     if kind == "semantic_digest":
         return re.fullmatch(r"sha256:[0-9a-f]{64}", value) is not None
     if kind == "reference":
         return len(value) >= 1
-    return (
-        _counted(shape, len(value), "length")
-        and ("format" not in shape or _is_date_time(value))
-        and (
-            "pattern" not in shape or _judge(shape["pattern"]).search(value) is not None
-        )
-    )
+    if not _counted(shape, len(value), "length"):
+        return False
+    if "format" in shape:
+        return _is_date_time(value)
+    if "pattern" not in shape:
+        return True
+    if budget is not None:
+        _spend_matching(shape["pattern"], value, budget)
+    return _judge(shape["pattern"]).search(value) is not None
 
 
 @functools.lru_cache(maxsize=1024)
@@ -136,9 +194,11 @@ def _judge(pattern: str) -> re.Pattern[str]:
     return re.compile(_DOLLAR.sub(lambda m: r"\Z" if m[0] == "$" else m[0], pattern))
 
 
-def _repeats(items: list[Any]) -> bool:
+def _repeats(items: list[Any], budget: _Budget | None) -> bool:
     seen: set[bytes] = set()
     for item in items:
+        if budget is not None:
+            budget.spend(2 * _size(item))
         # 1 and 1.0 are one value; canonical text would tell them apart.
         text = canonical_json(_whole_numbers(item))
         if text in seen:
@@ -157,7 +217,12 @@ def _whole_numbers(value: Any) -> Any:
     return value
 
 
-def _object(shape: Mapping[str, Any], value: dict, named: Mapping[str, Any]) -> bool:
+def _object(
+    shape: Mapping[str, Any],
+    value: dict,
+    named: Mapping[str, Any],
+    budget: _Budget | None,
+) -> bool:
     properties, additional = shape["properties"], shape["additional_properties"]
     if not _counted(shape, len(value), "properties"):
         return False
@@ -165,177 +230,285 @@ def _object(shape: Mapping[str, Any], value: dict, named: Mapping[str, Any]) -> 
         return False
     for name, item in value.items():
         if "property_names" in shape and not holds(
-            shape["property_names"], name, named
+            shape["property_names"], name, named, budget
         ):
             return False
         if name in properties:
-            if not holds(properties[name], item, named):
+            if not holds(properties[name], item, named, budget):
                 return False
         elif additional is False or (
-            additional is not True and not holds(additional, item, named)
+            additional is not True and not holds(additional, item, named, budget)
         ):
             return False
     return True
 
 
-def holds(shape: Mapping[str, Any], value: Any, definitions: Mapping[str, Any]) -> bool:
+def holds(
+    shape: Mapping[str, Any],
+    value: Any,
+    definitions: Mapping[str, Any],
+    budget: _Budget | None = None,
+) -> bool:
     """Whether *shape* holds of *value*, as ``l9.schema/structural-requirements-ir@1`` states it."""
+    if budget is not None:
+        budget.spend(1)
+
+    def inner(other: Mapping[str, Any]) -> bool:
+        return holds(other, value, definitions, budget)
+
     if "type" in shape:
-        return _typed(shape, value, definitions)
+        return _typed(shape, value, definitions, budget)
     if "const" in shape:
         return json_equal(value, shape["const"])
     if "enum" in shape:
+        if budget is not None:
+            budget.spend(len(shape["enum"]) // 4)
         return any(json_equal(value, literal) for literal in shape["enum"])
     if "definition" in shape:
-        return holds(definitions[shape["definition"]], value, definitions)
+        return inner(definitions[shape["definition"]])
     if "all_of" in shape:
-        return all(holds(member, value, definitions) for member in shape["all_of"])
+        return all(inner(member) for member in shape["all_of"])
     if "any_of" in shape:
-        return any(holds(member, value, definitions) for member in shape["any_of"])
+        return any(inner(member) for member in shape["any_of"])
     if "one_of" in shape:
-        return sum(holds(member, value, definitions) for member in shape["one_of"]) == 1
+        return sum(inner(member) for member in shape["one_of"]) == 1
     if "not" in shape:
-        return not holds(shape["not"], value, definitions)
-    branch = "then" if holds(shape["when"], value, definitions) else "else"
-    return branch not in shape or holds(shape[branch], value, definitions)
+        return not inner(shape["not"])
+    branch = "then" if inner(shape["when"]) else "else"
+    return branch not in shape or inner(shape[branch])
 
 
-# --- texts that match a pattern --------------------------------------------------------------
-def _pattern_tree(text: str) -> list[list[tuple[Any, int, int]]]:
-    """The alternatives of a dialect pattern as (character or group, least, most); no assertions."""
-    stack: list[tuple[list[list[tuple[Any, int, int]]], bool]] = [([[]], True)]
+# --- patterns: the texts that match, and the work of matching --------------------------------
+_ATOM = re.compile(r"\\(?:x..|u....|.)|\[(?:\\.|[^\]\\])*\]|\(\?[:=!]|.", re.DOTALL)
+_QUANTIFIER = re.compile(r"(?:([*+?])|\{(\d+)(,(\d*))?\})(\??)")
+_UNBOUNDED = 2**31
+
+
+@dataclass(frozen=True)
+class _Piece:
+    """One repeated part of a pattern: a character, class or assertion as written, or a group."""
+
+    text: str
+    least: int = 1
+    most: int = 1
+    lazy: bool = False
+    branches: tuple[tuple[_Piece, ...], ...] = ()
+
+    @property
+    def asserts(self) -> bool:
+        return self.text in ("^", "$", "(?=", "(?!")
+
+
+@functools.lru_cache(maxsize=1024)
+def _parsed(pattern: str) -> _Piece:
+    """A dialect pattern as one group."""
+    open_groups: list[tuple[str, list[list[_Piece]]]] = [("(", [[]])]
     index = 0
-    while index < len(text):
-        char = text[index]
-        item: Any = None
-        if char == "(":
-            look = text.startswith(("(?=", "(?!"), index)
-            stack.append(([[]], not look))
-            index += 3 if text.startswith("(?", index) else 1
+    while index < len(pattern):
+        found = _ATOM.match(pattern, index)
+        assert found is not None
+        text, index = found[0], found.end()
+        if text in ("(", "(?:", "(?=", "(?!"):
+            open_groups.append((text, [[]]))
             continue
-        if char == ")":
-            group, keeps = stack.pop()
-            index += 1
-            if not keeps:
-                continue
-            item = group
-        elif char == "|":
-            stack[-1][0].append([])
-            index += 1
+        if text == "|":
+            open_groups[-1][1].append([])
             continue
-        elif char in "^$":
-            index += 1
-            continue
-        elif char == "[":
-            end = index + 1
-            while text[end] != "]" or end == index + 1:
-                end += 2 if text[end] == "\\" else 1
-            item = _class_character(text[index : end + 1])
-            index = end + 1
-        elif char == "\\":
-            end = index + {"x": 4, "u": 6}.get(text[index + 1], 2)
-            escape = text[index:end]
-            item = json.loads(f'"{escape}"') if escape[1] == "u" else None
-            if item is None:
-                named = {"t": "\t", "n": "\n", "r": "\r", "f": "\f", "v": "\v"}
-                item = (
-                    chr(int(escape[2:], 16))
-                    if escape[1] == "x"
-                    else named.get(escape[1], escape[1])
-                )
-            index = end
-        else:
-            item = char
-            index += 1
-        repeat = re.compile(r"(?:([*+?])|\{(\d+)(,(\d*))?\})\??").match(text, index)
-        least, most = 1, 1
-        if repeat:
-            index = repeat.end()
+        branches: list[list[_Piece]] = []
+        if text == ")":
+            text, branches = open_groups.pop()
+        least, most, lazy = 1, 1, False
+        if repeat := _QUANTIFIER.match(pattern, index):
+            index, lazy = repeat.end(), bool(repeat[5])
             if repeat[1]:
-                least, most = {"*": (0, MAX_TEXT), "+": (1, MAX_TEXT), "?": (0, 1)}[
-                    repeat[1]
-                ]
+                least = 1 if repeat[1] == "+" else 0
+                most = 1 if repeat[1] == "?" else _UNBOUNDED
             else:
-                least = int(repeat[2])
-                most = int(repeat[4] or MAX_TEXT) if repeat[3] else least
-        stack[-1][0][-1].append((item, least, most))
-    return stack[0][0]
+                least = most = int(repeat[2])
+                if repeat[3]:
+                    most = int(repeat[4]) if repeat[4] else _UNBOUNDED
+        inner = tuple(map(tuple, branches))
+        open_groups[-1][1][-1].append(_Piece(text, least, most, lazy, inner))
+    return _Piece("(", branches=tuple(map(tuple, open_groups[0][1])))
 
 
-def _class_character(text: str) -> str:
-    """One character of a class, found by asking the class itself."""
-    judge = re.compile(text)
-    for code in (97, 65, 48, *range(33, 127), 32, 233, 9, 10, 0x4E2D):
+@functools.lru_cache(maxsize=1024)
+def _character(atom: str) -> str:
+    """One character an atom matches, found by asking the atom itself."""
+    judge = re.compile(atom)
+    if atom[0] == "\\" and len(atom) > 2:
+        return chr(int(atom[2:], 16))
+    for code in (97, 65, 48, *range(33, 127), 32, 233, *range(9, 14), 0x4E2D):
         if judge.fullmatch(chr(code)):
             return chr(code)
     return "a"
 
 
-def _spell(tree: list[list[tuple[Any, int, int]]], pick: int, repeat: int) -> str:
+def _spell(group: _Piece, pick: int, repeat: int) -> str:
+    """A text the group matches, by one of its alternatives and about *repeat* repetitions."""
     out: list[str] = []
-    for item, least, most in tree[pick % len(tree)]:
-        text = item if isinstance(item, str) else _spell(item, pick, repeat)
-        out.append(text * min(most, max(least, repeat)))
+    for piece in group.branches[pick % len(group.branches)]:
+        if piece.asserts:
+            continue
+        text = _spell(piece, pick, repeat) if piece.branches else _character(piece.text)
+        # Never longer than one text past the bound, whatever the counts multiply to.
+        room = MAX_TEXT // max(len(text), 1) + 1
+        out.append(text * min(piece.most, max(piece.least, repeat), room))
         if sum(map(len, out)) > MAX_TEXT:
             break
     return "".join(out)[:MAX_TEXT]
 
 
-def _texts(shape: Mapping[str, Any]) -> Iterator[str]:
-    low, high = shape.get("min_length", 0), shape.get("max_length", 0)
-    wanted = [n for n in (low - 1, low, high, high + 1, 1, 2) if 0 <= n <= MAX_TEXT]
-    if "format" in shape:
-        yield from _DATE_TIMES
-        return
-    if "pattern" not in shape:
-        yield from ("a" * n for n in dict.fromkeys(wanted))
-        return
-    judge = _judge(shape["pattern"])
-    tree = _pattern_tree(shape["pattern"])
-    found: dict[str, None] = {}
-    for pick in range(min(len(tree) + 1, 4)):
-        for repeat in (0, 1, 2, *(n - k for n in wanted for k in range(3) if n >= k)):
-            text = _spell(tree, pick, repeat)
-            if judge.search(text):
-                found[text] = None
-    yield from found
-    for text in list(found)[:3]:
-        for near in (text + "\n", text + "!", "!" + text, text[:-1], text[1:], "", "!"):
-            if not judge.search(near):
-                yield near
+@functools.lru_cache(maxsize=1024)
+def _run_of(atom: str, most: int) -> re.Pattern[str]:
+    return re.compile(f"(?:{atom}){{0,{most}}}")
+
+
+# What is left to match and the position in the text. What is left is a chain, first part first:
+# (branch, index, rest) inside an alternative, or (group, repetitions, last position, rest).
+_Left = tuple[Any, ...] | None
+_State = tuple[_Left, int]
+
+
+class _Matching:
+    """The walk of a backtracking matcher over one text, counted.
+
+    It tries what ``re`` tries, in the same order, so the steps it takes bound the steps ``re`` takes.
+    The verdict stays with ``re``; this only says whether asking is affordable.
+    """
+
+    def __init__(self, text: str) -> None:
+        self.text, self.steps = text, 0
+
+    def walk(self, group: _Piece, start: int) -> bool:
+        """Whether *group* matches from *start*; gives up past the limit."""
+        first: _State = ((group, 0, -1, None), start)
+        waiting: list[Iterator[_State]] = [iter([first])]
+        while waiting:
+            state = next(waiting[-1], None)
+            if state is None:
+                waiting.pop()
+                continue
+            self.steps += 1
+            if self.steps > MAX_MATCHING:
+                raise _OutOfReach(OVER_MATCHING)
+            if state[0] is None:
+                return True
+            waiting.append(self._after(*state))
+        return False
+
+    def _after(self, left: Any, at: int) -> Iterator[_State]:
+        if isinstance(left[0], _Piece):
+            yield from self._again(left, at)
+            return
+        branch, index, rest = left
+        if index == len(branch):
+            yield rest, at
+            return
+        piece, then = branch[index], (branch, index + 1, rest)
+        if piece.text == "^" or piece.text == "$":
+            if at == (0 if piece.text == "^" else len(self.text)):
+                yield then, at
+        elif piece.asserts:
+            once = _Piece("(", branches=piece.branches)
+            if self.walk(once, at) is (piece.text == "(?="):
+                yield then, at
+        elif piece.branches:
+            yield (piece, 0, -1, then), at
+        else:
+            run = _run_of(piece.text, piece.most).match(self.text, at)
+            reached = run.end() if run else at
+            self.steps += (reached - at) // 64
+            ends = range(at + piece.least, reached + 1)
+            yield from ((then, end) for end in (ends if piece.lazy else ends[::-1]))
+
+    def _again(self, left: Any, at: int) -> Iterator[_State]:
+        piece, count, last, rest = left
+        done = count >= piece.least
+        if done and piece.lazy:
+            yield rest, at
+        # A repetition that matched nothing is not tried again once enough are there.
+        if count < piece.most and not (done and at == last):
+            for branch in piece.branches:
+                yield (branch, 0, (piece, count + 1, at, rest)), at
+        if done and not piece.lazy:
+            yield rest, at
+
+
+@functools.lru_cache(maxsize=4096)
+def _matching_steps(pattern: str, text: str) -> int | None:
+    """Steps a search for *pattern* in *text* takes, or None past the limit."""
+    group, matching = _parsed(pattern), _Matching(text)
+    anchored = all(b and b[0].text == "^" for b in group.branches)
+    try:
+        for start in range(1 if anchored else len(text) + 1):
+            if matching.walk(group, start):
+                break
+    except _OutOfReach:
+        return None
+    return matching.steps
+
+
+def _spend_matching(pattern: str, text: str, budget: _Budget) -> None:
+    """Pay for one search, or refuse one whose work the length of the text does not bound."""
+    steps = _matching_steps(pattern, text)
+    budget.spend(_MATCHING_STEP * (MAX_MATCHING if steps is None else steps))
+    if steps is None:
+        raise _OutOfReach(OVER_MATCHING)
 
 
 # --- values around a shape -------------------------------------------------------------------
 @dataclass
 class _Search:
-    """One document under check: its shapes, its verdicts so far and the values derived from it."""
+    """One document under check: its shapes, the work left and the values derived from it."""
 
     definitions: Mapping[str, Any]
-    verdicts: int = 0
+    budget: _Budget
     memo: dict[tuple[int, int], list[Any]] = field(default_factory=dict)
+    # Why values of a shape are missing, when it is not that none was thought of.
+    limits: dict[int, str] = field(default_factory=dict)
     # Shapes made during the check. The memo is keyed by identity, so they must outlive it.
     keep: list[Any] = field(default_factory=list)
 
-    def holds(self, shape: Mapping[str, Any], value: Any) -> bool:
-        self.verdicts += 1
-        return holds(shape, value, self.definitions)
+    def holds(self, shape: Mapping[str, Any], value: Any) -> bool | None:
+        """The verdict, or None when matching a pattern would be the unbounded part of it."""
+        try:
+            return holds(shape, value, self.definitions, self.budget)
+        except _OutOfReach as stop:
+            if stop.reason != OVER_MATCHING:
+                raise
+            self.limits[id(shape)] = stop.reason
+            return None
 
     def values(self, shape: Mapping[str, Any], depth: int = _DEPTH) -> list[Any]:
         """Values that hold of *shape* first, then values that miss it narrowly."""
         key = (id(shape), depth)
         if key not in self.memo:
             self.memo[key] = []  # a definition cycle met again yields nothing new
-            found: dict[bytes, Any] = {}
-            for value in self._derive(shape, depth):
-                if _size(value) <= MAX_NODES:
-                    found.setdefault(canonical_json(value), value)
-                if len(found) >= MAX_VALUES:
-                    break
-            for value in _FOREIGN:  # one of every kind, whatever the shape
-                found.setdefault(canonical_json(value), value)
-            ordered = sorted(found.values(), key=lambda v: not self.holds(shape, v))
-            self.memo[key] = ordered
+            try:
+                self.memo[key] = self._found(shape, depth)
+            except (_OutOfReach, RecursionError):
+                del self.memo[key]
+                raise
         return self.memo[key]
+
+    def _found(self, shape: Mapping[str, Any], depth: int) -> list[Any]:
+        found: dict[bytes, Any] = {}
+        for value in self._derive(shape, depth):
+            size = _size(value)
+            self.budget.spend(2 * size)
+            if size > MAX_NODES:
+                self.limits[id(shape)] = OVER_SIZE
+            else:
+                found.setdefault(canonical_json(value), value)
+            if len(found) >= MAX_VALUES:
+                break
+        for value in _FOREIGN:  # one of every kind, whatever the shape
+            found.setdefault(canonical_json(value), value)
+        verdicts = [(value, self.holds(shape, value)) for value in found.values()]
+        return [
+            value for wanted in (True, False) for value, v in verdicts if v is wanted
+        ]
 
     def good(self, shape: Mapping[str, Any], depth: int, count: int = 1) -> list[Any]:
         """Up to *count* different values that hold of *shape*."""
@@ -344,6 +517,7 @@ class _Search:
             return found
         seen = {canonical_json(value) for value in found}
         for value in self._vary(shape, found[0], count * 2, depth):
+            self.budget.spend(2 * _size(value))
             text = canonical_json(value)
             if text not in seen and self.holds(shape, value):
                 seen.add(text)
@@ -351,6 +525,48 @@ class _Search:
                 if len(found) >= count:
                     break
         return found
+
+    def _texts(self, shape: Mapping[str, Any]) -> Iterator[str]:
+        low, high = shape.get("min_length", 0), shape.get("max_length", 0)
+        lengths = (low - 1, low, high, high + 1, 1, 2)
+        wanted = [n for n in lengths if 0 <= n <= MAX_TEXT]
+        if max(lengths) > MAX_TEXT:
+            self.limits[id(shape)] = OVER_SIZE
+        if "format" in shape:
+            yield from _DATE_TIMES
+            return
+        if "pattern" not in shape:
+            yield from ("a" * n for n in dict.fromkeys(wanted))
+            return
+
+        def matches(text: str) -> bool | None:
+            try:
+                _spend_matching(shape["pattern"], text, self.budget)
+            except _OutOfReach as stop:
+                if stop.reason != OVER_MATCHING:
+                    raise
+                self.limits[id(shape)] = stop.reason
+                return None
+            return _judge(shape["pattern"]).search(text) is not None
+
+        tree = _parsed(shape["pattern"])
+        found: dict[str, None] = {}
+        near = [n - k for n in wanted for k in range(3) if n >= k]
+        for pick in range(min(len(tree.branches) + 1, 4)):
+            for repeat in (0, 1, 2, *near):
+                text = _spell(tree, pick, repeat)
+                if len(text) >= MAX_TEXT:
+                    self.limits[id(shape)] = OVER_SIZE
+                elif matches(text):
+                    found[text] = None
+        yield from found
+        for text in list(found)[:3]:
+            for other in (
+                *(text + "\n", text + "!", "!" + text, text[:-1], text[1:]),
+                *("", "!"),
+            ):
+                if matches(other) is False:
+                    yield other
 
     def _vary(
         self, shape: Mapping[str, Any], value: Any, count: int, depth: int
@@ -364,7 +580,7 @@ class _Search:
             yield from (value + step for step in range(1, count + 1))
             yield from (value - step for step in range(1, count + 1))
         elif isinstance(value, str) and "pattern" in shape:
-            tree = _pattern_tree(shape["pattern"])
+            tree = _parsed(shape["pattern"])
             yield from (_spell(tree, 0, repeat) for repeat in range(min(count, 200)))
         elif isinstance(value, str):
             yield from (value + str(step) for step in range(count))
@@ -402,7 +618,7 @@ class _Search:
             for bound in (*bounds, 0):
                 yield from (bound, bound + 1, bound - 1, bound + 0.5)
         elif kind == "string":
-            yield from _texts(shape)
+            yield from self._texts(shape)
         elif kind == "semantic_digest":
             text = "sha256:" + "a" * 64
             yield from (text, text + "\n", text[:-1], text.upper(), text[7:])
@@ -418,16 +634,21 @@ class _Search:
         items, unique = shape["items"], shape.get("unique_items", False)
         ends = (low, 1, 2, low - 1, *(() if high is None else (high, high + 1)))
         sizes = [n for n in dict.fromkeys(ends) if 0 <= n <= MAX_NODES]
+        if max(ends) > MAX_NODES:
+            self.limits[id(shape)] = OVER_SIZE
         good = self.good(items, depth, max(sizes) if unique else 2)
         for size in sizes:
             if good and (not unique or size <= len(good)):
                 yield [good[i] if unique else good[i % len(good)] for i in range(size)]
+        if low > MAX_NODES:
+            return
         if good:
             fill = max(low, 2)
             yield (good[:1] + good)[:fill] if unique else good[:1] * fill
+        rest = (good * (1 if unique else low))[: max(low - 1, 0)]
         for value in self.values(items, depth):
-            if not self.holds(items, value):
-                yield [value, *(good * low)[: max(low - 1, 0)]]
+            if self.holds(items, value) is False:
+                yield [value, *rest]
 
     def _objects(self, shape: Mapping[str, Any], depth: int) -> Iterator[Any]:
         properties, additional = shape["properties"], shape["additional_properties"]
@@ -437,8 +658,10 @@ class _Search:
             if (found := self.good(child, depth))
         }
         least = {n: best[n] for n in shape["required"] if n in best}
-        extra = self._names(shape, depth)
-        low = shape.get("min_properties", 0)
+        low, high = shape.get("min_properties", 0), shape.get("max_properties")
+        if max(low, high or 0) >= MAX_NODES:
+            self.limits[id(shape)] = OVER_SIZE
+        extra = self._names(shape, depth, min(low, MAX_NODES) + 4)
         fill = (
             []
             if additional is False
@@ -449,7 +672,8 @@ class _Search:
         full = dict(best)
         if fill and additional is not True:
             full |= {name: fill[0] for name in extra[:1]}
-        yield from (full, best, least)
+        if len(least) >= low:
+            yield from (full, best, least)
         # Every stated literal of a property, on both objects: a condition usually turns on one.
         for name, child in properties.items():
             if "enum" in child or "const" in child:
@@ -470,7 +694,6 @@ class _Search:
             for name in self.values(shape["property_names"], depth):
                 if isinstance(name, str) and name not in properties:
                     yield from ({**least, name: value} for value in fill or ["a"])
-        high = shape.get("max_properties")
         if high is not None and high < MAX_NODES:
             many = self._names(shape, depth, high + 2)
             for size in (high, high + 1):
@@ -500,6 +723,8 @@ class _Search:
         objects = [[*found[:6], *found[-6:]] for found in objects]
         merged = list(objects[0])
         for others in objects[1:]:
+            entries = sum(map(len, others)) + sum(map(len, merged[:8]))
+            self.budget.spend(1 + entries)
             merged += [{**left, **right} for left in merged[:8] for right in others]
             merged += [{**right, **left} for left in merged[:3] for right in others]
         yield from merged
@@ -507,11 +732,14 @@ class _Search:
 
 
 def _size(value: Any) -> int:
+    """Values in *value*, a long text counted by its length; stops past the bound."""
     count, stack = 0, [value]
     while stack and count <= MAX_NODES:
         node = stack.pop()
         count += 1
-        if isinstance(node, dict):
+        if isinstance(node, str):
+            count += len(node) // _COPIED
+        elif isinstance(node, dict):
             stack.extend(node.values())
         elif isinstance(node, list):
             stack.extend(node)
@@ -522,31 +750,42 @@ def _size(value: Any) -> int:
 @dataclass(frozen=True)
 class _Construct:
     name: str
-    without: (
-        dict[str, Any] | None
-    )  # the shape without it; None when it constrains nothing
+    # Makes the shape without the construct; None when the construct constrains nothing.
+    without: Callable[[], dict[str, Any]] | None
     keyword: str | None = None  # the field of a typed shape that states it
     child: Path = ()  # the child shape whose values decide it
+    dropped: str | None = None  # the property whose absence decides it
 
 
 def _constructs(shape: Mapping[str, Any]) -> Iterator[_Construct]:
     if "type" in shape:
         yield from _typed_constructs(shape)
     elif "when" in shape:
-        yield _Construct("when", {"all_of": [shape["then"], _ANY]})
-        yield _Construct("then", {**shape, "then": _ANY}, child=("then",))
+        yield _Construct("when", lambda: {"all_of": [shape["then"], _ANY]})
+        yield _Construct("then", lambda: {**shape, "then": _ANY}, child=("then",))
         if "else" in shape:
-            less = {k: v for k, v in shape.items() if k != "else"}
-            yield _Construct("else", less, child=("else",))
+            yield _Construct("else", lambda: _but(shape, "else"), child=("else",))
     else:
         kind = next(iter(shape))
-        yield _Construct(kind, _ANY)
+        yield _Construct(kind, lambda: _ANY)
         if kind in ("any_of", "one_of"):
-            for index in range(len(shape[kind])):
-                rest = [m for i, m in enumerate(shape[kind]) if i != index]
-                yield _Construct(f"{kind}[{index}]", {kind: rest}, child=(kind, index))
+            members = shape[kind]
+
+            def others(index: int) -> dict[str, Any]:
+                return {kind: [*members[:index], *members[index + 1 :]]}
+
+            for index in range(len(members)):
+                yield _Construct(
+                    f"{kind}[{index}]",
+                    functools.partial(others, index),
+                    child=(kind, index),
+                )
         if kind == "one_of":
-            yield _Construct("one_of exclusivity", {"any_of": shape["one_of"]})
+            yield _Construct("one_of exclusivity", lambda: {"any_of": shape["one_of"]})
+
+
+def _but(mapping: Mapping[str, Any], name: str) -> dict[str, Any]:
+    return {k: v for k, v in mapping.items() if k != name}
 
 
 def _bare(kind: str) -> dict[str, Any]:
@@ -561,84 +800,102 @@ def _typed_constructs(shape: Mapping[str, Any]) -> Iterator[_Construct]:
     if kind == "any":
         yield _Construct("type", None)
         return
-    yield _Construct("type", {"any_of": [{"not": _bare(kind)}, dict(shape)]}, "type")
+    yield _Construct(
+        "type", lambda: {"any_of": [{"not": _bare(kind)}, dict(shape)]}, "type"
+    )
     if kind == "integer":
-        yield _Construct("whole number", {**shape, "type": "number"}, "type")
+        yield _Construct("whole number", lambda: {**shape, "type": "number"}, "type")
     for name, value in shape.items():
-        less: dict[str, Any] | None = {k: v for k, v in shape.items() if k != name}
+        less: Callable[[], dict[str, Any]] | None = functools.partial(_but, shape, name)
         if name in ("type", "properties", "required"):
             continue
         if name == "additional_properties":
-            less = None if value is True else {**shape, name: True}
+            less = None if value is True else lambda: {**shape, name: True}
         elif name == "items":
-            less = None if value == _ANY else {**shape, name: _ANY}
+            less = None if value == _ANY else lambda: {**shape, "items": _ANY}
         elif name.startswith("min_") and value == 0:
             less = None
         yield _Construct(name, less, name)
     if kind != "object":
         return
-    properties = shape["properties"]
-    for name in shape["required"]:
-        rest = [n for n in shape["required"] if n != name]
-        yield _Construct(f"required[{name}]", {**shape, "required": rest}, "required")
+    properties, required = shape["properties"], shape["required"]
+
+    def optional(name: str) -> dict[str, Any]:
+        return {**shape, "required": [n for n in required if n != name]}
+
+    def unconstrained(name: str) -> dict[str, Any]:
+        return {**shape, "properties": {**properties, name: _ANY}}
+
+    def unnamed(name: str) -> dict[str, Any]:
+        return {**optional(name), "properties": _but(properties, name)}
+
+    for name in required:
+        yield _Construct(
+            f"required[{name}]",
+            functools.partial(optional, name),
+            "required",
+            dropped=name,
+        )
     for name, child in properties.items():
         less = None
         if child != _ANY:
-            less = {**shape, "properties": {**properties, name: _ANY}}
+            less = functools.partial(unconstrained, name)
         elif shape["additional_properties"] is not True:
-            less = {
-                **shape,
-                "properties": {n: s for n, s in properties.items() if n != name},
-                "required": [n for n in shape["required"] if n != name],
-            }
+            less = functools.partial(unnamed, name)
         yield _Construct(
             f"properties[{name}]", less, "properties", ("properties", name)
         )
 
 
-def _replace(node: Any, path: Path, new: Any) -> Any:
+def _replace(node: Any, path: Path, new: Any, budget: _Budget) -> Any:
     if not path:
         return new
+    budget.spend(1 + len(node) // _COPIED)
     head, rest = path[0], path[1:]
     if isinstance(node, list):
         index = int(head)
-        return [*node[:index], _replace(node[index], rest, new), *node[index + 1 :]]
-    return {**node, head: _replace(node[head], rest, new)}
+        inner = _replace(node[index], rest, new, budget)
+        return [*node[:index], inner, *node[index + 1 :]]
+    return {**node, head: _replace(node[head], rest, new, budget)}
+
+
+def _at(node: Any, path: Path) -> Any:
+    for key in path:
+        node = node[key]
+    return node
 
 
 Shapes = dict[str, Any]  # {"root": shape, "definitions": {name: shape}}
 
 
 def _nodes(shapes: Shapes) -> Iterator[tuple[Path, dict[str, Any]]]:
-    stack: list[tuple[Path, dict[str, Any]]] = [(("root",), shapes["root"])]
-    stack += [(("definitions", n), s) for n, s in shapes["definitions"].items()]
-    while stack:
-        path, shape = stack.pop(0)
+    queue: deque[tuple[Path, dict[str, Any]]] = deque([(("root",), shapes["root"])])
+    queue.extend((("definitions", n), s) for n, s in shapes["definitions"].items())
+    while queue:
+        path, shape = queue.popleft()
         yield path, shape
-        stack.extend(((*path, *step), child) for step, child, _ in children(shape))
+        queue.extend(((*path, *step), child) for step, child, _ in children(shape))
 
 
-Place = tuple[
-    Path, bool
-]  # where a shape judges a part of an instance; True for a property name
+# Where a shape judges a part of an instance; True for a property name.
+Place = tuple[Path, bool]
 
 
-def _places(shapes: Shapes, value: Any, limit: int = 4_000) -> dict[Path, list[Place]]:
+def _places(shapes: Shapes, value: Any, budget: _Budget) -> dict[Path, list[Place]]:
     """For every shape, the first parts of *value* it judges."""
     found: dict[Path, list[Place]] = {}
     stack: list[tuple[Path, Any, Path]] = [(("root",), value, ())]
-    while stack and limit:
-        limit -= 1
+    while stack:
         path, part, at = stack.pop()
-        shape: Any = shapes
-        for key in path:
-            shape = shape[key]
+        budget.spend(1 + len(path) // 4)
+        shape = _at(shapes, path)
         places = found.setdefault(path, [])
         if len(places) >= 3:
             continue
         places.append((at, False))
         if "definition" in shape:
             stack.append((("definitions", shape["definition"]), part, at))
+        budget.spend(len(shape.get("properties", ())) // 4)
         for step, _, inner in children(shape):
             below = (*path, *step)
             if not inner:
@@ -661,40 +918,93 @@ def _places(shapes: Shapes, value: Any, limit: int = 4_000) -> dict[Path, list[P
     return found
 
 
-def _put(instance: Any, place: Place, new: Any) -> Any:
+def _put(instance: Any, place: Place, new: Any, budget: _Budget) -> Any:
     at, is_name = place
     if not is_name:
-        return _replace(instance, at, new)
+        return _replace(instance, at, new, budget)
     if not isinstance(new, str):
         return instance
-    parent: Any = instance
-    for step in at[:-1]:
-        parent = parent[step]
+    parent = _at(instance, at[:-1])
     renamed = {(new if n == at[-1] else n): v for n, v in parent.items()}
-    return _replace(instance, at[:-1], renamed)
+    return _replace(instance, at[:-1], renamed, budget)
 
 
 # --- the check -------------------------------------------------------------------------------
+# Keywords whose work grows with what they list; a member that is refused makes an error object.
+_MEMBER_STEPS = {"required": 1, "enum": 1, "properties": 8}
+_MEMBER_STEPS |= dict.fromkeys(("allOf", "anyOf", "oneOf"), 16)
+# Keywords whose work grows with the instance.
+_ITERATING = {"items", "additionalProperties", "propertyNames", "uniqueItems"}
+
+
+def _counting_validator(budget: _Budget) -> Any:
+    """``Draft202012Validator`` that spends the budget; every verdict stays its own."""
+
+    def counted(name: str, judge: Any) -> Any:
+        def run(validator: Any, value: Any, instance: Any, schema: Any) -> Any:
+            steps = _KEYWORD_STEPS
+            if name in _MEMBER_STEPS:
+                steps += _MEMBER_STEPS[name] * len(value)
+            elif name in _ITERATING and isinstance(instance, (list, dict)):
+                steps *= 1 + len(instance)
+                if name == "uniqueItems" and not all(
+                    isinstance(item, str) for item in instance
+                ):
+                    steps += len(instance) ** 2
+            budget.spend(steps)
+            if name == "pattern" and isinstance(instance, str):
+                _spend_matching(value, instance, budget)
+            return judge(validator, value, instance, schema)
+
+        return run
+
+    keywords = Draft202012Validator.VALIDATORS
+    return extend(Draft202012Validator, {n: counted(n, f) for n, f in keywords.items()})
+
+
 class _Scope:
     """One schema judged against one source: the whole document, one shape of it, or one construct."""
 
-    def __init__(self, search: _Search, shapes: Shapes, schema: Mapping[str, Any]):
+    def __init__(
+        self, search: _Search, judge: Any, shapes: Shapes, schema: Mapping[str, Any]
+    ) -> None:
         self.search, self.shapes = search, shapes
-        self.validator = Draft202012Validator(schema)
-        self.seeds = search.values(shapes["root"])
-        accepted = [v for v in self.seeds if self.verdict(v)][:_ANCHORS]
-        refused = [v for v in self.seeds if not self.verdict(v)][:_ANCHORS]
-        self.anchors = [*accepted, *refused]
-        self.places = [(a, _places(shapes, a)) for a in self.anchors]
+        self.validator = judge(schema)
+        self.judged: list[tuple[Any, bool]] = []
+        self.anchors: list[tuple[Any, bool]] = []
+        self.places: list[dict[Path, list[Place]]] = []
+        self.stopped: str | None = None
+
+    def open(self, name: str) -> None:
+        """Judge every value derived for the root and keep some of each verdict as anchors."""
+        kept = {True: 0, False: 0}
+        for value in self.search.values(self.shapes["root"]):
+            try:
+                expected = self.judge(value, name)
+            except _OutOfReach as stop:
+                if stop.reason == OVER_BUDGET:
+                    raise
+                continue
+            self.judged.append((value, expected))
+            kept[expected] += 1
+            if kept[expected] <= _ANCHORS:
+                self.anchors.append((value, expected))
+        self.anchors.sort(key=lambda anchor: not anchor[1])
+        self.places = [
+            _places(self.shapes, value, self.search.budget) for value, _ in self.anchors
+        ]
 
     def verdict(self, value: Any, given: Shapes | None = None) -> bool:
         given = given or self.shapes
-        self.search.verdicts += 1
-        return holds(given["root"], value, given["definitions"])
+        return holds(given["root"], value, given["definitions"], self.search.budget)
 
-    def judge(self, value: Any, name: str) -> None:
+    def judge(self, value: Any, name: str) -> bool:
         expected = self.verdict(value)
-        if self.validator.is_valid(value) is not expected:
+        try:
+            accepted = self.validator.is_valid(value)
+        except RecursionError as exc:
+            raise _OutOfReach(OVER_NESTING) from exc
+        if accepted is not expected:
             raise SemanticDivergence(
                 f"the rendered schema does not enforce its source at {name}",
                 diagnostics={"construct": name},
@@ -703,52 +1013,114 @@ class _Scope:
                     "kind": "enforcement_mismatch",
                     "instance": value,
                     "source_accepts": expected,
-                    "schema_accepts": not expected,
+                    "schema_accepts": accepted,
                 },
             )
+        return expected
 
-    def _probes(self, paths: tuple[Path, ...]) -> Iterator[Any]:
-        """Each anchor as it is, then with one judged part exchanged."""
-        yield from self.anchors
-        for path in paths:
-            shape: Any = self.shapes
-            for key in path:
-                shape = shape[key]
-            near = self.search.values(shape)
-            for anchor, found in self.places:
+    def _exchanged(self, path: Path, values: list[Any]) -> Iterator[Any]:
+        """Each anchor with one part the shape at *path* judges exchanged for one of *values*."""
+        for (anchor, _), found in zip(self.anchors, self.places, strict=True):
+            for place in found.get(path, []):
+                for value in values:
+                    yield _put(anchor, place, value, self.search.budget)
+
+    @staticmethod
+    def _without(part: dict, name: str) -> Iterator[dict]:
+        if name in part:
+            yield _but(part, name)
+
+    @staticmethod
+    def _with_unlisted(part: dict) -> Iterator[dict]:
+        yield from ({**part, "unlisted0": value} for value in _FOREIGN)
+
+    def _deciding(self, path: Path, construct: _Construct, given: Shapes) -> Iterator:
+        """Instances that may turn on *construct*, the likeliest first."""
+        budget, shape = self.search.budget, _at(self.shapes, path)
+        edits: list[Callable[[dict], Iterator[dict]]] = []
+        if construct.dropped is not None:
+            edits = [lambda part: self._without(part, str(construct.dropped))]
+        elif construct.keyword == "additional_properties":
+            edits = [self._with_unlisted]
+        for edit in edits:
+            for (anchor, _), found in zip(self.anchors, self.places, strict=True):
                 for place in found.get(path, []):
-                    for value in near:
-                        yield _put(anchor, place, value)
+                    part = None if place[1] else _at(anchor, place[0])
+                    if isinstance(part, dict):
+                        budget.spend(1 + len(part) // _COPIED)
+                        for changed in edit(part):
+                            yield _put(anchor, place, changed, budget)
+        if construct.child:
+            below = (*path, *construct.child)
+            missed_first = self.search.values(_at(self.shapes, below))[::-1]
+            yield from self._exchanged(below, missed_first)
+        # Exchanging a part changes the verdict only where the shape itself decides it otherwise.
+        less = _at(given, path)
+        turning = [
+            value
+            for value in self.search.values(shape)
+            if self.search.holds(shape, value)
+            is not self._decided(less, value, given["definitions"])
+        ]
+        yield from self._exchanged(path, turning)
+        yield from (anchor for anchor, _ in self.anchors)
 
-    def _first(
-        self, given: Shapes, paths: tuple[Path, ...], wanted: bool | None, name: str
-    ) -> tuple[Any, bool] | None:
-        """The first instance *given* decides otherwise, of the wanted verdict if one is wanted."""
-        for value in self._probes(paths):
-            if self.search.verdicts > MAX_VERDICTS:
-                return None
-            expected = self.verdict(value)
-            if wanted in (None, expected) and self.verdict(value, given) != expected:
-                self.judge(value, name)
-                return value, expected
+    def _decided(self, shape: Any, value: Any, definitions: Any) -> bool | None:
+        try:
+            return holds(shape, value, definitions, self.search.budget)
+        except _OutOfReach as stop:
+            if stop.reason == OVER_BUDGET:
+                raise
+            self.stopped = stop.reason
+            return None
+
+    def _turned(self, given: Shapes, wanted: bool) -> tuple[Any, bool] | None:
+        """The first anchor of the wanted verdict that *given* decides otherwise; all are judged."""
+        for value, verdict in self.anchors:
+            if verdict is wanted:
+                other = self._decided(given["root"], value, given["definitions"])
+                if other is not None and other is not verdict:
+                    return value, verdict
         return None
 
-    def witness(
-        self, path: Path, construct: _Construct, name: str
-    ) -> dict[str, str] | None:
+    def _first(
+        self, instances: Iterator[Any], given: Shapes, wanted: bool | None, name: str
+    ) -> tuple[Any, bool] | None:
+        """The first instance *given* decides otherwise, of the wanted verdict if one is wanted."""
+        for value in instances:
+            try:
+                expected = self.verdict(value)
+                if wanted not in (None, expected):
+                    continue
+                if self.verdict(value, given) is not expected:
+                    return value, self.judge(value, name)
+            except _OutOfReach as stop:
+                if stop.reason == OVER_BUDGET:
+                    raise
+                self.stopped = stop.reason
+        return None
+
+    def witness(self, path: Path, construct: _Construct, name: str) -> dict[str, str]:
         """A refused and an accepted instance that turn on *construct*, both judged."""
-        shape: Any = self.shapes
-        for key in path:
-            shape = shape[key]
-        paths = (path, (*path, *construct.child)) if construct.child else (path,)
-        without = _replace(self.shapes, path, construct.without)
-        decisive = self._first(without, paths, None, name)
-        if decisive is None:
-            return None
-        flipped = _replace(self.shapes, path, {"not": shape})
-        counterpart = self._first(flipped, paths, not decisive[1], name)
-        if counterpart is None:
-            return None
+        assert construct.without is not None
+        budget, shape = self.search.budget, _at(self.shapes, path)
+        self.stopped = None
+        budget.spend(1 + len(shape.get("properties", ())) // _COPIED)
+        without = _replace(self.shapes, path, construct.without(), budget)
+        flipped = _replace(self.shapes, path, {"not": shape}, budget)
+        decisive = self._first(
+            self._deciding(path, construct, without), without, None, name
+        )
+        counterpart = None
+        if decisive is not None:
+            wanted = not decisive[1]
+            counterpart = self._turned(flipped, wanted) or self._first(
+                self._exchanged(path, self.search.values(shape)), flipped, wanted, name
+            )
+        if decisive is None or counterpart is None:
+            limits, child = self.search.limits, _at(shape, construct.child)
+            known = self.stopped or limits.get(id(shape)) or limits.get(id(child))
+            raise _OutOfReach(known or NO_INSTANCE)
         verdicts = {verdict: value for value, verdict in (decisive, counterpart)}
         return {
             "construct": name,
@@ -794,6 +1166,8 @@ def _rendered_at(
         for key in keys:
             node = node[key if named or isinstance(key, int) else maps[key]]
             named = not named and key in ("properties", "definitions")
+        if not isinstance(node, dict):
+            raise TypeError("a schema object is expected")
     except (KeyError, IndexError, TypeError) as exc:
         raise SemanticDivergence(
             f"the rendered schema states nothing at {location(path)}",
@@ -803,28 +1177,20 @@ def _rendered_at(
     return node
 
 
-def _witness_alone(
-    search: _Search,
-    shapes: Shapes,
-    definitions: Mapping[str, Any],
-    shape: Mapping[str, Any],
-    rendered: Mapping[str, Any],
-    construct: _Construct,
-    name: str,
-    binding: Mapping[str, Any],
-) -> dict[str, str] | None:
-    if construct.keyword is None:
-        return None
-    reduced = _alone(shape, construct.keyword)
-    search.keep.append(reduced)
-    part = _rendered_alone(rendered, shape, construct.keyword, binding)
-    scope = _Scope(search, {**shapes, "root": reduced}, {**definitions, **part})
-    for value in scope.seeds:
-        scope.judge(value, name)
-    for same in _constructs(reduced):
-        if same.name == construct.name and same.without is not None:
-            return scope.witness(("root",), same, name)
-    return None
+def validator_identity() -> str:
+    """What judges the rendered schema; its verdict is inherited by a no-change compile."""
+    return f"jsonschema {version('jsonschema')} Draft202012Validator"
+
+
+def _opened(
+    search: _Search, judge: Any, shapes: Shapes, schema: Mapping[str, Any], name: str
+) -> _Scope | _OutOfReach:
+    scope = _Scope(search, judge, shapes, schema)
+    try:
+        scope.open(name)
+    except _OutOfReach as stop:
+        return stop
+    return scope
 
 
 def witness_enforcement(
@@ -836,7 +1202,7 @@ def witness_enforcement(
     decides nothing there, so it is then judged at its own shape, and last alone with its type, each
     time against the same part of the rendered schema. Every value derived for a shape is judged at
     that shape too, whether or not a construct turns on it. Raises :class:`SemanticDivergence` as soon as
-    ``jsonschema`` and the source disagree on one derived instance.
+    ``jsonschema`` and the source disagree on one derived instance, and for no other reason.
     """
     source = normal_form(document)
     shapes: Shapes = {"root": source["root"], "definitions": source["definitions"]}
@@ -844,55 +1210,134 @@ def witness_enforcement(
     definitions = {
         k: v for k, v in schema.items() if k == binding["maps"]["definitions"]
     }
-    search = _Search(shapes["definitions"])
-    whole = _Scope(search, shapes, schema)
-    for value in whole.seeds:
+    budget = _Budget(WORK_STEPS)
+    search = _Search(shapes["definitions"], budget)
+    judge = _counting_validator(budget)
+    for_document = WORK_STEPS // 2
+
+    def shared(steps: int, attempt: Callable[[], Any]) -> Any:
+        """*attempt* within its share, or why it was out of reach."""
+        try:
+            with budget.share(steps):
+                return attempt()
+        except _OutOfReach as stop:
+            return stop
+        except RecursionError:
+            return _OutOfReach(OVER_NESTING)
+
+    def same_meaning(scope: _Scope) -> None:
         # The rendering starts from the normal form, so the document itself is the judge here.
-        if whole.verdict(value) is not holds(
-            document["root"], value, document["definitions"]
-        ):
-            raise SemanticDivergence(
-                "the normal form does not mean what the document says",
-                first_divergence={"path": "$", "kind": "normal_form_mismatch"},
-            )
-        whole.judge(value, "$")
+        root, named = document["root"], document["definitions"]
+        for value, expected in scope.judged:
+            if holds(root, value, named, budget) is not expected:
+                raise SemanticDivergence(
+                    "the normal form does not mean what the document says",
+                    first_divergence={"path": "$", "kind": "normal_form_mismatch"},
+                )
+
+    # The deepest shapes first: a parent finds its parts derived, and a wide root starves nothing.
+    nodes = sorted(_nodes(shapes), key=lambda node: -len(node[0]))
+
+    def open_whole() -> Any:
+        if len(nodes[0][0]) > _DEEP:
+            for _, shape in nodes:
+                search.values(shape)
+        return _opened(search, judge, shapes, schema, "$")
+
+    whole = shared(for_document, open_whole)
+    if isinstance(whole, _Scope):
+        shared(CONSTRUCT_STEPS, lambda: same_meaning(whole))
     witnessed: dict[str, list[dict[str, str]]] = {
         "in_document": [],
         "at_shape": [],
         "alone": [],
     }
     nothing: list[str] = []
-    missing: list[str] = []
+    missing: list[dict[str, str]] = []
 
-    for path, shape in _nodes(shapes):
+    def alone(shape: Mapping[str, Any], construct: _Construct, name: str) -> Any:
+        if construct.keyword is None:
+            return _OutOfReach(NO_INSTANCE)
+        budget.spend(1 + len(shape.get("properties", ())) // 4)
+        reduced = _alone(shape, construct.keyword)
+        search.keep.append(reduced)
+        part = _rendered_alone(rendered, shape, construct.keyword, binding)
+        given = {**shapes, "root": reduced}
+        scope = _opened(search, judge, given, {**definitions, **part}, name)
+        if isinstance(scope, _OutOfReach):
+            return scope
+        same = next(c for c in _constructs(reduced) if c.name == construct.name)
+        if same.without is None:
+            return _OutOfReach(NO_INSTANCE)
+        return scope.witness(("root",), same, name)
+
+    for path, shape in nodes:
         at_path = location(path)
         rendered = _rendered_at(schema, path, binding)
-        local = _Scope(search, {**shapes, "root": shape}, {**definitions, **rendered})
-        for value in local.seeds:
-            local.judge(value, at_path)
+        local: Any = whole
+        if path != ("root",):
+            local = shared(
+                CONSTRUCT_STEPS,
+                lambda: _opened(
+                    search,
+                    judge,
+                    {**shapes, "root": shape},
+                    {**definitions, **rendered},
+                    at_path,
+                ),
+            )
         for construct in _constructs(shape):
             name = f"{at_path} {construct.name}"
             if construct.without is None:
                 nothing.append(name)
                 continue
-            if found := whole.witness(path, construct, name):
-                witnessed["in_document"].append(found)
-            elif found := local.witness(("root",), construct, name):
-                witnessed["at_shape"].append(found)
-            elif found := _witness_alone(
-                search, shapes, definitions, shape, rendered, construct, name, binding
-            ):
-                witnessed["alone"].append(found)
+            left = max(budget.left - (WORK_STEPS - for_document), 0)
+            attempts = [(whole, "in_document", path, min(CONSTRUCT_STEPS, left))]
+            if path == ("root",):
+                attempts = [(whole, "in_document", path, CONSTRUCT_STEPS)]
             else:
-                missing.append(name)
+                attempts.append((local, "at_shape", ("root",), CONSTRUCT_STEPS))
+            reason = NO_INSTANCE
+            for scope, where, at, steps in attempts:
+                if isinstance(scope, _OutOfReach):
+                    found: Any = scope
+                else:
+                    found = shared(
+                        steps, functools.partial(scope.witness, at, construct, name)
+                    )
+                if isinstance(found, dict):
+                    break
+                if isinstance(found, _OutOfReach) and found.reason != NO_INSTANCE:
+                    reason = found.reason
+            else:
+                where = "alone"
+                found = shared(CONSTRUCT_STEPS, lambda: alone(shape, construct, name))
+            if isinstance(found, dict):
+                witnessed[where].append(found)
+                continue
+            if found.reason != NO_INSTANCE:
+                reason = found.reason
+            missing.append({"construct": name, "reason": reason})
+    proven = sum(map(len, witnessed.values()))
     return {
         "role": SELF_CHECK_ROLE,
         "independent_conformance": "not_claimed",
-        "validator": f"jsonschema {version('jsonschema')} Draft202012Validator",
+        "validator": validator_identity(),
         "result": "INCOMPLETE" if missing else "PASS",
+        # The reader of a receipt must not take a partial check for a check of the contract.
+        "coverage": {
+            "constructs": proven + len(missing),
+            "witnessed": proven,
+            "whole_contract": not missing,
+        },
         "witnessed": {where: len(found) for where, found in witnessed.items()},
         "witness_digest": digest(witnessed),
         "constrains_nothing": sorted(nothing),
-        "not_witnessed": sorted(missing),
-        "search_bound_reached": search.verdicts > MAX_VERDICTS,
+        "not_witnessed": sorted(missing, key=lambda entry: entry["construct"]),
+        "work_budget": {
+            "steps": WORK_STEPS,
+            "steps_per_construct": CONSTRUCT_STEPS,
+            "largest_instance": MAX_NODES,
+            "spent": WORK_STEPS - budget.left,
+        },
     }

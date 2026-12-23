@@ -8,7 +8,9 @@ transition_semantics and query_kinds). It imports no solver and nothing from
 
 from __future__ import annotations
 
+import hashlib
 import itertools
+import json
 import random
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -582,6 +584,33 @@ def generated(schema: dict, count: int, *, closed: bool, seed: int = 0) -> list[
 # --- one hand-written law with known answers ------------------------------------------------------
 
 
+# The owner record the law below formalizes, as its owner publishes it.
+DOOR_ARTIFACT = b"""laws:
+- id: door
+  statement: A door opens at most once, and an open door ignores a request.
+- id: window
+  statement: Not the law under test.
+"""
+_DOOR_RECORD = {
+    "id": "door",
+    "statement": "A door opens at most once, and an open door ignores a request.",
+}
+_DOOR_SOURCE = {
+    "artifact": "laws.yaml",
+    "locator": "laws[id=door]",
+    "revision": "0" * 40,
+    "digest": "sha256:"
+    + hashlib.sha256(
+        json.dumps(_DOOR_RECORD, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest(),
+}
+
+
+def door_artifacts(raw: bytes | None = DOOR_ARTIFACT) -> dict:
+    """What the owner has at the revision the law below names."""
+    return {("example/owner", _DOOR_SOURCE["artifact"], _DOOR_SOURCE["revision"]): raw}
+
+
 def door_law() -> dict:
     """A small law whose every query passes, and whose answers depend on each encoding rule.
 
@@ -722,6 +751,7 @@ def door_law() -> dict:
             },
         ],
     }
+    document["law"]["source"] = dict(_DOOR_SOURCE)
     document["law"]["obligations"] = [
         {
             "id": "o_once",

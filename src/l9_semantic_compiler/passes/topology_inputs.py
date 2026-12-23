@@ -8,14 +8,16 @@ reporting BLK-1.
 * Providers. Every ``bindings.provider_bindings`` entry is judged once for each port its adapter
   realizes, by the compiler's one evaluator (``passes/provider_compatibility.py``) over the pinned
   catalogs. No entry answers for another, a missing input stays unknown, a missing optional
-  capability is a named degradation, and nothing is selected, ordered or failed over.
+  capability is a named degradation, and nothing is selected, ordered or failed over. An entry with
+  an invalid input is not judged: it names the refusal and carries no result.
 * Pattern roles. A coordinate ``{pattern_ref, source_field, item}`` places one obligation of a
   selected pattern on the port or adapter that declares it. Placement is where an obligation lives,
   never evidence that it holds.
 
 A code under ``refusals`` makes the topology invalid; one under ``unresolved`` keeps an entry
-``incompatible_until_resolved``. The codes are the candidate schema's own, checked against it when
-it is loaded (:func:`undeclared_or_unimplemented`).
+``incompatible_until_resolved``. The codes are the candidate schema's own. A candidate is accepted only
+when every part of it that speaks about these inputs is, by digest, the text implemented here
+(:data:`IMPLEMENTED_PARTS`); what it says about other subjects is not read.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from ..engine.canonical import digest
 from ..engine.errors import InvalidRequest
 from .pattern_port_obligations import SOURCE_FIELD_OPERATORS
 from .provider_compatibility import (
@@ -32,7 +35,6 @@ from .provider_compatibility import (
     INCOMPATIBLE,
     RUNTIME,
     SEMANTIC,
-    TIERS_REF,
     UNTIL_RESOLVED,
     CapabilitySemantics,
     admitted_semantics,
@@ -57,47 +59,93 @@ _UNKNOWN = "unknown"
 _VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*\Z")
 _COMPATIBLE = (SEMANTIC, RUNTIME)
 
-# Schema block -> every code this module reports from it.
-CODES: dict[str, frozenset[str]] = {
-    "provider_input_resolution.unresolved": frozenset(
-        {
-            "provider_binding_undeclared",
-            "provider_binding_unresolved",
-            "provider_name_unconfirmed",
-            "provider_not_permitted",
-            "deployment_profile_not_covered",
-            "port_capabilities_unjudged",
-            "optional_capability_missing_without_degradation_contract",
-            "optional_capability_unresolved",
-        }
+# The parts of the candidate schema this module implements -> the semantic digest of each as it was
+# implemented. The digest covers the text of every rule and code, so a part that keeps its names and
+# changes its meaning is another part.
+IMPLEMENTED_PARTS: dict[str, str] = {
+    "entry_shapes.adapter_requirement_list": (
+        "sha256:9e97eb80e9ee695dccb65093ce0b180934adbd9fbc3aa7159f7b5d5b23325936"
     ),
-    "provider_input_resolution.refusals": frozenset(
-        {
-            "capability_list_invalid",
-            "provider_binding_adapter_invalid",
-            "provider_binding_ambiguous",
-            "provider_binding_class_invalid",
-            "provider_name_contradicted",
-            "deployment_profile_undefined",
-            "server_version_invalid",
-        }
+    "entry_shapes.binding_requirement_list": (
+        "sha256:dee17c4dd871ff3cbf8bd4abefca7f33feee1caa4bf3d59c0dfc59384549dc68"
     ),
-    "pattern_role_resolution.refusals": frozenset(
-        {
-            "pattern_role_ref_invalid",
-            "pattern_not_selected",
-            "pattern_not_admitted",
-            "pattern_source_field_invalid",
-            "pattern_item_unknown",
-        }
+    "entry_shapes.capability_token_list": (
+        "sha256:245f565933bd14e4ed0d285c5d727ed3a70918d5884e17a22b3743bed68e9d8d"
+    ),
+    "entry_shapes.pattern_obligation_coordinate_list": (
+        "sha256:b482f95323431247ad0d1da20e47232a4b335d74e5e6a74a96558b76a6506406"
+    ),
+    "entry_shapes.port_binding_list": (
+        "sha256:f6aa6406001a9216732fc1f564f4808c1a191e403d1e5fcc563e36e05d6c6cc2"
+    ),
+    "entry_shapes.purpose": (
+        "sha256:beb5f8294b0f75592622e8bbfe4de0d46f82f904c518793bd19a45e357c536e8"
+    ),
+    "entry_shapes.server_version_line": (
+        "sha256:c32acdc388c7723a51fe0d98f6f2353473a81c7ecc37b2944b18d4cdde82ad31"
+    ),
+    "pattern_role_resolution": (
+        "sha256:db2cad321e2e8d473685ddf9f1e2d033bff6d7a1edc3bfe7fe187229e9c5788e"
+    ),
+    "properties.adapters": (
+        "sha256:c2934faa5e48cb221894d7f043fe383ce31349be12b9ae306330421d15889c6a"
+    ),
+    "properties.architecture.fields.required_pattern_refs": (
+        "sha256:f6e2946cc96f43d06c6141ca57ab60163503371fcc059536de3e508224cdd936"
+    ),
+    "properties.bindings": (
+        "sha256:d2a9b1abdb8d3d15e15eae78ac7e1c6726a3878f74437e84130eb444675faf9f"
+    ),
+    "properties.ports": (
+        "sha256:6afae7e12971f86f30d4a0215182d346bb82a76cb2c3f3ddf25bd46bc7432dcc"
+    ),
+    "properties.providers": (
+        "sha256:c7db749c4cd05974cb814e0024ea6809085c8370d9186378253f42cbc7085b3e"
+    ),
+    "properties.runtime.fields.degradation_contract_refs": (
+        "sha256:f6e2946cc96f43d06c6141ca57ab60163503371fcc059536de3e508224cdd936"
+    ),
+    "provider_input_resolution": (
+        "sha256:c03e46e5fdc218ad2f8711176dc21d459b07d03e6f6be72480738aecec5207aa"
+    ),
+    "required": (
+        "sha256:ed57be7411e445b330ac66d8c5d4e472a175fc9200ebc8d4a559e643aedce7d7"
+    ),
+    "semantic_rules": (
+        "sha256:e2d619a38a95284fa0e30c6ffdb950b8e41e83a0f8ea2e8d000e4952a951e38f"
     ),
 }
-# Entry shape -> the candidate fields read from it.
-_CANDIDATE_FIELDS = {
-    "port_binding_list": (*CAPABILITY_LISTS, PATTERN_ROLE_REFS),
-    "adapter_requirement_list": (PATTERN_ROLE_REFS,),
-    "binding_requirement_list": ("adapter_ref", *ENTRY_INPUTS, "technology_ref"),
+# Parts other subjects share: only the fields and rules that mention what this module reads count.
+SHARED_PARTS = frozenset(
+    {
+        "entry_shapes.adapter_requirement_list",
+        "entry_shapes.port_binding_list",
+        "required",
+        "semantic_rules",
+    }
+)
+# Properties of other subjects whose name mentions one of these words, as they are admitted. Any
+# other property that does is a statement about these inputs this module does not implement.
+_OTHER_PROPERTIES: dict[str, Any] = {
+    "properties.architecture.fields.forbidden_pattern_refs": "semantic_ref_list",
+    "properties.architecture.fields.optional_pattern_refs": "semantic_ref_list",
+    "properties.capabilities.fields.degraded_without": "capability_requirement_list",
+    "properties.capabilities.fields.optional": "capability_requirement_list",
+    "properties.capabilities.fields.provides": "capability_binding_list",
+    "properties.capabilities.fields.requires": "capability_requirement_list",
+    "properties.compatibility.fields.provider_compatibility_refs": "semantic_ref_list",
+    "properties.conformance.fields.provider_conformance_refs": "semantic_ref_list",
+    "properties.failure.fields.degradable_conditions": "semantic_ref_or_string_list",
+    "properties.observability.fields.capability_metrics": "semantic_ref_or_string_list",
+    "properties.observability.fields.provider_metrics": "semantic_ref_or_string_list",
+    "properties.purpose.fields.capability_refs": "semantic_ref_list",
+    "properties.purpose.required": ["statement", "capability_refs"],
 }
+_SUBJECT = re.compile(
+    "provider|capabilit|pattern|port_ref|realizes_port|adapter_ref"
+    "|server_version|deployment_profile|degrad|substitut",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -105,8 +153,8 @@ class TopologyInputsCandidate:
     """The candidate topology schema behind the gate, and its pending-admission label.
 
     Loaded only by ``product/topology_inputs_candidate.py``. The admitted pin never moves: the
-    product's topology is still validated against the pinned schema, and only the fields above are
-    read under the candidate.
+    product's topology is still validated against the pinned schema, and only the candidate fields of
+    the parts above are read under the candidate.
     """
 
     schema: Mapping[str, Any]
@@ -125,34 +173,81 @@ def topology_inputs_gate(gate: Any) -> None:
         )
 
 
-def undeclared_or_unimplemented(schema: Mapping[str, Any]) -> list[str]:
-    """Where the candidate *schema* and this module differ; empty when they agree exactly."""
-    problems: list[str] = []
+def candidate_parts(schema: Mapping[str, Any]) -> dict[str, Any]:
+    """Every part of *schema* that says something about what this module reads, by its path.
+
+    Beside the implemented parts, that is any other block or property that mentions them. The rest of
+    the schema belongs to other subjects and is never read. A part that is absent has the value None.
+    """
+    parts: dict[str, Any] = {}
+    for path in IMPLEMENTED_PARTS:
+        value: Any = schema
+        for key in path.split("."):
+            value = _mapping(value).get(key)
+        parts[path] = _about_the_subject(value) if path in SHARED_PARTS else value
+    blocks = {
+        str(k): v for k, v in schema.items() if k not in ("entry_shapes", "properties")
+    }
     shapes = _mapping(schema.get("entry_shapes"))
-    for shape, fields in _CANDIDATE_FIELDS.items():
-        declared = _mapping(_mapping(shapes.get(shape)).get("fields"))
-        problems += [f"entry_shapes.{shape}.{f}" for f in fields if f not in declared]
-    for path, codes in CODES.items():
-        block, member = path.split(".")
-        if set(_mapping(_mapping(schema.get(block)).get(member))) != codes:
-            problems.append(path)
-    if _mapping(schema.get("provider_input_resolution")).get("evaluation") != TIERS_REF:
-        problems.append("provider_input_resolution.evaluation")
-    placeable = {f: SOURCE_FIELD_OPERATORS[f][0] for f in PLACEABLE_SOURCE_FIELDS}
-    roles = _mapping(schema.get("pattern_role_resolution"))
-    if roles.get("source_fields") != placeable:
-        problems.append("pattern_role_resolution.source_fields")
-    return problems
+    blocks.update({f"entry_shapes.{k}": v for k, v in shapes.items()})
+    blocks.update(_other_properties(_mapping(schema.get("properties"))))
+    for path, value in blocks.items():
+        name = path.rsplit(".", 1)[-1]
+        if path not in parts and _SUBJECT.search(f"{name} {value}"):
+            parts[path] = value
+    return parts
+
+
+def _other_properties(properties: Mapping[str, Any]) -> dict[str, Any]:
+    """Every property outside the implemented parts, by path, without the ones known as admitted.
+
+    A section named for the subject is one property, so it is named once. ``capabilities`` is not:
+    it holds the semantic capabilities of the product, not the tokens of a port.
+    """
+    found: dict[str, Any] = {}
+    for section, declared in properties.items():
+        path = f"properties.{section}"
+        whole = section != "capabilities" and _SUBJECT.search(str(section))
+        if path in IMPLEMENTED_PARTS or whole or not isinstance(declared, Mapping):
+            found[path] = declared
+            continue
+        for key, value in declared.items():
+            if key == "fields" and isinstance(value, Mapping):
+                found.update({f"{path}.fields.{k}": v for k, v in value.items()})
+            else:
+                found[f"{path}.{key}"] = value
+    return {k: v for k, v in found.items() if v != _OTHER_PROPERTIES.get(k)}
+
+
+def unimplemented_parts(schema: Mapping[str, Any]) -> list[str]:
+    """The parts of the candidate *schema* whose meaning is not the one implemented here."""
+    return sorted(
+        path
+        for path, value in candidate_parts(schema).items()
+        if value is None or digest(value) != IMPLEMENTED_PARTS.get(path)
+    )
+
+
+def _about_the_subject(value: Any) -> Any:
+    """A shared list or shape without the items, fields and rules of other subjects."""
+    if isinstance(value, list):
+        return [item for item in value if _SUBJECT.search(str(item))]
+    kept: dict[Any, Any] = {}
+    for key, inner in _mapping(value).items():
+        if isinstance(inner, Mapping):
+            inner = {k: v for k, v in inner.items() if _SUBJECT.search(f"{k} {v}")}
+        kept[key] = _about_the_subject(inner) if isinstance(inner, list) else inner
+    return kept or None
 
 
 def declares_candidate_inputs(topology: Mapping[str, Any]) -> bool:
     """True when *topology* declares at least one candidate field, so the gate changes something."""
-    return (
-        declares_pattern_roles(topology)
-        or any(map(_declares_capabilities, _ports(topology).values()))
-        or any(
-            k in entry for entry in _provider_entries(topology) for k in ENTRY_INPUTS
-        )
+    return declares_pattern_roles(topology) or declares_provider_inputs(topology)
+
+
+def declares_provider_inputs(topology: Mapping[str, Any]) -> bool:
+    return any(map(_declares_capabilities, _ports(topology).values())) or any(
+        k in entry for entry in _provider_entries(topology) for k in ENTRY_INPUTS
     )
 
 
@@ -229,6 +324,19 @@ def _name(value: Any) -> str | None:
     return value.strip().casefold() if _text(value) else None
 
 
+def _padded(version: Any, binding: Mapping[str, Any]) -> Any:
+    """*version* with the trailing zero components that the binding's range writes out.
+
+    ``3`` and ``3.0`` are one version line. The admitted evaluator compares component by component,
+    so both reach it in the precision of the range; the evaluator does not change.
+    """
+    if not (isinstance(version, str) and _VERSION.match(version)):
+        return version
+    bounds = _mapping(binding.get("server_version_range")).values()
+    width = max((len(str(bound).split(".")) for bound in bounds), default=0)
+    return version + ".0" * (width - len(version.split(".")))
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Provider compatibility
 # ─────────────────────────────────────────────────────────────────────────────
@@ -273,10 +381,13 @@ class _Providers:
     receipts: Sequence[Mapping[str, Any]]
 
     def __post_init__(self) -> None:
+        # What names a provider and nothing judged. One judged entry never answers for another.
+        self.unjudged: list[dict[str, Any]] = []
         self.ports = _ports(self.topology)
         self.adapters = _adapters(self.topology)
         self.declared = _provider_entries(self.topology)
         self.refusals: list[dict[str, Any]] = []
+        self.invalid_ports: set[str] = set()
         providers = _mapping(self.topology.get("providers"))
         self.allowed = self._provider_list(providers.get("allowed"))
         self.prohibited = self._provider_list(providers.get("prohibited"))
@@ -308,9 +419,11 @@ class _Providers:
                 if key in port and (
                     not isinstance(port[key], list) or not all(map(_text, port[key]))
                 ):
-                    self.refuse("capability_list_invalid", ref)
+                    self.invalid_ports.add(ref)
                 named += [aliases.get(token, token) for token in _tokens(port, key)]
             if len(named) != len(set(named)):
+                self.invalid_ports.add(ref)
+            if ref in self.invalid_ports:
                 self.refuse("capability_list_invalid", ref)
 
     def judged(self) -> list[tuple[Mapping[str, Any], Mapping[str, Any]]]:
@@ -318,7 +431,15 @@ class _Providers:
         forbidden = _list(_mapping(self.topology.get("adapters")).get("forbidden"))
         named = [entry.get("adapter_ref") for entry in self.declared]
         judged = []
-        for entry in self.declared:
+        raw = _mapping(self.topology.get("bindings")).get("provider_bindings")
+        for index, entry in enumerate(raw if isinstance(raw, list) else [raw]):
+            if not isinstance(entry, Mapping):
+                if entry is not None:
+                    self.not_judged("entry_is_not_an_object", None, entry=index)
+                continue
+            if not isinstance(raw, list):
+                self.not_judged("provider_bindings_is_not_a_list", None)
+                continue
             ref = entry.get("adapter_ref")
             matches = [a for a in self.adapters if a["adapter_ref"] == ref]
             realized = [p for a in matches for p in _realized_ports(a, self.ports)]
@@ -326,6 +447,8 @@ class _Providers:
                 _declares_capabilities(self.ports[p]) for p in realized
             )
             if not governed:
+                # Descriptive: no rule of the shape applies, so it says nothing about its provider.
+                self.not_judged("entry_declares_no_input", ref, entry=index)
                 continue
             if len(matches) != 1 or not realized or ref in forbidden:
                 self.refuse("provider_binding_adapter_invalid", ref)
@@ -337,28 +460,34 @@ class _Providers:
 
     def binding_of(
         self, entry: Mapping[str, Any], adapter: Mapping[str, Any]
-    ) -> tuple[Mapping[str, Any] | None, list[str]]:
-        """The provider binding the entry names, with the codes that keep it from resolving."""
+    ) -> tuple[Mapping[str, Any] | None, list[str], list[str]]:
+        """The binding the entry names, the codes that keep it from resolving, its invalid inputs."""
         semantics = self.authority.semantics
         at = adapter["adapter_ref"]
+        invalid: list[str] = []
+
+        def refuse(code: str, where: Any) -> None:
+            self.refuse(code, where)
+            invalid.append(code)
+
         profile = entry.get("deployment_profile", _UNKNOWN)
         known_profile = profile in semantics.deployment_profiles
         if profile != _UNKNOWN and not known_profile:
-            self.refuse("deployment_profile_undefined", at)
+            refuse("deployment_profile_undefined", at)
         version = entry.get("server_version", _UNKNOWN)
         if version != _UNKNOWN and not (
             isinstance(version, str) and _VERSION.match(version)
         ):
-            self.refuse("server_version_invalid", at)
+            refuse("server_version_invalid", at)
         ref = entry.get("provider_binding_ref", _UNKNOWN)
         if ref == _UNKNOWN:
-            return None, ["provider_binding_undeclared"]
+            return None, ["provider_binding_undeclared"], invalid
         binding = self.authority.bindings.get(ref) if isinstance(ref, str) else None
         if binding is None:
-            return None, ["provider_binding_unresolved"]
+            return None, ["provider_binding_unresolved"], invalid
         if binding.get("class") != "provider":
-            self.refuse("provider_binding_class_invalid", ref)
-            return None, []
+            refuse("provider_binding_class_invalid", ref)
+            return None, [], invalid
         codes: list[str] = []
         technology = _mapping(binding.get("provider")).get("technology")
         identity = {_name(technology), _name(ref)}
@@ -368,14 +497,33 @@ class _Providers:
             if name in identity:
                 continue
             if name in self.authority.provider_names:
-                self.refuse("provider_name_contradicted", at)
+                refuse("provider_name_contradicted", at)
             else:
                 codes.append("provider_name_unconfirmed")
         if not identity & self.allowed or identity & self.prohibited:
             codes.append("provider_not_permitted")
         if known_profile and profile not in _list(binding.get("deployment_profiles")):
             codes.append("deployment_profile_not_covered")
-        return binding, codes
+        return binding, codes, invalid
+
+    def not_judged(self, reason: str, adapter_ref: Any, **where: int) -> None:
+        self.unjudged.append({"adapter_ref": adapter_ref, **where, "reason": reason})
+
+    def no_result(self, port_ref: str, invalid: Sequence[str]) -> dict[str, Any]:
+        """What an entry says about *port_ref* when an input is invalid; empty when none is."""
+        codes = {*invalid}
+        if port_ref in self.invalid_ports:
+            codes.add("capability_list_invalid")
+        if not codes:
+            return {}
+        return {
+            "result": None,
+            "outcome": None,
+            "invalid": sorted(codes),
+            "unresolved": [],
+            "required": {},
+            "optional": {},
+        }
 
     def evaluate(
         self,
@@ -392,8 +540,16 @@ class _Providers:
             binding=binding,
             binding_admission=ADMITTED,
             deployment_profile=entry.get("deployment_profile", _UNKNOWN),
-            server_version=entry.get("server_version", _UNKNOWN),
-            receipts=self.receipts,
+            server_version=_padded(entry.get("server_version", _UNKNOWN), binding),
+            receipts=[
+                {
+                    **receipt,
+                    "provider_server_version": _padded(
+                        receipt.get("provider_server_version"), binding
+                    ),
+                }
+                for receipt in self.receipts
+            ],
         )
         return found["overall"], {
             token: {"result": decided["result"], "rule": decided["rule"]}
@@ -403,7 +559,7 @@ class _Providers:
     def judge(
         self, entry: Mapping[str, Any], adapter: Mapping[str, Any]
     ) -> list[dict[str, Any]]:
-        binding, qualifiers = self.binding_of(entry, adapter)
+        binding, qualifiers, invalid = self.binding_of(entry, adapter)
         records = []
         for port_ref in _realized_ports(adapter, self.ports):
             port = self.ports[port_ref]
@@ -437,9 +593,11 @@ class _Providers:
                     "server_version": entry.get("server_version"),
                     "result": result,
                     "outcome": self.authority.semantics.outcomes[result],
+                    "invalid": [],
                     "unresolved": sorted(set(codes)),
                     "required": required,
                     "optional": optional,
+                    **self.no_result(port_ref, invalid),
                 }
             )
         return records
@@ -463,13 +621,29 @@ class _Providers:
                             "outcome": self.authority.semantics.outcomes[
                                 UNTIL_RESOLVED
                             ],
+                            "invalid": [],
                             "unresolved": ["provider_binding_undeclared"],
                             "required": {},
                             "optional": {},
+                            **self.no_result(port_ref, ()),
                         }
                     )
                 else:
                     not_applicable.append(where)
+        answered = [*named, *(record["adapter_ref"] for record in undeclared)]
+        for group, members in _mapping(self.topology.get("adapters")).items():
+            if group == "forbidden":
+                continue
+            for adapter in _list(members):
+                if not isinstance(adapter, Mapping) or not any(
+                    key in adapter for key in _ADAPTER_PROVIDER_NAMES
+                ):
+                    continue
+                ref = adapter.get("adapter_ref")
+                if group not in _ADAPTER_GROUPS:
+                    self.not_judged("provider_adapter_in_no_adapter_group", ref)
+                elif not _text(ref) or ref not in answered:
+                    self.not_judged("provider_adapter_has_no_entry", ref)
         return undeclared, not_applicable
 
     def substitutable(self, entries: Sequence[Mapping[str, Any]]) -> list[list[str]]:
@@ -524,6 +698,7 @@ def resolve_providers(
         ),
         "entries": entries,
         "not_applicable": not_applicable,
+        "unjudged": providers.unjudged,
         "port_capabilities_unjudged": sorted(
             ref
             for ref, port in providers.ports.items()
@@ -544,18 +719,56 @@ def resolve_providers(
     }
 
 
+def descriptive_fields(
+    topology: Mapping[str, Any], schema: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """The fields of the ports, adapters and provider entries that the candidate does not list.
+
+    ``entry_shapes.purpose``: they are permitted and never make anything resolve. So a misspelt
+    input is no refusal, and it is recorded here instead of vanishing.
+    """
+    shapes = _mapping(schema.get("entry_shapes"))
+    found = []
+
+    def record(at: str, entry: Mapping[str, Any], listed: Any) -> None:
+        fields = sorted(str(key) for key in entry if key not in _mapping(listed))
+        if fields:
+            found.append({"at": at, "fields": fields})
+
+    for section, groups, shape, identity in (
+        ("ports", _PORT_GROUPS, "port_binding_list", "port_ref"),
+        ("adapters", _ADAPTER_GROUPS, "adapter_requirement_list", "adapter_ref"),
+        ("bindings", ("provider_bindings",), "binding_requirement_list", None),
+    ):
+        declared = _mapping(topology.get(section))
+        properties = _mapping(_mapping(schema.get("properties")).get(section))
+        record(section, declared, properties.get("fields"))
+        listed = _mapping(shapes.get(shape)).get("fields")
+        for group in groups:
+            for index, entry in enumerate(_list(declared.get(group))):
+                if isinstance(entry, Mapping):
+                    ref = entry.get(identity)
+                    at = ref if _text(ref) else f"{section}.{group}[{index}]"
+                    record(str(at), entry, listed)
+    return found
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Pattern role placement
 # ─────────────────────────────────────────────────────────────────────────────
 
 
 def resolve_pattern_roles(
-    topology: Mapping[str, Any], pattern_catalog: Mapping[str, Any]
+    topology: Mapping[str, Any], pattern_catalog: Mapping[str, Any] | None
 ) -> dict[str, Any]:
-    """Which declared ports and adapters carry which obligation of the selected patterns."""
+    """Which declared ports and adapters carry which obligation of the selected patterns.
+
+    Without a catalog (None) what the topology alone decides is still refused, and every other
+    coordinate is ``undecided``: neither placed nor refused.
+    """
     patterns = {
         record["id"]: record
-        for record in _list(pattern_catalog.get("patterns"))
+        for record in _list(_mapping(pattern_catalog).get("patterns"))
         if isinstance(record, Mapping) and _text(record.get("id"))
     }
     selected = _list(
@@ -575,7 +788,9 @@ def resolve_pattern_roles(
             code = (
                 "pattern_role_ref_invalid"
                 if coordinate is None or coordinate in seen
-                else _role_problem(coordinate, selected, patterns)
+                else _role_problem(
+                    coordinate, selected, None if pattern_catalog is None else patterns
+                )
             )
             if coordinate is None or code is not None:
                 refusal = {"code": str(code), "at": holder}
@@ -584,16 +799,18 @@ def resolve_pattern_roles(
                 continue
             seen.add(coordinate)
             placed.setdefault(coordinate, []).append(holder)
+    accepted = [
+        {
+            **dict(zip(COORDINATE, coordinate)),
+            "operator": SOURCE_FIELD_OPERATORS[coordinate[1]][0],
+            "applies_to": sorted(applies_to),
+        }
+        for coordinate, applies_to in sorted(placed.items())
+    ]
     return {
         "refusals": sorted(refusals, key=lambda r: (r["code"], str(r["at"]))),
-        "placements": [
-            {
-                **dict(zip(COORDINATE, coordinate)),
-                "operator": SOURCE_FIELD_OPERATORS[coordinate[1]][0],
-                "applies_to": sorted(applies_to),
-            }
-            for coordinate, applies_to in sorted(placed.items())
-        ],
+        "placements": [] if pattern_catalog is None else accepted,
+        "undecided": accepted if pattern_catalog is None else [],
     }
 
 
@@ -608,15 +825,17 @@ def _coordinate(ref: Any) -> tuple[str, ...] | None:
 def _role_problem(
     coordinate: tuple[str, ...],
     selected: Sequence[Any],
-    patterns: Mapping[str, Mapping[str, Any]],
+    patterns: Mapping[str, Mapping[str, Any]] | None,
 ) -> str | None:
     pattern_ref, source_field, item = coordinate
     if pattern_ref not in selected:
         return "pattern_not_selected"
-    if pattern_ref not in patterns:
+    if patterns is not None and pattern_ref not in patterns:
         return "pattern_not_admitted"
     if source_field not in PLACEABLE_SOURCE_FIELDS:
         return "pattern_source_field_invalid"
+    if patterns is None:
+        return None
     declared: Any = patterns[pattern_ref]
     for part in source_field.split("."):
         declared = _mapping(declared).get(part)

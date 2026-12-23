@@ -173,10 +173,12 @@ from ..passes.workflow_lowering import (
 )
 from ..repo_contracts import REPO_CONTRACTS_FILE
 from .stage_validation import (
+    PROVIDER_STAGE,
     judge_product_build,
     profile_from_lock,
     registry_from_lock,
     resolve_stage_outcomes,
+    stage_profile_failures,
 )
 from .topology_semantics import consumed_label, topology_semantics
 
@@ -384,6 +386,9 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
 # the outputs it had when its revision was current. The pattern-derivation loader replays its own two
 # catalogs where they are byte-identical (passes/pattern_port_obligations.py REPLAY_REVISIONS); what
 # it derives is evidence beside the build, never one of those outputs.
+# The stage catalogs have a second reader, the stage
+# loader, which does load them from a lock coherent at 88f6f96c, where their bytes are identical
+# (engine/solver_profile.py SOLVER_PROFILE_REPLAY_REVISIONS). That gives stage verdicts, not outputs.
 _REPLAY_UNPINNED_CATALOGS = {
     revision: frozenset(
         {
@@ -461,14 +466,24 @@ def _lock_source_revision(lock: dict) -> str | None:
 
 
 def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
+    """The catalog *lock* pins under *name*, or None when it does not resolve."""
+    return _load_pinned_catalog(lock, lock_root, name)[0]
+
+
+def _load_pinned_catalog(
+    lock: dict, lock_root: Path, name: Any
+) -> tuple[dict | None, str | None]:
+    """The catalog *lock* pins under *name*, or None with the problem that keeps it from resolving."""
     if not isinstance(name, str):
-        return None
+        return None, "catalog_not_pinned_in_lock"
     source = (lock.get("authority", {}).get("current_global_sources", {}) or {}).get(
         name, {}
     ) or {}
+    if not isinstance(source, dict) or not source:
+        return None, "catalog_not_pinned_in_lock"
     source_revision = source.get("source_revision")
     if not isinstance(source_revision, str) or not source_revision:
-        return None
+        return None, "catalog_not_bound_at_the_admitted_authority_revision"
     # Never mixed: a catalog at the current revision is current authority on its own (a stale or
     # foreign sibling is refused individually); a catalog at any other revision is a historical
     # replay and resolves only when the whole lock is coherent at that one revision.
@@ -476,22 +491,19 @@ def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
         source_revision != _CANONICAL_AUTHORITY_REVISION
         and source_revision != _lock_source_revision(lock)
     ):
-        return None
-    pins = _catalog_pins_for_revision(source_revision)
-    if pins is None:
-        return None
-    pin = pins.get(name)
+        return None, "lock_sources_are_bound_at_mixed_revisions"
+    pin = (_catalog_pins_for_revision(source_revision) or {}).get(name)
     if pin is None:
-        return None
+        return None, "catalog_not_bound_at_the_admitted_authority_revision"
     artifact_id, blob_sha, semantic_digest = pin
     path = source.get("path")
     if (
         source.get("blob_sha") != blob_sha
         or source.get("semantic_digest") != semantic_digest
     ):
-        return None
+        return None, "catalog_coordinates_differ_from_the_compiler_pin"
     if not isinstance(path, str) or not path.strip():
-        return None
+        return None, "catalog_path_missing"
     resolved_path = Path(path)
     if not resolved_path.is_absolute():
         resolved_path = lock_root / resolved_path
@@ -499,17 +511,17 @@ def _pinned_catalog(lock: dict, lock_root: Path, name: Any) -> dict | None:
         raw = resolved_path.read_bytes()
         loaded = load_document(resolved_path)
     except (OSError, SemanticCompilerError):
-        return None
+        return None, "catalog_bytes_unreadable"
     document = loaded.document
     if _git_blob_sha(raw) != blob_sha or digest(document) != semantic_digest:
-        return None
+        return None, "catalog_bytes_differ_from_the_pin"
     if (
         not isinstance(document, dict)
         or document.get("artifact_id") != artifact_id
         or document.get("canonical") is not True
     ):
-        return None
-    return document
+        return None, "catalog_identity_differs_from_the_pin"
+    return document, None
 
 
 def _str_list(value: Any) -> bool:
@@ -3146,11 +3158,14 @@ def compile_product(
         lock=lock,
         lock_root=lock_root,
         catalog=lambda name: _pinned_catalog(lock, lock_root, name),
+        problem=lambda name: _load_pinned_catalog(lock, lock_root, name)[1],
         resolved_contracts=target_contracts,
         candidate=topology_inputs,
     )
+    stage_registry = registry_from_lock(lock, lock_root)
+    stage_profile_unloaded = stage_profile_failures(lock, stage_registry)
     stage_verdicts = judge_product_build(
-        registry_from_lock(lock, lock_root),
+        stage_registry,
         gate=required_checks,
         conformance_record=conformance_compilation.record,
         provider_record=topology_facts.provider_compatibility,
@@ -3169,7 +3184,8 @@ def compile_product(
     resolved = (
         not failed_checks
         and not stage_resolution.blocking
-        and not topology_facts.refusals
+        and not topology_facts.unresolved
+        and not stage_profile_unloaded
     )
     # Every failed exception requirement is named, and so is every obligation the claimed exception's
     # effective law would leave unmet, so an unbound claim never hides a second defect.
@@ -3196,7 +3212,8 @@ def compile_product(
         list(unresolved)
         + [f"resolved_manifest_gate:{name}" for name in failed_checks]
         + list(stage_resolution.failure_names)
-        + list(topology_facts.refusals)
+        + list(topology_facts.unresolved)
+        + list(stage_profile_unloaded)
         + [f"product_kind_exception:{name}" for name in exception_failures]
         + [
             f"product_kind_exception:effective_obligation:{name}"
@@ -3204,6 +3221,16 @@ def compile_product(
         ]
         + [f"authority_lock:{failure}" for failure in lock_failures]
     )
+
+    # Under the topology-inputs gate only: a manifest whose unresolved set names a decision made from
+    # the candidate fields is candidate output and says so. Stage 11 blocks on its own only through
+    # the candidate record (its admitted failure is a named gate check). Otherwise nothing candidate
+    # enters the manifest, and it is the document it is without the gate.
+    names_candidate_decision = topology_inputs is not None and bool(
+        topology_facts.candidate_decisions
+        or PROVIDER_STAGE in stage_resolution.newly_named
+    )
+    topology_inputs_label = consumed_label(t, topology_inputs)
 
     manifest_product = {"id": product_id, "kind": kind, "archetype_ref": archetype}
     if exception_declared:
@@ -3334,6 +3361,11 @@ def compile_product(
                 else None
             ),
         },
+        **(
+            {"pending_admission": topology_inputs_label}
+            if names_candidate_decision
+            else {}
+        ),
         "resolved_manifest_gate": required_checks,
         "unresolved": manifest_unresolved,
         # Stage-classified records exist only when there is a material unknown to classify. A
@@ -3370,7 +3402,7 @@ def compile_product(
         stage_qualification=stage_resolution.record(),
         pattern_obligations=topology_facts.pattern_obligations,
         provider_compatibility=topology_facts.provider_compatibility,
-        topology_inputs_label=consumed_label(t, topology_inputs),
+        topology_inputs_label=topology_inputs_label,
         workflow_lowering=workflow_lowering,
     )
 

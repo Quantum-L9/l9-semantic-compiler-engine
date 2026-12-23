@@ -12,12 +12,12 @@ from typing import Any, TypeVar
 from ..passes.bind import DEFAULT_BINDINGS_PATH, BindingRegistry
 from ..passes.common import observed
 from ..passes.dependency import construct_dependency_graph
-from ..passes.enforcement_witness import witness_enforcement
+from ..passes.enforcement_witness import validator_identity, witness_enforcement
 from ..passes.enforcing_json_schema import (
     enforced_constraints,
     lower_structural_requirements,
 )
-from ..passes.equivalence import compare_observations
+from ..passes.equivalence import canonical_equivalence_mode, compare_observations
 from ..passes.expand import expand_calculi
 from ..passes.lower import lower_to_target_ir
 from ..passes.normalize import canonical_normalize
@@ -47,6 +47,7 @@ from ..passes.semantic_ir import construct_semantic_ir
 from ..passes.structural import structurally_validate
 from ..passes.structural_requirements import (
     STRUCTURAL_REQUIREMENTS_SCHEMA,
+    read_document,
     require_document,
 )
 from ..passes.templated_text import PINNED_TARGETS
@@ -57,7 +58,6 @@ from ..passes.validate import (
     validate_profile,
     validate_seed,
 )
-from .candidate_authority import strict_candidate_preflight
 from .canonical import (
     atomic_write_if_changed_bytes,
     atomic_write_immutable_bytes,
@@ -91,6 +91,7 @@ from .models import (
     SemanticIR,
     TargetIR,
 )
+from .own_stack import own_stack
 from .owned_regions import materialize_artifact_bytes
 from .receipts import emit_receipt, validate_receipt_document
 from .registry import (
@@ -746,7 +747,7 @@ class SemanticCompiler:
     ) -> CompilationResult:
         """Strict compile API. Semantic failures raise typed SemanticCompilerError exceptions."""
         tracker: dict[str, Any] = {"pass_ref": "P0.parsing", "passes": []}
-        return self._compile_impl(request, registry=registry, tracker=tracker)
+        return self._run(request, registry=registry, tracker=tracker)
 
     def compile_outcome(
         self,
@@ -757,7 +758,7 @@ class SemanticCompiler:
         """Canonical machine outcome API. Failures are returned as typed workflow results."""
         tracker: dict[str, Any] = {"pass_ref": "P0.parsing", "passes": []}
         try:
-            return self._compile_impl(request, registry=registry, tracker=tracker)
+            return self._run(request, registry=registry, tracker=tracker)
         except SemanticCompilerError as exc:
             failure = build_failure(
                 error=exc,
@@ -774,6 +775,19 @@ class SemanticCompiler:
                 failure = replace(failure, diagnostic_coordinates=diagnostics)
             return failure
 
+    def _run(
+        self,
+        request: CompilationRequest,
+        *,
+        registry: SemanticRegistry | None,
+        tracker: dict[str, Any],
+    ) -> CompilationResult:
+        run = self._compile_impl
+        if self.structural_candidate is not None:
+            # Its documents may nest as deep as their schema allows, whoever calls the compiler.
+            run = own_stack(run)
+        return run(request, registry=registry, tracker=tracker)
+
     def _compile_impl(
         self,
         request: CompilationRequest,
@@ -784,6 +798,11 @@ class SemanticCompiler:
         registry = registry or SemanticRegistry()
         passes = tracker["passes"]
         req = {"authorized": request.authorized, "outputs": request.outputs}
+        structural = self.structural_candidate
+        # What every receipt and provenance of a compile under the gate carries.
+        candidate_label = (
+            {"pending_admission": structural.label} if structural is not None else {}
+        )
         stage_session = StageCheckpointSession(
             profile=request.resume_profile,
             semantic_spec_ref=request.semantic_spec_ref,
@@ -795,6 +814,7 @@ class SemanticCompiler:
             target_observation_profile=request.target_observation_profile,
             authority_revision=self.authority_revision,
             compiler_version=self.version,
+            pending_admission=candidate_label.get("pending_admission"),
         )
         tracker["stage_session"] = stage_session
 
@@ -878,9 +898,19 @@ class SemanticCompiler:
                 )
             return ArtifactPlan(value["schema"], tuple(artifacts))
 
+        enforcing_binding = structural.binding if structural is not None else None
+
         def p0():
             check_preconditions(req)
+            # Before any stage or receipt is reused and before anything is written.
+            canonical_equivalence_mode(request.equivalence_mode)
+            if structural is not None:
+                path = Path(request.semantic_spec_path)
+                strict = read_document(str(path), path.read_bytes())
             loaded = load_document(request.semantic_spec_path)
+            # A repeated key would let the compiled requirement differ from the reviewed text.
+            if structural is not None and strict != loaded.document:
+                raise RevisionMismatch("semantic spec changed while it was read")
             if loaded.digest != request.semantic_spec_digest:
                 raise RevisionMismatch(
                     f"semantic spec digest mismatch: expected {request.semantic_spec_digest}, got {loaded.digest}",
@@ -896,9 +926,6 @@ class SemanticCompiler:
         loaded, parsed = self._at(tracker, "P0.parsing", p0)
         record_pass("P0.parse", "parsing", loaded.document, parsed)
 
-        structural = self.structural_candidate
-        enforcing_binding = structural.binding if structural is not None else None
-
         def p1():
             validate_profile(request.compilation_profile)
             if structural is None:
@@ -909,12 +936,6 @@ class SemanticCompiler:
                     f"the pending-admission gate compiles only {STRUCTURAL_REQUIREMENTS_SCHEMA}",
                     diagnostics={"schema": parsed["schema"]},
                 )
-            # A repeated key would let the compiled requirement differ from the reviewed text.
-            strict = strict_candidate_preflight(
-                str(loaded.path), loaded.path.read_bytes()
-            )
-            if strict != loaded.document:
-                raise RevisionMismatch("semantic spec changed while it was read")
             require_document(parsed, structural.schema)
 
         self._at(tracker, "P1.contract_validation", p1)
@@ -1172,60 +1193,6 @@ class SemanticCompiler:
         )
         root = Path(request.output_root)
 
-        def p10_5():
-            prior_receipt = None
-            if request.prior_receipt_path:
-                prior_receipt = load_document(request.prior_receipt_path).document
-                validate_receipt_document(
-                    prior_receipt, expected_subject_ref=sir.subject_ref
-                )
-            snapshot = build_snapshot(
-                semantic_spec_ref=request.semantic_spec_ref,
-                semantic_spec_revision=request.semantic_spec_revision,
-                semantic_spec_digest=loaded.digest,
-                profile=request.compilation_profile,
-                authority_revision=self.authority_revision,
-                coordinates=coords,
-                outputs=request.outputs,
-                binding_definitions=tuple(binding_defs),
-                artifact_plan=plan,
-                target_observation_profile=request.target_observation_profile,
-            )
-            incremental = plan_incremental(
-                prior_receipt=prior_receipt,
-                snapshot=snapshot,
-                artifact_plan=plan,
-                output_root=root,
-            )
-            return prior_receipt, snapshot, incremental
-
-        prior_receipt, snapshot, incremental = self._at(
-            tracker, "P10.5.effective_change_detection", p10_5
-        )
-        record_pass(
-            "P10.5.effective_change_detection",
-            "workflow_guard",
-            {"prior_receipt": bool(prior_receipt)},
-            {
-                "no_change": incremental.no_change,
-                "reason": incremental.reason,
-                "affected_outputs": list(incremental.affected_outputs),
-                "reused_outputs": list(incremental.reused_outputs),
-                "changed_dependency_refs": list(incremental.changed_dependency_refs),
-            },
-        )
-
-        governing = {
-            "authority_revision": self.authority_revision,
-            "binding_chains": [list(c) for c in chains],
-            "incremental": snapshot_coordinates(snapshot),
-        }
-        if structural is not None:
-            governing["pending_admission"] = structural.label
-        prior_receipt_digest = (prior_receipt or {}).get("receipt_digest")
-        if prior_receipt_digest:
-            governing["prior_receipt_digest"] = prior_receipt_digest
-
         effective_receipt_inputs = [
             {
                 "ref": request.semantic_spec_ref,
@@ -1266,8 +1233,86 @@ class SemanticCompiler:
                 )
                 seen_effective_refs.add(observation_ref)
 
+        equivalence_mode = canonical_equivalence_mode(request.equivalence_mode)
+
+        def p10_5():
+            prior_receipt = None
+            if request.prior_receipt_path:
+                prior_receipt = load_document(request.prior_receipt_path).document
+                validate_receipt_document(
+                    prior_receipt, expected_subject_ref=sir.subject_ref
+                )
+            snapshot = build_snapshot(
+                semantic_spec_ref=request.semantic_spec_ref,
+                semantic_spec_revision=request.semantic_spec_revision,
+                semantic_spec_digest=loaded.digest,
+                profile=request.compilation_profile,
+                authority_revision=self.authority_revision,
+                coordinates=coords,
+                outputs=request.outputs,
+                binding_definitions=tuple(binding_defs),
+                artifact_plan=plan,
+                target_observation_profile=request.target_observation_profile,
+                verification_inputs=(
+                    {"validator": validator_identity()}
+                    if structural is not None
+                    else None
+                ),
+            )
+            incremental = plan_incremental(
+                prior_receipt=prior_receipt,
+                snapshot=snapshot,
+                artifact_plan=plan,
+                output_root=root,
+                receipt_inputs=effective_receipt_inputs,
+                compiler_version=self.version,
+                equivalence_mode=equivalence_mode,
+            )
+            return prior_receipt, snapshot, incremental
+
+        prior_receipt, snapshot, incremental = self._at(
+            tracker, "P10.5.effective_change_detection", p10_5
+        )
+        record_pass(
+            "P10.5.effective_change_detection",
+            "workflow_guard",
+            {"prior_receipt": bool(prior_receipt)},
+            {
+                "no_change": incremental.no_change,
+                "reason": incremental.reason,
+                "affected_outputs": list(incremental.affected_outputs),
+                "reused_outputs": list(incremental.reused_outputs),
+                "changed_dependency_refs": list(incremental.changed_dependency_refs),
+            },
+        )
+
+        governing = {
+            "authority_revision": self.authority_revision,
+            "binding_chains": [list(c) for c in chains],
+            "incremental": snapshot_coordinates(snapshot),
+            **candidate_label,
+        }
+        prior_receipt_digest = (prior_receipt or {}).get("receipt_digest")
+        if prior_receipt_digest:
+            governing["prior_receipt_digest"] = prior_receipt_digest
+
         if incremental.no_change:
             current_paths = tuple(root / a.relative_path for a in plan.artifacts)
+            # Equivalence was not re-evaluated on this path; currentness is what the receipt attests.
+            no_change_equivalence = {
+                "result": "NOT_EXECUTED",
+                "equivalence_mode": equivalence_mode,
+                "observation_mode": "not_executed_no_change",
+                "runtime_observation_executed": False,
+                "evaluated_artifacts": [],
+                "skipped_artifacts": [],
+            }
+            if structural is not None:
+                # How much of the contract the inherited check covered, as its receipt states it.
+                judged = prior_receipt["verification_basis"]["semantic_equivalence"]
+                no_change_equivalence["enforcement_self_check"] = judged.get(
+                    "enforcement_self_check"
+                )
             receipt = self._at(
                 tracker,
                 "P16.receipt_and_provenance",
@@ -1289,6 +1334,8 @@ class SemanticCompiler:
                         # PHASE-AUDIT F2-4: P12-P15 do not run on this path; the validation
                         # verdict is the prior receipt's, named here, not re-derived.
                         "validation_inherited_from": prior_receipt_digest,
+                        # The mode of that verdict, so that this receipt can lend it on.
+                        "semantic_equivalence": no_change_equivalence,
                     },
                     compiler_version=self.version,
                 ),
@@ -1311,6 +1358,7 @@ class SemanticCompiler:
                 "profile": request.compilation_profile,
                 "binding_chains": [list(c) for c in chains],
                 "output_digest": out_digest,
+                **candidate_label,
                 "recovery": recovery,
                 "no_change": True,
                 "incremental": {
@@ -1330,15 +1378,6 @@ class SemanticCompiler:
             no_change_observation = project_artifact_plan(
                 plan, enforcing_binding=enforcing_binding
             )
-            # Equivalence was not re-evaluated on this path; currentness is what the receipt attests.
-            no_change_equivalence = {
-                "result": "NOT_EXECUTED",
-                "equivalence_mode": request.equivalence_mode,
-                "observation_mode": "not_executed_no_change",
-                "runtime_observation_executed": False,
-                "evaluated_artifacts": [],
-                "skipped_artifacts": [],
-            }
             return CompilationResult(
                 "no_change",
                 sir,
@@ -1527,11 +1566,7 @@ class SemanticCompiler:
             "binding_chains": [list(c) for c in chains],
             "output_digest": out_digest,
             **({"pinned_inputs": pinned_inputs} if pinned_inputs else {}),
-            **(
-                {"pending_admission": structural.label}
-                if structural is not None
-                else {}
-            ),
+            **candidate_label,
             "recovery": recovery,
             "target_observation": asdict(target_observation),
             "incremental": {

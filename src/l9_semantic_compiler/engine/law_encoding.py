@@ -16,7 +16,7 @@ bounds state and input only, and the transition fixes every observation to its v
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -30,6 +30,7 @@ from .law_ir import (
     node_count,
     normalize,
     state_targets,
+    writable_digits,
 )
 
 Terms = Mapping[str, Any]
@@ -84,6 +85,23 @@ class LawEncoder:
         if kind == BOUNDED_REACHABILITY:
             return self._reachability(query)
         return self._single_step(query)
+
+    def guards(self) -> Iterator[tuple[str, EncodedQuery]]:
+        """Each branch guard over one bounded pre-state and input, by its element reference."""
+        for name, transition in self.transitions.items():
+            for branch in transition["branches"]:
+                self.context = self.z3.Context()
+                pre, post = self.declare("state", "s0"), self.declare("state", "s1")
+                step = self.step(0, pre, post)
+                assertions = (
+                    self.bounds(pre),
+                    self.bounds(step.inputs),
+                    self.expression(branch["guard"], step),
+                )
+                yield (
+                    f"transition:{name}/branch:{branch['id']}",
+                    EncodedQuery(self.context, assertions, lambda model: {}),
+                )
 
     # --- query kinds -------------------------------------------------------------------------
 
@@ -349,13 +367,19 @@ class LawEncoder:
         return bool(self.z3.is_true(model.eval(term, model_completion=True)))
 
     def read(self, model: Any, terms: Terms) -> dict[str, Any]:
+        """Each variable's value. An observation has no bound, so its integer may be longer than
+        the interpreter converts; that one is kept as its decimal text."""
         out: dict[str, Any] = {}
         for name, term in terms.items():
             sort = self.variables[name]["sort"]
             if sort == "bool":
                 out[name] = self.true_in(model, term)
                 continue
-            number = model.eval(term, model_completion=True).as_long()
+            text = model.eval(term, model_completion=True).as_string()
+            if len(text.lstrip("-")) > writable_digits():
+                out[name] = text
+                continue
+            number = int(text)
             out[name] = number if sort == "int" else self.values[sort][number]
         return out
 

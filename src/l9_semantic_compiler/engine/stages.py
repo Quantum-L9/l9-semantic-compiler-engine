@@ -475,7 +475,10 @@ class StageCheckpointSession:
         target_observation_profile: dict[str, Any] | None,
         authority_revision: str,
         compiler_version: str,
+        pending_admission: dict[str, Any] | None = None,
     ) -> None:
+        # The label of a compile under a pending-admission gate; every receipt of it carries it.
+        self.pending_admission = pending_admission
         self.profile = profile or {}
         self.enabled = bool(self.profile.get("enabled", False))
         self.mode = (
@@ -590,6 +593,11 @@ class StageCheckpointSession:
                 "subject_revision": self.exact_subject_coordinates["revision"],
                 "subject_digest": self.exact_subject_coordinates["digest"],
                 "contract_ref": RESUMABLE_STAGE_CONTRACT,
+                **(
+                    {"pending_admission": self.pending_admission}
+                    if self.pending_admission is not None
+                    else {}
+                ),
             },
             # A2: the verdict's own result, never a literal; plus the Foundation validation
             # receipt fields (receipt_catalog.yaml receipts.validation) it was judged under.
@@ -805,6 +813,8 @@ class StageCheckpointSession:
             return False
         governing = receipt.get("governing_coordinates") or {}
         if governing.get("authority_revision") != self.authority_revision:
+            return False
+        if governing.get("pending_admission") != self.pending_admission:
             return False
         if (
             governing.get("compiler_identity") != COMPILER_IDENTITY

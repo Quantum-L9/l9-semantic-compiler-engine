@@ -23,6 +23,7 @@ from ..passes.enforcing_json_schema import (
 from ..passes.structural_requirements import (
     STRUCTURAL_REQUIREMENTS_ARTIFACT,
     STRUCTURAL_REQUIREMENTS_SCHEMA,
+    consumed_grammar,
     require_implemented_grammar,
 )
 from .candidate_authority import safe_candidate_blob_at, strict_candidate_preflight
@@ -49,13 +50,19 @@ class StructuralCandidate:
     label: dict[str, Any]
 
     def local_binding(self) -> dict[str, Any]:
-        """The binding as the local registry holds one; the catalog entry travels unchanged."""
+        """The binding as the local registry holds one; the catalog entry travels unchanged.
+
+        What a keyword enforces is stated by the entry and by the grammar of its source IR, so both
+        are in the binding definition: a change of either reaches every stage input, the incremental
+        snapshot and the receipt.
+        """
         return {
             "id": JSON_SCHEMA_2_BINDING,
             "source_ir": STRUCTURAL_REQUIREMENTS_SCHEMA,
             "target_ir": JSON_SCHEMA_IR,
             "target": ENFORCING_JSON_SCHEMA_TARGET,
             "catalog_entry": dict(self.binding),
+            "source_grammar_digest": digest(consumed_grammar(self.schema)),
         }
 
 
@@ -68,11 +75,18 @@ def _catalog(
         raise InvalidSpec(
             "candidate catalog is not a mapping", diagnostics={"catalog": path}
         )
+    try:
+        semantic_digest = digest(document)
+    except TypeError as exc:
+        raise InvalidSpec(
+            "candidate catalog holds a value that is not JSON",
+            diagnostics={"catalog": path, "reason": str(exc)},
+        ) from exc
     record = {
         "catalog": path,
         "artifact_id": document.get("artifact_id"),
         "sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),
-        "semantic_digest": digest(document),
+        "semantic_digest": semantic_digest,
         "authority_status": "candidate",
     }
     return document, record

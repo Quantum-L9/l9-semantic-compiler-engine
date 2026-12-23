@@ -7,8 +7,9 @@ nothing changes.
 
 from __future__ import annotations
 
+import copy
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,11 @@ from l9_semantic_compiler.engine.errors import (
 from l9_semantic_compiler.engine.models import CompilationFailure
 from l9_semantic_compiler.engine.registry import SemanticRegistry
 from l9_semantic_compiler.engine.structural_candidate import structural_candidate
-from l9_semantic_compiler.passes import enforcing_json_schema, render
+from l9_semantic_compiler.passes import (
+    enforcement_witness,
+    enforcing_json_schema,
+    render,
+)
 from l9_semantic_compiler.passes.observe import observation_profile_digest
 from l9_semantic_compiler.passes.structural_requirements import (
     structural_requirements_digest,
@@ -169,6 +174,149 @@ def test_an_unchanged_contract_is_a_no_change_and_a_changed_one_is_rendered_agai
     assert b'"maxItems": 49' in (tmp_path / "out/contract.schema.json").read_bytes()
 
 
+@pytest.fixture
+def compiled(tmp_path, candidate):
+    """One compiled contract, and how to offer its receipt to a later compile."""
+    out = tmp_path / "out"
+    first = _compile(candidate, support.request(_SPECIMEN, out))
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(json.dumps(asdict(first.receipt)))
+
+    def again(using, **changes):
+        changes["prior_compilation_receipt"] = str(receipt)
+        return _compile(using, support.request(_SPECIMEN, out, **changes))
+
+    assert again(candidate).status == "no_change"
+    return again
+
+
+def test_a_no_change_result_says_what_the_first_result_said(compiled, candidate):
+    """Its provenance had no label, and nothing in it told how much the self-check had covered."""
+    first = compiled(candidate, equivalence_mode="EXACT")
+    assert first.status == "succeeded"
+    unchanged = compiled(candidate)
+    assert unchanged.status == "no_change"
+    for result in (first, unchanged):
+        assert result.provenance["pending_admission"] == candidate.label
+        assert result.receipt.governing_coordinates["pending_admission"] == (
+            candidate.label
+        )
+    stated = [
+        result.receipt.verification_basis["semantic_equivalence"][
+            "enforcement_self_check"
+        ]
+        for result in (first, unchanged)
+    ]
+    assert stated[0] == stated[1]
+    assert stated[0]["schema"]["coverage"]["whole_contract"] is True
+
+
+def test_every_stage_receipt_under_the_gate_is_labelled(tmp_path, candidate):
+    resume = {"enabled": True, "mode": "reuse", "store_root": str(tmp_path / "ledger")}
+    request = support.request(_SPECIMEN, tmp_path / "out", resume_profile=resume)
+    assert not _compile(candidate, request).provenance["recovery"]["stage_reuse"]
+    receipts = [
+        checkpoint["stage_receipt"]
+        for path in (tmp_path / "ledger").rglob("*.yaml")
+        if (checkpoint := yaml.safe_load(path.read_text())).get("stage_receipt")
+    ]
+    assert len(receipts) > 5
+    for receipt in receipts:
+        label = receipt["governing_coordinates"].get("pending_admission")
+        assert label == candidate.label, receipt["stage"]
+    assert _compile(candidate, request).provenance["recovery"]["stage_reuse"]
+    # A stage that states another candidate revision is not this one's evidence.
+    other = replace(
+        candidate, label={**candidate.label, "candidate_authority_revision": "0" * 40}
+    )
+    assert not _compile(other, request).provenance["recovery"]["stage_reuse"]
+
+
+@pytest.mark.parametrize("changed", ["grammar", "binding"])
+def test_a_changed_meaning_makes_the_schema_stale(compiled, candidate, changed):
+    """The loader refuses both texts today. A compiler that accepts both must still not reuse."""
+    schema, binding = copy.deepcopy((candidate.schema, candidate.binding))
+    if changed == "grammar":
+        schema["grammar"]["node_kinds"]["const"] = "Holds iff the value is another one."
+    else:
+        binding["observation"]["unmapped"] = "Any other keyword is ignored."
+    result = compiled(replace(candidate, schema=schema, binding=binding))
+    assert result.status == "succeeded"
+    assert (
+        result.provenance["incremental"]["reason"] == "output_binding_or_plan_changed"
+    )
+    assert result.provenance["incremental"]["reused_outputs"] == []
+
+
+def test_a_reworded_purpose_does_not_make_the_schema_stale(compiled, candidate):
+    schema = {**candidate.schema, "purpose": "Said in other words."}
+    assert compiled(replace(candidate, schema=schema)).status == "no_change"
+
+
+@pytest.mark.parametrize("changed", ["compiler", "validator", "mode"])
+def test_a_verdict_is_inherited_only_from_the_same_verification(
+    compiled, candidate, monkeypatch, changed
+):
+    """A no-change receipt inherits the verdict, so what produced the verdict must be the same."""
+    changes = {}
+    reason = "verification_profile_changed"
+    if changed == "compiler":
+        monkeypatch.setattr(SemanticCompiler, "version", "0.0.1")
+        reason = "compiler_version_changed"
+    elif changed == "validator":
+        monkeypatch.setattr(enforcement_witness, "version", lambda _: "0.0.1")
+    else:
+        changes["equivalence_mode"] = "EXACT"
+        reason = "equivalence_mode_changed"
+    result = compiled(candidate, **changes)
+    assert result.status == "succeeded"
+    assert result.provenance["incremental"]["reason"] == reason
+
+
+# --- the bounds of a document (all nestings: tests/test_json_schema_2_bounds.py) ---------------
+
+
+def _at(tmp_path: Path, text: str) -> dict:
+    source = tmp_path / "document.yaml"
+    source.write_text(text)
+    return support.request(source, tmp_path / "out")
+
+
+@pytest.mark.parametrize("levels", [256, 257])
+def test_a_document_nests_as_deep_as_the_text_allows(tmp_path, candidate, levels):
+    """102 levels were refused: the limit was the one of a catalog."""
+    document = support.specimen("parcel_manifest")
+    shape: dict = {"type": "null"}
+    for _ in range(levels - 2):
+        shape = {"type": "array", "items": shape}
+    document["root"], document["definitions"] = shape, {}
+    document[support.DIGEST] = structural_requirements_digest(document)
+    outcome = _compile(candidate, _at(tmp_path, json.dumps(document)))
+    if levels == 256:
+        assert outcome.status == "succeeded"
+        return
+    _refused(outcome, "INVALID_SPEC", "P0.parsing", tmp_path)
+    assert [v["rule"] for v in outcome.diagnostic_coordinates["violations"]] == [
+        "the_document_nests_at_most_max_depth_levels"
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[" * 5_000 + "]" * 5_000,
+        "{a: " * 3_000 + "1" + "}" * 3_000,
+        # Nine aliases of nine aliases of ...: 10^9 values in a few hundred bytes.
+        "schema: l9.structural-requirements-ir/v1\na0: &a0 [1]\n"
+        + "".join(f"a{n}: &a{n} [{f'*a{n - 1},' * 9}]\n" for n in range(1, 10)),
+    ],
+    ids=["arrays", "objects", "aliases"],
+)
+def test_a_text_far_past_the_maximum_is_a_typed_refusal(tmp_path, candidate, text):
+    outcome = _compile(candidate, _at(tmp_path, text))
+    _refused(outcome, "INVALID_SPEC", "P0.parsing", tmp_path)
+
+
 # --- refusals ----------------------------------------------------------------------------------
 
 
@@ -209,7 +357,7 @@ def test_a_repeated_key_is_refused_before_the_last_one_wins(tmp_path, candidate)
     source = tmp_path / "contract.yaml"
     source.write_text(text.replace(line, "      seal: {type: any}\n" + line))
     outcome = _compile(candidate, support.request(source, tmp_path / "out"))
-    _refused(outcome, "INVALID_SPEC", "P1.contract_validation", tmp_path / "out")
+    _refused(outcome, "INVALID_SPEC", "P0.parsing", tmp_path / "out")
 
 
 def test_the_gate_compiles_nothing_but_a_structural_contract(tmp_path, candidate):
@@ -305,6 +453,25 @@ def _without_v2() -> bytes:
             },
             UnknownSemanticOperator,
         ),
+        (
+            {
+                "structural_requirements_ir.schema.yaml": lambda: (
+                    support.SCHEMA_PATH.read_bytes() + b"since: 2026-12-23\n"
+                )
+            },
+            InvalidSpec,
+        ),
+        (
+            {
+                "structural_requirements_ir.schema.yaml": lambda: (
+                    support.SCHEMA_PATH.read_bytes().replace(
+                        b"Holds iff the value equals the scalar.",
+                        b"Holds iff the value is not the scalar.",
+                    )
+                )
+            },
+            UnknownSemanticOperator,
+        ),
     ],
 )
 def test_a_candidate_that_is_not_the_implemented_one_is_refused(
@@ -354,6 +521,18 @@ def test_a_registry_file_can_neither_name_the_target_nor_shadow_the_binding(
     path.write_text(yaml.safe_dump(document))
     with pytest.raises(InvalidProfile, match="already defined"):
         SemanticCompiler(bindings_path=path, structural_candidate=candidate)
+
+
+def test_the_readme_does_not_claim_that_json_schema_is_read_back_as_semantics():
+    text = Path("README.md").read_text()
+    assert "JSON-Schema targets back to semantics" not in text
+    assert "docs/adr/0018-enforcing-json-schema.md" in text
+    for flag in (
+        "--pending-admission-gate",
+        "--candidate-authority-root",
+        "--candidate-authority-revision",
+    ):
+        assert flag in text
 
 
 def test_no_source_module_names_a_candidate_revision():
