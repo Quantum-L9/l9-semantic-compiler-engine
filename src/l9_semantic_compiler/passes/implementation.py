@@ -238,6 +238,24 @@ class ImplementationAuthority:
         )
 
 
+def require_consumed_ir(authority: ImplementationAuthority, binding_ref: Any) -> None:
+    """Refuse a gated build whose ImplementationIR contract is not the one the binding consumes.
+
+    A pending-admission gate brings its own contract, and the binding's own rules name the one it
+    lowers. No gate writes another contract for it. A rule that names no version admits ``@1`` and
+    its successor ``@2``, as it did before there was a third; ``@3`` needs a rule that names it.
+    """
+    binding = authority.binding(binding_ref)
+    if binding_consumes_ir_v3(binding) != authority.emits_v3 or (
+        binding_consumes_ir_v2(binding) and not authority.emits_v2
+    ):
+        raise TargetCapabilityInsufficient(
+            "this pending-admission gate does not emit the ImplementationIR the target binding "
+            "consumes",
+            diagnostics={"binding_ref": binding_ref, "emitted": authority.ir_schema},
+        )
+
+
 def bind_behavior_contracts(
     authority: ImplementationAuthority,
     *,
@@ -256,11 +274,7 @@ def bind_behavior_contracts(
     maps = binding.get("maps") or {}
     if authority.behavior_schema is None or not maps.get(GENERATED_BEHAVIOR_MAP):
         return authority
-    if binding_consumes_ir_v3(binding) != authority.emits_v3:
-        raise TargetCapabilityInsufficient(
-            "the authority does not hold the ImplementationIR contract this target binding lowers",
-            diagnostics={"binding_ref": binding_ref, "emitted": authority.ir_schema},
-        )
+    require_consumed_ir(authority, binding_ref)
     resolution = resolve_behavior_contracts(
         topology=topology,
         repository=repository,

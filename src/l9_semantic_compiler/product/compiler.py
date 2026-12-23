@@ -70,6 +70,7 @@ from ..passes.implementation import (
     implementation_ir_violations,
     lower_implementation_ir,
     realization_blockers,
+    require_consumed_ir,
     select_declared_binding,
 )
 from ..passes.node_birth import (
@@ -3770,6 +3771,7 @@ def compile_implementation(
     repo_root = Path(repository_path).resolve().parent
     if candidate is not None:
         authority = candidate.authority
+        require_consumed_ir(authority, target_binding)
     elif binding_declared_ir:
         authority = implementation_authority(
             authority_lock_path, target_binding=target_binding

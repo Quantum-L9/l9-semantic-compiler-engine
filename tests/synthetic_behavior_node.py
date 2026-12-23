@@ -15,7 +15,7 @@ import json
 import os
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -623,12 +623,17 @@ UNCHANGED = ("implementation_ir.schema.yaml", "technology_capabilities.yaml")
 
 
 def candidate_store(
-    root: Path, edits: dict[str, Callable[[bytes], bytes]] | None = None
+    root: Path,
+    edits: dict[str, Callable[[bytes], bytes]] | None = None,
+    also: Sequence[str] = (),
 ) -> tuple[Path, str]:
-    """A git object store whose one commit holds the candidate's exact catalog bytes."""
+    """A git object store whose one commit holds the candidate's exact catalog bytes.
+
+    *also* names further admitted catalogs the commit holds unchanged.
+    """
     semantics = root / "semantics"
     shutil.copytree(CANDIDATE, semantics)
-    for name in UNCHANGED:
+    for name in (*UNCHANGED, *also):
         shutil.copy(ADMITTED / name, semantics / name)
     for name, edit in (edits or {}).items():
         path = semantics / name

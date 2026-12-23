@@ -25,7 +25,9 @@ from typing import Any
 
 import pytest
 import synthetic_behavior_node as sbn
+import synthetic_dependency_product as sdp
 import yaml
+from test_product import _canonical_authority_store
 from test_python_node_lint import _assert_core_preset_accepts, _lay_out
 
 from l9_semantic_compiler.cli import main
@@ -48,6 +50,7 @@ from l9_semantic_compiler.passes.binding_selection import (
     select_target_binding,
 )
 from l9_semantic_compiler.passes.implementation import (
+    IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
     bind_behavior_contracts,
     implementation_ir_violations,
 )
@@ -1243,6 +1246,74 @@ def test_a_declared_name_python_would_read_as_another_is_refused(
     assert refused.value.diagnostics["read_as"] == {named: read_as}
 
 
+def _two_clocks(root: Path, first: str, second: str) -> dict[str, Path]:
+    """The slots product with a second port whose adapter has exactly the methods of the first.
+
+    No method check can tell the two adapters apart, so only their construction says which is which.
+    """
+    clock, other = "example.port/clock", "example.port/second-clock"
+
+    def contract(d: dict[str, Any]) -> None:
+        (declared,) = [p for p in d["ports"] if p["port_ref"] == clock]
+        d["ports"].append({**copy.deepcopy(declared), "port_ref": other})
+        (at, read) = next(
+            (i, s["read"])
+            for i, s in enumerate(d["steps"])
+            if s.get("read", {}).get("port_ref") == clock
+        )
+        again = {**copy.deepcopy(read), "port_ref": other, "name": "second_time"}
+        d["steps"].insert(at, {"read": again})
+
+    def topology(t: dict[str, Any]) -> None:
+        for group in t["ports"].values():
+            group += [{**e, "port_ref": other} for e in group if e["port_ref"] == clock]
+        more = {"realizes_port": other, "adapter_ref": "example.adapter/second-clock"}
+        for group in t["adapters"].values():
+            group += [{**e, **more} for e in group if e.get("realizes_port") == clock]
+
+    def repository(r: dict[str, Any]) -> None:
+        objects = r["node_runtime"]["objects"]
+        (one,) = [o for o in objects if o["call"].endswith("::FixedClock")]
+        one.update(id=first, kwargs={"instant": {"value": "one"}})
+        objects.append(
+            {
+                **one,
+                "id": second,
+                "adapter_ref": "example.adapter/second-clock",
+                "kwargs": {"instant": {"value": "two"}},
+            }
+        )
+
+    return sbn.write_product(
+        root,
+        "slots",
+        contracts={"slot.revise": contract},
+        topology=topology,
+        repository=repository,
+    )
+
+
+def test_two_adapters_with_the_same_methods_never_share_a_name(
+    tmp_path, store, composed
+):
+    """The silent case: the entrypoint starts, and one adapter answers for both ports."""
+    args = _two_clocks(tmp_path / "folded", "\ufb01ller", "filler")
+    with pytest.raises(UnresolvedReference) as refused:
+        _build_node(args, store)
+    assert refused.value.diagnostics["read_as"] == {"\ufb01ller": "filler"}
+
+    node = _build_node(_two_clocks(tmp_path / "plain", "filler", "other"), store)
+    root = tmp_path / "node"
+    write_node_build(node, root)
+    module, _ = composed(SimpleNamespace(root=root, node=node))
+    given: dict[str, Any] = {}
+    asgi = module("asgi")
+    asgi.create_app = lambda **arguments: given.update(arguments["ports"])
+    asgi.build_app()
+    assert given["example.port/clock"].instant == "one"
+    assert given["example.port/second-clock"].instant == "two"
+
+
 def test_a_bound_source_file_python_would_not_import_is_refused(tmp_path, store):
     """``import ﬁles`` looks for ``files``, so the file is no importable module."""
 
@@ -1289,3 +1360,72 @@ def test_a_generated_module_name_is_lower_case_ascii_whatever_the_id():
     assert list(described) == ids and len(modules) == len(ids)
     for name in modules:
         assert name.isascii() and name == name.lower()
+
+
+# ── the gate and the ImplementationIR a binding consumes ─────────────────────
+
+
+@pytest.fixture(scope="module")
+def dependency(tmp_path_factory) -> tuple[Any, Path, tuple[Path, str]]:
+    """A dependency, its admitted authority, and a store both pending-admission gates can read."""
+    base = tmp_path_factory.mktemp("dependency")
+    for name in ("authority", "store"):
+        (base / name).mkdir()
+    authority = _canonical_authority_store(base / "authority")
+
+    def unnamed(t: dict[str, Any]) -> None:
+        del t["build"]["target_binding_refs"]
+
+    product = sdp.write_product(base / "p", authority, topology=unnamed)
+    held = sbn.candidate_store(
+        base / "store", also=("implementation_ir_v2.schema.yaml",)
+    )
+    return product, authority, held
+
+
+@pytest.mark.parametrize(
+    ("gate", "binding", "emitted"),
+    [
+        (IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE, 1, "l9.implementation-ir/v2"),
+        (IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE, 2, None),
+        (sbn.GATE, 1, None),
+        (sbn.GATE, 2, None),
+    ],
+    ids=["v2-gate-v2", "v2-gate-v3", "behavior-gate-v2", "behavior-gate-v3-not-held"],
+)
+def test_a_gate_emits_only_the_implementation_ir_the_binding_consumes(
+    capsys, tmp_path, dependency, gate, binding, emitted
+):
+    """The binding's own rules name the contract; a gate never writes another one for it."""
+    product, authority, (store, revision) = dependency
+    capsys.readouterr()
+    code = main(
+        [
+            "implementation-build",
+            *product.inputs(),
+            "--authority-lock",
+            str(product.root / "semantics.lock.yaml"),
+            "--contract-catalog",
+            str(product.root / "contracts/compiler-core.yaml"),
+            "--authority-root",
+            str(authority),
+            "--output-dir",
+            str(tmp_path),
+            "--target-binding",
+            f"l9.binding/python-dependency-package@{binding}",
+            "--pending-admission-gate",
+            gate,
+            "--candidate-authority-root",
+            str(store),
+            "--candidate-authority-revision",
+            revision,
+        ]
+    )
+    report = yaml.safe_load(capsys.readouterr().out)
+    written = tmp_path / "implementation-ir.yaml"
+    if emitted is None:
+        assert code == 2 and report["typed_failure"], report
+        assert not written.exists()
+    else:
+        assert code == 0, report
+        assert yaml.safe_load(written.read_text())["schema"] == emitted
