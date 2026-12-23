@@ -86,8 +86,18 @@ def _compile(source: Path, output_root: Path):
 def test_an_expansion_past_the_bound_is_a_typed_refusal(two_gigabytes, name):
     with pytest.raises(MalformedYAML, match="aliases"):
         safe_load_yaml(_REFUSED[name])
-    with pytest.raises(InvalidSpec, match="aliases"):
+    with pytest.raises(InvalidSpec, match="aliases") as refusal:
         load_document_bytes("document.yaml", _REFUSED[name].encode())
+    assert refusal.value.diagnostics == {"path": "document.yaml"}
+
+
+def test_an_ordinary_malformed_document_keeps_its_diagnostics():
+    """They are part of the failure record, which names the document in its message."""
+    with pytest.raises(
+        InvalidSpec, match="malformed document document.yaml"
+    ) as refusal:
+        load_document_bytes("document.yaml", b"a: [1")
+    assert refusal.value.diagnostics == {}
 
 
 @pytest.mark.parametrize("name", ["values", "text", "a list in itself"])
