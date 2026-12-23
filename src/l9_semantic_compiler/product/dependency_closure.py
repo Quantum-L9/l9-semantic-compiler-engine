@@ -693,7 +693,14 @@ def compile_dependency_conformance(
             )
         except SemanticCompilerError as exc:
             refusals.append(
-                _refusal("package", exc.typed_ref, "package-build", str(exc))
+                _refusal(
+                    "package",
+                    exc.typed_ref,
+                    "package-build",
+                    f"{exc}: {json.dumps(exc.diagnostics, sort_keys=True, default=str)}"
+                    if exc.diagnostics
+                    else str(exc),
+                )
             )
         else:
             if revision is not None and committed is not None:

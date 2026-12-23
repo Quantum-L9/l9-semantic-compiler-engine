@@ -706,6 +706,23 @@ def test_a_source_revision_that_is_no_coordinate_is_refused(
     }
 
 
+def test_a_declared_package_without_its_initializer_is_refused(tmp_path, capsys, store):
+    """A package nothing imports: only the subject finds that its initializer is missing."""
+
+    def repository(document):
+        build = document["packaging"]["build_system"]
+        build["packages"] = [*build["packages"], f"{sdp.PACKAGE}.extra"]
+
+    product = sdp.write_product(tmp_path, store, repository=repository)
+    assert _refusals(capsys, product, store, tmp_path / "out") == {
+        (
+            "subject",
+            "residual_source_missing",
+            f"src/{sdp.PACKAGE}/extra/__init__.py",
+        )
+    }
+
+
 def test_an_omitted_source_revision_is_refused(tmp_path, capsys, store):
     product = sdp.write_product(tmp_path, store)
     assert _refusals(capsys, product, store, tmp_path / "out", revision=None) == {
@@ -736,11 +753,12 @@ def _link(root: Path) -> None:
             ),
         ),
         (
+            # The package build follows the bound source's imports, so it refuses this first.
             lambda root: (root / f"src/{sdp.PACKAGE}/core/__init__.py").unlink(),
             (
-                "subject",
-                "residual_source_missing",
-                f"src/{sdp.PACKAGE}/core/__init__.py",
+                "package",
+                "l9.semantic-compiler.error/UNRESOLVED_REFERENCE",
+                "package-build",
             ),
         ),
         (
