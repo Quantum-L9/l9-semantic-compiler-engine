@@ -17,6 +17,10 @@ import yaml
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.errors import InvalidSpec
+from l9_semantic_compiler.passes.node_birth import (
+    agent_instructions,
+    architecture_spec,
+)
 from l9_semantic_compiler.product import compiler
 from l9_semantic_compiler.product.compiler import (
     compile_product,
@@ -160,3 +164,54 @@ def test_the_stage_and_the_command_refuse_it(capsys, documents, tmp_path):
         2,
         "l9.semantic-compiler.error/INVALID_SPEC",
     )
+
+
+@pytest.mark.parametrize("value", ["x", [[]], 7])
+@pytest.mark.parametrize("section", ["commands", "mission"])
+def test_a_repository_section_that_is_no_mapping_declares_nothing(section, value):
+    """The birth files read it as an absent one: the file is withheld and the Unknown named."""
+    manifest = {
+        "product": {"id": "example.product", "kind": "node"},
+        "manifest_digest": "sha256:" + "a" * 64,
+    }
+    found = []
+    bound = {"product_binding": {"product_ref": "example.product"}}
+    for repository in (bound, bound | {section: value}):
+        found.append(
+            (
+                agent_instructions(repository, manifest),
+                architecture_spec(
+                    repository,
+                    manifest,
+                    coordinate="example/product",
+                    sources={},
+                    upstream=None,
+                ),
+            )
+        )
+    assert found[0] == found[1]
+
+
+@pytest.mark.parametrize("value", ["x", [[]], 7])
+def test_the_lock_command_refuses_a_conformance_section_that_is_no_mapping(
+    documents, monkeypatch, tmp_path, value
+):
+    """Everything before it is the store; the section is judged before anything is written."""
+    args = sbn.write_product(tmp_path / "p", "slots")
+    topology, *_ = _with(documents, "topology", "conformance", value)
+    args["topology_path"].write_text(yaml.safe_dump(topology, sort_keys=False))
+    lock = args["topology_path"].parent / "new" / "semantics.lock.yaml"
+    monkeypatch.setattr(compiler, "_canonical_tree", lambda *_: (None, None))
+    monkeypatch.setattr(compiler, "_canonical_blob", lambda *_: b"{}")
+    monkeypatch.setattr(compiler, "_verify_canonical_catalog", lambda *_: {})
+    monkeypatch.setattr(compiler, "_applicable_catalogs", lambda *_: ())
+    with pytest.raises(InvalidSpec, match="conformance is not a mapping"):
+        compiler.generate_product_lock(
+            topology_path=args["topology_path"],
+            repository_path=args["repository_path"],
+            workflow_path=args["workflow_path"],
+            authority_root=tmp_path,
+            authority_revision=compiler._CANONICAL_AUTHORITY_REVISION,
+            lock_path=lock,
+        )
+    assert not lock.exists()

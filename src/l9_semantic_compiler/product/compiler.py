@@ -2478,7 +2478,13 @@ def generate_product_lock(
             )
     profile_bindings: list[dict[str, Any]] = []
     profile_outputs: dict[Path, bytes] = {}
-    declared_profiles = (topology.get("conformance") or {}).get("profile_refs")
+    conformance = topology.get("conformance") or {}
+    if not isinstance(conformance, Mapping):
+        raise InvalidSpec(
+            "product-topology: conformance is not a mapping",
+            diagnostics={"field": "conformance"},
+        )
+    declared_profiles = conformance.get("profile_refs")
     if conformance_root is not None and declared_profiles:
         profile_bindings, profile_outputs = _resolve_conformance_profiles(
             topology,
@@ -2716,7 +2722,7 @@ _TOPOLOGY_REFERENCE_LISTS = (
     "purpose.capability_refs",
     "capabilities.forbidden",
 )
-# Iterated as they are, so a number there is refused. An entry's contract_refs are iterated too.
+# Iterated as they are, here or by a later stage, so a number there is refused. An entry's contract_refs are iterated too.
 _LISTS = {
     "product-topology": (
         *_TOPOLOGY_REFERENCE_LISTS,
@@ -2728,6 +2734,12 @@ _LISTS = {
         "unknowns.material",
         "conformance.required_classes",
         "conformance.profile_refs",
+        "conformance.fixture_case_refs",
+        "interfaces.public_programmatic_surfaces",
+        "adapters.inbound",
+        "adapters.outbound",
+        "adapters.provider",
+        "adapters.integration",
     ),
     "repository-spec": (
         "unknowns.material",

@@ -597,7 +597,7 @@ def repo_mk(
                 REPO_MK_FILE,
             )
         )
-    command = (repository.get("commands") or {}).get("validate")
+    command = _section(repository, "commands").get("validate")
     test_args: list[str] | None = None
     if command is None:
         unknowns.append(
@@ -995,6 +995,12 @@ AGENT_INSTRUCTIONS_TARGET = "markdown"
 PRODUCT_MANIFEST_REF_PREFIX = "l9.product-manifest/"
 
 
+def _section(repository: Mapping[str, Any], name: str) -> Mapping[str, Any]:
+    """A section of the RepositorySpec; one that is no mapping declares nothing."""
+    value = repository.get(name)
+    return value if isinstance(value, Mapping) else {}
+
+
 def agent_instructions(
     repository: Mapping[str, Any], manifest: Mapping[str, Any]
 ) -> tuple[dict | None, list[dict]]:
@@ -1029,7 +1035,7 @@ def agent_instructions(
                 AGENT_INSTRUCTIONS_FILE,
             )
         ]
-    validate = (repository.get("commands") or {}).get("validate")
+    validate = _section(repository, "commands").get("validate")
     if not isinstance(validate, str) or not validate.strip():
         return None, [
             _unknown(
@@ -1135,7 +1141,7 @@ def architecture_spec(
                 f"{ARCHITECTURE_FILE} metadata.role, identity.role",
             )
         )
-    summary = (repository.get("mission") or {}).get("summary")
+    summary = _section(repository, "mission").get("summary")
     if isinstance(summary, str) and summary.strip():
         identity["description"] = " ".join(summary.split())
     else:
