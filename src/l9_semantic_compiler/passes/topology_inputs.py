@@ -23,7 +23,7 @@ when every part of it that speaks about these inputs is, by digest, the text imp
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -273,6 +273,73 @@ def _text(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _provider_name_given(entry: Any) -> bool:
+    return isinstance(entry, str) or (
+        isinstance(entry, Mapping) and isinstance(entry.get("provider"), str)
+    )
+
+
+def _allowed_entry(entry: Any) -> bool:
+    # A mapping that names its provider another way permits nothing (ADR-056), so it stays readable.
+    return _provider_name_given(entry) or (
+        isinstance(entry, Mapping) and entry.get("provider") is None
+    )
+
+
+# Every list this module reads from another section -> (what an entry is, the refusal otherwise).
+_TEXT = (lambda entry: isinstance(entry, str), "is not a text")
+_READ_LISTS: dict[str, tuple[Callable[[Any], bool], str]] = {
+    "architecture.required_pattern_refs": _TEXT,
+    "providers.allowed": (_allowed_entry, "names no provider"),
+    "providers.prohibited": (_provider_name_given, "names no provider"),
+    "providers.substitution_contract_refs": _TEXT,
+    "runtime.degradation_contract_refs": _TEXT,
+    "adapters.forbidden": _TEXT,
+    **{
+        path: (lambda entry: isinstance(entry, Mapping), "is not a mapping")
+        for path in (
+            "bindings.provider_bindings",
+            *(f"ports.{group}" for group in _PORT_GROUPS),
+            *(f"adapters.{group}" for group in _ADAPTER_GROUPS),
+        )
+    },
+}
+
+
+def unreadable_inputs(topology: Mapping[str, Any]) -> list[str]:
+    """Each declaration this module reads whose shape it cannot read, by field.
+
+    The readers below take a value of another shape for one that is not declared. A prohibition
+    written as text would then prohibit nothing. Null is a declaration left open, as elsewhere.
+    """
+    problems = []
+    for section in sorted({path.split(".")[0] for path in _READ_LISTS}):
+        declared = topology.get(section)
+        if declared is None:
+            continue
+        if not isinstance(declared, Mapping):
+            problems.append(f"{section} is not a mapping")
+            continue
+        for path, (readable, refusal) in _READ_LISTS.items():
+            value = declared.get(path.split(".")[1])
+            if not path.startswith(f"{section}.") or value is None:
+                continue
+            if not isinstance(value, list):
+                problems.append(f"{path} is not a list")
+                continue
+            for index, entry in enumerate(value):
+                if not readable(entry):
+                    problems.append(f"{path}[{index}] {refusal}")
+                elif section in ("ports", "adapters") and isinstance(entry, Mapping):
+                    problems += [
+                        f"{path}[{index}].{key} is not a text"
+                        for key in ("adapter_ref", *_PORT_LINKS)
+                        if entry.get(key) is not None
+                        and not isinstance(entry[key], str)
+                    ]
+    return problems
+
+
 def _entries(section: Any, groups: Iterable[str]) -> list[Mapping[str, Any]]:
     return [
         entry
@@ -431,15 +498,7 @@ class _Providers:
         forbidden = _list(_mapping(self.topology.get("adapters")).get("forbidden"))
         named = [entry.get("adapter_ref") for entry in self.declared]
         judged = []
-        raw = _mapping(self.topology.get("bindings")).get("provider_bindings")
-        for index, entry in enumerate(raw if isinstance(raw, list) else [raw]):
-            if not isinstance(entry, Mapping):
-                if entry is not None:
-                    self.not_judged("entry_is_not_an_object", None, entry=index)
-                continue
-            if not isinstance(raw, list):
-                self.not_judged("provider_bindings_is_not_a_list", None)
-                continue
+        for index, entry in enumerate(self.declared):
             ref = entry.get("adapter_ref")
             matches = [a for a in self.adapters if a["adapter_ref"] == ref]
             realized = [p for a in matches for p in _realized_ports(a, self.ports)]

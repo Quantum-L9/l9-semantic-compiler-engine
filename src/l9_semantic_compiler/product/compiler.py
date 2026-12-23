@@ -181,7 +181,11 @@ from .stage_validation import (
     resolve_stage_outcomes,
     stage_profile_failures,
 )
-from .topology_semantics import consumed_label, topology_semantics
+from .topology_semantics import (
+    consumed_label,
+    require_readable_inputs,
+    topology_semantics,
+)
 
 # The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
 # meaning it implements. Every consumed catalog of a *current* lock must be bound at exactly this
@@ -2697,6 +2701,8 @@ def compile_product(
     Without it those fields stay descriptive and the build is unchanged.
     """
     tload, t = _normalized(topology_path, "topology")
+    if topology_inputs is not None:
+        require_readable_inputs(t)
     rload, r = _normalized(repository_path, "repository_spec")
     wload, w = _normalized(workflow_path, "workflow_spec")
     # ADR-0013: an internal stage. A WorkflowSpec that Stage 1 accepts but that cannot be lowered
