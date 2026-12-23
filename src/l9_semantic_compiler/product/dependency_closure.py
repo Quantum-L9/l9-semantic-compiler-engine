@@ -420,6 +420,7 @@ def _birth_package(
     make, unknowns = repo_mk(
         repository,
         {"pyproject": emission["installable_artifact"]},
+        repo_root=paths["repository_path"].resolve().parent,
         package=emission["import_package"],
         entrypoint=False,
         product_kind=kind,

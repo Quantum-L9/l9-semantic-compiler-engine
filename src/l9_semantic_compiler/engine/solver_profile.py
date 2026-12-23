@@ -337,6 +337,10 @@ def load_pinned_catalogs(
 
     Each catalog must be a ``current_global_sources`` entry bound at
     :data:`SOLVER_PROFILE_AUTHORITY_REVISION` (or a byte-identical replay revision) whose bytes match :data:`SOLVER_PROFILE_CATALOG_PINS`.
+    Its revision must be the one every other revision-bound source of the lock names: a stage
+    profile is never taken from a mixed lock. ``sha256`` is optional in the entry, because a derived
+    product lock's entry shape has no such field; a declared one must equal the pin, and the bytes
+    are checked against the pinned sha256 either way.
     Anything else is refused with the catalog and the problem; nothing is read unpinned.
     """
     authority = lock.get("authority") if isinstance(lock, Mapping) else None
@@ -345,6 +349,11 @@ def load_pinned_catalogs(
         if isinstance(authority, Mapping)
         else None
     )
+    lock_revisions = {
+        str(entry["source_revision"])
+        for entry in (sources.values() if isinstance(sources, Mapping) else ())
+        if isinstance(entry, Mapping) and entry.get("source_revision") is not None
+    }
     documents: list[dict[str, Any]] = []
     for name in (COMPILATION_PROFILES, SOLVER_CATALOG):
         artifact_id, blob_sha, semantic_digest, sha256 = SOLVER_PROFILE_CATALOG_PINS[
@@ -363,7 +372,7 @@ def load_pinned_catalogs(
         elif (
             source.get("blob_sha") != blob_sha
             or source.get("semantic_digest") != semantic_digest
-            or source.get("sha256") != sha256
+            or source.get("sha256", sha256) != sha256
         ):
             problem = "catalog_coordinates_differ_from_the_compiler_pin"
         elif not isinstance(source.get("path"), str) or not source["path"].strip():
@@ -396,6 +405,14 @@ def load_pinned_catalogs(
                 diagnostics={"catalog": name, "problem": problem},
             )
         documents.append(document)
+    if len(lock_revisions) != 1:
+        raise UnresolvedReference(
+            "solver profile catalog is not admitted",
+            diagnostics={
+                "catalog": COMPILATION_PROFILES,
+                "problem": "lock_sources_are_bound_at_mixed_revisions",
+            },
+        )
     return documents[0], documents[1]
 
 

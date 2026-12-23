@@ -19,6 +19,7 @@ Quantum-L9/.github#416), so the canonical pin itself does not move here (no bare
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import os
 import shutil
@@ -31,10 +32,20 @@ import yaml
 
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.loader import load_document_bytes
+from l9_semantic_compiler.engine.solver_profile import (
+    COMPILATION_PROFILES,
+    SOLVER_CATALOG,
+    SOLVER_PROFILE_CATALOG_PINS,
+)
+from l9_semantic_compiler.passes.pattern_port_obligations import (
+    PATTERN_CATALOG,
+    PATTERN_DERIVATION_CATALOG_PINS,
+)
 from l9_semantic_compiler.product.compiler import (
     _BINDING_CATALOG,
     _CANONICAL_AUTHORITY_REVISION,
     _CANONICAL_CATALOG_PINS,
+    _HISTORICAL_REPLAY_CATALOG_PINS,
     _TECHNOLOGY_CAPABILITIES_CATALOG,
     _catalog_pins_for_revision,
     _git_blob_sha,
@@ -50,6 +61,7 @@ sys.modules[_SPEC.name] = convergence
 _SPEC.loader.exec_module(convergence)
 
 _ADMITTED = _ROOT / "authority" / "admitted" / ".github"
+_PACKAGED = _ROOT / convergence.CONFORMANCE_DIR
 _REVISION_88F6F96C = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
 _REPLAY_88F6F96C = _ROOT / "authority" / "replay" / "88f6f96c"
 _REPLAY_KEYS = (_BINDING_CATALOG, _TECHNOLOGY_CAPABILITIES_CATALOG)
@@ -83,8 +95,10 @@ def authority(tmp_path: Path):
     repo = tmp_path / "dotgithub"
     (repo / "semantics").mkdir(parents=True)
     _git(repo, "init", "--quiet")
-    for name in _CANONICAL_CATALOG_PINS:
+    for name in convergence.catalog_pins()[0]:
         shutil.copyfile(_ADMITTED / name, repo / "semantics" / name)
+    for name in convergence.packaged_schema_pins():
+        shutil.copyfile(_PACKAGED / name, repo / "semantics" / name)
 
     def commit(message: str) -> str:
         _git(repo, "add", "--all", "semantics")
@@ -114,10 +128,14 @@ def test_vendored_admitted_catalogs_are_the_pinned_blobs():
 def test_unchanged_revision_is_convergent_with_no_overrides(authority):
     repo, base, _ = authority
     report = convergence.convergence_report(repo, base)
-    assert report["schema"] == "l9.semantic-compiler.authority-convergence/v1"
+    # v2: every pinned source is reported, not only _CANONICAL_CATALOG_PINS (docs/adr/0015).
+    assert report["schema"] == "l9.semantic-compiler.authority-convergence/v2"
     assert report["current_revision"] == _CANONICAL_AUTHORITY_REVISION
     assert report["target_revision"] == base
-    assert set(report["keys"]) == set(_CANONICAL_CATALOG_PINS)
+    assert set(report["keys"]) == {
+        *_CANONICAL_CATALOG_PINS,
+        *PATTERN_DERIVATION_CATALOG_PINS,
+    }
     assert {k["status"] for k in report["keys"].values()} == {"unchanged"}
     assert report["changed"] == [] and report["refused"] == []
     assert report["convergent"] is True
@@ -291,3 +309,130 @@ def test_replay_bytes_name_the_move_of_exactly_the_changed_keys(authority):
         raw = (_ROOT / move["from"]).read_bytes()
         override = report["replay_overrides"][_CANONICAL_AUTHORITY_REVISION][name]
         assert [_git_blob_sha(raw), digest(_document(raw, name))] == override[1:]
+
+
+# ── every pinned source (SCE-BEHAVIORAL-REALIZATION-01 C1, docs/adr/0015) ─────────────────────
+
+
+def test_every_source_of_the_self_host_lock_is_a_convergence_key(authority):
+    # A lock source no pin table covers would go stale unseen, as four bare blob ids did.
+    repo, base, _ = authority
+    report = convergence.convergence_report(repo, base)
+    lock = yaml.safe_load((_ROOT / "semantics.lock.yaml").read_text())
+    sources = lock["authority"]["current_global_sources"]
+    assert set(sources) == set(report["keys"]) == set(report["pin_tables"])
+    for name, key in report["keys"].items():
+        assert sources[name]["blob_sha"] == key["current"]["blob_sha"], name
+        assert sources[name]["semantic_digest"] == key["current"]["semantic_digest"]
+        if "sha256" in key["current"]:
+            assert sources[name]["sha256"] == key["current"]["sha256"], name
+
+
+@pytest.mark.parametrize(
+    ("name", "table", "pins"),
+    [
+        (
+            COMPILATION_PROFILES,
+            convergence.SOLVER_TABLE,
+            SOLVER_PROFILE_CATALOG_PINS,
+        ),
+        (SOLVER_CATALOG, convergence.SOLVER_TABLE, SOLVER_PROFILE_CATALOG_PINS),
+        (PATTERN_CATALOG, convergence.PATTERN_TABLE, PATTERN_DERIVATION_CATALOG_PINS),
+    ],
+)
+def test_a_changed_stage_or_pattern_catalog_names_its_table_and_all_coordinates(
+    authority, name, table, pins
+):
+    repo, _, commit = authority
+    path = repo / "semantics" / name
+    raw = path.read_bytes() + b"\n# c1 probe\n"
+    path.write_bytes(raw)
+    report = convergence.convergence_report(repo, commit("one catalog changes"))
+    key = report["keys"][name]
+    assert key["status"] == "changed" and report["changed"] == [name]
+    assert report["pin_tables"][name] == table
+    assert key["target"] == {
+        "artifact_id": pins[name][0],
+        "blob_sha": _git_blob_sha(raw),
+        "semantic_digest": pins[name][2],
+        "sha256": hashlib.sha256(raw).hexdigest(),
+    }
+    # These tables carry a raw sha256, so the replay override preserves all four coordinates.
+    assert report["replay_overrides"][_CANONICAL_AUTHORITY_REVISION] == {
+        name: list(pins[name])
+    }
+
+
+def test_a_changed_packaged_schema_needs_a_successor_binding_and_is_no_pin_change(
+    authority,
+):
+    repo, _, commit = authority
+    path = repo / "semantics" / "fixture_ir.schema.yaml"
+    path.write_bytes(path.read_bytes() + b"\n# c1 probe\n")
+    report = convergence.convergence_report(repo, commit("a packaged schema changes"))
+    assert report["packaged_schemas"]["fixture_ir.schema.yaml"]["status"] == "changed"
+    assert report["packaged_schemas"]["fixture_ir.schema.yaml"]["record"].endswith(
+        "/BINDING.yaml"
+    )
+    assert report["successor_binding_required"] == ["fixture_ir.schema.yaml"]
+    assert report["changed"] == [] and report["replay_bytes"] == {}
+    assert report["convergent"] is True
+
+
+def test_a_removed_packaged_schema_refuses_the_move(authority):
+    repo, _, commit = authority
+    (repo / "semantics" / "harness_surface_v2.schema.yaml").unlink()
+    report = convergence.convergence_report(repo, commit("a packaged schema removed"))
+    assert report["refused"] == ["harness_surface_v2.schema.yaml"]
+    assert report["convergent"] is False
+
+
+def test_a_first_pin_reports_its_coordinates_and_the_revisions_that_never_pinned_it(
+    authority,
+):
+    repo, _, commit = authority
+    name = "c1_probe.schema.yaml"
+    raw = b"artifact_id: l9.schema/c1-probe@1\ncanonical: true\n"
+    (repo / "semantics" / name).write_bytes(raw)
+    target = commit("a new schema")
+    # Nothing is volunteered: a file the compiler does not pin is reported only when named.
+    assert convergence.convergence_report(repo, target)["first_pins"] == {}
+    report = convergence.convergence_report(repo, target, [name])
+    assert report["first_pins"][name] == {
+        "status": "first_pin",
+        "target": {
+            "artifact_id": "l9.schema/c1-probe@1",
+            "blob_sha": _git_blob_sha(raw),
+            "semantic_digest": digest(_document(raw, name)),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        },
+    }
+    assert report["replay_unpinned"] == {
+        revision: [name]
+        for revision in (
+            _CANONICAL_AUTHORITY_REVISION,
+            *_HISTORICAL_REPLAY_CATALOG_PINS,
+        )
+    }
+    assert report["changed"] == [] and report["convergent"] is True
+    argv = ["--authority-root", str(repo), "--revision", target]
+    assert convergence.main([*argv, "--first-pin", name]) == 0
+    assert convergence.main([*argv, "--first-pin", "absent.yaml"]) == 2
+    # A catalog that is already pinned is never a first pin.
+    assert convergence.main([*argv, "--first-pin", _BINDING_CATALOG]) == 2
+
+
+def test_the_assumed_bundle_is_compared_and_never_decides_the_move(authority):
+    repo, base, commit = authority
+    before = convergence.convergence_report(repo, base)["assumed_bundle"]
+    assert {entry["status"] for entry in before.values()} == {"absent"}
+    bundle = _ROOT / convergence.BUNDLE_DIR
+    shutil.copyfile(
+        bundle / "workflow_calculus.yaml", repo / "semantics/workflow_calculus.yaml"
+    )
+    (repo / "semantics/workflow_spec.schema.yaml").write_bytes(b"other: bytes\n")
+    report = convergence.convergence_report(repo, commit("two bundle files appear"))
+    statuses = {name: e["status"] for name, e in report["assumed_bundle"].items()}
+    assert statuses["workflow_calculus.yaml"] == "byte_identical"
+    assert statuses["workflow_spec.schema.yaml"] == "differs"
+    assert report["convergent"] is True

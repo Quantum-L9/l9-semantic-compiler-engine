@@ -84,6 +84,12 @@ _ADMITTED = Path("authority/admitted/.github")
 _REPLAY_ROOT = Path("authority/replay")
 _BUNDLE = Path("authority/admitted/semantic-compiler-foundation")
 _V2_SCHEMA = "implementation_ir_v2.schema.yaml"
+_FIRST_PINNED_BY_ADR_0015 = {
+    "compilation_profiles.yaml",
+    "solver_catalog.yaml",
+    "law_ir.schema.yaml",
+    "port_obligation_ir.schema.yaml",
+}
 _CHANGED = {"binding_catalog.yaml", "technology_capabilities.yaml"}
 _WORKFLOW_SPEC = "workflow_spec.schema.yaml"
 _WORKFLOW_SPEC_COPIES = (
@@ -152,8 +158,10 @@ def test_every_vendored_catalog_with_a_source_revision_is_the_218057b0_blob():
         assert _git_blob_sha(raw) == source["blob_sha"] == at_pin[name], name
         if "sha256" in source:
             assert hashlib.sha256(raw).hexdigest() == source["sha256"], name
-    # The eleven catalogs bound at 88f6f96c, plus the v2 contract.
-    assert bound == 12
+    # The eleven catalogs bound at 88f6f96c, the v2 contract, and the four sources
+    # docs/adr/0015 binds: the two stage-profile catalogs and the law-ir and port-obligation-ir
+    # schemas.
+    assert bound == 16
 
 
 def test_the_self_host_lock_binds_every_consumed_catalog_at_the_one_new_revision():
@@ -185,7 +193,7 @@ def test_a_derived_lock_is_generated_at_the_new_pin(tmp_path):
 def test_218057b0_changes_exactly_two_of_the_catalogs_88f6f96c_pinned():
     at_pin = _semantics_blobs(_CANONICAL_GIT_OBJECTS, _PIN)
     at_prior = _semantics_blobs(_V3_55_GIT_OBJECTS, _PRIOR)
-    carried = set(_CANONICAL_CATALOG_PINS) - {_V2_SCHEMA}
+    carried = set(_CANONICAL_CATALOG_PINS) - _REPLAY_UNPINNED_CATALOGS[_PRIOR]
     assert {name for name in carried if at_pin[name] != at_prior[name]} == _CHANGED
     assert set(_HISTORICAL_REPLAY_CATALOG_PINS[_PRIOR]) == _CHANGED
 
@@ -264,8 +272,9 @@ def test_the_v2_contract_is_pinned_and_admits_a_consumer_owned_root():
 def test_no_replay_revision_resolves_the_v2_contract():
     assert set(_REPLAY_UNPINNED_CATALOGS) == set(_HISTORICAL_REPLAY_CATALOG_PINS)
     for revision, unpinned in _REPLAY_UNPINNED_CATALOGS.items():
-        assert unpinned == {_V2_SCHEMA}, revision
-        assert _V2_SCHEMA not in _catalog_pins_for_revision(revision), revision
+        # docs/adr/0015 pins four more sources for the first time at 218057b0.
+        assert unpinned == {_V2_SCHEMA, *_FIRST_PINNED_BY_ADR_0015}, revision
+        assert unpinned.isdisjoint(_catalog_pins_for_revision(revision)), revision
 
 
 def test_the_v2_contract_is_a_lock_source_exactly_where_a_binding_consumes_v2():
