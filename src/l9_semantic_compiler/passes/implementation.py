@@ -114,6 +114,8 @@ GENERATED_INBOUND_PORT_MAP = "generated_inbound_port"
 GENERATED_INBOUND_ADAPTER_MAP = "generated_inbound_adapter"
 BOUND_OUTBOUND_PORT_RULE = "every_outbound_port_that_generated_behavior_calls_is_bound_and_otherwise_the_action_is_unresolved"
 RECORD_RESULT_RULE = "an_action_whose_behavior_contract_can_return_a_value_that_is_neither_a_record_nor_a_replay_is_refused"
+# A binding that states this rule is chosen only by a caller that names it.
+NAMED_ONLY_RULE = "is_selected_only_when_named_explicitly_and_is_never_the_implied_choice_of_a_product_that_names_no_target_binding"
 _PORT_GROUPS = ("inbound", "outbound", "extension")
 _COORDINATE_SEPARATOR = "::"
 

@@ -3771,15 +3771,11 @@ def compile_implementation(
             ),
         ]
         governing["pending_admission"] = copy.deepcopy(candidate.label)
-    # The behavior contracts the IR was lowered from: a changed document changes this receipt.
-    inputs += [
-        {"ref": e["ref"], "digest": e["digest"]}
-        for e in ir["provenance"]["behavior_contracts"]
-    ]
     receipt = emit_receipt(
         subject_ref=str(manifest["product"]["id"]),
         operation=_IMPLEMENTATION_OPERATION,
-        inputs=inputs,
+        # The behavior contracts the IR was lowered from: a changed document changes this receipt.
+        inputs=[*inputs, *(dict(e) for e in ir["provenance"]["behavior_contracts"])],
         profile={
             "ref": COMPILATION_PROFILE,
             "digest": (manifest.get("compiler") or {}).get("profile_digest"),

@@ -24,12 +24,11 @@ from typing import Any
 
 from ..engine.errors import AmbiguousSemantics, UnresolvedReference
 from ..product.compiler import ImplementationAuthority
+from .implementation import NAMED_ONLY_RULE
 
 # A kind whose target binding is known to be pending admission at the authority owner: named in
 # the refusal so the gap points at where it is being closed, not at the caller.
 PENDING_ADMISSION = {"dependency": "Quantum-L9/.github#305"}
-# binding_catalog.yaml: a binding that states this rule is chosen only by a caller that names it.
-NAMED_ONLY_RULE = "is_selected_only_when_named_explicitly_and_is_never_the_implied_choice_of_a_product_that_names_no_target_binding"
 
 
 def applicable_bindings(
@@ -37,7 +36,7 @@ def applicable_bindings(
 ) -> list[dict[str, Any]]:
     """Catalog target bindings that declare this product kind; their target is their own.
 
-    A binding that states :data:`NAMED_ONLY_RULE` is never a candidate of a selection.
+    A binding that states :data:`.implementation.NAMED_ONLY_RULE` is never a candidate of a selection.
     """
     found = []
     for entry in authority.binding_catalog.get("bindings") or []:
