@@ -2217,7 +2217,7 @@
    "pattern-roles.yaml": "8152f797d2e52c8572d9cd0b2f6352b2de8dc08f",
    "two-providers-on-one-port.yaml": "f09a02d9c99a3c8a6c77d9332203c720a9925602"
   },
-  "release": "v3.66.0 candidate (ADR-056), as carried by the combined candidate",
+  "release": "checker and fixtures of the v3.66.0 candidate (ADR-056); schema_blob is not its schema (272f8802) but the one that also holds the v3.67.0 behavior-contract fields",
   "repository": "Quantum-L9/.github",
   "schema_blob": "b6606fd4b5fa7e3ed4d844b705bc59d14f9b30be"
  }

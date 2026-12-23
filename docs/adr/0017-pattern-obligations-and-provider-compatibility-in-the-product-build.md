@@ -25,21 +25,35 @@ reads behind a gate are a Foundation candidate (v3.66.0, `Quantum-L9/.github` AD
 2. **Every product build derives the obligations of its selected patterns once.** The result is
    `ProductBuild.pattern_obligations`: the IR, what is placed, and every other obligation as a typed
    residual. It is evidence. It never blocks a build, and no stage claims to have validated the IR:
-   Foundation RC-035 keeps its solver UNKNOWN.
+   Foundation RC-035 keeps its solver UNKNOWN. A field an operator reads (`structure`, `guarantees`,
+   `architecture_obligations`, `forbidden`) that a selected pattern does not declare is listed in the
+   IR's `unresolved`. This replaces the scu-2026-12 A3 rule that only an absent `forbidden` is listed.
 3. **Placement comes only from a declared role.** `pattern_role_refs` puts an obligation in
    ImplementationIR `conformance[]` with the declaring port or adapter in `applies_to`. The token
    join stays as a diagnostic of the `pattern-port-obligations` command, and no build path reads it.
+   What the topology alone decides about a role is refused with any lock. A well-formed role that
+   cannot be judged, because the lock lacks the derivation group or the derivation failed, leaves the
+   product unresolved: `pattern_role_refs_undecided:<reason>`.
 4. **The candidate fields are read only behind their own gate**,
    `l9.semantic-compiler.gate/topology-provider-inputs-pending-foundation-admission@1`, from
-   `product_topology.schema.yaml` at an explicit candidate revision. A candidate whose fields, codes
-   or evaluation differ from what is implemented is refused. Without the gate the fields are
-   descriptive. An ImplementationIR lowered from them carries the pending-admission label, so every
-   admitted consumer refuses it.
+   `product_topology.schema.yaml` at an explicit candidate revision. The compiler binds each part of
+   that schema it reads by semantic digest (`IMPLEMENTED_PARTS`): the provider and role blocks, their
+   entry shapes and the properties they use. A part with another text, a missing part, or a new block
+   or property that mentions these inputs is refused by name. The rest of the file is not read, so an
+   unrelated addition never refuses a candidate. Without the gate the fields are descriptive. An
+   ImplementationIR lowered from them carries the pending-admission label, so every admitted consumer
+   refuses it. A ProductManifest carries the same label when its unresolved set names a decision made
+   from them.
 5. **Stage 11 aggregates one judgement per provider entry and port.** An invalid declaration is
    `invalid`, one incompatible entry is `fail`, one unresolved entry or unjudged port is `unknown`,
-   and only every entry compatible is `pass`. `fail` and `invalid` block through the mandatory-stage
-   rule that already exists. An invalid declaration is also named `topology_input:<code>:<where>`, so
-   it is refused even when the lock carries no stage profile.
+   and only every entry compatible is `pass`. An entry with an invalid input carries no compatibility
+   result; it names its refusals under `invalid`. A provider entry with none of the inputs, or an
+   adapter that names a provider and has no entry, was not judged: it is listed under `unjudged` and
+   keeps the stage `unknown`, whatever else was judged. `fail` and `invalid` block through the mandatory-stage
+   rule that already exists. An invalid declaration is also named `topology_input:<code>:<where>`, and
+   an incompatible entry `provider_incompatible:<adapter>:<port>`, so both keep the product unresolved
+   even when the lock carries no stage profile. Provider inputs that no catalog could judge do too, as
+   `provider_inputs_undecided:<catalog>:<problem>`.
 6. **A product with no provider is `not_applicable` in the record and `unknown` in the stage.** The
    stage result domain has no other value for it, and nothing was validated. It never blocks.
 
@@ -48,16 +62,25 @@ reads behind a gate are a Foundation candidate (v3.66.0, `Quantum-L9/.github` AD
    `_OPTIONAL_LOCK_CATALOG_GROUPS` (ADR-0015, decision 2). `product-lock` always writes all three;
    `verify_product_lock` checks them like any applicable catalog and refuses a part of the group. A lock
    without the group stays valid. Its build derives nothing and names the catalog the lock does not pin.
+   A member the lock names must load, also where no authority store is given: one that does not leaves
+   the build unresolved, `pattern_derivation:<catalog>:<problem>`. The compiler's own locks at pins
+   older than the derivation keep the replay they had.
+8. **A field the candidate does not list is recorded, not refused.** `entry_shapes.purpose` permits it
+   and says that it never makes anything resolve. A misspelt input is such a field. The provider record
+   names every one under `descriptive_fields`.
+9. **`3` and `3.0` are one version line.** The declared version and a receipt's version reach the
+   admitted evaluator with the trailing zero components that the binding's range writes out. The
+   evaluator does not change. The published candidate text does not decide this.
 
 ## What a consumer sees
 
 | Where | Default | With the gate |
 | --- | --- | --- |
-| `ProductBuild.pattern_obligations` | IR and residuals | also placements |
+| `ProductBuild.pattern_obligations` | IR and residuals | also placements and the label, only when a role is declared |
 | `ProductBuild.provider_compatibility` | empty | per-entry record |
 | Stage 11 verdict | `unknown`, BLK-1 | the aggregate, with the record as evidence |
 | `product-build` report | unchanged | provider record, Stage 11 receipt fields, placement summary |
-| ProductManifest | unchanged | unchanged, unless a refusal or a decided incompatibility is named |
+| ProductManifest | unchanged | unchanged, unless it names a refusal, an undecided role or a decided incompatibility; then it also carries the label |
 | ImplementationIR and receipt | unchanged | placements and the label, only when a field is declared |
 
 `product-build --pattern-obligations-out <file>` writes the obligation record. Nothing writes it by
@@ -77,7 +100,10 @@ default.
 
 ## Consequences
 
-- With the fields admitted, removing the gate is enough: the resolver, Stage 11 and the lowering stay.
+- With the fields admitted, the gate and the digest table go: the resolver, Stage 11 and the lowering
+  stay.
+- A rewording of a bound part is refused until someone reads it and records the new digest. That is
+  the price of not guessing that a new text means the same.
 - A regenerated product lock gains three entries and three files. Nothing else a Node or a Dependency
   emits changes with it. A compiler older than this one refuses such a lock (`source_not_applicable`).
 - A runtime receipt must name the declared server version exactly. A declared `9.0` ignores a receipt

@@ -43,12 +43,20 @@ from typing import Any
 
 from ..engine.errors import SemanticCompilerError
 from ..engine.law_ir import LAW_IR_SCHEMA
-from ..engine.local_sat import LAW_DOCUMENTS, LocalSATBinding, laws_validator
+from ..engine.local_sat import (
+    LAW_DOCUMENTS,
+    LAW_OWNER_ARTIFACTS,
+    LocalSATBinding,
+    OwnerArtifacts,
+    laws_validator,
+)
 from ..engine.solver_profile import (
+    COMPILATION_PROFILES,
     FAIL,
     INPUTS_UNRESOLVED,
     INVALID,
     PASS,
+    SOLVER_CATALOG,
     UNKNOWN,
     SolverProfile,
     SolverRegistry,
@@ -116,6 +124,7 @@ HARD_REQUIREMENTS_DECLARED = "hard_requirements_declared"
 # Evidence name -> the gate check it reports, where a validator uses a narrower name on purpose.
 _EVIDENCE_GATE_CHECK = {HARD_REQUIREMENTS_DECLARED: "hard_requirements_resolved"}
 PROVIDER_INDEPENDENCE = "provider_bindings_admissible"
+PROVIDER_STAGE = "provider_bindings"
 PROVIDER_COMPATIBILITY = "provider_compatibility"
 BLK_1 = "BLK-1"
 BINDING_CATALOG = "binding_catalog.yaml"
@@ -218,12 +227,13 @@ def provider_bindings_verdict(
         return verdict(solver, INVALID, evidence)
     if provider_compatibility.INCOMPATIBLE in outcomes:
         return verdict(solver, FAIL, evidence)
-    if outcomes == {provider_compatibility.RESOLVED} and not record.get(
-        "port_capabilities_unjudged"
+    if outcomes == {provider_compatibility.RESOLVED} and not (
+        record.get("port_capabilities_unjudged") or record.get("unjudged")
     ):
         return verdict(solver, PASS, evidence)
-    # Unresolved entries, an unjudged port, a provider named without its inputs, unresolved
-    # catalogs, or no provider at all: each is stated in the record, and none is a pass.
+    # Unresolved entries, an unjudged port, a provider entry or a provider adapter that nothing
+    # judged, unresolved catalogs, or no provider at all: each is stated in the record, and none is
+    # a pass, whatever else was judged.
     return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)
 
 
@@ -244,7 +254,7 @@ _VALIDATORS = {
     "fixtures": _fixtures_verdict,
     "architecture": _gate_verdict,
     "ports": _gate_verdict,
-    "provider_bindings": provider_bindings_verdict,
+    PROVIDER_STAGE: provider_bindings_verdict,
     "conformance": _conformance_verdict,
     "product_manifest": _gate_verdict,
     "implementation": _not_executed_verdict,
@@ -323,6 +333,31 @@ def _law_binding(
     return binding if binding.admitted else None
 
 
+def stage_profile_failures(
+    lock: Mapping[str, Any], registry: SolverRegistry
+) -> tuple[str, ...]:
+    """The stage catalog *lock* names that did not load, and why; empty when it names neither.
+
+    Without a stage profile no stage is mandatory, so a damaged catalog would otherwise switch
+    stage enforcement off in silence. A lock derived before the catalogs were pinned names none.
+    """
+    if registry.profile is not None:
+        return ()
+    authority = lock.get("authority")
+    sources = (
+        authority.get("current_global_sources")
+        if isinstance(authority, Mapping)
+        else None
+    )
+    if not isinstance(sources, Mapping) or not any(
+        name in sources for name in (COMPILATION_PROFILES, SOLVER_CATALOG)
+    ):
+        return ()
+    reason = registry.unresolved_reason.get("diagnostics") or {}
+    catalog = reason.get("catalog", "catalogs")
+    return (f"stage_profile:{catalog}:{reason.get('problem', 'does_not_resolve')}",)
+
+
 def judge_product_build(
     registry: SolverRegistry,
     *,
@@ -330,13 +365,19 @@ def judge_product_build(
     conformance_record: Mapping[str, Any],
     provider_record: Mapping[str, Any] | None = None,
     law_documents: Sequence[Mapping[str, Any]] = (),
+    law_owner_artifacts: OwnerArtifacts | None = None,
 ) -> tuple[StageVerdict, ...]:
-    """One verdict per canonical stage; the same subject is shown to every stage's validator."""
+    """One verdict per canonical stage; the same subject is shown to every stage's validator.
+
+    *law_owner_artifacts* holds the owner bytes each law's source digest is compared with. A law
+    whose owner record is not among them never passes.
+    """
     subject = {
         "gate": dict(gate),
         "conformance_record": dict(conformance_record),
         "provider_compatibility": dict(provider_record or {}),
         LAW_DOCUMENTS: list(law_documents),
+        LAW_OWNER_ARTIFACTS: dict(law_owner_artifacts or {}),
     }
     if registry.profile is None:
         return tuple(

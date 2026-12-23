@@ -2,8 +2,9 @@
 
 The subject is the l9-state specimen: one Node with two adapters on its store port. Without the gate
 the candidate fields are descriptive. With it they are read from the candidate schema carried under
-``tests/fixtures/topology-provider-inputs/candidate/`` (Foundation v3.66.0, not admitted), served
-from a git object store as any candidate revision is.
+``tests/fixtures/topology-provider-inputs/candidate/``, served from a git object store as any candidate
+revision is. That file is not admitted and not the v3.66.0 schema: it also holds the behavior-contract
+fields of v3.67.0, which nothing here reads.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import yaml
 from test_implementation import _BINDING, _compile, _rewrite_topology, _state
 
 from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.errors import (
     InvalidRequest,
     InvalidSpec,
@@ -27,9 +29,11 @@ from l9_semantic_compiler.engine.solver_profile import (
     FAIL,
     INVALID,
     PASS,
+    SOLVER_PROFILE_CATALOG_PINS,
     UNKNOWN,
 )
 from l9_semantic_compiler.passes.pattern_port_obligations import (
+    IR_SCHEMA_CATALOG,
     PATTERN_DERIVATION_CATALOG_PINS,
     REPLAY_REVISIONS,
 )
@@ -68,6 +72,9 @@ ENTRY = {
     "deployment_profile": "replica_set",
     "server_version": "9.0",
 }
+
+
+DERIVATION_GROUP = sorted([*PATTERN_DERIVATION_CATALOG_PINS, IR_SCHEMA_CATALOG])
 
 
 def _git(root: Path, *argv: str) -> str:
@@ -224,6 +231,79 @@ def test_output_that_read_candidate_fields_is_labelled_and_refused_by_consumers(
         verify_implementation_build(tmp_path / "out")
 
 
+@pytest.mark.parametrize(
+    ("declared", "named"),
+    [
+        (
+            {"entry": {"deployment_profile": "standalone"}},
+            "stage_verdict:provider_bindings",
+        ),
+        (
+            {"entry": {"server_version": 9.0}},
+            f"topology_input:server_version_invalid:{PROVIDER_ADAPTER}",
+        ),
+        (
+            {"mutate": lambda t: _port(t, STORE).update(pattern_role_refs=["junk"])},
+            f"topology_input:pattern_role_ref_invalid:{STORE}",
+        ),
+        (
+            {"without": True},
+            "pattern_role_refs_undecided:optional_source_group_absent:"
+            + ",".join(DERIVATION_GROUP),
+        ),
+    ],
+    ids=["incompatible", "invalid_input", "invalid_role", "undecided_role"],
+)
+def test_a_manifest_that_names_a_candidate_decision_is_labelled(
+    tmp_path, candidate, declared, named
+):
+    args = _state(tmp_path)
+    if declared.pop("without", False):
+        _without(args, DERIVATION_GROUP)
+    _declare(args, **declared)
+    default = compile_product(**args).product_manifest
+    manifest = compile_product(**args, topology_inputs=candidate).product_manifest
+    assert "pending_admission" not in default
+    assert named in manifest["unresolved"]
+    assert manifest["pending_admission"] == candidate.label
+    # The label is content: the digest covers it. Nothing else moves but what the candidate named.
+    unsealed = {k: v for k, v in manifest.items() if k != "manifest_digest"}
+    assert manifest["manifest_digest"] == digest(unsealed)
+    added = ("pending_admission", "manifest_digest", "unresolved")
+    assert {k: v for k, v in manifest.items() if k not in added} == {
+        k: v for k, v in default.items() if k not in added
+    }
+
+
+@pytest.mark.parametrize("declared", ["placed", "refused", "undecided"])
+def test_a_pattern_record_that_read_roles_is_labelled(tmp_path, candidate, declared):
+    """F-235-3: the placements, and what stays residual, are decisions from candidate fields."""
+    args = _state(tmp_path)
+    if declared == "undecided":
+        _without(args, DERIVATION_GROUP)
+    roles = [{**ROLE, "item": "no_such_role"}] if declared == "refused" else [PORT_ROLE]
+    _declare(args, mutate=lambda t: _port(t, STORE).update(pattern_role_refs=roles))
+    record = compile_product(**args, topology_inputs=candidate).pattern_obligations
+    assert record["pending_admission"] == candidate.label
+    unsealed = {k: v for k, v in record.items() if k != "document_digest"}
+    assert record["document_digest"] == digest(unsealed)
+    assert "pending_admission" not in compile_product(**args).pattern_obligations
+
+
+def test_a_pattern_record_that_read_no_role_is_the_record_without_the_gate(
+    tmp_path, candidate
+):
+    def no_roles(topology):
+        for entry in (_port(topology, STORE), _adapter(topology, PROVIDER_ADAPTER)):
+            del entry["pattern_role_refs"]
+
+    args = _state(tmp_path)
+    _declare(args, mutate=no_roles)
+    gated = compile_product(**args, topology_inputs=candidate)
+    assert gated.topology_inputs_label is not None  # the provider inputs were read
+    assert gated.pattern_obligations == compile_product(**args).pattern_obligations
+
+
 def test_the_gate_changes_nothing_for_a_topology_that_declares_no_candidate_field(
     tmp_path, candidate
 ):
@@ -322,6 +402,49 @@ def test_stage_11_aggregates_what_the_entry_decides(
             _implement(args, product)
 
 
+STAGE_GROUP = tuple(SOLVER_PROFILE_CATALOG_PINS)
+
+
+@pytest.mark.parametrize("absent", [(), STAGE_GROUP], ids=["whole", "no_stage_group"])
+def test_an_incompatible_provider_is_named_and_never_lowered_with_any_valid_lock(
+    tmp_path, candidate, absent
+):
+    """F-235-1: without the stage group no stage is mandatory, and the decision still stands."""
+    args = _without(_state(tmp_path), absent)
+    _declare(args, entry={"deployment_profile": "standalone"})
+    product = compile_product(**args, topology_inputs=candidate)
+    assert product.stage_qualification["profile_resolved"] is (absent == ())
+    assert f"provider_incompatible:{PROVIDER_ADAPTER}:{STORE}" in product.unresolved
+    assert product.resolved is False
+    assert product.product_manifest["pending_admission"] == candidate.label
+    with pytest.raises(UnsatisfiedPrecondition):
+        _implement(args, product)
+    # A compatible provider under the same lock lowers.
+    _declare(args)
+    assert _implement(args, compile_product(**args, topology_inputs=candidate))
+
+
+@pytest.mark.parametrize(
+    "catalog", ["technology_capabilities.yaml", "binding_catalog.yaml"]
+)
+def test_provider_inputs_no_catalog_can_judge_leave_the_product_unresolved(
+    tmp_path, candidate, catalog
+):
+    args = _state(tmp_path)
+    _declare(args, entry={"deployment_profile": "standalone"})
+    path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(path.read_text())
+    lock["authority"]["current_global_sources"][catalog]["blob_sha"] = "0" * 40
+    path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    product = compile_product(**args, topology_inputs=candidate)
+    assert product.provider_compatibility["applicability"] == "authority_unresolved"
+    assert product.unresolved[-1] == (
+        f"provider_inputs_undecided:{catalog}:"
+        "catalog_coordinates_differ_from_the_compiler_pin"
+    )
+    assert product.resolved is False
+
+
 def test_a_contradictory_provider_name_is_invalid_not_unknown(tmp_path, candidate):
     args = _state(tmp_path)
     _declare(args, entry={"technology_ref": "postgresql"})
@@ -330,6 +453,20 @@ def test_a_contradictory_provider_name_is_invalid_not_unknown(tmp_path, candidat
     code = f"topology_input:provider_name_contradicted:{PROVIDER_ADAPTER}"
     assert code in product.unresolved
     assert product.resolved is False
+
+
+def test_a_version_given_as_a_number_is_invalid_and_its_entry_says_nothing_else(
+    tmp_path, candidate
+):
+    args = _state(tmp_path)
+    _declare(args, entry={"server_version": 9.0})
+    product = compile_product(**args, topology_inputs=candidate)
+    code = f"topology_input:server_version_invalid:{PROVIDER_ADAPTER}"
+    assert code in product.unresolved
+    assert _stage(product).result == INVALID
+    (entry,) = product.provider_compatibility["entries"]
+    assert entry["invalid"] == ["server_version_invalid"]
+    assert (entry["result"], entry["outcome"]) == (None, None)
 
 
 def test_a_missing_optional_capability_degrades_only_under_a_resolved_contract(
@@ -410,6 +547,109 @@ def test_two_providers_on_one_port_are_judged_apart_and_never_chosen_between(
     assert _stage(one).result == FAIL
 
 
+SECOND = "urn:l9:state:adapter:SecondStore:1.0"
+PLAIN_PORT = "urn:l9:state:port:ScopeAuthorization:1.0"  # declares no capability list
+
+
+def _second(*, entry=None, group="provider", **adapter):
+    """A second provider adapter on a port that declares no capability, with an optional entry."""
+
+    def mutate(topology):
+        topology["adapters"].setdefault(group, []).append(
+            {"adapter_ref": SECOND, "realizes_port": PLAIN_PORT, **adapter}
+        )
+        if entry is not None:
+            topology["bindings"]["provider_bindings"].append(entry)
+
+    return mutate
+
+
+@pytest.mark.parametrize(
+    ("mutate", "unjudged"),
+    [
+        (
+            _second(
+                entry={
+                    "adapter_ref": SECOND,
+                    "provider_binding_reff": "l9.binding/provider/mongodb@1",
+                    "deployment_profil": "standalone",
+                },
+                provider="MongoDB",
+            ),
+            {"adapter_ref": SECOND, "entry": 1, "reason": "entry_declares_no_input"},
+        ),
+        (
+            _second(entry={"adapter_ref": SECOND, "target_state": "active"}),
+            {"adapter_ref": SECOND, "entry": 1, "reason": "entry_declares_no_input"},
+        ),
+        (
+            _second(provider="MongoDB"),
+            {"adapter_ref": SECOND, "reason": "provider_adapter_has_no_entry"},
+        ),
+        (
+            _second(provider_ref="l9.binding/provider/mongodb@1"),
+            {"adapter_ref": SECOND, "reason": "provider_adapter_has_no_entry"},
+        ),
+        (
+            _second(provider="MongoDB", group="providers"),
+            {"adapter_ref": SECOND, "reason": "provider_adapter_in_no_adapter_group"},
+        ),
+        (
+            _second(entry="l9.binding/provider/mongodb@1"),
+            {"adapter_ref": None, "entry": 1, "reason": "entry_is_not_an_object"},
+        ),
+    ],
+    ids=[
+        "misspelt_entry",
+        "descriptive_entry",
+        "provider_without_entry",
+        "provider_ref_without_entry",
+        "misspelt_group",
+        "not_an_object",
+    ],
+)
+def test_one_judged_provider_never_answers_for_one_nothing_judged(
+    tmp_path, candidate, mutate, unjudged
+):
+    """F-235-2 (ruling A4): the first entry is compatible, and the stage is still unknown."""
+    args = _state(tmp_path)
+    _declare(args, mutate=mutate)
+    product = compile_product(**args, topology_inputs=candidate)
+    record = product.provider_compatibility
+    assert [e["outcome"] for e in record["entries"]] == ["resolved"]
+    assert record["unjudged"] == [unjudged]
+    assert _stage(product).result == UNKNOWN
+    assert _stage(product).evidence["provider_compatibility"]["unjudged"] == [unjudged]
+
+
+def test_a_field_the_candidate_does_not_list_is_permitted_and_recorded(
+    tmp_path, candidate
+):
+    """entry_shapes.purpose: such a field is permitted and can never make a binding resolve."""
+    args = _state(tmp_path)
+    _declare(
+        args,
+        entry={"server_versoin": "8.0"},
+        mutate=lambda t: (
+            _port(t, STORE).update(optional_capabilites=["serializable_isolation"]),
+            t["ports"].update(outbounds=[]),
+        ),
+    )
+    product = compile_product(**args, topology_inputs=candidate)
+    assert not any(str(u).startswith("topology_input:") for u in product.unresolved)
+    assert _stage(product).result == PASS
+    recorded = {
+        d["at"]: d["fields"]
+        for d in product.provider_compatibility["descriptive_fields"]
+    }
+    assert recorded["bindings.provider_bindings[0]"] == ["server_versoin"]
+    assert "optional_capabilites" in recorded[STORE]
+    assert recorded["ports"] == ["outbounds"]
+    # Every field the candidate lists is read, so none of them is called descriptive.
+    listed = {*ENTRY, "required_capabilities", "pattern_role_refs", "provider"}
+    assert not listed & {field for fields in recorded.values() for field in fields}
+
+
 def test_a_product_without_a_provider_is_not_applicable_and_not_blocked(
     tmp_path, candidate
 ):
@@ -485,17 +725,116 @@ def test_an_ir_the_pinned_schema_rejects_is_never_placed(tmp_path, candidate):
         candidate=candidate,
     ).pattern_obligations
     assert found["derivation"]["status"] == "unresolved"
-    assert found["derivation"]["pattern_role_refs"] == "undecided"
+    assert len(found["derivation"]["undecided_roles"]) == 2
     assert found["placements"] == []
 
 
-def test_a_lock_without_the_derivation_catalogs_says_so_and_builds(tmp_path):
-    args = _state(tmp_path)
+def _without(args: dict, names) -> dict:
+    """The product with *names* taken out of its lock."""
     path = Path(args["authority_lock_path"])
     lock = yaml.safe_load(path.read_text())
-    for name in PATTERN_DERIVATION_CATALOG_PINS:
-        del lock["authority"]["current_global_sources"][name]
+    for name in names:
+        lock["authority"]["current_global_sources"].pop(name, None)
     path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    return args
+
+
+@pytest.mark.parametrize(
+    ("roles", "code"),
+    [
+        (["junk"], "pattern_role_ref_invalid"),
+        ("junk", "pattern_role_ref_invalid"),
+        ([PORT_ROLE, PORT_ROLE], "pattern_role_ref_invalid"),
+        (
+            [{**PORT_ROLE, "pattern_ref": "l9.pattern/runnable-node@9"}],
+            "pattern_not_selected",
+        ),
+        (
+            [{**PORT_ROLE, "source_field": "forbidden"}],
+            "pattern_source_field_invalid",
+        ),
+    ],
+)
+def test_what_the_topology_alone_decides_is_refused_without_the_derivation_group(
+    tmp_path, candidate, roles, code
+):
+    args = _without(_state(tmp_path), DERIVATION_GROUP)
+    _declare(args, mutate=lambda t: _port(t, STORE).update(pattern_role_refs=roles))
+    product = compile_product(**args, topology_inputs=candidate)
+    assert f"topology_input:{code}:{STORE}" in product.unresolved
+    assert product.resolved is False
+    with pytest.raises(UnsatisfiedPrecondition):
+        _implement(args, product)
+
+
+def test_a_role_the_lock_cannot_judge_leaves_the_product_unresolved_and_names_the_group(
+    tmp_path, candidate
+):
+    args = _without(_state(tmp_path), DERIVATION_GROUP)
+    _declare(args)
+    default = compile_product(**args)
+    product = compile_product(**args, topology_inputs=candidate)
+    reason = "pattern_role_refs_undecided:optional_source_group_absent:" + ",".join(
+        DERIVATION_GROUP
+    )
+    assert product.unresolved == (*default.unresolved, reason)
+    assert product.resolved is False
+    derivation = product.pattern_obligations["derivation"]
+    assert derivation["undecided_roles"] == [
+        {**ADAPTER_ROLE, "applies_to": [PROVIDER_ADAPTER]},
+        {**PORT_ROLE, "applies_to": [STORE]},
+    ]
+    with pytest.raises(UnsatisfiedPrecondition):
+        _implement(args, product)
+    # Without the gate the roles stay descriptive, and the same lock lowers the same product.
+    assert _implement(args, default).realizable is True
+
+
+def test_a_product_without_roles_resolves_under_the_gate_without_the_derivation_group(
+    tmp_path, candidate
+):
+    def no_roles(topology):
+        for entry in (_port(topology, STORE), _adapter(topology, PROVIDER_ADAPTER)):
+            del entry["pattern_role_refs"]
+
+    args = _without(_state(tmp_path), DERIVATION_GROUP)
+    _declare(args, mutate=no_roles)
+    product = compile_product(**args, topology_inputs=candidate)
+    assert product.unresolved == compile_product(**args).unresolved
+    assert _implement(args, product).realizable is True
+    assert product.pattern_obligations["derivation"]["status"] == "unresolved"
+    assert "undecided_roles" not in product.pattern_obligations["derivation"]
+
+
+def test_a_role_no_derived_obligation_answers_is_undecided_for_any_other_cause(
+    tmp_path, candidate
+):
+    """The catalog is there, but a selected pattern it does not admit stops the derivation."""
+    args = _state(tmp_path)
+
+    def select_unadmitted(topology):
+        refs = topology["architecture"]["required_pattern_refs"]
+        topology["architecture"]["required_pattern_refs"] = [*refs, "l9.pattern/none@1"]
+
+    _declare(args, mutate=select_unadmitted)
+    product = compile_product(**args, topology_inputs=candidate)
+    assert (
+        "pattern_role_refs_undecided:l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
+        in product.unresolved
+    )
+    # The catalog itself still refuses an item it does not hold.
+    _declare(
+        args,
+        mutate=lambda t: _port(t, STORE).update(
+            pattern_role_refs=[{**ROLE, "item": "no_such_role"}]
+        ),
+    )
+    product = compile_product(**args, topology_inputs=candidate)
+    assert f"topology_input:pattern_item_unknown:{STORE}" in product.unresolved
+
+
+def test_a_lock_without_the_derivation_catalogs_says_so_and_builds(tmp_path):
+    args = _without(_state(tmp_path), DERIVATION_GROUP)
     build = compile_product(**args)
     derivation = build.pattern_obligations["derivation"]
     assert derivation["status"] == "unresolved"
@@ -526,42 +865,155 @@ def test_the_candidate_is_read_only_under_the_exact_gate_and_revision(store):
             )
 
 
+def _load_schema(where: Path, mutate) -> list[str]:
+    """The parts the loader refuses in the mutated candidate; empty when it accepts it."""
+    schema = yaml.safe_load(SCHEMA.read_text())
+    mutate(schema)
+    root, revision = _store(where, yaml.safe_dump(schema).encode())
+    try:
+        candidate_topology_inputs(
+            gate=GATE, authority_root=root, candidate_revision=revision
+        )
+    except InvalidSpec as refused:
+        return refused.diagnostics["differs_at"]
+    return []
+
+
+def _invert_optional_rule(schema):
+    block = schema["provider_input_resolution"]
+    said = "An optional capability never makes an entry"
+    assert said in block["optional_capabilities"]
+    block["optional_capabilities"] = block["optional_capabilities"].replace(
+        said, "An optional capability always makes an entry"
+    )
+
+
 @pytest.mark.parametrize(
     ("mutate", "at"),
     [
+        (_invert_optional_rule, "provider_input_resolution"),
+        (
+            lambda s: s["provider_input_resolution"]["refusals"].update(
+                server_version_invalid="server_version is a number."
+            ),
+            "provider_input_resolution",
+        ),
         (
             lambda s: s["provider_input_resolution"]["refusals"].pop(
                 "server_version_invalid"
             ),
-            "provider_input_resolution.refusals",
+            "provider_input_resolution",
         ),
         (
             lambda s: s["entry_shapes"]["port_binding_list"]["fields"].pop(
                 "pattern_role_refs"
             ),
-            "entry_shapes.port_binding_list.pattern_role_refs",
+            "entry_shapes.port_binding_list",
+        ),
+        (
+            lambda s: s["entry_shapes"]["port_binding_list"]["resolution"].append(
+                "required_capabilities_are_advisory"
+            ),
+            "entry_shapes.port_binding_list",
         ),
         (
             lambda s: s["pattern_role_resolution"]["source_fields"].update(
                 forbidden="forbidden_surface"
             ),
-            "pattern_role_resolution.source_fields",
+            "pattern_role_resolution",
         ),
         (
             lambda s: s["provider_input_resolution"].update(evaluation="other"),
-            "provider_input_resolution.evaluation",
+            "provider_input_resolution",
         ),
+        (
+            lambda s: s["semantic_rules"].append(
+                "the_first_compatible_provider_binding_entry_is_selected"
+            ),
+            "semantic_rules",
+        ),
+        (
+            lambda s: s.update(
+                entry_order={"rule": "Provider entries are tried in order."}
+            ),
+            "entry_order",
+        ),
+        (
+            lambda s: s["properties"]["providers"]["fields"].update(
+                allowed="semantic_ref_list"
+            ),
+            "properties.providers",
+        ),
+        (
+            lambda s: s["properties"]["bindings"]["fields"].update(
+                provider_defaults={"rule": "An entry without a version has defaults."}
+            ),
+            "properties.bindings",
+        ),
+        (
+            lambda s: s["properties"]["bindings"].update(
+                defaults="An entry without a version is judged with defaults."
+            ),
+            "properties.bindings",
+        ),
+        (
+            lambda s: s["properties"].update(
+                provider_inputs={"type": "object", "fields": {"order": "string"}}
+            ),
+            "properties.provider_inputs",
+        ),
+        (
+            lambda s: s["properties"]["deployment"]["fields"].update(
+                server_version="server_version_line"
+            ),
+            "properties.deployment.fields.server_version",
+        ),
+        (
+            lambda s: s["properties"]["runtime"].update(
+                rule="A missing capability is a degradation without a contract."
+            ),
+            "properties.runtime.rule",
+        ),
+        (
+            lambda s: s["properties"]["observability"]["fields"].update(
+                provider_metrics="provider_input_list"
+            ),
+            "properties.observability.fields.provider_metrics",
+        ),
+        (
+            lambda s: s["properties"].update(selection="The first provider wins."),
+            "properties.selection",
+        ),
+        (lambda s: s["required"].append("providers"), "required"),
     ],
 )
-def test_a_candidate_this_compiler_does_not_implement_is_refused(tmp_path, mutate, at):
-    schema = yaml.safe_load(SCHEMA.read_text())
-    mutate(schema)
-    root, revision = _store(tmp_path / "x", yaml.safe_dump(schema).encode())
-    with pytest.raises(InvalidSpec) as refused:
-        candidate_topology_inputs(
-            gate=GATE, authority_root=root, candidate_revision=revision
-        )
-    assert refused.value.diagnostics["differs_at"] == [at]
+def test_a_candidate_part_with_another_meaning_is_refused_by_name(tmp_path, mutate, at):
+    assert _load_schema(tmp_path / "x", mutate) == [at]
+
+
+def _without_behavior(schema):
+    """The behavior-contract fields the carried file also holds are no part of these inputs."""
+    del schema["interface_behavior"]
+    del schema["properties"]["contracts"]["fields"]["behavior"]
+    schema["semantic_rules"] = [
+        r for r in schema["semantic_rules"] if "behavior" not in r
+    ]
+
+
+def _with_unrelated(schema):
+    schema["properties"]["contracts"]["fields"]["other"] = "semantic_ref_list"
+    schema["properties"]["runtime"]["fields"]["other_refs"] = "semantic_ref_list"
+    schema["properties"]["other"] = {"type": "object", "fields": {"a": "string"}}
+    schema["required"].append("other")
+    schema["entry_shapes"]["port_binding_list"]["fields"]["other_ref"] = "semantic_ref"
+    schema["entry_shapes"]["other_list"] = {"item_type": "string"}
+    schema["semantic_rules"].append("other_refs_resolve_through_their_owner")
+    schema["other_resolution"] = {"rule": "Another subject."}
+
+
+@pytest.mark.parametrize("mutate", [_without_behavior, _with_unrelated])
+def test_what_the_compiler_does_not_consume_never_refuses_a_candidate(tmp_path, mutate):
+    assert _load_schema(tmp_path / "x", mutate) == []
 
 
 def test_the_admitted_schema_is_not_the_candidate(tmp_path):
@@ -611,7 +1063,13 @@ def test_the_commands_report_the_provider_result_only_under_the_gate(
     ]
     main(_argv("product-build", args, tmp_path / "plain"))
     plain = yaml.safe_load(capsys.readouterr().out)
-    assert set(plain) <= {"resolved", "unresolved", "unresolved_detail", "files"}
+    assert set(plain) <= {
+        "resolved",
+        "unresolved",
+        "unresolved_detail",
+        "files",
+        "stage_qualification",
+    }
     written = sorted(p.name for p in (tmp_path / "plain").iterdir())
     record = tmp_path / "pattern-obligations.yaml"
     out = ["--pattern-obligations-out", str(record)]
@@ -628,6 +1086,12 @@ def test_the_commands_report_the_provider_result_only_under_the_gate(
     assert entry["result"] == "semantically_compatible"
     assert gated["stage_11"]["evidence"]["provider_compatibility"]["entries"] == [entry]
     assert gated["pattern_obligations"]["placed"] == 2
+    assert gated["pattern_obligations"]["pending_admission"]["gate"] == GATE
+    main(_argv("product-build", args, tmp_path / "gated-out", *gate, *out))
+    capsys.readouterr()
+    labelled = yaml.safe_load(record.read_text())
+    assert labelled["pending_admission"]["candidate_authority_revision"] == revision
+    assert "pending_admission" not in document
     assert {k: v for k, v in gated.items() if k in ("resolved", "unresolved")} == {
         k: v for k, v in plain.items() if k in ("resolved", "unresolved")
     }

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -18,7 +20,7 @@ from pathlib import Path
 import law_ir_authority as authority
 import pytest
 import yaml
-from law_ir_oracle import door_law, with_digest
+from law_ir_oracle import DOOR_ARTIFACT, door_artifacts, door_law, with_digest
 
 from l9_semantic_compiler.engine import local_sat
 from l9_semantic_compiler.engine.canonical import digest
@@ -38,6 +40,7 @@ from l9_semantic_compiler.engine.local_sat import (
     Z3_PINNED_VERSION,
     LocalSATBinding,
     check_satisfiable,
+    installed_artifact,
     judge_law,
     laws_validator,
     query_result,
@@ -55,6 +58,7 @@ from l9_semantic_compiler.engine.solver_profile import (
     PASS,
     SOLVER_CATALOG,
     SOLVER_INCONCLUSIVE,
+    SOLVER_OBLIGATION_UNSATISFIED,
     SOLVER_PROFILE_AUTHORITY_REVISION,
     SOLVER_UNREGISTERED,
     UNKNOWN,
@@ -97,13 +101,14 @@ def _admitted_binding():
     )
 
 
-def _judge(document, binding=None, z3m=z3):
+def _judge(document, binding=None, z3m=z3, artifacts=None):
     return judge_law(
         document,
         SCHEMA,
         authority.laws_solver(),
         binding or authority.unadmitted_qualified_binding(),
         z3m,
+        door_artifacts() if artifacts is None else artifacts,
     )
 
 
@@ -145,6 +150,68 @@ def test_the_solver_extra_is_installed_where_the_suite_runs():
     assert z3 is not None, (
         f"z3-solver=={Z3_PINNED_VERSION} must be installed (pip install -e '.[dev,solver]')"
     )
+
+
+@needs_z3
+def test_the_installed_artifact_is_shown_by_its_files_not_by_its_version(tmp_path):
+    artifact = installed_artifact()
+    assert artifact in Z3_PINNED_ARTIFACT_DIGESTS
+    installed = Path(z3.__file__).parent
+    copied = tmp_path / "same" / "z3"
+    shutil.copytree(installed, copied)
+    assert local_sat._artifact_of(copied) == artifact
+    for name, change in (
+        ("edited", lambda p: (p / "z3printer.py").write_bytes(b"# edited\n")),
+        ("extra", lambda p: (p / "lib" / "extra.so").write_bytes(b"")),
+        ("missing", lambda p: (p / "z3util.py").unlink()),
+    ):
+        other = tmp_path / name / "z3"
+        shutil.copytree(installed, other, copy_function=os.link)
+        if name == "edited":
+            (other / "z3printer.py").unlink()
+        change(other)
+        assert local_sat._artifact_of(other) is None, name
+
+
+def test_the_lane_record_states_what_its_evidence_holds():
+    record = ROOT / "docs/campaigns/SCE-BEHAVIORAL-REALIZATION-01"
+    evidence = json.loads(
+        (record / "evidence/local_sat_runtime_qualification.json").read_text()
+    )
+    decided = evidence["probes"]["decides_qf_lia_bounded"]
+    total = sum(decided["queries_by_enumerated_answer"].values())
+    text = (record / "C2.md").read_text()
+    assert f"| {total} answers, {len(decided['disagreements'])} disagreements" in text
+    assert f"{decided['laws']} in the evidence run ({total} queries)" in text
+    # The digests that identify an installed wheel, as recomputed from the wheels.
+    assert {
+        w["artifact_digest"]: w["package_contents_digest"]
+        for w in evidence["provider"]["wheels"]
+    } == {a: c for a, c in local_sat.Z3_PINNED_ARTIFACTS.items() if c is not None}
+
+
+@needs_z3
+def test_a_library_from_the_working_directory_is_not_the_installed_artifact(tmp_path):
+    """z3 looks there before its own package, and nothing about the version string changes."""
+    probe = (
+        "from l9_semantic_compiler.engine import local_sat; "
+        "print(local_sat.z3_module() is not None, local_sat.installed_artifact())"
+    )
+
+    def shown() -> list[str]:
+        out = subprocess.run(
+            [sys.executable, "-c", probe],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=tmp_path,
+        )
+        return out.stdout.split()
+
+    assert shown() == ["True", installed_artifact()]
+    for library in (Path(z3.__file__).parent / "lib").iterdir():
+        shutil.copy(library, tmp_path)
+    assert shown() == ["True", "None"]
 
 
 def test_the_core_compiler_never_imports_z3():
@@ -223,37 +290,77 @@ def test_the_admitted_entry_is_not_qualified_and_says_what_is_missing():
     assert "artifact digest" in qualification["requires"][1]
 
 
+def _capability(**fields):
+    """One capability of the TEST-ONLY entry with *fields* changed; None removes one."""
+
+    def change(entry):
+        fact = entry["required_capabilities"]["returns_model_on_sat"]
+        fact |= fields
+        for field in [name for name, value in fields.items() if value is None]:
+            del fact[field]
+
+    return change
+
+
+_CITED = {"url": "https://example.invalid/", "quote": "TEST-ONLY"}
+_CAPABILITY_GAPS = {
+    "capability_unknown": [_capability(status="unknown"), _capability(status=None)],
+    "capability_not_provided": [_capability(status="not_provided")],
+    "capability_without_vendor_fact_basis": [
+        _capability(fact_basis=basis)
+        for basis in (None, "none", "unknown", "", ["vendor_statement"])
+    ]
+    # An inferred fact states its inference.
+    + [_capability(fact_basis="inference_from_vendor_statements")],
+    "capability_without_vendor_citation": [
+        _capability(citations=citations)
+        for citations in (
+            None,
+            [],
+            ["none"],
+            "https://example.invalid/",
+            [{}],
+            [{**_CITED, "quote": " "}],
+            [{**_CITED, "url": "none"}],
+            [{**_CITED, "url": "http://example.invalid/"}],
+            [_CITED, "none"],
+        )
+    ],
+    "capability_without_executed_runtime_qualification": [
+        _capability(runtime_qualification_obligation=recorded)
+        for recorded in (None, ["executed"], {"status": "not_executed"})
+    ],
+    "capability_without_passing_runtime_qualification": [
+        _capability(runtime_qualification_obligation={"status": "executed", **recorded})
+        for recorded in (
+            {},
+            {"result": "failed"},
+            {"result": "pass"},
+            {"verdict": "fail"},
+            {"verdict": True},
+            {"verdict": "pass", "result": "failed"},
+        )
+    ],
+}
+
+
+def test_an_inferred_fact_that_states_its_inference_is_a_vendor_basis():
+    """As ``l9.binding/provider/mongodb@1`` records ``snapshot_isolation``."""
+    catalog = authority.unadmitted_qualified_catalog()
+    _capability(fact_basis="inference_from_vendor_statements", inference="TEST-ONLY")(
+        authority.entry_of(catalog)
+    )
+    assert LocalSATBinding.from_catalog(catalog, authority.laws_solver()).gaps() == []
+
+
 @pytest.mark.parametrize(
     ("change", "gap", "reason"),
     [
-        (
-            lambda e: e["required_capabilities"]["returns_model_on_sat"].update(
-                status="unknown"
-            ),
-            "capability_unknown",
-            BINDING_CAPABILITY_UNKNOWN,
-        ),
-        (
-            lambda e: e["required_capabilities"]["returns_model_on_sat"].update(
-                status="not_provided"
-            ),
-            "capability_not_provided",
-            BINDING_CAPABILITY_UNKNOWN,
-        ),
-        (
-            lambda e: e["required_capabilities"]["returns_model_on_sat"].pop(
-                "citations"
-            ),
-            "capability_without_vendor_citation",
-            BINDING_CAPABILITY_UNKNOWN,
-        ),
-        (
-            lambda e: e["required_capabilities"]["returns_model_on_sat"][
-                "runtime_qualification_obligation"
-            ].update(status="not_executed"),
-            "capability_without_executed_runtime_qualification",
-            BINDING_CAPABILITY_UNKNOWN,
-        ),
+        *[
+            (change, gap, BINDING_CAPABILITY_UNKNOWN)
+            for gap, changes in _CAPABILITY_GAPS.items()
+            for change in changes
+        ],
         (
             lambda e: e["provider"].update(version="UNRESOLVED"),
             "provider_version_unresolved",
@@ -269,11 +376,23 @@ def test_the_admitted_entry_is_not_qualified_and_says_what_is_missing():
             "provider_artifact_digest_unresolved",
             BINDING_PROVIDER_UNRESOLVED,
         ),
-        (
-            lambda e: e["provider"].update(artifact_digest="sha256:" + "0" * 64),
-            "provider_artifact_digest_is_not_in_the_compiler_lock",
-            BINDING_PROVIDER_UNRESOLVED,
-        ),
+        *[
+            (
+                lambda e, value=value: e["provider"].update(artifact_digest=value),
+                "provider_artifact_digest_is_not_in_the_compiler_lock",
+                BINDING_PROVIDER_UNRESOLVED,
+            )
+            for value in ("sha256:" + "0" * 64, ["sha256:" + "0" * 64])
+        ],
+        *[
+            (
+                lambda e, value=value: e["provider"].update(artifact_digest=value),
+                "provider_artifact_is_not_shown_to_be_the_installed_solver",
+                BINDING_PROVIDER_UNRESOLVED,
+            )
+            # Every other platform's wheel, and the source archive.
+            for value in sorted(Z3_PINNED_ARTIFACT_DIGESTS - {installed_artifact()})
+        ],
     ],
 )
 @needs_z3
@@ -320,6 +439,14 @@ def test_one_missing_fact_keeps_every_result_unknown(change, gap, reason):
         (lambda e: e.update(rules=[]), "narrow_only_rule_is_missing"),
         (
             lambda e: e.update(required_capabilities={}),
+            "no_required_capability_is_declared",
+        ),
+        (
+            lambda e: e["required_capabilities"].pop("returns_model_on_sat"),
+            "required_capability_is_not_declared:returns_model_on_sat",
+        ),
+        (
+            lambda e: e.update(required_capabilities=["returns_model_on_sat"]),
             "no_required_capability_is_declared",
         ),
     ],
@@ -421,6 +548,157 @@ def test_a_law_passes_only_with_every_witness_and_no_ceiling():
         ]
 
 
+def _obligation(record, name):
+    return next(
+        o for o in record["evidence"]["solver_obligations"] if o["obligation"] == name
+    )
+
+
+def test_every_solver_obligation_of_the_schema_is_accounted_for():
+    judged = {local_sat.SOURCE_OBLIGATION, local_sat.GUARD_OBLIGATION}
+    by_construction = local_sat.OBLIGATIONS_HELD_BY_CONSTRUCTION
+    assert judged | by_construction == set(SCHEMA["solver_obligations"])
+    assert not judged & by_construction
+
+
+@needs_z3
+def test_a_law_whose_source_was_never_compared_does_not_pass():
+    document = door_law()
+    document["law"]["source"] |= {
+        "artifact": "no/such/file.yaml",
+        "digest": "sha256:" + "f" * 64,
+    }
+    record = _judge(with_digest(document))
+    assert {q["result"] for q in record["queries"]} == {PASS}
+    assert record["evidence"]["pass_blockers"] == []
+    assert record["result"] == UNKNOWN
+    assert record["unknown_reasons"] == [SOLVER_OBLIGATION_UNSATISFIED]
+    source = _obligation(record, local_sat.SOURCE_OBLIGATION)
+    assert (source["status"], source["finding"]) == (
+        "undecided",
+        "owner_artifact_not_supplied",
+    )
+    assert _judge(door_law(), artifacts={})["result"] == UNKNOWN
+
+
+@needs_z3
+@pytest.mark.parametrize(
+    ("raw", "locator", "status", "finding"),
+    [
+        (DOOR_ARTIFACT, "laws[id=door]", "satisfied", None),
+        (None, "laws[id=door]", "violated", "owner_artifact_missing_at_revision"),
+        (
+            DOOR_ARTIFACT.replace(b"at most once", b"twice"),
+            "laws[id=door]",
+            "violated",
+            "source_digest_is_not_the_owner_records",
+        ),
+        (DOOR_ARTIFACT, "laws", "violated", "source_digest_is_not_the_owner_records"),
+        *[
+            (raw, locator, "violated", "owner_record_missing_at_revision")
+            for raw, locator in (
+                (DOOR_ARTIFACT, "laws[id=gate]"),
+                (DOOR_ARTIFACT, "rules[id=door]"),
+                (b"- id: door\n", "laws"),
+                (b"laws: {id: door}\n", "laws[id=door]"),
+            )
+        ],
+        *[
+            (DOOR_ARTIFACT, locator, "undecided", "locator_form_not_supported")
+            for locator in ("laws[0]", "$.laws", "laws[id=door].statement", "laws\n[")
+        ],
+        *[
+            (raw, "laws[id=door]", "undecided", "owner_artifact_unreadable")
+            for raw in (b"", b"laws: [", b"\xff", b"laws: !!timestamp x")
+        ],
+        (
+            DOOR_ARTIFACT + b"- id: door\n",
+            "laws[id=door]",
+            "undecided",
+            "locator_names_more_than_one_record",
+        ),
+        *[
+            (raw, "laws", "undecided", "owner_record_has_no_semantic_digest")
+            for raw in (
+                b"laws: 2026-12-23\n",
+                b"laws: {1: x}\n",
+                b"laws: &a [*a]\n",
+                b'laws: "\\ud800"\n',
+            )
+        ],
+    ],
+)
+def test_the_source_digest_is_compared_with_the_owner_record(
+    raw, locator, status, finding
+):
+    document = door_law()
+    document["law"]["source"]["locator"] = locator
+    record = _judge(with_digest(document), artifacts=door_artifacts(raw))
+    source = _obligation(record, local_sat.SOURCE_OBLIGATION)
+    assert (source["status"], source["finding"]) == (status, finding)
+    assert record["result"] == (PASS if status == "satisfied" else UNKNOWN)
+    if raw is not None:
+        assert source["owner_artifact_digest"] == (
+            "sha256:" + hashlib.sha256(raw).hexdigest()
+        )
+
+
+@needs_z3
+def test_a_violated_law_fails_whatever_its_source():
+    """``law_result``: FAIL if any query is FAIL."""
+    weakened = authority.foundation("positive/state_fence_001.law_ir.yaml")
+    record = _judge(weakened, artifacts={})
+    assert record["result"] == FAIL
+    source = _obligation(record, local_sat.SOURCE_OBLIGATION)
+    assert source["status"] == "undecided"
+
+
+@needs_z3
+def test_a_guard_no_bounded_state_satisfies_is_named_and_the_law_does_not_pass():
+    """Another branch still applies, so the law's consistency query cannot show the dead guard."""
+    document = door_law()
+    door = document["transitions"][0]
+    dead = {**door["branches"][1], "id": "never"}
+    dead["guard"] = {
+        "op": "gt",
+        "args": [{"var": "count", "at": "pre"}, {"const": 2}],
+    }
+    door["branches"].append(dead)
+    record = _judge(with_digest(document))
+    assert record["evidence"]["query_results"]["q_cons"] == PASS
+    assert {q["result"] for q in record["queries"]} == {PASS}
+    assert record["result"] == UNKNOWN
+    assert record["unknown_reasons"] == [SOLVER_OBLIGATION_UNSATISFIED]
+    guards = _obligation(record, local_sat.GUARD_OBLIGATION)
+    assert guards["status"] == "violated"
+    assert guards["guards_unsatisfiable_within_bounds"] == [
+        "transition:door/branch:never"
+    ]
+    assert _obligation(_judge(door_law()), local_sat.GUARD_OBLIGATION) == {
+        "obligation": local_sat.GUARD_OBLIGATION,
+        "status": "satisfied",
+        "finding": None,
+        "guards_unsatisfiable_within_bounds": [],
+        "guards_not_decided": [],
+    }
+
+
+@needs_z3
+def test_an_obligation_a_later_schema_adds_keeps_the_law_unknown():
+    schema = {**SCHEMA, "solver_obligations": [*SCHEMA["solver_obligations"], "new"]}
+    record = judge_law(
+        door_law(),
+        schema,
+        authority.laws_solver(),
+        authority.unadmitted_qualified_binding(),
+        z3,
+        door_artifacts(),
+    )
+    assert record["result"] == UNKNOWN
+    assert record["unknown_reasons"] == [SOLVER_OBLIGATION_UNSATISFIED]
+    assert _obligation(record, "new")["finding"] == "not_realized_by_this_compiler"
+
+
 @needs_z3
 def test_a_vacuous_proof_fails_through_its_witness_query():
     document = door_law()
@@ -491,7 +769,8 @@ def test_resource_limits_are_unknown_never_a_verdict():
 
 def _stage(binding, *documents, schema=SCHEMA, **options):
     return laws_validator(binding, lambda: schema, **options)(
-        authority.laws_solver(), {"law_documents": list(documents)}
+        authority.laws_solver(),
+        {"law_documents": list(documents), "law_owner_artifacts": door_artifacts()},
     )
 
 
@@ -549,6 +828,72 @@ def test_a_rejected_document_is_invalid_and_never_reaches_the_solver(
         "every_mapping_carries_only_the_fields_this_schema_declares_for_it"
     )
     assert _stage(binding, {}).result == INVALID
+
+
+def test_a_number_too_long_to_write_is_invalid_through_the_stage(monkeypatch):
+    lock = _lock(monkeypatch, *STAGE_CATALOGS, "binding_catalog.yaml", LAW_IR_SCHEMA)
+    document = door_law()
+    document["variables"][0]["bounds"]["max"] = yaml.safe_load("0x" + "f" * 5000)
+    v = judge_product_build(
+        registry_from_lock(lock, ROOT),
+        gate={},
+        conformance_record={},
+        law_documents=[document],
+    )[CANONICAL_STAGE_IDS.index("laws")]
+    assert (v.result, v.unknown_reason) == (INVALID, None)
+    assert v.evidence["laws"][0]["evidence"]["violations"] == [
+        {
+            "rule": "structural",
+            "location": "$",
+            "detail": "$.variables[0].bounds.max: an integer has more than 4300 digits",
+        }
+    ]
+
+
+@needs_z3
+def test_a_model_value_too_long_to_convert_is_kept_as_text():
+    """An observation has no bound, so an accepted law can observe a longer integer than it holds."""
+    document = json.loads(json.dumps(door_law()))
+    document["variables"].append(
+        {
+            "name": "seen",
+            "sort": "int",
+            "role": "observation",
+            "bounds": {"min": 0, "max": 1},
+        }
+    )
+    factor = 10**4000
+    value = {"op": "scale", "k": -factor, "args": [{"const": factor}]}
+    for transition in document["transitions"]:
+        for branch in [*transition["branches"], transition["otherwise"]]:
+            branch["observations"].append(
+                {"order": 2, "target": "seen", "value": value}
+            )
+    record = _judge(with_digest(document))
+    assert record["result"] == PASS
+    step = next(
+        q["evidence"]["model"]
+        for q in record["queries"]
+        if q["applicable_constraint_refs"] == ["q_cons"]
+    )
+    assert step["observations"]["seen"] == "-1" + "0" * 8000
+    json.dumps(record)
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        pytest.param(10**5000, id="long_integer"),
+        "\ud800",
+        "sha256:0",
+        [1],
+        None,
+    ],
+)
+def test_only_a_digest_is_recorded_as_the_candidate_digest(declared):
+    record = _judge({**door_law(), "law_ir_digest": declared})
+    assert (record["result"], record["candidate_digest"]) == (INVALID, None)
+    json.dumps(record)
 
 
 def test_missing_solver_is_unknown():
@@ -682,6 +1027,22 @@ def test_no_lock_makes_production_take_a_qualified_binding(monkeypatch, tmp_path
         qualified
     )
     assert judged(lock).unknown_reason == SOLVER_UNREGISTERED
+
+
+def test_the_product_build_judge_hands_the_owner_artifacts_to_the_stage(monkeypatch):
+    lock = _lock(monkeypatch, *STAGE_CATALOGS, "binding_catalog.yaml", LAW_IR_SCHEMA)
+    for artifacts, status in ((None, "undecided"), (door_artifacts(), "satisfied")):
+        v = judge_product_build(
+            registry_from_lock(lock, ROOT),
+            gate={},
+            conformance_record={},
+            law_documents=[door_law()],
+            law_owner_artifacts=artifacts,
+        )[CANONICAL_STAGE_IDS.index("laws")]
+        assert (v.result, v.unknown_reason) == (UNKNOWN, BINDING_CAPABILITY_UNKNOWN)
+        (law,) = v.evidence["laws"]
+        source = _obligation(law, local_sat.SOURCE_OBLIGATION)
+        assert source["status"] == status
 
 
 def test_a_lock_without_the_law_sources_says_so(monkeypatch):

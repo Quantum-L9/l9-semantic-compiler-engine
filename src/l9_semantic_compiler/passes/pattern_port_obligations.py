@@ -9,10 +9,12 @@ the profile's three operators, generically:
 * ``forbidden_surface`` reads ``forbidden``.
 
 Only those uniform fields are consumed, and only by field name. No code path names a pattern id,
-a product, or a template. A field that is absent or not in its uniform shape yields an explicit
-``unresolved`` entry, never a default pass or an empty result (L9-UNKNOWN-001). Any other field on
-a pattern record, except the descriptive fields the ``semantic_compiler`` projection of the
-catalog excludes, is non-uniform and reported as not consumed.
+a product, or a template. A top-level field an operator reads (``structure``, ``guarantees``,
+``architecture_obligations``, ``forbidden``) that is absent or not in its uniform shape yields an
+explicit ``unresolved`` entry, never a default pass or an empty result (L9-UNKNOWN-001). The entry
+is a record and blocks no build; a declared ``structure`` need not hold all three lists. Any other
+field on a pattern record, except the descriptive fields the ``semantic_compiler`` projection of
+the catalog excludes, is non-uniform and reported as not consumed.
 
 Derivation refuses without an explicit selection (``selected_pattern_identity``) and refuses a
 selected id that the pinned catalog does not admit (``admitted_pattern``). A selection is never
@@ -107,8 +109,13 @@ _OPERATOR_FIELDS: dict[str, tuple[tuple[tuple[str, ...], str, str], ...]] = {
     ),
     "forbidden_surface": ((("forbidden",), "forbidden", "str"),),
 }
-# The fields whose absence leaves an operator or applicability UNRESOLVED (ARCH-PATTERN-004/006).
-_REQUIRED_FIELDS = {"forbidden_surface": ("forbidden",)}
+# Operator -> the top-level pattern fields it derives from. One a selected pattern does not declare
+# is listed (IR schema: "a source field the operator needs that the pattern does not declare is
+# listed in unresolved, not dropped").
+_SOURCE_FIELDS = {
+    operator: tuple(dict.fromkeys(path[0] for path, _, _ in fields))
+    for operator, fields in _OPERATOR_FIELDS.items()
+}
 _APPLICABILITY_FIELD = "preconditions"
 # Descriptive fields the catalog's semantic_compiler projection excludes; never consumed.
 _DESCRIPTIVE_FIELDS = frozenset(
@@ -179,55 +186,66 @@ def load_pinned_inputs(
             diagnostics={"requirement": "pinned_pattern_catalog"},
         )
     documents: list[dict] = []
-    for name in (PATTERN_CATALOG, DERIVATION_PROFILES_CATALOG):
-        artifact_id, blob_sha, semantic_digest, sha256 = (
-            PATTERN_DERIVATION_CATALOG_PINS[name]
-        )
-        source = sources.get(name)
-        problem = None
-        if not isinstance(source, Mapping):
-            problem = "catalog_not_pinned_in_lock"
-        elif source.get("source_revision") != authority_revision:
-            problem = "catalog_not_bound_at_the_canonical_authority_revision"
-        elif (
-            source.get("blob_sha") != blob_sha
-            or source.get("semantic_digest") != semantic_digest
-            # A derived product lock's entry has no sha256 field; the bytes are checked below.
-            or source.get("sha256", sha256) != sha256
-        ):
-            problem = "catalog_coordinates_differ_from_the_compiler_pin"
-        elif not _nonempty_str(source.get("path")):
-            problem = "catalog_path_missing"
-        document: Any = None
-        if problem is None and isinstance(source, Mapping):
-            path = Path(source["path"])
-            if not path.is_absolute():
-                path = lock_root / path
-            try:
-                raw = path.read_bytes()
-                document = load_document(path).document
-            except (OSError, SemanticCompilerError):
-                problem = "catalog_bytes_unreadable"
-            else:
-                if (
-                    _git_blob_sha(raw) != blob_sha
-                    or hashlib.sha256(raw).hexdigest() != sha256
-                    or digest(document) != semantic_digest
-                ):
-                    problem = "catalog_bytes_differ_from_the_pin"
-                elif (
-                    not isinstance(document, dict)
-                    or document.get("artifact_id") != artifact_id
-                    or document.get("canonical") is not True
-                ):
-                    problem = "catalog_identity_differs_from_the_pin"
-        if problem is not None or not isinstance(document, dict):
+    for name in PATTERN_DERIVATION_CATALOG_PINS:
+        document, problem = _pinned_input(sources, lock_root, authority_revision, name)
+        if document is None:
             raise UnresolvedReference(
                 "a pinned derivation input does not resolve",
                 diagnostics={"catalog": name, "reason": problem},
             )
         documents.append(document)
     return documents[0], documents[1]
+
+
+def pinned_input_problem(
+    lock: Mapping[str, Any], lock_root: Path, name: str
+) -> str | None:
+    """Why the derivation input *name* of *lock* does not load, or None when it does."""
+    sources = (lock.get("authority") or {}).get("current_global_sources") or {}
+    return _pinned_input(sources, lock_root, derivation_revision(lock), name)[1]
+
+
+def _pinned_input(
+    sources: Mapping[str, Any], lock_root: Path, authority_revision: str, name: str
+) -> tuple[dict | None, str | None]:
+    artifact_id, blob_sha, semantic_digest, sha256 = PATTERN_DERIVATION_CATALOG_PINS[
+        name
+    ]
+    source = sources.get(name)
+    if not isinstance(source, Mapping):
+        return None, "catalog_not_pinned_in_lock"
+    if source.get("source_revision") != authority_revision:
+        return None, "catalog_not_bound_at_the_canonical_authority_revision"
+    if (
+        source.get("blob_sha") != blob_sha
+        or source.get("semantic_digest") != semantic_digest
+        # A derived product lock's entry has no sha256 field; the bytes are checked below.
+        or source.get("sha256", sha256) != sha256
+    ):
+        return None, "catalog_coordinates_differ_from_the_compiler_pin"
+    if not _nonempty_str(source.get("path")):
+        return None, "catalog_path_missing"
+    path = Path(source["path"])
+    if not path.is_absolute():
+        path = lock_root / path
+    try:
+        raw = path.read_bytes()
+        document = load_document(path).document
+    except (OSError, SemanticCompilerError):
+        return None, "catalog_bytes_unreadable"
+    if (
+        _git_blob_sha(raw) != blob_sha
+        or hashlib.sha256(raw).hexdigest() != sha256
+        or digest(document) != semantic_digest
+    ):
+        return None, "catalog_bytes_differ_from_the_pin"
+    if (
+        not isinstance(document, dict)
+        or document.get("artifact_id") != artifact_id
+        or document.get("canonical") is not True
+    ):
+        return None, "catalog_identity_differs_from_the_pin"
+    return document, None
 
 
 def selection_from_topology(topology: Mapping[str, Any] | None) -> list[str] | None:
@@ -434,16 +452,21 @@ def _derive_pattern(
     obligations: list[dict] = []
     unresolved: list[dict] = []
     for operator in operators:
+        for field in _SOURCE_FIELDS[operator]:
+            reason = None
+            if field not in record:
+                reason = "required_field_absent"
+            elif field == "structure" and not (
+                isinstance(record[field], Mapping)
+                and _STRUCTURE_FIELDS & set(record[field])
+            ):
+                reason = "field_not_in_uniform_shape"
+            if reason is not None:
+                unresolved.append(_unresolved(pattern_id, reason, field, operator))
         for path, kind, shape in _OPERATOR_FIELDS[operator]:
             field = ".".join(path)
             present, items = _field(record, path)
             if not present:
-                if field in _REQUIRED_FIELDS.get(operator, ()):
-                    unresolved.append(
-                        _unresolved(
-                            pattern_id, "required_field_absent", field, operator
-                        )
-                    )
                 continue
             if not isinstance(items, list):
                 unresolved.append(
@@ -567,8 +590,9 @@ def port_obligation_rule_violations(
     """The document-decidable ``semantic_rules`` of the IR schema that *ir* breaks.
 
     Read back from the catalog, not from the derivation: every obligation names a selected admitted
-    pattern, one declared item of its source field and that field's operator, ids are unique, and
-    no declared item of a selected pattern is missing from both lists.
+    pattern, one declared item of its source field and that field's operator, ids are unique, no
+    declared item of a selected pattern is missing from both lists, and every source field a selected
+    pattern does not declare is listed.
     """
     problems: list[str] = []
     index = _catalog_index(pattern_catalog)
@@ -604,6 +628,12 @@ def port_obligation_rule_violations(
     for ref in selected:
         if ref not in index:
             continue
+        problems += [
+            f"{ref}: {field} is not declared and not listed"
+            for fields in _SOURCE_FIELDS.values()
+            for field in fields
+            if field not in index[ref] and (ref, field) not in listed
+        ]
         for field in SOURCE_FIELD_OPERATORS:
             for item in _declared_items(index[ref], field):
                 if (ref, field, item) not in carried and (ref, field) not in listed:
@@ -624,11 +654,7 @@ def derivation_report(
     """What the IR has no slot for: applicability and per-operator state, compiler-owned evidence."""
     index = _catalog_index(pattern_catalog)
     obligations = ir["obligations"]
-    absent = {
-        (u["pattern_ref"], u.get("operator"))
-        for u in ir["unresolved"]
-        if u["reason"] == "required_field_absent"
-    }
+    unresolved = {(u["pattern_ref"], u.get("operator")) for u in ir["unresolved"]}
     patterns = []
     for ref in ir["selection"]["selected_pattern_refs"]:
         derived = {o["operator"] for o in obligations if o["pattern_ref"] == ref}
@@ -637,9 +663,9 @@ def derivation_report(
                 "pattern_ref": ref,
                 "applicability": _applicability(index[ref]),
                 "operators": {
-                    op: UNRESOLVED
-                    if (ref, op) in absent
-                    else ("DERIVED" if op in derived else "NONE_DECLARED")
+                    op: "DERIVED"
+                    if op in derived
+                    else (UNRESOLVED if (ref, op) in unresolved else "NONE_DECLARED")
                     for op in _OPERATOR_FIELDS
                 },
             }
@@ -664,6 +690,23 @@ def derivation_revision(lock: Mapping[str, Any]) -> str:
 
     revision = _lock_source_revision(dict(lock)) if isinstance(lock, Mapping) else None
     return revision if revision in REPLAY_REVISIONS else _CANONICAL_AUTHORITY_REVISION
+
+
+def replays_before_derivation(lock: Mapping[str, Any]) -> bool:
+    """True for a lock coherent at an older pin where this compiler replays no derivation input.
+
+    The compiler's own locks at such a pin name the two catalogs. Its replay keeps the outputs it
+    had: the derivation says why it did not run, and nothing in the lock is damaged.
+    """
+    from ..product.compiler import (
+        _HISTORICAL_REPLAY_CATALOG_PINS,
+        _lock_source_revision,
+    )
+
+    revision = _lock_source_revision(dict(lock))
+    return (
+        revision in _HISTORICAL_REPLAY_CATALOG_PINS and revision not in REPLAY_REVISIONS
+    )
 
 
 def derive_from_lock(

@@ -7,17 +7,16 @@ vendor citation for each capability and accepts an executed runtime qualificatio
 Run from the repository root:
 
     .venv/bin/python docs/campaigns/SCE-BEHAVIORAL-REALIZATION-01/evidence/\
-local_sat_runtime_qualification.py [--wheel <z3_solver wheel>] > <output.json>
+local_sat_runtime_qualification.py [--wheel <z3_solver wheel> ...] > <output.json>
 
-It exits 1 when any probe finds a disagreement. ``--wheel`` binds the installed files to one
-artifact digest that ``requirements.txt`` pins.
+It exits 1 when any probe finds a disagreement. ``--wheel`` recomputes, from the wheels themselves,
+the digests of ``local_sat.Z3_PINNED_ARTIFACTS`` that identify the installed solver.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime
-import hashlib
 import importlib.metadata
 import json
 import os
@@ -35,7 +34,7 @@ import law_ir_authority as authority  # noqa: E402
 from law_ir_oracle import Oracle, door_law, generated  # noqa: E402
 
 from l9_semantic_compiler.engine import local_sat  # noqa: E402
-from l9_semantic_compiler.engine.canonical import digest  # noqa: E402
+from l9_semantic_compiler.engine.canonical import digest, digest_bytes  # noqa: E402
 from l9_semantic_compiler.engine.law_encoding import LawEncoder  # noqa: E402
 
 SPECIMENS = ("l9_revision_001", "state_fence_001")
@@ -167,43 +166,41 @@ def _determinism() -> dict:
     }
 
 
-def _sha256(raw: bytes) -> str:
-    return "sha256:" + hashlib.sha256(raw).hexdigest()
+def _wheel(wheel: Path) -> dict:
+    """One locked wheel, and the digest of its package files the compiler records for it."""
+    artifact = digest_bytes(wheel.read_bytes())
+    with zipfile.ZipFile(wheel) as archive:
+        files = {
+            name: archive.read(name)
+            for name in archive.namelist()
+            if name.startswith("z3/") and not name.endswith("/")
+        }
+    contents = local_sat._contents(files)
+    return {
+        "file": wheel.name,
+        "artifact_digest": artifact,
+        "pinned_by_requirements_txt": artifact in local_sat.Z3_PINNED_ARTIFACTS,
+        "package_files": len(files),
+        "package_contents_digest": contents,
+        "is_the_compiler_record": contents
+        == local_sat.Z3_PINNED_ARTIFACTS.get(artifact),
+    }
 
 
-def _artifact(wheel: Path | None) -> dict:
+def _provider(wheels: list[Path]) -> dict:
     distribution = importlib.metadata.distribution(local_sat.Z3_DISTRIBUTION)
-    out = {
+    return {
         "distribution": local_sat.Z3_DISTRIBUTION,
         "version": distribution.version,
         "compiler_pin": local_sat.Z3_PINNED_VERSION,
-        "wheel": None,
+        "installed_artifact": local_sat.installed_artifact(),
+        "wheels": [_wheel(w) for w in sorted(wheels)],
     }
-    if wheel is None:
-        return out
-    artifact = _sha256(wheel.read_bytes())
-    different = []
-    with zipfile.ZipFile(wheel) as archive:
-        names = [
-            n for n in archive.namelist() if n.startswith("z3/") and not n.endswith("/")
-        ]
-        for name in names:
-            installed = Path(str(distribution.locate_file(name)))
-            if not installed.is_file() or installed.read_bytes() != archive.read(name):
-                different.append(name)
-    out["wheel"] = {
-        "file": wheel.name,
-        "artifact_digest": artifact,
-        "pinned_by_requirements_txt": artifact in local_sat.Z3_PINNED_ARTIFACT_DIGESTS,
-        "package_files_compared": len(names),
-        "installed_files_that_differ": different,
-    }
-    return out
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--wheel", type=Path)
+    parser.add_argument("--wheel", type=Path, nargs="+", default=[])
     parser.add_argument("--transcript", choices=("forward", "reverse"))
     args = parser.parse_args()
     z3 = local_sat.z3_module()
@@ -216,14 +213,15 @@ def main() -> int:
     decided, models, expected = _decisions_and_models(z3)
     limits = _limits(z3, expected)
     determinism = _determinism()
-    provider = _artifact(args.wheel)
+    provider = _provider(args.wheel)
     failed = bool(
         decided["disagreements"]
         or models["models_not_confirmed"]
         or limits["wrong_answers"]
         or limits["no_unknown_observed"]
         or determinism["distinct"] != 1
-        or (provider["wheel"] or {}).get("installed_files_that_differ")
+        or provider["installed_artifact"] is None
+        or not all(w["is_the_compiler_record"] for w in provider["wheels"])
     )
     entry = authority.entry_of(authority.admitted_catalog())
     report = {
