@@ -50,6 +50,7 @@ from .law_ir import (
     LAW_IR_SCHEMA,
     LAW_IR_SCHEMA_ID,
     WITNESS_KINDS,
+    is_semantic_digest,
     law_ir_violations,
     normalize,
     pass_blockers,
@@ -765,7 +766,7 @@ def judge_law(
     record: dict[str, Any] = {
         "receipt_family": VALIDATION_RECEIPT,
         "candidate_ref": None,
-        "candidate_digest": declared,
+        "candidate_digest": declared if is_semantic_digest(declared) else None,
         "validator_or_solver_ref": solver.solver_ref,
         "provider_binding_ref": binding.binding_ref,
         "validator_or_solver_version": binding.provider_version(),

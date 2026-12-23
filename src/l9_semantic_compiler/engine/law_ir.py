@@ -9,7 +9,7 @@ Three things differ. Two only in how a refusal is reached:
 
 - the shape interpreter is the compiler's own ``passes.validate.schema_violations``;
 - the reference raises on a value that is not JSON (a YAML date, a non-string key, a lone
-  surrogate) and on an operator whose ``args`` is a number or ``true``. Here the first is a
+  surrogate), on an integer too long to write in decimal, and on an operator whose ``args`` is a number or ``true``. Here the first is a
   ``structural`` violation and the second a typing one.
 
 One is a refusal the reference does not make: its patterns end in ``$``, which also matches before
@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections.abc import Mapping
 from typing import Any, TypeGuard
 
@@ -68,6 +69,8 @@ R_SIZE = "the_document_holds_at_most_max_nodes_nodes"
 
 MAX_DEPTH = 256
 MAX_NODES = 50_000
+# CPython's default limit for writing an integer in decimal, which JSON and the solver both need.
+MAX_INT_DIGITS = 4300
 # Never a semantic digest, so the digest rule cannot hold for such a document.
 DEPTH_UNAVAILABLE = "unavailable:document_exceeds_max_depth"
 SIZE_UNAVAILABLE = "unavailable:document_exceeds_max_nodes"
@@ -263,26 +266,54 @@ def node_count(value: Any) -> int:
     return count
 
 
+def writable_digits() -> int:
+    """The most decimal digits an integer may have: the interpreter refuses to write a longer one."""
+    return min(MAX_INT_DIGITS, sys.get_int_max_str_digits() or MAX_INT_DIGITS)
+
+
 def _not_json(value: Any) -> str | None:
-    """Why the (size-bounded) document is not a JSON value, or None."""
-    stack = [value]
-    while stack:
-        node = stack.pop()
+    """Where and why the (size-bounded) document is not a JSON value with a digest, or None."""
+    too_long = 10 ** writable_digits()
+    stack: list[tuple[Any, Any]] = [(value, None)]  # node, (parent path, step)
+    problem = None
+    while stack and problem is None:
+        node, path = stack.pop()
         if isinstance(node, dict):
             if not all(isinstance(key, str) for key in node):
-                return "a mapping has a key that is not a string"
-            stack.extend(node)
-            stack.extend(node.values())
+                problem = "a mapping has a key that is not a string"
+            elif not all(_encodable(key) for key in node):
+                problem = "a mapping has a key that is not encodable as UTF-8"
+            else:
+                stack.extend((v, (path, f".{k}")) for k, v in node.items())
         elif isinstance(node, list):
-            stack.extend(node)
+            stack.extend((v, (path, f"[{i}]")) for i, v in enumerate(node))
         elif isinstance(node, str):
-            try:
-                node.encode("utf-8")
-            except UnicodeEncodeError:
-                return "a string is not encodable as UTF-8"
-        elif node is not None and not isinstance(node, (bool, int, float)):
-            return f"a value of type {type(node).__name__} is not a JSON value"
-    return None
+            if not _encodable(node):
+                problem = "a string is not encodable as UTF-8"
+        elif isinstance(node, int):
+            if abs(node) >= too_long:
+                problem = f"an integer has more than {writable_digits()} digits"
+        elif node is not None and not isinstance(node, float):
+            problem = f"a value of type {type(node).__name__} is not a JSON value"
+    if problem is None:
+        return None
+    steps = []
+    while path is not None:
+        path, step = path
+        steps.append(step)
+    return f"${''.join(reversed(steps))}: {problem}"
+
+
+def _encodable(text: str) -> bool:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def is_semantic_digest(value: Any) -> bool:
+    return isinstance(value, str) and _DIGEST.fullmatch(value) is not None
 
 
 def undigestible(value: Any) -> str | None:
@@ -705,7 +736,7 @@ def law_ir_violations(document: Any, schema: Mapping[str, Any]) -> list[Violatio
 def _bound_revision(source: Mapping[str, Any]) -> bool:
     return bool(
         _REVISION.fullmatch(str(source.get("revision", "")))
-        and _DIGEST.fullmatch(str(source.get("digest", "")))
+        and is_semantic_digest(source.get("digest"))
     )
 
 

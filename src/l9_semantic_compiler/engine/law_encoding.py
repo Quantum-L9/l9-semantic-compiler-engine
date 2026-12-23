@@ -30,6 +30,7 @@ from .law_ir import (
     node_count,
     normalize,
     state_targets,
+    writable_digits,
 )
 
 Terms = Mapping[str, Any]
@@ -366,13 +367,19 @@ class LawEncoder:
         return bool(self.z3.is_true(model.eval(term, model_completion=True)))
 
     def read(self, model: Any, terms: Terms) -> dict[str, Any]:
+        """Each variable's value. An observation has no bound, so its integer may be longer than
+        the interpreter converts; that one is kept as its decimal text."""
         out: dict[str, Any] = {}
         for name, term in terms.items():
             sort = self.variables[name]["sort"]
             if sort == "bool":
                 out[name] = self.true_in(model, term)
                 continue
-            number = model.eval(term, model_completion=True).as_long()
+            text = model.eval(term, model_completion=True).as_string()
+            if len(text.lstrip("-")) > writable_digits():
+                out[name] = text
+                continue
+            number = int(text)
             out[name] = number if sort == "int" else self.values[sort][number]
         return out
 

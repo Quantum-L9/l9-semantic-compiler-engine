@@ -27,6 +27,10 @@ Semantic Foundation v3.62.0 (`218057b0`).
    before a final line feed, so it accepts an id, a revision or a digest with one. The schema asks
    for a full revision and a semantic digest, so the compiler matches the whole string. The schema
    states no grammar for ids; the compiler reads the reference's pattern as the whole id.
+   Every document it accepts has a digest. An integer of more than 4300 decimal digits has none,
+   because Python does not write it, so the document is `invalid` (`structural`), and the detail names
+   the place. The reference raises there. A model value that long, which only an observation can
+   have, is recorded as its decimal text; the verdict stands.
 2. **The encoder lowers the six query kinds as `query_kinds` states them** (`engine/law_encoding.py`):
    ordered first-match branches, frames, simultaneous updates, observations and bounds. It encodes
    the document's normal form, in a fresh solver context per query, so one `law_ir_digest` gives one

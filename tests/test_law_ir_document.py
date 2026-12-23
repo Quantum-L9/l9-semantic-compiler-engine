@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import datetime
 import random
+import sys
 
 import law_ir_authority as authority
 import pytest
@@ -180,6 +181,76 @@ def test_values_that_are_not_json_are_refused_not_raised():
         assert _agree(document)[0][0] == law_ir.STRUCTURAL
     for document in (None, [], "text", 1):
         assert _agree(document)[0][0] == law_ir.STRUCTURAL
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_an_integer_too_long_to_write_is_refused_with_its_place(sign):
+    """Python refuses to write more than 4300 digits, so such a document has no digest."""
+    longest, too_long = sign * (10**4300 - 1), sign * 10**4300
+    places = {
+        "$.variables[1].bounds.max": lambda d: d["variables"][1]["bounds"],
+        "$.queries[3].k": lambda d: d["queries"][3],
+        "$.initial.const": lambda d: d["initial"],
+    }
+    for place, holder in places.items():
+        document = _specimen(SPECIMENS[0])
+        key = place.rpartition(".")[2]
+        assert key == "const" or key in holder(document)
+        holder(document)[key] = too_long
+        assert _agree(document) == [(law_ir.STRUCTURAL, "$")]
+        ((_, _, detail),) = law_ir.law_ir_violations(document, SCHEMA)
+        assert detail == f"{place}: an integer has more than 4300 digits"
+        holder(document)[key] = longest
+        document["law_ir_digest"] = REFERENCE.law_ir_digest(document)
+        assert law_ir.STRUCTURAL not in {rule for rule, _ in _agree(document)}
+
+
+def test_the_digit_limit_follows_a_stricter_interpreter():
+    document = _specimen(SPECIMENS[0])
+    document["queries"][3]["k"] = 10**1000
+    limit = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(700)
+    try:
+        ((rule, _, detail),) = law_ir.law_ir_violations(document, SCHEMA)
+    finally:
+        sys.set_int_max_str_digits(limit)
+    assert (rule, detail) == (
+        law_ir.STRUCTURAL,
+        "$.queries[3].k: an integer has more than 700 digits",
+    )
+
+
+_HOSTILE = (
+    10**4299, -(10**4299), 10**4300, 16**5000, float("nan"), float("inf"), "x\n", "\ud800",
+    datetime.date(2026, 12, 23), {1: 2}, {"\ud800": 1}, (1, 2), b"x",
+)  # fmt: skip
+
+
+@pytest.mark.parametrize("name", SPECIMENS)
+def test_every_accepted_document_has_a_digest_and_no_check_raises(name):
+    base = _specimen(name)
+    paths = list(_paths(base))
+    # Half of the edits go where the schema takes an integer, or no long one would be accepted.
+    integers = [p for p in paths if p[-1] in ("min", "max", "const", "k")]
+    accepted = refused = 0
+    for seed in range(400):
+        choose = random.Random(seed)
+        document = copy.deepcopy(base)
+        *parents, last = choose.choice(choose.choice([paths, integers]))
+        node = document
+        for key in parents:
+            node = node[key]
+        node[last] = choose.choice([*_HOSTILE, *_VALUES])
+        try:
+            document["law_ir_digest"] = law_ir.law_ir_digest(document)
+        except (TypeError, ValueError, AttributeError):
+            pass
+        if law_ir.law_ir_violations(document, SCHEMA):
+            refused += 1
+        else:
+            accepted += 1
+            assert law_ir.is_semantic_digest(law_ir.law_ir_digest(document))
+    assert refused > 300 and accepted >= 10
 
 
 _LINE_FEED_CASES = {

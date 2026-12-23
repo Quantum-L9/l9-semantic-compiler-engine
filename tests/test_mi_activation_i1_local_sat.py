@@ -813,6 +813,72 @@ def test_a_rejected_document_is_invalid_and_never_reaches_the_solver(
     assert _stage(binding, {}).result == INVALID
 
 
+def test_a_number_too_long_to_write_is_invalid_through_the_stage(monkeypatch):
+    lock = _lock(monkeypatch, *STAGE_CATALOGS, "binding_catalog.yaml", LAW_IR_SCHEMA)
+    document = door_law()
+    document["variables"][0]["bounds"]["max"] = yaml.safe_load("0x" + "f" * 5000)
+    v = judge_product_build(
+        registry_from_lock(lock, ROOT),
+        gate={},
+        conformance_record={},
+        law_documents=[document],
+    )[CANONICAL_STAGE_IDS.index("laws")]
+    assert (v.result, v.unknown_reason) == (INVALID, None)
+    assert v.evidence["laws"][0]["evidence"]["violations"] == [
+        {
+            "rule": "structural",
+            "location": "$",
+            "detail": "$.variables[0].bounds.max: an integer has more than 4300 digits",
+        }
+    ]
+
+
+@needs_z3
+def test_a_model_value_too_long_to_convert_is_kept_as_text():
+    """An observation has no bound, so an accepted law can observe a longer integer than it holds."""
+    document = json.loads(json.dumps(door_law()))
+    document["variables"].append(
+        {
+            "name": "seen",
+            "sort": "int",
+            "role": "observation",
+            "bounds": {"min": 0, "max": 1},
+        }
+    )
+    factor = 10**4000
+    value = {"op": "scale", "k": -factor, "args": [{"const": factor}]}
+    for transition in document["transitions"]:
+        for branch in [*transition["branches"], transition["otherwise"]]:
+            branch["observations"].append(
+                {"order": 2, "target": "seen", "value": value}
+            )
+    record = _judge(with_digest(document))
+    assert record["result"] == PASS
+    step = next(
+        q["evidence"]["model"]
+        for q in record["queries"]
+        if q["applicable_constraint_refs"] == ["q_cons"]
+    )
+    assert step["observations"]["seen"] == "-1" + "0" * 8000
+    json.dumps(record)
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        pytest.param(10**5000, id="long_integer"),
+        "\ud800",
+        "sha256:0",
+        [1],
+        None,
+    ],
+)
+def test_only_a_digest_is_recorded_as_the_candidate_digest(declared):
+    record = _judge({**door_law(), "law_ir_digest": declared})
+    assert (record["result"], record["candidate_digest"]) == (INVALID, None)
+    json.dumps(record)
+
+
 def test_missing_solver_is_unknown():
     qualified = authority.unadmitted_qualified_binding()
     v = _stage(qualified, door_law(), z3_loader=lambda: None)
