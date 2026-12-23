@@ -300,6 +300,55 @@ def test_a_named_degradation_contract_the_product_does_not_resolve_accepts_nothi
     ]
 
 
+@pytest.mark.parametrize(
+    ("version", "result"),
+    [
+        ("2", "semantically_compatible"),
+        ("2.0", "semantically_compatible"),
+        ("2.0.0", "semantically_compatible"),
+        ("3", "incompatible_until_resolved"),
+        ("3.0", "incompatible_until_resolved"),
+        ("1", "incompatible_until_resolved"),
+        ("unknown", "incompatible_until_resolved"),
+    ],
+)
+def test_a_version_line_states_its_missing_components_as_zero(version, result):
+    """Ruling A1: `3` and `3.0` are one line. The fixture binding covers [2.0, 3.0)."""
+    topology, authority, _ = CASES["one-provider/base"]
+    topology = copy.deepcopy(topology)
+    (entry,) = topology["bindings"]["provider_bindings"]
+    entry["server_version"] = version
+    (found,) = ti.resolve_providers(topology, authority, resolved_contracts=[])[
+        "entries"
+    ]
+    assert found["result"] == result
+    assert found["server_version"] == version  # the record keeps what is declared
+
+
+@pytest.mark.parametrize(
+    ("declared", "recorded", "result"),
+    [
+        ("2", "2.0", "runtime_qualified"),
+        ("2.0", "2", "runtime_qualified"),
+        ("2.0", "2.0.4", "semantically_compatible"),
+    ],
+)
+def test_a_receipt_names_the_same_line_in_either_spelling(declared, recorded, result):
+    name = (
+        "one-provider/a_receipt_for_the_declared_version_qualifies_the_token_at_runtime"
+    )
+    topology, authority, case = CASES[name]
+    topology = copy.deepcopy(topology)
+    topology["bindings"]["provider_bindings"][0]["server_version"] = declared
+    receipts = _receipts(case, authority)
+    receipts[0]["provider_server_version"] = recorded
+    (found,) = ti.resolve_providers(
+        topology, authority, resolved_contracts=[], receipts=receipts
+    )["entries"]
+    assert found["result"] == result
+    assert receipts[0]["provider_server_version"] == recorded
+
+
 def test_the_module_names_no_product_provider_or_pattern():
     source = (ROOT / "src/l9_semantic_compiler/passes/topology_inputs.py").read_text()
     for marker in ("mongodb", "postgres", "l9.state", "cognitive", "l9.pattern/"):

@@ -324,6 +324,19 @@ def _name(value: Any) -> str | None:
     return value.strip().casefold() if _text(value) else None
 
 
+def _padded(version: Any, binding: Mapping[str, Any]) -> Any:
+    """*version* with the trailing zero components that the binding's range writes out.
+
+    ``3`` and ``3.0`` are one version line. The admitted evaluator compares component by component,
+    so both reach it in the precision of the range; the evaluator does not change.
+    """
+    if not (isinstance(version, str) and _VERSION.match(version)):
+        return version
+    bounds = _mapping(binding.get("server_version_range")).values()
+    width = max((len(str(bound).split(".")) for bound in bounds), default=0)
+    return version + ".0" * (width - len(version.split(".")))
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Provider compatibility
 # ─────────────────────────────────────────────────────────────────────────────
@@ -527,8 +540,16 @@ class _Providers:
             binding=binding,
             binding_admission=ADMITTED,
             deployment_profile=entry.get("deployment_profile", _UNKNOWN),
-            server_version=entry.get("server_version", _UNKNOWN),
-            receipts=self.receipts,
+            server_version=_padded(entry.get("server_version", _UNKNOWN), binding),
+            receipts=[
+                {
+                    **receipt,
+                    "provider_server_version": _padded(
+                        receipt.get("provider_server_version"), binding
+                    ),
+                }
+                for receipt in self.receipts
+            ],
         )
         return found["overall"], {
             token: {"result": decided["result"], "rule": decided["rule"]}
