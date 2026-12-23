@@ -315,10 +315,8 @@ def test_the_v2_closure_binding_record_rebinds_fixture_ir_to_the_successor_pin()
     assert FIXTURE_IR_V2_KEY not in v2["schemas"]
     assert set(v2["schemas"]) == set(v1["schemas"])
     pin = v2["schemas"].pop("fixture_ir")
-    assert pin["ref"] == FIXTURE_IR_SCHEMA_V2
-    assert pin["digest"] == "sha256:" + CANDIDATE_SHA256
-    assert pin["authority_status"] == "admitted"
-    v1["schemas"].pop("fixture_ir")
+    assert pin == {"ref": FIXTURE_IR_SCHEMA_V2, "digest": "sha256:" + CANDIDATE_SHA256}
+    assert set(v1["schemas"].pop("fixture_ir")) == set(pin)
     assert {
         k: v for k, v in v2.items() if k not in ("binding_ref", "successor_of")
     } == {k: v for k, v in v1.items() if k != "binding_ref"}

@@ -57,8 +57,10 @@ Foundation question arises.
 `src/l9_semantic_compiler/product/birth_closure.py` `_schema_bindings(..., fixture_ir_v2=True)`:
 
 - `schemas.fixture_ir` becomes the v2 pin from `FIXTURE_IR_V2.yaml`: `ref` `l9.fixture-ir/v2`,
-  `digest` `sha256:e513d699…3550f`, plus its `authority_status` (`admitted`) and `source`
-  (v3.57.0 at `f2e8d0a`). The provenance stays with the entry (L9-PROV-001).
+  `digest` `sha256:e513d699…3550f`, in the @1 entry shape `{ref, digest}`. That is the shape of
+  every other entry, and of `fixture_ir` in l9-conformance's own v2 golden closure. The pin's
+  provenance (v3.57.0 at `f2e8d0a`) resolves through `binding_ref` `l9.binding/conformance-closure@2`
+  and `successor_of`, whose record carries the source (L9-PROV-001).
 - No separate `schemas.fixture_ir_v2` entry is written. Keeping it would bind the same schema twice
   under two keys. No schema requires that key, and no SCE or l9-conformance reader uses it
   (l9-conformance `_schema_sources` is generic over the keys).
@@ -73,7 +75,7 @@ Decisions recorded (lane-local):
 | Decision | Reason |
 |---|---|
 | Rebind `fixture_ir` in place rather than keep `fixture_ir_v2` beside it | STEP 0 allows it; a second key would leave two bindings for one emitted schema |
-| Carry `authority_status` and `source` on the rebound entry | the v2 pin's provenance is not in the @1 top-level `source`; the runner reads only `ref` and `digest`, and the extra fields round-trip through `_schema_sources` |
+| Rebound entry is `{ref, digest}` only (revised for audit finding F-CROSS-1, 2026-12-23) | the first head also copied the pin's `authority_status` and `source` into the entry. Merged with #233, whose test pins every entry to `{ref, digest}` for v2 too, that failed. `{ref, digest}` matches the @1 entries and the consumer's golden v2 closure, and the provenance stays resolvable through `binding_ref` |
 | Leave `harness_surface_v2` as it is | out of the lane; no consumer refusal is recorded for it |
 
 ## Tests

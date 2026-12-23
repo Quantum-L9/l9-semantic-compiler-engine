@@ -246,6 +246,8 @@ def _schema_bindings(
         # (l9-conformance K2 CONF-FIXIR2) requires the fixture IR's schema to equal
         # `schemas.fixture_ir.ref`. So under @2 that entry is the v2 pin, and no separate
         # `fixture_ir_v2` entry is written beside a stale v1 one. Every other @1 entry is unchanged.
+        # The entry keeps the @1 shape ({ref, digest}); the pin's provenance is resolved through
+        # `binding_ref` (the @2 record carries its source) rather than copied into the entry.
         successor, _ = bound_fixture_ir_v2()
         pin = successor["schemas"][FIXTURE_IR_V2_KEY]
         record["binding_ref"] = successor["binding_ref"]
@@ -253,8 +255,6 @@ def _schema_bindings(
         record["schemas"][FIXTURE_IR_BINDING_KEY] = {
             "ref": pin["ref"],
             "digest": pin["digest"],
-            "authority_status": successor["authority_status"],
-            "source": dict(successor["source"]),
         }
     return record
 
