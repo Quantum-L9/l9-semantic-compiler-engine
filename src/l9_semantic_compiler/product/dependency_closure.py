@@ -619,9 +619,10 @@ def compile_dependency_conformance(
     conformance = topology.get("conformance") or {}
     profile_refs = list(conformance.get("profile_refs") or [])
     interfaces = manifest.get("interfaces") or {}
+    declared = interfaces.get("public_programmatic_surfaces")
     surfaces = [
         s
-        for s in interfaces.get("public_programmatic_surfaces") or []
+        for s in (declared if isinstance(declared, list) else [])
         if isinstance(s, Mapping)
     ]
     malformed = [

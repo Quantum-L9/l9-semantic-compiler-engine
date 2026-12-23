@@ -357,7 +357,8 @@ def resolve_conformance_files(
     the returned ``sets`` record each class's profile, ref, digest, case ids and law refs.
     """
     conformance = topology.get("conformance") or {}
-    entries = conformance.get("fixture_case_refs") or []
+    declared = conformance.get("fixture_case_refs")
+    entries = declared if isinstance(declared, list) else []
     keyed = any(isinstance(r, Mapping) and "conformance_class" in r for r in entries)
     harness_ref = conformance.get("harness_surface_ref")
     surface, digest_, refusal = (

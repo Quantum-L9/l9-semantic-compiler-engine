@@ -322,7 +322,8 @@ def _adapters(manifest: Mapping[str, Any]) -> Any:
         return _unresolved("the ProductManifest declares no adapters")
     rows = []
     for group in ("inbound", "outbound", "provider", "integration"):
-        for a in adapters.get(group) or []:
+        entries = adapters.get(group)
+        for a in entries if isinstance(entries, list) else []:
             if isinstance(a, Mapping):
                 rows.append(
                     {

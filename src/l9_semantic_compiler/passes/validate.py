@@ -19,7 +19,7 @@ from .conformance import REPOSITORY_STRUCTURE_REALIZED
 
 # Interpreter for the canonical ``l9.schema-definition/v1`` dialect used by Quantum-L9/.github
 # schema artifacts (ProductTopology, projection artifact, composed projection, compiler receipt).
-_SEMANTIC_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}\Z")
+_SEMANTIC_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 # A ProductManifest may be a compilation subject only as the proof-carrying realization it claims
 # to be (l9.schema/product-manifest@1 `required`, resolved_manifest_gate rule; ADR-008). Compiling

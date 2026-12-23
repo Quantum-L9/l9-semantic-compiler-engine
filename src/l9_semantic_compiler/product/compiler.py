@@ -2722,7 +2722,8 @@ _TOPOLOGY_REFERENCE_LISTS = (
     "purpose.capability_refs",
     "capabilities.forbidden",
 )
-# Iterated as they are, here or by a later stage, so a number there is refused. An entry's contract_refs are iterated too.
+# Iterated as they are, so a number there is refused. A list this stage judges and leaves unresolved, such
+# as a port or adapter group, is not among them. An entry's contract_refs are iterated too.
 _LISTS = {
     "product-topology": (
         *_TOPOLOGY_REFERENCE_LISTS,
@@ -2730,16 +2731,9 @@ _LISTS = {
         "contracts.produced",
         "consumption.forbidden_consumption_modes",
         "identity.identity_contract_refs",
-        "state.state_semantic_refs",
         "unknowns.material",
         "conformance.required_classes",
         "conformance.profile_refs",
-        "conformance.fixture_case_refs",
-        "interfaces.public_programmatic_surfaces",
-        "adapters.inbound",
-        "adapters.outbound",
-        "adapters.provider",
-        "adapters.integration",
     ),
     "repository-spec": (
         "unknowns.material",
