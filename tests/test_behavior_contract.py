@@ -44,7 +44,10 @@ def test_every_carried_byte_is_the_recorded_candidate_blob():
     assert PROVENANCE["source"]["authority_status"] == "candidate_not_admitted"
     for name, record in PROVENANCE["files"].items():
         raw = (base / name).read_bytes()
-        blob = hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()
+        # Git's own object name for the bytes, not a signature.
+        blob = hashlib.sha1(
+            b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+        ).hexdigest()
         assert (blob, sha256(raw)) == (record["git_blob_sha1"], record["sha256"])
     carried = {p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file()}
     assert carried == {*PROVENANCE["files"], "PROVENANCE.yaml"}
