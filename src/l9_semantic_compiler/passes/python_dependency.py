@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -88,6 +88,7 @@ from .python_node import (
     _docstring,
     _emit_module,
     _is_identifier,
+    misread_names,
     split_coordinate,
 )
 from .repository_operations import PYPROJECT_BINDING, render_pyproject
@@ -493,6 +494,24 @@ def _importable_names(directory: Path) -> set[str]:
     }
 
 
+def _replacing_files(directory: Path, generated: Collection[str]) -> list[str]:
+    """What product code has in *directory* that takes the place of a module in *generated*.
+
+    Python imports a package or an extension before ``<module>.py``, and a file system that folds case
+    holds only one of two names that differ in it. Generated module names are lower-case ASCII, so no
+    two of them do. The module's own path is judged by its content, where it is written.
+    """
+    if not directory.is_dir():
+        return []
+    return sorted(
+        found.name
+        for found in directory.iterdir()
+        if (found.is_dir() or found.suffix in (".py", ".pyc", ".so", ".pyd"))
+        and found.name.split(".")[0].casefold() in generated
+        and found.name not in {f"{module}.py" for module in generated}
+    )
+
+
 def _requires_minimum_python(declared: Any) -> bool:
     """Whether the declared ``requires_python`` itself excludes every older interpreter."""
     clauses = declared.split(",") if isinstance(declared, str) else []
@@ -540,6 +559,16 @@ def _generated_behaviors(
     if not described:
         return []
     ids = list(described)
+    misread = misread_names(ids)
+    if misread:
+        raise LoweringUnavailable(
+            "a generated public surface is exported by its id, and Python would read this id as another",
+            diagnostics={
+                "rule": SURFACE_ID_RULE,
+                "surfaces": list(misread),
+                "read_as": misread,
+            },
+        )
     unusable = [i for i in ids if not _is_identifier(i)]
     if unusable:
         raise LoweringUnavailable(
@@ -567,6 +596,12 @@ def _generated_behaviors(
         raise AmbiguousSemantics(
             "a generated public surface has the name of another member of the import package",
             diagnostics={"package": import_package, "surfaces": colliding},
+        )
+    replacing = _replacing_files(repo_root / directory, generated)
+    if replacing:
+        raise AmbiguousSemantics(
+            "product code would be imported instead of a generated behavior module",
+            diagnostics={"paths": [f"{directory}/{name}" for name in replacing]},
         )
     requires = (repository.get("packaging") or {}).get("requires_python")
     if not _requires_minimum_python(requires):

@@ -1079,6 +1079,77 @@ def test_product_source_at_a_generated_path_is_refused(tmp_path, authority, foun
     ]
 
 
+@pytest.mark.parametrize("bound", ["find", None], ids=["beside-find", "alone"])
+def test_an_id_python_would_read_as_another_is_refused(
+    tmp_path, authority, foundation, bound
+):
+    """Python normalizes an imported name to NFKC: both ids would be exported as ``find``."""
+    ligature = "\ufb01nd"
+    edits = _renamed(ligature)
+    rename = edits["topology"]
+
+    def topology(t: dict[str, Any]) -> None:
+        rename(t)
+        if bound:
+            t["interfaces"]["public_programmatic_surfaces"][1]["id"] = bound
+
+    def judge(d: dict[str, Any]) -> None:
+        d["operation"]["ref"] = bound or "coverage_judge"
+
+    edits["topology"] = topology
+    edits["contracts"]["coverage_judge"] = judge
+    stages = _stages(sbd.write_product(tmp_path, authority, **edits), foundation)
+    assert stages.implementation.realizable
+    with pytest.raises(LoweringUnavailable) as refused:
+        _package(stages)
+    assert refused.value.diagnostics["surfaces"] == [ligature]
+    assert refused.value.diagnostics["read_as"] == {ligature: "find"}
+
+
+def test_ids_that_differ_only_in_case_have_files_that_do_not(
+    tmp_path, authority, foundation
+):
+    """Two exports and two modules, on a file system that folds case too."""
+    edits = _renamed("Judge")
+    rename = edits["topology"]
+
+    def topology(t: dict[str, Any]) -> None:
+        rename(t)
+        t["interfaces"]["public_programmatic_surfaces"][1]["id"] = "judge"
+
+    edits["topology"] = topology
+    edits["contracts"]["coverage_judge"] = lambda d: d["operation"].update(ref="judge")
+    stages = _stages(sbd.write_product(tmp_path, authority, **edits), foundation)
+    emission = _package(stages).manifest["emission"]
+    paths = [b["path"] for b in emission["generated_behavior"]]
+    assert [b["surface"] for b in emission["generated_behavior"]] == ["judge", "Judge"]
+    assert len({p.casefold() for p in paths}) == 2
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Behavior_bump_counter.py",
+        "behavior_bump_counter/__init__.py",
+        "behavior_bump_counter.cpython-312-x86_64-linux-gnu.so",
+    ],
+)
+def test_product_code_that_would_replace_a_generated_module_is_refused(
+    tmp_path, authority, foundation, name
+):
+    """One file where case is folded, or a package or extension Python imports before the module."""
+
+    def source(root: Path) -> None:
+        path = root / f"src/{PACKAGE}/{name}"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("")
+
+    product = sbd.write_product(tmp_path, authority, source=source)
+    with pytest.raises(AmbiguousSemantics) as refused:
+        _package(_stages(product, foundation))
+    assert refused.value.diagnostics["paths"] == [f"src/{PACKAGE}/{name.split('/')[0]}"]
+
+
 def test_a_called_port_without_an_implementation_is_still_the_consumers(
     tmp_path, authority, foundation
 ):
