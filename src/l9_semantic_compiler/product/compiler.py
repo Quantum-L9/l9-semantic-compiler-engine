@@ -170,6 +170,7 @@ from .stage_validation import (
     profile_from_lock,
     registry_from_lock,
     resolve_stage_outcomes,
+    stage_profile_failures,
 )
 from .topology_semantics import consumed_label, topology_semantics
 
@@ -377,6 +378,9 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
 # the outputs it had when its revision was current. The pattern-derivation loader replays its own two
 # catalogs where they are byte-identical (passes/pattern_port_obligations.py REPLAY_REVISIONS); what
 # it derives is evidence beside the build, never one of those outputs.
+# The stage catalogs have a second reader, the stage
+# loader, which does load them from a lock coherent at 88f6f96c, where their bytes are identical
+# (engine/solver_profile.py SOLVER_PROFILE_REPLAY_REVISIONS). That gives stage verdicts, not outputs.
 _REPLAY_UNPINNED_CATALOGS = {
     revision: frozenset(
         {
@@ -3150,8 +3154,10 @@ def compile_product(
         resolved_contracts=target_contracts,
         candidate=topology_inputs,
     )
+    stage_registry = registry_from_lock(lock, lock_root)
+    stage_profile_unloaded = stage_profile_failures(lock, stage_registry)
     stage_verdicts = judge_product_build(
-        registry_from_lock(lock, lock_root),
+        stage_registry,
         gate=required_checks,
         conformance_record=conformance_compilation.record,
         provider_record=topology_facts.provider_compatibility,
@@ -3171,6 +3177,7 @@ def compile_product(
         not failed_checks
         and not stage_resolution.blocking
         and not topology_facts.unresolved
+        and not stage_profile_unloaded
     )
     # Every failed exception requirement is named, and so is every obligation the claimed exception's
     # effective law would leave unmet, so an unbound claim never hides a second defect.
@@ -3198,6 +3205,7 @@ def compile_product(
         + [f"resolved_manifest_gate:{name}" for name in failed_checks]
         + list(stage_resolution.failure_names)
         + list(topology_facts.unresolved)
+        + list(stage_profile_unloaded)
         + [f"product_kind_exception:{name}" for name in exception_failures]
         + [
             f"product_kind_exception:effective_obligation:{name}"
