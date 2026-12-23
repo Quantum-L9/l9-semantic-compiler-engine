@@ -63,10 +63,15 @@ _DERIVATION_GROUP = frozenset({*PATTERN_DERIVATION_CATALOG_PINS, IR_SCHEMA_CATAL
 class TopologySemantics:
     pattern_obligations: dict[str, Any]
     provider_compatibility: dict[str, Any]
-    # What keeps the product unresolved: ``topology_input:<code>:<where>`` for every refusal, each of
-    # which makes the topology invalid, and ``pattern_role_refs_undecided:<reason>`` when a declared
-    # role could be neither placed nor refused. Empty without the candidate.
-    unresolved: tuple[str, ...]
+    # ``topology_input:<code>:<where>`` for every refusal; each makes the topology invalid.
+    refusals: tuple[str, ...]
+    # ``pattern_role_refs_undecided:<reason>`` when a declared role is neither placed nor refused.
+    undecided: tuple[str, ...] = ()
+
+    @property
+    def unresolved(self) -> tuple[str, ...]:
+        """What keeps the product unresolved; empty without the candidate."""
+        return (*self.refusals, *self.undecided)
 
 
 def topology_semantics(
@@ -90,7 +95,8 @@ def topology_semantics(
     return TopologySemantics(
         obligations,
         providers,
-        (*(f"topology_input:{r['code']}:{r['at']}" for r in refused), *undecided),
+        tuple(f"topology_input:{r['code']}:{r['at']}" for r in refused),
+        tuple(undecided),
     )
 
 
