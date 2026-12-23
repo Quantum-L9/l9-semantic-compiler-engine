@@ -36,8 +36,10 @@ Semantic Foundation v3.62.0 (`218057b0`).
    passes only when no ceiling applies, every query passes and decision 8 leaves nothing open.
 4. **The binding is read from the admitted catalog entry.** Identity, admission and qualification
    are not arguments and not constants. A capability counts as resolved only with status `provided`,
-   a vendor citation and an executed runtime qualification, the way `l9.binding/provider/mongodb@1`
-   records a fact. The entry must also name the version and an artifact digest the compiler pins.
+   a vendor basis and citations, recorded the way `l9.binding/provider/mongodb@1` records a fact, and
+   a runtime qualification that was executed and passed. The basis is `vendor_statement`, or
+   `inference_from_vendor_statements` with its `inference`; every citation has an `https` URL and a
+   quote. The entry must also name the version and an artifact digest the compiler pins.
    Anything else is a named gap.
 5. **An unqualified binding narrows every query and law result to `unknown`**, with the typed reason
    `binding_capability_unknown` or `binding_provider_unresolved`. The solver still runs. Its raw
@@ -72,9 +74,12 @@ Semantic Foundation v3.62.0 (`218057b0`).
 - A lock without the binding entry (every revision before v3.62.0) keeps `solver_unregistered`.
 - When the owner qualifies the binding, verdicts become live from the catalog alone, if the entry
   records the qualification in the shape decision 4 reads. The admitted catalog has no example of an
-  executed runtime qualification or of an artifact digest, so the names
-  `runtime_qualification_obligation.status: executed` and `provider.artifact_digest` are the
-  compiler's reading. Another shape stays a gap, never a pass.
+  executed runtime qualification or of an artifact digest, so
+  `runtime_qualification_obligation: {status: executed, verdict: pass}` and
+  `provider.artifact_digest` are the compiler's reading. `mongodb@1` keeps the qualification out of
+  the fact, and the Foundation records an executed one as a receipt with a `verdict`
+  (`technology_capabilities.yaml` `runtime_receipt`), but no text says where a validation binding
+  names that receipt. Another shape or outcome stays a gap, never a pass.
 - `result_narrowing`, which Foundation check RC-049 permits a binding to declare, is refused here
   until an admitted entry uses it.
 

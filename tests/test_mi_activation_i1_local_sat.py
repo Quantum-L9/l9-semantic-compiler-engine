@@ -225,44 +225,77 @@ def test_the_admitted_entry_is_not_qualified_and_says_what_is_missing():
     assert "artifact digest" in qualification["requires"][1]
 
 
+def _capability(**fields):
+    """One capability of the TEST-ONLY entry with *fields* changed; None removes one."""
+
+    def change(entry):
+        fact = entry["required_capabilities"]["returns_model_on_sat"]
+        fact |= fields
+        for field in [name for name, value in fields.items() if value is None]:
+            del fact[field]
+
+    return change
+
+
+_CITED = {"url": "https://example.invalid/", "quote": "TEST-ONLY"}
+_CAPABILITY_GAPS = {
+    "capability_unknown": [_capability(status="unknown"), _capability(status=None)],
+    "capability_not_provided": [_capability(status="not_provided")],
+    "capability_without_vendor_fact_basis": [
+        _capability(fact_basis=basis)
+        for basis in (None, "none", "unknown", "", ["vendor_statement"])
+    ]
+    # An inferred fact states its inference.
+    + [_capability(fact_basis="inference_from_vendor_statements")],
+    "capability_without_vendor_citation": [
+        _capability(citations=citations)
+        for citations in (
+            None,
+            [],
+            ["none"],
+            "https://example.invalid/",
+            [{}],
+            [{**_CITED, "quote": " "}],
+            [{**_CITED, "url": "none"}],
+            [{**_CITED, "url": "http://example.invalid/"}],
+            [_CITED, "none"],
+        )
+    ],
+    "capability_without_executed_runtime_qualification": [
+        _capability(runtime_qualification_obligation=recorded)
+        for recorded in (None, ["executed"], {"status": "not_executed"})
+    ],
+    "capability_without_passing_runtime_qualification": [
+        _capability(runtime_qualification_obligation={"status": "executed", **recorded})
+        for recorded in (
+            {},
+            {"result": "failed"},
+            {"result": "pass"},
+            {"verdict": "fail"},
+            {"verdict": True},
+            {"verdict": "pass", "result": "failed"},
+        )
+    ],
+}
+
+
+def test_an_inferred_fact_that_states_its_inference_is_a_vendor_basis():
+    """As ``l9.binding/provider/mongodb@1`` records ``snapshot_isolation``."""
+    catalog = authority.unadmitted_qualified_catalog()
+    _capability(fact_basis="inference_from_vendor_statements", inference="TEST-ONLY")(
+        authority.entry_of(catalog)
+    )
+    assert LocalSATBinding.from_catalog(catalog, authority.laws_solver()).gaps() == []
+
+
 @pytest.mark.parametrize(
     ("change", "gap", "reason"),
     [
-        (
-            lambda e: e["required_capabilities"]["returns_model_on_sat"].update(
-                status="unknown"
-            ),
-            "capability_unknown",
-            BINDING_CAPABILITY_UNKNOWN,
-        ),
-        (
-            lambda e: e["required_capabilities"]["returns_model_on_sat"].update(
-                status="not_provided"
-            ),
-            "capability_not_provided",
-            BINDING_CAPABILITY_UNKNOWN,
-        ),
-        (
-            lambda e: e["required_capabilities"]["returns_model_on_sat"].pop(
-                "citations"
-            ),
-            "capability_without_vendor_citation",
-            BINDING_CAPABILITY_UNKNOWN,
-        ),
-        (
-            lambda e: e["required_capabilities"]["returns_model_on_sat"][
-                "runtime_qualification_obligation"
-            ].update(status="not_executed"),
-            "capability_without_executed_runtime_qualification",
-            BINDING_CAPABILITY_UNKNOWN,
-        ),
-        (
-            lambda e: e["required_capabilities"]["returns_model_on_sat"].update(
-                runtime_qualification_obligation=["executed"]
-            ),
-            "capability_without_executed_runtime_qualification",
-            BINDING_CAPABILITY_UNKNOWN,
-        ),
+        *[
+            (change, gap, BINDING_CAPABILITY_UNKNOWN)
+            for gap, changes in _CAPABILITY_GAPS.items()
+            for change in changes
+        ],
         (
             lambda e: e["provider"].update(version="UNRESOLVED"),
             "provider_version_unresolved",

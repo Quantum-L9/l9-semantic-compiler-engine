@@ -115,6 +115,9 @@ _RELIED_ON_CAPABILITIES = (
     "reports_unknown_on_resource_limit",
     "returns_model_on_sat",
 )
+_QUALIFICATION_KEYS = frozenset(
+    {"probe_id", "deployment_profiles", "status", "verdict"}
+)
 # Keys through which a binding would state its own SAT, UNSAT or verdict meaning (Foundation RC-049).
 _REINTERPRETING_KEYS = frozenset(
     {
@@ -250,28 +253,16 @@ class LocalSATBinding:
     def gaps(self) -> list[dict[str, str]]:
         """What still keeps the binding ``incompatible_until_resolved``; empty when qualified.
 
-        A capability is resolved the way ``l9.binding/provider/mongodb@1`` records a fact: status
-        ``provided``, at least one vendor citation, and an executed runtime qualification. Any
-        other value, or a shape this does not recognise, stays a gap.
+        A capability needs status ``provided`` and a vendor citation, recorded the way
+        ``l9.binding/provider/mongodb@1`` records a fact, and a runtime qualification that was
+        executed and passed. Any other value, or a shape this does not recognise, stays a gap.
         """
         out: list[dict[str, str]] = []
         capabilities = (self.entry or {}).get("required_capabilities") or {}
         for name, fact in sorted(capabilities.items()):
-            fact = fact if isinstance(fact, Mapping) else {}
-            qualification = fact.get("runtime_qualification_obligation")
-            if not isinstance(qualification, Mapping):
-                qualification = {}
-            if fact.get("status") == "not_provided":
-                gap = "capability_not_provided"
-            elif fact.get("status") != "provided":
-                gap = "capability_unknown"
-            elif not fact.get("citations") or fact.get("fact_basis") in (None, "none"):
-                gap = "capability_without_vendor_citation"
-            elif qualification.get("status") != "executed":
-                gap = "capability_without_executed_runtime_qualification"
-            else:
-                continue
-            out.append({"subject": f"required_capabilities.{name}", "gap": gap})
+            gap = _capability_gap(fact if isinstance(fact, Mapping) else {})
+            if gap is not None:
+                out.append({"subject": f"required_capabilities.{name}", "gap": gap})
         version = self._provider().get("version")
         if version != Z3_PINNED_VERSION:
             out.append(
@@ -335,6 +326,47 @@ class LocalSATBinding:
                 },
             }
         return out
+
+
+def _text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _capability_gap(fact: Mapping[str, Any]) -> str | None:
+    """Why the recorded *fact* does not establish its capability, or None."""
+    if fact.get("status") == "not_provided":
+        return "capability_not_provided"
+    if fact.get("status") != "provided":
+        return "capability_unknown"
+    basis = fact.get("fact_basis")
+    if basis != "vendor_statement" and not (
+        basis == "inference_from_vendor_statements" and _text(fact.get("inference"))
+    ):
+        return "capability_without_vendor_fact_basis"
+    citations = fact.get("citations")
+    if (
+        not isinstance(citations, list)
+        or not citations
+        or not all(
+            isinstance(c, Mapping)
+            and _text(c.get("url"))
+            and c["url"].startswith("https://")
+            and _text(c.get("quote"))
+            for c in citations
+        )
+    ):
+        return "capability_without_vendor_citation"
+    qualification = fact.get("runtime_qualification_obligation")
+    if (
+        not isinstance(qualification, Mapping)
+        or qualification.get("status") != "executed"
+    ):
+        return "capability_without_executed_runtime_qualification"
+    # No admitted field records the outcome here. ``verdict: pass`` is how the Foundation's runtime
+    # receipt states one, and a key outside this shape may state another.
+    if qualification.get("verdict") != PASS or set(qualification) - _QUALIFICATION_KEYS:
+        return "capability_without_passing_runtime_qualification"
+    return None
 
 
 def _entry_problems(entry: Mapping[str, Any], solver: StageSolver) -> list[str]:

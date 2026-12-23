@@ -136,7 +136,10 @@ def unadmitted_qualified_catalog() -> dict:
             "status": "provided",
             "fact_basis": "vendor_statement",
             "citations": [{"url": "https://example.invalid/", "quote": "TEST-ONLY"}],
-            "runtime_qualification_obligation": {"status": "executed"},
+            "runtime_qualification_obligation": {
+                "status": "executed",
+                "verdict": "pass",
+            },
         }
     entry["provider"] |= {
         "version": Z3_PINNED_VERSION,
