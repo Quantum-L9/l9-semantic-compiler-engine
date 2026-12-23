@@ -932,6 +932,46 @@ def test_a_field_the_candidate_does_not_list_is_permitted_and_recorded(
     assert not listed & {field for fields in recorded.values() for field in fields}
 
 
+@pytest.mark.parametrize(
+    ("prohibited", "result", "named"),
+    [
+        (["postgresql"], PASS, []),
+        (["MongoDB"], UNKNOWN, []),
+        (["l9.binding/provider/mongodb@1"], UNKNOWN, []),
+        (["MongoDB Atlas", "postgresql"], PASS, ["MongoDB Atlas"]),
+        (["mongodb@1"], PASS, ["mongodb@1"]),
+        (
+            [
+                "l9.binding/provider/mongodb@2",
+                "provider_becomes_state_semantic_owner",
+            ],
+            PASS,
+            [
+                "l9.binding/provider/mongodb@2",
+                "provider_becomes_state_semantic_owner",
+            ],
+        ),
+    ],
+)
+def test_a_listed_text_that_names_no_registered_provider_is_recorded(
+    tmp_path, candidate, prohibited, result, named
+):
+    """Recorded, and no verdict: every committed product prohibits roles in this list too."""
+    args = _state(tmp_path)
+
+    def mutate(topology):
+        topology["providers"]["prohibited"] = prohibited
+        topology["providers"]["allowed"].append("Some Cloud")
+
+    _declare(args, mutate=mutate)
+    product = compile_product(**args, topology_inputs=candidate)
+    assert product.provider_compatibility["unregistered_names"] == {
+        "allowed": ["Some Cloud"],
+        "prohibited": named,
+    }
+    assert _stage(product).result == result
+
+
 def test_a_product_without_a_provider_is_not_applicable_and_not_blocked(
     tmp_path, candidate
 ):

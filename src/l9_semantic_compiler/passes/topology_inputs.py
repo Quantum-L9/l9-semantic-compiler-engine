@@ -456,6 +456,16 @@ class _Providers:
         providers = _mapping(self.topology.get("providers"))
         self.allowed = self._provider_list(providers.get("allowed"))
         self.prohibited = self._provider_list(providers.get("prohibited"))
+        # Said, never judged: ``prohibited`` also holds roles that no provider may take, as text, so
+        # an unregistered name shows neither that a provider is meant nor that none is.
+        self.unregistered = {
+            key: [
+                name
+                for name in self._given_names(providers.get(key))
+                if _name(name) not in self.authority.provider_names
+            ]
+            for key in ("allowed", "prohibited")
+        }
         degradation = _mapping(self.topology.get("runtime")).get(
             "degradation_contract_refs"
         )
@@ -464,12 +474,15 @@ class _Providers:
         ]
 
     @staticmethod
-    def _provider_list(value: Any) -> set[str | None]:
+    def _given_names(value: Any) -> list[str]:
         names = (
             entry.get("provider") if isinstance(entry, Mapping) else entry
             for entry in _list(value)
         )
-        return {_name(name) for name in names} - {None}
+        return [name for name in names if _text(name)]
+
+    def _provider_list(self, value: Any) -> set[str | None]:
+        return {_name(name) for name in self._given_names(value)}
 
     def refuse(self, code: str, at: Any) -> None:
         refusal = {"code": code, "at": at}
@@ -756,6 +769,7 @@ def resolve_providers(
         "entries": entries,
         "not_applicable": not_applicable,
         "unjudged": providers.unjudged,
+        "unregistered_names": providers.unregistered,
         "port_capabilities_unjudged": sorted(
             ref
             for ref, port in providers.ports.items()
