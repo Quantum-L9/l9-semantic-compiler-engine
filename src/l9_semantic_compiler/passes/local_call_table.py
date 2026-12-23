@@ -147,8 +147,11 @@ def _assertion_blockers(assertion: Mapping[str, Any]) -> list[str]:
         or _mapping(assertion.get("target")).get("kind") == "group"
     ):
         return ["local_call_has_no_result_contract_or_group"]
-    if predicate not in _PREDICATES:
+    if not isinstance(predicate, str) or predicate not in _PREDICATES:
         return ["local_call_has_no_such_predicate"]
+    if predicate not in OPERAND_FREE and "operand" not in assertion:
+        # The fixture-IR rules refuse an operand too many, never a missing one.
+        return ["local_call_operand_not_declared"]
     operand = assertion.get("operand")
     if not value_references(operand):
         return []
@@ -170,18 +173,19 @@ def inexpressible(case: Mapping[str, Any], bindings: Mapping[str, str]) -> list[
     reasons: list[str] = []
     if when.get("mode") == "parallel":
         reasons.append("local_call_has_no_parallel_group")
-    reasons.extend(
-        _STEP_KIND_BLOCKERS[s["kind"]]
-        for s in setup
-        if s.get("kind") in _STEP_KIND_BLOCKERS
-    )
+    # A kind or operation that is not a string is left to the fixture-IR shape, which refuses it.
+    kinds = [str(s.get("kind")) for s in setup]
+    reasons.extend(_STEP_KIND_BLOCKERS[k] for k in kinds if k in _STEP_KIND_BLOCKERS)
     observations = _mappings(expect.get("observations"))
     if observations:
         reasons.append("local_call_has_no_observation_surface")
     if any("context" in holder for holder in [*setup, when, *calls, *observations]):
         reasons.append("local_call_has_no_invocation_context")
-    steps = [s for s in setup if s.get("kind") not in _STEP_KIND_BLOCKERS] + calls
-    if any(s.get("operation") not in bindings for s in steps):
+    steps = [
+        s for s, k in zip(setup, kinds, strict=True) if k not in _STEP_KIND_BLOCKERS
+    ] + calls
+    operations = [s.get("operation") for s in steps]
+    if any(isinstance(o, str) and o not in bindings for o in operations):
         reasons.append("local_call_binding_not_declared")
     if not all(_request_expressible(s.get("request")) for s in steps):
         reasons.append("local_call_request_not_expressible")

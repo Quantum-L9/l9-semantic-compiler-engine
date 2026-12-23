@@ -54,7 +54,8 @@ is the semantic digest the conformance IR's `subject.fixture_ir_digest` binds.
 - **Driver.** New optional RepositorySpec field `repository_structure.conformance_driver`
   (`module:factory`), checked statically by `resolve_driver_factory` and never imported. A required
   closure without one is refused (`conformance_driver_not_declared`), because the rendered suite
-  cannot execute without it.
+  cannot execute without it. **Replaced for a dependency that declares conformance cases** by
+  [ADR-0014](0014-dependency-conformance-closure.md), decision 2: its suite has no driver.
 - **Source revision.** `--source-revision` is required for a required closure
   (`source_revision_not_supplied`). The closure binds the exact source the caller compiled.
 - **Admission candidates.** One candidate per `conformance.required_classes` entry, scoped by
@@ -137,7 +138,8 @@ Additive; nothing above changes for `product.kind: node`.
   - otherwise lowers the product (Stages 13-14) under its binding and refuses on any realization
     blocker (stage `implementation`);
   - refuses `--birth-ready` (stage `birth_ready`), because ADR-0010 acceptance is defined over a
-    node artifact.
+    node artifact. **Replaced for a dependency that declares conformance cases** by
+    [ADR-0014](0014-dependency-conformance-closure.md), decision 8.
 - **Required conformance is unchanged.** When `final_conformance_required` is true the closure is
   still built in full or refused, for every kind; it is never omitted.
 - **No dependency binding is admitted here.** The only dependency binding is a test-only fixture,
