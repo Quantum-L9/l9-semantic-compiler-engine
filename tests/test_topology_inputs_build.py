@@ -18,6 +18,7 @@ import yaml
 from test_implementation import _BINDING, _compile, _rewrite_topology, _state
 
 from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.errors import (
     InvalidRequest,
     InvalidSpec,
@@ -69,6 +70,9 @@ ENTRY = {
     "deployment_profile": "replica_set",
     "server_version": "9.0",
 }
+
+
+DERIVATION_GROUP = sorted([*PATTERN_DERIVATION_CATALOG_PINS, IR_SCHEMA_CATALOG])
 
 
 def _git(root: Path, *argv: str) -> str:
@@ -223,6 +227,50 @@ def test_output_that_read_candidate_fields_is_labelled_and_refused_by_consumers(
     write_implementation_build(built, tmp_path / "out")
     with pytest.raises(UnsatisfiedPrecondition):
         verify_implementation_build(tmp_path / "out")
+
+
+@pytest.mark.parametrize(
+    ("declared", "named"),
+    [
+        (
+            {"entry": {"deployment_profile": "standalone"}},
+            "stage_verdict:provider_bindings",
+        ),
+        (
+            {"entry": {"server_version": 9.0}},
+            f"topology_input:server_version_invalid:{PROVIDER_ADAPTER}",
+        ),
+        (
+            {"mutate": lambda t: _port(t, STORE).update(pattern_role_refs=["junk"])},
+            f"topology_input:pattern_role_ref_invalid:{STORE}",
+        ),
+        (
+            {"without": True},
+            "pattern_role_refs_undecided:optional_source_group_absent:"
+            + ",".join(DERIVATION_GROUP),
+        ),
+    ],
+    ids=["incompatible", "invalid_input", "invalid_role", "undecided_role"],
+)
+def test_a_manifest_that_names_a_candidate_decision_is_labelled(
+    tmp_path, candidate, declared, named
+):
+    args = _state(tmp_path)
+    if declared.pop("without", False):
+        _without(args, DERIVATION_GROUP)
+    _declare(args, **declared)
+    default = compile_product(**args).product_manifest
+    manifest = compile_product(**args, topology_inputs=candidate).product_manifest
+    assert "pending_admission" not in default
+    assert named in manifest["unresolved"]
+    assert manifest["pending_admission"] == candidate.label
+    # The label is content: the digest covers it. Nothing else moves but what the candidate named.
+    unsealed = {k: v for k, v in manifest.items() if k != "manifest_digest"}
+    assert manifest["manifest_digest"] == digest(unsealed)
+    added = ("pending_admission", "manifest_digest", "unresolved")
+    assert {k: v for k, v in manifest.items() if k not in added} == {
+        k: v for k, v in default.items() if k not in added
+    }
 
 
 def test_the_gate_changes_nothing_for_a_topology_that_declares_no_candidate_field(
@@ -502,9 +550,6 @@ def test_an_ir_the_pinned_schema_rejects_is_never_placed(tmp_path, candidate):
     assert found["derivation"]["status"] == "unresolved"
     assert len(found["derivation"]["undecided_roles"]) == 2
     assert found["placements"] == []
-
-
-DERIVATION_GROUP = sorted([*PATTERN_DERIVATION_CATALOG_PINS, IR_SCHEMA_CATALOG])
 
 
 def _without(args: dict, names) -> dict:

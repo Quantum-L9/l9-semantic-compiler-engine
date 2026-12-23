@@ -116,6 +116,7 @@ HARD_REQUIREMENTS_DECLARED = "hard_requirements_declared"
 # Evidence name -> the gate check it reports, where a validator uses a narrower name on purpose.
 _EVIDENCE_GATE_CHECK = {HARD_REQUIREMENTS_DECLARED: "hard_requirements_resolved"}
 PROVIDER_INDEPENDENCE = "provider_bindings_admissible"
+PROVIDER_STAGE = "provider_bindings"
 PROVIDER_COMPATIBILITY = "provider_compatibility"
 BLK_1 = "BLK-1"
 BINDING_CATALOG = "binding_catalog.yaml"
@@ -244,7 +245,7 @@ _VALIDATORS = {
     "fixtures": _fixtures_verdict,
     "architecture": _gate_verdict,
     "ports": _gate_verdict,
-    "provider_bindings": provider_bindings_verdict,
+    PROVIDER_STAGE: provider_bindings_verdict,
     "conformance": _conformance_verdict,
     "product_manifest": _gate_verdict,
     "implementation": _not_executed_verdict,

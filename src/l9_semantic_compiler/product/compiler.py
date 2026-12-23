@@ -165,6 +165,7 @@ from ..passes.workflow_lowering import (
 )
 from ..repo_contracts import REPO_CONTRACTS_FILE
 from .stage_validation import (
+    PROVIDER_STAGE,
     judge_product_build,
     profile_from_lock,
     registry_from_lock,
@@ -3197,6 +3198,15 @@ def compile_product(
         + [f"authority_lock:{failure}" for failure in lock_failures]
     )
 
+    # Under the topology-inputs gate only: a manifest whose unresolved set names a decision made from
+    # the candidate fields is candidate output and says so. Stage 11 blocks on its own only through
+    # the candidate record (its admitted failure is a named gate check). Otherwise nothing candidate
+    # enters the manifest, and it is the document it is without the gate.
+    names_candidate_decision = topology_inputs is not None and bool(
+        topology_facts.unresolved or PROVIDER_STAGE in stage_resolution.newly_named
+    )
+    topology_inputs_label = consumed_label(t, topology_inputs)
+
     manifest_product = {"id": product_id, "kind": kind, "archetype_ref": archetype}
     if exception_declared:
         # The exact declared exception coordinate is preserved whenever the topology declares one.
@@ -3326,6 +3336,11 @@ def compile_product(
                 else None
             ),
         },
+        **(
+            {"pending_admission": topology_inputs_label}
+            if names_candidate_decision
+            else {}
+        ),
         "resolved_manifest_gate": required_checks,
         "unresolved": manifest_unresolved,
         # Stage-classified records exist only when there is a material unknown to classify. A
@@ -3362,7 +3377,7 @@ def compile_product(
         stage_qualification=stage_resolution.record(),
         pattern_obligations=topology_facts.pattern_obligations,
         provider_compatibility=topology_facts.provider_compatibility,
-        topology_inputs_label=consumed_label(t, topology_inputs),
+        topology_inputs_label=topology_inputs_label,
         workflow_lowering=workflow_lowering,
     )
 
