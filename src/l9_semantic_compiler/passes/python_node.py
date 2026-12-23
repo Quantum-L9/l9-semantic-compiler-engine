@@ -13,6 +13,11 @@ renders it deterministically. The binding fixes what is generated; this module o
   exactly the IR's consequential actions;
 * ``forbidden_action`` -> never allowed and never registered.
 
+``l9.binding/python-gate-node@2`` (a candidate, read only under the behavior-contract gate) adds
+generated behavior. An action whose behavior contract is lowered by ``passes/python_behavior.py`` is
+registered here as a handler that binds the verified packet to that callable and returns its value;
+the port objects it calls are injected at the composition root (docs/adr/0019).
+
 Nothing here writes product behavior. An obligation the IR and the product's declared source
 coordinates do not determine is refused with the exact missing coordinate, never guessed.
 Generated source is built as a structured target payload and rendered through ``ast``: every
@@ -26,12 +31,15 @@ import ast
 import keyword
 import re
 import sys
+import unicodedata
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from ..engine.canonical import digest
 from ..engine.errors import (
     AmbiguousSemantics,
+    InvalidTargetBinding,
     LoweringUnavailable,
     RenderFailed,
     UnresolvedReference,
@@ -327,7 +335,26 @@ def package_name(product_ref: str) -> str:
 # kind is admitted (Quantum-L9/.github v3.30.0 RELEASE_VALIDATION; ADR-027) and
 # l9.binding/python-gate-node@1 maps no behavior construct, so the table is empty by authority,
 # not by omission: an entry added without both would generate behavior no semantics determine.
-SUPPORTED_BEHAVIOR_KINDS: Mapping[str, Any] = {}
+SUPPORTED_BEHAVIOR_KINDS: Mapping[str, str] = {}
+# The kinds a candidate authority adds, only for a caller that hands over lowered behaviors, which only
+# the pending-admission gate produces: kind -> the binding a target binding must map it to.
+CANDIDATE_BEHAVIOR_KINDS: Mapping[str, str] = {
+    "l9.behavior-contract/v1": "l9.binding/python-behavior@1"
+}
+# The text of each target binding whose generated behavior this module composes: the digest of its maps
+# and rules. The maps are prose, so a text that differs is refused until it is checked again here.
+IMPLEMENTED_BEHAVIOR_TARGETS: Mapping[str, str] = {
+    "l9.binding/python-gate-node@2": "sha256:62eb3ad20f893a4cf8dbd0520ef1221f4912c94776b607510e4e7d995c78bab5"
+}
+# binding_catalog.yaml maps.behavior_context: the packet fields a behavior context may be read from.
+_PACKET_FIELDS = frozenset(
+    {
+        "tenant.org_id",
+        "tenant.actor",
+        "header.timeout_ms",
+        "header.idempotency_key",
+    }
+)
 
 
 def behavior_dependencies(ir: Mapping[str, Any]) -> list[dict]:
@@ -349,14 +376,22 @@ def _refuse_undetermined_behavior(
     ir: Mapping[str, Any],
     binding: Mapping[str, Any],
     behavior_contracts: Sequence[Mapping[str, Any]],
+    behaviors: Mapping[str, Mapping[str, Any]] | None,
 ) -> None:
     """Refuse every generable action behavior whose Python lowering is not determined.
 
-    Generable behavior is lowered only for a behavior-contract kind in
-    ``SUPPORTED_BEHAVIOR_KINDS``. A generable action is never re-routed to a bound implementation:
-    the refusal names each action, its contract coordinate and digest, the binding, and exactly
-    what is missing, so the owner of the missing semantics is identifiable.
+    Generable behavior is lowered only for a behavior-contract kind in ``SUPPORTED_BEHAVIOR_KINDS``,
+    or in ``CANDIDATE_BEHAVIOR_KINDS`` when *behaviors* hands over its lowering, and only under a
+    target binding that maps generated behavior to that kind's binding. A generable action is never
+    re-routed to a bound implementation: the refusal names each action, its contract coordinate and
+    digest, the binding, and exactly what is missing, so the owner of the missing semantics is
+    identifiable.
     """
+    kinds = {
+        **SUPPORTED_BEHAVIOR_KINDS,
+        **(CANDIDATE_BEHAVIOR_KINDS if behaviors is not None else {}),
+    }
+    mapped = (binding.get("maps") or {}).get("generated_behavior")
     digests = {e["ref"]: e["digest"] for e in behavior_contracts}
     generable = [
         a
@@ -373,7 +408,16 @@ def _refuse_undetermined_behavior(
             missing.append("behavior_contract_ref")
         elif ref not in digests:
             missing.append("provenance.behavior_contracts entry")
-        missing.append("admitted behavior-contract kind with a Python lowering")
+        lowered = (behaviors or {}).get(action["action_ref"]) or {}
+        if (
+            lowered.get("contract_ref") != ref
+            or lowered.get("contract_digest") != digests.get(ref)
+            or kinds.get(str(lowered.get("kind"))) != mapped
+            or mapped is None
+        ):
+            missing.append("admitted behavior-contract kind with a Python lowering")
+        if not missing:
+            continue
         refused.append(
             {
                 "action_ref": action["action_ref"],
@@ -382,6 +426,8 @@ def _refuse_undetermined_behavior(
                 "missing": missing,
             }
         )
+    if not refused:
+        return
     raise LoweringUnavailable(
         "generable action behavior is not determined for this target: no admitted "
         "behavior-contract kind has a Python lowering under this binding, and a generable "
@@ -391,10 +437,98 @@ def _refuse_undetermined_behavior(
             "binding_semantic_profile": (binding.get("target") or {}).get(
                 "semantic_profile"
             ),
-            "supported_behavior_kinds": sorted(SUPPORTED_BEHAVIOR_KINDS),
+            "supported_behavior_kinds": sorted(kinds),
             "actions": refused,
         },
     )
+
+
+def binding_text_digest(binding: Mapping[str, Any]) -> str:
+    """The digest of what a target binding states: its maps and its rules."""
+    return digest({"maps": binding.get("maps"), "rules": binding.get("rules")})
+
+
+def _behavior_context(binding: Mapping[str, Any]) -> list[list[str]]:
+    """``maps.behavior_context`` as [context field, packet field], each a field this lowering reads."""
+    declared = (binding.get("maps") or {}).get("behavior_context")
+    if (
+        not isinstance(declared, Mapping)
+        or not set(declared.values()) <= _PACKET_FIELDS
+    ):
+        raise InvalidTargetBinding(
+            "the target binding's behavior context names a packet field this lowering does not read",
+            diagnostics={
+                "binding_ref": binding.get("id"),
+                "behavior_context": declared,
+            },
+        )
+    return [[str(name), str(source)] for name, source in declared.items()]
+
+
+def _generated_inbound(
+    port: Mapping[str, Any],
+    routed: Sequence[Mapping[str, Any]],
+    adapters: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """One generated inbound port: every routed action is generable and one adapter is generated."""
+    if any(a["behavior"].get("disposition") != "generable" for a in routed):
+        raise UnsatisfiedPrecondition(
+            "a generated inbound port serves an action that is not generable",
+            diagnostics={"port_ref": port["port_ref"]},
+        )
+    generated = [
+        a["adapter_ref"]
+        for a in adapters
+        if a["realizes_port_ref"] == port["port_ref"]
+        and a["disposition"] == "generable"
+    ]
+    if len(generated) != 1:
+        raise AmbiguousSemantics(
+            "a generated inbound port needs exactly one generated inbound adapter",
+            diagnostics={"port_ref": port["port_ref"], "adapters": generated},
+        )
+    return {
+        "port_ref": port["port_ref"],
+        "adapter_ref": generated[0],
+        "actions": [a["action_ref"] for a in routed],
+    }
+
+
+def _behavior_payload(
+    actions: Sequence[Mapping[str, Any]],
+    behaviors: Mapping[str, Mapping[str, Any]],
+    binding: Mapping[str, Any],
+    generated_inbound: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """What the composition root needs of the generated behaviors: names, contracts and called ports."""
+    implemented = IMPLEMENTED_BEHAVIOR_TARGETS.get(str(binding.get("id")))
+    observed = binding_text_digest(binding)
+    if observed != implemented:
+        raise LoweringUnavailable(
+            "the target binding's maps and rules for generated behavior are not the ones this "
+            "lowering implements",
+            diagnostics={
+                "binding_ref": binding.get("id"),
+                "implemented": implemented,
+                "observed": observed,
+            },
+        )
+    lowered = [
+        dict(behaviors[a["action_ref"]])
+        for a in actions
+        if a["behavior"]["disposition"] == "generable"
+    ]
+    ports: dict[str, list[str]] = {}
+    for entry in lowered:
+        for port_ref, operations in entry["ports"]:
+            called = ports.setdefault(port_ref, [])
+            called += [o for o in operations if o not in called]
+    return {
+        "behavior": lowered,
+        "behavior_context": _behavior_context(binding),
+        "behavior_ports": [[ref, names] for ref, names in ports.items()],
+        "generated_inbound": [dict(entry) for entry in generated_inbound],
+    }
 
 
 def lower_python_node(
@@ -405,11 +539,14 @@ def lower_python_node(
     implementation_roots: Sequence[Any],
     ir_digest: str,
     compiler_version: str,
+    behaviors: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict:
     """The structured target payload for one Node package; refuses anything undetermined.
 
     *ir* must already be the validated, realizable Stage 14 output: this function executes its
-    dispositions and never reclassifies them.
+    dispositions and never reclassifies them. *behaviors* is the lowering of its generable actions
+    (``passes/python_behavior.py``), keyed by action; without it a generable action is refused. A node
+    without one has exactly the payload it had before generated behavior existed.
     """
     target = binding.get("target") or {}
     maps = binding.get("maps") or {}
@@ -439,13 +576,19 @@ def lower_python_node(
             "composition root is not generable", diagnostics={"root": dict(root)}
         )
     behavior_contracts = behavior_dependencies(ir)
-    _refuse_undetermined_behavior(ir, binding, behavior_contracts)
+    _refuse_undetermined_behavior(ir, binding, behavior_contracts, behaviors)
     inbound: list[dict] = []
+    generated_inbound: list[dict] = []
     for port_ref in [p["port_ref"] for p in ir["ports"] if p["direction"] == "inbound"]:
         routed = [a for a in actions if a["inbound_port_ref"] == port_ref]
         if not routed:
             continue
         port = ports[port_ref]
+        if port["disposition"] == "generable":
+            generated_inbound.append(_generated_inbound(port, routed, ir["adapters"]))
+            continue
+        # A bound port keeps its implementation and adapter for its bound actions only.
+        routed = [a for a in routed if a["behavior"].get("disposition") != "generable"]
         if port["disposition"] != "bound":
             raise UnsatisfiedPrecondition(
                 "inbound port routing actions is not bound",
@@ -502,7 +645,9 @@ def lower_python_node(
                 "actions": [a["action_ref"] for a in routed],
             }
         )
-    routed_all = [a for entry in inbound for a in entry["actions"]]
+    routed_all = [a for entry in inbound for a in entry["actions"]] + [
+        a["action_ref"] for a in actions if a["behavior"]["disposition"] == "generable"
+    ]
     if sorted(routed_all) != sorted(a["action_ref"] for a in actions):
         raise UnsatisfiedPrecondition(
             "not every ImplementationIR action reaches a bound inbound registration",
@@ -536,6 +681,11 @@ def lower_python_node(
         "forbidden_actions": forbidden,
         "behavior_contracts": behavior_contracts,
         "inbound": inbound,
+        **(
+            _behavior_payload(actions, behaviors, binding, generated_inbound)
+            if behaviors
+            else {}
+        ),
     }
 
 
@@ -591,8 +741,228 @@ def _docstring(text: str) -> ast.Expr:
     return ast.Expr(value=ast.Constant(value=text))
 
 
+_BOUND_ONLY_NOTE = (
+    "Product behavior is bound, not generated: each inbound implementation is injected by "
+    "the caller and its Gate handlers are registered by the product's own bound adapter.\n"
+)
+_GENERATED_NOTE = (
+    "The actions GENERATED_BEHAVIOR names run the behavior generated from their contracts; every\n"
+    "other action is bound to an injected implementation. The port objects generated behavior\n"
+    "calls are injected by the caller.\n"
+)
+
+
+def _handler_name(index: int) -> str:
+    return f"_handle_behavior_{index}"
+
+
+def _dotted_load(name: str, path: str) -> ast.expr:
+    """``name.path`` as attribute reads of a local."""
+    node: ast.expr = _name(name)
+    for part in path.split("."):
+        node = ast.Attribute(value=node, attr=part, ctx=ast.Load())
+    return node
+
+
+def _mapping_of_any(name: str) -> ast.expr:
+    return ast.Subscript(
+        value=_name(name),
+        slice=ast.Tuple(elts=[_name("str"), _name("Any")], ctx=ast.Load()),
+        ctx=ast.Load(),
+    )
+
+
+def _plain_function(
+    kind: type[ast.FunctionDef] | type[ast.AsyncFunctionDef],
+    name: str,
+    parameters: Sequence[tuple[str, ast.expr]],
+    returns: ast.expr,
+    body: list[ast.stmt],
+) -> ast.FunctionDef | ast.AsyncFunctionDef:
+    arguments = _no_args()
+    arguments.args = [ast.arg(arg=n, annotation=a) for n, a in parameters]
+    return kind(
+        name=name, args=arguments, body=body, decorator_list=[], returns=returns
+    )
+
+
+def _behavior_context_function(payload: Mapping[str, Any]) -> ast.stmt:
+    """``_behavior_context(packet)``: each context field from its packet field, absent without a value."""
+    fields = ast.Dict(
+        keys=[ast.Constant(value=name) for name, _ in payload["behavior_context"]],
+        values=[
+            _dotted_load("packet", source) for _, source in payload["behavior_context"]
+        ],
+    )
+    present = ast.DictComp(
+        key=_name("name"),
+        value=_name("value"),
+        generators=[
+            ast.comprehension(
+                target=ast.Tuple(
+                    elts=[
+                        ast.Name(id="name", ctx=ast.Store()),
+                        ast.Name(id="value", ctx=ast.Store()),
+                    ],
+                    ctx=ast.Store(),
+                ),
+                iter=ast.Call(
+                    func=_dotted_load("fields", "items"), args=[], keywords=[]
+                ),
+                ifs=[
+                    ast.Compare(
+                        left=_name("value"),
+                        ops=[ast.IsNot()],
+                        comparators=[ast.Constant(value=None)],
+                    )
+                ],
+                is_async=0,
+            )
+        ],
+    )
+    return _plain_function(
+        ast.FunctionDef,
+        "_behavior_context",
+        [("packet", _name("TransportPacket"))],
+        _mapping_of_any("dict"),
+        [
+            _docstring(
+                "The behavior context of a verified packet. A field without a value is absent."
+            ),
+            ast.Assign(targets=[ast.Name(id="fields", ctx=ast.Store())], value=fields),
+            ast.Return(value=present),
+        ],
+    )
+
+
+def _behavior_handler(index: int, entry: Mapping[str, Any]) -> ast.stmt:
+    """The Gate handler of one generated action: bind the packet, run the behavior, return its value."""
+    sources = {
+        "request": _dotted_load("packet", "payload"),
+        "context": _call("_behavior_context", _name("packet")),
+        "ports": _name("ports"),
+    }
+    outcome: ast.expr = _call(
+        entry["function"], **{name: sources[name] for name in entry["parameters"]}
+    )
+    if "ports" in entry["parameters"]:
+        outcome = ast.Await(value=outcome)
+    return _plain_function(
+        ast.AsyncFunctionDef,
+        _handler_name(index),
+        [
+            ("ports", _mapping_of_any("Mapping")),
+            ("packet", _name("TransportPacket")),
+        ],
+        _name("Any"),
+        [
+            _docstring(
+                f"Gate handler of the generated action {entry['action_ref']!r}."
+            ),
+            ast.Assign(
+                targets=[ast.Name(id="outcome", ctx=ast.Store())], value=outcome
+            ),
+            ast.Return(value=_dotted_load("outcome", "value")),
+        ],
+    )
+
+
+def _behavior_checks(payload: Mapping[str, Any]) -> list[ast.stmt]:
+    """``create_app`` refuses an injected port that lacks a method generated behavior calls."""
+    if not payload["behavior_ports"]:
+        return []
+    method = _call(
+        "getattr",
+        ast.Call(
+            func=_dotted_load("ports", "get"), args=[_name("port_ref")], keywords=[]
+        ),
+        _name("operation"),
+        ast.Constant(value=None),
+    )
+    return [
+        ast.For(
+            target=ast.Tuple(
+                elts=[
+                    ast.Name(id="port_ref", ctx=ast.Store()),
+                    ast.Name(id="operations", ctx=ast.Store()),
+                ],
+                ctx=ast.Store(),
+            ),
+            iter=_name("BEHAVIOR_PORTS"),
+            body=[
+                ast.For(
+                    target=ast.Name(id="operation", ctx=ast.Store()),
+                    iter=_name("operations"),
+                    body=[
+                        ast.If(
+                            test=ast.UnaryOp(
+                                op=ast.Not(), operand=_call("callable", method)
+                            ),
+                            body=[
+                                _raise(
+                                    "TypeError",
+                                    "no injected port has the declared method",
+                                    _name("port_ref"),
+                                    _name("operation"),
+                                )
+                            ],
+                            orelse=[],
+                        )
+                    ],
+                    orelse=[],
+                )
+            ],
+            orelse=[],
+        )
+    ]
+
+
+def _behavior_registrations(payload: Mapping[str, Any]) -> list[ast.stmt]:
+    ports = (
+        _name("ports") if payload["behavior_ports"] else ast.Dict(keys=[], values=[])
+    )
+    return [
+        ast.Expr(
+            value=_call(
+                _REGISTER_HANDLER,
+                ast.Constant(value=entry["action_ref"]),
+                _call("partial", _name(_handler_name(index)), ports),
+            )
+        )
+        for index, entry in enumerate(payload["behavior"])
+    ]
+
+
+def _behavior_imports(payload: Mapping[str, Any]) -> list[ast.stmt]:
+    return [
+        ast.ImportFrom(
+            module="collections.abc", names=[ast.alias(name="Mapping")], level=0
+        ),
+        ast.ImportFrom(module="functools", names=[ast.alias(name="partial")], level=0),
+        ast.ImportFrom(module="typing", names=[ast.alias(name="Any")], level=0),
+        *(
+            ast.ImportFrom(
+                module=_dotted(entry["module"]),
+                names=[ast.alias(name=entry["function"])],
+                level=1,
+            )
+            for entry in payload["behavior"]
+        ),
+    ]
+
+
 def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
     inbound = payload["inbound"]
+    behavior = payload.get("behavior") or []
+    sdk_names = [
+        "LifecycleHook",
+        "NodeRuntimeConfig",
+        *(["TransportPacket"] if behavior else []),
+        "clear_handlers",
+        "create_node_app",
+        *([_REGISTER_HANDLER] if behavior else []),
+        "registered_actions",
+    ]
     body: list[ast.stmt] = [
         _docstring(
             f"Gate Node composition root for {payload['product_ref']!r}.\n\n"
@@ -600,27 +970,18 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
             f"{payload['binding_ref']} from ImplementationIR {payload['implementation_ir_digest']}.\n"
             f"Authority: {payload['authority_revision']} (candidate, not admitted). "
             "Do not edit: regenerate.\n\n"
-            "Product behavior is bound, not generated: each inbound implementation is injected by "
-            "the caller and its Gate handlers are registered by the product's own bound adapter.\n"
+            + (_GENERATED_NOTE if behavior else _BOUND_ONLY_NOTE)
         ),
         ast.ImportFrom(
             module="__future__", names=[ast.alias(name="annotations")], level=0
         ),
         ast.ImportFrom(
             module=GATE_SDK_MODULE,
-            names=[
-                ast.alias(name=n)
-                for n in (
-                    "LifecycleHook",
-                    "NodeRuntimeConfig",
-                    "clear_handlers",
-                    "create_node_app",
-                    "registered_actions",
-                )
-            ],
+            names=[ast.alias(name=n) for n in sdk_names],
             level=0,
         ),
         ast.Import(names=[ast.alias(name="fastapi")]),
+        *(_behavior_imports(payload) if behavior else []),
     ]
     imports = []
     for index, entry in enumerate(inbound):
@@ -661,6 +1022,20 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
             ],
         ),
     ]
+    if behavior:
+        body += [
+            _assign(
+                "GENERATED_BEHAVIOR",
+                [
+                    [e["action_ref"], e["contract_ref"], e["contract_digest"]]
+                    for e in behavior
+                ],
+            ),
+            _assign("BEHAVIOR_PORTS", payload["behavior_ports"]),
+        ]
+        if any("context" in e["parameters"] for e in behavior):
+            body.append(_behavior_context_function(payload))
+        body += [_behavior_handler(i, e) for i, e in enumerate(behavior)]
     # runtime_config(config): the binding owns the action surface and the idempotency requirement.
     body.append(
         ast.FunctionDef(
@@ -720,9 +1095,14 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
         ast.arg(arg=f"inbound_{i}", annotation=_name(f"_Inbound{i}"))
         for i in range(len(inbound))
     ]
+    ports_injected = bool(payload.get("behavior_ports"))
     create_body: list[ast.stmt] = [
         _docstring(
-            "Compose the Gate Node: verify each injected inbound implementation, register its "
+            "Compose the Gate Node: verify what is injected, register the bound and the generated "
+            "handlers, verify the registered action surface equals ACTIONS exactly, and build the "
+            "app with the binding's runtime configuration."
+            if behavior
+            else "Compose the Gate Node: verify each injected inbound implementation, register its "
             "handlers through the product's bound adapter, verify the registered action surface "
             "equals ACTIONS exactly, and build the app with the binding's runtime configuration."
         )
@@ -745,6 +1125,8 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
                 orelse=[],
             )
         )
+    if behavior:
+        create_body += _behavior_checks(payload)
     create_body += [
         ast.Assign(
             targets=[ast.Name(id="effective", ctx=ast.Store())],
@@ -755,6 +1137,7 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
             ast.Expr(value=_call(f"_register_inbound_{i}", _name(f"inbound_{i}")))
             for i in range(len(inbound))
         ],
+        *(_behavior_registrations(payload) if behavior else []),
         ast.If(
             test=ast.Compare(
                 left=_call("registered_actions"),
@@ -791,6 +1174,11 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
                 args=params,
                 vararg=None,
                 kwonlyargs=[
+                    *(
+                        [ast.arg(arg="ports", annotation=_mapping_of_any("Mapping"))]
+                        if ports_injected
+                        else []
+                    ),
                     ast.arg(arg="config", annotation=_name("NodeRuntimeConfig")),
                     ast.arg(
                         arg="lifecycle_hook",
@@ -801,7 +1189,11 @@ def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
                         ),
                     ),
                 ],
-                kw_defaults=[None, ast.Constant(None)],
+                kw_defaults=[
+                    *([None] if ports_injected else []),
+                    None,
+                    ast.Constant(None),
+                ],
                 kwarg=None,
                 defaults=[],
             ),
@@ -1002,6 +1394,12 @@ def _asgi_module(payload: Mapping[str, Any]) -> ast.Module:
             )
         )
     keywords = [ast.keyword(arg="config", value=_call("get_runtime_config"))]
+    if runtime.get("behavior_ports"):
+        injected = ast.Dict(
+            keys=[ast.Constant(value=ref) for ref, _ in runtime["behavior_ports"]],
+            values=[_name(f"obj_{obj}") for _, obj in runtime["behavior_ports"]],
+        )
+        keywords.insert(0, ast.keyword(arg="ports", value=injected))
     if runtime.get("lifecycle"):
         # The product declares its own startup object; the compiler only knows it is the hook.
         keywords.append(
@@ -1055,6 +1453,7 @@ _MODULES = {
 _LINE_LENGTH = 100
 _INDENT = "    "
 _ImportNode = ast.Import | ast.ImportFrom
+_DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
 
 class _Group:
@@ -1096,6 +1495,37 @@ class _Group:
         self.collection = collection
 
 
+class _Chain:
+    """Operands joined by operators of one precedence, which the formatter splits before each operator.
+
+    A chain is always one whole part list: the content of a bracket, or a value that has none. Printed
+    inside brackets every operator starts a line once the content does not fit.
+    """
+
+    __slots__ = ("operands", "operators")
+
+    def __init__(self, operands: Sequence[tuple], operators: Sequence[str]) -> None:
+        self.operands = tuple(operands)
+        self.operators = tuple(operators)
+
+    def parts(self) -> tuple:
+        """The segments on one line, with every chain inside an operand opened too."""
+        out: list[Any] = []
+        for operator, operand in zip(("", *self.operators), self.operands, strict=True):
+            out += [f" {operator} "] if operator else []
+            for part in operand:
+                out += part.parts() if isinstance(part, _Chain) else [part]
+        return tuple(out)
+
+    def ends_in_a_bracket(self) -> bool:
+        """One operator with a bracket at an end: the formatter splits brackets, not the operator."""
+        parts = self.parts()
+        return len(self.operators) == 1 and any(
+            isinstance(part, _Group) and bool(part.items)
+            for part in (parts[0], parts[-1])
+        )
+
+
 def _unsupported(node: ast.AST) -> RenderFailed:
     return RenderFailed(
         "the emitter has no layout for this node",
@@ -1121,6 +1551,20 @@ def _string(value: str) -> str:
     return quote + "".join(out) + quote
 
 
+def _width(text: str) -> int:
+    """The columns a line takes, as the formatter counts them: a wide character takes two."""
+    if text.isascii():
+        return len(text)
+    return sum(
+        0
+        if unicodedata.combining(char)
+        else 2
+        if unicodedata.east_asian_width(char) in "WF"
+        else 1
+        for char in text
+    )
+
+
 def _flat(seq: tuple) -> str:
     parts = []
     for part in seq:
@@ -1129,9 +1573,89 @@ def _flat(seq: tuple) -> str:
             if part.one_tuple:
                 body += ","
             parts.append(body if part.optional else part.opening + body + part.closing)
+        elif isinstance(part, _Chain):
+            parts.append(_flat(part.parts()))
         else:
             parts.append(part)
     return "".join(parts)
+
+
+_COMPARE = {
+    ast.Eq: "==",
+    ast.NotEq: "!=",
+    ast.Lt: "<",
+    ast.LtE: "<=",
+    ast.Gt: ">",
+    ast.GtE: ">=",
+    ast.Is: "is",
+    ast.IsNot: "is not",
+    ast.In: "in",
+    ast.NotIn: "not in",
+}
+_ARITHMETIC = {ast.Add: "+", ast.Sub: "-"}
+
+
+def _operand(node: ast.expr, *enclosed: type[ast.expr]) -> tuple:
+    """An operand, in brackets when it is one of the *enclosed* node kinds."""
+    if isinstance(node, enclosed) and not (
+        isinstance(node, ast.UnaryOp) and not isinstance(node.op, ast.Not)
+    ):
+        return (_Group("(", [_seq(node)], ")", delimited=False),)
+    return _seq(node)
+
+
+def _arithmetic(node: ast.expr) -> tuple[list[tuple], list[str]]:
+    """The operands and operators of a left-nested sum, which needs no brackets."""
+    if isinstance(node, ast.BinOp) and type(node.op) in _ARITHMETIC:
+        operands, operators = _arithmetic(node.left)
+        operands.append(
+            _operand(
+                node.right, ast.BoolOp, ast.IfExp, ast.Compare, ast.UnaryOp, ast.BinOp
+            )
+        )
+        return operands, [*operators, _ARITHMETIC[type(node.op)]]
+    return [_operand(node, ast.BoolOp, ast.IfExp, ast.Compare, ast.UnaryOp)], []
+
+
+def _operator_seq(node: ast.expr) -> tuple | None:
+    """The segments of an operator expression, or None for any other node."""
+    if isinstance(node, ast.BoolOp):
+        word = "and" if isinstance(node.op, ast.And) else "or"
+        operands = [_operand(v, ast.BoolOp, ast.IfExp) for v in node.values]
+        return (_Chain(operands, [word] * (len(operands) - 1)),)
+    if isinstance(node, ast.IfExp):
+        operands = [
+            _operand(v, ast.BoolOp, ast.IfExp)
+            for v in (node.body, node.test, node.orelse)
+        ]
+        return (_Chain(operands, ["if", "else"]),)
+    if isinstance(node, ast.Compare):
+        operands = [
+            _operand(v, ast.BoolOp, ast.IfExp, ast.Compare, ast.UnaryOp)
+            for v in (node.left, *node.comparators)
+        ]
+        return (_Chain(operands, [_COMPARE[type(op)] for op in node.ops]),)
+    if isinstance(node, ast.BinOp) and type(node.op) in _ARITHMETIC:
+        return (_Chain(*_arithmetic(node)),)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        return ("-", *_seq(node.operand))
+    return None
+
+
+def _comprehension(head: tuple, generators: Sequence[ast.comprehension]) -> tuple:
+    body = head
+    for gen in generators:
+        body = (*body, " for ", *_target(gen.target), " in ", *_seq(gen.iter))
+        for cond in gen.ifs:
+            body = (*body, " if ", *_seq(cond))
+    return body
+
+
+def _target(node: ast.expr) -> tuple:
+    """An assignment or loop target; a tuple of names is written without brackets."""
+    if isinstance(node, ast.Tuple):
+        return (", ".join(_flat(_seq(e)) for e in node.elts),)
+    return _seq(node)
 
 
 def _seq(node: ast.expr) -> tuple:
@@ -1145,8 +1669,15 @@ def _seq(node: ast.expr) -> tuple:
     if isinstance(node, ast.Name):
         return (node.id,)
     if isinstance(node, ast.Attribute):
-        return (*_seq(node.value), "." + node.attr)
+        value = _operand(
+            node.value, ast.BoolOp, ast.IfExp, ast.Compare, ast.UnaryOp, ast.BinOp
+        )
+        return (*value, "." + node.attr)
     if isinstance(node, ast.Call):
+        if len(node.args) == 1 and not node.keywords:
+            # A generator that is the only argument has the brackets of the call.
+            if isinstance(node.args[0], ast.GeneratorExp):
+                return (*_seq(node.func), *_seq(node.args[0]))
         items = [_seq(arg) for arg in node.args]
         for kw in node.keywords:
             items.append(
@@ -1171,28 +1702,34 @@ def _seq(node: ast.expr) -> tuple:
             for k, v in zip(node.keys, node.values, strict=True)
         ]
         return (_Group("{", items, "}", collection=True),)
+    if isinstance(node, ast.List):
+        elements = [_seq(e) for e in node.elts]
+        return (_Group("[", elements, "]", collection=True),)
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
-        return ("not ", *_seq(node.operand))
-    if (
-        isinstance(node, ast.Compare)
-        and len(node.ops) == 1
-        and isinstance(node.ops[0], ast.NotEq)
-    ):
-        return (*_seq(node.left), " != ", *_seq(node.comparators[0]))
+        return ("not ", *_operand(node.operand, ast.BoolOp, ast.IfExp, ast.Compare))
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
         return (*_seq(node.left), " | ", *_seq(node.right))
-    if isinstance(node, ast.ListComp) and len(node.generators) == 1:
-        gen = node.generators[0]
-        body: tuple = (
-            *_seq(node.elt),
-            " for ",
-            *_seq(gen.target),
-            " in ",
-            *_seq(gen.iter),
-        )
-        for cond in gen.ifs:
-            body = (*body, " if ", *_seq(cond))
-        return (_Group("[", [body], "]", delimited=False),)
+    operator = _operator_seq(node)
+    if operator is not None:
+        return operator
+    if isinstance(node, ast.Await):
+        return ("await ", *_seq(node.value))
+    if isinstance(node, ast.Subscript):
+        index = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+        return (*_seq(node.value), _Group("[", [_seq(i) for i in index], "]"))
+    if isinstance(node, ast.Slice) and node.step is None:
+        bounds = [
+            _flat(_seq(b)) if b is not None else "" for b in (node.lower, node.upper)
+        ]
+        return (":".join(bounds),)
+    if isinstance(node, (ast.GeneratorExp, ast.ListComp)):
+        body = _comprehension(_seq(node.elt), node.generators)
+        opening, closing = "()" if isinstance(node, ast.GeneratorExp) else "[]"
+        return (_Group(opening, [body], closing, delimited=False),)
+    if isinstance(node, ast.DictComp):
+        head = (*_seq(node.key), ": ", *_seq(node.value))
+        body = _comprehension(head, node.generators)
+        return (_Group("{", [body], "}", delimited=False),)
     raise _unsupported(node)
 
 
@@ -1200,18 +1737,35 @@ def _lines(seq: tuple, depth: int) -> list[str]:
     """Print one logical line; split at its last bracket (the right-hand split) when too long."""
     pad = _INDENT * depth
     flat = pad + _flat(seq)
-    if len(flat) <= _LINE_LENGTH:
+    if _width(flat) <= _LINE_LENGTH:
         return [flat]
+    if any(isinstance(part, _Chain) for part in seq):
+        return _chained(seq, depth)
     index = max((i for i, p in enumerate(seq) if isinstance(p, _Group)), default=None)
     if index is None or not seq[index].items:
         return [flat]
     group = seq[index]
     body = _body(group, depth + 1)
-    if group.optional and any(len(line) > _LINE_LENGTH for line in body):
+    if group.optional and any(_width(line) > _LINE_LENGTH for line in body):
         return [flat]  # parentheses that would not make the value fit are not added
     head = pad + _flat(seq[:index]) + group.opening
     tail = pad + group.closing + _flat(seq[index + 1 :])
     return [head, *body, tail]
+
+
+def _chained(seq: tuple, depth: int) -> list[str]:
+    """One operand line that is too long and holds a chain: split before its operators."""
+    index = next(i for i, part in enumerate(seq) if isinstance(part, _Chain))
+    chain = seq[index]
+    lead, trail = seq[:index], seq[index + 1 :]
+    last = len(chain.operands) - 1
+    lines: list[str] = []
+    for position, operand in enumerate(chain.operands):
+        before = lead if position == 0 else (f"{chain.operators[position - 1]} ",)
+        lines += _lines(
+            (*before, *operand, *(trail if position == last else ())), depth
+        )
+    return lines
 
 
 def _body(group: _Group, depth: int) -> list[str]:
@@ -1219,9 +1773,15 @@ def _body(group: _Group, depth: int) -> list[str]:
     if group.one_tuple:
         joined += ","
     if not group.delimited:
+        item = group.items[0]
+        bracketed = group.opening == "(" and not group.optional
+        if _width(joined) > _LINE_LENGTH and (
+            bracketed or any(isinstance(part, _Chain) for part in item)
+        ):
+            return _lines(item, depth)
         return [joined]
     explode = group.collection and (len(group.items) > 1 or group.one_tuple)
-    if not explode and len(joined) <= _LINE_LENGTH:
+    if not explode and _width(joined) <= _LINE_LENGTH:
         return [joined]
     if len(group.items) == 1 and not group.one_tuple:
         return _lines(
@@ -1239,6 +1799,57 @@ def _parenthesizable(value: ast.expr) -> tuple:
     if isinstance(seq[-1], _Group):
         return seq
     return (_Group("(", [seq], ")", optional=True, delimited=False),)
+
+
+def _headed(head: str, value: ast.expr, tail: str, depth: int) -> list[str]:
+    """``head value tail`` where the formatter may bracket the value: an assignment, a test, a return."""
+    seq = _parenthesizable(value)
+    line = (head, *seq, tail) if tail else (head, *seq)
+    group = seq[0]
+    if (
+        _width(_INDENT * depth + _flat(line)) > _LINE_LENGTH
+        and isinstance(group, _Group)
+        and group.optional
+        and isinstance(group.items[0][0], _Chain)
+    ):
+        chain = group.items[0][0]
+        body = _body(group, depth + 1)
+        if chain.ends_in_a_bracket():
+            lines = _split_brackets(head, chain.parts(), tail, depth)
+            # Parentheses that would not make the value fit are not added.
+            if _fits(lines) or not _fits(body):
+                return lines
+        pad = _INDENT * depth
+        return [f"{pad}{head}(", *body, f"{pad}){tail}"]
+    return _lines(line, depth)
+
+
+def _fits(lines: Sequence[str]) -> bool:
+    return all(_width(text) <= _LINE_LENGTH for text in lines)
+
+
+def _split_brackets(head: str, parts: tuple, tail: str, depth: int) -> list[str]:
+    """Print *parts* on as few lines as fit, left to right, splitting only inside brackets."""
+    lines: list[str] = []
+    current = _INDENT * depth + head
+    for index, part in enumerate(parts):
+        if not isinstance(part, _Group) or not part.items:
+            current += _flat((part,))
+            continue
+        following = ""
+        for later in parts[index + 1 :]:
+            if isinstance(later, _Group) and later.items:
+                following += later.opening
+                break
+            following += _flat((later,))
+        else:
+            following += tail
+        if _width(current + _flat((part,)) + following) <= _LINE_LENGTH:
+            current += _flat((part,))
+            continue
+        lines += [current + part.opening, *_body(part, depth + 1)]
+        current = _INDENT * depth + part.closing
+    return [*lines, current + tail]
 
 
 def _docstring_lines(text: str, depth: int) -> list[str]:
@@ -1291,30 +1902,70 @@ def _statement(node: ast.stmt, depth: int) -> list[str]:
     if isinstance(node, ast.Expr):
         return _lines(_seq(node.value), depth)
     if isinstance(node, ast.Assign) and len(node.targets) == 1:
-        return _lines(
-            (*_seq(node.targets[0]), " = ", *_parenthesizable(node.value)), depth
-        )
+        head = _flat(_target(node.targets[0])) + " = "
+        return _headed(head, node.value, "", depth)
+    if isinstance(node, ast.AnnAssign) and node.value is None:
+        return _lines((*_seq(node.target), ": ", *_seq(node.annotation)), depth)
     if isinstance(node, ast.Return):
         if node.value is None:
             return [_INDENT * depth + "return"]
-        return _lines(("return ", *_parenthesizable(node.value)), depth)
+        return _headed("return ", node.value, "", depth)
     if isinstance(node, ast.Raise) and node.exc is not None and node.cause is None:
         return _lines(("raise ", *_seq(node.exc)), depth)
-    if isinstance(node, ast.If) and not node.orelse:
-        return [
-            *_lines(("if ", *_seq(node.test), ":"), depth),
-            *_block(node.body, depth + 1),
-        ]
-    if isinstance(node, ast.FunctionDef) and not node.decorator_list:
+    if isinstance(node, ast.If):
+        return _branches(node, "if ", depth)
+    if isinstance(node, (ast.While, ast.For)) and not node.orelse:
+        if isinstance(node, ast.While):
+            opened = _headed("while ", node.test, ":", depth)
+        else:
+            head = f"for {_flat(_target(node.target))} in "
+            opened = _headed(head, node.iter, ":", depth)
+        return [*opened, *_block(node.body, depth + 1)]
+    if isinstance(node, ast.Try) and not node.orelse and not node.finalbody:
+        lines = [_INDENT * depth + "try:", *_block(node.body, depth + 1)]
+        for handler in node.handlers:
+            if handler.type is None or handler.name is not None:
+                raise _unsupported(node)
+            lines += _lines(("except ", *_seq(handler.type), ":"), depth)
+            lines += _block(handler.body, depth + 1)
+        return lines
+    if isinstance(node, ast.Continue):
+        return [_INDENT * depth + "continue"]
+    if isinstance(node, ast.ClassDef) and not (node.keywords or node.decorator_list):
+        bases = (_Group("(", [_seq(b) for b in node.bases], ")"),) if node.bases else ()
+        lines = _lines((f"class {node.name}", *bases, ":"), depth)
+        body = _block(node.body, depth + 1)
+        if len(node.body) > 1 and _is_docstring(node.body[0]):
+            documented = len(_block(node.body[:1], depth + 1))
+            body.insert(documented, "")
+        return [*lines, *body]
+    if (
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and not node.decorator_list
+    ):
         returns = (" -> ", *_seq(node.returns)) if node.returns is not None else ()
+        prefix = "async def " if isinstance(node, ast.AsyncFunctionDef) else "def "
         header = (
-            "def " + node.name,
+            prefix + node.name,
             _Group("(", _parameters(node.args), ")"),
             *returns,
             ":",
         )
         return [*_lines(header, depth), *_block(node.body, depth + 1)]
     raise _unsupported(node)
+
+
+def _branches(node: ast.If, word: str, depth: int) -> list[str]:
+    """``if`` with its ``elif`` and ``else`` branches."""
+    lines = [
+        *_headed(word, node.test, ":", depth),
+        *_block(node.body, depth + 1),
+    ]
+    if len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If):
+        return [*lines, *_branches(node.orelse[0], "elif ", depth)]
+    if node.orelse:
+        lines += [_INDENT * depth + "else:", *_block(node.orelse, depth + 1)]
+    return lines
 
 
 def _is_docstring(node: ast.stmt) -> bool:
@@ -1378,7 +2029,7 @@ def _import_lines(node: _ImportNode) -> list[str]:
     module = "." * node.level + (node.module or "")
     names = sorted(node.names, key=_member_key)
     flat = f"from {module} import " + ", ".join(alias(a) for a in names)
-    if len(flat) <= _LINE_LENGTH:
+    if _width(flat) <= _LINE_LENGTH:
         return [flat]
     return [
         f"from {module} import (",
@@ -1435,8 +2086,8 @@ def _emit_module(tree: ast.Module, first_party: frozenset[str]) -> str:
     previous: ast.stmt | None = None
     for node in body:
         if lines:
-            compound = isinstance(node, ast.FunctionDef) or isinstance(
-                previous, ast.FunctionDef
+            compound = isinstance(node, _DEFINITIONS) or isinstance(
+                previous, _DEFINITIONS
             )
             lines += [""] * (2 if compound else (1 if previous is None else 0))
         lines += _statement(node, 0)

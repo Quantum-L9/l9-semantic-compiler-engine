@@ -1,0 +1,161 @@
+# Hand-written expectations. No implementation computed them.
+document: order.settle.yaml
+digests: []
+examples:
+- id: settled
+  context: &context {tenant_ref: tenant-a, principal_ref: fulfiller-1}
+  request: &request {event_id: event-1, order_id: order-1, proof: p-1}
+  calls:
+  - &caller
+    port_ref: example.port/caller-verifier
+    operation: verify
+    arguments: &caller_arguments {tenant: tenant-a, principal: fulfiller-1, proof: p-1}
+    answer: {outcome: judged, fields: {authentic: true}}
+  - &intent
+    port_ref: example.port/order-store
+    operation: read_intent
+    arguments: &intent_arguments {tenant: tenant-a, order_id: order-1}
+    answer: {outcome: found, fields: {state: prepared, call_identity: order-1, revision: 2}}
+  - &outside
+    port_ref: example.port/fulfiller
+    operation: look_up
+    arguments: &outside_arguments {call_identity: order-1}
+    answer: {outcome: answered, fields: {call_identity: order-1, verdict: fulfilled, reference: ref-9}}
+  - port_ref: example.port/order-store
+    operation: commit_settlement
+    arguments: &commit_arguments {tenant: tenant-a, event_id: event-1, order_id: order-1, expected_revision: 2}
+    writes: &writes
+    - {record: intent, fields: {state: settled, revision: 3}}
+    - {record: settlement, fields: {verdict: fulfilled, reference: ref-9}}
+    answer: {outcome: committed, fields: {}}
+  expect: {outcome: settled, outcome_class: success, reason_code: null, contract: result, value: {order_id: order-1, verdict: fulfilled, reference: ref-9}}
+- id: settled_as_rejected_without_a_reference
+  why: The absent reference is written to no field and returned in no member.
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - *intent
+  - {port_ref: example.port/fulfiller, operation: look_up, arguments: *outside_arguments, answer: {outcome: answered, fields: {call_identity: order-1, verdict: rejected}}}
+  - port_ref: example.port/order-store
+    operation: commit_settlement
+    arguments: *commit_arguments
+    writes:
+    - {record: intent, fields: {state: settled, revision: 3}}
+    - {record: settlement, fields: {verdict: rejected}}
+    answer: {outcome: committed, fields: {}}
+  expect: {outcome: settled, outcome_class: success, reason_code: null, contract: result, value: {order_id: order-1, verdict: rejected}}
+- id: settled_before
+  why: The same event arrived twice. The commit rejects the second and returns the stored settlement.
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - *intent
+  - *outside
+  - {port_ref: example.port/order-store, operation: commit_settlement, arguments: *commit_arguments, writes: *writes, answer: {outcome: event_known, fields: {settlement: {order_id: order-1, verdict: fulfilled, reference: ref-9}}}}
+  expect: {outcome: settled_before, outcome_class: replay, reason_code: null, contract: result, value: {order_id: order-1, verdict: fulfilled, reference: ref-9}}
+- id: still_undecided
+  why: The fulfiller has no record. The effect may still happen, so nothing is released.
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - *intent
+  - {port_ref: example.port/fulfiller, operation: look_up, arguments: *outside_arguments, answer: {outcome: answered, fields: {}}}
+  expect: {outcome: still_undecided, outcome_class: unknown, reason_code: STILL_UNDECIDED, contract: problem, value: {code: STILL_UNDECIDED, order_id: order-1}}
+- id: undecided
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - *intent
+  - *outside
+  - {port_ref: example.port/order-store, operation: commit_settlement, arguments: *commit_arguments, writes: *writes, answer: {outcome: undecided, fields: {}}}
+  expect: &undecided {outcome: undecided, outcome_class: unknown, reason_code: COMMIT_UNDECIDED, contract: problem, value: {code: COMMIT_UNDECIDED, order_id: order-1}}
+- id: settle_raises
+  unanswered_effect: settle
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - *intent
+  - *outside
+  - {port_ref: example.port/order-store, operation: commit_settlement, arguments: *commit_arguments, writes: *writes, raises: connection lost}
+  expect: *undecided
+- id: identity_mismatch
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - *intent
+  - {port_ref: example.port/fulfiller, operation: look_up, arguments: *outside_arguments, answer: {outcome: answered, fields: {call_identity: order-2, verdict: fulfilled}}}
+  expect: {outcome: identity_mismatch, outcome_class: refusal, reason_code: IDENTITY_MISMATCH, contract: problem, value: {code: IDENTITY_MISMATCH, order_id: order-1}}
+- id: revision_exhausted
+  why: The next revision would be 2^64. A later read would refuse it, so it is not stored.
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - {port_ref: example.port/order-store, operation: read_intent, arguments: *intent_arguments, answer: {outcome: found, fields: {state: prepared, call_identity: order-1, revision: 18446744073709551615}}}
+  - *outside
+  expect: {outcome: revision_exhausted, outcome_class: refusal, reason_code: REVISION_EXHAUSTED, contract: problem, value: {code: REVISION_EXHAUSTED, order_id: order-1}}
+- id: intent_moved
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - *intent
+  - *outside
+  - {port_ref: example.port/order-store, operation: commit_settlement, arguments: *commit_arguments, writes: *writes, answer: {outcome: intent_moved, fields: {}}}
+  expect: {outcome: intent_moved, outcome_class: refusal, reason_code: INTENT_MOVED, contract: problem, value: {code: INTENT_MOVED, order_id: order-1}}
+- id: aborted
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - *intent
+  - *outside
+  - {port_ref: example.port/order-store, operation: commit_settlement, arguments: *commit_arguments, writes: *writes, answer: {outcome: aborted, fields: {}}}
+  expect: {outcome: aborted, outcome_class: unavailable, reason_code: COMMIT_ABORTED, contract: problem, value: {code: COMMIT_ABORTED, order_id: order-1}}
+- id: not_prepared
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - {port_ref: example.port/order-store, operation: read_intent, arguments: *intent_arguments, answer: {outcome: missing, fields: {}}}
+  expect: {outcome: not_prepared, outcome_class: refusal, reason_code: NOT_PREPARED, contract: problem, value: {code: NOT_PREPARED, order_id: order-1}}
+- id: caller_not_authentic
+  why: Nothing is read before the caller is verified.
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/caller-verifier, operation: verify, arguments: *caller_arguments, answer: {outcome: judged, fields: {authentic: false}}}
+  expect: {outcome: caller_not_authentic, outcome_class: refusal, reason_code: CALLER_NOT_AUTHENTIC, contract: problem, value: {code: CALLER_NOT_AUTHENTIC}}
+- id: store_unavailable
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - {port_ref: example.port/order-store, operation: read_intent, arguments: *intent_arguments, answer: {outcome: store_unavailable, fields: {}}}
+  expect: {outcome: store_unavailable, outcome_class: unavailable, reason_code: STORE_UNAVAILABLE, contract: problem, value: {code: STORE_UNAVAILABLE, order_id: order-1}}
+- id: fulfiller_unavailable
+  context: *context
+  request: *request
+  calls:
+  - *caller
+  - *intent
+  - {port_ref: example.port/fulfiller, operation: look_up, arguments: *outside_arguments, answer: {outcome: fulfiller_unavailable, fields: {}}}
+  expect: {outcome: fulfiller_unavailable, outcome_class: unavailable, reason_code: FULFILLER_UNAVAILABLE, contract: problem, value: {code: FULFILLER_UNAVAILABLE, order_id: order-1}}
+- id: verifier_unavailable
+  why: A verifier that raises has verified nobody.
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/caller-verifier, operation: verify, arguments: *caller_arguments, raises: connection lost}
+  expect: {outcome: verifier_unavailable, outcome_class: unavailable, reason_code: VERIFIER_UNAVAILABLE, contract: problem, value: {code: VERIFIER_UNAVAILABLE}}
+- id: invalid_request
+  context: *context
+  request: {event_id: event-1, order_id: 7, proof: p-1}
+  calls: []
+  expect: {outcome: invalid_request, outcome_class: refusal, reason_code: INVALID_REQUEST, contract: problem, value: {code: INVALID_REQUEST}}

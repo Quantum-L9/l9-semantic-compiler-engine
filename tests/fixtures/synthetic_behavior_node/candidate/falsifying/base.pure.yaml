@@ -1,0 +1,32 @@
+# Synthetic valid document. The falsifying cases that name it as base differ from it in one stated change.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/item-compare@1
+  owner: example/item-owner
+  status: authoritative
+  statement: Compare two amounts.
+  source: {artifact: example/contracts/item.md, locator: section-compare, revision: example-revision-1}
+operation:
+  kind: public_programmatic_surface
+  ref: item_compare
+  request_contract_ref: example.contract/item-compare@1
+  result_contract_ref: example.contract/item-compare@1
+enums: []
+inputs:
+- {name: left, from: request, path: [left], sort: int, optional: false, nullable: false}
+- {name: right, from: request, path: [right], sort: int, optional: true, nullable: false}
+ports: []
+invalid_input: invalid
+steps:
+- guard:
+    require: {op: and, args: [{op: is_present, var: input.right}, {op: le, args: [{var: input.left}, {var: input.right}]}]}
+    otherwise: {outcome: not_within}
+- derive: {name: rest, sort: int, value: {op: sub, args: [{var: input.right}, {var: input.left}]}}
+finish: {outcome: within}
+effects: []
+outcomes:
+- {id: within, class: success, contract: result, result: {record: {within: {const: true}, rest: {var: rest}}}}
+- {id: not_within, class: success, contract: result, result: {record: {within: {const: false}}}}
+- {id: invalid, class: refusal, contract: result, reason_code: INVALID, result: {record: {code: {const: INVALID}}}}
+idempotency: {mode: none}
+unresolved: []

@@ -228,8 +228,13 @@ def resolve_node_runtime(
     *,
     repo_root: Path,
     implementation_roots: Sequence[Any],
+    behavior_ports: Sequence[str] | None = None,
 ) -> dict | None:
-    """The validated construction graph, or ``None`` when ``node_runtime`` is not declared."""
+    """The validated construction graph, or ``None`` when ``node_runtime`` is not declared.
+
+    *behavior_ports* names the outbound ports generated behavior calls, or is None for a node without
+    any. The object that realizes such a port is a root: it is injected at the composition root.
+    """
     declared = repository.get("node_runtime")
     if declared is None:
         return None
@@ -242,7 +247,9 @@ def resolve_node_runtime(
             "node_runtime.schema",
         )
     raw_objects = declared.get("objects")
-    if not isinstance(raw_objects, list) or not raw_objects:
+    if not isinstance(raw_objects, list) or (
+        not raw_objects and behavior_ports is None
+    ):
         raise _refuse("node_runtime declares no objects", "node_runtime.objects")
     adapters = {a["adapter_ref"]: a for a in ir["adapters"]}
     objects: list[dict[str, Any]] = []
@@ -370,10 +377,27 @@ def resolve_node_runtime(
                 "node_runtime.lifecycle",
                 ref=lifecycle,
             )
-    # Every declared object is reachable from an inbound or lifecycle root: nothing is constructed
-    # unused.
+    injected: list[list[str]] = []
+    for port_ref in behavior_ports or []:
+        realizing = [o["id"] for o in objects if o["realizes_port_ref"] == port_ref]
+        if len(realizing) != 1:
+            raise (AmbiguousSemantics if realizing else UnresolvedReference)(
+                "a port that generated behavior calls needs exactly one constructed adapter",
+                diagnostics={
+                    "field": "node_runtime.objects",
+                    "port_ref": port_ref,
+                    "objects": realizing,
+                },
+            )
+        injected.append([port_ref, realizing[0]])
+    # Every declared object is reachable from an inbound, behavior-port or lifecycle root: nothing is
+    # constructed unused.
     reachable: set[str] = set()
-    pending = list(roots) + ([lifecycle] if lifecycle else [])
+    pending = [
+        *roots,
+        *(obj_id for _, obj_id in injected),
+        *([lifecycle] if lifecycle else []),
+    ]
     while pending:
         current = pending.pop()
         if current in reachable:
@@ -422,6 +446,7 @@ def resolve_node_runtime(
         "inbound": roots,
         "lifecycle": lifecycle,
         "environment": [env[name] for name in sorted(env)],
+        **({"behavior_ports": injected} if injected else {}),
     }
 
 

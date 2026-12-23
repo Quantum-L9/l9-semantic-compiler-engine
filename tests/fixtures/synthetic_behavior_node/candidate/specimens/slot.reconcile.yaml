@@ -1,0 +1,72 @@
+# Synthetic specimen. No product owns it, and its status fields describe an invented owner's document.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/slot-reconcile@1
+  owner: example/slot-owner
+  status: authoritative
+  statement: Decide what became of an operation whose commit was undecided. The stored receipt decides it. No receipt
+    decides nothing, because the commit may still land.
+  source: {artifact: example/contracts/slot.md, locator: section-reconcile, revision: example-revision-1}
+operation:
+  kind: interface_action
+  ref: slot.reconcile
+  request_contract_ref: example.contract/slot-reconcile-request@1
+  result_contract_ref: example.contract/slot-reconcile-result@1
+  problem_contract_ref: example.contract/slot-problem@1
+enums: []
+inputs:
+- {name: tenant, from: context, path: [tenant_ref], sort: string, optional: false, nullable: false}
+- {name: operation_id, from: request, path: [operation_id], sort: string, optional: false, nullable: false}
+ports:
+- port_ref: example.port/slot-store
+  operations:
+  - operation: read_receipt
+    class: read
+    parameters:
+    - {name: tenant, role: value, sort: string, optional: false, nullable: false}
+    - {name: operation_id, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - outcome: looked_up
+      class: returned
+      fields:
+      - {name: receipt, sort: opaque, optional: true, nullable: false}
+    - {outcome: store_unavailable, class: unavailable, fields: []}
+invalid_input: invalid_request
+steps:
+- read:
+    name: prior
+    port_ref: example.port/slot-store
+    operation: read_receipt
+    arguments:
+      tenant: {var: input.tenant}
+      operation_id: {var: input.operation_id}
+    outcome_map:
+      looked_up: continue
+      store_unavailable: {outcome: store_unavailable}
+- guard:
+    require: {op: is_present, var: prior.receipt}
+    otherwise: {outcome: still_undecided}
+finish: {outcome: decided}
+effects: []
+outcomes:
+- id: decided
+  class: success
+  contract: result
+  result: {record: {operation_id: {var: input.operation_id}, decided: {const: true}, receipt: {var: prior.receipt}}}
+- id: still_undecided
+  class: unknown
+  contract: result
+  reason_code: STILL_UNDECIDED
+  result: {record: {operation_id: {var: input.operation_id}, decided: {const: false}}}
+- id: store_unavailable
+  class: unavailable
+  contract: problem
+  reason_code: STORE_UNAVAILABLE
+  result: {record: {code: {const: STORE_UNAVAILABLE}, operation_id: {var: input.operation_id}}}
+- id: invalid_request
+  class: refusal
+  contract: problem
+  reason_code: INVALID_REQUEST
+  result: {record: {code: {const: INVALID_REQUEST}}}
+idempotency: {mode: none}
+unresolved: []

@@ -19,3 +19,4 @@
 | [0016](0016-law-ir-query-verdicts-and-solver-binding-qualification.md) | Law IR query verdicts, and a solver binding that stays unknown until qualified | Proposed |
 | [0017](0017-pattern-obligations-and-provider-compatibility-in-the-product-build.md) | Pattern obligations and provider compatibility in the product build | Proposed |
 | [0018](0018-enforcing-json-schema.md) | JSON Schemas that enforce their contract | Proposed |
+| [0019](0019-generated-behavior-for-gate-nodes.md) | Generated behavior for Gate Nodes, behind a pending-admission gate | Proposed |

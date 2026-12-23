@@ -13,6 +13,7 @@ from .enforcing_json_schema import (
 from .node_birth import REPO_TARGET, render_repo_mk
 from .node_deploy import DOCKERFILE_TARGET, render_dockerfile
 from .node_docs import COMPILED_DOCUMENT_TARGET, render_compiled_document
+from .python_behavior import PYTHON_BEHAVIOR_TARGET, render_python_behavior
 from .python_dependency import PYTHON_DEPENDENCY_TARGET, render_python_dependency
 from .python_node import render_python
 from .repository_operations import render_makefile, render_pyproject
@@ -54,6 +55,9 @@ def render_target_ir(ir: TargetIR) -> bytes:
     if ir.target == "python":
         # Stage 15 python-gate-node modules: structured payload rendered through ast.
         return render_python(ir.payload)
+    if ir.target == PYTHON_BEHAVIOR_TARGET:
+        # python-behavior@1 (candidate, ADR-0019): one behavior module from one behavior contract.
+        return render_python_behavior(ir.payload)
     if ir.target == PYTHON_DEPENDENCY_TARGET:
         # python-dependency-package@1 (ADR-0013): the generated public-surface module.
         return render_python_dependency(ir.payload)

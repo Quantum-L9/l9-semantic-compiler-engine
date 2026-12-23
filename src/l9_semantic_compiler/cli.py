@@ -35,6 +35,7 @@ from .engine.structural_candidate import (
     StructuralCandidate,
     structural_candidate,
 )
+from .passes.behavior_contract import BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE
 from .passes.binding_selection import resolve_target_binding, select_target_binding
 from .passes.birth_ready import verify_birth_ready
 from .passes.implementation import IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE
@@ -57,6 +58,11 @@ from .passes.topology_inputs import (
     TopologyInputsCandidate,
 )
 from .passes.validate import validate_seed
+from .product.behavior_candidate import (
+    behavior_candidate_from_flags,
+    behavior_contract_gate,
+    candidate_behavior_authority,
+)
 from .product.birth_closure import (
     clear_birth_closure,
     compile_birth_closure,
@@ -256,6 +262,29 @@ def _product_kind(topology_path: Path) -> Any:
     )
 
 
+def _behavior_gate_arguments(parser: argparse.ArgumentParser) -> None:
+    """The behavior-contract gate of a command that builds a node (docs/adr/0019)."""
+    parser.add_argument(
+        "--pending-admission-gate",
+        default=None,
+        help=(
+            "read behavior contracts and the bindings that generate behavior from an unadmitted "
+            f"revision; the value must be {BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE}. Output is "
+            "labelled pending admission and claims no operational realization"
+        ),
+    )
+    parser.add_argument(
+        "--candidate-authority-root",
+        default=None,
+        help="Quantum-L9/.github object store holding the candidate (requires the gate)",
+    )
+    parser.add_argument(
+        "--candidate-authority-revision",
+        default=None,
+        help="exact Quantum-L9/.github commit of the candidate (requires the gate)",
+    )
+
+
 def _strict_birth_ready(
     node,
     *,
@@ -437,7 +466,9 @@ def main(argv=None):
         help=(
             "emit l9.implementation-ir/v2 from a candidate (unadmitted) schema and binding "
             "catalog at --candidate-authority-revision; the value must be "
-            f"{IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE}. Output is labelled pending "
+            f"{IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE}, or "
+            f"{BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE} to resolve behavior contracts and the "
+            "bindings that generate behavior instead. Output is labelled pending "
             "admission, claims no operational realization, and no admitted consumer reads it. "
             "Without it the admitted output is produced from the pinned authority: v2 for a "
             "target binding whose rules declare that it consumes l9.implementation-ir/v2, "
@@ -506,6 +537,7 @@ def main(argv=None):
         default=None,
         help="exact product source revision the birth-ready closure binds",
     )
+    _behavior_gate_arguments(nb)
     kb = sub.add_parser(
         "package-build",
         help="Stages 13-15: ProductManifest -> ImplementationIR v2 -> installable package",
@@ -621,6 +653,7 @@ def main(argv=None):
             "canonically applicable runtime, packaging, registration or contract obligation"
         ),
     )
+    _behavior_gate_arguments(bc)
     pl = sub.add_parser("product-lock")
     pl.add_argument("--topology", required=True)
     pl.add_argument("--repository-spec", required=True)
@@ -923,7 +956,10 @@ def main(argv=None):
                 topology_inputs = _topology_inputs(args)
             elif args.pending_admission_gate is not None:
                 # Refused before any input is read when the gate value is unknown.
-                implementation_v2_gate(args.pending_admission_gate)
+                if args.pending_admission_gate != (
+                    BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE
+                ):
+                    implementation_v2_gate(args.pending_admission_gate)
             elif (
                 args.candidate_authority_revision is not None
                 or args.candidate_authority_root is not None
@@ -954,7 +990,13 @@ def main(argv=None):
                 )
                 args.target_binding = target_selection["binding"]
             if args.pending_admission_gate is not None and topology_inputs is None:
-                candidate = candidate_implementation_authority(
+                read_candidate = (
+                    candidate_behavior_authority
+                    if args.pending_admission_gate
+                    == BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE
+                    else candidate_implementation_authority
+                )
+                candidate = read_candidate(
                     args.authority_lock,
                     gate=args.pending_admission_gate,
                     authority_root=args.candidate_authority_root,
@@ -1052,6 +1094,20 @@ def main(argv=None):
             return 2
         report: dict = {}
         try:
+            if args.pending_admission_gate is not None:
+                # Refused before any input is read when the gate value is unknown.
+                behavior_contract_gate(args.pending_admission_gate)
+                if args.birth_ready:
+                    raise InvalidRequest(
+                        "a candidate authority never makes a birth-ready claim",
+                        diagnostics={"gate": args.pending_admission_gate},
+                    )
+            candidate = behavior_candidate_from_flags(
+                inputs["authority_lock"],
+                gate=args.pending_admission_gate,
+                authority_root=args.candidate_authority_root,
+                candidate_revision=args.candidate_authority_revision,
+            )
             product = compile_product(
                 topology_path=inputs["topology"],
                 repository_path=inputs["repository_spec"],
@@ -1076,6 +1132,7 @@ def main(argv=None):
                 authority_lock_path=inputs["authority_lock"],
                 repository_path=inputs["repository_spec"],
                 target_binding=target_binding,
+                candidate=candidate,
             )
             write_implementation_build(built, out / "implementation")
             report["unresolved"] = [
@@ -1098,8 +1155,12 @@ def main(argv=None):
                 packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
                 topology_path=inputs["topology"],
                 workflow_path=inputs["workflow_spec"],
+                candidate=candidate,
             )
             rewritten = write_node_build(node, out / "node")
+            if candidate is not None:
+                # Only under the gate, so default output is unchanged. A label, never admission.
+                report["pending_admission"] = candidate.label
             report["target_binding"] = target_binding
             report["target_binding_selection"] = binding_selection
             if args.birth_ready:
@@ -1176,6 +1237,12 @@ def main(argv=None):
             clear_birth_closure(out)
             _require_node_inputs(inputs, args.source_root)
             closure = compile_birth_closure(
+                candidate=behavior_candidate_from_flags(
+                    inputs["authority_lock"],
+                    gate=args.pending_admission_gate,
+                    authority_root=args.candidate_authority_root,
+                    candidate_revision=args.candidate_authority_revision,
+                ),
                 topology_path=inputs["topology"],
                 repository_path=inputs["repository_spec"],
                 workflow_path=inputs["workflow_spec"],

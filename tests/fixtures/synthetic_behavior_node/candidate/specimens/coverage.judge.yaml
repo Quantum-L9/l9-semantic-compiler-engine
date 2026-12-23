@@ -1,0 +1,151 @@
+# Synthetic specimen. No product owns it, and its status fields describe an invented owner's document.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/coverage-judge@1
+  owner: example/coverage-owner
+  status: authoritative
+  statement: Judge one requirement against one evidence record. The judgment names what is missing before what is wrong. Its
+    identity covers the subject, the declaration and the meaning of this judgment, and never the evidence. A judgment
+    authorizes nothing.
+  source: {artifact: example/contracts/coverage.md, locator: section-judge, revision: example-revision-1}
+operation:
+  kind: public_programmatic_surface
+  ref: coverage_judge
+  request_contract_ref: example.contract/coverage-judge@1
+  result_contract_ref: example.contract/coverage-judge@1
+  problem_contract_ref: example.contract/coverage-problem@1
+enums:
+- {id: verdict, values: [satisfied, violated]}
+inputs:
+- {name: requirement_id, from: request, path: [requirement, id], sort: string, optional: false, nullable: false}
+- {name: declared_revision, from: request, path: [requirement, revision], sort: string, optional: false, nullable: true}
+- {name: declaration, from: request, path: [requirement, declaration], sort: opaque, optional: false, nullable: false}
+- {name: subject, from: request, path: [subject], sort: string, optional: false, nullable: true}
+- {name: record_subject, from: request, path: [record, subject], sort: string, optional: true, nullable: false}
+- {name: record_revision, from: request, path: [record, revision], sort: string, optional: true, nullable: false}
+- {name: record_verified, from: request, path: [record, verified], sort: bool, optional: true, nullable: false}
+- {name: record_verdict, from: request, path: [record, verdict], sort: verdict, optional: true, nullable: false}
+ports: []
+invalid_input: invalid_request
+steps:
+- derive:
+    name: identity
+    sort: digest
+    value:
+      op: digest
+      canonicalization: projection_engine_canonical_json
+      encoding: prefixed
+      of:
+        record:
+          subject: {var: input.subject}
+          declaration: {var: input.declaration}
+          semantics: {const: coverage-judge-1}
+- guard:
+    require: {op: not, args: [{op: is_null, var: input.subject}]}
+    otherwise: {outcome: unbound}
+- guard:
+    require: {op: not, args: [{op: is_null, var: input.declared_revision}]}
+    otherwise: {outcome: source_not_bound}
+- guard:
+    require:
+      op: and
+      args:
+      - {op: is_present, var: input.record_subject}
+      - {op: is_present, var: input.record_revision}
+      - {op: is_present, var: input.record_verified}
+      - {op: is_present, var: input.record_verdict}
+    otherwise: {outcome: no_evidence}
+- guard:
+    require: {var: input.record_verified}
+    otherwise: {outcome: evidence_not_verified}
+- guard:
+    require: {op: eq, args: [{var: input.record_subject}, {var: input.subject}]}
+    otherwise: {outcome: subject_mismatch}
+- guard:
+    require: {op: eq, args: [{var: input.record_revision}, {var: input.declared_revision}]}
+    otherwise: {outcome: evidence_not_current}
+- guard:
+    require: {op: eq, args: [{var: input.record_verdict}, {sym: satisfied, sort: verdict}]}
+    otherwise: {outcome: violated}
+finish: {outcome: satisfied}
+effects: []
+outcomes:
+- id: satisfied
+  class: success
+  contract: result
+  result:
+    record:
+      requirement_id: {var: input.requirement_id}
+      judgment: {record: {status: {const: satisfied}, reasons: {list: []}}}
+      identity: {var: identity}
+      authorization: {const: false}
+- id: violated
+  class: success
+  contract: result
+  result:
+    record:
+      requirement_id: {var: input.requirement_id}
+      judgment: {record: {status: {const: violated}, reasons: {list: [{const: VERDICT_VIOLATED}]}}}
+      identity: {var: identity}
+      authorization: {const: false}
+- id: unbound
+  class: success
+  contract: result
+  result:
+    record:
+      requirement_id: {var: input.requirement_id}
+      judgment: {record: {status: {const: blocked}, reasons: {list: [{const: UNBOUND}]}}}
+      identity: {var: identity}
+      authorization: {const: false}
+- id: source_not_bound
+  class: success
+  contract: result
+  result:
+    record:
+      requirement_id: {var: input.requirement_id}
+      judgment: {record: {status: {const: unresolved}, reasons: {list: [{const: SOURCE_NOT_BOUND}]}}}
+      identity: {var: identity}
+      authorization: {const: false}
+- id: no_evidence
+  class: success
+  contract: result
+  result:
+    record:
+      requirement_id: {var: input.requirement_id}
+      judgment: {record: {status: {const: unresolved}, reasons: {list: [{const: NO_EVIDENCE}]}}}
+      identity: {var: identity}
+      authorization: {const: false}
+- id: evidence_not_verified
+  class: success
+  contract: result
+  result:
+    record:
+      requirement_id: {var: input.requirement_id}
+      judgment: {record: {status: {const: unresolved}, reasons: {list: [{const: NOT_VERIFIED}]}}}
+      identity: {var: identity}
+      authorization: {const: false}
+- id: subject_mismatch
+  class: success
+  contract: result
+  result:
+    record:
+      requirement_id: {var: input.requirement_id}
+      judgment: {record: {status: {const: unresolved}, reasons: {list: [{const: SUBJECT_MISMATCH}]}}}
+      identity: {var: identity}
+      authorization: {const: false}
+- id: evidence_not_current
+  class: success
+  contract: result
+  result:
+    record:
+      requirement_id: {var: input.requirement_id}
+      judgment: {record: {status: {const: unresolved}, reasons: {list: [{const: NOT_CURRENT}]}}}
+      identity: {var: identity}
+      authorization: {const: false}
+- id: invalid_request
+  class: refusal
+  contract: problem
+  reason_code: INVALID_REQUEST
+  result: {record: {code: {const: INVALID_REQUEST}}}
+idempotency: {mode: none}
+unresolved: []
