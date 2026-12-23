@@ -17,6 +17,7 @@ import yaml
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.compiler import CompilationRequest, SemanticCompiler
+from l9_semantic_compiler.engine.errors import SemanticDivergence
 from l9_semantic_compiler.engine.models import (
     ArtifactPlan,
     ArtifactSpec,
@@ -127,6 +128,8 @@ _EXPENSIVE = {
     "2000 bounded fields": _fields(2_000),
     "nested loops": {**_TEXT, "max_length": 60, "pattern": "^(?:a+)+$"},
     "ambiguous alternatives": {**_TEXT, "max_length": 60, "pattern": "^(?:a|a)*b$"},
+    "words in a counted group": {**_TEXT, "pattern": "^(?:[a-z]+ ?){30,}$"},
+    "loop in a counted group": {**_TEXT, "pattern": "^(?:[a-z]+){25}$"},
     "six loops": {**_TEXT, "max_length": 900, "pattern": "^a*a*a*a*a*a*b$"},
     "nested counts": {**_TEXT, "pattern": "^(?:a{60000}){60000}$"},
     "80 negations": _nested_not(80),
@@ -176,6 +179,8 @@ def test_a_valid_document_never_outgrows_the_self_check(
         ("min_items", "$.root min_items", "instance_over_size_bound"),
         ("min_length", "$.root min_length", "instance_over_size_bound"),
         ("nested loops", "$.root pattern", None),
+        ("words in a counted group", "$.root pattern", None),
+        ("loop in a counted group", "$.root pattern", "work_budget_spent"),
         ("2000 bounded fields", "$.root required[f1999]", "work_budget_spent"),
     ],
 )
@@ -197,6 +202,72 @@ def test_a_wide_object_is_witnessed_field_by_field():
     report = check(document, enforcing.lower_structural_requirements(document, BINDING))
     assert report["not_witnessed"] == []
     assert sum(report["witnessed"].values()) == 200 * 6 + 2
+
+
+def _texts(count: int, required: int) -> dict:
+    names = [f"f{index}" for index in range(count)]
+    return {
+        "type": "object",
+        "additional_properties": False,
+        "required": names[:required],
+        "properties": dict.fromkeys(names, {"type": "string"}),
+    }
+
+
+def _of(root: dict, definitions: dict) -> tuple[dict, dict]:
+    document = support.specimen("parcel_manifest")
+    document["root"], document["definitions"] = root, definitions
+    return document, enforcing.lower_structural_requirements(document, BINDING)
+
+
+def test_a_required_name_both_renderings_lose_is_refused_on_80_fields():
+    """The audited case: 111 constructs were judged, 251 were not, and the loss passed."""
+    document, rendered = _of(_texts(80, 40), {})
+    whole = check(document, rendered)
+    assert (whole["result"], whole["not_witnessed"]) == ("PASS", [])
+    assert whole["coverage"] == {
+        "constructs": 202,
+        "witnessed": 202,
+        "whole_contract": True,
+    }
+    for name in rendered["required"]:
+        required = [other for other in rendered["required"] if other != name]
+        with pytest.raises(SemanticDivergence):
+            check(document, {**rendered, "required": required})
+
+
+def test_a_required_name_lost_in_a_definition_or_a_wide_object_is_refused():
+    text = {"type": "string", "min_length": 1, "max_length": 64}
+    fields = [f"f{index}" for index in range(12)]
+    part = {**_texts(12, 12), "properties": dict.fromkeys(fields, text)}
+    names = [f"d{index}" for index in range(20)]
+    root = {
+        **_texts(0, 0),
+        "required": names,
+        "properties": {name: {"definition": name} for name in names},
+    }
+    document, rendered = _of(root, dict.fromkeys(names, part))
+    assert check(document, rendered)["not_witnessed"] == []
+    rendered["$defs"]["d13"] = {**rendered["$defs"]["d13"], "required": fields[1:]}
+    with pytest.raises(SemanticDivergence):
+        check(document, rendered)
+
+    document, rendered = _of(_texts(300, 150), {})
+    assert check(document, rendered)["coverage"]["whole_contract"]
+    rendered["required"].remove("f149")
+    with pytest.raises(SemanticDivergence):
+        check(document, rendered)
+
+
+def test_a_report_that_leaves_constructs_open_says_so(monkeypatch):
+    support.small_budget(monkeypatch)
+    report = check(*_of(_fields(2_000), {}))
+    coverage = report["coverage"]
+    assert coverage["whole_contract"] is False
+    assert coverage["constructs"] == 2_000 * 6 + 2
+    assert coverage["constructs"] - coverage["witnessed"] == len(
+        report["not_witnessed"]
+    )
 
 
 def test_the_matching_walk_agrees_with_the_matcher_it_measures():

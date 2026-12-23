@@ -1025,16 +1025,31 @@ class _Scope:
                 for value in values:
                     yield _put(anchor, place, value, self.search.budget)
 
+    @staticmethod
+    def _without(part: dict, name: str) -> Iterator[dict]:
+        if name in part:
+            yield _but(part, name)
+
+    @staticmethod
+    def _with_unlisted(part: dict) -> Iterator[dict]:
+        yield from ({**part, "unlisted0": value} for value in _FOREIGN)
+
     def _deciding(self, path: Path, construct: _Construct, given: Shapes) -> Iterator:
         """Instances that may turn on *construct*, the likeliest first."""
         budget, shape = self.search.budget, _at(self.shapes, path)
+        edits: list[Callable[[dict], Iterator[dict]]] = []
         if construct.dropped is not None:
+            edits = [lambda part: self._without(part, str(construct.dropped))]
+        elif construct.keyword == "additional_properties":
+            edits = [self._with_unlisted]
+        for edit in edits:
             for (anchor, _), found in zip(self.anchors, self.places, strict=True):
                 for place in found.get(path, []):
-                    part = _at(anchor, place[0]) if not place[1] else None
-                    if isinstance(part, dict) and construct.dropped in part:
+                    part = None if place[1] else _at(anchor, place[0])
+                    if isinstance(part, dict):
                         budget.spend(1 + len(part) // _COPIED)
-                        yield _put(anchor, place, _but(part, construct.dropped), budget)
+                        for changed in edit(part):
+                            yield _put(anchor, place, changed, budget)
         if construct.child:
             below = (*path, *construct.child)
             missed_first = self.search.values(_at(self.shapes, below))[::-1]
@@ -1303,11 +1318,18 @@ def witness_enforcement(
             if found.reason != NO_INSTANCE:
                 reason = found.reason
             missing.append({"construct": name, "reason": reason})
+    proven = sum(map(len, witnessed.values()))
     return {
         "role": SELF_CHECK_ROLE,
         "independent_conformance": "not_claimed",
         "validator": validator_identity(),
         "result": "INCOMPLETE" if missing else "PASS",
+        # The reader of a receipt must not take a partial check for a check of the contract.
+        "coverage": {
+            "constructs": proven + len(missing),
+            "witnessed": proven,
+            "whole_contract": not missing,
+        },
         "witnessed": {where: len(found) for where, found in witnessed.items()},
         "witness_digest": digest(witnessed),
         "constrains_nothing": sorted(nothing),

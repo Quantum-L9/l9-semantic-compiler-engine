@@ -80,6 +80,12 @@ the self-check must not depend on them.
   steps. The walk gives no verdict.
 - The steps are counted and not timed, so one document has one report on every machine. The report
   states the budget and what was spent.
+- **The self-check may cover only part of a contract.** A closed object of 300 text
+  fields and a contract of 20 definitions with 12 bounded fields each are covered whole. An object of
+  2,000 bounded fields leaves about a third of its constructs open. Each report states its
+  `coverage`: how many constructs there are, how many are witnessed, and whether that is the whole
+  contract. An open construct is still covered by the keyword check, but a fault there that both
+  renderings share would not be found.
 - The reasons are `no_deciding_instance`, `instance_over_size_bound`, `work_budget_spent`,
   `pattern_work_unbounded` and `nesting_over_stack_depth`.
 
