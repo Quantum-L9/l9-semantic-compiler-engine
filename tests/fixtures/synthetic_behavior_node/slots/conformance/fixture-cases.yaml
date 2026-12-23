@@ -1,0 +1,80 @@
+# Written by hand. `law_index` is completed with the invariants' raw digest by the test builder. Every case
+# starts from the driver's one slot: slot-1, open, at revision 3.
+schema: l9.fixture-ir/v1
+interface_surface:
+  actions:
+  - action_ref: slot.revise
+    request_contract_ref: example.contract/slot-revise-request@1
+    result_contract_ref: example.contract/slot-receipt@1
+    effect_class: state_mutation
+  - action_ref: slot.reconcile
+    request_contract_ref: example.contract/slot-reconcile-request@1
+    result_contract_ref: example.contract/slot-reconcile-result@1
+    effect_class: read_observation
+  forbidden_actions: [slot.erase]
+  harness_controls: []
+  harness_observations: []
+  problem_contract_refs: [example.contract/slot-problem@1]
+  setup_ports: []
+fixture_cases:
+- id: revise.commits_once
+  disposition: executable
+  source_law_refs: [SLOT-ONCE-001]
+  given: {steps: []}
+  when:
+    mode: sequence
+    steps:
+    - id: first
+      operation: slot.revise
+      context: &op1 {tenant_ref: tenant-a, principal_ref: user-1}
+      request: &first {operation_id: op-1, slot_id: slot-1, expected_revision: 3, content: {n: 1}}
+    - {id: again, operation: slot.revise, context: *op1, request: *first}
+    - id: next
+      operation: slot.revise
+      context: {tenant_ref: tenant-a, principal_ref: user-1}
+      request: {operation_id: op-2, slot_id: slot-1, expected_revision: 4, content: {n: 2}}
+  expect:
+    observations: []
+    assertions:
+    - {id: a1, law_ref: SLOT-ONCE-001, target: {kind: step, ref: first, path: status}, predicate: equals, operand: committed}
+    - {id: a2, law_ref: SLOT-ONCE-001, target: {kind: step, ref: first, path: revision}, predicate: equals, operand: 4}
+    - {id: a3, law_ref: SLOT-ONCE-001, target: {kind: step, ref: again, path: revision}, predicate: equals, operand: 4}
+    - {id: a4, law_ref: SLOT-ONCE-001, target: {kind: step, ref: next, path: revision}, predicate: equals, operand: 5}
+  provenance: {derived_from: owner_authored_case}
+- id: revise.refuses_another_revision
+  disposition: executable
+  source_law_refs: [SLOT-REVISION-001]
+  given: {steps: []}
+  when:
+    mode: sequence
+    steps:
+    - id: stale
+      operation: slot.revise
+      context: &op3 {tenant_ref: tenant-a, principal_ref: user-1}
+      request: {operation_id: op-3, slot_id: slot-1, expected_revision: 2, content: {n: 1}}
+    - {id: recorded, operation: slot.reconcile, context: *op3, request: {operation_id: op-3}}
+  expect:
+    observations: []
+    assertions:
+    - {id: b1, law_ref: SLOT-REVISION-001, target: {kind: step, ref: stale, path: status}, predicate: equals, operand: refused}
+    - {id: b2, law_ref: SLOT-REVISION-001, target: {kind: step, ref: stale, path: reason_codes}, predicate: equals, operand: [REVISION_STALE]}
+    - {id: b3, law_ref: SLOT-REVISION-001, target: {kind: step, ref: recorded, path: decided}, predicate: equals, operand: true}
+    - {id: b4, law_ref: SLOT-REVISION-001, target: {kind: step, ref: recorded, path: receipt.status}, predicate: equals, operand: refused}
+  provenance: {derived_from: owner_authored_case}
+- id: reconcile.reports_what_is_undecided
+  disposition: executable
+  source_law_refs: [SLOT-RECONCILE-001]
+  given: {steps: []}
+  when:
+    mode: sequence
+    steps:
+    - id: unknown
+      operation: slot.reconcile
+      context: {tenant_ref: tenant-a, principal_ref: user-1}
+      request: {operation_id: op-7}
+  expect:
+    observations: []
+    assertions:
+    - {id: d1, law_ref: SLOT-RECONCILE-001, target: {kind: step, ref: unknown, path: decided}, predicate: equals, operand: false}
+  provenance: {derived_from: owner_authored_case}
+unresolved: []
