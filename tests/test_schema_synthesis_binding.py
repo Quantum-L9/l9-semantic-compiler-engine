@@ -752,12 +752,16 @@ def test_cyclic_committed_source_fails_typed(fixture):
         handle.write("\nalias_loop: &a [*a]\n")
     fixture.authority.commit("cyclic YAML")
     authority = fixture.authority.open()
-    source = authority.resolve_source(
-        authority.resolve_profile(PROJECTION).catalog, "lifecycle"
-    )
+    # The shared loader refuses it first, so no caller of the canonical authority gets the document.
+    with pytest.raises(InvalidSpec, match="aliases make it contain itself") as refused:
+        authority.resolve_source(
+            authority.resolve_profile(PROJECTION).catalog, "lifecycle"
+        )
+    assert refused.value.diagnostics["path"] == "semantics/lifecycle.yaml"
+    # The candidate route reads the bytes itself, and its own preflight refuses them.
     fixture.request["authority"]["revision"] = authority.revision
     fixture.request["sources"][0].update(
-        revision=authority.revision, digest=source.document.digest
+        revision=authority.revision, digest=blob_digest(path.read_bytes())
     )
     with pytest.raises(InvalidSpec, match="recursive alias") as caught:
         resolve_candidate_inputs(fixture.request)

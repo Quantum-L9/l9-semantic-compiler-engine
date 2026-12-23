@@ -23,6 +23,10 @@ class MalformedYAML(ValueError):
     """YAML text that the safe parser refused, or whose aliases stand for more than can be read."""
 
 
+class AliasExpansion(MalformedYAML):
+    """Readable YAML whose aliases stand for more than the bound, or for the document itself."""
+
+
 def expanded_size(document: Any) -> tuple[int, int]:
     """Values and characters of *document* written out in full, an alias counted at each use.
 
@@ -45,7 +49,7 @@ def expanded_size(document: Any) -> tuple[int, int]:
         if identity in sizes:
             return sizes[identity]
         if identity in open_containers:
-            raise MalformedYAML("its aliases make it contain itself")
+            raise AliasExpansion("its aliases make it contain itself")
         open_containers.add(identity)
         values, text = 1, 0
         for child in children:
@@ -67,7 +71,7 @@ def _refuse_alias_expansion(document: Any, length: int) -> None:
     """
     values, text = expanded_size(document)
     if values > MAX_ALIASED_VALUES + length + 1 or text > MAX_ALIASED_TEXT + length:
-        raise MalformedYAML(
+        raise AliasExpansion(
             f"its aliases stand for more than {MAX_ALIASED_VALUES} values or"
             f" {MAX_ALIASED_TEXT} characters beyond its own text"
         )
@@ -116,7 +120,10 @@ def load_document_bytes(path: str | Path, raw: bytes) -> LoadedDocument:
     # ValueError (UnicodeDecodeError, JSONDecodeError, MalformedYAML); pathological JSON nesting
     # is RecursionError.
     except (ValueError, RecursionError) as exc:
-        raise InvalidSpec(f"malformed document {p}: {exc}") from exc
+        # The path is a diagnostic of the alias refusal alone. Diagnostics are part of a failure
+        # record, so those of every other malformed document stay what they were.
+        where = {"path": str(path)} if isinstance(exc, AliasExpansion) else None
+        raise InvalidSpec(f"malformed document {p}: {exc}", diagnostics=where) from exc
     if doc is None:
         raise InvalidSpec(f"empty document: {p}")
     return LoadedDocument(p, doc, digest_bytes(raw))
