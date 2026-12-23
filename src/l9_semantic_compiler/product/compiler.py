@@ -167,6 +167,7 @@ from .stage_validation import (
     profile_from_lock,
     registry_from_lock,
     resolve_stage_outcomes,
+    stage_profile_failures,
 )
 
 # The one canonical Quantum-L9/.github revision whose bytes this compiler has verified and whose
@@ -3102,8 +3103,10 @@ def compile_product(
         lock=lock, lock_root=lock_root, repository=r, repo_root=repo_root
     )
     required_checks.update(conformance_compilation.gate_checks)
+    stage_registry = registry_from_lock(lock, lock_root)
+    stage_profile_unloaded = stage_profile_failures(lock, stage_registry)
     stage_verdicts = judge_product_build(
-        registry_from_lock(lock, lock_root),
+        stage_registry,
         gate=required_checks,
         conformance_record=conformance_compilation.record,
     )
@@ -3118,7 +3121,11 @@ def compile_product(
     stage_resolution = resolve_stage_outcomes(
         profile_from_lock(lock, lock_root), stage_verdicts, failed_checks=failed_checks
     )
-    resolved = not failed_checks and not stage_resolution.blocking
+    resolved = (
+        not failed_checks
+        and not stage_resolution.blocking
+        and not stage_profile_unloaded
+    )
     # Every failed exception requirement is named, and so is every obligation the claimed exception's
     # effective law would leave unmet, so an unbound claim never hides a second defect.
     exception_obligation_failures = (
@@ -3144,6 +3151,7 @@ def compile_product(
         list(unresolved)
         + [f"resolved_manifest_gate:{name}" for name in failed_checks]
         + list(stage_resolution.failure_names)
+        + list(stage_profile_unloaded)
         + [f"product_kind_exception:{name}" for name in exception_failures]
         + [
             f"product_kind_exception:effective_obligation:{name}"
