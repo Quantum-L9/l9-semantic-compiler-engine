@@ -692,6 +692,23 @@ def derivation_revision(lock: Mapping[str, Any]) -> str:
     return revision if revision in REPLAY_REVISIONS else _CANONICAL_AUTHORITY_REVISION
 
 
+def replays_before_derivation(lock: Mapping[str, Any]) -> bool:
+    """True for a lock coherent at an older pin where this compiler replays no derivation input.
+
+    The compiler's own locks at such a pin name the two catalogs. Its replay keeps the outputs it
+    had: the derivation says why it did not run, and nothing in the lock is damaged.
+    """
+    from ..product.compiler import (
+        _HISTORICAL_REPLAY_CATALOG_PINS,
+        _lock_source_revision,
+    )
+
+    revision = _lock_source_revision(dict(lock))
+    return (
+        revision in _HISTORICAL_REPLAY_CATALOG_PINS and revision not in REPLAY_REVISIONS
+    )
+
+
 def derive_from_lock(
     *,
     lock: Mapping[str, Any],

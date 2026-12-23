@@ -30,6 +30,7 @@ from ..passes.pattern_port_obligations import (
     derive_port_obligations,
     load_pinned_inputs,
     pinned_input_problem,
+    replays_before_derivation,
     selection_from_topology,
 )
 from ..passes.provider_compatibility import INCOMPATIBLE
@@ -155,13 +156,14 @@ def _unloaded_group(
 ) -> dict[str, str]:
     """Each derivation catalog *lock* names that does not load, and why; empty when it names none.
 
-    A lock derived before the group was carried names none of it. One that names any names the whole
-    group; only the IR schema may be absent, in a lock older than its pin, and the derivation then
-    says that nothing validated its document.
+    A lock derived before the group was carried names none of it, and a replay at a pin older than the
+    derivation keeps what it had. Any other lock that names one member names the whole group. Only
+    the IR schema may be absent, in a lock older than its pin, and the derivation then says that
+    nothing validated its document.
     """
     sources = (lock.get("authority") or {}).get("current_global_sources") or {}
     named = _DERIVATION_GROUP & set(sources)
-    if not named:
+    if not named or replays_before_derivation(lock):
         return {}
     found = {
         name: pinned_input_problem(lock, lock_root, name)

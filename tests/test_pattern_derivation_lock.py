@@ -23,12 +23,17 @@ from l9_semantic_compiler.passes.pattern_port_obligations import (
     IR_SCHEMA_CATALOG,
     PATTERN_CATALOG,
     PATTERN_DERIVATION_CATALOG_PINS,
+    REPLAY_REVISIONS,
 )
 from l9_semantic_compiler.product.compiler import (
+    _CANONICAL_AUTHORITY_REVISION,
+    _HISTORICAL_REPLAY_CATALOG_PINS,
     _OPTIONAL_LOCK_CATALOG_GROUPS,
+    _pinned_catalog,
     compile_implementation,
     compile_product,
 )
+from l9_semantic_compiler.product.topology_semantics import topology_semantics
 
 GROUP = frozenset({*PATTERN_DERIVATION_CATALOG_PINS, IR_SCHEMA_CATALOG})
 STAGE_GROUP = frozenset(SOLVER_PROFILE_CATALOG_PINS)
@@ -275,3 +280,32 @@ def test_what_the_lock_does_not_name_is_no_failure(products, absent):
     derivation = build.pattern_obligations["derivation"]
     if absent != GROUP:
         assert derivation["schema_validation"] == "not_pinned_in_lock"
+
+
+@pytest.mark.parametrize("revision", sorted(_HISTORICAL_REPLAY_CATALOG_PINS))
+def test_a_coherent_older_lock_that_names_the_two_catalogs_replays_as_it_did(revision):
+    """The compiler's own locks at two older pins name both; the derivation came later there."""
+    root = Path.cwd()
+    lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
+    sources = lock["authority"]["current_global_sources"]
+    del sources[IR_SCHEMA_CATALOG]
+    for source in sources.values():
+        source["source_revision"] = revision
+
+    def facts():
+        return topology_semantics(
+            yaml.safe_load(Path("product-topology.yaml").read_text()),
+            topology_digest="sha256:" + "0" * 64,
+            lock=lock,
+            lock_root=root,
+            catalog=lambda name: _pinned_catalog(lock, root, name),
+            resolved_contracts=set(),
+            candidate=None,
+        )
+
+    assert facts().unresolved == ()
+    status = facts().pattern_obligations["derivation"]["status"]
+    assert status == ("derived" if revision in REPLAY_REVISIONS else "unresolved")
+    # One source at another revision makes it no replay, and the catalogs do not load.
+    sources["product_kinds.yaml"]["source_revision"] = _CANONICAL_AUTHORITY_REVISION
+    assert len(facts().unresolved) == 2
