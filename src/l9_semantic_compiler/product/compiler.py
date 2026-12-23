@@ -3211,7 +3211,8 @@ def compile_product(
     # the candidate record (its admitted failure is a named gate check). Otherwise nothing candidate
     # enters the manifest, and it is the document it is without the gate.
     names_candidate_decision = topology_inputs is not None and bool(
-        topology_facts.unresolved or PROVIDER_STAGE in stage_resolution.newly_named
+        topology_facts.candidate_decisions
+        or PROVIDER_STAGE in stage_resolution.newly_named
     )
     topology_inputs_label = consumed_label(t, topology_inputs)
 

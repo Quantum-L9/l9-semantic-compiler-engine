@@ -16,7 +16,11 @@ from pathlib import Path
 from typing import Any
 
 from ..engine.canonical import digest
-from ..engine.errors import SemanticCompilerError, StructuralValidationFailed
+from ..engine.errors import (
+    SemanticCompilerError,
+    StructuralValidationFailed,
+    UnresolvedReference,
+)
 from ..passes.pattern_port_obligations import (
     IR_SCHEMA_CATALOG,
     PATTERN_DERIVATION_CATALOG_PINS,
@@ -25,6 +29,7 @@ from ..passes.pattern_port_obligations import (
     derivation_revision,
     derive_port_obligations,
     load_pinned_inputs,
+    pinned_input_problem,
     selection_from_topology,
 )
 from ..passes.provider_compatibility import INCOMPATIBLE
@@ -75,11 +80,19 @@ class TopologySemantics:
     # ``provider_incompatible:<adapter>:<port>`` for every entry decided incompatible. Stated here and
     # not only by Stage 11: a valid lock may carry no stage profile, and then no stage blocks.
     incompatible: tuple[str, ...] = ()
+    # ``pattern_derivation:<catalog>:<problem>`` for every derivation catalog the lock names that does
+    # not load. The one member that needs no candidate: it is a fact about the lock.
+    unloaded: tuple[str, ...] = ()
+
+    @property
+    def candidate_decisions(self) -> tuple[str, ...]:
+        """What the candidate fields decided against the product; empty without the candidate."""
+        return (*self.refusals, *self.incompatible, *self.undecided)
 
     @property
     def unresolved(self) -> tuple[str, ...]:
-        """What keeps the product unresolved; empty without the candidate."""
-        return (*self.refusals, *self.incompatible, *self.undecided)
+        """What keeps the product unresolved."""
+        return (*self.unloaded, *self.candidate_decisions)
 
 
 def topology_semantics(
@@ -100,8 +113,15 @@ def topology_semantics(
     # The obligation record holds a decision made from a candidate field exactly when a role is
     # declared; otherwise it is the record of a build without the gate.
     roles_candidate = candidate if declares_pattern_roles(topology) else None
+    unloaded = _unloaded_group(lock, lock_root, problem)
     obligations, refused, undecided = _pattern_obligations(
-        topology, topology_digest, lock, lock_root, catalog, roles_candidate
+        topology,
+        topology_digest,
+        lock,
+        lock_root,
+        catalog,
+        unloaded.get(IR_SCHEMA_CATALOG),
+        roles_candidate,
     )
     providers: dict[str, Any] = {}
     if candidate is not None:
@@ -126,7 +146,30 @@ def topology_semantics(
             for e in providers.get("entries", [])
             if e["outcome"] == INCOMPATIBLE
         ),
+        tuple(f"pattern_derivation:{name}:{why}" for name, why in unloaded.items()),
     )
+
+
+def _unloaded_group(
+    lock: Mapping[str, Any], lock_root: Path, problem: Callable[[str], str | None]
+) -> dict[str, str]:
+    """Each derivation catalog *lock* names that does not load, and why; empty when it names none.
+
+    A lock derived before the group was carried names none of it. One that names any names the whole
+    group; only the IR schema may be absent, in a lock older than its pin, and the derivation then
+    says that nothing validated its document.
+    """
+    sources = (lock.get("authority") or {}).get("current_global_sources") or {}
+    named = _DERIVATION_GROUP & set(sources)
+    if not named:
+        return {}
+    found = {
+        name: pinned_input_problem(lock, lock_root, name)
+        for name in PATTERN_DERIVATION_CATALOG_PINS
+    }
+    if IR_SCHEMA_CATALOG in named:
+        found[IR_SCHEMA_CATALOG] = problem(IR_SCHEMA_CATALOG)
+    return {name: why for name, why in sorted(found.items()) if why is not None}
 
 
 def consumed_label(
@@ -144,6 +187,7 @@ def _pattern_obligations(
     lock: Mapping[str, Any],
     lock_root: Path,
     catalog: Callable[[str], Mapping[str, Any] | None],
+    schema_problem: str | None,
     candidate: TopologyInputsCandidate | None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
     selection = selection_from_topology(topology)
@@ -168,6 +212,11 @@ def _pattern_obligations(
     try:
         revision = derivation_revision(lock)
         patterns, profiles = load_pinned_inputs(lock, lock_root, revision)
+        if schema_problem is not None:
+            raise UnresolvedReference(
+                "a pinned derivation input does not resolve",
+                diagnostics={"catalog": IR_SCHEMA_CATALOG, "reason": schema_problem},
+            )
         ir = derive_port_obligations(
             pattern_catalog=patterns,
             derivation_profiles=profiles,
@@ -187,7 +236,8 @@ def _pattern_obligations(
             )
     except SemanticCompilerError as exc:
         # Evidence, never a gate: a product whose lock does not carry the derivation catalogs, or
-        # that selects a pattern they do not admit, builds exactly as it did.
+        # that selects a pattern they do not admit, builds exactly as it did. (A catalog the lock
+        # does carry and that does not load is a gate: ``TopologySemantics.unloaded``.)
         record["derivation"] = {
             "status": UNRESOLVED,
             "message": str(exc),

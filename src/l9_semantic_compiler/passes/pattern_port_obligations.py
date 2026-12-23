@@ -186,55 +186,66 @@ def load_pinned_inputs(
             diagnostics={"requirement": "pinned_pattern_catalog"},
         )
     documents: list[dict] = []
-    for name in (PATTERN_CATALOG, DERIVATION_PROFILES_CATALOG):
-        artifact_id, blob_sha, semantic_digest, sha256 = (
-            PATTERN_DERIVATION_CATALOG_PINS[name]
-        )
-        source = sources.get(name)
-        problem = None
-        if not isinstance(source, Mapping):
-            problem = "catalog_not_pinned_in_lock"
-        elif source.get("source_revision") != authority_revision:
-            problem = "catalog_not_bound_at_the_canonical_authority_revision"
-        elif (
-            source.get("blob_sha") != blob_sha
-            or source.get("semantic_digest") != semantic_digest
-            # A derived product lock's entry has no sha256 field; the bytes are checked below.
-            or source.get("sha256", sha256) != sha256
-        ):
-            problem = "catalog_coordinates_differ_from_the_compiler_pin"
-        elif not _nonempty_str(source.get("path")):
-            problem = "catalog_path_missing"
-        document: Any = None
-        if problem is None and isinstance(source, Mapping):
-            path = Path(source["path"])
-            if not path.is_absolute():
-                path = lock_root / path
-            try:
-                raw = path.read_bytes()
-                document = load_document(path).document
-            except (OSError, SemanticCompilerError):
-                problem = "catalog_bytes_unreadable"
-            else:
-                if (
-                    _git_blob_sha(raw) != blob_sha
-                    or hashlib.sha256(raw).hexdigest() != sha256
-                    or digest(document) != semantic_digest
-                ):
-                    problem = "catalog_bytes_differ_from_the_pin"
-                elif (
-                    not isinstance(document, dict)
-                    or document.get("artifact_id") != artifact_id
-                    or document.get("canonical") is not True
-                ):
-                    problem = "catalog_identity_differs_from_the_pin"
-        if problem is not None or not isinstance(document, dict):
+    for name in PATTERN_DERIVATION_CATALOG_PINS:
+        document, problem = _pinned_input(sources, lock_root, authority_revision, name)
+        if document is None:
             raise UnresolvedReference(
                 "a pinned derivation input does not resolve",
                 diagnostics={"catalog": name, "reason": problem},
             )
         documents.append(document)
     return documents[0], documents[1]
+
+
+def pinned_input_problem(
+    lock: Mapping[str, Any], lock_root: Path, name: str
+) -> str | None:
+    """Why the derivation input *name* of *lock* does not load, or None when it does."""
+    sources = (lock.get("authority") or {}).get("current_global_sources") or {}
+    return _pinned_input(sources, lock_root, derivation_revision(lock), name)[1]
+
+
+def _pinned_input(
+    sources: Mapping[str, Any], lock_root: Path, authority_revision: str, name: str
+) -> tuple[dict | None, str | None]:
+    artifact_id, blob_sha, semantic_digest, sha256 = PATTERN_DERIVATION_CATALOG_PINS[
+        name
+    ]
+    source = sources.get(name)
+    if not isinstance(source, Mapping):
+        return None, "catalog_not_pinned_in_lock"
+    if source.get("source_revision") != authority_revision:
+        return None, "catalog_not_bound_at_the_canonical_authority_revision"
+    if (
+        source.get("blob_sha") != blob_sha
+        or source.get("semantic_digest") != semantic_digest
+        # A derived product lock's entry has no sha256 field; the bytes are checked below.
+        or source.get("sha256", sha256) != sha256
+    ):
+        return None, "catalog_coordinates_differ_from_the_compiler_pin"
+    if not _nonempty_str(source.get("path")):
+        return None, "catalog_path_missing"
+    path = Path(source["path"])
+    if not path.is_absolute():
+        path = lock_root / path
+    try:
+        raw = path.read_bytes()
+        document = load_document(path).document
+    except (OSError, SemanticCompilerError):
+        return None, "catalog_bytes_unreadable"
+    if (
+        _git_blob_sha(raw) != blob_sha
+        or hashlib.sha256(raw).hexdigest() != sha256
+        or digest(document) != semantic_digest
+    ):
+        return None, "catalog_bytes_differ_from_the_pin"
+    if (
+        not isinstance(document, dict)
+        or document.get("artifact_id") != artifact_id
+        or document.get("canonical") is not True
+    ):
+        return None, "catalog_identity_differs_from_the_pin"
+    return document, None
 
 
 def selection_from_topology(topology: Mapping[str, Any] | None) -> list[str] | None:

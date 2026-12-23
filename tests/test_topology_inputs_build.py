@@ -834,7 +834,7 @@ def test_a_role_no_derived_obligation_answers_is_undecided_for_any_other_cause(
 
 
 def test_a_lock_without_the_derivation_catalogs_says_so_and_builds(tmp_path):
-    args = _without(_state(tmp_path), PATTERN_DERIVATION_CATALOG_PINS)
+    args = _without(_state(tmp_path), DERIVATION_GROUP)
     build = compile_product(**args)
     derivation = build.pattern_obligations["derivation"]
     assert derivation["status"] == "unresolved"

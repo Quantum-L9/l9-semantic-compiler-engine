@@ -186,3 +186,92 @@ def test_an_altered_coordinate_is_refused_on_both_lock_paths(products, edit, fai
     assert derivation["diagnostics"]["reason"] == (
         "catalog_coordinates_differ_from_the_compiler_pin"
     )
+
+
+# ── A named catalog that does not load (F-235-4, ruling A6) ──────────────────
+
+
+def _altered_bytes(sources, name, root: Path) -> None:
+    copied = root / f"altered-{name}"
+    copied.write_bytes((root / sources[name]["path"]).read_bytes() + b"\n")
+    sources[name]["path"] = copied.name
+
+
+def _no_file(sources, name, root: Path) -> None:
+    sources[name]["path"] = f"absent-{name}"
+
+
+def _wrong_blob(sources, name, root: Path) -> None:
+    sources[name]["blob_sha"] = "0" * 40
+
+
+def _no_path(sources, name, root: Path) -> None:
+    sources[name]["path"] = 7
+
+
+def _no_mapping(sources, name, root: Path) -> None:
+    sources[name] = f"authority/{name}"
+
+
+@pytest.mark.parametrize("name", sorted(GROUP))
+@pytest.mark.parametrize(
+    ("damage", "problem"),
+    [
+        (_altered_bytes, "catalog_bytes_differ_from_the_pin"),
+        (_no_file, "catalog_bytes_unreadable"),
+        (_wrong_blob, "catalog_coordinates_differ_from_the_compiler_pin"),
+        (_no_path, "catalog_path_missing"),
+        (_no_mapping, "catalog_not_pinned_in_lock"),
+    ],
+)
+def test_a_named_derivation_catalog_that_does_not_load_leaves_the_build_unresolved(
+    products, name, damage, problem
+):
+    """The dependency declares no role and no gate is used; the lock is read without its store."""
+    root = Path(products["dependency"]["authority_lock_path"]).parent
+    with _edited(products["dependency"], lambda s: damage(s, name, root)) as args:
+        direct = {k: v for k, v in args.items() if k != "authority_root"}
+        build = compile_product(**direct)
+    assert build.resolved is False
+    assert build.unresolved == (f"pattern_derivation:{name}:{problem}",)
+    derivation = build.pattern_obligations["derivation"]
+    assert derivation["status"] == "unresolved"
+    assert derivation["diagnostics"] == {"catalog": name, "reason": problem}
+    assert "pending_admission" not in build.product_manifest
+
+
+@pytest.mark.parametrize("name", sorted(PATTERN_DERIVATION_CATALOG_PINS))
+def test_half_of_the_group_leaves_the_build_unresolved_without_the_store_too(
+    products, name
+):
+    with _edited(products["dependency"], _drop(frozenset({name}))) as args:
+        direct = {k: v for k, v in args.items() if k != "authority_root"}
+        build = compile_product(**direct)
+    assert build.unresolved == (
+        f"pattern_derivation:{name}:catalog_not_pinned_in_lock",
+    )
+
+
+def test_every_member_that_does_not_load_is_named(products):
+    def damage(sources):
+        for name in GROUP:
+            _wrong_blob(sources, name, Path())
+
+    with _edited(products["dependency"], damage) as args:
+        direct = {k: v for k, v in args.items() if k != "authority_root"}
+        build = compile_product(**direct)
+    problem = "catalog_coordinates_differ_from_the_compiler_pin"
+    assert build.unresolved == tuple(
+        f"pattern_derivation:{name}:{problem}" for name in sorted(GROUP)
+    )
+
+
+@pytest.mark.parametrize("absent", [GROUP, frozenset({IR_SCHEMA_CATALOG})])
+def test_what_the_lock_does_not_name_is_no_failure(products, absent):
+    with _edited(products["dependency"], _drop(absent)) as args:
+        direct = {k: v for k, v in args.items() if k != "authority_root"}
+        build = compile_product(**direct)
+    assert (build.resolved, build.unresolved) == (True, ())
+    derivation = build.pattern_obligations["derivation"]
+    if absent != GROUP:
+        assert derivation["schema_validation"] == "not_pinned_in_lock"
