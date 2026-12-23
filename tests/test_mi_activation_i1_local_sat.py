@@ -255,6 +255,13 @@ def test_the_admitted_entry_is_not_qualified_and_says_what_is_missing():
             BINDING_CAPABILITY_UNKNOWN,
         ),
         (
+            lambda e: e["required_capabilities"]["returns_model_on_sat"].update(
+                runtime_qualification_obligation=["executed"]
+            ),
+            "capability_without_executed_runtime_qualification",
+            BINDING_CAPABILITY_UNKNOWN,
+        ),
+        (
             lambda e: e["provider"].update(version="UNRESOLVED"),
             "provider_version_unresolved",
             BINDING_PROVIDER_UNRESOLVED,
@@ -320,6 +327,14 @@ def test_one_missing_fact_keeps_every_result_unknown(change, gap, reason):
         (lambda e: e.update(rules=[]), "narrow_only_rule_is_missing"),
         (
             lambda e: e.update(required_capabilities={}),
+            "no_required_capability_is_declared",
+        ),
+        (
+            lambda e: e["required_capabilities"].pop("returns_model_on_sat"),
+            "required_capability_is_not_declared:returns_model_on_sat",
+        ),
+        (
+            lambda e: e.update(required_capabilities=["returns_model_on_sat"]),
             "no_required_capability_is_declared",
         ),
     ],
