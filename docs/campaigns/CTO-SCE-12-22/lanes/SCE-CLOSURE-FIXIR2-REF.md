@@ -144,6 +144,20 @@ Head build digests (raw-byte sha256):
 | plain-run `receipt.json` | `241ffe18ecff7a9f349abb65dc7dfffe21eb6ff9e0f6c9b636648da09bd2bf49`; identity `sha256:652ecfda62fc9b7aa1d57797d5d1b8b35957bbf3f8a3810296ba08a8b1595472` |
 | closure `artifact_manifest_digest` | `sha256:b874cbba4da1b246b4c936c6727cc7631e5a11d316a210b1c694336d80399266` (equals Run A's: the node artifact is unchanged) |
 
+Re-run after the F-CROSS-1 revision (code commit `45ac08563be9f2a9ea90707c54150feb55310d7a`, with the
+rebound entry as `{ref, digest}`), same inputs and runner:
+
+- birth-closure exit 0.
+- `closure.json` `e3d38087a59a2b186288d34a6fa873b84f3272a63946858b6a463b0d94baf64a`; its
+  `schemas.fixture_ir` is `{digest: sha256:e513d699…3550f, ref: l9.fixture-ir/v2}`.
+- `--qualify` exit 1 writes `l9-conformance/conformance-receipt@2`, with no refusal. Receipt sha256
+  `7b8cbf49aa89a3ad2e4b818079459641a7f86026647987861801dffac3722efa`, identity
+  `sha256:926353ae0f10424626cddd43bef00817da9eb7b24c79b7dd0cf272bf4e1f6614`,
+  `overall_verdict=unresolved`, `birth_passable=True`.
+- On a local merge of that commit with #233 (`57590a0c`), at merged tree `6a378337`,
+  `python -m pytest -q tests/test_sce_br01_authority_activation.py tests/test_fixture_ir_v2.py`
+  gives 49 passed.
+
 A receipt carries `emitted_at`, so its raw digest is per run. The closure and IR digests are
 deterministic for these inputs.
 
