@@ -46,10 +46,12 @@ from ..engine.local_sat import (
     laws_validator,
 )
 from ..engine.solver_profile import (
+    COMPILATION_PROFILES,
     FAIL,
     INPUTS_UNRESOLVED,
     INVALID,
     PASS,
+    SOLVER_CATALOG,
     UNKNOWN,
     SolverProfile,
     SolverRegistry,
@@ -326,6 +328,31 @@ def _law_binding(
         return None
     binding = LocalSATBinding.from_catalog(catalog, solver)
     return binding if binding.admitted else None
+
+
+def stage_profile_failures(
+    lock: Mapping[str, Any], registry: SolverRegistry
+) -> tuple[str, ...]:
+    """The stage catalog *lock* names that did not load, and why; empty when it names neither.
+
+    Without a stage profile no stage is mandatory, so a damaged catalog would otherwise switch
+    stage enforcement off in silence. A lock derived before the catalogs were pinned names none.
+    """
+    if registry.profile is not None:
+        return ()
+    authority = lock.get("authority")
+    sources = (
+        authority.get("current_global_sources")
+        if isinstance(authority, Mapping)
+        else None
+    )
+    if not isinstance(sources, Mapping) or not any(
+        name in sources for name in (COMPILATION_PROFILES, SOLVER_CATALOG)
+    ):
+        return ()
+    reason = registry.unresolved_reason.get("diagnostics") or {}
+    catalog = reason.get("catalog", "catalogs")
+    return (f"stage_profile:{catalog}:{reason.get('problem', 'does_not_resolve')}",)
 
 
 def judge_product_build(

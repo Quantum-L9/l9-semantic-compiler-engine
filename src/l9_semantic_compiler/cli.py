@@ -758,6 +758,9 @@ def main(argv=None):
             "resolved": b.resolved,
             "unresolved": list(b.unresolved),
             "files": [str(x) for x in paths],
+            # Resolved is not qualified: the mandatory stages that did not pass, and whether the lock
+            # gave a stage profile at all (docs/adr/0015).
+            "stage_qualification": dict(b.stage_qualification),
         }
         detail = _unresolved_detail(b, args.repository_spec)
         if detail:

@@ -6,7 +6,7 @@ SCE-06 (CONSTELLATION-ADVANCE), extended to every pinned source by SCE-BEHAVIORA
 would change, to which exact coordinates, and what must move with them? A pin move is never a bare
 SHA swap. This tool computes the move, and the tests prove it against real git objects.
 
-Four groups are read from ``semantics/`` at TARGET, through the compiler's own ``_GitObjectStore``,
+Five groups are read from ``semantics/`` at TARGET, through the compiler's own ``_GitObjectStore``,
 which checks every object against its SHA-1:
 
 * ``keys``: every revision-bound catalog. ``_CANONICAL_CATALOG_PINS`` (which holds the stage-profile
@@ -19,6 +19,7 @@ which checks every object against its SHA-1:
   pin, it needs a successor binding, so it is reported under ``successor_binding_required``.
 * ``assumed_bundle``: the files of the assumed-admitted bundle, compared with TARGET. ``absent`` ones
   stay assumed; a ``byte_identical`` one is carried by TARGET; a ``differs`` one must be reconciled.
+* ``admitted_operations``: the selector model ``passes/projection.py`` pins by path and raw sha256.
 
 Each catalog is verified exactly as the compiler verifies a pinned catalog (``product/compiler.py``
 ``_pinned_catalog``): git blob identity, semantic digest of the parsed document, ``artifact_id`` equal
@@ -31,7 +32,7 @@ to the pin's, and ``canonical: true``. Its outcome is one of:
 * ``invalid``: the file is unparseable, or carries a different ``artifact_id``, or is not
   ``canonical: true``, so the move is refused.
 
-``replay_overrides`` holds the current coordinates of exactly the changed keys. That is the entry
+``replay_overrides`` holds the current coordinates of the changed keys of the canonical table. That is the entry
 ``_HISTORICAL_REPLAY_CATALOG_PINS[<current revision>]`` needs once the pin moves, so a lock coherent
 at the current revision keeps resolving as a historical replay (the v3.48 -> v3.55 pattern).
 ``replay_bytes`` names where each changed key's current bytes move,
@@ -40,6 +41,11 @@ never before it: the repository keeps exactly one vendored copy of each pinned b
 pin's under ``authority/admitted/.github/`` (``tests/test_authority_pin_move_v3_47.py``
 ``_catalog_bytes``). ``replay_unpinned`` is what a first pin adds to ``_REPLAY_UNPINNED_CATALOGS``:
 every revision this compiler replays after the move, the current one included, never pinned it.
+
+The stage and pattern catalogs have loaders of their own, and each holds one set of bytes.
+``replay_revisions_to_add`` names the loader whose list must gain the current revision, which keeps an
+existing lock loading while the bytes stay identical. ``no_replay_route`` names a changed catalog of
+such a table: the loader needs replay pins first, or every existing lock that names it is unresolved.
 
 Admission is not decided here. Whether TARGET is an admitted Foundation release is the packet
 runtime's verdict (``.github`` ``verify_released.py`` / ``admission_runtime``).
@@ -59,7 +65,7 @@ import argparse
 import hashlib
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -73,6 +79,7 @@ from l9_semantic_compiler.engine.solver_profile import SOLVER_PROFILE_CATALOG_PI
 from l9_semantic_compiler.passes.pattern_port_obligations import (
     PATTERN_DERIVATION_CATALOG_PINS,
 )
+from l9_semantic_compiler.passes.projection import MEMBERSHIP_CLOSURE_ADMISSION
 from l9_semantic_compiler.product.compiler import (
     _CANONICAL_AUTHORITY_REVISION,
     _CANONICAL_CATALOG_PINS,
@@ -89,6 +96,10 @@ BUNDLE_DIR = "authority/admitted/semantic-compiler-foundation/semantics"
 CANONICAL_TABLE = "product/compiler.py#_CANONICAL_CATALOG_PINS"
 SOLVER_TABLE = "engine/solver_profile.py#SOLVER_PROFILE_CATALOG_PINS"
 PATTERN_TABLE = "passes/pattern_port_obligations.py#PATTERN_DERIVATION_CATALOG_PINS"
+SELECTOR_TABLE = "passes/projection.py#MEMBERSHIP_CLOSURE_ADMISSION"
+# Tables whose own loader reads one set of bytes. It replays a prior revision only while its bytes are
+# identical, from the list of revisions beside the table; it has no place for other bytes.
+SINGLE_BYTES_TABLES = (SOLVER_TABLE, PATTERN_TABLE)
 
 
 class Pin(NamedTuple):
@@ -206,6 +217,27 @@ def _first_pin_outcome(name: str, raw: bytes | None) -> dict[str, Any]:
     return {"status": "first_pin", "target": target.coordinates()}
 
 
+def _admitted_operation_outcomes(
+    at_target: Callable[[str], bytes | None],
+) -> dict[str, Any]:
+    """The admitted selector model, which passes/projection.py pins by path and digest alone."""
+    if MEMBERSHIP_CLOSURE_ADMISSION is None:
+        return {}
+    pin = MEMBERSHIP_CLOSURE_ADMISSION["selector_model"]
+    name = Path(pin["path"]).name
+    outcome: dict[str, Any] = {"table": SELECTOR_TABLE, "current": dict(pin)}
+    raw = at_target(name)
+    if raw is None:
+        return {name: {"status": "missing", **outcome}}
+    _, reason = _canonical_problems(name, raw, pin["ref"])
+    if reason:
+        return {name: {"status": "invalid", "reason": reason, **outcome}}
+    found = f"sha256:{hashlib.sha256(raw).hexdigest()}"
+    if found == pin["digest"]:
+        return {name: {"status": "unchanged", **outcome}}
+    return {name: {"status": "changed", "target_digest": found, **outcome}}
+
+
 def _bundle_outcome(path: Path, raw: bytes | None) -> dict[str, Any]:
     blob = _git_blob_sha(path.read_bytes())
     if raw is None:
@@ -251,13 +283,15 @@ def convergence_report(
         path.name: _bundle_outcome(path, at_target(path.name))
         for path in sorted((ROOT / BUNDLE_DIR).glob("*.yaml"))
     }
+    operations = _admitted_operation_outcomes(at_target)
     refused = sorted(
         name
-        for group in (keys, first, schemas)
+        for group in (keys, first, schemas, operations)
         for name, outcome in group.items()
         if outcome["status"] in ("missing", "invalid")
     )
     changed = sorted(n for n, k in keys.items() if k["status"] == "changed")
+    replayable = [name for name in changed if tables[name] not in SINGLE_BYTES_TABLES]
     newly_pinned = [n for n, k in first.items() if k["status"] == "first_pin"]
     replayed = (_CANONICAL_AUTHORITY_REVISION, *_HISTORICAL_REPLAY_CATALOG_PINS)
     return {
@@ -271,20 +305,37 @@ def convergence_report(
         "convergent": not refused,
         "replay_overrides": {
             _CANONICAL_AUTHORITY_REVISION: {
-                name: list(keys[name]["current"].values()) for name in changed
+                name: list(keys[name]["current"].values()) for name in replayable
             }
+        },
+        # A lock at the current revision that names one of these catalogs stops loading it after the
+        # move, and is then unresolved, unless its revision joins the loader's own list.
+        "replay_revisions_to_add": {
+            table: _CANONICAL_AUTHORITY_REVISION
+            for table in SINGLE_BYTES_TABLES
+            if revision != _CANONICAL_AUTHORITY_REVISION
+            and all(
+                key["status"] == "unchanged"
+                for name, key in keys.items()
+                if tables[name] == table
+            )
+        },
+        # Changed bytes have no such route: the loader needs replay pins before the move.
+        "no_replay_route": {
+            name: tables[name] for name in changed if name not in replayable
         },
         "replay_bytes": {
             name: {
                 "from": f"authority/admitted/.github/{name}",
                 "to": f"authority/replay/{_CANONICAL_AUTHORITY_REVISION[:8]}/{name}",
             }
-            for name in changed
+            for name in replayable
         },
         "first_pins": first,
         "replay_unpinned": (
             {pinned: newly_pinned for pinned in replayed} if newly_pinned else {}
         ),
+        "admitted_operations": operations,
         "packaged_schemas": schemas,
         "successor_binding_required": sorted(
             n for n, k in schemas.items() if k["status"] == "changed"

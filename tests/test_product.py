@@ -154,6 +154,9 @@ def _product_fixture(tmp_path):
         "dependency_archetypes.yaml",
         "authority_model.yaml",
         "repository_registry.yaml",
+        # The optional group of the lock (docs/adr/0015): a catalog it names must load.
+        "compilation_profiles.yaml",
+        "solver_catalog.yaml",
     ):
         shutil.copy(f"authority/admitted/.github/{name}", schema_dir / name)
     return {
