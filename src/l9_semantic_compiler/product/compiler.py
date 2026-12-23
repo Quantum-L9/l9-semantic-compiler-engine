@@ -3161,7 +3161,7 @@ def compile_product(
     resolved = (
         not failed_checks
         and not stage_resolution.blocking
-        and not topology_facts.refusals
+        and not topology_facts.unresolved
     )
     # Every failed exception requirement is named, and so is every obligation the claimed exception's
     # effective law would leave unmet, so an unbound claim never hides a second defect.
@@ -3188,7 +3188,7 @@ def compile_product(
         list(unresolved)
         + [f"resolved_manifest_gate:{name}" for name in failed_checks]
         + list(stage_resolution.failure_names)
-        + list(topology_facts.refusals)
+        + list(topology_facts.unresolved)
         + [f"product_kind_exception:{name}" for name in exception_failures]
         + [
             f"product_kind_exception:effective_obligation:{name}"

@@ -30,6 +30,7 @@ from l9_semantic_compiler.engine.solver_profile import (
     UNKNOWN,
 )
 from l9_semantic_compiler.passes.pattern_port_obligations import (
+    IR_SCHEMA_CATALOG,
     PATTERN_DERIVATION_CATALOG_PINS,
     REPLAY_REVISIONS,
 )
@@ -485,17 +486,119 @@ def test_an_ir_the_pinned_schema_rejects_is_never_placed(tmp_path, candidate):
         candidate=candidate,
     ).pattern_obligations
     assert found["derivation"]["status"] == "unresolved"
-    assert found["derivation"]["pattern_role_refs"] == "undecided"
+    assert len(found["derivation"]["undecided_roles"]) == 2
     assert found["placements"] == []
 
 
-def test_a_lock_without_the_derivation_catalogs_says_so_and_builds(tmp_path):
-    args = _state(tmp_path)
+DERIVATION_GROUP = sorted([*PATTERN_DERIVATION_CATALOG_PINS, IR_SCHEMA_CATALOG])
+
+
+def _without(args: dict, names) -> dict:
+    """The product with *names* taken out of its lock."""
     path = Path(args["authority_lock_path"])
     lock = yaml.safe_load(path.read_text())
-    for name in PATTERN_DERIVATION_CATALOG_PINS:
-        del lock["authority"]["current_global_sources"][name]
+    for name in names:
+        lock["authority"]["current_global_sources"].pop(name, None)
     path.write_text(yaml.safe_dump(lock, sort_keys=False))
+    return args
+
+
+@pytest.mark.parametrize(
+    ("roles", "code"),
+    [
+        (["junk"], "pattern_role_ref_invalid"),
+        ("junk", "pattern_role_ref_invalid"),
+        ([PORT_ROLE, PORT_ROLE], "pattern_role_ref_invalid"),
+        (
+            [{**PORT_ROLE, "pattern_ref": "l9.pattern/runnable-node@9"}],
+            "pattern_not_selected",
+        ),
+        (
+            [{**PORT_ROLE, "source_field": "forbidden"}],
+            "pattern_source_field_invalid",
+        ),
+    ],
+)
+def test_what_the_topology_alone_decides_is_refused_without_the_derivation_group(
+    tmp_path, candidate, roles, code
+):
+    args = _without(_state(tmp_path), DERIVATION_GROUP)
+    _declare(args, mutate=lambda t: _port(t, STORE).update(pattern_role_refs=roles))
+    product = compile_product(**args, topology_inputs=candidate)
+    assert f"topology_input:{code}:{STORE}" in product.unresolved
+    assert product.resolved is False
+    with pytest.raises(UnsatisfiedPrecondition):
+        _implement(args, product)
+
+
+def test_a_role_the_lock_cannot_judge_leaves_the_product_unresolved_and_names_the_group(
+    tmp_path, candidate
+):
+    args = _without(_state(tmp_path), DERIVATION_GROUP)
+    _declare(args)
+    default = compile_product(**args)
+    product = compile_product(**args, topology_inputs=candidate)
+    reason = "pattern_role_refs_undecided:optional_source_group_absent:" + ",".join(
+        DERIVATION_GROUP
+    )
+    assert product.unresolved == (*default.unresolved, reason)
+    assert product.resolved is False
+    derivation = product.pattern_obligations["derivation"]
+    assert derivation["undecided_roles"] == [
+        {**ADAPTER_ROLE, "applies_to": [PROVIDER_ADAPTER]},
+        {**PORT_ROLE, "applies_to": [STORE]},
+    ]
+    with pytest.raises(UnsatisfiedPrecondition):
+        _implement(args, product)
+    # Without the gate the roles stay descriptive, and the same lock lowers the same product.
+    assert _implement(args, default).realizable is True
+
+
+def test_a_product_without_roles_resolves_under_the_gate_without_the_derivation_group(
+    tmp_path, candidate
+):
+    def no_roles(topology):
+        for entry in (_port(topology, STORE), _adapter(topology, PROVIDER_ADAPTER)):
+            del entry["pattern_role_refs"]
+
+    args = _without(_state(tmp_path), DERIVATION_GROUP)
+    _declare(args, mutate=no_roles)
+    product = compile_product(**args, topology_inputs=candidate)
+    assert product.unresolved == compile_product(**args).unresolved
+    assert _implement(args, product).realizable is True
+    assert product.pattern_obligations["derivation"]["status"] == "unresolved"
+    assert "undecided_roles" not in product.pattern_obligations["derivation"]
+
+
+def test_a_role_no_derived_obligation_answers_is_undecided_for_any_other_cause(
+    tmp_path, candidate
+):
+    """The catalog is there, but a selected pattern it does not admit stops the derivation."""
+    args = _state(tmp_path)
+
+    def select_unadmitted(topology):
+        refs = topology["architecture"]["required_pattern_refs"]
+        topology["architecture"]["required_pattern_refs"] = [*refs, "l9.pattern/none@1"]
+
+    _declare(args, mutate=select_unadmitted)
+    product = compile_product(**args, topology_inputs=candidate)
+    assert (
+        "pattern_role_refs_undecided:l9.semantic-compiler.error/UNRESOLVED_REFERENCE"
+        in product.unresolved
+    )
+    # The catalog itself still refuses an item it does not hold.
+    _declare(
+        args,
+        mutate=lambda t: _port(t, STORE).update(
+            pattern_role_refs=[{**ROLE, "item": "no_such_role"}]
+        ),
+    )
+    product = compile_product(**args, topology_inputs=candidate)
+    assert f"topology_input:pattern_item_unknown:{STORE}" in product.unresolved
+
+
+def test_a_lock_without_the_derivation_catalogs_says_so_and_builds(tmp_path):
+    args = _without(_state(tmp_path), PATTERN_DERIVATION_CATALOG_PINS)
     build = compile_product(**args)
     derivation = build.pattern_obligations["derivation"]
     assert derivation["status"] == "unresolved"

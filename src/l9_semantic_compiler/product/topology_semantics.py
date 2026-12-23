@@ -19,6 +19,7 @@ from ..engine.canonical import digest
 from ..engine.errors import SemanticCompilerError, StructuralValidationFailed
 from ..passes.pattern_port_obligations import (
     IR_SCHEMA_CATALOG,
+    PATTERN_DERIVATION_CATALOG_PINS,
     SOURCE_FIELD_OPERATORS,
     derivation_report,
     derivation_revision,
@@ -32,7 +33,6 @@ from ..passes.topology_inputs import (
     ProviderAuthority,
     TopologyInputsCandidate,
     declares_candidate_inputs,
-    declares_pattern_roles,
     names_a_provider,
     resolve_pattern_roles,
     resolve_providers,
@@ -55,14 +55,18 @@ AUTHORITY_UNRESOLVED = "authority_unresolved"
 
 _BINDING_CATALOG = "binding_catalog.yaml"
 _TECHNOLOGY_CATALOG = "technology_capabilities.yaml"
+# The lock group a derivation reads (``_OPTIONAL_LOCK_CATALOG_GROUPS``, ADR-0017).
+_DERIVATION_GROUP = frozenset({*PATTERN_DERIVATION_CATALOG_PINS, IR_SCHEMA_CATALOG})
 
 
 @dataclass(frozen=True)
 class TopologySemantics:
     pattern_obligations: dict[str, Any]
     provider_compatibility: dict[str, Any]
-    # ``topology_input:<code>:<where>`` for every refusal; each makes the topology invalid.
-    refusals: tuple[str, ...]
+    # What keeps the product unresolved: ``topology_input:<code>:<where>`` for every refusal, each of
+    # which makes the topology invalid, and ``pattern_role_refs_undecided:<reason>`` when a declared
+    # role could be neither placed nor refused. Empty without the candidate.
+    unresolved: tuple[str, ...]
 
 
 def topology_semantics(
@@ -76,7 +80,7 @@ def topology_semantics(
     candidate: TopologyInputsCandidate | None,
 ) -> TopologySemantics:
     """*catalog* returns a pinned catalog of *lock* by name, or None when it does not resolve."""
-    obligations, refused = _pattern_obligations(
+    obligations, refused, undecided = _pattern_obligations(
         topology, topology_digest, lock, lock_root, catalog, candidate
     )
     providers: dict[str, Any] = {}
@@ -86,7 +90,7 @@ def topology_semantics(
     return TopologySemantics(
         obligations,
         providers,
-        tuple(f"topology_input:{r['code']}:{r['at']}" for r in refused),
+        (*(f"topology_input:{r['code']}:{r['at']}" for r in refused), *undecided),
     )
 
 
@@ -106,7 +110,7 @@ def _pattern_obligations(
     lock_root: Path,
     catalog: Callable[[str], Mapping[str, Any] | None],
     candidate: TopologyInputsCandidate | None,
-) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
     selection = selection_from_topology(topology)
     record: dict[str, Any] = {
         "schema": PATTERN_OBLIGATIONS_SCHEMA,
@@ -118,8 +122,9 @@ def _pattern_obligations(
         "residual_obligations": [],
     }
     if not selection:
-        roles = _roles(topology, {}, candidate)
-        return _sealed(record), roles["refusals"]
+        # Nothing is selected, so every well-formed role names a pattern that is not.
+        return _sealed(record), _roles(topology, None, candidate)["refusals"], []
+    patterns: Mapping[str, Any] | None = None
     try:
         revision = derivation_revision(lock)
         patterns, profiles = load_pinned_inputs(lock, lock_root, revision)
@@ -148,10 +153,18 @@ def _pattern_obligations(
             "message": str(exc),
             "diagnostics": dict(getattr(exc, "diagnostics", None) or {}),
         }
-        if candidate is not None and declares_pattern_roles(topology):
-            # Declared, and neither placed nor refused: no pattern record is available to decide.
-            record["derivation"]["pattern_role_refs"] = "undecided"
-        return _sealed(record), []
+        # A role is judged as far as the topology, and the pattern catalog where it resolved, decide.
+        # What is not refused has no derived obligation to place: the product stays unresolved.
+        roles = _roles(topology, patterns, candidate)
+        undecided = roles["undecided"] or roles["placements"]
+        if not undecided:
+            return _sealed(record), roles["refusals"], []
+        record["derivation"]["undecided_roles"] = [
+            {key: role[key] for key in (*COORDINATE, "applies_to")}
+            for role in undecided
+        ]
+        reason = f"pattern_role_refs_undecided:{_undecided_reason(lock, exc)}"
+        return _sealed(record), roles["refusals"], [reason]
     record["derivation"] = {
         "status": DERIVED,
         "schema_validation": "pass" if schema is not None else "not_pinned_in_lock",
@@ -185,7 +198,20 @@ def _pattern_obligations(
                 "result": UNRESOLVED,
             }
         )
-    return _sealed(record), roles["refusals"]
+    return _sealed(record), roles["refusals"], []
+
+
+def _undecided_reason(lock: Mapping[str, Any], exc: SemanticCompilerError) -> str:
+    """Why no role was judged: the lock group that is missing, else the derivation's own failure."""
+    sources = (lock.get("authority") or {}).get("current_global_sources") or {}
+    missing = sorted(_DERIVATION_GROUP - set(sources))
+    if missing:
+        state = "absent" if len(missing) == len(_DERIVATION_GROUP) else "incomplete"
+        return f"optional_source_group_{state}:{','.join(missing)}"
+    found = exc.diagnostics or {}
+    if "reason" in found and "catalog" in found:
+        return f"{found['reason']}:{found['catalog']}"
+    return exc.typed_ref
 
 
 def _residual_reason(
@@ -206,11 +232,11 @@ def _residual_reason(
 
 def _roles(
     topology: Mapping[str, Any],
-    patterns: Mapping[str, Any],
+    patterns: Mapping[str, Any] | None,
     candidate: TopologyInputsCandidate | None,
 ) -> dict[str, Any]:
     if candidate is None:
-        return {"refusals": [], "placements": []}
+        return {"refusals": [], "placements": [], "undecided": []}
     return resolve_pattern_roles(topology, patterns)
 
 

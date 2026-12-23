@@ -550,12 +550,16 @@ def resolve_providers(
 
 
 def resolve_pattern_roles(
-    topology: Mapping[str, Any], pattern_catalog: Mapping[str, Any]
+    topology: Mapping[str, Any], pattern_catalog: Mapping[str, Any] | None
 ) -> dict[str, Any]:
-    """Which declared ports and adapters carry which obligation of the selected patterns."""
+    """Which declared ports and adapters carry which obligation of the selected patterns.
+
+    Without a catalog (None) what the topology alone decides is still refused, and every other
+    coordinate is ``undecided``: neither placed nor refused.
+    """
     patterns = {
         record["id"]: record
-        for record in _list(pattern_catalog.get("patterns"))
+        for record in _list(_mapping(pattern_catalog).get("patterns"))
         if isinstance(record, Mapping) and _text(record.get("id"))
     }
     selected = _list(
@@ -575,7 +579,9 @@ def resolve_pattern_roles(
             code = (
                 "pattern_role_ref_invalid"
                 if coordinate is None or coordinate in seen
-                else _role_problem(coordinate, selected, patterns)
+                else _role_problem(
+                    coordinate, selected, None if pattern_catalog is None else patterns
+                )
             )
             if coordinate is None or code is not None:
                 refusal = {"code": str(code), "at": holder}
@@ -584,16 +590,18 @@ def resolve_pattern_roles(
                 continue
             seen.add(coordinate)
             placed.setdefault(coordinate, []).append(holder)
+    accepted = [
+        {
+            **dict(zip(COORDINATE, coordinate)),
+            "operator": SOURCE_FIELD_OPERATORS[coordinate[1]][0],
+            "applies_to": sorted(applies_to),
+        }
+        for coordinate, applies_to in sorted(placed.items())
+    ]
     return {
         "refusals": sorted(refusals, key=lambda r: (r["code"], str(r["at"]))),
-        "placements": [
-            {
-                **dict(zip(COORDINATE, coordinate)),
-                "operator": SOURCE_FIELD_OPERATORS[coordinate[1]][0],
-                "applies_to": sorted(applies_to),
-            }
-            for coordinate, applies_to in sorted(placed.items())
-        ],
+        "placements": [] if pattern_catalog is None else accepted,
+        "undecided": accepted if pattern_catalog is None else [],
     }
 
 
@@ -608,15 +616,17 @@ def _coordinate(ref: Any) -> tuple[str, ...] | None:
 def _role_problem(
     coordinate: tuple[str, ...],
     selected: Sequence[Any],
-    patterns: Mapping[str, Mapping[str, Any]],
+    patterns: Mapping[str, Mapping[str, Any]] | None,
 ) -> str | None:
     pattern_ref, source_field, item = coordinate
     if pattern_ref not in selected:
         return "pattern_not_selected"
-    if pattern_ref not in patterns:
+    if patterns is not None and pattern_ref not in patterns:
         return "pattern_not_admitted"
     if source_field not in PLACEABLE_SOURCE_FIELDS:
         return "pattern_source_field_invalid"
+    if patterns is None:
+        return None
     declared: Any = patterns[pattern_ref]
     for part in source_field.split("."):
         declared = _mapping(declared).get(part)
