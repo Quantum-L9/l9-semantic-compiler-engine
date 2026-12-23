@@ -887,6 +887,8 @@ def test_a_field_the_candidate_does_not_list_is_permitted_and_recorded(
         mutate=lambda t: (
             _port(t, STORE).update(optional_capabilites=["serializable_isolation"]),
             t["ports"].update(outbounds=[]),
+            t["providers"].update(prohibitd=["mongodb"]),
+            t.setdefault("runtime", {}).update(degradation_contracts=["x"]),
         ),
     )
     product = compile_product(**args, topology_inputs=candidate)
@@ -899,6 +901,8 @@ def test_a_field_the_candidate_does_not_list_is_permitted_and_recorded(
     assert recorded["bindings.provider_bindings[0]"] == ["server_versoin"]
     assert "optional_capabilites" in recorded[STORE]
     assert recorded["ports"] == ["outbounds"]
+    assert recorded["providers"] == ["prohibitd"]
+    assert recorded["runtime"] == ["degradation_contracts"]
     # Every field the candidate lists is read, so none of them is called descriptive.
     listed = {*ENTRY, "required_capabilities", "pattern_role_refs", "provider"}
     assert not listed & {field for fields in recorded.values() for field in fields}

@@ -781,7 +781,9 @@ def resolve_providers(
 def descriptive_fields(
     topology: Mapping[str, Any], schema: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """The fields of the ports, adapters and provider entries that the candidate does not list.
+    """The fields the candidate does not list, in the sections that hold provider inputs.
+
+    ``ports``, ``adapters`` and ``bindings`` with their entries, ``providers`` and ``runtime``.
 
     ``entry_shapes.purpose``: they are permitted and never make anything resolve. So a misspelt
     input is no refusal, and it is recorded here instead of vanishing.
@@ -798,6 +800,8 @@ def descriptive_fields(
         ("ports", _PORT_GROUPS, "port_binding_list", "port_ref"),
         ("adapters", _ADAPTER_GROUPS, "adapter_requirement_list", "adapter_ref"),
         ("bindings", ("provider_bindings",), "binding_requirement_list", None),
+        ("providers", (), "", None),
+        ("runtime", (), "", None),
     ):
         declared = _mapping(topology.get(section))
         properties = _mapping(_mapping(schema.get("properties")).get(section))
