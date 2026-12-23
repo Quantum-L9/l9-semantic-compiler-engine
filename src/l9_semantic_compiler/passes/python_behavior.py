@@ -22,6 +22,7 @@ import ast
 import builtins
 import keyword
 import re
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from functools import cache
 from importlib import resources
@@ -29,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from ..engine.errors import LoweringUnavailable, RenderFailed
+from ..engine.own_stack import deepest_path, own_stack
 from .behavior_contract import (
     BEHAVIOR_CONTRACT_SCHEMA,
     BEHAVIOR_CONTRACT_SCHEMA_ARTIFACT,
@@ -54,6 +56,12 @@ IMPLEMENTED_BEHAVIOR_BINDING_DIGEST = (
 )
 KEYWORD_RULE = "a_parameter_or_operation_name_that_is_a_python_keyword_is_refused_and_never_renamed"
 _RUNTIME = "behavior_runtime.py"
+# What Python writes as a chain or inside brackets nests, in its source and in its tree. Past these
+# sizes the same value is written flat: a sum as sum((...)), a deep value through a local, and an outcome
+# or effect that many sites select as a local function. No smaller document is written differently.
+_CHAIN_OPERANDS = 16
+_VALUE_BRACKETS = 40
+_REPEATED_NODES = 1_000
 _COMPARE: dict[str, type[ast.cmpop]] = {
     "eq": ast.Eq,
     "ne": ast.NotEq,
@@ -400,20 +408,70 @@ def _is(left: ast.expr, right: ast.expr, *, negated: bool = False) -> ast.Compar
     )
 
 
+def _arguments(
+    *, args: Sequence[ast.arg] = (), kwonlyargs: Sequence[ast.arg] = ()
+) -> ast.arguments:
+    return ast.arguments(
+        posonlyargs=[],
+        args=list(args),
+        vararg=None,
+        kwonlyargs=list(kwonlyargs),
+        kw_defaults=[None] * len(kwonlyargs),
+        kwarg=None,
+        defaults=[],
+    )
+
+
 class _Names:
     """Python locals for document names: readable, deterministic and never reused."""
 
     def __init__(self, taken: set[str]) -> None:
         # "l" is a legal document name and an ambiguous Python one (E741).
         self.taken = {*taken, *keyword.kwlist, *dir(builtins), "l"}
+        self.counts: dict[str, int] = {}
 
     def fresh(self, wanted: str) -> str:
-        name, count = wanted, 1
+        count = self.counts.get(wanted, 1)
+        name = wanted if count == 1 else f"{wanted}_{count}"
         while name in self.taken:
             count += 1
             name = f"{wanted}_{count}"
+        self.counts[wanted] = count
         self.taken.add(name)
         return name
+
+
+def _chain_operands(node: Any) -> int:
+    """The operands of the chain a left-nested sum would be written as."""
+    count = 1
+    while isinstance(node, Mapping) and node.get("op") in ("add", "sub"):
+        count += len(node["args"]) - 1
+        node = node["args"][0]
+    return count
+
+
+def _addends(node: Mapping[str, Any]) -> Iterator[Mapping[str, Any]]:
+    """The operands of *node* and of every add among them, in order. Integers add in any grouping."""
+    pending = [node]
+    while pending:
+        current = pending.pop()
+        if current.get("op") == "add":
+            pending.extend(reversed(current["args"]))
+        else:
+            yield current
+
+
+def _size(node: Any) -> int:
+    """The nodes of a part of a document. Iterative."""
+    count, pending = 0, [node]
+    while pending:
+        current = pending.pop()
+        count += 1
+        if isinstance(current, Mapping):
+            pending.extend(current.values())
+        elif isinstance(current, list):
+            pending.extend(current)
+    return count
 
 
 # Names of the callable's own parameters and of the two locals every port call assigns.
@@ -438,6 +496,18 @@ class _Callable:
         self.locals: dict[str, str] = {}
         self.optional: set[str] = set()
         self.read = set(read_variables(self._reading()))
+        self.shared = self._repeated()
+        # An outcome that reads effect fields is given the ones of the call that selects it.
+        self.parameters = {
+            key: ["fields"]
+            if any(
+                v.startswith("effect.")
+                for v in read_variables([self.outcomes[key]["result"]])
+            )
+            else []
+            for kind, key in self.shared
+            if kind == "outcome"
+        }
 
     def _reading(self) -> list[Any]:
         """Every place of the document that reads a variable."""
@@ -455,6 +525,73 @@ class _Callable:
             reading.append(effect["arguments"])
             reading += [w["fields"] for w in effect.get("writes") or []]
         return reading
+
+    def _repeated(self) -> dict[tuple[str, str], str]:
+        """The outcomes and effects written once, as a local function: ("outcome", id) -> its name.
+
+        Each site that selects one normally holds its whole text. Where that text times the sites is
+        large the sites call a function instead, so the module grows with the document and not with
+        its square.
+        """
+        document = self.document
+        targets: list[Any] = [
+            {"outcome": document["invalid_input"]},
+            document["finish"],
+        ]
+        for step in document["steps"]:
+            for body in step.values():
+                targets += [body.get("otherwise"), body.get("undigestible")]
+                targets += (body.get("outcome_map") or {}).values()
+        sites: Counter[tuple[str, str]] = Counter(
+            next(iter(t.items())) for t in targets if isinstance(t, Mapping)
+        )
+        shared: dict[tuple[str, str], str] = {}
+
+        def settle(key: tuple[str, str], size: int) -> None:
+            if sites[key] > 1 and sites[key] * size > _REPEATED_NODES:
+                shared[key] = self.names.fresh("_".join(key))
+                sites[key] = 1
+
+        sizes = {o: _size(body["result"]) for o, body in self.outcomes.items()}
+        for effect_id, effect in self.effects.items():
+            mapped = list(effect["outcome_map"].values())
+            own = _size(effect["arguments"]) + _size(effect.get("writes") or [])
+            settle(("effect", effect_id), own + sum(sizes[o] for o in mapped))
+            for outcome in mapped:
+                sites[("outcome", outcome)] += sites[("effect", effect_id)]
+        for outcome, size in sizes.items():
+            settle(("outcome", outcome), size)
+        return shared
+
+    def shared_functions(self) -> list[ast.stmt]:
+        """The local functions of :meth:`_repeated`. They read the callable's locals where they are called."""
+        functions: list[ast.stmt] = []
+        for (kind, key), name in self.shared.items():
+            effect = kind == "effect"
+            parameters = [] if effect else self.parameters[key]
+            self.optional |= {
+                f"effect.{f['name']}"
+                for operation in self.operations.values()
+                for outcome in operation["outcomes"]
+                for f in outcome["fields"]
+                if f["optional"] and parameters
+            }
+            body = self.effect(self.effects[key]) if effect else self.written(key)
+            function = ast.AsyncFunctionDef if effect else ast.FunctionDef
+            functions.append(
+                function(
+                    name=name,
+                    args=_arguments(
+                        args=[
+                            ast.arg(arg=p, annotation=_load("Any")) for p in parameters
+                        ]
+                    ),
+                    body=body,
+                    decorator_list=[],
+                    returns=_load("Outcome"),
+                )
+            )
+        return functions
 
     # Module-level tables.
 
@@ -549,6 +686,8 @@ class _Callable:
         if operator == "ite":
             test, then, other = (self.expression(a) for a in args)
             return ast.IfExp(test=test, body=then, orelse=other)
+        if operator == "add" and _chain_operands(node) > _CHAIN_OPERANDS:
+            return _call("sum", _tuple(*(self.expression(a) for a in _addends(node))))
         if operator in ("add", "sub"):
             total = self.expression(args[0])
             for argument in args[1:]:
@@ -592,13 +731,27 @@ class _Callable:
             return self.comparison("ne" if node["op"] == "eq" else "eq", *node["args"])
         return ast.UnaryOp(op=ast.Not(), operand=self.expression(node))
 
-    def value(self, node: Mapping[str, Any], before: list[ast.stmt]) -> ast.expr:
-        """One value; *before* receives the locals its operator expressions are computed into."""
+    def value(
+        self, node: Mapping[str, Any], before: list[ast.stmt], brackets: int = 0
+    ) -> ast.expr:
+        """One value; *before* receives the locals its operator expressions are computed into.
+
+        *brackets* is how many enclose the value where it is written. A constructed value under too
+        many of them is computed into a local too.
+        """
+        if brackets >= _VALUE_BRACKETS and ("record" in node or "list" in node):
+            name = self.names.fresh("value")
+            before.append(_set(name, self.value(node, before)))
+            return _load(name)
         if "record" in node:
             # The order of a record's members is not meaning: they are built in code point order.
-            return self.members(dict(sorted(node["record"].items())), before)
+            return self.members(
+                dict(sorted(node["record"].items())), before, brackets=brackets + 2
+            )
         if "list" in node:
-            elements = [self.value(child, before) for child in node["list"]]
+            elements = [
+                self.value(child, before, brackets + 1) for child in node["list"]
+            ]
             return ast.List(elts=elements, ctx=ast.Load())
         if "op" in node:
             name = self.names.fresh("value")
@@ -607,13 +760,21 @@ class _Callable:
         return self.expression(node)
 
     def members(
-        self, members: Mapping[str, Any], before: list[ast.stmt], *, call: bool = False
+        self,
+        members: Mapping[str, Any],
+        before: list[ast.stmt],
+        *,
+        call: bool = False,
+        brackets: int = 0,
     ) -> ast.expr:
         """A new dict in the given order, without the members that are absent.
 
         The arguments of a call keep an absent member: ``_call`` leaves it out.
         """
-        entries = [(name, self.value(child, before)) for name, child in members.items()]
+        entries = [
+            (name, self.value(child, before, brackets))
+            for name, child in members.items()
+        ]
         built = _dict(entries)
         bare = (child.get("var") for child in members.values() if "op" not in child)
         if not call and any(name in self.optional for name in bare):
@@ -658,6 +819,14 @@ class _Callable:
         ]
 
     def returned(self, outcome_id: str) -> list[ast.stmt]:
+        """Return through one outcome."""
+        name = self.shared.get(("outcome", outcome_id))
+        if name is None:
+            return self.written(outcome_id)
+        given = [_load(p) for p in self.parameters[outcome_id]]
+        return [ast.Return(value=_call(name, *given))]
+
+    def written(self, outcome_id: str) -> list[ast.stmt]:
         """Build the outcome's value here and return it."""
         outcome = self.outcomes[outcome_id]
         before: list[ast.stmt] = []
@@ -679,6 +848,9 @@ class _Callable:
     def target(self, target: Mapping[str, str]) -> list[ast.stmt]:
         if "outcome" in target:
             return self.returned(target["outcome"])
+        name = self.shared.get(("effect", target["effect"]))
+        if name is not None:
+            return [ast.Return(value=ast.Await(value=_call(name)))]
         return self.effect(self.effects[target["effect"]])
 
     def port_call(
@@ -867,8 +1039,9 @@ class _Callable:
             )
         ]
         body += self.declare_operations()
-        body += self.inputs()
-        body += self.steps()
+        steps = [*self.inputs(), *self.steps()]
+        # Written last, when every local has its name, and placed before the first use.
+        body += [*self.shared_functions(), *steps]
         mapping = ast.Subscript(
             value=_load("Mapping"),
             slice=_tuple(_load("str"), _load("Any")),
@@ -881,15 +1054,7 @@ class _Callable:
         kind = ast.AsyncFunctionDef if document["ports"] else ast.FunctionDef
         return kind(
             name=self.function,
-            args=ast.arguments(
-                posonlyargs=[],
-                args=[],
-                vararg=None,
-                kwonlyargs=parameters,
-                kw_defaults=[None] * len(parameters),
-                kwarg=None,
-                defaults=[],
-            ),
+            args=_arguments(kwonlyargs=parameters),
             body=body,
             decorator_list=[],
             returns=_load("Outcome"),
@@ -932,17 +1097,23 @@ def behavior_module(payload: Mapping[str, Any]) -> ast.Module:
     )
 
 
+@own_stack
 def render_python_behavior(payload: Mapping[str, Any]) -> bytes:
-    """Render one behavior module; the source is compiled before it is returned."""
-    tree = ast.fix_missing_locations(behavior_module(payload))
-    text = _emit_module(tree, frozenset())
+    """Render one behavior module; the source is compiled before it is returned.
+
+    Whatever this interpreter cannot build, print or compile is a refusal that names the contract and the
+    place where its document nests deepest.
+    """
     try:
+        tree = ast.fix_missing_locations(behavior_module(payload))
+        text = _emit_module(tree, frozenset())
         compile(text, "<behavior>", "exec", dont_inherit=True)
     except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
         raise RenderFailed(
-            "rendered behavior is not valid Python source",
+            "the behavior cannot be rendered as Python source this interpreter compiles",
             diagnostics={
                 "contract_ref": payload["contract_ref"],
+                "construct": deepest_path(payload["document"]),
                 "error": type(exc).__name__,
             },
         ) from exc

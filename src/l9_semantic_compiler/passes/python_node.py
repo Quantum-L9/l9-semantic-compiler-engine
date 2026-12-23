@@ -1453,7 +1453,8 @@ _MODULES = {
 _LINE_LENGTH = 100
 _INDENT = "    "
 _ImportNode = ast.Import | ast.ImportFrom
-_DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+_DEFINITIONS = (*_FUNCTIONS, ast.ClassDef)
 
 
 class _Group:
@@ -1979,6 +1980,11 @@ def _is_docstring(node: ast.stmt) -> bool:
 def _block(body: Sequence[ast.stmt], depth: int) -> list[str]:
     lines: list[str] = []
     for position, node in enumerate(body):
+        # A nested function stands between blank lines.
+        if position and any(
+            isinstance(n, _FUNCTIONS) for n in body[position - 1 : position + 1]
+        ):
+            lines.append("")
         if position == 0 and _is_docstring(node):
             lines += _docstring_lines(node.value.value, depth)  # type: ignore[attr-defined]
         else:

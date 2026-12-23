@@ -204,6 +204,40 @@ def test_the_node_is_labelled_linted_and_never_realized(built, tmp_path, name):
     _assert_core_preset_accepts(root, manifest["package"])
 
 
+def test_the_largest_documents_are_built_through_the_command(tmp_path, store, capsys):
+    """No untyped error leaves node-build for a document the check accepts, however wide or deep."""
+    one = {"const": 1}
+
+    def wide(found):
+        value = {
+            "op": "add",
+            "args": [{"var": "input.expected_revision"}, *[one] * 24_000],
+        }
+        guard = {
+            "require": {"op": "gt", "args": [value, one]},
+            "otherwise": {"outcome": "invalid_request"},
+        }
+        found["steps"].insert(0, {"guard": guard})
+
+    def deep(found):
+        value = {"var": "input.operation_id"}
+        for _ in range(123):
+            value = {"record": {"r": value}}
+        (decided,) = [o for o in found["outcomes"] if o["id"] == "decided"]
+        decided["result"]["record"]["deep"] = value
+
+    args = sbn.write_product(
+        tmp_path / "p", "slots", contracts={"slot.revise": wide, "slot.reconcile": deep}
+    )
+    code, report = _cli(capsys, "node-build", args, tmp_path / "out", *_flags(store))
+    assert code == 0, report
+    manifest = verify_node_build(tmp_path / "out/node")
+    assert manifest["obligations"]["generated_behavior"] == [
+        "slot.revise",
+        "slot.reconcile",
+    ]
+
+
 def test_two_builds_are_identical(built, tmp_path, store):
     b = built["orders"]
     args = sbn.write_product(tmp_path / "orders", "orders")

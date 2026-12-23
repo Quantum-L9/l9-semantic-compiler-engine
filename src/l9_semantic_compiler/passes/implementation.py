@@ -42,7 +42,11 @@ from ..engine.errors import (
     TargetCapabilityInsufficient,
     UnsatisfiedPrecondition,
 )
-from .behavior_contract import BehaviorRefusal, resolve_behavior_contracts
+from .behavior_contract import (
+    BehaviorRefusal,
+    behavior_contract_digest,
+    resolve_behavior_contracts,
+)
 from .conformance import POST_BUILD_GATES
 from .declared_selection import (
     SelectionRefused,
@@ -1163,7 +1167,10 @@ def lower_implementation_ir(
         if c.disposition == "unresolved"
     ]
     behavior_contracts = [
-        {"ref": ref, "digest": digest(authority.behavior_contracts[ref])}
+        {
+            "ref": ref,
+            "digest": behavior_contract_digest(authority.behavior_contracts[ref]),
+        }
         for ref in sorted(
             {
                 c.behavior_contract_ref
@@ -1597,7 +1604,9 @@ def _rule_behavior_contract_digest(c: _RuleContext) -> Iterable[str]:
         ref = entry.get("ref")
         if not isinstance(ref, str) or ref not in c.authority.behavior_contracts:
             yield f"{ref}: no resolved content to bind (stale or unadmitted)"
-        elif entry.get("digest") != digest(c.authority.behavior_contracts[ref]):
+        elif entry.get("digest") != behavior_contract_digest(
+            c.authority.behavior_contracts[ref]
+        ):
             yield f"{ref}: digest differs from the resolved content (stale)"
 
 

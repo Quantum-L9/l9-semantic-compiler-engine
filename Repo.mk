@@ -49,6 +49,8 @@ REPO_TEST_SLOW :=
 REPO_TEST_SLOW += tests/test_acceptance_l9_state.py
 # Expense, 12.6 s: authority identity regressions.
 REPO_TEST_SLOW += tests/test_authority_identity.py
+# Expense, 58 s: every behavior construct at the largest document its text allows, lowered from a deep stack.
+REPO_TEST_SLOW += tests/test_behavior_limits.py
 # Expense, 24.5 s: node-birth closure: conformance closure for every factory birth.
 REPO_TEST_SLOW += tests/test_birth_closure.py
 # Expense, 40.7 s: node-birth acceptance: the strict birth-ready predicate and one-command CLI.
