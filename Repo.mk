@@ -59,6 +59,8 @@ REPO_TEST_SLOW += tests/test_candidate_synthesis_cli.py
 REPO_TEST_SLOW += tests/test_candidate_typed_boundaries.py
 # External runtime: stamps a born dependency from an l9-ci-core checkout (L9_CI_CORE_SOURCE) and runs its emitted phases in a fresh venv, which needs a package index; skips without the checkout, 10.5 s when provisioned.
 REPO_TEST_SLOW += tests/test_born_dependency_phases.py
+# External runtime: the same for a born node; its setup also installs the declared Gate SDK.
+REPO_TEST_SLOW += tests/test_born_node_phases.py
 # Expense, 24.4 s: end-to-end product: catalog-declared provenance over compiled products.
 REPO_TEST_SLOW += tests/test_composition_provenance.py
 # Expense, 49.4 s: dependency closure: birth-closure through the CLI on a synthetic dependency product, one product compile per case.

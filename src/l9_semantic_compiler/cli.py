@@ -54,7 +54,7 @@ from .passes.topology_inputs import (
 )
 from .passes.validate import validate_seed
 from .product.birth_closure import (
-    CONFORMANCE_DIR,
+    birth_closure_outputs,
     clear_birth_closure,
     compile_birth_closure,
     write_birth_closure,
@@ -234,24 +234,32 @@ def _claim_output(
 ) -> dict | None:
     """Clear every earlier run's evidence under *out*; the refusal when *out* meets the source tree.
 
-    *stages* maps each subdirectory the command writes to the call that clears its evidence, if it
-    has any. A subdirectory that is the product source root, lies in it or contains it is refused:
-    generated files could shadow or overwrite product source. Such a subdirectory is never cleared
-    either, but every other one is, so no refusal leaves a passing receipt behind. Callers run this
-    before they resolve an input, because resolving one can already refuse.
+    *stages* maps each entry the command writes to the call that clears it, if it has any; a call
+    removes nothing outside its own entry. An entry that is the product source root, lies in it or
+    contains it is refused: generated files could shadow or overwrite product source. So is one that
+    holds an input the caller names. Such an entry is never cleared either, but every other one is,
+    so no refusal leaves a passing receipt behind. Callers run this before they resolve an input,
+    because resolving one can already refuse.
     """
     root = Path(args.source_root or "")
     spec = root / (args.repository_spec or NODE_INPUT_FILES["repository_spec"])
     sources = {spec.resolve().parent}
     if args.source_root:
         sources.add(root.resolve())
+    inputs = {
+        (root / value).resolve()
+        for value in (getattr(args, name) for name in NODE_INPUT_FILES)
+        if value
+    }
+    if args.authority_root:
+        inputs.add(Path(args.authority_root).resolve())
     met = []
     for name, clear in stages.items():
         stage = (out / name).resolve()
         if any(
             stage == source or source in stage.parents or stage in source.parents
             for source in sources
-        ):
+        ) or any(stage == held or stage in held.parents for held in inputs):
             met.append(name)
         elif clear is not None:
             clear()
@@ -260,7 +268,8 @@ def _claim_output(
     return {
         "status": "refused",
         "typed_failure": OutputPathForbidden.code,
-        "message": f"{args.cmd} output must not be, contain or lie in the product source tree",
+        "message": f"{args.cmd} output must not be, contain or lie in the product source tree "
+        "or hold an input",
         "diagnostics": {
             "output_dir": str(out),
             "meets_source_root": met,
@@ -348,7 +357,7 @@ def _strict_birth_ready(
     # Compare *before* persisting anything: a mismatch is a refusal, and a refusal must not leave
     # a closure on disk that reads as evidence for an artifact this command did not produce.
     if bound != written_:
-        clear_birth_closure(out)
+        clear_birth_closure(out, product_root=repo_root)
         raise RevisionMismatch(
             "the closure bound a different node artifact than this command wrote",
             diagnostics={"written": written_, "closure": bound},
@@ -1026,7 +1035,7 @@ def main(argv=None):
                     out / "implementation"
                 ),
                 "node": lambda: clear_node_build(out / "node"),
-                CONFORMANCE_DIR: lambda: clear_birth_closure(out),
+                **birth_closure_outputs(out),
             },
         )
         if forbidden is not None:
@@ -1149,20 +1158,14 @@ def main(argv=None):
         return _package_build_command(args)
     if args.cmd == "birth-closure":
         out = Path(args.output_dir)
+        # A refusal must never leave an earlier run's closure claiming this product has one.
+        forbidden = _claim_output(args, out, birth_closure_outputs(out))
+        if forbidden is not None:
+            print(yaml.safe_dump(forbidden, sort_keys=True))
+            return 2
         try:
             inputs = _node_inputs(args)
-        except SemanticCompilerError as exc:
-            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
-            return 2
-        repo_root = inputs["repository_spec"].resolve().parent
-        try:
-            if out.resolve() == repo_root or repo_root in out.resolve().parents:
-                raise OutputPathForbidden(
-                    "birth-closure output must not be inside the product source tree",
-                    diagnostics={"output_dir": str(out)},
-                )
-            # A refusal must never leave an earlier run's closure claiming this product has one.
-            clear_birth_closure(out)
+            repo_root = inputs["repository_spec"].resolve().parent
             _require_node_inputs(inputs, args.source_root)
             closure = compile_birth_closure(
                 topology_path=inputs["topology"],

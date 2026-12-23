@@ -19,12 +19,19 @@ import importlib.util
 import json
 import os
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 import synthetic_dependency_product as sdp
-from test_dependency_closure import RESUMES, _build, _case
+from test_dependency_closure import (
+    ENCLOSING,
+    RESUMES,
+    _build,
+    _case,
+    _factory_checkout,
+)
 from test_product import _canonical_authority_store
 
 from l9_semantic_compiler.cli import main
@@ -91,7 +98,14 @@ def store(tmp_path_factory) -> Path:
 
 
 def _run(runner: Path, tmp_path: Path, store: Path, **edits: Any) -> dict[str, Any]:
-    product = sdp.write_product(tmp_path, store, **edits)
+    return _run_product(
+        runner, tmp_path, store, sdp.write_product(tmp_path, store, **edits)
+    )
+
+
+def _run_product(
+    runner: Path, tmp_path: Path, store: Path, product: sdp.Product
+) -> dict[str, Any]:
     out = tmp_path / "out"
     assert main(_build(product, store, out, "--source-revision", product.commit)) == 0
     work = runner_workdir.assemble(out, product.root, tmp_path / "work")
@@ -133,6 +147,18 @@ def test_the_runner_loads_and_executes_the_compiled_closure(
     assert receipt["observation_or_outcome"]["overall_verdict"] == "unresolved"
 
 
+def test_a_payload_named_by_its_enclosing_repository_is_executed(
+    runner, tmp_path, store, capsys
+):
+    """The runner needs no change to read ``<enclosing repository>@<commit>`` (docs/adr/0014)."""
+    payload = _factory_checkout(tmp_path, sdp.write_product(tmp_path, store))
+    named = replace(payload, commit=f"{ENCLOSING}@{payload.commit}")
+    receipt = _run_product(runner, tmp_path, store, named)
+    assert "refused" not in receipt, receipt
+    assert named.commit in json.dumps(receipt)
+    assert set(_verdicts(receipt)[1].values()) == {"pass"}
+
+
 def test_a_wrong_expectation_fails(runner, tmp_path, store, capsys):
     def fixture(document):
         document["witnesses"][0]["expected"][1]["operand"] = 11
@@ -163,6 +189,22 @@ def test_an_inexpressible_case_stays_unresolved(runner, tmp_path, store, capsys)
     assert RESUMES not in cases or cases[RESUMES] == "unresolved"
     assert laws["TALLY-RESUME-001"] == "unresolved"
     assert laws["TALLY-SUM-001"] == "unresolved"
+    assert laws["TALLY-REJECT-001"] == "pass"
+
+
+def test_an_assertion_without_its_operand_stays_unresolved(
+    runner, tmp_path, store, capsys
+):
+    """F-231-2: the runner refuses the whole closure when the table carries such a case."""
+
+    def fixture(document):
+        _case(document, RESUMES)["expect"]["assertions"][0].pop("operand")
+
+    receipt = _run(runner, tmp_path, store, fixture=fixture)
+    assert "refused" not in receipt, receipt
+    laws, cases = _verdicts(receipt)
+    assert cases.get(RESUMES, "unresolved") == "unresolved"
+    assert laws["TALLY-RESUME-001"] == "unresolved"
     assert laws["TALLY-REJECT-001"] == "pass"
 
 
