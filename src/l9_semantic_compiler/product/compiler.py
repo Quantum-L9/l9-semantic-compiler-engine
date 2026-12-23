@@ -64,6 +64,7 @@ from ..passes.implementation import (
     IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT,
     STAGE,
     ImplementationAuthority,
+    bind_behavior_contracts,
     binding_consumes_ir_v2,
     implementation_ir_violations,
     lower_implementation_ir,
@@ -136,6 +137,11 @@ from ..passes.plan import construct_artifact_plan
 from ..passes.product_authored_source import (
     product_authored_active,
     product_authored_records,
+)
+from ..passes.python_behavior import (
+    PYTHON_BEHAVIOR_BINDING,
+    PYTHON_BEHAVIOR_TARGET,
+    lower_node_behaviors,
 )
 from ..passes.python_dependency import EMISSION_SCHEMA as _PACKAGE_EMISSION_SCHEMA
 from ..passes.python_dependency import applies as python_dependency_applies
@@ -3470,6 +3476,26 @@ def implementation_authority(
     return replace(authority, schema=schema)
 
 
+def _with_product_behavior(
+    authority: ImplementationAuthority,
+    build: ProductBuild,
+    *,
+    target_binding: Any,
+    repo_root: Path,
+) -> ImplementationAuthority:
+    """*authority* with *build*'s behavior contracts resolved; unchanged for an admitted authority.
+
+    Stage 14 and every Stage 15 revalidation call it, so the documents are read again there.
+    """
+    return bind_behavior_contracts(
+        authority,
+        binding_ref=target_binding,
+        topology=build.product_topology_ir.get("payload") or {},
+        repository=build.repository_ir.get("payload") or {},
+        repo_root=repo_root,
+    )
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Candidate l9.implementation-ir/v2 authority (an unadmitted revision; named gate only)
 #
@@ -3643,10 +3669,11 @@ def compile_implementation(
     command passes it, and so does ``birth-closure`` for a non-node product (operator ruling
     2026-12-22, docs/adr/0014). Its node branch does not: no node binding consumes v2.
 
-    With *candidate* (only from ``candidate_implementation_authority``, the named gate), the IR is
-    the candidate ``l9.implementation-ir/v2`` read at an unadmitted revision and its receipt carries
-    the pending-admission label.
+    With *candidate* (only from ``candidate_implementation_authority`` or
+    ``behavior_candidate.candidate_behavior_authority``, each under its named gate), the IR is lowered
+    from that authority at an unadmitted revision and its receipt carries the pending-admission label.
     """
+    repo_root = Path(repository_path).resolve().parent
     if candidate is not None:
         authority = candidate.authority
     elif binding_declared_ir:
@@ -3655,6 +3682,9 @@ def compile_implementation(
         )
     else:
         authority = implementation_authority(authority_lock_path)
+    authority = _with_product_behavior(
+        authority, build, target_binding=target_binding, repo_root=repo_root
+    )
     # W2-RG02: the target binding's declared selection, under the candidate route only. The admitted
     # path passes no product kinds and never evaluates a selection, so its output is unchanged.
     selection = (
@@ -3686,7 +3716,7 @@ def compile_implementation(
         resolved=build.resolved,
         authority=authority,
         binding_ref=target_binding,
-        repo_root=Path(repository_path).resolve().parent,
+        repo_root=repo_root,
         compiler_version=SemanticCompiler.version,
     )
     blockers = tuple(realization_blockers(ir))
@@ -3732,12 +3762,20 @@ def compile_implementation(
                 {"ref": record["artifact_id"], "digest": record["semantic_digest"]}
                 for record in candidate.label["candidate_catalogs"]
             ),
-            {
-                "ref": pins[_TECHNOLOGY_CAPABILITIES_CATALOG][0],
-                "digest": pins[_TECHNOLOGY_CAPABILITIES_CATALOG][2],
-            },
+            *(
+                {"ref": pins[name][0], "digest": pins[name][2]}
+                for name in (
+                    PurePosixPath(record["catalog"]).name
+                    for record in candidate.label["admitted_catalogs"]
+                )
+            ),
         ]
         governing["pending_admission"] = copy.deepcopy(candidate.label)
+    # The behavior contracts the IR was lowered from: a changed document changes this receipt.
+    inputs += [
+        {"ref": e["ref"], "digest": e["digest"]}
+        for e in ir["provenance"]["behavior_contracts"]
+    ]
     receipt = emit_receipt(
         subject_ref=str(manifest["product"]["id"]),
         operation=_IMPLEMENTATION_OPERATION,
@@ -3910,13 +3948,26 @@ def _verified_implementation(
     implementation: ImplementationBuild,
     authority: ImplementationAuthority,
     repo_root: Path,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> dict:
     """Admit only a realizable Stage 14 output whose bytes, receipt and rules still hold."""
     ir = implementation.implementation_ir
     receipt = implementation.receipt
     validate_receipt_document(receipt)
     # Stage 15 lowers only l9.implementation-ir/v1 (the Python Gate Node binding consumes v1).
-    refuse_pending_admission(ir, receipt, admitted_schemas=(IMPLEMENTATION_IR_SCHEMA,))
+    label = (receipt.get("governing_coordinates") or {}).get("pending_admission")
+    if candidate is None or ir.get("schema") != IMPLEMENTATION_IR_SCHEMA:
+        refuse_pending_admission(
+            ir, receipt, admitted_schemas=(IMPLEMENTATION_IR_SCHEMA,)
+        )
+    if candidate is not None and label != candidate.label:
+        raise RevisionMismatch(
+            "the Stage 14 output was not produced under this candidate authority",
+            diagnostics={
+                "expected": candidate.label["candidate_authority_revision"],
+                "observed": (label or {}).get("candidate_authority_revision"),
+            },
+        )
     claimed = (receipt.get("output") or {}).get("digest")
     if receipt.get("operation") != _IMPLEMENTATION_OPERATION or digest(ir) != claimed:
         raise RevisionMismatch(
@@ -3996,6 +4047,7 @@ def compile_node(
     packaging_mode: str,
     topology_path=None,
     workflow_path=None,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> NodeBuild:
     """Stage 15: lower a validated, realizable ImplementationIR to a Python Gate Node package.
 
@@ -4006,20 +4058,37 @@ def compile_node(
     *topology_path* and *workflow_path* name the ProductTopology and WorkflowSpec files the
     product build read; the birth package's ``.l9/architecture.yaml`` lists them. When either is
     not supplied, it is a typed Unknown there, never a guessed file name.
+
+    *candidate* is the behavior-contract candidate the Stage 14 output was produced under (docs/adr/0019).
+    Only with it is a pending-admission IR read, and the node carries the same label.
     """
-    authority = implementation_authority(authority_lock_path)
     repo_root = Path(repository_path).resolve().parent
+    authority = _with_product_behavior(
+        implementation_authority(authority_lock_path)
+        if candidate is None
+        else candidate.authority,
+        product,
+        target_binding=(implementation.implementation_ir.get("target") or {}).get(
+            "binding_ref"
+        ),
+        repo_root=repo_root,
+    )
     # SCE-M2-LOCKED-INSTALL: the product's dependency lock, beside its RepositorySpec; the image
     # installs exactly the closure it records (absent: a typed Unknown, never declared ranges).
     dependency_lock_path = repo_root / DEPENDENCY_LOCK
     dependency_lock = (
         dependency_lock_path.read_bytes() if dependency_lock_path.is_file() else None
     )
-    ir = _verified_implementation(product, implementation, authority, repo_root)
+    ir = _verified_implementation(
+        product, implementation, authority, repo_root, candidate
+    )
     binding = authority.binding(ir["target"]["binding_ref"]) or {}
     structure = (product.repository_ir.get("payload") or {}).get(
         "repository_structure"
     ) or {}
+    behaviors, behavior_modules = lower_node_behaviors(
+        ir, authority.behavior_contracts if candidate is not None else {}
+    )
     payload = lower_python_node(
         ir,
         binding=binding,
@@ -4027,6 +4096,7 @@ def compile_node(
         implementation_roots=structure.get("implementation_roots") or [],
         ir_digest=digest(ir),
         compiler_version=SemanticCompiler.version,
+        behaviors=behaviors or None,
     )
     # Birth package (lane P3, ADR-0004): the declared node_runtime construction graph, if any.
     repository = product.repository_ir.get("payload") or {}
@@ -4036,6 +4106,9 @@ def compile_node(
         payload["inbound"],
         repo_root=repo_root,
         implementation_roots=structure.get("implementation_roots") or [],
+        behavior_ports=[ref for ref, _ in payload["behavior_ports"]]
+        if behaviors
+        else None,
     )
     payload["runtime"] = runtime
     binding_ref = ir["target"]["binding_ref"]
@@ -4047,9 +4120,18 @@ def compile_node(
         )
 
     modules = node_modules(payload)
+    behavior_outputs = [
+        (f"src/{payload['package']}/{name}.py", body)
+        for name, body in behavior_modules.items()
+    ]
     code_plan = construct_artifact_plan(
-        tuple(target(PYTHON_TARGET, body) for _, body in modules),
-        [{"id": f"{binding_ref}#{path}", "path": path} for path, _ in modules],
+        tuple(target(PYTHON_TARGET, body) for _, body in modules)
+        + tuple(target(PYTHON_BEHAVIOR_TARGET, body) for _, body in behavior_outputs),
+        [{"id": f"{binding_ref}#{path}", "path": path} for path, _ in modules]
+        + [
+            {"id": f"{PYTHON_BEHAVIOR_BINDING}#{path}", "path": path}
+            for path, _ in behavior_outputs
+        ],
     )
     generated = [
         {
@@ -4201,6 +4283,17 @@ def compile_node(
         "consequential_actions": payload["consequential_actions"],
         "forbidden_actions": payload["forbidden_actions"],
         "birth": birth,
+        # Only under the behavior-contract gate: the inbound surface the binding generated, the
+        # port objects a caller injects, and the label. A label, never admission.
+        **(
+            {
+                "generated_inbound": payload.get("generated_inbound") or [],
+                "injected_ports": payload.get("behavior_ports") or [],
+                "pending_admission": copy.deepcopy(candidate.label),
+            }
+            if candidate is not None
+            else {}
+        ),
     }
     receipt = normalize(
         asdict(
@@ -4215,7 +4308,9 @@ def compile_node(
                     },
                     {
                         "ref": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][0],
-                        "digest": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][2],
+                        "digest": _CANONICAL_CATALOG_PINS[_BINDING_CATALOG][2]
+                        if candidate is None
+                        else digest(authority.binding_catalog),
                     },
                     # The exact behavior dependency closure the IR was validated against, so a
                     # changed behavior-contract digest changes this receipt's inputs.
@@ -4236,6 +4331,11 @@ def compile_node(
                     "authority_status": "candidate_not_admitted",
                     "target_binding": binding_ref,
                     "stage": _NODE_OPERATION,
+                    **(
+                        {"pending_admission": copy.deepcopy(candidate.label)}
+                        if candidate is not None
+                        else {}
+                    ),
                 },
                 result="pass",
                 verification={
@@ -4397,10 +4497,13 @@ def compile_package(
             "ImplementationIR names no target binding",
             diagnostics={"field": "target.binding_ref"},
         )
-    authority = implementation_authority(
-        authority_lock_path, target_binding=binding_ref
-    )
     repo_root = Path(repository_path).resolve().parent
+    authority = _with_product_behavior(
+        implementation_authority(authority_lock_path, target_binding=binding_ref),
+        product,
+        target_binding=binding_ref,
+        repo_root=repo_root,
+    )
     ir = _verified_package_implementation(product, implementation, authority, repo_root)
     binding = authority.binding(binding_ref) or {}
     selection = (

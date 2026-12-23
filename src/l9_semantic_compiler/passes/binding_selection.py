@@ -28,12 +28,17 @@ from ..product.compiler import ImplementationAuthority
 # A kind whose target binding is known to be pending admission at the authority owner: named in
 # the refusal so the gap points at where it is being closed, not at the caller.
 PENDING_ADMISSION = {"dependency": "Quantum-L9/.github#305"}
+# binding_catalog.yaml: a binding that states this rule is chosen only by a caller that names it.
+NAMED_ONLY_RULE = "is_selected_only_when_named_explicitly_and_is_never_the_implied_choice_of_a_product_that_names_no_target_binding"
 
 
 def applicable_bindings(
     authority: ImplementationAuthority, product_kind: Any
 ) -> list[dict[str, Any]]:
-    """Catalog target bindings that declare this product kind; their target is their own."""
+    """Catalog target bindings that declare this product kind; their target is their own.
+
+    A binding that states :data:`NAMED_ONLY_RULE` is never a candidate of a selection.
+    """
     found = []
     for entry in authority.binding_catalog.get("bindings") or []:
         if not isinstance(entry, Mapping) or entry.get("class") != "target":
@@ -41,6 +46,8 @@ def applicable_bindings(
         target = entry.get("target")
         applies_to = entry.get("applies_to")
         if not isinstance(target, Mapping) or not isinstance(applies_to, Mapping):
+            continue
+        if NAMED_ONLY_RULE in (entry.get("rules") or ()):
             continue
         if applies_to.get("product_kind") == product_kind:
             found.append(dict(entry))

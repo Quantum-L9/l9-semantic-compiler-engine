@@ -9,8 +9,11 @@ binding, and every disposition is one of ``generable``, ``bound`` or ``unresolve
 ``@2`` and on the composition root only, ``consumer_owned``):
 
 * ``generable`` only where the target binding's own map determines the obligation (the composition
-  root) or an admitted behavior contract does. No behavior-contract kind is admitted, so no action
-  behavior is generable and no algorithm is ever produced here.
+  root) or an admitted behavior contract does. No behavior-contract kind is admitted, so without the
+  named pending-admission gate no action behavior is generable. Under it, a target binding that maps
+  ``generated_behavior`` makes an action generable from its product-owned document, and its inbound
+  port and adapter exactly when every action routed to them is (docs/adr/0019). No algorithm is ever
+  produced here.
 * ``bound`` only where an ``implementation_ref`` declared in the manifest names existing code, verified
   against the product repository without executing or importing it.
 * ``unresolved`` otherwise, recorded with its ``resolution_model`` result and never realized.
@@ -24,7 +27,7 @@ from __future__ import annotations
 import ast
 import copy
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -39,12 +42,14 @@ from ..engine.errors import (
     TargetCapabilityInsufficient,
     UnsatisfiedPrecondition,
 )
+from .behavior_contract import BehaviorRefusal, resolve_behavior_contracts
 from .conformance import POST_BUILD_GATES
 from .declared_selection import (
     SelectionRefused,
     SelectionUndeclared,
     evaluate_selection,
 )
+from .python_behavior import adapter_problem, returns_only_records
 from .validate import schema_violations
 
 IMPLEMENTATION_IR_SCHEMA = "l9.implementation-ir/v1"
@@ -67,6 +72,8 @@ IMPLEMENTATION_IR_V2_PENDING_ADMISSION = "IMPLEMENTATION_IR_V2_PENDING_ADMISSION
 # binding that declares it is lowered from l9.schema/implementation-ir@2; one that does not is
 # lowered from @1. The rule is the binding's, so no product kind or binding id is named here.
 CONSUMES_IMPLEMENTATION_IR_V2_RULE = "consumes_only_l9_implementation_ir_v2_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate"
+# The same rule of a binding that lowers only l9.implementation-ir/v3. No route emits v3 yet.
+CONSUMES_IMPLEMENTATION_IR_V3_RULE = "consumes_only_l9_implementation_ir_v3_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate"
 PUBLIC_PROGRAMMATIC_SURFACES = "public_programmatic_surfaces"
 # l9.schema/implementation-ir@2 interfaces.public_programmatic_surfaces item: exactly these keys.
 PUBLIC_SURFACE_KEYS = ("id", "capability_ref", "contract_ref")
@@ -100,6 +107,13 @@ CONSUMER_OWNED_ROOT_REASON = (
     "the selected target binding declares that the consumer owns the process lifecycle, so the "
     "product has no composition root of its own to emit or bind"
 )
+# Target-binding maps and rules (binding_catalog.yaml) by which a binding realizes generated behavior.
+# A binding without the first map realizes none, whatever the manifest names.
+GENERATED_BEHAVIOR_MAP = "generated_behavior"
+GENERATED_INBOUND_PORT_MAP = "generated_inbound_port"
+GENERATED_INBOUND_ADAPTER_MAP = "generated_inbound_adapter"
+BOUND_OUTBOUND_PORT_RULE = "every_outbound_port_that_generated_behavior_calls_is_bound_and_otherwise_the_action_is_unresolved"
+RECORD_RESULT_RULE = "an_action_whose_behavior_contract_can_return_a_value_that_is_neither_a_record_nor_a_replay_is_refused"
 _PORT_GROUPS = ("inbound", "outbound", "extension")
 _COORDINATE_SEPARATOR = "::"
 
@@ -117,7 +131,9 @@ class ImplementationAuthority:
 
     ``behavior_contracts`` maps an admitted behavior-contract ref to its resolved content. No
     behavior-contract kind is admitted at any revision this compiler pins, so it is empty; a
-    reference outside it never supports ``generable``.
+    reference outside it never supports ``generable``. Only a candidate authority read under the
+    named gate carries ``behavior_schema``, and only :func:`bind_behavior_contracts` fills
+    ``behavior_contracts`` and ``behavior_refusals`` from it.
     """
 
     revision: str
@@ -125,6 +141,8 @@ class ImplementationAuthority:
     binding_catalog: Mapping[str, Any]
     technology_catalog: Mapping[str, Any]
     behavior_contracts: Mapping[str, Any] = field(default_factory=dict)
+    behavior_schema: Mapping[str, Any] | None = None
+    behavior_refusals: Mapping[str, BehaviorRefusal] = field(default_factory=dict)
 
     @property
     def revision_ref(self) -> str:
@@ -181,6 +199,42 @@ class ImplementationAuthority:
         return (
             IMPLEMENTATION_IR_V2_SCHEMA if self.emits_v2 else IMPLEMENTATION_IR_SCHEMA
         )
+
+
+def bind_behavior_contracts(
+    authority: ImplementationAuthority,
+    *,
+    binding_ref: Any,
+    topology: Mapping[str, Any],
+    repository: Mapping[str, Any],
+    repo_root: Path,
+) -> ImplementationAuthority:
+    """*authority* with this product's behavior contracts resolved: the one injection of them.
+
+    Every site that judges an ImplementationIR calls it with the authority it uses, so a document that
+    changed since Stage 14 is read again and makes the IR stale. An authority without a
+    behavior-contract schema, or a binding that maps no generated behavior, is returned unchanged.
+    """
+    binding = authority.binding(binding_ref) or {}
+    maps = binding.get("maps") or {}
+    if authority.behavior_schema is None or not maps.get(GENERATED_BEHAVIOR_MAP):
+        return authority
+    if CONSUMES_IMPLEMENTATION_IR_V3_RULE in (binding.get("rules") or ()):
+        raise TargetCapabilityInsufficient(
+            "the target binding lowers only l9.implementation-ir/v3, which no route emits",
+            diagnostics={"binding_ref": binding_ref, "emitted": authority.ir_schema},
+        )
+    resolution = resolve_behavior_contracts(
+        topology=topology,
+        repository=repository,
+        repo_root=repo_root,
+        schema=authority.behavior_schema,
+    )
+    return replace(
+        authority,
+        behavior_contracts=resolution.contracts,
+        behavior_refusals=resolution.refused,
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -840,14 +894,13 @@ def classify_obligations(
         behavior_ref = action.get("behavior_contract_ref")
         inbound = out.get(("port", (routes.get(ref) or [None])[0]))
         if behavior_ref is not None:
-            out[("action", ref)] = (
-                Classification("generable", behavior_contract_ref=behavior_ref)
-                if behavior_ref in authority.behavior_contracts
-                else _unresolved(
-                    "unresolved",
-                    "behavior-contract coordinate kind is not admitted",
-                    behavior_contract_ref=behavior_ref,
-                )
+            out[("action", ref)] = _classify_behavior(
+                behavior_ref,
+                manifest=manifest,
+                binding=binding,
+                authority=authority,
+                repo_root=repo_root,
+                classified=out,
             )
         elif inbound is not None and inbound.disposition == "bound":
             out[("action", ref)] = Classification(
@@ -857,11 +910,129 @@ def classify_obligations(
             out[("action", ref)] = _unresolved(
                 "unresolved", "inbound port realizing the action is not bound"
             )
+    _classify_generated_inbound(manifest, binding, routes, out)
     root = f"{binding_ref}#{COMPOSITION_ROOT_MAP}"
     out[("root", root)] = composition_root_classification(
         binding, consumer_owned_admitted=authority.admits_consumer_owned_root
     )
     return out
+
+
+def _classify_behavior(
+    ref: Any,
+    *,
+    manifest: Mapping[str, Any],
+    binding: Mapping[str, Any],
+    authority: ImplementationAuthority,
+    repo_root: Path,
+    classified: Mapping[tuple[str, Any], Classification],
+) -> Classification:
+    """An action with a behavior contract: generable, or unresolved with the exact reason."""
+
+    def unresolved(result: str, reason: str) -> Classification:
+        return _unresolved(result, reason, behavior_contract_ref=ref)
+
+    refused = authority.behavior_refusals.get(ref) if isinstance(ref, str) else None
+    if refused is not None:
+        return unresolved(refused.result, refused.reason)
+    document = authority.behavior_contracts.get(ref) if isinstance(ref, str) else None
+    if document is None:
+        return unresolved(
+            "unresolved", "behavior-contract coordinate kind is not admitted"
+        )
+    rules = binding.get("rules") or ()
+    if RECORD_RESULT_RULE in rules and not returns_only_records(document):
+        return unresolved(
+            "incompatible",
+            "behavior contract can return a value that is neither a record nor a replay",
+        )
+    if BOUND_OUTBOUND_PORT_RULE in rules:
+        for port in document["ports"]:
+            problem = _called_port_problem(port, manifest, repo_root, classified)
+            if problem is not None:
+                return unresolved("unresolved", f"{port['port_ref']}: {problem}")
+    return Classification("generable", behavior_contract_ref=ref)
+
+
+def _called_port_problem(
+    port: Mapping[str, Any],
+    manifest: Mapping[str, Any],
+    repo_root: Path,
+    classified: Mapping[tuple[str, Any], Classification],
+) -> str | None:
+    """Why generated behavior cannot call this outbound port, or None.
+
+    The port and exactly one adapter that realizes it are bound, and the adapter's class defines every
+    declared operation as a method the generated call fits.
+    """
+    ref = port["port_ref"]
+    found = classified.get(("port", ref))
+    if found is None or found.disposition != "bound":
+        return "an outbound port that generated behavior calls is not bound"
+    adapters = [
+        classified[("adapter", adapter.get("adapter_ref"))]
+        for adapter in manifest_adapters(manifest)
+        if adapter_port(adapter) == ref
+    ]
+    bound = [a for a in adapters if a.disposition == "bound"]
+    if len(bound) != 1:
+        return f"{len(bound)} bound adapters realize a port that generated behavior calls; one is needed"
+    return adapter_problem(repo_root, bound[0].implementation_ref, port["operations"])
+
+
+def _classify_generated_inbound(
+    manifest: Mapping[str, Any],
+    binding: Mapping[str, Any],
+    routes: Mapping[Any, list[Any]],
+    out: dict[tuple[str, Any], Classification],
+) -> None:
+    """Inbound ports and adapters the binding generates, once every routed action is judged.
+
+    A port or adapter is generable exactly when every action routed to the port is generable and the
+    manifest gives it no implementation_ref; with one it is ambiguous. A port that also serves a bound
+    action keeps the classification it already has.
+    """
+    maps = binding.get("maps") or {}
+    if not maps.get(GENERATED_BEHAVIOR_MAP):
+        return
+    for group, port in manifest_ports(manifest):
+        ref = port.get("port_ref")
+        served = [out[("action", a)] for a, refs in routes.items() if refs == [ref]]
+        if group != "inbound" or not any(c.behavior_contract_ref for c in served):
+            continue
+        generated = all(c.disposition == "generable" for c in served)
+        entries = [
+            (("port", ref), port, GENERATED_INBOUND_PORT_MAP),
+            *(
+                (
+                    ("adapter", adapter.get("adapter_ref")),
+                    adapter,
+                    GENERATED_INBOUND_ADAPTER_MAP,
+                )
+                for adapter in manifest_adapters(manifest)
+                if adapter_port(adapter) == ref
+            ),
+        ]
+        for key, entry, name in entries:
+            declared = entry.get("implementation_ref") is not None
+            if out[key].result == "incompatible" or not maps.get(name):
+                continue
+            if not generated and not declared:
+                out[key] = _unresolved(
+                    "unresolved",
+                    f"{key[0]} declares no implementation_ref and not every action routed to its "
+                    "port is generable",
+                )
+            elif generated:
+                out[key] = (
+                    _unresolved(
+                        "ambiguous",
+                        f"{key[0]} declares an implementation_ref but every action routed to its "
+                        "port is generable",
+                    )
+                    if declared
+                    else Classification("generable")
+                )
 
 
 def composition_root_classification(
@@ -896,14 +1067,14 @@ def _disposition_fields(c: Classification) -> dict[str, Any]:
 
 
 def expected_dependencies(ports: list[dict], adapters: list[dict]) -> list[dict]:
-    """Every required port, in port order, with every bound adapter that realizes it."""
+    """Every required port, in port order, with every bound or generated adapter that realizes it."""
     return [
         {
             "port_ref": port.get("port_ref"),
             "satisfied_by": sorted(
                 a.get("adapter_ref")
                 for a in adapters
-                if a.get("disposition") == "bound"
+                if a.get("disposition") in ("bound", "generable")
                 and a.get("realizes_port_ref") == port.get("port_ref")
             ),
         }
@@ -1374,8 +1545,14 @@ def _rule_generable(c: _RuleContext) -> Iterable[str]:
             "behavior_contract_ref"
         ):
             yield f"{action.get('action_ref')}: generable behavior without a behavior contract"
+    inbound = {p.get("port_ref") for p in c.ports() if p.get("direction") == "inbound"}
     for entry in c.ports() + c.adapters():
-        if entry.get("disposition") == "generable":
+        port = "port_ref" in entry
+        served = entry.get("port_ref" if port else "realizes_port_ref")
+        name = GENERATED_INBOUND_PORT_MAP if port else GENERATED_INBOUND_ADAPTER_MAP
+        if entry.get("disposition") == "generable" and not (
+            served in inbound and maps.get(name)
+        ):
             yield f"{entry.get('port_ref') or entry.get('adapter_ref')}: no binding map generates it"
 
 
@@ -1424,7 +1601,9 @@ def _rule_unresolved_listed(c: _RuleContext) -> Iterable[str]:
         if entry.get("disposition") == "unresolved" and entry.get("implementation_ref"):
             yield f"{ref}: unresolved obligation carries an implementation_ref"
     unrealized = {
-        a.get("adapter_ref") for a in c.adapters() if a.get("disposition") != "bound"
+        a.get("adapter_ref")
+        for a in c.adapters()
+        if a.get("disposition") not in ("bound", "generable")
     }
     for dependency in (c.ir.get("composition") or {}).get("dependencies") or []:
         if set(dependency.get("satisfied_by") or []) & unrealized:

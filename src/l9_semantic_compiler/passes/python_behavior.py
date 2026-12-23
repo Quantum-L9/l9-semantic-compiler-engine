@@ -28,7 +28,6 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from ..engine.canonical import digest
 from ..engine.errors import LoweringUnavailable, RenderFailed
 from .behavior_contract import (
     BEHAVIOR_CONTRACT_SCHEMA,
@@ -38,7 +37,12 @@ from .behavior_contract import (
     UNANSWERED_CLASS,
     read_variables,
 )
-from .python_node import _emit_module, _is_identifier, split_coordinate
+from .python_node import (
+    _emit_module,
+    _is_identifier,
+    binding_text_digest,
+    split_coordinate,
+)
 
 PYTHON_BEHAVIOR_TARGET = "python-behavior"
 PYTHON_BEHAVIOR_BINDING = "l9.binding/python-behavior@1"
@@ -60,10 +64,6 @@ _COMPARE: dict[str, type[ast.cmpop]] = {
 }
 
 
-def behavior_binding_digest(binding: Mapping[str, Any]) -> str:
-    return digest({"maps": binding.get("maps"), "rules": binding.get("rules")})
-
-
 def require_behavior_binding(binding: Mapping[str, Any] | None) -> None:
     """Refuse any ``python-behavior`` entry but the one whose text this module implements."""
     if binding is None:
@@ -71,7 +71,7 @@ def require_behavior_binding(binding: Mapping[str, Any] | None) -> None:
             "the binding catalog holds no behavior binding",
             diagnostics={"binding_ref": PYTHON_BEHAVIOR_BINDING},
         )
-    observed = behavior_binding_digest(binding)
+    observed = binding_text_digest(binding)
     if (
         binding.get("id") != PYTHON_BEHAVIOR_BINDING
         or binding.get("source_ir") != "behavior_contract"
@@ -954,7 +954,6 @@ __all__ = [
     "PYTHON_BEHAVIOR_BINDING",
     "PYTHON_BEHAVIOR_TARGET",
     "adapter_problem",
-    "behavior_binding_digest",
     "behavior_module",
     "callable_parameters",
     "lower_node_behaviors",
