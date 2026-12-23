@@ -1,0 +1,261 @@
+# Falsifying cases on the parcel manifest. Each document must be refused under exactly the rule it names.
+# root.all_of 0 is the closed object, 1 is the conditional.
+document: parcel_manifest
+cases:
+# --- document guards ---------------------------------------------------------------------------------
+- id: nested_past_the_depth_limit
+  violates: the_document_nests_at_most_max_depth_levels
+  mutation:
+  - {op: wrap, path: [root], with: not, times: 140}
+- id: alias_fan_out_past_the_node_limit
+  violates: the_document_holds_at_most_max_nodes_nodes
+  mutation:
+  - op: set
+    path: [root, all_of, 0, properties, phase]
+    value:
+      enum:
+      - &a [x, x, x, x, x, x, x, x, x, x]
+      - &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]
+      - &c [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]
+      - &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]
+      - [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]
+- id: property_name_is_not_text
+  # YAML reads an unquoted on as true
+  violates: every_value_in_the_document_is_a_json_value_with_string_keys_and_encodable_text
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, tags, properties], value: {on: {type: any}}}
+- id: literal_is_a_yaml_date
+  violates: every_value_in_the_document_is_a_json_value_with_string_keys_and_encodable_text
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_version], value: {const: 2026-01-01}}
+- id: literal_holds_a_surrogate
+  violates: every_value_in_the_document_is_a_json_value_with_string_keys_and_encodable_text
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_version], value: {const: "\ud800"}}
+# --- identity and provenance -------------------------------------------------------------------------
+- id: stale_digest_after_a_weakened_bound
+  violates: structural_requirements_digest_is_the_semantic_digest_of_the_normalized_document_without_it
+  redigest: false
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, parcels, max_items], value: 51}
+- id: source_revision_is_a_branch
+  violates: contract_source_names_artifact_locator_full_revision_and_semantic_digest
+  mutation:
+  - {op: set, path: [contract, source, revision], value: main}
+- id: supporting_source_revision_is_short
+  violates: contract_source_names_artifact_locator_full_revision_and_semantic_digest
+  mutation:
+  - op: set
+    path: [contract, supporting]
+    value:
+    - artifact: example
+      locator: $
+      revision: 448ddd5
+      digest: sha256:ea582681d14ac542d72e381b49d74cf175061ed213cdf991e838169d4665a42c
+- id: contract_without_an_owner
+  violates: structural
+  mutation:
+  - {op: delete, path: [contract, owner]}
+- id: unresolved_member_omitted
+  violates: structural
+  mutation:
+  - {op: delete, path: [unresolved]}
+- id: validation_result_claimed_in_the_document
+  violates: every_mapping_carries_only_the_fields_this_schema_declares_for_it
+  mutation:
+  - {op: set, path: [verdict], value: PASS}
+- id: transition_from_another_ir
+  violates: provenance_names_the_ir_transition_from_the_catalog_and_its_operations
+  mutation:
+  - {op: set, path: [provenance, ir_transition, from], value: l9.law-ir/v1}
+- id: operation_the_catalog_does_not_list
+  violates: provenance_names_the_ir_transition_from_the_catalog_and_its_operations
+  mutation:
+  - {op: append, path: [provenance, operations], value: lowering}
+# --- shapes ------------------------------------------------------------------------------------------
+- id: shape_of_two_kinds
+  violates: every_shape_is_exactly_one_node_kind_with_exactly_the_fields_of_that_kind
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, phase], value: {type: string, enum: [draft, sealed, void]}}
+- id: shape_of_no_kind
+  violates: every_shape_is_exactly_one_node_kind_with_exactly_the_fields_of_that_kind
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, phase], value: {}}
+- id: boolean_in_place_of_a_shape
+  violates: every_shape_is_exactly_one_node_kind_with_exactly_the_fields_of_that_kind
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal], value: false}
+- id: conditional_without_then
+  violates: every_shape_is_exactly_one_node_kind_with_exactly_the_fields_of_that_kind
+  mutation:
+  - {op: delete, path: [root, all_of, 1, then]}
+- id: annotation_beside_a_reference
+  violates: every_shape_is_exactly_one_node_kind_with_exactly_the_fields_of_that_kind
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, parcels, items], value: {definition: parcel, description: one parcel}}
+- id: unknown_type
+  violates: every_type_is_a_semantic_type_of_this_grammar_and_an_unknown_type_is_refused_never_defaulted
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, carrier_ref], value: {type: semantic_ref}}
+- id: unquoted_null_type
+  # YAML reads an unquoted null as null, not as the name of the type
+  violates: every_type_is_a_semantic_type_of_this_grammar_and_an_unknown_type_is_refused_never_defaulted
+  mutation:
+  - {op: set, path: [definitions, parcel, properties, label, any_of, 1], value: {type: null}}
+- id: target_keyword_spelling
+  violates: every_constraint_is_one_the_grammar_declares_for_the_type_it_stands_beside
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_id], value: {type: string, minLength: 1}}
+- id: number_bound_on_text
+  violates: every_constraint_is_one_the_grammar_declares_for_the_type_it_stands_beside
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal], value: {type: string, minimum: 12}}
+- id: constraint_beside_any
+  violates: every_constraint_is_one_the_grammar_declares_for_the_type_it_stands_beside
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, carrier_ref], value: {type: any, max_length: 3}}
+- id: unique_items_false
+  violates: every_constraint_is_one_the_grammar_declares_for_the_type_it_stands_beside
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, parcels, unique_items], value: false}
+- id: openness_not_stated
+  violates: every_object_states_properties_required_and_additional_properties_and_every_array_states_items
+  mutation:
+  - {op: delete, path: [root, all_of, 0, additional_properties]}
+- id: optionality_not_stated
+  violates: every_object_states_properties_required_and_additional_properties_and_every_array_states_items
+  mutation:
+  - {op: delete, path: [definitions, parcel, required]}
+- id: items_not_stated
+  violates: every_object_states_properties_required_and_additional_properties_and_every_array_states_items
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal], value: {type: array}}
+- id: required_name_never_declared
+  violates: every_required_name_is_unique_and_is_named_in_properties
+  mutation:
+  - {op: append, path: [root, all_of, 0, required], value: signature}
+- id: required_name_repeated
+  violates: every_required_name_is_unique_and_is_named_in_properties
+  mutation:
+  - {op: append, path: [root, all_of, 0, required], value: phase}
+# --- bounds and literals -----------------------------------------------------------------------------
+- id: negative_length
+  violates: every_count_bound_is_an_integer_of_at_least_0
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_id, min_length], value: -1}
+- id: count_is_a_boolean
+  violates: every_count_bound_is_an_integer_of_at_least_0
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, parcels, min_items], value: true}
+- id: count_past_the_interoperable_range
+  violates: every_numeric_literal_is_an_integer_in_the_interoperable_range
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_id, max_length], value: 9007199254740992}
+- id: fractional_bound
+  violates: every_numeric_literal_is_an_integer_in_the_interoperable_range
+  mutation:
+  - {op: set, path: [definitions, parcel, properties, declared_value, exclusive_minimum], value: 0.5}
+- id: bound_is_text
+  violates: every_numeric_literal_is_an_integer_in_the_interoperable_range
+  mutation:
+  - {op: set, path: [definitions, parcel, properties, weight_grams, maximum], value: '70000'}
+- id: length_range_is_empty
+  violates: no_range_is_empty_by_its_own_bounds
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_id, min_length], value: 121}
+- id: no_integer_between_exclusive_bounds
+  violates: no_range_is_empty_by_its_own_bounds
+  mutation:
+  - {op: set, path: [definitions, parcel, properties, weight_grams], value: {type: integer, exclusive_minimum: 1, exclusive_maximum: 2}}
+- id: open_bound_meets_closed_bound
+  violates: no_range_is_empty_by_its_own_bounds
+  mutation:
+  - {op: set, path: [definitions, parcel, properties, declared_value, maximum], value: 0}
+- id: object_literal
+  violates: every_literal_is_a_scalar_and_no_two_values_of_an_enum_are_equal
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_version], value: {const: {major: 1}}}
+- id: enum_value_repeated
+  violates: every_literal_is_a_scalar_and_no_two_values_of_an_enum_are_equal
+  mutation:
+  - {op: append, path: [root, all_of, 0, properties, phase, enum], value: draft}
+- id: enum_without_a_value
+  violates: every_literal_is_a_scalar_and_no_two_values_of_an_enum_are_equal
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, phase, enum], value: []}
+# --- formats and patterns ----------------------------------------------------------------------------
+- id: format_that_depends_on_leap_seconds
+  violates: every_format_is_in_the_closed_format_set_and_stands_beside_no_pattern
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, issued_at, format], value: date-time}
+- id: format_beside_a_pattern
+  violates: every_format_is_in_the_closed_format_set_and_stands_beside_no_pattern
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, issued_at, pattern], value: Z$}
+- id: pattern_dot
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^.{12}$'}
+- id: pattern_digit_escape
+  # \d is every Unicode digit in Python and 0-9 in ECMA-262
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^\d{12}$'}
+- id: pattern_escape_only_one_engine_has
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^[A-Z0-9]{12}\Z'}
+- id: pattern_needless_escape
+  # ECMA-262 with the u flag refuses \- outside a class
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^[A-Z]{6}\-[0-9]{5}$'}
+- id: pattern_open_counted_quantifier
+  # {,3} is zero to three in Python and an error in ECMA-262 with the u flag
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^A{,3}$'}
+- id: pattern_possessive_quantifier
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^A*+$'}
+- id: pattern_quantified_lookahead
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^(?=A)*A$'}
+- id: pattern_named_group
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^(?P<head>A)$'}
+- id: pattern_inline_flag
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '(?i)^a$'}
+- id: pattern_closing_bracket_first_in_a_class
+  # []a] is a class of ] and a in Python and an empty class followed by a] in ECMA-262
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^[]a]$'}
+- id: pattern_range_descends
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^[z-a]$'}
+- id: pattern_surrogate_escape
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^\ud83d\ude00$'}
+- id: pattern_group_never_closes
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '^(A$'}
+# --- composition -------------------------------------------------------------------------------------
+- id: composition_of_one
+  violates: every_composition_states_at_least_two_members_and_no_two_are_the_same_shape
+  mutation:
+  - {op: delete, path: [definitions, parcel, properties, label, any_of, 1]}
+- id: member_repeated_through_a_nested_composition
+  violates: every_composition_states_at_least_two_members_and_no_two_are_the_same_shape
+  mutation:
+  - op: append
+    path: [definitions, parcel, properties, label, any_of]
+    value: {any_of: [{type: 'null'}, {type: boolean}]}

@@ -1,0 +1,330 @@
+schema: l9.schema-definition/v1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  authority_class: canonical
+  scope: l9_global_structural_requirements_ir_schema
+artifact_id: l9.schema/structural-requirements-ir@1
+canonical_source:
+  format: yaml
+  artifact: structural_requirements_ir.schema.yaml
+governed_by:
+  contracts:
+  - l9.contract/validation-and-correctness@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/unknown-and-degradation@1
+  - l9.contract/derived-artifact@1
+purpose: Structural contract of l9.structural-requirements-ir/v1 (ir_catalog.yaml, semantic_class
+  structural_requirements_ir). It fixes a target-neutral, closed constraint grammar in which the structure one
+  owner-authored contract requires of a JSON value is stated exactly. It adds no requirement, names no target
+  keyword or validator, and grants no authority. The document never outranks its contract; where they differ the
+  contract governs and the difference is a defect of the document.
+naming:
+  structural_requirements_ir: The semantic_class of l9.structural-requirements-ir/v1. This schema adds no IR id.
+  shape: One node of the constraint grammar. A shape holds, or does not hold, of one JSON value.
+  reference: A semantic type (a non-empty string that names something). It is not a pointer to a definition; that is
+    the node kind definition.
+authorship:
+  author: The owner of the product contract authors the document (provenance.authoring owner_authored). A document
+    anyone else wrote is a candidate_formalization until that owner has reviewed it.
+  derivation: The ir_catalog.yaml transition from l9.contract-ir/v1 means that every constraint follows from the
+    contract named in contract.source. It is not mechanical. A contracts.yaml entry states purpose, requires,
+    guarantees and forbidden and carries no field, type or bound, so nothing here can be computed from one, and no
+    derivation profile is registered. One would need a contract source that carries fields.
+  silence: Where the contract does not say something, the document does not decide it. In particular, where it does not
+    say whether an object it describes is closed, the shape of that object states additional_properties true, which adds
+    no constraint, and an unresolved entry with reason contract_silent records the question.
+grammar:
+  shape: A shape is exactly one mapping of one node kind below, with exactly the fields that kind declares. Shapes are
+    combined only by all_of, any_of, one_of, not and when. A constraint that is not stated is not required.
+  json_equality: Two JSON values are equal iff they are the same kind and - numbers have the same mathematical value;
+    strings have the same code points; booleans and null are identical; arrays are equal item by item in order; objects
+    have the same names with equal values in any order. So 1 equals 1.0, and 1, true and "1" are three different values.
+  node_kinds:
+    type: '{type: <semantic type>, <constraint>...}. Holds iff the value is of the type and every stated constraint
+      holds. Only the constraints semantic_types lists for that type may appear.'
+    const: '{const: <scalar>}. Holds iff the value equals the scalar.'
+    enum: '{enum: [<scalar>, ...]}, at least one, no two equal. Holds iff the value equals one of them.'
+    definition: '{definition: <name>}. Holds iff the shape definitions names holds of the same value.'
+    all_of: '{all_of: [<shape>, <shape>, ...]}. Holds iff every member holds.'
+    any_of: '{any_of: [<shape>, <shape>, ...]}. Holds iff at least one member holds.'
+    one_of: '{one_of: [<shape>, <shape>, ...]}. Holds iff exactly one member holds.'
+    not: '{not: <shape>}. Holds iff the shape does not hold.'
+    when: '{when: <shape>, then: <shape>, else: <shape>}; else is optional. If when holds, then must hold; if it does
+      not, else must hold, and an absent else requires nothing.'
+  semantic_types:
+    string:
+      accepts: Every JSON string.
+      constraints: [min_length, max_length, pattern, format]
+    integer:
+      accepts: Every JSON number whose mathematical value is an integer, however it is written; 1, 1.0 and 1e0 are the
+        same integer. true and false are not numbers. A contract that needs to tell 1 from 1.0 is unresolved
+        (lexical_form).
+      constraints: [minimum, maximum, exclusive_minimum, exclusive_maximum]
+    number:
+      accepts: Every JSON number, integers included. true and false are not numbers.
+      constraints: [minimum, maximum, exclusive_minimum, exclusive_maximum]
+    boolean:
+      accepts: true and false.
+      constraints: []
+    'null':
+      accepts: null and nothing else.
+      constraints: []
+    object:
+      accepts: Every JSON object.
+      constraints: [properties, required, additional_properties, property_names, min_properties, max_properties]
+      always_stated: [properties, required, additional_properties]
+    array:
+      accepts: Every JSON array.
+      constraints: [items, min_items, max_items, unique_items]
+      always_stated: [items]
+    semantic_digest:
+      accepts: Every string that is sha256, a colon and exactly 64 characters from 0-9 and a-f.
+      constraints: []
+    reference:
+      accepts: Every string of at least one code point.
+      constraints: []
+    any:
+      accepts: Every JSON value, null included.
+      constraints: []
+  constraints:
+    min_length: Integer of at least 0. The string has at least this many Unicode code points.
+    max_length: Integer of at least 0. The string has at most this many Unicode code points.
+    pattern: Text of pattern_dialect. Some part of the string matches it; it is not anchored unless it says so.
+    format: A name from formats. The string is of that format. It does not stand beside pattern; a string that needs
+      both is an all_of of two shapes.
+    minimum: Integer literal. The number is greater than or equal to it.
+    maximum: Integer literal. The number is less than or equal to it.
+    exclusive_minimum: Integer literal. The number is greater than it.
+    exclusive_maximum: Integer literal. The number is less than it.
+    properties: A mapping from property name to shape. A named property that is present satisfies its shape. Naming a
+      property does not require it, so a shape that only constrains a property also holds when the property is absent.
+    required: A list of names from properties. Each is present. A name in properties and not in required is optional.
+    additional_properties: false, true or a shape, about every property this node's own properties does not name - false
+      refuses it (a closed object), true accepts it with any value (an open object), a shape must hold of its value.
+      Only this node's properties count, so members of one all_of do not widen each other. It is always stated and
+      has no default.
+    property_names: A shape that holds of every property name of the object, taken as a string.
+    min_properties: Integer of at least 0. The object has at least this many properties.
+    max_properties: Integer of at least 0. The object has at most this many properties.
+    items: A shape that holds of every item. Items that are not constrained are stated as type any.
+    min_items: Integer of at least 0. The array has at least this many items.
+    max_items: Integer of at least 0. The array has at most this many items.
+    unique_items: true, the only value. No two items are equal under json_equality.
+  literals: A scalar is a string, true, false, null or an integer from -9007199254740991 to 9007199254740991, the range
+    RFC 8259 calls interoperable. Every numeric literal, bounds included, is such an integer. A fractional literal is unresolved (outside_grammar). An object or array literal is not a scalar; an object
+    constant is stated as a closed object whose properties are all required and are each a const or such an object, and
+    an array constant is unresolved (outside_grammar).
+  definitions: definitions maps a name to a shape. A definition shape names one of them and nothing else, so a document
+    needs no other document and nothing is fetched. A structure another contract owns is restated here as a definition,
+    and that contract's source is listed in contract.supporting. Every definition is reachable from root; one that is
+    not would enforce nothing.
+  recursion: Permitted only when it descends. Every cycle of definitions passes through properties,
+    additional_properties, property_names or items, so each turn applies to a strictly smaller part of a finite value
+    and evaluation ends. A cycle that returns to the same value is refused.
+  formats:
+    rfc3339_date_time_no_leap_second: The date-time production of RFC 3339 section 5.6, with T and Z in either case, any
+      number of fraction digits, a day that exists in its month and year (Gregorian leap years, years 0000 to 9999), an
+      offset of Z or -23:59 to +23:59, and seconds 00 to 59. A leap second (seconds 60) is refused.
+  formats_refused: Any other format name is unresolved (format_not_exactly_enforceable). RFC 3339 date-time itself is
+    one, because whether seconds 60 is valid depends on announced leap seconds, which no structure decides. A format
+    whose exact form is a pattern (a UUID, a calendar date) is stated as that pattern.
+  expressed_by:
+    a value or null: any_of of its shape and type null.
+    a property that must be absent: not of an open object that requires it with type any.
+    one property that requires another: when an open object that requires the first, then an open object that requires
+      the second.
+    an array with at least one item of a shape: all_of an array with items any, and not of an array whose items are
+      each not of that shape.
+pattern_dialect:
+  statement: The regular expressions that two engines - ECMA-262 with the u flag alone, and Python re.search on str with
+    no flag - both compile and decide identically, once every end-of-input anchor means what end_of_input says.
+    Anything not listed here is outside the dialect and is unresolved (pattern_outside_dialect), never rewritten.
+  characters: Any character except ^ $ \ . * + ? ( ) [ ] { } | stands for itself.
+  escapes: A backslash before one of ^ $ \ . * + ? ( ) [ ] { } | / stands for that character. \t \n \r \f \v, \x and two
+    hexadecimal digits, and \u and four hexadecimal digits that are not a surrogate stand for one character.
+  classes: '[...] and [^...] hold at least one member. A member is one character except [ ] \, an escape, \- or an
+    ascending range. A hyphen that is first, last or directly after a range is itself. The pairs --, &&, ~~ and || do
+    not appear.'
+  groups: (...) and (?:...). They differ in nothing here, since no construct reads a capture.
+  lookahead: (?=...) and (?!...), never quantified.
+  alternation: The bar separates alternatives; an alternative may be empty.
+  quantifiers: '* + ? {n} {n,} {n,m} with n at most m and both at most 65535, each optionally followed by ? (lazy),
+    directly after a character, escape, class or group and never after an anchor, a lookahead or another quantifier.'
+  start_of_input: ^ outside a class holds only at the start of the string.
+  end_of_input: $ outside a class holds only at the very end of the string, never before a final line feed. Python
+    re.search accepts one there, so a target that evaluates patterns with it renders $ as an assertion that means this.
+  outside: The dot, \d \w \s \b and their negations, back references, named groups, lookbehind, inline flags, \0, \u{...},
+    atomic groups and possessive quantifiers. The two engines disagree on them or only one has them.
+normalization:
+  rule: structural_requirements_digest is the semantic digest (canonical JSON, sorted keys, no whitespace, UTF-8,
+    sha256) of the normal form of the document without structural_requirements_digest. The normal form sorts required;
+    sorts enum by canonical JSON; replaces an all_of inside an all_of and an any_of inside an any_of by its members;
+    sorts the members of all_of, any_of and one_of by the canonical JSON of their normal forms; and sorts unresolved by
+    id. Pattern text, literals and definition names are kept.
+  consequence: Two documents with the same normal form have the same digest whatever their declaration order. Different
+    normal forms may still hold of the same values; the digest does not decide that.
+  requirement_identity: The normal form of root and definitions alone states what is required. The contract, unresolved
+    and provenance members state where it comes from and what is missing, and are never compared with a target.
+completeness:
+  rule: What the contract requires of the structure and this grammar cannot say is listed in unresolved with a reason.
+    It is never dropped, approximated, strengthened or stated in another member.
+  ceiling: While unresolved is not empty, root is not the contract. An omitted requirement leaves it weaker, and one
+    omitted inside not, when or one_of can leave it stronger. A target or a check of it never yields a result better
+    than unresolved for the contract.
+  satisfiability: This schema does not decide whether any value satisfies a shape. It refuses only a range that is empty
+    by its own bounds.
+type: object
+required:
+- schema
+- contract
+- root
+- definitions
+- unresolved
+- provenance
+- structural_requirements_digest
+properties:
+  schema:
+    const: l9.structural-requirements-ir/v1
+  contract:
+    type: object
+    required:
+    - ref
+    - owner
+    - source
+    properties:
+      ref:
+        type: semantic_ref
+      owner:
+        type: semantic_ref
+      source:
+        type: object
+        required:
+        - artifact
+        - locator
+        - revision
+        - digest
+        properties:
+          artifact:
+            type: semantic_ref
+          locator:
+            type: semantic_ref
+          revision:
+            type: semantic_ref
+          digest:
+            type: semantic_digest
+      supporting:
+        type: array
+        items:
+          type: object
+          required:
+          - artifact
+          - locator
+          - revision
+          - digest
+          properties:
+            artifact:
+              type: semantic_ref
+            locator:
+              type: semantic_ref
+            revision:
+              type: semantic_ref
+            digest:
+              type: semantic_digest
+  root:
+    type: object
+  definitions:
+    type: object
+  unresolved:
+    type: array
+    items:
+      type: object
+      required:
+      - id
+      - reason
+      - statement
+      - locator
+      properties:
+        id:
+          type: string
+        reason:
+          type: string
+        statement:
+          type: string
+        locator:
+          type: string
+  provenance:
+    type: object
+    required:
+    - ir_transition
+    - operations
+    - authoring
+    properties:
+      ir_transition:
+        type: object
+        required:
+        - from
+        - to
+        properties:
+          from:
+            type: semantic_ref
+          to:
+            type: semantic_ref
+      operations:
+        type: array
+        min_items: 1
+        items:
+          type: string
+      authoring:
+        enum:
+        - owner_authored
+        - candidate_formalization
+  structural_requirements_digest:
+    type: semantic_digest
+semantic_rules:
+- the_document_nests_at_most_max_depth_levels
+- the_document_holds_at_most_max_nodes_nodes
+- every_value_in_the_document_is_a_json_value_with_string_keys_and_encodable_text
+- structural_requirements_digest_is_the_semantic_digest_of_the_normalized_document_without_it
+- contract_source_names_artifact_locator_full_revision_and_semantic_digest
+- every_mapping_carries_only_the_fields_this_schema_declares_for_it
+- every_shape_is_exactly_one_node_kind_with_exactly_the_fields_of_that_kind
+- every_type_is_a_semantic_type_of_this_grammar_and_an_unknown_type_is_refused_never_defaulted
+- every_constraint_is_one_the_grammar_declares_for_the_type_it_stands_beside
+- every_object_states_properties_required_and_additional_properties_and_every_array_states_items
+- every_required_name_is_unique_and_is_named_in_properties
+- every_count_bound_is_an_integer_of_at_least_0
+- every_numeric_literal_is_an_integer_in_the_interoperable_range
+- no_range_is_empty_by_its_own_bounds
+- every_literal_is_a_scalar_and_no_two_values_of_an_enum_are_equal
+- every_pattern_is_in_the_pattern_dialect
+- every_format_is_in_the_closed_format_set_and_stands_beside_no_pattern
+- every_composition_states_at_least_two_members_and_no_two_are_the_same_shape
+- every_definition_reference_names_a_definition_of_the_same_document
+- every_definition_name_is_a_lower_snake_case_identifier_and_every_definition_is_reachable_from_root
+- every_cycle_of_definitions_descends_into_the_value
+- every_unresolved_entry_has_a_unique_id_and_a_declared_reason
+- provenance_names_the_ir_transition_from_the_catalog_and_its_operations
+external_obligations:
+- contract_source_digest_equals_the_digest_of_the_named_record_at_its_revision
+- every_constraint_follows_from_the_contract_and_every_structural_requirement_of_the_contract_is_a_constraint_or_an_unresolved_entry
+source_digest: The locator $ names the whole artifact, whose digest is the sha256 of its raw bytes. Any other locator
+  names one record, whose digest is the semantic digest of that record.
+unresolved_reasons:
+  outside_grammar: The grammar has no construct for it, for example tuple positions, multiples, properties selected by a
+    name pattern, a count of matching items, a depth limit, or a fractional or array literal.
+  pattern_outside_dialect: The contract needs a regular expression outside pattern_dialect.
+  format_not_exactly_enforceable: The contract names a format outside formats.
+  lexical_form: The requirement is about how the JSON text is written (1 or 1.0, a repeated name), not about its value.
+  cross_field_relation: The requirement relates the values of two or more fields. It is a law, not a structure.
+  contract_silent: The contract does not say.
+enforcement:
+  structural: This schema, through the l9.schema-definition/v1 interpreter of scripts/fixture_conformance_ir.py, reused
+    unchanged. root and definitions are typed object there; the grammar above is checked as semantic rules.
+  max_depth: A document nesting mappings and lists deeper than 256 levels is INVALID before any other check.
+  max_nodes: A document holding more than 50000 mapping, list and scalar nodes, a YAML alias counted at each use, is
+    INVALID before any other check.
+  semantic_rules: UNKNOWN. No compilation stage consumes structural_requirements_ir in compilation_profiles.yaml, so no
+    stage solver is named. The reference validator scripts/structural_requirements_ir.py checks every semantic rule
+    above, all of which are decidable from the document alone, over ops/fixtures/structural-requirements-ir/ (RC-052).
+    It evaluates no JSON value against a shape. The external obligations need the contract and stay with its owner.
