@@ -25,7 +25,9 @@ from typing import Any
 
 import pytest
 import synthetic_behavior_node as sbn
+import synthetic_dependency_product as sdp
 import yaml
+from test_product import _canonical_authority_store
 from test_python_node_lint import _assert_core_preset_accepts, _lay_out
 
 from l9_semantic_compiler.cli import main
@@ -48,6 +50,7 @@ from l9_semantic_compiler.passes.binding_selection import (
     select_target_binding,
 )
 from l9_semantic_compiler.passes.implementation import (
+    IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
     bind_behavior_contracts,
     implementation_ir_violations,
 )
@@ -1357,3 +1360,72 @@ def test_a_generated_module_name_is_lower_case_ascii_whatever_the_id():
     assert list(described) == ids and len(modules) == len(ids)
     for name in modules:
         assert name.isascii() and name == name.lower()
+
+
+# ── the gate and the ImplementationIR a binding consumes ─────────────────────
+
+
+@pytest.fixture(scope="module")
+def dependency(tmp_path_factory) -> tuple[Any, Path, tuple[Path, str]]:
+    """A dependency, its admitted authority, and a store both pending-admission gates can read."""
+    base = tmp_path_factory.mktemp("dependency")
+    for name in ("authority", "store"):
+        (base / name).mkdir()
+    authority = _canonical_authority_store(base / "authority")
+
+    def unnamed(t: dict[str, Any]) -> None:
+        del t["build"]["target_binding_refs"]
+
+    product = sdp.write_product(base / "p", authority, topology=unnamed)
+    held = sbn.candidate_store(
+        base / "store", also=("implementation_ir_v2.schema.yaml",)
+    )
+    return product, authority, held
+
+
+@pytest.mark.parametrize(
+    ("gate", "binding", "emitted"),
+    [
+        (IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE, 1, "l9.implementation-ir/v2"),
+        (IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE, 2, None),
+        (sbn.GATE, 1, None),
+        (sbn.GATE, 2, None),
+    ],
+    ids=["v2-gate-v2", "v2-gate-v3", "behavior-gate-v2", "behavior-gate-v3-not-held"],
+)
+def test_a_gate_emits_only_the_implementation_ir_the_binding_consumes(
+    capsys, tmp_path, dependency, gate, binding, emitted
+):
+    """The binding's own rules name the contract; a gate never writes another one for it."""
+    product, authority, (store, revision) = dependency
+    capsys.readouterr()
+    code = main(
+        [
+            "implementation-build",
+            *product.inputs(),
+            "--authority-lock",
+            str(product.root / "semantics.lock.yaml"),
+            "--contract-catalog",
+            str(product.root / "contracts/compiler-core.yaml"),
+            "--authority-root",
+            str(authority),
+            "--output-dir",
+            str(tmp_path),
+            "--target-binding",
+            f"l9.binding/python-dependency-package@{binding}",
+            "--pending-admission-gate",
+            gate,
+            "--candidate-authority-root",
+            str(store),
+            "--candidate-authority-revision",
+            revision,
+        ]
+    )
+    report = yaml.safe_load(capsys.readouterr().out)
+    written = tmp_path / "implementation-ir.yaml"
+    if emitted is None:
+        assert code == 2 and report["typed_failure"], report
+        assert not written.exists()
+    else:
+        assert code == 0, report
+        assert yaml.safe_load(written.read_text())["schema"] == emitted
