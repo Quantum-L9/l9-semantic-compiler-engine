@@ -228,56 +228,7 @@ def test_a_verdict_is_inherited_only_from_the_same_verification(
     assert result.provenance["incremental"]["reason"] == "verification_profile_changed"
 
 
-# --- a document as deep as the text allows --------------------------------------------------
-_LEAF = {"type": "integer", "minimum": 0}
-_NESTINGS = {
-    "not": lambda inner: {"not": inner},
-    "items": lambda inner: {"type": "array", "items": inner},
-    # Two kinds in turn: a composition inside one of its own kind is flattened.
-    "any_of": lambda inner: {
-        "any_of": [{"all_of": [inner, {"not": {"const": 7}}]}, {"type": "null"}]
-    },
-    "one_of": lambda inner: {"one_of": [{"type": "null"}, inner]},
-    "when": lambda inner: {"when": {"type": "null"}, "then": _LEAF, "else": inner},
-    "properties": lambda inner: {
-        "type": "object",
-        "properties": {"n": inner},
-        "required": ["n"],
-        "additional_properties": False,
-    },
-    "property_names": lambda inner: {
-        "type": "object",
-        "properties": {},
-        "required": [],
-        "additional_properties": {"type": "null"},
-        "property_names": {"any_of": [{"type": "string"}, inner]},
-    },
-}
-
-
-def _levels(value) -> int:
-    if not isinstance(value, (dict, list)):
-        return 0
-    children = value.values() if isinstance(value, dict) else value
-    return 1 + max(map(_levels, children), default=0)
-
-
-def _deepest(nesting: str, over: int = 0) -> dict:
-    """A document of 256 levels, the maximum of the text, or of *over* levels more."""
-    document = support.specimen("parcel_manifest")
-    document["definitions"] = {}
-    wrap, shape = _NESTINGS[nesting], _LEAF
-    while 1 + _levels(wrap(shape)) <= 256 + over:
-        shape = wrap(shape)
-    while 1 + _levels(shape) < 256 + over:
-        shape = {"not": shape}
-    document["root"] = shape
-    document[support.DIGEST] = structural_requirements_digest(document)
-    return document
-
-
-def _from_a_deep_caller(function, frames: int = 700):
-    return function() if frames == 0 else _from_a_deep_caller(function, frames - 1)
+# --- the bounds of a document (all nestings: tests/test_json_schema_2_bounds.py) ---------------
 
 
 def _at(tmp_path: Path, text: str) -> dict:
@@ -286,22 +237,19 @@ def _at(tmp_path: Path, text: str) -> dict:
     return support.request(source, tmp_path / "out")
 
 
-@pytest.mark.parametrize("nesting", list(_NESTINGS))
-def test_a_document_as_deep_as_the_text_allows_is_compiled(
-    tmp_path, candidate, nesting
-):
-    document = _deepest(nesting)
-    assert _levels(document) == 256
-    request = _at(tmp_path, json.dumps(document))
-    result = _from_a_deep_caller(lambda: _compile(candidate, request))
-    assert not isinstance(result, CompilationFailure), result.diagnostic_coordinates
-    assert (result.status, result.equivalence_result) == ("succeeded", "PASS")
-
-
-@pytest.mark.parametrize("nesting", list(_NESTINGS))
-def test_one_level_more_is_refused_by_its_rule(tmp_path, candidate, nesting):
-    request = _at(tmp_path, json.dumps(_deepest(nesting, over=1)))
-    outcome = _from_a_deep_caller(lambda: _compile(candidate, request))
+@pytest.mark.parametrize("levels", [256, 257])
+def test_a_document_nests_as_deep_as_the_text_allows(tmp_path, candidate, levels):
+    """102 levels were refused: the limit was the one of a catalog."""
+    document = support.specimen("parcel_manifest")
+    shape: dict = {"type": "null"}
+    for _ in range(levels - 2):
+        shape = {"type": "array", "items": shape}
+    document["root"], document["definitions"] = shape, {}
+    document[support.DIGEST] = structural_requirements_digest(document)
+    outcome = _compile(candidate, _at(tmp_path, json.dumps(document)))
+    if levels == 256:
+        assert outcome.status == "succeeded"
+        return
     _refused(outcome, "INVALID_SPEC", "P0.parsing", tmp_path)
     assert [v["rule"] for v in outcome.diagnostic_coordinates["violations"]] == [
         "the_document_nests_at_most_max_depth_levels"
@@ -322,20 +270,6 @@ def test_one_level_more_is_refused_by_its_rule(tmp_path, candidate, nesting):
 def test_a_text_far_past_the_maximum_is_a_typed_refusal(tmp_path, candidate, text):
     outcome = _compile(candidate, _at(tmp_path, text))
     _refused(outcome, "INVALID_SPEC", "P0.parsing", tmp_path)
-
-
-def test_the_deepest_document_through_the_command_line(tmp_path, capsys, store):
-    root, revision = store
-    request = _at(tmp_path, json.dumps(_deepest("any_of")))
-    code, report = _cli(
-        tmp_path,
-        capsys,
-        request,
-        *("--pending-admission-gate", support.GATE),
-        *("--candidate-authority-root", str(root)),
-        *("--candidate-authority-revision", revision),
-    )
-    assert (code, report["status"]) == (0, "succeeded")
 
 
 # --- refusals ----------------------------------------------------------------------------------

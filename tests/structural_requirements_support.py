@@ -34,6 +34,13 @@ DIGEST = "structural_requirements_digest"
 SPECIMENS = ("outline", "parcel_manifest", "reading_series")
 
 
+def small_budget(monkeypatch: Any) -> None:
+    """A fifth of the self-check's budget: every rule about it holds for any size of it."""
+    module = "l9_semantic_compiler.passes.enforcement_witness"
+    monkeypatch.setattr(f"{module}.WORK_STEPS", 1_200_000)
+    monkeypatch.setattr(f"{module}.CONSTRUCT_STEPS", 100_000)
+
+
 def git_blob(raw: bytes) -> str:
     return hashlib.sha1(
         b"blob %d\0" % len(raw) + raw, usedforsecurity=False

@@ -71,6 +71,8 @@ REPO_TEST_SLOW += tests/test_enforcing_json_schema_sweep.py
 REPO_TEST_SLOW += tests/test_harness_roots.py
 # Expense, 17.2 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.
 REPO_TEST_SLOW += tests/test_implementation.py
+# Expense, 38 s: json-schema-2 candidate: every nesting at 256 levels and the documents that used to outgrow the self-check; one short case of each is in tests/test_json_schema_2_candidate.py and tests/test_enforcing_json_schema.py.
+REPO_TEST_SLOW += tests/test_json_schema_2_bounds.py
 # Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_node_birth.py
 # Expense, 6.2 s: node-birth: distribution pyproject over generated nodes.
