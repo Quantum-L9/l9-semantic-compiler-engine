@@ -17,7 +17,7 @@ from ..passes.enforcing_json_schema import (
     enforced_constraints,
     lower_structural_requirements,
 )
-from ..passes.equivalence import compare_observations
+from ..passes.equivalence import canonical_equivalence_mode, compare_observations
 from ..passes.expand import expand_calculi
 from ..passes.lower import lower_to_target_ir
 from ..passes.normalize import canonical_normalize
@@ -897,6 +897,8 @@ class SemanticCompiler:
 
         def p0():
             check_preconditions(req)
+            # Before any stage or receipt is reused and before anything is written.
+            canonical_equivalence_mode(request.equivalence_mode)
             if structural is not None:
                 path = Path(request.semantic_spec_path)
                 strict = read_document(str(path), path.read_bytes())
@@ -1186,69 +1188,6 @@ class SemanticCompiler:
         )
         root = Path(request.output_root)
 
-        def p10_5():
-            prior_receipt = None
-            if request.prior_receipt_path:
-                prior_receipt = load_document(request.prior_receipt_path).document
-                validate_receipt_document(
-                    prior_receipt, expected_subject_ref=sir.subject_ref
-                )
-            snapshot = build_snapshot(
-                semantic_spec_ref=request.semantic_spec_ref,
-                semantic_spec_revision=request.semantic_spec_revision,
-                semantic_spec_digest=loaded.digest,
-                profile=request.compilation_profile,
-                authority_revision=self.authority_revision,
-                coordinates=coords,
-                outputs=request.outputs,
-                binding_definitions=tuple(binding_defs),
-                artifact_plan=plan,
-                target_observation_profile=request.target_observation_profile,
-                verification_inputs=(
-                    {
-                        "compiler_version": self.version,
-                        "equivalence_mode": request.equivalence_mode,
-                        "validator": validator_identity(),
-                    }
-                    if structural is not None
-                    else None
-                ),
-            )
-            incremental = plan_incremental(
-                prior_receipt=prior_receipt,
-                snapshot=snapshot,
-                artifact_plan=plan,
-                output_root=root,
-            )
-            return prior_receipt, snapshot, incremental
-
-        prior_receipt, snapshot, incremental = self._at(
-            tracker, "P10.5.effective_change_detection", p10_5
-        )
-        record_pass(
-            "P10.5.effective_change_detection",
-            "workflow_guard",
-            {"prior_receipt": bool(prior_receipt)},
-            {
-                "no_change": incremental.no_change,
-                "reason": incremental.reason,
-                "affected_outputs": list(incremental.affected_outputs),
-                "reused_outputs": list(incremental.reused_outputs),
-                "changed_dependency_refs": list(incremental.changed_dependency_refs),
-            },
-        )
-
-        governing = {
-            "authority_revision": self.authority_revision,
-            "binding_chains": [list(c) for c in chains],
-            "incremental": snapshot_coordinates(snapshot),
-        }
-        if structural is not None:
-            governing["pending_admission"] = structural.label
-        prior_receipt_digest = (prior_receipt or {}).get("receipt_digest")
-        if prior_receipt_digest:
-            governing["prior_receipt_digest"] = prior_receipt_digest
-
         effective_receipt_inputs = [
             {
                 "ref": request.semantic_spec_ref,
@@ -1289,8 +1228,81 @@ class SemanticCompiler:
                 )
                 seen_effective_refs.add(observation_ref)
 
+        equivalence_mode = canonical_equivalence_mode(request.equivalence_mode)
+
+        def p10_5():
+            prior_receipt = None
+            if request.prior_receipt_path:
+                prior_receipt = load_document(request.prior_receipt_path).document
+                validate_receipt_document(
+                    prior_receipt, expected_subject_ref=sir.subject_ref
+                )
+            snapshot = build_snapshot(
+                semantic_spec_ref=request.semantic_spec_ref,
+                semantic_spec_revision=request.semantic_spec_revision,
+                semantic_spec_digest=loaded.digest,
+                profile=request.compilation_profile,
+                authority_revision=self.authority_revision,
+                coordinates=coords,
+                outputs=request.outputs,
+                binding_definitions=tuple(binding_defs),
+                artifact_plan=plan,
+                target_observation_profile=request.target_observation_profile,
+                verification_inputs=(
+                    {"validator": validator_identity()}
+                    if structural is not None
+                    else None
+                ),
+            )
+            incremental = plan_incremental(
+                prior_receipt=prior_receipt,
+                snapshot=snapshot,
+                artifact_plan=plan,
+                output_root=root,
+                receipt_inputs=effective_receipt_inputs,
+                compiler_version=self.version,
+                equivalence_mode=equivalence_mode,
+            )
+            return prior_receipt, snapshot, incremental
+
+        prior_receipt, snapshot, incremental = self._at(
+            tracker, "P10.5.effective_change_detection", p10_5
+        )
+        record_pass(
+            "P10.5.effective_change_detection",
+            "workflow_guard",
+            {"prior_receipt": bool(prior_receipt)},
+            {
+                "no_change": incremental.no_change,
+                "reason": incremental.reason,
+                "affected_outputs": list(incremental.affected_outputs),
+                "reused_outputs": list(incremental.reused_outputs),
+                "changed_dependency_refs": list(incremental.changed_dependency_refs),
+            },
+        )
+
+        governing = {
+            "authority_revision": self.authority_revision,
+            "binding_chains": [list(c) for c in chains],
+            "incremental": snapshot_coordinates(snapshot),
+        }
+        if structural is not None:
+            governing["pending_admission"] = structural.label
+        prior_receipt_digest = (prior_receipt or {}).get("receipt_digest")
+        if prior_receipt_digest:
+            governing["prior_receipt_digest"] = prior_receipt_digest
+
         if incremental.no_change:
             current_paths = tuple(root / a.relative_path for a in plan.artifacts)
+            # Equivalence was not re-evaluated on this path; currentness is what the receipt attests.
+            no_change_equivalence = {
+                "result": "NOT_EXECUTED",
+                "equivalence_mode": equivalence_mode,
+                "observation_mode": "not_executed_no_change",
+                "runtime_observation_executed": False,
+                "evaluated_artifacts": [],
+                "skipped_artifacts": [],
+            }
             receipt = self._at(
                 tracker,
                 "P16.receipt_and_provenance",
@@ -1312,6 +1324,8 @@ class SemanticCompiler:
                         # PHASE-AUDIT F2-4: P12-P15 do not run on this path; the validation
                         # verdict is the prior receipt's, named here, not re-derived.
                         "validation_inherited_from": prior_receipt_digest,
+                        # The mode of that verdict, so that this receipt can lend it on.
+                        "semantic_equivalence": no_change_equivalence,
                     },
                     compiler_version=self.version,
                 ),
@@ -1353,15 +1367,6 @@ class SemanticCompiler:
             no_change_observation = project_artifact_plan(
                 plan, enforcing_binding=enforcing_binding
             )
-            # Equivalence was not re-evaluated on this path; currentness is what the receipt attests.
-            no_change_equivalence = {
-                "result": "NOT_EXECUTED",
-                "equivalence_mode": request.equivalence_mode,
-                "observation_mode": "not_executed_no_change",
-                "runtime_observation_executed": False,
-                "evaluated_artifacts": [],
-                "skipped_artifacts": [],
-            }
             return CompilationResult(
                 "no_change",
                 sir,

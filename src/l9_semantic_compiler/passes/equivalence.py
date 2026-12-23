@@ -7,6 +7,8 @@ from ..engine.errors import SemanticDivergence
 from ..engine.models import ArtifactPlan, TargetObservationSet
 from .observe import UNDECIDED_BLOCKERS, project_artifact_plan
 
+EQUIVALENCE_MODES = frozenset({"EXACT", "SET", "SEQUENCE", "STRUCTURAL"})
+
 
 def _path_key(path: str, key: Any) -> str:
     if isinstance(key, int):
@@ -106,18 +108,24 @@ def _set_divergence(expected: Any, observed: Any) -> dict[str, Any] | None:
     return None
 
 
+def canonical_equivalence_mode(mode: Any) -> str:
+    """The mode a comparison runs in, or a refusal; one older spelling is kept."""
+    canonical_mode = "STRUCTURAL" if mode == "STRUCTURLL" else mode
+    if not isinstance(mode, str) or canonical_mode not in EQUIVALENCE_MODES:
+        raise SemanticDivergence(
+            f"unsupported equivalence mode {mode}",
+            diagnostics={"equivalence_mode": mode},
+        )
+    return canonical_mode
+
+
 def compare_observations(
     reference: Any,
     observations: TargetObservationSet,
     *,
     mode: str = "STRUCTURAL",
 ) -> dict[str, Any]:
-    canonical_mode = "STRUCTURAL" if mode == "STRUCTURLL" else mode
-    if canonical_mode not in {"EXACT", "SET", "SEQUENCE", "STRUCTURAL"}:
-        raise SemanticDivergence(
-            f"unsupported equivalence mode {mode}",
-            diagnostics={"equivalence_mode": mode},
-        )
+    canonical_mode = canonical_equivalence_mode(mode)
     evaluated: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     expectations = None

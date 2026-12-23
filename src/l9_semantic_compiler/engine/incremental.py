@@ -130,13 +130,34 @@ def _changed_dependencies(
     )
 
 
+def _not_the_same(
+    name: str, current: str, receipt: dict[str, Any], *path: str
+) -> str | None:
+    """Why the *name* that *receipt* states at *path* is not *current*, if it is not."""
+    stated: Any = receipt
+    for key in path:
+        stated = stated.get(key) if isinstance(stated, dict) else None
+    if stated is None:
+        return f"prior_receipt_missing_{name}"
+    return None if stated == current else f"{name}_changed"
+
+
 def plan_incremental(
     *,
     prior_receipt: dict[str, Any] | None,
     snapshot: IncrementalSnapshot,
     artifact_plan: ArtifactPlan,
     output_root: str | Path,
+    receipt_inputs: list[dict[str, Any]],
+    compiler_version: str,
+    equivalence_mode: str,
 ) -> IncrementalPlan:
+    """What of the prior result still holds.
+
+    A no-change compile inherits the verdict of the prior receipt. So everything that receipt states
+    about what was judged, and by what, must be what this compilation would state. The current values
+    come from the caller and not from the snapshot, whose bytes are part of every receipt.
+    """
     paths = tuple(a.relative_path for a in artifact_plan.artifacts)
     root = Path(output_root)
     if prior_receipt is None:
@@ -164,23 +185,35 @@ def plan_incremental(
             False, "semantic_inputs_changed", paths, (), changed_dependencies
         )
 
-    if (
-        prior_incremental.get("verification_fingerprint")
-        != snapshot.verification_fingerprint
-    ):
-        return IncrementalPlan(
-            False, "verification_profile_changed", (), paths, changed_dependencies
-        )
+    other_compiler = _not_the_same(
+        "compiler_version",
+        compiler_version,
+        prior_receipt,
+        "producer_identity",
+        "version",
+    )
+    if other_compiler:
+        return IncrementalPlan(False, other_compiler, paths, (), changed_dependencies)
+    other_mode = _not_the_same(
+        "equivalence_mode",
+        equivalence_mode,
+        prior_receipt,
+        *("verification_basis", "semantic_equivalence", "equivalence_mode"),
+    )
 
     prior_fingerprints = prior_incremental.get("output_fingerprints") or {}
+    prior_contents = prior_incremental.get("output_content_digests") or {}
+    replanned: list[str] = []
     affected: list[str] = []
     reused: list[str] = []
     for artifact in artifact_plan.artifacts:
         rel = artifact.relative_path
         current_path = root / rel
-        fingerprint_changed = prior_fingerprints.get(
+        plan_changed = prior_fingerprints.get(rel) != snapshot.output_fingerprints.get(
             rel
-        ) != snapshot.output_fingerprints.get(rel)
+        ) or prior_contents.get(rel) != snapshot.output_content_digests.get(rel)
+        if plan_changed:
+            replanned.append(rel)
         if artifact.target == "markdown-regions":
             content_current = owned_regions_current(
                 content=artifact.content, path=current_path
@@ -191,12 +224,26 @@ def plan_incremental(
                 and digest_bytes(current_path.read_bytes())
                 == snapshot.output_content_digests[rel]
             )
-        if fingerprint_changed or not content_current:
+        if plan_changed or not content_current:
             affected.append(rel)
         else:
             reused.append(rel)
 
-    if not affected:
+    # A change of the judge alone rewrites nothing that is current, but a missing file is missing.
+    if other_mode:
+        reason = other_mode
+    elif (
+        prior_incremental.get("verification_fingerprint")
+        != snapshot.verification_fingerprint
+    ):
+        reason = "verification_profile_changed"
+    elif replanned:
+        reason = "output_binding_or_plan_changed"
+    elif digest(prior_receipt.get("inputs")) != digest(receipt_inputs):
+        reason = "receipt_inputs_changed"
+    elif affected:
+        reason = "compiled_output_missing_or_stale"
+    else:
         return IncrementalPlan(
             True,
             "effective_inputs_unchanged_and_outputs_current",
@@ -204,13 +251,6 @@ def plan_incremental(
             tuple(reused),
             changed_dependencies,
         )
-    if any(
-        prior_fingerprints.get(rel) != snapshot.output_fingerprints.get(rel)
-        for rel in affected
-    ):
-        reason = "output_binding_or_plan_changed"
-    else:
-        reason = "compiled_output_missing_or_stale"
     return IncrementalPlan(
         False, reason, tuple(affected), tuple(reused), changed_dependencies
     )

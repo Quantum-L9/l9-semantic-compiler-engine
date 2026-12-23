@@ -217,15 +217,18 @@ def test_a_verdict_is_inherited_only_from_the_same_verification(
 ):
     """A no-change receipt inherits the verdict, so what produced the verdict must be the same."""
     changes = {}
+    reason = "verification_profile_changed"
     if changed == "compiler":
         monkeypatch.setattr(SemanticCompiler, "version", "0.0.1")
+        reason = "compiler_version_changed"
     elif changed == "validator":
         monkeypatch.setattr(enforcement_witness, "version", lambda _: "0.0.1")
     else:
         changes["equivalence_mode"] = "EXACT"
+        reason = "equivalence_mode_changed"
     result = compiled(candidate, **changes)
     assert result.status == "succeeded"
-    assert result.provenance["incremental"]["reason"] == "verification_profile_changed"
+    assert result.provenance["incremental"]["reason"] == reason
 
 
 # --- the bounds of a document (all nestings: tests/test_json_schema_2_bounds.py) ---------------
