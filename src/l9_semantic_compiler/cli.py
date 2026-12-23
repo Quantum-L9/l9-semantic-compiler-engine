@@ -1277,7 +1277,7 @@ def _package_build_command(args) -> int:
             contract_catalog_path=inputs["contract_catalog"],
             authority_root=args.authority_root,
         )
-        # Before any file is written: Stage 14 judges it again for every caller.
+        # Before any file is written; compile_package judges it again for every caller.
         require_public_surfaces_resolved(product, inputs["repository_spec"])
         write_product_build(product, out / "product")
         if args.target_binding:

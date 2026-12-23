@@ -88,7 +88,8 @@ Proposed (candidate). Source: campaign COG-SEMANTIC-REBIRTH-01, compiler train s
   (`passes/packaging.py`). An import that no declared package supplies is refused.
 - A public surface whose `contract_ref` is not in the product's contract index, or whose
   `capability_ref` the topology does not declare, is refused naming the surface, before any file
-  is written. `compile_implementation` applies the same check for every caller.
+  is written. `compile_package` applies the same check for every caller. Stage 14 alone
+  does not: it carries the surface into the IR and publishes nothing.
 - The report status is `built_unrealized` and `realized` is always `false`. The binding reserves
   realization for final conformance.
 

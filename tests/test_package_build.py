@@ -659,18 +659,6 @@ def test_a_public_surface_the_product_cannot_resolve_is_refused_before_any_file(
         "unresolved": [{"surface": SURFACE["id"], "field": key, "ref": ref}]
     }
     assert not (tmp_path / "build").exists()
-    # Stage 14 refuses it for every other caller.
-    code, report = _cli(
-        capsys,
-        "implementation-build",
-        "--source-root",
-        str(tmp_path / "product"),
-        "--authority-root",
-        str(store),
-        "--output-dir",
-        str(tmp_path / "implementation"),
-    )
-    assert code == 2 and report["typed_failure"] == _UNRESOLVED_REFERENCE
 
 
 def test_an_import_of_a_product_module_with_no_source_is_refused(

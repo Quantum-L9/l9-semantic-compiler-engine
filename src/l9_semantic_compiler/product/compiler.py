@@ -3633,6 +3633,7 @@ def candidate_implementation_authority(
 def require_public_surfaces_resolved(build: ProductBuild, repository_path) -> None:
     """Refuse a declared public surface whose contract or capability the product does not have.
 
+    Judged where a surface is published, not in Stage 14, which only carries it into the IR.
     A surface is published API, so its coordinates resolve as a port's do (:func:`_resolved_ports`):
     the contract through the product's own authoritative sources, the capability through the
     topology's declared capabilities. An entry that lacks a key is refused by the ImplementationIR
@@ -3697,7 +3698,6 @@ def compile_implementation(
     the candidate ``l9.implementation-ir/v2`` read at an unadmitted revision and its receipt carries
     the pending-admission label.
     """
-    require_public_surfaces_resolved(build, repository_path)
     if candidate is not None:
         authority = candidate.authority
     elif binding_declared_ir:
@@ -4465,6 +4465,7 @@ def compile_package(
     Product source is read and verified, never written: only ``pyproject.toml`` and the import
     package's ``__init__`` module are generated, plus the evidence of this stage.
     """
+    require_public_surfaces_resolved(product, repository_path)
     ir = implementation.implementation_ir
     target = ir.get("target") if isinstance(ir, Mapping) else None
     binding_ref = target.get("binding_ref") if isinstance(target, Mapping) else None
