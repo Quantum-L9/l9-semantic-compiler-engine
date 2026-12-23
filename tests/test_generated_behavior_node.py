@@ -1246,6 +1246,24 @@ def test_a_declared_name_python_would_read_as_another_is_refused(
     assert refused.value.diagnostics["read_as"] == {named: read_as}
 
 
+@pytest.mark.parametrize("name", ["class", "async", "None", "a-b", "1st", ""])
+def test_a_declared_name_that_is_no_name_in_python_is_refused(tmp_path, store, name):
+    """Keywords and constants of the language too: ``str.isidentifier`` accepts them."""
+    edits = (
+        lambda o: o[0].update(id=name),
+        lambda o: o[1].update(kwargs={name: {"value": "T"}}),
+    )
+    for number, edit in enumerate(edits):
+        args = sbn.write_product(
+            tmp_path / str(number),
+            "slots",
+            repository=lambda r, edit=edit: edit(r["node_runtime"]["objects"]),
+        )
+        with pytest.raises(UnresolvedReference) as refused:
+            _build_node(args, store)
+        assert "identifier" in str(refused.value)
+
+
 def _two_clocks(root: Path, first: str, second: str) -> dict[str, Path]:
     """The slots product with a second port whose adapter has exactly the methods of the first.
 

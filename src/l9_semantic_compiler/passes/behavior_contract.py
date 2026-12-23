@@ -1334,6 +1334,13 @@ class _Checker:
                     path,
                     "exactly an external effect names prepared_by and settled_by",
                 )
+            if effect.get("settled_by") == document["operation"]["ref"]:
+                # A document with an external effect holds no commit, so it records nothing.
+                self.fail(
+                    R_EXTERNAL_NAMES,
+                    f"{path}.settled_by",
+                    "settled_by names this operation and not the one that records what happened",
+                )
             if effect["boundary"] == "external" and "writes" in effect:
                 self.fail(R_WRITES, path, "an external effect supplies writes")
             if effect["boundary"] == "external" and "prepared_by" in effect:
