@@ -8,8 +8,8 @@ refusal, never a raw ``RecursionError``.
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 from typing import Any, ParamSpec, TypeVar
 
@@ -26,29 +26,17 @@ def own_stack(
 
     @wraps(function)
     def run(*args: _Arguments.args, **kwargs: _Arguments.kwargs) -> _Result:
-        returned: list[_Result] = []
-        raised: list[BaseException] = []
-
-        def call() -> None:
-            # nosemgrep: l9.baseline.python.broad-except -- the caller gets every error of the thread
+        def call() -> _Result:
             try:
-                returned.append(function(*args, **kwargs))
+                return function(*args, **kwargs)
             except RecursionError as exc:
-                refused = LoweringUnavailable(
+                raise LoweringUnavailable(
                     "the input nests deeper than this interpreter's recursion limit holds",
                     diagnostics={"stage": function.__name__},
-                )
-                refused.__cause__ = exc
-                raised.append(refused)
-            except BaseException as exc:
-                raised.append(exc)
+                ) from exc
 
-        thread = threading.Thread(target=call, name=function.__name__)
-        thread.start()
-        thread.join()
-        if raised:
-            raise raised[0]
-        return returned[0]
+        with ThreadPoolExecutor(max_workers=1) as fresh:
+            return fresh.submit(call).result()
 
     return run
 
