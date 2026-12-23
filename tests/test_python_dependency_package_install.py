@@ -70,7 +70,8 @@ def birth_tree(tmp_path_factory) -> Path:
         assert not path.exists(), "a generated path collides with residual source"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(artifact.content)
-    # Every residual seam the record names is supplied by the product, and nothing else is needed.
+    # Every residual seam the record names is supplied by the product. That nothing else is needed
+    # is proved from the named files alone in tests/test_package_build.py.
     for residual in package.record["residual"]:
         assert (tree / residual["path"]).is_file(), residual
     return tree

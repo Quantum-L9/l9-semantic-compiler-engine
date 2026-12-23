@@ -11,6 +11,7 @@ bound to its source by digest.
 from __future__ import annotations
 
 import copy
+import datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,11 @@ import pytest
 import yaml
 
 from l9_semantic_compiler.engine.canonical import canonical_json, digest
-from l9_semantic_compiler.engine.errors import AmbiguousSemantics, InvalidSpec
+from l9_semantic_compiler.engine.errors import (
+    AmbiguousSemantics,
+    InvalidSpec,
+    SemanticCompilerError,
+)
 from l9_semantic_compiler.passes import workflow_lowering as wl
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +49,16 @@ def _refusal(document: dict[str, Any]) -> wl.WorkflowLoweringRefused:
     assert caught.value.typed_ref == "l9.semantic-compiler.error/INVALID_SPEC"
     assert caught.value.pass_ref == wl.STAGE
     return caught.value
+
+
+def _refs(lowered: dict[str, Any]) -> set[str]:
+    return {o["id"] for o in lowered["residual_obligations"]}
+
+
+def _put(document: Any, path: tuple, value: Any) -> None:
+    for key in path[:-1]:
+        document = document[key]
+    document[path[-1]] = value
 
 
 def _bodies(lowered: dict[str, Any], signals: dict[str, str] | None = None) -> dict:
@@ -128,6 +143,7 @@ def test_states_carry_initial_and_declared_terminal_class():
         ("2", "ordinal_shape"),
         (True, "ordinal_shape"),
         (None, "ordinal_shape"),
+        (float("nan"), "ordinal_shape"),
     ],
 )
 def test_an_ordinal_that_does_not_strictly_increase_or_is_not_a_number_is_refused(
@@ -203,8 +219,26 @@ def test_branch_conditions_lower_to_guarded_targets():
         ("fast_path", {"kind": "pass", "ref": "P2"}),
     ]
     assert ("checked", "held") in wl.legal_transitions(lowered)
-    assert wl.advance(lowered, "checked", "P1", "nothing_to_publish")["state"] == "held"
-    assert wl.advance(lowered, "accepted", "P1", "fast_path")["next_pass"] == "P2"
+    # A branch completes the pass: it takes the state edge, then leaves from ``to_state``, which is
+    # where its lowered transition starts and where the pass it names runs from.
+    step = wl.advance(lowered, "accepted", "P1", "nothing_to_publish")
+    assert step["state"] == "held"
+    assert step["transition_refs"] == ["T1", branches[0]["transition_ref"]]
+    step = wl.advance(lowered, "accepted", "P1", "fast_path")
+    assert (step["state"], step["next_pass"]) == ("checked", "P2")
+    with pytest.raises(wl.IllegalWorkflowTransition) as caught:
+        wl.advance(lowered, "checked", "P1", "nothing_to_publish")
+    assert caught.value.diagnostics["rule"] == "pass_entered_from_wrong_state"
+
+
+def test_the_driver_takes_a_state_branch_of_a_pass_that_changes_state():
+    document = _spec()
+    document["passes"][1]["conditions"] = [
+        {"when": "nothing_to_publish", "transition": "held"}
+    ]
+    lowered = wl.lower_workflow(document)
+    result = wl.drive(lowered, INPUTS, _bodies(lowered, {"P1": "nothing_to_publish"}))
+    assert (result["state"], result["terminal_class"]) == ("held", "non_success")
 
 
 def test_conditions_of_another_shape_stay_bound_to_the_seam_and_are_not_interpreted():
@@ -426,6 +460,199 @@ def test_an_unrouted_signal_is_refused_by_the_driver_never_routed_by_convention(
     with pytest.raises(wl.IllegalWorkflowTransition) as caught:
         wl.drive(lowered, INPUTS, _bodies(lowered, {"P2": "publish_refused"}))
     assert caught.value.diagnostics["rule"] == "unrouted_signal"
+
+
+@pytest.mark.parametrize("source", ["received", "accepted", "published_draft"])
+def test_a_signal_whose_transition_leaves_a_state_its_pass_does_not_run_in_stays_unrouted(
+    source,
+):
+    document = _spec()
+    document["state_machine"]["states"]["published_draft"] = {"class": "executing"}
+    document["transitions"]["ordered"].append(
+        {"from": source, "to": "rejected", "guard": "publish_refused"}
+    )
+    lowered = wl.lower_workflow(document)
+    # P2 runs from ``checked``; the driver refuses the signal there, so the obligation stays.
+    assert "signal_routing:P2#publish_refused" in _refs(lowered)
+    document["transitions"]["ordered"][-1]["from"] = "checked"
+    assert "signal_routing:P2#publish_refused" not in _refs(wl.lower_workflow(document))
+
+
+def test_a_signal_two_passes_share_is_routed_only_for_the_pass_its_transition_leaves():
+    document = _spec()
+    document["passes"][2]["failure_conditions"] = ["check_failed"]
+    lowered = wl.lower_workflow(document)
+    assert lowered["passes"][1]["signal_routing"]["check_failed"]["kind"] == "declared"
+    assert "signal_routing:P1#check_failed" not in _refs(lowered)
+    assert "signal_routing:P2#check_failed" in _refs(lowered)
+
+
+def test_a_pass_without_declared_states_keeps_its_signal_residuals():
+    document = _spec()
+    for key in ("from_state", "to_state"):
+        del document["passes"][0][key]
+    assert "signal_routing:P0#malformed_request" in _refs(wl.lower_workflow(document))
+
+
+# -- nothing is dropped silently --------------------------------------------------------------
+
+
+def test_transition_keys_that_are_not_lowered_are_bound_to_the_guard_by_digest():
+    document = _spec()
+    document["transitions"]["ordered"][0].update(requires=["x"], note="prose")
+    lowered = wl.lower_workflow(document)
+    guards = {
+        o["subject_ref"]: o["unlowered_declarations"]
+        for o in lowered["residual_obligations"]
+        if o["kind"] == "guard_predicate"
+    }
+    assert guards == {
+        "transitions.global[0]": {},
+        "transitions.ordered[0]": {"note": digest("prose"), "requires": digest(["x"])},
+        "transitions.ordered[1]": {},
+    }
+
+
+def test_a_self_transition_is_lowered_and_carries_its_signal():
+    document = _spec()
+    document["transitions"]["ordered"].append(
+        {"from": "checked", "to": "checked", "guard": "publish_refused"}
+    )
+    lowered = wl.lower_workflow(document)
+    assert ("checked", "checked") in wl.legal_transitions(lowered)
+    assert "signal_routing:P2#publish_refused" not in _refs(lowered)
+    step = wl.advance(lowered, "checked", "P2", "publish_refused")
+    assert (step["state"], step["next_pass"]) == ("checked", None)
+
+
+def test_every_declaration_that_is_not_read_is_named():
+    document = _spec()
+    document["failure_semantics"]["rules"] = ["A failed check never publishes."]
+    document["state_machine"]["states"]["held"]["rule"] = "prose"
+    document["state_machine"]["states"]["checked"] = "prose"
+    document["inputs"]["required"]["policy"] = {"rule": "prose"}
+    lowered = wl.lower_workflow(document)
+    assert lowered["sections_not_covered"] == [
+        "authority",
+        "failure_semantics.fail_closed",
+        "failure_semantics.rules",
+        "inputs.required.policy",
+        "outputs",
+        "preconditions",
+        "principles",
+        "provenance",
+        "purpose",
+        "receipts",
+        "recovery",
+        "state_machine.states.checked",
+        "state_machine.states.held.rule",
+        "unknowns",
+        "validation",
+        "workflow.name",
+        "workflow.semantic_owner",
+        "workflow.status",
+    ]
+
+
+# -- YAML values with no canonical JSON form --------------------------------------------------
+
+_DATE = datetime.date(2026, 1, 1)
+
+
+@pytest.mark.parametrize(
+    ("path", "field"),
+    [
+        (("passes", 0, "effective_from"), "passes[0].effective_from"),
+        (("passes", 0, "guarantees", 0), "passes[0].guarantees[0]"),
+        (("transitions", "rules", 0), "transitions.rules[0]"),
+        (("transitions", "ordered", 0, "since"), "transitions.ordered[0].since"),
+        (
+            ("failure_semantics", "outcomes", "resolved"),
+            "failure_semantics.outcomes.resolved",
+        ),
+        (
+            ("state_machine", "states", "held", "class"),
+            "state_machine.states.held.class",
+        ),
+        (("state_machine", "initial_state"), "state_machine.initial_state"),
+        (("workflow", "version"), "workflow.version"),
+    ],
+)
+@pytest.mark.parametrize("value", [_DATE, {_DATE}], ids=["date", "set"])
+def test_a_value_the_lowering_must_bind_is_refused_when_it_has_no_canonical_form(
+    path, field, value
+):
+    document = _spec()
+    _put(document, path, value)
+    with pytest.raises(InvalidSpec) as caught:
+        wl.lower_workflow(document, source_digest="sha256:" + "0" * 64)
+    assert caught.value.typed_ref == "l9.semantic-compiler.error/INVALID_SPEC"
+    assert caught.value.diagnostics["field"] == field
+
+
+def test_a_date_in_a_section_that_is_not_covered_still_lowers():
+    document = _spec()
+    document["provenance"]["accepted_on"] = _DATE
+    document["failure_semantics"]["reviewed_on"] = _DATE
+    lowered = wl.lower_workflow(document, source_digest="sha256:" + "0" * 64)
+    assert "failure_semantics.reviewed_on" in lowered["sections_not_covered"]
+    # Only a caller that binds no source digest needs the whole document's canonical form.
+    with pytest.raises(InvalidSpec) as caught:
+        wl.lower_workflow(document)
+    assert caught.value.diagnostics["field"] == "failure_semantics.reviewed_on"
+
+
+def _paths(node: Any, prefix: tuple = ()):
+    if prefix:
+        yield prefix
+    members = (
+        node.items()
+        if isinstance(node, dict)
+        else enumerate(node)
+        if isinstance(node, list)
+        else ()
+    )
+    for key, value in members:
+        yield from _paths(value, (*prefix, key))
+
+
+def _odd_values():
+    cyclic: list[Any] = []
+    cyclic.append(cyclic)
+    return [
+        None,
+        True,
+        7,
+        float("nan"),
+        "",
+        "\ud800",
+        _DATE,
+        {_DATE},
+        b"\x00",
+        [],
+        ["a", 1],
+        {},
+        {1: {"x": _DATE}},
+        cyclic,
+    ]
+
+
+def test_no_yaml_value_anywhere_escapes_as_an_untyped_error():
+    """Each odd value at each path of the document lowers or is a typed refusal, never a crash."""
+    source = _spec()
+    source["passes"][1]["conditions"] = [{"when": "w", "transition": "held"}]
+    escaped = []
+    for path in _paths(source):
+        for value in _odd_values():
+            document = copy.deepcopy(source)
+            _put(document, path, value)
+            try:
+                wl.lower_workflow(document, source_digest="sha256:" + "0" * 64)
+            except SemanticCompilerError:
+                continue
+            except Exception as exc:  # noqa: BLE001 - the untyped error is the finding
+                escaped.append((path, type(value).__name__, repr(exc)[:80]))
+    assert escaped == []
 
 
 # -- residual seams ---------------------------------------------------------------------------
