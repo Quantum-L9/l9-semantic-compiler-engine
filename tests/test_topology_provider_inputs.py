@@ -1,7 +1,9 @@
 """Candidate topology provider inputs: verdict parity with the Foundation reference checker.
 
 The fixtures under ``tests/fixtures/topology-provider-inputs/`` are byte copies of the Foundation
-candidate's ``ops/fixtures/topology-provider-inputs/`` (v3.66.0, ADR-056; not admitted).
+candidate's ``ops/fixtures/topology-provider-inputs/`` (v3.66.0, ADR-056; not admitted). The schema
+under ``candidate/`` is not the v3.66.0 schema (blob 272f8802): it is blob b6606fd4, which also holds
+the behavior-contract fields of v3.67.0. Every part this compiler reads is the same text in both.
 ``foundation_verdicts.json`` is the whole answer of the Foundation's own checker
 (``scripts/topology_provider_inputs.py``) for each case, recorded for the blobs it names: the
 candidate revision moves, its content does not. Parity is equality of the whole answer, not of a pass mark.

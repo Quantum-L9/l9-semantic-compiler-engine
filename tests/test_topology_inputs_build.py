@@ -2,8 +2,9 @@
 
 The subject is the l9-state specimen: one Node with two adapters on its store port. Without the gate
 the candidate fields are descriptive. With it they are read from the candidate schema carried under
-``tests/fixtures/topology-provider-inputs/candidate/`` (Foundation v3.66.0, not admitted), served
-from a git object store as any candidate revision is.
+``tests/fixtures/topology-provider-inputs/candidate/``, served from a git object store as any candidate
+revision is. That file is not admitted and not the v3.66.0 schema: it also holds the behavior-contract
+fields of v3.67.0, which nothing here reads.
 """
 
 from __future__ import annotations
