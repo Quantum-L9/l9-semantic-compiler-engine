@@ -98,6 +98,20 @@ class TopologySemantics:
         return (*self.unloaded, *self.candidate_decisions)
 
 
+def require_readable_inputs(topology: Mapping[str, Any]) -> None:
+    """Refuse, by field, a declaration the gated reader would take for an absent one.
+
+    Only for a build under the gate, before anything else reads the topology. Without the gate this
+    module does not read these sections, and the pinned schema check of the build judges them.
+    """
+    problems = unreadable_inputs(topology)
+    if problems:
+        raise InvalidSpec(
+            "the topology declares an input of the provider and role check in another shape",
+            diagnostics={"problems": problems},
+        )
+
+
 def topology_semantics(
     topology: Mapping[str, Any],
     *,
@@ -113,13 +127,6 @@ def topology_semantics(
 
     *problem* says why it does not.
     """
-    if candidate is not None and (problems := unreadable_inputs(topology)):
-        # Only under the gate: without it nothing here reads these sections, and the pinned schema
-        # check of the build judges them.
-        raise InvalidSpec(
-            "the topology declares an input of the provider and role check in another shape",
-            diagnostics={"problems": problems},
-        )
     # The obligation record holds a decision made from a candidate field exactly when a role is
     # declared; otherwise it is the record of a build without the gate.
     roles_candidate = candidate if declares_pattern_roles(topology) else None

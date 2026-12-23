@@ -720,10 +720,29 @@ def test_a_malformed_section_is_refused_by_field_and_never_read_as_absent(
         _implement(args, plain)
 
 
-@pytest.mark.parametrize("section", ["ports", "adapters", "providers", "architecture"])
-def test_a_section_that_is_no_mapping_is_named_by_the_gated_reader(section):
-    """compile_product reads these four before this reader does, so it is asked directly."""
-    assert unreadable_inputs({section: True}) == [f"{section} is not a mapping"]
+@pytest.mark.parametrize(
+    ("path", "problem"),
+    [
+        ("ports", "ports is not a mapping"),
+        ("adapters", "adapters is not a mapping"),
+        ("providers", "providers is not a mapping"),
+        ("architecture", "architecture is not a mapping"),
+        ("ports.inbound", "ports.inbound is not a list"),
+        (
+            "architecture.required_pattern_refs",
+            "architecture.required_pattern_refs is not a list",
+        ),
+    ],
+)
+def test_the_gated_check_comes_before_any_reader_that_would_crash(
+    tmp_path, candidate, path, problem
+):
+    """The gates of compile_product read these with no typed failure of their own."""
+    args = _state(tmp_path)
+    _declare(args, mutate=_put(path, True))
+    with pytest.raises(InvalidSpec) as refused:
+        compile_product(**args, topology_inputs=candidate)
+    assert problem in refused.value.diagnostics["problems"]
 
 
 @pytest.mark.parametrize(
