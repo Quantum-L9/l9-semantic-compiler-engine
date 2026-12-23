@@ -30,6 +30,15 @@ Proposed (candidate). Source: campaign COG-SEMANTIC-REBIRTH-01, compiler train s
 - A WorkflowSpec that Stage 1 accepts and lowering refuses is a typed refusal
   (`WorkflowLoweringRefused`, `INVALID_SPEC`) with the lowering's own diagnostics. Every command
   that builds a product refuses the same way.
+- The same holds for a YAML value the lowering must bind by digest but that has no canonical JSON
+  form (an unquoted date, a set), in a pass, a transition, an outcome definition or a state class:
+  it is refused naming the field, through `passes/parse.py` `require_canonical_values`. It is not
+  given a spelling, because the digest would then bind bytes the document does not state. Such a
+  value in a section the lowering does not read changes nothing.
+- A signal counts as routed only when a declared transition carries it out of the state its pass
+  runs in (`from_state`). A pass that declares no states keeps its `signal_routing` obligations.
+- What the lowering does not read is stated. Extra keys of a pass or a transition are bound by
+  digest to its obligation; every other unread declaration is named in `sections_not_covered`.
 
 ### 2. Residual obligations are Stage 14 evidence in a compiler-owned document
 
@@ -41,16 +50,18 @@ Proposed (candidate). Source: campaign COG-SEMANTIC-REBIRTH-01, compiler train s
   `l9.semantic-compiler.implementation-residuals/v1`, status `compiler_owned_not_admitted`.
 - The document holds: the ImplementationIR schema and digest it belongs to; the lowering's
   identity (schema, status, digest, source, pass count, pass-body seam ids, unreachable states) and
-  the publication refusal; every residual obligation verbatim, each marked `unresolved`; counts by
-  kind; `realization: not_claimed`; its own digest. It does not hold the lowered states, passes or
-  transitions.
-- `verify_implementation_build` checks the document against its own digest and the IR digest.
-  `clear_implementation_build` removes it.
+  the publication refusal; the WorkflowSpec declarations the lowering does not cover; every
+  residual obligation verbatim, each marked `unresolved`; counts by kind; `realization:
+  not_claimed`; its own digest. It does not hold the lowered states, passes or transitions.
+- The Stage 14 receipt names the document's digest (`verification_basis.residual_obligations`).
+  `verify_implementation_build` checks the document against its own digest, the IR digest and the
+  receipt, so a missing or replaced document fails. `clear_implementation_build` removes it.
 - `implementation-build` reports `residual_obligations` (digest, counts, unreachable states)
   beside `status` and lists the document in `files`. `status` and the exit code still speak only for the IR's own obligations: a
   product is not made unresolved by a pass body it has yet to write, and it is not called
   realized either.
-- The IR, its receipt and every node artifact keep their bytes.
+- The IR and every generated node file keep their bytes. The receipt gains the entry above, so its
+  digest moves, and with it the node receipt that cites it.
 
 ### 3. `package-build`: Stages 13-15 for a binding that declares an installable package
 
@@ -69,9 +80,16 @@ Proposed (candidate). Source: campaign COG-SEMANTIC-REBIRTH-01, compiler train s
   residuals document. All four are one transactional artifact plan.
   `write_package_build`, `verify_package_build` and `clear_package_build` follow the node stage:
   a stray entry is refused, an altered file fails verification, and a refused rebuild leaves no
-  earlier evidence.
+  earlier evidence, whatever refused it. An output subdirectory that is, contains or lies in the
+  product source root is refused. `node-build` shares both checks.
 - Product source is read and verified, never written or copied. The manifest lists the residual
-  source the product supplies.
+  source the product supplies: the bound files, the other packages' initializers and every module
+  the bound files import, by the import closure `node-build` packages with
+  (`passes/packaging.py`). An import that no declared package supplies is refused.
+- Stage 14 owns the rules of a public surface (ADR-0012): its shape, its unique id and a contract
+  that an inbound port carries; the manifest gate resolves that port's contracts. It relates no
+  capability, so `compile_package` and `package-build` refuse a `capability_ref` the topology does
+  not declare, naming the surface. `package-build` writes nothing until Stage 14 has accepted.
 - The report status is `built_unrealized` and `realized` is always `false`. The binding reserves
   realization for final conformance.
 
@@ -126,7 +144,7 @@ manifest digest moves for this reason.
 ## Consequences
 
 - Every output directory in which `implementation-build`, `node-build` or `package-build` writes
-  an ImplementationIR gains one file, `implementation-residuals.yaml`. No existing file changes.
+  an ImplementationIR gains one file, `implementation-residuals.yaml`, and its receipt names it.
   `birth-closure` writes no ImplementationIR and is unchanged.
 - A product whose WorkflowSpec cannot be lowered is refused at `product-build` where it compiled
   before. Every WorkflowSpec in this repository lowers.

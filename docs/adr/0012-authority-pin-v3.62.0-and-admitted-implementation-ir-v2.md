@@ -65,8 +65,8 @@ is 0012.
   output it had when its revision was current.
 - `passes/python_node.py` lowers for the renamed transport id. It still accepts the old id, which
   only a replay binding catalog can name, because every catalog is byte-pinned per revision.
-- The Stage 14 receipt now names the catalog coordinates of the authority's own revision. Before,
-  a replay receipt named the current pin's coordinates.
+- The Stage 14 and Stage 15 receipts name the catalog coordinates of the authority's own revision.
+  Before, a replay receipt named the current pin's coordinates.
 
 ### 3. ImplementationIR v2 is on the admitted route, chosen by the binding's own rule
 
@@ -100,15 +100,23 @@ which also outlived the admission of its subject.
 - Fix: under v2, an inbound port whose `contract_refs` carry a declared surface's `contract_ref`
   is required. It is then `bound` when its `implementation_ref` names existing code, and an
   unresolved realization blocker otherwise.
+- A declared surface that no inbound port serves is refused with `UNRESOLVED_REFERENCE`, naming
+  the surface. The binding's rule `unresolved_contract_port_adapter_or_implementation_ref_fails_closed`
+  requires it, and an interface action with no inbound port is refused before lowering too. The IR
+  has no disposition field on a surface, so it could not carry this as an unresolved obligation.
+- Ports are counted per surface entry, never by surface id. A repeated id is refused with
+  `AMBIGUOUS_SEMANTICS`, and an entry value that is not a reference with `UNSATISFIED_PRECONDITION`.
 - The correspondence is the one `implementation_ir_v2.schema.yaml#witness.item_shape` records. No
   field is added to the IR.
 - v1 has no surface field and is unchanged.
 
-### 6. A missing lock is a typed refusal
+### 6. A missing or malformed lock is a typed refusal
 
 `implementation-build` with `--authority-root` and no lock file died with `FileNotFoundError`. It
 now refuses with `UNSATISFIED_PRECONDITION`, in the shape every other missing declaration input
-uses.
+uses. Every stage reads the lock through the same loader. A lock that is not one YAML mapping, or
+whose `authority`, `current_global_sources` or source entry is not a mapping, is `INVALID_SPEC`.
+With `--authority-root`, `product-build` still leaves the manifest unresolved for such a lock.
 
 ## Not decided here
 
@@ -122,7 +130,9 @@ uses.
 - **The binding's declared `selection` block is still evaluated on the candidate route only.** If
   the admitted route evaluated it, every dependency would stay `unresolved`: the block declares
   `distribution_form` unknown and carries `gate_exposure` as an unresolved realization on every
-  outcome.
+  outcome. The admitted v2 receipt (`verification_basis.binding_selection`) and the
+  `implementation-build` output (`binding_selection`) therefore state `not_evaluated`: `realizable`
+  and `pass` do not claim that the binding is compatible with the product.
 - **The reading of the required-port rule.** The canonical rule is
   `a_port_is_required_unless_the_manifest_declares_no_adapter_and_no_inbound_action_for_it`. The
   compiler reads it as naming when a port may be optional, not as forbidding a required port in
@@ -150,7 +160,7 @@ uses.
 
 - `src/l9_semantic_compiler/product/compiler.py` (pins, replay tables, `implementation_authority`,
   `compile_implementation`, `refuse_pending_admission`); `passes/implementation.py`
-  (`binding_consumes_ir_v2`, `surface_routes`, `required_ports`); `passes/python_node.py`;
+  (`binding_consumes_ir_v2`, `surface_routes`, `required_ports`, `unserved_public_surfaces`); `passes/python_node.py`;
   `engine/solver_profile.py`; `cli.py`
 - `semantics.lock.yaml`; `authority/admitted/.github/`; `authority/replay/88f6f96c/`
 - `tests/test_authority_pin_move_v3_62.py`; `tests/test_authority_pin_move_v3_55.py` (now the

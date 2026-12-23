@@ -22,7 +22,7 @@ from ..passes.expand import expand_calculi
 from ..passes.lower import lower_to_target_ir
 from ..passes.normalize import canonical_normalize
 from ..passes.observe import observe_filesystem, project_artifact_plan
-from ..passes.parse import parse_semantic_spec
+from ..passes.parse import parse_semantic_spec, require_canonical_values
 from ..passes.plan import construct_artifact_plan
 from ..passes.projection import (
     COMPOSED_SCHEMA_REF,
@@ -921,6 +921,7 @@ class SemanticCompiler:
                     },
                 )
             parsed = parse_semantic_spec(loaded.document)
+            require_canonical_values(loaded.document)
             return loaded, parsed
 
         loaded, parsed = self._at(tracker, "P0.parsing", p0)
