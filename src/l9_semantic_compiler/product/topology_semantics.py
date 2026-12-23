@@ -10,10 +10,13 @@ it every obligation is a residual and the provider record is empty.
 from __future__ import annotations
 
 import copy
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from ..engine.canonical import digest
 from ..engine.errors import (
@@ -22,6 +25,7 @@ from ..engine.errors import (
     StructuralValidationFailed,
     UnresolvedReference,
 )
+from ..passes.operating_rules import _StrictLoader
 from ..passes.pattern_port_obligations import (
     IR_SCHEMA_CATALOG,
     PATTERN_DERIVATION_CATALOG_PINS,
@@ -96,6 +100,54 @@ class TopologySemantics:
     def unresolved(self) -> tuple[str, ...]:
         """What keeps the product unresolved."""
         return (*self.unloaded, *self.candidate_decisions)
+
+
+class _TopologyKeys(_StrictLoader):
+    """The strict loader of the operating rules, which hold no merge key; a topology may."""
+
+
+for _tag in ("tag:yaml.org,2002:merge", "tag:yaml.org,2002:value"):
+    _TopologyKeys.add_constructor(
+        _tag, lambda loader, node: str(loader.construct_scalar(node))
+    )
+
+
+def require_unrepeated_keys(path: Any) -> None:
+    """Refuse a topology that states a mapping key twice: the parser keeps the last one only.
+
+    Only for a build under the gate. The parse that the build uses does not change.
+    """
+    text = Path(path).read_text(encoding="utf-8")
+
+    def refuse(key: str, **where: Any) -> InvalidSpec:
+        return InvalidSpec(
+            f"the topology states the mapping key {key!r} twice",
+            diagnostics={"repeated_key": key, **where},
+        )
+
+    def pairs(found: list[tuple[str, Any]]) -> dict[str, Any]:
+        keys = [key for key, _ in found]
+        for key in keys:
+            if keys.count(key) > 1:
+                raise refuse(key)
+        return dict(found)
+
+    if Path(path).suffix.lower() == ".json":
+        json.loads(text, object_pairs_hook=pairs)
+        return
+    try:
+        yaml.load(text, Loader=_TopologyKeys)  # nosec B506 - a SafeLoader subclass
+    except yaml.constructor.ConstructorError as exc:
+        mark = exc.problem_mark
+        line = mark.line + 1 if mark is not None else None
+        problem = str(exc.problem)
+        if not problem.startswith("duplicate key "):
+            raise InvalidSpec(
+                "the topology cannot be checked for repeated keys",
+                diagnostics={"problem": problem, "line": line},
+            ) from exc
+        key = problem.removeprefix("duplicate key ").strip("'")
+        raise refuse(key, mapping_starts_at_line=line) from exc
 
 
 def require_readable_inputs(topology: Mapping[str, Any]) -> None:

@@ -10,6 +10,7 @@ fields of v3.67.0, which nothing here reads.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -54,7 +55,10 @@ from l9_semantic_compiler.product.stage_validation import BLK_1
 from l9_semantic_compiler.product.topology_inputs_candidate import (
     candidate_topology_inputs,
 )
-from l9_semantic_compiler.product.topology_semantics import topology_semantics
+from l9_semantic_compiler.product.topology_semantics import (
+    require_unrepeated_keys,
+    topology_semantics,
+)
 
 FIXTURES = Path("tests/fixtures/topology-provider-inputs")
 SCHEMA = FIXTURES / "candidate/product_topology.schema.yaml"
@@ -780,6 +784,86 @@ def test_absent_null_and_empty_declarations_stay_absent(tmp_path, candidate):
     assert unreadable_inputs({"providers": {"allowed": [{"role": "x"}]}}) == []
 
 
+def _rewrite_text(args: dict, change) -> None:
+    """Change the topology as text, and keep its exact RepositorySpec binding current."""
+    path = Path(args["topology_path"])
+    raw = change(path.read_text())
+    assert raw != path.read_text()
+    path.write_text(raw)
+    repository = Path(args["repository_path"])
+    document = yaml.safe_load(repository.read_text())
+    document["product_binding"]["topology"]["digest"] = (
+        "sha256:" + hashlib.sha256(raw.encode()).hexdigest()
+    )
+    repository.write_text(yaml.safe_dump(document, sort_keys=False))
+
+
+@pytest.mark.parametrize(
+    ("change", "key"),
+    [
+        (
+            lambda s: s.replace(
+                "  prohibited:\n", "  prohibited: [mongodb]\n  prohibited:\n", 1
+            ),
+            "prohibited",
+        ),
+        (lambda s: "providers: {prohibited: [mongodb]}\n" + s, "providers"),
+        (
+            lambda s: s.replace(
+                "    server_version: '9.0'\n",
+                "    server_version: '8.0'\n    server_version: '9.0'\n",
+                1,
+            ),
+            "server_version",
+        ),
+        (lambda s: s + "x-note:\n- [{a: 1, 'a': 2}]\n", "a"),
+    ],
+    ids=["field", "section", "entry_in_a_list", "descriptive_at_depth"],
+)
+def test_a_repeated_key_is_refused_under_the_gate_and_named(
+    tmp_path, candidate, change, key
+):
+    """The parser keeps the last one, so the first `prohibited` used to vanish."""
+    args = _state(tmp_path)
+    _declare(args)
+    _rewrite_text(args, change)
+    with pytest.raises(InvalidSpec) as refused:
+        compile_product(**args, topology_inputs=candidate)
+    assert refused.value.diagnostics["repeated_key"] == key
+    assert refused.value.diagnostics["mapping_starts_at_line"] >= 1
+    # Without the gate the parse is what it was: a recorded follow-up, not a change.
+    assert compile_product(**args).product_manifest
+
+
+def test_aliases_and_merge_keys_are_no_repeated_keys(tmp_path, candidate):
+    args = _state(tmp_path)
+    _declare(args)
+    expected = compile_product(**args, topology_inputs=candidate)
+    notes = (
+        "x-notes:\n- &entry {a: 1, b: 2}\n- *entry\n- <<: *entry\n  a: other\n"
+        "- <<: [*entry, {c: 1}]\n- =: 1\n"
+    )
+    _rewrite_text(args, lambda s: s + notes)
+    product = compile_product(**args, topology_inputs=candidate)
+    assert _stage(product).result == PASS
+    assert product.unresolved == expected.unresolved
+    assert product.product_topology_ir["payload"]["x-notes"][2] == {
+        "a": "other",
+        "b": 2,
+    }
+
+
+@pytest.mark.parametrize("text", ['{"a": {"b": 1, "b": 2}}', '{"b": 1, "b": 1}'])
+def test_a_repeated_key_of_a_json_topology_is_named_too(tmp_path, text):
+    path = tmp_path / "product-topology.json"
+    path.write_text(text)
+    with pytest.raises(InvalidSpec) as refused:
+        require_unrepeated_keys(path)
+    assert refused.value.diagnostics["repeated_key"] == "b"
+    path.write_text('{\t"a": {"b": 1}, "b": 1}')
+    require_unrepeated_keys(path)
+
+
 def test_every_committed_topology_is_readable():
     found = [
         Path("product-topology.yaml"),
@@ -789,6 +873,7 @@ def test_every_committed_topology_is_readable():
     assert len(found) > 10
     for path in found:
         assert unreadable_inputs(yaml.safe_load(path.read_text())) == [], path
+        require_unrepeated_keys(path)
 
 
 def test_a_field_the_candidate_does_not_list_is_permitted_and_recorded(
