@@ -32,7 +32,7 @@ import keyword
 import re
 import sys
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -73,7 +73,28 @@ _COORDINATE_SEPARATOR = "::"
 
 
 def _is_identifier(name: Any) -> bool:
-    return isinstance(name, str) and name.isidentifier() and not keyword.iskeyword(name)
+    """Whether Python reads *name* as written. One it would normalize names something else."""
+    return (
+        isinstance(name, str)
+        and name.isidentifier()
+        and not keyword.iskeyword(name)
+        and unicodedata.is_normalized("NFKC", name)
+    )
+
+
+def misread_names(names: Iterable[Any]) -> dict[str, str]:
+    """The identifiers among *names* that Python reads as another one, and which.
+
+    Python normalizes every identifier to NFKC, so U+FB01 (one letter, fi) before ``nd`` is ``find``. Two
+    declared names that normalize to one would silently be one variable.
+    """
+    return {
+        name: unicodedata.normalize("NFKC", name)
+        for name in names
+        if isinstance(name, str)
+        and name.isidentifier()
+        and not unicodedata.is_normalized("NFKC", name)
+    }
 
 
 def split_coordinate(coordinate: str) -> tuple[str, str | None]:
