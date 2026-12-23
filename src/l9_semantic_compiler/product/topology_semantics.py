@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Hashable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -101,10 +101,6 @@ class TopologySemantics:
         return (*self.unloaded, *self.candidate_decisions)
 
 
-# ``<<`` and ``=``: a mapping gives them a meaning, and the text is the key.
-_KEYS_WITHOUT_A_VALUE = ("tag:yaml.org,2002:merge", "tag:yaml.org,2002:value")
-
-
 def _yaml_repeated_key(text: str) -> tuple[str, int] | None:
     """The first repeated mapping key of *text* and its line.
 
@@ -125,14 +121,17 @@ def _yaml_repeated_key(text: str) -> tuple[str, int] | None:
                 continue
             keys = set()
             for key_node, _ in node.value:
-                key = (
-                    key_node.value
-                    if key_node.tag in _KEYS_WITHOUT_A_VALUE
-                    else loader.construct_object(key_node, deep=True)
-                )
-                if key in keys:
+                kind = key_node.tag.removeprefix("tag:yaml.org,2002:")
+                if kind in ("merge", "value"):
+                    # ``<<`` and ``=`` construct nothing. ``=`` is that text; ``<<`` is no text key.
+                    key: Any = key_node.value
+                else:
+                    key = loader.construct_object(key_node, deep=True)
+                if not isinstance(key, Hashable):
+                    continue  # An entry of ``!!omap`` or ``!!pairs``: no mapping has such a key.
+                if (kind == "merge", key) in keys:
                     return str(key), key_node.start_mark.line + 1
-                keys.add(key)
+                keys.add((kind == "merge", key))
             waiting.extend(value for _, value in reversed(node.value))
     finally:
         loader.dispose()
@@ -153,13 +152,20 @@ def require_unrepeated_keys(path: Any) -> None:
         )
 
     def pairs(found: list[tuple[str, Any]]) -> dict[str, Any]:
-        keys = [key for key, _ in found]
-        if len({*keys}) < len(keys):
-            raise refuse(next(key for key in keys if keys.count(key) > 1))
-        return dict(found)
+        keys: dict[str, Any] = {}
+        for key, value in found:
+            if key in keys:
+                raise refuse(key)
+            keys[key] = value
+        return keys
 
     if Path(path).suffix.lower() == ".json":
-        json.loads(text, object_pairs_hook=pairs)
+        try:
+            json.loads(text, object_pairs_hook=pairs)
+        except RecursionError as exc:
+            raise InvalidSpec(
+                "the topology is nested too deeply to look for repeated keys"
+            ) from exc
         return
     repeated = _yaml_repeated_key(text)
     if repeated is not None:
