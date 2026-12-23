@@ -191,8 +191,8 @@ def safe_candidate_blob_at(store: _GitObjectStore, tree: str, path: str) -> byte
         ) from None
 
 
-def _bad(message: str, path: str) -> None:
-    raise InvalidSpec(message, diagnostics={"path": path})
+def _bad(message: str, path: str, **found: Any) -> None:
+    raise InvalidSpec(message, diagnostics={"path": path, **found})
 
 
 def _yaml_preflight(text: str, path: str, max_depth: int, max_aliases: int) -> Any:
@@ -249,7 +249,12 @@ def _yaml_preflight(text: str, path: str, max_depth: int, max_aliases: int) -> A
                 except UnicodeError:
                     _bad("candidate mapping key is not valid UTF-8", path)
                 if key.value in keys:
-                    _bad("candidate mapping contains duplicate semantic keys", path)
+                    _bad(
+                        "candidate mapping contains duplicate semantic keys",
+                        path,
+                        key=key.value,
+                        line=key.start_mark.line + 1,
+                    )
                 keys.add(key.value)
                 children.extend((key, value))
         elif isinstance(node, SequenceNode):
@@ -318,7 +323,11 @@ def _json_preflight(text: str, path: str, max_depth: int) -> Any:
         result: dict[str, Any] = {}
         for key, value in items:
             if type(key) is not str or key in result:
-                _bad("candidate mapping contains duplicate semantic keys", path)
+                _bad(
+                    "candidate mapping contains duplicate semantic keys",
+                    path,
+                    key=str(key),
+                )
             try:
                 key.encode("utf-8")
             except UnicodeError:

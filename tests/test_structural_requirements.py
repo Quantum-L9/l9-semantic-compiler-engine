@@ -263,3 +263,43 @@ def test_the_tables_are_the_pinned_grammar(schema):
 )
 def test_the_pattern_dialect_boundary(text, inside):
     assert (pattern_problem(text) is None) is inside
+
+
+# --- places where Python's own reading is wider than the text -----------------------------------
+
+
+@pytest.mark.parametrize("where", ["source", "supporting"])
+@pytest.mark.parametrize("field", ["revision", "digest"])
+def test_a_coordinate_is_matched_to_the_very_end(schema, where, field):
+    """``$`` in Python also matches before a final line feed, so the digest passed with one."""
+    document = support.specimen("parcel_manifest")
+    contract = document["contract"]
+    if where == "supporting":
+        contract["supporting"] = [dict(contract["source"])]
+    source = contract["source"] if where == "source" else contract["supporting"][0]
+    source[field] += "\n"
+    document[support.DIGEST] = structural_requirements_digest(document)
+    (violation,) = document_violations(document, schema)
+    assert violation[0].startswith("contract_source_names_artifact_locator")
+    assert violation[1].endswith(field)
+
+
+@pytest.mark.parametrize(
+    "pattern", ["[!-&&]", "[!-||]", "[~-~~]", "[%-&&]", r"[a\||]", "[&&]", "[a-c--]"]
+)
+def test_a_class_holds_none_of_the_four_pairs_anywhere(pattern):
+    """The text excludes the pairs; the check looked only where a member begins."""
+    assert checked.pattern_problem(pattern) is not None
+
+
+@pytest.mark.parametrize("pattern", ["[!-&a&]", r"[a\-\-]", "[a&b|c~d-]", "[^|a|]"])
+def test_a_class_without_a_pair_is_in_the_dialect(pattern):
+    assert checked.pattern_problem(pattern) is None
+
+
+@pytest.mark.parametrize("suffix", [".yaml", ".json"])
+def test_the_key_a_document_states_twice_is_named(suffix):
+    text = b'{"root": {"phase": 1, "phase": 2}}'
+    with pytest.raises(InvalidSpec) as refusal:
+        checked.read_document(f"document{suffix}", text)
+    assert refusal.value.diagnostics["key"] == "phase"

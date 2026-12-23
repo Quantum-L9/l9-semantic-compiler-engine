@@ -28,7 +28,9 @@ STRUCTURAL = "structural"
 MAX_DEPTH = 256
 MAX_NODES = 50_000
 MAX_REPORTED = 20
+# To the very end of the text: $ would also match before a final line feed.
 _REVISION = re.compile(r"[0-9a-f]{40}\Z")
+_SEMANTIC_DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 Violation = tuple[str, str, str]
 
 # --- rules (structural_requirements_ir.schema.yaml#semantic_rules) ---------------------------
@@ -161,12 +163,8 @@ def _class_end(text: str, i: int) -> int:
     i += 2 if text.startswith("[^", i) else 1
     start = i
     while i < len(text) and text[i] != "]":
-        if text.startswith(_SET_OPERATORS, i):
-            raise _Outside(f"{text[i : i + 2]} in a class")
         low, i = _class_member(text, i)
         if text[i : i + 1] == "-" and text[i + 1 : i + 2] not in ("", "]"):
-            if text.startswith("--", i):
-                raise _Outside("-- in a class")
             high, i = _class_member(text, i + 1)
             if low > high:
                 raise _Outside(f"class range {low!r} to {high!r} descends")
@@ -174,6 +172,9 @@ def _class_end(text: str, i: int) -> int:
         raise _Outside("class does not end")
     if i == start:
         raise _Outside("empty class")
+    for pair in _SET_OPERATORS:
+        if pair in text[start:i]:
+            raise _Outside(f"{pair} in a class")
     return i + 1
 
 
@@ -580,8 +581,10 @@ def document_violations(document: Any, schema: Mapping[str, Any]) -> list[Violat
     contract = document["contract"]
     sources = [contract["source"], *(contract.get("supporting") or [])]
     for index, source in enumerate(sources):
-        if not _REVISION.match(source["revision"]):
-            out.append((R_SOURCE, f"$.contract source {index}", "revision is not full"))
+        for field, form in (("revision", _REVISION), ("digest", _SEMANTIC_DIGEST)):
+            if not form.match(source[field]):
+                where = f"$.contract source {index}.{field}"
+                out.append((R_SOURCE, where, f"{source[field]!r}"))
     out.extend(shape_problems(document["root"], "$.root"))
     for name, shape_ in document["definitions"].items():
         out.extend(shape_problems(shape_, f"$.definitions.{name}"))
