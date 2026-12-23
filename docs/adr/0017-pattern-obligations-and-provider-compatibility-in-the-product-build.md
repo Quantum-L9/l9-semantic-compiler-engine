@@ -3,7 +3,8 @@
 ## Status
 
 Proposed. Source: campaign SCE-BEHAVIORAL-REALIZATION-01, lane C3, 2026-12-23. Builds on
-[ADR-0012](0012-authority-pin-v3.62.0-and-admitted-implementation-ir-v2.md). The topology inputs it
+[ADR-0012](0012-authority-pin-v3.62.0-and-admitted-implementation-ir-v2.md) and
+[ADR-0015](0015-stage-profile-and-first-pinned-authority-activation.md). The topology inputs it
 reads behind a gate are a Foundation candidate (v3.66.0, `Quantum-L9/.github` ADR-056), not admitted.
 
 ## Context
@@ -42,6 +43,12 @@ reads behind a gate are a Foundation candidate (v3.66.0, `Quantum-L9/.github` AD
 6. **A product with no provider is `not_applicable` in the record and `unknown` in the stage.** The
    stage result domain has no other value for it, and nothing was validated. It never blocks.
 
+7. **A product lock carries the derivation catalogs, optionally.** `architecture_patterns.yaml`,
+   `derivation_profiles.yaml` and `port_obligation_ir.schema.yaml` form one group of
+   `_OPTIONAL_LOCK_CATALOG_GROUPS` (ADR-0015, decision 2). `product-lock` always writes all three;
+   `verify_product_lock` checks them like any applicable catalog and refuses a part of the group. A lock
+   without the group stays valid. Its build derives nothing and names the catalog the lock does not pin.
+
 ## What a consumer sees
 
 | Where | Default | With the gate |
@@ -59,8 +66,10 @@ default.
 ## Considered and not done
 
 - **Adding the residuals to `implementation-residuals.yaml`.** Every admitted Dependency selects
-  `l9.pattern/dependency-package@1`, so every dependency's residuals document, and the package manifest
-  that binds its digest, would change. That is left to the campaign owner.
+  `l9.pattern/dependency-package@1`, so every dependency's residuals document would gain entries and a
+  new digest. Its package manifest and package compilation receipt bind that digest and would move too.
+  Another campaign holds those files frozen, so the choice is the operator's. Until then the residuals
+  are on `ProductBuild` and in the `--pattern-obligations-out` file.
 - **Reporting Stage 11 as `pass` for a provider-free product.** Nothing is validated, so it would be a
   vacuous pass.
 - **Deriving an edge's placement from its two roles.** An edge stays a residual that says so. No
@@ -69,8 +78,7 @@ default.
 ## Consequences
 
 - With the fields admitted, removing the gate is enough: the resolver, Stage 11 and the lowering stay.
-- A derived product lock does not carry `architecture_patterns.yaml` and `derivation_profiles.yaml`, so
-  its build says `catalog_not_pinned_in_lock` instead of deriving. Adding them is an optional lock group
-  (ADR-0015, decision 2).
+- A regenerated product lock gains three entries and three files. Nothing else a Node or a Dependency
+  emits changes with it. A compiler older than this one refuses such a lock (`source_not_applicable`).
 - A runtime receipt must name the declared server version exactly. A declared `9.0` ignores a receipt
   for `9.0.4` (D2-EVAL-09, owned by the Foundation).
