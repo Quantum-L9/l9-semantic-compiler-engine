@@ -327,13 +327,16 @@ def composed(monkeypatch):
     _forget()
 
 
-def _send(sdk: Any, action: str, payload: dict, key: str | None = None) -> Any:
-    packet = SimpleNamespace(
+def _packet(payload: dict, key: str | None = None) -> SimpleNamespace:
+    return SimpleNamespace(
         payload=payload,
         tenant=SimpleNamespace(org_id="tenant-a", actor="user-1"),
         header=SimpleNamespace(timeout_ms=1500, idempotency_key=key),
     )
-    return asyncio.run(sdk.handlers[action](packet))
+
+
+def _send(sdk: Any, action: str, payload: dict, key: str | None = None) -> Any:
+    return asyncio.run(sdk.handlers[action](_packet(payload, key)))
 
 
 def test_a_node_runs_prepare_perform_and_settle(built, composed):
@@ -419,6 +422,128 @@ def test_a_node_revises_replays_and_reconciles(built, composed):
     assert known == {"operation_id": "op-1", "decided": True, "receipt": receipt}
     unknown = _send(sdk, "slot.reconcile", {"operation_id": "op-9"})
     assert unknown == {"operation_id": "op-9", "decided": False}
+
+
+def _held_store(adapters: Any, stage: str) -> Any:
+    """The slot store of the product, stopped at one *stage* until its caller is cancelled."""
+
+    class Held(adapters.MemorySlotStore):
+        def __init__(self) -> None:
+            super().__init__()
+            self.slots[("tenant-a", "slot-1")] = {"revision": 3, "state": "open"}
+            self.calls: list[str] = []
+            self.reached = asyncio.Event()
+
+        async def _stop(self, at: str) -> None:
+            if stage == at:
+                self.reached.set()
+                await asyncio.Event().wait()
+
+        async def read_receipt(self, **arguments: Any) -> tuple:
+            self.calls.append("read_receipt")
+            return await super().read_receipt(**arguments)
+
+        async def read_slot(self, **arguments: Any) -> tuple:
+            self.calls.append("read_slot")
+            await self._stop("reading")
+            return await super().read_slot(**arguments)
+
+        async def commit_revision(self, **arguments: Any) -> tuple:
+            self.calls.append("commit_revision")
+            await self._stop("commit not applied")
+            answer = await super().commit_revision(**arguments)
+            await self._stop("commit applied, not answered")
+            if stage == "commit answered":
+                # Nothing is awaited between this and the handler's own return.
+                task = asyncio.current_task()
+                assert task is not None and task.cancel()
+                self.reached.set()
+            return answer
+
+    return Held()
+
+
+READS = ["read_receipt", "read_slot"]
+COMMIT = [*READS, "commit_revision"]
+
+
+@pytest.mark.parametrize(
+    ("stage", "calls", "applied"),
+    [
+        ("reading", READS, False),
+        ("commit not applied", COMMIT, False),
+        ("commit applied, not answered", COMMIT, True),
+        ("commit answered", COMMIT, True),
+    ],
+)
+def test_a_cancelled_task_gets_no_outcome_and_no_call_is_repeated(
+    built, composed, stage, calls, applied
+):
+    """port_call.not_caught: the cancellation passes, and the effect is unknown to the caller.
+
+    What happened is learned from the reconciling action and never from the cancelled call.
+    """
+    module, sdk = composed(built["slots"])
+    create_app = module("composition").create_app
+    adapters = importlib.import_module("example_slots.adapters")
+    revise = {
+        "operation_id": "op-1",
+        "slot_id": "slot-1",
+        "expected_revision": 3,
+        "content": {"n": 1},
+    }
+
+    async def scenario() -> tuple[Any, Any]:
+        store = _held_store(adapters, stage)
+        clock = adapters.FixedClock("T")
+        ports = {"example.port/slot-store": store, "example.port/clock": clock}
+        create_app(ports=ports, config=sdk.NodeRuntimeConfig())
+        packet = _packet(revise, "op-1")
+        task = asyncio.create_task(sdk.handlers["slot.revise"](packet))
+        await store.reached.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert task.cancelled()
+        # Later turns of the loop show that nothing was left running.
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert asyncio.all_tasks() == {asyncio.current_task()}
+        assert store.calls == calls
+        found = await sdk.handlers["slot.reconcile"](_packet({"operation_id": "op-1"}))
+        return store, found
+
+    store, found = asyncio.run(scenario())
+    assert found["decided"] is applied
+    assert len(store.receipts) == len(store.events) == int(applied)
+    revision = store.slots[("tenant-a", "slot-1")]["revision"]
+    assert revision == (4 if applied else 3)
+
+
+def test_a_cancellation_after_the_handler_returned_changes_nothing(built, composed):
+    module, sdk = composed(built["slots"])
+    create_app = module("composition").create_app
+    adapters = importlib.import_module("example_slots.adapters")
+    revise = {
+        "operation_id": "op-1",
+        "slot_id": "slot-1",
+        "expected_revision": 3,
+        "content": {"n": 1},
+    }
+
+    async def scenario() -> tuple[Any, Any]:
+        store = _held_store(adapters, "never")
+        clock = adapters.FixedClock("T")
+        ports = {"example.port/slot-store": store, "example.port/clock": clock}
+        create_app(ports=ports, config=sdk.NodeRuntimeConfig())
+        task = asyncio.create_task(sdk.handlers["slot.revise"](_packet(revise, "op-1")))
+        await asyncio.wait([task])
+        assert task.cancel() is False
+        return store, await task
+
+    store, receipt = asyncio.run(scenario())
+    assert receipt["status"] == "committed" and receipt["revision"] == 4
+    assert store.calls == COMMIT
 
 
 @pytest.mark.parametrize("ports", [{}, {"example.port/slot-store": object()}])
