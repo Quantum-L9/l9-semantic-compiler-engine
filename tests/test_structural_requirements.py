@@ -176,6 +176,32 @@ def _reword(section: dict, name: str, old: str, new: str) -> None:
             lambda g: _reword(g["enforcement"], "max_depth", "256", "64"),
         ),
         ("properties", lambda g: g["properties"]["unresolved"].update(min_items=1)),
+        # The four texts of finding F-237-2, each accepted while only names were compared.
+        (
+            "grammar.constraints",
+            lambda g: _reword(
+                g["grammar"]["constraints"],
+                "max_length",
+                "Unicode code points",
+                "UTF-8 bytes",
+            ),
+        ),
+        (
+            "grammar.node_kinds",
+            lambda g: _reword(
+                g["grammar"]["node_kinds"], "one_of", "exactly one", "an odd number of"
+            ),
+        ),
+        (
+            "normalization",
+            lambda g: _reword(
+                g["normalization"], "rule", "sorts enum by canonical JSON", "keeps enum"
+            ),
+        ),
+        (
+            "enforcement.max_depth",
+            lambda g: _reword(g["enforcement"], "max_depth", "256 levels", "4 levels"),
+        ),
         # A section this compiler has never read is not skipped.
         ("grammar.dependencies", lambda g: g["grammar"].update(dependencies="x")),
         ("units", lambda g: g.update(units="x")),
