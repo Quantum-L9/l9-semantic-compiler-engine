@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -310,6 +311,34 @@ def test_a_directory_that_is_not_a_git_repository_decides_nothing(tmp_path):
         "repository_structure": dict(ROOTS),
     }
     assert len(declared_root_failures(spec, repo, product_authored_gate=GATE)) == 3
+
+
+def _nested(tmp_path: Path, repo: Path) -> tuple[Path, Path]:
+    outer = tmp_path / "outer"
+    inner = outer / "payloads/product"
+    shutil.copytree(repo, inner, ignore=shutil.ignore_patterns(".git"))
+    _git(outer, "init", "-q", "-b", "main")
+    return outer, inner
+
+
+def test_a_product_in_a_subfolder_is_attested_by_the_enclosing_commit(tmp_path):
+    repo, spec = _product(tmp_path)
+    outer, inner = _nested(tmp_path, repo)
+    # Inside a repository and committed by none of its commits: still unprovenanced.
+    assert _records(inner, spec) == {}
+    _git(outer, "add", "-A")
+    _git(outer, "commit", "-q", "-m", "payload")
+    assert declared_root_failures(spec, inner) == []
+    own, enclosing = _records(repo, spec), _records(inner, spec)
+    assert {p: r["digest"] for p, r in own.items()} == {
+        p: r["digest"] for p, r in enclosing.items()
+    }
+    # The record names where in the committed tree its paths start, only when they do not start at it.
+    assert {r["repository_subtree"] for r in enclosing.values()} == {"payloads/product"}
+    assert not any("repository_subtree" in r for r in own.values())
+    # The enclosing repository attests committed bytes only, as an own repository does.
+    (inner / "src/example/service.py").write_text("def serve():\n    return 2\n")
+    assert declared_root_failures(spec, inner) == ["unprovenanced_root:src/"]
 
 
 def test_an_undeclared_root_is_never_provenanced(tmp_path):

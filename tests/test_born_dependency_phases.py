@@ -16,6 +16,7 @@ failure. No Core file is imitated here.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -92,6 +93,9 @@ def test_every_phase_of_a_born_dependency_passes_from_its_emitted_repo_mk(
         ignore=shutil.ignore_patterns("evidence"),
     )
     shutil.copytree(out / "birth-package", born, dirs_exist_ok=True)
+    # Core owns the execution contract: its stamp writes it from nothing, for the emitted leaves.
+    contract = born / ".l9/repo-workflow.json"
+    assert not contract.exists()
     stamped = _run(
         [
             sys.executable,
@@ -106,6 +110,7 @@ def test_every_phase_of_a_born_dependency_passes_from_its_emitted_repo_mk(
         core,
     )
     assert stamped.returncode == 0, stamped.stdout + stamped.stderr
+    assert json.loads(contract.read_text())["facade"] == "make-v1"
     environment = tmp_path / "venv"
     venv.EnvBuilder(with_pip=True).create(environment)
     python = environment / "bin/python"

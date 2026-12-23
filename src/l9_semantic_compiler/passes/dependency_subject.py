@@ -151,8 +151,10 @@ def compose_subject(
                 Refusal(
                     "generated_path_holds_other_source",
                     path,
-                    "the repository holds bytes other than this package build generates there; "
-                    "install the package build's file or move the product source",
+                    "the repository holds bytes other than this package build generates there. A "
+                    "generated file is reproduced only from the same committed source: commit the "
+                    "product source first, build, then install and commit the file from "
+                    "conformance/package. Product source at this path must move",
                 )
             )
         artifact = by_path[path]

@@ -5084,12 +5084,14 @@ def compile_repo_contracts(
     authority_lock_path,
     pending_admission_gate: str | None = None,
     emitted: Sequence[tuple[str, str, Any]] = (),
+    package_facts: Mapping[str, Any] | None = None,
 ) -> RepoContractsBuild:
     """The born repository's contracts from the declared product inputs alone (ADR-0004).
 
     *emitted* are further ``(path, target, body)`` documents of the same birth package: they join
     the plan, the ownership list, the contract index and the compiled documents' facts, as
-    ``node-build`` passes its own. The ``repo-contracts`` command passes none.
+    ``node-build`` passes its own. *package_facts* are the facts of the package built with them, for
+    the documents. The ``repo-contracts`` command builds nothing and passes neither.
 
     No implementation stage runs: only the compiled ProductManifest, the RepositorySpec IR, the
     authority lock and the input paths are read, through the same builder ``node-build`` uses.
@@ -5136,7 +5138,7 @@ def compile_repo_contracts(
             sources=sources,
             upstream=upstream,
             emitted=[path for path, _, _ in emitted],
-            node=None,
+            node=package_facts,
         ),
     )
     contracts = [*emitted, *contracts]
