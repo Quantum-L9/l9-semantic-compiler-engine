@@ -90,7 +90,9 @@ The emitted form is defined by l9-conformance ADR-002 (l9-conformance PR #38, `f
   the product's own id, is refused (`source_revision_repository_not_named`). The closure and the
   subject manifest then name that repository and commit, `source_path` includes the subfolder, and
   the evidence records it as `source_subtree`. Git objects do not name their repository, so its name
-  is the caller's statement; the commit, the subfolder and every byte are checked.
+  is the caller's statement; the commit, the subfolder and every byte are checked. A caller that
+  compiles a payload from another repository should always name it, also when the payload is at the
+  top: a bare commit states that the commit is the product's own repository's.
 - `birth-closure` removes an earlier run's `conformance/`, `birth-package/` and
   `birth-requirements.json` before it compiles. An output entry that is, contains or lies in the
   product source tree, or that holds an input, is refused before that entry is touched. `node-build`

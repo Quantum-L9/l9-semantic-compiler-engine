@@ -65,7 +65,7 @@ def _entries(store: _GitObjectStore, tree: str) -> Iterator[tuple[bytes, str, st
         end = content.index(b"\0", space)
         yield (
             content[position:space],
-            content[space + 1 : end].decode(),
+            content[space + 1 : end].decode(errors="surrogateescape"),
             content[end + 1 : end + 21].hex(),
         )
         position = end + 21

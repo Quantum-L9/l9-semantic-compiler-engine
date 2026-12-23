@@ -169,10 +169,11 @@ def source_coordinate(
 ) -> tuple[str | None, CommittedSource | None, list[dict[str, str]]]:
     """``<repository>@<40-hex commit>`` of the supplied revision with the source that commit holds.
 
-    A bare commit is a commit of the RepositorySpec's own repository, which holds the product at its
-    top. A commit that holds the product in a subfolder belongs to the repository enclosing it; the
-    caller must name that repository, because the closure would otherwise state the commit under an
-    id it does not belong to. An absent revision is refused by the caller.
+    A bare commit states that it is the RepositorySpec's own repository's, which holds the product
+    at its top. A caller whose commit is another repository's names that one. When the commit holds
+    the product in a subfolder it is certainly the enclosing repository's, so an unnamed one is
+    refused: the closure would state it under an id it does not belong to. An absent revision is
+    refused by the caller.
     """
     supplied = (source_revision or "").strip()
     if not supplied:
@@ -210,12 +211,6 @@ def source_coordinate(
             f"commit {commit} holds the product in {committed.subtree}, so it is a commit of the "
             f"enclosing repository and not of {identity}; pass "
             f"<enclosing repository>@{commit}",
-        )
-    if not committed.subtree and separator and named != identity:
-        return refuse(
-            "source_revision_not_a_source_coordinate",
-            f"commit {commit} holds the product at its top, so it is a commit of {identity}, not "
-            f"of {named}",
         )
     return f"{named or identity}@{commit}", committed, []
 
