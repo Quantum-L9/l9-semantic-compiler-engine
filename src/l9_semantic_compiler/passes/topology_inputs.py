@@ -326,6 +326,8 @@ class _Providers:
     receipts: Sequence[Mapping[str, Any]]
 
     def __post_init__(self) -> None:
+        # What names a provider and nothing judged. One judged entry never answers for another.
+        self.unjudged: list[dict[str, Any]] = []
         self.ports = _ports(self.topology)
         self.adapters = _adapters(self.topology)
         self.declared = _provider_entries(self.topology)
@@ -374,7 +376,15 @@ class _Providers:
         forbidden = _list(_mapping(self.topology.get("adapters")).get("forbidden"))
         named = [entry.get("adapter_ref") for entry in self.declared]
         judged = []
-        for entry in self.declared:
+        raw = _mapping(self.topology.get("bindings")).get("provider_bindings")
+        for index, entry in enumerate(raw if isinstance(raw, list) else [raw]):
+            if not isinstance(entry, Mapping):
+                if entry is not None:
+                    self.not_judged("entry_is_not_an_object", None, entry=index)
+                continue
+            if not isinstance(raw, list):
+                self.not_judged("provider_bindings_is_not_a_list", None)
+                continue
             ref = entry.get("adapter_ref")
             matches = [a for a in self.adapters if a["adapter_ref"] == ref]
             realized = [p for a in matches for p in _realized_ports(a, self.ports)]
@@ -382,6 +392,8 @@ class _Providers:
                 _declares_capabilities(self.ports[p]) for p in realized
             )
             if not governed:
+                # Descriptive: no rule of the shape applies, so it says nothing about its provider.
+                self.not_judged("entry_declares_no_input", ref, entry=index)
                 continue
             if len(matches) != 1 or not realized or ref in forbidden:
                 self.refuse("provider_binding_adapter_invalid", ref)
@@ -439,7 +451,10 @@ class _Providers:
             codes.append("deployment_profile_not_covered")
         return binding, codes, invalid
 
-    def not_judged(self, port_ref: str, invalid: Sequence[str]) -> dict[str, Any]:
+    def not_judged(self, reason: str, adapter_ref: Any, **where: int) -> None:
+        self.unjudged.append({"adapter_ref": adapter_ref, **where, "reason": reason})
+
+    def no_result(self, port_ref: str, invalid: Sequence[str]) -> dict[str, Any]:
         """What an entry says about *port_ref* when an input is invalid; empty when none is."""
         codes = {*invalid}
         if port_ref in self.invalid_ports:
@@ -519,7 +534,7 @@ class _Providers:
                     "unresolved": sorted(set(codes)),
                     "required": required,
                     "optional": optional,
-                    **self.not_judged(port_ref, invalid),
+                    **self.no_result(port_ref, invalid),
                 }
             )
         return records
@@ -547,11 +562,25 @@ class _Providers:
                             "unresolved": ["provider_binding_undeclared"],
                             "required": {},
                             "optional": {},
-                            **self.not_judged(port_ref, ()),
+                            **self.no_result(port_ref, ()),
                         }
                     )
                 else:
                     not_applicable.append(where)
+        answered = [*named, *(record["adapter_ref"] for record in undeclared)]
+        for group, members in _mapping(self.topology.get("adapters")).items():
+            if group == "forbidden":
+                continue
+            for adapter in _list(members):
+                if not isinstance(adapter, Mapping) or not any(
+                    key in adapter for key in _ADAPTER_PROVIDER_NAMES
+                ):
+                    continue
+                ref = adapter.get("adapter_ref")
+                if group not in _ADAPTER_GROUPS:
+                    self.not_judged("provider_adapter_in_no_adapter_group", ref)
+                elif not _text(ref) or ref not in answered:
+                    self.not_judged("provider_adapter_has_no_entry", ref)
         return undeclared, not_applicable
 
     def substitutable(self, entries: Sequence[Mapping[str, Any]]) -> list[list[str]]:
@@ -606,6 +635,7 @@ def resolve_providers(
         ),
         "entries": entries,
         "not_applicable": not_applicable,
+        "unjudged": providers.unjudged,
         "port_capabilities_unjudged": sorted(
             ref
             for ref, port in providers.ports.items()
@@ -624,6 +654,40 @@ def resolve_providers(
         ],
         "substitutable": providers.substitutable(entries),
     }
+
+
+def descriptive_fields(
+    topology: Mapping[str, Any], schema: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """The fields of the ports, adapters and provider entries that the candidate does not list.
+
+    ``entry_shapes.purpose``: they are permitted and never make anything resolve. So a misspelt
+    input is no refusal, and it is recorded here instead of vanishing.
+    """
+    shapes = _mapping(schema.get("entry_shapes"))
+    found = []
+
+    def record(at: str, entry: Mapping[str, Any], listed: Any) -> None:
+        fields = sorted(str(key) for key in entry if key not in _mapping(listed))
+        if fields:
+            found.append({"at": at, "fields": fields})
+
+    for section, groups, shape, identity in (
+        ("ports", _PORT_GROUPS, "port_binding_list", "port_ref"),
+        ("adapters", _ADAPTER_GROUPS, "adapter_requirement_list", "adapter_ref"),
+        ("bindings", ("provider_bindings",), "binding_requirement_list", None),
+    ):
+        declared = _mapping(topology.get(section))
+        properties = _mapping(_mapping(schema.get("properties")).get(section))
+        record(section, declared, properties.get("fields"))
+        listed = _mapping(shapes.get(shape)).get("fields")
+        for group in groups:
+            for index, entry in enumerate(_list(declared.get(group))):
+                if isinstance(entry, Mapping):
+                    ref = entry.get(identity)
+                    at = ref if _text(ref) else f"{section}.{group}[{index}]"
+                    record(str(at), entry, listed)
+    return found
 
 
 # ─────────────────────────────────────────────────────────────────────────────

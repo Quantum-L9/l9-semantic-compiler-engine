@@ -518,6 +518,109 @@ def test_two_providers_on_one_port_are_judged_apart_and_never_chosen_between(
     assert _stage(one).result == FAIL
 
 
+SECOND = "urn:l9:state:adapter:SecondStore:1.0"
+PLAIN_PORT = "urn:l9:state:port:ScopeAuthorization:1.0"  # declares no capability list
+
+
+def _second(*, entry=None, group="provider", **adapter):
+    """A second provider adapter on a port that declares no capability, with an optional entry."""
+
+    def mutate(topology):
+        topology["adapters"].setdefault(group, []).append(
+            {"adapter_ref": SECOND, "realizes_port": PLAIN_PORT, **adapter}
+        )
+        if entry is not None:
+            topology["bindings"]["provider_bindings"].append(entry)
+
+    return mutate
+
+
+@pytest.mark.parametrize(
+    ("mutate", "unjudged"),
+    [
+        (
+            _second(
+                entry={
+                    "adapter_ref": SECOND,
+                    "provider_binding_reff": "l9.binding/provider/mongodb@1",
+                    "deployment_profil": "standalone",
+                },
+                provider="MongoDB",
+            ),
+            {"adapter_ref": SECOND, "entry": 1, "reason": "entry_declares_no_input"},
+        ),
+        (
+            _second(entry={"adapter_ref": SECOND, "target_state": "active"}),
+            {"adapter_ref": SECOND, "entry": 1, "reason": "entry_declares_no_input"},
+        ),
+        (
+            _second(provider="MongoDB"),
+            {"adapter_ref": SECOND, "reason": "provider_adapter_has_no_entry"},
+        ),
+        (
+            _second(provider_ref="l9.binding/provider/mongodb@1"),
+            {"adapter_ref": SECOND, "reason": "provider_adapter_has_no_entry"},
+        ),
+        (
+            _second(provider="MongoDB", group="providers"),
+            {"adapter_ref": SECOND, "reason": "provider_adapter_in_no_adapter_group"},
+        ),
+        (
+            _second(entry="l9.binding/provider/mongodb@1"),
+            {"adapter_ref": None, "entry": 1, "reason": "entry_is_not_an_object"},
+        ),
+    ],
+    ids=[
+        "misspelt_entry",
+        "descriptive_entry",
+        "provider_without_entry",
+        "provider_ref_without_entry",
+        "misspelt_group",
+        "not_an_object",
+    ],
+)
+def test_one_judged_provider_never_answers_for_one_nothing_judged(
+    tmp_path, candidate, mutate, unjudged
+):
+    """F-235-2 (ruling A4): the first entry is compatible, and the stage is still unknown."""
+    args = _state(tmp_path)
+    _declare(args, mutate=mutate)
+    product = compile_product(**args, topology_inputs=candidate)
+    record = product.provider_compatibility
+    assert [e["outcome"] for e in record["entries"]] == ["resolved"]
+    assert record["unjudged"] == [unjudged]
+    assert _stage(product).result == UNKNOWN
+    assert _stage(product).evidence["provider_compatibility"]["unjudged"] == [unjudged]
+
+
+def test_a_field_the_candidate_does_not_list_is_permitted_and_recorded(
+    tmp_path, candidate
+):
+    """entry_shapes.purpose: such a field is permitted and can never make a binding resolve."""
+    args = _state(tmp_path)
+    _declare(
+        args,
+        entry={"server_versoin": "8.0"},
+        mutate=lambda t: (
+            _port(t, STORE).update(optional_capabilites=["serializable_isolation"]),
+            t["ports"].update(outbounds=[]),
+        ),
+    )
+    product = compile_product(**args, topology_inputs=candidate)
+    assert not any(str(u).startswith("topology_input:") for u in product.unresolved)
+    assert _stage(product).result == PASS
+    recorded = {
+        d["at"]: d["fields"]
+        for d in product.provider_compatibility["descriptive_fields"]
+    }
+    assert recorded["bindings.provider_bindings[0]"] == ["server_versoin"]
+    assert "optional_capabilites" in recorded[STORE]
+    assert recorded["ports"] == ["outbounds"]
+    # Every field the candidate lists is read, so none of them is called descriptive.
+    listed = {*ENTRY, "required_capabilities", "pattern_role_refs", "provider"}
+    assert not listed & {field for fields in recorded.values() for field in fields}
+
+
 def test_a_product_without_a_provider_is_not_applicable_and_not_blocked(
     tmp_path, candidate
 ):

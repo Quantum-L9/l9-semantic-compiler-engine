@@ -35,6 +35,7 @@ from ..passes.topology_inputs import (
     TopologyInputsCandidate,
     declares_candidate_inputs,
     declares_provider_inputs,
+    descriptive_fields,
     names_a_provider,
     resolve_pattern_roles,
     resolve_providers,
@@ -320,8 +321,13 @@ def _provider_record(
     )
     if any(found[key] for key in ("refusals", "entries", "port_capabilities_unjudged")):
         applicability = JUDGED
-    elif names_a_provider(topology):
+    elif found["unjudged"] or names_a_provider(topology):
         applicability = INPUTS_UNDECLARED
     else:
         applicability = NOT_APPLICABLE
-    return {**record, "applicability": applicability, **found}
+    return {
+        **record,
+        "applicability": applicability,
+        **found,
+        "descriptive_fields": descriptive_fields(topology, candidate.schema),
+    }

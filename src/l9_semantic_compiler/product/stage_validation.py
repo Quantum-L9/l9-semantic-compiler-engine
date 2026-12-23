@@ -219,12 +219,13 @@ def provider_bindings_verdict(
         return verdict(solver, INVALID, evidence)
     if provider_compatibility.INCOMPATIBLE in outcomes:
         return verdict(solver, FAIL, evidence)
-    if outcomes == {provider_compatibility.RESOLVED} and not record.get(
-        "port_capabilities_unjudged"
+    if outcomes == {provider_compatibility.RESOLVED} and not (
+        record.get("port_capabilities_unjudged") or record.get("unjudged")
     ):
         return verdict(solver, PASS, evidence)
-    # Unresolved entries, an unjudged port, a provider named without its inputs, unresolved
-    # catalogs, or no provider at all: each is stated in the record, and none is a pass.
+    # Unresolved entries, an unjudged port, a provider entry or a provider adapter that nothing
+    # judged, unresolved catalogs, or no provider at all: each is stated in the record, and none is
+    # a pass, whatever else was judged.
     return unknown_verdict(solver, INPUTS_UNRESOLVED, evidence)
 
 
