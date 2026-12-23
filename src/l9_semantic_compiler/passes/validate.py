@@ -460,7 +460,16 @@ SEED_SCHEMAS = {
 }
 
 
+def _require_mapping(value: Any, field: str) -> None:
+    if not isinstance(value, dict):
+        raise InvalidSpec(
+            f"{field or 'semantic spec document'}: expected object",
+            diagnostics={"field": field, "rule": "type"},
+        )
+
+
 def validate_seed(document: dict) -> None:
+    _require_mapping(document, "")
     schema = document.get("schema")
     if schema == "l9.product-topology/v1":
         for k in (
@@ -483,6 +492,8 @@ def validate_seed(document: dict) -> None:
         ):
             if k not in document:
                 raise InvalidSpec(f"ProductTopology missing {k}")
+        for section in ("capabilities", "relationships"):
+            _require_mapping(document[section], section)
         if "requires" not in document["capabilities"]:
             raise InvalidSpec("ProductTopology capabilities.requires missing")
         if "products" not in document["relationships"]:
