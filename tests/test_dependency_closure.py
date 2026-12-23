@@ -324,14 +324,13 @@ def test_a_payload_commit_is_named_with_its_own_repository_and_subfolder(
     assert _refusals(capsys, named, store, tmp_path / "edited") == {(*DIFFERS, SERVICE)}
 
 
-def test_a_commit_of_the_products_own_repository_takes_no_other_name(
+def test_a_payload_at_the_top_of_another_repository_is_named_by_it(
     tmp_path, capsys, store
 ):
     product = sdp.write_product(tmp_path, store)
-    other = _at(product, f"{ENCLOSING}@{product.commit}")
-    assert _refusals(capsys, other, store, tmp_path / "out") == {
-        ("inputs", "source_revision_not_a_source_coordinate", "--source-revision")
-    }
+    named = _at(product, f"{ENCLOSING}@{product.commit}")
+    closure = _closure(capsys, named, store, tmp_path / "out")
+    assert closure["source_revision"] == named.commit
 
 
 def test_the_case_table_states_the_declared_cases_and_nothing_else(
