@@ -107,10 +107,6 @@ _GRANT_FIELDS = frozenset(
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
 _COMPARES = re.compile(rf"{_NAME.pattern}\.{_NAME.pattern}")
 _RESERVED_PARAMETERS = ("writes", "self")
-_JSON_TAGS = frozenset(
-    f"tag:yaml.org,2002:{kind}" for kind in ("str", "int", "float", "bool", "null")
-)
-_STR_TAG = "tag:yaml.org,2002:str"
 # Line breaks in YAML 1.1 and content in YAML 1.2.
 _BREAKS_OF_YAML_1_1 = "\x85\u2028\u2029"
 # The YAML 1.2 core schema (section 10.3.2). A plain scalar none of these match is text.
@@ -241,12 +237,17 @@ class _Open:
 
 
 class _DocumentReader:
-    """An iterative YAML reader, so a deep document is refused by the limit and never by the stack."""
+    """An iterative reader over PyYAML's pure Python SafeLoader, never the C one.
+
+    A deep document is refused by the limit and never by the stack. What the loader itself refuses,
+    a repeated anchor included, is refused here.
+    """
 
     def __init__(self, text: str, source: str) -> None:
         self.source = source
         self.loader = yaml.SafeLoader(text)
         self.anchors: dict[str, _Node] = {}
+        self.declared: set[str] = set()
         self.open: list[_Open] = []
         self.nodes = 0
         self.result: _Node | None = None
@@ -285,17 +286,21 @@ class _DocumentReader:
         if len(self.open) + height > MAX_DEPTH:
             raise self.refuse(f"nested deeper than {MAX_DEPTH} levels")
 
+    def _declare(self, event: Any) -> None:
+        """What a node states about itself: no tag, and an anchor no other node has."""
+        if event.tag is not None:
+            raise self.refuse(f"explicit tag {event.tag}", R_ONE_READING)
+        if event.anchor is not None:
+            if event.anchor in self.declared:
+                raise self.refuse(f"anchor {event.anchor} is stated twice", SHAPE)
+            self.declared.add(event.anchor)
+
     def _start(self, event: Any) -> None:
         self._count(1, 1)
         if self._at_key():
             raise self.refuse("a mapping key is not a scalar", SHAPE)
-        if event.tag is not None and event.tag not in (
-            "tag:yaml.org,2002:map",
-            "tag:yaml.org,2002:seq",
-        ):
-            raise self.refuse(f"tag {event.tag} is not a JSON value", SHAPE)
+        self._declare(event)
         mapping = isinstance(event, MappingStartEvent)
-        self.anchors.pop(event.anchor or "", None)
         self.open.append(_Open({} if mapping else [], event.anchor, mapping))
 
     def _end(self) -> None:
@@ -308,26 +313,17 @@ class _DocumentReader:
     def _scalar(self, event: ScalarEvent) -> None:
         if not self._at_key():
             self._count(1, 0)
+        self._declare(event)
         shown = event.value[:40]
         plain = event.implicit[0]
-        tag = event.tag
-        if tag is None or tag == "!":
-            tag = (
-                _STR_TAG
-                if tag == "!"
-                else self.loader.resolve(ScalarNode, event.value, event.implicit)
-            )
-        if tag not in _JSON_TAGS and not plain:
-            raise self.refuse(f"tag {tag} is not a JSON value", SHAPE)
+        tag = self.loader.resolve(ScalarNode, event.value, event.implicit)
         try:
             value = self.loader.construct_object(ScalarNode(tag, event.value))
             # repr tells 1 from 1.0 and True.
-            one_value = not plain or repr(value) == repr(_core_value(event.value))
-        except (ValueError, KeyError, yaml.YAMLError) as exc:
-            raise self.refuse(
-                f"scalar {shown!r} is malformed", R_ONE_READING if plain else SHAPE
-            ) from exc
-        if not one_value:
+            one_reading = not plain or repr(value) == repr(_core_value(event.value))
+        except (ValueError, KeyError, yaml.YAMLError):
+            one_reading = False
+        if not one_reading:
             raise self.refuse(f"plain scalar {shown!r} has two readings", R_ONE_READING)
         if isinstance(value, float) and not math.isfinite(value):
             raise self.refuse("a number is not finite", SHAPE)

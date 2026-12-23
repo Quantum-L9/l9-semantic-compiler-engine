@@ -98,8 +98,9 @@ def _doubling(lines: int) -> bytes:
         pytest.param(_doubling(20), bc.R_LIMITS, id="alias-expansion"),
         pytest.param(b"a: &x [*x]\n", bc.SHAPE, id="recursive-alias"),
         pytest.param(b"a: .nan\n", bc.SHAPE, id="not-finite"),
-        pytest.param(b"a: !!python/name:os.system x\n", bc.SHAPE, id="python-tag"),
-        pytest.param(b"a: !!binary aGk=\n", bc.SHAPE, id="binary"),
+        pytest.param(b"a: &x 1\nb: &x 2\n", bc.SHAPE, id="repeated-anchor"),
+        pytest.param(b"a: &x [1]\nb: &x {}\n", bc.SHAPE, id="repeated-list-anchor"),
+        pytest.param(b"a: \x07\n", bc.SHAPE, id="control-character"),
         pytest.param(b"? [a]\n: 1\n", bc.SHAPE, id="key-not-scalar"),
         pytest.param(b'a: "\\ud800"\n', bc.SHAPE, id="lone-surrogate"),
         pytest.param(b"a: 1\n---\nb: 1\n", bc.SHAPE, id="two-documents"),
@@ -147,6 +148,31 @@ def test_a_plain_scalar_with_two_readings_is_refused_until_it_is_quoted(text):
 def test_a_plain_scalar_with_one_reading_keeps_it(text, value):
     found = bc.load_behavior_document(f"a: {text}\n".encode(), source="d")
     assert repr(found) == repr({"a": value})
+
+
+@pytest.mark.parametrize(
+    "stated",
+    [
+        *("!!str x", "!!int 1", "!!int x", "!!int ''", "!!bool maybe", "!!float ''"),
+        *("!!map {}", "!!seq []", "!!set {}", "!!binary aGk=", "!!null x"),
+        *("! x", "!local x", "!<tag:yaml.org,2002:str> x", "!!python/name:os.system x"),
+    ],
+)
+def test_an_explicit_tag_is_refused(stated):
+    for raw in (f"a: {stated}\n", f"- {stated}\n", f"{stated}: 1\n"):
+        with pytest.raises(InvalidSpec) as refused:
+            bc.load_behavior_document(raw.encode(), source="d")
+        assert refused.value.diagnostics["rule"] in (bc.R_ONE_READING, bc.SHAPE)
+    with pytest.raises(InvalidSpec) as refused:
+        bc.load_behavior_document(f"a: {stated}\n".encode(), source="d")
+    assert refused.value.diagnostics["rule"] == bc.R_ONE_READING
+
+
+def test_the_text_is_read_with_the_pure_python_loader():
+    """The C loader reads some texts differently; a verdict never depends on which one is installed."""
+    reader = bc._DocumentReader("a: 1", "d")
+    assert type(reader.loader) is yaml.SafeLoader
+    assert not issubclass(type(reader.loader), getattr(yaml, "CSafeLoader", ()))
 
 
 @pytest.mark.parametrize("char", ["\x85", "\u2028", "\u2029"])
