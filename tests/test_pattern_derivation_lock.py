@@ -18,6 +18,7 @@ import synthetic_dependency_product as sdp
 import yaml
 from test_product import _canonical_authority_store, _derived_state, _lock_failures
 
+from l9_semantic_compiler.engine.errors import InvalidSpec
 from l9_semantic_compiler.engine.solver_profile import SOLVER_PROFILE_CATALOG_PINS
 from l9_semantic_compiler.passes.pattern_port_obligations import (
     IR_SCHEMA_CATALOG,
@@ -214,10 +215,6 @@ def _no_path(sources, name, root: Path) -> None:
     sources[name]["path"] = 7
 
 
-def _no_mapping(sources, name, root: Path) -> None:
-    sources[name] = f"authority/{name}"
-
-
 @pytest.mark.parametrize("name", sorted(GROUP))
 @pytest.mark.parametrize(
     ("damage", "problem"),
@@ -226,7 +223,6 @@ def _no_mapping(sources, name, root: Path) -> None:
         (_no_file, "catalog_bytes_unreadable"),
         (_wrong_blob, "catalog_coordinates_differ_from_the_compiler_pin"),
         (_no_path, "catalog_path_missing"),
-        (_no_mapping, "catalog_not_pinned_in_lock"),
     ],
 )
 def test_a_named_derivation_catalog_that_does_not_load_leaves_the_build_unresolved(
@@ -243,6 +239,20 @@ def test_a_named_derivation_catalog_that_does_not_load_leaves_the_build_unresolv
     assert derivation["status"] == "unresolved"
     assert derivation["diagnostics"] == {"catalog": name, "reason": problem}
     assert "pending_admission" not in build.product_manifest
+
+
+@pytest.mark.parametrize("name", sorted(GROUP))
+def test_a_derivation_entry_that_is_no_mapping_makes_the_lock_invalid(products, name):
+    def no_mapping(sources):
+        sources[name] = f"authority/{name}"
+
+    with _edited(products["dependency"], no_mapping) as args:
+        direct = {k: v for k, v in args.items() if k != "authority_root"}
+        with pytest.raises(InvalidSpec) as refused:
+            compile_product(**direct)
+    assert refused.value.diagnostics["fields"] == [
+        f"authority.current_global_sources.{name}"
+    ]
 
 
 @pytest.mark.parametrize("name", sorted(PATTERN_DERIVATION_CATALOG_PINS))
