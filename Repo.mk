@@ -189,6 +189,8 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_harness_data_files.py \
 		tests/test_harness_surface_v2_data_files.py \
 		tests/test_incremental.py \
+		tests/test_law_ir_document.py \
+		tests/test_law_ir_solver_oracle.py \
 		tests/test_mi_activation_i1_local_sat.py \
 		tests/test_mi_activation_lane_a.py \
 		tests/test_mic_d_enf_stage_enforcement.py \
