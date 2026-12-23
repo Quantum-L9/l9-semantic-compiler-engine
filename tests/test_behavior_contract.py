@@ -323,6 +323,23 @@ def test_no_text_of_a_document_holds_a_lone_surrogate(path, value):
     assert _rules(found) == {bc.SHAPE}
 
 
+def test_an_external_effect_is_not_settled_by_its_own_operation():
+    """Its document holds no commit, so it is not the operation that records what happened."""
+    found = document("order.perform")
+    (effect,) = found["effects"]
+    assert _rules(found) == set() and effect["boundary"] == "external"
+    effect["settled_by"] = found["operation"]["ref"]
+    assert _rules(found) == {bc.R_EXTERNAL_NAMES}
+
+
+def test_a_read_named_like_the_operation_still_proves_the_intent():
+    """``prepared_by`` names a read step, never an operation, so an equal text says nothing."""
+    found = document("order.perform")
+    (effect,) = found["effects"]
+    found["operation"]["ref"] = effect["prepared_by"]
+    assert _rules(found) == set()
+
+
 def test_the_guard_that_selects_an_external_effect_is_not_the_guard_before_it():
     """The proof of a durable intent stands between the read and the call, not at the call."""
     found = document("order.perform")
