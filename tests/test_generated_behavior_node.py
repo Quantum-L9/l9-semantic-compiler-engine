@@ -52,6 +52,7 @@ from l9_semantic_compiler.passes.implementation import (
     implementation_ir_violations,
 )
 from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
+from l9_semantic_compiler.passes.python_behavior import lower_node_behaviors
 from l9_semantic_compiler.product import birth_closure
 from l9_semantic_compiler.product.behavior_candidate import candidate_behavior_authority
 from l9_semantic_compiler.product.compiler import (
@@ -1200,3 +1201,91 @@ def test_the_birth_closure_builds_the_same_generated_node(tmp_path, store, monke
     assert refusal["code"].endswith("TARGET_BINDING_MISSING")
     with pytest.raises(InvalidRequest):
         closure(candidate=candidate, strict=True)
+
+
+# ── names that Python reads as another ───────────────────────────────────────
+
+
+def _build_node(args, store) -> Any:
+    candidate = sbn.candidate(args, store)
+    return _node(args, *sbn.stages(args, candidate), candidate)
+
+
+def _swap_ids(objects: list[dict[str, Any]]) -> None:
+    """Two ids that Python binds to one name: the later object would serve both ports."""
+    objects[0]["id"], objects[1]["id"] = "\ufb01rst", "first"
+
+
+@pytest.mark.parametrize(
+    ("edit", "named", "read_as"),
+    [
+        (_swap_ids, "\ufb01rst", "first"),
+        (lambda o: o[0].update(id="\uff43lock"), "\uff43lock", "clock"),
+        (
+            lambda o: o[1].update(kwargs={"\ufb01le": {"value": "T"}}),
+            "\ufb01le",
+            "file",
+        ),
+    ],
+    ids=["two-ids-one-name", "one-id", "keyword-argument"],
+)
+def test_a_declared_name_python_would_read_as_another_is_refused(
+    tmp_path, store, edit, named, read_as
+):
+    """Python normalizes identifiers to NFKC, so the emitted name would not be the declared one."""
+    args = sbn.write_product(
+        tmp_path / "p",
+        "slots",
+        repository=lambda r: edit(r["node_runtime"]["objects"]),
+    )
+    with pytest.raises(UnresolvedReference) as refused:
+        _build_node(args, store)
+    assert refused.value.diagnostics["read_as"] == {named: read_as}
+
+
+def test_a_bound_source_file_python_would_not_import_is_refused(tmp_path, store):
+    """``import ﬁles`` looks for ``files``, so the file is no importable module."""
+
+    def moved(t: dict[str, Any]) -> None:
+        adapters = [
+            a
+            for group in t["adapters"].values()
+            for a in group
+            if "implementation_ref" in a
+        ]
+        assert len(adapters) == 2
+        for adapter in adapters:
+            adapter["implementation_ref"] = adapter["implementation_ref"].replace(
+                "adapters.py", "\ufb01les.py"
+            )
+
+    def repository(r: dict[str, Any]) -> None:
+        for declared in r["node_runtime"]["objects"]:
+            declared["call"] = declared["call"].replace("adapters.py", "\ufb01les.py")
+
+    args = sbn.write_product(
+        tmp_path / "p", "slots", topology=moved, repository=repository
+    )
+    package = tmp_path / "p/src/example_slots"
+    (package / "adapters.py").rename(package / "\ufb01les.py")
+    with pytest.raises(UnresolvedReference) as refused:
+        _build_node(args, store)
+    assert "\ufb01les.py" in str(refused.value.diagnostics["path"])
+
+
+def test_a_generated_module_name_is_lower_case_ascii_whatever_the_id():
+    """No two generated files differ only in case or in a form Python or a file system folds."""
+    ids = ["find", "Find", "FIND", "\ufb01nd", "find_2", "f\u00efnd", "\u00e9", "\u4e16", "a.b", "a-b"]  # fmt: skip
+    document = sbn.document("slot.reconcile")
+    generable = {"disposition": "generable", "behavior_contract_ref": "ref"}
+    ir = {
+        "subject": {"product_ref": "example.slots"},
+        "provenance": {"behavior_contracts": []},
+        "interfaces": {
+            "actions": [{"action_ref": i, "behavior": generable} for i in ids]
+        },
+    }
+    described, modules = lower_node_behaviors(ir, {"ref": document})
+    assert list(described) == ids and len(modules) == len(ids)
+    for name in modules:
+        assert name.isascii() and name == name.lower()

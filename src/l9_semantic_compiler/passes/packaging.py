@@ -11,6 +11,7 @@ a generated package never shadows the product package.
 from __future__ import annotations
 
 import ast
+import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -205,7 +206,10 @@ def _module_name(
     parts = list(rel.with_suffix("").parts)
     if parts[-1] == "__init__":
         parts.pop()
-    if not parts or not all(p.isidentifier() for p in parts):
+    # Python normalizes a module name in source to NFKC and would look for another file.
+    if not parts or not all(
+        p.isidentifier() and unicodedata.is_normalized("NFKC", p) for p in parts
+    ):
         raise UnresolvedReference(
             "bound source path is not an importable module",
             diagnostics={"path": str(path)},

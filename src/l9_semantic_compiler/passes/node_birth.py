@@ -65,6 +65,7 @@ from .python_node import (
     _is_identifier,
     _parse,
     _top_level,
+    misread_names,
     module_for_source,
     split_coordinate,
 )
@@ -265,6 +266,13 @@ def resolve_node_runtime(
         }:
             raise _refuse("object declares unknown fields", field)
         obj_id = raw.get("id")
+        misread = misread_names([obj_id])
+        if misread:
+            raise _refuse(
+                "object id is a name Python would read as another",
+                f"{field}.id",
+                read_as=misread,
+            )
         if not _is_identifier(obj_id) or obj_id in known:
             raise _refuse("object id must be a unique identifier", f"{field}.id")
         target = _callable(
@@ -309,6 +317,13 @@ def resolve_node_runtime(
         kwargs = raw.get("kwargs") or {}
         if not isinstance(args, list) or not isinstance(kwargs, Mapping):
             raise _refuse("args must be a list and kwargs a mapping", field)
+        misread = misread_names(kwargs)
+        if misread:
+            raise _refuse(
+                "a kwargs key is a name Python would read as another",
+                f"{field}.kwargs",
+                read_as=misread,
+            )
         if not all(_is_identifier(k) for k in kwargs):
             raise _refuse("kwargs keys must be identifiers", f"{field}.kwargs")
         objects.append(
