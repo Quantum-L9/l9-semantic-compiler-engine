@@ -361,7 +361,9 @@ def _bind_at(lock, prefix):
     pins = product_compiler._HISTORICAL_REPLAY_CATALOG_PINS
     (revision,) = [r for r in pins if r.startswith(prefix)]
     sources = lock["authority"]["current_global_sources"]
-    sources.pop("implementation_ir_v2.schema.yaml", None)
+    # A lock of that revision never named a catalog the compiler first pinned later.
+    for name in product_compiler._REPLAY_UNPINNED_CATALOGS[revision]:
+        sources.pop(name, None)
     for source in sources.values():
         if "source_revision" in source:
             source["source_revision"] = revision
