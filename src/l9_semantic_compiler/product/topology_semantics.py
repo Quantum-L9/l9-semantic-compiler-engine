@@ -25,7 +25,6 @@ from ..engine.errors import (
     StructuralValidationFailed,
     UnresolvedReference,
 )
-from ..passes.operating_rules import _StrictLoader
 from ..passes.pattern_port_obligations import (
     IR_SCHEMA_CATALOG,
     PATTERN_DERIVATION_CATALOG_PINS,
@@ -102,16 +101,42 @@ class TopologySemantics:
         return (*self.unloaded, *self.candidate_decisions)
 
 
-class _TopologyKeys(_StrictLoader):
-    """The strict loader of the operating rules, which hold no merge key; a topology may."""
+# ``<<`` and ``=``: a mapping gives them a meaning, and the text is the key.
+_KEYS_WITHOUT_A_VALUE = ("tag:yaml.org,2002:merge", "tag:yaml.org,2002:value")
 
 
-def _plain_key(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> str:
-    return str(loader.construct_scalar(node))
+def _yaml_repeated_key(text: str) -> tuple[str, int] | None:
+    """The first repeated mapping key of *text* and its line.
 
-
-for _tag in ("tag:yaml.org,2002:merge", "tag:yaml.org,2002:value"):
-    _TopologyKeys.add_constructor(_tag, _plain_key)
+    Reads the composed nodes, before a merge folds one mapping into another, and without recursion,
+    so it reaches every mapping of every document that the parse accepts.
+    """
+    loader = yaml.SafeLoader(text)
+    try:
+        waiting = [loader.get_single_node()]
+        seen: set[int] = set()
+        while waiting:
+            node = waiting.pop()
+            if id(node) in seen or not isinstance(node, yaml.CollectionNode):
+                continue
+            seen.add(id(node))
+            if isinstance(node, yaml.SequenceNode):
+                waiting.extend(reversed(node.value))
+                continue
+            keys = set()
+            for key_node, _ in node.value:
+                key = (
+                    key_node.value
+                    if key_node.tag in _KEYS_WITHOUT_A_VALUE
+                    else loader.construct_object(key_node, deep=True)
+                )
+                if key in keys:
+                    return str(key), key_node.start_mark.line + 1
+                keys.add(key)
+            waiting.extend(value for _, value in reversed(node.value))
+    finally:
+        loader.dispose()
+    return None
 
 
 def require_unrepeated_keys(path: Any) -> None:
@@ -129,27 +154,16 @@ def require_unrepeated_keys(path: Any) -> None:
 
     def pairs(found: list[tuple[str, Any]]) -> dict[str, Any]:
         keys = [key for key, _ in found]
-        for key in keys:
-            if keys.count(key) > 1:
-                raise refuse(key)
+        if len({*keys}) < len(keys):
+            raise refuse(next(key for key in keys if keys.count(key) > 1))
         return dict(found)
 
     if Path(path).suffix.lower() == ".json":
         json.loads(text, object_pairs_hook=pairs)
         return
-    try:
-        yaml.load(text, Loader=_TopologyKeys)  # nosec B506 - a SafeLoader subclass
-    except yaml.constructor.ConstructorError as exc:
-        mark = exc.problem_mark
-        line = mark.line + 1 if mark is not None else None
-        problem = str(exc.problem)
-        if not problem.startswith("duplicate key "):
-            raise InvalidSpec(
-                "the topology cannot be checked for repeated keys",
-                diagnostics={"problem": problem, "line": line},
-            ) from exc
-        key = problem.removeprefix("duplicate key ").strip("'")
-        raise refuse(key, mapping_starts_at_line=line) from exc
+    repeated = _yaml_repeated_key(text)
+    if repeated is not None:
+        raise refuse(repeated[0], line=repeated[1])
 
 
 def require_readable_inputs(topology: Mapping[str, Any]) -> None:
