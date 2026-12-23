@@ -1,43 +1,72 @@
 """MI-ACTIVATION I1: LocalSATBinding realizes the Stage 7 satisfiability solver (validation only).
 
-The encoders here are test doubles that build z3 terms directly. They are not an
-``l9.law-ir/v1`` schema: that schema is Lane B's Foundation candidate, and the production path
-has no encoder until it is admitted (Stage 7 then stays ``unknown``/``inputs_unresolved``).
+The binding's identity, admission and qualification come from the admitted binding catalog. That
+entry marks every required capability ``unknown``, so Stage 7 stays ``unknown`` whatever the solver
+answers. Verdicts are exercised only through ``law_ir_authority.unadmitted_qualified_binding``, a
+TEST-ONLY entry no Foundation revision states. ``test_law_ir_solver_oracle.py`` checks the answers.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
+import law_ir_authority as authority
 import pytest
 import yaml
+from law_ir_oracle import door_law, with_digest
 
 from l9_semantic_compiler.engine import local_sat
-from l9_semantic_compiler.engine.errors import InvalidRequest
+from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.errors import InvalidRequest, UnresolvedReference
+from l9_semantic_compiler.engine.law_ir import (
+    BOUNDED_REACHABILITY,
+    CONSISTENCY,
+    INITIAL_CONSISTENCY,
+    LAW_IR_SCHEMA,
+    QUERY_PARAMETERS,
+)
 from l9_semantic_compiler.engine.local_sat import (
     SAT,
     SOLVER_UNKNOWN,
     UNSAT,
+    Z3_PINNED_ARTIFACT_DIGESTS,
     Z3_PINNED_VERSION,
     LocalSATBinding,
     check_satisfiable,
+    judge_law,
     laws_validator,
+    query_result,
     z3_module,
 )
 from l9_semantic_compiler.engine.solver_profile import (
+    BINDING_CAPABILITY_UNKNOWN,
+    BINDING_PROVIDER_UNRESOLVED,
     BINDING_UNADMITTED,
+    COMPILATION_PROFILES,
     FAIL,
     INPUTS_UNRESOLVED,
+    INVALID,
+    LAW_RESULT_CEILING,
     PASS,
+    SOLVER_CATALOG,
     SOLVER_INCONCLUSIVE,
+    SOLVER_PROFILE_AUTHORITY_REVISION,
     SOLVER_UNREGISTERED,
     UNKNOWN,
     resolve_solver_profile,
 )
-from l9_semantic_compiler.product.stage_validation import build_registry
+from l9_semantic_compiler.product import compiler as compiler_module
+from l9_semantic_compiler.product.stage_validation import (
+    CANONICAL_STAGE_IDS,
+    build_registry,
+    judge_product_build,
+    registry_from_lock,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "solver_profile"
@@ -59,17 +88,32 @@ def _docs():
     )
 
 
-def _laws_solver():
-    return resolve_solver_profile(*_docs()).for_stage("laws")
+SCHEMA = authority.law_ir_schema()
 
 
-def _consistent(_law_ir, z3m):
+def _admitted_binding():
+    return LocalSATBinding.from_catalog(
+        authority.admitted_catalog(), authority.laws_solver()
+    )
+
+
+def _judge(document, binding=None, z3m=z3):
+    return judge_law(
+        document,
+        SCHEMA,
+        authority.laws_solver(),
+        binding or authority.unadmitted_qualified_binding(),
+        z3m,
+    )
+
+
+def _consistent(z3m):
     x = z3m.Int("x")
     b = z3m.Bool("b")
     return [x > 2, x < 5, z3m.Or(b, x == 3)]
 
 
-def _contradictory(_law_ir, z3m):
+def _contradictory(z3m):
     x = z3m.Int("x")
     return [x > 5, x < 3]
 
@@ -91,7 +135,10 @@ def test_the_solver_extra_pins_exactly_the_bound_version():
         for line in block[1].splitlines()
         if line.strip().startswith("--hash=sha256:")
     ]
-    assert hashes  # hash-pinned wheels
+    # The binding's pin_rule: the artifacts the lock pins are the only ones that qualify.
+    assert {h.strip().rstrip(" \\").removeprefix("--hash=") for h in hashes} == (
+        Z3_PINNED_ARTIFACT_DIGESTS
+    )
 
 
 def test_the_solver_extra_is_installed_where_the_suite_runs():
@@ -117,13 +164,13 @@ def test_the_core_compiler_never_imports_z3():
 
 @needs_z3
 def test_qf_bool_lia_sat_and_unsat():
-    assert check_satisfiable(z3, _consistent(None, z3)).status == SAT
-    assert check_satisfiable(z3, _contradictory(None, z3)).status == UNSAT
+    assert check_satisfiable(z3, _consistent(z3)).status == SAT
+    assert check_satisfiable(z3, _contradictory(z3)).status == UNSAT
 
 
 @needs_z3
 def test_results_are_deterministic():
-    runs = {check_satisfiable(z3, _consistent(None, z3)).status for _ in range(5)}
+    runs = {check_satisfiable(z3, _consistent(z3)).status for _ in range(5)}
     assert runs == {SAT}
 
 
@@ -138,77 +185,409 @@ def test_resource_limit_yields_unknown_never_a_guess():
     assert outcome.reason_unknown
 
 
+# --- the admitted binding entry ---------------------------------------------------------------
+
+
+def test_identity_and_admission_come_from_the_admitted_catalog_entry():
+    binding = _admitted_binding()
+    entry = authority.entry_of(authority.admitted_catalog())
+    identity = binding.identity()
+    assert binding.admitted and binding.binding_ref == authority.BINDING_REF
+    assert identity["class"] == "validation"
+    assert identity["entry_digest"] == digest(entry)
+    assert identity["provider"] == {"version": "UNRESOLVED", "artifact_digest": None}
+    assert identity["compiler_pin"]["version"] == Z3_PINNED_VERSION
+
+
+def test_the_admitted_entry_is_not_qualified_and_says_what_is_missing():
+    qualification = _admitted_binding().identity()["qualification"]
+    assert qualification["status"] == "incompatible_until_resolved"
+    assert qualification["owner"] == "Quantum-L9/.github"
+    assert [(g["subject"], g["gap"]) for g in qualification["gaps"]] == [
+        ("required_capabilities.decides_qf_lia_bounded", "capability_unknown"),
+        (
+            "required_capabilities.deterministic_for_identical_input_and_version",
+            "capability_unknown",
+        ),
+        (
+            "required_capabilities.reports_unknown_on_resource_limit",
+            "capability_unknown",
+        ),
+        ("required_capabilities.returns_model_on_sat", "capability_unknown"),
+        ("provider.version", "provider_version_unresolved"),
+        ("provider.artifact_digest", "provider_artifact_digest_unresolved"),
+    ]
+    # The owner's own words: a vendor citation plus an executed runtime qualification.
+    assert "vendor" in qualification["requires"][0]
+    assert "runtime" in qualification["requires"][0]
+    assert "artifact digest" in qualification["requires"][1]
+
+
+@pytest.mark.parametrize(
+    ("change", "gap", "reason"),
+    [
+        (
+            lambda e: e["required_capabilities"]["returns_model_on_sat"].update(
+                status="unknown"
+            ),
+            "capability_unknown",
+            BINDING_CAPABILITY_UNKNOWN,
+        ),
+        (
+            lambda e: e["required_capabilities"]["returns_model_on_sat"].update(
+                status="not_provided"
+            ),
+            "capability_not_provided",
+            BINDING_CAPABILITY_UNKNOWN,
+        ),
+        (
+            lambda e: e["required_capabilities"]["returns_model_on_sat"].pop(
+                "citations"
+            ),
+            "capability_without_vendor_citation",
+            BINDING_CAPABILITY_UNKNOWN,
+        ),
+        (
+            lambda e: e["required_capabilities"]["returns_model_on_sat"][
+                "runtime_qualification_obligation"
+            ].update(status="not_executed"),
+            "capability_without_executed_runtime_qualification",
+            BINDING_CAPABILITY_UNKNOWN,
+        ),
+        (
+            lambda e: e["provider"].update(version="UNRESOLVED"),
+            "provider_version_unresolved",
+            BINDING_PROVIDER_UNRESOLVED,
+        ),
+        (
+            lambda e: e["provider"].update(version="5.4.0.0"),
+            "provider_version_is_not_the_compiler_pin",
+            BINDING_PROVIDER_UNRESOLVED,
+        ),
+        (
+            lambda e: e["provider"].pop("artifact_digest"),
+            "provider_artifact_digest_unresolved",
+            BINDING_PROVIDER_UNRESOLVED,
+        ),
+        (
+            lambda e: e["provider"].update(artifact_digest="sha256:" + "0" * 64),
+            "provider_artifact_digest_is_not_in_the_compiler_lock",
+            BINDING_PROVIDER_UNRESOLVED,
+        ),
+    ],
+)
+@needs_z3
+def test_one_missing_fact_keeps_every_result_unknown(change, gap, reason):
+    catalog = authority.unadmitted_qualified_catalog()
+    assert LocalSATBinding.from_catalog(catalog, authority.laws_solver()).gaps() == []
+    change(authority.entry_of(catalog))
+    binding = LocalSATBinding.from_catalog(catalog, authority.laws_solver())
+    assert [g["gap"] for g in binding.gaps()] == [gap]
+    record = _judge(door_law(), binding)
+    assert record["result"] == UNKNOWN
+    assert record["unknown_reasons"] == [reason]
+    assert {q["result"] for q in record["queries"]} == {UNKNOWN}
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        (lambda e: e.update({"class": "provider"}), "class_is_not_validation"),
+        (lambda e: e.update(family="SchemaBinding"), "family_is_not_LocalSATBinding"),
+        (lambda e: e.update(stage="fixtures"), "stage_is_not_laws"),
+        (
+            lambda e: e.update(schema_ref="l9.schema/law-ir@2"),
+            "schema_ref_is_not_l9.schema/law-ir@1",
+        ),
+        (
+            lambda e: e["provider"]["semantic_ownership"].update(implied=True),
+            "provider_claims_semantic_ownership",
+        ),
+        (
+            lambda e: e["encoding"].update(result_mapping="SAT is PASS, UNSAT is FAIL"),
+            "result_mapping_is_not_taken_by_reference",
+        ),
+        (
+            lambda e: e["encoding"].update(
+                result_narrowing=[{"from": "UNKNOWN", "to": "PASS"}]
+            ),
+            "encoding_declares_unrealized_result_narrowing",
+        ),
+        (
+            lambda e: e["encoding"].update(lowering={"sat_means": "PASS"}),
+            "restates_sat_means",
+        ),
+        (lambda e: e.update(rules=[]), "narrow_only_rule_is_missing"),
+        (
+            lambda e: e.update(required_capabilities={}),
+            "no_required_capability_is_declared",
+        ),
+    ],
+)
+def test_an_entry_that_is_not_this_binding_is_refused(change, problem):
+    catalog = authority.admitted_catalog()
+    change(authority.entry_of(catalog))
+    with pytest.raises(UnresolvedReference) as refused:
+        LocalSATBinding.from_catalog(catalog, authority.laws_solver())
+    assert refused.value.diagnostics["problems"] == [problem]
+
+
+def test_two_entries_for_one_solver_are_refused_and_none_is_unadmitted():
+    catalog = authority.admitted_catalog()
+    catalog["bindings"].append(authority.entry_of(catalog))
+    with pytest.raises(UnresolvedReference):
+        LocalSATBinding.from_catalog(catalog, authority.laws_solver())
+    assert not LocalSATBinding.from_catalog(
+        {"bindings": []}, authority.laws_solver()
+    ).admitted
+
+
+# --- query verdicts and the law result (law_ir.schema.yaml#result_mapping) ----------------------
+
+
+def test_the_same_raw_answer_means_opposite_things_for_witness_and_violation_queries():
+    """The mapping this module had, sat -> pass and unsat -> fail for every query, is the
+    schema's mapping only for the two witness kinds."""
+    witness = {CONSISTENCY, INITIAL_CONSISTENCY}
+    for kind in QUERY_PARAMETERS:
+        sat = query_result(kind, SAT, unbounded_domain=False)
+        unsat = query_result(kind, UNSAT, unbounded_domain=False)
+        assert sat == ((PASS if kind in witness else FAIL), None)
+        if kind == BOUNDED_REACHABILITY:
+            assert unsat == (UNKNOWN, "bounded_k")
+        else:
+            assert unsat == ((FAIL if kind in witness else PASS), None)
+        capped = query_result(kind, UNSAT, unbounded_domain=True)
+        if kind not in witness and kind != BOUNDED_REACHABILITY:
+            assert capped == (UNKNOWN, "within_declared_bounds")
+        for nothing in (SOLVER_UNKNOWN, None):
+            assert query_result(kind, nothing, unbounded_domain=False) == (
+                UNKNOWN,
+                None,
+            )
+
+
+@needs_z3
+def test_a_law_passes_only_with_every_witness_and_no_ceiling():
+    document = door_law()
+    record = _judge(document)
+    assert record["result"] == PASS
+    assert record["evidence"]["pass_blockers"] == []
+
+    def without(query_id):
+        out = door_law()
+        out["queries"] = [q for q in out["queries"] if q["id"] != query_id]
+        return with_digest(out)
+
+    def edited(change):
+        out = door_law()
+        change(out)
+        return with_digest(out)
+
+    blocked = {
+        "initial_invariant_without_initial_consistency": without("q_init"),
+        "proving_query_without_matching_consistency": without("q_cons"),
+        "unresolved_entries_present": edited(
+            lambda d: d["unresolved"].append(
+                {
+                    "id": "u_other",
+                    "reason": "other_owner_law",
+                    "locator": "elsewhere",
+                    "statement": "Not modelled.",
+                }
+            )
+        ),
+        "obligation_without_proving_query": edited(
+            lambda d: d["law"]["obligations"][1].update(realized_by=["query:q_cons"])
+        ),
+        "bounded_reachability_query_present": edited(
+            lambda d: d["queries"].append(
+                {
+                    "id": "q_reach",
+                    "kind": "bounded_reachability",
+                    "transition": "door",
+                    "invariants": ["opened_once"],
+                    "k": 3,
+                }
+            )
+        ),
+    }
+    for blocker, variant in blocked.items():
+        record = _judge(variant)
+        assert record["result"] == UNKNOWN, blocker
+        assert record["unknown_reasons"] == [LAW_RESULT_CEILING]
+        assert [b.split(":")[0] for b in record["evidence"]["pass_blockers"]] == [
+            blocker
+        ]
+
+
+@needs_z3
+def test_a_vacuous_proof_fails_through_its_witness_query():
+    document = door_law()
+    document["initial"] = {
+        "op": "and",
+        "args": [document["initial"], {"var": "open"}],
+    }
+    record = _judge(with_digest(document))
+    results = record["evidence"]["query_results"]
+    assert (
+        results["q_start"] == PASS
+    )  # unsat, but only because there is no initial state
+    assert results["q_init"] == FAIL
+    assert record["result"] == FAIL
+
+
+@needs_z3
+def test_query_records_carry_the_validation_receipt_fields():
+    document = door_law()
+    record = _judge(document)
+    for judged in (record, *record["queries"]):
+        assert judged["receipt_family"] == "l9.receipt/validation@1"
+        assert judged["candidate_digest"] == document["law_ir_digest"]
+        assert judged["validator_or_solver_ref"] == "logic-sat/v1"
+        assert judged["provider_binding_ref"] == authority.BINDING_REF
+        assert judged["validator_or_solver_version"]["version"] == Z3_PINNED_VERSION
+        assert judged["validation_profile_or_ruleset_digest"] == digest(SCHEMA)
+        assert judged["evidence"]["declared_variables_digest"].startswith("sha256:")
+    assert record["applicable_constraint_refs"] == ["o_once", "o_order"]
+    assert sorted(q["applicable_constraint_refs"][0] for q in record["queries"]) == (
+        sorted(q["id"] for q in document["queries"])
+    )
+    json.dumps(record)
+
+
+@needs_z3
+def test_resource_limits_are_unknown_never_a_verdict():
+    starved = _judge(door_law(), authority.unadmitted_qualified_binding(rlimit=1))
+    assert starved["result"] == UNKNOWN
+    assert starved["unknown_reasons"] == [SOLVER_INCONCLUSIVE]
+    undecided = [
+        q for q in starved["queries"] if q["evidence"]["raw_answer"] == SOLVER_UNKNOWN
+    ]
+    assert undecided and all(
+        q["result"] == UNKNOWN and q["evidence"]["solver_reason_unknown"]
+        for q in undecided
+    )
+    document = door_law()
+    document["queries"].append(
+        {
+            "id": "q_far",
+            "kind": "bounded_reachability",
+            "transition": "door",
+            "invariants": ["opened_once"],
+            "k": 10**12,
+        }
+    )
+    far = _judge(with_digest(document))
+    judged = next(
+        q for q in far["queries"] if q["applicable_constraint_refs"] == ["q_far"]
+    )
+    assert (judged["result"], judged["evidence"]["raw_answer"]) == (UNKNOWN, None)
+    assert judged["unknown_reasons"] == [SOLVER_INCONCLUSIVE]
+
+
 # --- Stage 7 validator ----------------------------------------------------------------------
 
 
+def _stage(binding, *documents, schema=SCHEMA, **options):
+    return laws_validator(binding, schema, **options)(
+        authority.laws_solver(), {"law_documents": list(documents)}
+    )
+
+
 def test_unadmitted_binding_judges_nothing():
-    v = laws_validator(LocalSATBinding(), _consistent)(_laws_solver(), {"law_ir": {}})
+    v = _stage(LocalSATBinding(), door_law())
     assert v.result == UNKNOWN
     assert v.unknown_reason == BINDING_UNADMITTED
-    assert v.validator_or_solver_ref == _laws_solver().solver_ref
+    assert v.validator_or_solver_ref == authority.laws_solver().solver_ref
+
+
+@needs_z3
+def test_the_admitted_binding_records_raw_answers_and_stays_unknown():
+    v = _stage(_admitted_binding(), door_law())
+    assert (v.result, v.unknown_reason) == (UNKNOWN, BINDING_CAPABILITY_UNKNOWN)
+    (law,) = v.evidence["laws"]
+    raw = {
+        q["applicable_constraint_refs"][0]: q["evidence"]["raw_answer"]
+        for q in law["queries"]
+    }
+    assert raw == {
+        "q_init": SAT,
+        "q_cons": SAT,
+        "q_start": UNSAT,
+        "q_keep": UNSAT,
+        "q_refine": UNSAT,
+    }
+    assert {q["result"] for q in law["queries"]} == {UNKNOWN}
+    assert law["validator_or_solver_version"]["version"] == "UNRESOLVED"
+
+
+@needs_z3
+def test_a_violated_law_is_not_reported_as_failed_by_an_unqualified_binding():
+    weakened = authority.foundation("positive/state_fence_001.law_ir.yaml")
+    assert _stage(authority.unadmitted_qualified_binding(), weakened).result == FAIL
+    assert _stage(_admitted_binding(), weakened).result == UNKNOWN
+
+
+@pytest.mark.parametrize(
+    "binding", [_admitted_binding(), authority.unadmitted_qualified_binding()]
+)
+def test_a_rejected_document_is_invalid_and_never_reaches_the_solver(
+    binding, monkeypatch
+):
+    def never(*_args, **_kwargs):
+        raise AssertionError("a rejected law IR was encoded")
+
+    monkeypatch.setattr(local_sat, "LawEncoder", never)
+    document = door_law()
+    document["queries"][0]["verdict"] = "PASS"
+    v = _stage(binding, with_digest(document))
+    assert (v.result, v.unknown_reason) == (INVALID, None)
+    (law,) = v.evidence["laws"]
+    assert law["queries"] == []
+    assert law["evidence"]["violations"][0]["rule"] == (
+        "every_mapping_carries_only_the_fields_this_schema_declares_for_it"
+    )
+    assert _stage(binding, {}).result == INVALID
 
 
 def test_missing_solver_is_unknown():
-    binding = LocalSATBinding(binding_ref="candidate", admitted=True)
-    v = laws_validator(binding, _consistent, z3_loader=lambda: None)(
-        _laws_solver(), {"law_ir": {}}
+    qualified = authority.unadmitted_qualified_binding()
+    v = _stage(qualified, door_law(), z3_loader=lambda: None)
+    assert (v.result, v.unknown_reason) == (UNKNOWN, SOLVER_UNREGISTERED)
+    (law,) = v.evidence["laws"]
+    assert {q["evidence"]["raw_answer"] for q in law["queries"]} == {None}
+
+
+def test_missing_inputs_are_named():
+    nothing = _stage(_admitted_binding())
+    assert nothing.unknown_reason == INPUTS_UNRESOLVED
+    assert nothing.evidence["detail"] == (
+        "no l9.law-ir/v1 document is supplied to this stage"
     )
-    assert v.result == UNKNOWN
-    assert v.unknown_reason == SOLVER_UNREGISTERED
+    unpinned = _stage(_admitted_binding(), door_law(), schema=None)
+    assert unpinned.unknown_reason == INPUTS_UNRESOLVED
+    assert "l9.schema/law-ir@1" in unpinned.evidence["detail"]
 
 
 @needs_z3
-def test_no_admitted_law_schema_is_unresolved():
-    binding = LocalSATBinding(binding_ref="candidate", admitted=True)
-    assert (
-        laws_validator(binding)(_laws_solver(), {"law_ir": {}}).unknown_reason
-        == INPUTS_UNRESOLVED
-    )
-    assert (
-        laws_validator(binding, _consistent)(_laws_solver(), {}).unknown_reason
-        == INPUTS_UNRESOLVED
-    )
-
-
-@needs_z3
-def test_admitted_binding_decides_consistency():
-    binding = LocalSATBinding(binding_ref="candidate", admitted=True)
-    solver = _laws_solver()
-    ok = laws_validator(binding, _consistent)(solver, {"law_ir": {}})
-    assert ok.result == PASS
-    assert ok.evidence["binding"]["validation_binding_only"] is True
-    assert ok.evidence["binding"]["provider"]["version"] == Z3_PINNED_VERSION
-    bad = laws_validator(binding, _contradictory)(solver, {"law_ir": {}})
-    assert bad.result == FAIL
-    assert bad.evidence["sat_result"] == UNSAT
-
-
-@needs_z3
-def test_inconclusive_solver_is_unknown(monkeypatch):
-    binding = LocalSATBinding(binding_ref="candidate", admitted=True, rlimit=1)
-
-    def hard(_law_ir, z3m):
-        xs = [z3m.Int(f"p{i}") for i in range(9)]
-        return [z3m.And(x >= 0, x <= 7) for x in xs] + [z3m.Distinct(*xs)]
-
-    v = laws_validator(binding, hard)(_laws_solver(), {"law_ir": {}})
-    assert v.result == UNKNOWN
-    assert v.unknown_reason == SOLVER_INCONCLUSIVE
+def test_the_stage_takes_its_most_severe_law():
+    binding = authority.unadmitted_qualified_binding()
+    passing = door_law()
+    failing = authority.foundation("positive/state_fence_001.law_ir.yaml")
+    capped = authority.foundation("positive/l9_revision_001.law_ir.yaml")
+    assert _stage(binding, passing).result == PASS
+    assert _stage(binding, passing, capped).unknown_reason == LAW_RESULT_CEILING
+    assert _stage(binding, passing, capped, failing).result == FAIL
+    assert _stage(binding, failing, {}).result == INVALID
 
 
 def test_binding_realizes_only_a_satisfiability_solver():
     ports = resolve_solver_profile(*_docs()).for_stage("ports")
-    binding = LocalSATBinding(binding_ref="candidate", admitted=True)
     with pytest.raises(InvalidRequest):
-        laws_validator(binding, _consistent)(ports, {"law_ir": {}})
-
-
-def test_binding_is_validation_only():
-    binding = LocalSATBinding(
-        binding_ref="candidate", admitted=True, validation_binding_only=False
-    )
-    with pytest.raises(InvalidRequest):
-        laws_validator(binding, _consistent)(_laws_solver(), {"law_ir": {}})
+        laws_validator(_admitted_binding(), SCHEMA)(
+            ports, {"law_documents": [door_law()]}
+        )
 
 
 # --- registry ---------------------------------------------------------------------------------
@@ -216,13 +595,105 @@ def test_binding_is_validation_only():
 
 def test_stage_7_registers_only_under_the_profile_solver_and_only_when_supplied():
     profiles, catalog = _docs()
-    laws_ref = _laws_solver().solver_ref
+    laws_ref = authority.laws_solver().solver_ref
     assert laws_ref not in build_registry(profiles, catalog).registered()
     registry = build_registry(profiles, catalog, local_sat=LocalSATBinding())
     assert laws_ref in registry.registered()
-    v = registry.judge("laws", {"law_ir": {}})
+    v = registry.judge("laws", {"law_documents": [door_law()]})
     assert v.validator_or_solver_ref == laws_ref
     assert v.unknown_reason == BINDING_UNADMITTED
+
+
+def _source(path):
+    raw = path.read_bytes()
+    return {
+        "path": str(path),
+        "source_revision": SOLVER_PROFILE_AUTHORITY_REVISION,
+        "blob_sha": hashlib.sha1(
+            b"blob %d\0" % len(raw) + raw, usedforsecurity=False
+        ).hexdigest(),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "semantic_digest": digest(yaml.safe_load(raw)),
+    }
+
+
+def _lock(monkeypatch, *names):
+    """A lock carrying the named Foundation sources at the admitted revision, by exact bytes."""
+    schema = authority.FOUNDATION / "semantics" / LAW_IR_SCHEMA
+    monkeypatch.setitem(
+        compiler_module._CANONICAL_CATALOG_PINS,
+        LAW_IR_SCHEMA,
+        (
+            "l9.schema/law-ir@1",
+            authority.BLOBS[f"semantics/{LAW_IR_SCHEMA}"],
+            digest(SCHEMA),
+        ),
+    )
+    paths = {
+        COMPILATION_PROFILES: FIXTURES / COMPILATION_PROFILES,
+        SOLVER_CATALOG: FIXTURES / SOLVER_CATALOG,
+        "binding_catalog.yaml": authority.ADMITTED_BINDING_CATALOG,
+        LAW_IR_SCHEMA: schema,
+    }
+    sources = {name: _source(paths[name]) for name in names}
+    return {"authority": {"current_global_sources": sources}}
+
+
+STAGE_CATALOGS = (COMPILATION_PROFILES, SOLVER_CATALOG)
+
+
+def test_the_lock_supplies_the_binding_and_a_product_without_laws_stays_unknown(
+    monkeypatch,
+):
+    lock = _lock(monkeypatch, *STAGE_CATALOGS, "binding_catalog.yaml", LAW_IR_SCHEMA)
+    registry = registry_from_lock(lock, ROOT)
+    verdicts = judge_product_build(registry, gate={}, conformance_record={})
+    assert [v.stage_id for v in verdicts] == list(CANONICAL_STAGE_IDS)
+    laws = verdicts[CANONICAL_STAGE_IDS.index("laws")]
+    assert (laws.result, laws.unknown_reason) == (UNKNOWN, INPUTS_UNRESOLVED)
+    assert laws.evidence["binding"]["binding_ref"] == authority.BINDING_REF
+    assert laws.evidence["binding"]["qualification"]["status"] == (
+        "incompatible_until_resolved"
+    )
+
+
+@needs_z3
+def test_no_lock_makes_production_take_a_qualified_binding(monkeypatch, tmp_path):
+    names = (*STAGE_CATALOGS, "binding_catalog.yaml", LAW_IR_SCHEMA)
+
+    def judged(lock):
+        return judge_product_build(
+            registry_from_lock(lock, ROOT),
+            gate={},
+            conformance_record={},
+            law_documents=[door_law()],
+        )[CANONICAL_STAGE_IDS.index("laws")]
+
+    lock = _lock(monkeypatch, *names)
+    v = judged(lock)
+    assert (v.result, v.unknown_reason) == (UNKNOWN, BINDING_CAPABILITY_UNKNOWN)
+    # The TEST-ONLY catalog, locked under its own true coordinates, is not the compiler's pin.
+    qualified = tmp_path / "binding_catalog.yaml"
+    qualified.write_text(yaml.safe_dump(authority.unadmitted_qualified_catalog()))
+    lock["authority"]["current_global_sources"]["binding_catalog.yaml"] = _source(
+        qualified
+    )
+    assert judged(lock).unknown_reason == SOLVER_UNREGISTERED
+
+
+def test_a_lock_without_the_law_sources_says_so(monkeypatch):
+    laws = CANONICAL_STAGE_IDS.index("laws")
+    for names, reason in (
+        (STAGE_CATALOGS, SOLVER_UNREGISTERED),
+        ((*STAGE_CATALOGS, "binding_catalog.yaml"), INPUTS_UNRESOLVED),
+    ):
+        v = judge_product_build(
+            registry_from_lock(_lock(monkeypatch, *names), ROOT),
+            gate={},
+            conformance_record={},
+            law_documents=[door_law()],
+        )[laws]
+        assert (v.result, v.unknown_reason) == (UNKNOWN, reason)
 
 
 def test_binding_module_names_no_solver_id():

@@ -1,0 +1,339 @@
+# Candidate specimen (MI-ACTIVATION Lane B, B1-i). A formalization of the owner-authored law STATE-FENCE-001
+# (Quantum-L9/l9-state). Not admitted, not owner-reviewed, never authority over the owner law.
+# Two transitions share one variable declaration: fence.intended follows the owner's claim guard order; fence.weakened
+# differs ONLY in branch g_stale, which accepts any previously issued fence instead of the current one.
+schema: l9.law-ir/v1
+law:
+  ref: STATE-FENCE-001
+  owner: Quantum-L9/l9-state
+  statement: Fence lineage is monotonic and stale claims never authorize mutation.
+  source:
+    artifact: invariants.yaml
+    locator: invariants[id=STATE-FENCE-001]
+    revision: 54d9eead304c1ed0d69ae85538a73cb2625e5589
+    digest: sha256:656b0f902606f3a90e40b3b2df555f47dd9abb56ac65ea88ecde3cef9eb143f5
+  supporting:
+  - artifact: contracts/STATE_OPERATION_SEMANTICS.yaml
+    locator: claims
+    revision: 54d9eead304c1ed0d69ae85538a73cb2625e5589
+    digest: sha256:9a559d6677b8ef137c3ea8d5e272deaa4b2324305233bb9adc82bd56f6fbcabb
+  - artifact: contracts/STATE_OPERATION_SEMANTICS.yaml
+    locator: guards
+    revision: 54d9eead304c1ed0d69ae85538a73cb2625e5589
+    digest: sha256:e9bead05369024525c8a0513282f4507f27d9eea9340bc3480fdd2b4a61fee72
+  obligations:
+  - id: o1_fence_monotonic
+    text: Fence lineage is monotonic - the highest issued fence never decreases.
+    realized_by: [invariant:fence_never_decreases, query:q_preserve_intended, query:q_reach_intended]
+  - id: o2_claim_issues_next_fence
+    text: claim sets fencing_token = highest_fence + 1 (claims.fence).
+    realized_by: [invariant:claim_issues_next_fence, transition:fence.intended/branch:c_grant]
+  - id: o3_renew_release_keep_fence
+    text: renew keeps the token; release keeps highest_fence (claims.fence).
+    realized_by: [transition:fence.intended/branch:a_release, transition:fence.intended/otherwise, invariant:fence_never_decreases]
+  - id: o4_stale_never_authorizes
+    text: A stale claim (a fencing token other than the current claim's) never authorizes mutation.
+    realized_by: [invariant:stale_claim_never_authorizes_mutation, transition:fence.intended/branch:g_stale, query:q_preserve_intended, query:q_reach_intended, query:q_preserve_weakened, query:q_reach_weakened, query:q_refine_weakened_in_intended]
+  - id: o5_expired_never_authorizes
+    text: An expired claim neither blocks claimless writes nor authorizes fenced writes (claims.expiry).
+    realized_by: [transition:fence.intended/branch:g_expired, unresolved:u_storage_clock, unresolved:u_claimless_write]
+  - id: o6_fence_state_coherent
+    text: The current claim's fence never exceeds the lineage's highest fence, and an active claim holds it.
+    realized_by: [invariant:current_fence_le_highest, invariant:active_claim_holds_highest_fence, query:q_initial]
+authority:
+  authority_revision: Quantum-L9/.github@56e0bb2570e32f45c9df3828348212e1e48f4dcd
+  compilation_profile_ref: l9.compilation/product-build@1
+  stage: laws
+sorts:
+- id: action_t
+  kind: enum
+  values: [claim, write, renew, release]
+- id: status_t
+  kind: enum
+  values: [claimed, committed, renewed, released, conflict, refused]
+- id: reason_t
+  kind: enum
+  values: [none, claim_active, claim_not_found, claim_stale_fence, claim_holder_mismatch, claim_expired]
+variables:
+- {name: highest_fence, sort: int, role: state, bounds: {min: 0, max: 6}}
+- {name: current_fence, sort: int, role: state, bounds: {min: 0, max: 6}}
+- {name: claim_active, sort: bool, role: state}
+- {name: revision, sort: int, role: state, bounds: {min: 0, max: 6}}
+- {name: action, sort: action_t, role: input}
+- {name: presented_fence, sort: int, role: input, bounds: {min: 0, max: 6}}
+- {name: principal_is_holder, sort: bool, role: input}
+- {name: claim_expired, sort: bool, role: input}
+- {name: status, sort: status_t, role: observation}
+- {name: reason, sort: reason_t, role: observation}
+initial:
+  op: and
+  args:
+  - {op: eq, args: [{var: highest_fence}, {const: 0}]}
+  - {op: eq, args: [{var: current_fence}, {const: 0}]}
+  - {op: not, args: [{var: claim_active}]}
+  - {op: eq, args: [{var: revision}, {const: 0}]}
+invariants:
+- id: current_fence_le_highest
+  kind: state
+  expr: {op: le, args: [{var: current_fence}, {var: highest_fence}]}
+- id: active_claim_holds_highest_fence
+  kind: state
+  expr:
+    op: implies
+    args:
+    - {var: claim_active}
+    - op: and
+      args:
+      - {op: eq, args: [{var: current_fence}, {var: highest_fence}]}
+      - {op: ge, args: [{var: current_fence}, {const: 1}]}
+- id: fence_never_decreases
+  kind: step
+  expr: {op: ge, args: [{var: highest_fence, at: post}, {var: highest_fence, at: pre}]}
+- id: claim_issues_next_fence
+  kind: step
+  expr:
+    op: implies
+    args:
+    - {op: eq, args: [{var: status}, {sym: claimed, sort: status_t}]}
+    - op: and
+      args:
+      - {op: eq, args: [{var: highest_fence, at: post}, {op: add, args: [{var: highest_fence, at: pre}, {const: 1}]}]}
+      - {op: eq, args: [{var: current_fence, at: post}, {var: highest_fence, at: post}]}
+- id: stale_claim_never_authorizes_mutation
+  kind: step
+  expr:
+    op: implies
+    args:
+    - op: and
+      args:
+      - {op: eq, args: [{var: action}, {sym: write, sort: action_t}]}
+      - {op: ne, args: [{var: presented_fence}, {var: current_fence, at: pre}]}
+    - op: and
+      args:
+      - {op: eq, args: [{var: revision, at: post}, {var: revision, at: pre}]}
+      - {op: ne, args: [{var: status}, {sym: committed, sort: status_t}]}
+transitions:
+- id: fence.intended
+  branches:
+  - id: c_active
+    guard:
+      op: and
+      args:
+      - {op: eq, args: [{var: action}, {sym: claim, sort: action_t}]}
+      - {var: claim_active, at: pre}
+      - {op: not, args: [{var: claim_expired}]}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: conflict, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_active, sort: reason_t}}
+  - id: c_grant
+    guard: {op: eq, args: [{var: action}, {sym: claim, sort: action_t}]}
+    updates:
+    - {target: highest_fence, value: {op: add, args: [{var: highest_fence, at: pre}, {const: 1}]}}
+    - {target: current_fence, value: {op: add, args: [{var: highest_fence, at: pre}, {const: 1}]}}
+    - {target: claim_active, value: {const: true}}
+    frame: [revision]
+    observations:
+    - {order: 1, target: status, value: {sym: claimed, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: none, sort: reason_t}}
+  - id: g_lineage
+    guard: {op: eq, args: [{var: highest_fence, at: pre}, {const: 0}]}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: conflict, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_not_found, sort: reason_t}}
+  - id: g_stale
+    guard: {op: ne, args: [{var: presented_fence}, {var: current_fence, at: pre}]}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: conflict, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_stale_fence, sort: reason_t}}
+  - id: g_holder
+    guard: {op: not, args: [{var: principal_is_holder}]}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: refused, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_holder_mismatch, sort: reason_t}}
+  - id: g_inactive
+    guard: {op: not, args: [{var: claim_active, at: pre}]}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: conflict, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_not_found, sort: reason_t}}
+  - id: g_expired
+    guard: {var: claim_expired}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: conflict, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_expired, sort: reason_t}}
+  - id: a_write
+    guard: {op: eq, args: [{var: action}, {sym: write, sort: action_t}]}
+    updates:
+    - {target: revision, value: {op: add, args: [{var: revision, at: pre}, {const: 1}]}}
+    frame: [highest_fence, current_fence, claim_active]
+    observations:
+    - {order: 1, target: status, value: {sym: committed, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: none, sort: reason_t}}
+  - id: a_release
+    guard: {op: eq, args: [{var: action}, {sym: release, sort: action_t}]}
+    updates:
+    - {target: claim_active, value: {const: false}}
+    frame: [highest_fence, current_fence, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: released, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: none, sort: reason_t}}
+  otherwise:
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: renewed, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: none, sort: reason_t}}
+- id: fence.weakened
+  branches:
+  - id: c_active
+    guard:
+      op: and
+      args:
+      - {op: eq, args: [{var: action}, {sym: claim, sort: action_t}]}
+      - {var: claim_active, at: pre}
+      - {op: not, args: [{var: claim_expired}]}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: conflict, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_active, sort: reason_t}}
+  - id: c_grant
+    guard: {op: eq, args: [{var: action}, {sym: claim, sort: action_t}]}
+    updates:
+    - {target: highest_fence, value: {op: add, args: [{var: highest_fence, at: pre}, {const: 1}]}}
+    - {target: current_fence, value: {op: add, args: [{var: highest_fence, at: pre}, {const: 1}]}}
+    - {target: claim_active, value: {const: true}}
+    frame: [revision]
+    observations:
+    - {order: 1, target: status, value: {sym: claimed, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: none, sort: reason_t}}
+  - id: g_lineage
+    guard: {op: eq, args: [{var: highest_fence, at: pre}, {const: 0}]}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: conflict, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_not_found, sort: reason_t}}
+  - id: g_stale
+    # WEAKENED: rejects only a fence that was never issued, so a superseded fence is accepted.
+    guard: {op: gt, args: [{var: presented_fence}, {var: highest_fence, at: pre}]}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: conflict, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_stale_fence, sort: reason_t}}
+  - id: g_holder
+    guard: {op: not, args: [{var: principal_is_holder}]}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: refused, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_holder_mismatch, sort: reason_t}}
+  - id: g_inactive
+    guard: {op: not, args: [{var: claim_active, at: pre}]}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: conflict, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_not_found, sort: reason_t}}
+  - id: g_expired
+    guard: {var: claim_expired}
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: conflict, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: claim_expired, sort: reason_t}}
+  - id: a_write
+    guard: {op: eq, args: [{var: action}, {sym: write, sort: action_t}]}
+    updates:
+    - {target: revision, value: {op: add, args: [{var: revision, at: pre}, {const: 1}]}}
+    frame: [highest_fence, current_fence, claim_active]
+    observations:
+    - {order: 1, target: status, value: {sym: committed, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: none, sort: reason_t}}
+  - id: a_release
+    guard: {op: eq, args: [{var: action}, {sym: release, sort: action_t}]}
+    updates:
+    - {target: claim_active, value: {const: false}}
+    frame: [highest_fence, current_fence, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: released, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: none, sort: reason_t}}
+  otherwise:
+    updates: []
+    frame: [highest_fence, current_fence, claim_active, revision]
+    observations:
+    - {order: 1, target: status, value: {sym: renewed, sort: status_t}}
+    - {order: 2, target: reason, value: {sym: none, sort: reason_t}}
+queries:
+- {id: q_consistency_intended, kind: consistency, transition: fence.intended, assume: [current_fence_le_highest, active_claim_holds_highest_fence]}
+- {id: q_consistency_weakened, kind: consistency, transition: fence.weakened, assume: [current_fence_le_highest, active_claim_holds_highest_fence]}
+- {id: q_initial, kind: initial_invariant, invariants: [current_fence_le_highest, active_claim_holds_highest_fence]}
+- id: q_preserve_intended
+  kind: inductive_preservation
+  transition: fence.intended
+  invariants: [current_fence_le_highest, active_claim_holds_highest_fence, fence_never_decreases, claim_issues_next_fence, stale_claim_never_authorizes_mutation]
+  assume: [current_fence_le_highest, active_claim_holds_highest_fence]
+- id: q_preserve_weakened
+  kind: inductive_preservation
+  transition: fence.weakened
+  invariants: [stale_claim_never_authorizes_mutation]
+  assume: [current_fence_le_highest, active_claim_holds_highest_fence]
+- {id: q_reach_intended, kind: bounded_reachability, transition: fence.intended, k: 4, invariants: [fence_never_decreases, stale_claim_never_authorizes_mutation]}
+- {id: q_reach_weakened, kind: bounded_reachability, transition: fence.weakened, k: 4, invariants: [stale_claim_never_authorizes_mutation]}
+- {id: q_refine_weakened_in_intended, kind: refinement, concrete: fence.weakened, abstract: fence.intended, assume: [current_fence_le_highest, active_claim_holds_highest_fence]}
+unresolved:
+- id: u_storage_clock
+  reason: external_time_authority
+  locator: contracts/STATE_OPERATION_SEMANTICS.yaml#claims.time_authority
+  obligation: o5_expired_never_authorizes
+  statement: Expiry is decided by the storage-authoritative clock. The model takes claim_expired as a free input
+    per step, so it covers every expiry outcome but not the relation between ttl_seconds and time.
+- id: u_holder_identity
+  reason: identity_semantics
+  locator: contracts/STATE_OPERATION_SEMANTICS.yaml#guards.claim_guard.claimed_request
+  statement: Holder identity (holder_ref equals principal) is abstracted as the free Boolean input
+    principal_is_holder; principal and holder references are not modelled.
+- id: u_claimless_write
+  reason: not_modelled_in_this_revision
+  locator: contracts/STATE_OPERATION_SEMANTICS.yaml#guards.claim_guard.claimless_request
+  obligation: o5_expired_never_authorizes
+  statement: Writes without a claim (CLAIM_REQUIRED when an active unexpired claim exists) are not modelled; every
+    modelled write presents a fence.
+- id: u_other_transition_guards
+  reason: other_owner_law
+  locator: contracts/STATE_OPERATION_SEMANTICS.yaml#guards.state.transition
+  statement: Object existence, lifecycle, revision, state-digest and schema guards that precede the claim guard are
+    governed by other State laws (STATE-REV-001, STATE-SCHEMA-001 and others) and are not modelled; the model
+    assumes they pass.
+- id: u_scope_authorization
+  reason: other_owner_law
+  locator: contracts/STATE_OPERATION_SEMANTICS.yaml#claims.claims_do_not_grant_authority
+  statement: A claim never substitutes for scope authorization (STATE-CLAIM-001); not modelled.
+- id: u_bounded_counters
+  reason: unbounded_domain
+  locator: invariants.yaml#STATE-FENCE-001
+  obligation: o1_fence_monotonic
+  statement: Fences and revisions are unbounded in the owner law; the model bounds them to 0..6. A step that would
+    exceed a bound is outside the bounded model, so results hold within these bounds only.
+- id: u_ttl_and_erasure
+  reason: not_modelled_in_this_revision
+  locator: contracts/STATE_OPERATION_SEMANTICS.yaml#claims
+  statement: ttl_seconds range, erased-object refusal (OBJECT_ERASED) and tombstoned-object claimability are not
+    modelled.
+provenance:
+  ir_transition: {from: l9.contract-ir/v1, to: l9.law-ir/v1}
+  operations: [derivation, formalization]
+  authoring: candidate_formalization
+law_ir_digest: sha256:b3f8c94e313cb6038a5fb0a66c52fb8b90bea3009320f40b4208bea97b72335c
