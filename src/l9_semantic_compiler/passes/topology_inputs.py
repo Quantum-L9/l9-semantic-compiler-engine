@@ -479,7 +479,7 @@ class _Providers:
             entry.get("provider") if isinstance(entry, Mapping) else entry
             for entry in _list(value)
         )
-        return [name for name in names if _text(name)]
+        return [name for name in names if isinstance(name, str) and _text(name)]
 
     def _provider_list(self, value: Any) -> set[str | None]:
         return {_name(name) for name in self._given_names(value)}

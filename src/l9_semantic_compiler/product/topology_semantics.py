@@ -106,10 +106,12 @@ class _TopologyKeys(_StrictLoader):
     """The strict loader of the operating rules, which hold no merge key; a topology may."""
 
 
+def _plain_key(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> str:
+    return str(loader.construct_scalar(node))
+
+
 for _tag in ("tag:yaml.org,2002:merge", "tag:yaml.org,2002:value"):
-    _TopologyKeys.add_constructor(
-        _tag, lambda loader, node: str(loader.construct_scalar(node))
-    )
+    _TopologyKeys.add_constructor(_tag, _plain_key)
 
 
 def require_unrepeated_keys(path: Any) -> None:
