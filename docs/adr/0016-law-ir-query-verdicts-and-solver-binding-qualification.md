@@ -39,8 +39,8 @@ Semantic Foundation v3.62.0 (`218057b0`).
    a vendor basis and citations, recorded the way `l9.binding/provider/mongodb@1` records a fact, and
    a runtime qualification that was executed and passed. The basis is `vendor_statement`, or
    `inference_from_vendor_statements` with its `inference`; every citation has an `https` URL and a
-   quote. The entry must also name the version and an artifact digest the compiler pins.
-   Anything else is a named gap.
+   quote. The entry must also name the version and an artifact digest the compiler pins,
+   and that artifact must be the solver installed here (decision 9). Anything else is a named gap.
 5. **An unqualified binding narrows every query and law result to `unknown`**, with the typed reason
    `binding_capability_unknown` or `binding_provider_unresolved`. The solver still runs. Its raw
    answers and models are recorded as evidence and decide nothing.
@@ -65,6 +65,17 @@ Semantic Foundation v3.62.0 (`218057b0`).
    A source digest that differs, and a record or artifact that is missing at the revision, make the
    law `unknown`, not `invalid`: `law_result` gives them no result of their own, so its "Otherwise
    UNKNOWN" applies. A `fail` stays `fail`.
+
+9. **The named artifact is compared with the installed solver, by its files.** Neither the version
+   string nor the installed metadata can do it: all nine locked artifacts have one version, the
+   installer writes `RECORD`, and nothing installed names the wheel's digest. The compiler records,
+   for each locked wheel, a digest of its package files, computed from the wheel. At run time it
+   digests the installed package files and asks the dynamic loader which file the solver's functions
+   came from, because z3 looks for its library in the working directory first. The gap
+   `provider_artifact_is_not_shown_to_be_the_installed_solver` remains for another platform's wheel,
+   a build of the source archive, changed, missing or extra files, a library from elsewhere, and a
+   platform without `dladdr` (Windows). What this does not show: that no code changed the solver in
+   memory after it was loaded. The files are read only for an entry that names a locked artifact.
 
 ## Consequences
 

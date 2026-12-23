@@ -24,16 +24,21 @@ Determinism: each query runs in a fresh solver context with a fixed ``random_see
 deterministic resource limit (``rlimit``), never a wall-clock timeout.
 
 The ``z3`` module is imported lazily and only at the pinned distribution version; the core
-compiler does not depend on it (optional extra ``solver``).
+compiler does not depend on it (optional extra ``solver``). An entry that names an artifact qualifies
+only where that artifact's files are the installed ones (:func:`installed_artifact`).
 """
 
 from __future__ import annotations
 
+import ctypes
 import importlib
 import importlib.metadata
+import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 from typing import Any
 
 from .canonical import digest, digest_bytes
@@ -73,21 +78,38 @@ from .solver_profile import (
 
 Z3_DISTRIBUTION = "z3-solver"
 Z3_PINNED_VERSION = "5.5.0.0"
-# The wheels requirements.txt pins for that version. The binding's pin_rule: the provider is pinned
+# The artifacts requirements.txt pins for that version, each with the digest of its package files
+# (``_contents``), computed from the artifact itself. The binding's pin_rule: the provider is pinned
 # by exact version and artifact digest in the compiler's own lock before the binding is selectable.
-Z3_PINNED_ARTIFACT_DIGESTS = frozenset(
-    {
-        "sha256:239cde079c115b0ae0cc5fea8c1d4e03c2ed769730080465ee8ae0a94205af1f",
-        "sha256:671188afcc1f551c7ca6001e33be5ba5ffeafe1c99aeb592bda8cb8dd54d989a",
-        "sha256:9dcffbd8f18f12307611d484d37eb562dacb2c7bb2df3fedbc93e9c61ed1c915",
-        "sha256:a48f023c77cbd15a9b1a91289e72a4cf186670478a06434e1bc77c98c76b2374",
-        "sha256:bbd26dcdadf3e40f234fa51680298602831746741edb5346a55b6ee898d2834a",
-        "sha256:c5b8e9128dc835a341ab603541e8439af2c8643ee90900f77dc37e8edd6442f4",
-        "sha256:da263914d924fae7893d4c85a6fcecfe5fd114a6db44919d38ed7b7ff7efef5c",
-        "sha256:e891d3a0e31f5899d3beed8345b4565787cb59d9e2bb205ec86a776674096e89",
-        "sha256:fd14a8733748c4e5a6f8aa458ab592753436c97ee0900a17bcfd6f618bc7d060",
-    }
-)
+# None is the source archive: what a build of it installs is not known here.
+Z3_PINNED_ARTIFACTS: dict[str, str | None] = {
+    "sha256:239cde079c115b0ae0cc5fea8c1d4e03c2ed769730080465ee8ae0a94205af1f": (  # linux riscv64
+        "sha256:67df393c2826d61cb869cbfe7a5db0265fde42166589516ad6ca83b8c6adf3ea"
+    ),
+    "sha256:671188afcc1f551c7ca6001e33be5ba5ffeafe1c99aeb592bda8cb8dd54d989a": (  # win32
+        "sha256:5644d2acd19403c99be2fe2b55970d4f057d66ddb307ed056e861ce7a6b4ad7c"
+    ),
+    "sha256:9dcffbd8f18f12307611d484d37eb562dacb2c7bb2df3fedbc93e9c61ed1c915": None,
+    "sha256:a48f023c77cbd15a9b1a91289e72a4cf186670478a06434e1bc77c98c76b2374": (  # macos x86_64
+        "sha256:f9d99cf54cb073ac7cc9ec00e58c14c05433aa2d905ff76fde5c7b7b9d87780c"
+    ),
+    "sha256:bbd26dcdadf3e40f234fa51680298602831746741edb5346a55b6ee898d2834a": (  # win arm64
+        "sha256:67b9c4b9db2576342a7ca97171925fba894003ee9540767cd219ff5ad0aeb66b"
+    ),
+    "sha256:c5b8e9128dc835a341ab603541e8439af2c8643ee90900f77dc37e8edd6442f4": (  # linux aarch64
+        "sha256:e5ba04da24d4b60a173b4033a2f8436e012da0e9bec45b90ee7eb66adb20ea42"
+    ),
+    "sha256:da263914d924fae7893d4c85a6fcecfe5fd114a6db44919d38ed7b7ff7efef5c": (  # win amd64
+        "sha256:3fca775270674b09920b6e4849247eaeb3909c9af7128a2cd64f63a30b893ffb"
+    ),
+    "sha256:e891d3a0e31f5899d3beed8345b4565787cb59d9e2bb205ec86a776674096e89": (  # macos arm64
+        "sha256:280973899959230a9f034390fb6218d5f6f3b3eca6af99184b4905b7459bb075"
+    ),
+    "sha256:fd14a8733748c4e5a6f8aa458ab592753436c97ee0900a17bcfd6f618bc7d060": (  # linux x86_64
+        "sha256:a4def52932b7c93eb13480066e2e1c4d2aa5fa2481c21fdb22310c33941dabe8"
+    ),
+}
+Z3_PINNED_ARTIFACT_DIGESTS = frozenset(Z3_PINNED_ARTIFACTS)
 SATISFIABILITY_CLASS = "satisfiability"
 # Deterministic work bound (z3 resource units) per query. A query that needs more is unknown.
 DEFAULT_RLIMIT = 50_000_000
@@ -273,16 +295,9 @@ class LocalSATBinding:
                     else "provider_version_is_not_the_compiler_pin",
                 }
             )
-        artifact = self._provider().get("artifact_digest")
-        if artifact not in Z3_PINNED_ARTIFACT_DIGESTS:
-            out.append(
-                {
-                    "subject": "provider.artifact_digest",
-                    "gap": "provider_artifact_digest_unresolved"
-                    if artifact is None
-                    else "provider_artifact_digest_is_not_in_the_compiler_lock",
-                }
-            )
+        gap = _artifact_gap(self._provider().get("artifact_digest"))
+        if gap is not None:
+            out.append({"subject": "provider.artifact_digest", "gap": gap})
         return out
 
     def unqualified_reason(self) -> str | None:
@@ -369,6 +384,17 @@ def _capability_gap(fact: Mapping[str, Any]) -> str | None:
     return None
 
 
+def _artifact_gap(artifact: Any) -> str | None:
+    """Why *artifact* is not shown to be the solver that answers here, or None."""
+    if artifact is None:
+        return "provider_artifact_digest_unresolved"
+    if not isinstance(artifact, str) or artifact not in Z3_PINNED_ARTIFACTS:
+        return "provider_artifact_digest_is_not_in_the_compiler_lock"
+    if artifact != installed_artifact():
+        return "provider_artifact_is_not_shown_to_be_the_installed_solver"
+    return None
+
+
 def _entry_problems(entry: Mapping[str, Any], solver: StageSolver) -> list[str]:
     expected = {
         "class": "validation",
@@ -432,6 +458,68 @@ def z3_module() -> Any | None:
         return importlib.import_module("z3")
     except ImportError:
         return None
+
+
+def installed_artifact() -> str | None:
+    """The pinned artifact the solver in this process came from, or None when that is not shown.
+
+    The version string names all nine artifacts, and the installer writes the installed metadata.
+    So the package files themselves are compared with the artifact's. The loaded library must be one
+    of them: z3 looks in the working directory before its own package.
+    """
+    z3 = z3_module()
+    if z3 is None:
+        return None
+    package = Path(z3.__file__).parent.resolve()
+    library = _loaded_library(z3)
+    if library is None or library.parent.resolve() != package / "lib":
+        return None
+    return _artifact_of(package)
+
+
+class _SymbolInfo(ctypes.Structure):
+    """``Dl_info`` of dladdr(3)."""
+
+    _fields_ = [
+        ("file", ctypes.c_char_p),
+        ("base", ctypes.c_void_p),
+        ("symbol", ctypes.c_char_p),
+        ("address", ctypes.c_void_p),
+    ]
+
+
+def _loaded_library(z3: Any) -> Path | None:
+    """The file z3's functions were loaded from, or None where the platform does not say."""
+    try:
+        dladdr = ctypes.CDLL(None).dladdr
+    except (AttributeError, OSError, TypeError):  # no POSIX dynamic loader
+        return None
+    info = _SymbolInfo()
+    # The wrappers of the pinned version hold the library's own function here.
+    function = ctypes.cast(z3.z3core.Z3_mk_solver.__defaults__[0].f, ctypes.c_void_p)
+    if not dladdr(function, ctypes.byref(info)) or not info.file:
+        return None
+    return Path(os.fsdecode(info.file))
+
+
+@cache
+def _artifact_of(package: Path) -> str | None:
+    files = {
+        file.relative_to(package): file for file in package.rglob("*") if file.is_file()
+    }
+    found = _contents(
+        {
+            f"z3/{name.as_posix()}": file.read_bytes()
+            for name, file in files.items()
+            if "__pycache__" not in name.parts
+        }
+    )
+    return next((a for a, c in Z3_PINNED_ARTIFACTS.items() if c == found), None)
+
+
+def _contents(files: Mapping[str, bytes]) -> str:
+    """The digest of package files by name, the same from a wheel as from its installation."""
+    return digest({name: digest_bytes(raw) for name, raw in files.items()})
 
 
 def check_satisfiable(

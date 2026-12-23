@@ -20,9 +20,9 @@ from typing import Any
 import yaml
 
 from l9_semantic_compiler.engine.local_sat import (
-    Z3_PINNED_ARTIFACT_DIGESTS,
     Z3_PINNED_VERSION,
     LocalSATBinding,
+    installed_artifact,
 )
 from l9_semantic_compiler.engine.solver_profile import (
     StageSolver,
@@ -126,7 +126,8 @@ def entry_of(catalog: dict) -> dict:
 def unadmitted_qualified_catalog() -> dict:
     """TEST-ONLY. The admitted catalog with invented qualification facts, so verdicts are testable.
 
-    No Foundation revision states these facts. Production reads the binding only from the lock's
+    No Foundation revision states these facts. The one that is real is the artifact: it is the wheel
+    installed here, because an entry that names another never qualifies. Production reads the binding only from the lock's
     pinned bytes (``stage_validation.registry_from_lock``), whose digest this document never has.
     """
     catalog = admitted_catalog()
@@ -143,7 +144,7 @@ def unadmitted_qualified_catalog() -> dict:
         }
     entry["provider"] |= {
         "version": Z3_PINNED_VERSION,
-        "artifact_digest": min(Z3_PINNED_ARTIFACT_DIGESTS),
+        "artifact_digest": installed_artifact(),
     }
     return catalog
 

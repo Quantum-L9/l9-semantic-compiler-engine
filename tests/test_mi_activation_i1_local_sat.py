@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -38,6 +40,7 @@ from l9_semantic_compiler.engine.local_sat import (
     Z3_PINNED_VERSION,
     LocalSATBinding,
     check_satisfiable,
+    installed_artifact,
     judge_law,
     laws_validator,
     query_result,
@@ -147,6 +150,51 @@ def test_the_solver_extra_is_installed_where_the_suite_runs():
     assert z3 is not None, (
         f"z3-solver=={Z3_PINNED_VERSION} must be installed (pip install -e '.[dev,solver]')"
     )
+
+
+@needs_z3
+def test_the_installed_artifact_is_shown_by_its_files_not_by_its_version(tmp_path):
+    artifact = installed_artifact()
+    assert artifact in Z3_PINNED_ARTIFACT_DIGESTS
+    installed = Path(z3.__file__).parent
+    copied = tmp_path / "same" / "z3"
+    shutil.copytree(installed, copied)
+    assert local_sat._artifact_of(copied) == artifact
+    for name, change in (
+        ("edited", lambda p: (p / "z3printer.py").write_bytes(b"# edited\n")),
+        ("extra", lambda p: (p / "lib" / "extra.so").write_bytes(b"")),
+        ("missing", lambda p: (p / "z3util.py").unlink()),
+    ):
+        other = tmp_path / name / "z3"
+        shutil.copytree(installed, other, copy_function=os.link)
+        if name == "edited":
+            (other / "z3printer.py").unlink()
+        change(other)
+        assert local_sat._artifact_of(other) is None, name
+
+
+@needs_z3
+def test_a_library_from_the_working_directory_is_not_the_installed_artifact(tmp_path):
+    """z3 looks there before its own package, and nothing about the version string changes."""
+    probe = (
+        "from l9_semantic_compiler.engine import local_sat; "
+        "print(local_sat.z3_module() is not None, local_sat.installed_artifact())"
+    )
+
+    def shown() -> list[str]:
+        out = subprocess.run(
+            [sys.executable, "-c", probe],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=tmp_path,
+        )
+        return out.stdout.split()
+
+    assert shown() == ["True", installed_artifact()]
+    for library in (Path(z3.__file__).parent / "lib").iterdir():
+        shutil.copy(library, tmp_path)
+    assert shown() == ["True", "None"]
 
 
 def test_the_core_compiler_never_imports_z3():
@@ -311,11 +359,23 @@ def test_an_inferred_fact_that_states_its_inference_is_a_vendor_basis():
             "provider_artifact_digest_unresolved",
             BINDING_PROVIDER_UNRESOLVED,
         ),
-        (
-            lambda e: e["provider"].update(artifact_digest="sha256:" + "0" * 64),
-            "provider_artifact_digest_is_not_in_the_compiler_lock",
-            BINDING_PROVIDER_UNRESOLVED,
-        ),
+        *[
+            (
+                lambda e, value=value: e["provider"].update(artifact_digest=value),
+                "provider_artifact_digest_is_not_in_the_compiler_lock",
+                BINDING_PROVIDER_UNRESOLVED,
+            )
+            for value in ("sha256:" + "0" * 64, ["sha256:" + "0" * 64])
+        ],
+        *[
+            (
+                lambda e, value=value: e["provider"].update(artifact_digest=value),
+                "provider_artifact_is_not_shown_to_be_the_installed_solver",
+                BINDING_PROVIDER_UNRESOLVED,
+            )
+            # Every other platform's wheel, and the source archive.
+            for value in sorted(Z3_PINNED_ARTIFACT_DIGESTS - {installed_artifact()})
+        ],
     ],
 )
 @needs_z3
