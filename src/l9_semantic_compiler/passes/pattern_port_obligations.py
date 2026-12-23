@@ -9,10 +9,12 @@ the profile's three operators, generically:
 * ``forbidden_surface`` reads ``forbidden``.
 
 Only those uniform fields are consumed, and only by field name. No code path names a pattern id,
-a product, or a template. A field that is absent or not in its uniform shape yields an explicit
-``unresolved`` entry, never a default pass or an empty result (L9-UNKNOWN-001). Any other field on
-a pattern record, except the descriptive fields the ``semantic_compiler`` projection of the
-catalog excludes, is non-uniform and reported as not consumed.
+a product, or a template. A top-level field an operator reads (``structure``, ``guarantees``,
+``architecture_obligations``, ``forbidden``) that is absent or not in its uniform shape yields an
+explicit ``unresolved`` entry, never a default pass or an empty result (L9-UNKNOWN-001). The entry
+is a record and blocks no build; a declared ``structure`` need not hold all three lists. Any other
+field on a pattern record, except the descriptive fields the ``semantic_compiler`` projection of
+the catalog excludes, is non-uniform and reported as not consumed.
 
 Derivation refuses without an explicit selection (``selected_pattern_identity``) and refuses a
 selected id that the pinned catalog does not admit (``admitted_pattern``). A selection is never
@@ -107,8 +109,13 @@ _OPERATOR_FIELDS: dict[str, tuple[tuple[tuple[str, ...], str, str], ...]] = {
     ),
     "forbidden_surface": ((("forbidden",), "forbidden", "str"),),
 }
-# The fields whose absence leaves an operator or applicability UNRESOLVED (ARCH-PATTERN-004/006).
-_REQUIRED_FIELDS = {"forbidden_surface": ("forbidden",)}
+# Operator -> the top-level pattern fields it derives from. One a selected pattern does not declare
+# is listed (IR schema: "a source field the operator needs that the pattern does not declare is
+# listed in unresolved, not dropped").
+_SOURCE_FIELDS = {
+    operator: tuple(dict.fromkeys(path[0] for path, _, _ in fields))
+    for operator, fields in _OPERATOR_FIELDS.items()
+}
 _APPLICABILITY_FIELD = "preconditions"
 # Descriptive fields the catalog's semantic_compiler projection excludes; never consumed.
 _DESCRIPTIVE_FIELDS = frozenset(
@@ -434,16 +441,21 @@ def _derive_pattern(
     obligations: list[dict] = []
     unresolved: list[dict] = []
     for operator in operators:
+        for field in _SOURCE_FIELDS[operator]:
+            reason = None
+            if field not in record:
+                reason = "required_field_absent"
+            elif field == "structure" and not (
+                isinstance(record[field], Mapping)
+                and _STRUCTURE_FIELDS & set(record[field])
+            ):
+                reason = "field_not_in_uniform_shape"
+            if reason is not None:
+                unresolved.append(_unresolved(pattern_id, reason, field, operator))
         for path, kind, shape in _OPERATOR_FIELDS[operator]:
             field = ".".join(path)
             present, items = _field(record, path)
             if not present:
-                if field in _REQUIRED_FIELDS.get(operator, ()):
-                    unresolved.append(
-                        _unresolved(
-                            pattern_id, "required_field_absent", field, operator
-                        )
-                    )
                 continue
             if not isinstance(items, list):
                 unresolved.append(
@@ -567,8 +579,9 @@ def port_obligation_rule_violations(
     """The document-decidable ``semantic_rules`` of the IR schema that *ir* breaks.
 
     Read back from the catalog, not from the derivation: every obligation names a selected admitted
-    pattern, one declared item of its source field and that field's operator, ids are unique, and
-    no declared item of a selected pattern is missing from both lists.
+    pattern, one declared item of its source field and that field's operator, ids are unique, no
+    declared item of a selected pattern is missing from both lists, and every source field a selected
+    pattern does not declare is listed.
     """
     problems: list[str] = []
     index = _catalog_index(pattern_catalog)
@@ -604,6 +617,12 @@ def port_obligation_rule_violations(
     for ref in selected:
         if ref not in index:
             continue
+        problems += [
+            f"{ref}: {field} is not declared and not listed"
+            for fields in _SOURCE_FIELDS.values()
+            for field in fields
+            if field not in index[ref] and (ref, field) not in listed
+        ]
         for field in SOURCE_FIELD_OPERATORS:
             for item in _declared_items(index[ref], field):
                 if (ref, field, item) not in carried and (ref, field) not in listed:
@@ -624,11 +643,7 @@ def derivation_report(
     """What the IR has no slot for: applicability and per-operator state, compiler-owned evidence."""
     index = _catalog_index(pattern_catalog)
     obligations = ir["obligations"]
-    absent = {
-        (u["pattern_ref"], u.get("operator"))
-        for u in ir["unresolved"]
-        if u["reason"] == "required_field_absent"
-    }
+    unresolved = {(u["pattern_ref"], u.get("operator")) for u in ir["unresolved"]}
     patterns = []
     for ref in ir["selection"]["selected_pattern_refs"]:
         derived = {o["operator"] for o in obligations if o["pattern_ref"] == ref}
@@ -637,9 +652,9 @@ def derivation_report(
                 "pattern_ref": ref,
                 "applicability": _applicability(index[ref]),
                 "operators": {
-                    op: UNRESOLVED
-                    if (ref, op) in absent
-                    else ("DERIVED" if op in derived else "NONE_DECLARED")
+                    op: "DERIVED"
+                    if op in derived
+                    else (UNRESOLVED if (ref, op) in unresolved else "NONE_DECLARED")
                     for op in _OPERATOR_FIELDS
                 },
             }

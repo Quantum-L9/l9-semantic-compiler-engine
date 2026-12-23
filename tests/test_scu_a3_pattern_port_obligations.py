@@ -229,6 +229,90 @@ def test_a_pattern_without_preconditions_but_with_forbidden_is_only_applicabilit
     assert summary["operators"]["forbidden_surface"] == "DERIVED"
 
 
+# ── A source field an operator reads and the pattern does not declare is listed ─
+
+SOURCE_FIELDS = {
+    "structure": "structural_requirement",
+    "guarantees": "capability_requirement",
+    "architecture_obligations": "capability_requirement",
+    "forbidden": "forbidden_surface",
+}
+
+
+def _derive_from(catalog, pattern):
+    _, profiles = ppo.load_pinned_inputs(_lock(), ROOT, _CANONICAL_AUTHORITY_REVISION)
+    return ppo.derive_port_obligations(
+        pattern_catalog=catalog,
+        derivation_profiles=profiles,
+        selection=[pattern],
+        subject={"product_ref": "witness"},
+        authority_revision=_CANONICAL_AUTHORITY_REVISION,
+    )
+
+
+def _absent(ir):
+    return {
+        (u["pattern_ref"], u["operator"], u["source_field"])
+        for u in ir["unresolved"]
+        if u["reason"] == "required_field_absent" and "operator" in u
+    }
+
+
+def test_every_source_field_an_admitted_pattern_does_not_declare_is_listed():
+    catalog = _catalog()
+    ir = _derive([p["id"] for p in catalog["patterns"]])
+    undeclared = {
+        (p["id"], operator, field)
+        for p in catalog["patterns"]
+        for field, operator in SOURCE_FIELDS.items()
+        if field not in p
+    }
+    assert sum(field == "structure" for _, _, field in undeclared) == 10
+    assert _absent(ir) == undeclared
+
+
+@pytest.mark.parametrize("field", SOURCE_FIELDS)
+def test_a_pattern_that_loses_a_source_field_lists_it_and_keeps_the_rest(field):
+    pattern = "l9.pattern/semantic-core-provider-adapter@1"
+    catalog = copy.deepcopy(_catalog())
+    record = next(p for p in catalog["patterns"] if p["id"] == pattern)
+    assert set(SOURCE_FIELDS) <= set(record)
+    whole = _derive_from(catalog, pattern)
+    assert _absent(whole) == set()
+    del record[field]
+    ir = _derive_from(catalog, pattern)
+    assert _absent(ir) == {(pattern, SOURCE_FIELDS[field], field)}
+    assert ir["obligations"] == [
+        o for o in whole["obligations"] if o["source_field"].split(".")[0] != field
+    ]
+    # An operator another of its fields still feeds stays derived; one left with nothing does not.
+    (summary,) = ppo.derivation_report(ir, pattern_catalog=catalog)["patterns"]
+    operator = SOURCE_FIELDS[field]
+    derived = any(o["operator"] == operator for o in ir["obligations"])
+    assert summary["operators"][operator] == ("DERIVED" if derived else ppo.UNRESOLVED)
+    # The document's own rule check names an entry that is taken out.
+    ir["unresolved"] = [u for u in ir["unresolved"] if u["source_field"] != field]
+    assert ppo.port_obligation_rule_violations(ir, pattern_catalog=catalog) == [
+        f"{pattern}: {field} is not declared and not listed"
+    ]
+
+
+@pytest.mark.parametrize("structure", ["text", [], {}, {"zones": ["a"]}, None])
+def test_a_structure_without_a_readable_list_is_listed_not_dropped(structure):
+    catalog = copy.deepcopy(_catalog())
+    record = catalog["patterns"][0]
+    record["structure"] = structure
+    ir = _derive_from(catalog, record["id"])
+    assert {
+        "pattern_ref": record["id"],
+        "operator": "structural_requirement",
+        "source_field": "structure",
+        "reason": "field_not_in_uniform_shape",
+    } in ir["unresolved"]
+    (summary,) = ppo.derivation_report(ir, pattern_catalog=catalog)["patterns"]
+    assert summary["operators"]["structural_requirement"] == ppo.UNRESOLVED
+
+
 # ── Witnesses through one generic path ───────────────────────────────────────
 
 
