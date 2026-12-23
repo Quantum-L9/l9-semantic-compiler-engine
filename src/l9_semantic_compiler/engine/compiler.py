@@ -59,6 +59,7 @@ from .errors import (
     InternalFailure,
     InvalidRequest,
     InvalidSpec,
+    MaterialSemanticUnknown,
     RenderFailed,
     RevisionMismatch,
     SemanticCompilerError,
@@ -1372,6 +1373,11 @@ class SemanticCompiler:
             ),
         )
         eq = eq_report["result"]
+        if eq != "PASS":
+            raise MaterialSemanticUnknown(
+                "semantic equivalence is not established",
+                diagnostics={"undecided_artifacts": eq_report["skipped_artifacts"]},
+            ).bind_pass("P15.semantic_equivalence")
         record_pass(
             "P15.semantic_equivalence", "semantic_equivalence", reference, eq_report
         )

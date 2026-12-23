@@ -13,6 +13,12 @@ from ..engine.owned_regions import observe_owned_regions, parse_region_bundle
 
 FILESYSTEM_OBSERVER = "filesystem/v1"
 PROJECTED_OBSERVER = "projected/v1"
+# l9.binding/json-schema-2020-12@1 renders its source beside a schema that constrains nothing. The
+# copy says what the source was, never what the schema enforces, so it is not observed semantics
+# and equivalence cannot be decided from it (ADR-0018).
+UNENFORCED_JSON_SCHEMA = "json_schema_constraints_not_enforced"
+# Blockers under which equivalence is undecided, not merely unread: the report never passes.
+UNDECIDED_BLOCKERS = frozenset({UNENFORCED_JSON_SCHEMA})
 
 
 def observation_profile_digest(profile: dict[str, Any]) -> str:
@@ -57,10 +63,8 @@ def _semantic_projection(
         if target == "yaml":
             return True, yaml.safe_load(content), None
         if target == "json-schema":
-            document = json.loads(content)
-            if "x-l9-source" not in document:
-                return False, None, "json_schema_source_projection_missing"
-            return True, document["x-l9-source"], None
+            json.loads(content)
+            return False, None, UNENFORCED_JSON_SCHEMA
         if target == "markdown":
             return False, None, "no_admitted_inverse_semantic_interpreter"
         if target == "markdown-regions":

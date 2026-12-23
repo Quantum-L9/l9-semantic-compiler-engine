@@ -5,7 +5,7 @@ from typing import Any
 from ..engine.canonical import digest, normalize
 from ..engine.errors import SemanticDivergence
 from ..engine.models import ArtifactPlan, TargetObservationSet
-from .observe import project_artifact_plan
+from .observe import UNDECIDED_BLOCKERS, project_artifact_plan
 
 
 def _path_key(path: str, key: Any) -> str:
@@ -187,8 +187,10 @@ def compare_observations(
                 "result": "PASS",
             }
         )
+    # An undecided artifact never passes, alone or beside artifacts that do.
+    undecided = any(item["reason"] in UNDECIDED_BLOCKERS for item in skipped)
     return {
-        "result": "PASS",
+        "result": "UNRESOLVED" if undecided else "PASS",
         "equivalence_mode": canonical_mode,
         "observation_mode": observations.mode,
         "runtime_observation_executed": observations.runtime_observation_executed,
