@@ -44,10 +44,14 @@ there). Nothing here is admitted.
    whose document names it, so no node gains a dependency. Every helper that walks a value is iterative,
    both serializers included: an admitted port answer may nest 1024 levels, and `json.dumps` raises
    `RecursionError` there on Python 3.11.
-7. **Two forms differ from the literal map and are equal in effect.** An operator expression inside a
+7. **Some forms differ from the literal map and are equal in effect.** An operator expression inside a
    record or list is computed into a local just before it. A test against null, absence or a boolean
    constant is written with `is`, because the organization lint preset refuses `not x is y` and
-   `x == True`.
+   `x == True`. A valid document is lowered whatever its size: a sum of more than 16 operands is
+   `sum((...))`, a value under 40 brackets goes through a local, and an outcome or effect whose text
+   would be repeated at many sites is one local function. A document below those sizes is written
+   as before. The compiler's own recursive passes over a document run on a thread of their own, so the
+   caller's depth does not decide; the recursion limit stays, and what does not fit is a typed refusal.
 8. **The composition root takes the port objects** as one mapping from `port_ref`, checks that each has
    its declared methods, and registers one handler per generated action through
    `constellation_node_sdk.register_handler`. The server entrypoint fills the mapping from the adapters
