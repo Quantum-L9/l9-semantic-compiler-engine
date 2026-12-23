@@ -209,6 +209,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_package_digest.py \
 		tests/test_packaging.py \
 		tests/test_phase_f2_declaration_claims.py \
+		tests/test_port_obligation_ir_conformance.py \
 		tests/test_port_substitution.py \
 		tests/test_post_build_conformance_gates.py \
 		tests/test_product_authored_source.py \

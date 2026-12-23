@@ -2208,8 +2208,6 @@
  "purpose": "Whole answer of the Foundation reference checker for every fixture case in this directory.",
  "source": {
   "authority_status": "candidate_not_admitted",
-  "candidate_revision": "bcd3155648bc728d7cbe6bde915f067b1d74727d",
-  "checker": "scripts/topology_provider_inputs.py",
   "checker_blob": "c8f2c31a5cbdc07f9637804116aebabbce3e9d5b",
   "evaluator_blob": "399e844a53e576c750113f7a83d9f68806c5f8ef",
   "fixture_blobs": {
@@ -2219,7 +2217,8 @@
    "pattern-roles.yaml": "8152f797d2e52c8572d9cd0b2f6352b2de8dc08f",
    "two-providers-on-one-port.yaml": "f09a02d9c99a3c8a6c77d9332203c720a9925602"
   },
+  "release": "v3.66.0 candidate (ADR-056), as carried by the combined candidate",
   "repository": "Quantum-L9/.github",
-  "schema_blob": "272f8802a67b1f81dbed4b84832ccc7f0bc10350"
+  "schema_blob": "b6606fd4b5fa7e3ed4d844b705bc59d14f9b30be"
  }
 }

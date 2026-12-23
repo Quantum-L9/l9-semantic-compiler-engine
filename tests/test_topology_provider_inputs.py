@@ -3,8 +3,8 @@
 The fixtures under ``tests/fixtures/topology-provider-inputs/`` are byte copies of the Foundation
 candidate's ``ops/fixtures/topology-provider-inputs/`` (v3.66.0, ADR-056; not admitted).
 ``foundation_verdicts.json`` is the whole answer of the Foundation's own checker
-(``scripts/topology_provider_inputs.py``) for each case, recorded at the revision and blobs it
-names. Parity is equality of the whole answer, not of a pass mark.
+(``scripts/topology_provider_inputs.py``) for each case, recorded for the blobs it names: the
+candidate revision moves, its content does not. Parity is equality of the whole answer, not of a pass mark.
 """
 
 from __future__ import annotations
@@ -120,13 +120,16 @@ def _answer(name: str) -> dict:
 def test_the_vendored_fixtures_are_the_bytes_the_verdicts_were_recorded_for():
     source = GOLDEN["source"]
     assert source["authority_status"] == "candidate_not_admitted"
-    blobs = {}
-    for path in sorted(FIXTURES.glob("*.yaml")):
+
+    def blob(path: Path) -> str:
         raw = path.read_bytes()
-        blobs[path.name] = hashlib.sha1(
-            b"blob %d\0" % len(raw) + raw, usedforsecurity=False
-        ).hexdigest()
-    assert blobs == source["fixture_blobs"]
+        named = b"blob %d\0" % len(raw) + raw
+        return hashlib.sha1(named, usedforsecurity=False).hexdigest()
+
+    assert {p.name: blob(p) for p in FIXTURES.glob("*.yaml")} == source["fixture_blobs"]
+    schema = FIXTURES / "candidate/product_topology.schema.yaml"
+    assert blob(schema) == source["schema_blob"]
+    assert ti.undeclared_or_unimplemented(_load(schema)) == []
     assert sorted(GOLDEN["cases"]) == sorted(CASES)
     assert len(CASES) == 73
 

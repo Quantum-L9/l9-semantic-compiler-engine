@@ -188,6 +188,16 @@ properties:
       compatibility: semantic_ref_list
       schemas: semantic_ref_list
       canonicalization: semantic_ref_list
+      behavior:
+        type: array
+        items:
+          type: object
+          required:
+          - ref
+          - digest
+          fields:
+            ref: semantic_ref
+            digest: semantic_digest
   interfaces:
     type: object
     fields:
@@ -583,10 +593,27 @@ semantic_rules:
 - a_conformance_product_file_digest_is_the_sha256_of_the_raw_bytes_of_the_named_file
 - a_conformance_product_file_ref_resolves_to_exactly_one_repository_spec_authoritative_source_entry_whose_coordinate_equals_it_and_whose_path_stays_inside_the_repository
 - an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution
+- contracts_behavior_names_product_owned_l9_behavior_contract_documents_each_ref_once_and_each_bound_by_the_sha256_of_the_raw_bytes_of_its_file
+- every_behavior_contract_ref_of_an_interface_entry_equals_exactly_one_contracts_behavior_ref_and_every_contracts_behavior_ref_is_so_named
+- an_interface_entry_with_a_behavior_contract_ref_is_realized_by_generated_behavior_or_stays_unresolved_and_never_falls_back_to_a_bound_implementation
+- absent_contracts_behavior_and_behavior_contract_ref_change_no_existing_topology_obligation_digest_or_outcome
+interface_behavior:
+  purpose: How an interface entry names its behavior. interface_entry_list has no other declared item shape and this adds
+    none; it fixes one optional key.
+  applies_to:
+  - properties.interfaces.fields.actions
+  - properties.interfaces.fields.public_programmatic_surfaces
+  field:
+    behavior_contract_ref: semantic_ref
+  document: The l9.behavior-contract/v1 document (behavior_contract.schema.yaml) that contracts.behavior names with the same
+    ref. It resolves by product_file_resolution.
+  agreement: behavior_contract.schema.yaml content_admission
+  absent: An entry without the key says nothing about its behavior and is realized as before.
 product_file_resolution:
   applies_to:
   - properties.conformance.fields.fixture_case_refs
   - properties.conformance.fields.harness_surface_ref
+  - properties.contracts.fields.behavior
   rule: 'A product file ref {ref, digest} resolves through the product''s RepositorySpec. ref must equal the coordinate
     of exactly one entry under the RepositorySpec''s source_surfaces.authoritative groups. That entry''s path is
     relative to the directory holding the RepositorySpec, is not absolute, and never escapes that directory. The
