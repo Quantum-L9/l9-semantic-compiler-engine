@@ -274,9 +274,7 @@ def _text(value: Any) -> bool:
 
 
 def _provider_name_given(entry: Any) -> bool:
-    return isinstance(entry, str) or (
-        isinstance(entry, Mapping) and isinstance(entry.get("provider"), str)
-    )
+    return _text(entry.get("provider") if isinstance(entry, Mapping) else entry)
 
 
 def _allowed_entry(entry: Any) -> bool:
@@ -458,6 +456,16 @@ class _Providers:
         providers = _mapping(self.topology.get("providers"))
         self.allowed = self._provider_list(providers.get("allowed"))
         self.prohibited = self._provider_list(providers.get("prohibited"))
+        # Said, never judged: ``prohibited`` also holds roles that no provider may take, as text, so
+        # an unregistered name shows neither that a provider is meant nor that none is.
+        self.unregistered = {
+            key: [
+                name
+                for name in self._given_names(providers.get(key))
+                if _name(name) not in self.authority.provider_names
+            ]
+            for key in ("allowed", "prohibited")
+        }
         degradation = _mapping(self.topology.get("runtime")).get(
             "degradation_contract_refs"
         )
@@ -466,12 +474,15 @@ class _Providers:
         ]
 
     @staticmethod
-    def _provider_list(value: Any) -> set[str | None]:
+    def _given_names(value: Any) -> list[str]:
         names = (
             entry.get("provider") if isinstance(entry, Mapping) else entry
             for entry in _list(value)
         )
-        return {_name(name) for name in names} - {None}
+        return [name for name in names if isinstance(name, str) and _text(name)]
+
+    def _provider_list(self, value: Any) -> set[str | None]:
+        return {_name(name) for name in self._given_names(value)}
 
     def refuse(self, code: str, at: Any) -> None:
         refusal = {"code": code, "at": at}
@@ -758,6 +769,7 @@ def resolve_providers(
         "entries": entries,
         "not_applicable": not_applicable,
         "unjudged": providers.unjudged,
+        "unregistered_names": providers.unregistered,
         "port_capabilities_unjudged": sorted(
             ref
             for ref, port in providers.ports.items()
@@ -781,7 +793,9 @@ def resolve_providers(
 def descriptive_fields(
     topology: Mapping[str, Any], schema: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """The fields of the ports, adapters and provider entries that the candidate does not list.
+    """The fields the candidate does not list, in the sections that hold provider inputs.
+
+    ``ports``, ``adapters`` and ``bindings`` with their entries, ``providers`` and ``runtime``.
 
     ``entry_shapes.purpose``: they are permitted and never make anything resolve. So a misspelt
     input is no refusal, and it is recorded here instead of vanishing.
@@ -798,6 +812,8 @@ def descriptive_fields(
         ("ports", _PORT_GROUPS, "port_binding_list", "port_ref"),
         ("adapters", _ADAPTER_GROUPS, "adapter_requirement_list", "adapter_ref"),
         ("bindings", ("provider_bindings",), "binding_requirement_list", None),
+        ("providers", (), "", None),
+        ("runtime", (), "", None),
     ):
         declared = _mapping(topology.get(section))
         properties = _mapping(_mapping(schema.get("properties")).get(section))
