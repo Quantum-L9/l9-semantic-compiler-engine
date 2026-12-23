@@ -803,6 +803,11 @@ def _rendered_at(
     return node
 
 
+def validator_identity() -> str:
+    """What judges the rendered schema; its verdict is inherited by a no-change compile."""
+    return f"jsonschema {version('jsonschema')} Draft202012Validator"
+
+
 def _witness_alone(
     search: _Search,
     shapes: Shapes,
@@ -888,7 +893,7 @@ def witness_enforcement(
     return {
         "role": SELF_CHECK_ROLE,
         "independent_conformance": "not_claimed",
-        "validator": f"jsonschema {version('jsonschema')} Draft202012Validator",
+        "validator": validator_identity(),
         "result": "INCOMPLETE" if missing else "PASS",
         "witnessed": {where: len(found) for where, found in witnessed.items()},
         "witness_digest": digest(witnessed),

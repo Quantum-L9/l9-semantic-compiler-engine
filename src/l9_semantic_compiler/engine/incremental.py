@@ -40,7 +40,9 @@ def build_snapshot(
     binding_definitions: tuple[tuple[dict[str, Any], ...], ...],
     artifact_plan: ArtifactPlan,
     target_observation_profile: dict[str, Any] | None = None,
+    verification_inputs: dict[str, Any] | None = None,
 ) -> IncrementalSnapshot:
+    """*verification_inputs* is whatever else decides the verdict a no-change compile inherits."""
     deps = {
         c.ref: digest(
             {
@@ -90,6 +92,7 @@ def build_snapshot(
     verification_fingerprint = digest(
         {
             "target_observation_profile": target_observation_profile,
+            **(verification_inputs or {}),
         }
     )
     return IncrementalSnapshot(

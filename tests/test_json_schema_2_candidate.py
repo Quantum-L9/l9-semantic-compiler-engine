@@ -7,8 +7,9 @@ nothing changes.
 
 from __future__ import annotations
 
+import copy
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,11 @@ from l9_semantic_compiler.engine.errors import (
 from l9_semantic_compiler.engine.models import CompilationFailure
 from l9_semantic_compiler.engine.registry import SemanticRegistry
 from l9_semantic_compiler.engine.structural_candidate import structural_candidate
-from l9_semantic_compiler.passes import enforcing_json_schema, render
+from l9_semantic_compiler.passes import (
+    enforcement_witness,
+    enforcing_json_schema,
+    render,
+)
 from l9_semantic_compiler.passes.observe import observation_profile_digest
 from l9_semantic_compiler.passes.structural_requirements import (
     structural_requirements_digest,
@@ -169,6 +174,60 @@ def test_an_unchanged_contract_is_a_no_change_and_a_changed_one_is_rendered_agai
     assert b'"maxItems": 49' in (tmp_path / "out/contract.schema.json").read_bytes()
 
 
+@pytest.fixture
+def compiled(tmp_path, candidate):
+    """One compiled contract, and how to offer its receipt to a later compile."""
+    out = tmp_path / "out"
+    first = _compile(candidate, support.request(_SPECIMEN, out))
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(json.dumps(asdict(first.receipt)))
+
+    def again(using, **changes):
+        changes["prior_compilation_receipt"] = str(receipt)
+        return _compile(using, support.request(_SPECIMEN, out, **changes))
+
+    assert again(candidate).status == "no_change"
+    return again
+
+
+@pytest.mark.parametrize("changed", ["grammar", "binding"])
+def test_a_changed_meaning_makes_the_schema_stale(compiled, candidate, changed):
+    """The loader refuses both texts today. A compiler that accepts both must still not reuse."""
+    schema, binding = copy.deepcopy((candidate.schema, candidate.binding))
+    if changed == "grammar":
+        schema["grammar"]["node_kinds"]["const"] = "Holds iff the value is another one."
+    else:
+        binding["observation"]["unmapped"] = "Any other keyword is ignored."
+    result = compiled(replace(candidate, schema=schema, binding=binding))
+    assert result.status == "succeeded"
+    assert (
+        result.provenance["incremental"]["reason"] == "output_binding_or_plan_changed"
+    )
+    assert result.provenance["incremental"]["reused_outputs"] == []
+
+
+def test_a_reworded_purpose_does_not_make_the_schema_stale(compiled, candidate):
+    schema = {**candidate.schema, "purpose": "Said in other words."}
+    assert compiled(replace(candidate, schema=schema)).status == "no_change"
+
+
+@pytest.mark.parametrize("changed", ["compiler", "validator", "mode"])
+def test_a_verdict_is_inherited_only_from_the_same_verification(
+    compiled, candidate, monkeypatch, changed
+):
+    """A no-change receipt inherits the verdict, so what produced the verdict must be the same."""
+    changes = {}
+    if changed == "compiler":
+        monkeypatch.setattr(SemanticCompiler, "version", "0.0.1")
+    elif changed == "validator":
+        monkeypatch.setattr(enforcement_witness, "version", lambda _: "0.0.1")
+    else:
+        changes["equivalence_mode"] = "EXACT"
+    result = compiled(candidate, **changes)
+    assert result.status == "succeeded"
+    assert result.provenance["incremental"]["reason"] == "verification_profile_changed"
+
+
 # --- refusals ----------------------------------------------------------------------------------
 
 
@@ -300,6 +359,25 @@ def _without_v2() -> bytes:
                     support.SCHEMA_PATH.read_bytes().replace(
                         b"    unique_items: true, the only value.",
                         b"    distinct: true.",
+                    )
+                )
+            },
+            UnknownSemanticOperator,
+        ),
+        (
+            {
+                "structural_requirements_ir.schema.yaml": lambda: (
+                    support.SCHEMA_PATH.read_bytes() + b"since: 2026-12-23\n"
+                )
+            },
+            InvalidSpec,
+        ),
+        (
+            {
+                "structural_requirements_ir.schema.yaml": lambda: (
+                    support.SCHEMA_PATH.read_bytes().replace(
+                        b"Holds iff the value equals the scalar.",
+                        b"Holds iff the value is not the scalar.",
                     )
                 )
             },

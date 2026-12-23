@@ -29,7 +29,6 @@ from l9_semantic_compiler.passes.observe import (
 )
 from l9_semantic_compiler.passes.structural import structurally_validate
 from l9_semantic_compiler.passes.structural_requirements import (
-    grammar_constructs,
     structural_requirements_digest,
 )
 
@@ -79,7 +78,12 @@ def test_the_specimens_use_every_construct_the_binding_maps():
         for keyword in node
     }
     assert set(BINDING["maps"].values()) <= keywords
-    assert set(BINDING["maps"]) == grammar_constructs()
+    grammar = SCHEMA["grammar"]
+    kinds = set(grammar["node_kinds"]) - {"type"}
+    assert set(BINDING["maps"]) == {
+        *(set(grammar["constraints"]) | kinds),
+        *("then", "else", "definitions"),
+    }
 
 
 @pytest.mark.parametrize("name", support.SPECIMENS)
@@ -147,7 +151,12 @@ def test_an_unresolved_source_is_refused_and_every_entry_is_named(name):
         ("semantic_type_map", lambda b: b["semantic_type_map"].pop("null")),
         ("successor_of", lambda b: b.pop("successor_of")),
         ("schema_ref", lambda b: b.update(schema_ref="l9.schema/law-ir@1")),
-        ("value_rendering.pattern", lambda b: b["value_rendering"].update(pattern="$")),
+        ("value_rendering", lambda b: b["value_rendering"].update(pattern="$")),
+        # The rendered keywords would be the same; what the entry says of them is not.
+        ("observation", lambda b: b["observation"]["ignored"].append("minLength")),
+        ("rules", lambda b: b["rules"].pop()),
+        ("document", lambda b: b["document"].update(order="Any order.")),
+        ("exceptions", lambda b: b.update(exceptions=["x"])),
     ],
 )
 def test_a_binding_this_compiler_does_not_render_is_refused(field, damage):
@@ -156,7 +165,7 @@ def test_a_binding_this_compiler_does_not_render_is_refused(field, damage):
     damage(other)
     with pytest.raises(InvalidTargetBinding) as refusal:
         enforcing.require_enforcing_binding(other)
-    assert field in refusal.value.diagnostics["differing_fields"]
+    assert refusal.value.diagnostics["differing_parts"] == [field]
 
 
 # --- structure and observation -----------------------------------------------------------------
@@ -294,7 +303,6 @@ def test_the_self_check_catches_a_fault_both_renderings_share(construct, keyword
     """A wrong map reaches the rendering and the reference alike, so equality cannot see it."""
     binding = copy.deepcopy(BINDING)
     binding["maps"][construct] = keyword
-    enforcing.require_enforcing_binding(binding)
     document = complete("parcel_manifest")
     rendered = enforcing.lower_structural_requirements(document, binding)
     with pytest.raises(SemanticDivergence) as refusal:

@@ -12,7 +12,7 @@ from typing import Any, TypeVar
 from ..passes.bind import DEFAULT_BINDINGS_PATH, BindingRegistry
 from ..passes.common import observed
 from ..passes.dependency import construct_dependency_graph
-from ..passes.enforcement_witness import witness_enforcement
+from ..passes.enforcement_witness import validator_identity, witness_enforcement
 from ..passes.enforcing_json_schema import (
     enforced_constraints,
     lower_structural_requirements,
@@ -1190,6 +1190,15 @@ class SemanticCompiler:
                 binding_definitions=tuple(binding_defs),
                 artifact_plan=plan,
                 target_observation_profile=request.target_observation_profile,
+                verification_inputs=(
+                    {
+                        "compiler_version": self.version,
+                        "equivalence_mode": request.equivalence_mode,
+                        "validator": validator_identity(),
+                    }
+                    if structural is not None
+                    else None
+                ),
             )
             incremental = plan_incremental(
                 prior_receipt=prior_receipt,

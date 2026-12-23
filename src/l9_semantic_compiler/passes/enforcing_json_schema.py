@@ -27,14 +27,10 @@ from ..engine.errors import (
 from .structural_requirements import (
     COMPOSITIONS,
     DIGEST_FIELD,
-    FORMATS,
-    STRUCTURAL_REQUIREMENTS_ARTIFACT,
-    TYPE_CONSTRAINTS,
-    grammar_constructs,
+    differing_parts,
     normal_form,
 )
 
-JSON_SCHEMA_1_BINDING = "l9.binding/json-schema-2020-12@1"
 JSON_SCHEMA_2_BINDING = "l9.binding/json-schema-2020-12@2"
 JSON_SCHEMA_IR = "l9.json-schema-ir/v1"
 # Kept out of lower.SUPPORTED_TARGETS: a binding registry file can never name it, so the target
@@ -55,35 +51,43 @@ _SHAPE_CONSTRUCTS = (
 )
 _NAMED_SHAPES = ("properties", "definitions")
 _UNORDERED = ("required", "enum", *COMPOSITIONS)
-_DOCUMENT_KEYWORDS = {"$schema", "$id", "$comment"}
 _ABSOLUTE_URI = re.compile(
     r"[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9._~:/?\[\]@!$&'()*+,;=%-]+\Z"
 )
 
 
+# The semantic digest of every field of the catalog entry, as this module was written against it. The
+# entry is mostly prose, so a reworded sentence can change what a keyword must do while every name
+# stays. A pin moves only together with the code that renders the new text.
+IMPLEMENTED_BINDING: dict[str, str] = {
+    "id": "sha256:4fab06df5b47436163004fb12049de1cb1aa9d76abedc925ece1efc887eb7f6f",
+    "class": "sha256:aa962f43aa13b734bd1704f05204720de1c69a6c1a3969fd131c78c6240e7f57",
+    "source_ir": "sha256:e12072fbcc31defd71882f3535c6ca402fc1b61484608aaa8166faa66ca53200",
+    "target_ir": "sha256:bee0aa928a56b035884c959d6cd824483339c7432b5b98645f5d0f8e0969f12a",
+    "target": "sha256:967a935df67b73de960c70a699ddc2006a391bc76e5b6da6ed837a2e5f0f0bd0",
+    "successor_of": "sha256:ae4020798d3bc46320671a16694aa0599cacd012bf8fe4ed7797081de2b86451",
+    "schema_ref": "sha256:2f81d375ca3c70f98c7de2ebaa708b8853d2c9cdeff7d2611188a7e470394de2",
+    "schema_uri": "sha256:d421ef34c3980655c5e6d2f56234eec5435061d7aaa499cf1728b94c35d10875",
+    "semantic_type_map": "sha256:d042d35465e3ed8bff21e2d76cb66b8d48ff2434c28c5c2b67af12da097986ea",
+    "maps": "sha256:f927ee38cf59af33640ec53f465ab72317e9fa9c6a19873c5bc0eb6025d2ba7a",
+    "value_rendering": "sha256:2251a35fb56b81f5126a3bcad6729b722d159b4ea4bad1ad83126e2e69077626",
+    "format_map": "sha256:269149b06b0dfdd03376d598cc9ad82bff0594a919b0d824f5a1c0e6f758f6ba",
+    "document": "sha256:9b8dd9427e4632871ecb51c908b77475afbfe8be9ded7f5fc8e65317794b6475",
+    "observation": "sha256:a1d746bd424fc7e314406c83237fe33f0653224c44215bf9eb3a3e24cb3fb138",
+    "rules": "sha256:d114e2eca3ec48287ed361cbe2b009c0bd01392ccd39d7a1fe8c374ff0399626",
+}
+
+
 def require_enforcing_binding(entry: Mapping[str, Any]) -> None:
-    """The catalog entry is the @2 binding this module renders, or a typed refusal."""
-    rendering = entry.get("value_rendering") or {}
-    observation = entry.get("observation") or {}
-    checks = {
-        "successor_of": entry.get("successor_of") == JSON_SCHEMA_1_BINDING,
-        "schema_ref": entry.get("schema_ref") == STRUCTURAL_REQUIREMENTS_ARTIFACT,
-        "schema_uri": entry.get("schema_uri") == JSON_SCHEMA_2020_12,
-        "source_ir": entry.get("source_ir") == "structural_requirements_ir",
-        "target_ir": entry.get("target_ir") == "json_schema_ir",
-        "semantic_type_map": set(entry.get("semantic_type_map") or {})
-        == set(TYPE_CONSTRAINTS),
-        "maps": set(entry.get("maps") or {}) == grammar_constructs(),
-        "format_map": set(entry.get("format_map") or {}) == set(FORMATS),
-        "value_rendering.pattern": END_OF_INPUT in str(rendering.get("pattern")),
-        "document": _DOCUMENT_KEYWORDS <= set(entry.get("document") or {}),
-        "observation.ignored": isinstance(observation.get("ignored"), list),
-    }
-    failed = sorted(name for name, passed in checks.items() if not passed)
-    if failed:
+    """The catalog entry is the @2 binding this module renders, or a refusal naming the fields."""
+    differing = differing_parts(entry, IMPLEMENTED_BINDING)
+    if differing:
         raise InvalidTargetBinding(
             "the candidate binding is not the one this compiler renders",
-            diagnostics={"binding_ref": entry.get("id"), "differing_fields": failed},
+            diagnostics={
+                "binding_ref": entry.get("id"),
+                "differing_parts": differing,
+            },
         )
 
 

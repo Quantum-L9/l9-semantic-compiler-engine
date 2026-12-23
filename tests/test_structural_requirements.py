@@ -15,6 +15,7 @@ import yaml
 
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.errors import InvalidSpec, UnknownSemanticOperator
+from l9_semantic_compiler.passes import structural_requirements as checked
 from l9_semantic_compiler.passes.structural_requirements import (
     document_violations,
     pattern_problem,
@@ -116,31 +117,107 @@ def test_every_rule_of_the_candidate_schema_has_a_falsifying_case(schema):
     assert set(schema["semantic_rules"]) <= covered
 
 
+def _reword(section: dict, name: str, old: str, new: str) -> None:
+    assert old in section[name]
+    section[name] = section[name].replace(old, new)
+
+
 @pytest.mark.parametrize(
-    ("section", "damage"),
+    ("part", "damage"),
     [
-        ("constraints", lambda g: g["grammar"]["constraints"].update(multiple_of="x")),
-        ("node_kinds", lambda g: g["grammar"]["node_kinds"].pop("not")),
-        ("formats", lambda g: g["grammar"]["formats"].update(uuid="x")),
         (
-            "semantic_types",
-            lambda g: g["grammar"]["semantic_types"]["array"]["constraints"].pop(),
+            "grammar.constraints",
+            lambda g: g["grammar"]["constraints"].update(multiple_of="x"),
         ),
+        ("grammar.node_kinds", lambda g: g["grammar"]["node_kinds"].pop("not")),
+        ("grammar.formats", lambda g: g["grammar"]["formats"].update(uuid="x")),
         (
-            "always_stated",
-            lambda g: g["grammar"]["semantic_types"]["object"]["always_stated"].pop(),
+            "grammar.semantic_types",
+            lambda g: g["grammar"]["semantic_types"]["array"]["constraints"].pop(),
         ),
         ("semantic_rules", lambda g: g["semantic_rules"].append("a_new_rule")),
         ("unresolved_reasons", lambda g: g["unresolved_reasons"].pop("lexical_form")),
+        # Every name stays; only what it means changes.
+        (
+            "grammar.node_kinds",
+            lambda g: _reword(
+                g["grammar"]["node_kinds"], "const", "equals", "does not equal"
+            ),
+        ),
+        (
+            "grammar.constraints",
+            lambda g: _reword(
+                g["grammar"]["constraints"],
+                "minimum",
+                "greater than or",
+                "less than or",
+            ),
+        ),
+        (
+            "grammar.json_equality",
+            lambda g: _reword(
+                g["grammar"], "json_equality", "1 equals 1.0", "1 is not 1.0"
+            ),
+        ),
+        (
+            "pattern_dialect",
+            lambda g: _reword(
+                g["pattern_dialect"], "end_of_input", "never before", "also before"
+            ),
+        ),
+        (
+            "normalization",
+            lambda g: _reword(
+                g["normalization"], "rule", "sorts required", "keeps required"
+            ),
+        ),
+        (
+            "enforcement.max_depth",
+            lambda g: _reword(g["enforcement"], "max_depth", "256", "64"),
+        ),
+        ("properties", lambda g: g["properties"]["unresolved"].update(min_items=1)),
+        # A section this compiler has never read is not skipped.
+        ("grammar.dependencies", lambda g: g["grammar"].update(dependencies="x")),
+        ("units", lambda g: g.update(units="x")),
     ],
 )
-def test_a_grammar_this_compiler_does_not_implement_is_refused(schema, section, damage):
+def test_a_grammar_this_compiler_does_not_implement_is_refused(schema, part, damage):
     require_implemented_grammar(schema)
     other = copy.deepcopy(schema)
     damage(other)
     with pytest.raises(UnknownSemanticOperator) as refusal:
         require_implemented_grammar(other)
-    assert section in refusal.value.diagnostics["differing_sections"]
+    assert refusal.value.diagnostics["differing_parts"] == [part]
+
+
+def test_a_section_that_decides_nothing_here_may_change(schema):
+    other = copy.deepcopy(schema)
+    other["purpose"] = "Said in other words."
+    other["enforcement"]["semantic_rules"] = "a-solver/v1"
+    require_implemented_grammar(other)
+
+
+def test_the_tables_are_the_pinned_grammar(schema):
+    """The pins fix the text; this fixes that the tables of the check are that text's names."""
+    grammar = schema["grammar"]
+    types = grammar["semantic_types"]
+    assert {t: tuple(e["constraints"]) for t, e in types.items()} == (
+        checked.TYPE_CONSTRAINTS
+    )
+    stated = {t: tuple(e.get("always_stated", ())) for t, e in types.items()}
+    assert {t: names for t, names in stated.items() if names} == checked.ALWAYS_STATED
+    assert set(grammar["node_kinds"]) == set(checked.NODE_KINDS)
+    assert set(grammar["constraints"]) == {
+        name for names in checked.TYPE_CONSTRAINTS.values() for name in names
+    }
+    assert set(grammar["formats"]) == set(checked.FORMATS)
+    assert set(schema["unresolved_reasons"]) == set(checked.UNRESOLVED_REASONS)
+    rules = {v for name, v in vars(checked).items() if name.startswith("R_")}
+    assert set(schema["semantic_rules"]) == rules
+    assert (
+        f"deeper than {checked.MAX_DEPTH} levels" in schema["enforcement"]["max_depth"]
+    )
+    assert f"more than {checked.MAX_NODES} " in schema["enforcement"]["max_nodes"]
 
 
 @pytest.mark.parametrize(
