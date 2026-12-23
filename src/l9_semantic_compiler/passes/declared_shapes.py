@@ -11,7 +11,9 @@ tests/test_declared_shapes.py names each reader. What a declaration of the right
 reader's own unknown.
 
 ``compile_product`` asks this as soon as its three inputs are read. Under the topology-inputs gate the check of
-``topology_inputs`` is asked before it, and says the same of a field that both judge. A field whose reader has its own refusal for another shape (``build.target_binding_refs``, ``ownership``, ``deployment``,
+``topology_inputs`` is asked before it. Where both refuse a field they say the same of it; that check alone
+also refuses an empty value of the wrong shape, which counts as not declared here. A field whose reader has
+its own refusal for another shape (``build.target_binding_refs``, ``ownership``, ``deployment``,
 ``node_runtime``, ``packaging``) is not in the table.
 """
 

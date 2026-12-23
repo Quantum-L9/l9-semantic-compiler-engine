@@ -67,9 +67,12 @@ reads behind a gate are a Foundation candidate (v3.66.0, `Quantum-L9/.github` AD
    older than the derivation keep the replay they had.
 8. **A field the candidate does not list is recorded, not refused.** `entry_shapes.purpose` permits it
    and says that it never makes anything resolve. A misspelt input is such a field. The provider record
-   names every one under `descriptive_fields`.
+   names, under `descriptive_fields`, every one in the sections `ports`, `adapters`, `bindings`,
+   `providers` and `runtime`, and in each port, adapter and provider binding entry. It does not cover
+   other sections, such as `architecture`, or the entries of the two provider lists.
    A listed field, section or list of another shape is not such a field: under the gate the build refuses
-   it as `INVALID_SPEC` with its path, before anything reads the topology. Null and absent stay absent.
+   it as `INVALID_SPEC` with its path, before anything reads the topology. So are a blank provider name
+   and a mapping key stated twice. Absent stays absent, and so does null where the build itself reads it.
 9. **`3` and `3.0` are one version line.** The declared version and a receipt's version reach the
    admitted evaluator with the trailing zero components that the binding's range writes out. The
    evaluator does not change. The published candidate text does not decide this.

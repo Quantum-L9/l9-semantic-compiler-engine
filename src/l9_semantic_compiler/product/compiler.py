@@ -185,6 +185,7 @@ from .stage_validation import (
 from .topology_semantics import (
     consumed_label,
     require_readable_inputs,
+    require_unrepeated_keys,
     topology_semantics,
 )
 
@@ -2850,6 +2851,7 @@ def compile_product(
     """
     tload, t = _normalized(topology_path, "topology")
     if topology_inputs is not None:
+        require_unrepeated_keys(topology_path)
         require_readable_inputs(t)
     rload, r = _normalized(repository_path, "repository_spec")
     wload, w = _normalized(workflow_path, "workflow_spec")
