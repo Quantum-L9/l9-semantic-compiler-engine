@@ -60,7 +60,7 @@ def _sections() -> list[Any]:
         ("repository", compiler._REPOSITORY_SECTIONS),
     ):
         for path in (*needed, *optional):
-            values = ["x", [[]], 7] + ([None, []] if path in needed else [])
+            values = ["x", [[]], 7, False, 0] + ([None, []] if path in needed else [])
             found += [pytest.param(name, path, v, id=f"{path}={v!r}") for v in values]
     return found
 
@@ -103,15 +103,17 @@ def test_a_list_of_references_holds_no_container(documents, path, value):
         for path in compiler._LISTS[file.removesuffix(".yaml")]
     ],
 )
-def test_a_number_is_no_list(documents, name, path):
+@pytest.mark.parametrize("value", [7, True, False, 0, 0.0])
+def test_a_number_is_no_list(documents, name, path, value):
     with pytest.raises(InvalidSpec) as refused:
-        require_readable_declarations(*_with(documents, name, path, 7))
+        require_readable_declarations(*_with(documents, name, path, value))
     assert f"{path} is not a list" in str(refused.value.diagnostics)
 
 
+@pytest.mark.parametrize("value", [7, False, 0])
 @pytest.mark.parametrize("path", ["capabilities.provides", "ports.inbound"])
-def test_a_number_is_no_list_of_contracts(documents, path):
-    entry = {"port_ref": "example.port/p", "contract_refs": 7}
+def test_a_number_is_no_list_of_contracts(documents, path, value):
+    entry = {"port_ref": "example.port/p", "contract_refs": value}
     with pytest.raises(InvalidSpec) as refused:
         require_readable_declarations(*_with(documents, "topology", path, [entry]))
     assert f"{path}[0].contract_refs is not a list" in str(refused.value.diagnostics)

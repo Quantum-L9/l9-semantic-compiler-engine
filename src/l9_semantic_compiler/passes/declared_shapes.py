@@ -206,13 +206,20 @@ _ACTION_FIELDS = ("id", "contract_ref", "result_contract_ref", "effect_class")
 
 
 def require_action_fields(topology: Mapping[str, Any]) -> None:
-    """Refuse an interface action that leaves out a field the conformance closure copies."""
+    """Refuse an interface action that leaves out a field the conformance closure copies.
+
+    An empty list or mapping as ``id`` names no action, and the closure looks actions up by it.
+    """
     actions = (topology.get("interfaces") or {}).get("actions") or []
     problems = [
         f"{TOPOLOGY}: interfaces.actions[{index}].{name} is not declared"
         for index, action in enumerate(actions)
         for name in _ACTION_FIELDS
-        if isinstance(action, Mapping) and name not in action
+        if isinstance(action, Mapping)
+        and (
+            name not in action
+            or (name == "id" and isinstance(action[name], (list, Mapping)))
+        )
     ]
     if problems:
         raise InvalidSpec(

@@ -172,6 +172,33 @@ def test_the_closure_of_a_node_names_the_field_of_an_action(
     assert f"interfaces.actions[{at}].{field}" in str(report["diagnostics"])
 
 
+@pytest.mark.parametrize("value", [[], {}], ids=repr)
+def test_the_closure_of_a_node_refuses_an_action_without_a_name(product, capsys, value):
+    path = ["interfaces", "actions", 0, "id"]
+    code, report, files = product.run(capsys, "birth-closure", TOPOLOGY, path, value)
+    assert (code, report["typed_failure"], files) == (2, INVALID, [])
+    assert "interfaces.actions[0].id is not declared" in str(report["diagnostics"])
+
+
+@pytest.mark.parametrize("value", [False, 0])
+@pytest.mark.parametrize(
+    ("document", "path"),
+    [
+        (REPOSITORY, ["unknowns", "material"]),
+        (REPOSITORY, ["capabilities"]),
+        (REPOSITORY, ["product_binding", "topology"]),
+        (REPOSITORY, ["repository_structure", "semantic_roots"]),
+        (TOPOLOGY, ["capabilities", "provides", 0, "contract_refs"]),
+    ],
+    ids=lambda part: str(part[-1]) if isinstance(part, list) else part,
+)
+def test_false_and_zero_are_no_absent_declaration(
+    product, capsys, document, path, value
+):
+    code, report, files = product.run(capsys, "node-build", document, path, value)
+    assert (code, report["typed_failure"], files) == (2, INVALID, [])
+
+
 @pytest.mark.parametrize("value", [False, 0])
 @pytest.mark.parametrize(
     "path",

@@ -45,7 +45,7 @@ from ..passes.declared_selection import (
     ECOSYSTEM_CLAUSE,
     selection_blocks_realization,
 )
-from ..passes.declared_shapes import require_declared_shapes
+from ..passes.declared_shapes import require_declared_shapes, says_nothing
 from ..passes.declared_sources import coordinate_contract_index
 from ..passes.distribution_plan import applies as distribution_plan_applies
 from ..passes.distribution_plan import distribution_plan
@@ -2782,7 +2782,7 @@ def require_readable_declarations(
         )
         for path in (*needed, *optional)
         if not isinstance(value := _declared(document, path), Mapping)
-        and (value or path in needed)
+        and (path in needed or not says_nothing(value))
     ]
     for path in _TOPOLOGY_ENTRY_LISTS:
         entries = _declared(topology, path)
@@ -2795,7 +2795,6 @@ def require_readable_declarations(
             f"product-topology: {path}[{index}].contract_refs is not a list"
             for index, entry in enumerate(entries or [])
             if isinstance(entry.get("contract_refs"), (int, float))
-            and entry["contract_refs"]
         ]
     for path in _TOPOLOGY_REFERENCE_LISTS:
         entries = _declared(topology, path)
@@ -2813,7 +2812,7 @@ def require_readable_declarations(
         problems += [
             f"{name}: {path} is not a list"
             for path in _LISTS[name]
-            if (value := _declared(document, path)) and isinstance(value, (int, float))
+            if isinstance(_declared(document, path), (int, float))
         ]
     problems += [
         f"product-topology: {path} is not declared"

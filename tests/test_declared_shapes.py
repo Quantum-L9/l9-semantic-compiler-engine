@@ -293,6 +293,11 @@ def test_an_action_without_a_field_the_closure_states_is_named(field):
     require_action_fields({"interfaces": {"actions": [action]}})
     # Null is a value: the reader judges it, as before.
     require_action_fields({"interfaces": {"actions": [action | {field: None}]}})
+    for nothing in ([], {}) if field == "id" else ():
+        with pytest.raises(InvalidSpec, match="does not declare"):
+            require_action_fields(
+                {"interfaces": {"actions": [action | {field: nothing}]}}
+            )
     del action[field]
     with pytest.raises(InvalidSpec) as refused:
         require_action_fields({"interfaces": {"actions": [action]}})
