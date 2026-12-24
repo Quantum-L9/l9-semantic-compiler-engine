@@ -13,8 +13,12 @@ Honesty rules this module keeps (L9-UNKNOWN-001, L9-DEGRADE-001):
 - Stage 4 (``requirement_resolution``): ``hard_requirements_resolved`` only checks that hard
   constraints are declared. No requirement closure is solved, so the stage is ``unknown``
   (``inputs_unresolved``) unless a decided check fails.
-- Stage 7 (``laws``): no local validator is registered for ``logic-sat/v1``; the stage is
-  ``unknown`` (``solver_unregistered``). No law validation is imitated.
+- Stage 7 (``laws``): judged by ``engine.local_sat`` when the lock's binding catalog carries an entry
+  for the stage's solver. No product field carries ``l9.law-ir/v1`` documents, so
+  ``compile_product`` supplies none and the stage is ``unknown`` (``inputs_unresolved``). With
+  documents it stays ``unknown`` (``binding_capability_unknown``) until the owner qualifies the
+  binding; a rejected document is ``invalid``. A lock without an entry leaves the solver
+  ``solver_unregistered``.
 - Stage 11 (``provider_bindings``): judged by ``passes.provider_compatibility.evaluate``. No admitted
   product-side field carries the required tokens, deployment profile or deployed server version
   (BLK-1), so without them the stage is ``unknown`` (``inputs_unresolved``). Structural provider
@@ -27,13 +31,20 @@ Honesty rules this module keeps (L9-UNKNOWN-001, L9-DEGRADE-001):
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from ..engine.errors import SemanticCompilerError
-from ..engine.local_sat import Encoder, LocalSATBinding, laws_validator
+from ..engine.law_ir import LAW_IR_SCHEMA
+from ..engine.local_sat import (
+    LAW_DOCUMENTS,
+    LAW_OWNER_ARTIFACTS,
+    LocalSATBinding,
+    OwnerArtifacts,
+    laws_validator,
+)
 from ..engine.solver_profile import (
     COMPILATION_PROFILES,
     FAIL,
@@ -110,6 +121,7 @@ _EVIDENCE_GATE_CHECK = {HARD_REQUIREMENTS_DECLARED: "hard_requirements_resolved"
 PROVIDER_INDEPENDENCE = "provider_bindings_admissible"
 PROVIDER_COMPATIBILITY = "provider_compatibility"
 BLK_1 = "BLK-1"
+BINDING_CATALOG = "binding_catalog.yaml"
 LAWS_STAGE = "laws"
 NOT_EXECUTED = "stage_not_executed_by_compile_product"
 # The provider-compatibility inputs; every one must be present and admitted for evaluate() to run.
@@ -228,7 +240,7 @@ def _not_executed_verdict(
     return unknown_verdict(solver, INPUTS_UNRESOLVED, {"detail": NOT_EXECUTED})
 
 
-# Canonical stage -> local validator. ``laws`` is deliberately absent (logic-sat/v1 is unbound).
+# Canonical stage -> local validator. ``laws`` is absent: it needs the admitted validation binding.
 _VALIDATORS = {
     "product_topology": _gate_verdict,
     "identity_topology_resolution": _gate_verdict,
@@ -252,20 +264,21 @@ def build_registry(
     catalog: Any,
     *,
     local_sat: LocalSATBinding | None = None,
-    law_encoder: Encoder | None = None,
+    law_ir_schema_loader: Callable[[], Mapping[str, Any] | None] = lambda: None,
 ) -> SolverRegistry:
     """A registry with every local validator bound under the profile's own solver id.
 
     Stage 7 (``laws``) is bound only when a :class:`LocalSATBinding` is supplied (MI-ACTIVATION I1);
     it is then registered under the profile's own Stage 7 solver id, never a name chosen here.
-    Without one, Stage 7 stays ``unknown`` (``solver_unregistered``).
+    Without one, Stage 7 stays ``unknown`` (``solver_unregistered``). *law_ir_schema_loader* returns
+    the admitted ``l9.schema/law-ir@1`` document that stage checks its subjects against.
     """
     profile = resolve_solver_profile(profiles, catalog)
     registry = SolverRegistry(profile)
     for stage in profile.stages:
         validator: Validator | None = _VALIDATORS.get(stage.stage_id)
         if validator is None and stage.stage_id == LAWS_STAGE and local_sat is not None:
-            validator = laws_validator(local_sat, law_encoder)
+            validator = laws_validator(local_sat, law_ir_schema_loader)
         if validator is not None:
             registry.register(stage.solver_ref, validator)
     return registry
@@ -275,7 +288,14 @@ def registry_from_lock(lock: Mapping[str, Any], lock_root: Path) -> SolverRegist
     """The registry the lock admits, or an unresolved one naming why it cannot be built."""
     try:
         profiles, catalog = load_pinned_catalogs(lock, lock_root)
-        return build_registry(profiles, catalog)
+        return build_registry(
+            profiles,
+            catalog,
+            local_sat=_law_binding(
+                lock, lock_root, resolve_solver_profile(profiles, catalog)
+            ),
+            law_ir_schema_loader=lambda: _pinned(lock, lock_root, LAW_IR_SCHEMA),
+        )
     except SemanticCompilerError as exc:
         return SolverRegistry(
             None,
@@ -284,6 +304,30 @@ def registry_from_lock(lock: Mapping[str, Any], lock_root: Path) -> SolverRegist
                 "diagnostics": dict(getattr(exc, "diagnostics", None) or {}),
             },
         )
+
+
+def _pinned(
+    lock: Mapping[str, Any], lock_root: Path, name: str
+) -> dict[str, Any] | None:
+    """A Foundation source from the lock's exact pinned bytes, or None."""
+    from .compiler import _pinned_catalog
+
+    return _pinned_catalog(dict(lock), lock_root, name)
+
+
+def _law_binding(
+    lock: Mapping[str, Any], lock_root: Path, profile: SolverProfile
+) -> LocalSATBinding | None:
+    """Stage 7's binding from the lock's binding catalog, or None when it has no entry.
+
+    Every revision before v3.62.0 has none, so its replay keeps the verdict it had.
+    """
+    solver = profile.for_stage(LAWS_STAGE)
+    catalog = _pinned(lock, lock_root, BINDING_CATALOG)
+    if solver is None or catalog is None:
+        return None
+    binding = LocalSATBinding.from_catalog(catalog, solver)
+    return binding if binding.admitted else None
 
 
 def stage_profile_failures(
@@ -317,12 +361,20 @@ def judge_product_build(
     gate: Mapping[str, bool],
     conformance_record: Mapping[str, Any],
     provider_inputs: Mapping[str, Any] | None = None,
+    law_documents: Sequence[Mapping[str, Any]] = (),
+    law_owner_artifacts: OwnerArtifacts | None = None,
 ) -> tuple[StageVerdict, ...]:
-    """One verdict per canonical stage; the same subject is shown to every stage's validator."""
+    """One verdict per canonical stage; the same subject is shown to every stage's validator.
+
+    *law_owner_artifacts* holds the owner bytes each law's source digest is compared with. A law
+    whose owner record is not among them never passes.
+    """
     subject = {
         "gate": dict(gate),
         "conformance_record": dict(conformance_record),
         "provider_compatibility": dict(provider_inputs or {}),
+        LAW_DOCUMENTS: list(law_documents),
+        LAW_OWNER_ARTIFACTS: dict(law_owner_artifacts or {}),
     }
     if registry.profile is None:
         return tuple(

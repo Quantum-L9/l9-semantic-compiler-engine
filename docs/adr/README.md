@@ -16,3 +16,4 @@
 | [0013](0013-workflow-lowering-and-dependency-package-stage.md) | Workflow lowering as an internal stage, and the dependency package stage | Proposed |
 | [0014](0014-dependency-conformance-closure.md) | The dependency conformance closure: bound source subject and local-call/v2 cases | Proposed |
 | [0015](0015-stage-profile-and-first-pinned-authority-activation.md) | Activate the stage profile and pin every admitted source the compiler names | Proposed |
+| [0016](0016-law-ir-query-verdicts-and-solver-binding-qualification.md) | Law IR query verdicts, and a solver binding that stays unknown until qualified | Proposed |

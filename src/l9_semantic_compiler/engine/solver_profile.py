@@ -81,6 +81,14 @@ STAGE_NOT_IN_PROFILE = "stage_not_in_profile"
 BINDING_UNADMITTED = "binding_unadmitted"
 # The solver ran and itself returned unknown (resource limit reached, incomplete theory).
 SOLVER_INCONCLUSIVE = "solver_inconclusive"
+# The admitted binding is incompatible until resolved: a required capability of it is not
+# established, or it does not name the provider version and artifact the compiler pins.
+BINDING_CAPABILITY_UNKNOWN = "binding_capability_unknown"
+BINDING_PROVIDER_UNRESOLVED = "binding_provider_unresolved"
+# The solver decided, and the law IR's own result mapping caps that answer at unknown.
+LAW_RESULT_CEILING = "law_result_ceiling"
+# An obligation the law IR schema leaves to the solver was not decided, or was decided against it.
+SOLVER_OBLIGATION_UNSATISFIED = "solver_obligation_unsatisfied"
 UNKNOWN_REASONS = (
     SOLVER_UNREGISTERED,
     INPUTS_UNRESOLVED,
@@ -88,6 +96,10 @@ UNKNOWN_REASONS = (
     STAGE_NOT_IN_PROFILE,
     BINDING_UNADMITTED,
     SOLVER_INCONCLUSIVE,
+    BINDING_CAPABILITY_UNKNOWN,
+    BINDING_PROVIDER_UNRESOLVED,
+    LAW_RESULT_CEILING,
+    SOLVER_OBLIGATION_UNSATISFIED,
 )
 
 # Global rules the projection depends on; a profile document that does not assert them is refused.

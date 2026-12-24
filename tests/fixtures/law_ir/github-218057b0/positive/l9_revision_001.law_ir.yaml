@@ -1,0 +1,135 @@
+# Candidate specimen (MI-ACTIVATION Lane B, B1-ii). A domain-neutral formalization of the Foundation's own
+# global invariant L9-REVISION-001. It uses exactly the fields the State specimen uses; nothing here is specific
+# to State or to this law. Not admitted, never authority over the source invariant.
+schema: l9.law-ir/v1
+law:
+  ref: L9-REVISION-001
+  owner: Quantum-L9/.github
+  statement: The semantic content of an admitted revision is immutable; correction or change creates a successor
+    or supersession rather than rewriting prior meaning.
+  source:
+    artifact: semantics/invariants.yaml
+    locator: invariants[id=L9-REVISION-001]
+    revision: 56e0bb2570e32f45c9df3828348212e1e48f4dcd
+    digest: sha256:fffd0d71b92a2fb1faf3e7a2e098ff7eb2a81586f4f04ae0101e7597b267f303
+  obligations:
+  - id: o1_admitted_content_immutable
+    text: The semantic content of an admitted revision is immutable.
+    realized_by: [invariant:admitted_content_unchanged, invariant:admission_is_not_revoked, query:q_preserve, query:q_reach]
+  - id: o2_change_creates_successor
+    text: A change to an admitted revision creates a successor rather than rewriting it.
+    realized_by: [invariant:change_to_admitted_creates_successor, transition:revise/branch:b_successor]
+  - id: o3_successor_meaning
+    text: What a successor or supersession means beyond its existence.
+    realized_by: [unresolved:u_successor_meaning]
+authority:
+  authority_revision: Quantum-L9/.github@56e0bb2570e32f45c9df3828348212e1e48f4dcd
+  compilation_profile_ref: l9.compilation/product-build@1
+  stage: laws
+sorts:
+- id: request_t
+  kind: enum
+  values: [admit, change]
+- id: outcome_t
+  kind: enum
+  values: [admitted, revised_in_place, successor_created, unchanged]
+variables:
+- {name: admitted, sort: bool, role: state}
+- {name: content, sort: int, role: state, bounds: {min: 0, max: 5}}
+- {name: successors, sort: int, role: state, bounds: {min: 0, max: 5}}
+- {name: request, sort: request_t, role: input}
+- {name: proposed_content, sort: int, role: input, bounds: {min: 0, max: 5}}
+- {name: outcome, sort: outcome_t, role: observation}
+initial:
+  op: and
+  args:
+  - {op: not, args: [{var: admitted}]}
+  - {op: eq, args: [{var: successors}, {const: 0}]}
+invariants:
+- id: successors_only_after_admission
+  kind: state
+  expr: {op: implies, args: [{op: gt, args: [{var: successors}, {const: 0}]}, {var: admitted}]}
+- id: admitted_content_unchanged
+  kind: step
+  expr:
+    op: implies
+    args:
+    - {var: admitted, at: pre}
+    - {op: eq, args: [{var: content, at: post}, {var: content, at: pre}]}
+- id: admission_is_not_revoked
+  kind: step
+  expr: {op: implies, args: [{var: admitted, at: pre}, {var: admitted, at: post}]}
+- id: change_to_admitted_creates_successor
+  kind: step
+  expr:
+    op: implies
+    args:
+    - op: and
+      args:
+      - {var: admitted, at: pre}
+      - {op: eq, args: [{var: request}, {sym: change, sort: request_t}]}
+      - {op: ne, args: [{var: proposed_content}, {var: content, at: pre}]}
+    - {op: eq, args: [{var: successors, at: post}, {op: add, args: [{var: successors, at: pre}, {const: 1}]}]}
+transitions:
+- id: revise
+  branches:
+  - id: b_admit
+    guard:
+      op: and
+      args:
+      - {op: eq, args: [{var: request}, {sym: admit, sort: request_t}]}
+      - {op: not, args: [{var: admitted, at: pre}]}
+    updates:
+    - {target: admitted, value: {const: true}}
+    frame: [content, successors]
+    observations:
+    - {order: 1, target: outcome, value: {sym: admitted, sort: outcome_t}}
+  - id: b_noop
+    guard:
+      op: or
+      args:
+      - {op: eq, args: [{var: request}, {sym: admit, sort: request_t}]}
+      - {op: eq, args: [{var: proposed_content}, {var: content, at: pre}]}
+    updates: []
+    frame: [admitted, content, successors]
+    observations:
+    - {order: 1, target: outcome, value: {sym: unchanged, sort: outcome_t}}
+  - id: b_successor
+    guard: {var: admitted, at: pre}
+    updates:
+    - {target: successors, value: {op: add, args: [{var: successors, at: pre}, {const: 1}]}}
+    frame: [admitted, content]
+    observations:
+    - {order: 1, target: outcome, value: {sym: successor_created, sort: outcome_t}}
+  otherwise:
+    updates:
+    - {target: content, value: {var: proposed_content}}
+    frame: [admitted, successors]
+    observations:
+    - {order: 1, target: outcome, value: {sym: revised_in_place, sort: outcome_t}}
+queries:
+- {id: q_consistency, kind: consistency, transition: revise, assume: [successors_only_after_admission]}
+- {id: q_initial, kind: initial_invariant, invariants: [successors_only_after_admission]}
+- id: q_preserve
+  kind: inductive_preservation
+  transition: revise
+  invariants: [successors_only_after_admission, admitted_content_unchanged, admission_is_not_revoked, change_to_admitted_creates_successor]
+  assume: [successors_only_after_admission]
+- {id: q_reach, kind: bounded_reachability, transition: revise, k: 3, invariants: [admitted_content_unchanged, change_to_admitted_creates_successor]}
+unresolved:
+- id: u_successor_meaning
+  reason: outside_fragment
+  locator: semantics/invariants.yaml#L9-REVISION-001
+  obligation: o3_successor_meaning
+  statement: The model counts successors; what a successor or supersession means, and its own content, is not
+    representable as a bounded integer and is not encoded.
+- id: u_content_identity
+  reason: unbounded_domain
+  locator: semantics/invariants.yaml#L9-REVISION-001
+  statement: Semantic content is abstracted as a bounded integer identity 0..5; equality of meaning is equality of
+    that identity, and the successor counter is bounded at 5.
+provenance:
+  ir_transition: {from: l9.contract-ir/v1, to: l9.law-ir/v1}
+  operations: [derivation, formalization]
+  authoring: candidate_formalization
+law_ir_digest: sha256:a6435d703f487703d649b721063baa90439746cec3a6d3d6a97b512be3eeac30
