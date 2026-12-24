@@ -1,4 +1,9 @@
-"""Obligation-to-binding satisfaction for ``port_obligation_ir`` (scu-2026-12 A4).
+"""Obligation-to-binding token diagnostic over ``l9.port-obligation-ir/v1`` (scu-2026-12 A4).
+
+A diagnostic, never a placement. It reports where an obligation's token also appears in a declared
+binding or topology field. Equal strings do not say that a port or adapter carries an obligation
+(L9-COMPAT-001), so no build path reads this result: placement comes only from a topology's declared
+pattern roles (``passes/topology_inputs.py``, ``product/pattern_obligations.py``).
 
 Resolves each obligation that :mod:`pattern_port_obligations` derived against the EXISTING
 qualified bindings of the pinned ``l9.binding-catalog/global@1``, and against the subject's
@@ -38,7 +43,7 @@ Status rules:
   the token outside such lists (declared presence); UNRESOLVED otherwise. Absence of evidence is
   never a declaration of absence.
 
-Output is produced only behind the A3 pending-admission gate and records pending admission.
+The input IR is admitted; the old A3 gate token is accepted and changes nothing.
 """
 
 from __future__ import annotations
@@ -50,20 +55,16 @@ from typing import Any
 
 from ..engine.canonical import digest
 from ..engine.errors import InvalidRequest, UnresolvedReference, UnsatisfiedPrecondition
-from .pattern_port_obligations import (
-    PENDING_ADMISSION_GATE,
-    PORT_OBLIGATION_IR_KIND,
-)
+from .pattern_port_obligations import IR_SCHEMA, port_obligation_gate
 
 BINDING_CATALOG_ARTIFACT = "l9.binding-catalog/global@1"
 BINDING_CATALOG = "binding_catalog.yaml"
 SATISFACTION_KIND = "port_obligation_binding_satisfaction"
-SATISFACTION_SCHEMA = (
-    "l9.semantic-compiler.port-obligation-binding-satisfaction.pending/v2"
-)
+# /v3 reads the admitted IR's fields and names itself a diagnostic; /v2 read the pending IR.
+SATISFACTION_SCHEMA = "l9.semantic-compiler.port-obligation-binding-satisfaction/v3"
+ROLE = "diagnostic_never_placement"
 
-# PHASE-AUDIT F2-3: a status read from declarations is DECLARED, never SATISFIED. /v1 of this
-# pending schema used SATISFIED for the same records; /v2 is its successor.
+# PHASE-AUDIT F2-3: a status read from declarations is DECLARED, never SATISFIED.
 DECLARED = "DECLARED"
 UNSATISFIED = "UNSATISFIED"
 UNRESOLVED = "UNRESOLVED"
@@ -254,18 +255,11 @@ def resolve_binding_satisfaction(
     pending_admission_gate: str | None = None,
 ) -> dict:
     """One satisfaction record per obligation of *port_obligation_ir*."""
-    if pending_admission_gate != PENDING_ADMISSION_GATE:
-        raise UnsatisfiedPrecondition(
-            "binding satisfaction over port_obligation_ir is pending admission; pass the gate",
-            diagnostics={
-                "precondition": "port_obligation_ir_pending_admission_gate",
-                "gate": PENDING_ADMISSION_GATE,
-            },
-        )
-    if port_obligation_ir.get("kind") != PORT_OBLIGATION_IR_KIND:
+    port_obligation_gate(pending_admission_gate)
+    if port_obligation_ir.get("schema") != IR_SCHEMA:
         raise InvalidRequest(
-            "binding satisfaction consumes port_obligation_ir",
-            diagnostics={"kind": port_obligation_ir.get("kind")},
+            "binding satisfaction consumes l9.port-obligation-ir/v1",
+            diagnostics={"schema": port_obligation_ir.get("schema")},
         )
     if not isinstance(topology, Mapping):
         raise UnsatisfiedPrecondition(
@@ -307,9 +301,9 @@ def resolve_binding_satisfaction(
 
     records = []
     for obligation in port_obligation_ir.get("obligations") or []:
-        obligation_token = normalize_token(obligation.get("value"))
+        obligation_token = normalize_token(obligation.get("item"))
         record: dict[str, Any] = {
-            "obligation_id": obligation["id"],
+            "obligation_id": obligation["obligation_id"],
             "operator": obligation["operator"],
             "token": obligation_token,
         }
@@ -349,7 +343,9 @@ def resolve_binding_satisfaction(
                     candidate_binding_ids=sorted(b for b, _, _ in applicable),
                     evidence=[],
                 )
-        record["obligation_trace"] = obligation.get("trace")
+        record["obligation_trace"] = {
+            key: obligation.get(key) for key in ("pattern_ref", "source_field", "item")
+        }
         records.append(record)
 
     counts: dict[str, int] = {DECLARED: 0, UNSATISFIED: 0, UNRESOLVED: 0}
@@ -358,12 +354,9 @@ def resolve_binding_satisfaction(
     result = {
         "kind": SATISFACTION_KIND,
         "schema": SATISFACTION_SCHEMA,
-        "admission": {
-            "status": "pending_admission",
-            "gate": PENDING_ADMISSION_GATE,
-            "canonical": False,
-        },
-        "port_obligation_ir_digest": port_obligation_ir.get("obligation_digest"),
+        "role": ROLE,
+        "canonical": False,
+        "port_obligation_ir_digest": digest(port_obligation_ir),
         "binding_catalog": {
             "artifact_id": BINDING_CATALOG_ARTIFACT,
             "semantic_digest": digest(binding_catalog),

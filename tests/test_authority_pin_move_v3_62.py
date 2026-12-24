@@ -90,6 +90,8 @@ _FIRST_PINNED_BY_ADR_0015 = {
     "law_ir.schema.yaml",
     "port_obligation_ir.schema.yaml",
 }
+# Pinned before, in their own table; lock sources of a product since docs/adr/0017.
+_LOCKABLE_SINCE_ADR_0017 = {"architecture_patterns.yaml", "derivation_profiles.yaml"}
 _CHANGED = {"binding_catalog.yaml", "technology_capabilities.yaml"}
 _WORKFLOW_SPEC = "workflow_spec.schema.yaml"
 _WORKFLOW_SPEC_COPIES = (
@@ -272,8 +274,13 @@ def test_the_v2_contract_is_pinned_and_admits_a_consumer_owned_root():
 def test_no_replay_revision_resolves_the_v2_contract():
     assert set(_REPLAY_UNPINNED_CATALOGS) == set(_HISTORICAL_REPLAY_CATALOG_PINS)
     for revision, unpinned in _REPLAY_UNPINNED_CATALOGS.items():
-        # docs/adr/0015 pins four more sources for the first time at 218057b0.
-        assert unpinned == {_V2_SCHEMA, *_FIRST_PINNED_BY_ADR_0015}, revision
+        # docs/adr/0015 pins four more sources for the first time at 218057b0, and docs/adr/0017
+        # makes two already pinned ones lockable.
+        assert unpinned == {
+            _V2_SCHEMA,
+            *_FIRST_PINNED_BY_ADR_0015,
+            *_LOCKABLE_SINCE_ADR_0017,
+        }, revision
         assert unpinned.isdisjoint(_catalog_pins_for_revision(revision)), revision
 
 

@@ -81,6 +81,8 @@ REPO_TEST_SLOW += tests/test_node_lifecycle.py
 REPO_TEST_SLOW += tests/test_node_repo_contracts.py
 # Expense, 35.5 s: dependency package: Stages 13-15 through the CLI (package-build) on a synthetic product; one case builds a wheel and installs it into a fresh venv.
 REPO_TEST_SLOW += tests/test_package_build.py
+# Expense, 18.4 s: pattern-derivation lock group: a node and a dependency compiled under three locks each.
+REPO_TEST_SLOW += tests/test_pattern_derivation_lock.py
 # Expense, 28.6 s: end-to-end product: source-class dispatch over compiled products.
 REPO_TEST_SLOW += tests/test_payload_validation_protocol.py
 # Expense, 16.8 s: end-to-end product: per-class conformance profiles and fixture cases.
@@ -115,6 +117,8 @@ REPO_TEST_SLOW += tests/test_schema_synthesis_diagnostic.py
 REPO_TEST_SLOW += tests/test_schema_synthesis_end_to_end.py
 # External runtime: needs an l9-state checkout (L9_STATE_SOURCE), its interpreter and mongod; the repository's most expensive test when provisioned (skips without it, 1.7 s).
 REPO_TEST_SLOW += tests/test_state_runtime_acceptance.py
+# Expense, 55.1 s: gated topology inputs: one l9-state product compile per declared provider or role case.
+REPO_TEST_SLOW += tests/test_topology_inputs_build.py
 # Expense, 10.6 s: W2-3 birth before realization: compiles the A10 State specimen and its birth closure.
 REPO_TEST_SLOW += tests/test_w2_3_birth_before_realization.py
 
@@ -215,6 +219,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_package_digest.py \
 		tests/test_packaging.py \
 		tests/test_phase_f2_declaration_claims.py \
+		tests/test_port_obligation_ir_conformance.py \
 		tests/test_port_substitution.py \
 		tests/test_post_build_conformance_gates.py \
 		tests/test_product_authored_source.py \
@@ -260,6 +265,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_suite_baseline.py \
 		tests/test_target_contract_index.py \
 		tests/test_tooling_profile.py \
+		tests/test_topology_provider_inputs.py \
 		tests/test_w2_3_structure_realized.py \
 		tests/test_w2_rg03_distribution_plan.py \
 		tests/test_w2_rg08_witness_local_call.py \

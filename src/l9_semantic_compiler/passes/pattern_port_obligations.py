@@ -1,30 +1,31 @@
 """Pattern-to-port-obligation derivation (``l9.derivation/pattern-to-port-obligations@1``).
 
-Lowers explicitly selected, admitted architecture patterns to ``port_obligation_ir`` under the
-profile's three operators, generically:
+Lowers explicitly selected, admitted architecture patterns to ``l9.port-obligation-ir/v1`` under
+the profile's three operators, generically:
 
 * ``structural_requirement`` reads ``structure.nodes`` (roles), ``structure.edges``
   (``from``-``relation``->``to``) and ``structure.layers``;
 * ``capability_requirement`` reads ``guarantees`` and ``architecture_obligations``;
 * ``forbidden_surface`` reads ``forbidden``.
 
-``preconditions`` is read as the applicability input (ARCH-PATTERN-008). It is reported, never
-evaluated here: no canonical record binds a precondition to a ProductTopology slot.
-
 Only those uniform fields are consumed, and only by field name. No code path names a pattern id,
-a product, or a template. A field that is absent or not in its uniform shape yields an explicit
-``UNRESOLVED`` entry, never a default pass or an empty result (L9-UNKNOWN-001). Any other field on
-a pattern record, except the descriptive fields the ``semantic_compiler`` projection of the
-catalog excludes, is non-uniform and reported as not consumed.
+a product, or a template. A top-level field an operator reads (``structure``, ``guarantees``,
+``architecture_obligations``, ``forbidden``) that is absent or not in its uniform shape yields an
+explicit ``unresolved`` entry, never a default pass or an empty result (L9-UNKNOWN-001). The entry
+is a record and blocks no build; a declared ``structure`` need not hold all three lists. Any other
+field on a pattern record, except the descriptive fields the ``semantic_compiler`` projection of
+the catalog excludes, is non-uniform and reported as not consumed.
 
 Derivation refuses without an explicit selection (``selected_pattern_identity``) and refuses a
 selected id that the pinned catalog does not admit (``admitted_pattern``). A selection is never
 inferred from code or topology shape.
 
-``port_obligation_ir`` has no admitted ``ir_catalog`` registration yet; its registration is a
-pending Foundation candidate. Every IR this module produces therefore carries
-``admission.status: pending_admission`` and is produced only when the caller passes the exact
-:data:`PENDING_ADMISSION_GATE` token. No ``l9.port-ir/v1`` record is produced.
+The document this module returns is the admitted ``l9.schema/port-obligation-ir@1`` and carries
+nothing that schema does not declare. ``preconditions`` is the applicability input
+(ARCH-PATTERN-008); the IR has no slot for it, so :func:`derivation_report` states it beside the
+IR, never evaluated: no canonical record binds a precondition to a ProductTopology slot.
+No compilation stage consumes the IR in the admitted profile (Foundation RC-035), so nothing here
+is a stage verdict.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from ..engine.errors import (
     InvalidProfile,
     InvalidRequest,
     SemanticCompilerError,
+    StructuralValidationFailed,
     UnknownSemanticOperator,
     UnresolvedReference,
     UnsatisfiedPrecondition,
@@ -50,13 +52,20 @@ DERIVATION_PROFILE_REF = "l9.derivation/pattern-to-port-obligations@1"
 PATTERN_CATALOG_ARTIFACT = "l9.architecture-patterns/global@1"
 DERIVATION_PROFILES_ARTIFACT = "l9.derivation-profiles/global@1"
 PORT_OBLIGATION_IR_KIND = "port_obligation_ir"
-IR_SCHEMA = "l9.semantic-compiler.port-obligation-ir.pending/v1"
+IR_SCHEMA = "l9.port-obligation-ir/v1"
+IR_SCHEMA_ARTIFACT = "l9.schema/port-obligation-ir@1"
+IR_SCHEMA_CATALOG = "port_obligation_ir.schema.yaml"
+REPORT_SCHEMA = "l9.semantic-compiler.port-obligation-derivation-report/v1"
 
-# The named gate behind which port_obligation_ir is produced. Its value names the state honestly:
-# the IR class is a pending Foundation candidate, not an admitted ir_catalog entry.
+# l9.schema/port-obligation-ir@1 was admitted by Semantic Foundation v3.55.0 (Quantum-L9/.github
+# 88f6f96c, ADR-046), so nothing is gated any more. The old gate token stays accepted and changes
+# nothing, as passes/product_authored_source.py does for its own admitted class.
 PENDING_ADMISSION_GATE = (
     "l9.semantic-compiler.gate/port-obligation-ir-pending-foundation-admission@1"
 )
+# Prior pins at which both derivation inputs and the IR schema are admitted and byte-identical to
+# the current pin: a lock coherent at one of them derives the same obligations as a replay.
+REPLAY_REVISIONS = frozenset({"88f6f96c2c1d7b61d7be3ede05df603f2174110b"})
 
 UNRESOLVED = "UNRESOLVED"
 # The profile's `requires` entries this module enforces; each names the refusal it raises.
@@ -68,7 +77,7 @@ PATTERN_CATALOG = "architecture_patterns.yaml"
 DERIVATION_PROFILES_CATALOG = "derivation_profiles.yaml"
 
 # Exact admitted Quantum-L9/.github coordinates of the two inputs, at the compiler's canonical
-# authority revision (both blobs are byte-identical at .github main 7ed3ac5): lock key ->
+# authority revision (both blobs are byte-identical at every REPLAY_REVISIONS entry): lock key ->
 # (artifact_id, git blob sha, semantic digest, raw-bytes sha256).
 PATTERN_DERIVATION_CATALOG_PINS = {
     PATTERN_CATALOG: (
@@ -100,8 +109,13 @@ _OPERATOR_FIELDS: dict[str, tuple[tuple[tuple[str, ...], str, str], ...]] = {
     ),
     "forbidden_surface": ((("forbidden",), "forbidden", "str"),),
 }
-# The fields whose absence leaves an operator or applicability UNRESOLVED (ARCH-PATTERN-004/006).
-_REQUIRED_FIELDS = {"forbidden_surface": ("forbidden",)}
+# Operator -> the top-level pattern fields it derives from. One a selected pattern does not declare
+# is listed (IR schema: "a source field the operator needs that the pattern does not declare is
+# listed in unresolved, not dropped").
+_SOURCE_FIELDS = {
+    operator: tuple(dict.fromkeys(path[0] for path, _, _ in fields))
+    for operator, fields in _OPERATOR_FIELDS.items()
+}
 _APPLICABILITY_FIELD = "preconditions"
 # Descriptive fields the catalog's semantic_compiler projection excludes; never consumed.
 _DESCRIPTIVE_FIELDS = frozenset(
@@ -118,8 +132,21 @@ _STRUCTURE_FIELDS = frozenset(
     if path[0] == "structure"
 )
 _EDGE_KEYS = frozenset({"from", "relation", "to"})
-_RULE = "obligation_must_follow_from_pattern_structure_or_guarantees"
-_FORBIDDEN_IR_REFS = frozenset({"l9.port-ir/v1"})
+# source_field -> (operator, obligation kind): the derivation table keyed by what the IR carries.
+SOURCE_FIELD_OPERATORS = {
+    ".".join(path): (operator, kind)
+    for operator, fields in _OPERATOR_FIELDS.items()
+    for path, kind, _ in fields
+}
+
+
+def port_obligation_gate(gate: Any) -> None:
+    """The IR is admitted, so its old gate is a no-op; an unknown gate is still a typed refusal."""
+    if gate is not None and gate != PENDING_ADMISSION_GATE:
+        raise InvalidRequest(
+            "unknown pending-admission gate for port_obligation_ir",
+            diagnostics={"gate": gate, "expected": PENDING_ADMISSION_GATE},
+        )
 
 
 def _nonempty_str(value: Any) -> bool:
@@ -159,54 +186,66 @@ def load_pinned_inputs(
             diagnostics={"requirement": "pinned_pattern_catalog"},
         )
     documents: list[dict] = []
-    for name in (PATTERN_CATALOG, DERIVATION_PROFILES_CATALOG):
-        artifact_id, blob_sha, semantic_digest, sha256 = (
-            PATTERN_DERIVATION_CATALOG_PINS[name]
-        )
-        source = sources.get(name)
-        problem = None
-        if not isinstance(source, Mapping):
-            problem = "catalog_not_pinned_in_lock"
-        elif source.get("source_revision") != authority_revision:
-            problem = "catalog_not_bound_at_the_canonical_authority_revision"
-        elif (
-            source.get("blob_sha") != blob_sha
-            or source.get("semantic_digest") != semantic_digest
-            or source.get("sha256") != sha256
-        ):
-            problem = "catalog_coordinates_differ_from_the_compiler_pin"
-        elif not _nonempty_str(source.get("path")):
-            problem = "catalog_path_missing"
-        document: Any = None
-        if problem is None and isinstance(source, Mapping):
-            path = Path(source["path"])
-            if not path.is_absolute():
-                path = lock_root / path
-            try:
-                raw = path.read_bytes()
-                document = load_document(path).document
-            except (OSError, SemanticCompilerError):
-                problem = "catalog_bytes_unreadable"
-            else:
-                if (
-                    _git_blob_sha(raw) != blob_sha
-                    or hashlib.sha256(raw).hexdigest() != sha256
-                    or digest(document) != semantic_digest
-                ):
-                    problem = "catalog_bytes_differ_from_the_pin"
-                elif (
-                    not isinstance(document, dict)
-                    or document.get("artifact_id") != artifact_id
-                    or document.get("canonical") is not True
-                ):
-                    problem = "catalog_identity_differs_from_the_pin"
-        if problem is not None or not isinstance(document, dict):
+    for name in PATTERN_DERIVATION_CATALOG_PINS:
+        document, problem = _pinned_input(sources, lock_root, authority_revision, name)
+        if document is None:
             raise UnresolvedReference(
                 "a pinned derivation input does not resolve",
                 diagnostics={"catalog": name, "reason": problem},
             )
         documents.append(document)
     return documents[0], documents[1]
+
+
+def pinned_input_problem(
+    lock: Mapping[str, Any], lock_root: Path, name: str
+) -> str | None:
+    """Why the derivation input *name* of *lock* does not load, or None when it does."""
+    sources = (lock.get("authority") or {}).get("current_global_sources") or {}
+    return _pinned_input(sources, lock_root, derivation_revision(lock), name)[1]
+
+
+def _pinned_input(
+    sources: Mapping[str, Any], lock_root: Path, authority_revision: str, name: str
+) -> tuple[dict | None, str | None]:
+    artifact_id, blob_sha, semantic_digest, sha256 = PATTERN_DERIVATION_CATALOG_PINS[
+        name
+    ]
+    source = sources.get(name)
+    if not isinstance(source, Mapping):
+        return None, "catalog_not_pinned_in_lock"
+    if source.get("source_revision") != authority_revision:
+        return None, "catalog_not_bound_at_the_canonical_authority_revision"
+    if (
+        source.get("blob_sha") != blob_sha
+        or source.get("semantic_digest") != semantic_digest
+        # A derived product lock's entry has no sha256 field; the bytes are checked below.
+        or source.get("sha256", sha256) != sha256
+    ):
+        return None, "catalog_coordinates_differ_from_the_compiler_pin"
+    if not _nonempty_str(source.get("path")):
+        return None, "catalog_path_missing"
+    path = Path(source["path"])
+    if not path.is_absolute():
+        path = lock_root / path
+    try:
+        raw = path.read_bytes()
+        document = load_document(path).document
+    except (OSError, SemanticCompilerError):
+        return None, "catalog_bytes_unreadable"
+    if (
+        _git_blob_sha(raw) != blob_sha
+        or hashlib.sha256(raw).hexdigest() != sha256
+        or digest(document) != semantic_digest
+    ):
+        return None, "catalog_bytes_differ_from_the_pin"
+    if (
+        not isinstance(document, dict)
+        or document.get("artifact_id") != artifact_id
+        or document.get("canonical") is not True
+    ):
+        return None, "catalog_identity_differs_from_the_pin"
+    return document, None
 
 
 def selection_from_topology(topology: Mapping[str, Any] | None) -> list[str] | None:
@@ -283,7 +322,7 @@ def _profile(derivation_profiles: Mapping[str, Any]) -> dict:
     return profile
 
 
-def _catalog_index(catalog: Mapping[str, Any]) -> dict[str, tuple[int, Mapping]]:
+def _catalog_index(catalog: Mapping[str, Any]) -> dict[str, Mapping]:
     if catalog.get("artifact_id") != PATTERN_CATALOG_ARTIFACT:
         raise InvalidRequest(
             "the pattern catalog is not the pinned catalog",
@@ -295,7 +334,7 @@ def _catalog_index(catalog: Mapping[str, Any]) -> dict[str, tuple[int, Mapping]]
             "the pattern catalog declares no pattern list",
             diagnostics={"catalog": PATTERN_CATALOG_ARTIFACT},
         )
-    index: dict[str, tuple[int, Mapping]] = {}
+    index: dict[str, Mapping] = {}
     for position, record in enumerate(patterns):
         pattern_id = record.get("id") if isinstance(record, Mapping) else None
         if not isinstance(pattern_id, str) or not pattern_id.strip():
@@ -308,13 +347,11 @@ def _catalog_index(catalog: Mapping[str, Any]) -> dict[str, tuple[int, Mapping]]
                 "the pattern catalog declares an id twice",
                 diagnostics={"pattern": pattern_id},
             )
-        index[pattern_id] = (position, record)
+        index[pattern_id] = record
     return index
 
 
-def _validated_selection(
-    selection: Any, index: Mapping[str, tuple[int, Mapping]]
-) -> list[str]:
+def _validated_selection(selection: Any, index: Mapping[str, Mapping]) -> list[str]:
     if selection is None or (isinstance(selection, list) and not selection):
         raise UnsatisfiedPrecondition(
             "derivation requires an explicit pattern selection",
@@ -367,141 +404,112 @@ def _item_value(item: Any, shape: str) -> str | None:
     return None
 
 
-def _unresolved(pattern_id: str, scope: str, reason: str, field: str) -> dict:
+def _unresolved(
+    pattern_id: str, reason: str, source_field: str, operator: str | None = None
+) -> dict:
     return {
         "pattern_ref": pattern_id,
-        "scope": scope,
-        "status": UNRESOLVED,
+        **({"operator": operator} if operator is not None else {}),
+        "source_field": source_field,
         "reason": reason,
-        "field": field,
     }
 
 
-def _derive_pattern(
-    pattern_id: str, position: int, record: Mapping, operators: Sequence[str]
-) -> tuple[list[dict], list[dict], dict]:
-    obligations: list[dict] = []
-    unresolved: list[dict] = []
-    pointer = f"/patterns/{position}"
-    operator_status: dict[str, str] = {}
-    for operator in operators:
-        derived = 0
-        missing_required = False
-        for path, kind, shape in _OPERATOR_FIELDS[operator]:
-            field = ".".join(path)
-            present, items = _field(record, path)
-            if not present:
-                if path in {(f,) for f in _REQUIRED_FIELDS.get(operator, ())}:
-                    missing_required = True
-                    unresolved.append(
-                        _unresolved(
-                            pattern_id, operator, "required_field_absent", field
-                        )
-                    )
-                continue
-            if not isinstance(items, list):
-                unresolved.append(
-                    _unresolved(
-                        pattern_id, operator, "field_not_in_uniform_shape", field
-                    )
-                )
-                continue
-            for item_index, item in enumerate(items):
-                value = _item_value(item, shape)
-                if value is None:
-                    unresolved.append(
-                        _unresolved(
-                            pattern_id,
-                            operator,
-                            "item_not_in_uniform_shape",
-                            f"{field}[{item_index}]",
-                        )
-                    )
-                    continue
-                derived += 1
-                obligations.append(
-                    {
-                        "id": f"{pattern_id}#{operator}/{kind}:{value}",
-                        "pattern_ref": pattern_id,
-                        "operator": operator,
-                        "kind": kind,
-                        "value": value,
-                        # Role and edge obligations name pattern roles only. No canonical record
-                        # binds a role to a ProductTopology slot, so none is bound here.
-                        "topology_binding": "UNBOUND",
-                        "trace": {
-                            "source_artifact": PATTERN_CATALOG_ARTIFACT,
-                            "pattern_ref": pattern_id,
-                            "field": field,
-                            "item_index": item_index,
-                            "json_pointer": f"{pointer}/{'/'.join(path)}/{item_index}",
-                            "derivation_profile": DERIVATION_PROFILE_REF,
-                            "operator": operator,
-                            "rule": _RULE,
-                        },
-                    }
-                )
-        operator_status[operator] = (
-            UNRESOLVED
-            if missing_required
-            else ("DERIVED" if derived else "NONE_DECLARED")
-        )
+def _applicability(record: Mapping) -> dict[str, Any]:
+    """The declared preconditions, never evaluated: no canonical record binds one to a topology."""
     present, preconditions = _field(record, (_APPLICABILITY_FIELD,))
     if not present:
-        applicability: dict[str, Any] = {
+        return {
             "status": UNRESOLVED,
             "reason": "required_field_absent",
             "field": _APPLICABILITY_FIELD,
         }
-        unresolved.append(
-            _unresolved(
-                pattern_id,
-                "applicability",
-                "required_field_absent",
-                _APPLICABILITY_FIELD,
-            )
-        )
-    elif not isinstance(preconditions, list) or not all(
+    if not isinstance(preconditions, list) or not all(
         _nonempty_str(p) for p in preconditions
     ):
-        applicability = {
+        return {
             "status": UNRESOLVED,
             "reason": "field_not_in_uniform_shape",
             "field": _APPLICABILITY_FIELD,
         }
-        unresolved.append(
-            _unresolved(
-                pattern_id,
-                "applicability",
-                "field_not_in_uniform_shape",
-                _APPLICABILITY_FIELD,
-            )
-        )
-    else:
-        # Declared, not evaluated: no canonical record binds a precondition to a topology slot.
-        applicability = {
-            "status": "PRECONDITIONS_DECLARED_NOT_EVALUATED",
-            "preconditions": [
-                {
-                    "precondition": p,
-                    "status": UNRESOLVED,
-                    "reason": "no_canonical_binding_to_a_product_topology_slot",
-                    "trace": {
-                        "source_artifact": PATTERN_CATALOG_ARTIFACT,
+    return {
+        "status": "PRECONDITIONS_DECLARED_NOT_EVALUATED",
+        "preconditions": [
+            {
+                "precondition": p,
+                "status": UNRESOLVED,
+                "reason": "no_canonical_binding_to_a_product_topology_slot",
+            }
+            for p in preconditions
+        ],
+    }
+
+
+def _derive_pattern(
+    pattern_id: str, record: Mapping, operators: Sequence[str]
+) -> tuple[list[dict], list[dict]]:
+    """The obligations and unresolved entries of one record, in the admitted IR's item shapes."""
+    obligations: list[dict] = []
+    unresolved: list[dict] = []
+    for operator in operators:
+        for field in _SOURCE_FIELDS[operator]:
+            reason = None
+            if field not in record:
+                reason = "required_field_absent"
+            elif field == "structure" and not (
+                isinstance(record[field], Mapping)
+                and _STRUCTURE_FIELDS & set(record[field])
+            ):
+                reason = "field_not_in_uniform_shape"
+            if reason is not None:
+                unresolved.append(_unresolved(pattern_id, reason, field, operator))
+        for path, kind, shape in _OPERATOR_FIELDS[operator]:
+            field = ".".join(path)
+            present, items = _field(record, path)
+            if not present:
+                continue
+            if not isinstance(items, list):
+                unresolved.append(
+                    _unresolved(
+                        pattern_id, "field_not_in_uniform_shape", field, operator
+                    )
+                )
+                continue
+            seen: set[str] = set()
+            for item_index, item in enumerate(items):
+                value = _item_value(item, shape)
+                if value is None or value in seen:
+                    unresolved.append(
+                        _unresolved(
+                            pattern_id,
+                            "item_not_in_uniform_shape"
+                            if value is None
+                            else "item_repeated",
+                            f"{field}[{item_index}]",
+                            operator,
+                        )
+                    )
+                    continue
+                seen.add(value)
+                obligations.append(
+                    {
+                        "obligation_id": f"{pattern_id}#{operator}/{kind}:{value}",
                         "pattern_ref": pattern_id,
-                        "field": _APPLICABILITY_FIELD,
-                        "item_index": i,
-                        "json_pointer": f"{pointer}/{_APPLICABILITY_FIELD}/{i}",
-                    },
-                }
-                for i, p in enumerate(preconditions)
-            ],
-        }
+                        "operator": operator,
+                        "source_field": field,
+                        "item": value,
+                    }
+                )
+    applicability = _applicability(record)
+    if applicability["status"] == UNRESOLVED:
+        unresolved.append(
+            _unresolved(pattern_id, applicability["reason"], _APPLICABILITY_FIELD)
+        )
     for key in sorted(str(k) for k in record):
         if key in _DESCRIPTIVE_FIELDS or key in _CONSUMED_TOP_FIELDS:
             continue
         unresolved.append(
-            _unresolved(pattern_id, "pattern", "non_uniform_field_not_consumed", key)
+            _unresolved(pattern_id, "non_uniform_field_not_consumed", key)
         )
     present, structure = _field(record, ("structure",))
     if present and isinstance(structure, Mapping):
@@ -510,17 +518,12 @@ def _derive_pattern(
                 unresolved.append(
                     _unresolved(
                         pattern_id,
-                        "structural_requirement",
                         "non_uniform_field_not_consumed",
                         f"structure.{key}",
+                        "structural_requirement",
                     )
                 )
-    summary = {
-        "pattern_ref": pattern_id,
-        "applicability": applicability,
-        "operators": operator_status,
-    }
-    return obligations, unresolved, summary
+    return obligations, unresolved
 
 
 def derive_port_obligations(
@@ -528,98 +531,182 @@ def derive_port_obligations(
     pattern_catalog: Mapping[str, Any],
     derivation_profiles: Mapping[str, Any],
     selection: Any,
-    subject: Mapping[str, Any] | None = None,
+    subject: Mapping[str, Any] | None,
+    authority_revision: str,
     pending_admission_gate: str | None = None,
 ) -> dict:
-    """Derive ``port_obligation_ir`` for an explicit *selection* of admitted patterns.
+    """The ``l9.port-obligation-ir/v1`` document of an explicit *selection* of admitted patterns.
 
-    *subject* is carried as an opaque coordinate; it never changes what is derived. The result
-    is produced only behind :data:`PENDING_ADMISSION_GATE` and always records that its IR class
-    is pending admission.
+    *subject* names the product (``product_ref``, and optionally the ``topology_digest`` its
+    selection was read from). It is carried as a coordinate and never changes what is derived.
     """
-    if pending_admission_gate != PENDING_ADMISSION_GATE:
-        raise UnsatisfiedPrecondition(
-            "port_obligation_ir is a pending Foundation candidate; pass the pending-admission gate",
-            diagnostics={
-                "precondition": "port_obligation_ir_pending_admission_gate",
-                "gate": PENDING_ADMISSION_GATE,
-            },
-        )
+    port_obligation_gate(pending_admission_gate)
     profile = _profile(derivation_profiles)
     index = _catalog_index(pattern_catalog)
     selected = _validated_selection(selection, index)
+    product_ref = subject.get("product_ref") if isinstance(subject, Mapping) else None
+    if not _nonempty_str(product_ref):
+        raise UnsatisfiedPrecondition(
+            "a port-obligation IR names the product its obligations belong to",
+            diagnostics={"precondition": "subject.product_ref"},
+        )
     operators = [op for op in _OPERATOR_FIELDS if op in profile["allowed_operators"]]
     obligations: list[dict] = []
     unresolved: list[dict] = []
-    patterns: list[dict] = []
     for pattern_id in selected:
-        position, record = index[pattern_id]
-        found, missing, summary = _derive_pattern(
-            pattern_id, position, record, operators
-        )
+        found, missing = _derive_pattern(pattern_id, index[pattern_id], operators)
         obligations.extend(found)
         unresolved.extend(missing)
-        patterns.append(summary)
-    obligations.sort(key=lambda o: o["id"])
-    counts = {
-        op: sum(1 for o in obligations if o["operator"] == op) for op in operators
-    }
+    obligations.sort(key=lambda o: o["obligation_id"])
+    topology_digest = (subject or {}).get("topology_digest")
     ir = {
-        "kind": PORT_OBLIGATION_IR_KIND,
         "schema": IR_SCHEMA,
-        "admission": {
-            "status": "pending_admission",
-            "gate": PENDING_ADMISSION_GATE,
-            "canonical": False,
-            "ir_catalog_registration": "pending_foundation_candidate",
+        "subject": {
+            "product_ref": product_ref,
+            **({"topology_digest": topology_digest} if topology_digest else {}),
         },
-        "derivation": {
-            "profile": DERIVATION_PROFILE_REF,
-            "profile_digest": digest(profile),
-            "operators": operators,
-            "rules": list(profile.get("rules") or []),
-        },
-        "authority": {
-            "pattern_catalog": {
-                "artifact_id": PATTERN_CATALOG_ARTIFACT,
-                "semantic_digest": digest(pattern_catalog),
-            },
-            "derivation_profiles": {
-                "artifact_id": DERIVATION_PROFILES_ARTIFACT,
-                "semantic_digest": digest(derivation_profiles),
-            },
-        },
-        "subject": dict(subject) if isinstance(subject, Mapping) else None,
-        "selection": selected,
-        "patterns": patterns,
+        "derivation": {"profile_ref": DERIVATION_PROFILE_REF},
+        "selection": {"selected_pattern_refs": selected},
         "obligations": obligations,
         "unresolved": unresolved,
-        "counts": counts,
+        "provenance": {
+            "authority_revision": authority_revision,
+            "pattern_catalog_digest": digest(pattern_catalog),
+            "derivation_profile_digest": digest(profile),
+        },
     }
-    # The derived content is digested without the subject coordinate, so the same selection over
-    # the same pinned catalog yields the same digest whatever the subject is.
-    ir["obligation_digest"] = digest(
-        {k: v for k, v in ir.items() if k not in {"subject"}}
-    )
-    _assert_no_admitted_ir_claim(ir)
+    problems = port_obligation_rule_violations(ir, pattern_catalog=pattern_catalog)
+    if problems:
+        raise StructuralValidationFailed(
+            "produced port-obligation IR violates its canonical rules",
+            diagnostics={"violations": problems},
+        )
     return ir
 
 
-def _assert_no_admitted_ir_claim(value: Any) -> None:
-    """Refuse an IR that names an admitted IR record it is not."""
-    stack = [value]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, Mapping):
-            stack.extend(item.values())
-            stack.extend(item.keys())
-        elif isinstance(item, list):
-            stack.extend(item)
-        elif isinstance(item, str) and item in _FORBIDDEN_IR_REFS:
-            raise InvalidRequest(
-                "port_obligation_ir must not claim an admitted IR record",
-                diagnostics={"ir_ref": item},
-            )
+def port_obligation_rule_violations(
+    ir: Mapping[str, Any], *, pattern_catalog: Mapping[str, Any]
+) -> list[str]:
+    """The document-decidable ``semantic_rules`` of the IR schema that *ir* breaks.
+
+    Read back from the catalog, not from the derivation: every obligation names a selected admitted
+    pattern, one declared item of its source field and that field's operator, ids are unique, no
+    declared item of a selected pattern is missing from both lists, and every source field a selected
+    pattern does not declare is listed.
+    """
+    problems: list[str] = []
+    index = _catalog_index(pattern_catalog)
+    selected = (ir.get("selection") or {}).get("selected_pattern_refs") or []
+    obligations = ir.get("obligations") or []
+    if not selected:
+        problems.append("selection: empty")
+    problems += [
+        f"selection: {ref} is not admitted" for ref in selected if ref not in index
+    ]
+    ids = [o.get("obligation_id") for o in obligations]
+    problems += [
+        f"{i}: repeated" for i in sorted({str(i) for i in ids if ids.count(i) > 1})
+    ]
+    carried: set[tuple[Any, Any, Any]] = set()
+    for obligation in obligations:
+        ref, field = obligation.get("pattern_ref"), obligation.get("source_field")
+        name = str(obligation.get("obligation_id"))
+        if ref not in selected or ref not in index:
+            problems.append(f"{name}: pattern_ref is not in the selection")
+            continue
+        operator, _ = SOURCE_FIELD_OPERATORS.get(str(field), (None, None))
+        if operator is None or operator != obligation.get("operator"):
+            problems.append(f"{name}: source_field does not carry its operator")
+            continue
+        if obligation.get("item") not in _declared_items(index[ref], str(field)):
+            problems.append(f"{name}: item is not declared by its source field")
+        carried.add((ref, field, obligation.get("item")))
+    listed = {
+        (u.get("pattern_ref"), str(u.get("source_field")).partition("[")[0])
+        for u in ir.get("unresolved") or []
+    }
+    for ref in selected:
+        if ref not in index:
+            continue
+        problems += [
+            f"{ref}: {field} is not declared and not listed"
+            for fields in _SOURCE_FIELDS.values()
+            for field in fields
+            if field not in index[ref] and (ref, field) not in listed
+        ]
+        for field in SOURCE_FIELD_OPERATORS:
+            for item in _declared_items(index[ref], field):
+                if (ref, field, item) not in carried and (ref, field) not in listed:
+                    problems.append(f"{ref}: {field} item {item!r} was dropped")
+    return problems
+
+
+def _declared_items(record: Mapping, field: str) -> list[str]:
+    _, items = _field(record, tuple(field.split(".")))
+    shape = "edge" if SOURCE_FIELD_OPERATORS[field][1] == "edge" else "str"
+    values = (_item_value(i, shape) for i in items) if isinstance(items, list) else ()
+    return [v for v in values if v is not None]
+
+
+def derivation_report(
+    ir: Mapping[str, Any], *, pattern_catalog: Mapping[str, Any]
+) -> dict:
+    """What the IR has no slot for: applicability and per-operator state, compiler-owned evidence."""
+    index = _catalog_index(pattern_catalog)
+    obligations = ir["obligations"]
+    unresolved = {(u["pattern_ref"], u.get("operator")) for u in ir["unresolved"]}
+    patterns = []
+    for ref in ir["selection"]["selected_pattern_refs"]:
+        derived = {o["operator"] for o in obligations if o["pattern_ref"] == ref}
+        patterns.append(
+            {
+                "pattern_ref": ref,
+                "applicability": _applicability(index[ref]),
+                "operators": {
+                    op: "DERIVED"
+                    if op in derived
+                    else (UNRESOLVED if (ref, op) in unresolved else "NONE_DECLARED")
+                    for op in _OPERATOR_FIELDS
+                },
+            }
+        )
+    return {
+        "schema": REPORT_SCHEMA,
+        "port_obligation_ir_digest": digest(ir),
+        "patterns": patterns,
+        "counts": {
+            op: sum(1 for o in obligations if o["operator"] == op)
+            for op in _OPERATOR_FIELDS
+        },
+    }
+
+
+def derivation_revision(lock: Mapping[str, Any]) -> str:
+    """The revision *lock* binds the pattern catalog at, when it is a replay revision; else the pin.
+
+    A lock at any other revision is then refused by :func:`load_pinned_inputs`, by catalog name.
+    """
+    from ..product.compiler import _CANONICAL_AUTHORITY_REVISION, _lock_source_revision
+
+    revision = _lock_source_revision(dict(lock)) if isinstance(lock, Mapping) else None
+    return revision if revision in REPLAY_REVISIONS else _CANONICAL_AUTHORITY_REVISION
+
+
+def replays_before_derivation(lock: Mapping[str, Any]) -> bool:
+    """True for a lock coherent at an older pin where this compiler replays no derivation input.
+
+    The compiler's own locks at such a pin name the two catalogs. Its replay keeps the outputs it
+    had: the derivation says why it did not run, and nothing in the lock is damaged.
+    """
+    from ..product.compiler import (
+        _HISTORICAL_REPLAY_CATALOG_PINS,
+        _lock_source_revision,
+    )
+
+    revision = _lock_source_revision(dict(lock))
+    return (
+        revision in _HISTORICAL_REPLAY_CATALOG_PINS and revision not in REPLAY_REVISIONS
+    )
 
 
 def derive_from_lock(
@@ -631,15 +718,14 @@ def derive_from_lock(
     pending_admission_gate: str | None = None,
 ) -> dict:
     """Derive from the exact pinned catalogs of *lock* (see :func:`load_pinned_inputs`)."""
-    from ..product.compiler import _CANONICAL_AUTHORITY_REVISION
-
-    pattern_catalog, derivation_profiles = load_pinned_inputs(
-        lock, lock_root, _CANONICAL_AUTHORITY_REVISION
-    )
+    port_obligation_gate(pending_admission_gate)
+    revision = derivation_revision(lock)
+    pattern_catalog, derivation_profiles = load_pinned_inputs(lock, lock_root, revision)
     return derive_port_obligations(
         pattern_catalog=pattern_catalog,
         derivation_profiles=derivation_profiles,
         selection=selection,
         subject=subject,
+        authority_revision=revision,
         pending_admission_gate=pending_admission_gate,
     )

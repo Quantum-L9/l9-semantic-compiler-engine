@@ -17,3 +17,4 @@
 | [0014](0014-dependency-conformance-closure.md) | The dependency conformance closure: bound source subject and local-call/v2 cases | Proposed |
 | [0015](0015-stage-profile-and-first-pinned-authority-activation.md) | Activate the stage profile and pin every admitted source the compiler names | Proposed |
 | [0016](0016-law-ir-query-verdicts-and-solver-binding-qualification.md) | Law IR query verdicts, and a solver binding that stays unknown until qualified | Proposed |
+| [0017](0017-pattern-obligations-and-provider-compatibility-in-the-product-build.md) | Pattern obligations and provider compatibility in the product build | Proposed |

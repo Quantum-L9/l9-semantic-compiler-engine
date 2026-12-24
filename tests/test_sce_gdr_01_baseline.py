@@ -61,6 +61,21 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
         "e5e19b38cf3e11c6cec350b340c5bbbf30dcebad07a6b6d13e6c320b01f55bbc",
         "3db89eda94e5a693c1fb44e3de7fa3744cafdcb7",
     ),
+    # SCE-BEHAVIORAL-REALIZATION-01 C3 (docs/adr/0017): every product build derives the obligations
+    # of its selected patterns, so it reads the pattern catalog, the derivation profiles and
+    # the IR schema.
+    "authority/admitted/.github/architecture_patterns.yaml": (
+        "c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323",
+        "34514b74f464b52133ce2d58c33416a9bf967c5d",
+    ),
+    "authority/admitted/.github/derivation_profiles.yaml": (
+        "98c3d74473f099d68d777e0934d4fb8eab9b8daebc69b873a2273aafea0f169b",
+        "7f35ecfbdd921bbf817bfa325e6ad4f04c3bac15",
+    ),
+    "authority/admitted/.github/port_obligation_ir.schema.yaml": (
+        "a78b76fc556572705bab645d5a5ab02ee4bf10492d007e006fc2453a24090e7d",
+        "e9813adfe011a7dcaa5d6d7263bd95009fb28322",
+    ),
     # SCE-BEHAVIORAL-REALIZATION-01 C1 (docs/adr/0015): the lock pins the two stage-profile
     # catalogs, so product-build reads them to project each stage's solver. Before, the lock named
     # neither and every stage was unknown/profile_unresolved.

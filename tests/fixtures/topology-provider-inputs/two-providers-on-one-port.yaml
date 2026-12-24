@@ -1,0 +1,87 @@
+schema: l9.fixture.topology-provider-inputs/v1
+purpose: Two composed providers realize one port. Each is judged on its own; nothing selects between them.
+synthetic_providers:
+  technologies:
+  - {id: fixture-alpha, class: datastore, provides: [], target_roles: []}
+  - {id: fixture-beta, class: datastore, provides: [], target_roles: []}
+  bindings:
+  - &alpha
+    id: l9.binding/provider/fixture-alpha@1
+    class: provider
+    provider: {technology: fixture-alpha}
+    server_version_range: {min_inclusive: '2.0', max_exclusive: '3.0'}
+    deployment_profiles: [replica_set]
+    facts: &facts
+      conditional_updates: &provided
+        status: provided
+        requires_deployment: []
+        citations:
+        - {url: https://vendor.example/docs, quote: synthetic fixture citation}
+      unique_key: *provided
+  - <<: *alpha
+    id: l9.binding/provider/fixture-beta@1
+    provider: {technology: fixture-beta}
+    server_version_range: {min_inclusive: '7.0', max_exclusive: '8.0'}
+    facts:
+      <<: *facts
+      unique_key: {status: not_provided}
+topology:
+  ports:
+    outbound:
+    - port_ref: urn:fixture:port:Projection:1.0
+      contract_refs: [urn:fixture:contract:Projection:1.0]
+      required_capabilities: [conditional_updates]
+  adapters:
+    provider:
+    - {adapter_ref: 'urn:fixture:adapter:Alpha:1.0', port_ref: 'urn:fixture:port:Projection:1.0'}
+    - {adapter_ref: 'urn:fixture:adapter:Beta:1.0', port_ref: 'urn:fixture:port:Projection:1.0'}
+  bindings:
+    provider_bindings:
+    - {adapter_ref: 'urn:fixture:adapter:Alpha:1.0', provider_binding_ref: l9.binding/provider/fixture-alpha@1, deployment_profile: replica_set, server_version: '2.4', target_state: active}
+    - {adapter_ref: 'urn:fixture:adapter:Beta:1.0', provider_binding_ref: l9.binding/provider/fixture-beta@1, deployment_profile: replica_set, server_version: '7.1', target_state: shadow}
+  providers:
+    allowed: [fixture-alpha, fixture-beta]
+    substitution_contract_refs: [urn:fixture:contract:ProjectionSubstitution:1.0]
+expect:
+  refusals: []
+  entries:
+  - {adapter_ref: 'urn:fixture:adapter:Alpha:1.0', result: semantically_compatible}
+  - {adapter_ref: 'urn:fixture:adapter:Beta:1.0', result: semantically_compatible}
+  port_capabilities_unjudged: []
+  substitutable: [['urn:fixture:adapter:Alpha:1.0', 'urn:fixture:adapter:Beta:1.0']]
+positive:
+- id: composed_providers_without_a_substitution_contract_are_not_substitutable
+  set: {providers.substitution_contract_refs: []}
+  expect:
+    entries: [{result: semantically_compatible}, {result: semantically_compatible}]
+    substitutable: []
+negative:
+- id: a_compatible_provider_never_answers_for_an_incompatible_one
+  set: {ports.outbound.0.required_capabilities: [conditional_updates, unique_key]}
+  others_stay_compatible: true
+  falsifies: []
+  expect:
+    entries: [{result: semantically_compatible}, {result: incompatible}]
+    substitutable: []
+- id: each_entry_keeps_its_own_server_version
+  set: {bindings.provider_bindings.1.server_version: '2.4'}
+  others_stay_compatible: true
+  falsifies: []
+  expect:
+    entries: [{result: semantically_compatible}, {result: incompatible_until_resolved}]
+    substitutable: []
+- id: an_entry_never_inherits_the_inputs_of_another
+  set:
+    bindings.provider_bindings.1: {adapter_ref: 'urn:fixture:adapter:Beta:1.0'}
+  others_stay_compatible: true
+  falsifies: [provider_binding_undeclared]
+  expect:
+    entries: [{result: semantically_compatible}, {result: incompatible_until_resolved}]
+    substitutable: []
+- id: a_provider_outside_providers_allowed_is_never_a_substitute
+  set: {providers.allowed: [fixture-alpha]}
+  others_stay_compatible: true
+  falsifies: [provider_not_permitted]
+  expect:
+    entries: [{result: semantically_compatible}, {result: incompatible_until_resolved}]
+    substitutable: []
