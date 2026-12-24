@@ -1,0 +1,184 @@
+# Synthetic specimen. No product owns it, and its status fields describe an invented owner's document.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/order-prepare@1
+  owner: example/order-owner
+  status: authoritative
+  statement: Reserve units of an account for one order and store the intent to perform it. The caller's session generation
+    must be the current one and the reservation must fit the limit. Preparing the same order again reserves nothing more.
+  source: {artifact: example/contracts/order.md, locator: section-prepare, revision: example-revision-1}
+operation:
+  kind: interface_action
+  ref: order.prepare
+  request_contract_ref: example.contract/order-prepare-request@1
+  result_contract_ref: example.contract/order-intent@1
+  problem_contract_ref: example.contract/order-problem@1
+enums:
+- {id: intent_state, values: [prepared, settled, cancelled]}
+inputs:
+- {name: tenant, from: context, path: [tenant_ref], sort: string, optional: false, nullable: false}
+- {name: order_id, from: request, path: [order_id], sort: string, optional: false, nullable: false}
+- {name: account_id, from: request, path: [account_id], sort: string, optional: false, nullable: false}
+- {name: units, from: request, path: [units], sort: int, optional: false, nullable: false}
+- {name: generation, from: request, path: [session, generation], sort: int, optional: false, nullable: false}
+ports:
+- port_ref: example.port/order-store
+  operations:
+  - operation: read_account
+    class: read
+    parameters:
+    - {name: tenant, role: value, sort: string, optional: false, nullable: false}
+    - {name: account_id, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - outcome: found
+      class: returned
+      fields:
+      - {name: used, sort: int, optional: false, nullable: false}
+      - {name: limit, sort: int, optional: false, nullable: false}
+      - {name: generation, sort: int, optional: false, nullable: false}
+    - {outcome: missing, class: returned, fields: []}
+    - {outcome: store_unavailable, class: unavailable, fields: []}
+  - operation: commit_intent
+    class: commit
+    parameters:
+    - {name: tenant, role: value, sort: string, optional: false, nullable: false}
+    - {name: order_id, role: identity, sort: string, optional: false, nullable: false}
+    - {name: account_id, role: value, sort: string, optional: false, nullable: false}
+    - {name: expected_used, role: condition, compares: account.used, sort: int, optional: false, nullable: false}
+    - {name: expected_generation, role: condition, compares: account.generation, sort: int, optional: false, nullable: false}
+    writes:
+    - record: account
+      fields:
+      - {name: used, sort: int, optional: false, nullable: false}
+    - record: intent
+      fields:
+      - {name: state, sort: intent_state, optional: false, nullable: false}
+      - {name: units, sort: int, optional: false, nullable: false}
+      - {name: call_identity, sort: string, optional: false, nullable: false}
+    outcomes:
+    - {outcome: committed, class: committed, fields: []}
+    - outcome: order_known
+      class: already_applied
+      fields:
+      - {name: state, sort: intent_state, optional: false, nullable: false}
+      - {name: units, sort: int, optional: false, nullable: false}
+    - {outcome: account_moved, class: not_committed, fields: []}
+    - {outcome: aborted, class: not_committed, fields: []}
+    - {outcome: undecided, class: unknown, fields: []}
+invalid_input: invalid_request
+steps:
+- guard:
+    require: {op: ge, args: [{var: input.units}, {const: 1}]}
+    otherwise: {outcome: invalid_request}
+- read:
+    name: account
+    port_ref: example.port/order-store
+    operation: read_account
+    arguments:
+      tenant: {var: input.tenant}
+      account_id: {var: input.account_id}
+    outcome_map:
+      found: continue
+      missing: {outcome: account_missing}
+      store_unavailable: {outcome: store_unavailable}
+- guard:
+    require: {op: eq, args: [{var: input.generation}, {var: account.generation}]}
+    otherwise: {outcome: generation_stale}
+- derive:
+    name: new_used
+    sort: int
+    value: {op: add, args: [{var: account.used}, {var: input.units}]}
+- guard:
+    require: {op: le, args: [{var: new_used}, {var: account.limit}]}
+    otherwise: {outcome: limit_exceeded}
+finish: {effect: reserve}
+effects:
+- id: reserve
+  boundary: atomic
+  port_ref: example.port/order-store
+  operation: commit_intent
+  arguments:
+    tenant: {var: input.tenant}
+    order_id: {var: input.order_id}
+    account_id: {var: input.account_id}
+    expected_used: {var: account.used}
+    expected_generation: {var: account.generation}
+  writes:
+  - record: account
+    fields:
+      used: {var: new_used}
+  - record: intent
+    fields:
+      state: {sym: prepared, sort: intent_state}
+      units: {var: input.units}
+      call_identity: {var: input.order_id}
+  outcome_map:
+    committed: prepared
+    order_known: already_prepared
+    account_moved: account_moved
+    aborted: aborted
+    undecided: undecided
+  reconciled_by: order.prepare
+outcomes:
+- id: prepared
+  class: success
+  contract: result
+  result:
+    record:
+      order_id: {var: input.order_id}
+      state: {sym: prepared, sort: intent_state}
+      units: {var: input.units}
+- id: already_prepared
+  class: success
+  contract: result
+  result:
+    record:
+      order_id: {var: input.order_id}
+      state: {var: effect.state}
+      units: {var: effect.units}
+- id: invalid_request
+  class: refusal
+  contract: problem
+  reason_code: INVALID_REQUEST
+  result: {record: {code: {const: INVALID_REQUEST}}}
+- id: account_missing
+  class: refusal
+  contract: problem
+  reason_code: ACCOUNT_MISSING
+  result: {record: {code: {const: ACCOUNT_MISSING}, order_id: {var: input.order_id}}}
+- id: generation_stale
+  class: refusal
+  contract: problem
+  reason_code: GENERATION_STALE
+  result: {record: {code: {const: GENERATION_STALE}, order_id: {var: input.order_id}}}
+- id: limit_exceeded
+  class: refusal
+  contract: problem
+  reason_code: LIMIT_EXCEEDED
+  result:
+    record:
+      code: {const: LIMIT_EXCEEDED}
+      order_id: {var: input.order_id}
+      available: {op: sub, args: [{var: account.limit}, {var: account.used}]}
+- id: store_unavailable
+  class: unavailable
+  contract: problem
+  reason_code: STORE_UNAVAILABLE
+  result: {record: {code: {const: STORE_UNAVAILABLE}, order_id: {var: input.order_id}}}
+- id: account_moved
+  class: refusal
+  contract: problem
+  reason_code: ACCOUNT_MOVED
+  result: {record: {code: {const: ACCOUNT_MOVED}, order_id: {var: input.order_id}}}
+- id: aborted
+  class: unavailable
+  contract: problem
+  reason_code: COMMIT_ABORTED
+  result: {record: {code: {const: COMMIT_ABORTED}, order_id: {var: input.order_id}}}
+- id: undecided
+  class: unknown
+  contract: problem
+  reason_code: COMMIT_UNDECIDED
+  result: {record: {code: {const: COMMIT_UNDECIDED}, order_id: {var: input.order_id}}}
+idempotency: {mode: operation_identity}
+unresolved: []

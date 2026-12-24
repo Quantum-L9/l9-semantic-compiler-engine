@@ -1,0 +1,730 @@
+schema: l9.schema-definition/v1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  authority_class: canonical
+  scope: l9_global_behavior_contract_schema
+artifact_id: l9.schema/behavior-contract@1
+canonical_source:
+  format: yaml
+  artifact: behavior_contract.schema.yaml
+governed_by:
+  contracts:
+  - l9.contract/validation-and-correctness@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/unknown-and-degradation@1
+  - l9.contract/semantic-ownership@1
+purpose: Structural and semantic contract of l9.behavior-contract/v1, the coordinate kind that ImplementationIR
+  behavior_contract_ref and provenance.behavior_contracts name (implementation_ir.schema.yaml; ADR-027 left it
+  undefined). One document fixes the complete behavior of one operation, a Gate interface action or a public
+  programmatic surface, as a finite straight-line program over declared inputs and declared port operations. A
+  target binding may lower it without guessing. It names no product, provider, language or transport.
+ownership:
+  grammar: Quantum-L9/.github owns this kind, its grammar and its meaning.
+  content: The product's semantic owner owns every document. A document states product behavior; it is never derived
+    from an implementation and an implementation is never evidence that a document is correct.
+  realization: The compiler lowers a document deterministically through a target binding. It adds no guard, effect,
+    outcome, default or retry the document does not state.
+  validation: Conformance judges the realization independently. A document is not a proof, a fixture or a law.
+  grants_nothing: A document carries no field named authority, admission, approval, routing, credentials, permissions or
+    execution_right in any object this schema describes. Authority, admission, routing and credentials stay with their
+    owners.
+content_admission:
+  rule: A document supports generable only when all of these hold. The product's ProductTopology names it in
+    contracts.behavior as {ref, digest}; the reference resolves through product_topology.schema.yaml
+    product_file_resolution; the document validates against this schema; it agrees with the topology entry that names it;
+    contract.status is authoritative; and unresolved is empty.
+  agreement:
+  - contract.ref equals the entry's behavior_contract_ref and contract.owner equals identity.semantic_owner.
+  - operation.ref equals the entry's id, and operation.kind is interface_action for an entry of interfaces.actions and
+    public_programmatic_surface for an entry of interfaces.public_programmatic_surfaces.
+  - For an action, operation.request_contract_ref equals the entry's contract_ref and operation.result_contract_ref equals
+    its result_contract_ref. For a public surface, both equal the entry's one contract_ref.
+  - Every port_ref of the document is a port_ref of ports.outbound.
+  - Every operation that reconciled_by or settled_by names is the id of an action or public surface of the same topology.
+  - An action whose document declares an effect is one of effects.consequential_operations.
+  otherwise: A document that does not support generable leaves its operation unresolved. The operation is never realized by
+    a bound implementation in its place.
+  no_new_mechanism: A document is part of the product's own authoritative source set, admitted with the topology that
+    names it by digest. This schema creates no admission record, receipt or approval for it.
+  candidate: contract.status candidate is representable so an owner can review a document. It never supports generable.
+names:
+  form: '^[a-z][a-z0-9_]*$'
+  applies_to: Enum ids, inputs, derived names, read steps, port operations, parameters, write records and their fields,
+    operation outcomes and their fields, effects and outcomes.
+  free_text: An enum value, a member of a record and a segment of an input path are any non-empty text, because the
+    product's contracts own them.
+  unique: A name is declared once in its list. Inputs are one list; derived names and read steps are one list. No derived
+    name or read step is called input or effect. No enum takes the name of a built-in sort. No parameter is called writes
+    or self.
+sorts:
+  bool: As law_ir.schema.yaml fragment.sorts.
+  int: Integer. One that is read, from an input or a field of a port outcome, alone or inside an opaque value, has a
+    magnitude below 2^64, and so has a constant; any other is not of the sort. A computed one has no bound. A document that
+    stores a computed one guards it, because a later read refuses a magnitude of 2^64 or more. A law IR that formalizes a
+    document declares its own bounds. A number written with a fraction or an exponent is not an integer, even when its
+    value is whole.
+  enum: A declared sort with a non-empty list of unique symbolic values, as law_ir.schema.yaml. Values compare with
+    eq and ne only.
+  string: Unicode text, a sequence of Unicode scalar values. A lone surrogate is not text. Values compare with eq and ne
+    only, by code point sequence. No case folding, normalization, ordering, concatenation or parsing exists.
+  digest: The text a digest operator produces, in either encoding. Compares with eq and ne only, and only with digest. Two
+    digests in different encodings are never equal.
+  opaque: A JSON value carried unchanged, whose numbers are finite, whose integers keep the bound of int and whose strings
+    are Unicode text. One of the request or context has at most 128 lists and objects inside each other and holds at most
+    1000000 values. One of a port outcome has at most 1024 and holds at most 16000000, which lets a stored record that
+    holds a request value be read again. The value itself and every member and element count, each at every use; a key does
+    not. Any other is not of the sort. No operator reads it. It is passed, written, returned or digested whole.
+variables:
+  naming: A variable is read as {var, name}. Names are input.<name>, <read>.<field>, effect.<field> and
+    <derived name>.
+  field_access: A nested request or record field is reached by the declared path of an input or by a declared field
+    of a port outcome. No operator navigates a value.
+  absent_and_null: optional states that a variable may be absent, nullable that it may be null. The two are distinct
+    and neither equals zero, false or empty.
+  use: An operator other than is_present and is_null reads an optional or nullable variable only where presence and
+    non-nullness are proven. A bare variable may be the whole value of a parameter or write field that is itself optional
+    or nullable to the same degree, or of a record member; absent is then passed or emitted as absent and null as null. As
+    a list element or as the whole of a digested value a bare variable is proven present, and null stays null. As the whole
+    result of an outcome it is proven present and not null.
+  proof:
+    when_true: is_present proves presence of its variable. is_null proves presence. not proves what its operand proves when
+      false. and proves everything its operands prove when true. or proves what every operand proves when true.
+    when_false: is_null proves non-nullness of its variable. not proves what its operand proves when true. or proves
+      everything its operands prove when false. and proves what every operand proves when false.
+    nothing_else: Every other expression proves nothing, a derived boolean included.
+    holds: What the require of a guard proves when true holds for every later step, effect and outcome; what it proves when
+      false holds at its otherwise target. Within an expression, an operand of and holds what the earlier operands prove
+      when true, an operand of or what they prove when false, and the two values of ite what the condition proves when true
+      and when false.
+expression_grammar:
+  reuse: law_ir.schema.yaml expression_grammar and operators, with the same node kinds, names, arities, operand sorts and
+    meanings. A variable never carries at, because a document has no pre and post state. This schema restates no
+    operator it reuses and reuses only the ones named here.
+  reused_nodes: [const, sym, var, op]
+  reused_operators: [and, or, not, eq, ne, lt, le, gt, ge, add, sub, ite]
+  eq_and_ne: Also defined for two string operands and for two digest operands.
+  ite: Its two values have one sort, which is not opaque.
+  const: '{const: <boolean, integer or string>}. {const: null} is a value only where a null is accepted, which is a nullable
+    parameter or write field, a record member or a list element.'
+  evaluation: and, or and ite evaluate left to right and stop when the result is fixed. Every operator is total on
+    defined operands, so the order is observable only through absence and null.
+  predicates:
+    reuse: The names and meanings of fixture_ir_v2.schema.yaml predicates.
+    is_present: '{op: is_present, var: <optional variable>}'
+    is_null: '{op: is_null, var: <nullable variable>}. False when the variable is absent.'
+  digest:
+    form: '{op: digest, canonicalization: <name>, encoding: <name>, of: <value>}'
+    place: It is the whole value of a derive step and stands nowhere else.
+    canonicalizations:
+      projection_engine_canonical_json: projection_engine_contract.yaml canonical_json. It admits every value a document
+        can build. The bound of int and max_nodes keep every computed integer below 2200 digits.
+      rfc8785: RFC 8785, JSON Canonicalization Scheme. It refuses an integer whose magnitude exceeds 2^53 - 1, at any depth.
+        A constant outside that range is invalid where it can become part of the digested value, which is as the value, a
+        member or an element, under add and sub, and as either value of ite. One inside a comparison or a condition is not
+        limited by this.
+    encodings:
+      prefixed: '"sha256:" and 64 lowercase hex digits.'
+      bare: 64 lowercase hex digits.
+    undigestible: The target the derive step names for a value the canonicalization refuses. It is stated exactly when the
+      canonicalization is rfc8785 and the digested value holds an opaque variable or an integer that is not a constant.
+      Nothing else can be refused. The test looks at the document and not at the values, so the target may be one no call
+      reaches. A document that digests only its inputs usually names its invalid_input outcome.
+    rule: Both names are always stated. The two canonicalizations are not byte-equal, for example for 1.0 and for keys
+      outside the basic multilingual plane, so one is never substituted for the other.
+values:
+  purpose: A value is what a parameter, write field, digest or result receives. It is an expression or one of the two
+    constructors below. A constructed value is never read by an operator. It fits a parameter or write field of sort
+    opaque; an expression fits only one of its own sort.
+  record: '{record: {<member>: <value>}}. A member whose value is a bare absent variable is omitted. The order of the
+    members is not meaning.'
+  list: '{list: [<value>...]}, of the written length.'
+outside_fragment: Quantification, iteration, collection filter, sort, group, count and map, membership in a supplied
+  set, string ordering, concatenation and matching, multiplication, division, modulo, floating point arithmetic, clock
+  reads, randomness and identifier generation are not expressions. A clock value, an expiry verdict or a new identifier
+  is a field a declared port operation returns. An obligation that needs any other of these is listed in unresolved and
+  is never encoded approximately.
+operation_classes:
+  read:
+    meaning: Observes and changes nothing.
+    outcome_classes: [returned, unavailable]
+    required_outcome_classes: [returned, unavailable]
+    unanswered_call: unavailable
+  commit:
+    meaning: Applies every declared write of the one call or none of them. The port owns the atomicity; a caller never
+      emulates it. It declares at least one write.
+    outcome_classes: [committed, already_applied, not_committed, unknown]
+    required_outcome_classes: [committed, not_committed, unknown]
+    unanswered_call: unknown
+  external:
+    meaning: Causes an effect outside every commit boundary of the product. Nothing can roll it back.
+    outcome_classes: [performed, already_performed, not_performed, unknown]
+    required_outcome_classes: [performed, not_performed, unknown]
+    unanswered_call: unknown
+  outcome_class_meanings:
+    returned: The operation answered.
+    unavailable: The operation could not answer.
+    committed: Every declared write took effect in this call.
+    performed: The effect happened in this call.
+    not_committed: No write took effect.
+    not_performed: The effect did not happen.
+    already_applied: This identity was committed before; this call wrote nothing.
+    already_performed: This identity was performed before; this call caused nothing.
+    unknown: It is not established whether the effect happened.
+  unanswered: A call that fails, returns an outcome its operation does not declare, leaves out a field that is not
+    optional, returns null for one that is not nullable or returns a field not of its sort is unanswered. It counts as the
+    first declared outcome of the class unanswered_call names, without fields, and never as another one. A returned field
+    the outcome does not declare is not read.
+parameter_roles:
+  value: An argument the operation uses.
+  condition: A commit applies its writes only when the stored value named by compares equals this argument, decided
+    inside the commit. compares has the form <record>.<field>, two names joined by one dot, in the port contract's own
+    terms; nothing here resolves it. An absent argument requires the stored value to be absent. A failed condition is a
+    not_committed outcome.
+  identity: The operation takes effect at most once per value, decided inside the operation. It is neither optional nor
+    nullable. already_applied and already_performed exist only for an operation with an identity parameter.
+program:
+  order: The steps run in their listed order. There is no loop, backward jump, recursion, concurrency or exception.
+  input_binding: Every input is read once from its source before the first step. A path through a missing or null member is
+    absent. An input that is absent and not optional, null and not nullable, not of its sort, or behind a member that is
+    neither an object nor null selects invalid_input. A member of the request or context that no input names is not read.
+  context: The request is the request contract's value. The context fields are those of fixture_ir_v2.schema.yaml harness
+    context; budget_ms is int and every other one is string.
+  invalid_input: The id of an outcome of class refusal. No variable is defined there.
+  target: 'Where a path ends. Exactly one of {outcome: <id>} and {effect: <id>}.'
+  arguments: A mapping from parameter name to value. An optional parameter or write field that is left out is absent.
+  derive: '{name, sort, value, undigestible?}. Binds a name to a value that is an expression or a digest, never opaque, absent
+    or null.'
+  read: '{name, port_ref, operation, arguments, outcome_map}. Calls one read operation. outcome_map maps every outcome of the
+    operation; exactly one, of class returned, maps to continue and binds its fields under the step name, every other one
+    maps to a target. No field of an outcome that does not continue is bound.'
+  guard: '{require, otherwise}. Evaluates require. False selects the target otherwise. The first failing guard decides, so
+    guard order is meaning.'
+  finish: The target reached when every step continued.
+effects:
+  per_path: A path runs at most one effect. A document may declare several, for example one commit for the accepted
+    case and one that records a refusal, and each path reaches at most one of them.
+  atomic: Calls one commit operation. writes supplies exactly the records the operation declares, each once and in the
+    declared order.
+  external: Calls one external operation. No document declares both an atomic and an external effect, so none can present
+    an external effect as part of a local transaction. It names prepared_by, a read step before every site that selects it,
+    whose fields a guard between the two reads, which proves a durable intent before the call. Its identity argument is a
+    bare field of that read, so a repeated call presents the identity the intent recorded. It names settled_by, the
+    operation that records what happened.
+  outcome_map: Maps every outcome of the called operation to the id of exactly one outcome of the document.
+  unknown: An operation outcome of class unknown maps only to a document outcome of class unknown, and the effect
+    names reconciled_by, the operation that decides it (error_taxonomy.yaml unknown_outcome). It is never retried,
+    assumed or collapsed here. A reconciliation that finds no record has not proven that the effect did not happen, and
+    itself ends in an outcome of class unknown.
+outcomes:
+  classes:
+    success: The operation did what it states.
+    refusal: The operation was refused and did not do what was asked. It carries reason_code. A commit that only
+      records the refusal does not change its class.
+    unavailable: A dependency could not answer and nothing took effect. It carries reason_code.
+    unknown: It is not established whether an effect happened, the one of this call or the earlier one this operation
+      reconciles. It carries reason_code.
+    replay: The stored outcome of an earlier call with the same identity is returned unchanged. Its own class is
+      inside the stored value.
+  consistency:
+    committed: Maps to success or refusal. All committed outcomes of one effect map to one class. An effect whose committed
+      class is refusal only records a refusal.
+    performed: Maps to success.
+    already_applied_and_already_performed: Map to replay or to the class committed and performed map to.
+    not_committed_and_not_performed: Map to refusal or unavailable.
+    unavailable_read: Maps to an outcome of class unavailable or refusal, never to an effect.
+    step: A returned read outcome that does not continue, a guard, undigestible and finish reach any target. They reach an
+      outcome of class unknown only after a read step, because nothing before one can report an undecided effect.
+    problem: An outcome whose contract is problem requires operation.problem_contract_ref.
+  result: One value for the result contract or the problem contract. A replay returns one opaque variable whole; no
+    other class returns an opaque variable as its entire result. Every variable an outcome reads is defined at every
+    site that selects it. effect.<field> is defined where an effect selects the outcome through an operation outcome that
+    declares the field. An outcome of class unknown reads no effect field, because an unanswered call has none.
+  totality: Every declared outcome and effect is selected somewhere, and every path ends in exactly one outcome.
+idempotency:
+  gate_runtime: The Gate runtime deduplicates by the transport idempotency key. Only for an interface action.
+  operation_identity: Every effect of the document calls an operation that has an identity parameter.
+  none: Exactly for a document with no effect.
+  rule: A read and a guard alone do not reject a duplicate, because another call can commit between them. The
+    rejection is decided inside the effect.
+stateful_patterns:
+  purpose: How the constructs above state recurring stateful concerns. Nothing here is an additional primitive.
+  fencing: The current generation is a field of a read that a guard compares, and a condition of the commit.
+  conditional_settlement: The expected revision is a condition of the commit, whose not_committed outcome is the
+    conflict.
+  duplicate_rejection: The event identity is the identity parameter of the commit; a prior read may return early.
+  durable_refusal: A guard selects an effect that commits only the refusal record.
+  cancellation: The lifecycle state is an enum field of a read, guards refuse the operations it ends, and the commit
+    is conditional on it. Interrupting a call that is already running is outside this kind.
+  bounded_consumption: A guard compares used plus requested with the limit, and the commit records the new total on
+    the condition that the read total still holds.
+  expiry: A port that owns the authoritative clock returns the verdict or decides it as a condition.
+  prepare_execute_settle: Three documents. Prepare and settle are atomic, execute is external. An outcome of class
+    unknown releases nothing the prepare reserved.
+  reconciliation: A document whose reads observe the authoritative outcome and whose commit, if it has one, records it.
+  authenticated_ingress: A read of a declared verification port and a guard on its verdict, before any other read.
+normalization:
+  digest: The digest of a document is the semantic_digest of projection_engine_contract.yaml over the whole parsed
+    document. Order of steps, guards, writes and lists is meaning and is kept.
+  two_digests: ImplementationIR provenance.behavior_contracts records that semantic digest. contracts.behavior of the
+    topology records the sha256 of the raw bytes of the file, as every product file ref does. Neither stands for the other.
+type: object
+required:
+- schema
+- contract
+- operation
+- enums
+- inputs
+- ports
+- invalid_input
+- steps
+- finish
+- effects
+- outcomes
+- idempotency
+- unresolved
+properties:
+  schema:
+    const: l9.behavior-contract/v1
+  contract:
+    type: object
+    required:
+    - ref
+    - owner
+    - status
+    - statement
+    - source
+    properties:
+      ref:
+        type: semantic_ref
+      owner:
+        type: semantic_ref
+      status:
+        enum:
+        - authoritative
+        - candidate
+      statement:
+        type: string
+      source:
+        type: object
+        required:
+        - artifact
+        - locator
+        - revision
+        properties:
+          artifact:
+            type: semantic_ref
+          locator:
+            type: semantic_ref
+          revision:
+            type: semantic_ref
+  operation:
+    type: object
+    required:
+    - kind
+    - ref
+    - request_contract_ref
+    - result_contract_ref
+    properties:
+      kind:
+        enum:
+        - interface_action
+        - public_programmatic_surface
+      ref:
+        type: semantic_ref
+      request_contract_ref:
+        type: semantic_ref
+      result_contract_ref:
+        type: semantic_ref
+      problem_contract_ref:
+        type: semantic_ref
+  enums:
+    type: array
+    items:
+      type: object
+      required:
+      - id
+      - values
+      properties:
+        id:
+          type: string
+        values:
+          type: array
+          min_items: 1
+          items:
+            type: string
+  inputs:
+    type: array
+    items:
+      type: object
+      required:
+      - name
+      - from
+      - path
+      - sort
+      - optional
+      - nullable
+      properties:
+        name:
+          type: string
+        from:
+          enum:
+          - request
+          - context
+        path:
+          type: array
+          min_items: 1
+          items:
+            type: string
+        sort:
+          type: string
+        optional:
+          type: boolean
+        nullable:
+          type: boolean
+  ports:
+    type: array
+    items:
+      type: object
+      required:
+      - port_ref
+      - operations
+      properties:
+        port_ref:
+          type: semantic_ref
+        operations:
+          type: array
+          min_items: 1
+          items:
+            type: object
+            required:
+            - operation
+            - class
+            - parameters
+            - outcomes
+            properties:
+              operation:
+                type: string
+              class:
+                enum:
+                - read
+                - commit
+                - external
+              parameters:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - name
+                  - role
+                  - sort
+                  - optional
+                  - nullable
+                  properties:
+                    name:
+                      type: string
+                    role:
+                      enum:
+                      - value
+                      - condition
+                      - identity
+                    compares:
+                      type: string
+                    sort:
+                      type: string
+                    optional:
+                      type: boolean
+                    nullable:
+                      type: boolean
+              writes:
+                type: array
+                min_items: 1
+                items:
+                  type: object
+                  required:
+                  - record
+                  - fields
+                  properties:
+                    record:
+                      type: string
+                    fields:
+                      type: array
+                      min_items: 1
+                      items:
+                        type: object
+                        required:
+                        - name
+                        - sort
+                        - optional
+                        - nullable
+                        properties:
+                          name:
+                            type: string
+                          sort:
+                            type: string
+                          optional:
+                            type: boolean
+                          nullable:
+                            type: boolean
+              outcomes:
+                type: array
+                min_items: 1
+                items:
+                  type: object
+                  required:
+                  - outcome
+                  - class
+                  - fields
+                  properties:
+                    outcome:
+                      type: string
+                    class:
+                      enum:
+                      - returned
+                      - unavailable
+                      - committed
+                      - already_applied
+                      - not_committed
+                      - performed
+                      - already_performed
+                      - not_performed
+                      - unknown
+                    fields:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                        - name
+                        - sort
+                        - optional
+                        - nullable
+                        properties:
+                          name:
+                            type: string
+                          sort:
+                            type: string
+                          optional:
+                            type: boolean
+                          nullable:
+                            type: boolean
+  invalid_input:
+    type: string
+  steps:
+    type: array
+    items:
+      type: object
+      properties:
+        derive:
+          type: object
+          required:
+          - name
+          - sort
+          - value
+          properties:
+            name:
+              type: string
+            sort:
+              type: string
+            value:
+              type: object
+            undigestible:
+              type: object
+              properties:
+                outcome:
+                  type: string
+                effect:
+                  type: string
+        read:
+          type: object
+          required:
+          - name
+          - port_ref
+          - operation
+          - arguments
+          - outcome_map
+          properties:
+            name:
+              type: string
+            port_ref:
+              type: semantic_ref
+            operation:
+              type: string
+            arguments:
+              type: object
+            outcome_map:
+              type: object
+        guard:
+          type: object
+          required:
+          - require
+          - otherwise
+          properties:
+            require:
+              type: object
+            otherwise:
+              type: object
+              properties:
+                outcome:
+                  type: string
+                effect:
+                  type: string
+  finish:
+    type: object
+    properties:
+      outcome:
+        type: string
+      effect:
+        type: string
+  effects:
+    type: array
+    items:
+      type: object
+      required:
+      - id
+      - boundary
+      - port_ref
+      - operation
+      - arguments
+      - outcome_map
+      - reconciled_by
+      properties:
+        id:
+          type: string
+        boundary:
+          enum:
+          - atomic
+          - external
+        port_ref:
+          type: semantic_ref
+        operation:
+          type: string
+        arguments:
+          type: object
+        writes:
+          type: array
+          min_items: 1
+          items:
+            type: object
+            required:
+            - record
+            - fields
+            properties:
+              record:
+                type: string
+              fields:
+                type: object
+        outcome_map:
+          type: object
+        reconciled_by:
+          type: semantic_ref
+        settled_by:
+          type: semantic_ref
+        prepared_by:
+          type: string
+  outcomes:
+    type: array
+    min_items: 1
+    items:
+      type: object
+      required:
+      - id
+      - class
+      - contract
+      - result
+      properties:
+        id:
+          type: string
+        class:
+          enum:
+          - success
+          - refusal
+          - unavailable
+          - unknown
+          - replay
+        contract:
+          enum:
+          - result
+          - problem
+        reason_code:
+          type: semantic_ref
+        result:
+          type: object
+  idempotency:
+    type: object
+    required:
+    - mode
+    properties:
+      mode:
+        enum:
+        - gate_runtime
+        - operation_identity
+        - none
+  unresolved:
+    type: array
+    items:
+      type: object
+      required:
+      - obligation
+      - reason
+      - owner
+      properties:
+        obligation:
+          type: string
+        reason:
+          type: string
+        owner:
+          type: semantic_ref
+semantic_rules:
+- every_object_carries_only_the_fields_this_schema_names_and_an_unknown_field_is_invalid
+- the_document_nests_and_grows_within_the_limits_enforcement_states
+- the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+- every_step_is_exactly_one_of_derive_read_or_guard_and_every_target_is_exactly_one_of_outcome_or_effect
+- every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+- every_sort_is_built_in_or_a_declared_enum_with_unique_values
+- every_expression_is_well_sorted_under_the_reused_operators_predicates_and_digest_and_no_other_operator_exists
+- an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+- a_constructed_record_or_list_is_a_value_only_and_is_never_read_by_an_operator
+- a_digest_is_the_whole_value_of_a_derive_step_and_states_its_canonicalization_and_encoding
+- undigestible_is_stated_exactly_when_an_rfc8785_digest_covers_an_opaque_value_or_an_integer_that_is_not_a_constant
+- every_called_operation_is_declared_under_its_port_and_receives_exactly_its_parameters
+- every_declared_port_operation_effect_and_outcome_is_used
+- a_read_step_calls_only_a_read_operation_and_an_effect_calls_only_an_operation_of_its_boundary
+- every_operation_declares_only_outcome_classes_of_its_class_and_at_least_one_of_each_required_class
+- every_operation_outcome_is_mapped_exactly_once_at_each_call
+- a_read_maps_exactly_one_returned_outcome_to_continue
+- a_commit_declares_at_least_one_write_and_receives_exactly_its_declared_writes_and_no_other_class_declares_writes
+- a_condition_parameter_is_only_for_a_commit_and_names_what_it_compares_and_no_other_role_does
+- an_operation_has_at_most_one_identity_parameter_an_external_operation_has_exactly_one_and_a_read_has_none
+- an_identity_parameter_is_neither_optional_nor_nullable
+- already_applied_and_already_performed_exist_only_with_an_identity_parameter
+- a_document_never_declares_both_an_atomic_and_an_external_effect
+- an_external_effect_names_prepared_by_and_settled_by_and_an_atomic_effect_names_neither
+- prepared_by_names_a_read_before_every_site_that_selects_the_effect_and_a_guard_between_them_reads_its_fields
+- the_identity_argument_of_an_external_effect_is_a_bare_field_of_the_read_prepared_by_names
+- an_unknown_class_operation_outcome_maps_only_to_an_unknown_class_outcome_and_a_step_reaches_one_only_after_a_read
+- outcome_classes_follow_outcomes_consistency
+- every_outcome_of_class_refusal_unavailable_or_unknown_carries_a_reason_code_and_no_other_does
+- only_a_replay_returns_an_opaque_variable_as_its_entire_result
+- every_variable_an_outcome_or_effect_reads_is_defined_at_every_site_that_selects_it
+- idempotency_is_none_exactly_for_a_document_with_no_effect_and_gate_runtime_is_only_for_an_interface_action
+- operation_identity_requires_an_identity_parameter_on_the_operation_of_every_effect
+- an_input_from_context_is_only_for_an_interface_action_and_names_a_fixture_ir_v2_context_field_of_its_sort
+- a_document_with_unresolved_entries_or_status_candidate_never_supports_generable
+- a_document_adds_no_authority_and_grants_no_admission_routing_credential_or_execution_right
+enforcement:
+  structural: This schema, through the l9.schema-definition/v1 interpreter of scripts/fixture_conformance_ir.py, reused
+    unchanged. That interpreter is open-world, so the closure of every object is a semantic rule. Expressions, values,
+    arguments, outcome_map and the fields of a write are typed object or any here and are decided by the semantic rules.
+    An optional field of an object this schema describes is left out and never stated as null, although that interpreter
+    lets it pass.
+  max_depth: A document nesting mappings and lists deeper than 256 levels is invalid before any other check.
+  max_nodes: A document holding more than 50000 mapping, list and scalar nodes, a YAML alias counted at each use, is
+    invalid before any other check.
+  duplicate_keys: A mapping that states one key twice is invalid, because a parser would keep only one of them.
+  one_reading: A plain scalar, a key included, is invalid when YAML 1.1 as PyYAML resolves it and the YAML 1.2 core schema
+    give it different values, for example no, 010, 1e3, 2030-01-01 or the merge key <<. So is a raw U+0085, U+2028 or
+    U+2029 anywhere in the text, which only YAML 1.1 reads as a line break. The author quotes or escapes it. This is
+    decided on the text, before the document is read.
+  semantic_rules: scripts/behavior_contract.py is the reference check of a document. It evaluates no document and
+    calls no port. A consumer must refuse every document it refuses. The conditions of content_admission that need a
+    topology or a file are the compiler's obligation.

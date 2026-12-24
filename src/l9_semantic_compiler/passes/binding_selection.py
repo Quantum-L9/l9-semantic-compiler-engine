@@ -24,6 +24,7 @@ from typing import Any
 
 from ..engine.errors import AmbiguousSemantics, UnresolvedReference
 from ..product.compiler import ImplementationAuthority
+from .implementation import NAMED_ONLY_RULE
 
 # A kind whose target binding was admitted after the oldest revisions this compiler replays. Under a
 # lock bound at an earlier revision the catalog holds no binding for the kind; the refusal then names
@@ -41,7 +42,10 @@ ADMITTED_SINCE = {
 def applicable_bindings(
     authority: ImplementationAuthority, product_kind: Any
 ) -> list[dict[str, Any]]:
-    """Catalog target bindings that declare this product kind; their target is their own."""
+    """Catalog target bindings that declare this product kind; their target is their own.
+
+    A binding that states :data:`.implementation.NAMED_ONLY_RULE` is never a candidate of a selection.
+    """
     found = []
     for entry in authority.binding_catalog.get("bindings") or []:
         if not isinstance(entry, Mapping) or entry.get("class") != "target":
@@ -49,6 +53,8 @@ def applicable_bindings(
         target = entry.get("target")
         applies_to = entry.get("applies_to")
         if not isinstance(target, Mapping) or not isinstance(applies_to, Mapping):
+            continue
+        if NAMED_ONLY_RULE in (entry.get("rules") or ()):
             continue
         if applies_to.get("product_kind") == product_kind:
             found.append(dict(entry))

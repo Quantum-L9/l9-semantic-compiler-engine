@@ -1,0 +1,406 @@
+# Hand-written expectations. No implementation computed them. A sha256 below is that of the UTF-8 bytes of the hand-written
+# canonical_text next to it. calls lists every port call in order, with its exact arguments and the scripted answer.
+document: slot.revise.yaml
+digests:
+- name: plain
+  canonicalization: rfc8785
+  canonical_text: '{"action":"slot.revise","request":{"content":{"title":"alpha"},"expected_revision":4,"slot_id":"slot-1"}}'
+  sha256: &plain "88ac53359aa69af870dffc84a368de81cfaa766eab1b438d3e4c58c6b607a3c2"
+- name: claim_and_null_note
+  why: A null note is a member of the digested request; an absent note, as in plain, is not.
+  canonicalization: rfc8785
+  canonical_text: '{"action":"slot.revise","request":{"claim_id":"c-1","claim_number":2,"content":{"title":"alpha"},"expected_revision":4,"note":null,"slot_id":"slot-1"}}'
+  sha256: &full "a35e8174361f3ff6149cc20768fd55e25b93c56a1b42febc887a19d83793a05b"
+- name: whole_float_and_largest_integer
+  why: RFC 8785 writes 1.0 as 1. 2^53 - 1 is the largest integer it admits.
+  canonicalization: rfc8785
+  canonical_text: '{"action":"slot.revise","request":{"content":{"largest":9007199254740991,"weight":1},"expected_revision":4,"slot_id":"slot-1"}}'
+  sha256: &float "568ba4e839e3cb304f0ffad597fa37a39a252dae0a242206ba6f5fb2deb7d1f1"
+  if_canonicalizations_are_swapped:
+    canonical_text: '{"action":"slot.revise","request":{"content":{"largest":9007199254740991,"weight":1.0},"expected_revision":4,"slot_id":"slot-1"}}'
+    sha256: "346b6c1be2ff7d594e1f121b18d0cb1eba3d9f91e5ce97e23d55077624ff069f"
+- name: key_outside_the_basic_plane
+  why: RFC 8785 sorts keys by UTF-16 code units, so U+1F600 comes before U+E000.
+  canonicalization: rfc8785
+  canonical_text: "{\"action\":\"slot.revise\",\"request\":{\"content\":{\"\U0001F600\":2,\"\uE000\":1},\"expected_revision\":4,\"slot_id\":\"slot-1\"}}"
+  sha256: &astral "66fd5e61daed8beb2e85b368489f2a1ce4bcd79f297c6a92c14327bfdbe6dda4"
+  if_canonicalizations_are_swapped:
+    canonical_text: "{\"action\":\"slot.revise\",\"request\":{\"content\":{\"\uE000\":1,\"\U0001F600\":2},\"expected_revision\":4,\"slot_id\":\"slot-1\"}}"
+    sha256: "9d58353c663f4447182ee72f1cc2f3fe57095fa1ad3957265918c7921fa09662"
+examples:
+- id: committed
+  context: &context {tenant_ref: tenant-a, principal_ref: user-1, budget_ms: 30000, idempotency_key: op-1}
+  request: &request {operation_id: op-1, slot_id: slot-1, expected_revision: 4, content: {title: alpha}}
+  calls:
+  - &no_receipt
+    port_ref: example.port/slot-store
+    operation: read_receipt
+    arguments: {tenant: tenant-a, operation_id: op-1}
+    answer: {outcome: looked_up, fields: {}}
+  - &clock
+    port_ref: example.port/clock
+    operation: now
+    arguments: {}
+    answer: {outcome: read_time, fields: {instant: "2030-01-01T00:00:00Z"}}
+  - &open_slot
+    port_ref: example.port/slot-store
+    operation: read_slot
+    arguments: {tenant: tenant-a, slot_id: slot-1}
+    answer: {outcome: looked_up, fields: {revision: 4, state: open}}
+  - &commit
+    port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *plain, slot_id: slot-1, expected_revision: 4}
+    writes: &revision_writes
+    - {record: slot, fields: {revision: 5, content: {title: alpha}}}
+    - {record: event, fields: {body: {kind: slot.revised, slot_id: slot-1, revision: 5, at: "2030-01-01T00:00:00Z"}}}
+    - record: receipt
+      fields:
+        request_digest: *plain
+        body: &receipt
+          {operation_id: op-1, status: committed, slot_id: slot-1, revision: 5, reason_codes: [], at: "2030-01-01T00:00:00Z"}
+    answer: {outcome: committed, fields: {}}
+  expect: {outcome: committed, outcome_class: success, reason_code: null, contract: result, value: *receipt}
+- id: committed_with_claim_and_null_note
+  context: *context
+  request: {operation_id: op-1, slot_id: slot-1, expected_revision: 4, content: {title: alpha}, claim: {id: c-1, number: 2}, note: null}
+  calls:
+  - *no_receipt
+  - *clock
+  - *open_slot
+  - port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *full, slot_id: slot-1, expected_revision: 4}
+    writes:
+    - {record: slot, fields: {revision: 5, content: {title: alpha}, note: null}}
+    - {record: event, fields: {body: {kind: slot.revised, slot_id: slot-1, revision: 5, at: "2030-01-01T00:00:00Z"}}}
+    - {record: receipt, fields: {request_digest: *full, body: *receipt}}
+    answer: {outcome: committed, fields: {}}
+  expect: {outcome: committed, outcome_class: success, reason_code: null, contract: result, value: *receipt}
+- id: committed_with_a_whole_float
+  context: *context
+  request: {operation_id: op-1, slot_id: slot-1, expected_revision: 4, content: {weight: 1.0, largest: 9007199254740991}}
+  calls:
+  - *no_receipt
+  - *clock
+  - *open_slot
+  - port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *float, slot_id: slot-1, expected_revision: 4}
+    writes:
+    - {record: slot, fields: {revision: 5, content: {weight: 1.0, largest: 9007199254740991}}}
+    - {record: event, fields: {body: {kind: slot.revised, slot_id: slot-1, revision: 5, at: "2030-01-01T00:00:00Z"}}}
+    - {record: receipt, fields: {request_digest: *float, body: *receipt}}
+    answer: {outcome: committed, fields: {}}
+  expect: {outcome: committed, outcome_class: success, reason_code: null, contract: result, value: *receipt}
+- id: committed_with_a_key_outside_the_basic_plane
+  context: *context
+  request: {operation_id: op-1, slot_id: slot-1, expected_revision: 4, content: {"\uE000": 1, "\U0001F600": 2}}
+  calls:
+  - *no_receipt
+  - *clock
+  - *open_slot
+  - port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *astral, slot_id: slot-1, expected_revision: 4}
+    writes:
+    - {record: slot, fields: {revision: 5, content: {"\uE000": 1, "\U0001F600": 2}}}
+    - {record: event, fields: {body: {kind: slot.revised, slot_id: slot-1, revision: 5, at: "2030-01-01T00:00:00Z"}}}
+    - {record: receipt, fields: {request_digest: *astral, body: *receipt}}
+    answer: {outcome: committed, fields: {}}
+  expect: {outcome: committed, outcome_class: success, reason_code: null, contract: result, value: *receipt}
+- id: undigestible_integer
+  why: RFC 8785 refuses 2^53, so the derive step's undigestible target is reached before any port is called.
+  context: *context
+  request: {operation_id: op-1, slot_id: slot-1, expected_revision: 4, content: {total: 9007199254740992}}
+  calls: []
+  expect: &invalid
+    {outcome: invalid_request, outcome_class: refusal, reason_code: INVALID_REQUEST, contract: problem, value: {code: INVALID_REQUEST}}
+- id: revision_written_as_a_float
+  why: 4.0 is not of sort int and is never converted.
+  context: *context
+  request: {operation_id: op-1, slot_id: slot-1, expected_revision: 4.0, content: {title: alpha}}
+  calls: []
+  expect: *invalid
+- id: revision_is_a_boolean
+  context: *context
+  request: {operation_id: op-1, slot_id: slot-1, expected_revision: true, content: {title: alpha}}
+  calls: []
+  expect: *invalid
+- id: revision_out_of_range
+  why: 2^64 is not of sort int.
+  context: *context
+  request: {operation_id: op-1, slot_id: slot-1, expected_revision: 18446744073709551616, content: {title: alpha}}
+  calls: []
+  expect: *invalid
+- id: content_is_null
+  why: content is required and not nullable; null is not absent and neither is accepted.
+  context: *context
+  request: {operation_id: op-1, slot_id: slot-1, expected_revision: 4, content: null}
+  calls: []
+  expect: *invalid
+- id: transport_key_absent
+  context: {tenant_ref: tenant-a, principal_ref: user-1, budget_ms: 30000}
+  request: *request
+  calls: []
+  expect: *invalid
+- id: key_mismatch
+  context: {tenant_ref: tenant-a, principal_ref: user-1, budget_ms: 30000, idempotency_key: op-2}
+  request: *request
+  calls: []
+  expect:
+    {outcome: key_mismatch, outcome_class: refusal, reason_code: KEY_MISMATCH, contract: problem, value: {code: KEY_MISMATCH, operation_id: op-1}}
+- id: invalid_pair
+  context: *context
+  request: {operation_id: op-1, slot_id: slot-1, expected_revision: 4, content: {title: alpha}, claim: {id: c-1}}
+  calls: []
+  expect:
+    {outcome: invalid_pair, outcome_class: refusal, reason_code: INVALID_PAIR, contract: problem, value: {code: INVALID_PAIR, operation_id: op-1}}
+- id: replayed
+  why: The stored receipt is returned whole. It records a refusal, and that is not read here.
+  context: *context
+  request: *request
+  calls:
+  - port_ref: example.port/slot-store
+    operation: read_receipt
+    arguments: {tenant: tenant-a, operation_id: op-1}
+    answer: {outcome: looked_up, fields: {request_digest: *plain, receipt: {operation_id: op-1, status: refused, reason_codes: [SLOT_CLOSED]}}}
+  expect: {outcome: replayed, outcome_class: replay, reason_code: null, contract: result, value: {operation_id: op-1, status: refused, reason_codes: [SLOT_CLOSED]}}
+- id: replayed_receipt_deeper_than_a_request_may_be
+  why: The stored receipt wraps a request value of 128 lists in one more object. A port answer may be that deep.
+  context: *context
+  request: *request
+  calls:
+  - port_ref: example.port/slot-store
+    operation: read_receipt
+    arguments: {tenant: tenant-a, operation_id: op-1}
+    answer: {outcome: looked_up, fields: {request_digest: *plain, receipt: {content: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}}
+  expect: {outcome: replayed, outcome_class: replay, reason_code: null, contract: result, value: {content: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}
+- id: key_reused
+  context: *context
+  request: *request
+  calls:
+  - port_ref: example.port/slot-store
+    operation: read_receipt
+    arguments: {tenant: tenant-a, operation_id: op-1}
+    answer: {outcome: looked_up, fields: {request_digest: *full, receipt: {operation_id: op-1, status: committed}}}
+  expect: &key_reused
+    {outcome: key_reused, outcome_class: refusal, reason_code: KEY_REUSED, contract: problem, value: {code: KEY_REUSED, operation_id: op-1}}
+- id: store_unavailable
+  context: *context
+  request: *request
+  calls:
+  - {port_ref: example.port/slot-store, operation: read_receipt, arguments: {tenant: tenant-a, operation_id: op-1}, answer: {outcome: store_unavailable, fields: {}}}
+  expect: &store_unavailable
+    {outcome: store_unavailable, outcome_class: unavailable, reason_code: STORE_UNAVAILABLE, contract: problem, value: {code: STORE_UNAVAILABLE, operation_id: op-1}}
+- id: read_raises
+  why: A read that raises counts as its first declared outcome of class unavailable.
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - {port_ref: example.port/slot-store, operation: read_slot, arguments: {tenant: tenant-a, slot_id: slot-1}, raises: connection lost}
+  expect: *store_unavailable
+- id: read_answers_with_a_wrong_sort
+  why: A revision of 4.0 is not of sort int, so the read is unanswered.
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - {port_ref: example.port/slot-store, operation: read_slot, arguments: {tenant: tenant-a, slot_id: slot-1}, answer: {outcome: looked_up, fields: {revision: 4.0, state: open}}}
+  expect: *store_unavailable
+- id: clock_unavailable
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - {port_ref: example.port/clock, operation: now, arguments: {}, answer: {outcome: clock_unavailable, fields: {}}}
+  expect:
+    {outcome: clock_unavailable, outcome_class: unavailable, reason_code: CLOCK_UNAVAILABLE, contract: problem, value: {code: CLOCK_UNAVAILABLE, operation_id: op-1}}
+- id: slot_missing
+  why: The refusal is durable. One commit writes the receipt alone.
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - &no_slot
+    {port_ref: example.port/slot-store, operation: read_slot, arguments: {tenant: tenant-a, slot_id: slot-1}, answer: {outcome: looked_up, fields: {}}}
+  - port_ref: example.port/slot-store
+    operation: commit_refusal
+    arguments: &refusal_arguments {tenant: tenant-a, operation_id: op-1, request_digest: *plain}
+    writes: &missing_writes
+    - record: receipt
+      fields:
+        request_digest: *plain
+        body: &missing {operation_id: op-1, status: refused, slot_id: slot-1, reason_codes: [SLOT_MISSING], at: "2030-01-01T00:00:00Z"}
+    answer: {outcome: committed, fields: {}}
+  expect: {outcome: slot_missing, outcome_class: refusal, reason_code: SLOT_MISSING, contract: result, value: *missing}
+- id: slot_closed
+  why: The slot is closed and its revision is stale. Closed is decided first.
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - &closed_slot
+    {port_ref: example.port/slot-store, operation: read_slot, arguments: {tenant: tenant-a, slot_id: slot-1}, answer: {outcome: looked_up, fields: {revision: 9, state: closed}}}
+  - port_ref: example.port/slot-store
+    operation: commit_refusal
+    arguments: *refusal_arguments
+    writes: &closed_writes
+    - record: receipt
+      fields:
+        request_digest: *plain
+        body: &closed {operation_id: op-1, status: refused, slot_id: slot-1, reason_codes: [SLOT_CLOSED], at: "2030-01-01T00:00:00Z"}
+    answer: {outcome: committed, fields: {}}
+  expect: {outcome: slot_closed, outcome_class: refusal, reason_code: SLOT_CLOSED, contract: result, value: *closed}
+- id: revision_stale
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - &moved_slot
+    {port_ref: example.port/slot-store, operation: read_slot, arguments: {tenant: tenant-a, slot_id: slot-1}, answer: {outcome: looked_up, fields: {revision: 7, state: open}}}
+  - port_ref: example.port/slot-store
+    operation: commit_refusal
+    arguments: *refusal_arguments
+    writes: &stale_writes
+    - record: receipt
+      fields:
+        request_digest: *plain
+        body: &stale {operation_id: op-1, status: refused, slot_id: slot-1, reason_codes: [REVISION_STALE], current_revision: 7, at: "2030-01-01T00:00:00Z"}
+    answer: {outcome: committed, fields: {}}
+  expect: {outcome: revision_stale, outcome_class: refusal, reason_code: REVISION_STALE, contract: result, value: *stale}
+- id: replayed_in_commit
+  why: Another call committed the same operation after the first read. The commit finds the identity and returns its receipt.
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - *open_slot
+  - port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *plain, slot_id: slot-1, expected_revision: 4}
+    writes: *revision_writes
+    answer: {outcome: identity_known, fields: {receipt: {operation_id: op-1, status: committed, revision: 5}}}
+  expect: {outcome: replayed_in_commit, outcome_class: replay, reason_code: null, contract: result, value: {operation_id: op-1, status: committed, revision: 5}}
+- id: key_reused_in_commit
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - *open_slot
+  - port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *plain, slot_id: slot-1, expected_revision: 4}
+    writes: *revision_writes
+    answer: {outcome: identity_conflict, fields: {}}
+  expect: *key_reused
+- id: precondition_failed
+  why: The slot moved between the read and the commit. The commit's condition decides.
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - *open_slot
+  - port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *plain, slot_id: slot-1, expected_revision: 4}
+    writes: *revision_writes
+    answer: {outcome: revision_moved, fields: {}}
+  expect:
+    {outcome: precondition_failed, outcome_class: refusal, reason_code: PRECONDITION_FAILED, contract: problem, value: {code: PRECONDITION_FAILED, operation_id: op-1}}
+- id: aborted
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - *open_slot
+  - port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *plain, slot_id: slot-1, expected_revision: 4}
+    writes: *revision_writes
+    answer: {outcome: aborted, fields: {}}
+  expect:
+    {outcome: aborted, outcome_class: unavailable, reason_code: COMMIT_ABORTED, contract: problem, value: {code: COMMIT_ABORTED, operation_id: op-1}}
+- id: undecided
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - *open_slot
+  - port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *plain, slot_id: slot-1, expected_revision: 4}
+    writes: *revision_writes
+    answer: {outcome: undecided, fields: {}}
+  expect: &undecided
+    {outcome: undecided, outcome_class: unknown, reason_code: COMMIT_UNDECIDED, contract: problem, value: {code: COMMIT_UNDECIDED, operation_id: op-1, reconcile_with: slot.reconcile}}
+- id: revise_raises
+  unanswered_effect: revise
+  why: A commit that raises may have happened. It is never a success and never a refusal.
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - *open_slot
+  - port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *plain, slot_id: slot-1, expected_revision: 4}
+    writes: *revision_writes
+    raises: connection lost
+  expect: *undecided
+- id: revise_answers_without_a_required_field
+  unanswered_effect: revise
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - *open_slot
+  - port_ref: example.port/slot-store
+    operation: commit_revision
+    arguments: {tenant: tenant-a, operation_id: op-1, request_digest: *plain, slot_id: slot-1, expected_revision: 4}
+    writes: *revision_writes
+    answer: {outcome: identity_known, fields: {}}
+  expect: *undecided
+- id: record_missing_answers_with_an_undeclared_outcome
+  unanswered_effect: record_missing
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - *no_slot
+  - {port_ref: example.port/slot-store, operation: commit_refusal, arguments: *refusal_arguments, writes: *missing_writes, answer: {outcome: accepted, fields: {}}}
+  expect: *undecided
+- id: record_closed_raises
+  unanswered_effect: record_closed
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - *closed_slot
+  - {port_ref: example.port/slot-store, operation: commit_refusal, arguments: *refusal_arguments, writes: *closed_writes, raises: connection lost}
+  expect: *undecided
+- id: record_stale_raises
+  unanswered_effect: record_stale
+  context: *context
+  request: *request
+  calls:
+  - *no_receipt
+  - *clock
+  - *moved_slot
+  - {port_ref: example.port/slot-store, operation: commit_refusal, arguments: *refusal_arguments, writes: *stale_writes, raises: connection lost}
+  expect: *undecided

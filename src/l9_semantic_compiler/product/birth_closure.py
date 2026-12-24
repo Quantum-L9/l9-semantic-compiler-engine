@@ -59,6 +59,7 @@ A refused run removes every file a previous run wrote there, so no stale closure
 
 from __future__ import annotations
 
+import copy
 import json
 import shutil
 from collections.abc import Callable, Mapping
@@ -71,6 +72,7 @@ import yaml
 
 from ..engine.canonical import digest, digest_bytes
 from ..engine.errors import (
+    InvalidRequest,
     OutputPathForbidden,
     SemanticCompilerError,
     TargetBindingMissing,
@@ -96,6 +98,7 @@ from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from . import compiler as _compiler
 from .compiler import (
     ImplementationBuild,
+    ImplementationV2Candidate,
     ProductBuild,
     SemanticCompiler,
     compile_implementation,
@@ -328,7 +331,10 @@ def gate_exposure(topology: Mapping[str, Any]) -> list[str]:
 
 
 def check_target_binding(
-    authority_lock_path: Path, kind: Any, target_binding: str
+    authority_lock_path: Path,
+    kind: Any,
+    target_binding: str,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> None:
     """Binding stage: the binding the closure lowers under must be one of the product kind's.
 
@@ -344,7 +350,11 @@ def check_target_binding(
 
     A ``node`` naming an unknown binding keeps its existing node-stage refusal from lowering.
     """
-    authority = _compiler.implementation_authority(authority_lock_path)
+    authority = (
+        _compiler.implementation_authority(authority_lock_path)
+        if candidate is None
+        else candidate.authority
+    )
     if kind != NODE_KIND and not applicable_bindings(authority, kind):
         # No candidate at all: the frozen UNRESOLVED_REFERENCE. Several candidates are not a
         # refusal here: the caller named one, and uniqueness only matters when it did not.
@@ -508,8 +518,13 @@ def compile_birth_closure(
     contract_catalog_path: Path | None = None,
     authority_root: Path | None = None,
     strict: bool = False,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> BirthClosure:
-    """Build the birth requirements and, when required, the conformance closure (in memory)."""
+    """Build the birth requirements and, when required, the conformance closure (in memory).
+
+    *candidate* is a behavior-contract candidate (docs/adr/0019), for a node only. The node artifact
+    and the requirements then carry its pending-admission label, and no birth-ready claim is made.
+    """
     topology = yaml.safe_load(Path(topology_path).read_text())
     repository = yaml.safe_load(Path(repository_path).read_text())
     repo_root = Path(repository_path).resolve().parent
@@ -536,6 +551,16 @@ def compile_birth_closure(
             "version": SemanticCompiler.version,
         },
     }
+    if candidate is not None:
+        if strict or requirements["product_kind"] != NODE_KIND:
+            raise InvalidRequest(
+                "a candidate authority builds only a node closure and never a birth-ready one",
+                diagnostics={
+                    "product_kind": requirements["product_kind"],
+                    "birth_ready": strict,
+                },
+            )
+        requirements["pending_admission"] = copy.deepcopy(candidate.label)
     if not requirement["required"]:
         if strict:
             # A birth-ready claim binds the closure of the artifact it accepts. A product that
@@ -557,7 +582,10 @@ def compile_birth_closure(
 
     # Binding stage, before any other: a typed error, never a fallback to another kind's binding.
     check_target_binding(
-        Path(authority_lock_path), requirements["product_kind"], target_binding
+        Path(authority_lock_path),
+        requirements["product_kind"],
+        target_binding,
+        candidate,
     )
 
     refusals: list[dict[str, str]] = []
@@ -713,6 +741,7 @@ def compile_birth_closure(
                 authority_lock_path=authority_lock_path,
                 repository_path=repository_path,
                 target_binding=target_binding,
+                candidate=candidate,
             )
             if not implementation.realizable:
                 refusals.extend(
@@ -733,6 +762,7 @@ def compile_birth_closure(
                     packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
                     topology_path=topology_path,
                     workflow_path=workflow_path,
+                    candidate=candidate,
                 )
         except SemanticCompilerError as exc:
             refusals.append(
