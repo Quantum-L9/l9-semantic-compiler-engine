@@ -12,8 +12,8 @@ Binding selection and birth-closure become product-kind aware:
    the compiler's own dependency stops at the realization stage on the ADR-046:87 composition-root
    gap. #305 activation (ADR-046:93) stays open; no selection code changed. At the v3.62.0 pin
    the Stage 14 command lowers this binding from the admitted implementation-ir@2, where that root
-   is consumer_owned (tests/test_composition_root_consumer_lifecycle.py); birth-closure, whose
-   refusal shape is frozen below, still lowers from @1 and still reports the root;
+   is consumer_owned (tests/test_composition_root_consumer_lifecycle.py), and so does birth-closure
+   (operator ruling 2026-12-22, docs/adr/0014), whose refusal shape is frozen below;
 3. a dependency closure never calls ``compile_node``;
 4. a TEST-ONLY ``synthetic_*`` dependency binding drives the dependency path through lowering and
    the closure with no node stage;
@@ -172,7 +172,8 @@ def synthetic_catalog(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         product_compiler,
         "implementation_authority",
-        lambda lock: _with_synthetic(real(lock)),
+        # Same signature as the real one: birth-closure names the target binding (docs/adr/0014).
+        lambda lock, **kwargs: _with_synthetic(real(lock, **kwargs)),
     )
 
 
@@ -502,7 +503,14 @@ def test_cli_dependency_refusal_shape_is_frozen(tmp_path: Path) -> None:
     UNRESOLVED_REFERENCE pending #305). SCE-REPIN re-baseline (CTO ANSWER B12 Q1): at 88f6f96c the
     admitted python-dependency-package@1 is selected, so the refusal moves past binding resolution
     to the conformance closure: exit 2, UNSATISFIED_PRECONDITION, with exactly these per-stage
-    refusals, including the ADR-046:87 composition-root gap of the admitted binding.
+    refusals.
+
+    OPERATOR RULING 2026-12-22 (campaign COG-SEMANTIC-REBIRTH-01, explicit yes; docs/adr/0014):
+    birth-closure lowers a dependency from ``l9.implementation-ir/v2``, where the composition root is
+    ``consumer_owned``. The ruling covers exactly one change of this shape: the refusal
+    ``(implementation, implementation_not_realizable,
+    l9.binding/python-dependency-package@1#composition_root)`` is gone, and none is added. Every
+    other line, the driver and harness-surface refusals included, stays frozen.
     """
     args = _dependency()
     argv = tbc._cli_args(args, tmp_path / "out")
@@ -545,12 +553,6 @@ def test_cli_dependency_refusal_shape_is_frozen(tmp_path: Path) -> None:
                     "code": "implementation_not_realizable",
                     "detail": blocker,
                     "field": "semantic.compile",
-                    "stage": "implementation",
-                },
-                {
-                    "code": "implementation_not_realizable",
-                    "detail": blocker,
-                    "field": f"{ADMITTED_DEPENDENCY_BINDING}#composition_root",
                     "stage": "implementation",
                 },
             ],

@@ -1,9 +1,13 @@
-"""W2-RG08: declared witnesses lowered to fixture cases, and a local-call (non-Gate) pytest driver.
+"""W2-RG08: declared witnesses lowered to fixture cases, and the local-call case table.
 
 Spec: docs/campaigns/scu-2026-12/W2-RG08.spec.md. The product under test is the synthetic
-dependency package tests/fixtures/w2_rg08/rg08_parity (names no real product); its declaration and
-witnesses are tests/fixtures/w2_rg08/product.yaml. The rendered local-call suite runs in a
-subprocess with entry-point plugins disabled; its outcome record is the per-case result.
+dependency declaration tests/fixtures/w2_rg08/product.yaml (names no real product).
+
+The lane's ``local-call/v1`` suite renderer is retired (docs/adr/0014): nothing called it, and
+l9-conformance ADR-002 refuses rendered test code for an in-process suite. The declared cases now
+lower to its data-only successor, ``local-call/v2``, and the properties v1 was tested for are tested
+on the table here. Executing a table (pass, fail, error) is the conformance runner's, exercised in
+tests/test_dependency_closure_runner.py.
 """
 
 from __future__ import annotations
@@ -26,15 +30,13 @@ from l9_semantic_compiler.passes.fixture_lowering import (
     WITNESS_PROFILE_OWNER,
     lower_declared_witnesses,
 )
-from l9_semantic_compiler.passes.pytest_suite import (
-    CONFTEST,
-    EVAL_MODULE,
-    LOCAL_CASES_FILE,
-    LOCAL_TEST_MODULE,
-    LocalCallRefused,
-    render_local_call_suite,
-    render_pytest_suite,
+from l9_semantic_compiler.passes.local_call_table import (
+    SURFACES_BLOCK,
+    case_table,
+    mark_inexpressible,
+    surface_bindings,
 )
+from l9_semantic_compiler.passes.pytest_suite import render_pytest_suite
 
 FIXTURES = Path(__file__).parent / "fixtures" / "w2_rg08"
 PRODUCT = yaml.safe_load((FIXTURES / "product.yaml").read_text(encoding="utf-8"))
@@ -94,29 +96,6 @@ def _fixture_ir(cases):
         "fixture_cases": cases,
         "unresolved": [],
     }
-
-
-def _run_local(tmp_path: Path, files: dict[str, bytes]) -> dict[str, str]:
-    suite = tmp_path / "suite"
-    suite.mkdir()
-    for name, content in files.items():
-        (suite / name).write_bytes(content)
-    outcomes = tmp_path / "outcomes.json"
-    env = {
-        **os.environ,
-        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-        "PYTHONPATH": str(FIXTURES),
-        "L9_CONFORMANCE_OUTCOMES": str(outcomes),
-    }
-    env.pop("L9_CONFORMANCE_DRIVER", None)
-    subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(suite)],
-        cwd=suite,
-        env=env,
-        capture_output=True,
-        check=False,
-    )
-    return json.loads(outcomes.read_text())
 
 
 # ─────────────────────────────────────────────────────────────────── lowering: positive
@@ -358,131 +337,132 @@ def test_a_prose_only_witness_lowers_to_unresolved_and_nothing_is_synthesised():
     ]
 
 
-# ─────────────────────────────────────────────────────────────────── local-call driver
+# ─────────────────────────────────────────────────────────────────── local-call case table
 
 
-def _local_files(cases):
-    return render_local_call_suite(
-        _fixture_ir(cases), public_surfaces=SURFACES, bindings=BINDINGS
-    )
+def _table(cases, bindings=BINDINGS):
+    return case_table(mark_inexpressible(_fixture_ir(cases), bindings), bindings)
 
 
-def test_generated_local_call_module_runs_the_witnesses_in_process(tmp_path):
-    cases = _lower(PRODUCT["witnesses"]).cases
-    files = _local_files(cases)
-    assert set(files) == {EVAL_MODULE, LOCAL_CASES_FILE, CONFTEST, LOCAL_TEST_MODULE}
-    module = files[LOCAL_TEST_MODULE].decode()
-    for forbidden in (
-        "l9_driver",
-        "L9_CONFORMANCE_DRIVER",
-        "interface_action",
-        "socket",
-        "http",
-    ):
-        assert forbidden not in module
-    assert _run_local(tmp_path, files) == {
-        "W-even": "pass",
-        "W-odd": "pass",
-        "W-refuse-string": "pass",
+def test_the_case_table_carries_the_witnesses_and_no_code():
+    table = _table(_lower(PRODUCT["witnesses"]).cases)
+    assert table["binding"] == "local-call/v2"
+    assert table["call_convention"] == "single_mapping_argument"
+    assert table["surfaces"] == BINDINGS
+    assert [c["id"] for c in table["cases"]] == ["W-even", "W-odd", "W-refuse-string"]
+    assert {c["disposition"] for c in table["cases"]} == {"executable"}
+    even = table["cases"][0]
+    assert even["setup"] == []
+    assert even["calls"] == [
+        {"id": "when", "surface": "parity", "request": {"value": 4}}
+    ]
+    assert even["assertions"][1] == {
+        "id": "a2",
+        "law_ref": CLASSIFIES,
+        "step": "when",
+        "path": "parity",
+        "predicate": "equals",
+        "operand": "even",
     }
+    text = json.dumps(table)
+    for forbidden in ("driver", "interface_action", "socket", "http", "def "):
+        assert forbidden not in text
 
 
-def test_a_wrong_expectation_fails_and_never_passes(tmp_path):
-    wrong = _lower(
-        [
-            _witness(
-                id="W-wrong",
-                expected=[{"path": "parity", "predicate": "equals", "operand": "odd"}],
-            )
+def _edited(case_id, edit):
+    case = {**copy.deepcopy(_lower([_witness()]).cases[0]), "id": case_id}
+    edit(case)
+    return case
+
+
+def test_cases_the_table_cannot_state_as_declared_are_unresolved():
+    def setup(case):
+        case["given"]["steps"] = [
+            {"id": "s", "kind": "port_fixture", "operation": "p", "request": {}}
         ]
-    ).cases
-    absent = _lower(
-        [
-            _witness(
-                id="W-absent",
-                expected=[{"path": "missing", "predicate": "equals", "operand": 1}],
-            )
+
+    def control(case):
+        case["given"]["steps"] = [
+            {"id": "s", "kind": "harness_control", "operation": "c", "request": {}}
         ]
-    ).cases
-    assert _run_local(tmp_path, _local_files(wrong + absent)) == {
-        "W-wrong": "fail",
-        "W-absent": "error",
+
+    def observed(case):
+        case["expect"]["observations"] = [
+            {"id": "o", "kind": "harness_observation", "operation": "h", "request": {}}
+        ]
+
+    def contract(case):
+        case["expect"]["assertions"][0].update(
+            predicate="result_contract_is", operand="urn:example:contract/parity@1"
+        )
+
+    def reference(case):
+        case["when"]["request"] = {"value": {"$elsewhere": 1}}
+
+    def nested(case):
+        case["expect"]["assertions"][0]["operand"] = [
+            {"$observed": {"step": "when", "path": "parity"}}
+        ]
+
+    edits = {
+        "W-setup": (setup, "local_call_has_no_port_fixture"),
+        "W-control": (control, "local_call_has_no_harness_control"),
+        "W-observed": (observed, "local_call_has_no_observation_surface"),
+        "W-contract": (contract, "local_call_has_no_result_contract_or_group"),
+        "W-reference": (reference, "local_call_request_not_expressible"),
+        "W-nested": (nested, "local_call_operand_not_expressible"),
     }
-
-
-def test_cases_the_local_call_cannot_run_as_declared_are_unresolved(tmp_path):
-    base = _lower([_witness()]).cases[0]
-    setup = {**copy.deepcopy(base), "id": "W-setup"}
-    setup["given"]["steps"] = [
-        {"id": "s", "kind": "port_fixture", "operation": "p", "request": {}}
-    ]
-    observed = {**copy.deepcopy(base), "id": "W-observed"}
-    observed["expect"]["observations"] = [
-        {"id": "o", "kind": "harness_observation", "operation": "h", "request": {}}
-    ]
-    contract = {**copy.deepcopy(base), "id": "W-contract"}
-    contract["expect"]["assertions"] = [
-        {
-            "id": "a1",
-            "law_ref": CLASSIFIES,
-            "target": {"kind": "step", "ref": "when"},
-            "predicate": "result_contract_is",
-            "operand": "urn:example:contract/parity@1",
-        }
-    ]
-    files = render_local_call_suite(
-        _fixture_ir([setup, observed, contract]),
-        public_surfaces=SURFACES,
-        bindings=BINDINGS,
+    marked = mark_inexpressible(
+        _fixture_ir([_edited(k, edit) for k, (edit, _) in edits.items()]), BINDINGS
     )
-    data = json.loads(files[LOCAL_CASES_FILE])
-    assert {c["id"]: c["blocked_by"] for c in data["cases"]} == {
-        "W-setup": ["local_call_supports_one_single_when_without_setup"],
-        "W-observed": ["local_call_has_no_observation_surface"],
-        "W-contract": ["local_call_has_no_result_contract_or_group"],
+    table = case_table(marked, BINDINGS)
+    assert {c["id"]: c["blocked_by"] for c in table["cases"]} == {
+        k: [reason] for k, (_, reason) in edits.items()
     }
-    unbound = render_local_call_suite(
-        _fixture_ir([base]), public_surfaces=SURFACES, bindings={}
+    # An unresolved case carries no step and no assertion, and is listed as unresolved.
+    assert all(not {"setup", "calls", "assertions"} & set(c) for c in table["cases"])
+    assert [u["case_ref"] for u in marked["unresolved"]] == list(edits)
+
+
+def test_a_case_calling_an_unbound_surface_is_unresolved():
+    (case,) = _table(_lower([_witness()]).cases, bindings={})["cases"]
+    assert case["disposition"] == "unresolved"
+    assert case["blocked_by"] == ["local_call_binding_not_declared"]
+
+
+def test_a_declared_unresolved_case_keeps_its_own_reason():
+    case = _edited(
+        "W-open",
+        lambda c: c.update(disposition="unresolved", blocked_by=["urn:example:gap"]),
     )
-    assert json.loads(unbound[LOCAL_CASES_FILE])["cases"][0]["blocked_by"] == [
-        "local_call_binding_not_declared"
-    ]
-    assert _run_local(tmp_path, unbound) == {"W-x": "unresolved"}
-
-
-@pytest.mark.parametrize("surfaces", [[], None, [{"capability_ref": "c"}]])
-def test_a_non_gate_product_that_declares_no_public_api_is_refused(surfaces):
-    with pytest.raises(LocalCallRefused) as caught:
-        render_local_call_suite(_fixture_ir([]), public_surfaces=surfaces, bindings={})
-    assert caught.value.reason == "no_public_programmatic_surface"
+    marked = mark_inexpressible(_fixture_ir([case]), {})
+    assert marked["fixture_cases"] == [case] and marked["unresolved"] == []
 
 
 @pytest.mark.parametrize(
-    ("bindings", "reason"),
+    ("declared", "code"),
     [
-        ({"not_declared": "rg08_parity:parity"}, "binding_names_no_public_surface"),
-        ({"parity": "rg08_parity"}, "binding_target_malformed"),
-        ({"parity": "rg08_parity:parity; import os"}, "binding_target_malformed"),
+        (None, "local_call_surfaces_not_declared"),
+        ({}, "local_call_surfaces_malformed"),
+        (["parity"], "local_call_surfaces_malformed"),
+        (
+            {"not_declared": "rg08_parity:parity"},
+            "local_call_binding_names_no_public_surface",
+        ),
+        ({"parity": "rg08_parity"}, "local_call_binding_target_malformed"),
+        (
+            {"parity": "rg08_parity:parity; import os"},
+            "local_call_binding_target_malformed",
+        ),
     ],
 )
 def test_bindings_must_name_a_declared_surface_and_an_importable_callable(
-    bindings, reason
+    declared, code
 ):
-    with pytest.raises(LocalCallRefused) as caught:
-        render_local_call_suite(
-            _fixture_ir([]), public_surfaces=SURFACES, bindings=bindings
-        )
-    assert caught.value.reason == reason
-
-
-def test_a_case_calling_an_undeclared_surface_is_refused():
-    case = _lower([_witness()]).cases[0]
-    case["when"]["operation"] = "gate.action"
-    with pytest.raises(LocalCallRefused) as caught:
-        render_local_call_suite(
-            _fixture_ir([case]), public_surfaces=SURFACES, bindings=BINDINGS
-        )
-    assert caught.value.reason == "operation_not_a_public_surface"
+    bindings, refusals = surface_bindings(declared, SURFACES)
+    assert bindings == {}
+    assert [r.code for r in refusals] == [code]
+    assert all(r.field.startswith(SURFACES_BLOCK) for r in refusals)
 
 
 # ─────────────────────────────────────────────────────────────────── determinism and Gate bytes
@@ -492,15 +472,17 @@ _RENDER_ONCE = """
 import json, sys, hashlib, yaml
 from pathlib import Path
 from l9_semantic_compiler.passes.fixture_lowering import lower_declared_witnesses
-from l9_semantic_compiler.passes.pytest_suite import render_local_call_suite
+from l9_semantic_compiler.passes.local_call_table import case_table, mark_inexpressible
 product = yaml.safe_load(Path(sys.argv[1]).read_text())
 laws = [e["law_ref"] for e in product["law_index"]]
 surfaces = product["interfaces"]["public_programmatic_surfaces"]
 lowered = lower_declared_witnesses(product["witnesses"], law_refs=laws, operations=[s["id"] for s in surfaces])
-ir = {"subject": {"product_ref": product["product_ref"]}, "fixture_cases": lowered.cases}
-files = render_local_call_suite(ir, public_surfaces=surfaces, bindings={"parity": "rg08_parity:parity"})
+ir = {"subject": {"product_ref": product["product_ref"], "closure_digest": "c"},
+      "fixture_cases": lowered.cases, "unresolved": []}
+bindings = {"parity": "rg08_parity:parity"}
+table = case_table(mark_inexpressible(ir, bindings), bindings)
 payload = {"lowered": [lowered.cases, lowered.unresolved, lowered.profile_decisions],
-           "files": {k: v.decode() for k, v in sorted(files.items())}}
+           "table": table}
 sys.stdout.write(json.dumps(payload, sort_keys=True))
 """
 

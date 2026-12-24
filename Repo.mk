@@ -59,6 +59,10 @@ REPO_TEST_SLOW += tests/test_candidate_synthesis_cli.py
 REPO_TEST_SLOW += tests/test_candidate_typed_boundaries.py
 # Expense, 24.4 s: end-to-end product: catalog-declared provenance over compiled products.
 REPO_TEST_SLOW += tests/test_composition_provenance.py
+# Expense, 49.4 s: dependency closure: birth-closure through the CLI on a synthetic dependency product, one product compile per case.
+REPO_TEST_SLOW += tests/test_dependency_closure.py
+# External runtime: loads and executes the compiled dependency closure with l9-conformance (L9_CONFORMANCE_PYTHON); skips without it, 16.5 s when provisioned.
+REPO_TEST_SLOW += tests/test_dependency_closure_runner.py
 # Expense, 14.2 s: node-birth: conformance harness roots over generated nodes.
 REPO_TEST_SLOW += tests/test_harness_roots.py
 # Expense, 17.2 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.

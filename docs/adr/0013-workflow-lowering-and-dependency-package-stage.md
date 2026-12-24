@@ -136,7 +136,8 @@ manifest digest moves for this reason.
 - **The distribution plan's owner label.** An unresolved plan still names the candidate
   `Quantum-L9/.github#316` as the owner of ecosystem resolution (`passes/distribution_plan.py`
   `ECOSYSTEM_OWNER`). The binding is admitted at the current pin; the label is left as it is.
-- **`birth-closure` for a dependency.** It still lowers a non-node product from v1 (ADR-0012) and
+- **`birth-closure` for a dependency** (closed by
+  [ADR-0014](0014-dependency-conformance-closure.md)). It still lowers a non-node product from v1 (ADR-0012) and
   does not call the package stage.
 - **The release.** No version or CHANGELOG change is made here.
 

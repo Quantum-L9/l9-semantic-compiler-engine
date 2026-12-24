@@ -24,7 +24,11 @@ One command, ``l9-semantic-compiler birth-closure``, run for every product the f
      kind may not expose Gate actions (an inbound adapter or a transport contract), the target
      binding must be an admitted binding for that kind (otherwise the typed refusal of
      :mod:`..passes.binding_selection`, at the ``binding`` stage), and the product is lowered
-     (Stages 13-14) under that binding; the conformance closure is still built in full or refused.
+     (Stages 13-14) under that binding, from the ImplementationIR contract the binding's own rules
+     declare; the conformance closure is still built in full or refused;
+   * a ``dependency`` that declares conformance cases gets ``l9.conformance-closure/v2``
+     (:mod:`.dependency_closure`, ADR-0014): bound product source plus the package build as the
+     subject, and a ``local-call/v2`` case table. It needs no driver and no harness surface.
 
    Any refusal of any step refuses the whole closure (exit 2), listing every typed refusal met.
 
@@ -41,6 +45,15 @@ Output (``<out>`` must lie outside the product source tree)::
     <out>/conformance/suite/*                pytest/v2 rendered suite
     <out>/conformance/node/**                node-build output (package + evidence; node only)
 
+For a dependency closure (``l9.conformance-closure/v2``) the suite is one data file, there is no
+``node/``, and there are further::
+
+    <out>/conformance/subject/**             the importable source conformance runs
+    <out>/conformance/subject-manifest.yaml  l9-conformance/source-subject-manifest@0
+    <out>/conformance/subject-evidence.json  which subject file is generated, which product-authored
+    <out>/conformance/package/**             package-build output (generated files + evidence)
+    <out>/birth-package/**                   Repo.mk, .l9/ci.json, repository contracts, documents
+
 A refused run removes every file a previous run wrote there, so no stale closure survives.
 """
 
@@ -48,7 +61,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
@@ -64,6 +77,7 @@ from ..engine.errors import (
     TargetCapabilityInsufficient,
     UnsatisfiedPrecondition,
 )
+from ..engine.loader import load_document
 from ..passes.binding_selection import applicable_bindings, select_target_binding
 from ..passes.birth_ready import verify_birth_ready
 from ..passes.birth_requirements import (
@@ -81,12 +95,21 @@ from ..passes.harness_surface import HARNESS_SURFACE_SCHEMA_V2
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from . import compiler as _compiler
 from .compiler import (
+    ImplementationBuild,
     ProductBuild,
     SemanticCompiler,
     compile_implementation,
     compile_node,
     compile_product,
     write_node_build,
+    write_package_build,
+    write_repo_contracts,
+)
+from .dependency_closure import (
+    DEPENDENCY_KIND,
+    PACKAGE_DIR,
+    compile_dependency_conformance,
+    declares_cases,
 )
 from .rehearsal import rehearse
 
@@ -94,6 +117,7 @@ CLOSURE_SCHEMA = "l9.conformance-closure/v1"
 BINDING_REF = "l9.binding/conformance-closure@1"
 REQUIREMENTS_FILE = "birth-requirements.json"
 CONFORMANCE_DIR = "conformance"
+BIRTH_PACKAGE_DIR = "birth-package"
 CLOSURE_FILE = "closure.json"
 IR_FILE = "conformance-ir.json"
 FIXTURE_IR_FILE = "fixture-ir.json"
@@ -118,6 +142,8 @@ class BirthClosure:
         default_factory=dict
     )  # path under conformance/ -> bytes
     node: Any = None  # NodeBuild, written to conformance/node
+    package: Any = None  # PackageBuild, written to conformance/package
+    birth_package: Any = None  # RepoContractsBuild, written to birth-package
 
 
 def _json_bytes(document: Any) -> bytes:
@@ -352,8 +378,12 @@ def _lower_without_node(
     repository_path: Path,
     authority_lock_path: Path,
     target_binding: str,
-) -> list[dict[str, str]]:
+) -> tuple[ImplementationBuild | None, list[dict[str, str]]]:
     """Stages 13-14 for a non-node kind: the product and its ImplementationIR, never a node.
+
+    The ImplementationIR contract is the one the target binding's own rules declare, as in the
+    Stage 14 command (operator ruling 2026-12-22, docs/adr/0014). The build is returned only when it
+    is realizable; otherwise every blocker is a refusal.
 
     SCE-09 P1: *built_product* is the attempt's single ``compile_product`` result.
     """
@@ -363,9 +393,10 @@ def _lower_without_node(
             authority_lock_path=authority_lock_path,
             repository_path=repository_path,
             target_binding=target_binding,
+            binding_declared_ir=True,
         )
     except SemanticCompilerError as exc:
-        return [
+        return None, [
             {
                 "stage": "implementation",
                 "code": exc.typed_ref,
@@ -373,7 +404,7 @@ def _lower_without_node(
                 "detail": str(exc),
             }
         ]
-    return [
+    blockers = [
         {
             "stage": "implementation",
             "code": "implementation_not_realizable",
@@ -381,6 +412,88 @@ def _lower_without_node(
             "detail": "a realization blocker leaves the product unrealized under its binding",
         }
         for b in implementation.blockers
+    ]
+    return (None if blockers else implementation), blockers
+
+
+def _dependency_closure(
+    refusals: list[dict[str, str]],
+    requirements: dict[str, Any],
+    *,
+    lowerable: bool,
+    built_product: ProductBuild,
+    topology: Mapping[str, Any],
+    workflow: Any,
+    paths: Mapping[str, Path],
+    target_binding: str,
+    source_revision: str | None,
+    authority_revision: str,
+    schemas: Mapping[str, Any],
+    binding: Mapping[str, Any],
+    strict: bool,
+) -> BirthClosure:
+    """The ``l9.conformance-closure/v2`` of a dependency that declares conformance cases."""
+    implementation = None
+    lowering: list[dict[str, str]] = []
+    if lowerable:
+        implementation, lowering = _lower_without_node(
+            built_product=built_product,
+            repository_path=paths["repository_path"],
+            authority_lock_path=paths["authority_lock_path"],
+            target_binding=target_binding,
+        )
+    built = compile_dependency_conformance(
+        topology=topology,
+        workflow=workflow,
+        paths=paths,
+        product=built_product,
+        implementation=implementation,
+        source_revision=source_revision,
+        authority_revision=authority_revision,
+        schemas=rehearsal_schemas(schemas),
+        schema_binding=lambda schema: _schema_bindings(
+            binding, fixture_ir_v2=schema == FIXTURE_IR_SCHEMA_V2
+        ),
+        strict=strict,
+    )
+    refusals = [*refusals, *built.refusals, *lowering]
+    if not refusals and built.birth_ready is not None:
+        requirements["birth_ready"] = built.birth_ready
+        refusals = _birth_ready_refusals(built.birth_ready)
+    if refusals:
+        raise _refused(refusals, requirements)
+    if not built.closure:
+        raise UnsatisfiedPrecondition(
+            "no dependency closure was built and no stage reported why",
+            diagnostics={"product_ref": requirements["product_ref"]},
+        )
+    requirements["conformance"].update(built.conformance_requirements)
+    return BirthClosure(
+        requirements,
+        {**built.files, CLOSURE_FILE: _json_bytes(built.closure)},
+        package=built.package,
+        birth_package=built.birth_package,
+    )
+
+
+def _readable_workflow(path: Path) -> Any:
+    """The WorkflowSpec document, or None: ``compile_product`` refuses one it cannot read."""
+    try:
+        return load_document(path).document
+    except (OSError, SemanticCompilerError):
+        return None
+
+
+def _birth_ready_refusals(verdict: Mapping[str, Any]) -> list[dict[str, str]]:
+    """One refusal per obligation a birth-ready verdict names as missing."""
+    return [
+        {
+            "stage": "birth_ready",
+            "code": str(item.get("obligation")),
+            "field": str(item.get("field")),
+            "detail": str(item.get("detail") or item.get("reason") or ""),
+        }
+        for item in verdict["missing"]
     ]
 
 
@@ -457,11 +570,17 @@ def compile_birth_closure(
                 "detail": "the closure binds the exact product source revision; none was supplied",
             }
         )
+    # A dependency's local-call/v2 suite has no driver and no harness surface to declare.
+    dependency = requirements["product_kind"] == DEPENDENCY_KIND
+    workflow = _readable_workflow(Path(workflow_path)) if dependency else None
+    local_call = dependency and declares_cases(topology, workflow)
     structure = repository.get("repository_structure") or {}
     driver = (
         structure.get("conformance_driver") if isinstance(structure, Mapping) else None
     )
-    if driver is None:
+    if local_call:
+        pass
+    elif driver is None:
         refusals.append(
             {
                 "stage": "driver",
@@ -520,6 +639,27 @@ def compile_birth_closure(
         authority_lock_path=authority_lock_path,
         **compile_args,
     )
+    if local_call:
+        return _dependency_closure(
+            refusals,
+            requirements,
+            lowerable=lowerable,
+            built_product=built_product,
+            topology=topology,
+            workflow=workflow,
+            paths={
+                "topology_path": Path(topology_path),
+                "repository_path": Path(repository_path),
+                "workflow_path": Path(workflow_path),
+                "authority_lock_path": Path(authority_lock_path),
+            },
+            target_binding=target_binding,
+            source_revision=source_revision,
+            authority_revision=authority_revision,
+            schemas=schemas,
+            binding=binding,
+            strict=strict,
+        )
     record = rehearse(
         topology_path=Path(topology_path),
         repository_path=Path(repository_path),
@@ -552,7 +692,7 @@ def compile_birth_closure(
                     repository_path=repository_path,
                     authority_lock_path=authority_lock_path,
                     target_binding=target_binding,
-                )
+                )[1]
             )
         if strict:
             refusals.append(
@@ -611,20 +751,7 @@ def compile_birth_closure(
             )
             requirements["birth_ready"] = verdict
             if not verdict["ready"]:
-                raise _refused(
-                    [
-                        {
-                            "stage": "birth_ready",
-                            "code": str(item.get("obligation")),
-                            "field": str(item.get("field")),
-                            "detail": str(
-                                item.get("detail") or item.get("reason") or ""
-                            ),
-                        }
-                        for item in verdict["missing"]
-                    ],
-                    requirements,
-                )
+                raise _refused(_birth_ready_refusals(verdict), requirements)
 
     conformance_ir = artifacts["conformance_ir"]
     ir_bytes = _json_bytes(conformance_ir)
@@ -721,25 +848,48 @@ def _fixture_ir_from(
     return fixture_ir
 
 
-def clear_birth_closure(output_dir: Path) -> None:
-    """Remove everything a previous run wrote, so a refused run leaves no stale closure behind."""
+def birth_closure_outputs(output_dir: Path) -> dict[str, Callable[[], None]]:
+    """Everything this stage writes under *output_dir*, with the call that removes each.
+
+    Two of them are whole directories, so a caller must establish that an entry is not product
+    source before it runs that entry's call (``cli._claim_output``).
+    """
     out = Path(output_dir)
-    (out / REQUIREMENTS_FILE).unlink(missing_ok=True)
-    shutil.rmtree(out / CONFORMANCE_DIR, ignore_errors=True)
+
+    def tree(name: str) -> Callable[[], None]:
+        return lambda: shutil.rmtree(out / name, ignore_errors=True)
+
+    return {
+        REQUIREMENTS_FILE: lambda: (out / REQUIREMENTS_FILE).unlink(missing_ok=True),
+        CONFORMANCE_DIR: tree(CONFORMANCE_DIR),
+        BIRTH_PACKAGE_DIR: tree(BIRTH_PACKAGE_DIR),
+    }
+
+
+def clear_birth_closure(output_dir: Path, *, product_root: Path) -> None:
+    """Remove everything a previous run wrote, so a refused run leaves no stale closure behind.
+
+    Nothing is removed when any of it is, contains or lies inside *product_root*.
+    """
+    outputs = birth_closure_outputs(output_dir)
+    root = Path(product_root).resolve()
+    for name in outputs:
+        path = (Path(output_dir) / name).resolve()
+        if path == root or root in path.parents or path in root.parents:
+            raise OutputPathForbidden(
+                "birth-closure output must not be, contain or lie in the product source tree",
+                diagnostics={"output_dir": str(output_dir), "meets_source_root": name},
+            )
+    for clear in outputs.values():
+        clear()
 
 
 def write_birth_closure(
     build: BirthClosure, output_dir: Path, *, product_root: Path
 ) -> list[str]:
-    """Write the closure; refuses an output directory inside the product source tree."""
+    """Write the closure; refuses an output that is, contains or lies in the product source tree."""
     out = Path(output_dir).resolve()
-    root = Path(product_root).resolve()
-    if out == root or root in out.parents:
-        raise OutputPathForbidden(
-            "birth-closure output must not be inside the product source tree",
-            diagnostics={"output_dir": str(out)},
-        )
-    clear_birth_closure(out)
+    clear_birth_closure(out, product_root=product_root)
     out.mkdir(parents=True, exist_ok=True)
     written = []
     for rel, content in sorted(build.files.items()):
@@ -750,6 +900,12 @@ def write_birth_closure(
     if build.node is not None:
         write_node_build(build.node, out / CONFORMANCE_DIR / NODE_DIR)
         written.append(f"{CONFORMANCE_DIR}/{NODE_DIR}/")
+    if build.package is not None:
+        write_package_build(build.package, out / CONFORMANCE_DIR / PACKAGE_DIR)
+        written.append(f"{CONFORMANCE_DIR}/{PACKAGE_DIR}/")
+    if build.birth_package is not None:
+        write_repo_contracts(build.birth_package, out / BIRTH_PACKAGE_DIR)
+        written.append(f"{BIRTH_PACKAGE_DIR}/")
     (out / REQUIREMENTS_FILE).write_bytes(_json_bytes(build.requirements))
     written.append(REQUIREMENTS_FILE)
     return written
@@ -760,6 +916,7 @@ __all__ = [
     "BirthClosure",
     "BirthClosureRefused",
     "CLOSURE_SCHEMA",
+    "birth_closure_outputs",
     "bound_fixture_ir_v2",
     "bound_schemas",
     "clear_birth_closure",

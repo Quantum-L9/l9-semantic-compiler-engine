@@ -30,7 +30,7 @@ admitted).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -333,13 +333,24 @@ def combine_fixture_sets(
     return combined, summaries, []
 
 
-def _resolve_conformance_files(
+# Rewrites the raw fixture-case documents before they are used; returns them with typed refusals.
+PrepareDocuments = Callable[[list[Any]], tuple[list[Any], list[dict[str, str]]]]
+
+
+def resolve_conformance_files(
     topology: Mapping[str, Any],
     repository: Mapping[str, Any],
     repo_root: Path,
     profile_classes: Mapping[str, str] | None = None,
+    *,
+    harness_required: bool = True,
+    prepare: PrepareDocuments | None = None,
 ) -> tuple[Any, list[Any], list[dict[str, str]], dict[str, str], list[dict[str, Any]]]:
     """The harness surface and the product fixture document(s).
+
+    With *harness_required* false an undeclared harness surface is ``None``, not a refusal: a suite
+    binding without a driver has no harness. *prepare* runs once over the resolved documents, after
+    their raw digests are bound and before keyed sets are combined.
 
     Unkeyed (no entry names a ``conformance_class``): exactly one fixture-case document, unchanged.
     Keyed (ADR-0008): one document per declared class, combined by :func:`combine_fixture_sets`;
@@ -348,8 +359,11 @@ def _resolve_conformance_files(
     conformance = topology.get("conformance") or {}
     entries = conformance.get("fixture_case_refs") or []
     keyed = any(isinstance(r, Mapping) and "conformance_class" in r for r in entries)
-    surface, digest_, refusal = _resolve_document(
-        repository, repo_root, "harness_surface", conformance.get("harness_surface_ref")
+    harness_ref = conformance.get("harness_surface_ref")
+    surface, digest_, refusal = (
+        _resolve_document(repository, repo_root, "harness_surface", harness_ref)
+        if harness_required or harness_ref is not None
+        else (None, None, None)
     )
     refusals: list[dict[str, str]] = [refusal] if refusal else []
     digests: dict[str, str] = {"harness_surface": digest_} if digest_ else {}
@@ -375,6 +389,9 @@ def _resolve_conformance_files(
                     "(per-class sets name a conformance_class on every entry)",
                 )
             )
+        if prepare is not None and not refusals:
+            cases, prepare_refusals = prepare(cases)
+            refusals.extend(prepare_refusals)
         return surface, cases, refusals, digests, []
     keyed_sets, set_refusals = _keyed_fixture_sets(conformance, profile_classes or {})
     refusals.extend(set_refusals)
@@ -398,6 +415,13 @@ def _resolve_conformance_files(
                 "fixture_case_digest": digest_,
             }
         )
+    if prepare is not None and not refusals:
+        prepared, prepare_refusals = prepare([document for _, document in documents])
+        refusals.extend(prepare_refusals)
+        documents = [
+            (cls, document)
+            for (cls, _), document in zip(documents, prepared, strict=True)
+        ]
     if refusals:
         return surface, [], refusals, digests, sets
     combined, summaries, combine_refusals = combine_fixture_sets(documents)
@@ -423,6 +447,61 @@ def _target_contracts(
         index = product.target_contract_index
         return dict(index) if index is not None else None
     return target_contract_index(repository, repo_root)
+
+
+def product_gate_refusals(
+    manifest: Mapping[str, Any], repository: Mapping[str, Any], repo_root: Path
+) -> list[dict[str, str]]:
+    """Every failing pre-build gate check and every refused target-contract coordinate."""
+    gate = manifest.get("resolved_manifest_gate") or {}
+    # W2-3: birth realizes the declared roots, so the realization gate is judged after birth
+    # (final conformance, admission), never as a precondition of the birth closure itself.
+    refusals = [
+        _refusal(
+            "product_gate", "resolved_manifest_gate_failed", name, "gate check is false"
+        )
+        for name, passed in sorted(gate.items())
+        if not passed and name != REPOSITORY_STRUCTURE_REALIZED
+    ]
+    # The gate reports only that the target-contract index failed; name each refused coordinate.
+    refusals.extend(
+        _refusal(
+            "product_gate",
+            str(r.get("refusal")),
+            f"target_contract_index({r.get('coordinate')})",
+            str(r.get("detail")),
+        )
+        for r in coordinate_contract_index(repository, repo_root)[1]
+    )
+    return refusals
+
+
+def profile_bindings(manifest: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+    """The ProductManifest's resolved conformance profile bindings, by profile ref."""
+    return {
+        b["semantic_ref"]: b
+        for b in (manifest.get("conformance") or {}).get("resolved_profile_bindings")
+        or []
+        if isinstance(b, Mapping)
+    }
+
+
+def bound_fixture_sets(
+    sets: list[dict[str, Any]], bindings: Mapping[str, Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Each per-class fixture-case set with the coordinate of the profile it is bound to."""
+    return [
+        {
+            **entry,
+            "profile_digest": bindings[entry["profile_ref"]]["profile_digest"],
+            "profile_owner_repository": bindings[entry["profile_ref"]][
+                "owner_repository"
+            ],
+            "profile_owner_revision": bindings[entry["profile_ref"]]["owner_revision"],
+            "authority_status": bindings[entry["profile_ref"]]["authority_status"],
+        }
+        for entry in sets
+    ]
 
 
 def rehearse(
@@ -467,15 +546,9 @@ def rehearse(
     manifest = product.product_manifest
     closure = closure_digest(manifest)
     gate = manifest.get("resolved_manifest_gate") or {}
-    # W2-3: birth realizes the declared roots, so the realization gate is judged after birth
-    # (final conformance, admission), never as a precondition of the birth closure itself.
-    refusals.extend(
-        _refusal(
-            "product_gate", "resolved_manifest_gate_failed", name, "gate check is false"
-        )
-        for name, passed in sorted(gate.items())
-        if not passed and name != REPOSITORY_STRUCTURE_REALIZED
-    )
+    repo_root = Path(repository_path).resolve().parent
+    repository = yaml.safe_load(Path(repository_path).read_text())
+    refusals.extend(product_gate_refusals(manifest, repository, repo_root))
     # W2-3: ``product.resolved`` remains false while post-build gates are pending.  The
     # rehearsal's product stage reports only the pre-build gate, whose failures above are
     # the ones that actually refuse entry to the conformance stages.
@@ -488,47 +561,17 @@ def rehearse(
     }
     record["digests"]["product_manifest_closure"] = closure
 
-    repo_root = Path(repository_path).resolve().parent
-    repository = yaml.safe_load(Path(repository_path).read_text())
-    # The gate reports only that the target-contract index failed; name each refused coordinate.
-    refusals.extend(
-        _refusal(
-            "product_gate",
-            str(r.get("refusal")),
-            f"target_contract_index({r.get('coordinate')})",
-            str(r.get("detail")),
-        )
-        for r in coordinate_contract_index(repository, repo_root)[1]
-    )
     topology = yaml.safe_load(Path(topology_path).read_text())
-    bindings = {
-        b["semantic_ref"]: b
-        for b in (manifest.get("conformance") or {}).get("resolved_profile_bindings")
-        or []
-        if isinstance(b, Mapping)
-    }
+    bindings = profile_bindings(manifest)
     profile_classes = {ref: b["conformance_class"] for ref, b in bindings.items()}
-    surface, cases, file_refusals, digests, sets = _resolve_conformance_files(
+    surface, cases, file_refusals, digests, sets = resolve_conformance_files(
         topology, repository, repo_root, profile_classes
     )
     refusals.extend(file_refusals)
     record["digests"].update(digests)
     if sets:
         # Per-class fixture-case sets, each digest-bound, in required_classes order (ADR-0008).
-        record["fixture_case_sets"] = [
-            {
-                **entry,
-                "profile_digest": bindings[entry["profile_ref"]]["profile_digest"],
-                "profile_owner_repository": bindings[entry["profile_ref"]][
-                    "owner_repository"
-                ],
-                "profile_owner_revision": bindings[entry["profile_ref"]][
-                    "owner_revision"
-                ],
-                "authority_status": bindings[entry["profile_ref"]]["authority_status"],
-            }
-            for entry in sets
-        ]
+        record["fixture_case_sets"] = bound_fixture_sets(sets, bindings)
     if driver is not None:
         # Ruling D2/D3: an explicit input, checked statically; imported only by the suite runner.
         factory, driver_refusals = resolve_driver_factory(driver, repository, repo_root)
