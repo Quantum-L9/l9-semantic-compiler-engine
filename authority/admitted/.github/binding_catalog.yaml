@@ -157,7 +157,7 @@ bindings:
   target_ir: target_ir
   target:
     technology: python
-    transport_technology: gate-sdk
+    transport_technology: gate-sdk-transport
     semantic_profile: gate_node_shell
   applies_to:
     product_kind: node
@@ -476,6 +476,53 @@ bindings:
         probe_id: l9.probe/datastore/document-storage@1
         deployment_profiles: [replica_set]
         status: not_executed
+- id: l9.binding/validation/local-sat-law-ir@1
+  class: validation
+  family: LocalSATBinding
+  solver_ref: logic-sat/v1
+  stage: laws
+  source_ir: law_ir
+  schema_ref: l9.schema/law-ir@1
+  provider:
+    placement: compiler_local
+    candidate: Z3 SMT solver, Python binding (PyPI z3-solver)
+    version: UNRESOLVED
+    pin_rule: The provider is pinned by exact version and artifact digest in the compiler's own lock before this
+      binding is selectable; an unpinned or floating provider is not this binding.
+    semantic_ownership:
+      implied: false
+  required_capabilities:
+    decides_qf_lia_bounded:
+      status: unknown
+      fact_basis: none
+    returns_model_on_sat:
+      status: unknown
+      fact_basis: none
+    reports_unknown_on_resource_limit:
+      status: unknown
+      fact_basis: none
+    deterministic_for_identical_input_and_version:
+      status: unknown
+      fact_basis: none
+  capability_rule: Every required capability is unknown at this revision, so the binding is
+    incompatible_until_resolved (compatibility.unknown_capability). Each capability is resolved only by a vendor
+    citation recorded the way l9.binding/provider/mongodb@1 records its facts, plus an executed runtime
+    qualification; neither exists yet.
+  encoding:
+    input: An l9.law-ir/v1 document that l9.schema/law-ir@1 accepts. A rejected document is INVALID and is never sent.
+    lowering: Each query is encoded exactly as law_ir.schema.yaml#query_kinds states. The lowering lives in the
+      compiler, produces provider input only, and never rewrites the law IR.
+    result_mapping: law_ir.schema.yaml#result_mapping. unknown, timeout and resource limit are UNKNOWN, never PASS.
+  receipt: l9.receipt/validation@1, one per query, with validator_or_solver_ref logic-sat/v1 plus this binding id and
+    the pinned provider version.
+  rules:
+  - provider_does_not_become_semantic_owner
+  - binding_does_not_change_validation_semantics
+  - validation_is_observational_and_does_not_repair_the_law_ir
+  - the_provider_runs_inside_the_compiler_process_and_reaches_no_network_gate_or_reasoning_plane_participant
+  - an_unpinned_or_unqualified_provider_leaves_stage_7_validation_unknown
+  - this_binding_is_not_a_reasoning_plane_capability
+  - the_binding_may_only_narrow_a_law_ir_result_to_unknown_and_never_reinterprets_sat_unsat_or_a_verdict
 
 validation_binding_families:
 - LocalSATBinding

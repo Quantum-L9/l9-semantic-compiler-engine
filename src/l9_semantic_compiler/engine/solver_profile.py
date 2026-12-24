@@ -42,10 +42,14 @@ COMPILATION_PROFILES = "compilation_profiles.yaml"
 SOLVER_CATALOG = "solver_catalog.yaml"
 PRODUCT_BUILD_PROFILE = "l9.compilation/product-build@1"
 
-# Byte pins of the two catalogs at the Foundation revision this engine admits (88f6f96c); the
-# blobs are unchanged through .github 56e0bb25. Same shape as PATTERN_DERIVATION_CATALOG_PINS:
+# Byte pins of the two catalogs at the Foundation revision this engine admits (218057b0, v3.62.0).
+# Both blobs are byte-identical at the prior pin 88f6f96c (v3.55.0), so a lock coherent at that
+# revision still loads them as a historical replay. Same shape as PATTERN_DERIVATION_CATALOG_PINS:
 # artifact id, git blob sha, semantic digest, sha256 of the raw bytes.
-SOLVER_PROFILE_AUTHORITY_REVISION = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+SOLVER_PROFILE_AUTHORITY_REVISION = "218057b03a76f7af51cf51f5cc647831b1de772e"
+SOLVER_PROFILE_REPLAY_REVISIONS = frozenset(
+    {"88f6f96c2c1d7b61d7be3ede05df603f2174110b"}
+)
 SOLVER_PROFILE_CATALOG_PINS: dict[str, tuple[str, str, str, str]] = {
     COMPILATION_PROFILES: (
         "l9.compilation-profiles/global@1",
@@ -323,7 +327,7 @@ def load_pinned_catalogs(
     """Return (compilation profiles, solver catalog) from *lock*'s exact pinned bytes.
 
     Each catalog must be a ``current_global_sources`` entry bound at
-    :data:`SOLVER_PROFILE_AUTHORITY_REVISION` whose bytes match :data:`SOLVER_PROFILE_CATALOG_PINS`.
+    :data:`SOLVER_PROFILE_AUTHORITY_REVISION` (or a byte-identical replay revision) whose bytes match :data:`SOLVER_PROFILE_CATALOG_PINS`.
     Anything else is refused with the catalog and the problem; nothing is read unpinned.
     """
     authority = lock.get("authority") if isinstance(lock, Mapping) else None
@@ -342,7 +346,10 @@ def load_pinned_catalogs(
         document: Any = None
         if not isinstance(source, Mapping):
             problem = "catalog_not_pinned_in_lock"
-        elif source.get("source_revision") != SOLVER_PROFILE_AUTHORITY_REVISION:
+        elif (
+            source.get("source_revision") != SOLVER_PROFILE_AUTHORITY_REVISION
+            and source.get("source_revision") not in SOLVER_PROFILE_REPLAY_REVISIONS
+        ):
             problem = "catalog_not_bound_at_the_admitted_authority_revision"
         elif (
             source.get("blob_sha") != blob_sha

@@ -1,10 +1,12 @@
-"""Compilation Stage 14 (implementation): resolved ProductManifest -> l9.implementation-ir/v1.
+"""Compilation Stage 14 (implementation): resolved ProductManifest -> l9.implementation-ir/v1 or /v2.
 
-The structure, the three dispositions and the semantic rules are canonical
-(``l9.schema/implementation-ir@1``); this module only produces and checks them. It is generic:
-nothing here names a product, an action, a port or an adapter. Every obligation is lowered from
-the consumed manifest and the selected target binding, and every disposition is one of
-``generable``, ``bound`` or ``unresolved``:
+The structure, the dispositions and the semantic rules are canonical (``l9.schema/implementation-ir@1``
+and its admitted successor ``@2``); this module only produces and checks them. Which of the two a
+build emits is read from the selected target binding's own rules (:func:`binding_consumes_ir_v2`),
+never from a product, a kind or a name. It is generic: nothing here names a product, an action, a
+port or an adapter. Every obligation is lowered from the consumed manifest and the selected target
+binding, and every disposition is one of ``generable``, ``bound`` or ``unresolved`` (plus, under
+``@2`` and on the composition root only, ``consumer_owned``):
 
 * ``generable`` only where the target binding's own map determines the obligation (the composition
   root) or an admitted behavior contract does. No behavior-contract kind is admitted, so no action
@@ -35,6 +37,7 @@ from ..engine.errors import (
     StructuralValidationFailed,
     TargetBindingMissing,
     TargetCapabilityInsufficient,
+    UnresolvedReference,
     UnsatisfiedPrecondition,
 )
 from .conformance import POST_BUILD_GATES
@@ -46,10 +49,14 @@ from .declared_selection import (
 from .validate import schema_violations
 
 IMPLEMENTATION_IR_SCHEMA = "l9.implementation-ir/v1"
-# l9.implementation-ir/v2 (l9.schema/implementation-ir@2) is a Foundation candidate, not admitted
-# (Quantum-L9/.github#316). It is emitted only under the named pending-admission gate below, from a
-# candidate schema read at an explicit candidate revision; the admitted path above never emits it.
-# Modelled on the PHASE-F1-2 membership-closure gate (#127); the model, not the authority.
+# l9.implementation-ir/v2 (l9.schema/implementation-ir@2) is admitted at the pinned Foundation
+# revision (product/compiler.py pins implementation_ir_v2.schema.yaml; docs/adr/0012). The admitted
+# route emits it exactly for a target binding whose own rules declare CONSUMES_IMPLEMENTATION_IR_V2_RULE,
+# from the pinned schema; every other binding keeps the v1 output. The named pending-admission gate
+# below is re-scoped, not removed: it remains the only way to read a *candidate* v2 authority (schema
+# and binding catalog at an explicit unadmitted revision), and its output is still labelled pending
+# admission and read by no admitted consumer. Modelled on the PHASE-F1-2 membership-closure gate
+# (#127), which also outlived its subject's admission.
 IMPLEMENTATION_IR_V2_SCHEMA = "l9.implementation-ir/v2"
 IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@2"
 IMPLEMENTATION_IR_V1_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@1"
@@ -57,6 +64,10 @@ IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE = (
     "l9.semantic-compiler.gate/implementation-ir-v2-pending-foundation-admission@1"
 )
 IMPLEMENTATION_IR_V2_PENDING_ADMISSION = "IMPLEMENTATION_IR_V2_PENDING_ADMISSION"
+# Target-binding rule (binding_catalog.yaml): the binding lowers only l9.implementation-ir/v2. A
+# binding that declares it is lowered from l9.schema/implementation-ir@2; one that does not is
+# lowered from @1. The rule is the binding's, so no product kind or binding id is named here.
+CONSUMES_IMPLEMENTATION_IR_V2_RULE = "consumes_only_l9_implementation_ir_v2_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate"
 PUBLIC_PROGRAMMATIC_SURFACES = "public_programmatic_surfaces"
 # l9.schema/implementation-ir@2 interfaces.public_programmatic_surfaces item: exactly these keys.
 PUBLIC_SURFACE_KEYS = ("id", "capability_ref", "contract_ref")
@@ -92,6 +103,13 @@ CONSUMER_OWNED_ROOT_REASON = (
 )
 _PORT_GROUPS = ("inbound", "outbound", "extension")
 _COORDINATE_SEPARATOR = "::"
+
+
+def binding_consumes_ir_v2(binding: Any) -> bool:
+    """True only when *binding*'s own rules declare that it consumes ``l9.implementation-ir/v2``."""
+    return isinstance(binding, Mapping) and CONSUMES_IMPLEMENTATION_IR_V2_RULE in (
+        binding.get("rules") or ()
+    )
 
 
 @dataclass(frozen=True)
@@ -135,7 +153,11 @@ class ImplementationAuthority:
 
     @property
     def emits_v2(self) -> bool:
-        """True only for the candidate ``l9.schema/implementation-ir@2`` authority (gate only)."""
+        """True only when the loaded schema is ``l9.schema/implementation-ir@2``.
+
+        That is the pinned admitted schema for a binding that declares
+        CONSUMES_IMPLEMENTATION_IR_V2_RULE, or a candidate schema under the named gate.
+        """
         return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT
 
     @property
@@ -285,7 +307,9 @@ def manifest_public_surfaces(manifest: Mapping[str, Any]) -> list[Any] | None:
 
 
 def malformed_public_surfaces(manifest: Mapping[str, Any]) -> list[dict]:
-    """Manifest surface entries the v2 item shape does not admit: missing or extra keys, or not a mapping.
+    """Manifest surface entries the v2 item shape does not admit.
+
+    Not a mapping, missing or extra keys, or a value that is not a reference (a non-blank string).
 
     Under l9.schema/implementation-ir@2 such an entry is an unresolved realization and is never
     lowered, truncated or completed.
@@ -302,9 +326,30 @@ def malformed_public_surfaces(manifest: Mapping[str, Any]) -> list[dict]:
             continue
         missing = sorted(set(PUBLIC_SURFACE_KEYS) - set(entry))
         extra = sorted(str(k) for k in set(entry) - set(PUBLIC_SURFACE_KEYS))
-        if missing or extra:
-            found.append({"index": index, "missing": missing, "extra": extra})
+        blank = [
+            k
+            for k in PUBLIC_SURFACE_KEYS
+            if k in entry and not (isinstance(entry[k], str) and entry[k].strip())
+        ]
+        if missing or extra or blank:
+            problem = {"index": index, "missing": missing, "extra": extra}
+            found.append({**problem, "not_a_reference": blank} if blank else problem)
     return found
+
+
+def repeated_public_surface_ids(manifest: Mapping[str, Any]) -> list[str]:
+    """Surface ids more than one entry carries, sorted; a repeated id names no one surface."""
+    ids = [surface.get("id") for surface, _ in surface_routes(manifest)]
+    return sorted({i for i in ids if isinstance(i, str) and ids.count(i) > 1})
+
+
+def unserved_public_surfaces(manifest: Mapping[str, Any]) -> list[dict]:
+    """Surfaces whose contract no inbound port carries: nothing could realize them."""
+    return [
+        {"id": surface.get("id"), "contract_ref": surface.get("contract_ref")}
+        for surface, ports in surface_routes(manifest)
+        if not ports
+    ]
 
 
 def manifest_consequential(manifest: Mapping[str, Any]) -> list[Any]:
@@ -363,14 +408,55 @@ def inbound_routes(manifest: Mapping[str, Any]) -> dict[Any, list[Any]]:
     }
 
 
-def required_ports(manifest: Mapping[str, Any]) -> set[Any]:
-    """A port is required unless no adapter realizes it and no inbound action routes to it."""
+def surface_routes(manifest: Mapping[str, Any]) -> list[tuple[dict, list[Any]]]:
+    """Each public surface entry with the inbound port refs whose contract_refs carry its contract.
+
+    One pair per entry, in manifest order and never keyed by id, so no entry can hide another.
+
+    The same correspondence :func:`inbound_routes` reads for an action: l9.schema/implementation-ir@2
+    records that a surface's contract also appears on an inbound port and encodes no other
+    surface-to-port field, so none is read here. A malformed entry routes nowhere; lowering refuses
+    it by its own rule.
+    """
+    surfaces = manifest_public_surfaces(manifest)
+    if not isinstance(surfaces, list):
+        return []
+    inbound = [entry for group, entry in manifest_ports(manifest) if group == "inbound"]
+    return [
+        (
+            surface,
+            [
+                port.get("port_ref")
+                for port in inbound
+                if surface["contract_ref"] in (port.get("contract_refs") or [])
+            ],
+        )
+        for surface in surfaces
+        if isinstance(surface, dict) and isinstance(surface.get("contract_ref"), str)
+    ]
+
+
+def required_ports(
+    manifest: Mapping[str, Any], *, public_surfaces: bool = False
+) -> set[Any]:
+    """A port is required unless no adapter realizes it and no inbound action routes to it.
+
+    With *public_surfaces* (l9.implementation-ir/v2 only, the IR that carries them), an inbound port
+    serving a declared public programmatic surface is required too. Such a port is the product's
+    public contract: left optional it could be neither bound nor a realization blocker, so a product
+    whose only public port is unrealized would be accepted. v1 has no surface field and is unchanged.
+    """
     realized = {adapter_port(a) for a in manifest_adapters(manifest)}
     routed = {ref for refs in inbound_routes(manifest).values() for ref in refs}
+    served = (
+        {ref for _, refs in surface_routes(manifest) for ref in refs}
+        if public_surfaces
+        else set()
+    )
     return {
         port.get("port_ref")
         for _, port in manifest_ports(manifest)
-        if port.get("port_ref") in realized | routed
+        if port.get("port_ref") in realized | routed | served
     }
 
 
@@ -648,7 +734,37 @@ def _admit_inputs(
             diagnostics={"binding_ref": binding_ref, "unknown": unknown},
         )
     _admit_interfaces(manifest)
+    if authority.emits_v2:
+        _admit_public_surfaces(manifest)
     return binding
+
+
+def _admit_public_surfaces(manifest: Mapping[str, Any]) -> None:
+    """v2 only: every declared public surface is well formed, uniquely named and served.
+
+    A surface no inbound port serves is refused as an interface action with no inbound port is:
+    lowered, it would leave no obligation to block on, and the product would read as realizable.
+    """
+    # An entry the item shape does not admit is an unresolved realization and is never lowered,
+    # truncated or completed, so no IR is produced from this manifest.
+    malformed = malformed_public_surfaces(manifest)
+    if malformed:
+        raise UnsatisfiedPrecondition(
+            "a public programmatic surface entry is an unresolved realization; it is never lowered",
+            diagnostics={"entries": malformed},
+        )
+    repeated = repeated_public_surface_ids(manifest)
+    if repeated:
+        raise AmbiguousSemantics(
+            "public programmatic surface ids are not unique",
+            diagnostics={"surface_ids": repeated},
+        )
+    unserved = unserved_public_surfaces(manifest)
+    if unserved:
+        raise UnresolvedReference(
+            "a public programmatic surface's contract is on no inbound port",
+            diagnostics={"surfaces": unserved},
+        )
 
 
 def _admit_interfaces(manifest: Mapping[str, Any]) -> None:
@@ -734,7 +850,7 @@ def classify_obligations(
     behavior-contract references depart from it.
     """
     out: dict[tuple[str, Any], Classification] = {}
-    required = required_ports(manifest)
+    required = required_ports(manifest, public_surfaces=authority.emits_v2)
     for _, port in manifest_ports(manifest):
         ref, coordinate = port.get("port_ref"), port.get("implementation_ref")
         if ref not in required:
@@ -875,7 +991,7 @@ def lower_implementation_ir(
         authority=authority,
         repo_root=repo_root,
     )
-    required = required_ports(manifest)
+    required = required_ports(manifest, public_surfaces=authority.emits_v2)
     ports = [
         {
             "port_ref": port.get("port_ref"),
@@ -948,14 +1064,6 @@ def lower_implementation_ir(
         "forbidden_actions": manifest_forbidden(manifest),
     }
     if authority.emits_v2:
-        # v2 only: an entry the item shape does not admit is an unresolved realization and is
-        # never lowered, truncated or completed, so no IR is produced from this manifest.
-        malformed = malformed_public_surfaces(manifest)
-        if malformed:
-            raise UnsatisfiedPrecondition(
-                "a public programmatic surface entry is an unresolved realization; it is never lowered",
-                diagnostics={"entries": malformed},
-            )
         # Present exactly when the manifest declares them, preserved entry for entry.
         surfaces = manifest_public_surfaces(manifest)
         if surfaces is not None:
@@ -1238,6 +1346,10 @@ def _rule_public_surfaces(c: _RuleContext) -> Iterable[str]:
 def _rule_public_surface_entries(c: _RuleContext) -> Iterable[str]:
     for entry in malformed_public_surfaces(c.manifest):
         yield f"public programmatic surface entry {entry.get('index')} is an unresolved realization: {entry}"
+    for surface_id in repeated_public_surface_ids(c.manifest):
+        yield f"public programmatic surface id {surface_id} is not unique"
+    for surface in unserved_public_surfaces(c.manifest):
+        yield f"public programmatic surface {surface['id']} is served by no inbound port"
 
 
 def _rule_ports_adapters_exact(c: _RuleContext) -> Iterable[str]:
@@ -1269,10 +1381,14 @@ def _rule_ports_adapters_exact(c: _RuleContext) -> Iterable[str]:
 
 
 def _rule_port_required(c: _RuleContext) -> Iterable[str]:
-    required = required_ports(c.manifest)
+    surfaces = c.authority.emits_v2
+    required = required_ports(c.manifest, public_surfaces=surfaces)
+    basis = (
+        "adapters, actions and public surfaces" if surfaces else "adapters and actions"
+    )
     for port in c.ports():
         if port.get("required") is not (port.get("port_ref") in required):
-            yield f"{port.get('port_ref')}: required flag is not derived from adapters and actions"
+            yield f"{port.get('port_ref')}: required flag is not derived from {basis}"
 
 
 def _rule_bound(c: _RuleContext) -> Iterable[str]:

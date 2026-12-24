@@ -502,7 +502,7 @@ def compile_birth_closure(
         lowerable = not exposed
 
     binding, schemas = bound_schemas()
-    lock = yaml.safe_load(Path(authority_lock_path).read_text()) or {}
+    lock = _compiler._load_authority_lock(authority_lock_path)
     authority_revision = str(
         (lock.get("authority") or {}).get("effective_revision") or ""
     )

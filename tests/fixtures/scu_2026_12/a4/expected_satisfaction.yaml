@@ -3,9 +3,9 @@
 # Each DECLARED entry is justified by a declared field read by hand, not by the code under test
 # (PHASE-AUDIT F2-3: a status read from declarations is DECLARED, never SATISFIED):
 # * l9.binding/python-gate-node@1 (authority/admitted/.github/binding_catalog.yaml) declares
-#   applies_to.product_kind: node and target.transport_technology: gate-sdk; the State topology
-#   declares product.kind: node. The only obligation token it declares verbatim is gate_sdk, the
-#   role named by both runnable-node@1 and semantic-core-gate-adapter@1.
+#   applies_to.product_kind: node; the State topology declares product.kind: node. Through
+#   88f6f96c it declared target.transport_technology: gate-sdk, whose token gate_sdk is the role
+#   named by both runnable-node@1 and semantic-core-gate-adapter@1 (see the v3.62.0 note below).
 # * The Cog declared topology lists implicit_gate_registration under
 #   consumption.forbidden_consumption_modes (docs/evidence/cog-rebirth-01/pack-v0.4/
 #   semantic-source/product-topology.yaml), a declared absence of that forbidden surface.
@@ -20,6 +20,16 @@
 #   capability guarantees). So with an applicable binding each non-forbidden obligation is
 #   UNRESOLVED (no applicable binding declares its token), never DECLARED and no longer
 #   UNSATISFIED. The two forbidden-surface records are unchanged.
+# * v3.62.0 pin (Quantum-L9/.github@218057b0; docs/adr/0012): Foundation renamed the transport
+#   technology id gate-sdk to gate-sdk-transport (.github 5a86419, F-M161), so the pinned
+#   l9.binding/python-gate-node@1 declares target.transport_technology: gate-sdk-transport. Read by
+#   hand at 218057b0 (authority/admitted/.github/binding_catalog.yaml), no field of that binding or
+#   of l9.binding/provider/mongodb@1 now carries the token gate_sdk verbatim (the maps values
+#   gate_sdk_registered_action_handler and gate_sdk_node_app_factory and the transport id
+#   gate_sdk_transport are different tokens). The two role:gate_sdk obligations of the State
+#   witness therefore move DECLARED -> UNRESOLVED (an applicable binding exists, none declares the
+#   token). Unchanged code; the catalog changed. Whether the pattern role should follow the rename
+#   is Foundation's (architecture_patterns.yaml is byte-identical at 88f6f96c and 218057b0).
 schema: scu-2026-12.a4.expected-satisfaction/v1   # test-local shape, not canonical
 witnesses:
   W-STATE:
@@ -27,9 +37,10 @@ witnesses:
     applicable_bindings:
       - l9.binding/provider/mongodb@1
       - l9.binding/python-gate-node@1
-    declared:
-      l9.pattern/runnable-node@1#structural_requirement/role:gate_sdk: [l9.binding/python-gate-node@1]
-      l9.pattern/semantic-core-gate-adapter@1#structural_requirement/role:gate_sdk: [l9.binding/python-gate-node@1]
+    declared: {}
+    unresolved:
+      - l9.pattern/runnable-node@1#structural_requirement/role:gate_sdk
+      - l9.pattern/semantic-core-gate-adapter@1#structural_requirement/role:gate_sdk
     unsatisfied: []
   W-COG/C1:
     topology: docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/product-topology.yaml

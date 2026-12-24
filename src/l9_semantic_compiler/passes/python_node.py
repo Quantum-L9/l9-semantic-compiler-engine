@@ -48,7 +48,13 @@ GATE_SDK_MODULE = "constellation_node_sdk"
 GATE_SDK_DISTRIBUTION = "constellation-node-sdk"
 GATE_SDK_OWNER = "Gate_SDK"
 TARGET_TECHNOLOGY = "python"
-TRANSPORT_TECHNOLOGY = "gate-sdk"
+# The Gate SDK transport technology id (technology_capabilities.yaml). Quantum-L9/.github 5a86419
+# (F-M161, admitted in Semantic Foundation v3.56.0 and carried by the current pin) renamed it from
+# ``gate-sdk`` to ``gate-sdk-transport`` to end the collision with the gate-sdk repository id; the
+# technology itself is unchanged. The pre-rename id is read only from a historical-replay binding
+# catalog (every catalog is byte-pinned per revision), so a replay keeps lowering as it did.
+TRANSPORT_TECHNOLOGY = "gate-sdk-transport"
+REPLAY_TRANSPORT_TECHNOLOGIES = frozenset({"gate-sdk"})
 _REGISTER_HANDLER = "register_handler"
 _COORDINATE_SEPARATOR = "::"
 
@@ -407,10 +413,9 @@ def lower_python_node(
     """
     target = binding.get("target") or {}
     maps = binding.get("maps") or {}
-    if (target.get("technology"), target.get("transport_technology")) != (
-        TARGET_TECHNOLOGY,
-        TRANSPORT_TECHNOLOGY,
-    ):
+    if target.get("technology") != TARGET_TECHNOLOGY or target.get(
+        "transport_technology"
+    ) not in ({TRANSPORT_TECHNOLOGY} | REPLAY_TRANSPORT_TECHNOLOGIES):
         raise LoweringUnavailable(
             "no Python Gate Node lowering exists for this binding's technologies",
             diagnostics={"target": dict(target)},

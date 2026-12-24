@@ -2,7 +2,8 @@
 
 Fixtures ``tests/fixtures/solver_profile/*.yaml`` are byte-exact copies of
 ``Quantum-L9/.github`` ``semantics/compilation_profiles.yaml`` and ``semantics/solver_catalog.yaml``
-at 88f6f96c (blobs 248b2bc7 and f6cb6670, unchanged through 56e0bb25); the pins are checked below.
+at 88f6f96c (blobs 248b2bc7 and f6cb6670, unchanged through the current pin 218057b0); the pins are
+checked below.
 """
 
 from __future__ import annotations
@@ -146,6 +147,39 @@ def test_pinned_catalogs_load_only_from_exact_lock_bound_bytes(tmp_path):
         with pytest.raises(UnresolvedReference) as exc:
             load_pinned_catalogs(_lock_for(tmp_path, mutate=mutate), tmp_path)
         assert exc.value.diagnostics["problem"] == problem
+
+
+def test_the_catalog_pin_revision_follows_the_canonical_pin_and_the_prior_pin_replays(
+    tmp_path,
+):
+    """v3.62.0 pin (docs/adr/0012): the two catalogs are byte-identical at 88f6f96c and 218057b0.
+
+    The revision the pins are bound at moved with the canonical pin; a lock coherent at the prior
+    pin still loads the same bytes as a historical replay, and no other revision does.
+    """
+    from l9_semantic_compiler.engine.solver_profile import (
+        SOLVER_PROFILE_REPLAY_REVISIONS,
+    )
+    from l9_semantic_compiler.product.compiler import (
+        _CANONICAL_AUTHORITY_REVISION,
+        _HISTORICAL_REPLAY_CATALOG_PINS,
+    )
+
+    assert SOLVER_PROFILE_AUTHORITY_REVISION == _CANONICAL_AUTHORITY_REVISION
+    assert SOLVER_PROFILE_REPLAY_REVISIONS == {
+        "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+    }
+    assert SOLVER_PROFILE_REPLAY_REVISIONS <= set(_HISTORICAL_REPLAY_CATALOG_PINS)
+    current = load_pinned_catalogs(_lock_for(tmp_path), tmp_path)
+    for revision in SOLVER_PROFILE_REPLAY_REVISIONS:
+
+        def relabel(sources, revision=revision):
+            for source in sources.values():
+                source["source_revision"] = revision
+
+        assert load_pinned_catalogs(_lock_for(tmp_path, mutate=relabel), tmp_path) == (
+            current
+        )
 
 
 # --- A1: profile-driven solver identity ------------------------------------------------------
@@ -522,10 +556,11 @@ def test_stage_11_structural_independence_is_not_compatibility():
 
 
 def test_python_node_transport_guard_is_pinned_to_the_admitted_binding():
-    """The guard follows the admitted mirror (88f6f96c), not Foundation main.
+    """The guard follows the admitted mirror, not Foundation main.
 
-    Foundation main renamed the token to ``gate-sdk-transport`` (.github 5a86419, F-M161); that
-    reaches this engine only through a lock repin, which is outside Lane A.
+    Foundation renamed the token to ``gate-sdk-transport`` (.github 5a86419, F-M161). That reaches
+    this engine only through a lock repin, which was outside Lane A; the v3.62.0 pin (218057b0,
+    docs/adr/0012) is that repin, so the mirror and the guard now both name the renamed token.
     """
     from l9_semantic_compiler.passes import python_node
 

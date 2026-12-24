@@ -11,6 +11,12 @@ binding_catalog.yaml, so 575ed15e (and 95015fcb, acbd296b, byte-identical to it)
 that catalog with the 575ed15e bytes preserved under authority/replay/575ed15e/. The tests that
 asserted 575ed15e as the current pin now assert exactly that, against the real 575ed15e objects
 embedded below (moved here from test_product, which now carries 88f6f96c's).
+
+The move on to 218057b0 (v3.62.0, tests/test_authority_pin_move_v3_62.py) changes
+technology_capabilities.yaml as well, so 575ed15e, 95015fcb and acbd296b now also override that
+catalog, with the 88f6f96c bytes preserved under authority/replay/88f6f96c/ (byte-identical at all
+four revisions), and none of them resolves implementation_ir_v2.schema.yaml, first pinned at
+218057b0.
 """
 
 from __future__ import annotations
@@ -21,6 +27,8 @@ import pytest
 import yaml
 from test_authority_pin_move_v3_47 import _PIN_GIT_OBJECTS as _V3_47_GIT_OBJECTS
 from test_authority_pin_move_v3_47 import (
+    _PRIOR_PIN_OVERRIDES,
+    _REPLAY_PINNED,
     _catalog_bytes,
     _replay_lock,
     _semantics_blobs,
@@ -151,7 +159,7 @@ def test_575ed15e_is_the_canonical_pin():
     # replay overriding exactly binding_catalog.yaml (test_authority_pin_move_v3_55 asserts the
     # current pin).
     assert _CANONICAL_AUTHORITY_REVISION != _PIN
-    assert set(_HISTORICAL_REPLAY_CATALOG_PINS[_PIN]) == {"binding_catalog.yaml"}
+    assert set(_HISTORICAL_REPLAY_CATALOG_PINS[_PIN]) == _PRIOR_PIN_OVERRIDES
     assert _PIN in _PIN_GIT_OBJECTS
     assert _PIN not in _CANONICAL_GIT_OBJECTS
 
@@ -159,7 +167,7 @@ def test_575ed15e_is_the_canonical_pin():
 def test_every_pinned_catalog_is_the_blob_575ed15e_names():
     at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
     pins = _catalog_pins_for_revision(_PIN)
-    assert set(pins) == set(_CANONICAL_CATALOG_PINS)
+    assert set(pins) == set(_REPLAY_PINNED)
     for name, (_, blob_sha, semantic_digest) in pins.items():
         _, raw = _catalog_bytes(name, blob_sha)
         assert at_pin[name] == blob_sha, name
@@ -169,8 +177,8 @@ def test_every_pinned_catalog_is_the_blob_575ed15e_names():
 def test_575ed15e_overwrites_no_consumed_catalog_of_95015fcb():
     at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
     at_prior = _semantics_blobs(_V3_47_GIT_OBJECTS, _PRIOR)
-    assert {name: at_prior[name] for name in _CANONICAL_CATALOG_PINS} == {
-        name: at_pin[name] for name in _CANONICAL_CATALOG_PINS
+    assert {name: at_prior[name] for name in _REPLAY_PINNED} == {
+        name: at_pin[name] for name in _REPLAY_PINNED
     }
 
 
@@ -244,7 +252,7 @@ def test_an_unknown_revision_has_no_pins():
 @pytest.mark.parametrize("revision", [_PIN, _PRIOR, _ACBD])
 def test_a_prior_pin_replays_with_exactly_the_575ed15e_binding_catalog(revision):
     overrides = _HISTORICAL_REPLAY_CATALOG_PINS[revision]
-    assert set(overrides) == {"binding_catalog.yaml"}
+    assert set(overrides) == _PRIOR_PIN_OVERRIDES
     _, blob_sha, semantic_digest = overrides["binding_catalog.yaml"]
     raw = (_575_REPLAY / "binding_catalog.yaml").read_bytes()
     assert _git_blob_sha(raw) == blob_sha
@@ -266,7 +274,7 @@ def test_a_lock_coherent_at_a_prior_pin_resolves_as_a_historical_replay_not_curr
 ):
     lock = _replay_lock(revision)
     assert _lock_source_revision(lock) == revision != _CANONICAL_AUTHORITY_REVISION
-    for name in _CANONICAL_CATALOG_PINS:
+    for name in _REPLAY_PINNED:
         assert _pinned_catalog(lock, Path("."), name) is not None, name
 
 

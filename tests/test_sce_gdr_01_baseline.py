@@ -44,7 +44,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v0.22.1: restamped 0.22.0 -> 0.22.1, version-only (docs/release/v0.22.1/VERSION-RESTAMP.md).
 # v0.23.0: restamped 0.22.1 -> 0.23.0, version-only (docs/release/v0.23.0/VERSION-RESTAMP.md).
 BASELINE_VERSION = "0.23.0"
-ADMITTED_REVISION = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+ADMITTED_REVISION = "218057b03a76f7af51cf51f5cc647831b1de772e"
 
 # Admitted authority bytes in the realization closure, at the baseline: path -> (sha256, blob).
 ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
@@ -54,9 +54,12 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
     ),
     # SCE-REPIN: re-baselined by the v3.55.0 admission (Quantum-L9/.github@88f6f96c, ADR-046),
     # the only closure catalog whose bytes change; it was 6f634102… / 55ba048e… at 575ed15e.
+    # v3.62.0 pin (Quantum-L9/.github@218057b0, docs/adr/0012): re-baselined again, with
+    # technology_capabilities.yaml below; the two closure catalogs whose bytes change. Previous
+    # values at 88f6f96c: 3292fe53… / 454e3187… and 2c7f8c3f… / 153ae7e7….
     "authority/admitted/.github/binding_catalog.yaml": (
-        "3292fe53a98d06132959b0c8f6a76d31a2287e25b6f9b2ccf5319ab8587e3441",
-        "454e3187b6ce46bd5669452b3f3bf844e97bf8fc",
+        "e5e19b38cf3e11c6cec350b340c5bbbf30dcebad07a6b6d13e6c320b01f55bbc",
+        "3db89eda94e5a693c1fb44e3de7fa3744cafdcb7",
     ),
     "authority/admitted/.github/dependency_archetypes.yaml": (
         "31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7",
@@ -75,8 +78,8 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
         "2902124623f9c5eb60bfcd2390f052ac466dd848",
     ),
     "authority/admitted/.github/technology_capabilities.yaml": (
-        "2c7f8c3f7f98bc48fe782cc72a62d676541f2abfe9c38ba55a8eb948edff3ed6",
-        "153ae7e7af5a89965990e061e5d94180b6d3a9b6",
+        "7d45c29ac8d4812fc6afae8751d275d85852e5975f7238a0cecfa8077e7cc61c",
+        "00b60a1c9978f4d907f5b20d225f2a767d8cded0",
     ),
     "authority/admitted/l9-assurance/semantic-compiler-core.profile.yaml": (
         "5452f875dceeb412da82fed501735dceb17ce36b72b3e3e88c27d28703537a73",
@@ -201,10 +204,11 @@ def test_compiler_version_is_the_baseline() -> None:
 
 def test_every_pinned_catalog_comes_from_the_admitted_revision() -> None:
     sources = _lock()["authority"]["current_global_sources"]
-    assert len(sources) == 15
+    # v3.62.0 pin: one more source, the admitted implementation_ir_v2.schema.yaml (16, 12 vendored).
+    assert len(sources) == 16
     # Vendored catalogs carry a path and their source revision; the rest pin a blob id only.
     vendored = [pin for pin in sources.values() if "path" in pin]
-    assert len(vendored) == 11
+    assert len(vendored) == 12
     assert {pin["source_revision"] for pin in vendored} == {ADMITTED_REVISION}
     assert all(
         set(pin) == {"blob_sha"} for pin in sources.values() if "path" not in pin

@@ -21,6 +21,12 @@ current pin now assert exactly that, against the real 95015fcb objects embedded 
 SCE-REPIN moved the pin on to 88f6f96c (tests/test_authority_pin_move_v3_55.py), which changes
 binding_catalog.yaml. 95015fcb and acbd296b now replay with that one override, from the 575ed15e
 bytes preserved under authority/replay/575ed15e/ (byte-identical at all three revisions).
+
+The move on to 218057b0 (v3.62.0, tests/test_authority_pin_move_v3_62.py) also changes
+technology_capabilities.yaml and first pins implementation_ir_v2.schema.yaml. 95015fcb and acbd296b
+therefore override technology_capabilities.yaml too, with the 88f6f96c bytes preserved under
+authority/replay/88f6f96c/ (byte-identical from acbd296b through 88f6f96c), and never resolve the
+v2 contract, which no prior pin carried.
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ from l9_semantic_compiler.product.compiler import (
     _CANONICAL_AUTHORITY_REVISION,
     _CANONICAL_CATALOG_PINS,
     _HISTORICAL_REPLAY_CATALOG_PINS,
+    _REPLAY_UNPINNED_CATALOGS,
     _catalog_pins_for_revision,
     _git_blob_sha,
     _lock_source_revision,
@@ -56,6 +63,13 @@ _PIN = "95015fcb19fa5125073d38b1f706088676853598"
 _PRIOR = "acbd296b0714d83000e4262c737e4aa34ace32d3"
 _REPLAY = "dcd9d0092740756c19ac681d399bd438409bdc52"
 _ADMITTED = Path("authority/admitted/.github")
+# The catalogs a historical replay resolves: every current pin except those first pinned later.
+_REPLAY_PINNED = tuple(
+    name
+    for name in _CANONICAL_CATALOG_PINS
+    if name not in _REPLAY_UNPINNED_CATALOGS[_PIN]
+)
+_PRIOR_PIN_OVERRIDES = {"binding_catalog.yaml", "technology_capabilities.yaml"}
 _DCD9_REPLAY = Path("authority/replay/dcd9d009")
 _ACBD_REPLAY = Path("authority/replay/acbd296b")
 
@@ -294,7 +308,11 @@ def _replay_lock(revision: str) -> dict:
     """
     lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
     overrides = _HISTORICAL_REPLAY_CATALOG_PINS[revision]
-    for name, source in lock["authority"]["current_global_sources"].items():
+    sources = lock["authority"]["current_global_sources"]
+    for name in _REPLAY_UNPINNED_CATALOGS[revision]:
+        # A catalog first pinned after *revision* was never in a lock at that revision.
+        sources.pop(name, None)
+    for name, source in sources.items():
         if "source_revision" not in source:
             continue
         source["source_revision"] = revision
@@ -315,14 +333,14 @@ def test_v3_47_0_is_the_canonical_pin():
     # a historical replay (test_authority_pin_move_v3_55 asserts the current pin). SCE-REPIN: since
     # 88f6f96c changed binding_catalog.yaml, 95015fcb overrides exactly that catalog.
     assert _CANONICAL_AUTHORITY_REVISION != _PIN
-    assert set(_HISTORICAL_REPLAY_CATALOG_PINS[_PIN]) == {"binding_catalog.yaml"}
+    assert set(_HISTORICAL_REPLAY_CATALOG_PINS[_PIN]) == _PRIOR_PIN_OVERRIDES
     assert _PIN in _PIN_GIT_OBJECTS
 
 
 def test_every_pinned_catalog_is_the_blob_95015fcb_names():
     at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
     pins = _catalog_pins_for_revision(_PIN)
-    assert set(pins) == set(_CANONICAL_CATALOG_PINS)
+    assert set(pins) == set(_REPLAY_PINNED)
     for name, (_, blob_sha, semantic_digest) in pins.items():
         _, raw = _catalog_bytes(name, blob_sha)
         assert at_pin[name] == blob_sha, name
@@ -400,8 +418,8 @@ def test_an_unknown_revision_has_no_pins():
 def test_95015fcb_overwrites_no_consumed_catalog_of_acbd296b():
     at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
     at_prior = _semantics_blobs(_PRIOR_GIT_OBJECTS, _PRIOR)
-    assert {name: at_prior[name] for name in _CANONICAL_CATALOG_PINS} == {
-        name: at_pin[name] for name in _CANONICAL_CATALOG_PINS
+    assert {name: at_prior[name] for name in _REPLAY_PINNED} == {
+        name: at_pin[name] for name in _REPLAY_PINNED
     }
 
 
@@ -419,7 +437,7 @@ def test_acbd296b_replays_with_no_override_and_no_replay_files():
 def test_a_lock_coherent_at_acbd296b_resolves_as_a_historical_replay_not_current():
     lock = _replay_lock(_PRIOR)
     assert _lock_source_revision(lock) == _PRIOR != _CANONICAL_AUTHORITY_REVISION
-    for name in _CANONICAL_CATALOG_PINS:
+    for name in _REPLAY_PINNED:
         assert _pinned_catalog(lock, Path("."), name) is not None, name
 
 
@@ -428,7 +446,7 @@ def test_the_dcd9d009_replay_holds_exactly_the_catalogs_differing_from_the_new_p
     overrides = _HISTORICAL_REPLAY_CATALOG_PINS[_REPLAY]
     differing = {
         name
-        for name in _CANONICAL_CATALOG_PINS
+        for name in _REPLAY_PINNED
         if name in overrides and overrides[name][1] != at_pin[name]
     }
     assert {p.name for p in _DCD9_REPLAY.iterdir() if p.is_file()} == set(overrides)
@@ -438,6 +456,6 @@ def test_the_dcd9d009_replay_holds_exactly_the_catalogs_differing_from_the_new_p
         assert _git_blob_sha(raw) == blob_sha, name
         assert digest(load_document_bytes(name, raw).document) == semantic_digest, name
     assert _catalog_pins_for_revision(_REPLAY) == {
-        **_CANONICAL_CATALOG_PINS,
+        **{name: _CANONICAL_CATALOG_PINS[name] for name in _REPLAY_PINNED},
         **overrides,
     }

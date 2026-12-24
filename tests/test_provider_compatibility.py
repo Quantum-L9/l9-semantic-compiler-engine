@@ -266,24 +266,32 @@ def test_the_recorded_canonical_set_matches_the_authority_revision():
 
 
 def test_the_read_catalogs_are_identical_at_the_pin_and_at_v3_47_0():
-    # SCE-REPIN: the pin moved to 88f6f96c (v3.55.0), which changes binding_catalog.yaml
-    # additively (v3.50.0 adds l9.binding/python-dependency-package@1). technology_capabilities.yaml
-    # stays byte-identical. For binding_catalog.yaml the fixtures depend on the provider bindings
-    # the evaluator reads, so those must be exactly v3.47.0's: the v3.47.0 bytes are the 575ed15e
-    # replay copy (byte-identical at 95015fcb, tests/test_authority_pin_move_v3_48.py).
+    # Neither catalog is byte-identical to v3.47.0 at the current pin, so the claim is about what
+    # the evaluator reads from each, compared against the preserved v3.47.0 bytes.
+    # * binding_catalog.yaml changed at 88f6f96c (v3.50.0 adds python-dependency-package@1) and at
+    #   218057b0 (a transport id rename in python-gate-node@1, one added validation binding). The
+    #   evaluator reads its provider bindings only; the v3.47.0 bytes are the 575ed15e replay copy
+    #   (byte-identical at 95015fcb, tests/test_authority_pin_move_v3_48.py).
+    # * technology_capabilities.yaml changed at 218057b0: one technology id renamed
+    #   (tests/test_authority_pin_move_v3_62.py). The evaluator reads binding_rules and
+    #   capability_definitions only (pc.admitted_semantics); the v3.47.0 bytes are the 88f6f96c
+    #   replay copy (byte-identical from acbd296b through 88f6f96c).
     sources = _load(ROOT / "semantics.lock.yaml")["authority"]["current_global_sources"]
+    read = {
+        "binding_catalog.yaml": ("575ed15e", pc.provider_bindings),
+        "technology_capabilities.yaml": ("88f6f96c", pc.admitted_semantics),
+    }
+    assert set(read) == set(CANONICAL_CATALOG_BLOBS)
     for name, canonical_blob in CANONICAL_CATALOG_BLOBS.items():
         entry = sources[name]
         assert _git_blob((ROOT / entry["path"]).read_bytes()) == entry["blob_sha"], name
-        if name != "binding_catalog.yaml":
-            assert entry["blob_sha"] == canonical_blob, name
-            continue
-        replay = ROOT / "authority/replay/575ed15e" / name
-        assert _git_blob(replay.read_bytes()) == canonical_blob
-        assert entry["blob_sha"] != canonical_blob
-        at_v3_47 = pc.provider_bindings(_load(replay))
-        at_pin = pc.provider_bindings(_load(ROOT / entry["path"]))
-        assert at_v3_47 and at_pin == at_v3_47
+        revision, reader = read[name]
+        replay = ROOT / "authority/replay" / revision / name
+        assert _git_blob(replay.read_bytes()) == canonical_blob, name
+        assert entry["blob_sha"] != canonical_blob, name
+        at_v3_47 = reader(_load(replay))
+        at_pin = reader(_load(ROOT / entry["path"]))
+        assert at_v3_47 and at_pin == at_v3_47, name
 
 
 # ---------------------------------------------------------------------------

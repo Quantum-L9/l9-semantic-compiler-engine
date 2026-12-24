@@ -83,7 +83,7 @@ technologies:
       - persistence_provider
     semantic_ownership:
       implied: false
-  - id: gate-sdk
+  - id: gate-sdk-transport
     class: transport
     provides:
       - gate_routed_transport

@@ -54,6 +54,7 @@ from .product.birth_closure import (
     write_birth_closure,
 )
 from .product.compiler import (
+    _load_authority_lock,
     candidate_implementation_authority,
     check_repo_contracts,
     clear_implementation_build,
@@ -321,11 +322,13 @@ def main(argv=None):
         "--pending-admission-gate",
         default=None,
         help=(
-            "emit the candidate l9.implementation-ir/v2 from the candidate schema at "
-            "--candidate-authority-revision; the value must be "
+            "emit l9.implementation-ir/v2 from a candidate (unadmitted) schema and binding "
+            "catalog at --candidate-authority-revision; the value must be "
             f"{IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE}. Output is labelled pending "
             "admission, claims no operational realization, and no admitted consumer reads it. "
-            "Without it the admitted v1 output is produced, unchanged."
+            "Without it the admitted output is produced from the pinned authority: v2 for a "
+            "target binding whose rules declare that it consumes l9.implementation-ir/v2, "
+            "v1 for every other binding."
         ),
     )
     ib.add_argument(
@@ -776,6 +779,8 @@ def main(argv=None):
                 repository_path=args.repository_spec,
                 target_binding=args.target_binding,
                 candidate=candidate,
+                # The admitted route lowers from the contract the binding's own rules declare.
+                binding_declared_ir=candidate is None,
             )
             paths = write_implementation_build(built, args.output_dir)
         except SemanticCompilerError as exc:
@@ -800,6 +805,10 @@ def main(argv=None):
             # Only when the binding was selected, so an explicit invocation's output is unchanged.
             report["target_binding"] = args.target_binding
             report["target_binding_selection"] = target_selection
+        selection = built.receipt["verification_basis"].get("binding_selection")
+        if candidate is None and selection is not None:
+            # "realizable" never reads as "this binding was found compatible" (ADR-0012).
+            report["binding_selection"] = selection
         if candidate is not None:
             # Only under the gate, so default output is unchanged. Never "realizable": a candidate
             # IR claims no admission and no operational realization.
@@ -1196,7 +1205,7 @@ def _pattern_port_obligations_command(args) -> int:
 
     try:
         lock_path = Path(args.authority_lock)
-        lock = load_document(lock_path).document
+        lock = _load_authority_lock(lock_path)
         topology = (
             load_document(args.topology).document if args.topology is not None else None
         )
@@ -1209,7 +1218,7 @@ def _pattern_port_obligations_command(args) -> int:
         if isinstance(topology, dict) and isinstance(topology.get("product"), dict):
             subject = {"product_ref": topology["product"].get("id")}
         ir = derive_from_lock(
-            lock=lock if isinstance(lock, dict) else {},
+            lock=lock,
             lock_root=lock_path.resolve().parent,
             selection=selection,
             subject=subject,
@@ -1222,7 +1231,7 @@ def _pattern_port_obligations_command(args) -> int:
             output = {
                 "port_obligation_ir": ir,
                 "binding_satisfaction": resolve_from_lock(
-                    lock=lock if isinstance(lock, dict) else {},
+                    lock=lock,
                     lock_root=lock_path.resolve().parent,
                     port_obligation_ir=ir,
                     topology=topology if isinstance(topology, dict) else None,

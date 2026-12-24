@@ -1001,7 +1001,7 @@ def _derived_lock_cli_build(base: Path, capsys) -> tuple[Path, dict]:
                 "--authority-root",
                 str(authority),
                 "--authority-revision",
-                "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+                "218057b03a76f7af51cf51f5cc647831b1de772e",
                 "--output",
                 str(root / _DERIVED_LOCK),
             ]
@@ -1044,7 +1044,7 @@ def test_l9_state_resolves_through_a_derived_authority_lock(tmp_path, capsys):
     assert gate["derived_authority_lock_verified"] is True
     assert not _SELF_HOST_GATES & set(gate)
     assert manifest["authority"]["authority_revision"] == (
-        "Quantum-L9/.github@88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+        "Quantum-L9/.github@218057b03a76f7af51cf51f5cc647831b1de772e"
     )
     assert manifest["provenance"]["authority_lock_path"] == (
         ".l9/authority-lock/semantics.lock.yaml"
