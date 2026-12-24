@@ -79,6 +79,14 @@ baseline:
       changed: artifact_sha256, digest and receipt_sha256 (337 entries each, no other line); version-only, the
         prior baseline (sha256 a05d07a1224108f7c983d918b0a2fd0d19346b6e42d02d767cc3b62bd604eee9) being the 0.22.1
         output on base 3cd687e3 (docs/release/v0.23.0/VERSION-RESTAMP.md)
+    - lane: v0.24.0 release (SCE-RELEASE-0.24.0)
+      reason: compiler version 0.23.0 -> 0.24.0; every artifact embeds generated_by.version and every receipt
+        producer_identity.version
+      command: python3 -I tests/fixtures/scu_2026_12/p2/compile_all.py tests/fixtures/scu_2026_12/p2/semantics.tar.gz
+        <empty workdir>, with the compiler installed from the release tree, run at 0.24.0
+      changed: artifact_sha256, digest and receipt_sha256 (337 entries each, no other line); version-only, the
+        prior baseline (sha256 0ece5361786bea205136d56db21e4ac81ef3f3db2d107f835af77e008586877f) being the 0.23.0
+        output on base 933c3c1a (docs/release/v0.24.0/VERSION-RESTAMP.md)
 closure_census:
   profiles_with_contracts_and_invariants: 35
   not_closed_at_source_revision:
