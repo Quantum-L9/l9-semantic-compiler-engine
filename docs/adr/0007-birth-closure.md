@@ -119,6 +119,9 @@ Additive; nothing above changes for `product.kind: node`.
   binding is a typed `UNRESOLVED_REFERENCE` naming the kind and the catalog revision; for
   `dependency` against the admitted catalog @95015fcb it also names `Quantum-L9/.github#305`, where
   the dependency binding is pending admission. There is no fallback to another kind's binding.
+  *Amended by ADR-0015:* `l9.binding/python-dependency-package@1` is admitted since v3.55.0
+  (`88f6f96c`), so under an older lock the refusal names that release, and its diagnostics key is
+  `admitted_since`, not `pending_admission`.
 - **Birth closure is product-kind aware.** Stages 13-15 (`compile_node`), strict birth-ready and
   the closure's `artifact_*` fields run or appear only for `node`. For any other kind the closure:
   - never invokes node-build, never requires Gate transport and never emits constellation identity

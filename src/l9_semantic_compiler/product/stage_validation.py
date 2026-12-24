@@ -35,10 +35,12 @@ from typing import Any
 from ..engine.errors import SemanticCompilerError
 from ..engine.local_sat import Encoder, LocalSATBinding, laws_validator
 from ..engine.solver_profile import (
+    COMPILATION_PROFILES,
     FAIL,
     INPUTS_UNRESOLVED,
     INVALID,
     PASS,
+    SOLVER_CATALOG,
     UNKNOWN,
     SolverProfile,
     SolverRegistry,
@@ -102,6 +104,9 @@ STAGE_CHECKS: dict[str, tuple[str, ...]] = {
 
 # Presence-only checks that a stage cannot treat as solved (named in the stage's evidence).
 REQUIREMENT_CLOSURE_UNSOLVED = "requirement_closure_solved"
+HARD_REQUIREMENTS_DECLARED = "hard_requirements_declared"
+# Evidence name -> the gate check it reports, where a validator uses a narrower name on purpose.
+_EVIDENCE_GATE_CHECK = {HARD_REQUIREMENTS_DECLARED: "hard_requirements_resolved"}
 PROVIDER_INDEPENDENCE = "provider_bindings_admissible"
 PROVIDER_COMPATIBILITY = "provider_compatibility"
 BLK_1 = "BLK-1"
@@ -144,7 +149,7 @@ def _requirement_verdict(
         if name in gate
     }
     # Declared hard constraints are recorded, but presence is not a solved closure.
-    checks["hard_requirements_declared"] = bool(gate.get("hard_requirements_resolved"))
+    checks[HARD_REQUIREMENTS_DECLARED] = bool(gate.get("hard_requirements_resolved"))
     checks[REQUIREMENT_CLOSURE_UNSOLVED] = False
     return checks_verdict(solver, checks, unresolved=(REQUIREMENT_CLOSURE_UNSOLVED,))
 
@@ -281,6 +286,31 @@ def registry_from_lock(lock: Mapping[str, Any], lock_root: Path) -> SolverRegist
         )
 
 
+def stage_profile_failures(
+    lock: Mapping[str, Any], registry: SolverRegistry
+) -> tuple[str, ...]:
+    """The stage catalog *lock* names that did not load, and why; empty when it names neither.
+
+    Without a stage profile no stage is mandatory, so a damaged catalog would otherwise switch
+    stage enforcement off in silence. A lock derived before the catalogs were pinned names none.
+    """
+    if registry.profile is not None:
+        return ()
+    authority = lock.get("authority")
+    sources = (
+        authority.get("current_global_sources")
+        if isinstance(authority, Mapping)
+        else None
+    )
+    if not isinstance(sources, Mapping) or not any(
+        name in sources for name in (COMPILATION_PROFILES, SOLVER_CATALOG)
+    ):
+        return ()
+    reason = registry.unresolved_reason.get("diagnostics") or {}
+    catalog = reason.get("catalog", "catalogs")
+    return (f"stage_profile:{catalog}:{reason.get('problem', 'does_not_resolve')}",)
+
+
 def judge_product_build(
     registry: SolverRegistry,
     *,
@@ -367,6 +397,9 @@ def _gate_failures_named_by(
         key
         for key, value in evidence.items()
         if isinstance(key, str) and value is False
+    )
+    named.update(
+        gate_check for name, gate_check in _EVIDENCE_GATE_CHECK.items() if name in named
     )
     return bool(named & failed_checks)
 

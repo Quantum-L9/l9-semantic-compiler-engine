@@ -61,6 +61,17 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
         "e5e19b38cf3e11c6cec350b340c5bbbf30dcebad07a6b6d13e6c320b01f55bbc",
         "3db89eda94e5a693c1fb44e3de7fa3744cafdcb7",
     ),
+    # SCE-BEHAVIORAL-REALIZATION-01 C1 (docs/adr/0015): the lock pins the two stage-profile
+    # catalogs, so product-build reads them to project each stage's solver. Before, the lock named
+    # neither and every stage was unknown/profile_unresolved.
+    "authority/admitted/.github/compilation_profiles.yaml": (
+        "1330eb48074544be8b55d66b9e262ffcb7f831789b3f08862a1d462887ca04bc",
+        "248b2bc78ff669025f4cb9d9c519b8f28288cc83",
+    ),
+    "authority/admitted/.github/solver_catalog.yaml": (
+        "9cc64acaec10063d1e6fb87d87bcb97f5fc264fec679a440995c287fe8a16760",
+        "f6cb667010db32deea8bfb2f701d9ae50893aeb5",
+    ),
     "authority/admitted/.github/dependency_archetypes.yaml": (
         "31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7",
         "88fb55a52086a69d11ae0193a7ac17576baec6c1",
@@ -204,15 +215,12 @@ def test_compiler_version_is_the_baseline() -> None:
 
 def test_every_pinned_catalog_comes_from_the_admitted_revision() -> None:
     sources = _lock()["authority"]["current_global_sources"]
-    # v3.62.0 pin: one more source, the admitted implementation_ir_v2.schema.yaml (16, 12 vendored).
+    # v3.62.0 pin: 12 vendored sources. SCE-BEHAVIORAL-REALIZATION-01 C1 (docs/adr/0015) adds four
+    # (compilation_profiles, solver_catalog, law_ir.schema, port_obligation_ir.schema) and removes
+    # the four bare blob ids nothing resolved: every source is now vendored and revision-bound.
     assert len(sources) == 16
-    # Vendored catalogs carry a path and their source revision; the rest pin a blob id only.
-    vendored = [pin for pin in sources.values() if "path" in pin]
-    assert len(vendored) == 12
-    assert {pin["source_revision"] for pin in vendored} == {ADMITTED_REVISION}
-    assert all(
-        set(pin) == {"blob_sha"} for pin in sources.values() if "path" not in pin
-    )
+    assert {pin["source_revision"] for pin in sources.values()} == {ADMITTED_REVISION}
+    assert all((ROOT / pin["path"]).is_file() for pin in sources.values())
     assert product_compiler._CANONICAL_AUTHORITY_REVISION == ADMITTED_REVISION
 
 

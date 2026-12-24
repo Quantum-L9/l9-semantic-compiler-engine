@@ -11,6 +11,11 @@ authority:
       path: authority/binding_catalog.yaml
       semantic_digest: sha256:fd6c9ce76c15d60a050d00fa9338f921d1ae810472cb3419befe43d7f4a863ef
       source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
+    compilation_profiles.yaml:
+      blob_sha: 248b2bc78ff669025f4cb9d9c519b8f28288cc83
+      path: authority/compilation_profiles.yaml
+      semantic_digest: sha256:c90270f3e288ff2c1e9a1d529abe7a2edaf2c7db891caae07c6bab9863462658
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
     implementation_ir.schema.yaml:
       blob_sha: 79f41ae3b9acbc479cc8125a9ea830061091cf79
       path: authority/implementation_ir.schema.yaml
@@ -30,6 +35,11 @@ authority:
       blob_sha: 2902124623f9c5eb60bfcd2390f052ac466dd848
       path: authority/product_topology.schema.yaml
       semantic_digest: sha256:0dd59467ce6a22d6eb18b9be5386bc34b2ade305a24a94d5da088016b0175a82
+      source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
+    solver_catalog.yaml:
+      blob_sha: f6cb667010db32deea8bfb2f701d9ae50893aeb5
+      path: authority/solver_catalog.yaml
+      semantic_digest: sha256:b7a72d4ce46d18a9e4bd69d1ef32eeb7fd5e3eeb50481f3cafcafc0768a57f8a
       source_revision: 218057b03a76f7af51cf51f5cc647831b1de772e
     technology_capabilities.yaml:
       blob_sha: 00b60a1c9978f4d907f5b20d225f2a767d8cded0

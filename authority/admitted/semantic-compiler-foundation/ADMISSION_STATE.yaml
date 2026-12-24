@@ -1,0 +1,74 @@
+# Which coordinates of the assumed-admitted bundle Quantum-L9/.github now carries, and which are
+# still assumed (docs/adr/0015). A record, not a source: no compiler path reads it, and it changes no
+# behavior. tests/test_sce_br01_authority_activation.py checks it against the bundle bytes and the
+# real 218057b0 tree; `tools/authority_convergence.py` recomputes the file part (`assumed_bundle`)
+# for any revision.
+schema: l9.semantic-compiler.bundle-admission-state/v1
+authority:
+  repository: Quantum-L9/.github
+  revision: 218057b03a76f7af51cf51f5cc647831b1de772e
+  release: v3.62.0
+# Byte-identical to the admitted file of the same name. Nothing about them is assumed any more.
+admitted_byte_identical:
+- file: semantics/workflow_calculus.yaml
+  artifact_id: l9.workflow-calculus/global@1
+  git_blob_sha1: 4c1f695aa4116671b4897bfc5a81a9101f6e344f
+- file: semantics/workflow_spec.schema.yaml
+  artifact_id: l9.schema/workflow-spec@1
+  git_blob_sha1: de85ebad52788693fb432006d58b0e3c91a95dd6
+# Absent from the admitted tree. Each stays a typed Unknown until its owner admits it.
+assumed:
+- owner: Quantum-L9/.github
+  files:
+  - file: semantics/semantic_compiler.yaml
+    artifact_id: l9.semantic-compiler-domain/global@1
+    git_blob_sha1: 28baa59540c569ac64ebfa5debd029087993c915
+  - file: semantics/compiler_stage_receipt.schema.yaml
+    artifact_id: l9.schema/compiler-stage-receipt@1
+    git_blob_sha1: 85cf4e7ed9cf656521933206d678cd6455b5b723
+  - file: semantics/target_observation.schema.yaml
+    artifact_id: l9.schema/target-observation@1
+    git_blob_sha1: 385c72e5380aaf358a0aea193b17f25575c56d70
+  - file: semantics/compiler_projection_metadata.schema.yaml
+    artifact_id: l9.schema/compiler-projection-metadata@1
+    git_blob_sha1: 4d1cb20e07b8f3c43b94be7cc60ccd579b17e34f
+  bindings:  # patches/binding_catalog.patch; Quantum-L9/.github#323
+  - l9.binding/workflow-spec-to-semantic-compiler-plan@1
+  - l9.binding/workflow-stage-context@1
+  contracts:  # patches/contracts.patch
+  - l9.contract/semantic-compiler-domain@1
+  - l9.contract/semantic-compiler-resumable-stage@1
+  - l9.contract/semantic-compiler-target-observation@1
+  - l9.contract/compiler-projection-metadata@1
+  - l9.contract/workflow-calculus@1
+  - l9.contract/workflow-spec@1
+  receipt_families:  # patches/receipt_catalog.patch
+  - l9.receipt/compiler-stage@1
+  error_codes:  # patches/error_taxonomy.patch
+  - MATERIAL_SEMANTIC_UNKNOWN
+  - STAGE_RECEIPT_INVALID
+  - STAGE_RECEIPT_STALE
+  - STAGE_REUSE_FORBIDDEN
+  - STAGE_OUTPUT_DIGEST_MISMATCH
+  - TARGET_OBSERVATION_FAILED
+  - TARGET_OBSERVATION_UNKNOWN
+  dependency_rules:  # patches/semantic_dependency_model.patch
+  - compiler_stage_receipt
+  - target_observation
+  - compiler_projection_metadata
+  source_entries:  # patches/canonical_sources.patch
+  - l9.source/semantic-compiler-domain@1
+  - l9.source/compiler-stage-receipt-schema@1
+  - l9.source/target-observation-schema@1
+  - l9.source/compiler-projection-metadata-schema@1
+# patches/canonical_sources.patch adds two more entries that the admitted canonical_sources.yaml does
+# carry. workflow-spec-schema@1 is identical. workflow-calculus@1 is admitted with
+# `derivation_allowed: false`; the patch says `true`. No compiler path reads either flag.
+admitted_source_entries:
+- id: l9.source/workflow-spec-schema@1
+  state: identical
+- id: l9.source/workflow-calculus@1
+  state: admitted_differs
+  field: derivation_allowed
+  bundle: true
+  admitted: false
