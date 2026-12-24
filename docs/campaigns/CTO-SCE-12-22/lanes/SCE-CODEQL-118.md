@@ -95,6 +95,24 @@ The manifests are identical. This includes `conformance/node/AGENTS.md`
 (`505a831e…39d2`). The witness's own runner step exits 2 on both, with the known fixture-ir v1/v2
 binding refusal on main that SCE#226 fixes. That refusal is unrelated to this lane.
 
+## Audit finding F-239-1 (2026-12-24)
+
+The PR audit (P2) found that a rule's `authority` reaches the compiled document as well:
+`render_operating_rules` writes it in backticks. `_authority` never applied the delimiter guard. The
+rules file always contains its own authority string, so `docs/rules.yaml#--!>` and similar values
+passed the "fragment occurs in its file" check. The base behaves the same.
+
+Fix (code commit `9c4c6896cec0900c5478e7c84638d411ebf51afc`): `_authority` applies the same
+comment-marker refusal and names the rule's `authority` field.
+
+- New test `test_an_authority_carrying_a_comment_delimiter_is_refused` covers 4 authorities:
+  `#--!>`, `#-->`, `#<!--`, and `#<!-- l9:product-prose:end -->`. At main `d2488487` it gives
+  4 failed. At the head, `tests/test_operating_rules.py` gives 55 passed.
+- The five operating-rules and node-docs test files give 129 passed, 1 skipped (the same
+  environment-gated skip as before).
+- l9-state `90dfe8d9` output at `9c4c689` is byte-identical again, with manifest
+  `1b405c80fbf8504237e4d801aa50295656513fbc6a84bc46b6a16f220f6e6735`.
+
 ## Alert closure
 
 No CodeQL CLI is available in this session, so the alert was not re-scanned locally. Its status is
