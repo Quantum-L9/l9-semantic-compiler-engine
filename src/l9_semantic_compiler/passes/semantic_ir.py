@@ -9,9 +9,12 @@ def construct_semantic_ir(
     *,
     root_dependencies: tuple[str, ...] = (),
     dependency_edges: tuple[tuple[str, str], ...] = (),
+    ir_schema: str = "l9.semantic-ir/v1",
+    subject_ref: str | None = None,
 ) -> SemanticIR:
     ref = (
-        spec.get("id")
+        subject_ref
+        or spec.get("id")
         or spec.get("product", {}).get("id")
         or spec.get("repository", {}).get("id")
         or spec.get("workflow", {}).get("id")
@@ -19,7 +22,7 @@ def construct_semantic_ir(
     )
     deps = tuple(c.ref for c in coords)
     return SemanticIR(
-        "l9.semantic-ir/v1",
+        ir_schema,
         str(ref),
         coords,
         spec,

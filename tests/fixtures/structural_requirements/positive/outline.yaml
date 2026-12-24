@@ -1,0 +1,41 @@
+# Specimen: a recursive contract with a referenced root. Its depth limit is outside the grammar.
+schema: l9.structural-requirements-ir/v1
+contract:
+  ref: urn:example:contract:outline:1.0
+  owner: example.publisher
+  source:
+    artifact: ops/fixtures/structural-requirements-ir/contracts.yaml
+    locator: urn:example:contract:outline:1.0
+    revision: 448ddd5da8731e8125785cd2f389e6f27c3afe0e
+    digest: sha256:1dc38f96e04ca2c4831fbf15aed2489b4de542316b80bdc0d22dcaf5aa3f8640
+root: {definition: node}
+definitions:
+  node:
+    one_of:
+    - {definition: leaf}
+    - {definition: branch}
+  leaf:
+    type: object
+    additional_properties: false
+    required: [kind, text]
+    properties:
+      kind: {const: leaf}
+      text: {type: string, min_length: 1}
+  branch:
+    type: object
+    additional_properties: false
+    required: [kind, children]
+    properties:
+      kind: {const: branch}
+      children: {type: array, items: {definition: node}, min_items: 1, max_items: 20}
+      weight: {type: number, minimum: 0, exclusive_maximum: 1000}
+unresolved:
+- id: depth_limit
+  reason: outside_grammar
+  statement: An outline is at most 8 levels deep. The grammar has no depth limit.
+  locator: statement[4]
+provenance:
+  ir_transition: {from: l9.contract-ir/v1, to: l9.structural-requirements-ir/v1}
+  operations: [derivation]
+  authoring: candidate_formalization
+structural_requirements_digest: sha256:fd51bcfe3ca8c9bfd53023d2885e35222794470ff99c9a3a6365367e4d9fe27d

@@ -1,0 +1,41 @@
+# Specimen: an array-rooted contract that is silent about openness and relates two fields.
+schema: l9.structural-requirements-ir/v1
+contract:
+  ref: urn:example:contract:reading-series:1.0
+  owner: example.laboratory
+  source:
+    artifact: ops/fixtures/structural-requirements-ir/contracts.yaml
+    locator: urn:example:contract:reading-series:1.0
+    revision: 448ddd5da8731e8125785cd2f389e6f27c3afe0e
+    digest: sha256:630aabfb442eaaa2181d3f28b1480ae4248615f1518bae24320ca72a26566450
+root: {type: array, items: {definition: reading}, max_items: 10000}
+definitions:
+  reading:
+    all_of:
+    - type: object
+      additional_properties: true
+      required: [probe, level]
+      properties:
+        probe: {type: reference}
+        level: {enum: [0, 1, 2, null]}
+        raw: {type: any}
+        started_at: {type: string}
+        finished_at: {type: string}
+      min_properties: 2
+      max_properties: 12
+    - when: {type: object, additional_properties: true, required: [calibration], properties: {calibration: {type: any}}}
+      then: {type: object, additional_properties: true, required: [calibrated_against], properties: {calibrated_against: {type: any}}}
+unresolved:
+- id: reading_openness
+  reason: contract_silent
+  statement: The contract does not say whether a reading may carry fields it does not name.
+  locator: statement[1]
+- id: finished_not_before_started
+  reason: cross_field_relation
+  statement: finished_at, when present, is not before started_at.
+  locator: statement[5]
+provenance:
+  ir_transition: {from: l9.contract-ir/v1, to: l9.structural-requirements-ir/v1}
+  operations: [derivation]
+  authoring: candidate_formalization
+structural_requirements_digest: sha256:f9aa3a9f7ba2d33f376786fc8c8416aa238e91f22964264c3360f5e29698713c

@@ -18,3 +18,4 @@
 | [0015](0015-stage-profile-and-first-pinned-authority-activation.md) | Activate the stage profile and pin every admitted source the compiler names | Proposed |
 | [0016](0016-law-ir-query-verdicts-and-solver-binding-qualification.md) | Law IR query verdicts, and a solver binding that stays unknown until qualified | Proposed |
 | [0017](0017-pattern-obligations-and-provider-compatibility-in-the-product-build.md) | Pattern obligations and provider compatibility in the product build | Proposed |
+| [0018](0018-enforcing-json-schema.md) | JSON Schemas that enforce their contract | Proposed |

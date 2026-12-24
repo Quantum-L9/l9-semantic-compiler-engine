@@ -67,10 +67,14 @@ REPO_TEST_SLOW += tests/test_composition_provenance.py
 REPO_TEST_SLOW += tests/test_dependency_closure.py
 # External runtime: loads and executes the compiled dependency closure with l9-conformance (L9_CONFORMANCE_PYTHON); skips without it, 16.5 s when provisioned.
 REPO_TEST_SLOW += tests/test_dependency_closure_runner.py
+# Expense, 18 s: json-schema-2 candidate: every damaged keyword of two specimens and fixed-seed random documents; the short cases of each are in tests/test_enforcing_json_schema.py.
+REPO_TEST_SLOW += tests/test_enforcing_json_schema_sweep.py
 # Expense, 14.2 s: node-birth: conformance harness roots over generated nodes.
 REPO_TEST_SLOW += tests/test_harness_roots.py
 # Expense, 17.2 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.
 REPO_TEST_SLOW += tests/test_implementation.py
+# Expense, 38 s: json-schema-2 candidate: every nesting at 256 levels and the documents that used to outgrow the self-check; one short case of each is in tests/test_json_schema_2_candidate.py and tests/test_enforcing_json_schema.py.
+REPO_TEST_SLOW += tests/test_json_schema_2_bounds.py
 # Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_node_birth.py
 # Expense, 6.2 s: node-birth: distribution pyproject over generated nodes.
@@ -158,6 +162,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/scu_2026_12_audit/test_audit_143_w2_8_e1_revision.py \
 		tests/test_a04b_revision_coherence.py \
 		tests/test_agent_instructions_claude.py \
+		tests/test_alias_expansion.py \
 		tests/test_authority_pin_move.py \
 		tests/test_authority_pin_move_v3_47.py \
 		tests/test_authority_pin_move_v3_48.py \
@@ -185,6 +190,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_declared_sources.py \
 		tests/test_dependency_realization_seam.py \
 		tests/test_driver_factory.py \
+		tests/test_enforcing_json_schema.py \
 		tests/test_evolution_witness.py \
 		tests/test_experimental_grammar_projection.py \
 		tests/test_f1_corpus.py \
@@ -199,6 +205,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_harness_data_files.py \
 		tests/test_harness_surface_v2_data_files.py \
 		tests/test_incremental.py \
+		tests/test_json_schema_2_candidate.py \
 		tests/test_law_ir_document.py \
 		tests/test_law_ir_solver_oracle.py \
 		tests/test_mi_activation_i1_local_sat.py \
@@ -262,6 +269,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_scu_w2_rg06_repository_projection.py \
 		tests/test_seeds.py \
 		tests/test_selfhost.py \
+		tests/test_structural_requirements.py \
 		tests/test_suite_baseline.py \
 		tests/test_target_contract_index.py \
 		tests/test_tooling_profile.py \

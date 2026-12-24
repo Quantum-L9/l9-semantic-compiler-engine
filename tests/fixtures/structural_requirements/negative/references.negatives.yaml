@@ -1,0 +1,55 @@
+# Falsifying cases on definitions, recursion and unresolved entries.
+document: outline
+cases:
+- id: reference_to_a_name_the_document_does_not_define
+  violates: every_definition_reference_names_a_definition_of_the_same_document
+  mutation:
+  - {op: set, path: [definitions, branch, properties, weight], value: {definition: weight}}
+- id: reference_to_another_document
+  violates: every_definition_reference_names_a_definition_of_the_same_document
+  mutation:
+  - {op: set, path: [definitions, branch, properties, weight], value: {definition: 'urn:example:contract:weight:1.0'}}
+- id: reference_is_not_a_name
+  violates: every_definition_reference_names_a_definition_of_the_same_document
+  mutation:
+  - {op: set, path: [definitions, branch, properties, weight], value: {definition: [leaf]}}
+- id: definition_nothing_uses
+  violates: every_definition_name_is_a_lower_snake_case_identifier_and_every_definition_is_reachable_from_root
+  mutation:
+  - {op: set, path: [definitions, orphan], value: {type: string}}
+- id: definitions_that_only_use_each_other
+  violates: every_definition_name_is_a_lower_snake_case_identifier_and_every_definition_is_reachable_from_root
+  mutation:
+  - {op: set, path: [root], value: {type: any}}
+- id: definition_name_needs_pointer_escaping
+  violates: every_definition_name_is_a_lower_snake_case_identifier_and_every_definition_is_reachable_from_root
+  mutation:
+  - {op: set, path: [definitions, a/b], value: {type: number}}
+  - {op: set, path: [definitions, branch, properties, weight], value: {definition: a/b}}
+- id: definition_is_itself
+  violates: every_cycle_of_definitions_descends_into_the_value
+  mutation:
+  - {op: set, path: [definitions, leaf], value: {definition: leaf}}
+- id: cycle_through_a_composition
+  violates: every_cycle_of_definitions_descends_into_the_value
+  mutation:
+  - {op: append, path: [definitions, node, one_of], value: {not: {definition: node}}}
+- id: cycle_through_a_condition_of_two_definitions
+  violates: every_cycle_of_definitions_descends_into_the_value
+  mutation:
+  - {op: set, path: [definitions, leaf], value: {when: {definition: branch}, then: {type: any}}}
+  - {op: set, path: [definitions, branch], value: {when: {type: object, properties: {}, required: [], additional_properties: true}, then: {definition: leaf}}}
+- id: requirement_dropped_without_a_declared_reason
+  violates: every_unresolved_entry_has_a_unique_id_and_a_declared_reason
+  mutation:
+  - {op: set, path: [unresolved, 0, reason], value: not_needed}
+- id: unresolved_id_repeated
+  document: reading_series
+  violates: every_unresolved_entry_has_a_unique_id_and_a_declared_reason
+  mutation:
+  - {op: set, path: [unresolved, 1, id], value: reading_openness}
+- id: unresolved_entry_without_a_statement
+  document: reading_series
+  violates: structural
+  mutation:
+  - {op: delete, path: [unresolved, 0, statement]}

@@ -611,6 +611,8 @@ def test_a_law_whose_source_was_never_compared_does_not_pass():
             (raw, "laws[id=door]", "undecided", "owner_artifact_unreadable")
             for raw in (b"", b"laws: [", b"\xff", b"laws: !!timestamp x")
         ],
+        # The loader refuses a document that contains itself (docs/adr/0018).
+        (b"laws: &a [*a]\n", "laws", "undecided", "owner_artifact_unreadable"),
         (
             DOOR_ARTIFACT + b"- id: door\n",
             "laws[id=door]",
@@ -622,7 +624,6 @@ def test_a_law_whose_source_was_never_compared_does_not_pass():
             for raw in (
                 b"laws: 2026-12-23\n",
                 b"laws: {1: x}\n",
-                b"laws: &a [*a]\n",
                 b'laws: "\\ud800"\n',
             )
         ],

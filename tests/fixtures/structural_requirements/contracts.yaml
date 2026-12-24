@@ -1,0 +1,34 @@
+# Invented contracts for the l9.structural-requirements-ir/v1 specimens. They bind no product. Each record is
+# the owner text one specimen formalizes; the specimen cites the semantic digest of its record.
+contracts:
+- id: urn:example:contract:parcel-manifest:1.0
+  owner: example.carrier
+  statement:
+  - A parcel manifest is an object with no fields other than the ones named here.
+  - manifest_version is the text 1.0.
+  - manifest_id is 1 to 120 characters, letters, digits and the characters . _ : and -, starting with a letter or digit.
+  - issued_at is an RFC 3339 date and time. The carrier's clock never emits a leap second and none is accepted.
+  - content_digest is a semantic digest.
+  - carrier_ref names the carrier and is never empty.
+  - phase is draft, sealed or void.
+  - parcels lists 1 to 50 parcels and never the same parcel twice.
+  - A parcel is an object with no other fields. weight_grams is a whole number from 1 to 70000. fragile is true or false. declared_value is optional and is a number above 0 and at most 100000. label is optional and is at most 80 characters, or null.
+  - tags is optional. It maps at most 16 names to text of at most 200 characters. A name is 1 to 32 lower-case letters, digits or hyphens and starts with a letter.
+  - A sealed manifest carries seal, a text of exactly 12 upper-case letters or digits. Any other manifest carries no seal.
+- id: urn:example:contract:outline:1.0
+  owner: example.publisher
+  statement:
+  - An outline is one node. A node is either a leaf or a branch, never both.
+  - A leaf has kind leaf and text of at least 1 character, and nothing else.
+  - A branch has kind branch and 1 to 20 child nodes, and nothing else, except an optional weight.
+  - weight is a number of at least 0 and below 1000.
+  - An outline is at most 8 levels deep.
+- id: urn:example:contract:reading-series:1.0
+  owner: example.laboratory
+  statement:
+  - A reading series is a list of at most 10000 readings.
+  - A reading names its probe and carries a level, which is one of 0, 1, 2 or null when the probe reported nothing.
+  - A reading may carry raw, whatever the probe sent.
+  - A reading has at least 2 fields and at most 12.
+  - A calibration reading, which carries calibration, also carries the reference it was calibrated against.
+  - finished_at, when present, is not before started_at. Both are text.
