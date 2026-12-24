@@ -130,21 +130,22 @@ BASE_NODE_SELECTION = {
 # declared dev requirements, which repo-check needs, and the mypy roots follow ``--``. Only these two
 # recipes and the leaf's help text change; the closure's other files are byte-identical (same proof).
 # Previous values: closure.json cf49f0b6…, BASE_NODE_MANIFEST sha256:762f346c….
+# v0.24.0 restamp: version 0.23.0 -> 0.24.0, version-only (docs/release/v0.24.0/VERSION-RESTAMP.md). Previous values: closure.json b90e0b54…, conformance-ir.json 7f50f159…, fixture-ir.json 6c3a536b…, cases 8725d807…, requirements f6e26dab…, BASE_NODE_MANIFEST sha256:313ea984…. The other suite files are unchanged.
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "b90e0b54243fa1a5efd5c934cc597ac32b5b379f724e0f7a19a71fb3fba51d01"
+        "c590fd7465baf5b04fd2bfb1947fea1523bc845140478cd85da048fe7cc531e8"
     ),
     "conformance-ir.json": (
-        "7f50f1597a20f8a8e88c75fca5f37d8a4c47a64838bf51d773a9085e637cc262"
+        "b2eee2fe26e5b4ef85c01edbc54d14aff85df7b4783445d14fe83c8bff8e11bd"
     ),
     "fixture-ir.json": (
-        "6c3a536ba01a59cad562fa4f40058ed02c34369322522423c047cf8577e6657b"
+        "b58d759a1484ddc64990e682e630b96a160209cc11e3886eae21d8bb89a1b4dd"
     ),
     "suite/conftest.py": (
         "0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544"
     ),
     "suite/l9_conformance_cases.json": (
-        "8725d8076b74361568b0cca5fdded4eff83d154584fea6a239ec98a2c0734d6c"
+        "66c76c84b4eb071a1a4707af2759590c7420d720d561a54070918a18e3f9b06f"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -154,10 +155,10 @@ BASE_NODE_CLOSURE_FILES = {
     ),
 }
 BASE_NODE_REQUIREMENTS = (
-    "f6e26dab5067aa161253fa3c990be9b72dfef0623917b67352abf58aa2878c6c"
+    "9189cf8fe984a388018055e023c8c1f7b0795d4953b9fd6f57196780cb901322"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:313ea9840cdf26399c192eca25d30898fbb5e974c2444fd19eef87f5404a3782"
+    "sha256:7a18c13d47f6d19351915f8b1e76869397515abfdfb814b98bc92a0b5ca3acfe"
 )
 
 

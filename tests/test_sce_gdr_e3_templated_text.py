@@ -284,6 +284,7 @@ def test_compiler_source_of_this_lane_carries_no_website_identifiers() -> None:
 # 24a9bec3...2645 and 63e38cff...a3ee), version-only (docs/release/v0.21.0/VERSION-RESTAMP.md).
 # v0.22.0 (B17): version 0.21.0 -> 0.22.0 moved the two receipt digests (from faf94382...bd6e and 2fe2d325...cece), version-only (docs/release/v0.22.0/VERSION-RESTAMP.md).
 # v0.22.1: version 0.22.0 -> 0.22.1 moved the two receipt digests (from 45b2cb0c...91d7 and 8c5cec97...3cbe), version-only (docs/release/v0.22.1/VERSION-RESTAMP.md).
+# v0.24.0: version 0.23.0 -> 0.24.0 moved the two receipt digests (from 354cdbe7...4530 and 22ce7be2...2b02), version-only (docs/release/v0.24.0/VERSION-RESTAMP.md).
 _PRE_E3 = {
     "example": {
         "files": {
@@ -291,7 +292,7 @@ _PRE_E3 = {
             "example.yaml": "61468b50430aa00062e67134f0e434e107260561534ebe594221bd9add0b0854",
         },
         "output_digest": "sha256:3ab88fd735ca2498dd85828a82d4a62f3c49e41e4b9ad6581be38d37725a0e45",
-        "receipt_digest": "sha256:354cdbe7b2b11aa906adfec27589badd7d29de1ad8ff3a5153de8dfd11464530",
+        "receipt_digest": "sha256:0a269669c4b92fe8fef9d279cd3eca260215f02ebc907b20d53b70d47db75333",
     },
     "all_text_targets": {
         "files": {
@@ -301,7 +302,7 @@ _PRE_E3 = {
             "agent.md": "732b9dedb56749bec6b61bbfa699c19eae4e1062d97e6674407f8f2723114ad5",
         },
         "output_digest": "sha256:38f61a7052bb96148a2e63112fb008d3fb4d33c83649f7b83436a83d64edec00",
-        "receipt_digest": "sha256:22ce7be2153b8de62658a277b0490cd34dcbea23e9a9f7b7462a89f88aae2b02",
+        "receipt_digest": "sha256:9f5a134c274cc1be7b81d289ef9a417f26da5c5b2a461e5f33293d9e87a35a4a",
     },
 }
 

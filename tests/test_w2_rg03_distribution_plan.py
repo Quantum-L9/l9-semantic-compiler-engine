@@ -78,8 +78,9 @@ FIXTURE_ECOSYSTEM = {
 # fields, compiler.profile_digest and manifest_digest only (previous:
 # sha256:5c6ec692a3271b6ec4e42e66e4edd7e0bf58efc6455142b229e5b659a78d23d7; field-diff proof:
 # docs/evidence/authority-pin-v3.62.0/PIN-MOVE.md).
+# v0.24.0: version 0.23.0 -> 0.24.0, version-only (previous: sha256:729af10ee1b01843458aeeefef89ede297036aca2d4f74bd7e580f2ce3d8817b; docs/release/v0.24.0/VERSION-RESTAMP.md).
 NODE_MANIFEST_DIGEST = (
-    "sha256:729af10ee1b01843458aeeefef89ede297036aca2d4f74bd7e580f2ce3d8817b"
+    "sha256:85420d2918ce08d239d07372cc4a499989b7c8aec45218d67950b41157c5779e"
 )
 
 

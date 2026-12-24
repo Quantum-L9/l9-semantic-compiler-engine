@@ -86,7 +86,8 @@ _W2_TOPOLOGY = Path(
 # docs/evidence/authority-pin-v3.62.0/PIN-MOVE.md). Previous IR
 # 4c7fa7603aa9a7996a914605c171e08218d6918579ff88a51b009fa6f70996b3, receipt
 # e1ae2bd2d01c22812d7ffded4608b705fc6d1e87f2779e38692a4d53cf2b2101.
-_V1_IR_SHA256 = "f712c64e3e786fdd45e03614fa45382f1a2e8ab07b304bf9233e9f580d9a50a6"
+# v0.24.0: version 0.23.0 -> 0.24.0, version-only (previous IR f712c64e3e786fdd45e03614fa45382f1a2e8ab07b304bf9233e9f580d9a50a6; docs/release/v0.24.0/VERSION-RESTAMP.md).
+_V1_IR_SHA256 = "28c142ceffb197c8a592ac2318631a1f4727452ff65bb3a4fbc8417ceea58846"
 # Re-pinned by W2-3 for the same cause: the receipt's only moved fields are derived from the two
 # digests above (inputs[0].digest, output.digest, receipt_digest, receipt_identity). Previous pin
 # (origin/main 5b59a66): 347c44f1b4816619720a9498ec9fd160fa28beb3ab211ea1785fa77dd050d9e4
@@ -98,7 +99,8 @@ _V1_IR_SHA256 = "f712c64e3e786fdd45e03614fa45382f1a2e8ab07b304bf9233e9f580d9a50a
 # v0.22.1: version 0.22.0 -> 0.22.1, version-only (previous: e2179072177a8eee818ba4001040632743899bcf29d06b81868aea535e5c6d0a).
 # PR #230 (F-230-6): verification_basis gains residual_obligations, the digest of the residuals document
 # written beside the IR; the IR bytes above do not move (previous: 6b842e41190661671fc6e9bcd72e12bda203f0f80c47012fc8213744236d5600).
-_V1_RECEIPT_SHA256 = "cd9c386b5cb4fd4c56160b26e7a4bdb3e86c5ed31a62b0380f1eade95f6854b1"
+# v0.24.0: version 0.23.0 -> 0.24.0, version-only (previous: cd9c386b5cb4fd4c56160b26e7a4bdb3e86c5ed31a62b0380f1eade95f6854b1; docs/release/v0.24.0/VERSION-RESTAMP.md).
+_V1_RECEIPT_SHA256 = "0eb862b0e54766b95bb83c3215b0f5a784eaeabe704620d866fa2becbb9f370d"
 
 _V2_SCHEMA_TEXT = r"""schema: l9.schema-definition/v1
 canonical: true
