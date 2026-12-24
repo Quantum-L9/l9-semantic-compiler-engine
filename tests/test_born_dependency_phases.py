@@ -16,6 +16,7 @@ failure. No Core file is imitated here.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -69,6 +70,9 @@ def _run(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
 
 def assert_phases_pass(born: Path, core: Path, environment: Path) -> None:
     """Stamp *born* as the factory does and run its four phases in a fresh *environment*."""
+    # Core owns the execution contract: its stamp writes it from nothing, for the emitted leaves.
+    contract = born / ".l9/repo-workflow.json"
+    assert not contract.exists()
     stamped = _run(
         [
             sys.executable,
@@ -83,6 +87,7 @@ def assert_phases_pass(born: Path, core: Path, environment: Path) -> None:
         core,
     )
     assert stamped.returncode == 0, stamped.stdout + stamped.stderr
+    assert json.loads(contract.read_text())["facade"] == "make-v1"
     venv.EnvBuilder(with_pip=True).create(environment)
     python = environment / "bin/python"
     failed = {}

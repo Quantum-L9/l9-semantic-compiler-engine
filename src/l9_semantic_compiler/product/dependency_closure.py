@@ -85,6 +85,7 @@ from .compiler import (
     _declared_root_files,
     compile_package,
     compile_repo_contracts,
+    implementation_authority,
 )
 from .rehearsal import (
     HARNESS_SURFACE_V2_KEY,
@@ -517,6 +518,11 @@ def _birth_package(
     emission = package.manifest["emission"]
     kind = (product.product_manifest.get("product") or {}).get("kind")
     emitted: list[tuple[str, str, Any]] = [(CI_FILE, "json", ci_consumer(kind))]
+    fields = emission["installable_artifact"]["fields"]
+    target_binding = package.manifest["target_binding"]
+    binding = implementation_authority(
+        paths["authority_lock_path"], target_binding=target_binding
+    ).binding(target_binding)
     make, unknowns = repo_mk(
         repository,
         {"pyproject": emission["installable_artifact"]},
@@ -534,6 +540,16 @@ def _birth_package(
         workflow_path=paths["workflow_path"],
         authority_lock_path=paths["authority_lock_path"],
         emitted=emitted,
+        package_facts={
+            "package": emission["import_package"],
+            "distribution": {
+                "name": fields["package_identity"]["value"],
+                "version": fields["version_declaration"]["value"],
+            },
+            "entrypoint": "none; the consumer owns the process lifecycle",
+            "target_binding": target_binding,
+            "binding_rules": (binding or {}).get("rules"),
+        },
     )
     return build, sorted([*unknowns, *build.unknowns], key=lambda u: str(u["field"]))
 
