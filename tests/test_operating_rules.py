@@ -171,6 +171,21 @@ def test_every_html_comment_delimiter_is_refused(tmp_path, field, text):
 
 
 @pytest.mark.parametrize(
+    "fragment",
+    ["--!>", "-->", "<!--", "<!-- l9:product-prose:end -->"],
+)
+def test_an_authority_carrying_a_comment_delimiter_is_refused(tmp_path, fragment):
+    # Audit F-239-1: the authority is rendered into the compiled document as well. The rules file
+    # always contains its own authority string, so the "fragment occurs in its file" check alone
+    # let a delimiter through.
+    root = _state(tmp_path)
+    _declare(root, _rules(authority=f"docs/rules.yaml#{fragment}"))
+    with pytest.raises(UnresolvedReference, match="comment marker") as refused:
+        _load(root)
+    assert refused.value.diagnostics["field"].endswith("authority")
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "Mixed case <SCRIPT>tags</Script> stay text",

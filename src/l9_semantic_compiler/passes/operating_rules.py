@@ -116,6 +116,11 @@ def _authority(value: Any, field: str, repo_root: Path) -> str:
     """``path`` or ``path#fragment``: the path exists here and the fragment occurs in it."""
     if not isinstance(value, str) or not value or "\\" in value or "`" in value:
         raise _refuse("rule authority is not a repository path", field, authority=value)
+    if _carries_comment_delimiter(value):
+        # The authority is copied into the compiled document too (render_operating_rules).
+        raise _refuse(
+            "operating rules text carries a comment marker", field, authority=value
+        )
     raw, _, fragment = value.partition("#")
     normalized = posixpath.normpath(raw)
     if PurePosixPath(raw).is_absolute() or PurePosixPath(normalized).parts[:1] == (
