@@ -1138,6 +1138,7 @@ def repository_contract_documents(
     documents_for: DocumentsFor | None = None,
     topology: Mapping[str, Any] | None = None,
     agent_instructions_document: bool = False,
+    compiled_document_files: Sequence[str] = COMPILED_DOCUMENT_FILES,
 ) -> tuple[list[tuple[str, str, dict]], list[dict]]:
     """The repository contracts as ``(path, target, body)`` documents, plus their Unknowns.
 
@@ -1158,6 +1159,9 @@ def repository_contract_documents(
     *agent_instructions_document* adds ``CLAUDE.md`` (:func:`agent_instructions`), listed as
     compiler-derived in ``.l9/ownership.yaml``. The caller decides; ``node-build`` does not ask for
     it, so a Node birth's outputs are unchanged.
+
+    *compiled_document_files* names the documents *documents_for* compiles. It adds ``CLAUDE.md``
+    when declared operating rules name it (ADR-0011); that document replaces the plain projection.
     """
     coordinate = repository_coordinate(repository, manifest.get("identity") or {})
     documents: list[tuple[str, str, Any]] = list(emitted)
@@ -1167,7 +1171,10 @@ def repository_contract_documents(
     )
     if architecture is not None:
         contracts.append((ARCHITECTURE_FILE, "yaml", architecture))
-    if agent_instructions_document:
+    if (
+        agent_instructions_document
+        and AGENT_INSTRUCTIONS_FILE not in compiled_document_files
+    ):
         instructions, instruction_unknowns = agent_instructions(repository, manifest)
         unknowns = [*unknowns, *instruction_unknowns]
         if instructions is not None:
@@ -1179,7 +1186,7 @@ def repository_contract_documents(
         REPO_CONTRACTS_FILE,
     ]
     if documents_for is not None:
-        derived += list(COMPILED_DOCUMENT_FILES)
+        derived += list(compiled_document_files)
     contracts.append(
         (
             OWNERSHIP_FILE,
@@ -1212,9 +1219,10 @@ def repository_contract_documents(
             (path, COMPILED_DOCUMENT_TARGET, payload)
             for path, payload in documents_for(index)
         ]
-        if sorted(path for path, _, _ in compiled) != sorted(COMPILED_DOCUMENT_FILES):
+        if sorted(path for path, _, _ in compiled) != sorted(compiled_document_files):
             raise ValueError(
-                "documents_for must compile exactly the four root documents"
+                "documents_for must compile exactly "
+                + ", ".join(compiled_document_files)
             )
     contracts.append(
         (

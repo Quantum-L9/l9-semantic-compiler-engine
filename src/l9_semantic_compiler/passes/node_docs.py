@@ -33,11 +33,17 @@ from ..repo_contracts import (
     COMPILED_DOCUMENTS,
     render_agents_contracts_block,
 )
+from .operating_rules import (
+    OPERATING_RULES_ROLE,
+    load_operating_rules,
+    render_operating_rules,
+)
 
 COMPILED_DOCUMENTS_SCHEMA = "l9.compiled-documents/v1"
 COMPILED_DOCUMENT_TARGET = "compiled-document"
 README_FILE = "README.md"
 AGENTS_FILE = "AGENTS.md"
+CLAUDE_FILE = "CLAUDE.md"
 LLM_FILE = "llm.txt"
 ARCHITECTURE_DOC_FILE = "ARCHITECTURE.md"
 COMPILED_DOCUMENT_FILES = (
@@ -127,6 +133,59 @@ def _refuse(message: str, field: str, **diagnostics: Any) -> UnresolvedReference
     return UnresolvedReference(message, diagnostics={"field": field, **diagnostics})
 
 
+def _declared_surfaces(
+    repository: Mapping[str, Any], role: str
+) -> list[Mapping[str, Any]]:
+    """Every ``source_surfaces.authoritative`` entry declared with the semantic *role*."""
+    surfaces = _get(repository, "source_surfaces.authoritative")
+    if surfaces is None:
+        return []
+    if not isinstance(surfaces, Mapping):
+        raise _refuse(
+            "authoritative source surfaces are malformed",
+            "source_surfaces.authoritative",
+        )
+    return [
+        entry
+        for group in surfaces.values()
+        if isinstance(group, list)
+        for entry in group
+        if isinstance(entry, Mapping) and entry.get("semantic_role") == role
+    ]
+
+
+def _documentation_file(
+    repository: Mapping[str, Any], repo_root: Path, raw: Any, label: str
+) -> tuple[str, Path]:
+    """The normalized path and file of one declared *label*, under a documentation root."""
+    field = "source_surfaces.authoritative[].path"
+    roots = _strings(_get(repository, "repository_structure.documentation_roots"))
+    if not roots:
+        raise _refuse(
+            f"{label} is declared but the RepositorySpec declares no documentation root",
+            "repository_structure.documentation_roots",
+        )
+    if not isinstance(raw, str) or not raw or "\\" in raw:
+        raise _refuse(f"{label} path is not a repository path", field, path=raw)
+    normalized = posixpath.normpath(raw)
+    parts = PurePosixPath(normalized).parts
+    if PurePosixPath(raw).is_absolute() or parts[:1] == ("..",):
+        raise _refuse(f"{label} path escapes the repository", field, path=raw)
+    root_parts = [PurePosixPath(posixpath.normpath(r)).parts for r in roots]
+    if not any(len(parts) > len(r) and parts[: len(r)] == r for r in root_parts):
+        raise _refuse(
+            f"{label} lies outside every declared documentation root",
+            field,
+            path=raw,
+            documentation_roots=roots,
+        )
+    base = repo_root.resolve()
+    path = (base / normalized).resolve()
+    if base not in path.parents or not path.is_file():
+        raise _refuse(f"{label} file does not exist", field, path=raw)
+    return normalized, path
+
+
 def declared_prose(
     repository: Mapping[str, Any], repo_root: Path
 ) -> dict[str, dict[str, str]]:
@@ -137,55 +196,14 @@ def declared_prose(
     compiled documents, two declarations for one document, an unreadable or non-UTF-8 file, or
     prose that carries an ``l9:`` marker (a marker inside prose would make the region ambiguous).
     """
-    surfaces = _get(repository, "source_surfaces.authoritative")
-    if surfaces is None:
-        return {}
-    if not isinstance(surfaces, Mapping):
-        raise _refuse(
-            "authoritative source surfaces are malformed",
-            "source_surfaces.authoritative",
-        )
-    entries = [
-        entry
-        for group in surfaces.values()
-        if isinstance(group, list)
-        for entry in group
-        if isinstance(entry, Mapping) and entry.get("semantic_role") == PROSE_ROLE
-    ]
-    if not entries:
-        return {}
-    roots = _strings(_get(repository, "repository_structure.documentation_roots"))
-    if not roots:
-        raise _refuse(
-            "product prose is declared but the RepositorySpec declares no documentation root",
-            "repository_structure.documentation_roots",
-        )
-    root_parts = [PurePosixPath(posixpath.normpath(r)).parts for r in roots]
-    resolved_root = repo_root.resolve()
     prose: dict[str, dict[str, str]] = {}
-    for entry in entries:
+    field = "source_surfaces.authoritative[].path"
+    for entry in _declared_surfaces(repository, PROSE_ROLE):
         raw = entry.get("path")
-        field = "source_surfaces.authoritative[].path"
-        if not isinstance(raw, str) or not raw or "\\" in raw:
-            raise _refuse(
-                "product prose path is not a repository path", field, path=raw
-            )
-        normalized = posixpath.normpath(raw)
-        parts = PurePosixPath(normalized).parts
-        if (
-            PurePosixPath(raw).is_absolute()
-            or normalized.startswith("../")
-            or normalized == ".."
-        ):
-            raise _refuse("product prose path escapes the repository", field, path=raw)
-        if not any(len(parts) > len(r) and parts[: len(r)] == r for r in root_parts):
-            raise _refuse(
-                "product prose lies outside every declared documentation root",
-                field,
-                path=raw,
-                documentation_roots=roots,
-            )
-        document = parts[-1]
+        normalized, path = _documentation_file(
+            repository, repo_root, raw, "product prose"
+        )
+        document = PurePosixPath(normalized).name
         if document not in COMPILED_DOCUMENT_FILES:
             raise _refuse(
                 "product prose file name names no compiled document",
@@ -202,9 +220,6 @@ def declared_prose(
                     "paths": [prose[document]["source"], normalized],
                 },
             )
-        path = (resolved_root / normalized).resolve()
-        if resolved_root not in path.parents or not path.is_file():
-            raise _refuse("product prose file does not exist", field, path=raw)
         content = path.read_bytes()
         try:
             text = content.decode("utf-8")
@@ -218,6 +233,27 @@ def declared_prose(
             "text": text.strip("\n"),
         }
     return prose
+
+
+def declared_operating_rules(
+    repository: Mapping[str, Any], repo_root: Path
+) -> dict[str, dict[str, Any]]:
+    """The declared operating rules per document (ADR-0011); empty when none are declared."""
+    entries = _declared_surfaces(repository, OPERATING_RULES_ROLE)
+    if not entries:
+        return {}
+    if len(entries) > 1:
+        raise AmbiguousSemantics(
+            "two operating rules files are declared",
+            diagnostics={
+                "field": "source_surfaces.authoritative[].path",
+                "paths": [entry.get("path") for entry in entries],
+            },
+        )
+    source, path = _documentation_file(
+        repository, repo_root, entries[0].get("path"), "operating rules"
+    )
+    return load_operating_rules(path, source, repo_root)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -633,6 +669,14 @@ def _identity_lines(facts: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def _phases_heading(facade: Any, rules: Mapping[str, Any] | None) -> str:
+    """Documents without operating rules keep the fixed heading they were compiled with."""
+    if rules is None:
+        return "## Execution phases (make-v1)"
+    known = "" if _is_unresolved(facade) else f" ({facade})"
+    return f"## Execution phases{known}"
+
+
 def _execution_lines(facts: Mapping[str, Any]) -> list[str]:
     e = facts["execution"]
     lines = [
@@ -797,16 +841,28 @@ def render_readme(facts: Mapping[str, Any], prose: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_agents(facts: Mapping[str, Any], prose: Mapping[str, Any]) -> str:
+def _compiled_scope(rules: Mapping[str, Any] | None) -> str:
+    """Which root documents are compiled; operating rules can add ``CLAUDE.md`` to the four."""
+    if rules is None:
+        return "The compiled documents (`README.md`, `AGENTS.md`, `llm.txt`, `ARCHITECTURE.md`)"
+    return "The compiled documents (each opens with an `l9:compiled-document` line)"
+
+
+def render_agents(
+    facts: Mapping[str, Any],
+    prose: Mapping[str, Any],
+    rules: Mapping[str, Any] | None = None,
+) -> str:
     lines = [
         *_header(AGENTS_FILE, facts),
         "",
         f"# Agent contract: {_title(facts)}",
         "",
         *_prose(AGENTS_FILE, prose),
+        *(render_operating_rules(rules) if rules is not None else []),
         "## Rules for agents",
         "",
-        "- The compiled documents (`README.md`, `AGENTS.md`, `llm.txt`, `ARCHITECTURE.md`) and "
+        f"- {_compiled_scope(rules)} and "
         "every file listed under Repository contracts are compiler-owned: regenerate them, never "
         "edit them by hand.",
         "- Values marked `unresolved` are not determined by the inputs; never default or infer "
@@ -830,7 +886,7 @@ def render_agents(facts: Mapping[str, Any], prose: Mapping[str, Any]) -> str:
         "",
         *_gate_lines(facts),
         "",
-        "## Execution phases (make-v1)",
+        _phases_heading(facts["execution"]["facade"], rules),
         "",
         *_execution_lines(facts),
         "",
@@ -843,6 +899,36 @@ def render_agents(facts: Mapping[str, Any], prose: Mapping[str, Any]) -> str:
         *_ownership_lines(facts),
         "",
         render_agents_contracts_block(facts["contracts"]).rstrip("\n"),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def render_claude(
+    facts: Mapping[str, Any],
+    prose: Mapping[str, Any],
+    rules: Mapping[str, Any] | None = None,
+) -> str:
+    """``CLAUDE.md`` when operating rules name it (ADR-0011).
+
+    ``claude`` carries the values of ``l9.binding/repository-agent-claude@1``, so nothing the plain
+    projection states is lost.
+    """
+    claude = facts["claude"]
+    lines = [
+        *_header(CLAUDE_FILE, facts),
+        "",
+        f"# Claude contract: {_title(facts)}",
+        "",
+        *(render_operating_rules(rules) if rules is not None else []),
+        "## Contract",
+        "",
+        f"- Product: {_v(facts['identity']['product_ref'])}",
+        f"- Validation: {_v(facts['execution']['validate'])}",
+        "",
+        "This file is a projection. The projection itself never grants or decides:",
+        *_bullets(claude["forbidden"], code=False),
+        "",
+        *_provenance_lines(facts),
     ]
     return "\n".join(lines) + "\n"
 
@@ -988,14 +1074,23 @@ _RENDERERS = {
     LLM_FILE: render_llm,
     ARCHITECTURE_DOC_FILE: render_architecture,
 }
+_RULE_RENDERERS = {AGENTS_FILE: render_agents, CLAUDE_FILE: render_claude}
 
 
 def document_payload(
-    document: str, facts: Mapping[str, Any], prose: Mapping[str, Any]
+    document: str,
+    facts: Mapping[str, Any],
+    prose: Mapping[str, Any],
+    rules: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The ``compiled-document`` TargetIR payload: the document name, its facts and its prose."""
+    """The ``compiled-document`` TargetIR payload: the document name, its facts and its prose.
+
+    ``operating_rules`` is present only when a declared rule names the document (ADR-0011).
+    """
     region = prose.get(document)
+    declared = (rules or {}).get(document)
     return {
+        **({"operating_rules": dict(declared)} if declared is not None else {}),
         "schema": COMPILED_DOCUMENTS_SCHEMA,
         "document": document,
         "facts": dict(facts),
@@ -1007,9 +1102,16 @@ def render_compiled_document(payload: Mapping[str, Any]) -> bytes:
     """Render one ``compiled-document`` payload to its bytes (deterministic)."""
     document = payload.get("document")
     renderer = _RENDERERS.get(str(document))
+    rules = payload.get("operating_rules")
+    if rules is not None:
+        renderer = _RULE_RENDERERS.get(str(document))
     if renderer is None or payload.get("schema") != COMPILED_DOCUMENTS_SCHEMA:
         raise ValueError(f"not a compiled document payload: {document!r}")
-    text = renderer(payload["facts"], payload.get("prose") or {})
+    text = renderer(
+        payload["facts"],
+        payload.get("prose") or {},
+        *([rules] if rules is not None else []),
+    )
     if text.count(BLOCK_BEGIN) > 1:
         raise ValueError("compiled document holds more than one contracts block")
     return text.encode("utf-8")

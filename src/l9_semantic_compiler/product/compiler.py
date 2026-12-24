@@ -67,6 +67,7 @@ from ..passes.implementation import (
     select_declared_binding,
 )
 from ..passes.node_birth import (
+    AGENT_INSTRUCTIONS_FILE,
     ARCHITECTURE_FILE,
     ASGI_FACTORY,
     AUTHORITY_LOCK,
@@ -83,6 +84,7 @@ from ..passes.node_birth import (
     SDK_PORT_ENV,
     SDK_READY_PATH,
     DocumentsFor,
+    agent_instructions,
     authority_sources,
     ci_consumer,
     gate_registration,
@@ -113,6 +115,7 @@ from ..passes.node_distribution import (
 from ..passes.node_docs import (
     COMPILED_DOCUMENT_FILES,
     cited_binding,
+    declared_operating_rules,
     declared_prose,
     document_facts,
     document_payload,
@@ -4082,6 +4085,18 @@ def _birth_plan(
 AGENTS_FILE = "AGENTS.md"
 
 
+def _compiled_document_files(rules: Mapping[str, Any], kind: Any) -> tuple[str, ...]:
+    """The compiled root documents: the four, plus ``CLAUDE.md`` when a rule names it (ADR-0011)."""
+    if AGENT_INSTRUCTIONS_FILE not in rules:
+        return COMPILED_DOCUMENT_FILES
+    if kind == "node":
+        raise UnresolvedReference(
+            "operating rules name CLAUDE.md, but whether a Node repository gets it is undecided",
+            diagnostics={"field": "rules[].documents", "document": "CLAUDE.md"},
+        )
+    return (*COMPILED_DOCUMENT_FILES, AGENT_INSTRUCTIONS_FILE)
+
+
 def _documents_for(
     product,
     *,
@@ -4110,6 +4125,8 @@ def _documents_for(
     )
     coordinate = repository_coordinate(repository, manifest.get("identity") or {})
     prose = declared_prose(repository, repo_root)
+    rules = declared_operating_rules(repository, repo_root)
+    files = _compiled_document_files(rules, (manifest.get("product") or {}).get("kind"))
 
     def build(index: list[dict[str, str]]) -> list[tuple[str, dict[str, Any]]]:
         facts = document_facts(
@@ -4124,10 +4141,16 @@ def _documents_for(
             emitted=emitted,
             node=node,
         )
-        return [
-            (doc, document_payload(doc, facts, prose))
-            for doc in COMPILED_DOCUMENT_FILES
-        ]
+        if AGENT_INSTRUCTIONS_FILE in files:
+            projected, _ = agent_instructions(repository, manifest)
+            facts["claude"] = {
+                "forbidden": projected["forbidden"]
+                if projected is not None
+                else {
+                    "unresolved": "l9.binding/repository-agent-claude@1 did not resolve"
+                }
+            }
+        return [(doc, document_payload(doc, facts, prose, rules)) for doc in files]
 
     return build
 
@@ -4205,6 +4228,10 @@ def compile_repo_contracts(
         # repository gets it is an open decision, so Node output stays byte-identical here.
         agent_instructions_document=(manifest.get("product") or {}).get("kind")
         != "node",
+        compiled_document_files=_compiled_document_files(
+            declared_operating_rules(repository, repo_root),
+            (manifest.get("product") or {}).get("kind"),
+        ),
         documents_for=_documents_for(
             product,
             authority_lock_path=authority_lock_path,
