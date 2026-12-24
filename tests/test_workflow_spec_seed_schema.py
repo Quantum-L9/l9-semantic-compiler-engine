@@ -24,6 +24,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.canonical import digest_bytes
 from l9_semantic_compiler.engine.errors import InvalidSpec
 from l9_semantic_compiler.passes.validate import validate_seed
 
@@ -224,3 +226,168 @@ def test_the_overlay_value_is_the_admitted_self_host_declaration():
 
     own = yaml.safe_load((ROOT / "workflow-spec.yaml").read_text())
     assert CALCULUS_REF == own["workflow"]["calculus_ref"]
+
+
+# Pass ordinals: every shape failure is a typed Stage 1 refusal naming the pass, never a bare
+# TypeError or KeyError escaping from the ordering comparison.
+
+
+def test_a_missing_pass_ordinal_is_refused_naming_the_pass():
+    document = _own_spec()
+    del document["passes"][1]["ordinal"]
+    error = _refusal(document)
+    assert "passes[1].ordinal" in str(error)
+    assert error.diagnostics == {"field": "passes[1].ordinal", "rule": "required"}
+
+
+@pytest.mark.parametrize(
+    "ordinal", [None, "two", "2", True, [2], {"value": 2}, float("nan")]
+)
+def test_a_non_numeric_pass_ordinal_is_refused_naming_the_pass(ordinal):
+    document = _own_spec()
+    document["passes"][1]["ordinal"] = ordinal
+    error = _refusal(document)
+    assert "passes[1].ordinal" in str(error)
+    assert error.diagnostics == {"field": "passes[1].ordinal", "rule": "type"}
+
+
+def test_uniformly_string_pass_ordinals_are_refused_as_non_numeric():
+    # Strings compare among themselves, so this shape never raised: it was ordered lexically.
+    document = _own_spec()
+    for entry in document["passes"]:
+        entry["ordinal"] = str(entry["ordinal"])
+    assert _refusal(document).diagnostics == {
+        "field": "passes[0].ordinal",
+        "rule": "type",
+    }
+
+
+@pytest.mark.parametrize("entry", ["a-pass", None, 3, ["ordinal", 1]])
+def test_a_pass_that_is_not_a_mapping_is_refused_naming_the_pass(entry):
+    document = _own_spec()
+    document["passes"][1] = entry
+    error = _refusal(document)
+    assert "passes[1]" in str(error)
+    assert error.diagnostics == {"field": "passes[1]", "rule": "type"}
+
+
+def test_fractional_pass_ordinals_stay_accepted():
+    document = _own_spec()
+    ordinals = [entry["ordinal"] for entry in document["passes"]]
+    assert any(isinstance(ordinal, float) for ordinal in ordinals)
+    validate_seed(document)
+
+
+def test_non_monotonic_pass_ordinals_keep_their_refusal():
+    document = _own_spec()
+    document["passes"][0]["ordinal"], document["passes"][1]["ordinal"] = (
+        document["passes"][1]["ordinal"],
+        document["passes"][0]["ordinal"],
+    )
+    error = _refusal(document)
+    assert str(error) == "workflow pass order is not monotonic"
+    assert error.diagnostics == {}
+
+
+def test_equal_adjacent_pass_ordinals_are_not_refused_by_stage_1():
+    # Neither the admitted schema (``passes: array``) nor the admitted calculus's ordered
+    # composition rule speaks of ordinal uniqueness, so Stage 1 does not invent that refusal.
+    document = _own_spec()
+    document["passes"][1]["ordinal"] = document["passes"][0]["ordinal"]
+    validate_seed(document)
+
+
+# YAML values that JSON has no form for. ``compile`` digests the parsed document in its first pass, so
+# these are refused there, typed and naming the member, and never as a TypeError from the digest.
+
+
+def _compile_cli(tmp_path, capsys, text: str) -> tuple[int, dict]:
+    spec = tmp_path / "workflow-spec.yaml"
+    spec.write_text(text, encoding="utf-8")
+    request = {
+        "schema": "l9.semantic-compile-request/v1",
+        "semantic_spec": {
+            "path": str(spec),
+            "ref": "l9.example/workflow",
+            "revision": "version:1",
+            "digest": digest_bytes(spec.read_bytes()),
+        },
+        "compilation_profile": {
+            "ref": "l9.compilation/example@1",
+            "revision": "version:1",
+            "digest": "sha256:" + "a" * 64,
+        },
+        "outputs": [
+            {
+                "id": "a",
+                "path": "a.yaml",
+                "target_ir_contract": "l9.target-ir/yaml@1",
+                "binding_chain": ["yaml/v1"],
+            }
+        ],
+        "authorized": True,
+        "output_root": str(tmp_path / "out"),
+    }
+    path = tmp_path / "request.yaml"
+    path.write_text(yaml.safe_dump(request), encoding="utf-8")
+    code = main(["compile", str(path)])
+    where = yaml.safe_load(capsys.readouterr().out)["diagnostic_coordinates"]
+    return code, {key: where.get(key) for key in ("error_code", "field", "rule")}
+
+
+@pytest.mark.parametrize(
+    "value", ["2026-01-01", "2026-01-01T00:00:00Z", "!!set {a: null}"]
+)
+def test_compile_refuses_a_yaml_only_pass_ordinal_naming_the_pass(
+    tmp_path, capsys, value
+):
+    document = _own_spec()
+    document["passes"][1]["ordinal"] = "ORDINAL"
+    text = yaml.safe_dump(document).replace("ordinal: ORDINAL", f"ordinal: {value}")
+    code, failure = _compile_cli(tmp_path, capsys, text)
+    assert code == 2
+    assert failure == {
+        "error_code": "INVALID_SPEC",
+        "field": "passes[1].ordinal",
+        "rule": "type",
+    }
+
+
+def test_compile_refuses_an_unquoted_date_anywhere_in_the_document(tmp_path, capsys):
+    text = yaml.safe_dump({**_own_spec(), "note": {"dates": ["DATE"]}})
+    code, failure = _compile_cli(
+        tmp_path, capsys, text.replace("- DATE", "- 2026-01-01")
+    )
+    assert code == 2
+    assert failure == {
+        "error_code": "INVALID_SPEC",
+        "field": "note.dates[0]",
+        "rule": "type",
+    }
+
+
+# A document, or a section of one, that is not a mapping.
+
+
+@pytest.mark.parametrize("document", [["a"], "text", 3, None])
+def test_a_document_that_is_not_a_mapping_is_refused(document):
+    assert _refusal(document).diagnostics == {"field": "", "rule": "type"}
+
+
+@pytest.mark.parametrize("section", ["capabilities", "relationships"])
+@pytest.mark.parametrize("value", [None, 3, "requires products", ["requires"]])
+def test_a_topology_section_that_is_not_a_mapping_is_refused(section, value):
+    document = yaml.safe_load((ROOT / "product-topology.yaml").read_text())
+    validate_seed(document)
+    document[section] = value
+    error = _refusal(document)
+    assert section in str(error)
+    assert error.diagnostics == {"field": section, "rule": "type"}
+
+
+def test_product_build_refuses_a_list_as_the_workflow_spec(tmp_path, capsys):
+    bad = tmp_path / "workflow-spec.yaml"
+    bad.write_text("- a\n", encoding="utf-8")
+    argv = ["product-build", "--output-dir", str(tmp_path / "out")]
+    assert main([*argv, "--workflow-spec", str(bad)]) == 2
+    assert "INVALID_SPEC" in capsys.readouterr().out
