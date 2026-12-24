@@ -54,6 +54,7 @@ l9-semantic-compiler implementation-build --source-root <root> --output-dir <out
 l9-semantic-compiler repo-contracts       --source-root <root> --output-dir <out>/contracts
 l9-semantic-compiler birth-closure        --source-root <root> --source-revision <40-hex product commit> --output-dir <out>/closure
 l9-semantic-compiler node-build           --source-root <root> --source-revision <40-hex product commit> --output-dir <out>/node   # node products only
+l9-semantic-compiler package-build        --source-root <root> --output-dir <out>/package-build   # a binding that declares an installable package (ADR-0013)
 ```
 
 `birth-closure` and `node-build` also accept `--birth-ready`, a strict mode that refuses a closure binding a node artifact that misses any canonically applicable runtime, packaging, registration or contract obligation.
@@ -61,8 +62,9 @@ l9-semantic-compiler node-build           --source-root <root> --source-revision
 | Stage | Outputs | Success | Typed refusal |
 |---|---|---|---|
 | `product-build` | `product-topology.ir.yaml`, `repository-spec.ir.yaml`, `workflow-spec.ir.yaml`, `product-manifest.yaml` | exit 0, `resolved: true` | exit 2 with `unresolved` and `unresolved_detail` (for example the unprovenanced roots) |
-| `implementation-build` | `implementation-ir.yaml` and its receipt | `status: realizable` | `typed_failure` plus `diagnostics` (for example a missing target binding for the product kind) |
+| `implementation-build` | `implementation-ir.yaml`, its receipt, and `implementation-residuals.yaml` (what the lowered parts of the WorkflowSpec leave to the product, and `sections_not_covered`, the parts the lowering does not read; compiler-owned, ADR-0013) | `status: realizable` | `typed_failure` plus `diagnostics` (for example a missing target binding for the product kind) |
 | `repo-contracts` | `.l9/*`, `AGENTS.md`, `ARCHITECTURE.md`, `README.md`, `llm.txt`, `.l9/repo-contracts.json` | `status: emitted` | the projection is reported `not_admitted` per output and never presented as admitted |
+| `package-build` | `product/`, `implementation/`, `package/{pyproject.toml, <import package>/__init__.py, evidence/}` | `status: built_unrealized` (never `realized`) | `typed_failure` plus `diagnostics`: an IR that is not v2 or not realizable, an unresolved `python_ecosystem` predicate, an unresolved `packaging` field, a public surface whose contract or capability the product does not have, an import no declared package supplies |
 | `birth-closure` | `conformance/closure.json`, `fixture-ir.json`, `conformance-ir.json`, `suite/` | `closure_compiled` | without `--source-revision` it refuses with `source_revision_not_supplied`: the closure binds the exact product commit |
 
 `implementation-build` chooses `--target-binding` itself when exactly one catalog entry applies, and reports `target_binding_selection`. Pass `--target-binding` to override.

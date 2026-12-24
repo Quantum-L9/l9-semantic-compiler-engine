@@ -1,0 +1,126 @@
+# Generic three-pass pipeline used only to exercise workflow lowering. It names no product.
+schema: l9.workflow-spec/v1
+workflow:
+  id: l9.workflow/fixture-three-pass-pipeline
+  name: fixture-three-pass-pipeline
+  version: 1
+  status: fixture
+  semantic_owner: Quantum-L9/l9-semantic-compiler-engine
+  calculus_ref: l9.workflow-calculus/global@1
+purpose:
+  statement: Accept a request, check it and publish a record.
+principles: []
+authority:
+  roles: {}
+inputs:
+  required:
+    request: {}
+    policy: {}
+  optional:
+    prior_record: {}
+preconditions: []
+state_machine:
+  initial_state: received
+  terminal_states:
+    success:
+      - published
+    non_success:
+      - rejected
+      - held
+  states:
+    received:
+      class: pending
+    accepted:
+      class: executing
+    checked:
+      class: executing
+    published:
+      class: terminal_success
+    rejected:
+      class: terminal_non_success
+    held:
+      class: terminal_non_success
+passes:
+  - ordinal: 0
+    id: P0
+    name: accept
+    from_state: received
+    to_state: accepted
+    operation: accept_request
+    consumes:
+      - request
+    produces:
+      - accepted_request
+    success_transition: P1
+    failure_conditions:
+      - malformed_request
+    guarantees:
+      - A request that cannot be read is never accepted.
+  - ordinal: 1
+    id: P1
+    name: check
+    from_state: accepted
+    to_state: checked
+    operation: check_request
+    consumes:
+      - accepted_request
+      - policy
+      - prior_record
+      - reviewer_note
+    produces:
+      - check_result
+    success_transition: P2
+    failure_conditions:
+      - check_failed
+    block_conditions:
+      - evidence_missing
+    guarantees:
+      - Every policy clause is evaluated against the accepted request.
+  - ordinal: 2
+    id: P2
+    name: publish
+    from_state: checked
+    to_state: published
+    operation: publish_record
+    consumes:
+      - accepted_request
+      - check_result
+    produces:
+      - record
+    success_transition: published
+    failure_conditions:
+      - publish_refused
+transitions:
+  global:
+    - from: any_nonterminal_state
+      when: malformed_request
+      to: rejected
+  ordered:
+    - from: accepted
+      to: rejected
+      guard: check_failed
+    - from: accepted
+      to: held
+      guard: evidence_missing
+  rules:
+    - A held request is resumed only by a new request.
+failure_semantics:
+  fail_closed: true
+  resolution_model_ref: l9.resolution-model/global@1
+  outcomes:
+    resolved: Every policy clause is established satisfied.
+    unresolved: Required evidence is not established.
+recovery:
+  resumable: false
+outputs:
+  success:
+    required:
+      - record
+receipts: {}
+validation:
+  required: true
+provenance:
+  semantic_owner: Quantum-L9/l9-semantic-compiler-engine
+unknowns:
+  material: []
+  non_material: []
