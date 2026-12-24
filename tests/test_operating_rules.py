@@ -142,6 +142,74 @@ def test_malformed_rules_are_refused(tmp_path, changes, error):
         _load(root)
 
 
+# SCE-CODEQL-118 (CodeQL py/bad-tag-filter): the guard refuses every HTML comment delimiter the
+# WHATWG tokenizer honours, including the "--!>" close that the old `<!--|-->` regex missed.
+@pytest.mark.parametrize("field", ["statement", "topic"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "closes early --!> here",  # comment end bang state
+        "x --!>",
+        "line one\n--!>\nline two",  # the delimiter on its own line
+        "abrupt <!--> empty comment",
+        "abrupt <!---> empty comment",
+        "opens <!--\nacross a newline",
+        "<!-- l9:product-prose:end --!>",
+        "plain close -->",
+    ],
+)
+def test_every_html_comment_delimiter_is_refused(tmp_path, field, text):
+    root = _state(tmp_path)
+    if field == "topic":
+        rules = _rules(topic=text, authority="repository-spec.yaml")
+        del rules["rules"][0]["statement"]
+    else:
+        rules = _rules(statement=text)
+    _declare(root, rules)
+    with pytest.raises(UnresolvedReference, match="comment marker"):
+        _load(root)
+
+
+@pytest.mark.parametrize(
+    "fragment",
+    ["--!>", "-->", "<!--", "<!-- l9:product-prose:end -->"],
+)
+def test_an_authority_carrying_a_comment_delimiter_is_refused(tmp_path, fragment):
+    # Audit F-239-1: the authority is rendered into the compiled document as well. The rules file
+    # always contains its own authority string, so the "fragment occurs in its file" check alone
+    # let a delimiter through.
+    root = _state(tmp_path)
+    _declare(root, _rules(authority=f"docs/rules.yaml#{fragment}"))
+    with pytest.raises(UnresolvedReference, match="comment marker") as refused:
+        _load(root)
+    assert refused.value.diagnostics["field"].endswith("authority")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mixed case <SCRIPT>tags</Script> stay text",
+        "A tag with attributes <a href='x' onclick=\"y\"> stays text",
+        "An unclosed <b tag stays text",
+        "A newline inside <script\ntype=module> collapses to a space",
+        "An end tag variant </script > or </SCRIPT\t> stays text",
+        "Near misses: <!- -- > -- ! > <! -- stay text",
+    ],
+)
+def test_markup_that_opens_no_comment_is_copied_unchanged(tmp_path, text):
+    # The guard's scope is comment delimiters only (it was never a tag sanitizer); the fix must not
+    # widen it, so other markup is still copied with whitespace collapsed, exactly as before.
+    root = _state(tmp_path)
+    _declare(root, _rules(statement=text))
+    compiled = _load(root)
+    statements = [
+        rule.get("statement")
+        for section in compiled["AGENTS.md"]["sections"]
+        for rule in section["rules"]
+    ]
+    assert " ".join(text.split()) in statements
+
+
 @pytest.mark.parametrize(
     "text",
     [
