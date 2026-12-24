@@ -33,15 +33,16 @@ from l9_semantic_compiler.engine.solver_profile import (
     SOLVER_PROFILE_CATALOG_PINS,
     UNKNOWN,
 )
+from l9_semantic_compiler.passes.declared_shapes import TOPOLOGY, shape_problems
 from l9_semantic_compiler.passes.pattern_port_obligations import (
     IR_SCHEMA_CATALOG,
     PATTERN_DERIVATION_CATALOG_PINS,
     REPLAY_REVISIONS,
 )
+from l9_semantic_compiler.passes.topology_inputs import _READ_LISTS, unreadable_inputs
 from l9_semantic_compiler.passes.topology_inputs import (
     TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE as GATE,
 )
-from l9_semantic_compiler.passes.topology_inputs import unreadable_inputs
 from l9_semantic_compiler.product.compiler import (
     _catalog_pins_for_revision,
     _pinned_catalog,
@@ -729,7 +730,15 @@ def test_a_malformed_section_is_refused_by_field_and_never_read_as_absent(
     with pytest.raises(InvalidSpec) as refused:
         compile_product(**args, topology_inputs=candidate)
     assert problem in refused.value.diagnostics["problems"]
-    # Without the gate the pinned schema already keeps the product unresolved, as before.
+    topology = yaml.safe_load(Path(args["topology_path"]).read_text())
+    if named := shape_problems(TOPOLOGY, topology):
+        # Without the gate the table of declared shapes says the same of the same field.
+        with pytest.raises(InvalidSpec) as plainly:
+            compile_product(**args)
+        assert plainly.value.diagnostics["problems"] == named
+        assert named == [f"{TOPOLOGY}: {problem}"]
+        return
+    # Without the gate the pinned schema keeps the product unresolved, as before.
     plain = compile_product(**args)
     assert "resolved_manifest_gate:product_topology_schema_valid" in plain.unresolved
     with pytest.raises(UnsatisfiedPrecondition):
@@ -776,6 +785,55 @@ def test_an_identity_of_another_type_is_named_and_not_dropped(field, entry):
     assert unreadable_inputs({section: {group: [entry]}}) == [
         f"{section}.{group}[0].{field} is not a text"
     ]
+
+
+def test_the_gated_check_speaks_before_the_table_of_declared_shapes(
+    tmp_path, candidate
+):
+    """One document, two faults: the first is known to both checks, the second only to the table."""
+
+    def mutate(topology):
+        topology["providers"]["prohibited"] = "MongoDB"
+        topology["purpose"]["non_goals"] = 7
+
+    args = _state(tmp_path)
+    _declare(args, mutate=mutate)
+    with pytest.raises(InvalidSpec) as gated:
+        compile_product(**args, topology_inputs=candidate)
+    assert gated.value.diagnostics["problems"] == ["providers.prohibited is not a list"]
+    with pytest.raises(InvalidSpec) as plain:
+        compile_product(**args)
+    assert plain.value.diagnostics["problems"] == [
+        "product-topology: providers.prohibited is not a list",
+        "product-topology: purpose.non_goals is not a list",
+    ]
+
+
+@pytest.mark.parametrize(
+    "value", ["x", 7, True, [7], ["x"], [["x"]], [{"x": 1}], {"x": 1}], ids=repr
+)
+def test_both_checks_say_the_same_of_one_field(value):
+    """Of each field and entry that both name, for every declaration the gated reader needs."""
+
+    def named(problems):
+        found = {}
+        for problem in problems:
+            where, _, said = problem.partition(" ")
+            found[where] = said
+        return found
+
+    compared = 0
+    for path in (*_READ_LISTS, *sorted({p.split(".")[0] for p in _READ_LISTS})):
+        topology: dict = {}
+        _put(path, value)(topology)
+        gated = named(unreadable_inputs(topology))
+        table = named(
+            p.removeprefix(f"{TOPOLOGY}: ") for p in shape_problems(TOPOLOGY, topology)
+        )
+        for where in gated.keys() & table.keys():
+            assert gated[where] == table[where], where
+            compared += 1
+    assert compared or value == ["x"]
 
 
 def test_a_blank_name_in_an_allowed_mapping_is_refused(tmp_path, candidate):

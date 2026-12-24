@@ -88,6 +88,7 @@ from ..passes.birth_requirements import (
     birth_class,
     conformance_requirement,
 )
+from ..passes.declared_shapes import require_declared_shapes
 from ..passes.driver_factory import (
     declared_harness_data_files,
     resolve_driver_factory,
@@ -348,7 +349,9 @@ def check_target_binding(
       ``TARGET_CAPABILITY_INSUFFICIENT``; it is never silently used;
     * a non-node kind naming a binding the catalog does not hold: ``TARGET_BINDING_MISSING``.
 
-    A ``node`` naming an unknown binding keeps its existing node-stage refusal from lowering.
+    A ``node`` naming an unknown binding keeps its existing node-stage refusal from lowering. What the
+    product itself names is judged where the binding is chosen
+    (:func:`..passes.binding_selection.product_target_binding`).
     """
     authority = (
         _compiler.implementation_authority(authority_lock_path)
@@ -388,6 +391,7 @@ def _lower_without_node(
     repository_path: Path,
     authority_lock_path: Path,
     target_binding: str,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> tuple[ImplementationBuild | None, list[dict[str, str]]]:
     """Stages 13-14 for a non-node kind: the product and its ImplementationIR, never a node.
 
@@ -403,7 +407,8 @@ def _lower_without_node(
             authority_lock_path=authority_lock_path,
             repository_path=repository_path,
             target_binding=target_binding,
-            binding_declared_ir=True,
+            candidate=candidate,
+            binding_declared_ir=candidate is None,
         )
     except SemanticCompilerError as exc:
         return None, [
@@ -441,6 +446,7 @@ def _dependency_closure(
     schemas: Mapping[str, Any],
     binding: Mapping[str, Any],
     strict: bool,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> BirthClosure:
     """The ``l9.conformance-closure/v2`` of a dependency that declares conformance cases."""
     implementation = None
@@ -451,6 +457,7 @@ def _dependency_closure(
             repository_path=paths["repository_path"],
             authority_lock_path=paths["authority_lock_path"],
             target_binding=target_binding,
+            candidate=candidate,
         )
     built = compile_dependency_conformance(
         topology=topology,
@@ -465,6 +472,7 @@ def _dependency_closure(
             binding, fixture_ir_v2=schema == FIXTURE_IR_SCHEMA_V2
         ),
         strict=strict,
+        candidate=candidate,
     )
     refusals = [*refusals, *built.refusals, *lowering]
     if not refusals and built.birth_ready is not None:
@@ -522,12 +530,15 @@ def compile_birth_closure(
 ) -> BirthClosure:
     """Build the birth requirements and, when required, the conformance closure (in memory).
 
-    *candidate* is a behavior-contract candidate (docs/adr/0019), for a node only. The node artifact
-    and the requirements then carry its pending-admission label, and no birth-ready claim is made.
+    *candidate* is a behavior-contract candidate (docs/adr/0019, 0020), for a node or a dependency. The
+    artifact and the requirements then carry its pending-admission label, and no birth-ready claim is made.
     """
     topology = yaml.safe_load(Path(topology_path).read_text())
     repository = yaml.safe_load(Path(repository_path).read_text())
     repo_root = Path(repository_path).resolve().parent
+    require_declared_shapes(
+        topology, repository, _readable_workflow(Path(workflow_path))
+    )
     requirement = conformance_requirement(topology)
     product = topology.get("product") or {}
     requirements: dict[str, Any] = {
@@ -552,9 +563,10 @@ def compile_birth_closure(
         },
     }
     if candidate is not None:
-        if strict or requirements["product_kind"] != NODE_KIND:
+        if strict or requirements["product_kind"] not in (NODE_KIND, DEPENDENCY_KIND):
             raise InvalidRequest(
-                "a candidate authority builds only a node closure and never a birth-ready one",
+                "a candidate authority builds only a node or dependency closure and never a "
+                "birth-ready one",
                 diagnostics={
                     "product_kind": requirements["product_kind"],
                     "birth_ready": strict,
@@ -687,6 +699,7 @@ def compile_birth_closure(
             schemas=schemas,
             binding=binding,
             strict=strict,
+            candidate=candidate,
         )
     record = rehearse(
         topology_path=Path(topology_path),
@@ -720,6 +733,7 @@ def compile_birth_closure(
                     repository_path=repository_path,
                     authority_lock_path=authority_lock_path,
                     target_binding=target_binding,
+                    candidate=candidate,
                 )[1]
             )
         if strict:

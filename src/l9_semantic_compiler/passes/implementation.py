@@ -1,10 +1,11 @@
-"""Compilation Stage 14 (implementation): resolved ProductManifest -> l9.implementation-ir/v1 or /v2.
+"""Compilation Stage 14 (implementation): resolved ProductManifest -> l9.implementation-ir/v1, /v2 or /v3.
 
 The structure, the dispositions and the semantic rules are canonical (``l9.schema/implementation-ir@1``
 and its admitted successor ``@2``); this module only produces and checks them. Which of the two a
 build emits is read from the selected target binding's own rules (:func:`binding_consumes_ir_v2`),
-never from a product, a kind or a name. It is generic: nothing here names a product, an action, a
-port or an adapter. Every obligation is lowered from the consumed manifest and the selected target
+never from a product, a kind or a name. ``@3`` is a candidate, read only under the behavior-contract
+gate for a binding whose rules declare it (docs/adr/0020). It is generic: nothing here names a
+product, an action, a port or an adapter. Every obligation is lowered from the consumed manifest and the selected target
 binding, and every disposition is one of ``generable``, ``bound`` or ``unresolved`` (plus, under
 ``@2`` and on the composition root only, ``consumer_owned``):
 
@@ -77,11 +78,16 @@ IMPLEMENTATION_IR_V2_PENDING_ADMISSION = "IMPLEMENTATION_IR_V2_PENDING_ADMISSION
 # binding that declares it is lowered from l9.schema/implementation-ir@2; one that does not is
 # lowered from @1. The rule is the binding's, so no product kind or binding id is named here.
 CONSUMES_IMPLEMENTATION_IR_V2_RULE = "consumes_only_l9_implementation_ir_v2_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate"
-# The same rule of a binding that lowers only l9.implementation-ir/v3. No route emits v3 yet.
+# The same rule of a binding that lowers only l9.implementation-ir/v3 (l9.schema/implementation-ir@3), a
+# candidate read only under the behavior-contract pending-admission gate (docs/adr/0020).
+IMPLEMENTATION_IR_V3_SCHEMA = "l9.implementation-ir/v3"
+IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@3"
 CONSUMES_IMPLEMENTATION_IR_V3_RULE = "consumes_only_l9_implementation_ir_v3_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate"
 PUBLIC_PROGRAMMATIC_SURFACES = "public_programmatic_surfaces"
 # l9.schema/implementation-ir@2 interfaces.public_programmatic_surfaces item: exactly these keys.
 PUBLIC_SURFACE_KEYS = ("id", "capability_ref", "contract_ref")
+# The one further key l9.schema/implementation-ir@3 admits in that item, and only optionally.
+BEHAVIOR_CONTRACT_REF = "behavior_contract_ref"
 COMPILATION_PROFILE = "l9.compilation/product-build@1"
 STAGE = "implementation"
 DISPOSITIONS = ("generable", "bound", "unresolved")
@@ -117,6 +123,7 @@ CONSUMER_OWNED_ROOT_REASON = (
 GENERATED_BEHAVIOR_MAP = "generated_behavior"
 GENERATED_INBOUND_PORT_MAP = "generated_inbound_port"
 GENERATED_INBOUND_ADAPTER_MAP = "generated_inbound_adapter"
+INTERFACE_ACTION_MAP = "inbound_interface_action"
 BOUND_OUTBOUND_PORT_RULE = "every_outbound_port_that_generated_behavior_calls_is_bound_and_otherwise_the_action_is_unresolved"
 RECORD_RESULT_RULE = "an_action_whose_behavior_contract_can_return_a_value_that_is_neither_a_record_nor_a_replay_is_refused"
 # A binding that states this rule is chosen only by a caller that names it.
@@ -128,6 +135,13 @@ _COORDINATE_SEPARATOR = "::"
 def binding_consumes_ir_v2(binding: Any) -> bool:
     """True only when *binding*'s own rules declare that it consumes ``l9.implementation-ir/v2``."""
     return isinstance(binding, Mapping) and CONSUMES_IMPLEMENTATION_IR_V2_RULE in (
+        binding.get("rules") or ()
+    )
+
+
+def binding_consumes_ir_v3(binding: Any) -> bool:
+    """True only when *binding*'s own rules declare that it consumes ``l9.implementation-ir/v3``."""
+    return isinstance(binding, Mapping) and CONSUMES_IMPLEMENTATION_IR_V3_RULE in (
         binding.get("rules") or ()
     )
 
@@ -185,6 +199,21 @@ class ImplementationAuthority:
         return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT
 
     @property
+    def emits_v3(self) -> bool:
+        """True only when the loaded schema is ``l9.schema/implementation-ir@3`` (gate only)."""
+        return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT
+
+    @property
+    def carries_public_surfaces(self) -> bool:
+        """True when the IR this schema describes carries the product's public surfaces."""
+        return self.emits_v2 or self.emits_v3
+
+    @property
+    def public_surface_keys(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """(required, optional) keys of a public surface entry under this schema."""
+        return PUBLIC_SURFACE_KEYS, (BEHAVIOR_CONTRACT_REF,) if self.emits_v3 else ()
+
+    @property
     def admits_consumer_owned_root(self) -> bool:
         """True only when this schema's composition-root disposition enum names ``consumer_owned``."""
         root = (
@@ -203,6 +232,8 @@ class ImplementationAuthority:
 
     @property
     def ir_schema(self) -> str:
+        if self.emits_v3:
+            return IMPLEMENTATION_IR_V3_SCHEMA
         return (
             IMPLEMENTATION_IR_V2_SCHEMA if self.emits_v2 else IMPLEMENTATION_IR_SCHEMA
         )
@@ -213,11 +244,11 @@ def require_consumed_ir(authority: ImplementationAuthority, binding_ref: Any) ->
 
     A pending-admission gate brings its own contract, and the binding's own rules name the one it
     lowers. No gate writes another contract for it. A rule that names no version admits ``@1`` and
-    its successor ``@2``, as it did before there was a third.
+    its successor ``@2``, as it did before there was a third; ``@3`` needs a rule that names it.
     """
-    rules = (authority.binding(binding_ref) or {}).get("rules") or ()
-    if CONSUMES_IMPLEMENTATION_IR_V3_RULE in rules or (
-        CONSUMES_IMPLEMENTATION_IR_V2_RULE in rules and not authority.emits_v2
+    binding = authority.binding(binding_ref)
+    if binding_consumes_ir_v3(binding) != authority.emits_v3 or (
+        binding_consumes_ir_v2(binding) and not authority.emits_v2
     ):
         raise TargetCapabilityInsufficient(
             "this pending-admission gate does not emit the ImplementationIR the target binding "
@@ -380,13 +411,15 @@ def manifest_public_surfaces(manifest: Mapping[str, Any]) -> list[Any] | None:
     return copy.deepcopy(surfaces) if isinstance(surfaces, list) else surfaces
 
 
-def malformed_public_surfaces(manifest: Mapping[str, Any]) -> list[dict]:
-    """Manifest surface entries the v2 item shape does not admit.
+def malformed_public_surfaces(
+    manifest: Mapping[str, Any], optional: tuple[str, ...] = ()
+) -> list[dict]:
+    """Manifest surface entries the item shape does not admit.
 
     Not a mapping, missing or extra keys, or a value that is not a reference (a non-blank string).
 
-    Under l9.schema/implementation-ir@2 such an entry is an unresolved realization and is never
-    lowered, truncated or completed.
+    *optional* are the keys the schema admits besides the required ones; ``@2`` admits none. Such an
+    entry is an unresolved realization and is never lowered, truncated or completed.
     """
     surfaces = manifest_public_surfaces(manifest)
     if surfaces is None:
@@ -399,10 +432,12 @@ def malformed_public_surfaces(manifest: Mapping[str, Any]) -> list[dict]:
             found.append({"index": index, "reason": "entry is not a mapping"})
             continue
         missing = sorted(set(PUBLIC_SURFACE_KEYS) - set(entry))
-        extra = sorted(str(k) for k in set(entry) - set(PUBLIC_SURFACE_KEYS))
+        extra = sorted(
+            str(k) for k in set(entry) - set(PUBLIC_SURFACE_KEYS) - set(optional)
+        )
         blank = [
             k
-            for k in PUBLIC_SURFACE_KEYS
+            for k in (*PUBLIC_SURFACE_KEYS, *optional)
             if k in entry and not (isinstance(entry[k], str) and entry[k].strip())
         ]
         if missing or extra or blank:
@@ -507,6 +542,15 @@ def surface_routes(manifest: Mapping[str, Any]) -> list[tuple[dict, list[Any]]]:
         )
         for surface in surfaces
         if isinstance(surface, dict) and isinstance(surface.get("contract_ref"), str)
+    ]
+
+
+def _routed_surface_ids(manifest: Mapping[str, Any]) -> list[tuple[str, list[Any]]]:
+    """:func:`surface_routes` by surface id; an entry whose id is no text is refused by its shape."""
+    return [
+        (surface["id"], ports)
+        for surface, ports in surface_routes(manifest)
+        if isinstance(surface.get("id"), str)
     ]
 
 
@@ -808,20 +852,22 @@ def _admit_inputs(
             diagnostics={"binding_ref": binding_ref, "unknown": unknown},
         )
     _admit_interfaces(manifest)
-    if authority.emits_v2:
-        _admit_public_surfaces(manifest)
+    if authority.carries_public_surfaces:
+        _admit_public_surfaces(manifest, authority.public_surface_keys[1])
     return binding
 
 
-def _admit_public_surfaces(manifest: Mapping[str, Any]) -> None:
-    """v2 only: every declared public surface is well formed, uniquely named and served.
+def _admit_public_surfaces(
+    manifest: Mapping[str, Any], optional: tuple[str, ...]
+) -> None:
+    """From v2 on: every declared public surface is well formed, uniquely named and served.
 
     A surface no inbound port serves is refused as an interface action with no inbound port is:
     lowered, it would leave no obligation to block on, and the product would read as realizable.
     """
     # An entry the item shape does not admit is an unresolved realization and is never lowered,
     # truncated or completed, so no IR is produced from this manifest.
-    malformed = malformed_public_surfaces(manifest)
+    malformed = malformed_public_surfaces(manifest, optional)
     if malformed:
         raise UnsatisfiedPrecondition(
             "a public programmatic surface entry is an unresolved realization; it is never lowered",
@@ -930,7 +976,9 @@ def classify_obligations(
     behavior-contract references depart from it.
     """
     out: dict[tuple[str, Any], Classification] = {}
-    required = required_ports(manifest, public_surfaces=authority.emits_v2)
+    required = required_ports(
+        manifest, public_surfaces=authority.carries_public_surfaces
+    )
     for _, port in manifest_ports(manifest):
         ref, coordinate = port.get("port_ref"), port.get("implementation_ref")
         if ref not in required:
@@ -995,12 +1043,40 @@ def classify_obligations(
             out[("action", ref)] = _unresolved(
                 "unresolved", "inbound port realizing the action is not bound"
             )
-    _classify_generated_inbound(manifest, binding, routes, out)
+    if authority.emits_v3:
+        for surface in contracted_surfaces(manifest):
+            out[("surface", surface.get("id"))] = _classify_behavior(
+                surface[BEHAVIOR_CONTRACT_REF],
+                manifest=manifest,
+                binding=binding,
+                authority=authority,
+                repo_root=repo_root,
+                classified=out,
+                action=False,
+            )
+    _classify_generated_inbound(
+        manifest, binding, routes, out, surfaces=authority.emits_v3
+    )
     root = f"{binding_ref}#{COMPOSITION_ROOT_MAP}"
     out[("root", root)] = composition_root_classification(
         binding, consumer_owned_admitted=authority.admits_consumer_owned_root
     )
     return out
+
+
+def contracted_surfaces(manifest: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The manifest's public surfaces that name a behavior contract, in order.
+
+    One whose id is no text is left to the shape of the ImplementationIR, which refuses it.
+    """
+    surfaces = manifest_public_surfaces(manifest)
+    return [
+        surface
+        for surface in (surfaces if isinstance(surfaces, list) else [])
+        if isinstance(surface, Mapping)
+        and isinstance(surface.get("id"), str)
+        and surface.get(BEHAVIOR_CONTRACT_REF) is not None
+    ]
 
 
 def _classify_behavior(
@@ -1011,8 +1087,9 @@ def _classify_behavior(
     authority: ImplementationAuthority,
     repo_root: Path,
     classified: Mapping[tuple[str, Any], Classification],
+    action: bool = True,
 ) -> Classification:
-    """An action with a behavior contract: generable, or unresolved with the exact reason."""
+    """An action or public surface with a behavior contract: generable, or unresolved with the reason."""
 
     def unresolved(result: str, reason: str) -> Classification:
         return _unresolved(result, reason, behavior_contract_ref=ref)
@@ -1024,6 +1101,10 @@ def _classify_behavior(
     if document is None:
         return unresolved(
             "unresolved", "behavior-contract coordinate kind is not admitted"
+        )
+    if action and not (binding.get("maps") or {}).get(INTERFACE_ACTION_MAP):
+        return unresolved(
+            "unresolved", "target binding maps no realization of an interface action"
         )
     rules = binding.get("rules") or ()
     if RECORD_RESULT_RULE in rules and not returns_only_records(document):
@@ -1070,22 +1151,31 @@ def _classify_generated_inbound(
     binding: Mapping[str, Any],
     routes: Mapping[Any, list[Any]],
     out: dict[tuple[str, Any], Classification],
+    *,
+    surfaces: bool,
 ) -> None:
-    """Inbound ports and adapters the binding generates, once every routed action is judged.
+    """Inbound ports and adapters the binding generates, once every operation they serve is judged.
 
-    A port or adapter is generable exactly when every action routed to the port is generable and the
-    manifest gives it no implementation_ref; with one it is ambiguous. A port that also serves a bound
-    action keeps the classification it already has.
+    A port serves the actions routed to it and, with *surfaces* (``@3`` only), the public surfaces
+    whose contract it carries. A port or adapter is generable exactly when the binding maps a generated
+    realization for it, every operation it serves is generable and the manifest gives it no
+    implementation_ref; with one it is ambiguous. A port that also serves another operation keeps the
+    classification it already has.
     """
     maps = binding.get("maps") or {}
     if not maps.get(GENERATED_BEHAVIOR_MAP):
         return
+    serving = _routed_surface_ids(manifest) if surfaces else []
+    served_as = "operation its port serves" if surfaces else "action routed to its port"
     for group, port in manifest_ports(manifest):
         ref = port.get("port_ref")
-        served = [out[("action", a)] for a, refs in routes.items() if refs == [ref]]
-        if group != "inbound" or not any(c.behavior_contract_ref for c in served):
+        # A surface without a behavior contract has no classification of its own.
+        served = [out[("action", a)] for a, refs in routes.items() if refs == [ref]] + [
+            out.get(("surface", s)) for s, refs in serving if ref in refs
+        ]
+        if group != "inbound" or not any(c and c.behavior_contract_ref for c in served):
             continue
-        generated = all(c.disposition == "generable" for c in served)
+        generated = all(c is not None and c.disposition == "generable" for c in served)
         entries = [
             (("port", ref), port, GENERATED_INBOUND_PORT_MAP),
             *(
@@ -1100,23 +1190,20 @@ def _classify_generated_inbound(
         ]
         for key, entry, name in entries:
             declared = entry.get("implementation_ref") is not None
-            if out[key].result == "incompatible" or not maps.get(name):
+            if out[key].result == "incompatible":
                 continue
-            if not generated and not declared:
+            if generated and declared:
+                out[key] = _unresolved(
+                    "ambiguous",
+                    f"{key[0]} declares an implementation_ref but every {served_as} is generable",
+                )
+            elif generated and maps.get(name):
+                out[key] = Classification("generable")
+            elif not generated and not declared and maps.get(name):
                 out[key] = _unresolved(
                     "unresolved",
-                    f"{key[0]} declares no implementation_ref and not every action routed to its "
-                    "port is generable",
-                )
-            elif generated:
-                out[key] = (
-                    _unresolved(
-                        "ambiguous",
-                        f"{key[0]} declares an implementation_ref but every action routed to its "
-                        "port is generable",
-                    )
-                    if declared
-                    else Classification("generable")
+                    f"{key[0]} declares no implementation_ref and not every {served_as} is "
+                    "generable",
                 )
 
 
@@ -1194,7 +1281,9 @@ def lower_implementation_ir(
         authority=authority,
         repo_root=repo_root,
     )
-    required = required_ports(manifest, public_surfaces=authority.emits_v2)
+    required = required_ports(
+        manifest, public_surfaces=authority.carries_public_surfaces
+    )
     ports = [
         {
             "port_ref": port.get("port_ref"),
@@ -1275,7 +1364,7 @@ def lower_implementation_ir(
         "actions": actions,
         "forbidden_actions": manifest_forbidden(manifest),
     }
-    if authority.emits_v2:
+    if authority.carries_public_surfaces:
         # Present exactly when the manifest declares them, preserved entry for entry.
         surfaces = manifest_public_surfaces(manifest)
         if surfaces is not None:
@@ -1344,13 +1433,14 @@ def select_declared_binding(
 ) -> dict[str, Any] | None:
     """W2-RG02: evaluate the target binding's declared ``selection`` block (candidate route only).
 
-    Returns None, changing nothing, unless the authority is the candidate v2 authority (the named
-    pending-admission gate) and the binding declares a ``selection`` block. A manifest that fails
-    the resolved-manifest gate is left to lowering, which refuses it first. A declaration outside
-    the closed vocabulary is never a selection (``InvalidTargetBinding``); a path clause whose
-    declared ``otherwise`` applies refuses the binding (``TargetCapabilityInsufficient``).
+    Returns None, changing nothing, unless the authority's ImplementationIR contract carries public
+    surfaces (``@2``, or ``@3`` under its named pending-admission gate) and the binding declares a
+    ``selection`` block. A manifest that fails the resolved-manifest gate is left to lowering, which
+    refuses it first. A declaration outside the closed vocabulary is never a selection
+    (``InvalidTargetBinding``); a path clause whose declared ``otherwise`` applies refuses the
+    binding (``TargetCapabilityInsufficient``).
     """
-    if not authority.emits_v2:
+    if not authority.carries_public_surfaces:
         return None
     binding = authority.binding(binding_ref)
     if binding is None or "selection" not in binding:
@@ -1433,6 +1523,35 @@ class _RuleContext:
             + [(("adapter", a.get("adapter_ref")), a) for a in self.adapters()]
             + [(("root", f"{binding}#{COMPOSITION_ROOT_MAP}"), root)]
         )
+
+    def surfaces(self) -> list[dict]:
+        """The IR's public surfaces, for ``@3`` only: before it no surface carries behavior."""
+        if not self.authority.emits_v3:
+            return []
+        found = (self.ir.get("interfaces") or {}).get(PUBLIC_PROGRAMMATIC_SURFACES)
+        return [s for s in found or [] if isinstance(s, dict)]
+
+    def maps(self) -> Mapping[str, Any]:
+        binding_ref = (self.ir.get("target") or {}).get("binding_ref")
+        return (self.authority.binding(binding_ref) or {}).get("maps") or {}
+
+    def generable_surface(self, surface: Mapping[str, Any]) -> bool:
+        """Whether a surface's behavior contract supports generable and the binding realizes it."""
+        ref = surface.get(BEHAVIOR_CONTRACT_REF)
+        return (
+            isinstance(ref, str)
+            and ref in self.authority.behavior_contracts
+            and bool(self.maps().get(GENERATED_BEHAVIOR_MAP))
+        )
+
+    def unresolved_surfaces(self) -> list[Any]:
+        """The ids of the surfaces whose behavior contract does not support generable."""
+        return [
+            s.get("id")
+            for s in self.surfaces()
+            if s.get(BEHAVIOR_CONTRACT_REF) is not None
+            and not self.generable_surface(s)
+        ]
 
     def classification(self) -> dict[tuple[str, Any], Classification] | None:
         """The canonical classification for this IR's manifest and binding, or None if unbound."""
@@ -1556,7 +1675,8 @@ def _rule_public_surfaces(c: _RuleContext) -> Iterable[str]:
 
 
 def _rule_public_surface_entries(c: _RuleContext) -> Iterable[str]:
-    for entry in malformed_public_surfaces(c.manifest):
+    optional = c.authority.public_surface_keys[1]
+    for entry in malformed_public_surfaces(c.manifest, optional):
         yield f"public programmatic surface entry {entry.get('index')} is an unresolved realization: {entry}"
     for surface_id in repeated_public_surface_ids(c.manifest):
         yield f"public programmatic surface id {surface_id} is not unique"
@@ -1593,7 +1713,7 @@ def _rule_ports_adapters_exact(c: _RuleContext) -> Iterable[str]:
 
 
 def _rule_port_required(c: _RuleContext) -> Iterable[str]:
-    surfaces = c.authority.emits_v2
+    surfaces = c.authority.carries_public_surfaces
     required = required_ports(c.manifest, public_surfaces=surfaces)
     basis = (
         "adapters, actions and public surfaces" if surfaces else "adapters and actions"
@@ -1662,7 +1782,7 @@ def _rule_behavior_contract_admitted(c: _RuleContext) -> Iterable[str]:
         (a.get("behavior") or {}).get("behavior_contract_ref")
         for a in c.actions()
         if (a.get("behavior") or {}).get("disposition") == "generable"
-    ]
+    ] + [s[BEHAVIOR_CONTRACT_REF] for s in c.surfaces() if c.generable_surface(s)]
     listed = [e.get("ref") for e in _behavior_contract_entries(c)]
     for ref in generable:
         if ref not in c.authority.behavior_contracts:
@@ -1690,7 +1810,7 @@ def _rule_unresolved_listed(c: _RuleContext) -> Iterable[str]:
     listed = [u.get("obligation_ref") for u in entries]
     unresolved = [
         ref for ref, e in c.obligations() if e.get("disposition") == "unresolved"
-    ]
+    ] + c.unresolved_surfaces()
     if len(listed) != len(set(listed)):
         yield "an obligation is listed in unresolved more than once"
     if set(listed) != set(unresolved):
@@ -1830,6 +1950,133 @@ def _rule_reason_owner_only_on_consumer_owned(c: _RuleContext) -> Iterable[str]:
         yield "composition root carries reason or owner_ref but its disposition is not consumer_owned"
 
 
+# l9.schema/implementation-ir@3: what a surface, an inbound port and its adapter may be. A surface entry
+# carries no disposition, so its rules are judged by what the IR lists.
+
+
+def _unresolved_results(c: _RuleContext) -> dict[Any, Any]:
+    return {
+        u.get("obligation_ref"): u.get("result") for u in c.ir.get("unresolved") or []
+    }
+
+
+def _rule_surface_generable(c: _RuleContext) -> Iterable[str]:
+    listed = {e.get("ref") for e in _behavior_contract_entries(c)}
+    unresolved = _unresolved_results(c)
+    for surface in c.surfaces():
+        ref = surface.get(BEHAVIOR_CONTRACT_REF)
+        generated = ref in listed and surface.get("id") not in unresolved
+        if ref is not None and generated != c.generable_surface(surface):
+            yield (
+                f"{surface.get('id')}: recorded as {'' if generated else 'not '}generable against its "
+                "behavior contract and target binding"
+            )
+
+
+def _rule_surface_unresolved(c: _RuleContext) -> Iterable[str]:
+    unresolved = _unresolved_results(c)
+    for surface_id in c.unresolved_surfaces():
+        if surface_id not in unresolved:
+            yield f"{surface_id}: its behavior contract does not support generable and it is not unresolved"
+
+
+def _served(c: _RuleContext, port_ref: Any) -> list[tuple[str, Any, bool]]:
+    """(kind, id, generable) of every operation the IR's inbound port serves."""
+    contracts = {
+        ref
+        for p in c.ports()
+        if p.get("port_ref") == port_ref
+        for ref in p.get("contract_refs") or []
+    }
+    return [
+        (
+            "action",
+            a.get("action_ref"),
+            (a.get("behavior") or {}).get("disposition") == "generable",
+        )
+        for a in c.actions()
+        if a.get("inbound_port_ref") == port_ref
+    ] + [
+        ("surface", s.get("id"), c.generable_surface(s))
+        for s in c.surfaces()
+        if s.get("contract_ref") in contracts
+    ]
+
+
+def _inbound_entries(c: _RuleContext) -> Iterable[tuple[Any, dict, str, bool]]:
+    """(port ref, entry, map name, has a manifest implementation_ref) of inbound ports and adapters."""
+    inbound = {p.get("port_ref") for p in c.ports() if p.get("direction") == "inbound"}
+    declared = {
+        ("port", p.get("port_ref"))
+        for _, p in manifest_ports(c.manifest)
+        if p.get("implementation_ref") is not None
+    } | {
+        ("adapter", a.get("adapter_ref"))
+        for a in manifest_adapters(c.manifest)
+        if a.get("implementation_ref") is not None
+    }
+    for port in c.ports():
+        ref = port.get("port_ref")
+        if ref in inbound:
+            yield ref, port, GENERATED_INBOUND_PORT_MAP, ("port", ref) in declared
+    for adapter in c.adapters():
+        ref = adapter.get("realizes_port_ref")
+        if ref in inbound:
+            key = ("adapter", adapter.get("adapter_ref"))
+            yield ref, adapter, GENERATED_INBOUND_ADAPTER_MAP, key in declared
+
+
+def _rule_inbound_serves(c: _RuleContext) -> Iterable[str]:
+    actions = inbound_routes(c.manifest)
+    surfaces = _routed_surface_ids(c.manifest)
+    for port in c.ports():
+        ref = port.get("port_ref")
+        if port.get("direction") != "inbound":
+            continue
+        declared = {("action", a) for a, refs in actions.items() if ref in refs}
+        declared |= {("surface", s) for s, refs in surfaces if ref in refs}
+        if declared != {(kind, i) for kind, i, _ in _served(c, ref)}:
+            yield f"{ref}: does not serve exactly the operations the manifest routes to it"
+
+
+def _rule_inbound_generable(c: _RuleContext) -> Iterable[str]:
+    for port_ref, entry, name, declared in _inbound_entries(c):
+        served = _served(c, port_ref)
+        expected = (
+            bool(c.maps().get(name))
+            and bool(served)
+            and all(generable for _, _, generable in served)
+            and not declared
+        )
+        if (entry.get("disposition") == "generable") != expected:
+            yield (
+                f"{entry.get('adapter_ref') or port_ref}: disposition {entry.get('disposition')}, "
+                f"but it is {'' if expected else 'not '}generable by what it serves"
+            )
+
+
+def _rule_inbound_ambiguous(c: _RuleContext) -> Iterable[str]:
+    unresolved = _unresolved_results(c)
+    for port_ref, entry, _, declared in _inbound_entries(c):
+        served = _served(c, port_ref)
+        ref = entry.get("adapter_ref") or port_ref
+        if (
+            declared
+            and served
+            and all(generable for _, _, generable in served)
+            and unresolved.get(ref) not in ("ambiguous", "incompatible")
+        ):
+            yield f"{ref}: has an implementation_ref although every operation it serves is generable"
+
+
+def _rule_outbound_never_generable(c: _RuleContext) -> Iterable[str]:
+    inbound = {p.get("port_ref") for p in c.ports() if p.get("direction") == "inbound"}
+    for entry in c.ports() + c.adapters():
+        port_ref = entry.get("port_ref") or entry.get("realizes_port_ref")
+        if entry.get("disposition") == "generable" and port_ref not in inbound:
+            yield f"{entry.get('adapter_ref') or port_ref}: an outbound or extension obligation is generable"
+
+
 def _rule_provenance(c: _RuleContext) -> Iterable[str]:
     provenance, declared = (
         c.ir.get("provenance") or {},
@@ -1915,6 +2162,36 @@ V2_CONSUMER_OWNED_RULE_CHECKS: dict[str, RuleCheck] = {
 }
 
 
+# l9.schema/implementation-ir@3 (candidate, gate only): the v2 rules, one of them for the wider entry
+# shape, plus the rules of a public surface that names a behavior contract.
+V3_RULE_CHECKS: dict[str, RuleCheck] = {
+    **{
+        rule: check
+        for rule, check in V2_CONSUMER_OWNED_RULE_CHECKS.items()
+        if check is not _rule_public_surface_entries
+    },
+    "a_manifest_public_programmatic_surface_entry_lacking_id_capability_ref_or_contract_ref_or_carrying_any_key_other_than_those_and_behavior_contract_ref_is_an_unresolved_realization_and_is_never_lowered_truncated_or_completed": _rule_public_surface_entries,
+    "a_public_programmatic_surface_is_generable_exactly_when_its_behavior_contract_ref_supports_generable_and_the_selected_target_binding_maps_generated_behavior": _rule_surface_generable,
+    "a_public_programmatic_surface_whose_behavior_contract_ref_does_not_support_generable_is_listed_in_unresolved_by_its_id_and_is_never_realized_by_a_bound_implementation": _rule_surface_unresolved,
+    "an_inbound_port_serves_exactly_the_actions_that_name_it_and_the_public_programmatic_surfaces_whose_contract_ref_is_among_its_contract_refs_and_an_inbound_adapter_serves_what_its_port_serves": _rule_inbound_serves,
+    "an_inbound_port_or_its_adapter_is_generable_exactly_when_the_selected_target_binding_maps_a_generated_realization_for_it_and_it_serves_at_least_one_operation_and_every_operation_it_serves_is_generable_and_the_manifest_gives_it_no_implementation_ref": _rule_inbound_generable,
+    "an_inbound_port_or_its_adapter_with_a_manifest_implementation_ref_whose_every_served_operation_is_generable_is_ambiguous_and_listed_in_unresolved": _rule_inbound_ambiguous,
+    "an_outbound_or_extension_port_and_its_adapters_are_never_generable": _rule_outbound_never_generable,
+}
+
+
+def _rule_checks(authority: ImplementationAuthority) -> dict[str, RuleCheck]:
+    if authority.emits_v3:
+        return V3_RULE_CHECKS
+    if authority.emits_v2:
+        return (
+            V2_CONSUMER_OWNED_RULE_CHECKS
+            if authority.admits_consumer_owned_root
+            else V2_RULE_CHECKS
+        )
+    return RULE_CHECKS
+
+
 def implementation_ir_violations(
     ir: Any,
     *,
@@ -1934,16 +2211,8 @@ def implementation_ir_violations(
         return [{"rule": "shape", "detail": shape[0]}]
     context = _RuleContext(ir, manifest, resolved, authority, repo_root)
     violations = []
+    checks = _rule_checks(authority)
     for rule in authority.rules:
-        checks = (
-            (
-                V2_CONSUMER_OWNED_RULE_CHECKS
-                if authority.admits_consumer_owned_root
-                else V2_RULE_CHECKS
-            )
-            if authority.emits_v2
-            else RULE_CHECKS
-        )
         check = checks.get(rule)
         if check is None:
             violations.append(

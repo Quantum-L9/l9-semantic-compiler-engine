@@ -362,10 +362,11 @@ SUPPORTED_BEHAVIOR_KINDS: Mapping[str, str] = {}
 CANDIDATE_BEHAVIOR_KINDS: Mapping[str, str] = {
     "l9.behavior-contract/v1": "l9.binding/python-behavior@1"
 }
-# The text of each target binding whose generated behavior this module composes: the digest of its maps
-# and rules. The maps are prose, so a text that differs is refused until it is checked again here.
+# The text of each target binding whose generated behavior a lowering here composes (this module and
+# python_dependency): the digest of its maps and rules. The maps are prose, so a text that differs is refused until it is checked again here.
 IMPLEMENTED_BEHAVIOR_TARGETS: Mapping[str, str] = {
-    "l9.binding/python-gate-node@2": "sha256:62eb3ad20f893a4cf8dbd0520ef1221f4912c94776b607510e4e7d995c78bab5"
+    "l9.binding/python-gate-node@2": "sha256:62eb3ad20f893a4cf8dbd0520ef1221f4912c94776b607510e4e7d995c78bab5",
+    "l9.binding/python-dependency-package@2": "sha256:df58ec692544083a58a4cbf3002f5a2edeeb3b92d448ad62a676c276e22590e4",
 }
 # binding_catalog.yaml maps.behavior_context: the packet fields a behavior context may be read from.
 _PACKET_FIELDS = frozenset(
@@ -469,6 +470,22 @@ def binding_text_digest(binding: Mapping[str, Any]) -> str:
     return digest({"maps": binding.get("maps"), "rules": binding.get("rules")})
 
 
+def require_behavior_target(binding: Mapping[str, Any]) -> None:
+    """Refuse a target binding whose text for generated behavior is not the one implemented here."""
+    implemented = IMPLEMENTED_BEHAVIOR_TARGETS.get(str(binding.get("id")))
+    observed = binding_text_digest(binding)
+    if observed != implemented:
+        raise LoweringUnavailable(
+            "the target binding's maps and rules for generated behavior are not the ones this "
+            "lowering implements",
+            diagnostics={
+                "binding_ref": binding.get("id"),
+                "implemented": implemented,
+                "observed": observed,
+            },
+        )
+
+
 def _behavior_context(binding: Mapping[str, Any]) -> list[list[str]]:
     """``maps.behavior_context`` as [context field, packet field], each a field this lowering reads."""
     declared = (binding.get("maps") or {}).get("behavior_context")
@@ -522,18 +539,7 @@ def _behavior_payload(
     generated_inbound: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
     """What the composition root needs of the generated behaviors: names, contracts and called ports."""
-    implemented = IMPLEMENTED_BEHAVIOR_TARGETS.get(str(binding.get("id")))
-    observed = binding_text_digest(binding)
-    if observed != implemented:
-        raise LoweringUnavailable(
-            "the target binding's maps and rules for generated behavior are not the ones this "
-            "lowering implements",
-            diagnostics={
-                "binding_ref": binding.get("id"),
-                "implemented": implemented,
-                "observed": observed,
-            },
-        )
+    require_behavior_target(binding)
     lowered = [
         dict(behaviors[a["action_ref"]])
         for a in actions

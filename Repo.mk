@@ -65,12 +65,20 @@ REPO_TEST_SLOW += tests/test_born_dependency_phases.py
 REPO_TEST_SLOW += tests/test_born_node_phases.py
 # Expense, 24.4 s: end-to-end product: catalog-declared provenance over compiled products.
 REPO_TEST_SLOW += tests/test_composition_provenance.py
+# Expense, 85 s: repo-contracts, node-build and birth-closure of the State specimen, once per malformed declaration; the check itself is in tests/test_declared_shapes.py.
+REPO_TEST_SLOW += tests/test_declared_shapes_commands.py
 # Expense, 49.4 s: dependency closure: birth-closure through the CLI on a synthetic dependency product, one product compile per case.
 REPO_TEST_SLOW += tests/test_dependency_closure.py
 # External runtime: loads and executes the compiled dependency closure with l9-conformance (L9_CONFORMANCE_PYTHON); skips without it, 16.5 s when provisioned.
 REPO_TEST_SLOW += tests/test_dependency_closure_runner.py
 # Expense, 18 s: json-schema-2 candidate: every damaged keyword of two specimens and fixed-seed random documents; the short cases of each are in tests/test_enforcing_json_schema.py.
 REPO_TEST_SLOW += tests/test_enforcing_json_schema_sweep.py
+# Expense, 11 s: dependency closure: birth-closure of a package with generated behavior; three cases also need a Foundation object store (L9_CANDIDATE_AUTHORITY_ROOT) and skip without it.
+REPO_TEST_SLOW += tests/test_generated_behavior_closure.py
+# External runtime: generated behavior judged by l9-conformance (L9_CONFORMANCE_PYTHON; the dependency cases also need L9_CANDIDATE_AUTHORITY_ROOT); skips without it, 27 s when provisioned.
+REPO_TEST_SLOW += tests/test_generated_behavior_conformance.py
+# Expense, 70 s: dependency package: generated public surfaces built, installed and called; most cases also need a Foundation object store (L9_CANDIDATE_AUTHORITY_ROOT) and skip without it.
+REPO_TEST_SLOW += tests/test_generated_behavior_dependency.py
 # Expense, 51.3 s: node-birth: Gate Nodes with generated behavior compiled end to end; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_generated_behavior_node.py
 # Expense, 14.2 s: node-birth: conformance harness roots over generated nodes.
@@ -79,6 +87,8 @@ REPO_TEST_SLOW += tests/test_harness_roots.py
 REPO_TEST_SLOW += tests/test_implementation.py
 # Expense, 38 s: json-schema-2 candidate: every nesting at 256 levels and the documents that used to outgrow the self-check; one short case of each is in tests/test_json_schema_2_candidate.py and tests/test_enforcing_json_schema.py.
 REPO_TEST_SLOW += tests/test_json_schema_2_bounds.py
+# Expense, 20 s: target-binding selection through the four build commands: one product compile per refusal.
+REPO_TEST_SLOW += tests/test_named_target_binding.py
 # Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_node_birth.py
 # Expense, 6.2 s: node-birth: distribution pyproject over generated nodes.
@@ -193,6 +203,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_conformance_stages.py \
 		tests/test_content_to_record_specimen.py \
 		tests/test_core.py \
+		tests/test_declared_shapes.py \
 		tests/test_declared_sources.py \
 		tests/test_dependency_realization_seam.py \
 		tests/test_driver_factory.py \
@@ -276,11 +287,13 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_scu_w2_rg06_repository_projection.py \
 		tests/test_seeds.py \
 		tests/test_selfhost.py \
+		tests/test_stage13_declaration_shape.py \
 		tests/test_structural_requirements.py \
 		tests/test_suite_baseline.py \
 		tests/test_target_contract_index.py \
 		tests/test_tooling_profile.py \
 		tests/test_topology_provider_inputs.py \
+		tests/test_trailing_line_feed.py \
 		tests/test_w2_3_structure_realized.py \
 		tests/test_w2_rg03_distribution_plan.py \
 		tests/test_w2_rg08_witness_local_call.py \

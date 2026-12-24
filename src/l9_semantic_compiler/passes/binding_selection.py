@@ -22,7 +22,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from ..engine.errors import AmbiguousSemantics, UnresolvedReference
+from ..engine.errors import (
+    AmbiguousSemantics,
+    TargetBindingMissing,
+    UnresolvedReference,
+)
 from ..product.compiler import ImplementationAuthority
 from .implementation import NAMED_ONLY_RULE
 
@@ -59,6 +63,94 @@ def applicable_bindings(
         if applies_to.get("product_kind") == product_kind:
             found.append(dict(entry))
     return found
+
+
+def named_target_bindings(authority: ImplementationAuthority, named: Any) -> list[str]:
+    """The bindings lowering an ImplementationIR that the product names, in its order.
+
+    *named* is the topology's ``build.target_binding_refs``. A name the catalog does not hold is
+    refused: no other binding is ever used in its place. An entry that is no text names nothing here;
+    the resolved-manifest gate refuses the topology that states it.
+    """
+    entries = named if isinstance(named, list) else []
+    refs = list(dict.fromkeys(ref for ref in entries if isinstance(ref, str)))
+    missing = [ref for ref in refs if authority.binding(ref) is None]
+    if missing:
+        raise TargetBindingMissing(
+            "the product names a target binding the binding catalog does not hold",
+            diagnostics={
+                "field": "build.target_binding_refs",
+                "binding_refs": missing,
+                "revision": authority.revision,
+            },
+        )
+    return [
+        ref
+        for ref in refs
+        if (authority.binding(ref) or {}).get("source_ir") == "implementation_ir"
+    ]
+
+
+def product_target_binding(
+    authority: ImplementationAuthority,
+    product_kind: Any,
+    named: Any,
+    explicit: str | None = None,
+) -> dict[str, Any]:
+    """The target binding of one build, and why: the one rule of every command (docs/adr/0020).
+
+    It is the caller's *explicit* one, else the only applicable one, else the one the product names. What
+    the product names (*named*) is judged in each case:
+
+    * a name the catalog does not hold is refused. A catalog without any binding for the kind keeps the
+      refusal of :func:`select_target_binding`, which says since when there is one;
+    * a binding that states :data:`.implementation.NAMED_ONLY_RULE` is chosen only by its name. Where one is
+      chosen or named, the product must name no other binding than the chosen one.
+
+    Whether two other bindings fit together is left to the chosen one's own predicate at Stage 15, and an
+    explicit binding the catalog does not hold to the stage that uses it.
+    """
+    chosen = (
+        select_target_binding(authority, product_kind)
+        if explicit is None
+        else {"binding": explicit, "selection": "explicit"}
+    )
+    try:
+        refs = named_target_bindings(authority, named)
+    except TargetBindingMissing:
+        if not applicable_bindings(authority, product_kind):
+            select_target_binding(authority, product_kind)
+        raise
+    if not any(_named_only(authority, ref) for ref in (*refs, chosen["binding"])):
+        return chosen
+    if explicit is None and len(refs) == 1:
+        chosen = {
+            "binding": refs[0],
+            "selection": "named_by_the_product",
+            "product_kind": product_kind,
+            "catalog_revision": authority.revision,
+            "candidates": refs,
+        }
+    if refs and refs != [chosen["binding"]]:
+        diagnostics: dict[str, Any] = {
+            "field": "build.target_binding_refs",
+            "product_kind": product_kind,
+            "candidates": sorted(refs),
+            "revision": authority.revision,
+        }
+        if explicit is not None:
+            diagnostics["target_binding"] = explicit
+        raise AmbiguousSemantics(
+            "the product names several target bindings; name exactly one"
+            if explicit is None
+            else "the product does not name exactly the target binding it is built under",
+            diagnostics=diagnostics,
+        )
+    return chosen
+
+
+def _named_only(authority: ImplementationAuthority, ref: Any) -> bool:
+    return NAMED_ONLY_RULE in ((authority.binding(ref) or {}).get("rules") or ())
 
 
 def resolve_target_binding(
@@ -120,6 +212,8 @@ def select_target_binding(
 
 __all__ = [
     "applicable_bindings",
+    "named_target_bindings",
+    "product_target_binding",
     "resolve_target_binding",
     "select_target_binding",
 ]

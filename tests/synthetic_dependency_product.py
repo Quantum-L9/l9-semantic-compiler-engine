@@ -13,7 +13,7 @@ import copy
 import hashlib
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -123,9 +123,12 @@ def _dump(path: Path, document: Any) -> None:
 
 
 def _profile_store(
-    root: Path, fixture_digest: str, product_ref: str, edit: Edit | None
+    root: Path,
+    fixture_digest: str,
+    product_ref: str,
+    law: dict[str, Any],
+    edit: Edit | None,
 ) -> tuple[Path, str]:
-    law = yaml.safe_load((FIXTURE / "conformance/invariants.yaml").read_text())
     profile: dict[str, Any] = {
         "schema": "l9-conformance/fixture-profile@1",
         "id": PROFILE,
@@ -194,9 +197,13 @@ def write_product(
     workflow: Edit | None = None,
     profile: Edit | None = None,
     source: Callable[[Path], None] | None = None,
+    laws: Sequence[dict[str, Any]] = (),
     bind_profile: bool = True,
 ) -> Product:
-    """Write, lock and commit the synthetic product under *base*; edits run before any digest."""
+    """Write, lock and commit the synthetic product under *base*; edits run before any digest.
+
+    *laws* are further invariants of the product, beside the ones its fixture states.
+    """
     root = base / "product"
     root.mkdir(parents=True)
     shutil.copytree(FIXTURE / "src", root / "src")
@@ -206,9 +213,12 @@ def write_product(
         source(root)
 
     invariants = (FIXTURE / "conformance/invariants.yaml").read_bytes()
+    law = yaml.safe_load(invariants)
+    if laws:
+        law["invariants"] += laws
+        invariants = yaml.safe_dump(law, sort_keys=False).encode()
     (root / "conformance").mkdir()
     (root / "conformance/invariants.yaml").write_bytes(invariants)
-    law = yaml.safe_load(invariants)
     document = yaml.safe_load(
         (FIXTURE / "conformance/fixture-cases.yaml").read_text("utf-8")
     )
@@ -294,7 +304,7 @@ def write_product(
     ]
     if bind_profile:
         product.catalog, revision = _profile_store(
-            base / "conformance-owner", fixture_digest, t["product"]["id"], profile
+            base / "conformance-owner", fixture_digest, t["product"]["id"], law, profile
         )
         lock += [
             "--conformance-root",

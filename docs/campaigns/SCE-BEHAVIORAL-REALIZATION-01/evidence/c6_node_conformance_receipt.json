@@ -1,0 +1,311 @@
+{
+ "schema": "l9-conformance/conformance-receipt@1",
+ "receipt_type": "l9.receipt/conformance@1",
+ "exact_subject_ref": {
+  "product_ref": "example.slots",
+  "node_artifact": {
+   "manifest_schema": "l9.semantic-compiler.node-artifact-manifest/v1",
+   "manifest_digest": "sha256:70279cabb4ccfc34c3b946c4e99d51bab3e33d66052205db799a133b1e6fd7ff",
+   "files": [
+    {
+     "path": ".l9/architecture.yaml",
+     "sha256": "sha256:403eee846ce722dd3cbec05874f0170efd3d6031acea0fbd1721e46594094eed"
+    },
+    {
+     "path": ".l9/ci.json",
+     "sha256": "sha256:7e74fa2a3247ff0d175f8343f62492cf3e2c81691373236cd12fd0fa31756a2c"
+    },
+    {
+     "path": ".l9/gate-registration.json",
+     "sha256": "sha256:574dc0ca8e90360a9f8a3bd41ee0b1221451f6f77a77c1f21761b4886c76d9e1"
+    },
+    {
+     "path": ".l9/node-runtime.json",
+     "sha256": "sha256:497374a8addbca09eca5f309298226eeabe1c4332bfbfacd01602e7258cfd406"
+    },
+    {
+     "path": ".l9/ownership.yaml",
+     "sha256": "sha256:3af50491667660fa2b2146c6055e356c2c958fc7a59bf8a4803ddc3a89207de6"
+    },
+    {
+     "path": ".l9/repo-contracts.json",
+     "sha256": "sha256:c62df42212511cd3f0a31df08751bd68a8118dd06c97661c12c3ce124c4cba66"
+    },
+    {
+     "path": "AGENTS.md",
+     "sha256": "sha256:f8e7293958983677d85b4d440778d25b23b7551c9318aaf03fbd9620c30cf0b0"
+    },
+    {
+     "path": "ARCHITECTURE.md",
+     "sha256": "sha256:dd9a311c7e6a09482ed6d74d9891be28877f4e24e084944967cfcfcb0ad048cb"
+    },
+    {
+     "path": "README.md",
+     "sha256": "sha256:9e3e829ada90212c9cdce1f131638c3d8955ac0672fb03a039a759d03abf3723"
+    },
+    {
+     "path": "Repo.mk",
+     "sha256": "sha256:4f50a69686b5ffe880fad96b61fc8aa5724399416b4ee0d27b5927e2762d373a"
+    },
+    {
+     "path": "evidence/artifact-manifest.yaml",
+     "sha256": "sha256:115576c23dee034f586ad809e8e25ec658cea5f010faf578ac9a3983a9cec63a"
+    },
+    {
+     "path": "evidence/compilation-receipt.yaml",
+     "sha256": "sha256:31bd856a138f5152e200829f563d517a67d903dd44c18ce1f28831f8ced0e77a"
+    },
+    {
+     "path": "llm.txt",
+     "sha256": "sha256:b79720d2f52e4e9d1bd1be1ab2b2070f05f24aab8e4f0799d5e50a957ec3ca31"
+    },
+    {
+     "path": "pyproject.toml",
+     "sha256": "sha256:57a9dd2a6744297c7404b3971aecd08941e0a83bb618165d896faaa3b0e01ce8"
+    },
+    {
+     "path": "src/example_slots/__init__.py",
+     "sha256": "sha256:96192e1f506982e07f53a06862bf5dcc40b270e2dfc094e06e6abaf2e87575a6"
+    },
+    {
+     "path": "src/example_slots/adapters.py",
+     "sha256": "sha256:f26ac597d7284db58870db44aa611f789d3b88fc464be8950d761a41b72431ee"
+    },
+    {
+     "path": "src/example_slots/ports.py",
+     "sha256": "sha256:5b72aff06160613ad815487d58c8b31f465e86eb3604752924bb8a00a79429a4"
+    },
+    {
+     "path": "src/example_slots_node/__init__.py",
+     "sha256": "sha256:ceda0664bf78d24777a62eff2ebc0d7c480b52659dedadaf76386ea89213f39c"
+    },
+    {
+     "path": "src/example_slots_node/asgi.py",
+     "sha256": "sha256:cece8b7c0b2bb9669afda951379b74d07cee3d715423ae90e64422dfe297ab1e"
+    },
+    {
+     "path": "src/example_slots_node/behavior_slot_reconcile.py",
+     "sha256": "sha256:46924f36e348592f6bb3930253ad8f7000924e0fc3d1455524d92a796c9c04e3"
+    },
+    {
+     "path": "src/example_slots_node/behavior_slot_revise.py",
+     "sha256": "sha256:fb0a62e699d97a82ecf85bdcec0f8faded049990ce018f3a53ceb66f42ff79f9"
+    },
+    {
+     "path": "src/example_slots_node/composition.py",
+     "sha256": "sha256:54747fe1f6f2c22d7e13e3af74a04a5caa0489fab50cbda2b4c0b6fb7d60ede3"
+    }
+   ],
+   "compilation_receipt": {
+    "receipt_identity": "l9.receipt-instance/b335882c06d136b5b5965313a718e79424a16e1b21b03dd5ca8128440b6119d9",
+    "receipt_digest": "sha256:8a0b186584aa07a878f73ee327f7d9bf60753c39e05845e8f2441e5a93fe0b14"
+   }
+  },
+  "implementation": {
+   "source_revision": "example/slots@1111111111111111111111111111111111111111",
+   "source_revision_basis": "caller_supplied",
+   "bound_source_digest": "sha256:98daaab7d1df80c17133050a89ef1a6a76c6d04ae9cb7b1cd71dbc39391344aa"
+  }
+ },
+ "claim": "The exact subject was executed against the exact bound conformance closure and produced the recorded per-obligation outcomes. This receipt does not admit, authorize, or publish the subject.",
+ "governing_coordinates": {
+  "canonical_authority": {
+   "repository": "Quantum-L9/.github",
+   "revision": "31b4f4f699becb1437b4804c308650bbad60c00e",
+   "admitted": false
+  },
+  "semantic_source_digests": [
+   {
+    "ref": "l9.conformance-ir/v1",
+    "digest": "sha256:d944cd322867327198671abc6ff302d132929d2f9fde56f21fe49816b207a8d6"
+   },
+   {
+    "ref": "l9.fixture-ir/v1",
+    "digest": "sha256:8d9443ba1222171c06464af7279081e19f79be5e0ce2e172e22c08e18dff4a14"
+   },
+   {
+    "ref": "l9.harness-surface/v1",
+    "digest": "sha256:e7182acefd2d28b25bf057b70a3c034c3be5bff22c86bc0ca919d5737a0efe7b"
+   }
+  ],
+  "conformance_ir": {
+   "ref": "l9.conformance-ir/v1",
+   "digest": "sha256:bf9baf36d5f37e297bf75699d8f703542b28d4b480366b07005728f99457071f",
+   "semantic_digest": "sha256:b59dfa9e6f796e7f1d77a21204d378a7b8023ccb7b74f36b4d025eef40a1f06f"
+  },
+  "fixture_ir": {
+   "ref": "l9.fixture-ir/v1",
+   "digest": "sha256:1b5b95427ccb0b2a6de4ecb208d01e9adbf5f36ddb9b7746601595835b777528",
+   "semantic_digest": "sha256:f11f1bdaccbb09f7995d4ba262567f0ef246a9cf1e9e08c43464f7f0631c7262"
+  },
+  "rendered_suite": {
+   "digest": "sha256:ab74f0c060836e855fe8f4130edf359041e64ddeaf922c0f0363a3b46d530f4f",
+   "files": [
+    {
+     "path": "conftest.py",
+     "sha256": "sha256:0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544"
+    },
+    {
+     "path": "l9_conformance_cases.json",
+     "sha256": "sha256:aed22933b98ff858f4f16200127b9513399221b1387d3d0fe214a6de80547549"
+    },
+    {
+     "path": "l9_conformance_eval.py",
+     "sha256": "sha256:004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
+    },
+    {
+     "path": "test_l9_conformance.py",
+     "sha256": "sha256:b96bcee76848fbebc21198ece8519c1021ecd384ff4aa5041c7bf923b675aec5"
+    }
+   ]
+  },
+  "profiles": [],
+  "harness": {
+   "source_revision": "example/slots@1111111111111111111111111111111111111111",
+   "source_revision_basis": "caller_supplied",
+   "root": "src/example_slots_conformance",
+   "driver_ref": "example_slots_conformance.driver:create_driver",
+   "digest": "sha256:16fdf208cd0ad220fe067989c72b815637a3de400b7702a8ead814a769e63078",
+   "files": [
+    {
+     "path": "src/example_slots_conformance/__init__.py",
+     "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+     "path": "src/example_slots_conformance/driver.py",
+     "sha256": "sha256:5edf7a1583e25430d332bd22b438c73d636e4af5811f99d4b9501459668518cb"
+    },
+    {
+     "path": "conformance/harness-surface.yaml",
+     "sha256": "sha256:e1ea98e82520c196daee17d5e297bce215862a9bab747e964acb397eb3edb830"
+    }
+   ]
+  },
+  "conformance_closure": {
+   "schema": "l9.conformance-closure/v1",
+   "digest": "sha256:0b6feded570a180c226ca44fa945979027f742224571fb30f6d08fd5f0bf9119",
+   "suite_binding": "pytest/v2",
+   "authority_status": "candidate_not_admitted",
+   "product_manifest_closure_digest": "sha256:7dcb573d6145aa9c6601578c35604c9ea4cf8b34d115b8887e863b782fb8e6f4",
+   "compiler": {
+    "name": "l9-semantic-compiler",
+    "version": "0.23.0"
+   }
+  }
+ },
+ "observation_or_outcome": {
+  "obligations": [
+   {
+    "obligation_id": "obl.SLOT-ONCE-001",
+    "verification_class": "fixture_replay",
+    "required": true,
+    "verdict": "pass",
+    "cases": [
+     {
+      "case_id": "revise.commits_once",
+      "verdict": "pass",
+      "detail": "outcome record: pass",
+      "record_digest": "sha256:2f5778675c1ebe35aeec20799412f418f72ff6741b4bc89e191621a1390cd293"
+     }
+    ],
+    "governing_laws": [
+     {
+      "law_ref": "SLOT-ONCE-001",
+      "verification_class": "fixture_replay"
+     }
+    ]
+   },
+   {
+    "obligation_id": "obl.SLOT-REVISION-001",
+    "verification_class": "fixture_replay",
+    "required": true,
+    "verdict": "pass",
+    "cases": [
+     {
+      "case_id": "revise.refuses_another_revision",
+      "verdict": "pass",
+      "detail": "outcome record: pass",
+      "record_digest": "sha256:cfe2d2357ffd7ae807d86170b49152880d92edcf74e0359d64cafba53905b4bd"
+     }
+    ],
+    "governing_laws": [
+     {
+      "law_ref": "SLOT-REVISION-001",
+      "verification_class": "fixture_replay"
+     }
+    ]
+   },
+   {
+    "obligation_id": "obl.SLOT-RECONCILE-001",
+    "verification_class": "fixture_replay",
+    "required": true,
+    "verdict": "pass",
+    "cases": [
+     {
+      "case_id": "reconcile.reports_what_is_undecided",
+      "verdict": "pass",
+      "detail": "outcome record: pass",
+      "record_digest": "sha256:e2cea26c5e2c31c5d6e425ae916dc5510280b82e7b1e26d92bc77318a725952c"
+     }
+    ],
+    "governing_laws": [
+     {
+      "law_ref": "SLOT-RECONCILE-001",
+      "verification_class": "fixture_replay"
+     }
+    ]
+   }
+  ],
+  "overall_verdict": "pass",
+  "birth_gate": {
+   "birth_passable": true,
+   "reasons": [],
+   "open_evidence_obligations": [],
+   "rule": "birth_passable iff no obligation is fail or error and every unresolved obligation is governed only by laws whose law_index verification_class is static_inspection or external_runtime_evidence; those remain unresolved and are open evidence obligations"
+  }
+ },
+ "verification_basis": {
+  "isolation": {
+   "requested": "fresh_subject_per_case",
+   "achieved": "fresh_tempdir_fresh_process_scrubbed_env",
+   "level": "process",
+   "network": "best_effort_unrestricted",
+   "limitations": [
+    "no container, network namespace, or filesystem sandbox",
+    "network is not blocked; proxy and credential environment variables are not passed to cases"
+   ]
+  },
+  "case_records": [
+   {
+    "case_id": "revise.commits_once",
+    "exit_code": 0,
+    "junit_digest": "sha256:2f5778675c1ebe35aeec20799412f418f72ff6741b4bc89e191621a1390cd293"
+   },
+   {
+    "case_id": "revise.refuses_another_revision",
+    "exit_code": 0,
+    "junit_digest": "sha256:cfe2d2357ffd7ae807d86170b49152880d92edcf74e0359d64cafba53905b4bd"
+   },
+   {
+    "case_id": "reconcile.reports_what_is_undecided",
+    "exit_code": 0,
+    "junit_digest": "sha256:e2cea26c5e2c31c5d6e425ae916dc5510280b82e7b1e26d92bc77318a725952c"
+   }
+  ],
+  "reproduction": "test"
+ },
+ "producer_identity": {
+  "runner": "l9-conformance/runner",
+  "version": "0.3.1",
+  "code_digest": "sha256:5d24ac068bf27a47c9b219be7bda1e4c60819baef7707bbf42b02246439c3503"
+ },
+ "evidence_grade": "candidate_authority_rehearsal",
+ "authority": {
+  "grants_semantic_authority": false,
+  "grants_execution_authority": false,
+  "is_admission": false
+ },
+ "emitted_at": "2026-12-23T04:47:09Z",
+ "receipt_digest": "sha256:22656a988e91b19605d574cffa8e941c2d02fce18de6aeef323b615e57af0db3",
+ "receipt_identity": "l9-conformance/receipt:sha256:22656a988e91b19605d574cffa8e941c2d02fce18de6aeef323b615e57af0db3"
+}

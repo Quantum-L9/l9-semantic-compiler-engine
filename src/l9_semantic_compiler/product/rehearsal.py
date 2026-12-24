@@ -45,6 +45,7 @@ from ..passes.conformance_ir import (
     derive_conformance_ir,
     obligation_verdict,
 )
+from ..passes.declared_shapes import require_action_fields
 from ..passes.declared_sources import (
     coordinate_contract_index,
     resolve_declared_source,
@@ -585,6 +586,7 @@ def rehearse(
     if file_refusals or surface is None:
         return record
 
+    require_action_fields(manifest)
     actions = [a["id"] for a in (manifest.get("interfaces") or {}).get("actions") or []]
     surface_schema: Mapping[str, Any] = schemas["harness_surface"]
     if (

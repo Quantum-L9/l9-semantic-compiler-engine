@@ -401,6 +401,23 @@ def test_every_obligation_of_the_bound_profile_is_in_the_conformance_ir(
     assert {sources[ref] for ref in sdp.LAWS} == {sdp.INVARIANTS_REF}
 
 
+@pytest.mark.parametrize("value", [7, True, "x", {"id": "tally"}, ["tally"], [None]])
+def test_surfaces_that_are_no_list_of_mappings_are_a_refusal(
+    tmp_path, capsys, store, value
+):
+    """The manifest gate refuses the product as well; this says which field is wrong."""
+
+    def topology(t: dict[str, Any]) -> None:
+        surfaces = t["interfaces"]["public_programmatic_surfaces"]
+        t["interfaces"]["public_programmatic_surfaces"] = (
+            [*surfaces, *value] if isinstance(value, list) else value
+        )
+
+    product = sdp.write_product(tmp_path, store, topology=topology)
+    codes = {code for _, code, _ in _refusals(capsys, product, store, tmp_path / "out")}
+    assert "public_surface_malformed" in codes
+
+
 def test_two_runs_are_byte_identical(tmp_path, capsys, store):
     product = sdp.write_product(tmp_path, store)
     for name in ("a", "b"):

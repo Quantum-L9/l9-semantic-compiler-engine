@@ -53,6 +53,7 @@ from ..repo_contracts import (
     compiled_document_entries,
     contract_entries,
 )
+from .declared_shapes import says_nothing
 from .node_distribution import requirement_module
 from .node_docs import (
     COMPILED_DOCUMENT_FILES,
@@ -340,8 +341,9 @@ def resolve_node_runtime(
                     implementation_ref=adapter["implementation_ref"],
                     call=target["coordinate"],
                 )
-        args = raw.get("args") or []
-        kwargs = raw.get("kwargs") or {}
+        args, kwargs = raw.get("args"), raw.get("kwargs")
+        args = [] if says_nothing(args) else args
+        kwargs = {} if says_nothing(kwargs) else kwargs
         if not isinstance(args, list) or not isinstance(kwargs, Mapping):
             raise _refuse("args must be a list and kwargs a mapping", field)
         misread = misread_names(kwargs)

@@ -37,6 +37,7 @@ from importlib import resources
 from typing import Any
 
 from ..engine.errors import RenderFailed, UnresolvedReference
+from .declared_shapes import says_nothing
 from .node_birth import SDK_PORT_DEFAULT
 
 DEPLOYMENT_FILE = ".l9/deployment.yaml"
@@ -305,7 +306,9 @@ def declared_deployment(repository: Mapping[str, Any]) -> dict[str, Any] | None:
             raise _refuse(
                 f"deployment.{key} must be a non-empty string", f"deployment.{key}"
             )
-    environment = declared.get("environment") or {}
+    environment = declared.get("environment")
+    if says_nothing(environment):
+        environment = {}
     if not isinstance(environment, Mapping) or not all(
         isinstance(k, str) and _ENV_NAME.fullmatch(k) and isinstance(v, str) and v
         for k, v in environment.items()

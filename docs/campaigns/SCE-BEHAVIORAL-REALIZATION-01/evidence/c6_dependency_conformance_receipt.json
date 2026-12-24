@@ -1,0 +1,362 @@
+{
+ "schema": "l9-conformance/conformance-receipt@3",
+ "receipt_type": "l9.receipt/conformance@1",
+ "exact_subject_ref": {
+  "product_ref": "l9.semantic-compiler",
+  "subject": {
+   "kind": "dependency",
+   "manifest_schema": "l9-conformance/source-subject-manifest@0",
+   "manifest_digest": "sha256:257928f1387ef85ce9b89931300c867d0947be501f93808e8af4a5f2a1ea4cff",
+   "files": [
+    {
+     "path": "synthetic_tally/__init__.py",
+     "sha256": "sha256:a913d6fc2b81756e369d5f68fa36620683333f62942e714297688fc121382815"
+    },
+    {
+     "path": "synthetic_tally/api.py",
+     "sha256": "sha256:822b88339fc8c14fd145d20ca2e89f39963f20327dd90f4af36ec800e2b65d06"
+    },
+    {
+     "path": "synthetic_tally/behavior_bump_counter.py",
+     "sha256": "sha256:712dd4e43daa741675c223e2fbe65f261775c462f055c47d572ef669bb4c91ca"
+    },
+    {
+     "path": "synthetic_tally/behavior_coverage_judge.py",
+     "sha256": "sha256:57a1893f69ec7040972f4e5cb5aa7fa8cb85a33a28853673481e942c6c932829"
+    },
+    {
+     "path": "synthetic_tally/calls.py",
+     "sha256": "sha256:e0f0d1241528361c87ebb15e490a4375f35d14c2cacd23eccd03d4e9ce016d38"
+    },
+    {
+     "path": "synthetic_tally/core/__init__.py",
+     "sha256": "sha256:286e0b33dcd6fed0182a9c0d88d5cbe6d3d752bbe884abf4c0858402bfceb4a3"
+    },
+    {
+     "path": "synthetic_tally/core/counters.py",
+     "sha256": "sha256:b16ec6fff1df3aa259d0d7091e28ce042d64b4574cfad32a5e91a52709c94e87"
+    },
+    {
+     "path": "synthetic_tally/core/service.py",
+     "sha256": "sha256:2d2ec96b113cf65d1bdced1d124debae10f8b7eb2cdbe6b69a258296f66f864f"
+    }
+   ],
+   "packages": [
+    "synthetic_tally"
+   ]
+  },
+  "implementation": {
+   "source_revision": "Quantum-L9/l9-semantic-compiler@d5bcc19986364f83f227cc894516c895dd8d633f",
+   "source_revision_basis": "caller_supplied",
+   "bound_source_digest": "sha256:284a208dbaf14b0efc35da49b415e8ef4b893c9e2cc37cd4b16a55037928ae4d"
+  }
+ },
+ "claim": "The exact subject was executed against the exact bound conformance closure and produced the recorded per-obligation outcomes. This receipt does not admit, authorize, or publish the subject.",
+ "governing_coordinates": {
+  "canonical_authority": {
+   "repository": "Quantum-L9/.github",
+   "revision": "218057b03a76f7af51cf51f5cc647831b1de772e",
+   "admitted": false
+  },
+  "semantic_source_digests": [
+   {
+    "ref": "l9.conformance-ir/v1",
+    "digest": "sha256:d944cd322867327198671abc6ff302d132929d2f9fde56f21fe49816b207a8d6"
+   },
+   {
+    "ref": "l9.fixture-ir/v1",
+    "digest": "sha256:8d9443ba1222171c06464af7279081e19f79be5e0ce2e172e22c08e18dff4a14"
+   }
+  ],
+  "conformance_ir": {
+   "ref": "l9.conformance-ir/v1",
+   "digest": "sha256:3780684939e9a54cf3415f6bb94c4841b7beb957546f56ea22cf8c9bf4a0ae58",
+   "semantic_digest": "sha256:3ead211fdab6d7577586f13348bc51e103ff4579d4e3abc7617a9837aae8eb33"
+  },
+  "fixture_ir": {
+   "ref": "l9.fixture-ir/v1",
+   "digest": "sha256:fc433283a303f16e201227cabaa2b18d2dd089482d76ae25cc6b06dbfde03ee3",
+   "semantic_digest": "sha256:9f2459917a5f891f54adcfd54f1e6d9176b509dfb15e78a4465c59ab80fda558"
+  },
+  "rendered_suite": {
+   "digest": "sha256:30ba4797dd5e4fc82752f7d773c6d7ab329bdc88c743d9221e075a433fc0d409",
+   "files": [
+    {
+     "path": "l9_local_call_cases.json",
+     "sha256": "sha256:315ea57412209f80ac439ea03a4ff8cf6cc2b52b919f8be27c80f7c8c5e6c11f"
+    }
+   ]
+  },
+  "profiles": [
+   {
+    "ref": "l9.fixture-profile/synthetic-dependency-core@0",
+    "digest": "sha256:56572756e79a74795e3a674255a1b6465a5ff053e36ede8872a6462d7a2b19b0"
+   }
+  ],
+  "conformance_closure": {
+   "schema": "l9.conformance-closure/v2",
+   "digest": "sha256:2cdb44c11baffba5de37a84d9b1975114f7d2a1b18abfeb2c7e8a532140ac2b9",
+   "suite_binding": "local-call/v2",
+   "authority_status": "candidate_not_admitted",
+   "product_manifest_closure_digest": "sha256:e39c5c0c34cd3a0ca411a3355857f10f421f93a2ddca994506d1b59e9e07a9ac",
+   "compiler": {
+    "name": "l9-semantic-compiler",
+    "version": "0.23.0"
+   }
+  },
+  "suite_executor": {
+   "binding": "local-call/v2",
+   "digest": "sha256:a81013b833ecbb27042736c0d0cf47f9f16116794b5e6a831684787ccc16188d",
+   "files": [
+    {
+     "path": "test_l9_local_call.py",
+     "sha256": "sha256:f008ab3aa88bf8b5d24d98db4d84fc3d413502ded297a9c2a133301710375342"
+    }
+   ]
+  },
+  "profile_coverage": [
+   {
+    "ref": "l9.fixture-profile/synthetic-dependency-core@0",
+    "declared_obligations": 7,
+    "law_refs": [
+     "TALLY-SUM-001",
+     "TALLY-RESUME-001",
+     "TALLY-REJECT-001",
+     "JUDGE-MISSING-FIRST-001",
+     "BUMP-ONCE-001",
+     "l9.product-kinds/global@1#kinds.dependency.forbidden.implicit_gate_registration",
+     "l9.product-kinds/global@1#kinds.dependency.requires.installable_artifact"
+    ],
+    "product_fixture_set": {
+     "ref": "urn:synthetic:tally:fixtures:Tally:1.0",
+     "digest": "sha256:a6b97e26ff26789c1b347e97c28a2c76017623c772ed1b9811b0831477594325"
+    }
+   }
+  ]
+ },
+ "observation_or_outcome": {
+  "obligations": [
+   {
+    "obligation_id": "obl.TALLY-SUM-001",
+    "verification_class": "fixture_replay",
+    "required": true,
+    "verdict": "pass",
+    "cases": [
+     {
+      "case_id": "tally.resumes_from_an_earlier_total",
+      "verdict": "pass",
+      "detail": "outcome record: pass",
+      "record_digest": "sha256:a241d7a2b655be0878cdc1c21fe098f504700087f7d5012488cb7db111b06422"
+     },
+     {
+      "case_id": "W-SUM",
+      "verdict": "pass",
+      "detail": "outcome record: pass",
+      "record_digest": "sha256:862e368b6af590ae0f7dd02d2a0c8ce276f7b6577b452952ccd054041cb9dfef"
+     }
+    ],
+    "governing_laws": [
+     {
+      "law_ref": "TALLY-SUM-001",
+      "verification_class": "fixture_replay"
+     }
+    ]
+   },
+   {
+    "obligation_id": "obl.TALLY-RESUME-001",
+    "verification_class": "fixture_replay",
+    "required": true,
+    "verdict": "pass",
+    "cases": [
+     {
+      "case_id": "tally.resumes_from_an_earlier_total",
+      "verdict": "pass",
+      "detail": "outcome record: pass",
+      "record_digest": "sha256:87d0706df0876dbad244795a2ff7338cb6aecbe7395b6a0d71cd95ea8ffe670f"
+     }
+    ],
+    "governing_laws": [
+     {
+      "law_ref": "TALLY-RESUME-001",
+      "verification_class": "fixture_replay"
+     }
+    ]
+   },
+   {
+    "obligation_id": "obl.TALLY-REJECT-001",
+    "verification_class": "fixture_replay",
+    "required": true,
+    "verdict": "pass",
+    "cases": [
+     {
+      "case_id": "W-REJECT",
+      "verdict": "pass",
+      "detail": "outcome record: pass",
+      "record_digest": "sha256:1896d9b508b9c063b49c7180d2452a8094bd500f34852ca5a864b014eb5a9dfb"
+     }
+    ],
+    "governing_laws": [
+     {
+      "law_ref": "TALLY-REJECT-001",
+      "verification_class": "fixture_replay"
+     }
+    ]
+   },
+   {
+    "obligation_id": "obl.JUDGE-MISSING-FIRST-001",
+    "verification_class": "fixture_replay",
+    "required": true,
+    "verdict": "pass",
+    "cases": [
+     {
+      "case_id": "coverage_judge.names_what_is_missing_first",
+      "verdict": "pass",
+      "detail": "outcome record: pass",
+      "record_digest": "sha256:96037366e83188b8ac0a528cabb468abb0d12eaccd18e8634a3462251bf5e1a1"
+     }
+    ],
+    "governing_laws": [
+     {
+      "law_ref": "JUDGE-MISSING-FIRST-001",
+      "verification_class": "fixture_replay"
+     }
+    ]
+   },
+   {
+    "obligation_id": "obl.BUMP-ONCE-001",
+    "verification_class": "fixture_replay",
+    "required": true,
+    "verdict": "pass",
+    "cases": [
+     {
+      "case_id": "bump_counter.raises_once",
+      "verdict": "pass",
+      "detail": "outcome record: pass",
+      "record_digest": "sha256:cd1048bbbd827db3f5f249ee991834c12ff924d78d8c6ed7e2451d3e9dcca3a5"
+     }
+    ],
+    "governing_laws": [
+     {
+      "law_ref": "BUMP-ONCE-001",
+      "verification_class": "fixture_replay"
+     }
+    ]
+   },
+   {
+    "obligation_id": "obl.l9.product-kinds-global-1-kinds.dependency.forbidden.implicit_gate_registration",
+    "verification_class": "static_inspection",
+    "required": true,
+    "verdict": "unresolved",
+    "cases": [],
+    "reason": "IR disposition unresolved (unresolved: verification class static_inspection is never proven by fixture replay)",
+    "governing_laws": [
+     {
+      "law_ref": "l9.product-kinds/global@1#kinds.dependency.forbidden.implicit_gate_registration",
+      "verification_class": "static_inspection"
+     }
+    ]
+   },
+   {
+    "obligation_id": "obl.l9.product-kinds-global-1-kinds.dependency.requires.installable_artifact",
+    "verification_class": "external_runtime_evidence",
+    "required": true,
+    "verdict": "unresolved",
+    "cases": [],
+    "reason": "IR disposition unresolved (unresolved: verification class external_runtime_evidence is never proven by fixture replay)",
+    "governing_laws": [
+     {
+      "law_ref": "l9.product-kinds/global@1#kinds.dependency.requires.installable_artifact",
+      "verification_class": "external_runtime_evidence"
+     }
+    ]
+   }
+  ],
+  "overall_verdict": "unresolved",
+  "birth_gate": {
+   "birth_passable": true,
+   "reasons": [],
+   "open_evidence_obligations": [
+    {
+     "obligation_id": "obl.l9.product-kinds-global-1-kinds.dependency.forbidden.implicit_gate_registration",
+     "law_refs": [
+      "l9.product-kinds/global@1#kinds.dependency.forbidden.implicit_gate_registration"
+     ],
+     "verification_classes": [
+      "static_inspection"
+     ]
+    },
+    {
+     "obligation_id": "obl.l9.product-kinds-global-1-kinds.dependency.requires.installable_artifact",
+     "law_refs": [
+      "l9.product-kinds/global@1#kinds.dependency.requires.installable_artifact"
+     ],
+     "verification_classes": [
+      "external_runtime_evidence"
+     ]
+    }
+   ],
+   "rule": "birth_passable iff no obligation is fail or error and every unresolved obligation is governed only by laws whose law_index verification_class is static_inspection or external_runtime_evidence; those remain unresolved and are open evidence obligations; and at least one bound profile declares an obligation (governing_coordinates.profile_coverage), each of which a conformance IR obligation of the same verification class governs"
+  }
+ },
+ "verification_basis": {
+  "isolation": {
+   "requested": "fresh_subject_per_case",
+   "achieved": "fresh_tempdir_fresh_process_scrubbed_env",
+   "level": "process",
+   "network": "best_effort_unrestricted",
+   "limitations": [
+    "no container, network namespace, or filesystem sandbox",
+    "network is not blocked; proxy and credential environment variables are not passed to cases",
+    "the subject is called in the executor's own process: the case verdict is the executor's outcome record cross-checked with JUnit, and the subject is not isolated from either"
+   ]
+  },
+  "case_records": [
+   {
+    "case_id": "tally.resumes_from_an_earlier_total",
+    "exit_code": 0,
+    "junit_digest": "sha256:a241d7a2b655be0878cdc1c21fe098f504700087f7d5012488cb7db111b06422"
+   },
+   {
+    "case_id": "W-SUM",
+    "exit_code": 0,
+    "junit_digest": "sha256:862e368b6af590ae0f7dd02d2a0c8ce276f7b6577b452952ccd054041cb9dfef"
+   },
+   {
+    "case_id": "tally.resumes_from_an_earlier_total",
+    "exit_code": 0,
+    "junit_digest": "sha256:87d0706df0876dbad244795a2ff7338cb6aecbe7395b6a0d71cd95ea8ffe670f"
+   },
+   {
+    "case_id": "W-REJECT",
+    "exit_code": 0,
+    "junit_digest": "sha256:1896d9b508b9c063b49c7180d2452a8094bd500f34852ca5a864b014eb5a9dfb"
+   },
+   {
+    "case_id": "coverage_judge.names_what_is_missing_first",
+    "exit_code": 0,
+    "junit_digest": "sha256:96037366e83188b8ac0a528cabb468abb0d12eaccd18e8634a3462251bf5e1a1"
+   },
+   {
+    "case_id": "bump_counter.raises_once",
+    "exit_code": 0,
+    "junit_digest": "sha256:cd1048bbbd827db3f5f249ee991834c12ff924d78d8c6ed7e2451d3e9dcca3a5"
+   }
+  ],
+  "reproduction": "test"
+ },
+ "producer_identity": {
+  "runner": "l9-conformance/runner",
+  "version": "0.3.1",
+  "code_digest": "sha256:57771f267aca3fed937600438021794783c3aee7f270bc17a47dd9e37e18ab87",
+  "receipt_schema_digest": "sha256:952eeab74d90a29b19a62c55f82c19ffbc543350722ea46816608e16a5fc07c8"
+ },
+ "evidence_grade": "candidate_authority_rehearsal",
+ "authority": {
+  "grants_semantic_authority": false,
+  "grants_execution_authority": false,
+  "is_admission": false
+ },
+ "emitted_at": "2026-12-23T04:47:04Z",
+ "receipt_digest": "sha256:e2983f89b321eca6068e27f98f5a0ebae87f9e2dd32d9615fc29e7bc73017917",
+ "receipt_identity": "l9-conformance/receipt:sha256:e2983f89b321eca6068e27f98f5a0ebae87f9e2dd32d9615fc29e7bc73017917"
+}

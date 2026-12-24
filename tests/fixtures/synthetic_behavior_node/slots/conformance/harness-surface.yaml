@@ -1,0 +1,7 @@
+# No control and no observation: every case goes through a Gate action.
+schema: l9.harness-surface/v1
+product_ref: example.slots
+owner: example/slot-owner
+revision: urn:example:slots:harness:1
+harness_controls: []
+harness_observations: []

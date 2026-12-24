@@ -37,9 +37,13 @@ from .engine.structural_candidate import (
     structural_candidate,
 )
 from .passes.behavior_contract import BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE
-from .passes.binding_selection import resolve_target_binding, select_target_binding
+from .passes.binding_selection import product_target_binding
 from .passes.birth_ready import verify_birth_ready
-from .passes.implementation import IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE
+from .passes.declared_shapes import require_declared_shapes
+from .passes.implementation import (
+    IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
+    ImplementationAuthority,
+)
 from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .passes.projection import (
     MEMBERSHIP_CLOSURE_OPERATION,
@@ -71,6 +75,7 @@ from .product.birth_closure import (
     write_birth_closure,
 )
 from .product.compiler import (
+    ImplementationV2Candidate,
     _load_authority_lock,
     candidate_implementation_authority,
     check_repo_contracts,
@@ -307,16 +312,44 @@ def _refusal(exc: SemanticCompilerError) -> dict:
     }
 
 
-def _product_kind(topology_path: Path) -> Any:
-    """The declared product kind, read for target-binding selection only."""
-    document = yaml.safe_load(Path(topology_path).read_text()) or {}
-    return ((document.get("product") or {}) if isinstance(document, dict) else {}).get(
-        "kind"
-    )
+def _section(document: Any, name: str) -> dict[str, Any]:
+    """One mapping of an input document that may not have been validated yet."""
+    section = document.get(name) if isinstance(document, dict) else None
+    return section if isinstance(section, dict) else {}
+
+
+def _target_binding(
+    explicit: str | None,
+    declared: Any,
+    authority: Callable[[], ImplementationAuthority],
+) -> tuple[str, dict[str, Any]]:
+    """The target binding of one build and why, by the one rule of :func:`product_target_binding`.
+
+    *declared* is a ProductManifest or ProductTopology; both state ``product.kind`` and
+    ``build.target_binding_refs``. *authority* is read only when there is something to judge: an explicit
+    binding of a product that names none is the caller's alone.
+    """
+    named = _section(declared, "build").get("target_binding_refs")
+    if explicit and not named:
+        return explicit, {"selection": "explicit"}
+    kind = _section(declared, "product").get("kind")
+    selection = product_target_binding(authority(), kind, named, explicit or None)
+    if explicit:
+        return explicit, {"selection": "explicit"}
+    return selection["binding"], selection
+
+
+def _binding_authority(
+    authority_lock: Path, candidate: ImplementationV2Candidate | None
+) -> Callable[[], ImplementationAuthority]:
+    """The authority whose catalog the target binding is chosen from, read when it is asked for."""
+    if candidate is not None:
+        return lambda: candidate.authority
+    return lambda: implementation_authority(authority_lock)
 
 
 def _behavior_gate_arguments(parser: argparse.ArgumentParser) -> None:
-    """The behavior-contract gate of a command that builds a node (docs/adr/0019)."""
+    """The behavior-contract gate of a command that builds a product (docs/adr/0019, 0020)."""
     parser.add_argument(
         "--pending-admission-gate",
         default=None,
@@ -622,6 +655,7 @@ def main(argv=None):
             "product kind"
         ),
     )
+    _behavior_gate_arguments(kb)
     rc = sub.add_parser(
         "repo-contracts",
         help="Born-repository contracts from declared product inputs (no implementation stage)",
@@ -1042,25 +1076,32 @@ def main(argv=None):
                 authority_root=args.authority_root,
                 topology_inputs=topology_inputs,
             )
-            target_selection = None
-            if args.target_binding is None:
-                target_selection = select_target_binding(
-                    implementation_authority(args.authority_lock),
-                    (product.product_manifest.get("product") or {}).get("kind"),
+            behavior = {
+                "gate": args.pending_admission_gate,
+                "authority_root": args.candidate_authority_root,
+                "candidate_revision": args.candidate_authority_revision,
+            }
+            gated_behavior = (
+                args.pending_admission_gate == BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE
+            )
+            if gated_behavior:
+                candidate = candidate_behavior_authority(
+                    args.authority_lock, **behavior
                 )
-                args.target_binding = target_selection["binding"]
-            if args.pending_admission_gate is not None and topology_inputs is None:
-                read_candidate = (
-                    candidate_behavior_authority
-                    if args.pending_admission_gate
-                    == BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE
-                    else candidate_implementation_authority
+            explicit = args.target_binding
+            args.target_binding, target_selection = _target_binding(
+                explicit,
+                product.product_manifest,
+                _binding_authority(args.authority_lock, candidate),
+            )
+            if gated_behavior:
+                # The ImplementationIR contract the selected binding's own rules declare.
+                candidate = candidate_behavior_authority(
+                    args.authority_lock, **behavior, target_binding=args.target_binding
                 )
-                candidate = read_candidate(
-                    args.authority_lock,
-                    gate=args.pending_admission_gate,
-                    authority_root=args.candidate_authority_root,
-                    candidate_revision=args.candidate_authority_revision,
+            elif args.pending_admission_gate is not None and topology_inputs is None:
+                candidate = candidate_implementation_authority(
+                    args.authority_lock, **behavior
                 )
             built = compile_implementation(
                 product,
@@ -1090,7 +1131,7 @@ def main(argv=None):
             "realization_blockers": [b["obligation_ref"] for b in built.blockers],
             "files": [str(p) for p in paths],
         }
-        if target_selection is not None:
+        if explicit is None:
             # Only when the binding was selected, so an explicit invocation's output is unchanged.
             report["target_binding"] = args.target_binding
             report["target_binding_selection"] = target_selection
@@ -1175,16 +1216,11 @@ def main(argv=None):
                 authority_root=args.authority_root,
             )
             write_product_build(product, out / "product")
-            if args.target_binding:
-                target_binding = args.target_binding
-                binding_selection: dict = {"selection": "explicit"}
-            else:
-                selection = select_target_binding(
-                    implementation_authority(inputs["authority_lock"]),
-                    (product.product_manifest.get("product") or {}).get("kind"),
-                )
-                target_binding = selection["binding"]
-                binding_selection = selection
+            target_binding, binding_selection = _target_binding(
+                args.target_binding,
+                product.product_manifest,
+                _binding_authority(inputs["authority_lock"], candidate),
+            )
             built = compile_implementation(
                 product,
                 authority_lock_path=inputs["authority_lock"],
@@ -1288,22 +1324,29 @@ def main(argv=None):
             inputs = _node_inputs(args)
             repo_root = inputs["repository_spec"].resolve().parent
             _require_node_inputs(inputs, args.source_root)
+            gate = {
+                "gate": args.pending_admission_gate,
+                "authority_root": args.candidate_authority_root,
+                "candidate_revision": args.candidate_authority_revision,
+            }
+            candidate = behavior_candidate_from_flags(inputs["authority_lock"], **gate)
+            topology = yaml.safe_load(Path(inputs["topology"]).read_text())
+            require_declared_shapes(topology, None)
+            target_binding, _ = _target_binding(
+                args.target_binding,
+                topology,
+                _binding_authority(inputs["authority_lock"], candidate),
+            )
             closure = compile_birth_closure(
+                # The ImplementationIR contract the selected binding's own rules declare.
                 candidate=behavior_candidate_from_flags(
-                    inputs["authority_lock"],
-                    gate=args.pending_admission_gate,
-                    authority_root=args.candidate_authority_root,
-                    candidate_revision=args.candidate_authority_revision,
+                    inputs["authority_lock"], **gate, target_binding=target_binding
                 ),
                 topology_path=inputs["topology"],
                 repository_path=inputs["repository_spec"],
                 workflow_path=inputs["workflow_spec"],
                 authority_lock_path=inputs["authority_lock"],
-                target_binding=args.target_binding
-                or resolve_target_binding(
-                    implementation_authority(inputs["authority_lock"]),
-                    _product_kind(inputs["topology"]),
-                ),
+                target_binding=target_binding,
                 source_revision=args.source_revision,
                 contract_catalog_path=inputs["contract_catalog"],
                 authority_root=args.authority_root,
@@ -1501,6 +1544,12 @@ def _package_build_command(args) -> int:
     try:
         inputs = _node_inputs(args)
         _require_node_inputs(inputs, args.source_root)
+        gate = {
+            "gate": args.pending_admission_gate,
+            "authority_root": args.candidate_authority_root,
+            "candidate_revision": args.candidate_authority_revision,
+        }
+        candidate = behavior_candidate_from_flags(inputs["authority_lock"], **gate)
         product = compile_product(
             topology_path=inputs["topology"],
             repository_path=inputs["repository_spec"],
@@ -1510,22 +1559,25 @@ def _package_build_command(args) -> int:
             authority_root=args.authority_root,
         )
         require_public_surface_capabilities(product)
-        if args.target_binding:
-            target_binding = args.target_binding
-            binding_selection: dict = {"selection": "explicit"}
-        else:
-            binding_selection = select_target_binding(
-                implementation_authority(inputs["authority_lock"]),
-                (product.product_manifest.get("product") or {}).get("kind"),
+        target_binding, binding_selection = _target_binding(
+            args.target_binding,
+            product.product_manifest,
+            _binding_authority(inputs["authority_lock"], candidate),
+        )
+        if candidate is not None:
+            # The ImplementationIR contract the selected binding's own rules declare.
+            candidate = behavior_candidate_from_flags(
+                inputs["authority_lock"], **gate, target_binding=target_binding
             )
-            target_binding = binding_selection["binding"]
+            report["pending_admission"] = candidate.label if candidate else None
         built = compile_implementation(
             product,
             authority_lock_path=inputs["authority_lock"],
             repository_path=inputs["repository_spec"],
             target_binding=target_binding,
+            candidate=candidate,
             # The contract the binding's own rules declare (ADR-0012).
-            binding_declared_ir=True,
+            binding_declared_ir=candidate is None,
         )
         # Written only now: Stage 14 refuses a public surface it cannot admit before any file is.
         write_product_build(product, out / "product")
@@ -1551,6 +1603,7 @@ def _package_build_command(args) -> int:
             built,
             authority_lock_path=inputs["authority_lock"],
             repository_path=inputs["repository_spec"],
+            candidate=candidate,
         )
         rewritten = write_package_build(package, out / "package")
     except SemanticCompilerError as exc:
@@ -1563,6 +1616,11 @@ def _package_build_command(args) -> int:
         print(yaml.safe_dump(report, sort_keys=True))
         return 2
     emission = package.manifest["emission"]
+    if "generated_behavior" in emission:
+        # Only for a package with generated behavior, so every other report is unchanged.
+        report["generated_behavior"] = [
+            b["surface"] for b in emission["generated_behavior"]
+        ]
     report.update(
         # Never `realized`: the binding reserves realization for final conformance, and the
         # residual and unresolved entries below are still owed.

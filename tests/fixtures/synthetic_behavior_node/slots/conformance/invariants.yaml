@@ -1,0 +1,12 @@
+# The synthetic product's own laws. Written by hand; no product and no Foundation candidate owns them.
+revision: example.slots/invariants@v1
+invariants:
+- id: SLOT-ONCE-001
+  statement: A repeated revision with the same identity and content returns the stored receipt and changes nothing.
+  verification_class: fixture_replay
+- id: SLOT-REVISION-001
+  statement: A revision applies only to the revision it expects, and its refusal is recorded.
+  verification_class: fixture_replay
+- id: SLOT-RECONCILE-001
+  statement: An operation without a stored receipt is reported as undecided.
+  verification_class: fixture_replay

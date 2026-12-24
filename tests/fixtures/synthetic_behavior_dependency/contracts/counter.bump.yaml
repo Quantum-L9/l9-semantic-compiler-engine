@@ -1,0 +1,135 @@
+# Synthetic and hand-written for this fixture; no product and no Foundation candidate owns it.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/counter-bump@1
+  owner: example/coverage-owner
+  status: authoritative
+  statement: Raise one counter once per operation. A repeated operation returns what the first one stored.
+  source: {artifact: example/contracts/counter.md, locator: section-bump, revision: example-revision-1}
+operation:
+  kind: public_programmatic_surface
+  ref: bump_counter
+  request_contract_ref: example.contract/counter-bump@1
+  result_contract_ref: example.contract/counter-bump@1
+  problem_contract_ref: example.contract/counter-problem@1
+enums: []
+inputs:
+- {name: operation_id, from: request, path: [operation_id], sort: string, optional: false, nullable: false}
+- {name: counter, from: request, path: [counter], sort: string, optional: false, nullable: false}
+- {name: by, from: request, path: [by], sort: int, optional: false, nullable: false}
+- {name: note, from: request, path: [note], sort: string, optional: true, nullable: true}
+ports:
+- port_ref: example.port/counter-store
+  operations:
+  - operation: read_counter
+    class: read
+    parameters:
+    - {name: counter, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - outcome: found
+      class: returned
+      fields:
+      - {name: value, sort: int, optional: false, nullable: false}
+    - {outcome: missing, class: returned, fields: []}
+    - {outcome: store_unavailable, class: unavailable, fields: []}
+  - operation: commit_bump
+    class: commit
+    parameters:
+    - {name: counter, role: value, sort: string, optional: false, nullable: false}
+    - {name: operation_id, role: identity, sort: string, optional: false, nullable: false}
+    - {name: expected_value, role: condition, compares: counter.value, sort: int, optional: false, nullable: false}
+    - {name: note, role: value, sort: string, optional: true, nullable: true}
+    writes:
+    - record: counter
+      fields:
+      - {name: value, sort: int, optional: false, nullable: false}
+    - record: receipt
+      fields:
+      - {name: value, sort: int, optional: false, nullable: false}
+    outcomes:
+    - {outcome: committed, class: committed, fields: []}
+    - outcome: known
+      class: already_applied
+      fields:
+      - {name: value, sort: int, optional: false, nullable: false}
+    - {outcome: moved, class: not_committed, fields: []}
+    - {outcome: undecided, class: unknown, fields: []}
+invalid_input: invalid_request
+steps:
+- guard:
+    require: {op: ge, args: [{var: input.by}, {const: 1}]}
+    otherwise: {outcome: invalid_request}
+- read:
+    name: stored
+    port_ref: example.port/counter-store
+    operation: read_counter
+    arguments:
+      counter: {var: input.counter}
+    outcome_map:
+      found: continue
+      missing: {outcome: counter_missing}
+      store_unavailable: {outcome: store_unavailable}
+- derive:
+    name: raised
+    sort: int
+    value: {op: add, args: [{var: stored.value}, {var: input.by}]}
+finish: {effect: bump}
+effects:
+- id: bump
+  boundary: atomic
+  port_ref: example.port/counter-store
+  operation: commit_bump
+  arguments:
+    counter: {var: input.counter}
+    operation_id: {var: input.operation_id}
+    expected_value: {var: stored.value}
+    note: {var: input.note}
+  writes:
+  - record: counter
+    fields:
+      value: {var: raised}
+  - record: receipt
+    fields:
+      value: {var: raised}
+  outcome_map:
+    committed: raised_once
+    known: known_before
+    moved: counter_moved
+    undecided: undecided
+  reconciled_by: bump_counter
+outcomes:
+- id: raised_once
+  class: success
+  contract: result
+  result: {record: {counter: {var: input.counter}, value: {var: raised}}}
+- id: known_before
+  class: success
+  contract: result
+  result: {record: {counter: {var: input.counter}, value: {var: effect.value}}}
+- id: invalid_request
+  class: refusal
+  contract: problem
+  reason_code: INVALID_REQUEST
+  result: {record: {code: {const: INVALID_REQUEST}}}
+- id: counter_missing
+  class: refusal
+  contract: problem
+  reason_code: COUNTER_MISSING
+  result: {record: {code: {const: COUNTER_MISSING}, counter: {var: input.counter}}}
+- id: store_unavailable
+  class: unavailable
+  contract: problem
+  reason_code: STORE_UNAVAILABLE
+  result: {record: {code: {const: STORE_UNAVAILABLE}}}
+- id: counter_moved
+  class: refusal
+  contract: problem
+  reason_code: COUNTER_MOVED
+  result: {record: {code: {const: COUNTER_MOVED}, counter: {var: input.counter}}}
+- id: undecided
+  class: unknown
+  contract: problem
+  reason_code: COMMIT_UNDECIDED
+  result: {record: {code: {const: COMMIT_UNDECIDED}, counter: {var: input.counter}}}
+idempotency: {mode: operation_identity}
+unresolved: []

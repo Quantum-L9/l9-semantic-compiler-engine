@@ -45,6 +45,7 @@ from ..passes.declared_selection import (
     ECOSYSTEM_CLAUSE,
     selection_blocks_realization,
 )
+from ..passes.declared_shapes import require_declared_shapes, says_nothing
 from ..passes.declared_sources import coordinate_contract_index
 from ..passes.distribution_plan import applies as distribution_plan_applies
 from ..passes.distribution_plan import distribution_plan
@@ -2483,7 +2484,13 @@ def generate_product_lock(
             )
     profile_bindings: list[dict[str, Any]] = []
     profile_outputs: dict[Path, bytes] = {}
-    declared_profiles = (topology.get("conformance") or {}).get("profile_refs")
+    conformance = topology.get("conformance") or {}
+    if not isinstance(conformance, Mapping):
+        raise InvalidSpec(
+            "product-topology: conformance is not a mapping",
+            diagnostics={"field": "conformance"},
+        )
+    declared_profiles = conformance.get("profile_refs")
     if conformance_root is not None and declared_profiles:
         profile_bindings, profile_outputs = _resolve_conformance_profiles(
             topology,
@@ -2679,6 +2686,146 @@ def _derived_profile_failures(lock: dict, lock_dir: Path, topology_path) -> list
     return failures
 
 
+# What Stage 13 reads before anything judges it: the sections it needs as mappings, the lists whose
+# entries it reads as mappings, the lists of references it iterates, and the keys it needs. A section in
+# the second tuple may be empty in any form, which reads as absent.
+_TOPOLOGY_SECTIONS = (
+    (
+        "product",
+        "identity",
+        "interfaces",
+        "ports",
+        "provenance",
+        "unknowns",
+        "conformance",
+        "state",
+        "architecture",
+        "purpose",
+        "requirements",
+        "providers",
+        "boundary",
+        "build",
+        "identity.resolution",
+    ),
+    (
+        "adapters",
+        "contracts",
+        "capabilities",
+        "consumption",
+        "deployment",
+        "admission",
+        "communication",
+        "identity.dimensions",
+    ),
+)
+_REPOSITORY_SECTIONS = (
+    ("provenance", "product_binding", "unknowns", "repository_structure"),
+    ("capabilities", "repository", "product_binding.topology"),
+)
+_TOPOLOGY_ENTRY_LISTS = ("capabilities.provides", "interfaces.actions", "ports.inbound")
+_TOPOLOGY_REFERENCE_LISTS = (
+    "architecture.required_pattern_refs",
+    "purpose.capability_refs",
+    "capabilities.forbidden",
+)
+# Iterated as they are, so a number there is refused. A list this stage judges and leaves unresolved, such
+# as a port or adapter group, is not among them. An entry's contract_refs are iterated too.
+_LISTS = {
+    "product-topology": (
+        *_TOPOLOGY_REFERENCE_LISTS,
+        "contracts.public",
+        "contracts.produced",
+        "consumption.forbidden_consumption_modes",
+        "identity.identity_contract_refs",
+        "unknowns.material",
+        "conformance.required_classes",
+        "conformance.profile_refs",
+    ),
+    "repository-spec": (
+        "unknowns.material",
+        "repository_structure.semantic_roots",
+        "repository_structure.implementation_roots",
+        "repository_structure.validation_roots",
+    ),
+    "workflow-spec": ("unknowns.material",),
+}
+_TOPOLOGY_KEYS = (
+    "product.id",
+    "product.kind",
+    "product.archetype_ref",
+    "identity.semantic_owner",
+)
+
+
+def _declared(document: Mapping[str, Any], path: str) -> Any:
+    """The value at a dotted *path*, or an empty mapping where a parent does not hold it."""
+    value: Any = document
+    for key in path.split("."):
+        value = value.get(key, {}) if isinstance(value, Mapping) else {}
+    return value
+
+
+def require_readable_declarations(
+    topology: Mapping[str, Any],
+    repository: Mapping[str, Any],
+    workflow: Mapping[str, Any],
+) -> None:
+    """Refuse a declaration whose shape Stage 13 cannot read, naming every such field.
+
+    Only the shape: what a readable declaration leaves open stays an unresolved gate of the manifest.
+    """
+    problems = [
+        f"{name}: {path} is not a mapping"
+        for name, document, (needed, optional) in (
+            ("product-topology", topology, _TOPOLOGY_SECTIONS),
+            ("repository-spec", repository, _REPOSITORY_SECTIONS),
+        )
+        for path in (*needed, *optional)
+        if not isinstance(value := _declared(document, path), Mapping)
+        and (path in needed or not says_nothing(value))
+    ]
+    for path in _TOPOLOGY_ENTRY_LISTS:
+        entries = _declared(topology, path)
+        if entries and not (
+            isinstance(entries, list) and all(isinstance(e, Mapping) for e in entries)
+        ):
+            problems.append(f"product-topology: {path} is not a list of mappings")
+            continue
+        problems += [
+            f"product-topology: {path}[{index}].contract_refs is not a list"
+            for index, entry in enumerate(entries or [])
+            if isinstance(entry.get("contract_refs"), (int, float))
+        ]
+    for path in _TOPOLOGY_REFERENCE_LISTS:
+        entries = _declared(topology, path)
+        if isinstance(entries, list) and any(
+            isinstance(e, (list, dict)) for e in entries
+        ):
+            problems.append(
+                f"product-topology: {path} holds an entry that is no reference"
+            )
+    for name, document in (
+        ("product-topology", topology),
+        ("repository-spec", repository),
+        ("workflow-spec", workflow),
+    ):
+        problems += [
+            f"{name}: {path} is not a list"
+            for path in _LISTS[name]
+            if isinstance(_declared(document, path), (int, float))
+        ]
+    problems += [
+        f"product-topology: {path} is not declared"
+        for path in _TOPOLOGY_KEYS
+        if _declared(topology, path) == {}
+    ]
+    if problems:
+        raise InvalidSpec(
+            "a declaration does not have the shape Stage 13 reads",
+            diagnostics={"problems": sorted(set(problems))},
+        )
+
+
 def compile_product(
     *,
     topology_path="product-topology.yaml",
@@ -2707,6 +2854,8 @@ def compile_product(
         require_readable_inputs(t)
     rload, r = _normalized(repository_path, "repository_spec")
     wload, w = _normalized(workflow_path, "workflow_spec")
+    require_declared_shapes(t, r, w)
+    require_readable_declarations(t, r, w)
     # ADR-0013: an internal stage. A WorkflowSpec that Stage 1 accepts but that cannot be lowered
     # without inventing meaning is refused here with the lowering's own typed diagnostics.
     workflow_lowering = lower_workflow(w, source_digest=wload.digest)
@@ -3886,6 +4035,9 @@ def compile_implementation(
     ``behavior_candidate.candidate_behavior_authority``, each under its named gate), the IR is lowered
     from that authority at an unadmitted revision and its receipt carries the pending-admission label.
     """
+    require_declared_shapes(
+        build.product_topology_ir.get("payload"), build.repository_ir.get("payload")
+    )
     repo_root = Path(repository_path).resolve().parent
     if candidate is not None:
         authority = candidate.authority
@@ -3899,8 +4051,9 @@ def compile_implementation(
     authority = _with_product_behavior(
         authority, build, target_binding=target_binding, repo_root=repo_root
     )
-    # W2-RG02: the target binding's declared selection, under the candidate route only. The admitted
-    # path passes no product kinds and never evaluates a selection, so its output is unchanged.
+    # W2-RG02: the target binding's declared selection, under the ImplementationIR v2 candidate route
+    # only. The admitted path passes no product kinds and never evaluates a selection, so its output is
+    # unchanged. The behavior-contract route follows the admitted one: Stage 15 evaluates it.
     selection = (
         select_declared_binding(
             build.product_manifest,
@@ -3913,7 +4066,7 @@ def compile_implementation(
                 _PRODUCT_KIND_CATALOG,
             ),
         )
-        if candidate is not None
+        if candidate is not None and candidate.authority.behavior_schema is None
         else None
     )
     if selection is not None:
@@ -4187,6 +4340,21 @@ class NodeBuild:
     receipt: dict
 
 
+def _require_candidate_label(
+    receipt: Mapping[str, Any], candidate: ImplementationV2Candidate
+) -> None:
+    """A gated Stage 15 reads only the Stage 14 output of the exact same candidate."""
+    label = (receipt.get("governing_coordinates") or {}).get("pending_admission")
+    if label != candidate.label:
+        raise RevisionMismatch(
+            "the Stage 14 output was not produced under this candidate authority",
+            diagnostics={
+                "expected": candidate.label["candidate_authority_revision"],
+                "observed": (label or {}).get("candidate_authority_revision"),
+            },
+        )
+
+
 def _verified_implementation(
     product: ProductBuild,
     implementation: ImplementationBuild,
@@ -4199,19 +4367,12 @@ def _verified_implementation(
     receipt = implementation.receipt
     validate_receipt_document(receipt)
     # Stage 15 lowers only l9.implementation-ir/v1 (the Python Gate Node binding consumes v1).
-    label = (receipt.get("governing_coordinates") or {}).get("pending_admission")
     if candidate is None or ir.get("schema") != IMPLEMENTATION_IR_SCHEMA:
         refuse_pending_admission(
             ir, receipt, admitted_schemas=(IMPLEMENTATION_IR_SCHEMA,)
         )
-    if candidate is not None and label != candidate.label:
-        raise RevisionMismatch(
-            "the Stage 14 output was not produced under this candidate authority",
-            diagnostics={
-                "expected": candidate.label["candidate_authority_revision"],
-                "observed": (label or {}).get("candidate_authority_revision"),
-            },
-        )
+    if candidate is not None:
+        _require_candidate_label(receipt, candidate)
     claimed = (receipt.get("output") or {}).get("digest")
     if receipt.get("operation") != _IMPLEMENTATION_OPERATION or digest(ir) != claimed:
         raise RevisionMismatch(
@@ -4653,6 +4814,7 @@ def _verified_package_implementation(
     implementation: ImplementationBuild,
     authority: ImplementationAuthority,
     repo_root: Path,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> dict:
     """Admit only a Stage 14 output whose bytes, receipt and canonical rules still hold.
 
@@ -4663,7 +4825,10 @@ def _verified_package_implementation(
     ir = implementation.implementation_ir
     receipt = implementation.receipt
     validate_receipt_document(receipt)
-    refuse_pending_admission(ir, receipt)
+    if candidate is None:
+        refuse_pending_admission(ir, receipt)
+    else:
+        _require_candidate_label(receipt, candidate)
     claimed = (receipt.get("output") or {}).get("digest")
     if receipt.get("operation") != _IMPLEMENTATION_OPERATION or digest(ir) != claimed:
         raise RevisionMismatch(
@@ -4675,7 +4840,7 @@ def _verified_package_implementation(
             "Stage 14 receipt does not record a passing ImplementationIR",
             diagnostics={"result": receipt.get("result")},
         )
-    if authority.emits_v2 and ir.get("schema") == authority.ir_schema:
+    if authority.carries_public_surfaces and ir.get("schema") == authority.ir_schema:
         violations = implementation_ir_violations(
             ir,
             manifest=product.product_manifest,
@@ -4723,6 +4888,7 @@ def compile_package(
     *,
     authority_lock_path,
     repository_path,
+    candidate: ImplementationV2Candidate | None = None,
 ) -> PackageBuild:
     """Stage 15: lower a validated, realizable ImplementationIR v2 to an installable package.
 
@@ -4735,6 +4901,10 @@ def compile_package(
 
     Product source is read and verified, never written: only ``pyproject.toml`` and the import
     package's ``__init__`` module are generated, plus the evidence of this stage.
+
+    *candidate* is the behavior-contract candidate the Stage 14 output was produced under
+    (docs/adr/0020). Only with it is an ``l9.implementation-ir/v3`` read; the package then also holds
+    one module per generated public surface and carries the same pending-admission label.
     """
     require_public_surface_capabilities(product)
     ir = implementation.implementation_ir
@@ -4747,12 +4917,17 @@ def compile_package(
         )
     repo_root = Path(repository_path).resolve().parent
     authority = _with_product_behavior(
-        implementation_authority(authority_lock_path, target_binding=binding_ref),
+        implementation_authority(authority_lock_path, target_binding=binding_ref)
+        if candidate is None
+        else candidate.authority,
         product,
         target_binding=binding_ref,
         repo_root=repo_root,
     )
-    ir = _verified_package_implementation(product, implementation, authority, repo_root)
+    admission = _PACKAGE_BINDING_ADMISSION if candidate is None else "pending_admission"
+    ir = _verified_package_implementation(
+        product, implementation, authority, repo_root, candidate
+    )
     binding = authority.binding(binding_ref) or {}
     selection = (
         select_declared_binding(
@@ -4771,16 +4946,23 @@ def compile_package(
     )
     _require_ecosystem_resolved(binding, selection)
     ir_digest = digest(ir)
-    package = emit_python_dependency_package(
+    # A behavior document may nest as deep as its schema allows, whoever calls this stage.
+    emit = (
+        own_stack(emit_python_dependency_package)
+        if authority.behavior_contracts
+        else emit_python_dependency_package
+    )
+    package = emit(
         ir,
         binding=binding,
         binding_catalog=authority.binding_catalog,
         repository=product.repository_ir.get("payload") or {},
         selection=selection,
-        admission=_PACKAGE_BINDING_ADMISSION,
+        admission=admission,
         repo_root=repo_root,
         ir_digest=ir_digest,
         compiler_version=SemanticCompiler.version,
+        behavior_contracts=authority.behavior_contracts,
     )
     record = normalize(copy.deepcopy(dict(package.record)))
     product_ref = str(ir["subject"]["product_ref"])
@@ -4790,7 +4972,7 @@ def compile_package(
         "product_ref": product_ref,
         "target_binding": binding_ref,
         "authority_revision": ir["authority"]["authority_revision"],
-        "binding_admission": _PACKAGE_BINDING_ADMISSION,
+        "binding_admission": admission,
         "implementation_ir_schema": ir["schema"],
         "implementation_ir_digest": ir_digest,
         "manifest_digest": ir["subject"]["manifest_digest"],
@@ -4805,6 +4987,12 @@ def compile_package(
         "residual_obligations": residuals_summary(residuals),
         # Never set by this stage: the binding reserves realization for final conformance.
         "realized": False,
+        # Only under the behavior-contract gate. A label, never admission.
+        **(
+            {"pending_admission": copy.deepcopy(candidate.label)}
+            if candidate is not None
+            else {}
+        ),
     }
     catalog_pin = _authority_pins(authority)[_BINDING_CATALOG]
     receipt = normalize(
@@ -4818,7 +5006,14 @@ def compile_package(
                         "ref": "l9.receipt/compilation@1",
                         "digest": implementation.receipt["receipt_digest"],
                     },
-                    {"ref": catalog_pin[0], "digest": catalog_pin[2]},
+                    {
+                        "ref": catalog_pin[0],
+                        "digest": catalog_pin[2]
+                        if candidate is None
+                        else digest(authority.binding_catalog),
+                    },
+                    # Empty for every ImplementationIR but v3.
+                    *(dict(e) for e in ir["provenance"]["behavior_contracts"]),
                     *(
                         [
                             {
@@ -4839,9 +5034,14 @@ def compile_package(
                 output={"ref": _PACKAGE_MANIFEST_SCHEMA, "digest": digest(manifest)},
                 governing={
                     "authority_revision": ir["authority"]["authority_revision"],
-                    "binding_admission": _PACKAGE_BINDING_ADMISSION,
+                    "binding_admission": admission,
                     "target_binding": binding_ref,
                     "stage": _NODE_OPERATION,
+                    **(
+                        {"pending_admission": copy.deepcopy(candidate.label)}
+                        if candidate is not None
+                        else {}
+                    ),
                 },
                 result="pass",
                 verification={
@@ -5247,6 +5447,9 @@ def compile_repo_contracts(
     """
     if pending_admission_gate is not None:
         repository_projection_gate(pending_admission_gate)
+    require_declared_shapes(
+        product.product_topology_ir.get("payload"), product.repository_ir.get("payload")
+    )
     repo_root = Path(repository_path).resolve().parent
     sources, source_unknowns = authority_sources(
         {

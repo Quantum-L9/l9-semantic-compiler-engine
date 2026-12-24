@@ -7,7 +7,7 @@ from typing import Any
 from .errors import InvalidProfile
 
 _FILTER = re.compile(
-    r'^\$\.(?P<collection>[A-Za-z0-9_-]+)\[\?\(@\.(?P<field>[A-Za-z0-9_-]+)\s*(?P<op>==|contains)\s*"(?P<value>[^"]*)"\)\]$'
+    r'^\$\.(?P<collection>[A-Za-z0-9_-]+)\[\?\(@\.(?P<field>[A-Za-z0-9_-]+)\s*(?P<op>==|contains)\s*"(?P<value>[^"]*)"\)\]\Z'
 )
 
 
@@ -67,7 +67,7 @@ def select(document: Any, selector: str) -> Any:
 # record carrying exactly the selected fields it holds, in source order. Absent fields are never
 # invented; a record lacking a selected field is reported, not padded.
 
-_SEGMENT = re.compile(r"^(?P<key>[A-Za-z0-9_-]+)(?P<all>\[\*\])?$")
+_SEGMENT = re.compile(r"^(?P<key>[A-Za-z0-9_-]+)(?P<all>\[\*\])?\Z")
 _WHOLE = True
 
 

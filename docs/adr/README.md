@@ -20,3 +20,4 @@
 | [0017](0017-pattern-obligations-and-provider-compatibility-in-the-product-build.md) | Pattern obligations and provider compatibility in the product build | Proposed |
 | [0018](0018-enforcing-json-schema.md) | JSON Schemas that enforce their contract | Proposed |
 | [0019](0019-generated-behavior-for-gate-nodes.md) | Generated behavior for Gate Nodes, behind a pending-admission gate | Proposed |
+| [0020](0020-generated-behavior-for-dependency-packages.md) | Generated behavior for Dependency packages, behind the same gate | Proposed |
