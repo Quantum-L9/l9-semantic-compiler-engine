@@ -191,6 +191,8 @@ def rehearsal_schemas(schemas: Mapping[str, Any]) -> dict[str, Any]:
 
 
 FIXTURE_IR_V2_RECORD = "FIXTURE_IR_V2.yaml"
+# The closure's schema-binding entry for the fixture IR the closure carries, v1 or v2.
+FIXTURE_IR_BINDING_KEY = "fixture_ir"
 
 
 def bound_fixture_ir_v2() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -269,17 +271,20 @@ def _schema_bindings(
             "source": dict(v2["source"]),
         }
     if fixture_ir_v2:
-        # Only a v2 fixture IR reads the @2 binding, so only its closure names it. @2 is @1 plus
-        # fixture_ir_v2: every @1 schema entry above is unchanged.
+        # Only a v2 fixture IR reads the @2 binding, so only its closure names it. The closure's
+        # `fixture_ir` entry names the fixture IR schema the closure actually carries: a consumer
+        # (l9-conformance K2 CONF-FIXIR2) requires the fixture IR's schema to equal
+        # `schemas.fixture_ir.ref`. So under @2 that entry is the v2 pin, and no separate
+        # `fixture_ir_v2` entry is written beside a stale v1 one. Every other @1 entry is unchanged.
+        # The entry keeps the @1 shape ({ref, digest}); the pin's provenance is resolved through
+        # `binding_ref` (the @2 record carries its source) rather than copied into the entry.
         successor, _ = bound_fixture_ir_v2()
         pin = successor["schemas"][FIXTURE_IR_V2_KEY]
         record["binding_ref"] = successor["binding_ref"]
         record["successor_of"] = successor["successor_of"]
-        record["schemas"][FIXTURE_IR_V2_KEY] = {
+        record["schemas"][FIXTURE_IR_BINDING_KEY] = {
             "ref": pin["ref"],
             "digest": pin["digest"],
-            "authority_status": successor["authority_status"],
-            "source": dict(successor["source"]),
         }
     return record
 
