@@ -27,7 +27,18 @@ OPERATING_RULES_ROLE = "compiled_operating_rules"
 RULE_DOCUMENTS = ("AGENTS.md", "CLAUDE.md")
 
 _ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-_MARKER = re.compile(r"<!--|-->")
+# Every string that opens or closes an HTML comment in the WHATWG HTML tokenizer: "<!--" opens one
+# (and covers the abrupt "<!-->" and "<!--->" forms); "-->" closes one, and so does "--!>" (comment
+# end bang state). Rule text with any of them could open or end a comment in the compiled document
+# and swallow or expose the compiler's comment-delimited regions. Plain substring tests, not a
+# regex: the set is closed, and none of these delimiters has a case or whitespace variant.
+_COMMENT_DELIMITERS = ("<!--", "-->", "--!>")
+
+
+def _carries_comment_delimiter(text: str) -> bool:
+    return any(delimiter in text for delimiter in _COMMENT_DELIMITERS)
+
+
 _TOP_KEYS = {"schema", "sections", "rules"}
 _SECTION_KEYS = {"id", "title"}
 _RULE_KEYS = {
@@ -78,9 +89,10 @@ def _keys(entry: Any, allowed: set[str], field: str) -> Mapping[str, Any]:
 def _line(value: Any, field: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise _refuse("operating rules text is not a non-empty string", field)
-    if _MARKER.search(value):
+    line = " ".join(value.split())
+    if _carries_comment_delimiter(value) or _carries_comment_delimiter(line):
         raise _refuse("operating rules text carries a comment marker", field)
-    return " ".join(value.split())
+    return line
 
 
 def _identifier(value: Any, field: str) -> str:
@@ -104,6 +116,11 @@ def _authority(value: Any, field: str, repo_root: Path) -> str:
     """``path`` or ``path#fragment``: the path exists here and the fragment occurs in it."""
     if not isinstance(value, str) or not value or "\\" in value or "`" in value:
         raise _refuse("rule authority is not a repository path", field, authority=value)
+    if _carries_comment_delimiter(value):
+        # The authority is copied into the compiled document too (render_operating_rules).
+        raise _refuse(
+            "operating rules text carries a comment marker", field, authority=value
+        )
     raw, _, fragment = value.partition("#")
     normalized = posixpath.normpath(raw)
     if PurePosixPath(raw).is_absolute() or PurePosixPath(normalized).parts[:1] == (
