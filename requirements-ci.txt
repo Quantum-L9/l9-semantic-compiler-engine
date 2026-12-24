@@ -8,8 +8,14 @@
 # The stubs let the mypy gate resolve `import yaml` / `import jsonschema`
 # without `--ignore-missing-imports`. Runtime dependencies (PyYAML, jsonschema)
 # come from pyproject.toml via `pip install -e .`.
+#
+# rpds-py arrives through jsonschema and is held at the version Core's locks carry
+# (.github/actions/provision-sdk/locks): 2026.12.2 dropped Python 3.11 and its stubs use
+# 3.12 syntax, which mypy refuses at this package's python_version 3.11. Remove the hold
+# when requires-python moves to 3.12.
 ruff==0.16.1
 mypy==2.3.0
 pytest==9.1.1
 types-PyYAML==6.0.12.20260724
 types-jsonschema==4.26.0.20261006
+rpds-py==2026.9.1
