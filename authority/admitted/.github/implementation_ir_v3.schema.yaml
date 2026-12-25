@@ -1,0 +1,373 @@
+schema: l9.schema-definition/v1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  authority_class: canonical
+  scope: l9_global_implementation_ir_schema
+artifact_id: l9.schema/implementation-ir@3
+successor_of: l9.schema/implementation-ir@2
+canonical_source:
+  format: yaml
+  artifact: implementation_ir_v3.schema.yaml
+governed_by:
+  contracts:
+  - l9.contract/product-manifest@1
+  - l9.contract/technology-binding@1
+  - l9.contract/derived-artifact@1
+  - l9.contract/provenance-and-coordinate@1
+  - l9.contract/unknown-and-degradation@1
+  - l9.contract/validation-and-correctness@1
+purpose: Structural contract of l9.implementation-ir/v3, the output of compilation Stage 14 (implementation) and the
+  only input of Stage 15 (target_artifacts). It fixes the shape a compiler must produce and a validator must check.
+  It adds no product meaning. Every value is lowered from one resolved ProductManifest and one admitted target
+  binding, and every realizable obligation carries exactly one disposition. v3 is v2 plus the optional
+  behavior_contract_ref of an interfaces.public_programmatic_surfaces entry, preserved exactly from the manifest, and
+  the rules that say when a public surface, an inbound port and its adapter are generable. The admitted key set of a
+  surface entry gains that one key. Every other v2 field, requirement and rule is unchanged.
+witness:
+  representation_loss: Under l9.implementation-ir/v2 only an interface action can carry behavior_contract_ref, and a surface
+    entry with any key besides id, capability_ref and contract_ref is an unresolved realization. The public contract of
+    a dependency product is its surfaces, not Gate actions. So no behavior of a dependency can be recorded, listed in
+    provenance.behavior_contracts, bound by digest or made generable, although
+    l9.binding/python-dependency-package@1 already permits behavior code that an admitted behavior contract determines.
+  source: The surface of the v2 witness, l9.implementation-ir/v2 witness.source, whose product states behavior for it in
+    Quantum-L9/l9-semantic-compiler-engine 877e3758
+    docs/evidence/cog-rebirth-01/behavior-contract/mission-demand-behavior.candidate.yaml (a candidate, cited only to show
+    that a surface has behavior to carry). At the same revision src/l9_semantic_compiler/passes/python_dependency.py
+    refuses every ImplementationIR of a dependency that lists a behavior contract.
+  item_shape: One optional key. The entry stays the exact manifest entry, so it carries no disposition of its own; the
+    rules below derive it. No implementation_ref and no surface-to-port field is added. The correspondence v2 records,
+    a surface contract that appears among the contract_refs of an inbound port, is the one the port rule below reads.
+  node_products: A Node needs no v3. Its actions carry behavior_contract_ref since v1, v1 lets a port and an adapter be
+    generable, and its rule accepts a target binding map that determines the obligation.
+dispositions:
+  generable: The obligation is completely determined by the ImplementationIR and the admitted target binding, so
+    the target binding may emit it.
+  bound: An existing product-owned implementation, named by an admitted implementation_ref coordinate, realizes the
+    obligation. It is verified and bound, never regenerated.
+  unresolved: Neither complete executable semantics nor an acceptable binding exists. The obligation is recorded
+    and its realization is refused.
+  consumer_owned: Composition root only. The selected target binding declares that the consumer owns the process
+    lifecycle, so the product has no composition root of its own to emit or bind. The root carries a non-empty reason
+    or an owner_ref naming who owns it, and nothing is emitted for it (Quantum-L9/.github#305, option A).
+type: object
+required:
+- schema
+- subject
+- authority
+- target
+- interfaces
+- ports
+- adapters
+- composition
+- conformance
+- unresolved
+- provenance
+properties:
+  schema:
+    const: l9.implementation-ir/v3
+  subject:
+    type: object
+    required:
+    - product_ref
+    - product_kind
+    - archetype_ref
+    - manifest_digest
+    properties:
+      product_ref:
+        type: semantic_ref
+      product_kind:
+        type: semantic_ref
+      archetype_ref:
+        type: semantic_ref
+      manifest_digest:
+        type: semantic_digest
+  authority:
+    type: object
+    required:
+    - authority_revision
+    - compilation_profile_ref
+    - stage
+    properties:
+      authority_revision:
+        type: semantic_ref
+      compilation_profile_ref:
+        const: l9.compilation/product-build@1
+      stage:
+        const: implementation
+  target:
+    type: object
+    required:
+    - binding_ref
+    - technology
+    properties:
+      binding_ref:
+        type: semantic_ref
+      technology:
+        type: semantic_ref
+      transport_technology:
+        type: semantic_ref
+  interfaces:
+    type: object
+    required:
+    - actions
+    - forbidden_actions
+    properties:
+      actions:
+        type: array
+        items:
+          type: object
+          required:
+          - action_ref
+          - request_contract_ref
+          - effect_class
+          - consequential
+          - inbound_port_ref
+          - behavior
+          properties:
+            action_ref:
+              type: semantic_ref
+            request_contract_ref:
+              type: semantic_ref
+            result_contract_ref:
+              type: semantic_ref
+            effect_class:
+              type: semantic_ref
+            consequential:
+              type: boolean
+            inbound_port_ref:
+              type: semantic_ref
+            behavior:
+              type: object
+              required:
+              - disposition
+              properties:
+                disposition:
+                  enum:
+                  - generable
+                  - bound
+                  - unresolved
+                implementation_ref:
+                  type: string
+                behavior_contract_ref:
+                  type: semantic_ref
+      forbidden_actions:
+        type: array
+        items:
+          type: semantic_ref
+      public_programmatic_surfaces:
+        type: array
+        items:
+          type: object
+          required:
+          - id
+          - capability_ref
+          - contract_ref
+          properties:
+            id:
+              type: string
+            capability_ref:
+              type: semantic_ref
+            contract_ref:
+              type: semantic_ref
+            behavior_contract_ref:
+              type: semantic_ref
+  ports:
+    type: array
+    items:
+      type: object
+      required:
+      - port_ref
+      - direction
+      - contract_refs
+      - required
+      - disposition
+      properties:
+        port_ref:
+          type: semantic_ref
+        direction:
+          enum:
+          - inbound
+          - outbound
+          - extension
+        contract_refs:
+          type: array
+          min_items: 1
+          items:
+            type: semantic_ref
+        required:
+          type: boolean
+        disposition:
+          enum:
+          - generable
+          - bound
+          - unresolved
+        implementation_ref:
+          type: string
+  adapters:
+    type: array
+    items:
+      type: object
+      required:
+      - adapter_ref
+      - realizes_port_ref
+      - disposition
+      properties:
+        adapter_ref:
+          type: semantic_ref
+        realizes_port_ref:
+          type: semantic_ref
+        provider_ref:
+          type: semantic_ref
+        disposition:
+          enum:
+          - generable
+          - bound
+          - unresolved
+        implementation_ref:
+          type: string
+  composition:
+    type: object
+    required:
+    - root
+    - dependencies
+    properties:
+      root:
+        type: object
+        required:
+        - binding_map
+        - disposition
+        properties:
+          binding_map:
+            const: composition_root
+          disposition:
+            enum:
+            - generable
+            - bound
+            - unresolved
+            - consumer_owned
+          reason:
+            type: string
+          owner_ref:
+            type: semantic_ref
+      dependencies:
+        type: array
+        items:
+          type: object
+          required:
+          - port_ref
+          - satisfied_by
+          properties:
+            port_ref:
+              type: semantic_ref
+            satisfied_by:
+              type: array
+              items:
+                type: semantic_ref
+  conformance:
+    type: array
+    items:
+      type: object
+      required:
+      - obligation_ref
+      - applies_to
+      properties:
+        obligation_ref:
+          type: semantic_ref
+        applies_to:
+          type: array
+          min_items: 1
+          items:
+            type: semantic_ref
+  unresolved:
+    type: array
+    items:
+      type: object
+      required:
+      - obligation_ref
+      - result
+      - reason
+      properties:
+        obligation_ref:
+          type: semantic_ref
+        result:
+          enum:
+          - unresolved
+          - incompatible
+          - unsat
+          - ambiguous
+        reason:
+          type: string
+  provenance:
+    type: object
+    required:
+    - manifest_digest
+    - product_topology_digest
+    - repository_spec_digest
+    - workflow_spec_digest
+    - behavior_contracts
+    - compiler
+    properties:
+      manifest_digest:
+        type: semantic_digest
+      product_topology_digest:
+        type: semantic_digest
+      repository_spec_digest:
+        type: semantic_digest
+      workflow_spec_digest:
+        type: semantic_digest
+      behavior_contracts:
+        type: array
+        items:
+          type: object
+          required:
+          - ref
+          - digest
+          properties:
+            ref:
+              type: semantic_ref
+            digest:
+              type: semantic_digest
+      compiler:
+        type: object
+        required:
+        - compiler_version
+        properties:
+          compiler_version:
+            type: semantic_ref
+semantic_rules:
+- implementation_ir_is_lowered_only_from_a_manifest_satisfying_the_resolved_manifest_gate
+- subject_and_provenance_manifest_digest_are_the_consumed_manifest_digest
+- subject_product_kind_and_archetype_equal_the_manifest_product
+- target_binding_is_admitted_and_its_applies_to_and_source_ir_admit_the_subject
+- interface_actions_are_exactly_the_manifest_interfaces_actions_with_no_addition_omission_or_reordering_of_identity
+- consequential_is_true_exactly_for_the_manifest_effects_consequential_operations
+- forbidden_actions_are_exactly_the_manifest_interfaces_forbidden_actions_and_none_is_an_interface_action
+- public_programmatic_surfaces_are_exactly_the_manifest_interfaces_public_programmatic_surfaces_preserved_entry_for_entry_in_order_and_present_exactly_when_the_manifest_declares_them
+- a_manifest_public_programmatic_surface_entry_lacking_id_capability_ref_or_contract_ref_or_carrying_any_key_other_than_those_and_behavior_contract_ref_is_an_unresolved_realization_and_is_never_lowered_truncated_or_completed
+- ports_and_adapters_are_exactly_the_manifest_ports_and_adapters
+- a_port_is_required_unless_the_manifest_declares_no_adapter_and_no_inbound_action_for_it
+- bound_requires_an_admitted_implementation_ref_preserved_exactly_from_the_manifest
+- generable_requires_a_behavior_contract_ref_or_a_target_binding_map_that_determines_the_obligation
+- a_behavior_contract_ref_supports_generable_only_when_it_resolves_to_an_admitted_behavior_contract_listed_exactly_once_in_provenance_behavior_contracts_and_every_listed_entry_is_so_referenced
+- each_provenance_behavior_contract_digest_is_the_semantic_digest_of_that_contracts_resolved_content_and_a_mismatch_makes_the_implementation_ir_and_its_target_artifacts_stale
+- a_public_programmatic_surface_is_generable_exactly_when_its_behavior_contract_ref_supports_generable_and_the_selected_target_binding_maps_generated_behavior
+- a_public_programmatic_surface_whose_behavior_contract_ref_does_not_support_generable_is_listed_in_unresolved_by_its_id_and_is_never_realized_by_a_bound_implementation
+- an_inbound_port_serves_exactly_the_actions_that_name_it_and_the_public_programmatic_surfaces_whose_contract_ref_is_among_its_contract_refs_and_an_inbound_adapter_serves_what_its_port_serves
+- an_inbound_port_or_its_adapter_is_generable_exactly_when_the_selected_target_binding_maps_a_generated_realization_for_it_and_it_serves_at_least_one_operation_and_every_operation_it_serves_is_generable_and_the_manifest_gives_it_no_implementation_ref
+- an_inbound_port_or_its_adapter_with_a_manifest_implementation_ref_is_ambiguous_and_listed_in_unresolved_exactly_when_the_selected_target_binding_maps_a_generated_realization_for_it_and_it_serves_at_least_one_operation_and_every_operation_it_serves_is_generable
+- an_outbound_or_extension_port_and_its_adapters_are_never_generable
+- unresolved_obligations_are_listed_in_unresolved_and_are_never_realized
+- each_unresolved_entry_result_is_the_resolution_model_result_for_that_obligation_and_never_resolved_and_its_reason_only_explains_it
+- no_optional_port_receives_an_invented_adapter_or_provider
+- no_disposition_named_or_implied_other_than_generable_bound_or_unresolved_except_consumer_owned_on_the_composition_root
+- composition_root_consumer_owned_is_valid_only_when_the_selected_target_binding_rules_declare_emits_no_composition_root_process_entrypoint_or_lifecycle_control_because_the_consumer_owns_the_process_lifecycle
+- a_consumer_owned_composition_root_carries_a_non_empty_reason_or_an_owner_ref_and_emits_no_composition_root
+- reason_and_owner_ref_appear_on_the_composition_root_only_when_its_disposition_is_consumer_owned
+- provenance_digests_equal_the_manifest_provenance_digests
+- implementation_ir_adds_no_product_meaning_and_is_never_semantic_authority
+enforcement:
+  structural: This schema, through the l9.schema-definition/v1 interpreter.
+  semantic_rules: implementation-contract-validator/v1 (solver_catalog.yaml, stage implementation). The v1 interpreter
+    checks shape only; the rules above are cross-field obligations that solver must check against the consumed
+    manifest and the selected target binding.

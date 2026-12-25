@@ -41,6 +41,7 @@ NODE = "l9.binding/python-gate-node@1"
 UNKNOWN = "l9.binding/no-such-binding@1"
 MISSING = "l9.semantic-compiler.error/TARGET_BINDING_MISSING"
 FIELD = "build.target_binding_refs"
+AMBIGUOUS = "l9.semantic-compiler.error/AMBIGUOUS_SEMANTICS"
 IMPLIED = "unique_applicable_catalog_entry"
 
 
@@ -125,11 +126,15 @@ OPTIONS = (
 
 
 @pytest.mark.parametrize("closure", [True, False], ids=["closure", "no-closure"])
-@pytest.mark.parametrize("ref", [DEPENDENCY_2, UNKNOWN])
-def test_a_dependency_naming_a_binding_the_lock_does_not_hold_is_refused(
-    capsys, tmp_path, store, ref, closure
+@pytest.mark.parametrize(
+    ("ref", "failure"),
+    [(UNKNOWN, MISSING), (DEPENDENCY_2, AMBIGUOUS)],
+    ids=["unknown", "named-only"],
+)
+def test_a_dependency_naming_an_unknown_or_a_second_binding_is_refused(
+    capsys, tmp_path, store, ref, failure, closure
 ):
-    """(a) @2 without its gate and (b) an unknown name (d) beside whatever the caller names.
+    """An unknown name, or @1 and @2 together, beside whatever the caller names.
 
     One rule for every command, also for ``birth-closure`` of a product that needs no closure.
     """
@@ -147,15 +152,20 @@ def test_a_dependency_naming_a_binding_the_lock_does_not_hold_is_refused(
             code, report = _run(
                 capsys, command, product, store, tmp_path / "out", *extra
             )
-            assert (code, report["typed_failure"]) == (2, MISSING), (command, extra)
+            assert (code, report["typed_failure"]) == (2, failure), (command, extra)
             assert report["diagnostics"]["field"] == FIELD
-            assert report["diagnostics"]["binding_refs"] == [ref]
+            if failure == MISSING:
+                assert report["diagnostics"]["binding_refs"] == [ref]
+            else:
+                assert report["diagnostics"]["candidates"] == [DEPENDENCY, ref]
     assert not (tmp_path / "out/conformance").exists()
 
 
-@pytest.mark.parametrize("ref", [sbn.BINDING, UNKNOWN])
-def test_a_node_naming_a_binding_the_lock_does_not_hold_is_refused(
-    capsys, tmp_path, ref
+@pytest.mark.parametrize(
+    ("ref", "failure"), [(UNKNOWN, MISSING), (sbn.BINDING, AMBIGUOUS)]
+)
+def test_a_node_naming_an_unknown_or_a_second_binding_is_refused(
+    capsys, tmp_path, ref, failure
 ):
     paths = sbn.write_product(tmp_path / "p", "slots", topology=_naming(NODE, ref))
     for extra in ((), ("--target-binding", NODE)):
@@ -179,11 +189,12 @@ def test_a_node_naming_a_binding_the_lock_does_not_hold_is_refused(
             ]
         )
         report = yaml.safe_load(capsys.readouterr().out)
-        assert (code, report["typed_failure"]) == (2, MISSING), extra
-        assert report["diagnostics"]["binding_refs"] == [ref]
+        assert (code, report["typed_failure"]) == (2, failure), extra
+        key = "binding_refs" if failure == MISSING else "candidates"
+        assert ref in report["diagnostics"][key]
 
 
-@pytest.mark.parametrize("option", [DEPENDENCY, NODE, DEPENDENCY_2, UNKNOWN])
+@pytest.mark.parametrize("option", [DEPENDENCY, NODE, UNKNOWN])
 def test_a_product_that_needs_no_closure_and_names_a_held_binding_keeps_its_requirements(
     capsys, tmp_path, store, option
 ):
@@ -270,9 +281,7 @@ def test_an_explicit_binding_is_the_callers_and_never_hides_a_missing_name(admit
         for named in ([UNKNOWN], [DEPENDENCY, UNKNOWN, DEPENDENCY_2]):
             with pytest.raises(TargetBindingMissing) as refused:
                 _choose(admitted, option, *named)
-            assert refused.value.diagnostics["binding_refs"] == [
-                n for n in named if n != DEPENDENCY
-            ]
+            assert refused.value.diagnostics["binding_refs"] == [UNKNOWN]
 
 
 def test_the_lock_is_read_only_when_there_is_something_to_judge():

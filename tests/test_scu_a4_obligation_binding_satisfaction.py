@@ -219,8 +219,10 @@ def test_no_binding_or_binding_kind_is_added_to_the_catalog():
     # addition. A4 still adds no binding and no family: the catalog is exactly the pinned blob.
     # v3.62.0 pin (218057b0): the ninth, l9.binding/validation/local-sat-law-ir@1, is admitted
     # .github content (v3.62.0) under the existing validation family; still no A4 addition.
+    # v3.63.0 pin (1a98aa83): four more, admitted .github content under the target family
+    # (tests/test_authority_pin_move_v3_63.py names them); still no A4 addition.
     ids = [b["id"] for b in catalog["bindings"]]
-    assert len(ids) == 9 == len(set(ids))
+    assert len(ids) == 13 == len(set(ids))
     assert "l9.binding/python-dependency-package@1" in ids
     assert "l9.binding/validation/local-sat-law-ir@1" in ids
     assert sorted(catalog["binding_families"]) == ["provider", "target", "validation"]

@@ -1,7 +1,8 @@
 """The candidate behavior-contract authority: one unadmitted revision, read under one named gate.
 
 ``l9.schema/behavior-contract@1``, ``l9.binding/python-behavior@1`` and the target bindings that map
-generated behavior are not admitted (docs/adr/0019). This is the only way to read them. The admitted pin
+generated behavior are admitted by v3.63.0 and need no gate (docs/adr/0021). This is the only way to read
+them at a revision the compiler does not pin (docs/adr/0019). The admitted pin
 is never moved: the ProductManifest is still built and locked at it, the ImplementationIR contract is
 the admitted one, and everything produced here carries the pending-admission label. Nothing under it is
 admitted or operationally realized, and no admitted consumer reads it.
@@ -9,7 +10,7 @@ admitted or operationally realized, and no admitted consumer reads it.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -30,11 +31,13 @@ from ..passes.implementation import (
 )
 from ..passes.python_behavior import PYTHON_BEHAVIOR_BINDING, require_behavior_binding
 from .compiler import (
+    _BEHAVIOR_CONTRACT_SCHEMA_CATALOG,
     _BINDING_CATALOG,
     _CANONICAL_AUTHORITY_REVISION,
     _CANONICAL_CATALOG_PINS,
     _CANONICAL_CATALOG_ROOT,
     _IMPLEMENTATION_IR_SCHEMA_CATALOG,
+    _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG,
     _PRODUCT_TOPOLOGY_SCHEMA_CATALOG,
     _SHA1_REVISION,
     _TECHNOLOGY_CAPABILITIES_CATALOG,
@@ -43,11 +46,12 @@ from .compiler import (
     _canonical_blob,
     _canonical_tree,
     _git_blob_sha,
+    _require_schema,
     implementation_authority,
 )
 
-BEHAVIOR_CONTRACT_SCHEMA_CATALOG = "behavior_contract.schema.yaml"
-IMPLEMENTATION_IR_V3_SCHEMA_CATALOG = "implementation_ir_v3.schema.yaml"
+BEHAVIOR_CONTRACT_SCHEMA_CATALOG = _BEHAVIOR_CONTRACT_SCHEMA_CATALOG
+IMPLEMENTATION_IR_V3_SCHEMA_CATALOG = _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG
 # Consumed from the admitted pin: each must be byte-identical at the candidate revision.
 _UNCHANGED_CATALOGS = (
     _IMPLEMENTATION_IR_SCHEMA_CATALOG,
@@ -99,22 +103,6 @@ def behavior_candidate_from_flags(
         candidate_revision=candidate_revision,
         target_binding=target_binding,
     )
-
-
-def _require_schema(
-    schema: Mapping[str, Any], artifact: str, const: str, rules: Collection[str]
-) -> None:
-    kind = ((schema.get("properties") or {}).get("schema") or {}).get("const")
-    unknown = sorted(set(schema.get("semantic_rules") or ()) ^ set(rules))
-    if schema.get("artifact_id") != artifact or kind != const or unknown:
-        raise InvalidSpec(
-            f"the candidate schema is not the {artifact} this compiler implements",
-            diagnostics={
-                "artifact_id": schema.get("artifact_id"),
-                "schema_const": kind,
-                "rules_not_implemented_or_missing": unknown,
-            },
-        )
 
 
 def _require_topology_schema(schema: Mapping[str, Any]) -> None:

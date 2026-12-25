@@ -188,6 +188,16 @@ properties:
       compatibility: semantic_ref_list
       schemas: semantic_ref_list
       canonicalization: semantic_ref_list
+      behavior:
+        type: array
+        items:
+          type: object
+          required:
+          - ref
+          - digest
+          fields:
+            ref: semantic_ref
+            digest: semantic_digest
   interfaces:
     type: object
     fields:
@@ -451,8 +461,9 @@ properties:
       selection_inputs: string_list
       rules: semantic_ref_or_string_list
 entry_shapes:
-  purpose: Item shapes of the port and adapter entry lists named under properties.ports and properties.adapters. Fields
-    not listed here are descriptive; they are permitted and can never make a port or adapter resolve.
+  purpose: Item shapes of the port and adapter entry lists named under properties.ports and properties.adapters, and of
+    the provider binding list named under properties.bindings. Fields not listed here are descriptive; they are permitted
+    and can never make a port, adapter or provider binding resolve.
   port_binding_list:
     item_type: object
     required:
@@ -463,10 +474,15 @@ entry_shapes:
       contract_refs: semantic_ref_list
       capability_ref: semantic_ref
       implementation_ref: implementation_source_coordinate
+      required_capabilities: capability_token_list
+      optional_capabilities: capability_token_list
+      pattern_role_refs: pattern_obligation_coordinate_list
     resolution:
     - port_ref_is_explicit_unique_across_inbound_outbound_and_extension_and_not_forbidden
     - contract_refs_are_non_empty_and_resolve_through_the_product_declared_contract_authority
     - capability_ref_when_present_names_a_declared_capability
+    - required_and_optional_capabilities_when_present_follow_provider_input_resolution
+    - pattern_role_refs_when_present_follow_pattern_role_resolution
   adapter_requirement_list:
     item_type: object
     required:
@@ -484,11 +500,59 @@ entry_shapes:
       provider_ref: semantic_ref
       transport: semantic_ref
       implementation_ref: implementation_source_coordinate
+      pattern_role_refs: pattern_obligation_coordinate_list
     resolution:
     - adapter_ref_is_explicit_unique_across_all_adapter_groups_and_not_forbidden
     - every_declared_port_link_names_a_resolved_port_and_at_least_one_is_declared
     - capability_ref_contract_refs_and_provider_coordinates_when_present_resolve_through_their_owners
     - declared_transport_stays_unresolved_until_a_transport_binding_authority_is_admitted
+    - pattern_role_refs_when_present_follow_pattern_role_resolution
+  binding_requirement_list:
+    applies_to:
+    - properties.bindings.fields.provider_bindings
+    applies_when: The entry declares provider_binding_ref, deployment_profile or server_version, or its adapter realizes a
+      port that declares required_capabilities or optional_capabilities. Any other entry is descriptive and keeps the
+      outcome it had before this shape existed.
+    item_type: object
+    required:
+    - adapter_ref
+    fields:
+      adapter_ref: semantic_ref
+      provider_binding_ref: semantic_ref_or_unknown
+      deployment_profile: deployment_profile_or_unknown
+      server_version: server_version_line
+      technology_ref: semantic_ref
+    resolution:
+    - adapter_ref_names_exactly_one_adapter_declared_by_adapter_ref_in_an_adapter_group_and_not_forbidden
+    - an_adapter_named_by_a_judged_entry_is_named_by_no_other_entry
+    - provider_binding_ref_names_a_class_provider_binding_of_the_binding_catalog_at_the_pinned_revision
+    - declared_provider_names_never_contradict_the_named_provider_binding
+    - deployment_profile_is_a_capability_definitions_deployment_profile_the_named_provider_binding_declares
+    - server_version_is_the_server_line_the_product_declares_it_targets_never_evidence_of_a_deployed_version
+    - a_missing_or_unknown_field_leaves_the_entry_incompatible_until_resolved_never_compatible
+  capability_token_list:
+    item_type: string
+    rules:
+    - item_is_a_token_or_an_alias_of_technology_capabilities_capability_definitions
+    - one_port_names_a_capability_once_across_both_lists_after_alias_resolution
+    - a_token_without_an_admitted_definition_is_unresolved_never_assumed_supported
+  pattern_obligation_coordinate_list:
+    item_type: object
+    required:
+    - pattern_ref
+    - source_field
+    - item
+    fields:
+      pattern_ref: semantic_ref
+      source_field: string
+      item: string
+  server_version_line:
+    type: string
+    form: <integer>[.<integer>]... or unknown
+    rules:
+    - value_is_a_string_because_a_yaml_number_loses_trailing_zeros
+    - missing_trailing_components_are_zero_so_3_and_3_0_are_one_line_in_every_comparison
+    - value_is_declared_by_the_product_and_the_deployed_version_is_proven_only_by_a_runtime_receipt
   implementation_source_coordinate:
     type: string
     form: <repository-relative POSIX path>[::<top-level symbol>]
@@ -524,13 +588,33 @@ semantic_rules:
 - conformance_fixture_case_refs_name_product_owned_fixture_ir_documents_bound_by_digest_and_are_not_fixture_profiles
 - conformance_harness_surface_ref_names_the_product_l9_harness_surface_document_and_grants_no_gate_action
 - absent_fixture_case_refs_or_harness_surface_ref_changes_no_existing_topology_obligation
+- provider_binding_entries_follow_entry_shapes_and_provider_input_resolution
+- pattern_role_refs_place_a_selected_pattern_obligation_on_a_port_or_adapter_and_never_prove_it_satisfied
+- absent_provider_inputs_and_pattern_role_refs_change_no_existing_topology_obligation_digest_or_outcome
 - a_conformance_product_file_digest_is_the_sha256_of_the_raw_bytes_of_the_named_file
 - a_conformance_product_file_ref_resolves_to_exactly_one_repository_spec_authoritative_source_entry_whose_coordinate_equals_it_and_whose_path_stays_inside_the_repository
 - an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution
+- contracts_behavior_names_product_owned_l9_behavior_contract_documents_each_ref_once_and_each_bound_by_the_sha256_of_the_raw_bytes_of_its_file
+- every_behavior_contract_ref_of_an_interface_entry_equals_exactly_one_contracts_behavior_ref_and_every_contracts_behavior_ref_is_so_named
+- an_interface_entry_with_a_behavior_contract_ref_is_realized_by_generated_behavior_or_stays_unresolved_and_never_falls_back_to_a_bound_implementation
+- absent_contracts_behavior_and_behavior_contract_ref_change_no_existing_topology_obligation_digest_or_outcome
+interface_behavior:
+  purpose: How an interface entry names its behavior. interface_entry_list has no other declared item shape and this adds
+    none; it fixes one optional key.
+  applies_to:
+  - properties.interfaces.fields.actions
+  - properties.interfaces.fields.public_programmatic_surfaces
+  field:
+    behavior_contract_ref: semantic_ref
+  document: The l9.behavior-contract/v1 document (behavior_contract.schema.yaml) that contracts.behavior names with the same
+    ref. It resolves by product_file_resolution.
+  agreement: behavior_contract.schema.yaml content_admission
+  absent: An entry without the key says nothing about its behavior and is realized as before.
 product_file_resolution:
   applies_to:
   - properties.conformance.fields.fixture_case_refs
   - properties.conformance.fields.harness_surface_ref
+  - properties.contracts.fields.behavior
   rule: 'A product file ref {ref, digest} resolves through the product''s RepositorySpec. ref must equal the coordinate
     of exactly one entry under the RepositorySpec''s source_surfaces.authoritative groups. That entry''s path is
     relative to the directory holding the RepositorySpec, is not absolute, and never escapes that directory. The
@@ -546,6 +630,85 @@ product_file_resolution:
   consumer_requirement: A RepositorySpec authoritative source entry that a topology product file ref names carries a
     coordinate equal to that ref. The RepositorySpec schema is not owned here; this states only what resolution
     reads.
+provider_input_resolution:
+  applies_to:
+  - entry_shapes.port_binding_list.fields.required_capabilities
+  - entry_shapes.port_binding_list.fields.optional_capabilities
+  - entry_shapes.binding_requirement_list
+  capability_source: technology_capabilities.yaml#capability_definitions
+  provider_binding_source: binding_catalog.yaml#bindings[class=provider]
+  evaluation: technology_capabilities.yaml#binding_rules.provider_compatibility_tiers
+  rule: 'An entry of the binding list is judged once for each port its adapter realizes. evaluation decides the port''s
+    required_capabilities from the named provider binding, the declared deployment_profile and the declared
+    server_version, which stands for the deployed server version until a runtime receipt records it. A missing input is
+    unknown. It is never inferred from a name, a descriptive field or another entry.'
+  outcome: 'A refusal makes the topology invalid. An entry is incompatible when evaluation gives incompatible, and is
+    otherwise incompatible_until_resolved when evaluation gives that or any code of unresolved applies to it. A port no
+    entry judges is unresolved, never compatible.'
+  provider_names: provider and provider_ref of the adapter and technology_ref of the entry. Each equals the technology or
+    the id of the named provider binding, compared without case. An entry of providers.allowed or providers.prohibited
+    names a provider by its provider field or is itself the name.
+  not_applicable:
+  - A topology that declares none of these inputs has no provider compatibility result.
+  - An adapter that names no provider and has no entry claims no provider. It is reported as not_applicable and never
+    satisfies the capabilities its port declares.
+  unresolved:
+    provider_binding_undeclared: The entry names no provider_binding_ref or unknown, or an adapter that names a provider
+      and realizes a port declaring capabilities has no entry.
+    provider_binding_unresolved: provider_binding_ref names no binding of the catalog at the pinned revision.
+    provider_name_unconfirmed: A provider name equals no registered technology id and no provider binding id.
+    provider_not_permitted: providers.allowed does not name the bound provider, or providers.prohibited names it.
+    deployment_profile_not_covered: The provider binding does not declare the deployment_profile.
+    port_capabilities_unjudged: A port declares required_capabilities or optional_capabilities and no entry judges it.
+    optional_capability_missing_without_degradation_contract: An optional capability is judged incompatible and
+      runtime.degradation_contract_refs names no contract.
+    optional_capability_unresolved: An optional capability is judged incompatible_until_resolved.
+  refusals:
+    capability_port_unidentified: A port declares required_capabilities or optional_capabilities and no port_ref, so no
+      entry can judge it.
+    capability_list_invalid: A capability list is not a list of non-empty strings, or one port names a capability twice.
+    provider_binding_adapter_invalid: adapter_ref is absent or forbidden, names no adapter or more than one, or names one
+      that realizes no declared port.
+    provider_binding_ambiguous: More than one entry names an adapter that a judged entry names.
+    provider_binding_class_invalid: provider_binding_ref names a catalog binding whose class is not provider.
+    provider_name_contradicted: A provider name equals another registered technology id or provider binding id.
+    deployment_profile_undefined: deployment_profile is neither unknown nor a capability_definitions deployment profile.
+    server_version_invalid: server_version is not a string of the server_version_line form.
+  optional_capabilities: Each optional capability is decided by the same evaluation and reported by port, adapter and
+    token. One judged incompatible is an explicit degradation, accepted only under a runtime.degradation_contract_refs
+    contract that resolves through the product declared contract authority. An optional capability never makes an entry
+    incompatible.
+  composition: Several entries, one per adapter, declare composed providers. No entry answers for another. Two adapters of
+    one port are substitutable only when both are compatible and providers.substitution_contract_refs names a contract.
+    Nothing here selects, orders or fails over between them.
+pattern_role_resolution:
+  applies_to:
+  - entry_shapes.port_binding_list.fields.pattern_role_refs
+  - entry_shapes.adapter_requirement_list.fields.pattern_role_refs
+  identity: '{pattern_ref, source_field, item} are the l9.port-obligation-ir/v1 obligation fields of the same names.
+    source_field is the dotted path of a list inside the pattern record and item equals one entry of that list exactly.
+    obligation_id is chosen by the deriver and is never authored.'
+  source_fields:
+    structure.nodes: structural_requirement
+    guarantees: capability_requirement
+    architecture_obligations: capability_requirement
+  rule: Each coordinate places one obligation of one selected pattern on the declaring port or adapter. Several entries may
+    carry one obligation. An edge follows from the roles at both ends and a forbidden use is placed nowhere, so neither has
+    a coordinate.
+  unplaced_obligation:
+    state: An obligation no entry places stays unresolved and is never dropped.
+    reported_by: The port-obligation deriver. A compiler that derives obligations also lists it in its residual record.
+      The check of this block derives no obligation, so it reports only its refusals.
+    reported_in: port_obligation_ir.schema.yaml#properties.unresolved
+  refusals:
+    pattern_role_holder_unidentified: A port declares pattern_role_refs and no port_ref, or an adapter declares them and
+      no adapter_ref, so no obligation can be placed on it.
+    pattern_role_ref_invalid: The coordinate is not exactly pattern_ref, source_field and item as non-empty strings, or one
+      entry repeats it.
+    pattern_not_selected: pattern_ref is not in architecture.required_pattern_refs.
+    pattern_not_admitted: pattern_ref names no pattern of architecture_patterns.yaml at the pinned revision.
+    pattern_source_field_invalid: source_field is not one of source_fields.
+    pattern_item_unknown: The named list of the pattern does not hold item.
 kind_resolution:
   canonical_source: product_kinds.yaml
   admitted_kind_rule: Declared kind must resolve to an admitted ProductKind before ProductManifest may pass the

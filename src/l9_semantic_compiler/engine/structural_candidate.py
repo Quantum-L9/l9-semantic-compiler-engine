@@ -1,8 +1,9 @@
-"""The unadmitted ``l9.binding/json-schema-2020-12@2`` authority, under its named gate only.
+"""The ``l9.binding/json-schema-2020-12@2`` authority, admitted or under its named gate.
 
-The structural-requirements schema and the binding are Foundation candidates. They are read from git
-objects at one exact revision, never from a working tree, and only these two catalogs are read: any
-other difference at that revision is not consumed. Nothing compiled under the gate is admitted.
+The structural-requirements schema and the binding are read from git objects at one exact revision,
+never from a working tree, and only these two catalogs are read. At the compiler's pinned revision their
+bytes must be the pinned ones and the output carries no label. Any other revision is a candidate, read
+only under the gate, and nothing compiled from it is admitted.
 """
 
 from __future__ import annotations
@@ -28,7 +29,12 @@ from ..passes.structural_requirements import (
 )
 from .candidate_authority import safe_candidate_blob_at, strict_candidate_preflight
 from .canonical import digest
-from .errors import InvalidRequest, InvalidSpec, TargetBindingMissing
+from .errors import (
+    InvalidRequest,
+    InvalidSpec,
+    RevisionMismatch,
+    TargetBindingMissing,
+)
 from .registry import _GitObjectStore
 
 JSON_SCHEMA_2_PENDING_ADMISSION_GATE = (
@@ -43,11 +49,11 @@ _REVISION = re.compile(r"[0-9a-f]{40}\Z")
 
 @dataclass(frozen=True)
 class StructuralCandidate:
-    """The candidate grammar and binding, with the label every output carries."""
+    """The grammar and the binding; *label* is what every output of a candidate carries."""
 
     schema: Mapping[str, Any]
     binding: Mapping[str, Any]
-    label: dict[str, Any]
+    label: dict[str, Any] | None
 
     def local_binding(self) -> dict[str, Any]:
         """The binding as the local registry holds one; the catalog entry travels unchanged.
@@ -116,8 +122,41 @@ def structural_candidate(
                 "candidate_revision": candidate_revision,
             },
         )
+    schema, binding, records = _authority(authority_root, candidate_revision)
+    label = {
+        "gate": JSON_SCHEMA_2_PENDING_ADMISSION_GATE,
+        "status": JSON_SCHEMA_2_PENDING_ADMISSION,
+        "admitted": False,
+        "operational_realization": "not_claimed",
+        "candidate_authority_revision": candidate_revision,
+        "candidate_catalogs": records,
+        "binding_digest": digest(binding),
+    }
+    return StructuralCandidate(schema, binding, label)
+
+
+def admitted_structural_authority(
+    *, authority_root: str | Path, revision: str, pinned: Mapping[str, str]
+) -> StructuralCandidate:
+    """The same two catalogs at the compiler's pinned *revision*, byte-verified; no label.
+
+    *pinned* maps each catalog's path to the semantic digest the compiler pins.
+    """
+    schema, binding, records = _authority(authority_root, revision)
+    observed = {record["catalog"]: record["semantic_digest"] for record in records}
+    if observed != dict(pinned):
+        raise RevisionMismatch(
+            "the catalogs at the pinned revision are not the pinned ones",
+            diagnostics={"observed": observed, "expected": dict(pinned)},
+        )
+    return StructuralCandidate(schema, binding, None)
+
+
+def _authority(
+    authority_root: str | Path, revision: str
+) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
     store = _GitObjectStore(Path(authority_root))
-    tree = store.commit_tree(candidate_revision)
+    tree = store.commit_tree(revision)
     schema, schema_record = _catalog(store, tree, _SCHEMA_CATALOG)
     const = ((schema.get("properties") or {}).get("schema") or {}).get("const")
     if (
@@ -125,7 +164,7 @@ def structural_candidate(
         or const != STRUCTURAL_REQUIREMENTS_SCHEMA
     ):
         raise InvalidSpec(
-            f"candidate schema is not {STRUCTURAL_REQUIREMENTS_ARTIFACT}",
+            f"the schema is not {STRUCTURAL_REQUIREMENTS_ARTIFACT}",
             diagnostics={
                 "artifact_id": schema.get("artifact_id"),
                 "schema_const": const,
@@ -135,7 +174,7 @@ def structural_candidate(
     catalog, binding_record = _catalog(store, tree, _BINDING_CATALOG)
     if catalog.get("artifact_id") != _BINDING_CATALOG_ID:
         raise InvalidSpec(
-            "candidate binding catalog is not the canonical binding catalog",
+            "the binding catalog is not the canonical binding catalog",
             diagnostics={"artifact_id": catalog.get("artifact_id")},
         )
     entries = [
@@ -145,17 +184,8 @@ def structural_candidate(
     ]
     if len(entries) != 1:
         raise TargetBindingMissing(
-            f"{JSON_SCHEMA_2_BINDING} is not one entry at the candidate revision",
-            diagnostics={"entries": len(entries), "revision": candidate_revision},
+            f"{JSON_SCHEMA_2_BINDING} is not one entry at the revision",
+            diagnostics={"entries": len(entries), "revision": revision},
         )
     require_enforcing_binding(entries[0])
-    label = {
-        "gate": JSON_SCHEMA_2_PENDING_ADMISSION_GATE,
-        "status": JSON_SCHEMA_2_PENDING_ADMISSION,
-        "admitted": False,
-        "operational_realization": "not_claimed",
-        "candidate_authority_revision": candidate_revision,
-        "candidate_catalogs": [schema_record, binding_record],
-        "binding_digest": digest(entries[0]),
-    }
-    return StructuralCandidate(schema, entries[0], label)
+    return schema, entries[0], [schema_record, binding_record]

@@ -114,7 +114,7 @@ def test_the_closure_calls_the_products_surfaces_and_the_requirements_say_what_i
     assert "pending" not in json.dumps(closure)
 
 
-def test_the_closure_is_never_birth_ready_and_needs_the_gate(
+def test_a_candidate_closure_is_never_birth_ready(
     capsys, closed, authority, foundation, tmp_path
 ):
     base = _build(
@@ -127,11 +127,22 @@ def test_the_closure_is_never_birth_ready_and_needs_the_gate(
     strict = _refused(capsys, [*base, *sbd.flags(foundation), "--birth-ready"])
     assert strict["typed_failure"] == ERROR + "INVALID_REQUEST"
     assert strict["diagnostics"]["birth_ready"] is True
-    for extra in ((), ("--target-binding", sbd.BINDING)):
-        assert _refused(capsys, [*base, *extra])["typed_failure"] == (
-            ERROR + "TARGET_BINDING_MISSING"
-        )
     assert not (tmp_path / "out/conformance").exists()
+
+
+def test_the_admitted_route_closes_the_same_subject_without_a_label(
+    capsys, closed, authority, tmp_path
+):
+    out = tmp_path / "out"
+    base = _build(
+        closed.product, authority, out, "--source-revision", closed.product.commit
+    )
+    assert main(base) == 0, capsys.readouterr().out
+    for path in out.rglob("*"):
+        if path.is_file():
+            assert b"pending_admission" not in path.read_bytes(), path
+    names = sorted(p.name for p in (out / "conformance").rglob("behavior_*.py"))
+    assert names and len(set(names)) == 2
 
 
 @pytest.mark.parametrize("held", ["nothing", "no rules", "empty rules"])

@@ -30,6 +30,10 @@
 #   witness therefore move DECLARED -> UNRESOLVED (an applicable binding exists, none declares the
 #   token). Unchanged code; the catalog changed. Whether the pattern role should follow the rename
 #   is Foundation's (architecture_patterns.yaml is byte-identical at 88f6f96c and 218057b0).
+# * v3.63.0 pin (Quantum-L9/.github@1a98aa83; docs/adr/0021): the catalog gains python-gate-node@2 and
+#   python-dependency-package@2, whose applies_to.product_kind are node and dependency, so each applies
+#   beside its @1. Read by hand, neither declares a further token named by these obligations: @2 has
+#   the target of @1 and differs in its maps, rules and selection. No status moves.
 schema: scu-2026-12.a4.expected-satisfaction/v1   # test-local shape, not canonical
 witnesses:
   W-STATE:
@@ -37,6 +41,7 @@ witnesses:
     applicable_bindings:
       - l9.binding/provider/mongodb@1
       - l9.binding/python-gate-node@1
+      - l9.binding/python-gate-node@2
     declared: {}
     unresolved:
       - l9.pattern/runnable-node@1#structural_requirement/role:gate_sdk
@@ -46,6 +51,7 @@ witnesses:
     topology: docs/evidence/cog-rebirth-01/pack-v0.4/semantic-source/product-topology.yaml
     applicable_bindings:
       - l9.binding/python-dependency-package@1
+      - l9.binding/python-dependency-package@2
     declared:
       l9.pattern/dependency-package@1#forbidden_surface/forbidden:implicit_gate_registration: []
     unresolved:
