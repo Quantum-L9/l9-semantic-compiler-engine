@@ -15,7 +15,7 @@ blockers:
   deficiency: Generated behavior, enforcing schemas and the @2 bindings are reachable only through a pending-admission gate.
   root_cause: v3.63.0 (.github#461) carries the owner's ADMIT-SUBJECT line but is not merged, so no revision of main holds it and no evidence is recorded.
   authoritative_owner: Quantum-L9/.github (the founder admits and merges)
-  existing_implementation: tools/authority_convergence.py; docs/evidence/authority-pin-v3.62.0/PIN-MOVE.md; the candidate loaders
+  existing_implementation: activation/ (the prepared move, rehearsed); tools/authority_convergence.py; docs/evidence/authority-pin-v3.62.0/PIN-MOVE.md
   required_change: Merge #461, then move the compiler's pin to the merge commit. Three keys change, three schemas are pinned for the first time, v3.62.0 joins the replay pins.
   acceptance_evidence: A build at the admitted revision without a gate; every specimen byte-identical; v3.62.0 and older locks replay.
   admission_dependency: .github#461

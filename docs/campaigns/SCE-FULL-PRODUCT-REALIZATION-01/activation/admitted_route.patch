@@ -1,0 +1,1055 @@
+diff --git a/Repo.mk b/Repo.mk
+index 80b7985..9168dbc 100644
+--- a/Repo.mk
++++ b/Repo.mk
+@@ -87,6 +87,8 @@ REPO_TEST_SLOW += tests/test_harness_roots.py
+ REPO_TEST_SLOW += tests/test_implementation.py
+ # Expense, 38 s: json-schema-2 candidate: every nesting at 256 levels and the documents that used to outgrow the self-check; one short case of each is in tests/test_json_schema_2_candidate.py and tests/test_enforcing_json_schema.py.
+ REPO_TEST_SLOW += tests/test_json_schema_2_bounds.py
++# Expense, 14 s: admitted generated behavior: products built end to end without a gate.
++REPO_TEST_SLOW += tests/test_admitted_behavior_route.py
+ # Expense, 20 s: target-binding selection through the four build commands: one product compile per refusal.
+ REPO_TEST_SLOW += tests/test_named_target_binding.py
+ # Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
+diff --git a/src/l9_semantic_compiler/cli.py b/src/l9_semantic_compiler/cli.py
+index d02b86b..b153229 100644
+--- a/src/l9_semantic_compiler/cli.py
++++ b/src/l9_semantic_compiler/cli.py
+@@ -34,6 +34,7 @@ from .engine.registry import CanonicalAuthority, SemanticRegistry
+ from .engine.structural_candidate import (
+     JSON_SCHEMA_2_PENDING_ADMISSION_GATE,
+     StructuralCandidate,
++    admitted_structural_authority,
+     structural_candidate,
+ )
+ from .passes.behavior_contract import BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE
+@@ -75,6 +76,11 @@ from .product.birth_closure import (
+     write_birth_closure,
+ )
+ from .product.compiler import (
++    _BINDING_CATALOG,
++    _CANONICAL_AUTHORITY_REVISION,
++    _CANONICAL_CATALOG_PINS,
++    _CANONICAL_CATALOG_ROOT,
++    _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG,
+     ImplementationV2Candidate,
+     _load_authority_lock,
+     candidate_implementation_authority,
+@@ -439,7 +445,7 @@ def _strict_birth_ready(
+ 
+ 
+ def _structural_candidate(args) -> StructuralCandidate | None:
+-    """The json-schema-2 candidate of a ``compile`` call, read only under its named gate."""
++    """The json-schema-2 authority of a ``compile`` call: the pinned one, or one under the gate."""
+     root, revision = args.candidate_authority_root, args.candidate_authority_revision
+     if args.pending_admission_gate is None:
+         if root is not None or revision is not None:
+@@ -450,7 +456,21 @@ def _structural_candidate(args) -> StructuralCandidate | None:
+                     "candidate_authority_root": root,
+                 },
+             )
+-        return None
++        if args.authority_root is None:
++            return None
++        return admitted_structural_authority(
++            authority_root=args.authority_root,
++            revision=_CANONICAL_AUTHORITY_REVISION,
++            pinned={
++                f"{_CANONICAL_CATALOG_ROOT}/{name}": _CANONICAL_CATALOG_PINS[name][2]
++                for name in (_STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG, _BINDING_CATALOG)
++            },
++        )
++    if args.authority_root is not None:
++        raise InvalidRequest(
++            "the pinned authority and a candidate are not read in one compile",
++            diagnostics={"gate": args.pending_admission_gate},
++        )
+     return structural_candidate(
+         gate=args.pending_admission_gate,
+         authority_root=root,
+@@ -464,6 +484,14 @@ def main(argv=None):
+     sub.add_parser("validate-seeds")
+     c = sub.add_parser("compile")
+     c.add_argument("request")
++    c.add_argument(
++        "--authority-root",
++        default=None,
++        help=(
++            "Quantum-L9/.github object store: compile an l9.structural-requirements-ir/v1 document "
++            "to an enforcing JSON Schema through the admitted l9.binding/json-schema-2020-12@2"
++        ),
++    )
+     c.add_argument(
+         "--pending-admission-gate",
+         default=None,
+diff --git a/src/l9_semantic_compiler/engine/compiler.py b/src/l9_semantic_compiler/engine/compiler.py
+index bf3d114..a28a2c7 100644
+--- a/src/l9_semantic_compiler/engine/compiler.py
++++ b/src/l9_semantic_compiler/engine/compiler.py
+@@ -606,7 +606,8 @@ class SemanticCompiler:
+     ):
+         self.bindings = BindingRegistry(bindings_path or DEFAULT_BINDINGS_PATH)
+         self.authority_revision = authority_revision
+-        # json-schema-2020-12@2 exists only when its pending-admission candidate was read (ADR-0018).
++        # json-schema-2020-12@2 exists only when its authority was read: the pinned one, or a
++        # candidate under the gate (ADR-0018, ADR-0021).
+         self.structural_candidate = structural_candidate
+         if structural_candidate is not None:
+             self.bindings.add_candidate(structural_candidate.local_binding())
+@@ -801,7 +802,9 @@ class SemanticCompiler:
+         structural = self.structural_candidate
+         # What every receipt and provenance of a compile under the gate carries.
+         candidate_label = (
+-            {"pending_admission": structural.label} if structural is not None else {}
++            {"pending_admission": structural.label}
++            if structural is not None and structural.label is not None
++            else {}
+         )
+         stage_session = StageCheckpointSession(
+             profile=request.resume_profile,
+@@ -934,7 +937,7 @@ class SemanticCompiler:
+                 return
+             if parsed["schema"] != STRUCTURAL_REQUIREMENTS_SCHEMA:
+                 raise InvalidRequest(
+-                    f"the pending-admission gate compiles only {STRUCTURAL_REQUIREMENTS_SCHEMA}",
++                    f"{structural.binding['id']} compiles only {STRUCTURAL_REQUIREMENTS_SCHEMA}",
+                     diagnostics={"schema": parsed["schema"]},
+                 )
+             require_document(parsed, structural.schema)
+@@ -1148,7 +1151,7 @@ class SemanticCompiler:
+             if structural is not None and set(chains) != {(structural.binding["id"],)}:
+                 # @1 names the same source IR and enforces nothing of it.
+                 raise TargetCapabilityInsufficient(
+-                    "only the candidate binding enforces structural requirements",
++                    "only json-schema-2020-12@2 enforces structural requirements",
+                     diagnostics={
+                         "binding_chains": [list(chain) for chain in chains],
+                         "enforcing_binding": structural.binding["id"],
+diff --git a/src/l9_semantic_compiler/engine/structural_candidate.py b/src/l9_semantic_compiler/engine/structural_candidate.py
+index 0dfa94b..69926a2 100644
+--- a/src/l9_semantic_compiler/engine/structural_candidate.py
++++ b/src/l9_semantic_compiler/engine/structural_candidate.py
+@@ -1,8 +1,9 @@
+-"""The unadmitted ``l9.binding/json-schema-2020-12@2`` authority, under its named gate only.
++"""The ``l9.binding/json-schema-2020-12@2`` authority, admitted or under its named gate.
+ 
+-The structural-requirements schema and the binding are Foundation candidates. They are read from git
+-objects at one exact revision, never from a working tree, and only these two catalogs are read: any
+-other difference at that revision is not consumed. Nothing compiled under the gate is admitted.
++The structural-requirements schema and the binding are read from git objects at one exact revision,
++never from a working tree, and only these two catalogs are read. At the compiler's pinned revision their
++bytes must be the pinned ones and the output carries no label. Any other revision is a candidate, read
++only under the gate, and nothing compiled from it is admitted.
+ """
+ 
+ from __future__ import annotations
+@@ -28,7 +29,12 @@ from ..passes.structural_requirements import (
+ )
+ from .candidate_authority import safe_candidate_blob_at, strict_candidate_preflight
+ from .canonical import digest
+-from .errors import InvalidRequest, InvalidSpec, TargetBindingMissing
++from .errors import (
++    InvalidRequest,
++    InvalidSpec,
++    RevisionMismatch,
++    TargetBindingMissing,
++)
+ from .registry import _GitObjectStore
+ 
+ JSON_SCHEMA_2_PENDING_ADMISSION_GATE = (
+@@ -43,11 +49,11 @@ _REVISION = re.compile(r"[0-9a-f]{40}\Z")
+ 
+ @dataclass(frozen=True)
+ class StructuralCandidate:
+-    """The candidate grammar and binding, with the label every output carries."""
++    """The grammar and the binding; *label* is what every output of a candidate carries."""
+ 
+     schema: Mapping[str, Any]
+     binding: Mapping[str, Any]
+-    label: dict[str, Any]
++    label: dict[str, Any] | None
+ 
+     def local_binding(self) -> dict[str, Any]:
+         """The binding as the local registry holds one; the catalog entry travels unchanged.
+@@ -116,8 +122,41 @@ def structural_candidate(
+                 "candidate_revision": candidate_revision,
+             },
+         )
++    schema, binding, records = _authority(authority_root, candidate_revision)
++    label = {
++        "gate": JSON_SCHEMA_2_PENDING_ADMISSION_GATE,
++        "status": JSON_SCHEMA_2_PENDING_ADMISSION,
++        "admitted": False,
++        "operational_realization": "not_claimed",
++        "candidate_authority_revision": candidate_revision,
++        "candidate_catalogs": records,
++        "binding_digest": digest(binding),
++    }
++    return StructuralCandidate(schema, binding, label)
++
++
++def admitted_structural_authority(
++    *, authority_root: str | Path, revision: str, pinned: Mapping[str, str]
++) -> StructuralCandidate:
++    """The same two catalogs at the compiler's pinned *revision*, byte-verified; no label.
++
++    *pinned* maps each catalog's path to the semantic digest the compiler pins.
++    """
++    schema, binding, records = _authority(authority_root, revision)
++    observed = {record["catalog"]: record["semantic_digest"] for record in records}
++    if observed != dict(pinned):
++        raise RevisionMismatch(
++            "the catalogs at the pinned revision are not the pinned ones",
++            diagnostics={"observed": observed, "expected": dict(pinned)},
++        )
++    return StructuralCandidate(schema, binding, None)
++
++
++def _authority(
++    authority_root: str | Path, revision: str
++) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+     store = _GitObjectStore(Path(authority_root))
+-    tree = store.commit_tree(candidate_revision)
++    tree = store.commit_tree(revision)
+     schema, schema_record = _catalog(store, tree, _SCHEMA_CATALOG)
+     const = ((schema.get("properties") or {}).get("schema") or {}).get("const")
+     if (
+@@ -125,7 +164,7 @@ def structural_candidate(
+         or const != STRUCTURAL_REQUIREMENTS_SCHEMA
+     ):
+         raise InvalidSpec(
+-            f"candidate schema is not {STRUCTURAL_REQUIREMENTS_ARTIFACT}",
++            f"the schema is not {STRUCTURAL_REQUIREMENTS_ARTIFACT}",
+             diagnostics={
+                 "artifact_id": schema.get("artifact_id"),
+                 "schema_const": const,
+@@ -135,7 +174,7 @@ def structural_candidate(
+     catalog, binding_record = _catalog(store, tree, _BINDING_CATALOG)
+     if catalog.get("artifact_id") != _BINDING_CATALOG_ID:
+         raise InvalidSpec(
+-            "candidate binding catalog is not the canonical binding catalog",
++            "the binding catalog is not the canonical binding catalog",
+             diagnostics={"artifact_id": catalog.get("artifact_id")},
+         )
+     entries = [
+@@ -145,17 +184,8 @@ def structural_candidate(
+     ]
+     if len(entries) != 1:
+         raise TargetBindingMissing(
+-            f"{JSON_SCHEMA_2_BINDING} is not one entry at the candidate revision",
+-            diagnostics={"entries": len(entries), "revision": candidate_revision},
++            f"{JSON_SCHEMA_2_BINDING} is not one entry at the revision",
++            diagnostics={"entries": len(entries), "revision": revision},
+         )
+     require_enforcing_binding(entries[0])
+-    label = {
+-        "gate": JSON_SCHEMA_2_PENDING_ADMISSION_GATE,
+-        "status": JSON_SCHEMA_2_PENDING_ADMISSION,
+-        "admitted": False,
+-        "operational_realization": "not_claimed",
+-        "candidate_authority_revision": candidate_revision,
+-        "candidate_catalogs": [schema_record, binding_record],
+-        "binding_digest": digest(entries[0]),
+-    }
+-    return StructuralCandidate(schema, entries[0], label)
++    return schema, entries[0], [schema_record, binding_record]
+diff --git a/src/l9_semantic_compiler/passes/implementation.py b/src/l9_semantic_compiler/passes/implementation.py
+index fd5b268..affa97a 100644
+--- a/src/l9_semantic_compiler/passes/implementation.py
++++ b/src/l9_semantic_compiler/passes/implementation.py
+@@ -146,15 +146,20 @@ def binding_consumes_ir_v3(binding: Any) -> bool:
+     )
+ 
+ 
++def binding_generates_behavior(binding: Any) -> bool:
++    """True only when *binding* maps generated behavior, so a behavior contract may reach it."""
++    maps = binding.get("maps") if isinstance(binding, Mapping) else None
++    return isinstance(maps, Mapping) and bool(maps.get(GENERATED_BEHAVIOR_MAP))
++
++
+ @dataclass(frozen=True)
+ class ImplementationAuthority:
+     """The exact canonical Stage 14 authority: one revision, its pinned catalogs.
+ 
+-    ``behavior_contracts`` maps an admitted behavior-contract ref to its resolved content. No
+-    behavior-contract kind is admitted at any revision this compiler pins, so it is empty; a
+-    reference outside it never supports ``generable``. Only a candidate authority read under the
+-    named gate carries ``behavior_schema``, and only :func:`bind_behavior_contracts` fills
+-    ``behavior_contracts`` and ``behavior_refusals`` from it.
++    ``behavior_contracts`` maps a behavior-contract ref to its resolved content; a reference outside
++    it never supports ``generable``. ``behavior_schema`` is the pinned admitted schema, for a target
++    binding that maps generated behavior, or a candidate one under its named gate. Only
++    :func:`bind_behavior_contracts` fills ``behavior_contracts`` and ``behavior_refusals`` from it.
+     """
+ 
+     revision: str
+@@ -200,7 +205,7 @@ class ImplementationAuthority:
+ 
+     @property
+     def emits_v3(self) -> bool:
+-        """True only when the loaded schema is ``l9.schema/implementation-ir@3`` (gate only)."""
++        """True only when the loaded schema is ``l9.schema/implementation-ir@3``."""
+         return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT
+ 
+     @property
+@@ -272,8 +277,7 @@ def bind_behavior_contracts(
+     behavior-contract schema, or a binding that maps no generated behavior, is returned unchanged.
+     """
+     binding = authority.binding(binding_ref) or {}
+-    maps = binding.get("maps") or {}
+-    if authority.behavior_schema is None or not maps.get(GENERATED_BEHAVIOR_MAP):
++    if authority.behavior_schema is None or not binding_generates_behavior(binding):
+         return authority
+     require_consumed_ir(authority, binding_ref)
+     resolution = resolve_behavior_contracts(
+diff --git a/src/l9_semantic_compiler/passes/python_node.py b/src/l9_semantic_compiler/passes/python_node.py
+index 407fedf..6c70c41 100644
+--- a/src/l9_semantic_compiler/passes/python_node.py
++++ b/src/l9_semantic_compiler/passes/python_node.py
+@@ -350,18 +350,15 @@ def package_name(product_ref: str) -> str:
+     return name
+ 
+ 
+-# Behavior-contract kinds this lowering can execute, keyed by admitted kind. A kind enters this
+-# table only together with (a) its admission by the canonical owner and (b) a target binding map
+-# that determines its Python lowering. At every revision this compiler pins, no behavior-contract
+-# kind is admitted (Quantum-L9/.github v3.30.0 RELEASE_VALIDATION; ADR-027) and
+-# l9.binding/python-gate-node@1 maps no behavior construct, so the table is empty by authority,
+-# not by omission: an entry added without both would generate behavior no semantics determine.
+-SUPPORTED_BEHAVIOR_KINDS: Mapping[str, str] = {}
+-# The kinds a candidate authority adds, only for a caller that hands over lowered behaviors, which only
+-# the pending-admission gate produces: kind -> the binding a target binding must map it to.
+-CANDIDATE_BEHAVIOR_KINDS: Mapping[str, str] = {
++# Behavior-contract kinds this lowering can execute: admitted kind -> the binding a target binding must
++# map it to. A kind enters this table only together with (a) its admission by the canonical owner and (b)
++# a target binding map that determines its Python lowering; an entry without both would generate behavior
++# no semantics determine. l9.behavior-contract/v1 is admitted by v3.63.0 (docs/adr/0021).
++SUPPORTED_BEHAVIOR_KINDS: Mapping[str, str] = {
+     "l9.behavior-contract/v1": "l9.binding/python-behavior@1"
+ }
++# The kinds only a candidate authority adds, for a caller that hands over lowered behaviors. None now.
++CANDIDATE_BEHAVIOR_KINDS: Mapping[str, str] = {}
+ # The text of each target binding whose generated behavior a lowering here composes (this module and
+ # python_dependency): the digest of its maps and rules. The maps are prose, so a text that differs is refused until it is checked again here.
+ IMPLEMENTED_BEHAVIOR_TARGETS: Mapping[str, str] = {
+diff --git a/src/l9_semantic_compiler/passes/topology_inputs.py b/src/l9_semantic_compiler/passes/topology_inputs.py
+index 36d666a..16ed661 100644
+--- a/src/l9_semantic_compiler/passes/topology_inputs.py
++++ b/src/l9_semantic_compiler/passes/topology_inputs.py
+@@ -150,15 +150,15 @@ _SUBJECT = re.compile(
+ 
+ @dataclass(frozen=True)
+ class TopologyInputsCandidate:
+-    """The candidate topology schema behind the gate, and its pending-admission label.
++    """The topology schema whose provider inputs and pattern roles are read, and its label.
+ 
+-    Loaded only by ``product/topology_inputs_candidate.py``. The admitted pin never moves: the
+-    product's topology is still validated against the pinned schema, and only the candidate fields of
+-    the parts above are read under the candidate.
++    The pinned, admitted schema carries no label (``None``). A candidate one, loaded only by
++    ``product/topology_inputs_candidate.py`` behind the gate, carries its pending-admission label. The
++    product's topology is validated against the pinned schema in both cases.
+     """
+ 
+     schema: Mapping[str, Any]
+-    label: Mapping[str, Any]
++    label: Mapping[str, Any] | None = None
+ 
+ 
+ def topology_inputs_gate(gate: Any) -> None:
+diff --git a/src/l9_semantic_compiler/product/behavior_candidate.py b/src/l9_semantic_compiler/product/behavior_candidate.py
+index e64fc6f..06e0d0d 100644
+--- a/src/l9_semantic_compiler/product/behavior_candidate.py
++++ b/src/l9_semantic_compiler/product/behavior_candidate.py
+@@ -9,7 +9,7 @@ admitted or operationally realized, and no admitted consumer reads it.
+ 
+ from __future__ import annotations
+ 
+-from collections.abc import Collection, Mapping
++from collections.abc import Mapping
+ from dataclasses import dataclass, replace
+ from typing import Any
+ 
+@@ -30,11 +30,13 @@ from ..passes.implementation import (
+ )
+ from ..passes.python_behavior import PYTHON_BEHAVIOR_BINDING, require_behavior_binding
+ from .compiler import (
++    _BEHAVIOR_CONTRACT_SCHEMA_CATALOG,
+     _BINDING_CATALOG,
+     _CANONICAL_AUTHORITY_REVISION,
+     _CANONICAL_CATALOG_PINS,
+     _CANONICAL_CATALOG_ROOT,
+     _IMPLEMENTATION_IR_SCHEMA_CATALOG,
++    _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG,
+     _PRODUCT_TOPOLOGY_SCHEMA_CATALOG,
+     _SHA1_REVISION,
+     _TECHNOLOGY_CAPABILITIES_CATALOG,
+@@ -43,11 +45,12 @@ from .compiler import (
+     _canonical_blob,
+     _canonical_tree,
+     _git_blob_sha,
++    _require_schema,
+     implementation_authority,
+ )
+ 
+-BEHAVIOR_CONTRACT_SCHEMA_CATALOG = "behavior_contract.schema.yaml"
+-IMPLEMENTATION_IR_V3_SCHEMA_CATALOG = "implementation_ir_v3.schema.yaml"
++BEHAVIOR_CONTRACT_SCHEMA_CATALOG = _BEHAVIOR_CONTRACT_SCHEMA_CATALOG
++IMPLEMENTATION_IR_V3_SCHEMA_CATALOG = _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG
+ # Consumed from the admitted pin: each must be byte-identical at the candidate revision.
+ _UNCHANGED_CATALOGS = (
+     _IMPLEMENTATION_IR_SCHEMA_CATALOG,
+@@ -101,22 +104,6 @@ def behavior_candidate_from_flags(
+     )
+ 
+ 
+-def _require_schema(
+-    schema: Mapping[str, Any], artifact: str, const: str, rules: Collection[str]
+-) -> None:
+-    kind = ((schema.get("properties") or {}).get("schema") or {}).get("const")
+-    unknown = sorted(set(schema.get("semantic_rules") or ()) ^ set(rules))
+-    if schema.get("artifact_id") != artifact or kind != const or unknown:
+-        raise InvalidSpec(
+-            f"the candidate schema is not the {artifact} this compiler implements",
+-            diagnostics={
+-                "artifact_id": schema.get("artifact_id"),
+-                "schema_const": kind,
+-                "rules_not_implemented_or_missing": unknown,
+-            },
+-        )
+-
+-
+ def _require_topology_schema(schema: Mapping[str, Any]) -> None:
+     """The candidate topology schema names behavior contracts the way this compiler reads them."""
+     contracts = ((schema.get("properties") or {}).get("contracts") or {}).get("fields")
+diff --git a/src/l9_semantic_compiler/product/compiler.py b/src/l9_semantic_compiler/product/compiler.py
+index e58fafd..c4d556c 100644
+--- a/src/l9_semantic_compiler/product/compiler.py
++++ b/src/l9_semantic_compiler/product/compiler.py
+@@ -5,7 +5,7 @@ import copy
+ import hashlib
+ import os
+ import re
+-from collections.abc import Callable, Mapping, Sequence
++from collections.abc import Callable, Collection, Mapping, Sequence
+ from dataclasses import asdict, dataclass, replace
+ from dataclasses import field as dataclass_field
+ from pathlib import Path, PurePosixPath
+@@ -45,6 +45,11 @@ from ..engine.own_stack import own_stack
+ from ..engine.receipts import emit_receipt, validate_receipt_document
+ from ..engine.registry import _GitObjectStore
+ from ..engine.solver_profile import SOLVER_PROFILE_CATALOG_PINS, StageVerdict
++from ..passes.behavior_contract import (
++    BEHAVIOR_CONTRACT_SCHEMA,
++    BEHAVIOR_CONTRACT_SCHEMA_ARTIFACT,
++    IMPLEMENTED_RULES,
++)
+ from ..passes.conformance import COMPILED, compile_conformance_stages
+ from ..passes.declared_selection import (
+     ECOSYSTEM_CLAUSE,
+@@ -69,10 +74,15 @@ from ..passes.implementation import (
+     IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
+     IMPLEMENTATION_IR_V2_SCHEMA,
+     IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT,
++    IMPLEMENTATION_IR_V3_SCHEMA,
++    IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT,
+     STAGE,
++    V3_RULE_CHECKS,
+     ImplementationAuthority,
+     bind_behavior_contracts,
+     binding_consumes_ir_v2,
++    binding_consumes_ir_v3,
++    binding_generates_behavior,
+     implementation_ir_violations,
+     lower_implementation_ir,
+     manifest_public_surfaces,
+@@ -152,6 +162,7 @@ from ..passes.python_behavior import (
+     PYTHON_BEHAVIOR_BINDING,
+     PYTHON_BEHAVIOR_TARGET,
+     lower_node_behaviors,
++    require_behavior_binding,
+ )
+ from ..passes.python_dependency import EMISSION_SCHEMA as _PACKAGE_EMISSION_SCHEMA
+ from ..passes.python_dependency import applies as python_dependency_applies
+@@ -166,7 +177,11 @@ from ..passes.repository_projection import (
+     projection_plan,
+     repository_projection_gate,
+ )
+-from ..passes.topology_inputs import TopologyInputsCandidate
++from ..passes.topology_inputs import (
++    TopologyInputsCandidate,
++    declares_candidate_inputs,
++    unimplemented_parts,
++)
+ from ..passes.validate import validate_schema_node as _validate_schema_node
+ from ..passes.validate import validate_seed
+ from ..passes.workflow_lowering import (
+@@ -2368,6 +2383,41 @@ def _kind_consumes_implementation_ir_v2(binding_catalog: Any, kind: Any) -> bool
+     )
+ 
+ 
++def _behavior_catalogs(topology: dict, binding_catalog: Any) -> set[str]:
++    """The contracts of generated behavior, for a product that declares it or names a binding for it.
++
++    The product names such a binding, or declares a behavior contract and its caller names the binding.
++    No other product's lock changes.
++    """
++
++    def declared(section: str, key: str) -> Any:
++        value = topology.get(section)
++        return value.get(key) if isinstance(value, dict) else None
++
++    # A value of another shape names nothing here; the stage that reads the field refuses it.
++    refs = declared("build", "target_binding_refs")
++    named = refs if isinstance(refs, list) else []
++    declares = bool(declared("contracts", "behavior"))
++    kind = declared("product", "kind")
++    entries = [
++        entry
++        for entry in (binding_catalog or {}).get("bindings") or []
++        if isinstance(entry, dict)
++        and entry.get("class") == "target"
++        and binding_generates_behavior(entry)
++        and (
++            entry.get("id") in named
++            or (
++                declares and (entry.get("applies_to") or {}).get("product_kind") == kind
++            )
++        )
++    ]
++    names = {_BEHAVIOR_CONTRACT_SCHEMA_CATALOG} if entries else set()
++    if any(map(binding_consumes_ir_v3, entries)):
++        names.add(_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG)
++    return names
++
++
+ def _applicable_catalogs(
+     topology: dict, kinds_catalog: dict, binding_catalog: dict | None = None
+ ) -> tuple[str, ...]:
+@@ -2405,7 +2455,7 @@ def _applicable_catalogs(
+         names.add(_REPOSITORY_REGISTRY_CATALOG)
+     if _kind_consumes_implementation_ir_v2(binding_catalog, product.get("kind")):
+         names.add(_IMPLEMENTATION_IR_V2_SCHEMA_CATALOG)
+-    return tuple(sorted(names))
++    return tuple(sorted(names | _behavior_catalogs(topology, binding_catalog)))
+ 
+ 
+ def _canonical_tree(authority_root, revision: str) -> tuple[_GitObjectStore, str]:
+@@ -2910,6 +2960,32 @@ def require_readable_declarations(
+         )
+ 
+ 
++def _admitted_topology_inputs(
++    topology: Mapping[str, Any], lock: dict, lock_root: Path
++) -> TopologyInputsCandidate | None:
++    """The pinned topology schema's provider inputs and roles, when *topology* declares one.
++
++    None for every other product, whose build is unchanged, and for a replayed revision: its schema
++    has no such field. A pinned schema with a part this compiler does not implement is refused.
++    """
++    if (
++        not declares_candidate_inputs(topology)
++        or _lock_source_revision(lock) != _CANONICAL_AUTHORITY_REVISION
++    ):
++        return None
++    schema = _pinned_catalog(lock, lock_root, _PRODUCT_TOPOLOGY_SCHEMA_CATALOG)
++    if schema is None:
++        return None
++    problems = unimplemented_parts(schema)
++    if problems:
++        raise InvalidSpec(
++            "the pinned topology schema is not the provider-input revision this compiler implements",
++            diagnostics={"differs_at": problems},
++        )
++    require_readable_inputs(topology)
++    return TopologyInputsCandidate(schema=schema)
++
++
+ def compile_product(
+     *,
+     topology_path="product-topology.yaml",
+@@ -2928,9 +3004,10 @@ def compile_product(
+     including one that cannot be read as a mapping, leaves the manifest unresolved. Without it, the
+     lock is consumed as before.
+ 
+-    With *topology_inputs* (only from ``candidate_topology_inputs``, the named gate), the
+-    topology's provider inputs and pattern role refs are read under the unadmitted candidate.
+-    Without it those fields stay descriptive and the build is unchanged.
++    The topology's provider inputs and pattern role refs are read from the pinned schema, for a lock at
++    the current revision whose product declares one. With *topology_inputs* (only from
++    ``candidate_topology_inputs``, the named gate) they are read under that unadmitted candidate. At a
++    replayed revision they stay descriptive, as they were.
+     """
+     tload, t = _normalized(topology_path, "topology")
+     if topology_inputs is not None:
+@@ -2993,6 +3070,8 @@ def compile_product(
+             declared_labels["baseline_revision"] = byte_baseline
+             byte_baseline = source_revision
+         authority_revision = derived
++    if topology_inputs is None:
++        topology_inputs = _admitted_topology_inputs(t, lock, lock_root)
+ 
+     # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
+     # and only from the exact path it declares.
+@@ -3471,9 +3550,13 @@ def compile_product(
+     # the candidate fields is candidate output and says so. Stage 11 blocks on its own only through
+     # the candidate record (its admitted failure is a named gate check). Otherwise nothing candidate
+     # enters the manifest, and it is the document it is without the gate.
+-    names_candidate_decision = topology_inputs is not None and bool(
+-        topology_facts.candidate_decisions
+-        or PROVIDER_STAGE in stage_resolution.newly_named
++    names_candidate_decision = (
++        topology_inputs is not None
++        and topology_inputs.label is not None
++        and bool(
++            topology_facts.candidate_decisions
++            or PROVIDER_STAGE in stage_resolution.newly_named
++        )
+     )
+     topology_inputs_label = consumed_label(t, topology_inputs)
+ 
+@@ -3831,6 +3914,69 @@ def _authority_pins(authority: ImplementationAuthority) -> dict:
+     return _catalog_pins_for_revision(authority.revision) or _CANONICAL_CATALOG_PINS
+ 
+ 
++def _require_schema(
++    schema: Mapping[str, Any], artifact: str, const: str, rules: Collection[str]
++) -> None:
++    kind = ((schema.get("properties") or {}).get("schema") or {}).get("const")
++    unknown = sorted(set(schema.get("semantic_rules") or ()) ^ set(rules))
++    if schema.get("artifact_id") != artifact or kind != const or unknown:
++        raise InvalidSpec(
++            f"the schema is not the {artifact} this compiler implements",
++            diagnostics={
++                "artifact_id": schema.get("artifact_id"),
++                "schema_const": kind,
++                "rules_not_implemented_or_missing": unknown,
++            },
++        )
++
++
++def _behavior_authority(
++    authority: ImplementationAuthority,
++    pinned: Callable[[str], dict | None],
++    target_binding: str,
++) -> ImplementationAuthority:
++    """*authority* with the admitted contracts of a binding that generates behavior.
++
++    The lock binds them, at its own revision, or the build is refused: a binding is never lowered from
++    another ImplementationIR contract than its rules name, and never without its behavior schema.
++    """
++    wanted = {_BEHAVIOR_CONTRACT_SCHEMA_CATALOG}
++    v3 = binding_consumes_ir_v3(authority.binding(target_binding))
++    if v3:
++        wanted.add(_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG)
++    documents = {name: pinned(name) for name in sorted(wanted)}
++    missing = [name for name, document in documents.items() if document is None]
++    if missing:
++        raise UnresolvedReference(
++            "the target binding generates behavior, but the lock does not bind the admitted "
++            "contracts of it at the pinned revision",
++            diagnostics={
++                "catalogs": missing,
++                "binding_ref": target_binding,
++                "lock_revision": authority.revision,
++                "revision": _CANONICAL_AUTHORITY_REVISION,
++            },
++        )
++    schema = documents[_BEHAVIOR_CONTRACT_SCHEMA_CATALOG] or {}
++    _require_schema(
++        schema,
++        BEHAVIOR_CONTRACT_SCHEMA_ARTIFACT,
++        BEHAVIOR_CONTRACT_SCHEMA,
++        IMPLEMENTED_RULES,
++    )
++    require_behavior_binding(authority.binding(PYTHON_BEHAVIOR_BINDING))
++    if v3:
++        contract = documents[_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG] or {}
++        _require_schema(
++            contract,
++            IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT,
++            IMPLEMENTATION_IR_V3_SCHEMA,
++            V3_RULE_CHECKS,
++        )
++        authority = replace(authority, schema=contract)
++    return replace(authority, behavior_schema=schema)
++
++
+ def implementation_authority(
+     authority_lock_path, *, target_binding: str | None = None
+ ) -> ImplementationAuthority:
+@@ -3842,7 +3988,8 @@ def implementation_authority(
+     ``l9.schema/implementation-ir@2``, and every other binding from ``@1``. At the current revision
+     a lock that does not bind the v2 contract for such a binding is refused, never downgraded. A
+     historical replay revision never pinned the v2 contract (``_REPLAY_UNPINNED_CATALOGS``), so its
+-    lock keeps the ``@1`` output it produced when that revision was current.
++    lock keeps the ``@1`` output it produced when that revision was current. A binding that maps
++    generated behavior also brings the admitted contracts of it (:func:`_behavior_authority`).
+     """
+     lock = _load_authority_lock(authority_lock_path)
+     lock_root = Path(authority_lock_path).resolve().parent
+@@ -3869,6 +4016,12 @@ def implementation_authority(
+         binding_catalog=documents[_BINDING_CATALOG] or {},
+         technology_catalog=documents[_TECHNOLOGY_CAPABILITIES_CATALOG] or {},
+     )
++    if binding_generates_behavior(authority.binding(target_binding)):
++        return _behavior_authority(
++            authority,
++            lambda name: _pinned_catalog(lock, lock_root, name),
++            str(target_binding),
++        )
+     if target_binding is None or not binding_consumes_ir_v2(
+         authority.binding(target_binding)
+     ):
+@@ -4144,6 +4297,10 @@ def compile_implementation(
+         )
+     else:
+         authority = implementation_authority(authority_lock_path)
++        if binding_generates_behavior(authority.binding(target_binding)):
++            authority = implementation_authority(
++                authority_lock_path, target_binding=target_binding
++            )
+     authority = _with_product_behavior(
+         authority, build, target_binding=target_binding, repo_root=repo_root
+     )
+@@ -4185,25 +4342,27 @@ def compile_implementation(
+     )
+     blockers = tuple(realization_blockers(ir))
+     selection_blocked = selection_blocks_realization(selection)
+-    if candidate is None and authority.emits_v2:
+-        # The admitted v2 route does not evaluate the binding's declared selection (ADR-0012), and
++    if candidate is None and authority.carries_public_surfaces:
++        # The admitted v2 and v3 route does not evaluate the binding's declared selection (ADR-0012), and
+         # its receipt says so: ``pass`` is a claim about the lowering, never about selection.
+         selection = _selection_not_evaluated(authority, target_binding)
+     # The receipt names the catalogs actually consumed: the pins of the authority's own revision,
+     # and the v2 contract in place of v1 when the admitted route lowered from it.
+     revision_pins = _authority_pins(authority)
+-    pins = {
+-        name: revision_pins.get(
+-            (
+-                _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG
+-                if name == _IMPLEMENTATION_IR_SCHEMA_CATALOG
+-                and authority.emits_v2
+-                and candidate is None
+-                else name
+-            ),
+-            _CANONICAL_CATALOG_PINS[name],
++    contract = _IMPLEMENTATION_IR_SCHEMA_CATALOG
++    if candidate is None and authority.carries_public_surfaces:
++        contract = (
++            _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG
++            if authority.emits_v3
++            else _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG
+         )
+-        for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
++    consumed = {name: name for name in _IMPLEMENTATION_AUTHORITY_CATALOGS}
++    consumed[_IMPLEMENTATION_IR_SCHEMA_CATALOG] = contract
++    if candidate is None and authority.behavior_schema is not None:
++        consumed[_BEHAVIOR_CONTRACT_SCHEMA_CATALOG] = _BEHAVIOR_CONTRACT_SCHEMA_CATALOG
++    pins = {
++        name: revision_pins.get(source, _CANONICAL_CATALOG_PINS[name])
++        for name, source in consumed.items()
+     }
+     manifest = build.product_manifest
+     inputs = [
+@@ -4344,6 +4503,7 @@ def refuse_pending_admission(
+     accepted = admitted_schemas or (
+         IMPLEMENTATION_IR_SCHEMA,
+         IMPLEMENTATION_IR_V2_SCHEMA,
++        IMPLEMENTATION_IR_V3_SCHEMA,
+     )
+     if schema not in accepted or "pending_admission" in governing:
+         raise UnsatisfiedPrecondition(
+@@ -4564,14 +4724,15 @@ def compile_node(
+     Only with it is a pending-admission IR read, and the node carries the same label.
+     """
+     repo_root = Path(repository_path).resolve().parent
++    binding_ref = (implementation.implementation_ir.get("target") or {}).get(
++        "binding_ref"
++    )
+     authority = _with_product_behavior(
+-        implementation_authority(authority_lock_path)
++        implementation_authority(authority_lock_path, target_binding=binding_ref)
+         if candidate is None
+         else candidate.authority,
+         product,
+-        target_binding=(implementation.implementation_ir.get("target") or {}).get(
+-            "binding_ref"
+-        ),
++        target_binding=binding_ref,
+         repo_root=repo_root,
+     )
+     # SCE-M2-LOCKED-INSTALL: the product's dependency lock, beside its RepositorySpec; the image
+@@ -4587,9 +4748,7 @@ def compile_node(
+     structure = (product.repository_ir.get("payload") or {}).get(
+         "repository_structure"
+     ) or {}
+-    behaviors, behavior_modules = lower_node_behaviors(
+-        ir, authority.behavior_contracts if candidate is not None else {}
+-    )
++    behaviors, behavior_modules = lower_node_behaviors(ir, authority.behavior_contracts)
+     payload = lower_python_node(
+         ir,
+         binding=binding,
+diff --git a/src/l9_semantic_compiler/product/topology_semantics.py b/src/l9_semantic_compiler/product/topology_semantics.py
+index 1b41002..e0e40ae 100644
+--- a/src/l9_semantic_compiler/product/topology_semantics.py
++++ b/src/l9_semantic_compiler/product/topology_semantics.py
+@@ -194,11 +194,22 @@ def consumed_label(
+     topology: Mapping[str, Any], candidate: TopologyInputsCandidate | None
+ ) -> dict[str, Any] | None:
+     """The pending-admission label, only when the candidate changed what was read."""
+-    if candidate is None or not declares_candidate_inputs(topology):
++    if (
++        candidate is None
++        or candidate.label is None
++        or not declares_candidate_inputs(topology)
++    ):
+         return None
+     return copy.deepcopy(dict(candidate.label))
+ 
+ 
++def _label_field(candidate: TopologyInputsCandidate | None) -> dict[str, Any]:
++    """``pending_admission`` for what a candidate decided; nothing for the admitted schema."""
++    if candidate is None or candidate.label is None:
++        return {}
++    return {"pending_admission": copy.deepcopy(dict(candidate.label))}
++
++
+ def _pattern_obligations(
+     topology: Mapping[str, Any],
+     topology_digest: str,
+@@ -217,11 +228,7 @@ def _pattern_obligations(
+         "port_obligation_ir": None,
+         "placements": [],
+         "residual_obligations": [],
+-        **(
+-            {"pending_admission": copy.deepcopy(dict(candidate.label))}
+-            if candidate is not None
+-            else {}
+-        ),
++        **_label_field(candidate),
+     }
+     if not selection:
+         # Nothing is selected, so every well-formed role names a pattern that is not.
+@@ -374,7 +381,7 @@ def _provider_record(
+     record: dict[str, Any] = {
+         "schema": PROVIDER_RECORD_SCHEMA,
+         "status": COMPILER_OWNED,
+-        "pending_admission": copy.deepcopy(dict(candidate.label)),
++        **_label_field(candidate),
+     }
+     catalogs = {n: catalog(n) for n in (_TECHNOLOGY_CATALOG, _BINDING_CATALOG)}
+     missing = sorted(name for name, document in catalogs.items() if document is None)
+diff --git a/tests/test_admitted_behavior_route.py b/tests/test_admitted_behavior_route.py
+new file mode 100644
+index 0000000..e2dbe72
+--- /dev/null
++++ b/tests/test_admitted_behavior_route.py
+@@ -0,0 +1,205 @@
++"""The admitted route of generated behavior, topology inputs and enforcing schemas (docs/adr/0021).
++
++Semantic Foundation v3.63.0 is the pin, so none of them needs a pending-admission gate. The bytes come from
++the pinned catalogs through the product's own lock. The gates stay for a revision the compiler does not pin.
++"""
++
++from __future__ import annotations
++
++import json
++from pathlib import Path
++
++import pytest
++import structural_requirements_support as support
++import synthetic_behavior_dependency as sbd
++import synthetic_behavior_node as sbn
++import yaml
++from test_json_schema_2_candidate import _SPECIMEN
++from test_product import (
++    _CANONICAL_AUTHORITY_REVISION,
++    _canonical_authority_store,
++)
++from test_topology_inputs_build import _declare, _stage, _state
++
++from l9_semantic_compiler.cli import main
++from l9_semantic_compiler.engine.errors import UnresolvedReference
++from l9_semantic_compiler.product.compiler import (
++    compile_product,
++    implementation_authority,
++)
++
++BEHAVIOR = "behavior_contract.schema.yaml"
++IR_V3 = "implementation_ir_v3.schema.yaml"
++
++
++@pytest.fixture(scope="module")
++def store(tmp_path_factory) -> Path:
++    return _canonical_authority_store(tmp_path_factory.mktemp("authority"))
++
++
++def _run(capsys, *argv: str) -> tuple[int, dict]:
++    capsys.readouterr()
++    code = main([str(a) for a in argv])
++    return code, yaml.safe_load(capsys.readouterr().out)
++
++
++def _package(capsys, product, store: Path, out: Path, *extra: str) -> tuple[int, dict]:
++    return _run(
++        capsys,
++        "package-build",
++        *product.inputs(),
++        *("--authority-lock", product.root / "semantics.lock.yaml"),
++        *("--contract-catalog", product.root / "contracts/compiler-core.yaml"),
++        *("--authority-root", store),
++        *("--output-dir", out),
++        *extra,
++    )
++
++
++def _sources(lock: Path) -> dict:
++    return yaml.safe_load(lock.read_text())["authority"]["current_global_sources"]
++
++
++def _label_free(out: Path) -> bool:
++    return not any(
++        b"pending_admission" in p.read_bytes() for p in out.rglob("*") if p.is_file()
++    )
++
++
++def test_a_dependency_generates_its_surfaces_without_a_gate(capsys, tmp_path, store):
++    product = sbd.write_product(tmp_path / "p", store)
++    code, report = _package(capsys, product, store, tmp_path / "admitted")
++    assert code == 0, report
++    assert report["binding_admission"] == "admitted"
++    assert sorted(report["generated_behavior"]) == ["bump_counter", "coverage_judge"]
++    assert _label_free(tmp_path / "admitted")
++    receipt = yaml.safe_load(
++        (
++            tmp_path / "admitted/implementation/implementation-ir.receipt.yaml"
++        ).read_text()
++    )
++    inputs = {entry["ref"] for entry in receipt["inputs"]}
++    assert {"l9.schema/behavior-contract@1", "l9.schema/implementation-ir@3"} <= inputs
++    assert "l9.schema/implementation-ir@1" not in inputs
++
++
++def test_the_gate_and_the_admitted_route_generate_the_same_code(
++    capsys, tmp_path, store
++):
++    product = sbd.write_product(tmp_path / "p", store)
++    admitted, gated = tmp_path / "admitted", tmp_path / "gated"
++    assert _package(capsys, product, store, admitted)[0] == 0
++    flags = sbd.flags(sbd.foundation())
++    assert _package(capsys, product, store, gated, *flags)[0] == 0
++    modules = sorted(p.name for p in admitted.rglob("behavior_*.py"))
++    assert len(modules) == 2
++    for name in modules:
++        one, two = (next(d.rglob(name)).read_bytes() for d in (admitted, gated))
++        assert one == two
++
++
++def test_a_node_generates_its_actions_without_a_gate(capsys, tmp_path, store):
++    args = sbn.write_product(tmp_path / "p", "orders")
++    root = args["topology_path"].parent
++    documents = (
++        *("--topology", args["topology_path"]),
++        *("--repository-spec", args["repository_path"]),
++        *("--workflow-spec", args["workflow_path"]),
++    )
++    args["authority_lock_path"].unlink()
++    code, report = _run(
++        capsys,
++        "product-lock",
++        *documents,
++        *("--authority-root", store),
++        *("--authority-revision", _CANONICAL_AUTHORITY_REVISION),
++        *("--output", args["authority_lock_path"]),
++    )
++    assert code == 0, report
++    # The caller names the binding, not the product: its declared contracts bring the schema.
++    assert BEHAVIOR in _sources(args["authority_lock_path"])
++    assert IR_V3 not in _sources(args["authority_lock_path"])
++    out = tmp_path / "out"
++    code, report = _run(
++        capsys,
++        "node-build",
++        *documents,
++        *("--authority-lock", args["authority_lock_path"]),
++        *("--contract-catalog", root / "contracts/compiler-core.yaml"),
++        *("--target-binding", sbn.BINDING),
++        *("--output-dir", out),
++    )
++    assert code == 0, report
++    assert len(list(out.rglob("behavior_*.py"))) == 3
++    assert _label_free(out)
++
++
++def test_a_lock_without_the_contracts_is_refused_and_never_downgraded(tmp_path, store):
++    product = sbd.write_product(tmp_path / "p", store)
++    lock = product.root / "semantics.lock.yaml"
++    document = yaml.safe_load(lock.read_text())
++    for name in (BEHAVIOR, IR_V3):
++        edited = json.loads(json.dumps(document))
++        del edited["authority"]["current_global_sources"][name]
++        lock.write_text(yaml.safe_dump(edited))
++        with pytest.raises(UnresolvedReference) as refused:
++            implementation_authority(lock, target_binding=sbd.BINDING)
++        assert refused.value.diagnostics["catalogs"] == [name]
++
++
++def test_a_product_without_generated_behavior_locks_none_of_its_contracts(
++    tmp_path, store
++):
++    import synthetic_dependency_product as sdp
++
++    sources = _sources(sdp.write_product(tmp_path, store).root / "semantics.lock.yaml")
++    assert not {BEHAVIOR, IR_V3, "structural_requirements_ir.schema.yaml"} & set(
++        sources
++    )
++
++
++@pytest.mark.parametrize(
++    ("entry", "resolved"), [({}, True), ({"deployment_profile": "standalone"}, False)]
++)
++def test_topology_inputs_are_judged_without_a_gate(tmp_path, entry, resolved):
++    """A provider that cannot do what its port requires now blocks the product."""
++    args = _state(tmp_path)
++    _declare(args, entry=entry)
++    product = compile_product(**args)
++    assert product.topology_inputs_label is None
++    assert "pending_admission" not in product.product_manifest
++    for record in (product.provider_compatibility, product.pattern_obligations):
++        assert record and "pending_admission" not in record
++    assert product.pattern_obligations["placements"]
++    assert _stage(product).result == ("pass" if resolved else "fail")
++    blocked = any(
++        str(u).startswith("provider_incompatible:") for u in product.unresolved
++    )
++    assert blocked is not resolved
++
++
++def test_an_enforcing_schema_compiles_from_the_pinned_catalogs(capsys, tmp_path, store):
++    path = tmp_path / "request.yaml"
++    path.write_text(yaml.safe_dump(support.request(_SPECIMEN, tmp_path / "out")))
++    code, report = _run(capsys, "compile", path, "--authority-root", store)
++    assert (code, report["status"]) == (0, "succeeded")
++    assert "pending_admission" not in json.dumps(report)
++    assert (tmp_path / "out/contract.schema.json").is_file()
++    code, report = _run(
++        capsys,
++        "compile",
++        path,
++        *("--authority-root", store),
++        *("--pending-admission-gate", support.GATE),
++    )
++    assert code == 2
++    # Without an authority the document is refused, as before.
++    assert _run(capsys, "compile", path)[0] == 2
++
++
++def test_an_authority_with_other_bytes_is_refused(capsys, tmp_path):
++    other = _canonical_authority_store(tmp_path, omit=("binding_catalog.yaml",))
++    path = tmp_path / "request.yaml"
++    path.write_text(yaml.safe_dump(support.request(_SPECIMEN, tmp_path / "out")))
++    code, _ = _run(capsys, "compile", path, "--authority-root", other)
++    assert code == 2 and not (tmp_path / "out/contract.schema.json").exists()
