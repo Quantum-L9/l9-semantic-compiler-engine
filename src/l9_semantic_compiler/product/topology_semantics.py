@@ -10,13 +10,10 @@ it every obligation is a residual and the provider record is empty.
 from __future__ import annotations
 
 import copy
-import json
-from collections.abc import Callable, Hashable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-
-import yaml
 
 from ..engine.canonical import digest
 from ..engine.errors import (
@@ -99,77 +96,6 @@ class TopologySemantics:
     def unresolved(self) -> tuple[str, ...]:
         """What keeps the product unresolved."""
         return (*self.unloaded, *self.candidate_decisions)
-
-
-def _yaml_repeated_key(text: str) -> tuple[str, int] | None:
-    """The first repeated mapping key of *text* and its line.
-
-    Reads the composed nodes, before a merge folds one mapping into another, and without recursion,
-    so it reaches every mapping of every document that the parse accepts.
-    """
-    loader = yaml.SafeLoader(text)
-    try:
-        waiting = [loader.get_single_node()]
-        seen: set[int] = set()
-        while waiting:
-            node = waiting.pop()
-            if id(node) in seen or not isinstance(node, yaml.CollectionNode):
-                continue
-            seen.add(id(node))
-            if isinstance(node, yaml.SequenceNode):
-                waiting.extend(reversed(node.value))
-                continue
-            keys = set()
-            for key_node, _ in node.value:
-                kind = key_node.tag.removeprefix("tag:yaml.org,2002:")
-                if kind in ("merge", "value"):
-                    # ``<<`` and ``=`` construct nothing. ``=`` is that text; ``<<`` is no text key.
-                    key: Any = key_node.value
-                else:
-                    key = loader.construct_object(key_node, deep=True)
-                if not isinstance(key, Hashable):
-                    continue  # An entry of ``!!omap`` or ``!!pairs``: no mapping has such a key.
-                if (kind == "merge", key) in keys:
-                    return str(key), key_node.start_mark.line + 1
-                keys.add((kind == "merge", key))
-            waiting.extend(value for _, value in reversed(node.value))
-    finally:
-        loader.dispose()
-    return None
-
-
-def require_unrepeated_keys(path: Any) -> None:
-    """Refuse a topology that states a mapping key twice: the parser keeps the last one only.
-
-    Only for a build under the gate. The parse that the build uses does not change.
-    """
-    text = Path(path).read_text(encoding="utf-8")
-
-    def refuse(key: str, **where: Any) -> InvalidSpec:
-        return InvalidSpec(
-            f"the topology states the mapping key {key!r} twice",
-            diagnostics={"repeated_key": key, **where},
-        )
-
-    def pairs(found: list[tuple[str, Any]]) -> dict[str, Any]:
-        keys: dict[str, Any] = {}
-        for key, value in found:
-            if key in keys:
-                raise refuse(key)
-            keys[key] = value
-        return keys
-
-    if Path(path).suffix.lower() == ".json":
-        try:
-            json.loads(text, object_pairs_hook=pairs)
-        except RecursionError as exc:
-            raise InvalidSpec(
-                "the topology is nested too deeply to look for repeated keys"
-            ) from exc
-        return
-    repeated = _yaml_repeated_key(text)
-    if repeated is not None:
-        raise refuse(repeated[0], line=repeated[1])
 
 
 def require_readable_inputs(topology: Mapping[str, Any]) -> None:

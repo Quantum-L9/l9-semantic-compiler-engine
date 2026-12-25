@@ -1859,7 +1859,14 @@ def _headed(head: str, value: ast.expr, tail: str, depth: int) -> list[str]:
                 return lines
         pad = _INDENT * depth
         return [f"{pad}{head}(", *body, f"{pad}){tail}"]
-    return _lines(line, depth)
+    lines = _lines(line, depth)
+    if not _fits(lines[:1]):
+        # Not even the opening bracket fits beside the head, so the value moves to its own line.
+        body = _lines(seq, depth + 1)
+        if _fits(body):
+            pad = _INDENT * depth
+            return [f"{pad}{head}(", *body, f"{pad}){tail}"]
+    return lines
 
 
 def _fits(lines: Sequence[str]) -> bool:
@@ -1945,8 +1952,8 @@ def _statement(node: ast.stmt, depth: int) -> list[str]:
     if isinstance(node, ast.AnnAssign) and node.value is None:
         return _lines((*_seq(node.target), ": ", *_seq(node.annotation)), depth)
     if isinstance(node, ast.AnnAssign) and node.value is not None:
-        left = (*_seq(node.target), ": ", *_seq(node.annotation), " = ")
-        return _lines((*left, *_parenthesizable(node.value)), depth)
+        head = _flat((*_seq(node.target), ": ", *_seq(node.annotation), " = "))
+        return _headed(head, node.value, "", depth)
     if isinstance(node, ast.Return):
         if node.value is None:
             return [_INDENT * depth + "return"]

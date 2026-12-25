@@ -576,7 +576,7 @@ class _Providers:
             codes.append("deployment_profile_not_covered")
         return binding, codes, invalid
 
-    def not_judged(self, reason: str, adapter_ref: Any, **where: int) -> None:
+    def not_judged(self, reason: str, adapter_ref: Any, **where: int | str) -> None:
         self.unjudged.append({"adapter_ref": adapter_ref, **where, "reason": reason})
 
     def no_result(self, port_ref: str, invalid: Sequence[str]) -> dict[str, Any]:
@@ -704,10 +704,17 @@ class _Providers:
         for group, members in _mapping(self.topology.get("adapters")).items():
             if group == "forbidden":
                 continue
-            for adapter in _list(members):
-                if not isinstance(adapter, Mapping) or not any(
-                    key in adapter for key in _ADAPTER_PROVIDER_NAMES
-                ):
+            for index, adapter in enumerate(_list(members)):
+                if not isinstance(adapter, Mapping):
+                    continue
+                if not any(key in adapter for key in _ADAPTER_PROVIDER_NAMES):
+                    if group in _ADAPTER_GROUPS and not _text(
+                        adapter.get("adapter_ref")
+                    ):
+                        # Nobody can name it, so no entry can judge it, whatever port it realizes.
+                        self.not_judged(
+                            "adapter_unidentified", None, at=f"{group}[{index}]"
+                        )
                     continue
                 ref = adapter.get("adapter_ref")
                 if group not in _ADAPTER_GROUPS:

@@ -16,6 +16,7 @@ import synthetic_behavior_node as sbn
 import yaml
 
 from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.canonical import digest_bytes
 from l9_semantic_compiler.engine.errors import InvalidSpec
 from l9_semantic_compiler.product import compiler
 from l9_semantic_compiler.product.compiler import (
@@ -61,6 +62,8 @@ def _sections() -> list[Any]:
     ):
         for path in (*needed, *optional):
             values = ["x", [[]], 7, False, 0] + ([None, []] if path in needed else [])
+            if path in compiler._NULLABLE_SECTIONS:
+                values.remove(None)
             found += [pytest.param(name, path, v, id=f"{path}={v!r}") for v in values]
     return found
 
@@ -130,7 +133,7 @@ def test_a_needed_key_is_named(documents, path):
 
 def test_every_problem_is_named_at_once(documents):
     topology, repository, workflow = _with(documents, "topology", "ports", "x")
-    topology["state"] = None
+    topology["state"] = []
     repository["unknowns"] = []
     with pytest.raises(InvalidSpec) as refused:
         require_readable_declarations(topology, repository, workflow)
@@ -139,6 +142,58 @@ def test_every_problem_is_named_at_once(documents):
         "product-topology: state is not a mapping",
         "repository-spec: unknowns is not a mapping",
     ]
+
+
+def _write(args, name: str, text: str) -> None:
+    """Replace one declaration and keep the RepositorySpec's binding of the topology current."""
+    args[f"{name}_path"].write_text(text)
+    if name == "topology":
+        repository = yaml.safe_load(args["repository_path"].read_text())
+        repository["product_binding"]["topology"]["digest"] = digest_bytes(
+            text.encode()
+        )
+        args["repository_path"].write_text(yaml.safe_dump(repository, sort_keys=False))
+
+
+def test_the_nullable_sections_are_optional_in_the_pinned_schema():
+    schema = yaml.safe_load(
+        Path("authority/admitted/.github/product_topology.schema.yaml").read_text()
+    )
+    assert set(compiler._NULLABLE_SECTIONS) <= set(schema["properties"])
+    assert not set(compiler._NULLABLE_SECTIONS) & set(schema["required"])
+
+
+@pytest.mark.parametrize("path", compiler._NULLABLE_SECTIONS)
+def test_a_null_optional_section_is_the_section_left_out(tmp_path, documents, path):
+    """The pinned schema admits null for a section it does not require."""
+    built = []
+    for name, value in (("null", None), ("absent", KeyError)):
+        args = sbn.write_product(tmp_path / name, "slots")
+        topology = yaml.safe_load(args["topology_path"].read_text())
+        topology[path] = None
+        if value is KeyError:
+            del topology[path]
+        _write(args, "topology", yaml.safe_dump(topology, sort_keys=False))
+        product = compile_product(**args)
+        manifest = copy.deepcopy(product.product_manifest)
+        built.append(
+            (product.unresolved, manifest.get(path), manifest["resolved_manifest_gate"])
+        )
+    assert built[0] == built[1]
+
+
+@pytest.mark.parametrize("name", FILES)
+def test_a_declaration_that_states_a_key_twice_is_refused(tmp_path, name):
+    """The parser keeps the last value in silence, so the first statement would vanish."""
+    args = sbn.write_product(tmp_path / "p", "slots")
+    compile_product(**args)
+    text = args[f"{name}_path"].read_text()
+    line = next(x for x in text.splitlines() if x.startswith("schema:"))
+    _write(args, name, f"{text.rstrip()}\n{line}\n")
+    with pytest.raises(InvalidSpec) as refused:
+        compile_product(**args)
+    assert refused.value.diagnostics["repeated_key"] == "schema"
+    assert "twice" in str(refused.value)
 
 
 def test_the_stage_and_the_command_refuse_it(capsys, documents, tmp_path):
