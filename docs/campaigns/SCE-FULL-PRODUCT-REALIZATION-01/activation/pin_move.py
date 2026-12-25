@@ -186,6 +186,23 @@ class Move:
         for name, (_, old) in self.old.items():
             for before, after in zip(old[1:], self.new[name][1][1:]):
                 text = text.replace(before, after)
+        for name in FIRST:
+            _, blob, semantic, sha256 = self.new[name][1]
+            entry = (
+                f"    {name}:\n      blob_sha: {blob}\n"
+                f"      path: authority/admitted/.github/{name}\n"
+                f"      sha256: {sha256}\n      semantic_digest: {semantic}\n"
+                f"      source_revision: {self.revision}\n"
+                "      admission_note: Byte-exact from Quantum-L9/.github at the merge that admits v3.63.0\n"
+                "        (#461), which first admits it.\n"
+            )
+            # The sources stand in the order of their names.
+            later = next(
+                found
+                for found in re.finditer(r"^    (\S+\.yaml):$", text, re.MULTILINE)
+                if found[1] > name
+            )
+            text = text[: later.start()] + entry + text[later.start() :]
         path.write_text(text)
 
     def tests(self) -> None:
