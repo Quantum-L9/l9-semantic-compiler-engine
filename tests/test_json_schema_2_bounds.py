@@ -412,3 +412,41 @@ def test_the_deepest_document_through_the_command_line(
     )
     report = yaml.safe_load(capsys.readouterr().out)
     assert (code, report["status"]) == (0, "succeeded")
+
+
+def _wide(count: int) -> dict:
+    """An object with more fields than the budgeted search reaches."""
+    names = [f"f{index}" for index in range(count)]
+    root = {
+        "type": "object",
+        "additional_properties": False,
+        "required": names,
+        "properties": dict.fromkeys(names, _TEXT),
+    }
+    return {**support.specimen("parcel_manifest"), "root": root, "definitions": {}}
+
+
+@pytest.mark.parametrize(
+    ("damage", "kind"),
+    [
+        (lambda s: s["required"].remove("f9"), "required_not_rendered"),
+        (lambda s: s.pop("required"), "required_not_rendered"),
+        (
+            lambda s: s.pop("additionalProperties"),
+            "additional_properties_not_rendered",
+        ),
+    ],
+    ids=["one_required_field", "every_required_field", "closure"],
+)
+def test_a_wide_object_never_loses_a_field_or_its_closure_unnoticed(
+    monkeypatch, damage, kind
+):
+    """The search ends INCOMPLETE here, so these two are compared before it and without its budget."""
+    support.small_budget(monkeypatch)
+    document = _wide(800)
+    schema = enforcing.lower_structural_requirements(document, BINDING)
+    assert check(document, schema)["result"] == "INCOMPLETE"
+    damage(schema)
+    with pytest.raises(SemanticDivergence) as refused:
+        check(document, schema)
+    assert refused.value.first_divergence["kind"] == kind

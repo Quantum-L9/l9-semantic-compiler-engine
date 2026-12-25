@@ -42,6 +42,20 @@ cases:
   violates: contract_source_names_artifact_locator_full_revision_and_semantic_digest
   mutation:
   - {op: set, path: [contract, source, revision], value: main}
+- id: source_revision_ends_in_a_line_feed
+  # Python's $ matches before a final line feed, so an anchor that uses it lets this pass
+  violates: contract_source_names_artifact_locator_full_revision_and_semantic_digest
+  mutation:
+  - {op: set, path: [contract, source, revision], value: "448ddd5da8731e8125785cd2f389e6f27c3afe0e\n"}
+- id: source_digest_ends_in_a_line_feed
+  violates: contract_source_names_artifact_locator_full_revision_and_semantic_digest
+  mutation:
+  - {op: set, path: [contract, source, digest], value: "sha256:630aabfb442eaaa2181d3f28b1480ae4248615f1518bae24320ca72a26566450\n"}
+- id: own_digest_ends_in_a_line_feed
+  violates: structural_requirements_digest_is_the_semantic_digest_of_the_normalized_document_without_it
+  redigest: false
+  mutation:
+  - {op: set, path: [structural_requirements_digest], value: "sha256:da4cccc296dbf0d31b4513296dece04583aa1b9591052d3330c78d9a5ddff158\n"}
 - id: supporting_source_revision_is_short
   violates: contract_source_names_artifact_locator_full_revision_and_semantic_digest
   mutation:
@@ -231,6 +245,26 @@ cases:
   violates: every_pattern_is_in_the_pattern_dialect
   mutation:
   - {op: set, path: [root, all_of, 0, properties, seal, pattern], value: '(?i)^a$'}
+- id: pattern_pair_after_a_range
+  # the pair stands right after the range from ! to &
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_version], value: {type: string, pattern: '[!-&&]'}}
+- id: pattern_bars_after_a_range
+  # the same with the bar
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_version], value: {type: string, pattern: '[!-||]'}}
+- id: pattern_tildes_after_a_range
+  # the same with the tilde
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_version], value: {type: string, pattern: '[~-~~]'}}
+- id: pattern_pair_behind_an_escape
+  # the first of the two bars is escaped
+  violates: every_pattern_is_in_the_pattern_dialect
+  mutation:
+  - {op: set, path: [root, all_of, 0, properties, manifest_version], value: {type: string, pattern: '[a\||]'}}
 - id: pattern_closing_bracket_first_in_a_class
   # []a] is a class of ] and a in Python and an empty class followed by a] in ECMA-262
   violates: every_pattern_is_in_the_pattern_dialect

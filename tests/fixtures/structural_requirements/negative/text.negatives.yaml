@@ -1,0 +1,35 @@
+# Falsifying cases on the text of the parcel manifest. Each replaces one place of the file and must be refused under
+# the rule it names, before the document is read. `names` is what the refusal must say.
+document: parcel_manifest
+cases:
+- id: property_stated_twice
+  # the enum would be gone and any phase accepted
+  violates: the_text_states_no_key_twice_and_every_plain_scalar_has_one_reading
+  text:
+    replace: "      phase: {enum: [draft, sealed, void]}\n"
+    by: "      phase: {enum: [draft, sealed, void]}\n      phase: {type: any}\n"
+  names: "key 'phase' is stated twice"
+- id: bound_stated_twice
+  violates: the_text_states_no_key_twice_and_every_plain_scalar_has_one_reading
+  text: {replace: 'max_length: 120', by: 'max_length: 120, max_length: 9000'}
+  names: "key 'max_length' is stated twice"
+- id: enum_value_is_text_or_a_boolean
+  violates: the_text_states_no_key_twice_and_every_plain_scalar_has_one_reading
+  text: {replace: '[draft, sealed, void]', by: '[draft, sealed, no]'}
+  names: "plain scalar 'no'"
+- id: bound_is_octal_or_decimal
+  violates: the_text_states_no_key_twice_and_every_plain_scalar_has_one_reading
+  text: {replace: 'max_length: 120', by: 'max_length: 0120'}
+  names: "plain scalar '0120'"
+- id: merge_key
+  violates: the_text_states_no_key_twice_and_every_plain_scalar_has_one_reading
+  text: {replace: 'max_length: 120', by: '<<: {max_length: 120}'}
+  names: "plain scalar '<<'"
+- id: explicit_tag
+  violates: the_text_states_no_key_twice_and_every_plain_scalar_has_one_reading
+  text: {replace: 'max_length: 120', by: 'max_length: !!int "120"'}
+  names: explicit tag
+- id: raw_line_separator
+  violates: the_text_states_no_key_twice_and_every_plain_scalar_has_one_reading
+  text: {replace: 'owner: example.carrier', by: "owner: 'example.\u2028carrier'"}
+  names: U+2028

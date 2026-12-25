@@ -1,8 +1,7 @@
 """``birth-closure`` of a Dependency under ``python-dependency-package@2`` (docs/adr/0020).
 
 The admitted lock does not hold that binding, so the closure and its documents read it from the candidate
-authority the package was built under. Tests that use ``foundation`` are not hermetic yet and skip without
-``L9_CANDIDATE_AUTHORITY_ROOT``, as tests/test_generated_behavior_dependency.py says.
+authority the package was built under: the carried one, as tests/test_generated_behavior_dependency.py says.
 """
 
 from __future__ import annotations
@@ -23,7 +22,10 @@ from test_product import _canonical_authority_store
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.errors import TargetBindingMissing
-from l9_semantic_compiler.passes.python_dependency import SURFACE_ID_RULE
+from l9_semantic_compiler.passes.python_dependency import (
+    ONE_NFKC_FORM_RULE,
+    SURFACE_ID_RULE,
+)
 from l9_semantic_compiler.product import dependency_closure as dc
 from l9_semantic_compiler.product.behavior_candidate import BehaviorCandidate
 from l9_semantic_compiler.product.compiler import implementation_authority
@@ -38,10 +40,7 @@ def authority(tmp_path_factory) -> Path:
 
 @pytest.fixture(scope="session")
 def foundation() -> Path:
-    root, reason = sbd.foundation()
-    if root is None:
-        pytest.skip(reason)
-    return root
+    return sbd.foundation()
 
 
 def _product(base: Path, authority: Path, **edits: Any) -> sdp.Product:
@@ -89,7 +88,7 @@ def test_the_documents_state_the_rules_of_the_binding_the_package_was_built_unde
 ):
     held = yaml.safe_load((sbn.CANDIDATE / "binding_catalog.yaml").read_text())
     (binding,) = [b for b in held["bindings"] if b["id"] == sbd.BINDING]
-    assert SURFACE_ID_RULE in binding["rules"]
+    assert {SURFACE_ID_RULE, ONE_NFKC_FORM_RULE} <= set(binding["rules"])
     for name in ("AGENTS.md", "ARCHITECTURE.md"):
         text = (closed.out / "birth-package" / name).read_text("utf-8")
         assert sbd.BINDING in text

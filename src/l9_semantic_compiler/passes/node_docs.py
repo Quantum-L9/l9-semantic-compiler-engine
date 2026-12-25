@@ -26,7 +26,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from ..engine.canonical import digest_bytes
+from ..engine.canonical import canonical_json, digest_bytes
 from ..engine.errors import AmbiguousSemantics, UnresolvedReference
 from ..repo_contracts import (
     BLOCK_BEGIN,
@@ -122,6 +122,24 @@ def _declared_text(source: Any, path: str, label: str) -> Any:
 def _declared_list(source: Any, path: str, label: str) -> Any:
     value = _strings(_get(source, path))
     return value if value is not None else _unresolved(f"{label} declares no {path}")
+
+
+def _constraints(source: Any, path: str, label: str) -> Any:
+    """A declared list of texts and inline constraints, in its order; none is dropped.
+
+    ``semantic_ref_or_inline_constraint_list`` fixes no field of an inline constraint, so one is
+    written as it is declared.
+    """
+    declared = _get(source, path)
+    found = []
+    for entry in declared if isinstance(declared, list) else []:
+        text = " ".join(entry.split()) if isinstance(entry, str) else None
+        if isinstance(entry, Mapping) and entry:
+            text = canonical_json(dict(entry)).decode("utf-8")
+        if not text:
+            return _unresolved(f"{label} declares a {path} entry that states nothing")
+        found.append(text)
+    return found or _unresolved(f"{label} declares no {path}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -502,7 +520,7 @@ def document_facts(
         "adapters": _adapters(manifest),
         "gate": {
             "kind_law": _kind_law(kind_entry, kind),
-            "hard_constraints": _declared_list(
+            "hard_constraints": _constraints(
                 manifest, "requirements.hard_constraints", "the ProductManifest"
             ),
             "identity_bindings": [

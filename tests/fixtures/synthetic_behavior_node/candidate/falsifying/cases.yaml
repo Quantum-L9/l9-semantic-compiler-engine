@@ -68,6 +68,21 @@ cases:
   base: base.pure.yaml
   change: A comment holds a raw U+0085.
   edits: [{find: 'schema: l9.behavior-contract/v1', replace: "schema: l9.behavior-contract/v1 # one\x85"}]
+- id: tag-on-a-word
+  rule: the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+  base: base.atomic.yaml
+  change: The statement is tagged as a boolean, which no reader can build from it.
+  edits: [{find: 'statement: Store an item once.', replace: 'statement: !!bool "maybe"'}]
+- id: tag-on-an-empty-text
+  rule: the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+  base: base.atomic.yaml
+  change: A constant is an empty text tagged as an integer.
+  edits: [{find: '{const: 1}', replace: '{const: !!int ""}'}]
+- id: tag-on-a-number
+  rule: the_text_reads_the_same_under_yaml_1_1_and_under_the_yaml_1_2_core_schema
+  base: base.atomic.yaml
+  change: A constant is the quoted text 017 tagged as an integer, which is 15 or 17.
+  edits: [{find: '{const: 1}', replace: '{const: !!int "017"}'}]
 - id: step-of-two-kinds
   rule: every_step_is_exactly_one_of_derive_read_or_guard_and_every_target_is_exactly_one_of_outcome_or_effect
   base: base.atomic.yaml
@@ -751,6 +766,11 @@ cases:
   base: base.atomic.yaml
   change: An atomic effect names settled_by.
   edits: [{set: [effects, 0, settled_by], value: item.put}]
+- id: external-effect-settled-by-its-own-operation
+  rule: settled_by_of_an_external_effect_names_another_operation_than_the_one_the_document_states
+  base: base.external.yaml
+  change: The external effect names its own operation as settled_by.
+  edits: [{set: [effects, 0, settled_by], value: item.send}]
 - id: external-without-a-guard
   rule: prepared_by_names_a_read_before_every_site_that_selects_the_effect_and_a_guard_between_them_reads_its_fields
   base: base.external.yaml
@@ -1005,3 +1025,81 @@ cases:
   base: base.pure.yaml
   change: problem_contract_ref is stated as null instead of being left out.
   edits: [{set: [operation, problem_contract_ref], value: null}]
+- id: tab-before-a-flow-value
+  rule: structural
+  base: base.atomic.yaml
+  change: A tab stands before a value in flow style, which the reader refuses and the C loader accepts.
+  edits: [{find: '{const: 1}', replace: "{const:\t1}"}]
+- id: question-mark-at-the-end-of-a-flow-scalar
+  rule: structural
+  base: base.atomic.yaml
+  change: A plain scalar in flow style ends in a question mark, which the reader refuses and the C loader accepts.
+  edits: [{find: 'locator: section-put', replace: 'locator: section-put?'}]
+- id: coordinate-with-a-null-character
+  rule: structural
+  base: base.atomic.yaml
+  change: contract.ref holds U+0000.
+  edits: [{set: [contract, ref], value: "example.behavior/item\0put@1"}]
+- id: coordinate-with-a-line-feed
+  rule: structural
+  base: base.atomic.yaml
+  change: contract.ref ends in a line feed.
+  edits: [{set: [contract, ref], value: "example.behavior/item-put@1\n"}]
+- id: coordinate-with-a-delete-character
+  rule: structural
+  base: base.atomic.yaml
+  change: reconciled_by holds U+007F.
+  edits: [{set: [effects, 0, reconciled_by], value: "item.put\x7F"}]
+- id: surrogate-in-a-coordinate
+  rule: structural
+  base: base.atomic.yaml
+  change: contract.ref holds a lone surrogate.
+  edits: [{set: [contract, ref], value: "example.behavior/\ud800"}]
+- id: surrogate-in-a-statement
+  rule: structural
+  base: base.atomic.yaml
+  change: contract.statement holds a lone surrogate.
+  edits: [{set: [contract, statement], value: "Store \ud800 once."}]
+- id: surrogate-in-an-enum-value
+  rule: structural
+  base: base.atomic.yaml
+  change: An enum value holds a lone surrogate.
+  edits: [{set: [enums, 0, values, 1], value: "\udfff"}]
+- id: surrogate-in-an-input-path
+  rule: structural
+  base: base.atomic.yaml
+  change: A segment of an input path holds a lone surrogate.
+  edits: [{set: [inputs, 1, path, 0], value: "\ud800"}]
+- id: surrogate-in-a-key
+  rule: structural
+  base: base.atomic.yaml
+  change: The name of a record member holds a lone surrogate.
+  edits: [{set: [outcomes, 0, result, record, "\ud800"], value: {const: 1}}]
+- id: file-with-a-byte-order-mark
+  rule: structural
+  base: base.atomic.yaml
+  change: The file starts with a byte order mark.
+  edits: [{find: '# Synthetic valid document.', replace: "\uFEFF# Synthetic valid document."}]
+- id: file-in-utf-16
+  rule: structural
+  base: base.atomic.yaml
+  change: The file is the base document in UTF-16.
+  encoding: utf-16
+  edits: []
+- id: enum-value-without-text
+  rule: structural
+  base: base.atomic.yaml
+  change: An enum value is the empty text.
+  edits: [{set: [enums, 0, values, 1], value: ""}]
+- id: input-path-segment-without-text
+  rule: structural
+  base: base.atomic.yaml
+  change: A segment of an input path is the empty text.
+  edits: [{set: [inputs, 1, path, 0], value: ""}]
+- id: name-that-ends-in-a-line-feed
+  rule: every_name_has_the_declared_form_and_is_declared_exactly_once_before_it_is_read_and_reserved_names_are_not_declared
+  base: base.atomic.yaml
+  change: An input is added whose name ends in a line feed.
+  edits:
+  - insert: [inputs, 0]
+    value: {name: "extra\n", from: request, path: [extra], sort: string, optional: true, nullable: false}

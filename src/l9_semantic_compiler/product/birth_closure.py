@@ -79,7 +79,7 @@ from ..engine.errors import (
     TargetCapabilityInsufficient,
     UnsatisfiedPrecondition,
 )
-from ..engine.loader import load_document
+from ..engine.loader import load_document, require_unrepeated_keys
 from ..passes.binding_selection import applicable_bindings, select_target_binding
 from ..passes.birth_ready import verify_birth_ready
 from ..passes.birth_requirements import (
@@ -535,6 +535,8 @@ def compile_birth_closure(
     """
     topology = yaml.safe_load(Path(topology_path).read_text())
     repository = yaml.safe_load(Path(repository_path).read_text())
+    require_unrepeated_keys(topology_path)
+    require_unrepeated_keys(repository_path, "repository spec")
     repo_root = Path(repository_path).resolve().parent
     require_declared_shapes(
         topology, repository, _readable_workflow(Path(workflow_path))

@@ -343,6 +343,21 @@ def _send(sdk: Any, action: str, payload: dict, key: str | None = None) -> Any:
     return asyncio.run(sdk.handlers[action](_packet(payload, key)))
 
 
+@pytest.mark.parametrize(
+    ("actor", "named"),
+    [("user-1", {"principal_ref": "user-1"}), ("tenant-a", {}), (None, {})],
+    ids=["named", "filled-in-by-the-sdk", "without-a-value"],
+)
+def test_a_principal_the_caller_did_not_name_is_absent(built, composed, actor, named):
+    """The Gate SDK writes the organization as the actor when the caller named none."""
+    module, _ = composed(built["slots"])
+    packet = _packet({}, "k")
+    packet.tenant.actor = actor
+    context = module("composition")._behavior_context(packet)
+    assert {k: v for k, v in context.items() if k == "principal_ref"} == named
+    assert context["tenant_ref"] == "tenant-a" and context["budget_ms"] == 1500
+
+
 def test_a_node_runs_prepare_perform_and_settle(built, composed):
     module, sdk = composed(built["orders"])
     create_app = module("composition").create_app
@@ -609,6 +624,7 @@ def test_the_node_runs_on_the_real_gate_sdk(built, name):
     else:
         assert found["idempotency_actions"] == actions
         assert packets["unprepared"]["code"] == "NOT_PREPARED"
+        assert packets["unnamed"]["code"] == "INVALID_REQUEST"
         assert packets["prepared"]["state"] == "prepared"
         assert packets["over_limit"]["code"] == "LIMIT_EXCEEDED"
         assert packets["performed"]["first_call"] is True
@@ -1475,9 +1491,9 @@ def dependency(tmp_path_factory) -> tuple[Any, Path, tuple[Path, str]]:
         (IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE, 1, "l9.implementation-ir/v2"),
         (IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE, 2, None),
         (sbn.GATE, 1, None),
-        (sbn.GATE, 2, None),
+        (sbn.GATE, 2, "l9.implementation-ir/v3"),
     ],
-    ids=["v2-gate-v2", "v2-gate-v3", "behavior-gate-v2", "behavior-gate-v3-not-held"],
+    ids=["v2-gate-v2", "v2-gate-v3", "behavior-gate-v2", "behavior-gate-v3"],
 )
 def test_a_gate_emits_only_the_implementation_ir_the_binding_consumes(
     capsys, tmp_path, dependency, gate, binding, emitted

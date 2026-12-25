@@ -1,16 +1,11 @@
 """Candidate topology provider inputs: verdict parity with the Foundation reference checker.
 
 The fixtures under ``tests/fixtures/topology-provider-inputs/`` are byte copies of the Foundation
-candidate's ``ops/fixtures/topology-provider-inputs/`` (v3.66.0, ADR-056; not admitted). The schema
-under ``candidate/`` is not the v3.66.0 schema (blob 272f8802): it is blob b6606fd4, which also holds
-the behavior-contract fields of v3.67.0. Every part this compiler reads is the same text in both.
-``foundation_verdicts.json`` is the whole answer of the Foundation's own checker
-(``scripts/topology_provider_inputs.py``) for each case, recorded for the blobs it names: the
-candidate revision moves, its content does not. Parity is equality of the whole answer, not of a pass mark.
-
-One difference is deliberate. The reference checker still evaluates an entry whose own input it refuses,
-so its answer calls an entry with an invalid ``server_version`` compatible. Here such an entry carries no
-result, and ``_expected`` states which entries those are from the recorded refusals alone.
+candidate's ``ops/fixtures/topology-provider-inputs/`` (v3.63.0 subject, ADR-056), and the schema under
+``candidate/`` is that subject's topology schema. ``foundation_verdicts.json`` is the whole answer of the
+Foundation's own checker (``scripts/topology_provider_inputs.py``) for each case, recorded for the blobs it
+names. Parity is equality of the whole answer, not of a pass mark: an entry with an invalid input has no
+result in either.
 """
 
 from __future__ import annotations
@@ -127,22 +122,7 @@ def _answer(name: str) -> dict:
 
 
 def _expected(name: str) -> dict:
-    """The recorded answer, with no result for an entry one of its refusals is about."""
-    topology, _, _ = CASES[name]
-    declared = (topology.get("bindings") or {}).get("provider_bindings") or []
-    answer = copy.deepcopy(GOLDEN["cases"][name])
-    for entry in answer["entries"]:
-        about = {entry["adapter_ref"], entry["port_ref"]} | {
-            d["provider_binding_ref"]
-            for d in declared
-            if d.get("adapter_ref") == entry["adapter_ref"]
-            and "provider_binding_ref" in d
-        }
-        invalid = sorted({r["code"] for r in answer["refusals"] if r["at"] in about})
-        if invalid:
-            entry.update(result=None, unresolved=[], required={}, optional={})
-        entry["invalid"] = invalid
-    return answer
+    return GOLDEN["cases"][name]
 
 
 def test_the_vendored_fixtures_are_the_bytes_the_verdicts_were_recorded_for():
@@ -159,7 +139,7 @@ def test_the_vendored_fixtures_are_the_bytes_the_verdicts_were_recorded_for():
     assert blob(schema) == source["schema_blob"]
     assert ti.unimplemented_parts(_load(schema)) == []
     assert sorted(GOLDEN["cases"]) == sorted(CASES)
-    assert len(CASES) == 73
+    assert len(CASES) == 86
 
 
 @pytest.mark.parametrize("name", sorted(CASES))

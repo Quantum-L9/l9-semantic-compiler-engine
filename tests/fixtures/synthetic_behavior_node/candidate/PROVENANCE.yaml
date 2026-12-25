@@ -1,22 +1,22 @@
 schema: l9.semantic-compiler.carried-candidate/v1
 source:
   repository: Quantum-L9/.github
-  branch: agent/claude-code/sce-br01-fs3
-  commit: 9eb30b9d1e1534e643bb941a5e6228ff28683e19
+  branch: agent/claude-code/fnd-compiler-1
+  commit: de87d88b757b2f991f5be3a13952cdd7cea77b8c
   authority_status: candidate_not_admitted
 files:
   semantics/behavior_contract.schema.yaml:
     source: semantics/behavior_contract.schema.yaml
-    git_blob_sha1: c5ebc3adc2c858226a55f276d7f5433bd80ce991
-    sha256: sha256:1a72bedbb86756e879b16338e435b8d56236bd071780e6556b950e7ecf018229
+    git_blob_sha1: 414c35e20c596983809fe78e2d9af3e933534c4b
+    sha256: sha256:c81a0f1def53b27dda887941150eb4b4d324cb5f543ed48ddc481a7757df5658
   semantics/binding_catalog.yaml:
     source: semantics/binding_catalog.yaml
-    git_blob_sha1: e07becf201ee81616dcfdfd9efd2f50b3418ef51
-    sha256: sha256:a29ac993dcb02abc013fb47fa3378ed69e09c13680d9c6a18a6f90c04c62d02c
+    git_blob_sha1: c9de125b226b4aba92982dfc1494d044b364de61
+    sha256: sha256:332ae799e95baf5df702f08816526d9333921a788efcc56b0a2e72e0f0fd33c5
   semantics/product_topology.schema.yaml:
     source: semantics/product_topology.schema.yaml
-    git_blob_sha1: b6606fd4b5fa7e3ed4d844b705bc59d14f9b30be
-    sha256: sha256:2ea129fc4cc78414be520b7617224cbbbda4b817a825de311fa8db1128d33ef5
+    git_blob_sha1: bdc7f8055e55299b3fc8ef3ad5c22e6d4450a0a4
+    sha256: sha256:4da86737a2a1f106a84b4a96550db267dc354d59b95fbdc9e6c0461f0bc3c8ec
   falsifying/base.atomic.yaml:
     source: docs/candidates/sce-br01-fs3/falsifying/base.atomic.yaml
     git_blob_sha1: 2ed2acac34d6ee33cfe081362620f21718749c80
@@ -31,8 +31,8 @@ files:
     sha256: sha256:d610571b6fbc07019dec2cda5dd7fcf80ee5315c72162a34d86d8198e4a78b74
   falsifying/cases.yaml:
     source: docs/candidates/sce-br01-fs3/falsifying/cases.yaml
-    git_blob_sha1: ceb2b09bee1398247f86a0b4e88b0f1de03878e3
-    sha256: sha256:0316e44e484e173a12486734d418d0613a018d8b36c6f25e45b3568c29353b53
+    git_blob_sha1: 1b403fbee49037f575105245a8578a4a8f4d015e
+    sha256: sha256:6bc73d0bc230f05d21da2203dc8c9b061eeec085fc2e4c36b67de943da07622d
   specimens/coverage.judge.examples.yaml:
     source: docs/candidates/sce-br01-fs3/specimens/coverage.judge.examples.yaml
     git_blob_sha1: 31829ac9a7391826b8593cfbd859e15030aceadb
@@ -87,5 +87,13 @@ files:
     sha256: sha256:1b122ab7be6c5eb63bc37675cea8a6b85194482a098618517db679aeb65e92f4
   behavior_contract_cases.py:
     source: scripts/behavior_contract_cases.py
-    git_blob_sha1: d8db909a719f7cf47539d05240ccd93845b1934a
-    sha256: sha256:043cf3162f873c8fa641b29c5c8528b7c9084d2600eb144417dab6c95ec7f496
+    git_blob_sha1: 28f270879584526665bb44ec9b447ff365b4f539
+    sha256: sha256:968cd9d65f8b54879caa5982823d718522bd704a2b794d3d93d298413f8368bd
+  semantics/implementation_ir_v3.schema.yaml:
+    source: semantics/implementation_ir_v3.schema.yaml
+    git_blob_sha1: fcb06c5d27779fd1b257cdf1458b54f2bf6290ae
+    sha256: sha256:aad0f6c3dd6ba51c8c32a6f1a8eda3a99da01a22a7d0a1b22c92cfad47ea9203
+  accepted/cases.yaml:
+    source: docs/candidates/sce-br01-fs3/accepted/cases.yaml
+    git_blob_sha1: c4742d8adb32482051c09e01db2f5ea6e360959a
+    sha256: sha256:7bc084c7af39839c2228a97d535ab4164999a7a93654db4a991afa4386f47acd

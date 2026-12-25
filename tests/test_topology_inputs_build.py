@@ -26,6 +26,7 @@ from l9_semantic_compiler.engine.errors import (
     InvalidSpec,
     UnsatisfiedPrecondition,
 )
+from l9_semantic_compiler.engine.loader import require_unrepeated_keys
 from l9_semantic_compiler.engine.solver_profile import (
     FAIL,
     INVALID,
@@ -56,10 +57,7 @@ from l9_semantic_compiler.product.stage_validation import BLK_1
 from l9_semantic_compiler.product.topology_inputs_candidate import (
     candidate_topology_inputs,
 )
-from l9_semantic_compiler.product.topology_semantics import (
-    require_unrepeated_keys,
-    topology_semantics,
-)
+from l9_semantic_compiler.product.topology_semantics import topology_semantics
 
 FIXTURES = Path("tests/fixtures/topology-provider-inputs")
 SCHEMA = FIXTURES / "candidate/product_topology.schema.yaml"
@@ -600,6 +598,14 @@ def _second(*, entry=None, group="provider", **adapter):
             _second(provider="MongoDB", group="providers"),
             {"adapter_ref": SECOND, "reason": "provider_adapter_in_no_adapter_group"},
         ),
+        (
+            lambda t: t["adapters"]["outbound"].append({"port_ref": STORE}),
+            {
+                "adapter_ref": None,
+                "at": "outbound[0]",
+                "reason": "adapter_unidentified",
+            },
+        ),
     ],
     ids=[
         "misspelt_entry",
@@ -607,6 +613,7 @@ def _second(*, entry=None, group="provider", **adapter):
         "provider_without_entry",
         "provider_ref_without_entry",
         "misspelt_group",
+        "adapter_without_identity",
     ],
 )
 def test_one_judged_provider_never_answers_for_one_nothing_judged(
@@ -917,7 +924,7 @@ def _rewrite_text(args: dict, change) -> None:
         "two_merges",
     ],
 )
-def test_a_repeated_key_is_refused_under_the_gate_and_named(
+def test_a_repeated_key_is_refused_with_and_without_the_gate_and_named(
     tmp_path, candidate, change, key
 ):
     """The parser keeps the last one, so the first `prohibited` used to vanish."""
@@ -934,8 +941,9 @@ def test_a_repeated_key_is_refused_under_the_gate_and_named(
         .splitlines()[refused.value.diagnostics["line"] - 1]
     )
     assert key in line
-    # Without the gate the parse is what it was: a recorded follow-up, not a change.
-    assert compile_product(**args).product_manifest
+    with pytest.raises(InvalidSpec) as ungated:
+        compile_product(**args)
+    assert ungated.value.diagnostics == refused.value.diagnostics
 
 
 def test_aliases_and_merge_keys_are_no_repeated_keys(tmp_path, candidate):
