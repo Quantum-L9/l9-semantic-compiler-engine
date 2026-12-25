@@ -1,39 +1,5 @@
 # Changelog
 
-## Unreleased
-
-SCE-FULL-PRODUCT-REALIZATION-01, stage 1: defects the compiler owned.
-
-- A ProductTopology, RepositorySpec or WorkflowSpec that states a mapping key twice is refused
-  (`INVALID_SPEC`, with the key and its line). The parser kept the last value in silence. A law source,
-  fixture-case document or harness surface that does so is refused with `law_source_repeats_a_key` or
-  `product_file_repeats_a_key`.
-- `interfaces`, `ports`, `providers`, `state` or `build` stated as null reads as left out, as the pinned
-  topology schema admits. It was refused.
-- The enforcing JSON Schema self-check compares required fields and closed objects for every object
-  before its budgeted search, so a very wide object cannot lose one unnoticed.
-- An inline entry of `requirements.hard_constraints` is written into the architecture document. It used
-  to hide the whole list as "declares no".
-- Generated assignments with long names are laid out as `ruff format` lays them out.
-- Stage 9 and 10 evidence says how many entries were judged, so a pass over nothing is recognizable. An
-  adapter without `adapter_ref` keeps Stage 11 `unknown`.
-- `node-build` reports `residual_obligations`, as `package-build` does.
-
-Generated files of well-formed products do not change.
-
-Stage 2: the candidate routes implement the text of Semantic Foundation v3.63.0 (`Quantum-L9/.github` #461).
-
-- A structural-requirements document whose text states a key twice, has a plain scalar with two readings,
-  an explicit tag, a byte order mark or a raw YAML 1.1 line break is refused under the rule of the schema.
-- `capability_port_unidentified` and `pattern_role_holder_unidentified` name a port or adapter without its
-  ref that declares capabilities or pattern roles. Such an entry was dropped in silence.
-- `principal_ref` is absent when the actor equals the organization, which the Gate SDK fills in.
-- An inbound obligation with an `implementation_ref` is ambiguous only where the binding generates it, so
-  a bound inbound adapter of a Dependency stays bound.
-- An external effect settled by its own operation, and two public surfaces with one NFKC form, are refused
-  under their own rules. White space alone is a valid enum value and path segment of a behavior contract.
-- The tests of generated Dependency behavior need no other checkout: 109 cases no longer skip.
-
 ## 0.24.0 - 2026-12-24
 
 Release notes: `docs/release/v0.24.0/RELEASE-NOTES.md`.
