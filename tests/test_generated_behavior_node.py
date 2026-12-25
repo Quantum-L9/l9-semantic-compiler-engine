@@ -624,6 +624,7 @@ def test_the_node_runs_on_the_real_gate_sdk(built, name):
     else:
         assert found["idempotency_actions"] == actions
         assert packets["unprepared"]["code"] == "NOT_PREPARED"
+        assert packets["unnamed"]["code"] == "INVALID_REQUEST"
         assert packets["prepared"]["state"] == "prepared"
         assert packets["over_limit"]["code"] == "LIMIT_EXCEEDED"
         assert packets["performed"]["first_call"] is True
