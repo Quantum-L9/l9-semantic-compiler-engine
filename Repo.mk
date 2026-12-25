@@ -182,6 +182,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_authority_pin_move_v3_48.py \
 		tests/test_authority_pin_move_v3_55.py \
 		tests/test_authority_pin_move_v3_62.py \
+		tests/test_binding_without_gate_transport.py \
 		tests/test_behavior_contract.py \
 		tests/test_behavior_contract_cases.py \
 		tests/test_behavior_pilot_c3.py \
