@@ -1,0 +1,137 @@
+schema: l9.semantic-compiler.campaign/blocker-register@1
+campaign: SCE-FULL-PRODUCT-REALIZATION-01
+as_of: 2026-12-25
+coordinates:
+  compiler: Quantum-L9/l9-semantic-compiler-engine@c6ca269104df0310c18193bd1d5917b12ea491f1
+  admitted_foundation: Quantum-L9/.github@218057b03a76f7af51cf51f5cc647831b1de772e
+  signed_not_merged_foundation: Quantum-L9/.github@de87d88b757b2f991f5be3a13952cdd7cea77b8c
+  advertising_bot: Quantum-L9/l9-wip@7065a57ab6fdff1af98dc63997b120b5cc462ab1
+  l9_conformance: Quantum-L9/l9-conformance@f8410be74a
+# obligation_class: 1 representable and compilable, 2 representable but the compiler lacks support,
+# 3 satisfiable by a binding or a host, 4 insufficiently specified, 5 a semantic construct is missing.
+# No obligation of the witness fell into class 2: what the signed grammar can state, the compiler lowered.
+blockers:
+- id: SCE-FPR-B01
+  deficiency: Generated behavior, enforcing schemas and the @2 bindings are reachable only through a pending-admission gate.
+  root_cause: v3.63.0 (.github#461) carries the owner's ADMIT-SUBJECT line but is not merged, so no revision of main holds it and no evidence is recorded.
+  authoritative_owner: Quantum-L9/.github (the founder admits and merges)
+  existing_implementation: tools/authority_convergence.py; docs/evidence/authority-pin-v3.62.0/PIN-MOVE.md; the candidate loaders
+  required_change: Merge #461, then move the compiler's pin to the merge commit. Three keys change, three schemas are pinned for the first time, v3.62.0 joins the replay pins.
+  acceptance_evidence: A build at the admitted revision without a gate; every specimen byte-identical; v3.62.0 and older locks replay.
+  admission_dependency: .github#461
+  current_disposition: blocked_on_owner. The dry run at de87d88b is convergent with nothing refused.
+- id: SCE-FPR-B02
+  obligation_class: 5
+  deficiency: Four of the five Advertising-Bot decisions generate nothing (171 of 362 recorded calls).
+  root_cause: The behavior grammar has no operator over a list, no membership test, no time order, no lookup by key, no product with a number of days and no result per list item.
+  authoritative_owner: Quantum-L9/.github
+  existing_implementation: l9.behavior-contract/v1 and its lowering, passes/python_behavior.py
+  required_change: A later admission of those constructs. ADR-057 left list operators out when two products needed them; this witness is a third.
+  acceptance_evidence: The four contracts in evidence/advertising_bot_contracts.py without an unresolved entry, and the 40 cases that end in error passing in l9-conformance.
+  admission_dependency: A Foundation release after v3.63.0. Not proposed yet.
+  current_disposition: external. Proven clause by clause in evidence/advertising_bot_witness.json, other_surfaces.
+- id: SCE-FPR-B03
+  obligation_class: 5
+  deficiency: The generated advance_effect accepts a reference with a space, an empty reference and an unknown field, which ADS-VALUE-001 refuses.
+  root_cause: A behavior contract states no request structure, and no text says that a generated surface enforces the compiled request schema or which refusal a violation is.
+  authoritative_owner: Quantum-L9/.github (binding python-dependency-package@2)
+  existing_implementation: l9.binding/json-schema-2020-12@2 compiles a schema for this request that refuses all three and agrees with 191 of 191 recorded calls.
+  required_change: A binding rule that checks the request against its structural requirements before the first step and maps a violation to a declared outcome.
+  acceptance_evidence: The three probes in the witness answer request_malformed.
+  admission_dependency: A Foundation release after v3.63.0
+  current_disposition: external. Until then the host must validate the request before the call.
+- id: SCE-FPR-B04
+  obligation_class: 4
+  deficiency: No request contract of Advertising-Bot compiles as written.
+  root_cause: ValueRules.reference is ^\S+$. Engines disagree on which characters \S covers, so the grammar refuses it.
+  authoritative_owner: l9.advertising-bot
+  existing_implementation: The structural-requirements grammar and its explicit character classes
+  required_change: The product states the class it means, for example printable ASCII without space.
+  acceptance_evidence: AdvanceEffectRequest compiles without the witness's proposed class.
+  admission_dependency: none
+  current_disposition: external. A proposed class is measured under request_structure.reference_class.
+- id: SCE-FPR-B05
+  obligation_class: 5
+  deficiency: Four of the five request contracts stay without a schema after B04.
+  root_cause: They need unique items by one field and relations between two fields.
+  authoritative_owner: Quantum-L9/.github
+  existing_implementation: passes/structural_requirements.py; the product's cases already cover both
+  required_change: Grammar for both, or a decision that behavior contracts carry them.
+  acceptance_evidence: The four schemas compile and agree with their recorded calls.
+  admission_dependency: A Foundation release after v3.63.0
+  current_disposition: external
+- id: SCE-FPR-B06
+  obligation_class: 4
+  deficiency: Advertising-Bot owns no behavior contract, so its own build generates nothing.
+  root_cause: The specification states its decisions as rules, tables and cases. The contract used here is derived in a scratch copy.
+  authoritative_owner: l9.advertising-bot
+  existing_implementation: evidence/advertising_bot_contracts.py derives advance_effect from EffectTransitions.yaml
+  required_change: The owner reviews the derived contract and declares it in the topology.
+  acceptance_evidence: package-build of the product itself generates advance_effect.
+  admission_dependency: B01
+  current_disposition: external. l9-wip#56 is unchanged.
+- id: SCE-FPR-B07
+  obligation_class: 5
+  deficiency: No product can declare the hosted advertising service, so it has no topology and compiles to nothing.
+  root_cause: The Foundation has no kind for a hosted product outside Gate and no target binding for one.
+  authoritative_owner: Quantum-L9/.github (L9-FND-SERVICE-APPLICATION-01, a draft)
+  existing_implementation: See SERVICE-PLAN.md
+  required_change: Admission of the form, then of one binding.
+  acceptance_evidence: A synthetic hosted product builds without Gate SDK, registration or signing.
+  admission_dependency: L9-FND-SERVICE-APPLICATION-01
+  current_disposition: external. tests/test_binding_without_gate_transport.py proves the compiler's side of the seam.
+- id: SCE-FPR-B08
+  obligation_class: 3
+  deficiency: The 23 host duties of Advertising-Bot are proven by nothing.
+  root_cause: They are duties of a running service (one database transaction, a timer, a platform account), and the service is B07.
+  authoritative_owner: l9.advertising-bot
+  existing_implementation: host-duties.yaml names what exists for each
+  required_change: The service implements them. No compiler change discharges one.
+  acceptance_evidence: The proof each duty states in the product's own host-duties.yaml.
+  admission_dependency: none for hand-written code; B07 for a compiled host
+  current_disposition: external
+- id: SCE-FPR-B09
+  deficiency: A closure built from a candidate does not say so.
+  root_cause: l9.conformance-closure/v2 refuses unknown fields, so the label stays in the package manifest and the birth package.
+  authoritative_owner: Quantum-L9/l9-conformance
+  existing_implementation: pending_admission in evidence/artifact-manifest.yaml
+  required_change: An optional pending_admission field in the closure schema, and a birth-gate reason for it.
+  acceptance_evidence: The runner reads the label and the birth gate refuses a labelled closure.
+  admission_dependency: none; moot for v3.63.0 once B01 closes
+  current_disposition: external. Emitting the field was tried and withdrawn because it broke the reader.
+- id: SCE-FPR-B10
+  deficiency: Workflow pass bodies stay unresolved in every product with a workflow.
+  root_cause: No field names the implementation or behavior that discharges a pass.
+  authoritative_owner: Quantum-L9/.github
+  existing_implementation: implementation residuals already list each pass (9 here)
+  required_change: A discharge reference on a workflow pass.
+  acceptance_evidence: residual pass_body is 0 for a product that names them.
+  admission_dependency: A Foundation release after v3.63.0
+  current_disposition: external
+- id: SCE-FPR-B11
+  deficiency: A stage with nothing to judge reads pass, and a prohibited provider leaves an entry unresolved instead of refusing the build.
+  root_cause: The stage profile has no not_applicable result, and the signed text does not say that providers.prohibited refuses.
+  authoritative_owner: Quantum-L9/.github
+  existing_implementation: Stage evidence now states how many entries were judged
+  required_change: One sentence for each in a later release.
+  acceptance_evidence: Stages 9 and 10 over nothing, and a prohibited provider, give the stated result.
+  admission_dependency: A Foundation release after v3.63.0
+  current_disposition: external. Behavior is unchanged on purpose.
+- id: SCE-FPR-B12
+  deficiency: Eight patterns in the deployment profile schema end in $, which some engines match before a trailing line feed.
+  root_cause: The schema is l9-deploy's.
+  authoritative_owner: Quantum-L9/l9-deploy
+  existing_implementation: The enforcing binding's anchored rendering
+  required_change: Anchor the eight patterns.
+  acceptance_evidence: A value with a trailing line feed is refused.
+  admission_dependency: none
+  current_disposition: external
+- id: SCE-FPR-B13
+  deficiency: A lock labels an admitted conformance profile candidate_not_admitted.
+  root_cause: By design (ADR-0008) a lock grants no admission, so it has one label.
+  authoritative_owner: Quantum-L9/l9-semantic-compiler-engine
+  existing_implementation: _PROFILE_AUTHORITY_STATUS in product/compiler.py
+  required_change: None for a build. A second label would read the profile's own admission, with the pin move.
+  acceptance_evidence: A lock over an admitted profile states where it was admitted.
+  admission_dependency: B01
+  current_disposition: accepted. It understates and blocks nothing.

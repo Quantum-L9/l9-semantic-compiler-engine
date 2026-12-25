@@ -1,0 +1,283 @@
+{
+  "schema": "l9.semantic-compiler.campaign/advertising-bot-witness@1",
+  "status": "scratch_rehearsal_not_product_authority",
+  "compiler_version": "0.24.0",
+  "coordinates": {
+    "specification": "Quantum-L9/l9-wip@7065a57ab6fdff1af98dc63997b120b5cc462ab1",
+    "pinned_authority": "Quantum-L9/.github@218057b03a76f7af51cf51f5cc647831b1de772e",
+    "behavior_authority": "Quantum-L9/.github@de87d88b757b2f991f5be3a13952cdd7cea77b8c"
+  },
+  "baseline": {
+    "exit": 0,
+    "byte_identical": 12,
+    "differing": []
+  },
+  "advance_effect": {
+    "contract": {
+      "steps": 5,
+      "semantic_digest": "sha256:9f305353bd927da5fcb218f63705a09f634b3939afa0ea65728a08cd8769c7b2"
+    },
+    "generated_surfaces": [
+      "advance_effect"
+    ],
+    "generated_module": {
+      "path": "src/advertising_bot/behavior_advance_effect.py",
+      "lines": 480,
+      "sha256": "sha256:164865490c99bb872e3c94d24d55aff4ce56e73a1aab9a9bacc3b0685e61a9c9"
+    },
+    "status": "built_unrealized",
+    "pending_admission": true,
+    "two_builds_identical": true,
+    "installed_package": {
+      "calls": 191,
+      "assertions_passed": 955,
+      "assertions_failed": [],
+      "malformed_requests": {
+        "a_space_in_a_reference": "advanced",
+        "an_empty_reference": "advanced",
+        "an_unknown_field": "advanced",
+        "a_flag_for_a_number": "request_malformed",
+        "an_amount_below_its_minimum": "request_malformed"
+      }
+    },
+    "residual_obligations": {
+      "guard_predicate": 23,
+      "outcome_classifier": 1,
+      "pass_body": 9
+    }
+  },
+  "judged_by_l9_conformance": {
+    "runner": "Quantum-L9/l9-conformance@f8410be74a",
+    "generated": {
+      "overall_verdict": "error",
+      "cases": {
+        "error": 40,
+        "pass": 15
+      },
+      "failed_cases": [],
+      "laws": 24,
+      "laws_passed": [
+        "ADS-ONCE-001",
+        "ADS-SEEN-001",
+        "ADS-STOP-001",
+        "ADS-TABLE-001"
+      ]
+    },
+    "wrong_row": {
+      "overall_verdict": "fail",
+      "cases": {
+        "error": 40,
+        "fail": 2,
+        "pass": 13
+      },
+      "failed_cases": [
+        "effect.reserved",
+        "effect.submit_and_switch_on_are_told_once"
+      ],
+      "laws": 24,
+      "laws_passed": [
+        "ADS-SEEN-001",
+        "ADS-STOP-001"
+      ]
+    }
+  },
+  "falsified": {
+    "wrong_contracts": 98,
+    "unnoticed": []
+  },
+  "other_surfaces": {
+    "change_settings": {
+      "recorded_calls": 30,
+      "violations": [],
+      "stated_guards": 4,
+      "unresolved": [
+        "changed_by_not_allowed: changed_by in operator_refs",
+        "above_service_ceiling: the ceiling of the currency"
+      ],
+      "needs": {
+        "lookup": 1,
+        "membership": 1
+      },
+      "generable": false
+    },
+    "draft_campaign": {
+      "recorded_calls": 49,
+      "violations": [],
+      "stated_guards": 2,
+      "unresolved": [
+        "tenant_mismatch: every creative and organic signal",
+        "plan_already_started: starts_at before requested_at",
+        "landing_not_verified: the proof is current",
+        "creative_not_cleared: each creative of the plan",
+        "evidence_expired: every signal"
+      ],
+      "needs": {
+        "over_a_list": 3,
+        "time_order": 3
+      },
+      "generable": false
+    },
+    "authorize_launch": {
+      "recorded_calls": 75,
+      "violations": [],
+      "stated_guards": 11,
+      "unresolved": [
+        "tenant_mismatch: every creative clearance",
+        "plan_already_started: starts_at before requested_at",
+        "grant_not_current: valid_from and valid_until",
+        "runs_past_grant: ends_at after valid_until",
+        "landing_not_verified: the proof is current",
+        "creative_not_cleared: each creative of the plan",
+        "approver_not_allowed: approver_ref in approver_refs",
+        "approval_not_current: decided_at and expires_at",
+        "reservation_too_small: a daily budget for each day"
+      ],
+      "needs": {
+        "day_product": 1,
+        "membership": 1,
+        "over_a_list": 2,
+        "time_order": 5
+      },
+      "generable": false
+    },
+    "derive_signals": {
+      "recorded_calls": 17,
+      "violations": [],
+      "stated_guards": 1,
+      "unresolved": [
+        "tenant_mismatch: every observation",
+        "conversions_not_verified: every observation",
+        "below_minimum_sample: every observation",
+        "derived: one signal for each observation"
+      ],
+      "needs": {
+        "map": 1,
+        "over_a_list": 3
+      },
+      "generable": false
+    }
+  },
+  "incomplete_contract": {
+    "exit": 2,
+    "status": "refused",
+    "unresolved": [
+      "advance_effect"
+    ]
+  },
+  "request_structure": {
+    "ChangeSettingsRequest": {
+      "as_written": {
+        "schema": "refused",
+        "typed_failure": "l9.semantic-compiler.error/LOWERING_UNAVAILABLE",
+        "unresolved": {
+          "ServiceSettings.ceilings": "outside_grammar",
+          "TenantSettings": "cross_field_relation",
+          "ValueRules.reference": "pattern_outside_dialect"
+        }
+      },
+      "reference_class": {
+        "schema": "refused",
+        "typed_failure": "l9.semantic-compiler.error/LOWERING_UNAVAILABLE",
+        "unresolved": {
+          "ServiceSettings.ceilings": "outside_grammar",
+          "TenantSettings": "cross_field_relation"
+        }
+      }
+    },
+    "DraftCampaignRequest": {
+      "as_written": {
+        "schema": "refused",
+        "typed_failure": "l9.semantic-compiler.error/LOWERING_UNAVAILABLE",
+        "unresolved": {
+          "DraftCampaignRequest.creatives": "outside_grammar",
+          "EffectPlan": "cross_field_relation",
+          "EffectPlan.creatives": "outside_grammar",
+          "EffectPlan.exclusions": "outside_grammar",
+          "EffectPlan.targets": "outside_grammar",
+          "ValueRules.reference": "pattern_outside_dialect"
+        }
+      },
+      "reference_class": {
+        "schema": "refused",
+        "typed_failure": "l9.semantic-compiler.error/LOWERING_UNAVAILABLE",
+        "unresolved": {
+          "DraftCampaignRequest.creatives": "outside_grammar",
+          "EffectPlan": "cross_field_relation",
+          "EffectPlan.creatives": "outside_grammar",
+          "EffectPlan.exclusions": "outside_grammar",
+          "EffectPlan.targets": "outside_grammar"
+        }
+      }
+    },
+    "AuthorizeLaunchRequest": {
+      "as_written": {
+        "schema": "refused",
+        "typed_failure": "l9.semantic-compiler.error/LOWERING_UNAVAILABLE",
+        "unresolved": {
+          "AuthorizeLaunchRequest": "cross_field_relation",
+          "AuthorizeLaunchRequest.creatives": "outside_grammar",
+          "EffectPlan": "cross_field_relation",
+          "EffectPlan.creatives": "outside_grammar",
+          "EffectPlan.exclusions": "outside_grammar",
+          "EffectPlan.targets": "outside_grammar",
+          "ValueRules.reference": "pattern_outside_dialect"
+        }
+      },
+      "reference_class": {
+        "schema": "refused",
+        "typed_failure": "l9.semantic-compiler.error/LOWERING_UNAVAILABLE",
+        "unresolved": {
+          "AuthorizeLaunchRequest": "cross_field_relation",
+          "AuthorizeLaunchRequest.creatives": "outside_grammar",
+          "EffectPlan": "cross_field_relation",
+          "EffectPlan.creatives": "outside_grammar",
+          "EffectPlan.exclusions": "outside_grammar",
+          "EffectPlan.targets": "outside_grammar"
+        }
+      }
+    },
+    "AdvanceEffectRequest": {
+      "as_written": {
+        "schema": "refused",
+        "typed_failure": "l9.semantic-compiler.error/LOWERING_UNAVAILABLE",
+        "unresolved": {
+          "ValueRules.reference": "pattern_outside_dialect"
+        }
+      },
+      "reference_class": {
+        "schema": "compiled",
+        "digest": "sha256:d9d560bddee49f925204e551fc6444620664a269981bfd72d32c79dee5153689",
+        "recorded_requests": 191,
+        "agrees_with_the_cases": 191,
+        "malformed_among_them": 4,
+        "refuses": {
+          "a_space_in_a_reference": true,
+          "an_empty_reference": true,
+          "an_unknown_field": true
+        }
+      }
+    },
+    "DeriveSignalsRequest": {
+      "as_written": {
+        "schema": "refused",
+        "typed_failure": "l9.semantic-compiler.error/LOWERING_UNAVAILABLE",
+        "unresolved": {
+          "DeriveSignalsRequest": "cross_field_relation",
+          "DeriveSignalsRequest.observations": "outside_grammar",
+          "PaidObservation": "cross_field_relation",
+          "ValueRules.reference": "pattern_outside_dialect"
+        }
+      },
+      "reference_class": {
+        "schema": "refused",
+        "typed_failure": "l9.semantic-compiler.error/LOWERING_UNAVAILABLE",
+        "unresolved": {
+          "DeriveSignalsRequest": "cross_field_relation",
+          "DeriveSignalsRequest.observations": "outside_grammar",
+          "PaidObservation": "cross_field_relation"
+        }
+      }
+    }
+  },
+  "failed_expectations": []
+}
