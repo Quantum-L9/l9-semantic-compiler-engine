@@ -8,6 +8,49 @@
    "refusals": [],
    "substitutable": []
   },
+  "descriptive-provider-bindings/a_port_and_an_adapter_that_carry_a_role_name_themselves": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "adapters.provider.1",
+     "code": "pattern_role_holder_unidentified"
+    },
+    {
+     "at": "ports.outbound.0",
+     "code": "pattern_role_holder_unidentified"
+    }
+   ],
+   "substitutable": []
+  },
+  "descriptive-provider-bindings/a_port_that_declares_capabilities_names_itself": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "ports.outbound.0",
+     "code": "capability_port_unidentified"
+    }
+   ],
+   "substitutable": []
+  },
+  "descriptive-provider-bindings/a_port_that_declares_optional_capabilities_names_itself": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "ports.outbound.1",
+     "code": "capability_port_unidentified"
+    }
+   ],
+   "substitutable": []
+  },
   "descriptive-provider-bindings/an_adapter_id_is_not_an_adapter_ref_once_an_input_is_declared": {
    "entries": [],
    "not_applicable": [],
@@ -98,13 +141,12 @@
    "refusals": [],
    "substitutable": []
   },
-  "one-provider/a_capability_in_both_lists_is_refused": {
+  "one-provider/a_bare_major_version_at_the_lower_bound_is_inside": {
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
-     "optional": {
-      "transactions": "provided"
-     },
+     "invalid": [],
+     "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
       "conditional_updates": "semantically_compatible",
@@ -112,6 +154,58 @@
       "unique_indexes": "semantically_compatible"
      },
      "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_bare_major_version_at_the_upper_bound_is_outside": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_capability_in_both_lists_is_refused": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "capability_list_invalid"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
      "unresolved": []
     }
    ],
@@ -135,10 +229,13 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "capability_list_invalid"
+     ],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {},
-     "result": "incompatible_until_resolved",
+     "result": null,
      "unresolved": []
     }
    ],
@@ -162,6 +259,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -186,6 +284,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -210,6 +309,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -236,6 +336,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -284,6 +385,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {
       "change_notifications": "degraded"
      },
@@ -312,6 +414,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {
       "change_notifications": "unresolved"
      },
@@ -342,6 +445,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -370,6 +474,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {
       "conditional_updates": "provided"
      },
@@ -396,6 +501,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -420,10 +526,36 @@
    "refusals": [],
    "substitutable": []
   },
+  "one-provider/a_receipt_and_a_line_written_alike_still_match": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "transactions": "runtime_qualified"
+     },
+     "result": "runtime_qualified",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
   "one-provider/a_receipt_for_another_version_leaves_the_declared_line_unproven_at_runtime": {
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -448,6 +580,32 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "transactions": "runtime_qualified"
+     },
+     "result": "runtime_qualified",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_receipt_for_the_same_line_qualifies_a_bare_major_version": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -472,14 +630,13 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "provider_binding_class_invalid"
+     ],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
-     "required": {
-      "conditional_updates": "incompatible_until_resolved",
-      "transactions": "incompatible_until_resolved",
-      "unique_indexes": "incompatible_until_resolved"
-     },
-     "result": "incompatible_until_resolved",
+     "required": {},
+     "result": null,
      "unresolved": []
     }
    ],
@@ -499,10 +656,11 @@
    ],
    "substitutable": []
   },
-  "one-provider/a_version_range_is_not_a_version": {
+  "one-provider/a_version_longer_than_the_upper_bound_is_the_same_line": {
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -511,6 +669,88 @@
       "unique_indexes": "incompatible_until_resolved"
      },
      "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_version_range_is_not_a_version": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "server_version_invalid"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "server_version_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/a_version_shorter_than_the_lower_bound_is_the_same_line": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible",
+      "transactions": "semantically_compatible",
+      "unique_indexes": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
+   "substitutable": []
+  },
+  "one-provider/a_version_that_ends_in_a_line_feed_is_refused": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "server_version_invalid"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
      "unresolved": []
     }
    ],
@@ -549,6 +789,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {},
@@ -591,20 +832,49 @@
    ],
    "substitutable": []
   },
+  "one-provider/an_adapter_without_an_entry_on_a_port_with_an_invalid_list_has_no_result": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "capability_list_invalid"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [
+    "urn:fixture:port:Store:1.0"
+   ],
+   "refusals": [
+    {
+     "at": "urn:fixture:port:Store:1.0",
+     "code": "capability_list_invalid"
+    }
+   ],
+   "substitutable": []
+  },
   "one-provider/an_alias_and_its_token_are_one_capability": {
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
-     "optional": {
-      "unique_key": "provided"
-     },
+     "invalid": [
+      "capability_list_invalid"
+     ],
+     "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
-     "required": {
-      "conditional_updates": "semantically_compatible",
-      "transactions": "semantically_compatible",
-      "unique_indexes": "semantically_compatible"
-     },
-     "result": "semantically_compatible",
+     "required": {},
+     "result": null,
      "unresolved": []
     }
    ],
@@ -628,6 +898,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {},
@@ -659,6 +930,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {},
@@ -690,6 +962,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {},
@@ -707,6 +980,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {
       "transactions": "unresolved"
      },
@@ -735,14 +1009,13 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "deployment_profile_undefined"
+     ],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
-     "required": {
-      "conditional_updates": "semantically_compatible",
-      "transactions": "incompatible",
-      "unique_indexes": "semantically_compatible"
-     },
-     "result": "incompatible",
+     "required": {},
+     "result": null,
      "unresolved": []
     }
    ],
@@ -766,6 +1039,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {
       "fixture_undefined_capability": "unresolved"
      },
@@ -796,6 +1070,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {
       "serializable_isolation": "unresolved"
      },
@@ -826,14 +1101,13 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "server_version_invalid"
+     ],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
-     "required": {
-      "conditional_updates": "semantically_compatible",
-      "transactions": "semantically_compatible",
-      "unique_indexes": "semantically_compatible"
-     },
-     "result": "semantically_compatible",
+     "required": {},
+     "result": null,
      "unresolved": []
     }
    ],
@@ -857,6 +1131,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -885,6 +1160,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -911,6 +1187,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -937,6 +1214,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Feed:1.0",
      "required": {
@@ -947,6 +1225,7 @@
     },
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -971,6 +1250,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -999,6 +1279,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -1025,6 +1306,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -1053,6 +1335,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -1079,14 +1362,13 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "provider_name_contradicted"
+     ],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
-     "required": {
-      "conditional_updates": "semantically_compatible",
-      "transactions": "semantically_compatible",
-      "unique_indexes": "semantically_compatible"
-     },
-     "result": "semantically_compatible",
+     "required": {},
+     "result": null,
      "unresolved": []
     }
    ],
@@ -1110,14 +1392,13 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "provider_name_contradicted"
+     ],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
-     "required": {
-      "conditional_updates": "semantically_compatible",
-      "transactions": "semantically_compatible",
-      "unique_indexes": "semantically_compatible"
-     },
-     "result": "semantically_compatible",
+     "required": {},
+     "result": null,
      "unresolved": []
     }
    ],
@@ -1141,14 +1422,13 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "provider_name_contradicted"
+     ],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
-     "required": {
-      "conditional_updates": "semantically_compatible",
-      "transactions": "semantically_compatible",
-      "unique_indexes": "semantically_compatible"
-     },
-     "result": "semantically_compatible",
+     "required": {},
+     "result": null,
      "unresolved": []
     }
    ],
@@ -1166,6 +1446,33 @@
      "code": "provider_name_contradicted"
     }
    ],
+   "substitutable": []
+  },
+  "one-provider/the_upper_bound_with_a_zero_component_is_outside": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {
+      "conditional_updates": "incompatible_until_resolved",
+      "transactions": "incompatible_until_resolved",
+      "unique_indexes": "incompatible_until_resolved"
+     },
+     "result": "incompatible_until_resolved",
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [],
    "substitutable": []
   },
   "one-provider/two_entries_for_one_adapter_are_ambiguous": {
@@ -1192,6 +1499,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -1217,6 +1525,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -1243,6 +1552,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -1269,6 +1579,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Store:1.0",
      "required": {
@@ -2023,6 +2334,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2034,6 +2346,7 @@
     },
     {
      "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2054,6 +2367,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2064,6 +2378,7 @@
     },
     {
      "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2085,6 +2400,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2095,6 +2411,7 @@
     },
     {
      "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2112,10 +2429,11 @@
    "refusals": [],
    "substitutable": []
   },
-  "two-providers-on-one-port/base": {
+  "two-providers-on-one-port/an_entry_with_an_invalid_input_has_no_result_and_the_other_keeps_its_own": {
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2126,6 +2444,43 @@
     },
     {
      "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "invalid": [
+      "server_version_invalid"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:Beta:1.0",
+     "code": "server_version_invalid"
+    }
+   ],
+   "substitutable": []
+  },
+  "two-providers-on-one-port/base": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "invalid": [],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Projection:1.0",
+     "required": {
+      "conditional_updates": "semantically_compatible"
+     },
+     "result": "semantically_compatible",
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2150,6 +2505,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2160,6 +2516,7 @@
     },
     {
      "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2179,6 +2536,7 @@
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:Alpha:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2189,6 +2547,7 @@
     },
     {
      "adapter_ref": "urn:fixture:adapter:Beta:1.0",
+     "invalid": [],
      "optional": {},
      "port_ref": "urn:fixture:port:Projection:1.0",
      "required": {
@@ -2208,17 +2567,17 @@
  "purpose": "Whole answer of the Foundation reference checker for every fixture case in this directory.",
  "source": {
   "authority_status": "candidate_not_admitted",
-  "checker_blob": "c8f2c31a5cbdc07f9637804116aebabbce3e9d5b",
+  "checker_blob": "3c05d9fdbf850e7e9e8674e92f5bb8b81b2aa77c",
   "evaluator_blob": "399e844a53e576c750113f7a83d9f68806c5f8ef",
   "fixture_blobs": {
-   "descriptive-provider-bindings.yaml": "dd975c8cf09fdeb362af77340a5be257119dd87d",
+   "descriptive-provider-bindings.yaml": "a359c663fe9189320e88b8756d4d1da55b1d445b",
    "no-provider.yaml": "6af0260c35f006dd33d35ea450c4d4a82d0f4ae0",
-   "one-provider.yaml": "d71c1dfa2facb3f4aa63381c4819b5cfd1f1e8aa",
+   "one-provider.yaml": "23d120a895b254025c11db777a88ddec6b66f044",
    "pattern-roles.yaml": "8152f797d2e52c8572d9cd0b2f6352b2de8dc08f",
-   "two-providers-on-one-port.yaml": "f09a02d9c99a3c8a6c77d9332203c720a9925602"
+   "two-providers-on-one-port.yaml": "50b123640bd1ff9c2d192220e1e76c65e6331001"
   },
-  "release": "checker and fixtures of the v3.66.0 candidate (ADR-056); schema_blob is not its schema (272f8802) but the one that also holds the v3.67.0 behavior-contract fields",
+  "release": "checker, fixtures and schema of the v3.63.0 release subject (ADR-056) at de87d88b757b2f991f5be3a13952cdd7cea77b8c",
   "repository": "Quantum-L9/.github",
-  "schema_blob": "b6606fd4b5fa7e3ed4d844b705bc59d14f9b30be"
+  "schema_blob": "bdc7f8055e55299b3fc8ef3ad5c22e6d4450a0a4"
  }
 }

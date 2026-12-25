@@ -32,3 +32,10 @@ contracts:
   - A reading has at least 2 fields and at most 12.
   - A calibration reading, which carries calibration, also carries the reference it was calibrated against.
   - finished_at, when present, is not before started_at. Both are text.
+- id: urn:example:contract:notice-target:1.0
+  owner: example.exchange
+  statement:
+  - A notice target is an object. It may carry fields that are not named here.
+  - It names a channel and an address. Neither is empty.
+  - It says how long it holds. valid_days is a whole number from 1 to 30, or permanent is true, or revoked_by names who ended it. More than one of these may stand.
+  - It has exactly one origin. Either it is internal, or exactly one of sender and sender_group is present.

@@ -72,6 +72,23 @@ positive:
     bindings.provider_bindings.0.adapter_ref: '@delete'
   expect: {refusals: [], entries: [], port_capabilities_unjudged: []}
 negative:
+- id: a_port_that_declares_capabilities_names_itself
+  set:
+    ports.outbound.0.required_capabilities: [transactions]
+  falsifies: [capability_port_unidentified]
+  expect: {refusals: [capability_port_unidentified], entries: [], port_capabilities_unjudged: []}
+- id: a_port_that_declares_optional_capabilities_names_itself
+  set:
+    ports.outbound.1.optional_capabilities: [transactions]
+    ports.outbound.1.port_ref: ' '
+  falsifies: [capability_port_unidentified]
+  expect: {refusals: [capability_port_unidentified], entries: []}
+- id: a_port_and_an_adapter_that_carry_a_role_name_themselves
+  set:
+    ports.outbound.0.pattern_role_refs: [{pattern_ref: l9.pattern/semantic-core-provider-adapter@1, source_field: structure.nodes, item: semantic_port}]
+    adapters.provider.1.pattern_role_refs: not_even_a_list
+  falsifies: [pattern_role_holder_unidentified]
+  expect: {refusals: [pattern_role_holder_unidentified, pattern_role_holder_unidentified], placements: []}
 - id: an_adapter_id_is_not_an_adapter_ref_once_an_input_is_declared
   set:
     bindings.provider_bindings.0.deployment_profile: replica_set

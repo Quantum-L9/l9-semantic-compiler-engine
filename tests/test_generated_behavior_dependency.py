@@ -1,8 +1,7 @@
 """``l9.binding/python-dependency-package@2``: a Dependency whose surfaces are generated (docs/adr/0020).
 
-``l9.schema/implementation-ir@3`` is not carried in this repository, so these tests are not hermetic yet:
-every test that uses ``foundation`` reads the candidate from a Quantum-L9/.github object store at one exact
-revision and skips, saying so, when ``L9_CANDIDATE_AUTHORITY_ROOT`` names none. The others need nothing.
+The candidate, ``l9.schema/implementation-ir@3`` included, is the carried one, read from a Git store that
+``tests/synthetic_behavior_node.py`` writes. Nothing here needs another checkout.
 """
 
 from __future__ import annotations
@@ -83,10 +82,7 @@ def authority(tmp_path_factory) -> Path:
 
 @pytest.fixture(scope="session")
 def foundation() -> Path:
-    root, reason = sbd.foundation()
-    if root is None:
-        pytest.skip(reason)
-    return root
+    return sbd.foundation()
 
 
 def _paths(product: sdp.Product) -> dict[str, Path]:
@@ -495,10 +491,12 @@ def test_without_the_gate_a_product_that_names_the_new_binding_is_refused(
 
 
 def test_a_candidate_that_does_not_hold_the_v3_contract_is_refused(tmp_path, authority):
-    """The carried candidate files hold the binding and not l9.schema/implementation-ir@3."""
+    """A candidate that holds the binding and not the l9.schema/implementation-ir@3 it consumes."""
     product = sbd.write_product(tmp_path, authority)
     (tmp_path / "store").mkdir()
-    store, revision = sbn.candidate_store(tmp_path / "store")
+    store, revision = sbn.candidate_store(
+        tmp_path / "store", without=("implementation_ir_v3.schema.yaml",)
+    )
     lock = product.root / "semantics.lock.yaml"
     given = {"gate": sbd.GATE, "authority_root": store, "candidate_revision": revision}
     # The same store serves the node binding, whose contract is the admitted one.
@@ -992,15 +990,6 @@ def _inbound_adapter(**more: str):
             id="generated-port-with-an-implementation",
         ),
         pytest.param(
-            {
-                "topology": _inbound_adapter(
-                    implementation_ref=f"src/{PACKAGE}/api.py::tally"
-                )
-            },
-            {"example.adapter/in": ("ambiguous", "every operation its port serves")},
-            id="generated-port-with-a-bound-adapter",
-        ),
-        pytest.param(
             {"topology": _inbound_adapter()},
             {"example.adapter/in": ("unresolved", "declares no implementation_ref")},
             id="adapter-the-binding-does-not-generate",
@@ -1018,6 +1007,23 @@ def test_what_a_contract_does_not_determine_is_unresolved_and_never_built(
     with pytest.raises(UnsatisfiedPrecondition) as refused:
         _package(stages)
     assert set(refused.value.diagnostics["blockers"]) == expected.keys()
+
+
+def test_a_bound_adapter_of_a_generated_port_stays_bound(
+    tmp_path, authority, foundation
+):
+    """Ambiguous exactly where the binding generates the obligation: this one generates no adapter."""
+    edit = _inbound_adapter(implementation_ref=f"src/{PACKAGE}/api.py::tally")
+    stages = _stages(sbd.write_product(tmp_path, authority, topology=edit), foundation)
+    ir = stages.implementation.implementation_ir
+    assert ir["unresolved"] == []
+    (adapter,) = [a for a in ir["adapters"] if a["adapter_ref"] == "example.adapter/in"]
+    assert adapter["disposition"] == "bound"
+    (port,) = [p for p in ir["ports"] if p["port_ref"] == sbd.INBOUND]
+    assert port["disposition"] == "generable"
+    assert _package(stages).manifest["emission"]["generated_inbound_ports"] == [
+        sbd.INBOUND
+    ]
 
 
 def test_a_port_that_also_serves_a_bound_surface_keeps_its_implementation(

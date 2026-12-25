@@ -144,8 +144,8 @@ pattern_dialect:
   escapes: A backslash before one of ^ $ \ . * + ? ( ) [ ] { } | / stands for that character. \t \n \r \f \v, \x and two
     hexadecimal digits, and \u and four hexadecimal digits that are not a surrogate stand for one character.
   classes: '[...] and [^...] hold at least one member. A member is one character except [ ] \, an escape, \- or an
-    ascending range. A hyphen that is first, last or directly after a range is itself. The pairs --, &&, ~~ and || do
-    not appear.'
+    ascending range. A hyphen that is first, last or directly after a range is itself. The text between the brackets
+    holds none of the pairs --, &&, ~~ and || anywhere, not after a range and not behind an escape either.'
   groups: (...) and (?:...). They differ in nothing here, since no construct reads a capture.
   lookahead: (?=...) and (?!...), never quantified.
   alternation: The bar separates alternatives; an alternative may be empty.
@@ -158,10 +158,14 @@ pattern_dialect:
     atomic groups and possessive quantifiers. The two engines disagree on them or only one has them.
 normalization:
   rule: structural_requirements_digest is the semantic digest (canonical JSON, sorted keys, no whitespace, UTF-8,
-    sha256) of the normal form of the document without structural_requirements_digest. The normal form sorts required;
-    sorts enum by canonical JSON; replaces an all_of inside an all_of and an any_of inside an any_of by its members;
-    sorts the members of all_of, any_of and one_of by the canonical JSON of their normal forms; and sorts unresolved by
-    id. Pattern text, literals and definition names are kept.
+    sha256) of the normal form of the document without structural_requirements_digest. The normal form sorts required
+    and enum by canonical JSON; replaces an all_of inside an all_of and an any_of inside an any_of, at any depth, by its
+    members, and keeps a one_of inside a one_of; sorts the members of all_of, any_of and one_of by the canonical JSON of
+    their normal forms; and sorts unresolved by id. Pattern text, literals and definition names are kept.
+  order: Every order here, that of the keys of canonical JSON included, is ascending by Unicode code point of the text
+    compared. By canonical JSON means by that text, quotation marks included, so the name a! comes before the name a.
+  same_shape: Two members of a composition are the same shape iff their normal forms are equal. This is decided on the
+    normal form of the composition, so a member that a nested all_of or any_of repeats counts as repeated.
   consequence: Two documents with the same normal form have the same digest whatever their declaration order. Different
     normal forms may still hold of the same values; the digest does not decide that.
   requirement_identity: The normal form of root and definitions alone states what is required. The contract, unresolved
@@ -282,6 +286,7 @@ properties:
   structural_requirements_digest:
     type: semantic_digest
 semantic_rules:
+- the_text_states_no_key_twice_and_every_plain_scalar_has_one_reading
 - the_document_nests_at_most_max_depth_levels
 - the_document_holds_at_most_max_nodes_nodes
 - every_value_in_the_document_is_a_json_value_with_string_keys_and_encodable_text
@@ -321,10 +326,20 @@ unresolved_reasons:
 enforcement:
   structural: This schema, through the l9.schema-definition/v1 interpreter of scripts/fixture_conformance_ir.py, reused
     unchanged. root and definitions are typed object there; the grammar above is checked as semantic rules.
+  duplicate_keys: A mapping that states one key twice is INVALID and the key is named, because a parser would keep only
+    one of the two statements and the constraint in the other would be lost without a trace.
+  one_reading: A plain scalar, a key included, is INVALID when YAML 1.1 as PyYAML resolves it and the YAML 1.2 core schema
+    give it different values, for example yes, 010, 1e3, 2030-01-01 or the merge key <<, because a const or an enum would
+    then be two different requirements. So is a raw U+0085, U+2028 or U+2029 anywhere in the text, which only YAML 1.1
+    reads as a line break. The author quotes or escapes it. An explicit tag, such as !!int or !, is INVALID too, because
+    its value depends on the reader. This is decided on the text, before the document is read.
+  reader: The file is UTF-8 without a byte order mark; in any other encoding it is INVALID. The text is read with the pure
+    Python SafeLoader of PyYAML, and a text it refuses is INVALID. The C loader of PyYAML accepts some of those texts, so
+    no verdict rests on it. JSON is read the same way.
   max_depth: A document nesting mappings and lists deeper than 256 levels is INVALID before any other check.
   max_nodes: A document holding more than 50000 mapping, list and scalar nodes, a YAML alias counted at each use, is
     INVALID before any other check.
   semantic_rules: UNKNOWN. No compilation stage consumes structural_requirements_ir in compilation_profiles.yaml, so no
     stage solver is named. The reference validator scripts/structural_requirements_ir.py checks every semantic rule
-    above, all of which are decidable from the document alone, over ops/fixtures/structural-requirements-ir/ (RC-052).
+    above, all of which are decidable from the file alone, over ops/fixtures/structural-requirements-ir/ (RC-052).
     It evaluates no JSON value against a shape. The external obligations need the contract and stay with its owner.

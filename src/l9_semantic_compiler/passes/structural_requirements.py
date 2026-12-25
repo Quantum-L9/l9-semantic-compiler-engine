@@ -11,6 +11,7 @@ A document states what a JSON value must be. Whether a value is that is decided 
 
 from __future__ import annotations
 
+import codecs
 import math
 import re
 from collections.abc import Iterator, Mapping
@@ -19,6 +20,7 @@ from typing import Any
 from ..engine.candidate_authority import strict_candidate_preflight
 from ..engine.canonical import canonical_json, digest
 from ..engine.errors import InvalidSpec, UnknownSemanticOperator
+from . import behavior_contract as shared_text
 from .validate import schema_violations
 
 STRUCTURAL_REQUIREMENTS_SCHEMA = "l9.structural-requirements-ir/v1"
@@ -39,6 +41,7 @@ R_SIZE = "the_document_holds_at_most_max_nodes_nodes"
 R_JSON = (
     "every_value_in_the_document_is_a_json_value_with_string_keys_and_encodable_text"
 )
+R_TEXT = "the_text_states_no_key_twice_and_every_plain_scalar_has_one_reading"
 R_DIGEST = "structural_requirements_digest_is_the_semantic_digest_of_the_normalized_document_without_it"
 R_SOURCE = "contract_source_names_artifact_locator_full_revision_and_semantic_digest"
 R_KEYS = "every_mapping_carries_only_the_fields_this_schema_declares_for_it"
@@ -609,14 +612,36 @@ def read_document(path: str, raw: bytes) -> Any:
     The bounds come before any other check: nothing may digest or walk a document first, because a
     few hundred bytes of aliases can stand for more values than fit in memory.
     """
+    over_bounds = _text_problem(path, raw)
     # A scalar is one level below the container that holds it, and one level more lets the rule of
     # the schema refuse the first document that is too deep.
     document = strict_candidate_preflight(
         path, raw, max_depth=MAX_DEPTH + 2, max_aliases=MAX_NODES
     )
-    problem = _bound_problem(document)
+    problem = _bound_problem(document) or over_bounds
     _refuse([problem] if problem else [])
     return document
+
+
+def _text_problem(path: str, raw: bytes) -> Violation | None:
+    """Refuse a text with more than one reading, by the one reader both product grammars share.
+
+    Returns the bound the reader met first, if it met one: the rest of that text is not judged, so
+    the document is refused even where the bounds of this schema would let it pass. What is no YAML
+    or no UTF-8 at all is left to the preflight, which refuses it as it did.
+    """
+    try:
+        shared_text.load_behavior_document(raw, source=path)
+    except InvalidSpec as exc:
+        found = exc.diagnostics or {}
+        rule, detail = found.get("rule"), str(found.get("detail"))
+        if rule in (shared_text.R_ONE_READING, shared_text.R_NAMES) or raw.startswith(
+            codecs.BOM_UTF8
+        ):
+            _refuse([(R_TEXT, "$", detail)])
+        if rule == shared_text.R_LIMITS:
+            return R_SIZE, "$", detail
+    return None
 
 
 def require_document(document: Any, schema: Mapping[str, Any]) -> None:
@@ -672,14 +697,17 @@ IMPLEMENTED_GRAMMAR: dict[str, str] = {
     "grammar.formats": "sha256:09dcbbc807a30e09b99cb8a1cf9b23af0b0fc4b8aa419a800ebb1987d01f3dda",
     "grammar.formats_refused": "sha256:bf4bb3081843e831584af7992800337e19d316ccb302f66b4ba19b61952cd053",
     "grammar.expressed_by": "sha256:da280f4bbcfd5be7429a83af17d6d7a13629679cb0b29a3243506c7d9c84ef33",
-    "pattern_dialect": "sha256:4a5d0ee3aee121761e01bfd27b49dd2edb8a31aee6b366c1888a97e340ba08b8",
-    "normalization": "sha256:e3420b2ad6851dade9a1ed1d45fc7fa3eea9a26821b738caf8bdfe117cbcde7e",
+    "pattern_dialect": "sha256:0a621d82f8bb9175196adfcc993f98bcf7cbdcb4b70781dbefffa327493e29e1",
+    "normalization": "sha256:447b0b0e22d57c69343d382390fefd741943f43322d4391aa96a8218a66f4050",
     "completeness": "sha256:8996acaf8bfad33396798da53f66a2cd6e9ff303a448089c3fdcac6883ce04f8",
     "type": "sha256:626992da9517ee49930ee1340383a0cc334563d9aa429619a17842d0eeecb524",
     "required": "sha256:5a3ed69d6a14f26df5ec468e210059fab89a41c3431860154d8c939262918c9b",
     "properties": "sha256:73766abb16a82b8893fbce021f40ebb11c4f1559106574aca14c4715fd0437dd",
-    "semantic_rules": "sha256:b4eff8ec1b3b2e7d219744187fc289f2bec14f0a2689057a67c9b1a2758f878d",
+    "semantic_rules": "sha256:268607dbe9c847734ef815258a3d58dab49ba5d8f283c1b7968ce8efa6b9c14d",
     "unresolved_reasons": "sha256:a548529471722a7ba32cf1187a5381b60f32576839325c76c59a1bbb08980eda",
+    "enforcement.duplicate_keys": "sha256:9a0014c06f158c264acae7bab3c1545fd2cca053aeda570e9a658edca54caf99",
+    "enforcement.one_reading": "sha256:adb05415e08a515f93e4f651d6278463c720d4511488c56cd50397e6b534441f",
+    "enforcement.reader": "sha256:e8b91191e35c1795fb1d8afe8c1c0759c950cdae3e55187778952dcbca863ce5",
     "enforcement.max_depth": "sha256:9985a198ea5e5f88a7f6acc23d0918c8ac34af7ccc571ef684a73f4a8e2cc3c7",
     "enforcement.max_nodes": "sha256:77db075e39d55266bcbabf709ac9052cfc0baae318021b82ce9f4615ce34288b",
 }
