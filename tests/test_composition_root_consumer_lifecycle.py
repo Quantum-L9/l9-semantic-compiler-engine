@@ -667,6 +667,8 @@ def test_the_ir_contract_is_read_from_the_bindings_own_rule(monkeypatch):
         _DEPENDENCY_BINDING: (True, False),
         "l9.binding/python-gate-node@2": (False, False),
         "l9.binding/python-dependency-package@2": (False, True),
+        # v3.64.0: a Website, whose realization the catalog states as unknown.
+        "l9.binding/astro-static-website@1": (True, False),
     }
     assert (
         CONSUMES_IMPLEMENTATION_IR_V2_RULE

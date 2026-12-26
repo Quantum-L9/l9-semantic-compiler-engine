@@ -102,8 +102,8 @@ def _resolved(
     }
     capabilities = []
     for need in _entries(topology, "capabilities", "requires"):
-        contracts = offered.get(str(need.get("capability_ref")))
-        if contracts is None:
+        held = offered.get(str(need.get("capability_ref")))
+        if held is None:
             continue
         named = need.get("contract_refs")
         if not isinstance(named, list) or not named:
@@ -113,9 +113,9 @@ def _resolved(
                 "required_capability_names_no_contract",
                 provider,
                 capability_ref=need["capability_ref"],
-                offered=sorted(contracts),
+                offered=sorted(held),
             )
-        missing = sorted(set(map(str, named)) - set(contracts))
+        missing = sorted(set(map(str, named)) - set(held))
         if missing:
             raise _refuse(
                 UnresolvedReference,
@@ -123,11 +123,11 @@ def _resolved(
                 provider,
                 capability_ref=need["capability_ref"],
                 missing=missing,
-                offered=sorted(contracts),
+                offered=sorted(held),
             )
         surfaces = []
         for ref in sorted(set(named)):
-            surface = contracts[ref]["id"]
+            surface = held[ref]["id"]
             behavior = generated.get(surface) or {}
             surfaces.append(
                 {

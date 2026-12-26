@@ -94,8 +94,11 @@ def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tm
     # v3.63.0 pin (docs/adr/0021): only the manifest closure digest and the fixture-IR digest differ, so
     # this digest moved from sha256:2fab7e5bd540b9aacd23444f176bf935f50bfbe3c6900111c503125724a68254
     # (docs/evidence/authority-pin-v3.63.0/PIN-MOVE.md).
+    # v3.64.0 pin (docs/adr/0022): the same two digests, moved from
+    # sha256:26ec20505b6aad781dc1204adb2498c1b0daec6c03ad5e08827ca1d3ec7ac091
+    # (docs/evidence/authority-pin-v3.64.0/PIN-MOVE.md).
     assert document["digests"]["conformance_ir"] == (
-        "sha256:26ec20505b6aad781dc1204adb2498c1b0daec6c03ad5e08827ca1d3ec7ac091"
+        "sha256:750c58f12c4d17256a595148ae772d266a1cc7757dd51b9f1f0b91678fe27932"
     )
     assert sorted(p.name for p in (tmp_path / "suite").iterdir()) == [
         "conftest.py",

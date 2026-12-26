@@ -1,46 +1,71 @@
 # SCE-FULL-PRODUCT-REALIZATION-01: record
 
-**One of Advertising-Bot's five decisions now runs as generated code, and l9-conformance passes it.** The other
-four need constructs the Foundation does not have. Nothing here is released, and l9-wip#56 is unchanged.
+As of 2026-12-26. **The compiler builds Advertising-Bot's decision core completely, and then compiles its service
+against that compiled core. The service stops where Semantic Foundation v3.64.0 has no target binding for its kind.**
+Nothing here is released, admitted or deployed.
 
-**Activated:** v3.63.0 was admitted and merged on 2026-12-25. The compiler's pin is `1a98aa83`, and generated
-behavior, provider checks and enforcing schemas need no gate ([ADR-0021](../../adr/0021-authority-pin-v3.63.0-and-admitted-generated-behavior.md)).
-The witness below was recorded under the gate; without it the generated module is byte-identical and l9-conformance
-gives the same verdicts.
-
-## Advertising-Bot
-
-Reproduced by [evidence/advertising_bot_witness.py](evidence/advertising_bot_witness.py) on scratch copies of
-l9-wip `7065a57a`; result in [advertising_bot_witness.json](evidence/advertising_bot_witness.json).
-
-| Measured | Result |
+| | Coordinate |
 |---|---|
-| Recorded structural build, compiled again | 12 of 12 files byte-identical |
-| `advance_effect`, generated, installed as a wheel | 191 of 191 calls, 955 of 955 assertions |
-| The same product judged by l9-conformance (#38, `f8410be7`) | 4 of 24 laws and 15 of 55 cases pass; the 40 that call an ungenerated surface end in error |
-| The judge on a contract with one wrong row | 2 cases fail |
-| 98 contracts with one table row wrong or missing | all noticed |
-| Contract with an unresolved clause | refused, nothing generated |
+| Authority | `Quantum-L9/.github@bd9cf664`, Semantic Foundation v3.64.0, admitted |
+| Product | l9-wip `Advertising-Bot/` after #56 (`37f2309a`). Its README names the exact state and how to compile it. |
+| Judge | `Quantum-L9/l9-conformance@f8410be7` (#38, open) |
 
-The contract is derived in the scratch copy from the product's own transition table. It is not product authority.
+## Reproduced from #56, and carried to v3.64.0
 
-| Decision | Calls | Generated | Missing |
-|---|---|---|---|
-| `advance_effect` | 191 | yes | It accepts three malformed requests the product refuses (B03) |
-| `authorize_launch` | 75 | no | List checks, membership, time order, days times budget |
-| `draft_campaign` | 49 | no | List checks, time order |
-| `change_settings` | 30 | no | Membership, lookup by currency |
-| `derive_signals` | 17 | no | List checks, one result for each item |
+| Claim of #56 | Observed |
+|---|---|
+| Seven functions generated, none left to write | Yes. No gate is needed any more, and the seven modules keep their bytes. |
+| 124 conformance cases | 124 of 124 pass, 32 of 32 obligations |
+| 17 service operations generated | Yes, in a rehearsal under kind `dependency` |
+| 42 witnesses | 42 pass, and 35 sabotaged port requirements are noticed. The same on the two installed wheels. |
+| 33 workflow guards unresolved | Yes, unchanged (B10) |
+
+## Composition
+
+| Step | Before | Now |
+|---|---|---|
+| The core's exports are found | by hand | read from its package manifest ([ADR-0023](../../adr/0023-compiled-packages-as-inputs.md)) |
+| Capability, contracts, version and revision are compatible | not checked | checked, or the build is refused |
+| The service names the core it was built with | nowhere | by digest, in its manifest and receipt |
+| A changed or hand-edited core | not noticed | refused |
+| The call from the service's port to the core | glue inside the test | a source of the service, bound as its adapter. The binding forbids generating it (B16). |
+| Kind `service` | did not exist | admitted. The compiler enforces what it requires, and refuses a package for want of a binding (B07). |
+
+One rule of the core was changed in a copy to follow a change through: a campaign stops at its daily limit instead of
+above it. One generated module of the core changes and seven files do not. The service compiled before is refused with
+the new core. Compiled again it names the new digest and its operations keep their bytes. Conformance fails exactly
+the three cases that state the old rule. The receipt is `Advertising-Bot/evidence/propagation/` in l9-wip.
+
+A person still does four things in such a change: raise the version, state the new expected answers, write the new
+version into the service's dependency, and compile in that order.
+
+## What each compiled artifact is good for
+
+| Artifact | Use | State |
+|---|---|---|
+| Core package, with manifest and receipt | installed, called, compiled against | consumable, composable, qualifiable |
+| Core conformance closure and suite | judged by l9-conformance | qualifiable, as a rehearsal (B09) |
+| Service rehearsal package | runs the witnesses on ports in memory | consumable in tests. Not the product: it has the wrong kind. |
+| Service manifest of kind `service` | resolves the core and names what is open | stops before lowering (B07, B14) |
+| ImplementationIR of both | input of the lowering | lowerable |
+| Locks | replay | consumable at their own revision |
+| Workflow guards in the residual list | nothing reads them | stranded (B10) |
+| Enforcing request schemas (`json-schema-2020-12@2`) | not needed: the contracts check their requests | redundant for this product |
+| The gated candidate route for v3.63.0 | none since the admission | redundant for current builds, kept for replay |
 
 ## The compiler
 
-- Its own defects are closed and it implements each changed clause of the signed text:
-  [CONSUMER-CHANGES.md](CONSUMER-CHANGES.md), pull request #245.
-- Files generated for existing products are unchanged: 199 files of 30 builds are byte-identical to v0.24.0.
-- Generated Nodes run on the real Gate SDK, and l9-conformance passes the generated Node and Dependency specimens.
-- Service: [SERVICE-PLAN.md](SERVICE-PLAN.md). The seam is proven with a synthetic kind; no code had to change.
+- Defects closed and signed text implemented: #245. Admitted generated behavior without a gate: #247,
+  [ADR-0021](../../adr/0021-authority-pin-v3.63.0-and-admitted-generated-behavior.md).
+- Now: the pin at v3.64.0, the declarations a Service must make, and compiled packages as inputs
+  ([ADR-0022](../../adr/0022-authority-pin-v3.64.0-and-service-kind.md),
+  [ADR-0023](../../adr/0023-compiled-packages-as-inputs.md), [changes](CONSUMER-CHANGES.md)).
+- Existing products keep their generated files. [Evidence](../../evidence/authority-pin-v3.64.0/PIN-MOVE.md).
 
 ## What is left
 
-[blockers.yaml](blockers.yaml) holds every remaining item with its owner and the evidence that would close it. None
-is the compiler's to do before another admission.
+[blockers.yaml](blockers.yaml) classifies every item. The first is the target binding for a Service (B07);
+[SERVICE-PLAN.md](SERVICE-PLAN.md) says what follows it.
+
+[evidence/advertising_bot_witness.py](evidence/advertising_bot_witness.py) belongs to #246 and its l9-wip revision
+`7065a57a`, where only one decision had a contract. It is kept as the record of that state.

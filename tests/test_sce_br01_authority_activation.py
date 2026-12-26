@@ -40,11 +40,11 @@ from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.errors import InvalidSpec
 from l9_semantic_compiler.engine.solver_profile import (
     COMPILATION_PROFILES,
+    COMPILATION_PROFILES_AT_1A98AA83,
     FAIL,
     PASS,
     PROFILE_UNRESOLVED,
     SOLVER_CATALOG,
-    SOLVER_PROFILE_REPLAY_CATALOG_PINS,
     UNKNOWN,
     verdict,
 )
@@ -155,9 +155,7 @@ def _tamper_sha256(args: dict[str, Any]) -> None:
 
 def _replay_profiles(args: dict[str, Any], lock: dict[str, Any]) -> None:
     """Give the derived lock the compilation profiles of the replay revisions (docs/adr/0022)."""
-    _, blob_sha, semantic_digest, _ = SOLVER_PROFILE_REPLAY_CATALOG_PINS[
-        COMPILATION_PROFILES
-    ]
+    _, blob_sha, semantic_digest, _ = COMPILATION_PROFILES_AT_1A98AA83
     source = _source(lock, COMPILATION_PROFILES)
     source.update(blob_sha=blob_sha, semantic_digest=semantic_digest)
     kept = ROOT / "authority/replay/1a98aa83" / COMPILATION_PROFILES

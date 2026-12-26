@@ -34,6 +34,8 @@
 #   python-dependency-package@2, whose applies_to.product_kind are node and dependency, so each applies
 #   beside its @1. Read by hand, neither declares a further token named by these obligations: @2 has
 #   the target of @1 and differs in its maps, rules and selection. No status moves.
+# * v3.64.0 pin (Quantum-L9/.github@bd9cf664; docs/adr/0022): the catalog gains astro-static-website@1, whose
+#   applies_to.product_kind is website. It applies to no witness here. No status moves.
 schema: scu-2026-12.a4.expected-satisfaction/v1   # test-local shape, not canonical
 witnesses:
   W-STATE:

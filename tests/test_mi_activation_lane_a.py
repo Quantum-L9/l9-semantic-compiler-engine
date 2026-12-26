@@ -22,6 +22,7 @@ from l9_semantic_compiler.engine.errors import InvalidRequest, UnresolvedReferen
 from l9_semantic_compiler.engine.models import PassObservation
 from l9_semantic_compiler.engine.solver_profile import (
     COMPILATION_PROFILES,
+    COMPILATION_PROFILES_AT_1A98AA83,
     FAIL,
     INPUTS_UNRESOLVED,
     PASS,
@@ -30,7 +31,6 @@ from l9_semantic_compiler.engine.solver_profile import (
     SOLVER_CATALOG,
     SOLVER_PROFILE_AUTHORITY_REVISION,
     SOLVER_PROFILE_CATALOG_PINS,
-    SOLVER_PROFILE_REPLAY_CATALOG_PINS,
     SOLVER_UNREGISTERED,
     UNKNOWN,
     SolverRegistry,
@@ -178,9 +178,7 @@ def test_the_catalog_pin_revision_follows_the_canonical_pin_and_the_prior_pin_re
     }
     assert SOLVER_PROFILE_REPLAY_REVISIONS <= set(_HISTORICAL_REPLAY_CATALOG_PINS)
     current = load_pinned_catalogs(_lock_for(tmp_path), tmp_path)
-    _, blob_sha, semantic_digest, sha256 = SOLVER_PROFILE_REPLAY_CATALOG_PINS[
-        COMPILATION_PROFILES
-    ]
+    _, blob_sha, semantic_digest, sha256 = COMPILATION_PROFILES_AT_1A98AA83
     kept = ROOT / "authority" / "replay" / "1a98aa83" / COMPILATION_PROFILES
     for revision in SOLVER_PROFILE_REPLAY_REVISIONS:
 
