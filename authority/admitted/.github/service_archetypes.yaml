@@ -1,0 +1,34 @@
+schema: l9.service-archetypes/v1
+artifact_id: l9.service-archetypes/global@1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_global_service_archetypes
+  authority_class: canonical
+canonical_source:
+  format: yaml
+  artifact: service_archetypes.yaml
+governed_by:
+  contracts:
+    - l9.contract/product-kind@1
+    - l9.contract/product-topology@1
+global_rules:
+  catalog_applies_only_to_product_kind_service: true
+  archetype_does_not_define_domain_semantics: true
+  archetype_does_not_create_semantic_ownership: true
+  archetype_specializes_service_kind: true
+archetypes:
+  - id: l9.service-archetype/standalone-service@1
+    purpose: Base archetype for one independently deployed product that serves a bounded capability at its own endpoint.
+    properties:
+      - bounded_capability
+      - independent_runtime_identity
+      - independent_health_and_readiness
+      - independent_release_identity
+    requires:
+      conformance_classes:
+        - core
+        - runtime
+    forbidden:
+      - implicit_gate_registration
+      - provider_becomes_semantic_owner

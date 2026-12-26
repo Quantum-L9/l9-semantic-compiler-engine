@@ -1,0 +1,208 @@
+"""Compiled packages a product composes with (docs/adr/0023).
+
+A product that needs another product's capability used to say so and nothing more: the compiler only
+checked that ``relationships.products`` is a list. Here the need is resolved against what the provider's
+own package manifest attests (``evidence/artifact-manifest.yaml``, already verified by the caller), with
+the declarations both products already have. Nothing new is declared and nothing is assumed:
+
+==============================================  ================================================
+the consumer declares                           the provider's package manifest must state
+==============================================  ================================================
+``relationships.products[].product_ref``        ``product_ref``
+``capabilities.requires[].capability_ref``      a public surface of that capability
+``capabilities.requires[].contract_refs``       a public surface under each of those contracts
+``packaging.runtime_dependencies``              that distribution at exactly that version
+its own authority revision                      the same revision, admitted
+==============================================  ================================================
+
+The result is one record per package. It carries the digest of the provider's manifest, which attests
+every generated file, so a provider that changes in any byte changes its consumer's manifest.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
+from ..engine.canonical import digest
+from ..engine.errors import (
+    RevisionMismatch,
+    SemanticCompilerError,
+    UnresolvedReference,
+    UnsatisfiedPrecondition,
+)
+
+_EXACT = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*==\s*([^\s;,*]+)\s*")
+
+
+def _entries(document: Mapping[str, Any], section: str, group: str) -> list[dict]:
+    values = (document.get(section) or {}).get(group) or []
+    return (
+        [v for v in values if isinstance(v, dict)] if isinstance(values, list) else []
+    )
+
+
+def _distribution(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _refuse(
+    error: type[SemanticCompilerError], problem: str, provider: Any, **facts: Any
+) -> SemanticCompilerError:
+    return error(
+        "a consumed package does not satisfy what the product declares of it",
+        diagnostics={"problem": problem, "product_ref": provider, **facts},
+    )
+
+
+def _coordinates(package: Mapping[str, Any]) -> tuple[str, str]:
+    fields = package["emission"]["installable_artifact"]["fields"]
+    return fields["package_identity"]["value"], fields["version_declaration"]["value"]
+
+
+def _resolved(
+    package: Mapping[str, Any],
+    topology: Mapping[str, Any],
+    repository: Mapping[str, Any],
+    authority_revision: Any,
+) -> dict[str, Any]:
+    provider = package["product_ref"]
+    if package["binding_admission"] != "admitted":
+        raise _refuse(
+            UnsatisfiedPrecondition,
+            "package_is_pending_admission",
+            provider,
+            binding_admission=package["binding_admission"],
+        )
+    if package["authority_revision"] != authority_revision:
+        raise _refuse(
+            RevisionMismatch,
+            "package_was_compiled_at_another_authority_revision",
+            provider,
+            package=package["authority_revision"],
+            product=authority_revision,
+        )
+    related = {
+        e.get("product_ref") for e in _entries(topology, "relationships", "products")
+    }
+    if provider not in related:
+        raise _refuse(
+            UnresolvedReference,
+            "product_is_not_in_relationships_products",
+            provider,
+            declared=sorted(map(str, related)),
+        )
+    offered: dict[str, dict[str, dict]] = {}
+    for surface in package["emission"]["public_programmatic_surfaces"]:
+        contracts = offered.setdefault(surface["capability_ref"], {})
+        contracts[surface["contract_ref"]] = surface
+    generated = {
+        g["surface"]: g for g in package["emission"].get("generated_behavior") or []
+    }
+    capabilities = []
+    for need in _entries(topology, "capabilities", "requires"):
+        contracts = offered.get(str(need.get("capability_ref")))
+        if contracts is None:
+            continue
+        named = need.get("contract_refs")
+        if not isinstance(named, list) or not named:
+            # Without its contracts a requirement would accept any later revision of them.
+            raise _refuse(
+                UnresolvedReference,
+                "required_capability_names_no_contract",
+                provider,
+                capability_ref=need["capability_ref"],
+                offered=sorted(contracts),
+            )
+        missing = sorted(set(map(str, named)) - set(contracts))
+        if missing:
+            raise _refuse(
+                UnresolvedReference,
+                "package_does_not_offer_a_required_contract",
+                provider,
+                capability_ref=need["capability_ref"],
+                missing=missing,
+                offered=sorted(contracts),
+            )
+        surfaces = []
+        for ref in sorted(set(named)):
+            surface = contracts[ref]["id"]
+            behavior = generated.get(surface) or {}
+            surfaces.append(
+                {
+                    "surface": surface,
+                    "contract_ref": ref,
+                    "behavior_contract_ref": behavior.get("behavior_contract_ref"),
+                    "behavior_contract_digest": behavior.get(
+                        "behavior_contract_digest"
+                    ),
+                    "exported_as": behavior.get("exported_as"),
+                }
+            )
+        capabilities.append(
+            {"capability_ref": need["capability_ref"], "surfaces": surfaces}
+        )
+    if not capabilities:
+        raise _refuse(
+            UnresolvedReference,
+            "package_provides_no_required_capability",
+            provider,
+            offered=sorted(offered),
+        )
+    name, version = _coordinates(package)
+    declared = (repository.get("packaging") or {}).get("runtime_dependencies") or []
+    pins = {
+        _distribution(m[1]): m[2]
+        for m in (_EXACT.fullmatch(str(d)) for d in declared)
+        if m
+    }
+    if pins.get(_distribution(name)) != version:
+        raise _refuse(
+            UnsatisfiedPrecondition,
+            "runtime_dependencies_do_not_pin_the_package",
+            provider,
+            required=f"{name}=={version}",
+            declared=list(declared),
+        )
+    return {
+        "product_ref": provider,
+        "manifest_schema": package["schema"],
+        "manifest_digest": digest(package),
+        "distribution": {"name": name, "version": version},
+        "import_package": package["emission"]["import_package"],
+        "capabilities": capabilities,
+    }
+
+
+def resolve_consumed_packages(
+    packages: Iterable[Mapping[str, Any]],
+    *,
+    topology: Mapping[str, Any],
+    repository: Mapping[str, Any],
+    authority_revision: Any,
+) -> list[dict[str, Any]]:
+    """One record per verified package manifest, in product order; refuses the first that does not fit."""
+    records = sorted(
+        (_resolved(p, topology, repository, authority_revision) for p in packages),
+        key=lambda record: record["product_ref"],
+    )
+    names = [record["product_ref"] for record in records]
+    for name in names:
+        if names.count(name) > 1:
+            raise _refuse(UnsatisfiedPrecondition, "package_is_given_twice", name)
+    return records
+
+
+def required_capabilities(
+    topology: Mapping[str, Any], consumed: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Every required capability with the package that provides it, or ``None``: never assumed."""
+    providers = {
+        capability["capability_ref"]: record["product_ref"]
+        for record in consumed
+        for capability in record["capabilities"]
+    }
+    requires = (topology.get("capabilities") or {}).get("requires") or []
+    refs = [e.get("capability_ref") if isinstance(e, dict) else e for e in requires]
+    return [{"capability_ref": r, "provided_by": providers.get(r)} for r in refs]

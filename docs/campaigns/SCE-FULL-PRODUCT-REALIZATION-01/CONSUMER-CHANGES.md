@@ -43,3 +43,12 @@ Stage 3: the pin is Semantic Foundation v3.63.0 (`docs/adr/0021`).
 - `compile --authority-root` compiles an enforcing JSON Schema from `l9.structural-requirements-ir/v1`.
 - Locks at v3.62.0 and earlier replay with the output they had. `--authority-root` verifies a lock at the current
   revision only, so a command that uses it needs a new lock.
+
+Stage 4: the pin is Semantic Foundation v3.64.0 (`docs/adr/0022`), and packages compose (`docs/adr/0023`).
+
+- A product may be of kind `service` or `website`. A Service that names no entry mode, or no authentication contract
+  listed under `contracts`, stays unresolved, and the report names the field. No binding builds one yet.
+- `product-build` and `package-build` take `--consumed-package <dir>`. The provider is resolved against the consumer's
+  own declarations or refused, and the consumer's manifest and receipt name its digest.
+- `verify_package_build(..., consumed_packages=[...])` refuses a package compiled against another build of its provider.
+- Locks at v3.63.0 and earlier replay with the output they had.

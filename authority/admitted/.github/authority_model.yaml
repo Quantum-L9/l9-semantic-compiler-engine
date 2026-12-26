@@ -212,6 +212,7 @@ identity_authority:
   - governance_profile_selection_does_not_rewrite_identity
   - memory_and_receipt_consumers_do_not_own_actor_identity_semantics
 strategic_authority:
+  id: l9.authority/strategic
   definition: Explicitly granted authority to create, revise, or supersede the Strategy represented by the Strategic Plan within a bounded scope.
   strategy_concept_ref: strategic_cognition_model.yaml#concepts.strategy
   grant_must_be_explicit: true
@@ -219,6 +220,30 @@ strategic_authority:
   - reasoning_capability
   - projection_consumption
   - metacognitive_output
+  strategic_authority_ref_resolves_to: l9.authority/strategic
+  grant:
+    granted_by_actor_kind: human
+    granted_to_role: plan_keeper
+    form: explicit_human_decision_admitting_one_exact_revision_candidate
+    binds:
+    - plan_ref
+    - candidate_digest
+    - proposed_graph_digest
+    bounded_scope: scope_of_the_bound_strategic_plan_graph
+    standing_grant_permitted: false
+  inherits_rules:
+  - admission_rules
+  - human_authority
+  - escalation_rules
+  rules:
+  - strategic_authority_ref_names_this_authority_and_never_a_grant_decision_or_holder
+  - strategic_authority_ref_with_any_other_value_is_unresolved
+  - resolving_strategic_authority_ref_does_not_prove_a_grant
+  - grant_is_external_to_the_candidate_and_graph_whose_digests_it_binds
+  - changed_candidate_or_proposed_graph_always_requires_a_new_human_decision
+  - grant_with_empty_or_unresolved_graph_scope_grants_nothing
+  - grant_does_not_confer_ownership_of_strategic_intent
+  - agent_may_not_grant_or_originate_strategic_authority
 strategic_cognition_authority:
   global_semantics_owner: Quantum-L9/.github
   detailed_model: strategic_cognition_model.yaml

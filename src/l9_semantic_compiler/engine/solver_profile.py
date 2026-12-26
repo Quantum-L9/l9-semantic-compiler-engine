@@ -42,29 +42,39 @@ COMPILATION_PROFILES = "compilation_profiles.yaml"
 SOLVER_CATALOG = "solver_catalog.yaml"
 PRODUCT_BUILD_PROFILE = "l9.compilation/product-build@1"
 
-# Byte pins of the two catalogs at the Foundation revision this engine admits (1a98aa83, v3.63.0).
-# Both blobs are byte-identical at 218057b0 (v3.62.0) and 88f6f96c (v3.55.0), so a lock coherent at one
-# of them still loads them as a historical replay. Same shape as PATTERN_DERIVATION_CATALOG_PINS:
-# artifact id, git blob sha, semantic digest, sha256 of the raw bytes.
-SOLVER_PROFILE_AUTHORITY_REVISION = "1a98aa83a5c71492ea8a5746ebea63de0495783b"
+# Byte pins of the two catalogs at the Foundation revision this engine admits (bd9cf664, v3.64.0).
+# Same shape as PATTERN_DERIVATION_CATALOG_PINS: artifact id, git blob sha, semantic digest, sha256 of
+# the raw bytes. A lock coherent at a replay revision loads the bytes that revision had:
+# SOLVER_PROFILE_REPLAY_CATALOG_PINS, identical at every one of them.
+SOLVER_PROFILE_AUTHORITY_REVISION = "bd9cf6641f8cd11837c5abce220381539e862227"
 SOLVER_PROFILE_REPLAY_REVISIONS = frozenset(
     {
         "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
         "218057b03a76f7af51cf51f5cc647831b1de772e",
+        "1a98aa83a5c71492ea8a5746ebea63de0495783b",
     }
 )
 SOLVER_PROFILE_CATALOG_PINS: dict[str, tuple[str, str, str, str]] = {
     COMPILATION_PROFILES: (
         "l9.compilation-profiles/global@1",
-        "248b2bc78ff669025f4cb9d9c519b8f28288cc83",
-        "sha256:c90270f3e288ff2c1e9a1d529abe7a2edaf2c7db891caae07c6bab9863462658",
-        "1330eb48074544be8b55d66b9e262ffcb7f831789b3f08862a1d462887ca04bc",
+        "6c8fe5a580f1315d246f3851d36d29e24afb7174",
+        "sha256:0bdebade124280f0f1504a739aba7d51ead93de62298a04b58bdd0bb3a00d7f7",
+        "dfd782a381d31b50932b2b37b905f5fcb90c1725c9e6f77637daf45447819198",
     ),
     SOLVER_CATALOG: (
         "l9.solver-catalog/global@1",
         "f6cb667010db32deea8bfb2f701d9ae50893aeb5",
         "sha256:b7a72d4ce46d18a9e4bd69d1ef32eeb7fd5e3eeb50481f3cafcafc0768a57f8a",
         "9cc64acaec10063d1e6fb87d87bcb97f5fc264fec679a440995c287fe8a16760",
+    ),
+}
+SOLVER_PROFILE_REPLAY_CATALOG_PINS: dict[str, tuple[str, str, str, str]] = {
+    **SOLVER_PROFILE_CATALOG_PINS,
+    COMPILATION_PROFILES: (
+        "l9.compilation-profiles/global@1",
+        "248b2bc78ff669025f4cb9d9c519b8f28288cc83",
+        "sha256:c90270f3e288ff2c1e9a1d529abe7a2edaf2c7db891caae07c6bab9863462658",
+        "1330eb48074544be8b55d66b9e262ffcb7f831789b3f08862a1d462887ca04bc",
     ),
 }
 
@@ -342,7 +352,8 @@ def load_pinned_catalogs(
     """Return (compilation profiles, solver catalog) from *lock*'s exact pinned bytes.
 
     Each catalog must be a ``current_global_sources`` entry bound at
-    :data:`SOLVER_PROFILE_AUTHORITY_REVISION` (or a byte-identical replay revision) whose bytes match :data:`SOLVER_PROFILE_CATALOG_PINS`.
+    :data:`SOLVER_PROFILE_AUTHORITY_REVISION` whose bytes match :data:`SOLVER_PROFILE_CATALOG_PINS`, or at
+    a replay revision whose bytes match :data:`SOLVER_PROFILE_REPLAY_CATALOG_PINS`.
     Its revision must be the one every other revision-bound source of the lock names: a stage
     profile is never taken from a mixed lock. ``sha256`` is optional in the entry, because a derived
     product lock's entry shape has no such field; a declared one must equal the pin, and the bytes
@@ -362,10 +373,16 @@ def load_pinned_catalogs(
     }
     documents: list[dict[str, Any]] = []
     for name in (COMPILATION_PROFILES, SOLVER_CATALOG):
-        artifact_id, blob_sha, semantic_digest, sha256 = SOLVER_PROFILE_CATALOG_PINS[
-            name
-        ]
         source = sources.get(name) if isinstance(sources, Mapping) else None
+        replayed = (
+            isinstance(source, Mapping)
+            and source.get("source_revision") in SOLVER_PROFILE_REPLAY_REVISIONS
+        )
+        artifact_id, blob_sha, semantic_digest, sha256 = (
+            SOLVER_PROFILE_REPLAY_CATALOG_PINS
+            if replayed
+            else SOLVER_PROFILE_CATALOG_PINS
+        )[name]
         problem: str | None = None
         document: Any = None
         if not isinstance(source, Mapping):

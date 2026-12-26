@@ -1,0 +1,36 @@
+schema: l9.website-archetypes/v1
+artifact_id: l9.website-archetypes/global@1
+canonical: true
+authority:
+  owner: Quantum-L9/.github
+  scope: l9_global_website_archetypes
+  authority_class: canonical
+canonical_source:
+  format: yaml
+  artifact: website_archetypes.yaml
+governed_by:
+  contracts:
+    - l9.contract/product-kind@1
+    - l9.contract/product-topology@1
+global_rules:
+  catalog_applies_only_to_product_kind_website: true
+  archetype_does_not_define_site_content_or_claims: true
+  archetype_does_not_create_semantic_ownership: true
+  archetype_specializes_website_kind: true
+archetypes:
+  - id: l9.website-archetype/static-client-site@1
+    purpose: >
+      Public website that presents one client's offering and is published as
+      static files, with no L9-owned code executing when a page is requested.
+    properties:
+      - declared_public_routes
+      - declared_client_subject
+      - static_delivery
+      - independent_release_identity
+    requires:
+      conformance_classes:
+        - core
+    forbidden:
+      - request_time_server_execution
+      - implicit_gate_registration
+      - provider_becomes_semantic_owner

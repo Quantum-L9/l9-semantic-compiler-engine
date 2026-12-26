@@ -44,6 +44,7 @@ from l9_semantic_compiler.engine.solver_profile import (
     PASS,
     PROFILE_UNRESOLVED,
     SOLVER_CATALOG,
+    SOLVER_PROFILE_REPLAY_CATALOG_PINS,
     UNKNOWN,
     verdict,
 )
@@ -152,9 +153,22 @@ def _tamper_sha256(args: dict[str, Any]) -> None:
     )
 
 
+def _replay_profiles(args: dict[str, Any], lock: dict[str, Any]) -> None:
+    """Give the derived lock the compilation profiles of the replay revisions (docs/adr/0022)."""
+    _, blob_sha, semantic_digest, _ = SOLVER_PROFILE_REPLAY_CATALOG_PINS[
+        COMPILATION_PROFILES
+    ]
+    source = _source(lock, COMPILATION_PROFILES)
+    source.update(blob_sha=blob_sha, semantic_digest=semantic_digest)
+    kept = ROOT / "authority/replay/1a98aa83" / COMPILATION_PROFILES
+    target = Path(args["authority_lock_path"]).parent / source["path"]
+    target.write_bytes(kept.read_bytes())
+
+
 def _mix_revisions(args: dict[str, Any]) -> None:
-    # Both catalogs at the prior pin, where their bytes are identical, beside current siblings.
+    # Both catalogs coherent at the prior pin, beside current siblings.
     def relabel(lock: dict[str, Any]) -> None:
+        _replay_profiles(args, lock)
         for name in STAGE_CATALOGS:
             _source(lock, name)["source_revision"] = PRIOR_PIN
 
@@ -348,12 +362,13 @@ def test_a_lock_that_names_no_stage_catalog_compiles_as_before(
     ("revision", "resolves"),
     [(PRIOR_PIN, True), ("575ed15e534530ae9f94af3b50fbdd37a12535dc", False)],
 )
-def test_the_stage_loader_replays_only_the_prior_pin_with_identical_bytes(
+def test_the_stage_loader_replays_only_the_prior_pin_with_its_own_bytes(
     tmp_path, revision, resolves
 ):
     args = _derived_state(tmp_path)
 
     def relabel(lock: dict[str, Any]) -> None:
+        _replay_profiles(args, lock)
         for source in lock["authority"]["current_global_sources"].values():
             source["source_revision"] = revision
 

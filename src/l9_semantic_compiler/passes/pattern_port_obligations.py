@@ -69,6 +69,7 @@ REPLAY_REVISIONS = frozenset(
     {
         "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
         "218057b03a76f7af51cf51f5cc647831b1de772e",
+        "1a98aa83a5c71492ea8a5746ebea63de0495783b",
     }
 )
 

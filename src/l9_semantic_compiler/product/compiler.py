@@ -5,7 +5,7 @@ import copy
 import hashlib
 import os
 import re
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from dataclasses import field as dataclass_field
 from pathlib import Path, PurePosixPath
@@ -44,7 +44,12 @@ from ..engine.models import ArtifactPlan, TargetIR
 from ..engine.own_stack import own_stack
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
-from ..engine.solver_profile import SOLVER_PROFILE_CATALOG_PINS, StageVerdict
+from ..engine.solver_profile import (
+    COMPILATION_PROFILES,
+    SOLVER_PROFILE_CATALOG_PINS,
+    SOLVER_PROFILE_REPLAY_CATALOG_PINS,
+    StageVerdict,
+)
 from ..passes.behavior_contract import (
     BEHAVIOR_CONTRACT_SCHEMA,
     BEHAVIOR_CONTRACT_SCHEMA_ARTIFACT,
@@ -194,6 +199,7 @@ from ..passes.workflow_lowering import (
     verify_lowered_workflow,
 )
 from ..repo_contracts import REPO_CONTRACTS_FILE
+from .consumed_packages import resolve_consumed_packages
 from .stage_validation import (
     PROVIDER_STAGE,
     judge_product_build,
@@ -214,18 +220,18 @@ from .topology_semantics import (
 # A lock pinned to a prior canonical revision still resolves, but only through the historical-replay
 # pin table below (authority mode ``historical_replay``), never as current authority.
 #
-# This revision is Quantum-L9/.github main at 1a98aa83 (#461), the merge that carries the owner's
-# AdmissionDecisionPacket for Semantic Foundation v3.63.0 (docs/semantic-foundation/v3.63.0/
-# admission-decision.json: decision ``admit``, candidate 2eaac7b3, owner record issue comment
-# 8077498683); its semantics/ tree is the signed tree df4fd546. It replaces the prior pin 218057b0
-# (v3.62.0), which replaced 88f6f96c (v3.55.0, ADR-046), which replaced 575ed15e (v3.48.0, ADR-045),
-# which replaced 95015fcb (v3.47.0, ADR-044), which replaced acbd296b (v3.46.0), which replaced
-# dcd9d009 (v3.36.0). Three consumed catalogs change bytes between 218057b0 and 1a98aa83:
-# binding_catalog.yaml (four bindings added, none changed), product_topology.schema.yaml (provider
-# inputs, pattern roles and behavior contracts) and repository_registry.yaml (two repositories added).
-# Three contracts are pinned for the first time (_FIRST_PINNED_AT_V3_63_0); no prior revision's lock
-# resolves one. docs/adr/0021-authority-pin-v3.63.0-and-admitted-generated-behavior.md.
-_CANONICAL_AUTHORITY_REVISION = "1a98aa83a5c71492ea8a5746ebea63de0495783b"
+# This revision is Quantum-L9/.github main at bd9cf664 (#469), the merge that carries the owner's
+# AdmissionDecisionPacket for Semantic Foundation v3.64.0 (docs/semantic-foundation/v3.64.0/
+# admission-decision.json: decision ``admit``, candidate 17df77b2, owner record issue comment
+# 8080461017); its semantics/ tree is c9961be4, the tree of the admitted head 368139a7. It replaces
+# the prior pin 1a98aa83 (v3.63.0), which replaced 218057b0 (v3.62.0), 88f6f96c (v3.55.0), 575ed15e
+# (v3.48.0), 95015fcb (v3.47.0), acbd296b (v3.46.0) and dcd9d009 (v3.36.0), in that order. Six
+# consumed catalogs change bytes between 1a98aa83 and bd9cf664 and none changes an entry a Node or a
+# Dependency reads: product_kinds.yaml, binding_catalog.yaml, technology_capabilities.yaml and
+# compilation_profiles.yaml gain entries, authority_model.yaml details strategic authority and
+# product_topology.schema.yaml gains the rules of kind ``service``. Two archetype catalogs are pinned
+# for the first time (_FIRST_PINNED_AT_V3_64_0). docs/adr/0022-authority-pin-v3.64.0-and-service-kind.md.
+_CANONICAL_AUTHORITY_REVISION = "bd9cf6641f8cd11837c5abce220381539e862227"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -234,6 +240,8 @@ _CANONICAL_AUTHORITY_REVISION = "1a98aa83a5c71492ea8a5746ebea63de0495783b"
 # _bind_kind_exception). The repository registry is consumed only to bind an exception claim.
 _PRODUCT_KIND_CATALOG = "product_kinds.yaml"
 _AUTHORITY_MODEL_CATALOG = "authority_model.yaml"
+_SERVICE_ARCHETYPE_CATALOG = "service_archetypes.yaml"
+_WEBSITE_ARCHETYPE_CATALOG = "website_archetypes.yaml"
 _PRODUCT_TOPOLOGY_SCHEMA_CATALOG = "product_topology.schema.yaml"
 _REPOSITORY_REGISTRY_CATALOG = "repository_registry.yaml"
 _BINDING_CATALOG = "binding_catalog.yaml"
@@ -248,8 +256,8 @@ _PORT_OBLIGATION_IR_SCHEMA_CATALOG = "port_obligation_ir.schema.yaml"
 _CANONICAL_CATALOG_PINS = {
     _PRODUCT_KIND_CATALOG: (
         "l9.product-kinds/global@1",
-        "7f68d961e5f4744cc1ceadd2390fd0fa417e8c48",
-        "sha256:cd0adc27357214ed8b7967fdf64683ca5b4df1dbcd6730df6c1d19a976d7d797",
+        "03c138596ba71be290aa2498873e507e599e9b15",
+        "sha256:4da2bb18efaa95dd885082aff8c4ab805a8bede532466348f4f6a980aa806e93",
     ),
     "node_archetypes.yaml": (
         "l9.node-archetypes/global@1",
@@ -263,13 +271,13 @@ _CANONICAL_CATALOG_PINS = {
     ),
     _AUTHORITY_MODEL_CATALOG: (
         "l9.authority-model/global@1",
-        "b0337e8912470d76ae64a7cbd0bd95752384f7b2",
-        "sha256:23a87cfd57ce7676c054b9d0e4861d2edf4382a821130a16ca24fc8be775e63e",
+        "f7648fa6696731d652c9941d4ce5ee94859fab57",
+        "sha256:481e1718f41f466017b4a9f241c9a690fff59ed2592b2ef2b54a1acd1e28b6d7",
     ),
     _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
         "l9.schema/product-topology@1",
-        "bdc7f8055e55299b3fc8ef3ad5c22e6d4450a0a4",
-        "sha256:d36071e38a83e9a913aee4c6f2173a1770f7348e544ef31e3c1189efb6ca3791",
+        "55a542444c728e8f8637bc6640be26907b821f0d",
+        "sha256:1a0fcb4a9f41d640bbc179561d9c391558c057979e048f56244748df5f9704bf",
     ),
     _REPOSITORY_REGISTRY_CATALOG: (
         "l9.repository-registry/global@1",
@@ -280,8 +288,8 @@ _CANONICAL_CATALOG_PINS = {
     # structural contract, and the technology registry the binding's technologies must resolve in.
     _BINDING_CATALOG: (
         "l9.binding-catalog/global@1",
-        "c9de125b226b4aba92982dfc1494d044b364de61",
-        "sha256:31d90c60dc7fb77242faf3e7a56e49c47ec94ec66f0a79e0a091aa309cb89a85",
+        "55429e0389fa133fffad213b4896ab1d3d3dd8bd",
+        "sha256:9f1e847ea1ed885c143b91e9868dacce05c58e41d6f4c7ec0fe79e61f7b7d993",
     ),
     _IMPLEMENTATION_IR_SCHEMA_CATALOG: (
         "l9.schema/implementation-ir@1",
@@ -299,8 +307,8 @@ _CANONICAL_CATALOG_PINS = {
     ),
     _TECHNOLOGY_CAPABILITIES_CATALOG: (
         "l9.technology-capabilities/global@1",
-        "00b60a1c9978f4d907f5b20d225f2a767d8cded0",
-        "sha256:aed7e8a3fd8ebef33edf488571b6b132454c3636248c6f1cb3bb8cc5e8b428c0",
+        "1b75f966912fdfcb4987fd5792ad140c0dff8399",
+        "sha256:20a5bd970e67083dde3ab10c97d13cf7ecb786072624b3852a0ec246bb57108e",
     ),
     # Stage-profile authority (docs/adr/0015): compilation_profiles.yaml and solver_catalog.yaml.
     # Their one pin table is engine/solver_profile.py; the coordinates are read from it, never
@@ -321,7 +329,7 @@ _CANONICAL_CATALOG_PINS = {
         "e9813adfe011a7dcaa5d6d7263bd95009fb28322",
         "sha256:78448b205e5283ded1521420710ee4261609f7f9ecf680d361492dfeca47dc02",
     ),
-    # First pinned at this revision (v3.63.0): generated behavior, the ImplementationIR that
+    # First pinned at v3.63.0: generated behavior, the ImplementationIR that
     # carries it for a public surface, and enforcing schemas.
     _BEHAVIOR_CONTRACT_SCHEMA_CATALOG: (
         "l9.schema/behavior-contract@1",
@@ -337,6 +345,17 @@ _CANONICAL_CATALOG_PINS = {
         "l9.schema/structural-requirements-ir@1",
         "64c11895883a590fbf67d74581bb9b4f0e287820",
         "sha256:e6192b891229aad836fcec887f9d0af4a7fe4d00f777eb30b6669703159c6690",
+    ),
+    # First pinned at this revision (v3.64.0): the archetypes of the two kinds it admits.
+    _SERVICE_ARCHETYPE_CATALOG: (
+        "l9.service-archetypes/global@1",
+        "791879e019222cdb1e29fc5b678c5ad967e9e3fd",
+        "sha256:98a4919b3e383ad75aa27bc250b89184df318704cfa5ce8ccc58e0721c950566",
+    ),
+    _WEBSITE_ARCHETYPE_CATALOG: (
+        "l9.website-archetypes/global@1",
+        "a054b8652b90cf873d6dedcf108d4d3c4f4f1e26",
+        "sha256:145bf2f779dc7d1ecede1c0fc0952ad5346c454d3a1fcad1bfc648fa145544af",
     ),
 }
 
@@ -388,8 +407,39 @@ _REPOSITORY_REGISTRY_CATALOG_AT_218057B0 = (
     "5f00e5211dc8b10ef2e497733ad44fdc9d8003a9",
     "sha256:5b6d6ba951420d887e5f5eb422f84c0719808480e74e5ca044e6b1536428e4aa",
 )
+# The catalogs bd9cf664 (v3.64.0) changes, at the bytes they had at 1a98aa83 (v3.63.0), preserved under
+# authority/replay/1a98aa83/ (the first two under authority/replay/dcd9d009/, whose bytes they still
+# are). An earlier revision starts from these and overrides what it had itself.
+_CATALOGS_AT_1A98AA83 = {
+    _PRODUCT_KIND_CATALOG: (
+        "l9.product-kinds/global@1",
+        "7f68d961e5f4744cc1ceadd2390fd0fa417e8c48",
+        "sha256:cd0adc27357214ed8b7967fdf64683ca5b4df1dbcd6730df6c1d19a976d7d797",
+    ),
+    _AUTHORITY_MODEL_CATALOG: (
+        "l9.authority-model/global@1",
+        "b0337e8912470d76ae64a7cbd0bd95752384f7b2",
+        "sha256:23a87cfd57ce7676c054b9d0e4861d2edf4382a821130a16ca24fc8be775e63e",
+    ),
+    _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
+        "l9.schema/product-topology@1",
+        "bdc7f8055e55299b3fc8ef3ad5c22e6d4450a0a4",
+        "sha256:d36071e38a83e9a913aee4c6f2173a1770f7348e544ef31e3c1189efb6ca3791",
+    ),
+    _BINDING_CATALOG: (
+        "l9.binding-catalog/global@1",
+        "c9de125b226b4aba92982dfc1494d044b364de61",
+        "sha256:31d90c60dc7fb77242faf3e7a56e49c47ec94ec66f0a79e0a091aa309cb89a85",
+    ),
+    _TECHNOLOGY_CAPABILITIES_CATALOG: (
+        "l9.technology-capabilities/global@1",
+        "00b60a1c9978f4d907f5b20d225f2a767d8cded0",
+        "sha256:aed7e8a3fd8ebef33edf488571b6b132454c3636248c6f1cb3bb8cc5e8b428c0",
+    ),
+}
 _HISTORICAL_REPLAY_CATALOG_PINS = {
     "dcd9d0092740756c19ac681d399bd438409bdc52": {
+        **_CATALOGS_AT_1A98AA83,
         _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
             "l9.schema/product-topology@1",
             "a0aecfddae89425f54ed55340f3a71dd18e73c17",
@@ -419,18 +469,21 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
     # coherent at one of them resolves through its own entry as a historical replay, never as
     # current authority.
     "acbd296b0714d83000e4262c737e4aa34ace32d3": {
+        **_CATALOGS_AT_1A98AA83,
         _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: _PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0,
         _REPOSITORY_REGISTRY_CATALOG: _REPOSITORY_REGISTRY_CATALOG_AT_218057B0,
         _BINDING_CATALOG: _BINDING_CATALOG_AT_575ED15E,
         _TECHNOLOGY_CAPABILITIES_CATALOG: _TECHNOLOGY_CAPABILITIES_AT_88F6F96C,
     },
     "95015fcb19fa5125073d38b1f706088676853598": {
+        **_CATALOGS_AT_1A98AA83,
         _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: _PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0,
         _REPOSITORY_REGISTRY_CATALOG: _REPOSITORY_REGISTRY_CATALOG_AT_218057B0,
         _BINDING_CATALOG: _BINDING_CATALOG_AT_575ED15E,
         _TECHNOLOGY_CAPABILITIES_CATALOG: _TECHNOLOGY_CAPABILITIES_AT_88F6F96C,
     },
     "575ed15e534530ae9f94af3b50fbdd37a12535dc": {
+        **_CATALOGS_AT_1A98AA83,
         _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: _PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0,
         _REPOSITORY_REGISTRY_CATALOG: _REPOSITORY_REGISTRY_CATALOG_AT_218057B0,
         _BINDING_CATALOG: _BINDING_CATALOG_AT_575ED15E,
@@ -439,16 +492,28 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
     # 88f6f96c (v3.55.0), the pin before 218057b0: the two catalogs 218057b0 changes keep their
     # 88f6f96c bytes, preserved under authority/replay/88f6f96c/.
     "88f6f96c2c1d7b61d7be3ede05df603f2174110b": {
+        **_CATALOGS_AT_1A98AA83,
         _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: _PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0,
         _REPOSITORY_REGISTRY_CATALOG: _REPOSITORY_REGISTRY_CATALOG_AT_218057B0,
         _BINDING_CATALOG: _BINDING_CATALOG_AT_88F6F96C,
         _TECHNOLOGY_CAPABILITIES_CATALOG: _TECHNOLOGY_CAPABILITIES_AT_88F6F96C,
     },
-    # 218057b0 (v3.62.0), the pin before this one: the three catalogs that change keep their bytes.
+    # 218057b0 (v3.62.0): the three catalogs 1a98aa83 changed keep their bytes.
     "218057b03a76f7af51cf51f5cc647831b1de772e": {
+        **_CATALOGS_AT_1A98AA83,
         _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: _PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0,
         _REPOSITORY_REGISTRY_CATALOG: _REPOSITORY_REGISTRY_CATALOG_AT_218057B0,
         _BINDING_CATALOG: _BINDING_CATALOG_AT_218057B0,
+        COMPILATION_PROFILES: SOLVER_PROFILE_REPLAY_CATALOG_PINS[COMPILATION_PROFILES][
+            :3
+        ],
+    },
+    # 1a98aa83 (v3.63.0), the pin before this one.
+    "1a98aa83a5c71492ea8a5746ebea63de0495783b": {
+        **_CATALOGS_AT_1A98AA83,
+        COMPILATION_PROFILES: SOLVER_PROFILE_REPLAY_CATALOG_PINS[COMPILATION_PROFILES][
+            :3
+        ],
     },
 }
 
@@ -461,6 +526,9 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
 # The stage catalogs have a second reader, the stage
 # loader, which does load them from a lock coherent at 88f6f96c, where their bytes are identical
 # (engine/solver_profile.py SOLVER_PROFILE_REPLAY_REVISIONS). That gives stage verdicts, not outputs.
+_FIRST_PINNED_AT_V3_64_0 = frozenset(
+    {_SERVICE_ARCHETYPE_CATALOG, _WEBSITE_ARCHETYPE_CATALOG}
+)
 _FIRST_PINNED_AT_V3_63_0 = frozenset(
     {
         _BEHAVIOR_CONTRACT_SCHEMA_CATALOG,
@@ -477,11 +545,16 @@ _FIRST_PINNED_AT_V3_62_0 = frozenset(
         *PATTERN_DERIVATION_CATALOG_PINS,
     }
 )
-_V3_62_0_REVISION = "218057b03a76f7af51cf51f5cc647831b1de772e"
+_UNPINNED_AT = {
+    "1a98aa83a5c71492ea8a5746ebea63de0495783b": _FIRST_PINNED_AT_V3_64_0,
+    "218057b03a76f7af51cf51f5cc647831b1de772e": _FIRST_PINNED_AT_V3_64_0
+    | _FIRST_PINNED_AT_V3_63_0,
+}
 _REPLAY_UNPINNED_CATALOGS = {
-    revision: _FIRST_PINNED_AT_V3_63_0
-    if revision == _V3_62_0_REVISION
-    else _FIRST_PINNED_AT_V3_62_0 | _FIRST_PINNED_AT_V3_63_0
+    revision: _UNPINNED_AT.get(
+        revision,
+        _FIRST_PINNED_AT_V3_64_0 | _FIRST_PINNED_AT_V3_63_0 | _FIRST_PINNED_AT_V3_62_0,
+    )
     for revision in _HISTORICAL_REPLAY_CATALOG_PINS
 }
 
@@ -500,6 +573,9 @@ def _catalog_pins_for_revision(revision: str) -> dict | None:
         if name not in unpinned
     }
 
+
+# ``provenance`` key of a ProductManifest that was resolved against compiled packages.
+_CONSUMED_PACKAGES = "consumed_packages"
 
 # ProductManifest sections carried exactly when the source topology declares them
 # (product_manifest.schema.yaml, v3.29.0).
@@ -733,6 +809,36 @@ def _kind_coherent(
         and f"{kind_entry['consumption_model']}_as_canonical_consumption"
         not in (consumption.get("forbidden_consumption_modes") or [])
     )
+
+
+def _missing_kind_declarations(kind_requires: set[str], topology: dict) -> list[str]:
+    """What a kind that operates its own endpoint must declare and *topology* does not (v3.64.0).
+
+    Read from the kind's own ``requires``, never from its name: a declared operated endpoint needs an
+    entry mode, and a declared authentication contract must be one the topology lists under
+    ``contracts``. The schema's other rules of kind ``service`` need a text the topology does not hold.
+    """
+
+    def declared(section: str, field: str) -> Any:
+        return (topology.get(section) or {}).get(field)
+
+    missing = []
+    modes = declared("consumption", "public_entry_modes")
+    if "declared_operated_endpoint" in kind_requires and not (
+        _str_list(modes) and modes
+    ):
+        missing.append("consumption.public_entry_modes")
+    if "declared_authentication_contract" in kind_requires:
+        refs = _ref_set(declared("security", "authentication_contract_refs"))
+        named = {
+            ref
+            for group in (topology.get("contracts") or {}).values()
+            for ref in (group if isinstance(group, list) else ())
+            if isinstance(ref, str)
+        }
+        if not refs or not refs <= named:
+            missing.append("security.authentication_contract_refs")
+    return missing
 
 
 # product_kinds.yaml#kind_exception_model.binding_requires, each implemented exactly once in
@@ -2993,6 +3099,7 @@ def compile_product(
     authority_revision=None,
     authority_root=None,
     topology_inputs: TopologyInputsCandidate | None = None,
+    consumed_packages: Iterable[Any] = (),
 ) -> ProductBuild:
     """Compile one ProductManifest.
 
@@ -3005,6 +3112,10 @@ def compile_product(
     the current revision whose product declares one. With *topology_inputs* (only from
     ``candidate_topology_inputs``, the named gate) they are read under that unadmitted candidate. At a
     replayed revision they stay descriptive, as they were.
+
+    *consumed_packages* are package-build outputs of the products this one composes with. Each is verified
+    and resolved against this product's own declarations, or refused (docs/adr/0023), and the manifest
+    records it. Without any, a declared relationship stays a declaration, as before.
     """
     tload, t = _normalized(topology_path, "topology")
     if topology_inputs is not None:
@@ -3069,6 +3180,12 @@ def compile_product(
         authority_revision = derived
     if topology_inputs is None:
         topology_inputs = _admitted_topology_inputs(t, lock, lock_root)
+    consumed = resolve_consumed_packages(
+        map(verify_package_build, consumed_packages),
+        topology=t,
+        repository=r,
+        authority_revision=authority_revision,
+    )
 
     # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
     # and only from the exact path it declares.
@@ -3269,6 +3386,7 @@ def compile_product(
     kind_requires = (
         set(governing_kind_entry["requires"]) if governing_kind_entry else set()
     )
+    missing_kind_declarations = _missing_kind_declarations(kind_requires, t)
     pattern_obligations = (
         set(kind_entry["required_patterns"])
         | _archetype_requirements(archetype_closure, "architecture_patterns")
@@ -3327,7 +3445,8 @@ def compile_product(
         # forbid the governing kind's canonical consumption model.
         "product_kind_resolved": _kind_coherent(
             governing_kind_entry, consumption, deployment
-        ),
+        )
+        and not missing_kind_declarations,
         "product_archetype_resolved": archetype_closure is not None,
         "dependency_identity_dimensions_resolved": _kind_identity_dimensions_resolved(
             governing_kind_entry, identity
@@ -3535,6 +3654,7 @@ def compile_product(
         + list(stage_resolution.failure_names)
         + list(topology_facts.unresolved)
         + list(stage_profile_unloaded)
+        + [f"product_kind:{field}:not_declared" for field in missing_kind_declarations]
         + [f"product_kind_exception:{name}" for name in exception_failures]
         + [
             f"product_kind_exception:effective_obligation:{name}"
@@ -3685,6 +3805,8 @@ def compile_product(
                 if target_contract_index is not None
                 else None
             ),
+            # The compiled packages this product was resolved against (docs/adr/0023).
+            **({_CONSUMED_PACKAGES: consumed} if consumed else {}),
         },
         **(
             {"pending_admission": topology_inputs_label}
@@ -5219,6 +5341,7 @@ def compile_package(
     record = normalize(copy.deepcopy(dict(package.record)))
     product_ref = str(ir["subject"]["product_ref"])
     residuals = implementation.residuals
+    consumed = product.product_manifest["provenance"].get(_CONSUMED_PACKAGES) or []
     manifest = {
         "schema": _PACKAGE_MANIFEST_SCHEMA,
         "product_ref": product_ref,
@@ -5234,6 +5357,8 @@ def compile_package(
         # The emitter's own record (EMISSION_SCHEMA): artifacts, residual seams, unresolved
         # realizations. Carried whole; its record_digest is re-checked on every read.
         "emission": record,
+        # The compiled packages the product was resolved against, as its ProductManifest has them.
+        **({_CONSUMED_PACKAGES: copy.deepcopy(consumed)} if consumed else {}),
         # ADR-0013: the WorkflowSpec's residual obligations, by reference to the Stage 14
         # document. Never part of the package and never counted as realized.
         "residual_obligations": residuals_summary(residuals),
@@ -5266,6 +5391,13 @@ def compile_package(
                     },
                     # Empty for every ImplementationIR but v3.
                     *(dict(e) for e in ir["provenance"]["behavior_contracts"]),
+                    *(
+                        {
+                            "ref": f"{e['product_ref']}#{e['manifest_schema']}",
+                            "digest": e["manifest_digest"],
+                        }
+                        for e in consumed
+                    ),
                     *(
                         [
                             {
@@ -5376,8 +5508,12 @@ def write_package_build(build: PackageBuild, output_dir) -> list[str]:
     return rewritten
 
 
-def verify_package_build(output_dir) -> dict:
-    """Every generated file still has the bytes its manifest and receipt claim."""
+def verify_package_build(output_dir, *, consumed_packages=()) -> dict:
+    """Every generated file still has the bytes its manifest and receipt claim.
+
+    With *consumed_packages*, directories of compiled packages, the package must also have been
+    compiled against exactly those: one that was not is stale.
+    """
     out = Path(output_dir)
     receipt = _load_yaml_mapping(out / _PACKAGE_RECEIPT_FILE, "package receipt")
     validate_receipt_document(receipt)
@@ -5420,6 +5556,21 @@ def verify_package_build(output_dir) -> dict:
             "package directory holds entries its manifest does not attest",
             diagnostics={"stray": strays},
         )
+    recorded = {
+        e["product_ref"]: e["manifest_digest"]
+        for e in manifest.get(_CONSUMED_PACKAGES) or []
+    }
+    for package in map(verify_package_build, consumed_packages):
+        observed = digest(package)
+        if recorded.get(package["product_ref"]) != observed:
+            raise RevisionMismatch(
+                "package was not compiled against the package it is used with",
+                diagnostics={
+                    "product_ref": package["product_ref"],
+                    "compiled_against": recorded.get(package["product_ref"]),
+                    "observed": observed,
+                },
+            )
     return manifest
 
 

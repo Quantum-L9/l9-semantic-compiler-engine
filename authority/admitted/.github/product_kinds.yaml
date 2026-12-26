@@ -131,6 +131,85 @@ kinds:
     runtime_identity_rule: RuntimeIdentity(dependency_instance) = RuntimeIdentity(consumer)
     consumer_binding_required: true
     identity_contract_ref: l9.contract/identity-topology@1
+  website:
+    definition: 'A public web property whose canonical consumption is retrieval of its published pages from its declared
+      public origin by a person or user agent, and which is deployed as a published site artifact with no L9 runtime of
+      its own.
+
+      '
+    consumption_model: public_web_retrieval
+    deployment_model: published_site_artifact
+    archetype_catalog: website_archetypes.yaml
+    requires:
+    - publishable_site_artifact
+    - declared_public_origin
+    - no_independent_constellation_runtime_identity
+    - actor_identity_when_consequential_authorship_exists
+    - surface_identity_when_local_surface_affects_governance_or_projection
+    required_patterns: []
+    forbidden:
+    - implicit_gate_registration
+    - independent_constellation_identity_as_website
+    - inter_product_capability_invocation_as_canonical_consumption
+    - provider_identity_as_product_identity
+    identity_dimensions:
+    - product_identity
+    - release_identity
+    admission_model:
+      product_release_admission:
+      - candidate
+      - identified
+      - contract_bound
+      - validated
+      - compatibility_proven
+      - admitted
+      - current
+      - superseded
+      - retired
+      rule: Website admission proves an exact release is admissible for publication; publishing it at an origin does not
+        self-admit it and never confers Constellation identity, Gate admission, or routability.
+    identity_contract_ref: l9.contract/identity-topology@1
+  service:
+    definition: An independently deployed L9 product that a person, program or agent uses directly at an endpoint the
+      product itself operates, and that is not a Constellation participant.
+    consumption_model: direct_service_invocation
+    deployment_model: independent_runtime
+    archetype_catalog: service_archetypes.yaml
+    requires:
+    - independent_runtime_identity
+    - independent_health_and_readiness
+    - declared_operated_endpoint
+    - declared_authentication_contract
+    - explicit_constellation_non_participation
+    - no_independent_constellation_identity
+    - every_invoked_l9_product_is_a_declared_relationship
+    - actor_identity_when_consequential_authorship_exists
+    - surface_identity_when_multiple_execution_surfaces_exist
+    required_patterns: []
+    forbidden:
+    - implicit_gate_registration
+    - independent_constellation_identity_as_service
+    - direct_invocation_of_a_node_capability
+    - gate_admitted_capability_offered_at_a_direct_endpoint
+    - provider_identity_as_product_identity
+    identity_dimensions:
+    - product_identity
+    - release_identity
+    - runtime_identity
+    admission_model:
+      product_release_admission:
+      - candidate
+      - identified
+      - contract_bound
+      - validated
+      - compatibility_proven
+      - admitted
+      - current
+      - superseded
+      - retired
+      rule: Service admission proves an exact release is admissible; deploying it does not self-admit it and never confers
+        Constellation identity, Gate admission, or routability.
+    identity_contract_ref: l9.contract/identity-topology@1
 unresolved_kind_candidates:
   sdk:
     status: unresolved
@@ -143,6 +222,8 @@ catalog_status:
   admitted_kinds:
   - node
   - dependency
+  - website
+  - service
   unresolved_kinds:
   - sdk
 kind_exception_model:
