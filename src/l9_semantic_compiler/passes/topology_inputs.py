@@ -1,9 +1,9 @@
-"""Candidate ProductTopology inputs: provider compatibility and pattern role placement.
+"""ProductTopology inputs: provider compatibility and pattern role placement.
 
 Realizes ``product_topology.schema.yaml#provider_input_resolution`` and
-``#pattern_role_resolution``, a Foundation candidate (v3.66.0, ADR-056) this compiler does not pin.
-Without the named gate no caller reads these fields: they stay descriptive, and Stage 11 keeps
-reporting BLK-1.
+``#pattern_role_resolution``, admitted by Semantic Foundation v3.63.0 (docs/adr/0021). A lock at an
+earlier revision has no such field: there they stay descriptive, and Stage 11 keeps reporting BLK-1.
+Another schema revision is read only as a candidate, under the named gate.
 
 * Providers. Every ``bindings.provider_bindings`` entry is judged once for each port its adapter
   realizes, by the compiler's one evaluator (``passes/provider_compatibility.py``) over the pinned
@@ -150,15 +150,15 @@ _SUBJECT = re.compile(
 
 @dataclass(frozen=True)
 class TopologyInputsCandidate:
-    """The candidate topology schema behind the gate, and its pending-admission label.
+    """The topology schema whose provider inputs and pattern roles are read, and its label.
 
-    Loaded only by ``product/topology_inputs_candidate.py``. The admitted pin never moves: the
-    product's topology is still validated against the pinned schema, and only the candidate fields of
-    the parts above are read under the candidate.
+    The pinned, admitted schema carries no label (``None``). A candidate one, loaded only by
+    ``product/topology_inputs_candidate.py`` behind the gate, carries its pending-admission label. The
+    product's topology is validated against the pinned schema in both cases.
     """
 
     schema: Mapping[str, Any]
-    label: Mapping[str, Any]
+    label: Mapping[str, Any] | None = None
 
 
 def topology_inputs_gate(gate: Any) -> None:

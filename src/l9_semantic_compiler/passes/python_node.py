@@ -350,18 +350,15 @@ def package_name(product_ref: str) -> str:
     return name
 
 
-# Behavior-contract kinds this lowering can execute, keyed by admitted kind. A kind enters this
-# table only together with (a) its admission by the canonical owner and (b) a target binding map
-# that determines its Python lowering. At every revision this compiler pins, no behavior-contract
-# kind is admitted (Quantum-L9/.github v3.30.0 RELEASE_VALIDATION; ADR-027) and
-# l9.binding/python-gate-node@1 maps no behavior construct, so the table is empty by authority,
-# not by omission: an entry added without both would generate behavior no semantics determine.
-SUPPORTED_BEHAVIOR_KINDS: Mapping[str, str] = {}
-# The kinds a candidate authority adds, only for a caller that hands over lowered behaviors, which only
-# the pending-admission gate produces: kind -> the binding a target binding must map it to.
-CANDIDATE_BEHAVIOR_KINDS: Mapping[str, str] = {
+# Behavior-contract kinds this lowering can execute: admitted kind -> the binding a target binding must
+# map it to. A kind enters this table only together with (a) its admission by the canonical owner and (b)
+# a target binding map that determines its Python lowering; an entry without both would generate behavior
+# no semantics determine. l9.behavior-contract/v1 is admitted by v3.63.0 (docs/adr/0021).
+SUPPORTED_BEHAVIOR_KINDS: Mapping[str, str] = {
     "l9.behavior-contract/v1": "l9.binding/python-behavior@1"
 }
+# The kinds only a candidate authority adds, for a caller that hands over lowered behaviors. None now.
+CANDIDATE_BEHAVIOR_KINDS: Mapping[str, str] = {}
 # The text of each target binding whose generated behavior a lowering here composes (this module and
 # python_dependency): the digest of its maps and rules. The maps are prose, so a text that differs is refused until it is checked again here.
 IMPLEMENTED_BEHAVIOR_TARGETS: Mapping[str, str] = {

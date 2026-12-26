@@ -5,7 +5,7 @@ import copy
 import hashlib
 import os
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from dataclasses import field as dataclass_field
 from pathlib import Path, PurePosixPath
@@ -45,6 +45,11 @@ from ..engine.own_stack import own_stack
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
 from ..engine.solver_profile import SOLVER_PROFILE_CATALOG_PINS, StageVerdict
+from ..passes.behavior_contract import (
+    BEHAVIOR_CONTRACT_SCHEMA,
+    BEHAVIOR_CONTRACT_SCHEMA_ARTIFACT,
+    IMPLEMENTED_RULES,
+)
 from ..passes.conformance import COMPILED, compile_conformance_stages
 from ..passes.declared_selection import (
     ECOSYSTEM_CLAUSE,
@@ -69,10 +74,15 @@ from ..passes.implementation import (
     IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
     IMPLEMENTATION_IR_V2_SCHEMA,
     IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT,
+    IMPLEMENTATION_IR_V3_SCHEMA,
+    IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT,
     STAGE,
+    V3_RULE_CHECKS,
     ImplementationAuthority,
     bind_behavior_contracts,
     binding_consumes_ir_v2,
+    binding_consumes_ir_v3,
+    binding_generates_behavior,
     implementation_ir_violations,
     lower_implementation_ir,
     manifest_public_surfaces,
@@ -152,6 +162,7 @@ from ..passes.python_behavior import (
     PYTHON_BEHAVIOR_BINDING,
     PYTHON_BEHAVIOR_TARGET,
     lower_node_behaviors,
+    require_behavior_binding,
 )
 from ..passes.python_dependency import EMISSION_SCHEMA as _PACKAGE_EMISSION_SCHEMA
 from ..passes.python_dependency import applies as python_dependency_applies
@@ -166,7 +177,11 @@ from ..passes.repository_projection import (
     projection_plan,
     repository_projection_gate,
 )
-from ..passes.topology_inputs import TopologyInputsCandidate
+from ..passes.topology_inputs import (
+    TopologyInputsCandidate,
+    declares_candidate_inputs,
+    unimplemented_parts,
+)
 from ..passes.validate import validate_schema_node as _validate_schema_node
 from ..passes.validate import validate_seed
 from ..passes.workflow_lowering import (
@@ -199,21 +214,18 @@ from .topology_semantics import (
 # A lock pinned to a prior canonical revision still resolves, but only through the historical-replay
 # pin table below (authority mode ``historical_replay``), never as current authority.
 #
-# This revision is Quantum-L9/.github main at 218057b0 (#434), the merge that carries the owner's
-# AdmissionDecisionPacket for Semantic Foundation v3.62.0 (docs/semantic-foundation/v3.62.0/
-# admission-decision.json: decision ``admit``, candidate d16b0a6f, owner record issue comment
-# 7878942677); its semantics/ tree is the approved tree 1643885e. It replaces the prior pin 88f6f96c
-# (v3.55.0, ADR-046), which replaced 575ed15e (v3.48.0, ADR-045), which replaced 95015fcb (v3.47.0,
-# ADR-044), which replaced acbd296b (v3.46.0), which replaced dcd9d009 (v3.36.0). Two consumed
-# catalogs change bytes between 88f6f96c and 218057b0: binding_catalog.yaml (python-gate-node@1 names
-# the transport technology gate-sdk-transport; v3.62.0 adds the validation binding
-# l9.binding/validation/local-sat-law-ir@1) and technology_capabilities.yaml (the technology id
-# gate-sdk is renamed gate-sdk-transport). implementation_ir_v2.schema.yaml
-# (l9.schema/implementation-ir@2, with the v3.58.0 composition-root disposition consumer_owned) is
-# pinned for the first time at this revision; no prior revision's lock resolves it. Selecting this
-# revision is the owner's decision (operator ruling, campaign COG-SEMANTIC-REBIRTH-01, 2026-12-22;
-# docs/adr/0012-authority-pin-v3.62.0-and-admitted-implementation-ir-v2.md).
-_CANONICAL_AUTHORITY_REVISION = "218057b03a76f7af51cf51f5cc647831b1de772e"
+# This revision is Quantum-L9/.github main at 1a98aa83 (#461), the merge that carries the owner's
+# AdmissionDecisionPacket for Semantic Foundation v3.63.0 (docs/semantic-foundation/v3.63.0/
+# admission-decision.json: decision ``admit``, candidate 2eaac7b3, owner record issue comment
+# 8077498683); its semantics/ tree is the signed tree df4fd546. It replaces the prior pin 218057b0
+# (v3.62.0), which replaced 88f6f96c (v3.55.0, ADR-046), which replaced 575ed15e (v3.48.0, ADR-045),
+# which replaced 95015fcb (v3.47.0, ADR-044), which replaced acbd296b (v3.46.0), which replaced
+# dcd9d009 (v3.36.0). Three consumed catalogs change bytes between 218057b0 and 1a98aa83:
+# binding_catalog.yaml (four bindings added, none changed), product_topology.schema.yaml (provider
+# inputs, pattern roles and behavior contracts) and repository_registry.yaml (two repositories added).
+# Three contracts are pinned for the first time (_FIRST_PINNED_AT_V3_63_0); no prior revision's lock
+# resolves one. docs/adr/0021-authority-pin-v3.63.0-and-admitted-generated-behavior.md.
+_CANONICAL_AUTHORITY_REVISION = "1a98aa83a5c71492ea8a5746ebea63de0495783b"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -228,6 +240,9 @@ _BINDING_CATALOG = "binding_catalog.yaml"
 _IMPLEMENTATION_IR_SCHEMA_CATALOG = "implementation_ir.schema.yaml"
 _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG = "implementation_ir_v2.schema.yaml"
 _TECHNOLOGY_CAPABILITIES_CATALOG = "technology_capabilities.yaml"
+_BEHAVIOR_CONTRACT_SCHEMA_CATALOG = "behavior_contract.schema.yaml"
+_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG = "implementation_ir_v3.schema.yaml"
+_STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG = "structural_requirements_ir.schema.yaml"
 _LAW_IR_SCHEMA_CATALOG = "law_ir.schema.yaml"
 _PORT_OBLIGATION_IR_SCHEMA_CATALOG = "port_obligation_ir.schema.yaml"
 _CANONICAL_CATALOG_PINS = {
@@ -253,20 +268,20 @@ _CANONICAL_CATALOG_PINS = {
     ),
     _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
         "l9.schema/product-topology@1",
-        "2902124623f9c5eb60bfcd2390f052ac466dd848",
-        "sha256:0dd59467ce6a22d6eb18b9be5386bc34b2ade305a24a94d5da088016b0175a82",
+        "bdc7f8055e55299b3fc8ef3ad5c22e6d4450a0a4",
+        "sha256:d36071e38a83e9a913aee4c6f2173a1770f7348e544ef31e3c1189efb6ca3791",
     ),
     _REPOSITORY_REGISTRY_CATALOG: (
         "l9.repository-registry/global@1",
-        "5f00e5211dc8b10ef2e497733ad44fdc9d8003a9",
-        "sha256:5b6d6ba951420d887e5f5eb422f84c0719808480e74e5ca044e6b1536428e4aa",
+        "6be7f907348676736866b741a656e60fee95567b",
+        "sha256:6cc5835aa6e2faaa073e00af2bed28f423149b76acf2f160d1d0d037e74bc0e8",
     ),
     # Stage 14 (implementation) authority: the target-binding catalog, the ImplementationIR
     # structural contract, and the technology registry the binding's technologies must resolve in.
     _BINDING_CATALOG: (
         "l9.binding-catalog/global@1",
-        "3db89eda94e5a693c1fb44e3de7fa3744cafdcb7",
-        "sha256:fd6c9ce76c15d60a050d00fa9338f921d1ae810472cb3419befe43d7f4a863ef",
+        "c9de125b226b4aba92982dfc1494d044b364de61",
+        "sha256:31d90c60dc7fb77242faf3e7a56e49c47ec94ec66f0a79e0a091aa309cb89a85",
     ),
     _IMPLEMENTATION_IR_SCHEMA_CATALOG: (
         "l9.schema/implementation-ir@1",
@@ -306,6 +321,23 @@ _CANONICAL_CATALOG_PINS = {
         "e9813adfe011a7dcaa5d6d7263bd95009fb28322",
         "sha256:78448b205e5283ded1521420710ee4261609f7f9ecf680d361492dfeca47dc02",
     ),
+    # First pinned at this revision (v3.63.0): generated behavior, the ImplementationIR that
+    # carries it for a public surface, and enforcing schemas.
+    _BEHAVIOR_CONTRACT_SCHEMA_CATALOG: (
+        "l9.schema/behavior-contract@1",
+        "414c35e20c596983809fe78e2d9af3e933534c4b",
+        "sha256:41e8b09afaa36cb1aa6127069d2d645d8455d82ab4092935a746432324391923",
+    ),
+    _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG: (
+        "l9.schema/implementation-ir@3",
+        "fcb06c5d27779fd1b257cdf1458b54f2bf6290ae",
+        "sha256:1800b8eb35c5f30edc4dc0e589aff7eaccdbd8f7bd9f411396f75f84521a573b",
+    ),
+    _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG: (
+        "l9.schema/structural-requirements-ir@1",
+        "64c11895883a590fbf67d74581bb9b4f0e287820",
+        "sha256:e6192b891229aad836fcec887f9d0af4a7fe4d00f777eb30b6669703159c6690",
+    ),
 }
 
 # Lock sources a derived product lock may carry beyond the applicable catalogs, in groups that are
@@ -341,6 +373,21 @@ _TECHNOLOGY_CAPABILITIES_AT_88F6F96C = (
     "153ae7e7af5a89965990e061e5d94180b6d3a9b6",
     "sha256:849867e49f8b219aa47d9421bec18fc92e25162f2099d06756ec8e30352dbb20",
 )
+_BINDING_CATALOG_AT_218057B0 = (
+    "l9.binding-catalog/global@1",
+    "3db89eda94e5a693c1fb44e3de7fa3744cafdcb7",
+    "sha256:fd6c9ce76c15d60a050d00fa9338f921d1ae810472cb3419befe43d7f4a863ef",
+)
+_PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0 = (
+    "l9.schema/product-topology@1",
+    "2902124623f9c5eb60bfcd2390f052ac466dd848",
+    "sha256:0dd59467ce6a22d6eb18b9be5386bc34b2ade305a24a94d5da088016b0175a82",
+)
+_REPOSITORY_REGISTRY_CATALOG_AT_218057B0 = (
+    "l9.repository-registry/global@1",
+    "5f00e5211dc8b10ef2e497733ad44fdc9d8003a9",
+    "sha256:5b6d6ba951420d887e5f5eb422f84c0719808480e74e5ca044e6b1536428e4aa",
+)
 _HISTORICAL_REPLAY_CATALOG_PINS = {
     "dcd9d0092740756c19ac681d399bd438409bdc52": {
         _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
@@ -372,22 +419,36 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
     # coherent at one of them resolves through its own entry as a historical replay, never as
     # current authority.
     "acbd296b0714d83000e4262c737e4aa34ace32d3": {
+        _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: _PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0,
+        _REPOSITORY_REGISTRY_CATALOG: _REPOSITORY_REGISTRY_CATALOG_AT_218057B0,
         _BINDING_CATALOG: _BINDING_CATALOG_AT_575ED15E,
         _TECHNOLOGY_CAPABILITIES_CATALOG: _TECHNOLOGY_CAPABILITIES_AT_88F6F96C,
     },
     "95015fcb19fa5125073d38b1f706088676853598": {
+        _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: _PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0,
+        _REPOSITORY_REGISTRY_CATALOG: _REPOSITORY_REGISTRY_CATALOG_AT_218057B0,
         _BINDING_CATALOG: _BINDING_CATALOG_AT_575ED15E,
         _TECHNOLOGY_CAPABILITIES_CATALOG: _TECHNOLOGY_CAPABILITIES_AT_88F6F96C,
     },
     "575ed15e534530ae9f94af3b50fbdd37a12535dc": {
+        _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: _PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0,
+        _REPOSITORY_REGISTRY_CATALOG: _REPOSITORY_REGISTRY_CATALOG_AT_218057B0,
         _BINDING_CATALOG: _BINDING_CATALOG_AT_575ED15E,
         _TECHNOLOGY_CAPABILITIES_CATALOG: _TECHNOLOGY_CAPABILITIES_AT_88F6F96C,
     },
     # 88f6f96c (v3.55.0), the pin before 218057b0: the two catalogs 218057b0 changes keep their
     # 88f6f96c bytes, preserved under authority/replay/88f6f96c/.
     "88f6f96c2c1d7b61d7be3ede05df603f2174110b": {
+        _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: _PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0,
+        _REPOSITORY_REGISTRY_CATALOG: _REPOSITORY_REGISTRY_CATALOG_AT_218057B0,
         _BINDING_CATALOG: _BINDING_CATALOG_AT_88F6F96C,
         _TECHNOLOGY_CAPABILITIES_CATALOG: _TECHNOLOGY_CAPABILITIES_AT_88F6F96C,
+    },
+    # 218057b0 (v3.62.0), the pin before this one: the three catalogs that change keep their bytes.
+    "218057b03a76f7af51cf51f5cc647831b1de772e": {
+        _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: _PRODUCT_TOPOLOGY_SCHEMA_CATALOG_AT_218057B0,
+        _REPOSITORY_REGISTRY_CATALOG: _REPOSITORY_REGISTRY_CATALOG_AT_218057B0,
+        _BINDING_CATALOG: _BINDING_CATALOG_AT_218057B0,
     },
 }
 
@@ -400,16 +461,27 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
 # The stage catalogs have a second reader, the stage
 # loader, which does load them from a lock coherent at 88f6f96c, where their bytes are identical
 # (engine/solver_profile.py SOLVER_PROFILE_REPLAY_REVISIONS). That gives stage verdicts, not outputs.
+_FIRST_PINNED_AT_V3_63_0 = frozenset(
+    {
+        _BEHAVIOR_CONTRACT_SCHEMA_CATALOG,
+        _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG,
+        _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG,
+    }
+)
+_FIRST_PINNED_AT_V3_62_0 = frozenset(
+    {
+        _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG,
+        _LAW_IR_SCHEMA_CATALOG,
+        _PORT_OBLIGATION_IR_SCHEMA_CATALOG,
+        *SOLVER_PROFILE_CATALOG_PINS,
+        *PATTERN_DERIVATION_CATALOG_PINS,
+    }
+)
+_V3_62_0_REVISION = "218057b03a76f7af51cf51f5cc647831b1de772e"
 _REPLAY_UNPINNED_CATALOGS = {
-    revision: frozenset(
-        {
-            _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG,
-            _LAW_IR_SCHEMA_CATALOG,
-            _PORT_OBLIGATION_IR_SCHEMA_CATALOG,
-            *SOLVER_PROFILE_CATALOG_PINS,
-            *PATTERN_DERIVATION_CATALOG_PINS,
-        }
-    )
+    revision: _FIRST_PINNED_AT_V3_63_0
+    if revision == _V3_62_0_REVISION
+    else _FIRST_PINNED_AT_V3_62_0 | _FIRST_PINNED_AT_V3_63_0
     for revision in _HISTORICAL_REPLAY_CATALOG_PINS
 }
 
@@ -2308,6 +2380,41 @@ def _kind_consumes_implementation_ir_v2(binding_catalog: Any, kind: Any) -> bool
     )
 
 
+def _behavior_catalogs(topology: dict, binding_catalog: Any) -> set[str]:
+    """The contracts of generated behavior, for a product that declares it or names a binding for it.
+
+    The product names such a binding, or declares a behavior contract and its caller names the binding.
+    No other product's lock changes.
+    """
+
+    def declared(section: str, key: str) -> Any:
+        value = topology.get(section)
+        return value.get(key) if isinstance(value, dict) else None
+
+    # A value of another shape names nothing here; the stage that reads the field refuses it.
+    refs = declared("build", "target_binding_refs")
+    named = refs if isinstance(refs, list) else []
+    declares = bool(declared("contracts", "behavior"))
+    kind = declared("product", "kind")
+    entries = [
+        entry
+        for entry in (binding_catalog or {}).get("bindings") or []
+        if isinstance(entry, dict)
+        and entry.get("class") == "target"
+        and binding_generates_behavior(entry)
+        and (
+            entry.get("id") in named
+            or (
+                declares and (entry.get("applies_to") or {}).get("product_kind") == kind
+            )
+        )
+    ]
+    names = {_BEHAVIOR_CONTRACT_SCHEMA_CATALOG} if entries else set()
+    if any(map(binding_consumes_ir_v3, entries)):
+        names.add(_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG)
+    return names
+
+
 def _applicable_catalogs(
     topology: dict, kinds_catalog: dict, binding_catalog: dict | None = None
 ) -> tuple[str, ...]:
@@ -2345,7 +2452,7 @@ def _applicable_catalogs(
         names.add(_REPOSITORY_REGISTRY_CATALOG)
     if _kind_consumes_implementation_ir_v2(binding_catalog, product.get("kind")):
         names.add(_IMPLEMENTATION_IR_V2_SCHEMA_CATALOG)
-    return tuple(sorted(names))
+    return tuple(sorted(names | _behavior_catalogs(topology, binding_catalog)))
 
 
 def _canonical_tree(authority_root, revision: str) -> tuple[_GitObjectStore, str]:
@@ -2850,6 +2957,32 @@ def require_readable_declarations(
         )
 
 
+def _admitted_topology_inputs(
+    topology: Mapping[str, Any], lock: dict, lock_root: Path
+) -> TopologyInputsCandidate | None:
+    """The pinned topology schema's provider inputs and roles, when *topology* declares one.
+
+    None for every other product, whose build is unchanged, and for a replayed revision: its schema
+    has no such field. A pinned schema with a part this compiler does not implement is refused.
+    """
+    if (
+        not declares_candidate_inputs(topology)
+        or _lock_source_revision(lock) != _CANONICAL_AUTHORITY_REVISION
+    ):
+        return None
+    schema = _pinned_catalog(lock, lock_root, _PRODUCT_TOPOLOGY_SCHEMA_CATALOG)
+    if schema is None:
+        return None
+    problems = unimplemented_parts(schema)
+    if problems:
+        raise InvalidSpec(
+            "the pinned topology schema is not the provider-input revision this compiler implements",
+            diagnostics={"differs_at": problems},
+        )
+    require_readable_inputs(topology)
+    return TopologyInputsCandidate(schema=schema)
+
+
 def compile_product(
     *,
     topology_path="product-topology.yaml",
@@ -2868,9 +3001,10 @@ def compile_product(
     including one that cannot be read as a mapping, leaves the manifest unresolved. Without it, the
     lock is consumed as before.
 
-    With *topology_inputs* (only from ``candidate_topology_inputs``, the named gate), the
-    topology's provider inputs and pattern role refs are read under the unadmitted candidate.
-    Without it those fields stay descriptive and the build is unchanged.
+    The topology's provider inputs and pattern role refs are read from the pinned schema, for a lock at
+    the current revision whose product declares one. With *topology_inputs* (only from
+    ``candidate_topology_inputs``, the named gate) they are read under that unadmitted candidate. At a
+    replayed revision they stay descriptive, as they were.
     """
     tload, t = _normalized(topology_path, "topology")
     if topology_inputs is not None:
@@ -2933,6 +3067,8 @@ def compile_product(
             declared_labels["baseline_revision"] = byte_baseline
             byte_baseline = source_revision
         authority_revision = derived
+    if topology_inputs is None:
+        topology_inputs = _admitted_topology_inputs(t, lock, lock_root)
 
     # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
     # and only from the exact path it declares.
@@ -3411,9 +3547,13 @@ def compile_product(
     # the candidate fields is candidate output and says so. Stage 11 blocks on its own only through
     # the candidate record (its admitted failure is a named gate check). Otherwise nothing candidate
     # enters the manifest, and it is the document it is without the gate.
-    names_candidate_decision = topology_inputs is not None and bool(
-        topology_facts.candidate_decisions
-        or PROVIDER_STAGE in stage_resolution.newly_named
+    names_candidate_decision = (
+        topology_inputs is not None
+        and topology_inputs.label is not None
+        and bool(
+            topology_facts.candidate_decisions
+            or PROVIDER_STAGE in stage_resolution.newly_named
+        )
     )
     topology_inputs_label = consumed_label(t, topology_inputs)
 
@@ -3771,6 +3911,69 @@ def _authority_pins(authority: ImplementationAuthority) -> dict:
     return _catalog_pins_for_revision(authority.revision) or _CANONICAL_CATALOG_PINS
 
 
+def _require_schema(
+    schema: Mapping[str, Any], artifact: str, const: str, rules: Collection[str]
+) -> None:
+    kind = ((schema.get("properties") or {}).get("schema") or {}).get("const")
+    unknown = sorted(set(schema.get("semantic_rules") or ()) ^ set(rules))
+    if schema.get("artifact_id") != artifact or kind != const or unknown:
+        raise InvalidSpec(
+            f"the schema is not the {artifact} this compiler implements",
+            diagnostics={
+                "artifact_id": schema.get("artifact_id"),
+                "schema_const": kind,
+                "rules_not_implemented_or_missing": unknown,
+            },
+        )
+
+
+def _behavior_authority(
+    authority: ImplementationAuthority,
+    pinned: Callable[[str], dict | None],
+    target_binding: str,
+) -> ImplementationAuthority:
+    """*authority* with the admitted contracts of a binding that generates behavior.
+
+    The lock binds them, at its own revision, or the build is refused: a binding is never lowered from
+    another ImplementationIR contract than its rules name, and never without its behavior schema.
+    """
+    wanted = {_BEHAVIOR_CONTRACT_SCHEMA_CATALOG}
+    v3 = binding_consumes_ir_v3(authority.binding(target_binding))
+    if v3:
+        wanted.add(_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG)
+    documents = {name: pinned(name) for name in sorted(wanted)}
+    missing = [name for name, document in documents.items() if document is None]
+    if missing:
+        raise UnresolvedReference(
+            "the target binding generates behavior, but the lock does not bind the admitted "
+            "contracts of it at the pinned revision",
+            diagnostics={
+                "catalogs": missing,
+                "binding_ref": target_binding,
+                "lock_revision": authority.revision,
+                "revision": _CANONICAL_AUTHORITY_REVISION,
+            },
+        )
+    schema = documents[_BEHAVIOR_CONTRACT_SCHEMA_CATALOG] or {}
+    _require_schema(
+        schema,
+        BEHAVIOR_CONTRACT_SCHEMA_ARTIFACT,
+        BEHAVIOR_CONTRACT_SCHEMA,
+        IMPLEMENTED_RULES,
+    )
+    require_behavior_binding(authority.binding(PYTHON_BEHAVIOR_BINDING))
+    if v3:
+        contract = documents[_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG] or {}
+        _require_schema(
+            contract,
+            IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT,
+            IMPLEMENTATION_IR_V3_SCHEMA,
+            V3_RULE_CHECKS,
+        )
+        authority = replace(authority, schema=contract)
+    return replace(authority, behavior_schema=schema)
+
+
 def implementation_authority(
     authority_lock_path, *, target_binding: str | None = None
 ) -> ImplementationAuthority:
@@ -3782,7 +3985,8 @@ def implementation_authority(
     ``l9.schema/implementation-ir@2``, and every other binding from ``@1``. At the current revision
     a lock that does not bind the v2 contract for such a binding is refused, never downgraded. A
     historical replay revision never pinned the v2 contract (``_REPLAY_UNPINNED_CATALOGS``), so its
-    lock keeps the ``@1`` output it produced when that revision was current.
+    lock keeps the ``@1`` output it produced when that revision was current. A binding that maps
+    generated behavior also brings the admitted contracts of it (:func:`_behavior_authority`).
     """
     lock = _load_authority_lock(authority_lock_path)
     lock_root = Path(authority_lock_path).resolve().parent
@@ -3809,6 +4013,12 @@ def implementation_authority(
         binding_catalog=documents[_BINDING_CATALOG] or {},
         technology_catalog=documents[_TECHNOLOGY_CAPABILITIES_CATALOG] or {},
     )
+    if binding_generates_behavior(authority.binding(target_binding)):
+        return _behavior_authority(
+            authority,
+            lambda name: _pinned_catalog(lock, lock_root, name),
+            str(target_binding),
+        )
     if target_binding is None or not binding_consumes_ir_v2(
         authority.binding(target_binding)
     ):
@@ -4084,6 +4294,10 @@ def compile_implementation(
         )
     else:
         authority = implementation_authority(authority_lock_path)
+        if binding_generates_behavior(authority.binding(target_binding)):
+            authority = implementation_authority(
+                authority_lock_path, target_binding=target_binding
+            )
     authority = _with_product_behavior(
         authority, build, target_binding=target_binding, repo_root=repo_root
     )
@@ -4125,25 +4339,27 @@ def compile_implementation(
     )
     blockers = tuple(realization_blockers(ir))
     selection_blocked = selection_blocks_realization(selection)
-    if candidate is None and authority.emits_v2:
-        # The admitted v2 route does not evaluate the binding's declared selection (ADR-0012), and
+    if candidate is None and authority.carries_public_surfaces:
+        # The admitted v2 and v3 route does not evaluate the binding's declared selection (ADR-0012), and
         # its receipt says so: ``pass`` is a claim about the lowering, never about selection.
         selection = _selection_not_evaluated(authority, target_binding)
     # The receipt names the catalogs actually consumed: the pins of the authority's own revision,
     # and the v2 contract in place of v1 when the admitted route lowered from it.
     revision_pins = _authority_pins(authority)
-    pins = {
-        name: revision_pins.get(
-            (
-                _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG
-                if name == _IMPLEMENTATION_IR_SCHEMA_CATALOG
-                and authority.emits_v2
-                and candidate is None
-                else name
-            ),
-            _CANONICAL_CATALOG_PINS[name],
+    contract = _IMPLEMENTATION_IR_SCHEMA_CATALOG
+    if candidate is None and authority.carries_public_surfaces:
+        contract = (
+            _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG
+            if authority.emits_v3
+            else _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG
         )
-        for name in _IMPLEMENTATION_AUTHORITY_CATALOGS
+    consumed = {name: name for name in _IMPLEMENTATION_AUTHORITY_CATALOGS}
+    consumed[_IMPLEMENTATION_IR_SCHEMA_CATALOG] = contract
+    if candidate is None and authority.behavior_schema is not None:
+        consumed[_BEHAVIOR_CONTRACT_SCHEMA_CATALOG] = _BEHAVIOR_CONTRACT_SCHEMA_CATALOG
+    pins = {
+        name: revision_pins.get(source, _CANONICAL_CATALOG_PINS[name])
+        for name, source in consumed.items()
     }
     manifest = build.product_manifest
     inputs = [
@@ -4284,6 +4500,7 @@ def refuse_pending_admission(
     accepted = admitted_schemas or (
         IMPLEMENTATION_IR_SCHEMA,
         IMPLEMENTATION_IR_V2_SCHEMA,
+        IMPLEMENTATION_IR_V3_SCHEMA,
     )
     if schema not in accepted or "pending_admission" in governing:
         raise UnsatisfiedPrecondition(
@@ -4504,14 +4721,15 @@ def compile_node(
     Only with it is a pending-admission IR read, and the node carries the same label.
     """
     repo_root = Path(repository_path).resolve().parent
+    binding_ref = (implementation.implementation_ir.get("target") or {}).get(
+        "binding_ref"
+    )
     authority = _with_product_behavior(
-        implementation_authority(authority_lock_path)
+        implementation_authority(authority_lock_path, target_binding=binding_ref)
         if candidate is None
         else candidate.authority,
         product,
-        target_binding=(implementation.implementation_ir.get("target") or {}).get(
-            "binding_ref"
-        ),
+        target_binding=binding_ref,
         repo_root=repo_root,
     )
     # SCE-M2-LOCKED-INSTALL: the product's dependency lock, beside its RepositorySpec; the image
@@ -4527,9 +4745,7 @@ def compile_node(
     structure = (product.repository_ir.get("payload") or {}).get(
         "repository_structure"
     ) or {}
-    behaviors, behavior_modules = lower_node_behaviors(
-        ir, authority.behavior_contracts if candidate is not None else {}
-    )
+    behaviors, behavior_modules = lower_node_behaviors(ir, authority.behavior_contracts)
     payload = lower_python_node(
         ir,
         binding=binding,

@@ -65,7 +65,12 @@ PENDING_ADMISSION_GATE = (
 )
 # Prior pins at which both derivation inputs and the IR schema are admitted and byte-identical to
 # the current pin: a lock coherent at one of them derives the same obligations as a replay.
-REPLAY_REVISIONS = frozenset({"88f6f96c2c1d7b61d7be3ede05df603f2174110b"})
+REPLAY_REVISIONS = frozenset(
+    {
+        "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "218057b03a76f7af51cf51f5cc647831b1de772e",
+    }
+)
 
 UNRESOLVED = "UNRESOLVED"
 # The profile's `requires` entries this module enforces; each names the refusal it raises.

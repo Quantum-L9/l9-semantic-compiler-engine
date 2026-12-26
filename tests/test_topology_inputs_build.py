@@ -9,7 +9,6 @@ fields of v3.67.0, which nothing here reads.
 
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import subprocess
@@ -17,7 +16,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_authority_pin_move_v3_47 import _catalog_bytes
 from test_implementation import _BINDING, _compile, _rewrite_topology, _state
+from test_python_node import _bind_at
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.canonical import digest
@@ -45,6 +46,7 @@ from l9_semantic_compiler.passes.topology_inputs import (
     TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE as GATE,
 )
 from l9_semantic_compiler.product.compiler import (
+    _HISTORICAL_REPLAY_CATALOG_PINS,
     _catalog_pins_for_revision,
     _pinned_catalog,
     compile_implementation,
@@ -133,6 +135,11 @@ def _declare(args: dict, *, entry=None, required=("transactions",), **extra) -> 
     _rewrite_topology(args, mutate)
 
 
+def _without_roles(topology: dict) -> None:
+    for entry in (_port(topology, STORE), _adapter(topology, PROVIDER_ADAPTER)):
+        del entry["pattern_role_refs"]
+
+
 def _stage(build, stage_id="provider_bindings"):
     return next(v for v in build.stage_verdicts if v.stage_id == stage_id)
 
@@ -172,8 +179,13 @@ def test_every_selected_pattern_obligation_is_derived_once_and_visible(tmp_path)
     )
 
 
-def test_the_candidate_fields_are_descriptive_without_the_gate(tmp_path):
+def test_the_fields_are_descriptive_at_a_revision_that_has_none(tmp_path):
+    """A lock at v3.62.0 keeps the output it had, whatever its topology declares beside it."""
     args = _state(tmp_path)
+    lock_path = Path(args["authority_lock_path"])
+    lock = yaml.safe_load(lock_path.read_text())
+    _bind_at(lock, "218057b0")
+    lock_path.write_text(yaml.safe_dump(lock, sort_keys=False))
     _declare(args, entry={"deployment_profile": "standalone"})
     product, built = _compile(args)
     assert product.provider_compatibility == {}
@@ -198,18 +210,16 @@ def test_a_declared_role_becomes_a_conformance_obligation_of_its_port_or_adapter
     product = compile_product(**args, topology_inputs=candidate)
     # The manifest is the same document: nothing candidate enters it.
     assert product.product_manifest == default.product_manifest
-    built = _implement(args, product)
-    plain = _implement(args, default)
-    added = built.implementation_ir["conformance"][
-        len(plain.implementation_ir["conformance"]) :
-    ]
-    assert added == [
+    built = _implement(args, product).implementation_ir
+    # The pinned schema and the candidate one decide the same.
+    assert _implement(args, default).implementation_ir == built
+    assert built["conformance"][-2:] == [
         {"obligation_ref": ADAPTER_OBLIGATION, "applies_to": [PROVIDER_ADAPTER]},
         {"obligation_ref": PORT_OBLIGATION, "applies_to": [STORE]},
     ]
-    without = copy.deepcopy(built.implementation_ir)
-    without["conformance"] = plain.implementation_ir["conformance"]
-    assert without == plain.implementation_ir
+    _declare(args, mutate=_without_roles)
+    plain = _implement(args, compile_product(**args)).implementation_ir
+    assert plain["conformance"] == built["conformance"][:-2]
     # Placed obligations leave the residual list; every other one stays there.
     record = product.pattern_obligations
     residual = {r["id"] for r in record["residual_obligations"]}
@@ -297,12 +307,8 @@ def test_a_pattern_record_that_read_roles_is_labelled(tmp_path, candidate, decla
 def test_a_pattern_record_that_read_no_role_is_the_record_without_the_gate(
     tmp_path, candidate
 ):
-    def no_roles(topology):
-        for entry in (_port(topology, STORE), _adapter(topology, PROVIDER_ADAPTER)):
-            del entry["pattern_role_refs"]
-
     args = _state(tmp_path)
-    _declare(args, mutate=no_roles)
+    _declare(args, mutate=_without_roles)
     gated = compile_product(**args, topology_inputs=candidate)
     assert gated.topology_inputs_label is not None  # the provider inputs were read
     assert gated.pattern_obligations == compile_product(**args).pattern_obligations
@@ -745,11 +751,10 @@ def test_a_malformed_section_is_refused_by_field_and_never_read_as_absent(
         assert plainly.value.diagnostics["problems"] == named
         assert named == [f"{TOPOLOGY}: {problem}"]
         return
-    # Without the gate the pinned schema keeps the product unresolved, as before.
-    plain = compile_product(**args)
-    assert "resolved_manifest_gate:product_topology_schema_valid" in plain.unresolved
-    with pytest.raises(UnsatisfiedPrecondition):
-        _implement(args, plain)
+    # Without the gate the same check reads the pinned schema's fields and names the same field.
+    with pytest.raises(InvalidSpec) as admitted:
+        compile_product(**args)
+    assert admitted.value.diagnostics == refused.value.diagnostics
 
 
 @pytest.mark.parametrize(
@@ -844,15 +849,15 @@ def test_both_checks_say_the_same_of_one_field(value):
 
 
 def test_a_blank_name_in_an_allowed_mapping_is_refused(tmp_path, candidate):
-    """The pinned schema does not see this one: without the gate the product builds."""
+    """The pinned schema's own shape does not see this one; the check of its reader does."""
     args = _state(tmp_path)
     _declare(args, mutate=_put("providers.allowed.+", {"provider": " "}))
-    with pytest.raises(InvalidSpec) as refused:
-        compile_product(**args, topology_inputs=candidate)
-    assert refused.value.diagnostics["problems"] == [
-        "providers.allowed[1] names no provider"
-    ]
-    assert _implement(args, compile_product(**args)).realizable is True
+    for inputs in ({"topology_inputs": candidate}, {}):
+        with pytest.raises(InvalidSpec) as refused:
+            compile_product(**args, **inputs)
+        assert refused.value.diagnostics["problems"] == [
+            "providers.allowed[1] names no provider"
+        ]
 
 
 def test_absent_null_and_empty_declarations_stay_absent(tmp_path, candidate):
@@ -1113,9 +1118,11 @@ def test_a_product_without_a_provider_is_not_applicable_and_not_blocked(
     assert product.unresolved == default.unresolved
 
 
-def test_a_replay_lock_derives_and_judges_under_its_own_revision(tmp_path, candidate):
-    """88f6f96c: byte-identical derivation inputs; its own binding and technology catalogs."""
-    (replay,) = REPLAY_REVISIONS
+@pytest.mark.parametrize("replay", sorted(REPLAY_REVISIONS))
+def test_a_replay_lock_derives_and_judges_under_its_own_revision(
+    tmp_path, candidate, replay
+):
+    """Byte-identical derivation inputs; each revision's own binding and technology catalogs."""
     pins = _catalog_pins_for_revision(replay)
     lock = yaml.safe_load(Path("semantics.lock.yaml").read_text())
     sources = lock["authority"]["current_global_sources"]
@@ -1124,9 +1131,9 @@ def test_a_replay_lock_derives_and_judges_under_its_own_revision(tmp_path, candi
             del sources[name]
             continue
         sources[name]["source_revision"] = replay
-        carried = Path("authority/replay", replay[:8], name)
-        if carried.is_file():
+        if name in _HISTORICAL_REPLAY_CATALOG_PINS[replay]:
             _, blob, semantic = pins[name]
+            carried, _ = _catalog_bytes(name, blob)
             sources[name].update(
                 path=str(carried), blob_sha=blob, semantic_digest=semantic
             )
@@ -1221,17 +1228,17 @@ def test_a_role_the_lock_cannot_judge_leaves_the_product_unresolved_and_names_th
     reason = "pattern_role_refs_undecided:optional_source_group_absent:" + ",".join(
         DERIVATION_GROUP
     )
-    assert product.unresolved == (*default.unresolved, reason)
+    assert product.unresolved == default.unresolved
+    assert product.unresolved[-1] == reason
     assert product.resolved is False
     derivation = product.pattern_obligations["derivation"]
     assert derivation["undecided_roles"] == [
         {**ADAPTER_ROLE, "applies_to": [PROVIDER_ADAPTER]},
         {**PORT_ROLE, "applies_to": [STORE]},
     ]
-    with pytest.raises(UnsatisfiedPrecondition):
-        _implement(args, product)
-    # Without the gate the roles stay descriptive, and the same lock lowers the same product.
-    assert _implement(args, default).realizable is True
+    for build in (product, default):
+        with pytest.raises(UnsatisfiedPrecondition):
+            _implement(args, build)
 
 
 def test_a_product_without_roles_resolves_under_the_gate_without_the_derivation_group(
@@ -1460,9 +1467,10 @@ def test_what_the_compiler_does_not_consume_never_refuses_a_candidate(tmp_path, 
     assert _load_schema(tmp_path / "x", mutate) == []
 
 
-def test_the_admitted_schema_is_not_the_candidate(tmp_path):
-    admitted = Path("authority/admitted/.github/product_topology.schema.yaml")
-    root, revision = _store(tmp_path / "x", admitted.read_bytes())
+def test_the_v3_62_0_schema_is_no_candidate(tmp_path):
+    """It has none of the fields this compiler reads."""
+    prior = Path("authority/replay/218057b0/product_topology.schema.yaml")
+    root, revision = _store(tmp_path / "x", prior.read_bytes())
     with pytest.raises(InvalidSpec):
         candidate_topology_inputs(
             gate=GATE, authority_root=root, candidate_revision=revision

@@ -606,7 +606,8 @@ class SemanticCompiler:
     ):
         self.bindings = BindingRegistry(bindings_path or DEFAULT_BINDINGS_PATH)
         self.authority_revision = authority_revision
-        # json-schema-2020-12@2 exists only when its pending-admission candidate was read (ADR-0018).
+        # json-schema-2020-12@2 exists only when its authority was read: the pinned one, or a
+        # candidate under the gate (ADR-0018, ADR-0021).
         self.structural_candidate = structural_candidate
         if structural_candidate is not None:
             self.bindings.add_candidate(structural_candidate.local_binding())
@@ -801,7 +802,9 @@ class SemanticCompiler:
         structural = self.structural_candidate
         # What every receipt and provenance of a compile under the gate carries.
         candidate_label = (
-            {"pending_admission": structural.label} if structural is not None else {}
+            {"pending_admission": structural.label}
+            if structural is not None and structural.label is not None
+            else {}
         )
         stage_session = StageCheckpointSession(
             profile=request.resume_profile,
@@ -934,7 +937,7 @@ class SemanticCompiler:
                 return
             if parsed["schema"] != STRUCTURAL_REQUIREMENTS_SCHEMA:
                 raise InvalidRequest(
-                    f"the pending-admission gate compiles only {STRUCTURAL_REQUIREMENTS_SCHEMA}",
+                    f"{structural.binding['id']} compiles only {STRUCTURAL_REQUIREMENTS_SCHEMA}",
                     diagnostics={"schema": parsed["schema"]},
                 )
             require_document(parsed, structural.schema)
@@ -1148,7 +1151,7 @@ class SemanticCompiler:
             if structural is not None and set(chains) != {(structural.binding["id"],)}:
                 # @1 names the same source IR and enforces nothing of it.
                 raise TargetCapabilityInsufficient(
-                    "only the candidate binding enforces structural requirements",
+                    "only json-schema-2020-12@2 enforces structural requirements",
                     diagnostics={
                         "binding_chains": [list(chain) for chain in chains],
                         "enforcing_binding": structural.binding["id"],

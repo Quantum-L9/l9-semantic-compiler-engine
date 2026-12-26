@@ -586,6 +586,40 @@ repositories:
       org_policy_sha: 496842bf029996a75f17fd1533baa79029bc95db
       birth_profile: org_seeded_self_governed
       born_at: "2026-11-15T16:14:16+00:00"
+  - id: l9-feedback-gateway
+    coordinate:
+      provider: github
+      organization: Quantum-L9
+      repository: l9-feedback-gateway
+    lifecycle: current
+    class_ref: l9.repository-class/l9@1
+    birth_provenance:
+      factory: Quantum-L9/l9-repo-template
+      receipt_schema: l9.birth-receipt/v1
+      receipt_digest: sha256:11be3fc446214d88eda016f483c9417f7e55a51a5e47e15d0b1787b66b9dea2f
+      root_commit: 133ebd5965bce87eeedcf415fe0014f96541169d
+      template_sha: 9c3887ab7fbbc01b9e9777c46073d75be5ef1122
+      template_version: 2.3.0
+      org_policy_sha: c63d2f29eb40a94693f3b99f8b11e0cbe89eb2d6
+      birth_profile: non_constellation_python
+      born_at: "2026-12-19T20:54:14+00:00"
+  - id: l9-command-center
+    coordinate:
+      provider: github
+      organization: Quantum-L9
+      repository: l9-command-center
+    lifecycle: current
+    class_ref: l9.repository-class/l9@1
+    birth_provenance:
+      factory: Quantum-L9/l9-repo-template
+      receipt_schema: l9.birth-receipt/v1
+      receipt_digest: sha256:19191d1091f90508f1667d2104eba5c69b595a3aa82ee5f127c8e259756f1deb
+      root_commit: a9abc5dd30cf1d67bdaa7c9df6e8c7b938560d08
+      template_sha: caede276db5335540a65b74eb01e93896398ca92
+      template_version: 2.3.0
+      org_policy_sha: 1eeddcc0544e926acde7c81e6c2cc8c0c8ee4a3e
+      birth_profile: non_constellation_python
+      born_at: "2026-12-22T20:20:09+00:00"
 aliases: []
 downstream_obligations:
   resolve_repository_class_against: l9.repository-classes/global@1

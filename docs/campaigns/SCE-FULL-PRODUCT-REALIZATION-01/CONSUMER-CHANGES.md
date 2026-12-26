@@ -34,3 +34,12 @@ Stage 2: the candidate routes implement the text of Semantic Foundation v3.63.0 
 - An external effect settled by its own operation, and two public surfaces with one NFKC form, are refused
   under their own rules. White space alone is a valid enum value and path segment of a behavior contract.
 - The tests of generated Dependency behavior need no other checkout: 109 cases no longer skip.
+
+Stage 3: the pin is Semantic Foundation v3.63.0 (`docs/adr/0021`).
+
+- A product that names `python-dependency-package@2` or `python-gate-node@2` and owns behavior contracts gets
+  generated code without a gate. It derives its lock again first. Nothing changes for any other product.
+- A product that declares provider inputs or pattern roles has them judged. An incompatible provider blocks it.
+- `compile --authority-root` compiles an enforcing JSON Schema from `l9.structural-requirements-ir/v1`.
+- Locks at v3.62.0 and earlier replay with the output they had. `--authority-root` verifies a lock at the current
+  revision only, so a command that uses it needs a new lock.

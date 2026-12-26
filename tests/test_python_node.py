@@ -329,7 +329,7 @@ def test_node_output_is_byte_deterministic_and_replay_rewrites_nothing(tmp_path)
     assert outputs[0] == outputs[1]
 
 
-@pytest.mark.parametrize("revision", ["current", "88f6f96c", "575ed15e"])
+@pytest.mark.parametrize("revision", ["current", "218057b0", "88f6f96c", "575ed15e"])
 def test_the_node_receipt_names_the_binding_catalog_of_the_locks_revision(
     tmp_path, revision
 ):
@@ -352,7 +352,7 @@ def test_the_node_receipt_names_the_binding_catalog_of_the_locks_revision(
         assert (
             receipt["governing_coordinates"]["authority_revision"]
             .split("@")[1]
-            .startswith("218057b0" if revision == "current" else revision)
+            .startswith("1a98aa83" if revision == "current" else revision)
         )
 
 
@@ -516,7 +516,7 @@ def test_n03_unsupported_product_kind(ledger, monkeypatch):
     monkeypatch.setattr(
         product_compiler,
         "implementation_authority",
-        lambda _lock: replace(authority, binding_catalog=catalog),
+        lambda _lock, **_: replace(authority, binding_catalog=catalog),
     )
     with pytest.raises(StructuralValidationFailed):
         _node_from(args, product, implementation)
@@ -951,14 +951,19 @@ def _direct_lowering(args, product, ir):
     )
 
 
-def test_r5_pinned_authority_admits_no_behavior_contract(ledger):
+_ADMITTED_KINDS = {"l9.behavior-contract/v1": "l9.binding/python-behavior@1"}
+
+
+def test_r5_the_node_binding_v1_maps_no_generated_behavior(ledger):
+    """v3.63.0 admits a behavior-contract kind; only a binding that maps it reaches it."""
     args, _, _ = ledger
     authority = implementation_authority(args["authority_lock_path"])
     assert authority.behavior_contracts == {}
-    assert python_node.SUPPORTED_BEHAVIOR_KINDS == {}
+    assert authority.behavior_schema is None
+    assert python_node.SUPPORTED_BEHAVIOR_KINDS == _ADMITTED_KINDS
     maps = (authority.binding(_BINDING) or {}).get("maps") or {}
-    # Canary: once the canonical owner maps a behavior construct, this witness must be revisited
-    # together with SUPPORTED_BEHAVIOR_KINDS, never silently widened.
+    # Canary: python-gate-node@2 is the binding that maps a behavior construct. A map here must be
+    # revisited together with SUPPORTED_BEHAVIOR_KINDS, never silently widened.
     assert not [key for key in maps if "behavior" in key]
 
 
@@ -979,7 +984,7 @@ def test_r5_generable_behavior_is_refused_typed_never_bound(ledger):
     diagnostics = caught.value.diagnostics
     assert diagnostics["binding_ref"] == _BINDING
     assert diagnostics["binding_semantic_profile"] == "gate_node_shell"
-    assert diagnostics["supported_behavior_kinds"] == []
+    assert diagnostics["supported_behavior_kinds"] == list(_ADMITTED_KINDS)
     assert diagnostics["actions"] == [
         {
             "action_ref": action["action_ref"],

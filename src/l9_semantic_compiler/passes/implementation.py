@@ -146,15 +146,20 @@ def binding_consumes_ir_v3(binding: Any) -> bool:
     )
 
 
+def binding_generates_behavior(binding: Any) -> bool:
+    """True only when *binding* maps generated behavior, so a behavior contract may reach it."""
+    maps = binding.get("maps") if isinstance(binding, Mapping) else None
+    return isinstance(maps, Mapping) and bool(maps.get(GENERATED_BEHAVIOR_MAP))
+
+
 @dataclass(frozen=True)
 class ImplementationAuthority:
     """The exact canonical Stage 14 authority: one revision, its pinned catalogs.
 
-    ``behavior_contracts`` maps an admitted behavior-contract ref to its resolved content. No
-    behavior-contract kind is admitted at any revision this compiler pins, so it is empty; a
-    reference outside it never supports ``generable``. Only a candidate authority read under the
-    named gate carries ``behavior_schema``, and only :func:`bind_behavior_contracts` fills
-    ``behavior_contracts`` and ``behavior_refusals`` from it.
+    ``behavior_contracts`` maps a behavior-contract ref to its resolved content; a reference outside
+    it never supports ``generable``. ``behavior_schema`` is the pinned admitted schema, for a target
+    binding that maps generated behavior, or a candidate one under its named gate. Only
+    :func:`bind_behavior_contracts` fills ``behavior_contracts`` and ``behavior_refusals`` from it.
     """
 
     revision: str
@@ -200,7 +205,7 @@ class ImplementationAuthority:
 
     @property
     def emits_v3(self) -> bool:
-        """True only when the loaded schema is ``l9.schema/implementation-ir@3`` (gate only)."""
+        """True only when the loaded schema is ``l9.schema/implementation-ir@3``."""
         return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT
 
     @property
@@ -272,8 +277,7 @@ def bind_behavior_contracts(
     behavior-contract schema, or a binding that maps no generated behavior, is returned unchanged.
     """
     binding = authority.binding(binding_ref) or {}
-    maps = binding.get("maps") or {}
-    if authority.behavior_schema is None or not maps.get(GENERATED_BEHAVIOR_MAP):
+    if authority.behavior_schema is None or not binding_generates_behavior(binding):
         return authority
     require_consumed_ir(authority, binding_ref)
     resolution = resolve_behavior_contracts(

@@ -419,7 +419,8 @@ def test_the_working_tree_is_never_read(tmp_path):
 
 
 def _without_v2() -> bytes:
-    return support.ADMITTED_CATALOG.read_bytes()
+    """A revision before v3.63.0: its catalog holds @1 alone."""
+    return Path("authority/replay/218057b0/binding_catalog.yaml").read_bytes()
 
 
 @pytest.mark.parametrize(

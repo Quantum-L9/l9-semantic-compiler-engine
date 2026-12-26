@@ -650,6 +650,7 @@ def test_the_ir_contract_is_read_from_the_bindings_own_rule(monkeypatch):
     from l9_semantic_compiler.passes.implementation import (
         CONSUMES_IMPLEMENTATION_IR_V2_RULE,
         binding_consumes_ir_v2,
+        binding_consumes_ir_v3,
     )
     from l9_semantic_compiler.product.compiler import implementation_authority
 
@@ -657,21 +658,26 @@ def test_the_ir_contract_is_read_from_the_bindings_own_rule(monkeypatch):
     default = implementation_authority("semantics.lock.yaml")
     assert not default.emits_v2
     declared = {
-        b["id"]: binding_consumes_ir_v2(b)
+        b["id"]: (binding_consumes_ir_v2(b), binding_consumes_ir_v3(b))
         for b in default.binding_catalog["bindings"]
         if b.get("class") == "target" and b.get("source_ir") == "implementation_ir"
     }
-    assert declared == {_NODE_BINDING: False, _DEPENDENCY_BINDING: True}
+    assert declared == {
+        _NODE_BINDING: (False, False),
+        _DEPENDENCY_BINDING: (True, False),
+        "l9.binding/python-gate-node@2": (False, False),
+        "l9.binding/python-dependency-package@2": (False, True),
+    }
     assert (
         CONSUMES_IMPLEMENTATION_IR_V2_RULE
         in default.binding(_DEPENDENCY_BINDING)["rules"]
     )
-    for binding, v2 in declared.items():
+    for binding, (v2, v3) in declared.items():
         authority = implementation_authority(
             "semantics.lock.yaml", target_binding=binding
         )
-        assert authority.emits_v2 is v2, binding
-        assert authority.admits_consumer_owned_root is v2, binding
+        assert (authority.emits_v2, authority.emits_v3) == (v2, v3), binding
+        assert authority.admits_consumer_owned_root is (v2 or v3), binding
         assert authority.revision == default.revision
     # A binding the catalog does not hold declares nothing: lowering refuses it by its own rule.
     assert not implementation_authority(

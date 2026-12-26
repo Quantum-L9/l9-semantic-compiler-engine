@@ -56,7 +56,7 @@ def render_target_ir(ir: TargetIR) -> bytes:
         # Stage 15 python-gate-node modules: structured payload rendered through ast.
         return render_python(ir.payload)
     if ir.target == PYTHON_BEHAVIOR_TARGET:
-        # python-behavior@1 (candidate, ADR-0019): one behavior module from one behavior contract.
+        # python-behavior@1 (ADR-0019, admitted by v3.63.0): one behavior module from one behavior contract.
         return render_python_behavior(ir.payload)
     if ir.target == PYTHON_DEPENDENCY_TARGET:
         # python-dependency-package@1 (ADR-0013): the generated public-surface module.
@@ -80,7 +80,7 @@ def render_target_ir(ir: TargetIR) -> bytes:
         # Generic templated-text and opaque-asset targets (GDR-E3): pinned-input bytes.
         return render_pinned_output(ir.target, ir.payload)
     if ir.target == ENFORCING_JSON_SCHEMA_TARGET:
-        # json-schema-2020-12@2 (candidate, ADR-0018): enforcing keywords only.
+        # json-schema-2020-12@2 (ADR-0018, admitted by v3.63.0): enforcing keywords only.
         return render_enforcing_json_schema(ir.payload)
     if ir.target == "json-schema":
         payload = {

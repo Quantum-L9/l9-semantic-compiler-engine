@@ -1,7 +1,8 @@
 # The prepared move to v3.63.0 (B01)
 
-**Nothing here is active.** It is applied only after `.github` #461 is merged and its admission evidence is
-recorded. Until then the compiler's pin stays on v3.62.0.
+**Applied on 2026-12-25**, after `.github` #461 merged as `1a98aa83`. The result and its evidence are in
+[ADR-0021](../../../adr/0021-authority-pin-v3.63.0-and-admitted-generated-behavior.md) and
+[PIN-MOVE.md](../../../evidence/authority-pin-v3.63.0/PIN-MOVE.md). This is the record of the preparation.
 
 | File | What it does |
 |---|---|
@@ -34,7 +35,7 @@ In a scratch clone, against the signed head `de87d88b`. No branch holds the resu
 | `ruff`, `mypy` | clean |
 | Test modules, unchanged tests | 183 of 184 run: 6841 tests pass, 111 fail, 27 end in a collection or fixture error. All are in the 34 modules below. `test_scu_p2_computed_closure` was still running |
 
-## Still to do by hand
+## What was left to do by hand, and is done
 
 - Rewrite the comments above the pins, and add ADR-0021 and the evidence record, as
   [PIN-MOVE.md](../../../evidence/authority-pin-v3.62.0/PIN-MOVE.md) did.
