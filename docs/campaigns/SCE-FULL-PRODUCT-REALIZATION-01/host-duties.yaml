@@ -1,0 +1,35 @@
+schema: l9.semantic-compiler.campaign/host-duty-map@1
+source: Quantum-L9/l9-wip@7065a57ab6fdff1af98dc63997b120b5cc462ab1 Advertising-Bot/spec/product/conformance/host-duties.yaml
+# reuse: package = usable as it is, pattern = the approach is proven there but the code cannot be imported
+# (another language, or private to its product), none = nothing found. Read in the code at these commits;
+# no receipt was found that qualifies any of them for this use, so "qualified" is UNKNOWN for all.
+components:
+  seo_bot: Quantum-L9/SEO-Bot@c41b8abdb9 (TypeScript)
+  feedback_gateway: Quantum-L9/l9-feedback-gateway@6301e4e77b (Python, hosted without Gate)
+  state: Quantum-L9/l9-state@24f183e947 (Gate Node; its client needs the Gate SDK)
+  deploy: Quantum-L9/l9-deploy@ec0983344e
+owner_of_every_gap: l9.advertising-bot
+duties:
+- {id: ADS-HOST-PURE, reuse: package, from: generated code, gap: "Discharged for advance_effect: the generated module imports no network, database or clock. The other four calls have no code."}
+- {id: ADS-HOST-TENANT, reuse: pattern, from: "seo_bot src/core/scheduler.ts:83 (one job per client)", gap: Refusing a query without tenant_ref}
+- {id: ADS-HOST-SETTINGS, reuse: pattern, from: "state src/l9_state/service.py:429 (transition on an expected revision, with history)", gap: The duty wants the host's own database and the lock that launches use}
+- {id: ADS-HOST-MODE, reuse: none, from: null, gap: The lower of two modes}
+- {id: ADS-HOST-CEILING, reuse: pattern, from: "seo_bot src/build-intelligence/spend-ledger.ts:303", gap: A ceiling for each currency}
+- {id: ADS-HOST-LOCK, reuse: none, from: null, gap: "One transaction over settings, commitments and reservation. SEO-Bot's ledger reads and then writes a file; State moves one record at a time. Neither proves the race."}
+- {id: ADS-HOST-STORE, reuse: pattern, from: "state src/l9_state/service.py:429", gap: The reservation is part of the comparison}
+- {id: ADS-HOST-EXPOSURE, reuse: pattern, from: "seo_bot src/build-intelligence/spend-ledger.ts:380 (settled cost replaces a reservation)", gap: Charges outside every operation}
+- {id: ADS-HOST-DAY, reuse: none, from: null, gap: The worst day in the grant's timezone}
+- {id: ADS-HOST-BOUND, reuse: none, from: null, gap: Each platform's documented most}
+- {id: ADS-HOST-FORM, reuse: none, from: null, gap: The platform adapters}
+- {id: ADS-HOST-CONTENT, reuse: pattern, from: "feedback_gateway src/l9_feedback_gateway/claims.py:64 (a claim bound to confirmed content)", gap: A content store}
+- {id: ADS-HOST-SEND, reuse: none, from: null, gap: An atomic change of state before the platform call}
+- {id: ADS-HOST-IDENTITY, reuse: pattern, from: "feedback_gateway src/l9_feedback_gateway/claims.py:118", gap: Passing the id to the platform}
+- {id: ADS-HOST-OFF-FIRST, reuse: none, from: null, gap: The platform adapters}
+- {id: ADS-HOST-CRASH, reuse: pattern, from: "feedback_gateway src/l9_feedback_gateway/claims.py:152 (an attempt with unknown outcome keeps its lease and is reconciled first)", gap: The two time limits}
+- {id: ADS-HOST-PAUSE, reuse: none, from: null, gap: The watch that reports stop_requested}
+- {id: ADS-HOST-WATCH, reuse: pattern, from: "seo_bot src/core/scheduler.ts:287", gap: The reads and the alerts}
+- {id: ADS-HOST-REFUSED, reuse: none, from: null, gap: "Follows from ADS-HOST-STORE. The generated core returns a refusal as a value and changes nothing."}
+- {id: ADS-HOST-PERSON, reuse: pattern, from: "feedback_gateway src/l9_feedback_gateway/auth.py:40 (verified sign-in against a list)", gap: One list for each tenant. SEO-Bot's approveAction does not record who approved.}
+- {id: ADS-HOST-LATCH, reuse: pattern, from: "seo_bot src/core/paid-calls.ts:41", gap: A stop for one tenant or account that only a listed person clears}
+- {id: ADS-HOST-BOTS, reuse: pattern, from: "seo_bot packages/bot-interop (sealed, versioned contracts)", gap: A contract for paid signals}
+- {id: ADS-HOST-SIGNAL, reuse: none, from: null, gap: "A receiver's rule. The expiry is a field of the PaidSignal contract."}
