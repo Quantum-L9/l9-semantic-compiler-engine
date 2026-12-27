@@ -169,7 +169,6 @@ from ..passes.python_behavior import (
     lower_node_behaviors,
     require_behavior_binding,
 )
-from ..passes.python_dependency import EMISSION_SCHEMA as _PACKAGE_EMISSION_SCHEMA
 from ..passes.python_dependency import (
     DependencyPackage,
     emit_python_dependency_package,
@@ -5451,7 +5450,7 @@ def compile_package(
                     "bound_references_verified": len(package.payload["bound"]),
                     "generated": len(package.artifacts),
                     "emission_record": {
-                        "ref": _PACKAGE_EMISSION_SCHEMA,
+                        "ref": record["schema"],
                         "digest": record["record_digest"],
                     },
                     "unresolved_realizations": len(record["unresolved_realizations"]),
@@ -5549,7 +5548,7 @@ def verify_package_build(output_dir, *, consumed_packages=()) -> dict:
     ):
         raise RevisionMismatch(
             "package emission record does not match its recorded digest",
-            diagnostics={"schema": _PACKAGE_EMISSION_SCHEMA},
+            diagnostics={"manifest_schema": manifest.get("schema")},
         )
     for entry in emission.get("artifacts") or []:
         path = out / str(entry.get("path"))

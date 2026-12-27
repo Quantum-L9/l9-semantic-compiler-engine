@@ -75,6 +75,10 @@ def _resolved(
             provider,
             binding_admission=package["binding_admission"],
         )
+    if "import_package" not in package["emission"]:
+        raise _refuse(
+            UnsatisfiedPrecondition, "product_is_not_an_import_package", provider
+        )
     if package["authority_revision"] != authority_revision:
         raise _refuse(
             RevisionMismatch,

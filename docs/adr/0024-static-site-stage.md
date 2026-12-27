@@ -30,9 +30,10 @@ not admitted. It is read only under the ImplementationIR v2 pending-admission ga
    declared digest. An input names its owner and revision. A semantic spec that states another id or
    revision than the contract names is refused. So a content package of another product that changed is
    a refusal until the contract names the new one.
-5. **Routes and served files are one set.** Astro serves a file under `src/pages` at a path its name
-   decides. A route whose file is served elsewhere is refused, and so is a served file no route
-   declares. A dynamic segment names no exact path and is refused.
+5. **Routes and served pages are one set.** Astro serves a file under `src/pages`, and an HTML document
+   under `public`, at a path its name decides. A route whose file is served elsewhere is refused, and
+   so is a page or endpoint no route declares. A dynamic segment names no exact path and is refused.
+   A font, picture or stylesheet is not a route. It is an output the contract lists at its digest.
 6. **The record says what each file was read from**: its template or asset, and the semantic inputs its
    values select. A changed input reaches the files that name it and no others.
 7. **`package-build` accepts the ImplementationIR v2 gate**, as `implementation-build` does. A lock, a

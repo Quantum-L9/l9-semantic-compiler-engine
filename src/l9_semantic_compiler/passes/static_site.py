@@ -8,7 +8,7 @@ contract. This module adds no renderer: an output is lowered and rendered by
   the RepositorySpec's coordinate digest, that has the parts the binding states;
 * every semantic input, template and asset is read inside the product root at its declared digest;
 * an input names its semantic owner and revision;
-* the files that serve a path and the declared routes are the same set.
+* the pages and endpoints that are served and the declared routes are the same set.
 
 The site source is derived and never reported realized: the binding reserves that for independent
 conformance. No claim, page, asset or default value originates here.
@@ -62,7 +62,9 @@ REALIZATION_RULES = (
 )
 # technology -> how its file-based routing serves a source file. Only what the technology documents.
 _PAGES = PurePosixPath("src/pages")
-_PAGE_SUFFIXES = {".astro", ".md", ".mdx", ".html"}
+_COPIED = PurePosixPath("public")
+_MARKDOWN = {".md", ".markdown", ".mdown", ".mkdn", ".mkd", ".mdwn"}
+_PAGE_SUFFIXES = {".astro", ".mdx", ".html"} | _MARKDOWN
 _ENDPOINT_SUFFIXES = {".ts", ".js"}
 _EVIDENCE = "evidence"
 
@@ -95,34 +97,45 @@ def applies(binding: Mapping[str, Any] | None) -> bool:
 
 
 def served_path(path: str) -> str | None:
-    """The one path Astro's file-based routing serves *path* at, or None when it serves none.
+    """The one path Astro serves the page or endpoint *path* at, or None when it is neither.
 
-    A page's index file serves its directory; an endpoint keeps the name before its script suffix; a
-    name that starts with ``_`` is excluded. A dynamic segment names no exact path and is refused.
+    A page's index file serves its directory; an endpoint keeps the name before its script suffix. A
+    name that starts with ``_``, or with ``.`` other than ``.well-known``, is excluded. An HTML
+    document under ``public`` is a page too: it is copied and served under its own name. A dynamic
+    segment names no exact path and is refused.
     """
     posix = PurePosixPath(path)
-    if _PAGES not in posix.parents:
+    if _COPIED in posix.parents:
+        names = posix.relative_to(_COPIED).parts
+        if posix.suffix not in {".html", ".htm"}:
+            return None
+    elif _PAGES in posix.parents:
+        parts = posix.relative_to(_PAGES).parts
+        if any(p[0] == "_" or (p[0] == "." and p != ".well-known") for p in parts):
+            return None
+        if posix.suffix not in _PAGE_SUFFIXES | _ENDPOINT_SUFFIXES:
+            return None
+        if "[" in path:
+            raise InvalidRequest(
+                "a dynamic route file names no exact public path",
+                diagnostics={"path": path},
+            )
+        names = (*parts[:-1], posix.stem)
+    else:
         return None
-    parts = posix.relative_to(_PAGES).parts
-    if any(part.startswith("_") for part in parts):
-        return None
-    if posix.suffix not in _PAGE_SUFFIXES | _ENDPOINT_SUFFIXES:
-        return None
-    if "[" in path:
-        raise InvalidRequest(
-            "a dynamic route file names no exact public path",
-            diagnostics={"path": path},
-        )
-    names = [*parts[:-1], posix.stem]
-    if names[-1] == "index":
-        names.pop()
+    # Both forms of a directory's index file are written to, and served from, one place.
+    if names and names[-1] in {"index", "index.html"}:
+        names = names[:-1]
     return "/" + "/".join(names)
 
 
 def _confined(root: Path, declared: Any, what: Mapping[str, Any]) -> Path:
     """*declared* as a file inside *root*; a symlink that leaves the root is outside it."""
     if isinstance(declared, str) and declared and not Path(declared).is_absolute():
-        resolved = (root / declared).resolve()
+        try:
+            resolved = (root / declared).resolve()
+        except (OSError, RuntimeError, ValueError):  # a symlink loop, or no path at all
+            resolved = root
         if root in resolved.parents:
             return resolved
     raise OutputPathForbidden(
@@ -161,6 +174,39 @@ def _unique(rows: Sequence[Mapping[str, Any]], key: str, part: str) -> None:
                 diagnostics={"part": part, "field": key, "value": value},
             )
         seen.add(value)
+
+
+def _output_paths(outputs: Sequence[Mapping[str, Any]]) -> None:
+    """Every output path is one file's only spelling, on every file system, outside the evidence."""
+    _unique(outputs, "path", "outputs")
+    paths = [row["path"] for row in outputs]
+    malformed = [
+        p
+        for p in paths
+        if str(PurePosixPath(p)) != p
+        or PurePosixPath(p).is_absolute()
+        or not PurePosixPath(p).name
+        or ".." in PurePosixPath(p).parts
+        or any(c == "\\" or not c.isprintable() for c in p)
+    ]
+    held = [
+        p
+        for p in paths
+        if p not in malformed and PurePosixPath(p).parts[0] == _EVIDENCE
+    ]
+    if malformed or held:
+        raise OutputPathForbidden(
+            "a site output path is not a normal relative path, or stands where this stage writes "
+            "its evidence",
+            diagnostics={"malformed": malformed, "evidence": held},
+        )
+    folded = [p.casefold() for p in paths]
+    colliding = sorted(p for p in paths if folded.count(p.casefold()) > 1)
+    if colliding:
+        raise AmbiguousSemantics(
+            "two site outputs differ only in letter case",
+            diagnostics={"paths": colliding},
+        )
 
 
 def _site_contract(
@@ -296,12 +342,13 @@ def _routes(
     files = {row["id"]: row["path"] for row in outputs}
     declared = {}
     for row in rows:
-        if row.get("output") not in files:
+        output = row.get("output")
+        if not isinstance(output, str) or output not in files:
             raise UnresolvedReference(
                 "a route names no emitted output",
-                diagnostics={"route": row["path"], "output": row.get("output")},
+                diagnostics={"route": row["path"], "output": output},
             )
-        declared[row["path"]] = files[row["output"]]
+        declared[row["path"]] = files[output]
     serving = {path: served_path(path) for path in files.values()}
     problems = {
         "misrouted": sorted(
@@ -371,15 +418,7 @@ def emit_static_site(
     documents, coordinates = _inputs(_rows(document, "semantic_inputs"), root)
     outputs = _rows(document, "outputs")
     _unique(outputs, "id", "outputs")
-    _unique(outputs, "path", "outputs")
-    held = [
-        o["path"] for o in outputs if PurePosixPath(o["path"]).parts[0] == _EVIDENCE
-    ]
-    if held:
-        raise OutputPathForbidden(
-            "a site output stands where this stage writes its evidence",
-            diagnostics={"paths": held},
-        )
+    _output_paths(outputs)
     routes = _routes(_rows(document, "routes"), outputs)
 
     binding_ref = str(binding["id"])

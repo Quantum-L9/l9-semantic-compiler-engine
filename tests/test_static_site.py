@@ -332,6 +332,51 @@ CONTRACT_REFUSALS: dict[str, tuple[Edit, str]] = {
         lambda s: _output(s, "times").update(path="src/pages/[slug].astro"),
         "INVALID_REQUEST",
     ),
+    "a page in another markdown suffix no route declares": (
+        lambda s: _output(s, "mark").update(path="src/pages/hidden.markdown"),
+        "UNSATISFIED_PRECONDITION",
+    ),
+    "a copied page no route declares": (
+        lambda s: _output(s, "mark").update(path="public/secret/index.html"),
+        "UNSATISFIED_PRECONDITION",
+    ),
+    "a copied page at a declared route": (
+        lambda s: _output(s, "mark").update(path="public/times/index.html"),
+        "UNSATISFIED_PRECONDITION",
+    ),
+    "a route whose file Astro skips": (
+        lambda s: (
+            _output(s, "times").update(path="src/pages/.times.astro"),
+            s["routes"][1].update(path="/.times"),
+        ),
+        "UNSATISFIED_PRECONDITION",
+    ),
+    "a route that names a list": (
+        lambda s: s["routes"][1].update(output=["times"]),
+        "UNRESOLVED_REFERENCE",
+    ),
+    "an output that is the root": (
+        lambda s: _output(s, "mark").update(path="."),
+        "OUTPUT_PATH_FORBIDDEN",
+    ),
+    "an output path with another spelling": (
+        lambda s: _output(s, "mark").update(path="./public/mark.bin"),
+        "OUTPUT_PATH_FORBIDDEN",
+    ),
+    "an output path with an empty segment": (
+        lambda s: _output(s, "mark").update(path="public//mark.bin"),
+        "OUTPUT_PATH_FORBIDDEN",
+    ),
+    "two outputs that differ only in case": (
+        lambda s: s["outputs"].append(
+            {**_output(s, "mark"), "id": "mark2", "path": "public/MARK.bin"}
+        ),
+        "AMBIGUOUS_SEMANTICS",
+    ),
+    "an input path that is no path": (
+        lambda s: s["semantic_inputs"][1].update(path="content\x00.json"),
+        "",
+    ),
     "no outputs": (lambda s: s.update(outputs=[]), "UNSATISFIED_PRECONDITION"),
     "no routes part": (lambda s: s.pop("routes"), "UNRESOLVED_REFERENCE"),
 }
@@ -347,6 +392,17 @@ def test_a_contract_that_leaves_a_question_open_is_refused(
     assert code == 2, report
     assert report["typed_failure"].startswith(ERROR + error), report
     assert not (tmp_path / "out/package/src").exists()
+    assert not list((tmp_path / "out").glob("package/evidence/*"))
+
+
+def test_a_symlink_loop_is_refused(capsys, stores, tmp_path) -> None:
+    root = _site(
+        tmp_path / "site",
+        contract=lambda s: s["semantic_inputs"][1].update(path="loop"),
+    )
+    (root / "loop").symlink_to("loop")
+    code, report = _build(capsys, stores, root, tmp_path / "out")
+    assert code == 2 and report["typed_failure"] == ERROR + "OUTPUT_PATH_FORBIDDEN"
 
 
 def test_a_second_site_contract_is_refused(capsys, stores, tmp_path) -> None:
@@ -387,7 +443,13 @@ def test_an_edited_site_no_longer_verifies(capsys, stores, tmp_path) -> None:
         ("src/pages/_parts/a.astro", None),
         ("src/pages/style.css", None),
         ("src/components/a.astro", None),
-        ("public/a.html", None),
+        ("src/pages/about/me.markdown", "/about/me"),
+        ("src/pages/index.html.ts", "/"),
+        ("src/pages/.well-known/a.json.ts", "/.well-known/a.json"),
+        ("src/pages/.hidden.astro", None),
+        ("public/a.html", "/a.html"),
+        ("public/a/index.html", "/a"),
+        ("public/a.woff2", None),
     ],
 )
 def test_the_served_path_follows_file_based_routing(path, route) -> None:

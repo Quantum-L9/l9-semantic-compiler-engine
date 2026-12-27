@@ -356,15 +356,26 @@ def _binding_authority(
     return lambda: implementation_authority(authority_lock)
 
 
-def _behavior_gate_arguments(parser: argparse.ArgumentParser) -> None:
-    """The behavior-contract gate of a command that builds a product (docs/adr/0019, 0020)."""
+def _behavior_gate_arguments(
+    parser: argparse.ArgumentParser, *, implementation_ir_v2: bool = False
+) -> None:
+    """The behavior-contract gate of a command that builds a product (docs/adr/0019, 0020).
+
+    *implementation_ir_v2*: the command also takes the ImplementationIR v2 gate (docs/adr/0024).
+    """
+    also = (
+        f", or {IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE} to read only the ImplementationIR v2 "
+        "schema and the target binding from it"
+        if implementation_ir_v2
+        else ""
+    )
     parser.add_argument(
         "--pending-admission-gate",
         default=None,
         help=(
             "read behavior contracts and the bindings that generate behavior from an unadmitted "
-            f"revision; the value must be {BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE}. Output is "
-            "labelled pending admission and claims no operational realization"
+            f"revision; the value must be {BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE}{also}. "
+            "Output is labelled pending admission and claims no operational realization"
         ),
     )
     parser.add_argument(
@@ -686,7 +697,7 @@ def main(argv=None):
             "product kind"
         ),
     )
-    _behavior_gate_arguments(kb)
+    _behavior_gate_arguments(kb, implementation_ir_v2=True)
     _consumed_package_argument(kb)
     rc = sub.add_parser(
         "repo-contracts",
