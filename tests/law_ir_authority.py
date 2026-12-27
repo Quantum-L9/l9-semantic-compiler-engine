@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FOUNDATION = ROOT / "tests" / "fixtures" / "law_ir" / "github-218057b0"
 SOLVER_PROFILE = ROOT / "tests" / "fixtures" / "solver_profile"
 ADMITTED_BINDING_CATALOG = ROOT / "authority/admitted/.github/binding_catalog.yaml"
-BINDING_CATALOG_BLOB = "c9de125b226b4aba92982dfc1494d044b364de61"  # at the current pin; the binding is unchanged since 218057b0
+BINDING_CATALOG_BLOB = "55429e0389fa133fffad213b4896ab1d3d3dd8bd"  # at the current pin; the binding is unchanged since 218057b0
 BINDING_REF = "l9.binding/validation/local-sat-law-ir@1"
 
 # copy -> git blob of its source file at 218057b0

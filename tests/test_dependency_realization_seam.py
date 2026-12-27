@@ -51,7 +51,7 @@ import test_birth_closure as tbc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "semantics.lock.yaml"
-ADMITTED_REVISION = "1a98aa83a5c71492ea8a5746ebea63de0495783b"
+ADMITTED_REVISION = "bd9cf6641f8cd11837c5abce220381539e862227"
 NODE_BINDING = "l9.binding/python-gate-node@1"
 SYNTHETIC = (
     ROOT
@@ -136,21 +136,25 @@ BASE_NODE_SELECTION = {
 # suite files are unchanged (field-diff proof: docs/evidence/authority-pin-v3.63.0/PIN-MOVE.md). Previous values:
 # closure.json c590fd74…, conformance-ir.json b2eee2fe…, fixture-ir.json b58d759a…,
 # cases 66c76c84…, BASE_NODE_MANIFEST sha256:7a18c13d….
+# v3.64.0 pin (docs/adr/0022): 1a98aa83 -> bd9cf664; the same fields differ and nothing else (field-diff
+# proof: docs/evidence/authority-pin-v3.64.0/PIN-MOVE.md). Previous values: closure.json 991da971…,
+# conformance-ir.json e2f857b8…, fixture-ir.json 62aef240…, cases 573e82fb…, BASE_NODE_MANIFEST
+# sha256:9c430fa6….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "991da97108ea3c7a6f08510a4d27f1a8dfbbb1457d04a2a8f55c0de098dbb04d"
+        "601e87f629ef3d46b40f9d3059d95e8867501ae2ef2230b34e2aa1daa7c27e79"
     ),
     "conformance-ir.json": (
-        "e2f857b8ee2f216501c588094ea90d1d6c7c1a7948dd1f7d75c0920b09d45038"
+        "76563760ff127509ffcd4be5ed0cc788158d9a880be5637f1dc8472205e7abf4"
     ),
     "fixture-ir.json": (
-        "62aef2405f4b75c5709d0579847f388f5aabbadf66e89c23f1616587e317a2eb"
+        "405c6db435829c895b96cacfc43a770772c7b5912c8c982d0495fee28a59f4e7"
     ),
     "suite/conftest.py": (
         "0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544"
     ),
     "suite/l9_conformance_cases.json": (
-        "573e82fbf51cc06f43489de77416b252be25c5e9cca8c98933f0e3397fb37b8f"
+        "ef657e117b9e5b2f6d2731ff0e93180852b9f3ef62d01bba93a8e2531ee348c3"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -163,7 +167,7 @@ BASE_NODE_REQUIREMENTS = (
     "9189cf8fe984a388018055e023c8c1f7b0795d4953b9fd6f57196780cb901322"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:9c430fa61aff1314d4c67676e70edec83380ed3ea0296e306ec316d3b25f45db"
+    "sha256:0687ac25a539d3160f7ccfda4e7c2496eb3c98cdf76d12def7d5358cc125860d"
 )
 
 

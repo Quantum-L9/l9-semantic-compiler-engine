@@ -82,6 +82,7 @@ from .product.compiler import (
     _CANONICAL_CATALOG_ROOT,
     _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG,
     ImplementationV2Candidate,
+    ProductBuild,
     _load_authority_lock,
     candidate_implementation_authority,
     check_repo_contracts,
@@ -107,6 +108,7 @@ from .product.compiler import (
     write_product_build,
     write_repo_contracts,
 )
+from .product.consumed_packages import required_capabilities
 from .product.topology_inputs_candidate import candidate_topology_inputs
 from .selfhost.reconcile import reconcile
 
@@ -554,6 +556,7 @@ def main(argv=None):
             "l9.port-obligation-ir/v1, what is placed on a port or adapter, and every residual"
         ),
     )
+    _consumed_package_argument(pb)
     ib = sub.add_parser(
         "implementation-build",
         help="Stage 14: lower the resolved ProductManifest to a validated ImplementationIR",
@@ -684,6 +687,7 @@ def main(argv=None):
         ),
     )
     _behavior_gate_arguments(kb)
+    _consumed_package_argument(kb)
     rc = sub.add_parser(
         "repo-contracts",
         help="Born-repository contracts from declared product inputs (no implementation stage)",
@@ -1033,6 +1037,7 @@ def main(argv=None):
                 contract_catalog_path=args.contract_catalog,
                 authority_root=args.authority_root,
                 topology_inputs=topology_inputs,
+                consumed_packages=args.consumed_package,
             )
             paths = write_product_build(b, args.output_dir)
             if args.pattern_obligations_out is not None:
@@ -1047,6 +1052,7 @@ def main(argv=None):
             # Resolved is not qualified: the mandatory stages that did not pass, and whether the lock
             # gave a stage profile at all (docs/adr/0015).
             "stage_qualification": dict(b.stage_qualification),
+            **_composition(b),
         }
         detail = _unresolved_detail(b, args.repository_spec)
         if detail:
@@ -1555,6 +1561,31 @@ def main(argv=None):
     return 1
 
 
+def _consumed_package_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--consumed-package",
+        action="append",
+        default=[],
+        metavar="DIR",
+        help=(
+            "a package-build <output-dir>/package of a product this one composes with (repeatable). "
+            "It is verified and resolved against relationships.products, capabilities.requires and "
+            "packaging.runtime_dependencies, or refused; the manifest and receipt record its digest"
+        ),
+    )
+
+
+def _composition(build: ProductBuild) -> dict:
+    """What the product requires of others and which compiled package provides it; {} for nothing."""
+    provenance = build.product_manifest["provenance"]
+    consumed = provenance.get("consumed_packages") or []
+    needs = required_capabilities(build.product_topology_ir["payload"], consumed)
+    return {
+        **({"required_capabilities": needs} if needs else {}),
+        **({"consumed_packages": consumed} if consumed else {}),
+    }
+
+
 def _package_build_command(args) -> int:
     """Stages 13-15 for a target binding that declares an installable package (ADR-0013)."""
     out = Path(args.output_dir)
@@ -1589,7 +1620,9 @@ def _package_build_command(args) -> int:
             authority_lock_path=inputs["authority_lock"],
             contract_catalog_path=inputs["contract_catalog"],
             authority_root=args.authority_root,
+            consumed_packages=args.consumed_package,
         )
+        report.update(_composition(product))
         require_public_surface_capabilities(product)
         target_binding, binding_selection = _target_binding(
             args.target_binding,

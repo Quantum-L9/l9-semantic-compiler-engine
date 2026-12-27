@@ -110,6 +110,17 @@ _FIRST_PINNED_BY_ADR_0021 = {
     "implementation_ir_v3.schema.yaml",
     "structural_requirements_ir.schema.yaml",
 }
+_FIRST_PINNED_BY_ADR_0022 = {"service_archetypes.yaml", "website_archetypes.yaml"}
+# What v3.64.0 changed (docs/adr/0022); every older revision keeps its own bytes of them.
+_CHANGED_BY_ADR_0022 = {
+    "authority_model.yaml",
+    "binding_catalog.yaml",
+    "compilation_profiles.yaml",
+    "product_kinds.yaml",
+    "product_topology.schema.yaml",
+    "technology_capabilities.yaml",
+}
+_V3_63 = "1a98aa83a5c71492ea8a5746ebea63de0495783b"
 # The exact 218057b0 commit, root tree and semantics/ tree objects test_product carried until the move to
 # 1a98aa83 (byte-identical, moved here).
 _PIN_GIT_OBJECTS = {
@@ -223,10 +234,13 @@ def _replayed(name: str) -> dict:
 # ── the new pin, by bytes ─────────────────────────────────────────────────────
 
 
-def test_218057b0_is_a_historical_replay_of_exactly_three_catalogs():
+def test_218057b0_is_a_historical_replay_of_the_catalogs_changed_since():
     assert _CANONICAL_AUTHORITY_REVISION != _PIN
     assert _PIN in _PIN_GIT_OBJECTS and _PIN not in _CANONICAL_GIT_OBJECTS
-    assert set(_HISTORICAL_REPLAY_CATALOG_PINS[_PIN]) == _V3_63_OVERRIDES
+    assert (
+        set(_HISTORICAL_REPLAY_CATALOG_PINS[_PIN])
+        == _V3_63_OVERRIDES | _CHANGED_BY_ADR_0022
+    )
     kept = _REPLAY_ROOT / _PIN[:8]
     assert {p.name for p in kept.iterdir()} == _V3_63_OVERRIDES
 
@@ -241,7 +255,9 @@ def test_the_pin_names_the_approved_semantics_tree():
 def test_every_catalog_218057b0_pinned_is_the_blob_218057b0_names():
     at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
     pins = _catalog_pins_for_revision(_PIN)
-    assert set(pins) == set(_CANONICAL_CATALOG_PINS) - _FIRST_PINNED_BY_ADR_0021
+    assert set(pins) == set(_CANONICAL_CATALOG_PINS) - (
+        _FIRST_PINNED_BY_ADR_0021 | _FIRST_PINNED_BY_ADR_0022
+    )
     for name, (artifact_id, blob_sha, semantic_digest) in pins.items():
         _, raw = _catalog_bytes(name, blob_sha)
         assert at_pin[name] == blob_sha, name
@@ -340,9 +356,11 @@ def test_the_v2_contract_is_pinned_and_admits_a_consumer_owned_root():
 
 def test_no_revision_before_this_pin_resolves_the_v2_contract():
     assert set(_REPLAY_UNPINNED_CATALOGS) == set(_HISTORICAL_REPLAY_CATALOG_PINS)
-    assert _REPLAY_UNPINNED_CATALOGS[_PIN] == _FIRST_PINNED_BY_ADR_0021
+    assert _REPLAY_UNPINNED_CATALOGS[_PIN] == (
+        _FIRST_PINNED_BY_ADR_0021 | _FIRST_PINNED_BY_ADR_0022
+    )
     for revision, unpinned in _REPLAY_UNPINNED_CATALOGS.items():
-        if revision == _PIN:
+        if revision in (_PIN, _V3_63):
             continue
         # docs/adr/0015 pins four more sources for the first time at 218057b0, and docs/adr/0017
         # makes two already pinned ones lockable.
@@ -351,6 +369,7 @@ def test_no_revision_before_this_pin_resolves_the_v2_contract():
             *_FIRST_PINNED_BY_ADR_0015,
             *_LOCKABLE_SINCE_ADR_0017,
             *_FIRST_PINNED_BY_ADR_0021,
+            *_FIRST_PINNED_BY_ADR_0022,
         }, revision
         assert unpinned.isdisjoint(_catalog_pins_for_revision(revision)), revision
 
@@ -443,6 +462,7 @@ def test_the_replay_table_names_exactly_the_prior_pins():
         _V3_48,
         _PRIOR,
         _PIN,
+        _V3_63,
     }
 
 

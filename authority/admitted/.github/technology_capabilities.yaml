@@ -137,6 +137,18 @@ technologies:
       - missing_or_blocked_operation_omits_the_target
       - dummy_success_targets_are_forbidden
       - makefile_target_does_not_create_operation_semantics
+  - id: astro
+    class: framework
+    provides:
+      - file_based_page_routes
+      - static_page_prerendering
+    target_roles:
+      - static_site_source_target
+    constraints:
+      - rendering_must_not_invent_semantic_values
+      - framework_does_not_define_site_meaning
+    semantic_ownership:
+      implied: false
   - id: graphiti-mcp
     class: datastore
     provides:

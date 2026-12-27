@@ -894,6 +894,36 @@ bindings:
         probe_id: l9.probe/datastore/document-storage@1
         deployment_profiles: [replica_set]
         status: not_executed
+- id: l9.binding/astro-static-website@1
+  class: target
+  source_ir: implementation_ir
+  target_ir: target_ir
+  target:
+    technology: astro
+    semantic_profile: static_site_source
+  applies_to:
+    product_kind: website
+  maps:
+    publishable_site_artifact: astro_static_site_source
+  realization:
+    status: unknown
+    unknown_code: site_route_and_page_representation_unadmitted
+    unknown_owner: Quantum-L9/.github
+    reason: l9.implementation-ir/v2 has no route, page or content element, so what a site presents has no admitted
+      representation to lower. This binding fixes the one target of a website; it does not claim that a site can be
+      generated from it.
+  rules:
+  - consumes_only_l9_implementation_ir_v2_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate
+  - applies_only_to_a_resolved_manifest_of_product_kind_website_and_every_other_kind_is_refused
+  - selection_is_not_realization_and_no_operational_realization_is_claimed_before_independent_conformance
+  - every_route_page_claim_and_asset_comes_from_product_declared_input_and_none_is_invented
+  - emits_no_request_time_server_execution
+  - emits_no_gate_sdk_transport_gate_registration_or_constellation_runtime_identity
+  - hosting_provider_domain_and_deployment_are_not_selected_by_this_binding
+  - unresolved_contract_port_adapter_or_implementation_ref_fails_closed
+  - generated_artifacts_are_derived_and_never_semantic_authority
+  - existing_target_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
 - id: l9.binding/validation/local-sat-law-ir@1
   class: validation
   family: LocalSATBinding

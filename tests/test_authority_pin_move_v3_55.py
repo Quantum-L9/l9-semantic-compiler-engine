@@ -67,7 +67,9 @@ _88F6_REPLAY = _REPLAY_ROOT / "88f6f96c"
 _OWN_BYTES = {"binding_catalog.yaml", "technology_capabilities.yaml"}
 # 1a98aa83 (v3.63.0) changes these two; 88f6f96c shares the 218057b0 bytes of them.
 _SHARED_BYTES = {"product_topology.schema.yaml", "repository_registry.yaml"}
-_OVERRIDES = _OWN_BYTES | _SHARED_BYTES
+# v3.64.0 (docs/adr/0022) changes these two for the first time since dcd9d009, which keeps the bytes.
+_DCD9_BYTES = {"authority_model.yaml", "product_kinds.yaml"}
+_OVERRIDES = _OWN_BYTES | _SHARED_BYTES | _DCD9_BYTES
 _V3_62 = "218057b03a76f7af51cf51f5cc647831b1de772e"
 _V2_SCHEMA = "implementation_ir_v2.schema.yaml"
 
@@ -202,7 +204,11 @@ def test_the_replay_bytes_are_exactly_the_overridden_catalogs():
         _PIN
     ].items():
         path, raw = _catalog_bytes(name, blob_sha)
-        owner = _88F6_REPLAY.name if name in _OWN_BYTES else _V3_62[:8]
+        owner = (
+            _88F6_REPLAY.name
+            if name in _OWN_BYTES
+            else (_DCD9 if name in _DCD9_BYTES else _V3_62)[:8]
+        )
         assert path.parent.name == owner, name
         assert _git_blob_sha(raw) == blob_sha == at_pin[name], name
         assert blob_sha != _CANONICAL_CATALOG_PINS[name][1], name
@@ -336,4 +342,5 @@ def test_the_replay_table_names_exactly_the_prior_pins():
         _PRIOR,
         _PIN,
         _V3_62,
+        "1a98aa83a5c71492ea8a5746ebea63de0495783b",
     }

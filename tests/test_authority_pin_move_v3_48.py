@@ -297,6 +297,8 @@ def test_the_dcd9d009_replay_is_unchanged():
         "product_topology.schema.yaml",
         "repository_registry.yaml",
         "technology_capabilities.yaml",
+        "authority_model.yaml",
+        "product_kinds.yaml",
     }
     for name, (_, blob_sha, semantic_digest) in overrides.items():
         raw = (_REPLAY_ROOT / "dcd9d009" / name).read_bytes()

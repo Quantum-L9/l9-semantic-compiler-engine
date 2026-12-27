@@ -1,7 +1,8 @@
 # The smallest plan for a hosted Service
 
-Nothing in this plan is started. The Foundation has no product form for a hosted product outside Gate
-(`L9-FND-SERVICE-APPLICATION-01` is a draft), so the compiler adds no kind and no binding of its own.
+Semantic Foundation v3.64.0 admits kind `service`, and the compiler enforces what it requires
+([ADR-0022](../../adr/0022-authority-pin-v3.64.0-and-service-kind.md)). It admits no target binding for it, so nothing is
+generated and the compiler adds none of its own.
 
 ## What already holds
 
@@ -10,17 +11,18 @@ Nothing in this plan is started. The Foundation has no product form for a hosted
   without a binding is refused without an offer of the Gate one
   ([test](../../../tests/test_binding_without_gate_transport.py), with a synthetic kind).
 - Whether a product needs the constellation boundary comes from the admitted kind catalog.
-- The service's decisions need no Service form. They compile today as a dependency package, which the host installs.
+- The service's decisions compile as a dependency package, and the service compiles against that package
+  ([ADR-0023](../../adr/0023-compiled-packages-as-inputs.md)). The compiled package of the core needs no change when the
+  binding comes.
 
 ## Missing semantics (Quantum-L9/.github)
 
-1. The form of a hosted product and its law: who owns the process, and that Gate is a declared participation.
+1. Done in v3.64.0: the kind, its archetype and its law.
 2. One target binding for it: technology, server entrypoint, how a public surface becomes an HTTP route, health and
    readiness, how the host's store and clock are injected. It names its own `ImplementationIR` contract.
-3. Its birth class, repository role and CI consumer kind.
-4. The rule that a generated surface checks its request structure first ([blockers.yaml](blockers.yaml) B03).
+3. Its birth class, repository role and CI consumer kind. l9-ci-core accepts only `node` and `dependency` today.
 
-## Compiler work, after 1 to 3 are admitted
+## Compiler work, after 2 and 3 are admitted
 
 | Work | Reuses | Place |
 |---|---|---|
@@ -38,11 +40,9 @@ A closure for a hosted subject. Version 2 runs a dependency in process, and vers
 
 ## Product work (Advertising-Bot)
 
-1. Own the behavior contract of `advance_effect` and state the reference class (B04, B06).
-2. Implement the 23 host duties; [host-duties.yaml](host-duties.yaml) names what exists for each. Ten have nothing to
-   start from, and `ADS-HOST-LOCK` is the one that decides the store: it needs one transaction over settings,
-   commitments and reservation.
-3. Write the four decisions that generate nothing (B02), or wait for the constructs.
+1. Write the contract by which a caller proves who it is, and name the paths open without it (B14).
+2. Write the real adapters of five ports (B08). [host-duties.yaml](host-duties.yaml) names what exists for each duty.
+   The ledger decides the store: it needs one transaction over settings, commitments and reservation.
 
 The nearest existing structure is l9-feedback-gateway: a hosted Python product with sign-in, durable claims and an
 l9-deploy profile, and without Gate. l9-observability-core gives the event contracts and no exporter. l9-state is a
@@ -50,5 +50,5 @@ Gate Node whose client needs the Gate SDK, so using it makes the service a Gate 
 
 ## Order
 
-.github#461 merged, the compiler's pin moved, the form admitted, then its binding. The compiler's work and the
+The binding is next. The compiler's work and the
 conformance closure can be prepared side by side behind the candidate gate, as the @2 bindings were.

@@ -1,3 +1,5 @@
+# Reuse survey of 2026-12-25. How the service realizes each duty, and which witness holds it, is
+# Advertising-Bot/spec/service/obligations.yaml in l9-wip.
 schema: l9.semantic-compiler.campaign/host-duty-map@1
 source: Quantum-L9/l9-wip@7065a57ab6fdff1af98dc63997b120b5cc462ab1 Advertising-Bot/spec/product/conformance/host-duties.yaml
 # reuse: package = usable as it is, pattern = the approach is proven there but the code cannot be imported

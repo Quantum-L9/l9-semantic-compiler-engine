@@ -329,7 +329,9 @@ def test_node_output_is_byte_deterministic_and_replay_rewrites_nothing(tmp_path)
     assert outputs[0] == outputs[1]
 
 
-@pytest.mark.parametrize("revision", ["current", "218057b0", "88f6f96c", "575ed15e"])
+@pytest.mark.parametrize(
+    "revision", ["current", "1a98aa83", "218057b0", "88f6f96c", "575ed15e"]
+)
 def test_the_node_receipt_names_the_binding_catalog_of_the_locks_revision(
     tmp_path, revision
 ):
@@ -352,7 +354,7 @@ def test_the_node_receipt_names_the_binding_catalog_of_the_locks_revision(
         assert (
             receipt["governing_coordinates"]["authority_revision"]
             .split("@")[1]
-            .startswith("1a98aa83" if revision == "current" else revision)
+            .startswith("bd9cf664" if revision == "current" else revision)
         )
 
 
