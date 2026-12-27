@@ -1,11 +1,12 @@
 # SCE-FULL-PRODUCT-REALIZATION-01: record
 
 **One of Advertising-Bot's five decisions now runs as generated code, and l9-conformance passes it.** The other
-four need constructs the Foundation does not have. Nothing here is admitted, released or merged, and l9-wip#56 is
-unchanged.
+four need constructs the Foundation does not have. Nothing here is released, and l9-wip#56 is unchanged.
 
-**Not finished:** the activation. v3.63.0 (.github#461) is signed and not merged, so the compiler's pin stays on
-v3.62.0 and every candidate route keeps its gate.
+**Activated:** v3.63.0 was admitted and merged on 2026-12-25. The compiler's pin is `1a98aa83`, and generated
+behavior, provider checks and enforcing schemas need no gate ([ADR-0021](../../adr/0021-authority-pin-v3.63.0-and-admitted-generated-behavior.md)).
+The witness below was recorded under the gate; without it the generated module is byte-identical and l9-conformance
+gives the same verdicts.
 
 ## Advertising-Bot
 
@@ -41,5 +42,5 @@ The contract is derived in the scratch copy from the product's own transition ta
 
 ## What is left
 
-[blockers.yaml](blockers.yaml) holds every remaining item with its owner and the evidence that would close it. One
-is the compiler's to do, and it waits for the merge: the pin move (B01).
+[blockers.yaml](blockers.yaml) holds every remaining item with its owner and the evidence that would close it. None
+is the compiler's to do before another admission.

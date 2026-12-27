@@ -64,7 +64,11 @@ _ACBD = "acbd296b0714d83000e4262c737e4aa34ace32d3"
 _DCD9 = "dcd9d0092740756c19ac681d399bd438409bdc52"
 _REPLAY_ROOT = Path("authority/replay")
 _88F6_REPLAY = _REPLAY_ROOT / "88f6f96c"
-_OVERRIDES = {"binding_catalog.yaml", "technology_capabilities.yaml"}
+_OWN_BYTES = {"binding_catalog.yaml", "technology_capabilities.yaml"}
+# 1a98aa83 (v3.63.0) changes these two; 88f6f96c shares the 218057b0 bytes of them.
+_SHARED_BYTES = {"product_topology.schema.yaml", "repository_registry.yaml"}
+_OVERRIDES = _OWN_BYTES | _SHARED_BYTES
+_V3_62 = "218057b03a76f7af51cf51f5cc647831b1de772e"
 _V2_SCHEMA = "implementation_ir_v2.schema.yaml"
 
 # The exact 88f6f96c commit, root tree (e89bfd00) and semantics/ tree (4ab86c40) objects
@@ -168,7 +172,7 @@ def _root_tree(objects: dict, revision: str) -> str:
 # ── 88f6f96c, by bytes ────────────────────────────────────────────────────────
 
 
-def test_88f6f96c_is_a_historical_replay_of_exactly_two_catalogs():
+def test_88f6f96c_is_a_historical_replay_of_exactly_these_catalogs():
     assert _CANONICAL_AUTHORITY_REVISION != _PIN
     assert set(_HISTORICAL_REPLAY_CATALOG_PINS[_PIN]) == _OVERRIDES
     assert _PIN in _PIN_GIT_OBJECTS
@@ -191,13 +195,15 @@ def test_every_catalog_88f6f96c_pinned_is_the_blob_88f6f96c_names():
         assert document["artifact_id"] == artifact_id, name
 
 
-def test_the_replay_bytes_are_exactly_the_two_overridden_catalogs():
+def test_the_replay_bytes_are_exactly_the_overridden_catalogs():
     at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
-    assert {p.name for p in _88F6_REPLAY.iterdir()} == _OVERRIDES
+    assert {p.name for p in _88F6_REPLAY.iterdir()} == _OWN_BYTES
     for name, (_, blob_sha, semantic_digest) in _HISTORICAL_REPLAY_CATALOG_PINS[
         _PIN
     ].items():
-        raw = (_88F6_REPLAY / name).read_bytes()
+        path, raw = _catalog_bytes(name, blob_sha)
+        owner = _88F6_REPLAY.name if name in _OWN_BYTES else _V3_62[:8]
+        assert path.parent.name == owner, name
         assert _git_blob_sha(raw) == blob_sha == at_pin[name], name
         assert blob_sha != _CANONICAL_CATALOG_PINS[name][1], name
         assert digest(load_document_bytes(name, raw).document) == semantic_digest, name
@@ -323,4 +329,11 @@ def test_an_unknown_revision_has_no_pins():
 
 
 def test_the_replay_table_names_exactly_the_prior_pins():
-    assert set(_HISTORICAL_REPLAY_CATALOG_PINS) == {_DCD9, _ACBD, _V3_47, _PRIOR, _PIN}
+    assert set(_HISTORICAL_REPLAY_CATALOG_PINS) == {
+        _DCD9,
+        _ACBD,
+        _V3_47,
+        _PRIOR,
+        _PIN,
+        _V3_62,
+    }

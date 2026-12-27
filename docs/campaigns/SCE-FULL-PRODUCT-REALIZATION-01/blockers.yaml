@@ -3,8 +3,7 @@ campaign: SCE-FULL-PRODUCT-REALIZATION-01
 as_of: 2026-12-25
 coordinates:
   compiler: Quantum-L9/l9-semantic-compiler-engine@c6ca269104df0310c18193bd1d5917b12ea491f1
-  admitted_foundation: Quantum-L9/.github@218057b03a76f7af51cf51f5cc647831b1de772e
-  signed_not_merged_foundation: Quantum-L9/.github@de87d88b757b2f991f5be3a13952cdd7cea77b8c
+  admitted_foundation: Quantum-L9/.github@1a98aa83a5c71492ea8a5746ebea63de0495783b
   advertising_bot: Quantum-L9/l9-wip@7065a57ab6fdff1af98dc63997b120b5cc462ab1
   l9_conformance: Quantum-L9/l9-conformance@f8410be74a
 # obligation_class: 1 representable and compilable, 2 representable but the compiler lacks support,
@@ -12,14 +11,14 @@ coordinates:
 # No obligation of the witness fell into class 2: what the signed grammar can state, the compiler lowered.
 blockers:
 - id: SCE-FPR-B01
-  deficiency: Generated behavior, enforcing schemas and the @2 bindings are reachable only through a pending-admission gate.
-  root_cause: v3.63.0 (.github#461) carries the owner's ADMIT-SUBJECT line but is not merged, so no revision of main holds it and no evidence is recorded.
+  deficiency: Generated behavior, enforcing schemas and the @2 bindings were reachable only through a pending-admission gate.
+  root_cause: v3.63.0 (.github#461) was signed and not merged.
   authoritative_owner: Quantum-L9/.github (the founder admits and merges)
-  existing_implementation: activation/ (the prepared move, rehearsed); tools/authority_convergence.py; docs/evidence/authority-pin-v3.62.0/PIN-MOVE.md
-  required_change: Merge #461, then move the compiler's pin to the merge commit. Three keys change, three schemas are pinned for the first time, v3.62.0 joins the replay pins.
-  acceptance_evidence: A build at the admitted revision without a gate; every specimen byte-identical; v3.62.0 and older locks replay.
-  admission_dependency: .github#461
-  current_disposition: blocked_on_owner. The dry run at de87d88b is convergent with nothing refused.
+  existing_implementation: activation/; tools/authority_convergence.py; the candidate loaders
+  required_change: Done. The pin is 1a98aa83, three catalogs moved, three schemas are pinned for the first time, v3.62.0 replays.
+  acceptance_evidence: docs/evidence/authority-pin-v3.63.0/PIN-MOVE.md; tests/test_admitted_behavior_route.py
+  admission_dependency: .github#461, merged 2026-12-25
+  current_disposition: closed by docs/adr/0021 once this pull request merges
 - id: SCE-FPR-B02
   obligation_class: 5
   deficiency: Four of the five Advertising-Bot decisions generate nothing (171 of 362 recorded calls).
@@ -68,7 +67,7 @@ blockers:
   existing_implementation: evidence/advertising_bot_contracts.py derives advance_effect from EffectTransitions.yaml
   required_change: The owner reviews the derived contract and declares it in the topology.
   acceptance_evidence: package-build of the product itself generates advance_effect.
-  admission_dependency: B01
+  admission_dependency: none
   current_disposition: external. l9-wip#56 is unchanged.
 - id: SCE-FPR-B07
   obligation_class: 5

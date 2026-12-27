@@ -516,8 +516,8 @@ def _lock_at(revision: str, *names: str) -> dict:
     return lock
 
 
-def test_the_derivation_replays_at_a_prior_pin_with_identical_bytes():
-    (replay,) = ppo.REPLAY_REVISIONS
+@pytest.mark.parametrize("replay", sorted(ppo.REPLAY_REVISIONS))
+def test_the_derivation_replays_at_a_prior_pin_with_identical_bytes(replay):
     selection = CASES["witnesses"]["W-STATE"]["selection"]
     current, replayed = _derive(selection), _derive(selection, lock=_lock_at(replay))
     assert current["provenance"].pop("authority_revision") == (

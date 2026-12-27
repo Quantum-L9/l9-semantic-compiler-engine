@@ -154,6 +154,8 @@ def test_the_catalog_pin_revision_follows_the_canonical_pin_and_the_prior_pin_re
 ):
     """v3.62.0 pin (docs/adr/0012): the two catalogs are byte-identical at 88f6f96c and 218057b0.
 
+    v3.63.0 pin (docs/adr/0021): and at 1a98aa83, so both earlier pins replay.
+
     The revision the pins are bound at moved with the canonical pin; a lock coherent at the prior
     pin still loads the same bytes as a historical replay, and no other revision does.
     """
@@ -167,7 +169,8 @@ def test_the_catalog_pin_revision_follows_the_canonical_pin_and_the_prior_pin_re
 
     assert SOLVER_PROFILE_AUTHORITY_REVISION == _CANONICAL_AUTHORITY_REVISION
     assert SOLVER_PROFILE_REPLAY_REVISIONS == {
-        "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+        "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "218057b03a76f7af51cf51f5cc647831b1de772e",
     }
     assert SOLVER_PROFILE_REPLAY_REVISIONS <= set(_HISTORICAL_REPLAY_CATALOG_PINS)
     current = load_pinned_catalogs(_lock_for(tmp_path), tmp_path)

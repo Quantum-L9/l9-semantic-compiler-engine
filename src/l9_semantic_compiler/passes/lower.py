@@ -44,7 +44,7 @@ def lower_to_target_ir(
         raise LoweringUnavailable(str(target))
     resolved_sources = sources or {"$root": semantic_ir.payload}
     if target == ENFORCING_JSON_SCHEMA_TARGET:
-        # json-schema-2020-12@2 (candidate, ADR-0018): the catalog entry states the keywords.
+        # json-schema-2020-12@2 (ADR-0018, admitted by v3.63.0): the catalog entry states the keywords.
         payload = lower_structural_requirements(
             semantic_ir.payload, bindings[-1]["catalog_entry"]
         )

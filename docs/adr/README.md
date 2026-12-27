@@ -21,3 +21,4 @@
 | [0018](0018-enforcing-json-schema.md) | JSON Schemas that enforce their contract | Proposed |
 | [0019](0019-generated-behavior-for-gate-nodes.md) | Generated behavior for Gate Nodes, behind a pending-admission gate | Proposed |
 | [0020](0020-generated-behavior-for-dependency-packages.md) | Generated behavior for Dependency packages, behind the same gate | Proposed |
+| [0021](0021-authority-pin-v3.63.0-and-admitted-generated-behavior.md) | Authority pin at Semantic Foundation v3.63.0, and generated behavior without a gate | Proposed |

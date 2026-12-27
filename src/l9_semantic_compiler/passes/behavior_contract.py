@@ -1,7 +1,7 @@
 """Read and check one ``l9.behavior-contract/v1`` document, and decide whether it supports generable.
 
-The grammar and its meaning are ``l9.schema/behavior-contract@1`` (Quantum-L9/.github, a candidate this
-compiler reads only under its named pending-admission gate). A document is product semantics: this
+The grammar and its meaning are ``l9.schema/behavior-contract@1`` (Quantum-L9/.github, admitted by
+v3.63.0; docs/adr/0021). A document is product semantics: this
 module never derives, completes or repairs one.
 
 * :func:`load_behavior_document` turns exact bytes into one JSON-shaped mapping. Duplicate keys,

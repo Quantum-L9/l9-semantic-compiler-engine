@@ -51,7 +51,7 @@ from l9_semantic_compiler.product.compiler import target_contract_index
 
 _SPECIMEN = Path(__file__).parent / "specimens" / "content-to-record"
 
-_AUTHORITY_REVISION = "218057b03a76f7af51cf51f5cc647831b1de772e"
+_AUTHORITY_REVISION = "1a98aa83a5c71492ea8a5746ebea63de0495783b"
 
 # The pack's own declared unknowns (product-topology `unknowns.material` + repository-spec +
 # workflow-spec). Every one of these is an owner action, not a compiler defect.

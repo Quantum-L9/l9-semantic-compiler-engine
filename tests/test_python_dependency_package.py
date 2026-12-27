@@ -272,10 +272,10 @@ def test_the_synthetic_ir_has_the_admitted_v2_shape():
     assert schema_violations(_ir(), yaml.safe_load(pinned)) == []
 
 
-def test_the_admitted_binding_declares_this_lowering_and_no_node_binding_does():
+def test_the_dependency_bindings_declare_this_lowering_and_no_node_binding_does():
     assert pd.applies(BINDING)
     others = [b["id"] for b in CATALOG["bindings"] if pd.applies(b)]
-    assert others == [BINDING_ID]
+    assert others == [BINDING_ID, "l9.binding/python-dependency-package@2"]
     assert not pd.applies(None)
 
 

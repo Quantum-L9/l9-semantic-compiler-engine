@@ -1,13 +1,13 @@
 # Which coordinates of the assumed-admitted bundle Quantum-L9/.github now carries, and which are
 # still assumed (docs/adr/0015). A record, not a source: no compiler path reads it, and it changes no
 # behavior. tests/test_sce_br01_authority_activation.py checks it against the bundle bytes and the
-# real 218057b0 tree; `tools/authority_convergence.py` recomputes the file part (`assumed_bundle`)
+# real 1a98aa83 tree; `tools/authority_convergence.py` recomputes the file part (`assumed_bundle`)
 # for any revision.
 schema: l9.semantic-compiler.bundle-admission-state/v1
 authority:
   repository: Quantum-L9/.github
-  revision: 218057b03a76f7af51cf51f5cc647831b1de772e
-  release: v3.62.0
+  revision: 1a98aa83a5c71492ea8a5746ebea63de0495783b
+  release: v3.63.0
 # Byte-identical to the admitted file of the same name. Nothing about them is assumed any more.
 admitted_byte_identical:
 - file: semantics/workflow_calculus.yaml

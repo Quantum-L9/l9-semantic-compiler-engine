@@ -82,4 +82,4 @@ projection-metadata artifact, and neither workflow projection binding, Quantum-L
 so they stay assumed through this bundle: typed Unknowns owned by Quantum-L9/.github, never
 claimed admitted. Evidence: `docs/evidence/state-first/SCE-REPIN.md`.
 
-`ADMISSION_STATE.yaml` lists, per coordinate, what `218057b0` (v3.62.0) carries and what stays assumed.
+`ADMISSION_STATE.yaml` lists, per coordinate, what `1a98aa83` (v3.63.0) carries and what stays assumed.

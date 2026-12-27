@@ -85,5 +85,9 @@ at `Quantum-L9/.github@218057b0`: `product-lock` now also writes the two stage-p
 other four documents are byte-identical to the previous record. Lane C3 (`docs/adr/0017`) re-recorded
 the same file again, for the three files of the pattern-derivation group, with the same result.
 
+The v3.63.0 pin (`docs/adr/0021`) re-recorded `semantics.lock.yaml` and `product-manifest.yaml` at
+`Quantum-L9/.github@1a98aa83`: only revision fields, re-vendored catalog digests and digests derived from them.
+The three IR documents are byte-identical.
+
 The test regenerates everything from the source files; it does not read `compiled/`. The directory
 is kept so the compiled node can be inspected without running the compiler.
