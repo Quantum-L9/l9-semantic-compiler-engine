@@ -24,3 +24,4 @@
 | [0021](0021-authority-pin-v3.63.0-and-admitted-generated-behavior.md) | Authority pin at Semantic Foundation v3.63.0, and generated behavior without a gate | Proposed |
 | [0022](0022-authority-pin-v3.64.0-and-service-kind.md) | Authority pin at Semantic Foundation v3.64.0, and what a Service must declare | Proposed |
 | [0023](0023-compiled-packages-as-inputs.md) | A product compiles against the compiled package of another | Proposed |
+| [0024](0024-static-site-stage.md) | A website compiles to its complete static site source | Proposed |

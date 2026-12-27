@@ -1,0 +1,6 @@
+schema: l9.semantic-spec/v1
+id: example.site-facts/harbor
+revision: example.site-facts/harbor@1
+body:
+  name: Harbor
+  host: harbor.invalid

@@ -1,0 +1,1 @@
+export const GET = () => new Response("Host: <<l9:host>>\n");
