@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.25.0 - 2026-12-27
+
+Release notes: `docs/release/v0.25.0/RELEASE-NOTES.md`.
+
+Authority revision: `Quantum-L9/.github@bd9cf6641f8cd11837c5abce220381539e862227`
+
+This is a minor release. The canonical authority pin moves from `218057b0` (Semantic Foundation
+v3.62.0) to the revision above (v3.64.0, admitted; #247 and #248, ADR-0021 and ADR-0022). A compiled
+package can be the input of another build, and a website compiles to its site source. Released through
+Core's release engine from this dated section.
+
+Consumer-visible changes:
+
+- Defects the compiler owned (#245). Generated files of well-formed products do not change.
+  - A ProductTopology, RepositorySpec or WorkflowSpec that states a mapping key twice is refused
+    (`INVALID_SPEC`, with the key and its line). The parser kept the last value in silence. A law
+    source, fixture-case document or harness surface that does so is refused with
+    `law_source_repeats_a_key` or `product_file_repeats_a_key`.
+  - `interfaces`, `ports`, `providers`, `state` or `build` stated as null reads as left out, as the
+    pinned topology schema admits. It was refused.
+  - An inline entry of `requirements.hard_constraints` is written into the architecture document. It
+    used to hide the whole list as "declares no".
+  - The enforcing JSON Schema self-check compares required fields and closed objects for every object
+    before its budgeted search. Generated assignments with long names are laid out as `ruff format`
+    lays them out.
+  - Stage 9 and 10 evidence says how many entries were judged. An adapter without `adapter_ref` keeps
+    Stage 11 `unknown`. `node-build` reports `residual_obligations`, as `package-build` does.
+- The text of Semantic Foundation v3.63.0 (#245).
+  - A structural-requirements document whose text states a key twice, has a plain scalar with two
+    readings, an explicit tag, a byte order mark or a raw YAML 1.1 line break is refused under the
+    rule of the schema.
+  - `capability_port_unidentified` and `pattern_role_holder_unidentified` name a port or adapter
+    without its ref that declares capabilities or pattern roles. Such an entry was dropped in silence.
+  - `principal_ref` is absent when the actor equals the organization, which the Gate SDK fills in.
+  - An inbound obligation with an `implementation_ref` is ambiguous only where the binding generates
+    it, so a bound inbound adapter of a Dependency stays bound.
+  - An external effect settled by its own operation, and two public surfaces with one NFKC form, are
+    refused under their own rules.
+- Authority pin v3.63.0 (#247, ADR-0021).
+  - A product that names `python-dependency-package@2` or `python-gate-node@2` and owns behavior
+    contracts gets generated code without a gate. It derives its lock again first. Nothing changes
+    for any other product.
+  - A product that declares provider inputs or pattern roles has them judged. An incompatible
+    provider blocks it.
+  - `compile --authority-root` compiles an enforcing JSON Schema from
+    `l9.structural-requirements-ir/v1`.
+- Authority pin v3.64.0 (#248, ADR-0022).
+  - With `--authority-root`, a lock derived at `218057b0` or earlier is not verified and the product
+    is unresolved. A consumer derives its lock again with `product-lock`. Without `--authority-root`,
+    a lock coherent at an earlier pin still replays with the output it had.
+  - A product may be of kind `service` or `website`. A Service that names no entry mode, or no
+    authentication contract listed under `contracts`, stays unresolved, and the report names the
+    field. No admitted target binding builds a Service yet.
+- Compiled packages as inputs (#248, ADR-0023).
+  - `product-build` and `package-build` take `--consumed-package <dir>`. The provider is resolved
+    against the consumer's own declarations or refused, and the consumer's manifest and receipt name
+    its digest.
+  - `verify_package_build(..., consumed_packages=[...])` refuses a package compiled against another
+    build of its provider.
+- Websites (#250, ADR-0024): `package-build` compiles a product of kind `website` to its complete
+  static site source, from one site realization contract the product binds by digest.
+  - Each semantic input, template and asset is read at its declared digest, and the artifact manifest
+    says which inputs each file was read from. A served page no route declares is refused, and so is a
+    route no file serves.
+  - The binding it implements, `l9.binding/astro-static-website@2`, is a Foundation candidate and not
+    admitted. It is read only under `--pending-admission-gate`, and the output is labelled
+    `pending_admission` and `built_unrealized`. The compiler does not build or qualify the site.
+  - A symlink loop among the site's inputs is refused as `OUTPUT_PATH_FORBIDDEN` on every supported
+    Python. On 3.13 it was refused as `UNRESOLVED_REFERENCE`.
+- Node deployment (#251): the l9-deploy schemas are pinned at `91104d0f`. Their patterns refuse a
+  value that ends in a line feed. Four additions are optional: `operations`, `autonomy`, the backup
+  `restore_command` and host prerequisites.
+
+Maintainer changes:
+
+- `ruff` leaves Markdown under `docs/` out of `make check` (#244).
+- #249 brought #246, #247 and #248 to `main`. #246 is documentation.
+
 ## 0.24.0 - 2026-12-24
 
 Release notes: `docs/release/v0.24.0/RELEASE-NOTES.md`.

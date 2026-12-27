@@ -60,7 +60,7 @@ capabilities:
     - urn:l9:content-to-record:CreateResult:1.0
   requires: []
 compiler:
-  compiler_version: 0.24.0
+  compiler_version: 0.25.0
   profile_digest: sha256:5b7c59d322be8bb9987625fbfd6b7d566b1f115454467d1e682cf576ee9e1aab
   profile_ref: l9.compilation/product-build@1
 compiler_contracts:
@@ -146,7 +146,7 @@ lifecycle:
   - superseded
   - retired
   family_ref: product_topology
-manifest_digest: sha256:5406b75da97223f443010fc30adf7d8852b55fa3bdfb400dd67f8e4ab5334b08
+manifest_digest: sha256:b4f48e8017287c95b6c10506ca54ce153787698bb83debe3ac4d32c3d82a8ea9
 ports:
   inbound:
   - capability_ref: l9.capability/content-to-record
