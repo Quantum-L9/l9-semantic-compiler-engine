@@ -8,6 +8,7 @@ l9-conformance.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -154,6 +155,67 @@ def test_a_product_without_a_field_for_consumed_packages_refuses_one(
     )
     assert code == 2
     assert ("inputs", "consumed_package_not_expressible") in _codes(report)
+
+
+def test_a_product_that_needs_no_closure_refuses_one_too(tmp_path, built, capsys):
+    """Refused before the path is read: one that does not exist was accepted in silence."""
+
+    def not_required(t: dict[str, Any]) -> None:
+        t["conformance"]["final_conformance_required"] = False
+
+    product = sdp.write_product(tmp_path / "p", built["store"], topology=not_required)
+    code, report = _close(capsys, product, built["store"], tmp_path / "plain")
+    assert (code, report["status"]) == (0, "conformance_not_required")
+    for given in (built["package"], tmp_path / "absent"):
+        out = tmp_path / f"out-{given.name}"
+        code, report = _close(capsys, product, built["store"], out, given)
+        assert code == 2
+        assert _codes(report) == {("inputs", "consumed_package_not_expressible")}
+        assert not (out / "birth-requirements.json").exists()
+
+
+def test_a_required_capability_without_a_package_is_reported(built, tmp_path, capsys):
+    """Built without its provider: the closure names none, and the report says what is missing."""
+    code, report = _close(capsys, built["consumer"], built["store"], tmp_path / "alone")
+    assert code == 0, report
+    needs = {"capability_ref": scp.CAPABILITY, "provided_by": None}
+    assert report["required_capabilities"] == [needs]
+    assert "consumed_packages" not in report
+
+    code, report = _close(
+        capsys, built["consumer"], built["store"], tmp_path / "with", built["package"]
+    )
+    assert code == 0, report
+    assert report["required_capabilities"] == [{**needs, "provided_by": scp.PROVIDER}]
+
+
+@pytest.mark.parametrize("command", ["birth-closure", "package-build"])
+@pytest.mark.parametrize(
+    ("package", "output"),
+    [
+        ("out/{stage}/package", "out"),  # the output holds the package
+        ("out/{stage}", "out"),  # the output is the package
+        ("given", "given"),  # the output lies in the package
+    ],
+)
+def test_output_that_meets_a_consumed_package_leaves_it_alone(
+    built, tmp_path, capsys, command, package, output
+):
+    stage = {"birth-closure": "conformance", "package-build": "package"}[command]
+    held = tmp_path / package.format(stage=stage)
+    shutil.copytree(built["package"], held)
+    before = _files(held)
+    capsys.readouterr()
+    code = main(
+        scp.arguments(
+            command, built["consumer"], built["store"], tmp_path / output, (held,)
+        )
+    )
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert code == 2
+    assert report["typed_failure"] == "OUTPUT_PATH_FORBIDDEN"
+    assert stage in report["diagnostics"]["meets_source_root"]
+    assert _files(held) == before
 
 
 # ── a compiled module is not replaced by product source ──────────────────────

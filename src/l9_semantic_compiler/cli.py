@@ -82,7 +82,6 @@ from .product.compiler import (
     _CANONICAL_CATALOG_ROOT,
     _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG,
     ImplementationV2Candidate,
-    ProductBuild,
     _load_authority_lock,
     candidate_implementation_authority,
     check_repo_contracts,
@@ -277,12 +276,17 @@ def _claim_output(
     }
     if args.authority_root:
         inputs.add(Path(args.authority_root).resolve())
+    # A consumed package is read whole: output must neither hold it nor be written into it.
+    packages = {
+        Path(package).resolve() for package in getattr(args, "consumed_package", ())
+    }
+    inputs |= packages
     met = []
     for name, clear in stages.items():
         stage = (out / name).resolve()
         if any(
             stage == source or source in stage.parents or stage in source.parents
-            for source in sources
+            for source in sources | packages
         ) or any(stage == held or stage in held.parents for held in inputs):
             met.append(name)
         elif clear is not None:
@@ -1064,7 +1068,9 @@ def main(argv=None):
             # Resolved is not qualified: the mandatory stages that did not pass, and whether the lock
             # gave a stage profile at all (docs/adr/0015).
             "stage_qualification": dict(b.stage_qualification),
-            **_composition(b),
+            **_composition(
+                b.product_manifest["provenance"], b.product_topology_ir["payload"]
+            ),
         }
         detail = _unresolved_detail(b, args.repository_spec)
         if detail:
@@ -1432,6 +1438,12 @@ def main(argv=None):
                     ],
                     "birth_ready": requirements.get("birth_ready"),
                     "files": written,
+                    # A capability no given package provides is reported, never assumed (docs/adr/0023).
+                    **(
+                        _composition(closure.package.manifest, topology)
+                        if closure.package is not None
+                        else {}
+                    ),
                 },
                 sort_keys=True,
             )
@@ -1588,11 +1600,13 @@ def _consumed_package_argument(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _composition(build: ProductBuild) -> dict:
-    """What the product requires of others and which compiled package provides it; {} for nothing."""
-    provenance = build.product_manifest["provenance"]
-    consumed = provenance.get("consumed_packages") or []
-    needs = required_capabilities(build.product_topology_ir["payload"], consumed)
+def _composition(manifest: Mapping[str, Any], topology: Mapping[str, Any]) -> dict:
+    """What the product requires of others and which compiled package provides it; {} for nothing.
+
+    *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest.
+    """
+    consumed = manifest.get("consumed_packages") or []
+    needs = required_capabilities(topology, consumed)
     return {
         **({"required_capabilities": needs} if needs else {}),
         **({"consumed_packages": consumed} if consumed else {}),
@@ -1644,7 +1658,12 @@ def _package_build_command(args) -> int:
             authority_root=args.authority_root,
             consumed_packages=args.consumed_package,
         )
-        report.update(_composition(product))
+        report.update(
+            _composition(
+                product.product_manifest["provenance"],
+                product.product_topology_ir["payload"],
+            )
+        )
         require_public_surface_capabilities(product)
         target_binding, binding_selection = _target_binding(
             args.target_binding,

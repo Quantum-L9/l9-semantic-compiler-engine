@@ -28,7 +28,11 @@ handoff (`docs/campaigns/CONF-COMPOSED-PRODUCT-01/COMPILER-HANDOFF.md`). It succ
    | `consumed_package_needs_another_package` | a consumed package was compiled against a package this product does not consume under the same record |
    | `consumed_package_is_also_product_source` | the product ships under the import name of a package it consumes |
    | `product_source_shadows_a_compiled_module` | a product file is imported under a compiled module's name |
-   | `consumed_package_not_expressible` | the product gets no closure that has a field for one |
+   | `consumed_package_not_expressible` | the product gets no closure that has a field for one, or no closure at all |
+
+   Output that would hold a consumed package, or be written into one, is refused before anything is cleared.
+   A required capability that no given package provides is not refused: the command reports it with
+   `provided_by: null`, as `package-build` does (ADR-0023, point 5), and the closure names no package for it.
 
 4. **`authority_status: admitted` is stated only for an admitted build.** All of these must hold: the lock's verified
    bytes are at the release `resources/conformance/ADMITTED_RELEASE.yaml` records, no candidate was read, and the
