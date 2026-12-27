@@ -17,6 +17,7 @@ conformance. No claim, page, asset or default value originates here.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -134,6 +135,9 @@ def _confined(root: Path, declared: Any, what: Mapping[str, Any]) -> Path:
     if isinstance(declared, str) and declared and not Path(declared).is_absolute():
         try:
             resolved = (root / declared).resolve()
+            # Python 3.13 no longer raises from resolve() for a symlink loop; looking at it does.
+            with suppress(FileNotFoundError, NotADirectoryError):
+                resolved.stat()
         except (OSError, RuntimeError, ValueError):  # a symlink loop, or no path at all
             resolved = root
         if root in resolved.parents:

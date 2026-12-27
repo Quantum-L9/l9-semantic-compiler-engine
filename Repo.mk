@@ -137,6 +137,8 @@ REPO_TEST_SLOW += tests/test_schema_synthesis_binding.py
 REPO_TEST_SLOW += tests/test_schema_synthesis_diagnostic.py
 # Expense, 19.9 s: synthesis suite: synthesis prototype end to end.
 REPO_TEST_SLOW += tests/test_schema_synthesis_end_to_end.py
+# Expense, 60 s: website package-build through the CLI, one site compile per case.
+REPO_TEST_SLOW += tests/test_static_site.py
 # External runtime: needs an l9-state checkout (L9_STATE_SOURCE), its interpreter and mongod; the repository's most expensive test when provisioned (skips without it, 1.7 s).
 REPO_TEST_SLOW += tests/test_state_runtime_acceptance.py
 # Expense, 55.1 s: gated topology inputs: one l9-state product compile per declared provider or role case.

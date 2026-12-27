@@ -35,6 +35,9 @@ Two consumers pin the released compiler and need what `main` holds:
 | #250 | `package-build` compiles a website to its static site source, under the pending-admission gate. |
 | #251 | The l9-deploy schemas that refuse a trailing line feed. |
 
+This release's own pull request changes one line of behaviour: on Python 3.13 a symlink loop among a
+site's inputs was refused under another error code than on 3.11 and 3.12, and now is not.
+
 #249 brought #246 (documentation), #247 and #248 to `main`. #244 changes `make check` only.
 
 ## 3. What is not admitted

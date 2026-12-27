@@ -67,6 +67,8 @@ Consumer-visible changes:
   - The binding it implements, `l9.binding/astro-static-website@2`, is a Foundation candidate and not
     admitted. It is read only under `--pending-admission-gate`, and the output is labelled
     `pending_admission` and `built_unrealized`. The compiler does not build or qualify the site.
+  - A symlink loop among the site's inputs is refused as `OUTPUT_PATH_FORBIDDEN` on every supported
+    Python. On 3.13 it was refused as `UNRESOLVED_REFERENCE`.
 - Node deployment (#251): the l9-deploy schemas are pinned at `91104d0f`. Their patterns refuse a
   value that ends in a line feed. Four additions are optional: `operations`, `autonomy`, the backup
   `restore_command` and host prerequisites.
