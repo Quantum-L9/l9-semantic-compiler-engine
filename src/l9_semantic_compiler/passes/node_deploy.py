@@ -54,7 +54,7 @@ CANDIDATE = "candidate_not_admitted"
 # ─────────────────────────────────────────────────────────────────────────────
 
 DEPLOY_SCHEMA_OWNER = "Quantum-L9/l9-deploy"
-DEPLOY_SCHEMA_REVISION = "6a9573145619d4febc7e3337e543903d8b9f60aa"
+DEPLOY_SCHEMA_REVISION = "91104d0fdc668a3f81a759664efd0f831b16e2f4"
 _RESOURCE_PACKAGE = "l9_semantic_compiler.resources"
 _RESOURCE_DIR = "l9_deploy"
 # resource name -> (owner path, $id, git blob sha1, sha256 of the raw bytes)
@@ -62,14 +62,14 @@ DEPLOY_SCHEMA_PINS: dict[str, tuple[str, str, str, str]] = {
     "deployment-profile.v2.schema.json": (
         "schemas/v2/deployment-profile.schema.json",
         "https://schemas.quantum-l9.invalid/l9/deployment-profile/v2",
-        "1f78b18147c8fa6a0c1e7d233e30c076a726761d",
-        "e69f7146a8035b9e8e000f4cb41726ebd8c9b218f99d66feb947f90662d4d14f",
+        "90a2c05a29b51a680dc2ef2625f3678fc8cad58d",
+        "ffefa9e7c8e95bb72461ca320498d34358bd0fea144d44314558aa136ad9c810",
     ),
     "health-probe.v1.schema.json": (
         "schemas/v1/health-probe.schema.json",
         "https://schemas.quantum-l9.invalid/l9/health-probe/v1",
-        "2999b848001f19140d99650a0f9a78cbdb1cb053",
-        "72d94cccb68a23c5bb48e6e5e13c7553a01109334847fde471890ff0e6b20900",
+        "3e42a770dfefef6e578960d75454a4d0e581ef7a",
+        "7e248a69c7c1fd3dd628aec308ba4eebf2c67024fce5759396ff6de5063a7e14",
     ),
 }
 _PROFILE_RESOURCE = "deployment-profile.v2.schema.json"
