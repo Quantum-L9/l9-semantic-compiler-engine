@@ -44,6 +44,7 @@ import yaml
 
 from ..engine.canonical import digest
 from ..engine.errors import SemanticCompilerError
+from ..engine.loader import yaml_repeated_key
 from .declared_sources import resolve_declared_source
 from .fixture_ir import FIXTURE_IR_SCHEMA as FIXTURE_IR_SCHEMA_V1
 
@@ -266,6 +267,16 @@ def _verify_law(
                 "law_source_unparsable",
                 f"{where}.source",
                 f"{resolved.path} is not parsable YAML: {type(exc).__name__}",
+            )
+        ]
+    repeated = yaml_repeated_key(resolved.content)
+    if repeated is not None:
+        return None, [
+            Refusal(
+                "law_source_repeats_a_key",
+                f"{where}.source",
+                f"line {repeated[1]} of {resolved.path} states the mapping key"
+                f" {repeated[0]!r} a second time",
             )
         ]
     refusals: list[Refusal] = []

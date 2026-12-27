@@ -16,10 +16,11 @@ which already carried the authored subject and none of those edits.
   pre-edit subject.
 * ``test_projection_*`` pass today: the compiler accepts the projection, and the citing contract
   is in it, so the witness below cannot pass vacuously.
-* ``test_witness_*`` is a strict expected failure until lane P2 (computed closure) lands. Its
-  only admissible failure is ``MembershipClosureGap`` at the named closure assertion. Any other
-  error is a real failure. When P2 lands, the strict marker turns the unexpected pass into a
-  failure, and the marker must then be removed (removal trigger: P2 merge).
+* ``test_witness_*`` is a strict expected failure of a frozen historical profile. Computed closure
+  (lane P2) landed and is admitted for other profiles only (``MEMBERSHIP_CLOSURE_ADMISSION`` in
+  ``passes/projection.py``); ``l9.projection/contracts-conformance@1`` is immutable and enumerates its
+  invariants. Its only admissible failure is ``MembershipClosureGap`` at the named closure assertion;
+  any other error is a real failure. Owner of a successor profile: ``Quantum-L9/.github``.
 """
 
 from __future__ import annotations
@@ -251,10 +252,10 @@ def test_projection_carries_the_citing_contract(
     strict=True,
     raises=MembershipClosureGap,
     reason=(
-        "SCU lane P2 (computed closure) not landed: the compiler projects the enumerated invariant "
-        "list of l9.projection/contracts-conformance@1 verbatim, so "
-        "test_witness_projected_invariants_close_over_projected_contracts raises "
-        "MembershipClosureGap(['L9-AUDIT-001']); remove this marker when P2 merges"
+        "l9.projection/contracts-conformance@1 is frozen and enumerates its invariants, so the "
+        "compiler projects them verbatim and leaves out L9-AUDIT-001, which its contracts cite. "
+        "Computed closure is admitted for other profiles only. Remove this marker with this test "
+        "when a successor profile (Quantum-L9/.github) replaces the witness"
     ),
 )
 def test_witness_projected_invariants_close_over_projected_contracts(

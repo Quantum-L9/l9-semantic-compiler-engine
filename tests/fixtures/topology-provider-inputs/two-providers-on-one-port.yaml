@@ -85,3 +85,13 @@ negative:
   expect:
     entries: [{result: semantically_compatible}, {result: incompatible_until_resolved}]
     substitutable: []
+- id: an_entry_with_an_invalid_input_has_no_result_and_the_other_keeps_its_own
+  set: {bindings.provider_bindings.1.server_version: 7.1}
+  others_stay_compatible: true
+  falsifies: [server_version_invalid]
+  expect:
+    refusals: [server_version_invalid]
+    entries:
+    - {adapter_ref: 'urn:fixture:adapter:Alpha:1.0', result: semantically_compatible, invalid: []}
+    - {adapter_ref: 'urn:fixture:adapter:Beta:1.0', result: null, invalid: [server_version_invalid]}
+    substitutable: []

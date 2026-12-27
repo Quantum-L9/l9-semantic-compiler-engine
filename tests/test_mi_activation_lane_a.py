@@ -594,3 +594,37 @@ def test_compile_product_carries_15_stage_verdicts_and_leaves_the_manifest_uncha
     # Verdicts are evidence beside the build, never manifest content.
     assert "stage_verdicts" not in build.product_manifest
     assert "validator_or_solver_ref" not in yaml.safe_dump(build.product_manifest)
+
+
+def _judged(counts):
+    from l9_semantic_compiler.product.stage_validation import judge_product_build
+
+    registry = build_registry(*_docs())
+    verdicts = judge_product_build(
+        registry, gate=_all_true_gate(), conformance_record={}, counts=counts
+    )
+    return {v.stage_id: v for v in verdicts}
+
+
+def test_a_pass_over_nothing_says_that_nothing_was_judged():
+    """The result domain has no ``not_applicable``, so the evidence tells the two passes apart."""
+    empty = _judged({"ports": 0, "adapters": 0, "selected_patterns": 0})
+    assert empty["ports"].result == PASS
+    assert empty["ports"].evidence["judged"] == {"ports": 0, "adapters": 0}
+    assert empty["architecture"].evidence["judged"] == {"selected_patterns": 0}
+    assert "judged" not in empty["product_topology"].evidence
+    assert "judged" not in _judged(None)["ports"].evidence
+
+
+def test_a_build_counts_what_its_topology_gave_each_stage():
+    from l9_semantic_compiler.product.compiler import compile_product
+
+    build = compile_product()
+    judged = {v.stage_id: v.evidence.get("judged") for v in build.stage_verdicts}
+    topology = yaml.safe_load((ROOT / "product-topology.yaml").read_text())
+    groups = topology["ports"]
+    assert judged["ports"]["ports"] == sum(
+        len(groups.get(g) or []) for g in ("inbound", "outbound", "extension")
+    )
+    residual = build.pattern_obligations["residual_obligations"]
+    assert judged["architecture"]["residual_obligations"] == len(residual) > 0

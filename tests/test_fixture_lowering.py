@@ -374,6 +374,16 @@ def test_an_unverifiable_law_source_is_refused(tmp_path, law_source, coordinate,
     assert code in {r.code for r in lowering.refusals}
 
 
+def test_a_law_source_that_states_a_key_twice_is_refused(tmp_path):
+    """The parser keeps the last statement, so the digest would bind a law nobody reads as written."""
+    repository, root = _repo(tmp_path)
+    path = tmp_path / LAW_FILE
+    path.write_bytes(path.read_bytes() + b"revision: urn:example:rev:1\n")
+    lowering = _lower(tmp_path, _document(tmp_path), repository, root)
+    assert lowering.fixture_ir is None
+    assert "law_source_repeats_a_key" in {r.code for r in lowering.refusals}
+
+
 def test_a_restated_statement_is_never_trusted(tmp_path):
     repository, root = _repo(tmp_path)
     document = _document(tmp_path)

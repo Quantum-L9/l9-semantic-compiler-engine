@@ -4,6 +4,7 @@ synthetic_providers:
   technologies:
   - {id: fixture-alpha, class: datastore, provides: [], target_roles: []}
   - {id: fixture-beta, class: datastore, provides: [], target_roles: []}
+  - {id: fixture-gamma, class: datastore, provides: [], target_roles: []}
   bindings:
   - id: l9.binding/provider/fixture-alpha@1
     class: provider
@@ -20,6 +21,12 @@ synthetic_providers:
       unique_key: *anywhere
       change_notifications: {status: not_provided, citations: *cited}
       serializable_isolation: {status: unknown}
+  - id: l9.binding/provider/fixture-gamma@1
+    class: provider
+    provider: {technology: fixture-gamma}
+    server_version_range: {min_inclusive: '2.0.0', max_exclusive: '3'}
+    deployment_profiles: [replica_set]
+    facts: {transactions: *replicated, conditional_updates: *anywhere, unique_key: *anywhere}
 topology:
   ports:
     outbound:
@@ -100,6 +107,32 @@ positive:
   - <<: *receipt
     provider_server_version: '2.5'
   expect: {entries: [{result: semantically_compatible}]}
+- id: a_bare_major_version_at_the_lower_bound_is_inside
+  set: {bindings.provider_bindings.0.server_version: '2'}
+  expect: {refusals: [], entries: [{result: semantically_compatible}]}
+- id: a_version_shorter_than_the_lower_bound_is_the_same_line
+  set: &gamma
+    bindings.provider_bindings.0.provider_binding_ref: l9.binding/provider/fixture-gamma@1
+    bindings.provider_bindings.0.server_version: '2.0'
+    adapters.provider.0.provider: fixture-gamma
+    providers.allowed: [fixture-gamma]
+  expect: {refusals: [], entries: [{result: semantically_compatible}]}
+- id: a_receipt_for_the_same_line_qualifies_a_bare_major_version
+  set:
+    ports.outbound.0.required_capabilities: [transactions]
+    bindings.provider_bindings.0.server_version: '2'
+  receipts:
+  - <<: *receipt
+    provider_server_version: '2.0'
+  expect: {entries: [{result: runtime_qualified}]}
+- id: a_receipt_and_a_line_written_alike_still_match
+  set:
+    ports.outbound.0.required_capabilities: [transactions]
+    bindings.provider_bindings.0.server_version: '2'
+  receipts:
+  - <<: *receipt
+    provider_server_version: '2'
+  expect: {entries: [{result: runtime_qualified}]}
 negative:
 - id: each_port_of_one_adapter_is_judged_against_its_own_requirement
   set:
@@ -128,6 +161,20 @@ negative:
   expect: {entries: [{result: incompatible}]}
 - id: wrong_server_version_is_unresolved
   set: {bindings.provider_bindings.0.server_version: '3.1'}
+  falsifies: []
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: a_bare_major_version_at_the_upper_bound_is_outside
+  set: {bindings.provider_bindings.0.server_version: '3'}
+  falsifies: []
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: the_upper_bound_with_a_zero_component_is_outside
+  set: {bindings.provider_bindings.0.server_version: '3.0'}
+  falsifies: []
+  expect: {entries: [{result: incompatible_until_resolved}]}
+- id: a_version_longer_than_the_upper_bound_is_the_same_line
+  set:
+    <<: *gamma
+    bindings.provider_bindings.0.server_version: '3.0'
   falsifies: []
   expect: {entries: [{result: incompatible_until_resolved}]}
 - id: missing_server_version_is_unresolved
@@ -168,19 +215,19 @@ negative:
 - id: a_target_binding_is_not_a_provider_binding
   set: {bindings.provider_bindings.0.provider_binding_ref: pytest/v2}
   falsifies: [provider_binding_class_invalid]
-  expect: {refusals: [provider_binding_class_invalid], entries: [{result: incompatible_until_resolved}]}
+  expect: {refusals: [provider_binding_class_invalid], entries: [{result: null, invalid: [provider_binding_class_invalid], unresolved: [], required: {}, optional: {}}]}
 - id: the_adapter_provider_name_contradicts_the_binding
   set: {adapters.provider.0.provider: fixture-beta}
   falsifies: [provider_name_contradicted]
-  expect: {refusals: [provider_name_contradicted]}
+  expect: {refusals: [provider_name_contradicted], entries: [{result: null, invalid: [provider_name_contradicted], unresolved: [], required: {}, optional: {}}]}
 - id: the_adapter_provider_ref_contradicts_the_binding
   set: {adapters.provider.0.provider_ref: fixture-beta}
   falsifies: [provider_name_contradicted]
-  expect: {refusals: [provider_name_contradicted]}
+  expect: {refusals: [provider_name_contradicted], entries: [{result: null, invalid: [provider_name_contradicted], unresolved: [], required: {}, optional: {}}]}
 - id: the_entry_technology_ref_contradicts_the_binding
   set: {bindings.provider_bindings.0.technology_ref: fixture-beta}
   falsifies: [provider_name_contradicted]
-  expect: {refusals: [provider_name_contradicted]}
+  expect: {refusals: [provider_name_contradicted], entries: [{result: null, invalid: [provider_name_contradicted], unresolved: [], required: {}, optional: {}}]}
 - id: free_text_that_names_no_known_provider_confirms_nothing
   set: {adapters.provider.0.provider: managed alpha service}
   falsifies: [provider_name_unconfirmed]
@@ -196,7 +243,7 @@ negative:
 - id: an_undefined_deployment_profile_is_refused
   set: {bindings.provider_bindings.0.deployment_profile: serverless}
   falsifies: [deployment_profile_undefined]
-  expect: {refusals: [deployment_profile_undefined]}
+  expect: {refusals: [deployment_profile_undefined], entries: [{result: null, invalid: [deployment_profile_undefined], unresolved: [], required: {}, optional: {}}]}
 - id: a_deployment_profile_the_binding_does_not_cover_is_unresolved
   set:
     ports.outbound.0.required_capabilities: [conditional_updates]
@@ -206,23 +253,35 @@ negative:
 - id: an_unquoted_version_is_refused
   set: {bindings.provider_bindings.0.server_version: 2.4}
   falsifies: [server_version_invalid]
-  expect: {refusals: [server_version_invalid]}
+  expect: {refusals: [server_version_invalid], entries: [{result: null, invalid: [server_version_invalid], unresolved: [], required: {}, optional: {}}]}
 - id: a_version_range_is_not_a_version
   set: {bindings.provider_bindings.0.server_version: '>=2.0'}
   falsifies: [server_version_invalid]
-  expect: {refusals: [server_version_invalid]}
+  expect: {refusals: [server_version_invalid], entries: [{result: null, invalid: [server_version_invalid], unresolved: [], required: {}, optional: {}}]}
+- id: a_version_that_ends_in_a_line_feed_is_refused
+  set: {bindings.provider_bindings.0.server_version: "2.4\n"}
+  falsifies: [server_version_invalid]
+  expect: {refusals: [server_version_invalid], entries: [{result: null, invalid: [server_version_invalid], unresolved: [], required: {}, optional: {}}]}
 - id: a_capability_in_both_lists_is_refused
   set: {ports.outbound.0.optional_capabilities: [transactions]}
   falsifies: [capability_list_invalid]
-  expect: {refusals: [capability_list_invalid]}
+  expect: {refusals: [capability_list_invalid], entries: [{result: null, invalid: [capability_list_invalid], unresolved: [], required: {}, optional: {}}]}
 - id: an_alias_and_its_token_are_one_capability
   set: {ports.outbound.0.optional_capabilities: [unique_key]}
   falsifies: [capability_list_invalid]
-  expect: {refusals: [capability_list_invalid]}
+  expect: {refusals: [capability_list_invalid], entries: [{result: null, invalid: [capability_list_invalid], unresolved: [], required: {}, optional: {}}]}
 - id: a_capability_list_is_a_list
   set: {ports.outbound.0.required_capabilities: transactions}
   falsifies: [capability_list_invalid]
-  expect: {refusals: [capability_list_invalid]}
+  expect: {refusals: [capability_list_invalid], entries: [{result: null, invalid: [capability_list_invalid], unresolved: [], required: {}, optional: {}}]}
+- id: an_adapter_without_an_entry_on_a_port_with_an_invalid_list_has_no_result
+  set:
+    ports.outbound.0.required_capabilities: transactions
+    bindings.provider_bindings: []
+  falsifies: [capability_list_invalid, port_capabilities_unjudged]
+  expect:
+    refusals: [capability_list_invalid]
+    entries: [{adapter_ref: 'urn:fixture:adapter:AlphaStore:1.0', result: null, invalid: [capability_list_invalid], unresolved: []}]
 - id: an_entry_names_a_declared_adapter
   set: {bindings.provider_bindings.0.adapter_ref: 'urn:fixture:adapter:Absent:1.0'}
   falsifies: [port_capabilities_unjudged, provider_binding_adapter_invalid, provider_binding_undeclared]

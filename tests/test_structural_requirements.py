@@ -8,6 +8,7 @@ with the names is agreeing with the reference validator.
 from __future__ import annotations
 
 import copy
+import json
 
 import pytest
 import structural_requirements_support as support
@@ -16,6 +17,10 @@ import yaml
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.errors import InvalidSpec, UnknownSemanticOperator
 from l9_semantic_compiler.passes import structural_requirements as checked
+from l9_semantic_compiler.passes.enforcing_json_schema import (
+    enforced_constraints,
+    lower_structural_requirements,
+)
 from l9_semantic_compiler.passes.structural_requirements import (
     document_violations,
     pattern_problem,
@@ -25,14 +30,17 @@ from l9_semantic_compiler.passes.structural_requirements import (
 )
 
 _BLOBS = {
-    "contracts.yaml": "ac49d68888c3ab9d83274359b6c1baa2a6c305c6",
-    "json_schema_2020_12_v2.binding.yaml": "8be1be0488b51276ad2b1473d751676e4ae64b05",
-    "structural_requirements_ir.schema.yaml": "016946d8154333d6ffcc4cf7c943fb4bb8d6435d",
-    "negative/parcel_manifest.negatives.yaml": "7c3bc9df3e0235401c91d53746ad986825525c1f",
+    "contracts.yaml": "786fd5603fdd221bc2d0b1cc2592a9be81cb05f4",
+    "json_schema_2020_12_v2.binding.yaml": "48abc750ef10d2dc5c758f2d1c77125278845ac8",
+    "structural_requirements_ir.schema.yaml": "64c11895883a590fbf67d74581bb9b4f0e287820",
+    "negative/parcel_manifest.negatives.yaml": "ba5dbda2afaf638457a5b7e21e6ea0a297f51a76",
     "negative/references.negatives.yaml": "4ea1c24c035dec9b92f378d3876df65f25b9c753",
+    "negative/text.negatives.yaml": "88f565c32b65ce04b7e047290271c0bb20c66f3f",
+    "positive/notice_target.yaml": "151ed5c6c3ba3cac06754323e8eb6900b121b701",
     "positive/outline.yaml": "c5da5e8548416c00e7dd7c1ba6b65b6b5b68029c",
     "positive/parcel_manifest.yaml": "2ee3cd128e0b871e8a1744ed0c98bd054f649c72",
     "positive/reading_series.yaml": "292b19e4e6a3c1e597ed9b1ad552a7f3d19314fb",
+    "rendering/notice_target.schema.json": "0ea75ff2e63c179c260d00f04a5946affc2d8444",
 }
 
 
@@ -46,9 +54,19 @@ def _cases() -> list:
     for path in sorted((support.FIXTURES / "negative").glob("*.yaml")):
         group = yaml.safe_load(path.read_text())
         for case in group["cases"]:
+            if "text" in case:
+                continue  # judged as text, before a document exists: _text_cases
             document = case.get("document", group["document"])
             cases.append(pytest.param(document, case, id=case["id"]))
     return cases
+
+
+def _text_cases() -> list:
+    path = support.FIXTURES / "negative/text.negatives.yaml"
+    return [
+        pytest.param(case, id=case["id"])
+        for case in yaml.safe_load(path.read_text())["cases"]
+    ]
 
 
 def _apply(document: dict, mutations: list[dict]) -> dict:
@@ -74,12 +92,12 @@ def _apply(document: dict, mutations: list[dict]) -> dict:
 def test_the_fixtures_are_the_foundation_candidate_bytes():
     found = {
         str(path.relative_to(support.FIXTURES)): support.git_blob(path.read_bytes())
-        for path in support.FIXTURES.rglob("*.yaml")
+        for path in support.FIXTURES.rglob("*.*")
     }
     assert found == _BLOBS
     # The whole candidate catalog: the admitted one plus @2, so @1 is unchanged in it.
     assert support.git_blob(support.candidate_catalog()) == (
-        "26536264b06379afa578e903b28b8a174ba98e9f"
+        "094943b6568b84c64003754ccddec37768af0ee6"
     )
 
 
@@ -112,8 +130,55 @@ def test_a_falsifying_case_is_refused_under_exactly_its_rule(schema, name, case)
     assert {entry["rule"] for entry in reported} == {case["violates"]}
 
 
+@pytest.mark.parametrize("case", _text_cases())
+def test_a_text_with_two_readings_is_refused_before_it_is_a_document(case):
+    path = support.FIXTURES / "positive/parcel_manifest.yaml"
+    raw = path.read_bytes()
+    old, new = case["text"]["replace"].encode(), case["text"]["by"].encode()
+    assert raw.count(old) >= 1
+    with pytest.raises(InvalidSpec) as refused:
+        checked.read_document("case", raw.replace(old, new, 1))
+    (entry,) = refused.value.diagnostics["violations"]
+    assert entry["rule"] == case["violates"]
+    assert case["names"] in entry["message"]
+
+
+def test_a_byte_order_mark_and_json_are_read_as_the_candidate_states():
+    raw = (support.FIXTURES / "positive/parcel_manifest.yaml").read_bytes()
+    with pytest.raises(InvalidSpec) as refused:
+        checked.read_document("case", b"\xef\xbb\xbf" + raw)
+    assert "byte order mark" in str(refused.value.diagnostics)
+    document = support.specimen("parcel_manifest")
+    as_json = json.dumps(document).encode()
+    assert checked.read_document("case.json", as_json) == document
+    twice = as_json.replace(b'{"schema"', b'{"schema": "x", "schema"', 1)
+    with pytest.raises(InvalidSpec) as refused:
+        checked.read_document("case.json", twice)
+    (entry,) = refused.value.diagnostics["violations"]
+    assert "stated twice" in entry["message"]
+
+
+def test_the_rendering_is_the_one_the_foundation_recorded():
+    """rendering/notice_target.schema.json is the Foundation's own rendering of its specimen."""
+    binding = yaml.safe_load(support.BINDING_PATH.read_text())[0]
+    found = lower_structural_requirements(support.specimen("notice_target"), binding)
+    recorded = support.FIXTURES / "rendering/notice_target.schema.json"
+    assert found == json.loads(recorded.read_text())
+
+
+def test_a_bound_is_observed_by_its_value_and_not_by_how_it_is_written():
+    binding = yaml.safe_load(support.BINDING_PATH.read_text())[0]
+    written = {"type": "integer", "minimum": 5.0, "maximum": 9}
+    same = {"type": "integer", "minimum": 5, "maximum": 9}
+    other = {"type": "integer", "minimum": 5.5, "maximum": 9}
+    assert enforced_constraints(written, binding) == enforced_constraints(same, binding)
+    assert enforced_constraints(other, binding) != enforced_constraints(same, binding)
+    assert enforced_constraints({"const": True}, binding) == {"const": True}
+
+
 def test_every_rule_of_the_candidate_schema_has_a_falsifying_case(schema):
     covered = {case.values[1]["violates"] for case in _cases()}
+    covered |= {case.values[0]["violates"] for case in _text_cases()}
     assert set(schema["semantic_rules"]) <= covered
 
 
@@ -195,7 +260,7 @@ def _reword(section: dict, name: str, old: str, new: str) -> None:
         (
             "normalization",
             lambda g: _reword(
-                g["normalization"], "rule", "sorts enum by canonical JSON", "keeps enum"
+                g["normalization"], "rule", "keeps a one_of", "flattens a one_of"
             ),
         ),
         (
@@ -302,4 +367,8 @@ def test_the_key_a_document_states_twice_is_named(suffix):
     text = b'{"root": {"phase": 1, "phase": 2}}'
     with pytest.raises(InvalidSpec) as refusal:
         checked.read_document(f"document{suffix}", text)
-    assert refusal.value.diagnostics["key"] == "phase"
+    (entry,) = refusal.value.diagnostics["violations"]
+    assert (entry["rule"], entry["message"]) == (
+        checked.R_TEXT,
+        "key 'phase' is stated twice",
+    )

@@ -216,3 +216,39 @@ def test_emitted_source_is_the_builders_ast_exactly(tmp_path, monkeypatch, modul
             python_node.render_python({"module": module, "node": payload})
         )
         assert _without_imports(emitted) == _without_imports(reference)
+
+
+def _statements(count: int) -> bytes:
+    """One assignment of each shape for every object name of up to *count* characters."""
+    body: list[ast.stmt] = []
+    for size in range(1, count):
+        name = "o" * size
+        for args in ([], [ast.Constant(value="x")], [ast.Name(id="n" * 60)]):
+            call = ast.Call(
+                func=ast.Name(id=f"_Construct_{name}"), args=args, keywords=[]
+            )
+            target = ast.Name(id=f"obj_{name}")
+            body.append(ast.Assign(targets=[target], value=call))
+            body.append(
+                ast.AnnAssign(
+                    target=target, annotation=ast.Name(id="Any"), value=call, simple=1
+                )
+            )
+    lines = [line for node in body for line in python_node._statement(node, 1)]
+    return ("def build():\n" + "\n".join(lines) + "\n").encode()
+
+
+def test_an_assignment_of_any_name_length_is_laid_out_as_ruff_lays_it_out(tmp_path):
+    """Names from about 36 characters used to fail the consumer's ``ruff format --check``."""
+    root = _lay_out(tmp_path, {"src/names/module.py": _statements(75)})
+    found = _ruff(
+        "format",
+        "--check",
+        "--diff",
+        "--no-cache",
+        "--config",
+        "ruff.toml",
+        "src/names",
+        cwd=root,
+    )
+    assert found.returncode == 0, found.stdout[:3000] + found.stderr

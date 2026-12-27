@@ -1,0 +1,41 @@
+# Specimen: compositions inside compositions of the same kind. The normal form replaces the inner all_of and any_of by
+# their members and keeps the inner one_of. rendering/notice_target.schema.json is the one rendering of it.
+schema: l9.structural-requirements-ir/v1
+contract:
+  ref: urn:example:contract:notice-target:1.0
+  owner: example.exchange
+  source:
+    artifact: ops/fixtures/structural-requirements-ir/contracts.yaml
+    locator: urn:example:contract:notice-target:1.0
+    revision: 9268d4bf27bdca44fea2eb481a37a192019d9d22
+    digest: sha256:9c97eb36f66bcc8fc951976c32b670473bc85e91545b92f55f97e841232ab3cc
+root:
+  all_of:
+  - all_of:
+    - {definition: has_channel}
+    - {definition: has_address}
+  - any_of:
+    - any_of:
+      - {type: object, additional_properties: true, required: [valid_days], properties: {valid_days: {type: any}}}
+      - {type: object, additional_properties: true, required: [permanent], properties: {permanent: {const: true}}}
+    - {type: object, additional_properties: true, required: [revoked_by], properties: {revoked_by: {type: any}}}
+  - one_of:
+    - {type: object, additional_properties: true, required: [internal], properties: {internal: {const: true}}}
+    - one_of:
+      - {type: object, additional_properties: true, required: [sender], properties: {sender: {type: any}}}
+      - {type: object, additional_properties: true, required: [sender_group], properties: {sender_group: {type: any}}}
+  - type: object
+    additional_properties: true
+    required: []
+    properties:
+      valid_days: {type: integer, minimum: 1, maximum: 30}
+      revoked_by: {type: reference}
+definitions:
+  has_channel: {type: object, additional_properties: true, required: [channel], properties: {channel: {type: reference}}}
+  has_address: {type: object, additional_properties: true, required: [address], properties: {address: {type: reference}}}
+unresolved: []
+provenance:
+  ir_transition: {from: l9.contract-ir/v1, to: l9.structural-requirements-ir/v1}
+  operations: [derivation]
+  authoring: candidate_formalization
+structural_requirements_digest: sha256:d5c807b7c36fab9dfa2be66067363acdeb1ecca4b91b1d5dec6c2b87f2e2484a

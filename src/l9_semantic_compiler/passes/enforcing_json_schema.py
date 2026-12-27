@@ -68,10 +68,10 @@ IMPLEMENTED_BINDING: dict[str, str] = {
     "schema_uri": "sha256:d421ef34c3980655c5e6d2f56234eec5435061d7aaa499cf1728b94c35d10875",
     "semantic_type_map": "sha256:d042d35465e3ed8bff21e2d76cb66b8d48ff2434c28c5c2b67af12da097986ea",
     "maps": "sha256:f927ee38cf59af33640ec53f465ab72317e9fa9c6a19873c5bc0eb6025d2ba7a",
-    "value_rendering": "sha256:2251a35fb56b81f5126a3bcad6729b722d159b4ea4bad1ad83126e2e69077626",
+    "value_rendering": "sha256:600a9c9c2f5a047c4bc27ea26ef329badcd6e065586b173302d86f699dfc2d14",
     "format_map": "sha256:269149b06b0dfdd03376d598cc9ad82bff0594a919b0d824f5a1c0e6f758f6ba",
-    "document": "sha256:9b8dd9427e4632871ecb51c908b77475afbfe8be9ded7f5fc8e65317794b6475",
-    "observation": "sha256:a1d746bd424fc7e314406c83237fe33f0653224c44215bf9eb3a3e24cb3fb138",
+    "document": "sha256:683ce889e51000d3ad9bab9585716378ba59c7452b5c0d7baa4ecbd237704c8d",
+    "observation": "sha256:d25b3e5f90b147926282f596d14e9d61dc1681e0e3a5125d2baa0f1863d3599d",
     "rules": "sha256:d114e2eca3ec48287ed361cbe2b009c0bd01392ccd39d7a1fe8c374ff0399626",
 }
 
@@ -288,11 +288,24 @@ def enforced_constraints(
     return out
 
 
+def _by_value(value: Any) -> Any:
+    """A bound or literal as the source schema's json_equality reads it: 5.0 is 5."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, list):
+        return [_by_value(member) for member in value]
+    return value
+
+
 def _enforced(node: Any, binding: Mapping[str, Any]) -> Any:
     if not isinstance(node, dict):
         return node
     maps, types = binding["maps"], binding["semantic_type_map"]
-    out = {k: v for k, v in node.items() if k not in binding["observation"]["ignored"]}
+    out = {
+        k: _by_value(v)
+        for k, v in node.items()
+        if k not in binding["observation"]["ignored"]
+    }
     if out.get("type") == types["object"]["type"]:
         out.setdefault(maps["properties"], {})
         out.setdefault(maps["required"], [])

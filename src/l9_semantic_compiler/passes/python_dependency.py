@@ -132,7 +132,8 @@ _SURFACE_FIELDS_NAME = "PUBLIC_PROGRAMMATIC_SURFACE_FIELDS"
 # Only in a package with generated behavior (docs/adr/0020).
 _BEHAVIOR_NAME = "GENERATED_BEHAVIOR"
 _BEHAVIOR_PORTS_NAME = "BEHAVIOR_PORTS"
-SURFACE_ID_RULE = "every_generable_public_programmatic_surface_is_exported_as_one_generated_callable_named_by_its_id_and_an_id_that_is_not_a_python_identifier_is_refused"
+SURFACE_ID_RULE = "every_generable_public_programmatic_surface_is_exported_as_one_generated_callable_named_by_its_id_and_an_id_that_is_not_a_python_identifier_or_is_a_python_keyword_or_differs_from_its_nfkc_form_is_refused"
+ONE_NFKC_FORM_RULE = "two_public_programmatic_surface_ids_with_one_nfkc_form_are_refused_when_either_surface_is_generable"
 # The oldest interpreter every construct of a generated behavior module runs on.
 _BEHAVIOR_MINIMUM_MINOR = 10
 _AT_LEAST = re.compile(r"\s*(?:>=|~=|==)\s*3\.(\d+)(?:\.(?:\d+|\*))*\s*")
@@ -593,7 +594,7 @@ def _generated_behaviors(
     if read_as:
         raise AmbiguousSemantics(
             "Python would read the id of a public surface as the name of a generated one",
-            diagnostics={"rule": SURFACE_ID_RULE, "read_as": read_as},
+            diagnostics={"rule": ONE_NFKC_FORM_RULE, "read_as": read_as},
         )
     unusable = [i for i in ids if not _is_identifier(i)]
     if unusable:

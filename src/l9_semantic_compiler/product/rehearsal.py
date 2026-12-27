@@ -38,6 +38,7 @@ import yaml
 
 from ..engine.canonical import digest, digest_bytes
 from ..engine.errors import SemanticCompilerError
+from ..engine.loader import yaml_repeated_key
 from ..passes.closure import closure_digest
 from ..passes.conformance import REPOSITORY_STRUCTURE_REALIZED
 from ..passes.conformance_ir import (
@@ -105,6 +106,18 @@ def _resolve_document(
             (exc.diagnostics or {}).get("refusal", "product_file_ref_unresolved")
         )
         return None, None, _refusal("product_files", code, label, str(exc))
+    repeated = yaml_repeated_key(source.content)
+    if repeated is not None:
+        return (
+            None,
+            None,
+            _refusal(
+                "product_files",
+                "product_file_repeats_a_key",
+                label,
+                f"line {repeated[1]} states the mapping key {repeated[0]!r} a second time",
+            ),
+        )
     return yaml.safe_load(source.content), source.digest, None
 
 

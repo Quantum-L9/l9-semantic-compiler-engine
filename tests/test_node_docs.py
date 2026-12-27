@@ -385,3 +385,32 @@ def test_drift_check_refuses_an_index_without_compiled_documents(tmp_path):
     )
     with pytest.raises(ValueError):
         check_compiled_documents(tmp_path)
+
+
+def test_inline_constraints_are_written_beside_the_texts_and_none_is_dropped(
+    tmp_path, capsys
+):
+    """The pinned schema admits both; one inline entry used to hide the whole list."""
+    root = _state(tmp_path)
+    path = root / "product-topology.yaml"
+    topology = yaml.safe_load(path.read_text())
+    texts = topology["requirements"]["hard_constraints"]
+    inline = {"id": "example/limit", "statement": "At most one writer."}
+    topology["requirements"]["hard_constraints"] = [*texts, inline]
+    path.write_text(yaml.safe_dump(topology, sort_keys=False))
+    out = tmp_path / "out"
+    assert _repo_contracts(root, out) == 0
+    capsys.readouterr()
+    written = (out / "ARCHITECTURE.md").read_text()
+    assert "declares no requirements.hard_constraints" not in written
+    assert '- {"id":"example/limit","statement":"At most one writer."}' in written
+    for text in texts:
+        assert f"- {' '.join(text.split())}" in written
+
+
+@pytest.mark.parametrize("empty", ["  ", {}])
+def test_a_constraint_that_states_nothing_is_said_and_not_dropped(empty):
+    from l9_semantic_compiler.passes.node_docs import _constraints
+
+    found = _constraints({"r": {"c": ["one", empty]}}, "r.c", "it")
+    assert "states nothing" in str(found)

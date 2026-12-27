@@ -626,15 +626,18 @@ def candidate_store(
     root: Path,
     edits: dict[str, Callable[[bytes], bytes]] | None = None,
     also: Sequence[str] = (),
+    without: Sequence[str] = (),
 ) -> tuple[Path, str]:
     """A git object store whose one commit holds the candidate's exact catalog bytes.
 
-    *also* names further admitted catalogs the commit holds unchanged.
+    *also* names further admitted catalogs the commit holds unchanged, *without* carried files it lacks.
     """
     semantics = root / "semantics"
     shutil.copytree(CANDIDATE, semantics)
     for name in (*UNCHANGED, *also):
         shutil.copy(ADMITTED / name, semantics / name)
+    for name in without:
+        (semantics / name).unlink()
     for name, edit in (edits or {}).items():
         path = semantics / name
         path.write_bytes(edit(path.read_bytes()))

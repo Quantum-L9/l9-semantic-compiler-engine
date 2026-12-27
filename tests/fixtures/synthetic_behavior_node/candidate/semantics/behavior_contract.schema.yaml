@@ -50,10 +50,12 @@ content_admission:
   candidate: contract.status candidate is representable so an owner can review a document. It never supports generable.
 names:
   form: '^[a-z][a-z0-9_]*$'
+  whole_name: The form covers the whole name. A name with a line feed after it does not have the form, although $ matches
+    before a final line feed in some pattern languages.
   applies_to: Enum ids, inputs, derived names, read steps, port operations, parameters, write records and their fields,
     operation outcomes and their fields, effects and outcomes.
-  free_text: An enum value, a member of a record and a segment of an input path are any non-empty text, because the
-    product's contracts own them.
+  free_text: An enum value, a member of a record and a segment of an input path are any non-empty text, white space only
+    included, because the product's contracts own them.
   unique: A name is declared once in its list. Inputs are one list; derived names and read steps are one list. No derived
     name or read step is called input or effect. No enum takes the name of a built-in sort. No parameter is called writes
     or self.
@@ -152,7 +154,8 @@ operation_classes:
     unanswered_call: unavailable
   commit:
     meaning: Applies every declared write of the one call or none of them. The port owns the atomicity; a caller never
-      emulates it. It declares at least one write.
+      emulates it. It declares at least one write. The port refuses, with an outcome of class not_committed, a write it
+      could not later return as an answer, because no document can test an opaque value for that.
     outcome_classes: [committed, already_applied, not_committed, unknown]
     required_outcome_classes: [committed, not_committed, unknown]
     unanswered_call: unknown
@@ -210,7 +213,8 @@ effects:
     an external effect as part of a local transaction. It names prepared_by, a read step before every site that selects it,
     whose fields a guard between the two reads, which proves a durable intent before the call. Its identity argument is a
     bare field of that read, so a repeated call presents the identity the intent recorded. It names settled_by, the
-    operation that records what happened.
+    operation that records what happened. This document commits nothing, so both the intent it reads and the record of
+    what happened are the work of another operation.
   outcome_map: Maps every outcome of the called operation to the id of exactly one outcome of the document.
   unknown: An operation outcome of class unknown maps only to a document outcome of class unknown, and the effect
     names reconciled_by, the operation that decides it (error_taxonomy.yaml unknown_outcome). It is never retried,
@@ -699,6 +703,7 @@ semantic_rules:
 - already_applied_and_already_performed_exist_only_with_an_identity_parameter
 - a_document_never_declares_both_an_atomic_and_an_external_effect
 - an_external_effect_names_prepared_by_and_settled_by_and_an_atomic_effect_names_neither
+- settled_by_of_an_external_effect_names_another_operation_than_the_one_the_document_states
 - prepared_by_names_a_read_before_every_site_that_selects_the_effect_and_a_guard_between_them_reads_its_fields
 - the_identity_argument_of_an_external_effect_is_a_bare_field_of_the_read_prepared_by_names
 - an_unknown_class_operation_outcome_maps_only_to_an_unknown_class_outcome_and_a_step_reaches_one_only_after_a_read
@@ -715,16 +720,23 @@ enforcement:
   structural: This schema, through the l9.schema-definition/v1 interpreter of scripts/fixture_conformance_ir.py, reused
     unchanged. That interpreter is open-world, so the closure of every object is a semantic rule. Expressions, values,
     arguments, outcome_map and the fields of a write are typed object or any here and are decided by the semantic rules.
-    An optional field of an object this schema describes is left out and never stated as null, although that interpreter
-    lets it pass.
+    An optional field of an object this schema describes is left out and never stated as null, and a semantic_ref holds no
+    control character, U+0000 to U+001F or U+007F, although that interpreter lets both pass. An enum value and a segment
+    of an input path may be white space only, although that interpreter refuses it. Every other coordinate or identifier
+    has the form names states. Free text and constants keep every character. No text of a document, in a key or
+    a value, holds a lone surrogate, because that is not Unicode text and the document could not be digested.
   max_depth: A document nesting mappings and lists deeper than 256 levels is invalid before any other check.
-  max_nodes: A document holding more than 50000 mapping, list and scalar nodes, a YAML alias counted at each use, is
-    invalid before any other check.
+  max_nodes: A document holding more than 50000 mapping, list and scalar nodes is invalid before any other check. A YAML
+    alias is counted at each use. A mapping key is not counted.
   duplicate_keys: A mapping that states one key twice is invalid, because a parser would keep only one of them.
   one_reading: A plain scalar, a key included, is invalid when YAML 1.1 as PyYAML resolves it and the YAML 1.2 core schema
     give it different values, for example no, 010, 1e3, 2030-01-01 or the merge key <<. So is a raw U+0085, U+2028 or
-    U+2029 anywhere in the text, which only YAML 1.1 reads as a line break. The author quotes or escapes it. This is
-    decided on the text, before the document is read.
+    U+2029 anywhere in the text, which only YAML 1.1 reads as a line break. The author quotes or escapes it. An explicit
+    tag, such as !!int or !, is invalid too, because its value depends on the reader. This is decided on the text, before
+    the document is read.
+  reader: The file is UTF-8 without a byte order mark; in any other encoding it is invalid. The text is read with the pure
+    Python SafeLoader of PyYAML, and a text it refuses is invalid. The C loader of PyYAML accepts some of those texts, for
+    example a tab before a value in flow style, so no verdict rests on it.
   semantic_rules: scripts/behavior_contract.py is the reference check of a document. It evaluates no document and
     calls no port. A consumer must refuse every document it refuses. The conditions of content_admission that need a
     topology or a file are the compiler's obligation.

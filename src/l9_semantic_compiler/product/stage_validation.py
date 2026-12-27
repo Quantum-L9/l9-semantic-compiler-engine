@@ -37,7 +37,7 @@ Honesty rules this module keeps (L9-UNKNOWN-001, L9-DEGRADE-001):
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -141,6 +141,13 @@ PROVIDER_INPUTS = (
 )
 
 
+# Stages whose checks also hold when the topology declares nothing to check, and how much was judged.
+STAGE_COUNTS: dict[str, tuple[str, ...]] = {
+    "architecture": ("selected_patterns", "residual_obligations"),
+    "ports": ("ports", "adapters"),
+}
+
+
 def _gate_verdict(solver: StageSolver, subject: Mapping[str, Any]) -> StageVerdict:
     gate = subject.get("gate") or {}
     checks = {
@@ -154,7 +161,13 @@ def _gate_verdict(solver: StageSolver, subject: Mapping[str, Any]) -> StageVerdi
             INPUTS_UNRESOLVED,
             {"detail": "no gate check decides this stage in this build"},
         )
-    return checks_verdict(solver, checks)
+    judged = checks_verdict(solver, checks)
+    counts = subject.get("counts") or {}
+    named = {k: counts[k] for k in STAGE_COUNTS.get(solver.stage_id, ()) if k in counts}
+    if not named:
+        return judged
+    # The result domain has no ``not_applicable``: a pass over nothing says that it judged nothing.
+    return replace(judged, evidence={**judged.evidence, "judged": named})
 
 
 def _requirement_verdict(
@@ -366,8 +379,11 @@ def judge_product_build(
     provider_record: Mapping[str, Any] | None = None,
     law_documents: Sequence[Mapping[str, Any]] = (),
     law_owner_artifacts: OwnerArtifacts | None = None,
+    counts: Mapping[str, int] | None = None,
 ) -> tuple[StageVerdict, ...]:
     """One verdict per canonical stage; the same subject is shown to every stage's validator.
+
+    *counts* (:data:`STAGE_COUNTS`) is how many entries the topology gave a stage to judge.
 
     *law_owner_artifacts* holds the owner bytes each law's source digest is compared with. A law
     whose owner record is not among them never passes.
@@ -378,6 +394,7 @@ def judge_product_build(
         "provider_compatibility": dict(provider_record or {}),
         LAW_DOCUMENTS: list(law_documents),
         LAW_OWNER_ARTIFACTS: dict(law_owner_artifacts or {}),
+        "counts": dict(counts or {}),
     }
     if registry.profile is None:
         return tuple(

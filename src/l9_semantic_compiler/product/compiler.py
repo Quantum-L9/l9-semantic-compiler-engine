@@ -34,7 +34,12 @@ from ..engine.errors import (
     UnresolvedReference,
     UnsatisfiedPrecondition,
 )
-from ..engine.loader import load_document, load_document_bytes, safe_load_yaml
+from ..engine.loader import (
+    load_document,
+    load_document_bytes,
+    require_unrepeated_keys,
+    safe_load_yaml,
+)
 from ..engine.models import ArtifactPlan, TargetIR
 from ..engine.own_stack import own_stack
 from ..engine.receipts import emit_receipt, validate_receipt_document
@@ -185,7 +190,6 @@ from .stage_validation import (
 from .topology_semantics import (
     consumed_label,
     require_readable_inputs,
-    require_unrepeated_keys,
     topology_semantics,
 )
 
@@ -1207,6 +1211,11 @@ def _contract_refs_resolved(refs: Any, target_contracts: set[str] | None) -> boo
     )
 
 
+def _declared_entries(section: Any, groups: tuple[str, ...]) -> int:
+    declared = section if isinstance(section, dict) else {}
+    return sum(len(v) for g in groups if isinstance(v := declared.get(g), list))
+
+
 def _resolved_ports(
     ports: dict, capability_refs: set[str], target_contracts: set[str] | None
 ) -> tuple[bool, set[str]]:
@@ -1492,6 +1501,7 @@ def _normalized(path, input_name: str = "declaration_input"):
     except OSError as exc:
         # The file vanished or became unreadable between the check and the read.
         raise _missing_declaration_input(path, input_name) from exc
+    require_unrepeated_keys(path, input_name.replace("_", " "))
     validate_seed(loaded.document)
     return loaded, loaded.document
 
@@ -2757,6 +2767,19 @@ _TOPOLOGY_KEYS = (
 )
 
 
+# Optional in the pinned l9.schema/product-topology@1, which admits null for them: null is a section left out.
+_NULLABLE_SECTIONS = ("interfaces", "ports", "providers", "state", "build")
+
+
+def _without_null_sections(topology: Mapping[str, Any]) -> dict[str, Any]:
+    """*topology* without the optional sections it states as null."""
+    return {
+        key: value
+        for key, value in topology.items()
+        if value is not None or key not in _NULLABLE_SECTIONS
+    }
+
+
 def _declared(document: Mapping[str, Any], path: str) -> Any:
     """The value at a dotted *path*, or an empty mapping where a parent does not hold it."""
     value: Any = document
@@ -2774,6 +2797,7 @@ def require_readable_declarations(
 
     Only the shape: what a readable declaration leaves open stays an unresolved gate of the manifest.
     """
+    topology = _without_null_sections(topology)
     problems = [
         f"{name}: {path} is not a mapping"
         for name, document, (needed, optional) in (
@@ -2850,12 +2874,12 @@ def compile_product(
     """
     tload, t = _normalized(topology_path, "topology")
     if topology_inputs is not None:
-        require_unrepeated_keys(topology_path)
         require_readable_inputs(t)
     rload, r = _normalized(repository_path, "repository_spec")
     wload, w = _normalized(workflow_path, "workflow_spec")
     require_declared_shapes(t, r, w)
     require_readable_declarations(t, r, w)
+    t = _without_null_sections(t)
     # ADR-0013: an internal stage. A WorkflowSpec that Stage 1 accepts but that cannot be lowered
     # without inventing meaning is refused here with the lowering's own typed diagnostics.
     workflow_lowering = lower_workflow(w, source_digest=wload.digest)
@@ -3318,6 +3342,18 @@ def compile_product(
         gate=required_checks,
         conformance_record=conformance_compilation.record,
         provider_record=topology_facts.provider_compatibility,
+        counts={
+            "ports": _declared_entries(
+                t.get("ports"), ("inbound", "outbound", "extension")
+            ),
+            "adapters": _declared_entries(
+                t.get("adapters"), ("inbound", "outbound", "provider", "integration")
+            ),
+            "selected_patterns": len(required_patterns),
+            "residual_obligations": len(
+                topology_facts.pattern_obligations["residual_obligations"]
+            ),
+        },
     )
     failed_checks = tuple(
         sorted(k for k, passed in required_checks.items() if not passed)

@@ -365,8 +365,8 @@ CANDIDATE_BEHAVIOR_KINDS: Mapping[str, str] = {
 # The text of each target binding whose generated behavior a lowering here composes (this module and
 # python_dependency): the digest of its maps and rules. The maps are prose, so a text that differs is refused until it is checked again here.
 IMPLEMENTED_BEHAVIOR_TARGETS: Mapping[str, str] = {
-    "l9.binding/python-gate-node@2": "sha256:62eb3ad20f893a4cf8dbd0520ef1221f4912c94776b607510e4e7d995c78bab5",
-    "l9.binding/python-dependency-package@2": "sha256:df58ec692544083a58a4cbf3002f5a2edeeb3b92d448ad62a676c276e22590e4",
+    "l9.binding/python-gate-node@2": "sha256:e6d5ad82c4d41f96fe528f9027326a8f8adff997c351a091be45cee377aa2488",
+    "l9.binding/python-dependency-package@2": "sha256:5fb5609e5906003729e5ff48f52e1c779bc22150c49d8659744ad65bd2c2e928",
 }
 # binding_catalog.yaml maps.behavior_context: the packet fields a behavior context may be read from.
 _PACKET_FIELDS = frozenset(
@@ -813,13 +813,31 @@ def _plain_function(
     )
 
 
+def _packet_field(source: str) -> ast.expr:
+    """The packet field a context field is read from, or None where the packet states no value for it.
+
+    The Gate SDK writes the organization as the actor when the caller named none, so an actor that
+    equals the organization is no named principal (``behavior_context_rule``).
+    """
+    value = _dotted_load("packet", source)
+    if source != "tenant.actor":
+        return value
+    return ast.IfExp(
+        test=ast.Compare(
+            left=_dotted_load("packet", "tenant.actor"),
+            ops=[ast.NotEq()],
+            comparators=[_dotted_load("packet", "tenant.org_id")],
+        ),
+        body=value,
+        orelse=ast.Constant(value=None),
+    )
+
+
 def _behavior_context_function(payload: Mapping[str, Any]) -> ast.stmt:
     """``_behavior_context(packet)``: each context field from its packet field, absent without a value."""
     fields = ast.Dict(
         keys=[ast.Constant(value=name) for name, _ in payload["behavior_context"]],
-        values=[
-            _dotted_load("packet", source) for _, source in payload["behavior_context"]
-        ],
+        values=[_packet_field(source) for _, source in payload["behavior_context"]],
     )
     present = ast.DictComp(
         key=_name("name"),
@@ -1859,7 +1877,14 @@ def _headed(head: str, value: ast.expr, tail: str, depth: int) -> list[str]:
                 return lines
         pad = _INDENT * depth
         return [f"{pad}{head}(", *body, f"{pad}){tail}"]
-    return _lines(line, depth)
+    lines = _lines(line, depth)
+    if not _fits(lines[:1]):
+        # Not even the opening bracket fits beside the head, so the value moves to its own line.
+        body = _lines(seq, depth + 1)
+        if _fits(body):
+            pad = _INDENT * depth
+            return [f"{pad}{head}(", *body, f"{pad}){tail}"]
+    return lines
 
 
 def _fits(lines: Sequence[str]) -> bool:
@@ -1945,8 +1970,8 @@ def _statement(node: ast.stmt, depth: int) -> list[str]:
     if isinstance(node, ast.AnnAssign) and node.value is None:
         return _lines((*_seq(node.target), ": ", *_seq(node.annotation)), depth)
     if isinstance(node, ast.AnnAssign) and node.value is not None:
-        left = (*_seq(node.target), ": ", *_seq(node.annotation), " = ")
-        return _lines((*left, *_parenthesizable(node.value)), depth)
+        head = _flat((*_seq(node.target), ": ", *_seq(node.annotation), " = "))
+        return _headed(head, node.value, "", depth)
     if isinstance(node, ast.Return):
         if node.value is None:
             return [_INDENT * depth + "return"]

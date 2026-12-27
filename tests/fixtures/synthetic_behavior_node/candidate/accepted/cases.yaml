@@ -1,0 +1,65 @@
+# Documents of l9.schema/behavior-contract@1 at an edge where a reader could refuse them. Each is valid. The form is that of
+# ../falsifying/cases.yaml without a rule: scripts/behavior_contract_cases.py turns a case into its document text.
+cases:
+- id: keys-are-not-counted
+  base: ../falsifying/base.atomic.yaml
+  change: A constructed record holds about 44000 nodes through YAML aliases, and as many mapping keys. With its keys counted
+    the document would be over the limit of 50000 nodes.
+  edits:
+  - find: '- {id: missing, class: refusal, contract: problem, reason_code: MISSING, result: {record: {code: {const: MISSING}}}}'
+    replace: |-
+      - id: missing
+        class: refusal
+        contract: problem
+        reason_code: MISSING
+        result:
+          record:
+            code: {const: MISSING}
+            left: &d
+              record:
+                a: &c
+                  record:
+                    a: &b
+                      record:
+                        a: &a {record: {a: {const: 1}, b: {const: 1}, c: {const: 1}, d: {const: 1}, e: {const: 1},
+                          f: {const: 1}, g: {const: 1}, h: {const: 1}, i: {const: 1}, j: {const: 1}}}
+                        b: *a
+                        c: *a
+                        d: *a
+                        e: *a
+                        f: *a
+                        g: *a
+                        h: *a
+                        i: *a
+                        j: *a
+                    b: *b
+                    c: *b
+                    d: *b
+                    e: *b
+                    f: *b
+                    g: *b
+                    h: *b
+                    i: *b
+                    j: *b
+                b: *c
+                c: *c
+                d: *c
+                e: *c
+                f: *c
+                g: *c
+                h: *c
+                i: *c
+                j: *c
+            right: *d
+- id: enum-value-of-one-space
+  base: ../falsifying/base.atomic.yaml
+  change: An enum value is one space.
+  edits: [{set: [enums, 0, values, 1], value: " "}]
+- id: input-path-segment-of-white-space
+  base: ../falsifying/base.atomic.yaml
+  change: A segment of an input path is a tab and a line feed.
+  edits: [{set: [inputs, 1, path, 0], value: "\t\n"}]
+- id: record-member-of-one-space
+  base: ../falsifying/base.atomic.yaml
+  change: The name of a record member is one space.
+  edits: [{set: [outcomes, 0, result, record, " "], value: {const: 1}}]

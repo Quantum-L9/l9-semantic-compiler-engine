@@ -332,7 +332,7 @@ def test_an_external_effect_is_not_settled_by_its_own_operation():
     (effect,) = found["effects"]
     assert _rules(found) == set() and effect["boundary"] == "external"
     effect["settled_by"] = found["operation"]["ref"]
-    assert _rules(found) == {bc.R_EXTERNAL_NAMES}
+    assert _rules(found) == {bc.R_SETTLED_ELSEWHERE}
 
 
 def test_a_read_named_like_the_operation_still_proves_the_intent():

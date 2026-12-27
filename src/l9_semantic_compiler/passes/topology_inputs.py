@@ -82,10 +82,10 @@ IMPLEMENTED_PARTS: dict[str, str] = {
         "sha256:beb5f8294b0f75592622e8bbfe4de0d46f82f904c518793bd19a45e357c536e8"
     ),
     "entry_shapes.server_version_line": (
-        "sha256:c32acdc388c7723a51fe0d98f6f2353473a81c7ecc37b2944b18d4cdde82ad31"
+        "sha256:74bac07788baae5dd16adb9a3f7a5b05b6fea920f3c596e9d66f13c7e055a70a"
     ),
     "pattern_role_resolution": (
-        "sha256:db2cad321e2e8d473685ddf9f1e2d033bff6d7a1edc3bfe7fe187229e9c5788e"
+        "sha256:8a228a562973151047296abc78a2a00de1d77f7872dc86c33cea88fd665b8e70"
     ),
     "properties.adapters": (
         "sha256:c2934faa5e48cb221894d7f043fe383ce31349be12b9ae306330421d15889c6a"
@@ -106,7 +106,7 @@ IMPLEMENTED_PARTS: dict[str, str] = {
         "sha256:f6e2946cc96f43d06c6141ca57ab60163503371fcc059536de3e508224cdd936"
     ),
     "provider_input_resolution": (
-        "sha256:c03e46e5fdc218ad2f8711176dc21d459b07d03e6f6be72480738aecec5207aa"
+        "sha256:0314ab9353abda63f7ae858b1cf6bf3528758e0b6d53366a90275cea840fe072"
     ),
     "required": (
         "sha256:ed57be7411e445b330ac66d8c5d4e472a175fc9200ebc8d4a559e643aedce7d7"
@@ -246,13 +246,15 @@ def declares_candidate_inputs(topology: Mapping[str, Any]) -> bool:
 
 
 def declares_provider_inputs(topology: Mapping[str, Any]) -> bool:
-    return any(map(_declares_capabilities, _ports(topology).values())) or any(
+    ports = _entries(topology.get("ports"), _PORT_GROUPS)
+    return any(map(_declares_capabilities, ports)) or any(
         k in entry for entry in _provider_entries(topology) for k in ENTRY_INPUTS
     )
 
 
 def declares_pattern_roles(topology: Mapping[str, Any]) -> bool:
-    entries = [*_ports(topology).values(), *_adapters(topology)]
+    entries = _entries(topology.get("ports"), _PORT_GROUPS)
+    entries += _entries(topology.get("adapters"), _ADAPTER_GROUPS)
     return any(PATTERN_ROLE_REFS in entry for entry in entries)
 
 
@@ -361,6 +363,22 @@ def _adapters(topology: Mapping[str, Any]) -> list[Mapping[str, Any]]:
         adapter
         for adapter in _entries(topology.get("adapters"), _ADAPTER_GROUPS)
         if _text(adapter.get("adapter_ref"))
+    ]
+
+
+def _nameless(
+    topology: Mapping[str, Any], section: str
+) -> list[tuple[str, Mapping[str, Any]]]:
+    """(where, entry) of every port or adapter without its ref; ``where`` is ``section.group.index``."""
+    groups, ref = {
+        "ports": (_PORT_GROUPS, "port_ref"),
+        "adapters": (_ADAPTER_GROUPS, "adapter_ref"),
+    }[section]
+    return [
+        (f"{section}.{group}.{index}", entry)
+        for group in groups
+        for index, entry in enumerate(_list(_mapping(topology.get(section)).get(group)))
+        if isinstance(entry, Mapping) and not _text(entry.get(ref))
     ]
 
 
@@ -576,7 +594,13 @@ class _Providers:
             codes.append("deployment_profile_not_covered")
         return binding, codes, invalid
 
-    def not_judged(self, reason: str, adapter_ref: Any, **where: int) -> None:
+    def check_identities(self) -> None:
+        """A port that declares capabilities and no ``port_ref``: no entry can judge it."""
+        for at, port in _nameless(self.topology, "ports"):
+            if _declares_capabilities(port):
+                self.refuse("capability_port_unidentified", at)
+
+    def not_judged(self, reason: str, adapter_ref: Any, **where: int | str) -> None:
         self.unjudged.append({"adapter_ref": adapter_ref, **where, "reason": reason})
 
     def no_result(self, port_ref: str, invalid: Sequence[str]) -> dict[str, Any]:
@@ -704,10 +728,17 @@ class _Providers:
         for group, members in _mapping(self.topology.get("adapters")).items():
             if group == "forbidden":
                 continue
-            for adapter in _list(members):
-                if not isinstance(adapter, Mapping) or not any(
-                    key in adapter for key in _ADAPTER_PROVIDER_NAMES
-                ):
+            for index, adapter in enumerate(_list(members)):
+                if not isinstance(adapter, Mapping):
+                    continue
+                if not any(key in adapter for key in _ADAPTER_PROVIDER_NAMES):
+                    if group in _ADAPTER_GROUPS and not _text(
+                        adapter.get("adapter_ref")
+                    ):
+                        # Nobody can name it, so no entry can judge it, whatever port it realizes.
+                        self.not_judged(
+                            "adapter_unidentified", None, at=f"{group}[{index}]"
+                        )
                     continue
                 ref = adapter.get("adapter_ref")
                 if group not in _ADAPTER_GROUPS:
@@ -756,6 +787,7 @@ def resolve_providers(
     resolves: a degradation contract outside them is not a contract, so it accepts no degradation.
     """
     providers = _Providers(topology, authority, frozenset(resolved_contracts), receipts)
+    providers.check_identities()
     providers.check_capability_lists()
     judged = providers.judged()
     entries = [record for entry, a in judged for record in providers.judge(entry, a)]
@@ -849,7 +881,12 @@ def resolve_pattern_roles(
     selected = _list(
         _mapping(topology.get("architecture")).get("required_pattern_refs")
     )
-    refusals: list[dict[str, Any]] = []
+    refusals: list[dict[str, Any]] = [
+        {"code": "pattern_role_holder_unidentified", "at": at}
+        for section in ("ports", "adapters")
+        for at, entry in _nameless(topology, section)
+        if PATTERN_ROLE_REFS in entry
+    ]
     placed: dict[tuple[str, ...], list[str]] = {}
     holders = [*_ports(topology).items()]
     holders += [(a["adapter_ref"], a) for a in _adapters(topology)]

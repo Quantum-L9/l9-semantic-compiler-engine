@@ -5,38 +5,47 @@ It is the tally product of ``tests/synthetic_dependency_product.py`` with two mo
 outbound port and its contract is written by hand in ``tests/fixtures/synthetic_behavior_dependency``.
 ``tally`` names no contract and stays bound to product code, so the product is a mixed one.
 
-``l9.schema/implementation-ir@3`` is not carried in this repository. The build reads it, with the rest of
-the candidate, from a Foundation object store at exactly :data:`REVISION`; :func:`foundation` says where,
-or why there is none. Nothing here names a real product, and nothing here is a test.
+The candidate, ``l9.schema/implementation-ir@3`` included, is read from a Git store whose one commit holds
+the bytes carried in ``tests/fixtures/synthetic_behavior_node/candidate``. Nothing here names a real product,
+and nothing here is a test.
 """
 
 from __future__ import annotations
 
+import atexit
 import copy
 import json
-import os
 import shutil
-import subprocess
+import tempfile
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 import synthetic_dependency_product as sdp
 import yaml
-from synthetic_behavior_node import FIXTURE as NODE_FIXTURE
-from synthetic_behavior_node import GATE, SPECIMENS, sha256
+from synthetic_behavior_node import GATE, SPECIMENS, candidate_store, sha256
 
 FIXTURE = sdp.ROOT / "tests/fixtures/synthetic_behavior_dependency"
 BINDING = "l9.binding/python-dependency-package@2"
 ADMITTED_BINDING = sdp.BINDING
 OWNER = "example/coverage-owner"
-ROOT_VARIABLE = "L9_CANDIDATE_AUTHORITY_ROOT"
-# The revision the carried candidate files name: the same candidate, read from its own store.
-REVISION = str(
-    yaml.safe_load((NODE_FIXTURE / "candidate/PROVENANCE.yaml").read_text())["source"][
-        "commit"
-    ]
-)
+
+
+@cache
+def _carried() -> tuple[Path, str]:
+    root = Path(tempfile.mkdtemp(prefix="l9-carried-candidate-"))
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
+    return candidate_store(root / "foundation")
+
+
+def foundation() -> Path:
+    """The object store that holds the carried candidate at :data:`REVISION`."""
+    return _carried()[0]
+
+
+# The commit is the same on every machine: candidate_store fixes its author, dates and content.
+REVISION = _carried()[1]
 INBOUND = "example.port/behavior-surfaces"
 STORE_PORT = "example.port/counter-store"
 STORE_ADAPTER = "example.adapter/counter-store"
@@ -54,24 +63,6 @@ SURFACES = {
     "coverage_judge": (SPECIMENS / "coverage.judge.yaml", "coverage-judge"),
     "bump_counter": (FIXTURE / "contracts/counter.bump.yaml", "counter-bump"),
 }
-
-
-def foundation() -> tuple[Path | None, str]:
-    """The Foundation object store that holds :data:`REVISION`, or None and the reason."""
-    configured = os.environ.get(ROOT_VARIABLE)
-    if not configured:
-        return None, (
-            f"{ROOT_VARIABLE} unset: l9.schema/implementation-ir@3 is not carried here and is read "
-            f"only from a Quantum-L9/.github checkout holding {REVISION}"
-        )
-    held = subprocess.run(
-        ["git", "-C", configured, "cat-file", "-e", f"{REVISION}^{{commit}}"],
-        capture_output=True,
-        check=False,
-    )
-    if held.returncode != 0:
-        return None, f"{ROOT_VARIABLE} does not hold commit {REVISION}"
-    return Path(configured), ""
 
 
 def flags(root: Path, gate: str = GATE, revision: str = REVISION) -> tuple[str, ...]:

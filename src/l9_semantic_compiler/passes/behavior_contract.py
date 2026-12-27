@@ -162,6 +162,7 @@ R_ALREADY = (
 )
 R_ONE_BOUNDARY = "a_document_never_declares_both_an_atomic_and_an_external_effect"
 R_EXTERNAL_NAMES = "an_external_effect_names_prepared_by_and_settled_by_and_an_atomic_effect_names_neither"
+R_SETTLED_ELSEWHERE = "settled_by_of_an_external_effect_names_another_operation_than_the_one_the_document_states"
 R_PREPARED = "prepared_by_names_a_read_before_every_site_that_selects_the_effect_and_a_guard_between_them_reads_its_fields"
 R_EXTERNAL_IDENTITY = "the_identity_argument_of_an_external_effect_is_a_bare_field_of_the_read_prepared_by_names"
 R_UNKNOWN = "an_unknown_class_operation_outcome_maps_only_to_an_unknown_class_outcome_and_a_step_reaches_one_only_after_a_read"
@@ -1334,10 +1335,13 @@ class _Checker:
                     path,
                     "exactly an external effect names prepared_by and settled_by",
                 )
-            if effect.get("settled_by") == document["operation"]["ref"]:
+            if (
+                effect["boundary"] == "external"
+                and effect.get("settled_by") == document["operation"]["ref"]
+            ):
                 # A document with an external effect holds no commit, so it records nothing.
                 self.fail(
-                    R_EXTERNAL_NAMES,
+                    R_SETTLED_ELSEWHERE,
                     f"{path}.settled_by",
                     "settled_by names this operation and not the one that records what happened",
                 )
@@ -1465,8 +1469,46 @@ def read_variables(node: Any) -> Iterator[str]:
             pending.extend(item)
 
 
+def _white_space_named(document: Any) -> Any:
+    """*document* with each enum value and path segment of white space alone as another text.
+
+    Only for the frozen schema interpreter, which takes white space for no text. The contract admits
+    it at these two places (``enforcement.structural``, ``names.free_text``) and only there.
+    """
+
+    def stated(entries: Any, field: str) -> Any:
+        if not isinstance(entries, list):
+            return entries
+        return [
+            {
+                **entry,
+                field: [
+                    "white space"
+                    if isinstance(text, str) and text and not text.strip()
+                    else text
+                    for text in entry[field]
+                ],
+            }
+            if isinstance(entry, Mapping) and isinstance(entry.get(field), list)
+            else entry
+            for entry in entries
+        ]
+
+    if not isinstance(document, Mapping):
+        return document
+    changed = {
+        key: stated(document[key], field)
+        for key, field in (("enums", "values"), ("inputs", "path"))
+        if key in document
+    }
+    return {**document, **changed}
+
+
 def _shape_details(document: Any, schema: Mapping[str, Any]) -> list[Violation]:
-    found = [Violation(SHAPE, "$", d) for d in schema_violations(document, schema)]
+    found = [
+        Violation(SHAPE, "$", d)
+        for d in schema_violations(_white_space_named(document), schema)
+    ]
     found.extend(_closed(document, schema, "$"))
     if found:
         return found

@@ -10,6 +10,7 @@ rule. The cases, their bases and the materializer are carried byte for byte
 from __future__ import annotations
 
 import importlib.util
+from pathlib import Path
 
 import pytest
 import yaml
@@ -23,22 +24,26 @@ FALSIFYING = FIXTURE / "candidate/falsifying"
 BASES = sorted(p.name for p in FALSIFYING.glob("base.*.yaml"))
 
 
-def _materialized() -> list[tuple[dict, str]]:
-    """The carried materializer, applied to the carried cases."""
+def _materialized(directory: Path) -> list[tuple[dict, bytes]]:
+    """The carried materializer, applied to the carried cases: each as the bytes of its file."""
     source = FIXTURE / "candidate/behavior_contract_cases.py"
     spec = importlib.util.spec_from_file_location("behavior_contract_cases", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return list(module.materialized(FALSIFYING))
+    return [
+        (case, module.encoded(case, text))
+        for case, text in module.materialized(directory)
+    ]
 
 
-CASES = _materialized()
+CASES = _materialized(FALSIFYING)
+ACCEPTED = _materialized(FIXTURE / "candidate/accepted")
 
 
-def _judged(text: str, *, generable: bool) -> set[str]:
+def _judged(raw: bytes, *, generable: bool) -> set[str]:
     """The rules one document text breaks; *generable* also asks what its content may support."""
     try:
-        found = bc.load_behavior_document(text.encode(), source="case")
+        found = bc.load_behavior_document(raw, source="case")
     except InvalidSpec as exc:
         return {exc.diagnostics["rule"]}
     rules = {v.rule for v in bc.behavior_contract_violations(found, SCHEMA)}
@@ -48,16 +53,22 @@ def _judged(text: str, *, generable: bool) -> set[str]:
 
 
 @pytest.mark.parametrize(
-    ("case", "text"), [pytest.param(c, t, id=c["id"]) for c, t in CASES]
+    ("case", "raw"), [pytest.param(c, t, id=c["id"]) for c, t in CASES]
 )
-def test_each_falsifying_case_is_refused_for_exactly_its_rule(case, text):
+def test_each_falsifying_case_is_refused_for_exactly_its_rule(case, raw):
     rule = bc.SHAPE if case["rule"] == "structural" else case["rule"]
-    assert _judged(text, generable=bool(case.get("generable"))) == {rule}
+    assert _judged(raw, generable=bool(case.get("generable"))) == {rule}
 
 
 @pytest.mark.parametrize("name", BASES)
 def test_each_base_of_the_falsifying_cases_is_accepted(name):
-    assert _judged((FALSIFYING / name).read_text(), generable=True) == set()
+    assert _judged((FALSIFYING / name).read_bytes(), generable=True) == set()
+
+
+@pytest.mark.parametrize("raw", [pytest.param(t, id=c["id"]) for c, t in ACCEPTED])
+def test_a_document_at_the_edge_of_the_text_is_accepted(raw):
+    """Aliased mapping keys are not counted, and white space alone is a value."""
+    assert _judged(raw, generable=True) == set()
 
 
 def test_the_falsifying_cases_reach_every_rule():

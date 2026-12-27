@@ -1,13 +1,12 @@
 """Generated behavior judged by l9-conformance itself, on product-owned cases (docs/adr/0020).
 
 The compiler builds the closure; the runner is the conformance owner's code in its own interpreter and issues
-the only verdict. Two prerequisites, declared as tests/test_dependency_closure_runner.py declares its own:
+the only verdict. One prerequisite, declared as tests/test_dependency_closure_runner.py declares its own:
 
 * ``L9_CONFORMANCE_PYTHON`` -- for the Node, an interpreter with ``l9-conformance``, pytest and the Gate SDK;
-  for the Dependency, one whose ``l9-conformance`` reads ``l9.conformance-closure/v2``;
-* ``L9_CANDIDATE_AUTHORITY_ROOT`` -- for the Dependency only.
+  for the Dependency, one whose ``l9-conformance`` reads ``l9.conformance-closure/v2``.
 
-Without them the tests skip and name the variable. The last test needs neither.
+Without it the tests skip and name the variable. The last test does not need it.
 """
 
 from __future__ import annotations
@@ -141,9 +140,7 @@ def test_a_node_generated_from_a_wrong_contract_fails_its_case(node_runner, tmp_
 def _dependency(
     interpreter: Path, tmp_path: Path, capsys, **edits: Any
 ) -> dict[str, Any]:
-    root, reason = sbd.foundation()
-    if root is None:
-        pytest.skip(reason)
+    root = sbd.foundation()
     store = _canonical_authority_store(tmp_path)
     product = sbd.write_product(
         tmp_path / "p",

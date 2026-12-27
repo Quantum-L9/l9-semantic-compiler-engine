@@ -25,6 +25,14 @@ from constellation_node_sdk import (
 )
 
 NODE = "smoke-node"
+NAMED = {
+    "actor": "user-1",
+    "on_behalf_of": "tenant-a",
+    "originator": "tenant-a",
+    "org_id": "tenant-a",
+}
+# The SDK writes this name as the actor too, so the packet names no principal.
+UNNAMED = "tenant-a"
 
 
 def _config() -> NodeRuntimeConfig:
@@ -37,11 +45,13 @@ def _config() -> NodeRuntimeConfig:
     )
 
 
-async def _execute(effective, action: str, payload: dict, key: str | None):
+async def _execute(
+    effective, action: str, payload: dict, key: str | None, tenant=NAMED
+):
     packet = create_transport_packet(
         action=action,
         payload=payload,
-        tenant="tenant-a",
+        tenant=tenant,
         destination_node=NODE,
         idempotency_key=key,
     )
@@ -120,6 +130,7 @@ PACKETS = {
     ],
     "orders": [
         ("unprepared", "order.perform", {"order_id": "order-1"}, "k-0"),
+        ("unnamed", "order.perform", {"order_id": "order-1"}, "k-9", UNNAMED),
         (
             "prepared",
             "order.prepare",
@@ -166,8 +177,8 @@ def main() -> int:
 
     async def run() -> dict:
         return {
-            name: await _execute(effective, action, payload, key)
-            for name, action, payload, key in PACKETS[product]
+            name: await _execute(effective, *packet)
+            for name, *packet in PACKETS[product]
         }
 
     result = {

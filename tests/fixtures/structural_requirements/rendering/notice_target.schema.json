@@ -1,0 +1,133 @@
+{
+  "$comment": "l9.binding/json-schema-2020-12@2 sha256:d5c807b7c36fab9dfa2be66067363acdeb1ecca4b91b1d5dec6c2b87f2e2484a",
+  "$defs": {
+    "has_address": {
+      "additionalProperties": true,
+      "properties": {
+        "address": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "type": "object"
+    },
+    "has_channel": {
+      "additionalProperties": true,
+      "properties": {
+        "channel": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:example:contract:notice-target:1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "additionalProperties": true,
+      "properties": {
+        "revoked_by": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "valid_days": {
+          "maximum": 30,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "properties": {
+            "permanent": {
+              "const": true
+            }
+          },
+          "required": [
+            "permanent"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "revoked_by": {}
+          },
+          "required": [
+            "revoked_by"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "valid_days": {}
+          },
+          "required": [
+            "valid_days"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    {
+      "$ref": "#/$defs/has_address"
+    },
+    {
+      "$ref": "#/$defs/has_channel"
+    },
+    {
+      "oneOf": [
+        {
+          "additionalProperties": true,
+          "properties": {
+            "internal": {
+              "const": true
+            }
+          },
+          "required": [
+            "internal"
+          ],
+          "type": "object"
+        },
+        {
+          "oneOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "sender": {}
+              },
+              "required": [
+                "sender"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": true,
+              "properties": {
+                "sender_group": {}
+              },
+              "required": [
+                "sender_group"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

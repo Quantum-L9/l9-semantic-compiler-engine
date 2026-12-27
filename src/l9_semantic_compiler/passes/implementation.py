@@ -1192,12 +1192,12 @@ def _classify_generated_inbound(
             declared = entry.get("implementation_ref") is not None
             if out[key].result == "incompatible":
                 continue
-            if generated and declared:
+            if generated and declared and maps.get(name):
                 out[key] = _unresolved(
                     "ambiguous",
                     f"{key[0]} declares an implementation_ref but every {served_as} is generable",
                 )
-            elif generated and maps.get(name):
+            elif generated and not declared and maps.get(name):
                 out[key] = Classification("generable")
             elif not generated and not declared and maps.get(name):
                 out[key] = _unresolved(
@@ -2057,11 +2057,12 @@ def _rule_inbound_generable(c: _RuleContext) -> Iterable[str]:
 
 def _rule_inbound_ambiguous(c: _RuleContext) -> Iterable[str]:
     unresolved = _unresolved_results(c)
-    for port_ref, entry, _, declared in _inbound_entries(c):
+    for port_ref, entry, name, declared in _inbound_entries(c):
         served = _served(c, port_ref)
         ref = entry.get("adapter_ref") or port_ref
         if (
             declared
+            and c.maps().get(name)
             and served
             and all(generable for _, _, generable in served)
             and unresolved.get(ref) not in ("ambiguous", "incompatible")
@@ -2175,7 +2176,7 @@ V3_RULE_CHECKS: dict[str, RuleCheck] = {
     "a_public_programmatic_surface_whose_behavior_contract_ref_does_not_support_generable_is_listed_in_unresolved_by_its_id_and_is_never_realized_by_a_bound_implementation": _rule_surface_unresolved,
     "an_inbound_port_serves_exactly_the_actions_that_name_it_and_the_public_programmatic_surfaces_whose_contract_ref_is_among_its_contract_refs_and_an_inbound_adapter_serves_what_its_port_serves": _rule_inbound_serves,
     "an_inbound_port_or_its_adapter_is_generable_exactly_when_the_selected_target_binding_maps_a_generated_realization_for_it_and_it_serves_at_least_one_operation_and_every_operation_it_serves_is_generable_and_the_manifest_gives_it_no_implementation_ref": _rule_inbound_generable,
-    "an_inbound_port_or_its_adapter_with_a_manifest_implementation_ref_whose_every_served_operation_is_generable_is_ambiguous_and_listed_in_unresolved": _rule_inbound_ambiguous,
+    "an_inbound_port_or_its_adapter_with_a_manifest_implementation_ref_is_ambiguous_and_listed_in_unresolved_exactly_when_the_selected_target_binding_maps_a_generated_realization_for_it_and_it_serves_at_least_one_operation_and_every_operation_it_serves_is_generable": _rule_inbound_ambiguous,
     "an_outbound_or_extension_port_and_its_adapters_are_never_generable": _rule_outbound_never_generable,
 }
 

@@ -12,7 +12,8 @@ order. A path is a list of mapping keys and list indexes.
   {find: text, replace: text}  replace text that occurs once in the base text
 
 ``find`` edits never mix with the others: such a case is judged as text, because its defect
-(a repeated key, an alias, an unquoted word) is lost once the text is parsed.
+(a repeated key, an alias, an unquoted word) is lost once the text is parsed. A case may name
+the ``encoding`` of its file; ``encoded`` gives its bytes.
 """
 
 from __future__ import annotations
@@ -22,9 +23,6 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-
-LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
 
 
 def _apply(document: Any, edit: Mapping[str, Any]) -> None:
@@ -54,15 +52,20 @@ def materialize(case: Mapping[str, Any], base_text: str) -> str:
                 raise ValueError(f"{case['id']}: find text does not occur once")
             text = text.replace(edit["find"], edit["replace"])
         return text
-    document = yaml.load(base_text, Loader=LOADER)
+    document = yaml.safe_load(base_text)
     for edit in edits:
         _apply(document, edit)
-    return yaml.dump(document, Dumper=DUMPER, sort_keys=False, allow_unicode=True)
+    return yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
+
+
+def encoded(case: Mapping[str, Any], text: str) -> bytes:
+    """The bytes of the case's file; UTF-8 unless the case is about another encoding."""
+    return text.encode(case.get("encoding", "utf-8"))
 
 
 def materialized(directory: Path) -> Iterator[tuple[dict[str, Any], str]]:
     """(case, document text) for every case of ``directory/cases.yaml``, in order."""
     text = (directory / "cases.yaml").read_text(encoding="utf-8")
-    for case in yaml.load(text, Loader=LOADER)["cases"]:
+    for case in yaml.safe_load(text)["cases"]:
         base = (directory / case["base"]).read_text(encoding="utf-8")
         yield case, materialize(case, base)

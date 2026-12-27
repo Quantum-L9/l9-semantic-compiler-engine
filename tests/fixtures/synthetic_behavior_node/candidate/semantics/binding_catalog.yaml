@@ -115,24 +115,31 @@ bindings:
     then: then
     else: else
   value_rendering:
-    shape: Each shape is one schema object. It holds the keywords of its own node and no others.
+    source_form: The normal form of the source is rendered, never the document as it is declared, so an all_of inside an
+      all_of and an any_of inside an any_of are one flat list of members, and a one_of inside a one_of stays nested.
+    shape: Each shape of that form is one schema object. It holds the keywords of its own node and no others.
     definition: The JSON pointer '#/$defs/' followed by the definition name. $defs stands at the document root and is
       emitted iff definitions is not empty.
-    pattern: The dialect text with every end-of-input anchor ($ outside a class) replaced by (?![\s\S]). JSON Schema
-      patterns are ECMA-262, where $ alone would be exact, but a validator that evaluates them with Python re accepts a
-      final line feed before $. The replacement decides the same in both, and source text cannot contain it, so two
-      different source patterns never render alike. It applies to every pattern this binding emits, semantic_type_map
+    pattern: The dialect text with every end-of-input anchor (an unescaped $ outside a class) replaced by (?![\s\S]).
+      JSON Schema patterns are ECMA-262, where $ alone would be exact, but a validator that evaluates them with Python re
+      accepts a final line feed before $. The replacement decides the same in both, and source text cannot contain it, so
+      two different source patterns never render alike. It applies to every pattern this binding emits, semantic_type_map
       and format_map included.
     literal_and_bound: The scalar, integer, list or boolean of the source, unchanged. An empty list or mapping and
-      additional_properties true are emitted as stated.
+      additional_properties true are emitted as stated. A shape of type any is {} in every place, additional_properties
+      included, and is never the boolean true.
   format_map:
     rfc3339_date_time_no_leap_second: ^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$
   document:
+    root: The schema object of root is the document itself. $schema, $id, $comment and $defs stand in it beside the
+      keywords of root, and no wrapper is added.
     $schema: schema_uri
-    $id: contract.ref when it is an absolute URI without a fragment; otherwise not emitted.
+    $id: contract.ref when the whole of it matches [A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9._~:/?\[\]@!$&'()*+,;=%-]+, the form
+      of an absolute URI without a fragment; otherwise not emitted.
     $comment: This binding id, one space, and the structural_requirements_digest of the source.
     order: Object keys are sorted by code point; required, enum and the members of allOf, anyOf and oneOf are in the
-      order of the source's normal form. One source has exactly one rendering.
+      order of the source's normal form. One source has exactly one rendering. The rendering is a JSON value; whitespace
+      and escapes of its text are not part of it.
   observation:
     input: The keywords of the observed schema document. Nothing else is read, and no copy of the source inside it.
     absent_keyword: Absent properties, required and additionalProperties beside type object mean {}, [] and true, and
@@ -143,7 +150,8 @@ bindings:
       or is not established.
     result: Equivalent iff the observed document equals the rendering of the source once both have lost the ignored and
       identity keywords and gained the absent keywords, with required, enum, allOf, anyOf and oneOf compared in any
-      order. A keyword that is missing, weaker, stronger or added is a divergence that names its location.
+      order, each member as often as it stands. Equal is grammar.json_equality of the source schema, so a bound written
+      5.0 equals 5. A keyword that is missing, weaker, stronger or added is a divergence that names its location.
   rules:
   - required_contract_field_maps_to_required_json_schema_field
   - enum_maps_to_enum
@@ -408,7 +416,12 @@ bindings:
       budget_ms: header.timeout_ms
       idempotency_key: header.idempotency_key
     behavior_context_rule: Each context field is read from the named field of the verified TransportPacket. A packet field
-      without a value is absent. authorization_ref is always absent, because the packet carries none.
+      without a value is absent. principal_ref is also absent when tenant.actor equals tenant.org_id, because the Gate SDK
+      writes org_id there when the caller named no actor, and default into both when it named neither. A real actor whose
+      id equals the organization's is therefore treated as absent. tenant_ref and budget_ms are never absent, and presence
+      does not prove that the caller named them. org_id is the actor when the caller named only that, and timeout_ms is
+      the limit the runtime enforces, 30000 unless one was set. idempotency_key has no default. authorization_ref is
+      always absent, because the packet carries none.
     behavior_outcome: The handler returns the outcome value as the response payload, unchanged. The outcome id, class and
       reason code are not added to it, because the product's contracts own the payload.
   rules:
@@ -417,9 +430,9 @@ bindings:
   - registered_actions_are_reached_only_through_gate_sdk_transport
   - every_manifest_effects_consequential_operation_requires_gate_runtime_idempotency
   - forbidden_actions_are_never_registered
-  - outbound_port_and_adapter_implementations_and_those_of_an_inbound_port_that_serves_a_bound_action_are_bound_by_manifest_implementation_ref_and_verified_not_regenerated
-  - an_inbound_port_or_its_adapter_is_generated_exactly_when_every_action_routed_to_the_port_is_generable_and_the_manifest_gives_it_no_implementation_ref
-  - an_inbound_port_or_its_adapter_with_an_implementation_ref_whose_every_routed_action_is_generable_is_ambiguous_and_fails_closed
+  - outbound_port_and_adapter_implementations_and_those_of_an_inbound_port_that_serves_a_bound_action_or_no_action_are_bound_by_manifest_implementation_ref_and_verified_not_regenerated
+  - an_inbound_port_or_its_adapter_is_generated_exactly_when_the_port_serves_at_least_one_action_and_every_action_it_serves_is_generable_and_the_manifest_gives_it_no_implementation_ref
+  - an_inbound_port_or_its_adapter_with_an_implementation_ref_is_ambiguous_and_fails_closed_exactly_when_the_port_serves_at_least_one_action_and_every_action_it_serves_is_generable
   - an_inbound_port_that_serves_bound_and_generable_actions_keeps_its_bound_implementation_and_adapter_for_the_bound_actions_only
   - an_action_with_a_behavior_contract_ref_is_realized_only_by_generated_behavior_and_never_by_a_bound_implementation
   - generated_behavior_is_realized_only_through_l9_binding_python_behavior_at_1
@@ -517,10 +530,12 @@ bindings:
   - emits_no_gate_sdk_transport_gate_registration_or_constellation_runtime_identity
   - the_dependency_kinds_forbidden_implicit_gate_registration_stays_an_unresolved_realization_requirement_on_every_outcome_that_is_not_refused
   - port_and_adapter_implementations_are_bound_by_manifest_implementation_ref_and_verified_not_regenerated_except_a_generated_inbound_port
-  - an_inbound_port_is_generated_exactly_when_every_surface_it_serves_is_generable_and_the_manifest_gives_it_no_implementation_ref
+  - an_inbound_port_is_generated_exactly_when_it_serves_at_least_one_surface_and_every_surface_it_serves_is_generable_and_the_manifest_gives_it_no_implementation_ref
+  - an_inbound_port_with_an_implementation_ref_is_ambiguous_and_fails_closed_exactly_when_it_serves_at_least_one_surface_and_every_surface_it_serves_is_generable
   - an_outbound_port_that_generated_behavior_calls_is_injected_by_the_consumer_and_a_bound_implementation_of_it_is_offered_and_never_constructed
   - generated_behavior_is_realized_only_through_l9_binding_python_behavior_at_1
-  - every_generable_public_programmatic_surface_is_exported_as_one_generated_callable_named_by_its_id_and_an_id_that_is_not_a_python_identifier_is_refused
+  - every_generable_public_programmatic_surface_is_exported_as_one_generated_callable_named_by_its_id_and_an_id_that_is_not_a_python_identifier_or_is_a_python_keyword_or_differs_from_its_nfkc_form_is_refused
+  - two_public_programmatic_surface_ids_with_one_nfkc_form_are_refused_when_either_surface_is_generable
   - a_public_programmatic_surface_with_a_behavior_contract_ref_is_never_realized_by_a_bound_implementation
   - a_public_programmatic_surface_without_a_behavior_contract_ref_is_realized_as_l9_binding_python_dependency_package_at_1_realizes_it
   - behavior_code_is_emitted_only_where_an_admitted_behavior_contract_determines_it

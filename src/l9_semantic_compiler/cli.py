@@ -1233,6 +1233,10 @@ def main(argv=None):
                 {"obligation_ref": u["obligation_ref"], "result": u["result"]}
                 for u in built.implementation_ir["unresolved"]
             ]
+            residuals = residuals_summary(built.residuals)
+            if residuals is not None:
+                # As package-build reports them: what the semantics leave to the product (ADR-0013).
+                report["residual_obligations"] = residuals
             if not built.realizable:
                 report.update(
                     status="unresolved",

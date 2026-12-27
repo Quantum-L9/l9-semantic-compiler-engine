@@ -1177,6 +1177,42 @@ def _rendered_at(
     return node
 
 
+def _require_stated_fields(
+    shapes: Shapes, schema: Mapping[str, Any], binding: Mapping[str, Any]
+) -> None:
+    """Refuse a rendering that drops or adds a required field, or that opens a closed object.
+
+    Costs what the document costs, so it reaches every object. The search below is bounded, and in a
+    very wide object it ends before it has turned on each field.
+    """
+    maps = binding["maps"]
+    for path, shape in _nodes(shapes):
+        if shape.get("type") != "object":
+            continue
+        rendered = _rendered_at(schema, path, binding)
+        closed = shape.get("additional_properties") is False
+        for construct, same in (
+            (
+                "required",
+                sorted(rendered.get(maps["required"], []))
+                == sorted(shape.get("required", [])),
+            ),
+            (
+                "additional_properties",
+                (rendered.get(maps["additional_properties"]) is False) is closed,
+            ),
+        ):
+            if not same:
+                raise SemanticDivergence(
+                    f"the rendered schema does not state {construct} as the source does",
+                    diagnostics={"construct": f"{location(path)} {construct}"},
+                    first_divergence={
+                        "path": location(path),
+                        "kind": f"{construct}_not_rendered",
+                    },
+                )
+
+
 def validator_identity() -> str:
     """What judges the rendered schema; its verdict is inherited by a no-change compile."""
     return f"jsonschema {version('jsonschema')} Draft202012Validator"
@@ -1202,7 +1238,8 @@ def witness_enforcement(
     decides nothing there, so it is then judged at its own shape, and last alone with its type, each
     time against the same part of the rendered schema. Every value derived for a shape is judged at
     that shape too, whether or not a construct turns on it. Raises :class:`SemanticDivergence` as soon as
-    ``jsonschema`` and the source disagree on one derived instance, and for no other reason.
+    ``jsonschema`` and the source disagree on one derived instance, or when an object's required fields or
+    its closure are not rendered, and for no other reason.
     """
     source = normal_form(document)
     shapes: Shapes = {"root": source["root"], "definitions": source["definitions"]}
@@ -1210,6 +1247,7 @@ def witness_enforcement(
     definitions = {
         k: v for k, v in schema.items() if k == binding["maps"]["definitions"]
     }
+    _require_stated_fields(shapes, schema, binding)
     budget = _Budget(WORK_STEPS)
     search = _Search(shapes["definitions"], budget)
     judge = _counting_validator(budget)

@@ -31,7 +31,7 @@ ADMITTED_CATALOG = Path("authority/admitted/.github/binding_catalog.yaml")
 GATE = "l9.semantic-compiler.gate/json-schema-2-pending-foundation-admission@1"
 BINDING = "l9.binding/json-schema-2020-12@2"
 DIGEST = "structural_requirements_digest"
-SPECIMENS = ("outline", "parcel_manifest", "reading_series")
+SPECIMENS = ("notice_target", "outline", "parcel_manifest", "reading_series")
 
 
 def small_budget(monkeypatch: Any) -> None:
