@@ -69,7 +69,15 @@ _REPLAY_PINNED = tuple(
     for name in _CANONICAL_CATALOG_PINS
     if name not in _REPLAY_UNPINNED_CATALOGS[_PIN]
 )
-_PRIOR_PIN_OVERRIDES = {"binding_catalog.yaml", "technology_capabilities.yaml"}
+_PRIOR_PIN_OVERRIDES = {
+    "binding_catalog.yaml",
+    "technology_capabilities.yaml",
+    # 1a98aa83 (v3.63.0) changes these two, so every earlier pin keeps the 218057b0 bytes of them.
+    "product_topology.schema.yaml",
+    "repository_registry.yaml",
+    # bd9cf664 (v3.64.0) changes these two for the first time since dcd9d009.
+    *(_CHANGED_BY_V3_64 := {"authority_model.yaml", "product_kinds.yaml"}),
+}
 _DCD9_REPLAY = Path("authority/replay/dcd9d009")
 _ACBD_REPLAY = Path("authority/replay/acbd296b")
 
@@ -450,7 +458,7 @@ def test_the_dcd9d009_replay_holds_exactly_the_catalogs_differing_from_the_new_p
         if name in overrides and overrides[name][1] != at_pin[name]
     }
     assert {p.name for p in _DCD9_REPLAY.iterdir() if p.is_file()} == set(overrides)
-    assert set(overrides) == differing
+    assert set(overrides) == differing | _CHANGED_BY_V3_64
     for name, (_, blob_sha, semantic_digest) in overrides.items():
         raw = (_DCD9_REPLAY / name).read_bytes()
         assert _git_blob_sha(raw) == blob_sha, name

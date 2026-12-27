@@ -2,8 +2,8 @@
 
 Fixtures ``tests/fixtures/solver_profile/*.yaml`` are byte-exact copies of
 ``Quantum-L9/.github`` ``semantics/compilation_profiles.yaml`` and ``semantics/solver_catalog.yaml``
-at 88f6f96c (blobs 248b2bc7 and f6cb6670, unchanged through the current pin 218057b0); the pins are
-checked below.
+at the current pin bd9cf664 (blobs 6c8fe5a5 and f6cb6670); the pins are checked below. The bytes the
+three replay revisions share are under ``authority/replay/1a98aa83``.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from l9_semantic_compiler.engine.errors import InvalidRequest, UnresolvedReferen
 from l9_semantic_compiler.engine.models import PassObservation
 from l9_semantic_compiler.engine.solver_profile import (
     COMPILATION_PROFILES,
+    COMPILATION_PROFILES_AT_1A98AA83,
     FAIL,
     INPUTS_UNRESOLVED,
     PASS,
@@ -154,8 +155,12 @@ def test_the_catalog_pin_revision_follows_the_canonical_pin_and_the_prior_pin_re
 ):
     """v3.62.0 pin (docs/adr/0012): the two catalogs are byte-identical at 88f6f96c and 218057b0.
 
+    v3.63.0 pin (docs/adr/0021): and at 1a98aa83, so both earlier pins replay.
+    v3.64.0 pin (docs/adr/0022): bd9cf664 changes compilation_profiles.yaml, so a replay loads the
+    earlier bytes and only those. Its stage solvers are the same.
+
     The revision the pins are bound at moved with the canonical pin; a lock coherent at the prior
-    pin still loads the same bytes as a historical replay, and no other revision does.
+    pin still loads its own bytes as a historical replay, and no other revision does.
     """
     from l9_semantic_compiler.engine.solver_profile import (
         SOLVER_PROFILE_REPLAY_REVISIONS,
@@ -167,19 +172,38 @@ def test_the_catalog_pin_revision_follows_the_canonical_pin_and_the_prior_pin_re
 
     assert SOLVER_PROFILE_AUTHORITY_REVISION == _CANONICAL_AUTHORITY_REVISION
     assert SOLVER_PROFILE_REPLAY_REVISIONS == {
-        "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+        "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "218057b03a76f7af51cf51f5cc647831b1de772e",
+        "1a98aa83a5c71492ea8a5746ebea63de0495783b",
     }
     assert SOLVER_PROFILE_REPLAY_REVISIONS <= set(_HISTORICAL_REPLAY_CATALOG_PINS)
     current = load_pinned_catalogs(_lock_for(tmp_path), tmp_path)
+    _, blob_sha, semantic_digest, sha256 = COMPILATION_PROFILES_AT_1A98AA83
+    kept = ROOT / "authority" / "replay" / "1a98aa83" / COMPILATION_PROFILES
     for revision in SOLVER_PROFILE_REPLAY_REVISIONS:
 
         def relabel(sources, revision=revision):
             for source in sources.values():
                 source["source_revision"] = revision
 
-        assert load_pinned_catalogs(_lock_for(tmp_path, mutate=relabel), tmp_path) == (
-            current
+        # The current bytes are not what that revision had.
+        with pytest.raises(UnresolvedReference):
+            load_pinned_catalogs(_lock_for(tmp_path, mutate=relabel), tmp_path)
+
+        def replay(sources, relabel=relabel):
+            relabel(sources)
+            sources[COMPILATION_PROFILES].update(
+                path=str(kept),
+                blob_sha=blob_sha,
+                semantic_digest=semantic_digest,
+                sha256=sha256,
+            )
+
+        profiles, catalog = load_pinned_catalogs(
+            _lock_for(tmp_path, mutate=replay), tmp_path
         )
+        assert catalog == current[1]
+        assert _profile_stage_solvers(profiles) == _profile_stage_solvers(current[0])
 
 
 # --- A1: profile-driven solver identity ------------------------------------------------------

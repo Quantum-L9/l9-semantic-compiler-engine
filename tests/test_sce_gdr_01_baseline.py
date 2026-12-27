@@ -45,22 +45,28 @@ ROOT = Path(__file__).resolve().parents[1]
 # v0.23.0: restamped 0.22.1 -> 0.23.0, version-only (docs/release/v0.23.0/VERSION-RESTAMP.md).
 # v0.24.0: restamped 0.23.0 -> 0.24.0, version-only (docs/release/v0.24.0/VERSION-RESTAMP.md).
 BASELINE_VERSION = "0.24.0"
-ADMITTED_REVISION = "218057b03a76f7af51cf51f5cc647831b1de772e"
+ADMITTED_REVISION = "bd9cf6641f8cd11837c5abce220381539e862227"
 
 # Admitted authority bytes in the realization closure, at the baseline: path -> (sha256, blob).
 ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
     "authority/admitted/.github/authority_model.yaml": (
-        "9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
-        "b0337e8912470d76ae64a7cbd0bd95752384f7b2",
+        "d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
+        "f7648fa6696731d652c9941d4ce5ee94859fab57",
     ),
     # SCE-REPIN: re-baselined by the v3.55.0 admission (Quantum-L9/.github@88f6f96c, ADR-046),
     # the only closure catalog whose bytes change; it was 6f634102… / 55ba048e… at 575ed15e.
     # v3.62.0 pin (Quantum-L9/.github@218057b0, docs/adr/0012): re-baselined again, with
     # technology_capabilities.yaml below; the two closure catalogs whose bytes change. Previous
     # values at 88f6f96c: 3292fe53… / 454e3187… and 2c7f8c3f… / 153ae7e7….
+    # v3.63.0 pin (Quantum-L9/.github@1a98aa83, docs/adr/0021): re-baselined with
+    # product_topology.schema.yaml below. Previous values at 218057b0: e5e19b38… / 3db89eda… and
+    # 2f3d9f8b… / 29021246….
+    # v3.64.0 pin (Quantum-L9/.github@bd9cf664, docs/adr/0022): re-baselined with authority_model,
+    # compilation_profiles, product_kinds, product_topology.schema and technology_capabilities. Their
+    # bytes at 1a98aa83 are kept under authority/replay/ (docs/evidence/authority-pin-v3.64.0).
     "authority/admitted/.github/binding_catalog.yaml": (
-        "e5e19b38cf3e11c6cec350b340c5bbbf30dcebad07a6b6d13e6c320b01f55bbc",
-        "3db89eda94e5a693c1fb44e3de7fa3744cafdcb7",
+        "39c4219d47ecac9ca48cb3923738af1bcc2e300044e4573bb4c169795060f66c",
+        "55429e0389fa133fffad213b4896ab1d3d3dd8bd",
     ),
     # SCE-BEHAVIORAL-REALIZATION-01 C3 (docs/adr/0017): every product build derives the obligations
     # of its selected patterns, so it reads the pattern catalog, the derivation profiles and
@@ -81,8 +87,8 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
     # catalogs, so product-build reads them to project each stage's solver. Before, the lock named
     # neither and every stage was unknown/profile_unresolved.
     "authority/admitted/.github/compilation_profiles.yaml": (
-        "1330eb48074544be8b55d66b9e262ffcb7f831789b3f08862a1d462887ca04bc",
-        "248b2bc78ff669025f4cb9d9c519b8f28288cc83",
+        "dfd782a381d31b50932b2b37b905f5fcb90c1725c9e6f77637daf45447819198",
+        "6c8fe5a580f1315d246f3851d36d29e24afb7174",
     ),
     "authority/admitted/.github/solver_catalog.yaml": (
         "9cc64acaec10063d1e6fb87d87bcb97f5fc264fec679a440995c287fe8a16760",
@@ -97,16 +103,16 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
         "79f41ae3b9acbc479cc8125a9ea830061091cf79",
     ),
     "authority/admitted/.github/product_kinds.yaml": (
-        "294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13",
-        "7f68d961e5f4744cc1ceadd2390fd0fa417e8c48",
+        "d4ff8bd06935210519a0e5bc1afd451f801efc3f92a30a952b20b94b6c87510a",
+        "03c138596ba71be290aa2498873e507e599e9b15",
     ),
     "authority/admitted/.github/product_topology.schema.yaml": (
-        "2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
-        "2902124623f9c5eb60bfcd2390f052ac466dd848",
+        "06c0ab2457034e74d43d24b737207b734fe160d81062512b8972ec727b43a5c9",
+        "55a542444c728e8f8637bc6640be26907b821f0d",
     ),
     "authority/admitted/.github/technology_capabilities.yaml": (
-        "7d45c29ac8d4812fc6afae8751d275d85852e5975f7238a0cecfa8077e7cc61c",
-        "00b60a1c9978f4d907f5b20d225f2a767d8cded0",
+        "0465c9cb2a1c3d2541ddc881bfbb2df3510be9f21ce2e32748792a6173f2338a",
+        "1b75f966912fdfcb4987fd5792ad140c0dff8399",
     ),
     "authority/admitted/l9-assurance/semantic-compiler-core.profile.yaml": (
         "5452f875dceeb412da82fed501735dceb17ce36b72b3e3e88c27d28703537a73",
@@ -234,7 +240,9 @@ def test_every_pinned_catalog_comes_from_the_admitted_revision() -> None:
     # v3.62.0 pin: 12 vendored sources. SCE-BEHAVIORAL-REALIZATION-01 C1 (docs/adr/0015) adds four
     # (compilation_profiles, solver_catalog, law_ir.schema, port_obligation_ir.schema) and removes
     # the four bare blob ids nothing resolved: every source is now vendored and revision-bound.
-    assert len(sources) == 16
+    # v3.63.0 pin (docs/adr/0021): three contracts are pinned for the first time.
+    # v3.64.0 pin (docs/adr/0022): the service and website archetype catalogs are pinned.
+    assert len(sources) == 21
     assert {pin["source_revision"] for pin in sources.values()} == {ADMITTED_REVISION}
     assert all((ROOT / pin["path"]).is_file() for pin in sources.values())
     assert product_compiler._CANONICAL_AUTHORITY_REVISION == ADMITTED_REVISION

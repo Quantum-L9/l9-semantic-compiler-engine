@@ -464,10 +464,10 @@ def test_the_new_binding_is_chosen_only_by_name():
         product_target_binding(catalog, "dependency", ["l9.binding/unknown@1"])
 
 
-def test_without_the_gate_a_product_that_names_the_new_binding_is_refused(
+def test_a_product_that_names_the_new_binding_gets_it_alone_or_is_refused(
     capsys, tmp_path, authority
 ):
-    """The admitted catalog does not hold it, and the implied binding never replaces it."""
+    """The implied binding never replaces it, and it is never one of two."""
     product = sbd.write_product(tmp_path, authority)
     both = sbd.write_product(
         tmp_path / "both",
@@ -477,9 +477,14 @@ def test_without_the_gate_a_product_that_names_the_new_binding_is_refused(
         ),
     )
     for command in ("package-build", "implementation-build"):
+        for extra in ((), ("--target-binding", sbd.BINDING)):
+            code, report = _command(
+                capsys, command, product, authority, tmp_path / "out", *extra
+            )
+            assert code == 0, report
+            assert sbd.BINDING in json.dumps(report)
         for spec, extra in (
-            (product, ()),
-            (product, ("--target-binding", sbd.BINDING)),
+            (product, ("--target-binding", sbd.ADMITTED_BINDING)),
             (both, ()),
             (both, ("--target-binding", sbd.ADMITTED_BINDING)),
         ):
@@ -487,7 +492,7 @@ def test_without_the_gate_a_product_that_names_the_new_binding_is_refused(
                 capsys, command, spec, authority, tmp_path / "out", *extra
             )
             assert code == 2, report
-            assert report["typed_failure"] == ERROR + "TARGET_BINDING_MISSING"
+            assert report["typed_failure"] == ERROR + "AMBIGUOUS_SEMANTICS"
 
 
 def test_a_candidate_that_does_not_hold_the_v3_contract_is_refused(tmp_path, authority):

@@ -244,7 +244,7 @@ def test_validator_implements_exactly_the_canonical_semantic_rules():
     assert set(RULE_CHECKS) == set(authority.rules)
     assert authority.schema["artifact_id"] == "l9.schema/implementation-ir@1"
     assert authority.revision_ref == (
-        "Quantum-L9/.github@218057b03a76f7af51cf51f5cc647831b1de772e"
+        "Quantum-L9/.github@bd9cf6641f8cd11837c5abce220381539e862227"
     )
 
 

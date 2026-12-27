@@ -40,7 +40,6 @@ from l9_semantic_compiler.engine.errors import (
     RevisionMismatch,
     SemanticCompilerError,
     StructuralValidationFailed,
-    TargetBindingMissing,
     TargetCapabilityInsufficient,
     UnresolvedReference,
     UnsatisfiedPrecondition,
@@ -636,12 +635,20 @@ def test_the_node_runs_on_the_real_gate_sdk(built, name):
 # ── the gate ─────────────────────────────────────────────────────────────────
 
 
-def test_without_the_gate_a_behavior_contract_stays_unresolved_and_is_never_bound(
+def test_the_admitted_route_lowers_the_same_ir_without_a_label(built):
+    """Only the authority differs: the revision each one was read at."""
+    b = built["slots"]
+    implementation = sbn.stages(b.args, None)[1]
+    assert "pending_admission" not in implementation.receipt["governing_coordinates"]
+    ir, gated = implementation.implementation_ir, b.implementation.implementation_ir
+    assert ir["authority"] != gated["authority"]
+    assert {**ir, "authority": None} == {**gated, "authority": None}
+
+
+def test_under_the_first_binding_a_behavior_contract_stays_unresolved_and_is_never_bound(
     built,
 ):
     b = built["slots"]
-    with pytest.raises(TargetBindingMissing):
-        sbn.stages(b.args, None)
     _, implementation = sbn.stages(b.args, None, sbn.ADMITTED_BINDING)
     ir = implementation.implementation_ir
     assert "pending_admission" not in implementation.receipt["governing_coordinates"]
@@ -1141,7 +1148,6 @@ def test_the_commands_build_under_the_gate(built, tmp_path, store, capsys):
 @pytest.mark.parametrize("command", ["node-build", "implementation-build"])
 def test_the_commands_refuse_everything_else(built, tmp_path, store, capsys, command):
     refusals = {
-        (): "TARGET_BINDING_MISSING",
         _flags(store, "l9.semantic-compiler.gate/other@1"): "INVALID_REQUEST",
         ("--candidate-authority-revision", store[1]): "INVALID_REQUEST",
         ("--candidate-authority-root", str(store[0])): "INVALID_REQUEST",
@@ -1214,10 +1220,10 @@ def test_the_birth_closure_builds_the_same_generated_node(tmp_path, store, monke
     assert found.requirements["pending_admission"] == candidate.label
     direct = _node(args, *sbn.stages(args, candidate), candidate)
     assert found.node.manifest == direct.manifest
-    with pytest.raises(birth_closure.BirthClosureRefused) as refused:
-        closure()
-    (refusal,) = refused.value.diagnostics["refusals"]
-    assert refusal["code"].endswith("TARGET_BINDING_MISSING")
+    admitted = closure()
+    assert admitted.node.manifest["obligations"]["generated_behavior"] == actions
+    assert "pending_admission" not in admitted.requirements
+    assert "pending_admission" not in admitted.node.manifest
     with pytest.raises(InvalidRequest):
         closure(candidate=candidate, strict=True)
 

@@ -48,10 +48,10 @@ def git_blob(raw: bytes) -> str:
 
 
 def candidate_catalog() -> bytes:
-    """The candidate binding catalog: the admitted one with @2 after @1."""
+    """The binding catalog a candidate commit holds: the admitted one, whose @2 is the carried file."""
     admitted = ADMITTED_CATALOG.read_bytes()
-    at = admitted.index(b"- id: pytest/v1\n")
-    return admitted[:at] + BINDING_PATH.read_bytes() + admitted[at:]
+    assert admitted.count(BINDING_PATH.read_bytes()) == 1
+    return admitted
 
 
 def commit_candidate(root: Path, files: dict[str, bytes]) -> str:

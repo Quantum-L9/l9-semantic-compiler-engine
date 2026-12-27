@@ -1,0 +1,199 @@
+schema: l9.semantic-compiler.campaign/blocker-register@2
+campaign: SCE-FULL-PRODUCT-REALIZATION-01
+as_of: 2026-12-26
+coordinates:
+  admitted_foundation: Quantum-L9/.github@bd9cf6641f8cd11837c5abce220381539e862227
+  advertising_bot: Quantum-L9/l9-wip@37f2309a9dff0ca37240e7564fd7013c16f8cfd2 and the pull request that follows it
+  l9_conformance: Quantum-L9/l9-conformance@f8410be74a80a5d6ed6aaa4986af261a2b5c3d52
+# covered_by_admitted, covered_by_candidate: whether v3.64.0, or an open proposal, already gives what is missing.
+closed:
+- {id: SCE-FPR-B01, by: "v3.63.0 and v3.64.0 are admitted; docs/adr/0021 and 0022"}
+- {id: SCE-FPR-B02, by: "l9-wip#56 restates all seven decisions in the admitted grammar, one record a call. Seven of seven generate."}
+- {id: SCE-FPR-B03, by: "Each contract checks its own request and answers request_malformed. The value.* cases of l9-conformance pass."}
+- {id: SCE-FPR-B04, by: "l9-wip#56 names explicit value classes"}
+- {id: SCE-FPR-B05, by: "Lists became hashes and single records, so no request needs unique items. The contracts hold the relations between fields."}
+- {id: SCE-FPR-B06, by: "The product owns seven behavior contracts"}
+- {id: SCE-FPR-B13, by: "Accepted by design (docs/adr/0008)"}
+open:
+- id: SCE-FPR-B07
+  class: TARGET_BINDING_GAP
+  title: Kind service has no target binding
+  failed_stage: package-build, target binding selection, before Stage 13
+  evidence: "UNRESOLVED_REFERENCE, 'declares no target binding for product kind service'; l9-wip Advertising-Bot/compiled/service/package.report.yaml"
+  root_cause: v3.64.0 admits the kind and no binding. ADR-059 there leaves out how a service is generated.
+  inspected: [binding_catalog.yaml, passes/binding_selection.py, product/birth_closure.py, tests/test_binding_without_gate_transport.py]
+  owner: Quantum-L9/.github
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: "One target binding for service: process and server entrypoint, how a surface becomes an HTTPS route, health, and how ports are injected"
+  unlocks: Generated service host, its birth files, its image, its conformance closure
+  accepted_when: compile.sh ends with a built package of kind service whose manifest names the core's digest
+- id: SCE-FPR-B14
+  class: PRODUCT_SPECIFICATION_GAP
+  title: The service names no sign-in contract
+  failed_stage: product-build, gate product_kind_resolved
+  evidence: "product_kind:security.authentication_contract_refs:not_declared, and unknown ADS-S-01; compiled/service/product.report.yaml"
+  root_cause: How a caller proves who it is, and which paths are open, was never decided
+  inspected: [product_topology.schema.yaml, l9-wip Advertising-Bot/spec/service]
+  owner: Advertising-Bot
+  covered_by_admitted: "The rule is admitted. The contract is the product's."
+  covered_by_candidate: false
+  minimum_change: One contract, listed under contracts and named in security.authentication_contract_refs
+  unlocks: A resolved ProductManifest of kind service
+  accepted_when: product-build reports resolved true
+- id: SCE-FPR-B10
+  class: FOUNDATION_SEMANTIC_GAP
+  title: 33 workflow guards stay unresolved
+  failed_stage: Stage 13, workflow lowering
+  evidence: "33 guard_predicate entries, 0 of any other kind; compiled/service-rehearsal/implementation/implementation-residuals.yaml"
+  root_cause: No admitted rule lets a declared behavior discharge a workflow guard. Each guard already names its behavior in decided_by, which nothing reads.
+  inspected: [workflow_calculus.yaml, implementation_ir v3, passes/implementation.py]
+  owner: Quantum-L9/.github
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: A reference on a workflow transition to the behavior and outcome that decide it, and the rule that it discharges the guard
+  unlocks: A service with no residual and a generated state machine
+  accepted_when: residual guard_predicate is 0 for the unchanged service workflow with those references
+- id: SCE-FPR-B16
+  class: TARGET_BINDING_GAP
+  title: The call from the service's port to the core is written by hand
+  failed_stage: none. It is product source, bound and verified.
+  evidence: l9-wip Advertising-Bot/authoring/service_src/decisions_adapter.py
+  root_cause: "python-dependency-package@2: port and adapter implementations are bound and verified, not regenerated"
+  inspected: [binding_catalog.yaml, passes/python_dependency.py, product/consumed_packages.py]
+  owner: Quantum-L9/.github
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: Leave to generate an adapter for a port whose capability a consumed package provides under the same contracts
+  unlocks: No hand-written code between two compiled products
+  accepted_when: The adapter is generated and the 42 witnesses pass with it
+- id: SCE-FPR-B08
+  class: RUNTIME_PROVIDER_GAP
+  title: Five ports have no real adapter
+  failed_stage: Stage 11, ports identity, evidence, platform, seo_bot and ledger
+  evidence: "verify.sh prints 9 requirements that wait for a port binding; 10 of 23 host duties are partly_witnessed in spec/service/obligations.yaml"
+  root_cause: They need a database, a Google Ads account, a sign-in provider and two endpoints of SEO-Bot. Nobody wrote them.
+  inspected: [host-duties.yaml, SEO-Bot, l9-feedback-gateway, l9-state]
+  owner: Advertising-Bot
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: One adapter for each port
+  unlocks: A service that runs outside a test
+  accepted_when: The 42 witnesses pass on the real ledger, and the waiting requirements are shown
+- id: SCE-FPR-B17
+  class: TARGET_BINDING_GAP
+  title: No provider binding for PostgreSQL
+  failed_stage: Stage 11, compatibility of the ledger's provider
+  evidence: "The provider family of the catalog holds l9.binding/provider/mongodb@1 only"
+  root_cause: No product needed one before
+  inspected: [binding_catalog.yaml, technology_capabilities.yaml]
+  owner: Quantum-L9/.github
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: One provider binding that states which capabilities PostgreSQL gives
+  unlocks: The compiler can judge the ledger's needs before it is written
+  accepted_when: provider_compatible is decided for the ledger port
+- id: SCE-FPR-B18
+  class: EXTERNAL_DEPENDENCY_BLOCKED
+  title: SEO-Bot offers no contract to call
+  failed_stage: The admitted rule that a Service lists every L9 product it invokes. The compiler cannot see a call that is not declared.
+  evidence: "Unknown ADS-U-03 in spec/service/product-topology.yaml"
+  root_cause: SEO-Bot has no endpoint for a verified landing release and none for a paid signal
+  inspected: [l9-wip Advertising-Bot/spec/service, product_topology.schema.yaml]
+  owner: Quantum-L9/SEO-Bot
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: Two endpoints with contracts, then an invoke entry in relationships.products
+  unlocks: The seo_bot and evidence adapters
+  accepted_when: The entry names a contract SEO-Bot publishes
+- id: SCE-FPR-B09
+  class: CONFORMANCE_GAP
+  title: No conformance receipt can say admitted
+  failed_stage: l9-conformance, evidence grade
+  evidence: "The runner of #38 accepts one authority_status, candidate_not_admitted (l9_conformance/closure.py:132). 124 of 124 cases pass and the grade is candidate_authority_rehearsal."
+  root_cause: The closure schema has one status, and no bound profile declares an obligation for a dependency
+  inspected: [l9_conformance/closure.py, passes/package_closure.py, conformance_profiles.yaml]
+  owner: Quantum-L9/l9-conformance
+  covered_by_admitted: false
+  covered_by_candidate: "#38 judges a dependency and is not merged"
+  minimum_change: Merge #38, accept an admitted status, and one profile with obligations for a dependency
+  unlocks: A receipt a birth can use
+  accepted_when: The receipt of the unchanged core has an admitted authority and birth_passable is judged on obligations
+- id: SCE-FPR-B19
+  class: CONFORMANCE_GAP
+  title: A closure names no compiled package, and no suite judges a service
+  failed_stage: birth-closure
+  evidence: birth-closure has no --consumed-package, and l9.conformance-closure/v2 refuses unknown fields
+  root_cause: Both were made for one product alone
+  inspected: [product/birth_closure.py, l9_conformance/closure.py]
+  owner: Quantum-L9/l9-conformance, then this repository
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: An optional consumed_packages field in the closure, filled from the manifest that already holds it
+  unlocks: Independent evidence for a composed product. The service has only its own witnesses today.
+  accepted_when: The runner refuses a service judged with another core than the one it was compiled against
+- id: SCE-FPR-B20
+  class: COMPILER_IMPLEMENTATION_GAP
+  title: birth-closure reads every inbound adapter of a non-Node as Gate exposure
+  failed_stage: none yet. A service is refused earlier, for want of a binding.
+  evidence: product/birth_closure.py gate_exposure
+  root_cause: Only a Node could have an endpoint before v3.64.0
+  inspected: [product/birth_closure.py, product_kinds.yaml, ADR-059]
+  owner: Quantum-L9/l9-semantic-compiler-engine
+  covered_by_admitted: true
+  covered_by_candidate: true
+  minimum_change: Read the exposure from the kind. Do it with B07, where it can be reached and tested.
+  unlocks: A closure for a service
+  accepted_when: A service with an HTTPS adapter gets a closure and a dependency with a Gate action is still refused
+- id: SCE-FPR-B21
+  class: EXTERNAL_DEPENDENCY_BLOCKED
+  title: Core accepts no repository of kind service
+  failed_stage: Organization CI of a born service
+  evidence: "ALLOWED_PRODUCT_KINDS = {node, dependency} in l9-ci-core .github/actions/resolve-consumer-metadata/metadata.py:18"
+  root_cause: The kind is newer
+  inspected: [resolve-consumer-metadata/metadata.py]
+  owner: Quantum-L9/l9-ci-core
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: Admit the kind and decide its Gate routing rules
+  unlocks: Birth of a service repository
+  accepted_when: A repository of kind service passes metadata resolution
+- id: SCE-FPR-B22
+  class: AUTHORITY_ADMISSION_PENDING
+  title: Neither product is admitted
+  failed_stage: none. Both are candidates in l9-wip.
+  evidence: "status: candidate in both topologies"
+  root_cause: Admission and merge are the owner's
+  inspected: [spec/product/product-topology.yaml, spec/service/product-topology.yaml]
+  owner: The operator
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: The owner's decision on the core. It waits for nothing in the compiler.
+  unlocks: Birth of the core's repository
+  accepted_when: The topology is accepted by its owner and the compiler's pull requests are merged
+- id: SCE-FPR-B11
+  class: FOUNDATION_SEMANTIC_GAP
+  title: A stage with nothing to judge reads pass, and a prohibited provider does not refuse the build
+  failed_stage: Stages 9 to 11
+  evidence: Stage evidence states how many entries were judged
+  root_cause: The stage profile has no not_applicable result, and no text says that providers.prohibited refuses
+  inspected: [compilation_profiles.yaml, product_topology.schema.yaml]
+  owner: Quantum-L9/.github
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: One sentence for each
+  unlocks: An unambiguous stage report
+  accepted_when: Both cases give the stated result
+- id: SCE-FPR-B12
+  class: EXTERNAL_DEPENDENCY_BLOCKED
+  title: Eight patterns of the deployment profile schema end in $
+  failed_stage: none
+  evidence: Some engines match $ before a trailing line feed
+  root_cause: The schema is l9-deploy's. Not checked again on 2026-12-26.
+  inspected: [passes/structural_requirements.py]
+  owner: Quantum-L9/l9-deploy
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: Anchor the eight patterns
+  unlocks: One meaning in every engine
+  accepted_when: A value with a trailing line feed is refused

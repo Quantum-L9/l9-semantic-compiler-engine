@@ -18,6 +18,9 @@ So the branch taken is **2b (not admitted)**: no ``src/`` file changes. C3 stays
 State's own carried source, never generated) and a declared behavior-contract coordinate stays
 unresolved; a generable behavior stays refused at Stage 15. The owner questions are recorded in
 ``docs/evidence/realization-gap-2026-12/D02/D02-behavior-pilot.md``.
+
+v3.63.0 (docs/adr/0021) admits ``l9.behavior-contract/v1`` and ``l9.binding/python-gate-node@2``, which maps
+it. ``python-gate-node@1`` still maps none and State names no behavior contract, so C3 stays as it was.
 """
 
 from __future__ import annotations
@@ -74,11 +77,12 @@ def _direct_lowering(args, product, ir):
     )
 
 
-def test_step1_pinned_authority_admits_no_behavior_contract_kind_that_determines_c3():
+def test_step1_the_binding_of_state_maps_no_behavior_contract_that_determines_c3():
     authority = implementation_authority("semantics.lock.yaml")
-    # No behavior-contract kind resolves at the compiler's pin, so nothing is generable.
+    # A kind is admitted, but no contract of C3 is, and this binding brings no behavior schema.
     assert authority.behavior_contracts == {}
-    assert python_node.SUPPORTED_BEHAVIOR_KINDS == {}
+    assert authority.behavior_schema is None
+    assert list(python_node.SUPPORTED_BEHAVIOR_KINDS) == ["l9.behavior-contract/v1"]
     binding = authority.binding(_BINDING)
     assert binding is not None
     maps = binding.get("maps") or {}
@@ -148,7 +152,7 @@ def test_c3_generable_behavior_stays_refused_typed_never_generated(tmp_path):
         _direct_lowering(args, product, ir)
     diagnostics = caught.value.diagnostics
     assert diagnostics["binding_ref"] == _BINDING
-    assert diagnostics["supported_behavior_kinds"] == []
+    assert diagnostics["supported_behavior_kinds"] == ["l9.behavior-contract/v1"]
     (refused,) = diagnostics["actions"]
     assert refused["action_ref"] == "state.create"
     assert refused["behavior_contract_ref"] == _C3_SYNTHETIC_BEHAVIOR

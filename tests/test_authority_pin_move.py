@@ -33,13 +33,16 @@ from l9_semantic_compiler.product.compiler import (
 
 _ADMITTED = Path("authority/admitted/.github")
 _REPLAY = Path("authority/replay/dcd9d009")
-_ADMITTED_REV = "218057b03a76f7af51cf51f5cc647831b1de772e"
+_ADMITTED_REV = "bd9cf6641f8cd11837c5abce220381539e862227"
 _REPLAY_REV = "dcd9d0092740756c19ac681d399bd438409bdc52"
 _CHANGED = (
     "binding_catalog.yaml",
     "product_topology.schema.yaml",
     "repository_registry.yaml",
     "technology_capabilities.yaml",
+    # v3.64.0 (docs/adr/0022) changes these two for the first time since dcd9d009.
+    "authority_model.yaml",
+    "product_kinds.yaml",
 )
 
 
@@ -75,10 +78,8 @@ def test_historical_replay_overrides_only_the_changed_catalogs():
     pins = _catalog_pins_for_revision(_REPLAY_REV)
     assert pins is not None
     # A catalog byte-identical at both revisions keeps the current coordinate.
-    assert pins["product_kinds.yaml"] == _CANONICAL_CATALOG_PINS["product_kinds.yaml"]
-    assert (
-        pins["authority_model.yaml"] == _CANONICAL_CATALOG_PINS["authority_model.yaml"]
-    )
+    for name in ("node_archetypes.yaml", "dependency_archetypes.yaml"):
+        assert pins[name] == _CANONICAL_CATALOG_PINS[name], name
     # A catalog whose bytes moved resolves at the historical coordinate.
     assert (
         pins["binding_catalog.yaml"]

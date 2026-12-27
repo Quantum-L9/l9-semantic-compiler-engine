@@ -34,6 +34,7 @@ from .engine.registry import CanonicalAuthority, SemanticRegistry
 from .engine.structural_candidate import (
     JSON_SCHEMA_2_PENDING_ADMISSION_GATE,
     StructuralCandidate,
+    admitted_structural_authority,
     structural_candidate,
 )
 from .passes.behavior_contract import BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE
@@ -75,7 +76,13 @@ from .product.birth_closure import (
     write_birth_closure,
 )
 from .product.compiler import (
+    _BINDING_CATALOG,
+    _CANONICAL_AUTHORITY_REVISION,
+    _CANONICAL_CATALOG_PINS,
+    _CANONICAL_CATALOG_ROOT,
+    _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG,
     ImplementationV2Candidate,
+    ProductBuild,
     _load_authority_lock,
     candidate_implementation_authority,
     check_repo_contracts,
@@ -101,6 +108,7 @@ from .product.compiler import (
     write_product_build,
     write_repo_contracts,
 )
+from .product.consumed_packages import required_capabilities
 from .product.topology_inputs_candidate import candidate_topology_inputs
 from .selfhost.reconcile import reconcile
 
@@ -439,7 +447,7 @@ def _strict_birth_ready(
 
 
 def _structural_candidate(args) -> StructuralCandidate | None:
-    """The json-schema-2 candidate of a ``compile`` call, read only under its named gate."""
+    """The json-schema-2 authority of a ``compile`` call: the pinned one, or one under the gate."""
     root, revision = args.candidate_authority_root, args.candidate_authority_revision
     if args.pending_admission_gate is None:
         if root is not None or revision is not None:
@@ -450,7 +458,21 @@ def _structural_candidate(args) -> StructuralCandidate | None:
                     "candidate_authority_root": root,
                 },
             )
-        return None
+        if args.authority_root is None:
+            return None
+        return admitted_structural_authority(
+            authority_root=args.authority_root,
+            revision=_CANONICAL_AUTHORITY_REVISION,
+            pinned={
+                f"{_CANONICAL_CATALOG_ROOT}/{name}": _CANONICAL_CATALOG_PINS[name][2]
+                for name in (_STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG, _BINDING_CATALOG)
+            },
+        )
+    if args.authority_root is not None:
+        raise InvalidRequest(
+            "the pinned authority and a candidate are not read in one compile",
+            diagnostics={"gate": args.pending_admission_gate},
+        )
     return structural_candidate(
         gate=args.pending_admission_gate,
         authority_root=root,
@@ -464,6 +486,14 @@ def main(argv=None):
     sub.add_parser("validate-seeds")
     c = sub.add_parser("compile")
     c.add_argument("request")
+    c.add_argument(
+        "--authority-root",
+        default=None,
+        help=(
+            "Quantum-L9/.github object store: compile an l9.structural-requirements-ir/v1 document "
+            "to an enforcing JSON Schema through the admitted l9.binding/json-schema-2020-12@2"
+        ),
+    )
     c.add_argument(
         "--pending-admission-gate",
         default=None,
@@ -504,8 +534,8 @@ def main(argv=None):
         help=(
             "read the topology's provider inputs and pattern role refs from the unadmitted "
             "candidate schema at --candidate-authority-revision; the value must be "
-            f"{TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE}. Without it those fields are descriptive "
-            "and Stage 11 reports BLK-1."
+            f"{TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE}. Without it they are read from the "
+            "schema the lock pins, which has them since v3.63.0."
         ),
     )
     pb.add_argument(
@@ -526,6 +556,7 @@ def main(argv=None):
             "l9.port-obligation-ir/v1, what is placed on a port or adapter, and every residual"
         ),
     )
+    _consumed_package_argument(pb)
     ib = sub.add_parser(
         "implementation-build",
         help="Stage 14: lower the resolved ProductManifest to a validated ImplementationIR",
@@ -656,6 +687,7 @@ def main(argv=None):
         ),
     )
     _behavior_gate_arguments(kb)
+    _consumed_package_argument(kb)
     rc = sub.add_parser(
         "repo-contracts",
         help="Born-repository contracts from declared product inputs (no implementation stage)",
@@ -1005,6 +1037,7 @@ def main(argv=None):
                 contract_catalog_path=args.contract_catalog,
                 authority_root=args.authority_root,
                 topology_inputs=topology_inputs,
+                consumed_packages=args.consumed_package,
             )
             paths = write_product_build(b, args.output_dir)
             if args.pattern_obligations_out is not None:
@@ -1019,6 +1052,7 @@ def main(argv=None):
             # Resolved is not qualified: the mandatory stages that did not pass, and whether the lock
             # gave a stage profile at all (docs/adr/0015).
             "stage_qualification": dict(b.stage_qualification),
+            **_composition(b),
         }
         detail = _unresolved_detail(b, args.repository_spec)
         if detail:
@@ -1527,6 +1561,31 @@ def main(argv=None):
     return 1
 
 
+def _consumed_package_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--consumed-package",
+        action="append",
+        default=[],
+        metavar="DIR",
+        help=(
+            "a package-build <output-dir>/package of a product this one composes with (repeatable). "
+            "It is verified and resolved against relationships.products, capabilities.requires and "
+            "packaging.runtime_dependencies, or refused; the manifest and receipt record its digest"
+        ),
+    )
+
+
+def _composition(build: ProductBuild) -> dict:
+    """What the product requires of others and which compiled package provides it; {} for nothing."""
+    provenance = build.product_manifest["provenance"]
+    consumed = provenance.get("consumed_packages") or []
+    needs = required_capabilities(build.product_topology_ir["payload"], consumed)
+    return {
+        **({"required_capabilities": needs} if needs else {}),
+        **({"consumed_packages": consumed} if consumed else {}),
+    }
+
+
 def _package_build_command(args) -> int:
     """Stages 13-15 for a target binding that declares an installable package (ADR-0013)."""
     out = Path(args.output_dir)
@@ -1561,7 +1620,9 @@ def _package_build_command(args) -> int:
             authority_lock_path=inputs["authority_lock"],
             contract_catalog_path=inputs["contract_catalog"],
             authority_root=args.authority_root,
+            consumed_packages=args.consumed_package,
         )
+        report.update(_composition(product))
         require_public_surface_capabilities(product)
         target_binding, binding_selection = _target_binding(
             args.target_binding,

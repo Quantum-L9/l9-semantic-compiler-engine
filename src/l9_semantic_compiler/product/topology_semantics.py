@@ -194,9 +194,20 @@ def consumed_label(
     topology: Mapping[str, Any], candidate: TopologyInputsCandidate | None
 ) -> dict[str, Any] | None:
     """The pending-admission label, only when the candidate changed what was read."""
-    if candidate is None or not declares_candidate_inputs(topology):
+    if (
+        candidate is None
+        or candidate.label is None
+        or not declares_candidate_inputs(topology)
+    ):
         return None
     return copy.deepcopy(dict(candidate.label))
+
+
+def _label_field(candidate: TopologyInputsCandidate | None) -> dict[str, Any]:
+    """``pending_admission`` for what a candidate decided; nothing for the admitted schema."""
+    if candidate is None or candidate.label is None:
+        return {}
+    return {"pending_admission": copy.deepcopy(dict(candidate.label))}
 
 
 def _pattern_obligations(
@@ -217,11 +228,7 @@ def _pattern_obligations(
         "port_obligation_ir": None,
         "placements": [],
         "residual_obligations": [],
-        **(
-            {"pending_admission": copy.deepcopy(dict(candidate.label))}
-            if candidate is not None
-            else {}
-        ),
+        **_label_field(candidate),
     }
     if not selection:
         # Nothing is selected, so every well-formed role names a pattern that is not.
@@ -374,7 +381,7 @@ def _provider_record(
     record: dict[str, Any] = {
         "schema": PROVIDER_RECORD_SCHEMA,
         "status": COMPILER_OWNED,
-        "pending_admission": copy.deepcopy(dict(candidate.label)),
+        **_label_field(candidate),
     }
     catalogs = {n: catalog(n) for n in (_TECHNOLOGY_CATALOG, _BINDING_CATALOG)}
     missing = sorted(name for name, document in catalogs.items() if document is None)
