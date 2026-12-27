@@ -114,3 +114,17 @@ The runtime contract (`.l9/node-runtime.json`) gains the SDK verifying-keys name
   determine.
 - Required external services (Mongo) are not declared under `services`. A required service needs a
   tcp or command probe naming its own target, and that target is per environment.
+
+## Amendment, 2026-12-27: schema pin moved to `91104d0f`
+
+The pin of decision 1 moves from `6a957314` to
+`Quantum-L9/l9-deploy@91104d0fdc668a3f81a759664efd0f831b16e2f4` (l9-deploy #239).
+
+- Every pattern that ended in a bare `$` now ends in `$(?!\n)`. Python's `re` also matches `$`
+  before one trailing line feed, so this compiler's validator accepted values that other engines
+  refuse. Such a value is now refused.
+- The revision also carries optional additions made in between: `operations`, `autonomy`, the
+  `restore_command` of a backup, the host `prerequisites` of a target, and the `version_field` of
+  an HTTP probe. The compiler emits none of them, and no field became required.
+- The `$id` values are unchanged. Emitted profiles are unchanged. `birth.deploy.schema_input`
+  states the new pin.

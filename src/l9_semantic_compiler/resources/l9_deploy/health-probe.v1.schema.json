@@ -131,6 +131,11 @@
         "database"
       ]
     },
+    "version_field": {
+      "description": "HTTP probes only: the top-level key of the JSON response body that reports the running release's version (default version). The automated qualification compares it with the release tag.",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$(?!\\n)",
+      "type": "string"
+    },
     "schema": {
       "const": "l9.health-probe/v1"
     }
