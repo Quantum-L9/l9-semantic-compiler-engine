@@ -577,6 +577,15 @@ def _birth_ready_refusals(verdict: Mapping[str, Any]) -> list[dict[str, str]]:
     ]
 
 
+_CONSUMED_NOT_EXPRESSIBLE = {
+    "stage": "inputs",
+    "code": "consumed_package_not_expressible",
+    "field": "--consumed-package",
+    "detail": "only the closure of a dependency that declares conformance cases, "
+    "compiled from admitted inputs, names the packages it was built against",
+}
+
+
 def compile_birth_closure(
     *,
     topology_path: Path,
@@ -660,6 +669,11 @@ def compile_birth_closure(
                     ),
                 },
             )
+        if consumed_packages:
+            raise BirthClosureRefused(
+                "a consumed package was given, and this product declares no conformance closure",
+                diagnostics={"refusals": [dict(_CONSUMED_NOT_EXPRESSIBLE)]},
+            )
         return BirthClosure(requirements)
 
     # Binding stage, before any other: a typed error, never a fallback to another kind's binding.
@@ -685,15 +699,7 @@ def compile_birth_closure(
     workflow = _readable_workflow(Path(workflow_path)) if dependency else None
     local_call = dependency and declares_cases(topology, workflow)
     if consumed_packages and (not local_call or candidate is not None):
-        refusals.append(
-            {
-                "stage": "inputs",
-                "code": "consumed_package_not_expressible",
-                "field": "--consumed-package",
-                "detail": "only the closure of a dependency that declares conformance cases, "
-                "compiled from admitted inputs, names the packages it was built against",
-            }
-        )
+        refusals.append(dict(_CONSUMED_NOT_EXPRESSIBLE))
     structure = repository.get("repository_structure") or {}
     driver = (
         structure.get("conformance_driver") if isinstance(structure, Mapping) else None
