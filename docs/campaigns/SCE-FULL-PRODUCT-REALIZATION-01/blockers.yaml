@@ -1,6 +1,6 @@
 schema: l9.semantic-compiler.campaign/blocker-register@2
 campaign: SCE-FULL-PRODUCT-REALIZATION-01
-as_of: 2026-12-26
+as_of: 2026-12-27
 coordinates:
   admitted_foundation: Quantum-L9/.github@bd9cf6641f8cd11837c5abce220381539e862227
   advertising_bot: Quantum-L9/l9-wip@37f2309a9dff0ca37240e7564fd7013c16f8cfd2 and the pull request that follows it
@@ -13,6 +13,7 @@ closed:
 - {id: SCE-FPR-B04, by: "l9-wip#56 names explicit value classes"}
 - {id: SCE-FPR-B05, by: "Lists became hashes and single records, so no request needs unique items. The contracts hold the relations between fields."}
 - {id: SCE-FPR-B06, by: "The product owns seven behavior contracts"}
+- {id: SCE-FPR-B12, by: "l9-deploy#239 (91104d0f) anchors 46 patterns; the pin moved there, docs/adr/0009 amendment of 2026-12-27"}
 - {id: SCE-FPR-B13, by: "Accepted by design (docs/adr/0008)"}
 open:
 - id: SCE-FPR-B07
@@ -149,13 +150,13 @@ open:
   class: EXTERNAL_DEPENDENCY_BLOCKED
   title: Core accepts no repository of kind service
   failed_stage: Organization CI of a born service
-  evidence: "ALLOWED_PRODUCT_KINDS = {node, dependency} in l9-ci-core .github/actions/resolve-consumer-metadata/metadata.py:18"
+  evidence: "Accepted by l9-ci-core#806, merged at c7325055. Not live for consumers until Core's own pin passes that commit."
   root_cause: The kind is newer
   inspected: [resolve-consumer-metadata/metadata.py]
   owner: Quantum-L9/l9-ci-core
   covered_by_admitted: false
   covered_by_candidate: false
-  minimum_change: Admit the kind and decide its Gate routing rules
+  minimum_change: Core's core-self pin advances past c7325055 through its binding engine
   unlocks: Birth of a service repository
   accepted_when: A repository of kind service passes metadata resolution
 - id: SCE-FPR-B22
@@ -184,16 +185,3 @@ open:
   minimum_change: One sentence for each
   unlocks: An unambiguous stage report
   accepted_when: Both cases give the stated result
-- id: SCE-FPR-B12
-  class: EXTERNAL_DEPENDENCY_BLOCKED
-  title: Eight patterns of the deployment profile schema end in $
-  failed_stage: none
-  evidence: Some engines match $ before a trailing line feed
-  root_cause: The schema is l9-deploy's. Not checked again on 2026-12-26.
-  inspected: [passes/structural_requirements.py]
-  owner: Quantum-L9/l9-deploy
-  covered_by_admitted: false
-  covered_by_candidate: false
-  minimum_change: Anchor the eight patterns
-  unlocks: One meaning in every engine
-  accepted_when: A value with a trailing line feed is refused

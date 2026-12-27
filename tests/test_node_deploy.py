@@ -223,6 +223,17 @@ def test_fixture_profile_is_the_product_determined_part_and_validates_once_targe
     assert profile_errors({**profile, "targets": FIXTURE_TARGETS}) == []
 
 
+def test_a_value_with_a_trailing_line_feed_is_refused():
+    """Python's ``$`` also matches before one final line feed; the pinned patterns must not."""
+    profile, _ = _fixture_profile()
+    complete = {**profile, "targets": FIXTURE_TARGETS}
+    assert profile_errors(complete) == []
+    for section, field in (("project", "id"), ("project", "repository")):
+        altered = copy.deepcopy(complete)
+        altered[section][field] += "\n"
+        assert any(f"{section}/{field}" in e for e in profile_errors(altered)), field
+
+
 def test_undeclared_deployment_values_are_typed_unknowns_and_nothing_is_emitted():
     profile, unknowns = _fixture_profile(
         deployment={"schema": "l9.node-deployment/v1", "environment": {}}
