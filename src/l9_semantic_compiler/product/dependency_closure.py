@@ -1,7 +1,8 @@
-"""The ``l9.conformance-closure/v2`` of a ``dependency`` product (docs/adr/0014).
+"""The ``l9.conformance-closure/v3`` of a ``dependency`` product (docs/adr/0014, docs/adr/0025).
 
-Contract: l9-conformance ADR-002, "Contract for the compiler (normative)". That ADR is Proposed, so
-everything its form decides is here and in the three passes this module drives:
+Contract: l9-conformance ADR-002, "Contract for the compiler (normative)", and ADR-003 section 2, which
+adds the compiled package, the packages it consumes and the archetype. Both are Proposed, so
+everything their form decides is here and in the three passes this module drives:
 :mod:`..passes.local_call_table` (the case table), :mod:`..passes.dependency_subject` (the bound
 source) and :mod:`..passes.profile_obligations` (what the bound profiles require).
 :mod:`.birth_closure` decides only when to call it.
@@ -22,7 +23,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -30,7 +31,11 @@ from typing import Any
 import yaml
 
 from ..engine.canonical import digest, digest_bytes
-from ..engine.errors import SemanticCompilerError, TargetBindingMissing
+from ..engine.errors import (
+    RevisionMismatch,
+    SemanticCompilerError,
+    TargetBindingMissing,
+)
 from ..passes.birth_ready import verify_package_birth_ready
 from ..passes.closure import closure_digest
 from ..passes.conformance_ir import conformance_ir_violations, derive_conformance_ir
@@ -88,6 +93,7 @@ from .compiler import (
     compile_package,
     compile_repo_contracts,
     implementation_authority,
+    package_files,
 )
 from .rehearsal import (
     HARNESS_SURFACE_V2_KEY,
@@ -101,6 +107,7 @@ from .rehearsal import (
 
 DEPENDENCY_KIND = "dependency"
 CLOSURE_SCHEMA_V2 = "l9.conformance-closure/v2"
+CLOSURE_SCHEMA_V3 = "l9.conformance-closure/v3"
 IR_FILE = "conformance-ir.json"
 FIXTURE_IR_FILE = "fixture-ir.json"
 SUITE_DIR = "suite"
@@ -108,6 +115,7 @@ SUBJECT_DIR = "subject"
 SUBJECT_MANIFEST_FILE = "subject-manifest.yaml"
 SUBJECT_EVIDENCE_FILE = "subject-evidence.json"
 PACKAGE_DIR = "package"
+CONSUMED_DIR = "consumed"
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _REPOSITORY = re.compile(r"[\w.-]+/[\w.-]+")
 _WITNESSES_FIELD = "workflow-spec: validation.witnesses"
@@ -467,6 +475,79 @@ def _subject(
     return (None if refusals else subject), _staged("subject", refusals)
 
 
+def _module(path: str) -> str:
+    """The module a ``.py`` file is imported as, written with ``/``."""
+    parent, _, name = path.rpartition("/")
+    stem = name.removesuffix(".py")
+    return parent if stem == "__init__" else f"{parent}/{stem}".lstrip("/")
+
+
+def _shadow_refusals(subject: DependencySubject) -> list[dict[str, str]]:
+    """A product file that an import would load in place of a compiled module, or beside one."""
+    origins = {str(r["path"]): r["origin"] for r in subject.accounted}
+    compiled = {_module(p): p for p, o in origins.items() if o != PRODUCT_AUTHORED}
+    return [
+        _refusal(
+            "subject",
+            "product_source_shadows_a_compiled_module",
+            path,
+            f"it is imported under the name of the compiled {compiled[_module(path)]}",
+        )
+        for path, origin in sorted(origins.items())
+        if origin == PRODUCT_AUTHORED and _module(path) in compiled
+    ]
+
+
+def _bind_consumed(
+    package: Mapping[str, Any],
+    given: Iterable[Any],
+    subject_packages: Sequence[str],
+) -> tuple[list[dict[str, Any]], dict[str, bytes], list[dict[str, str]]]:
+    """The closure's ``consumed_packages``, the trees they name, and what does not compose.
+
+    The entries are the records of *package*'s own manifest, verbatim and in order, each with the
+    directory its tree is copied to. A consumed package is used with exactly what it was compiled
+    against, so that must be bound too, under the same record.
+    """
+    trees = {m["product_ref"]: (m, files) for m, files in map(package_files, given)}
+    records = package.get("consumed_packages") or []
+    entries: list[dict[str, Any]] = []
+    files: dict[str, bytes] = {}
+    refusals: list[dict[str, str]] = []
+    for index, record in enumerate(records):
+        provider = record["product_ref"]
+        manifest, tree = trees[provider]
+        if digest(manifest) != record["manifest_digest"]:
+            raise RevisionMismatch(
+                "a consumed package changed while its consumer was compiled",
+                diagnostics={"product_ref": provider},
+            )
+        directory = f"{CONSUMED_DIR}/{index}"
+        entries.append({**record, "dir": directory})
+        files.update({f"{directory}/{path}": raw for path, raw in tree.items()})
+        refusals.extend(
+            _refusal(
+                "package",
+                "consumed_package_needs_another_package",
+                f"--consumed-package {provider}",
+                f"it was compiled against {need['product_ref']} at {need['manifest_digest']}, and "
+                "this product does not consume that package under the same record",
+            )
+            for need in manifest.get("consumed_packages") or []
+            if need not in records
+        )
+        if record["import_package"] in subject_packages:
+            refusals.append(
+                _refusal(
+                    "package",
+                    "consumed_package_is_also_product_source",
+                    f"--consumed-package {provider}",
+                    f"the product ships its own {record['import_package']}",
+                )
+            )
+    return entries, files, refusals
+
+
 def _callable_refusals(
     bindings: Mapping[str, str], subject: DependencySubject, repo_root: Path
 ) -> list[dict[str, str]]:
@@ -598,18 +679,19 @@ def compile_dependency_conformance(
     product: ProductBuild,
     implementation: ImplementationBuild | None,
     source_revision: str | None,
-    authority_revision: str,
     schemas: Mapping[str, Mapping[str, Any]],
-    schema_binding: Callable[[str], Mapping[str, Any]],
+    schema_binding: Callable[[str, str], Mapping[str, Any]],
     strict: bool = False,
     candidate: ImplementationV2Candidate | None = None,
+    consumed_packages: Iterable[Any] = (),
 ) -> DependencyConformance:
     """Build the dependency closure in memory, or collect every typed refusal met.
 
     *paths* are the ``topology_path``, ``repository_path``, ``workflow_path`` and
     ``authority_lock_path`` inputs. *implementation* is the realizable Stage 14 build, or None when
     the caller already holds its refusal. *schemas* are the bound candidate schemas.
-    *schema_binding* renders the closure's schema-binding record for one fixture-IR schema.
+    *schema_binding* renders the closure's schema-binding record for one fixture-IR schema at one
+    authority revision. *consumed_packages* are the directories *product* was compiled against.
     *candidate* is the behavior-contract candidate *implementation* was produced under (docs/adr/0020).
     """
     result = DependencyConformance()
@@ -617,6 +699,9 @@ def compile_dependency_conformance(
     repo_root = paths["repository_path"].resolve().parent
     repository = yaml.safe_load(paths["repository_path"].read_text())
     manifest = product.product_manifest
+    # From the lock's verified bytes. The lock's own label may be another one, and the package
+    # built here states this one.
+    authority_revision = str(manifest["authority"]["authority_revision"] or "")
     conformance = topology.get("conformance") or {}
     profile_refs = list(conformance.get("profile_refs") or [])
     interfaces = manifest.get("interfaces") or {}
@@ -745,6 +830,8 @@ def compile_dependency_conformance(
                     result.package, repository, repo_root, revision, committed
                 )
                 refusals.extend(subject_refusals)
+                if subject is not None:
+                    refusals.extend(_shadow_refusals(subject))
 
     document = documents[0] if len(documents) == 1 and not file_refusals else None
     bindings: dict[str, str] = {}
@@ -839,6 +926,12 @@ def compile_dependency_conformance(
     if refusals or result.package is None or subject is None or revision is None:
         return result
 
+    consumed, consumed_files, consumed_refusals = _bind_consumed(
+        result.package.manifest, consumed_packages, subject.packages
+    )
+    refusals.extend(consumed_refusals)
+    if refusals:
+        return result
     result.birth_package, birth_unknowns = _birth_package(
         product, result.package, repository, paths, candidate
     )
@@ -851,7 +944,7 @@ def compile_dependency_conformance(
         source_subtree=committed.subtree if committed is not None else "",
     )
     binding = _closure_schema_binding(
-        schema_binding(fixture_ir["schema"]), fixture_ir["schema"]
+        schema_binding(fixture_ir["schema"], authority_revision), fixture_ir["schema"]
     )
     ir_bytes = _json_bytes(conformance_ir)
     table_bytes = _json_bytes(case_table(fixture_ir, bindings))
@@ -862,9 +955,10 @@ def compile_dependency_conformance(
         SUBJECT_MANIFEST_FILE: subject.manifest,
         SUBJECT_EVIDENCE_FILE: _json_bytes(subject_evidence),
         **{f"{SUBJECT_DIR}/{path}": raw for path, raw in subject.files.items()},
+        **consumed_files,
     }
     result.closure = {
-        "schema": CLOSURE_SCHEMA_V2,
+        "schema": CLOSURE_SCHEMA_V3,
         "product_ref": conformance_ir["subject"]["product_ref"],
         "ir": IR_FILE,
         "ir_digest": digest_bytes(ir_bytes),
@@ -885,10 +979,13 @@ def compile_dependency_conformance(
         },
         "subject": {
             "kind": DEPENDENCY_KIND,
+            "archetype_ref": manifest["product"]["archetype_ref"],
             "dir": SUBJECT_DIR,
             "manifest": SUBJECT_MANIFEST_FILE,
             "manifest_digest": subject.manifest_digest,
         },
+        "package": {"dir": PACKAGE_DIR, "manifest_digest": package_digest},
+        "consumed_packages": consumed,
         "fixture_case_sets": bound_fixture_sets(sets, bound)
         or [
             # One unkeyed document is the case source of every bound profile.
@@ -900,6 +997,13 @@ def compile_dependency_conformance(
             for ref in profile_refs
         ],
     }
+    if candidate is not None:
+        # v3 binds a package whose target binding is admitted. This one is pending, so its closure
+        # stays v2, the form that states a rehearsal and names no package (docs/adr/0025).
+        result.closure["schema"] = CLOSURE_SCHEMA_V2
+        for key in ("package", "consumed_packages"):
+            del result.closure[key]
+        del result.closure["subject"]["archetype_ref"]
     birth_files = {
         a.relative_path: a.content for a in result.birth_package.plan.artifacts
     }
@@ -954,6 +1058,7 @@ def _witness_summary(coverage: Mapping[str, Any]) -> str:
 
 __all__ = [
     "CLOSURE_SCHEMA_V2",
+    "CLOSURE_SCHEMA_V3",
     "DEPENDENCY_KIND",
     "DependencyConformance",
     "FIXTURE_IR_GAP",

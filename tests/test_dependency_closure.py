@@ -21,6 +21,7 @@ import yaml
 from test_product import _canonical_authority_store
 
 from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.passes.dependency_subject import SUBJECT_MANIFEST_SCHEMA
 from l9_semantic_compiler.product.compiler import verify_package_build
 
@@ -104,14 +105,14 @@ RESUMES = "tally.resumes_from_an_earlier_total"
 # ── what is emitted ──────────────────────────────────────────────────────────
 
 
-def test_the_closure_has_exactly_the_v2_form_and_every_digest_holds(
+def test_the_closure_has_exactly_the_v3_form_and_every_digest_holds(
     tmp_path, capsys, store
 ):
     product = sdp.write_product(tmp_path, store)
     out = tmp_path / "out"
     closure = _closure(capsys, product, store, out)
     base = out / "conformance"
-    assert closure["schema"] == "l9.conformance-closure/v2"
+    assert closure["schema"] == "l9.conformance-closure/v3"
     assert set(closure) == {
         "schema",
         "product_ref",
@@ -130,8 +131,16 @@ def test_the_closure_has_exactly_the_v2_form_and_every_digest_holds(
         "product_manifest_closure_digest",
         "compiler",
         "subject",
+        "package",
+        "consumed_packages",
         "fixture_case_sets",
     }
+    assert closure["subject"]["archetype_ref"] == sdp.ARCHETYPE
+    assert closure["package"] == {
+        "dir": "package",
+        "manifest_digest": digest(verify_package_build(base / "package")),
+    }
+    assert closure["consumed_packages"] == []
     assert not NODE_KEYS & set(closure)
     assert not (base / "node").exists()
     assert closure["suite_binding"] == "local-call/v2"

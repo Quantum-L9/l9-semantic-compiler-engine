@@ -7,7 +7,7 @@ interpreter. The compiler repository depends on neither.
 Prerequisite, declared as the State acceptance declares its own:
 
 * ``L9_CONFORMANCE_PYTHON`` -- an interpreter with ``l9-conformance`` (a revision that reads
-  ``l9.conformance-closure/v2``) and pytest installed.
+  ``l9.conformance-closure/v3``) and pytest installed.
 
 Without it the tests skip and name the variable. ``L9_CONFORMANCE_REQUIRED=1`` makes its absence a
 failure. Nothing here substitutes for the runner: a green run means it executed the cases.
@@ -18,12 +18,14 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+import synthetic_composed_product as scp
 import synthetic_dependency_product as sdp
 from test_dependency_closure import (
     ENCLOSING,
@@ -77,17 +79,17 @@ def runner() -> Path:
         [
             str(declared),
             "-c",
-            "from l9_conformance.closure import CLOSURE_SCHEMA_V2; print(CLOSURE_SCHEMA_V2)",
+            "from l9_conformance.closure import CLOSURE_SCHEMA_V3; print(CLOSURE_SCHEMA_V3)",
         ],
         capture_output=True,
         text=True,
         check=False,
         env={"PATH": "/usr/bin:/bin"},
     )
-    if probe.stdout.strip() != "l9.conformance-closure/v2":
+    if probe.stdout.strip() != "l9.conformance-closure/v3":
         _unavailable(
             "the l9-conformance of L9_CONFORMANCE_PYTHON does not read "
-            f"l9.conformance-closure/v2: {probe.stderr.strip()[-300:]}"
+            f"l9.conformance-closure/v3: {probe.stderr.strip()[-300:]}"
         )
     return Path(str(declared))
 
@@ -104,11 +106,16 @@ def _run(runner: Path, tmp_path: Path, store: Path, **edits: Any) -> dict[str, A
 
 
 def _run_product(
-    runner: Path, tmp_path: Path, store: Path, product: sdp.Product
+    runner: Path, tmp_path: Path, store: Path, product: sdp.Product, *extra: str
 ) -> dict[str, Any]:
     out = tmp_path / "out"
-    assert main(_build(product, store, out, "--source-revision", product.commit)) == 0
-    work = runner_workdir.assemble(out, product.root, tmp_path / "work")
+    argv = _build(product, store, out, "--source-revision", product.commit, *extra)
+    assert main(argv) == 0
+    return _judge(runner, tmp_path / "work", out, product)
+
+
+def _judge(runner: Path, at: Path, out: Path, product: sdp.Product) -> dict[str, Any]:
+    work = runner_workdir.assemble(out, product.root, at)
     index = str(product.catalog / "catalog/INDEX.yaml") if product.catalog else ""
     done = subprocess.run(
         [str(runner), "-c", _RUN, str(work), index],
@@ -261,3 +268,50 @@ def test_a_closure_whose_ir_lost_a_profile_obligation_is_refused_by_the_runner(
         env={"PATH": "/usr/bin:/bin"},
     )
     assert dropped in json.loads(done.stdout.splitlines()[-1])["refused"]
+
+
+def test_the_receipt_records_the_admitted_release(runner, tmp_path, store, capsys):
+    """The runner checks the claim against its own record; the synthetic profile is no admitted one."""
+    receipt = _run(runner, tmp_path, store)
+    text = json.dumps(receipt)
+    assert '"admitted": true' in text and '"release": "v3.64.0"' in text
+
+
+def test_an_admitted_claim_with_another_schema_digest_is_refused_by_the_runner(
+    runner, tmp_path, store, capsys
+):
+    product = sdp.write_product(tmp_path, store)
+    out = tmp_path / "out"
+    assert main(_build(product, store, out, "--source-revision", product.commit)) == 0
+    path = out / "conformance/closure.json"
+    closure = json.loads(path.read_text())
+    closure["schema_binding"]["schemas"]["fixture_ir"]["digest"] = "sha256:" + "0" * 64
+    path.write_text(json.dumps(closure))
+    assert "v3.64.0 admitted" in _judge(runner, tmp_path / "w", out, product)["refused"]
+
+
+def test_a_composed_product_runs_with_the_package_it_was_built_against(
+    runner, tmp_path, store, capsys
+):
+    """And with no other: a second core, itself valid, in its place is refused."""
+    provider = scp.write_provider(tmp_path / "provider", store)
+    package = scp.compiled_package(provider, store, tmp_path / "provider-out")
+    consumer = scp.write_consumer(tmp_path / "consumer", store)
+    receipt = _run_product(
+        runner, tmp_path, store, consumer, "--consumed-package", str(package)
+    )
+    assert "refused" not in receipt, receipt
+    # The consumer's sum comes from the provider, so these pass only when its code ran.
+    assert set(_verdicts(receipt)[1].values()) == {"pass"}
+
+    other = scp.write_provider(
+        tmp_path / "other",
+        store,
+        repository=lambda r: r["packaging"].update(requires_python=">=3.12"),
+    )
+    substitute = scp.compiled_package(other, store, tmp_path / "other-out")
+    bound = tmp_path / "out/conformance/consumed/0"
+    shutil.rmtree(bound)
+    shutil.copytree(substitute, bound)
+    refused = _judge(runner, tmp_path / "again", tmp_path / "out", consumer)
+    assert "refused" in refused, refused

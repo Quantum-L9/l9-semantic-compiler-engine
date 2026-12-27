@@ -47,3 +47,6 @@ No format is added. Nothing is recorded without the flag, and such a build has t
   installer sees. The digest is checked by this compiler and not by the installer.
 - `birth-closure` does not take the flag, so a conformance closure of a consumer does not name its provider yet. The
   runner has no field for one either.
+
+> **2026-12-27:** the last point no longer holds. `birth-closure` takes the flag and the closure names the provider
+> ([ADR-0025](0025-closure-v3-consumed-packages-and-admitted-authority.md)).

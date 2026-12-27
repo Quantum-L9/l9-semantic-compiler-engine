@@ -234,3 +234,35 @@ def test_a_dependency_subject_path_outside_the_closure_is_refused(
     with pytest.raises(tool.Refused, match=f"closure.subject.{field}"):
         tool.assemble(out, product, tmp_path / "work")
     assert not (tmp_path / "work").exists()
+
+
+@pytest.mark.parametrize(
+    ("bound", "refusal"),
+    [
+        (
+            {"package": {"dir": "package"}, "consumed_packages": [{"dir": "suite"}]},
+            None,
+        ),
+        ({"package": {"dir": "package"}}, "closure.consumed_packages is missing"),
+        ({"consumed_packages": []}, "closure.package is missing"),
+        (
+            {"package": {"dir": "package"}, "consumed_packages": [{"dir": "gone"}]},
+            r"closure.consumed_packages\[0\].dir",
+        ),
+    ],
+)
+def test_a_v3_closure_holds_every_package_it_names(
+    tmp_path: Path, bound: dict, refusal: str | None
+) -> None:
+    product = tmp_path / "product"
+    product.mkdir()
+    out = _dependency_closure_out(tmp_path)
+    (out / "conformance/package").mkdir()
+    path = out / "conformance/closure.json"
+    document = {**json.loads(path.read_text()), "schema": tool.CLOSURE_SCHEMA_V3}
+    path.write_text(json.dumps({**document, **bound}))
+    if refusal is None:
+        assert tool.assemble(out, product, tmp_path / "work").is_dir()
+        return
+    with pytest.raises(tool.Refused, match=refusal):
+        tool.assemble(out, product, tmp_path / "work")

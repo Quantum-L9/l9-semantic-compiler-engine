@@ -26,15 +26,17 @@ One command, ``l9-semantic-compiler birth-closure``, run for every product the f
      :mod:`..passes.binding_selection`, at the ``binding`` stage), and the product is lowered
      (Stages 13-14) under that binding, from the ImplementationIR contract the binding's own rules
      declare; the conformance closure is still built in full or refused;
-   * a ``dependency`` that declares conformance cases gets ``l9.conformance-closure/v2``
-     (:mod:`.dependency_closure`, ADR-0014): bound product source plus the package build as the
-     subject, and a ``local-call/v2`` case table. It needs no driver and no harness surface.
+   * a ``dependency`` that declares conformance cases gets ``l9.conformance-closure/v3``
+     (:mod:`.dependency_closure`, ADR-0014, ADR-0025): bound product source plus the package build as
+     the subject, the compiled packages it was built against, and a ``local-call/v2`` case table. It
+     needs no driver and no harness surface.
 
    Any refusal of any step refuses the whole closure (exit 2), listing every typed refusal met.
 
-Nothing here executes product code or the suite, and nothing here is authority: the closure records
-``authority_status: candidate_not_admitted`` while its schemas are candidates (L9-DERIVED-001), and a
-conformance run over it is evidence only (L9-EVIDENCE-001).
+Nothing here executes product code or the suite, and nothing here is authority. A closure records
+``authority_status: candidate_not_admitted`` (L9-DERIVED-001), unless it is a dependency's, compiled
+from admitted inputs at the release :func:`admitted_release` records: that one states ``admitted``, a
+claim the runner checks. A conformance run over either is evidence only (L9-EVIDENCE-001).
 
 Output (``<out>`` must lie outside the product source tree)::
 
@@ -45,13 +47,14 @@ Output (``<out>`` must lie outside the product source tree)::
     <out>/conformance/suite/*                pytest/v2 rendered suite
     <out>/conformance/node/**                node-build output (package + evidence; node only)
 
-For a dependency closure (``l9.conformance-closure/v2``) the suite is one data file, there is no
+For a dependency closure (``l9.conformance-closure/v3``) the suite is one data file, there is no
 ``node/``, and there are further::
 
     <out>/conformance/subject/**             the importable source conformance runs
     <out>/conformance/subject-manifest.yaml  l9-conformance/source-subject-manifest@0
     <out>/conformance/subject-evidence.json  which subject file is generated, which product-authored
     <out>/conformance/package/**             package-build output (generated files + evidence)
+    <out>/conformance/consumed/<n>/**        each compiled package the product was built against
     <out>/birth-package/**                   Repo.mk, .l9/ci.json, repository contracts, documents
 
 A refused run removes every file a previous run wrote there, so no stale closure survives.
@@ -62,7 +65,7 @@ from __future__ import annotations
 import copy
 import json
 import shutil
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
@@ -216,6 +219,65 @@ def bound_fixture_ir_v2() -> tuple[dict[str, Any], dict[str, Any]]:
             },
         )
     return record, yaml.safe_load(raw)
+
+
+ADMITTED_RELEASE_RECORD = "ADMITTED_RELEASE.yaml"
+
+
+def admitted_release() -> dict[str, Any]:
+    """The ``l9.binding/conformance-closure@3`` record: the closure schemas of one admitted release.
+
+    Its digests must be those of the files :func:`bound_schemas` verified, so what a closure states as
+    admitted is what it was validated against.
+    """
+    base = resources.files("l9_semantic_compiler") / "resources" / "conformance"
+    record = yaml.safe_load((base / ADMITTED_RELEASE_RECORD).read_bytes())
+    verified = bound_schemas()[0]["schemas"]
+    for key, pin in record["schemas"].items():
+        held = verified[key]
+        if (pin["ref"], pin["digest"]) != (held["ref"], held["digest"]):
+            raise UnsatisfiedPrecondition(
+                f"{record['binding_ref']} binds a schema the compiler does not validate against",
+                diagnostics={
+                    "schema": key,
+                    "bound": pin["digest"],
+                    "held": held["digest"],
+                },
+            )
+    return record
+
+
+def _dependency_schema_binding(
+    binding: Mapping[str, Any],
+    fixture_schema: str,
+    authority_revision: str,
+    candidate: ImplementationV2Candidate | None,
+) -> dict[str, Any]:
+    """The schema binding of a dependency closure, ``admitted`` only for an admitted build.
+
+    *authority_revision* comes from the verified bytes of the lock, never from its label. A build at
+    any other revision, or one that read an unadmitted candidate, keeps the candidate binding. So does
+    one whose fixture IR is ``l9.fixture-ir/v2``: the release admits that schema, but l9-conformance
+    0.4.0 issues a receipt for an admitted closure only over ``l9.fixture-ir/v1`` (docs/adr/0025).
+    """
+    v2 = fixture_schema == FIXTURE_IR_SCHEMA_V2
+    release = admitted_release()
+    source = release["source"]
+    if (
+        candidate is not None
+        or v2
+        or authority_revision != f"{source['repository']}@{source['revision']}"
+    ):
+        return _schema_bindings(binding, fixture_ir_v2=v2)
+    return {
+        "binding_ref": release["binding_ref"],
+        "authority_status": release["authority_status"],
+        "source": dict(source),
+        "schemas": {
+            k: {"ref": v["ref"], "digest": v["digest"]}
+            for k, v in release["schemas"].items()
+        },
+    }
 
 
 HARNESS_SURFACE_V2_KEY = "harness_surface_v2"
@@ -442,13 +504,13 @@ def _dependency_closure(
     paths: Mapping[str, Path],
     target_binding: str,
     source_revision: str | None,
-    authority_revision: str,
     schemas: Mapping[str, Any],
     binding: Mapping[str, Any],
     strict: bool,
     candidate: ImplementationV2Candidate | None = None,
+    consumed_packages: Iterable[Any] = (),
 ) -> BirthClosure:
-    """The ``l9.conformance-closure/v2`` of a dependency that declares conformance cases."""
+    """The ``l9.conformance-closure/v3`` of a dependency that declares conformance cases."""
     implementation = None
     lowering: list[dict[str, str]] = []
     if lowerable:
@@ -466,13 +528,13 @@ def _dependency_closure(
         product=built_product,
         implementation=implementation,
         source_revision=source_revision,
-        authority_revision=authority_revision,
         schemas=rehearsal_schemas(schemas),
-        schema_binding=lambda schema: _schema_bindings(
-            binding, fixture_ir_v2=schema == FIXTURE_IR_SCHEMA_V2
+        schema_binding=lambda schema, revision: _dependency_schema_binding(
+            binding, schema, revision, candidate
         ),
         strict=strict,
         candidate=candidate,
+        consumed_packages=consumed_packages,
     )
     refusals = [*refusals, *built.refusals, *lowering]
     if not refusals and built.birth_ready is not None:
@@ -527,12 +589,18 @@ def compile_birth_closure(
     authority_root: Path | None = None,
     strict: bool = False,
     candidate: ImplementationV2Candidate | None = None,
+    consumed_packages: Iterable[Any] = (),
 ) -> BirthClosure:
     """Build the birth requirements and, when required, the conformance closure (in memory).
 
     *candidate* is a behavior-contract candidate (docs/adr/0019, 0020), for a node or a dependency. The
     artifact and the requirements then carry its pending-admission label, and no birth-ready claim is made.
+
+    *consumed_packages* are ``package-build`` outputs, resolved as ``package-build`` resolves them
+    (docs/adr/0023). Only a dependency closure with conformance cases has a field for them, so any other
+    product given one is refused.
     """
+    consumed_packages = tuple(consumed_packages)
     topology = yaml.safe_load(Path(topology_path).read_text())
     repository = yaml.safe_load(Path(repository_path).read_text())
     require_unrepeated_keys(topology_path)
@@ -616,6 +684,16 @@ def compile_birth_closure(
     dependency = requirements["product_kind"] == DEPENDENCY_KIND
     workflow = _readable_workflow(Path(workflow_path)) if dependency else None
     local_call = dependency and declares_cases(topology, workflow)
+    if consumed_packages and (not local_call or candidate is not None):
+        refusals.append(
+            {
+                "stage": "inputs",
+                "code": "consumed_package_not_expressible",
+                "field": "--consumed-package",
+                "detail": "only the closure of a dependency that declares conformance cases, "
+                "compiled from admitted inputs, names the packages it was built against",
+            }
+        )
     structure = repository.get("repository_structure") or {}
     driver = (
         structure.get("conformance_driver") if isinstance(structure, Mapping) else None
@@ -679,6 +757,7 @@ def compile_birth_closure(
         repository_path=repository_path,
         workflow_path=workflow_path,
         authority_lock_path=authority_lock_path,
+        consumed_packages=consumed_packages if local_call else (),
         **compile_args,
     )
     if local_call:
@@ -697,11 +776,11 @@ def compile_birth_closure(
             },
             target_binding=target_binding,
             source_revision=source_revision,
-            authority_revision=authority_revision,
             schemas=schemas,
             binding=binding,
             strict=strict,
             candidate=candidate,
+            consumed_packages=consumed_packages,
         )
     record = rehearse(
         topology_path=Path(topology_path),
@@ -962,6 +1041,7 @@ __all__ = [
     "BirthClosure",
     "BirthClosureRefused",
     "CLOSURE_SCHEMA",
+    "admitted_release",
     "birth_closure_outputs",
     "bound_fixture_ir_v2",
     "bound_schemas",

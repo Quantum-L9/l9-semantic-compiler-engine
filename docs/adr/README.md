@@ -25,3 +25,4 @@
 | [0022](0022-authority-pin-v3.64.0-and-service-kind.md) | Authority pin at Semantic Foundation v3.64.0, and what a Service must declare | Proposed |
 | [0023](0023-compiled-packages-as-inputs.md) | A product compiles against the compiled package of another | Proposed |
 | [0024](0024-static-site-stage.md) | A website compiles to its complete static site source | Proposed |
+| [0025](0025-closure-v3-consumed-packages-and-admitted-authority.md) | Closure v3: the compiled package, what it consumes, and an admitted authority | Proposed |
