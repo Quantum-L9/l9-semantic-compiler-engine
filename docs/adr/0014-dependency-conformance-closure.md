@@ -9,6 +9,9 @@ operator ruling of the same date (decision 1). Builds on
 conformance cases it replaces two rules of [ADR-0007](0007-birth-closure.md): the required
 conformance driver (decision 2) and the refusal of `--birth-ready` (decision 8).
 
+[ADR-0025](0025-closure-v3-consumed-packages-and-admitted-authority.md) succeeds the closure version this record
+names. Everything else here stands.
+
 The emitted form is defined by l9-conformance ADR-002 (l9-conformance PR #38, `f8410be`), section
 "Contract for the compiler (normative)". That ADR is itself Proposed.
 

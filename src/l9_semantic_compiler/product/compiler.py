@@ -5591,6 +5591,15 @@ def verify_package_build(output_dir, *, consumed_packages=()) -> dict:
     return manifest
 
 
+def package_files(output_dir) -> tuple[dict, dict[str, bytes]]:
+    """The verified manifest of a written package and every file it attests, by relative path."""
+    manifest = verify_package_build(output_dir)
+    return manifest, {
+        path: (Path(output_dir) / path).read_bytes()
+        for path in sorted(_package_paths(manifest))
+    }
+
+
 _BIRTH_FILES = (
     REPO_MK_FILE,
     CI_FILE,

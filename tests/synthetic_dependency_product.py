@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/synthetic_dependency_closure"
 BINDING = "l9.binding/python-dependency-package@1"
 PACKAGE = "synthetic_tally"
+ARCHETYPE = "l9.dependency-archetype/semantic-subsystem@1"
 SURFACE = {
     "id": "tally",
     "capability_ref": "l9.capability/semantic-compilation",
@@ -136,6 +137,7 @@ def _profile_store(
         "lifecycle_stage": "candidate",
         "conformance_class": "core",
         "synthetic": True,
+        "scope": {"product_kind": "dependency", "archetype_ref": ARCHETYPE},
         "obligations": [
             {
                 "id": f"O-{entry['id']}",

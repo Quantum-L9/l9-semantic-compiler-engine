@@ -21,9 +21,11 @@ The compiler side is ``src/l9_semantic_compiler/product/birth_closure.py:81-88``
 ``birth-closure --output-dir OUT`` writes the closure under ``OUT/conformance/``, every path in
 ``closure.json`` relative to that directory.
 
-A dependency's ``l9.conformance-closure/v2`` (l9-conformance ADR-002, docs/adr/0014) is laid out the
-same way. Its subject is inside the closure, so it names ``subject.dir`` and ``subject.manifest``
-where v1 names the node artifact, and it has no driver harness to look for in the product copy.
+A dependency's ``l9.conformance-closure/v3`` (l9-conformance ADR-003, docs/adr/0025; ``v2`` for
+a build that read a pending candidate) is laid out the same way. Its subject is inside the closure, so
+it names ``subject.dir`` and ``subject.manifest`` where v1 names the node artifact, and it has no driver
+harness to look for in the product copy. A ``v3`` closure also holds the compiled package and each
+package it consumes.
 
 Usage::
 
@@ -54,6 +56,7 @@ WORK_PRODUCT_DIR = "product"
 CONFORMANCE_DIR = "conformance"
 CLOSURE_SCHEMA = "l9.conformance-closure/v1"
 CLOSURE_SCHEMA_V2 = "l9.conformance-closure/v2"
+CLOSURE_SCHEMA_V3 = "l9.conformance-closure/v3"
 _COMMON_PATH_FIELDS = ("ir", "fixture_ir", "suite_dir")
 CLOSURE_PATH_FIELDS = (*_COMMON_PATH_FIELDS, "artifact_dir", "artifact_manifest")
 SUBJECT_PATH_FIELDS = ("dir", "manifest")
@@ -119,11 +122,12 @@ def check(birth_closure_out: Path, product_root: Path, work: Path) -> Path:
         raise Refused(f"no regular closure.json at {closure_file}")
     document = _load_json(closure_file)
     schema = document.get("schema") if isinstance(document, dict) else None
-    if schema not in (CLOSURE_SCHEMA, CLOSURE_SCHEMA_V2):
+    if schema not in (CLOSURE_SCHEMA, CLOSURE_SCHEMA_V2, CLOSURE_SCHEMA_V3):
         raise Refused(
-            f"closure.json schema is not {CLOSURE_SCHEMA} or {CLOSURE_SCHEMA_V2}"
+            f"closure.json schema is not {CLOSURE_SCHEMA}, {CLOSURE_SCHEMA_V2} or "
+            f"{CLOSURE_SCHEMA_V3}"
         )
-    dependency = schema == CLOSURE_SCHEMA_V2
+    dependency = schema != CLOSURE_SCHEMA
     for field in _COMMON_PATH_FIELDS if dependency else CLOSURE_PATH_FIELDS:
         _contained(closure_dir, document.get(field), f"closure.{field}")
     if not product_root.is_dir():
@@ -134,6 +138,21 @@ def check(birth_closure_out: Path, product_root: Path, work: Path) -> Path:
             raise Refused("closure.subject is missing")
         for field in SUBJECT_PATH_FIELDS:
             _contained(closure_dir, subject.get(field), f"closure.subject.{field}")
+        if schema == CLOSURE_SCHEMA_V3:
+            package, consumed = (
+                document.get("package"),
+                document.get("consumed_packages"),
+            )
+            if not isinstance(consumed, list):
+                raise Refused("closure.consumed_packages is missing")
+            bound = {"closure.package": package}
+            bound.update(
+                (f"closure.consumed_packages[{i}]", c) for i, c in enumerate(consumed)
+            )
+            for where, entry in bound.items():
+                if not isinstance(entry, dict):
+                    raise Refused(f"{where} is missing")
+                _contained(closure_dir, entry.get("dir"), f"{where}.dir")
     else:
         _check_harness_root(document, product_root)
     target = work.resolve()

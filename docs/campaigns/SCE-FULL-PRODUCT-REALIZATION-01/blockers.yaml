@@ -4,7 +4,7 @@ as_of: 2026-12-27
 coordinates:
   admitted_foundation: Quantum-L9/.github@bd9cf6641f8cd11837c5abce220381539e862227
   advertising_bot: Quantum-L9/l9-wip@37f2309a9dff0ca37240e7564fd7013c16f8cfd2 and the pull request that follows it
-  l9_conformance: Quantum-L9/l9-conformance@f8410be74a80a5d6ed6aaa4986af261a2b5c3d52
+  l9_conformance: Quantum-L9/l9-conformance@b42553e4459b053589748853aaaaf7840ab5e014 (v0.4.0)
 # covered_by_admitted, covered_by_candidate: whether v3.64.0, or an open proposal, already gives what is missing.
 closed:
 - {id: SCE-FPR-B01, by: "v3.63.0 and v3.64.0 are admitted; docs/adr/0021 and 0022"}
@@ -109,28 +109,28 @@ open:
   accepted_when: The entry names a contract SEO-Bot publishes
 - id: SCE-FPR-B09
   class: CONFORMANCE_GAP
-  title: No conformance receipt can say admitted
+  title: No conformance receipt of the core can be birth_passable
   failed_stage: l9-conformance, evidence grade
-  evidence: "The runner of #38 accepts one authority_status, candidate_not_admitted (l9_conformance/closure.py:132). 124 of 124 cases pass and the grade is candidate_authority_rehearsal."
-  root_cause: The closure schema has one status, and no bound profile declares an obligation for a dependency
-  inspected: [l9_conformance/closure.py, passes/package_closure.py, conformance_profiles.yaml]
-  owner: Quantum-L9/l9-conformance
+  evidence: "l9-conformance v0.4.0 judges the core's closure as this compiler writes it (docs/adr/0025): 124 of 124 cases pass and the receipt records admitted true with release v3.64.0. The grade stays candidate_authority_rehearsal because no bound profile has an obligation."
+  root_cause: l9.fixture-profile/core@2 is complete and not admitted, so the core cannot bind it as authority
+  inspected: [l9_conformance/composed/authority.py, l9_conformance/receipt.py, projection_profiles.yaml]
+  owner: Quantum-L9/.github
   covered_by_admitted: false
-  covered_by_candidate: "#38 judges a dependency and is not merged"
-  minimum_change: Merge #38, accept an admitted status, and one profile with obligations for a dependency
+  covered_by_candidate: false
+  minimum_change: Admit core@2, record that release in l9-conformance, read the profile's status from the ledger in product-lock, and bind the profile in the core
   unlocks: A receipt a birth can use
   accepted_when: The receipt of the unchanged core has an admitted authority and birth_passable is judged on obligations
 - id: SCE-FPR-B19
   class: CONFORMANCE_GAP
-  title: A closure names no compiled package, and no suite judges a service
+  title: No closure of a service can be written
   failed_stage: birth-closure
-  evidence: birth-closure has no --consumed-package, and l9.conformance-closure/v2 refuses unknown fields
-  root_cause: Both were made for one product alone
+  evidence: "The closure names the compiled package and every package it consumes, and the runner refuses another core in its place (docs/adr/0025, tests/test_dependency_closure_runner.py). birth-closure refuses kind service before Stage 13, and its witnesses need the local-witness/v1 index this compiler does not write."
+  root_cause: Kind service has no target binding (SCE-FPR-B07)
   inspected: [product/birth_closure.py, l9_conformance/closure.py]
-  owner: Quantum-L9/l9-conformance, then this repository
+  owner: this repository, after SCE-FPR-B07
   covered_by_admitted: false
   covered_by_candidate: false
-  minimum_change: An optional consumed_packages field in the closure, filled from the manifest that already holds it
+  minimum_change: The same closure with subject.kind service and a local-witness/v1 index
   unlocks: Independent evidence for a composed product. The service has only its own witnesses today.
   accepted_when: The runner refuses a service judged with another core than the one it was compiled against
 - id: SCE-FPR-B20

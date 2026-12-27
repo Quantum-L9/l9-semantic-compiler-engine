@@ -1,0 +1,43 @@
+# Compiler-local binding l9.binding/conformance-closure@3: the closure IR schemas as an admitted
+# release holds them (docs/adr/0025).
+#
+# @1 (BINDING.yaml) names the commit its schemas were first read from. This record names the release the
+# compiler is pinned to, which holds the same two, and the owner's decision that admits it. No byte is
+# new: each `path` is the file @1 already carries, and the digests are equal. l9.fixture-ir/v2 stays
+# with @2 until the runner issues a receipt for an admitted closure of one (docs/adr/0025).
+#
+# Only a dependency closure compiled at exactly `source.revision` from admitted inputs is bound by it
+# and states `authority_status: admitted`. Every other closure keeps @1 or @2. The statement is a
+# claim. l9-conformance checks it against its own record of admitted releases and refuses one it does
+# not hold.
+#
+# `source.revision` moves together with the compiler's canonical authority pin; a test holds the two
+# equal. The compiler verifies each file's SHA-256 `digest` before use.
+schema: l9.semantic-compiler.schema-binding/v1
+binding_ref: l9.binding/conformance-closure@3
+successor_of: l9.binding/conformance-closure@2
+authority_status: admitted
+source:
+  repository: Quantum-L9/.github
+  revision: bd9cf6641f8cd11837c5abce220381539e862227
+  release: v3.64.0
+  release_status: ADMITTED
+  decision_record:
+    path: docs/semantic-foundation/v3.64.0/admission-decision.json
+    sha256: sha256:5b50996ba7d959b2e80ad36807c6a342939ca8ecc6874b154a6707e4f063c9fd
+  release_hashes:
+    path: docs/semantic-foundation/v3.64.0/HASHES.sha256
+    sha256: sha256:05931db839a2a91c0eeb3690c08535724c5226f5e599ebd710afb12c6bccf7ec
+schemas:
+  conformance_ir:
+    ref: l9.conformance-ir/v1
+    path: conformance_ir.schema.yaml
+    source_path: semantics/conformance_ir.schema.yaml
+    git_blob_sha1: 4d57380e20fdc418467770c56dfb432eea22de58
+    digest: sha256:d944cd322867327198671abc6ff302d132929d2f9fde56f21fe49816b207a8d6
+  fixture_ir:
+    ref: l9.fixture-ir/v1
+    path: fixture_ir.schema.yaml
+    source_path: semantics/fixture_ir.schema.yaml
+    git_blob_sha1: 742fc013fb59279aff31c19c6bb5b071af0f04db
+    digest: sha256:8d9443ba1222171c06464af7279081e19f79be5e0ce2e172e22c08e18dff4a14

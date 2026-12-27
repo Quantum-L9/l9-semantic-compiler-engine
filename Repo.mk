@@ -63,6 +63,8 @@ REPO_TEST_SLOW += tests/test_candidate_typed_boundaries.py
 REPO_TEST_SLOW += tests/test_born_dependency_phases.py
 # External runtime: the same for a born node; its setup also installs the declared Gate SDK.
 REPO_TEST_SLOW += tests/test_born_node_phases.py
+# Expense, 34 s: a dependency closure that names its compiled package and what it consumes, through the CLI, one product compile per case.
+REPO_TEST_SLOW += tests/test_composed_closure.py
 # Expense, 24.4 s: end-to-end product: catalog-declared provenance over compiled products.
 REPO_TEST_SLOW += tests/test_composition_provenance.py
 # Expense, 85 s: repo-contracts, node-build and birth-closure of the State specimen, once per malformed declaration; the check itself is in tests/test_declared_shapes.py.

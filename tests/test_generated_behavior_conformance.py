@@ -4,7 +4,7 @@ The compiler builds the closure; the runner is the conformance owner's code in i
 the only verdict. One prerequisite, declared as tests/test_dependency_closure_runner.py declares its own:
 
 * ``L9_CONFORMANCE_PYTHON`` -- for the Node, an interpreter with ``l9-conformance``, pytest and the Gate SDK;
-  for the Dependency, one whose ``l9-conformance`` reads ``l9.conformance-closure/v2``.
+  for the Dependency, one whose ``l9-conformance`` reads ``l9.conformance-closure/v2`` and ``v3``.
 
 Without it the tests skip and name the variable. The last test does not need it.
 """

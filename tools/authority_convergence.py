@@ -91,6 +91,7 @@ from l9_semantic_compiler.product.compiler import (
 SCHEMA = "l9.semantic-compiler.authority-convergence/v2"
 ROOT = Path(__file__).resolve().parents[1]
 CONFORMANCE_DIR = "src/l9_semantic_compiler/resources/conformance"
+# ADMITTED_RELEASE.yaml names the same files at the pinned release and carries no schema of its own.
 PACKAGED_RECORDS = ("BINDING.yaml", "FIXTURE_IR_V2.yaml", "HARNESS_SURFACE_V2.yaml")
 BUNDLE_DIR = "authority/admitted/semantic-compiler-foundation/semantics"
 CANONICAL_TABLE = "product/compiler.py#_CANONICAL_CATALOG_PINS"

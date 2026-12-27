@@ -746,8 +746,8 @@ def main(argv=None):
             "Write <output-dir>/birth-requirements.json (birth class, conformance requirement, "
             "profile admission candidates) and, when the product declares "
             "conformance.final_conformance_required: true, the conformance closure under "
-            "<output-dir>/conformance/ (closure.json, conformance IR, fixture IR, pytest/v2 suite, "
-            "node artifact). Exit 2 when a required closure cannot be built: it never omits one."
+            "<output-dir>/conformance/ (closure.json, conformance IR, fixture IR, suite, and the node "
+            "artifact or the compiled package with the packages it consumes). Exit 2 when a required closure cannot be built: it never omits one."
         ),
     )
     bc.add_argument("--output-dir", required=True)
@@ -784,6 +784,7 @@ def main(argv=None):
         ),
     )
     _behavior_gate_arguments(bc)
+    _consumed_package_argument(bc)
     pl = sub.add_parser("product-lock")
     pl.add_argument("--topology", required=True)
     pl.add_argument("--repository-spec", required=True)
@@ -1400,6 +1401,7 @@ def main(argv=None):
                 contract_catalog_path=inputs["contract_catalog"],
                 authority_root=args.authority_root,
                 strict=args.birth_ready,
+                consumed_packages=args.consumed_package,
             )
             written = write_birth_closure(closure, out, product_root=repo_root)
         except SemanticCompilerError as exc:

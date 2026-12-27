@@ -110,6 +110,10 @@ def test_the_closure_calls_the_products_surfaces_and_the_requirements_say_what_i
     assert manifest["target_binding"] == sbd.BINDING
     closure = _json(closed.out / "conformance/closure.json")
     assert closure["schema"] == "l9.conformance-closure/v2"
+    # A build that read an unadmitted candidate never states an admitted authority, or binds a package.
+    assert not {"package", "consumed_packages"} & set(closure)
+    assert closure["authority_status"] == "candidate_not_admitted"
+    assert closure["schema_binding"]["authority_status"] == "candidate_not_admitted"
     # The closure contract has no field for the label (an open question for l9-conformance).
     assert "pending" not in json.dumps(closure)
 
