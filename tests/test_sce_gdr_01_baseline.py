@@ -44,7 +44,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # v0.22.1: restamped 0.22.0 -> 0.22.1, version-only (docs/release/v0.22.1/VERSION-RESTAMP.md).
 # v0.23.0: restamped 0.22.1 -> 0.23.0, version-only (docs/release/v0.23.0/VERSION-RESTAMP.md).
 # v0.24.0: restamped 0.23.0 -> 0.24.0, version-only (docs/release/v0.24.0/VERSION-RESTAMP.md).
-BASELINE_VERSION = "0.24.0"
+# v0.25.0: restamped 0.24.0 -> 0.25.0, version-only (docs/release/v0.25.0/VERSION-RESTAMP.md).
+BASELINE_VERSION = "0.25.0"
 ADMITTED_REVISION = "bd9cf6641f8cd11837c5abce220381539e862227"
 
 # Admitted authority bytes in the realization closure, at the baseline: path -> (sha256, blob).
