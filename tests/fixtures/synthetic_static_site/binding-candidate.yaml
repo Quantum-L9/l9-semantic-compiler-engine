@@ -1,0 +1,56 @@
+- id: l9.binding/astro-static-website@2
+  class: target
+  source_ir: implementation_ir
+  target_ir: target_ir
+  target:
+    technology: astro
+    semantic_profile: static_site_source
+  successor_of: l9.binding/astro-static-website@1
+  applies_to:
+    product_kind: website
+  maps:
+    publishable_site_artifact: astro_static_site_source
+    site_output_from_template: pinned_template_with_declared_placeholders_filled_from_declared_values
+    site_output_from_asset: pinned_asset_copied_byte_for_byte
+  site_realization_contract:
+    purpose: One product-owned document states what the site presents. It is an instance the product owns, so its content
+      is never global semantics. This entry states only the parts this binding reads.
+    named_by: The contract_refs of a capability the ProductTopology provides. Exactly one named contract of the product
+      has this form.
+    bound_by: The coordinate and raw-bytes digest of an authoritative source surface of the RepositorySpec.
+    closed_by: ProductManifest provenance.target_contract_closure_digest and provenance.repository_spec_digest. The
+      ImplementationIR carries provenance.manifest_digest and provenance.repository_spec_digest, so every reference
+      below is covered by the consumed IR and no IR element repeats it.
+    states:
+      semantic_inputs: Each document the outputs read, with ref, path, revision, semantic_owner and raw-bytes digest. An
+        input another product owns names that product and stays owned by it.
+      outputs: Each file of the site source, with id, path and exactly one of a pinned template with its values or a
+        pinned asset. A value is a literal the contract states or a selection from one named semantic input.
+      routes: Each public route, with its path and the id of the one output that is its page.
+  realization:
+    status: declared
+    proven_by: independent conformance on the exact emitted source, never this entry
+    resolves_unknown: site_route_and_page_representation_unadmitted
+  rules:
+  - consumes_only_l9_implementation_ir_v2_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate
+  - applies_only_to_a_resolved_manifest_of_product_kind_website_and_every_other_kind_is_refused
+  - selection_is_not_realization_and_no_operational_realization_is_claimed_before_independent_conformance
+  - every_route_page_claim_and_asset_comes_from_product_declared_input_and_none_is_invented
+  - the_site_source_is_exactly_the_outputs_of_the_one_site_realization_contract_a_provided_capability_names
+  - a_missing_second_or_undeclared_site_realization_contract_fails_closed
+  - every_semantic_input_template_and_asset_is_read_only_at_its_declared_digest_and_a_difference_makes_the_site_source_stale
+  - a_semantic_input_names_its_semantic_owner_and_its_revision_and_an_unnamed_owner_or_revision_is_refused
+  - every_route_names_exactly_one_emitted_output_and_no_two_routes_share_a_path
+  - a_route_path_is_the_path_the_target_technology_serves_its_page_or_endpoint_at_and_a_page_or_endpoint_at_an_undeclared_path_is_refused
+  - a_template_placeholder_without_a_value_a_value_without_a_placeholder_and_a_selection_that_resolves_to_nothing_are_refused
+  - templated_and_copied_outputs_are_forms_of_this_binding_and_are_not_separately_selectable_target_bindings
+  - emits_no_composition_root_process_entrypoint_or_lifecycle_control_because_the_consumer_owns_the_process_lifecycle
+  - emits_no_request_time_server_execution
+  - emits_no_gate_sdk_transport_gate_registration_or_constellation_runtime_identity
+  - hosting_provider_domain_and_deployment_are_not_selected_by_this_binding
+  - unresolved_contract_port_adapter_or_implementation_ref_fails_closed
+  - generated_artifacts_are_derived_and_never_semantic_authority
+  - final_conformance_is_required_before_generated_artifacts_count_as_realized
+  - existing_target_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
+  - is_selected_only_when_named_explicitly_and_is_never_the_implied_choice_of_a_product_that_names_no_target_binding

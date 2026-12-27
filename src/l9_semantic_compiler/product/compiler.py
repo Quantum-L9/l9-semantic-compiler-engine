@@ -169,9 +169,11 @@ from ..passes.python_behavior import (
     lower_node_behaviors,
     require_behavior_binding,
 )
-from ..passes.python_dependency import EMISSION_SCHEMA as _PACKAGE_EMISSION_SCHEMA
+from ..passes.python_dependency import (
+    DependencyPackage,
+    emit_python_dependency_package,
+)
 from ..passes.python_dependency import applies as python_dependency_applies
-from ..passes.python_dependency import emit_python_dependency_package
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..passes.realization_closure import compile_realization_closure
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
@@ -182,6 +184,8 @@ from ..passes.repository_projection import (
     projection_plan,
     repository_projection_gate,
 )
+from ..passes.static_site import SiteSource, emit_static_site
+from ..passes.static_site import applies as static_site_applies
 from ..passes.topology_inputs import (
     TopologyInputsCandidate,
     declares_candidate_inputs,
@@ -5260,7 +5264,10 @@ def compile_package(
     repository_path,
     candidate: ImplementationV2Candidate | None = None,
 ) -> PackageBuild:
-    """Stage 15: lower a validated, realizable ImplementationIR v2 to an installable package.
+    """Stage 15: lower a validated, realizable ImplementationIR v2 to an installable package or a site.
+
+    A binding that realizes a static site (docs/adr/0024) takes the same route: the same
+    re-verification, manifest, receipt and transactional write, with its own emitter.
 
     The Stage 14 output is re-verified rather than trusted. The target binding's own declared
     ``selection`` is evaluated here, over the resolved ProductManifest and the pinned catalogs: the
@@ -5316,24 +5323,38 @@ def compile_package(
     )
     _require_ecosystem_resolved(binding, selection)
     ir_digest = digest(ir)
-    # A behavior document may nest as deep as its schema allows, whoever calls this stage.
-    emit = (
-        own_stack(emit_python_dependency_package)
-        if authority.behavior_contracts
-        else emit_python_dependency_package
-    )
-    package = emit(
-        ir,
-        binding=binding,
-        binding_catalog=authority.binding_catalog,
-        repository=product.repository_ir.get("payload") or {},
-        selection=selection,
-        admission=admission,
-        repo_root=repo_root,
-        ir_digest=ir_digest,
-        compiler_version=SemanticCompiler.version,
-        behavior_contracts=authority.behavior_contracts,
-    )
+    repository = product.repository_ir.get("payload") or {}
+    package: DependencyPackage | SiteSource
+    if static_site_applies(binding):
+        package = emit_static_site(
+            ir,
+            binding=binding,
+            capabilities=product.product_manifest["capabilities"],
+            repository=repository,
+            contracts=product.target_contract_index or {},
+            repo_root=repo_root,
+            ir_digest=ir_digest,
+            compiler_version=SemanticCompiler.version,
+        )
+    else:
+        # A behavior document may nest as deep as its schema allows, whoever calls this stage.
+        emit = (
+            own_stack(emit_python_dependency_package)
+            if authority.behavior_contracts
+            else emit_python_dependency_package
+        )
+        package = emit(
+            ir,
+            binding=binding,
+            binding_catalog=authority.binding_catalog,
+            repository=repository,
+            selection=selection,
+            admission=admission,
+            repo_root=repo_root,
+            ir_digest=ir_digest,
+            compiler_version=SemanticCompiler.version,
+            behavior_contracts=authority.behavior_contracts,
+        )
     record = normalize(copy.deepcopy(dict(package.record)))
     product_ref = str(ir["subject"]["product_ref"])
     residuals = implementation.residuals
@@ -5429,7 +5450,7 @@ def compile_package(
                     "bound_references_verified": len(package.payload["bound"]),
                     "generated": len(package.artifacts),
                     "emission_record": {
-                        "ref": _PACKAGE_EMISSION_SCHEMA,
+                        "ref": record["schema"],
                         "digest": record["record_digest"],
                     },
                     "unresolved_realizations": len(record["unresolved_realizations"]),
@@ -5527,7 +5548,7 @@ def verify_package_build(output_dir, *, consumed_packages=()) -> dict:
     ):
         raise RevisionMismatch(
             "package emission record does not match its recorded digest",
-            diagnostics={"schema": _PACKAGE_EMISSION_SCHEMA},
+            diagnostics={"manifest_schema": manifest.get("schema")},
         )
     for entry in emission.get("artifacts") or []:
         path = out / str(entry.get("path"))

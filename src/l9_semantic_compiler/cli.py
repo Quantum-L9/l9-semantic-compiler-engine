@@ -356,15 +356,26 @@ def _binding_authority(
     return lambda: implementation_authority(authority_lock)
 
 
-def _behavior_gate_arguments(parser: argparse.ArgumentParser) -> None:
-    """The behavior-contract gate of a command that builds a product (docs/adr/0019, 0020)."""
+def _behavior_gate_arguments(
+    parser: argparse.ArgumentParser, *, implementation_ir_v2: bool = False
+) -> None:
+    """The behavior-contract gate of a command that builds a product (docs/adr/0019, 0020).
+
+    *implementation_ir_v2*: the command also takes the ImplementationIR v2 gate (docs/adr/0024).
+    """
+    also = (
+        f", or {IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE} to read only the ImplementationIR v2 "
+        "schema and the target binding from it"
+        if implementation_ir_v2
+        else ""
+    )
     parser.add_argument(
         "--pending-admission-gate",
         default=None,
         help=(
             "read behavior contracts and the bindings that generate behavior from an unadmitted "
-            f"revision; the value must be {BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE}. Output is "
-            "labelled pending admission and claims no operational realization"
+            f"revision; the value must be {BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE}{also}. "
+            "Output is labelled pending admission and claims no operational realization"
         ),
     )
     parser.add_argument(
@@ -686,7 +697,7 @@ def main(argv=None):
             "product kind"
         ),
     )
-    _behavior_gate_arguments(kb)
+    _behavior_gate_arguments(kb, implementation_ir_v2=True)
     _consumed_package_argument(kb)
     rc = sub.add_parser(
         "repo-contracts",
@@ -1587,7 +1598,7 @@ def _composition(build: ProductBuild) -> dict:
 
 
 def _package_build_command(args) -> int:
-    """Stages 13-15 for a target binding that declares an installable package (ADR-0013)."""
+    """Stages 13-15 for a binding that declares an installable package or a site (ADR-0013, 0024)."""
     out = Path(args.output_dir)
     forbidden = _claim_output(
         args,
@@ -1612,7 +1623,16 @@ def _package_build_command(args) -> int:
             "authority_root": args.candidate_authority_root,
             "candidate_revision": args.candidate_authority_revision,
         }
-        candidate = behavior_candidate_from_flags(inputs["authority_lock"], **gate)
+        # The ImplementationIR v2 gate reads a binding catalog that is not admitted, as
+        # implementation-build does. It names no per-binding contract, so it is read once.
+        v2_gate = (
+            args.pending_admission_gate == IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE
+        )
+        candidate = (
+            candidate_implementation_authority(inputs["authority_lock"], **gate)
+            if v2_gate
+            else behavior_candidate_from_flags(inputs["authority_lock"], **gate)
+        )
         product = compile_product(
             topology_path=inputs["topology"],
             repository_path=inputs["repository_spec"],
@@ -1631,9 +1651,10 @@ def _package_build_command(args) -> int:
         )
         if candidate is not None:
             # The ImplementationIR contract the selected binding's own rules declare.
-            candidate = behavior_candidate_from_flags(
-                inputs["authority_lock"], **gate, target_binding=target_binding
-            )
+            if not v2_gate:
+                candidate = behavior_candidate_from_flags(
+                    inputs["authority_lock"], **gate, target_binding=target_binding
+                )
             report["pending_admission"] = candidate.label if candidate else None
         built = compile_implementation(
             product,
@@ -1686,11 +1707,16 @@ def _package_build_command(args) -> int:
         report["generated_behavior"] = [
             b["surface"] for b in emission["generated_behavior"]
         ]
+    if "import_package" in emission:
+        report["package"] = emission["import_package"]
+    else:
+        # A static site (ADR-0024) is no import package: what it exports is its routes.
+        report["routes"] = [r["path"] for r in emission["routes"]]
+        report["site_realization_contract"] = emission["site_realization_contract"]
     report.update(
         # Never `realized`: the binding reserves realization for final conformance, and the
         # residual and unresolved entries below are still owed.
         status="built_unrealized",
-        package=emission["import_package"],
         generated=[a["path"] for a in emission["artifacts"]],
         residual=[{"kind": r["kind"], "path": r["path"]} for r in emission["residual"]],
         optional_ports_unrealized=emission["optional_ports_unrealized"],

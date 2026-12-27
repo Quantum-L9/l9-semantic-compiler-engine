@@ -1,0 +1,94 @@
+schema: l9.repository-semantics/v1
+repository:
+  id: sites
+  name: Sites
+  canonical_repository: Example/Sites
+  status: current
+identity:
+  repo: Example/Sites
+  class: l9.repository-class/l9@1
+  semantic_owner: Example/Sites
+product_binding:
+  product_ref: example.site/harbor
+  topology:
+    schema_ref: l9.product-topology/v1
+    source_path: product-topology.yaml
+    revision_ref: example.site/harbor/product-topology@1
+    digest: sha256:cfc209aebd1ff0fa12824121333a69e8a54ab7a2cd88c08c35d8a554dceb06b3
+  exact_binding_required: true
+  stale_topology_binding_policy: fail_closed
+  inherit:
+  - product_identity
+  - product_kind
+  - product_purpose
+  - semantic_boundary
+  - capabilities
+  - product_contracts
+  - admission_semantics
+  - lifecycle
+  - conformance_requirements
+ownership:
+  owns:
+  - repository_scoped_semantic_source
+  does_not_own:
+  - global_l9_semantics
+  - ProductTopology_semantics
+  - ProductKind_semantics
+  - product_admission_authority
+  - semantic_compiler
+  - deployment_authority
+authority_order:
+- global_admitted_l9_semantics
+- exact_bound_product_topology
+- product_owned_workflow_semantics
+- repository_spec_for_repository_scoped_semantics
+- derived_repository_projections
+source_surfaces:
+  authoritative:
+    product:
+    - path: product-topology.yaml
+      semantic_role: product_contract
+      authority_source: product_semantic_owner
+    workflow:
+    - path: workflow-spec.yaml
+      semantic_role: product_workflow_contract
+      authority_source: product_semantic_owner
+    repository:
+    - path: repository-spec.yaml
+      semantic_role: repository_contract
+      authority_source: repository_owner
+    domain:
+    - path: site-realization.yaml
+      semantic_role: site_realization_contract
+      coordinate: example.site/harbor.contract/site-realization@1
+      digest: sha256:afa1fbe5d4c1a015030b6e0e48f54ba47f5bebf3d7b729618719f21a3855efc3
+  derived:
+  - realized/
+repository_structure:
+  semantic_roots: []
+  implementation_roots: []
+  validation_roots: []
+  fixture_roots: []
+  documentation_roots: []
+  generated_roots: []
+capabilities:
+  source: product_topology
+  independently_declared_here: false
+  expected_product_capability_refs:
+  - example.site/harbor.capability/public-site
+projection_compilation:
+  semantic_inputs:
+    required:
+    - repository_spec
+    - product_topology
+    exact_digest_binding_required: true
+  outputs: []
+provenance:
+  semantic_owner: Example/Sites
+  repository: Example/Sites
+  source_revision: '0000000000000000000000000000000000000000'
+  product_topology_digest: sha256:cfc209aebd1ff0fa12824121333a69e8a54ab7a2cd88c08c35d8a554dceb06b3
+  current_revision: example.site/harbor/repository-spec@1
+unknowns:
+  material: []
+  non_material: []

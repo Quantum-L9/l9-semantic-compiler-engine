@@ -1,0 +1,55 @@
+schema: example.site-realization/v1
+semantic_inputs:
+- ref: example.site-facts/harbor
+  path: inputs/facts.yaml
+  revision: example.site-facts/harbor@1
+  semantic_owner: Example/Sites
+- ref: example.content/harbor
+  path: inputs/content.json
+  revision: example.content@7
+  semantic_owner: Example/Content
+outputs:
+- id: home
+  path: src/pages/index.astro
+  template:
+    path: templates/page.astro.template
+  values:
+    title:
+      $select:
+        source: example.site-facts/harbor
+        selector: $.body.name
+    text:
+      $select:
+        source: example.content/harbor
+        selector: $.pages.home
+- id: times
+  path: src/pages/times/index.astro
+  template:
+    path: templates/page.astro.template
+  values:
+    title:
+      $literal: Times
+    text:
+      $select:
+        source: example.content/harbor
+        selector: $.pages.times
+- id: robots
+  path: src/pages/robots.txt.ts
+  template:
+    path: templates/robots.ts.template
+  values:
+    host:
+      $select:
+        source: example.site-facts/harbor
+        selector: $.body.host
+- id: mark
+  path: public/mark.bin
+  asset:
+    path: assets/mark.bin
+routes:
+- path: /
+  output: home
+- path: /times
+  output: times
+- path: /robots.txt
+  output: robots

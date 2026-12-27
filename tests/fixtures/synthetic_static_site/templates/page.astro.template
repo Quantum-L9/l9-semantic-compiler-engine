@@ -1,0 +1,6 @@
+---
+const title = <<l9:json:title>>;
+const text = <<l9:json:text>>;
+---
+<h1>{title}</h1>
+<p>{text}</p>
