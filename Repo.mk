@@ -114,6 +114,8 @@ REPO_TEST_SLOW += tests/test_consumed_packages.py
 REPO_TEST_SLOW += tests/test_admitted_behavior_route.py
 # Expense, 20 s: a synthetic HTTP service compiled once per case, imported and asked; its boundary and its fixed HTTP side are in tests/test_http_service_runtime.py.
 REPO_TEST_SLOW += tests/test_http_service_package.py
+# Expense, 10 s: the same service with an adapter generated from a composition, against a second synthetic package.
+REPO_TEST_SLOW += tests/test_composed_service.py
 # Expense, 20 s: target-binding selection through the four build commands: one product compile per refusal.
 REPO_TEST_SLOW += tests/test_named_target_binding.py
 # Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
@@ -204,6 +206,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/scu_2026_12_audit/test_audit_135_self_projection_digest.py \
 		tests/scu_2026_12_audit/test_audit_143_w2_8_e1_revision.py \
 		tests/test_a04b_revision_coherence.py \
+		tests/test_adapter_composition.py \
 		tests/test_agent_instructions_claude.py \
 		tests/test_alias_expansion.py \
 		tests/test_authority_pin_move.py \

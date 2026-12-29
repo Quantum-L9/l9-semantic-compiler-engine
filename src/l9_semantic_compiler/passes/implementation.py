@@ -45,6 +45,7 @@ from ..engine.errors import (
     UnresolvedReference,
     UnsatisfiedPrecondition,
 )
+from .adapter_composition import COMPOSITION, Composed
 from .behavior_contract import (
     BehaviorRefusal,
     behavior_contract_digest,
@@ -85,8 +86,8 @@ IMPLEMENTATION_IR_V3_SCHEMA = "l9.implementation-ir/v3"
 IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@3"
 CONSUMES_IMPLEMENTATION_IR_V3_RULE = "consumes_only_l9_implementation_ir_v3_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate"
 # l9.implementation-ir/v4 (l9.schema/implementation-ir@4, admitted by Semantic Foundation v3.66.0): v3 plus the
-# authentication contracts and the runtime identity a service answers with, and adapter compositions, which
-# this compiler does not lower yet (docs/adr/0026, 0030).
+# authentication contracts and the runtime identity a service answers with, and adapter compositions
+# (docs/adr/0030, 0031).
 IMPLEMENTATION_IR_V4_SCHEMA = "l9.implementation-ir/v4"
 IMPLEMENTATION_IR_V4_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@4"
 CONSUMES_IMPLEMENTATION_IR_V4_RULE = "consumes_only_l9_implementation_ir_v4_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate"
@@ -132,6 +133,8 @@ CONSUMER_OWNED_ROOT_REASON = (
 GENERATED_BEHAVIOR_MAP = "generated_behavior"
 GENERATED_INBOUND_PORT_MAP = "generated_inbound_port"
 GENERATED_INBOUND_ADAPTER_MAP = "generated_inbound_adapter"
+GENERATED_OUTBOUND_PORT_MAP = "generated_outbound_port"
+GENERATED_OUTBOUND_ADAPTER_MAP = "generated_outbound_adapter"
 INTERFACE_ACTION_MAP = "inbound_interface_action"
 BOUND_OUTBOUND_PORT_RULE = "every_outbound_port_that_generated_behavior_calls_is_bound_and_otherwise_the_action_is_unresolved"
 BOUND_OR_GENERATED_OUTBOUND_PORT_RULE = "every_outbound_port_that_generated_behavior_calls_is_bound_or_generated_and_otherwise_the_surface_is_unresolved"
@@ -186,6 +189,8 @@ class ImplementationAuthority:
     behavior_contracts: Mapping[str, Any] = field(default_factory=dict)
     behavior_schema: Mapping[str, Any] | None = None
     behavior_refusals: Mapping[str, BehaviorRefusal] = field(default_factory=dict)
+    # adapter_ref -> how the product build judged the composition it declares (docs/adr/0031).
+    compositions: Mapping[Any, Composed] = field(default_factory=dict)
 
     @property
     def revision_ref(self) -> str:
@@ -302,8 +307,11 @@ def bind_behavior_contracts(
     topology: Mapping[str, Any],
     repository: Mapping[str, Any],
     repo_root: Path,
+    compositions: Mapping[Any, Composed] | None = None,
 ) -> ImplementationAuthority:
     """*authority* with this product's behavior contracts resolved: the one injection of them.
+
+    *compositions* is what the product build found of each adapter composition.
 
     Every site that judges an ImplementationIR calls it with the authority it uses, so a document that
     changed since Stage 14 is read again and makes the IR stale. An authority without a
@@ -323,6 +331,7 @@ def bind_behavior_contracts(
         authority,
         behavior_contracts=resolution.contracts,
         behavior_refusals=resolution.refused,
+        compositions=compositions or {},
     )
 
 
@@ -1032,6 +1041,10 @@ class Classification:
     behavior_contract_ref: Any = None
 
 
+# The dispositions of an obligation that a build realizes.
+_REALIZED = ("bound", "generable")
+
+
 def _unresolved(result: str, reason: str, **extra: Any) -> Classification:
     return Classification("unresolved", result, reason, **extra)
 
@@ -1084,6 +1097,8 @@ def classify_obligations(
             out[("adapter", ref)] = _unresolved(
                 "incompatible", "adapter provider is not admitted"
             )
+        elif adapter.get(COMPOSITION) is not None:
+            out[("adapter", ref)] = _classify_composition(ref, binding, authority)
         elif coordinate is None:
             out[("adapter", ref)] = _unresolved(
                 "unresolved", "adapter declares no implementation_ref"
@@ -1095,6 +1110,7 @@ def classify_obligations(
                 if failure is None
                 else _unresolved(*failure)
             )
+    _classify_generated_outbound(manifest, binding, out)
     routes = inbound_routes(manifest)
     for action in manifest_actions(manifest):
         ref = action.get("id")
@@ -1197,6 +1213,51 @@ def _classify_behavior(
     return Classification("generable", behavior_contract_ref=ref)
 
 
+def _classify_composition(
+    ref: Any, binding: Mapping[str, Any], authority: ImplementationAuthority
+) -> Classification:
+    """An outbound adapter that declares a composition: generable, or unresolved with the reason."""
+    if not authority.emits_v4 or not (binding.get("maps") or {}).get(
+        GENERATED_OUTBOUND_ADAPTER_MAP
+    ):
+        return _unresolved(
+            "unresolved", "target binding maps no generated outbound adapter"
+        )
+    composed = authority.compositions.get(ref)
+    if composed is None:
+        return _unresolved("unresolved", "adapter composition was not judged")
+    if composed.record is None:
+        codes = [*composed.refusals, *composed.unresolved]
+        return _unresolved(
+            "unresolved", "; ".join(f"{code}: {where}" for code, where in codes)
+        )
+    return Classification("generable")
+
+
+def _classify_generated_outbound(
+    manifest: Mapping[str, Any],
+    binding: Mapping[str, Any],
+    out: dict[tuple[str, Any], Classification],
+) -> None:
+    """An outbound port without an implementation_ref whose every adapter is generable is generable."""
+    if not (binding.get("maps") or {}).get(GENERATED_OUTBOUND_PORT_MAP):
+        return
+    for group, port in manifest_ports(manifest):
+        ref = port.get("port_ref")
+        realizing = [
+            out[("adapter", adapter.get("adapter_ref"))].disposition
+            for adapter in manifest_adapters(manifest)
+            if adapter_port(adapter) == ref
+        ]
+        if (
+            group == "outbound"
+            and port.get("implementation_ref") is None
+            and realizing
+            and set(realizing) == {"generable"}
+        ):
+            out[("port", ref)] = Classification("generable")
+
+
 def _called_port_problem(
     port: Mapping[str, Any],
     manifest: Mapping[str, Any],
@@ -1205,21 +1266,24 @@ def _called_port_problem(
 ) -> str | None:
     """Why generated behavior cannot call this outbound port, or None.
 
-    The port and exactly one adapter that realizes it are bound, and the adapter's class defines every
-    declared operation as a method the generated call fits.
+    The port and exactly one adapter that realizes it are bound or generated. The class of a bound adapter
+    defines every declared operation as a method the generated call fits; a generated one is written from
+    those operations.
     """
     ref = port["port_ref"]
     found = classified.get(("port", ref))
-    if found is None or found.disposition != "bound":
+    if found is None or found.disposition not in _REALIZED:
         return "an outbound port that generated behavior calls is not bound"
     adapters = [
         classified[("adapter", adapter.get("adapter_ref"))]
         for adapter in manifest_adapters(manifest)
         if adapter_port(adapter) == ref
     ]
-    bound = [a for a in adapters if a.disposition == "bound"]
+    bound = [a for a in adapters if a.disposition in _REALIZED]
     if len(bound) != 1:
         return f"{len(bound)} bound adapters realize a port that generated behavior calls; one is needed"
+    if bound[0].disposition == "generable":
+        return None
     return adapter_problem(repo_root, bound[0].implementation_ref, port["operations"])
 
 
@@ -1382,6 +1446,9 @@ def lower_implementation_ir(
         entry.update(
             _disposition_fields(classified[("adapter", adapter.get("adapter_ref"))])
         )
+        if adapter.get(COMPOSITION) is not None and entry["disposition"] == "generable":
+            composed = authority.compositions[adapter["adapter_ref"]]
+            entry[COMPOSITION] = copy.deepcopy(dict(composed.record or {}))
         adapters.append(entry)
     consequential = set(manifest_consequential(manifest))
     routes = inbound_routes(manifest)
@@ -1848,6 +1915,15 @@ def _rule_bound(c: _RuleContext) -> Iterable[str]:
             yield f"{ref}: bound implementation_ref does not name existing code"
 
 
+# (direction of the port, is a port and not an adapter) -> the binding map that generates it.
+_GENERATED_MAPS = {
+    ("inbound", True): GENERATED_INBOUND_PORT_MAP,
+    ("inbound", False): GENERATED_INBOUND_ADAPTER_MAP,
+    ("outbound", True): GENERATED_OUTBOUND_PORT_MAP,
+    ("outbound", False): GENERATED_OUTBOUND_ADAPTER_MAP,
+}
+
+
 def _rule_generable(c: _RuleContext) -> Iterable[str]:
     maps = (
         c.authority.binding((c.ir.get("target") or {}).get("binding_ref")) or {}
@@ -1861,14 +1937,12 @@ def _rule_generable(c: _RuleContext) -> Iterable[str]:
             "behavior_contract_ref"
         ):
             yield f"{action.get('action_ref')}: generable behavior without a behavior contract"
-    inbound = {p.get("port_ref") for p in c.ports() if p.get("direction") == "inbound"}
+    direction = {p.get("port_ref"): str(p.get("direction")) for p in c.ports()}
     for entry in c.ports() + c.adapters():
         port = "port_ref" in entry
         served = entry.get("port_ref" if port else "realizes_port_ref")
-        name = GENERATED_INBOUND_PORT_MAP if port else GENERATED_INBOUND_ADAPTER_MAP
-        if entry.get("disposition") == "generable" and not (
-            served in inbound and maps.get(name)
-        ):
+        name = _GENERATED_MAPS.get((direction.get(served, ""), port))
+        if entry.get("disposition") == "generable" and not (name and maps.get(name)):
             yield f"{entry.get('port_ref') or entry.get('adapter_ref')}: no binding map generates it"
 
 
@@ -2202,10 +2276,22 @@ def _outbound_adapters(c: _RuleContext) -> list[tuple[dict, Mapping[str, Any]]]:
 
 
 def _rule_outbound_adapter_generable(c: _RuleContext) -> Iterable[str]:
-    # No composition is resolved here yet, so none supports ``generable`` (docs/adr/0030).
-    for adapter, _ in _outbound_adapters(c):
-        if adapter.get("disposition") == "generable":
-            yield f"{adapter.get('adapter_ref')}: is generable without a resolved composition"
+    mapped = bool(c.maps().get(GENERATED_OUTBOUND_ADAPTER_MAP))
+    for adapter, declared in _outbound_adapters(c):
+        ref = adapter.get("adapter_ref")
+        composed = c.authority.compositions.get(ref)
+        expected = (
+            mapped
+            and declared.get(COMPOSITION) is not None
+            and declared.get("implementation_ref") is None
+            and composed is not None
+            and composed.record is not None
+        )
+        if (adapter.get("disposition") == "generable") != expected:
+            yield (
+                f"{ref}: disposition {adapter.get('disposition')}, but it is "
+                f"{'' if expected else 'not '}generable by its composition"
+            )
 
 
 def _rule_outbound_port_generable(c: _RuleContext) -> Iterable[str]:
@@ -2226,10 +2312,70 @@ def _rule_outbound_port_generable(c: _RuleContext) -> Iterable[str]:
             yield f"{ref}: disposition {port.get('disposition')} does not follow from its adapters"
 
 
-def _rule_composition_not_lowered(c: _RuleContext) -> Iterable[str]:
+def _rule_composition_unresolved(c: _RuleContext) -> Iterable[str]:
+    unresolved = _unresolved_results(c)
+    for ref, composed in c.authority.compositions.items():
+        if composed.refusals:
+            yield f"{ref}: its composition is refused, and a refused topology is never lowered"
+        elif composed.unresolved and ref not in unresolved:
+            yield f"{ref}: its composition is unresolved and it is not listed in unresolved"
+
+
+def _consumed_digests(manifest: Mapping[str, Any]) -> dict[Any, Any]:
+    """product_ref -> the package manifest digest the ProductManifest was resolved against."""
+    consumed = _section(manifest, "provenance").get("consumed_packages") or []
+    return {
+        entry.get("product_ref"): entry.get("manifest_digest") for entry in consumed
+    }
+
+
+def _rule_composition_exact(c: _RuleContext) -> Iterable[str]:
     for adapter, declared in _outbound_adapters(c):
-        if "composition" in declared or "composition" in adapter:
-            yield f"{adapter.get('adapter_ref')}: its composition is not resolved by this compiler"
+        ref, recorded = adapter.get("adapter_ref"), adapter.get(COMPOSITION)
+        if (recorded is not None) != (
+            adapter.get("disposition") == "generable"
+            and declared.get(COMPOSITION) is not None
+        ):
+            yield f"{ref}: carries a composition exactly when it is generable from one"
+        if recorded is None:
+            continue
+        composed = c.authority.compositions.get(ref)
+        stated = {
+            "product_ref": recorded.get("product_ref"),
+            "operations": [
+                {
+                    k: v
+                    for k, v in operation.items()
+                    if k not in ("behavior_contract_ref", "behavior_contract_digest")
+                }
+                for operation in recorded.get("operations") or []
+            ],
+        }
+        if stated != declared.get(COMPOSITION):
+            yield f"{ref}: its composition differs from the manifest declaration"
+        elif composed is None or recorded != composed.record:
+            yield f"{ref}: its composition is not what the package attests"
+
+
+def _rule_composition_current(c: _RuleContext) -> Iterable[str]:
+    consumed = _consumed_digests(c.manifest)
+    for adapter, _ in _outbound_adapters(c):
+        recorded = adapter.get(COMPOSITION)
+        if recorded is not None and recorded.get(
+            "package_manifest_digest"
+        ) != consumed.get(recorded.get("product_ref")):
+            yield f"{adapter.get('adapter_ref')}: composed with another package than the manifest's"
+
+
+def _rule_composed_behavior_apart(c: _RuleContext) -> Iterable[str]:
+    composed = {
+        operation.get("behavior_contract_ref")
+        for adapter in c.adapters()
+        for operation in (adapter.get(COMPOSITION) or {}).get("operations") or []
+    }
+    for entry in _behavior_contract_entries(c):
+        if entry.get("ref") in composed:
+            yield f"{entry.get('ref')}: a behavior contract of a consumed package is in provenance"
 
 
 def _rule_authentication_refs(c: _RuleContext) -> Iterable[str]:
@@ -2267,7 +2413,10 @@ def _undeclared_fields(value: Any, descriptor: Any, path: str) -> Iterable[str]:
     if not isinstance(descriptor, Mapping):
         return
     if descriptor.get("type") == "object" and isinstance(value, Mapping):
-        fields = descriptor.get("properties") or {}
+        if "properties" not in descriptor:
+            # A composition's request and fields are the manifest's, which their own rule compares.
+            return
+        fields = descriptor["properties"] or {}
         for key, child in value.items():
             if key not in fields:
                 yield f"{path}.{key}: field is not declared by the ImplementationIR contract"
@@ -2348,8 +2497,7 @@ V3_RULE_CHECKS: dict[str, RuleCheck] = {
 
 
 # l9.schema/implementation-ir@4: the v3 rules, with the closed outbound rule replaced by the ones of an adapter
-# composition, plus the two fields of a service. A manifest with a composition is refused before Stage 14
-# (``passes/topology_inputs.py``), so the composition rules hold here by there being none.
+# composition (docs/adr/0031), plus the two fields of a service.
 V4_RULE_CHECKS: dict[str, RuleCheck] = {
     **{
         rule: check
@@ -2359,10 +2507,10 @@ V4_RULE_CHECKS: dict[str, RuleCheck] = {
     "an_extension_port_and_its_adapters_are_never_generable": _rule_extension_never_generable,
     "an_outbound_adapter_is_generable_exactly_when_the_manifest_gives_it_a_composition_and_no_implementation_ref_and_adapter_composition_resolution_reports_no_code_for_it_and_the_selected_target_binding_maps_generated_outbound_adapter": _rule_outbound_adapter_generable,
     "an_outbound_port_is_generable_exactly_when_it_has_an_adapter_and_every_adapter_that_realizes_it_is_generable_and_the_manifest_gives_it_no_implementation_ref": _rule_outbound_port_generable,
-    "an_outbound_adapter_whose_composition_has_an_unresolved_code_is_listed_in_unresolved_and_one_with_a_refusal_is_never_lowered": _rule_composition_not_lowered,
-    "adapter_composition_is_the_manifest_declaration_preserved_exactly_plus_the_package_manifest_digest_and_each_surface_behavior_contract_ref_and_digest_the_package_attests": _rule_composition_not_lowered,
-    "a_changed_package_manifest_digest_or_behavior_contract_digest_makes_the_implementation_ir_and_its_target_artifacts_stale": _rule_composition_not_lowered,
-    "a_behavior_contract_of_a_consumed_package_stands_in_the_adapter_composition_only_and_never_in_provenance_behavior_contracts": _rule_composition_not_lowered,
+    "an_outbound_adapter_whose_composition_has_an_unresolved_code_is_listed_in_unresolved_and_one_with_a_refusal_is_never_lowered": _rule_composition_unresolved,
+    "adapter_composition_is_the_manifest_declaration_preserved_exactly_plus_the_package_manifest_digest_and_each_surface_behavior_contract_ref_and_digest_the_package_attests": _rule_composition_exact,
+    "a_changed_package_manifest_digest_or_behavior_contract_digest_makes_the_implementation_ir_and_its_target_artifacts_stale": _rule_composition_current,
+    "a_behavior_contract_of_a_consumed_package_stands_in_the_adapter_composition_only_and_never_in_provenance_behavior_contracts": _rule_composed_behavior_apart,
     "authentication_contract_refs_equal_the_manifest_security_authentication_contract_refs_and_are_present_exactly_when_the_manifest_declares_them": _rule_authentication_refs,
     "runtime_identity_ref_equals_the_manifest_identity_dimensions_runtime_identity_ref_and_is_present_exactly_when_the_manifest_declares_it": _rule_runtime_identity,
 }

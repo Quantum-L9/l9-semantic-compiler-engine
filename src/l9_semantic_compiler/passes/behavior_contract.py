@@ -1449,6 +1449,44 @@ class _Checker:
         return self.found
 
 
+class DocumentTypes:
+    """The sorts of a sound behavior contract, for a reader of its outcomes (docs/adr/0031)."""
+
+    def __init__(self, document: Mapping[str, Any]) -> None:
+        self._checker = _Checker(document)
+        if self._checker.run():
+            raise StructuralValidationFailed(
+                "a behavior contract that breaks its own rules has no sorts to read",
+                diagnostics={"contract": (document.get("contract") or {}).get("ref")},
+            )
+
+    @staticmethod
+    def is_integer(value: int) -> bool:
+        return abs(value) < INTEGER_BOUND
+
+    @property
+    def outcomes(self) -> Mapping[str, Mapping[str, Any]]:
+        return self._checker.outcomes
+
+    @property
+    def enums(self) -> Mapping[str, Sequence[str]]:
+        return self._checker.enums
+
+    def sites_of(self, outcome: str) -> list[Site]:
+        """Every place a step, the finish or the invalid input selects *outcome*; not through an effect."""
+        return [s for s in self._checker.sites if s.target.get("outcome") == outcome]
+
+    def of(self, node: Mapping[str, Any], site: Site) -> tuple[str | None, bool, bool]:
+        """(sort, may be absent, may be null) of one value of a result as *site* selects it."""
+        if set(node) == {"var"}:
+            variable = site.env[node["var"]]
+            missing = self._checker.missing(node["var"], variable, site.facts)
+            states = {state for _, state in missing}
+            return variable.sort, "absent" in states, "null" in states
+        typed = self._checker.expression(node, site.env, site.facts, site.path)
+        return typed.sort, False, False
+
+
 def _identity(operation: Mapping[str, Any]) -> str | None:
     return next(
         (p["name"] for p in operation["parameters"] if p["role"] == "identity"), None

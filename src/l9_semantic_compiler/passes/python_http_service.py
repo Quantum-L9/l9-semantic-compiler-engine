@@ -5,6 +5,8 @@ HTTP side around it instead of an exported API. This module is only that side, a
 :class:`~.python_dependency.PackageHost` of the shared emission:
 
 * ``__init__`` - the initializer of the import package. It imports and constructs nothing;
+* ``adapter_<n>`` - one class for each outbound adapter the ImplementationIR gives a composition: it calls the
+  surface of the consumed package the composition names and states no condition of its own (docs/adr/0031);
 * ``http_service`` - the route, operation and status tables, and ``create_app``, the composition root;
 * ``http_service_runtime`` - the fixed ASGI application, the same bytes in every service;
 * ``asgi`` - ``build_app``, the entrypoint without parameters, from the construction graph the
@@ -18,7 +20,8 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from functools import partial
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -30,6 +33,7 @@ from ..engine.errors import (
     UnresolvedReference,
     UnsatisfiedPrecondition,
 )
+from .adapter_composition import Composed
 from .distribution_plan import UNRESOLVED
 from .implementation import (
     AUTHENTICATION_CONTRACT_REFS,
@@ -46,6 +50,7 @@ from .python_node import (
     _const,
     _docstring,
     _emit_module,
+    _is_identifier,
     _mapping_of_any,
     _name,
     _no_args,
@@ -255,6 +260,7 @@ def http_service_host(
     manifest: Mapping[str, Any],
     repository: Mapping[str, Any],
     repo_root: Path,
+    compositions: Mapping[str, Composed] | None = None,
 ) -> PackageHost:
     """The HTTP side of the product *ir* was lowered from, for the shared package emission."""
 
@@ -287,7 +293,9 @@ def http_service_host(
             for port in behavior["ports"]:
                 known = operations.setdefault(port["port_ref"], [])
                 known += [o for o in port["operations"] if o not in known]
-        runtime = _construction_graph(payload["layout"], list(operations))
+        generated = _generated_adapters(ir, operations, behaviors, compositions or {})
+        given = [ref for ref in operations if ref not in generated]
+        runtime = _construction_graph(payload["layout"], given, list(generated))
         directory = package_directory(
             payload["import_package"], payload["layout"]["package_dir"]
         )
@@ -345,7 +353,11 @@ def http_service_host(
             del behavior["exported_as"]
             behavior["route"] = f"POST /{behavior['surface']}"
             for port in behavior["ports"]:
-                port["supplied_by"] = "composition_root"
+                port["supplied_by"] = (
+                    "generated_adapter"
+                    if port["port_ref"] in generated
+                    else "composition_root"
+                )
         return {
             **payload,
             "directory": directory,
@@ -356,10 +368,14 @@ def http_service_host(
             "runtime": runtime,
             "entrypoint_seeds": runtime_seeds(runtime),
             "host_unresolved": unresolved,
+            "generated_adapters": [
+                {**a, "path": f"{directory}/{a['module']}.py"}
+                for a in generated.values()
+            ],
         }
 
     def _construction_graph(
-        layout: Mapping[str, Any], ports: Sequence[str]
+        layout: Mapping[str, Any], ports: Sequence[str], generated: Sequence[str]
     ) -> dict[str, Any] | None:
         def module_of(path: str) -> str:
             module = layout_module(path, layout)
@@ -378,6 +394,7 @@ def http_service_host(
             implementation_roots=(),
             behavior_ports=ports,
             module_of=module_of,
+            generated_ports=generated,
         )
         tops = {package.split(".")[0] for package in layout["packages"]}
         for obj in runtime["objects"] if runtime is not None else ():
@@ -395,6 +412,66 @@ def http_service_host(
         module_names=MODULES,
         modules=_modules,
     )
+
+
+def _generated_adapters(
+    ir: Mapping[str, Any],
+    operations: Mapping[str, Sequence[str]],
+    behaviors: Sequence[Mapping[str, Any]],
+    compositions: Mapping[str, Composed],
+) -> dict[str, dict[str, Any]]:
+    """Port ref -> what its generated adapter calls, for every called port whose adapter is generable.
+
+    The callable is the one the provider's package manifest attests.
+    """
+    # A port operation is declared alike by every behavior that calls it (adapter_composition_resolution).
+    parameters = {
+        (port["port_ref"], operation["operation"]): [
+            [p["name"], p["optional"]] for p in operation["parameters"]
+        ]
+        for behavior in behaviors
+        for port in behavior["contract"]["ports"]
+        for operation in port["operations"]
+    }
+    found: dict[str, dict[str, Any]] = {}
+    for adapter in ir["adapters"]:
+        port_ref = adapter["realizes_port_ref"]
+        if adapter["disposition"] != "generable" or port_ref not in operations:
+            continue
+        composition = adapter["composition"]
+        provider = composition["product_ref"]
+        exports = compositions[adapter["adapter_ref"]].exports
+        unusable = [
+            name
+            for operation in composition["operations"]
+            for name in (
+                operation["operation"],
+                *(p for p, _ in parameters[(port_ref, operation["operation"])]),
+                *str(exports[operation["surface"]]).replace(":", ".").split("."),
+            )
+            if not _is_identifier(name) or name == "self"
+        ]
+        if unusable:
+            raise LoweringUnavailable(
+                "a generated adapter names its methods, parameters and callables, and Python cannot",
+                diagnostics={"adapter_ref": adapter["adapter_ref"], "names": unusable},
+            )
+        found[port_ref] = {
+            "module": f"adapter_{len(found) + 1}",
+            "adapter_ref": adapter["adapter_ref"],
+            "port_ref": port_ref,
+            "product_ref": provider,
+            "package_manifest_digest": composition["package_manifest_digest"],
+            "operations": [
+                {
+                    **operation,
+                    "exported_as": exports[operation["surface"]],
+                    "parameters": parameters[(port_ref, operation["operation"])],
+                }
+                for operation in composition["operations"]
+            ],
+        }
+    return found
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -468,6 +545,14 @@ def _service_module(payload: Mapping[str, Any]) -> ast.Module:
                 for b in payload["behaviors"]
             ),
             _import(_RUNTIME, "Application", "compose", level=1),
+            *(
+                ast.ImportFrom(
+                    module=a["module"],
+                    names=[ast.alias(name="Adapter", asname=f"_{a['module'].title()}")],
+                    level=1,
+                )
+                for a in payload["generated_adapters"]
+            ),
             _table(
                 "SURFACES",
                 [(b["surface"], _name(b["function"])) for b in payload["behaviors"]],
@@ -480,6 +565,13 @@ def _service_module(payload: Mapping[str, Any]) -> ast.Module:
                 "STATUS_OF_OUTCOME_CLASS",
                 [(name, _const(code)) for name, code in payload["statuses"].items()],
             ),
+            _table(
+                "GENERATED_ADAPTERS",
+                [
+                    (a["port_ref"], _name(f"_{a['module'].title()}"))
+                    for a in payload["generated_adapters"]
+                ],
+            ),
             _assign("PRODUCT_REF", payload["product_ref"]),
             _assign("RUNTIME_IDENTITY_REF", payload["runtime_identity_ref"]),
             _assign("DISTRIBUTION", payload["distribution"]),
@@ -488,7 +580,8 @@ def _service_module(payload: Mapping[str, Any]) -> ast.Module:
                 args=arguments,
                 body=[
                     _docstring(
-                        "The ASGI application over one object for each port PORT_OPERATIONS names. "
+                        "The ASGI application over one object for each port PORT_OPERATIONS names and "
+                        "GENERATED_ADAPTERS does not. "
                         "A missing, extra or incomplete object raises TypeError. Each startup object "
                         "has async startup and shutdown methods."
                     ),
@@ -501,6 +594,7 @@ def _service_module(payload: Mapping[str, Any]) -> ast.Module:
                             product_ref=_name("PRODUCT_REF"),
                             runtime_identity_ref=_name("RUNTIME_IDENTITY_REF"),
                             distribution=_name("DISTRIBUTION"),
+                            generated=_name("GENERATED_ADAPTERS"),
                             ports=_name("ports"),
                             startup=_name("startup"),
                         )
@@ -508,6 +602,160 @@ def _service_module(payload: Mapping[str, Any]) -> ast.Module:
                 ],
                 decorator_list=[],
                 returns=_name("Application"),
+            ),
+        ],
+        type_ignores=[],
+    )
+
+
+_ADAPTER_HELPERS = """
+_ABSENT: Any = object()
+
+
+def _present(values: dict[str, Any]) -> dict[str, Any]:
+    return {name: value for name, value in values.items() if value is not _ABSENT}
+
+
+def _member(value: Any, path: Sequence[str]) -> Any:
+    for name in path:
+        if not isinstance(value, dict) or name not in value:
+            return _ABSENT
+        value = value[name]
+    return value
+"""
+
+
+def _request(value: Mapping[str, Any], optional: Collection[str]) -> ast.expr:
+    """The request value of a composition; a record that may lack a member is built through ``_present``."""
+    ((kind, body),) = value.items()
+    if kind == "parameter":
+        return _name(body)
+    if kind == "const":
+        return _const(body)
+    built = ast.Dict(
+        keys=[ast.Constant(value=name) for name in body],
+        values=[_request(inner, optional) for inner in body.values()],
+    )
+    lacks = any(inner.get("parameter") in optional for inner in body.values())
+    return _call("_present", built) if lacks else built
+
+
+def _answer(entry: Mapping[str, Any]) -> ast.stmt:
+    """Return the port outcome of *entry* when the provider's outcome is one it names."""
+    given = _name("given")
+    fields = ast.Dict(
+        keys=[ast.Constant(value=name) for name in entry.get("fields", {})],
+        values=[
+            _const(value["const"])
+            if "const" in value
+            else _call(
+                "_member",
+                ast.Attribute(value=given, attr="value", ctx=ast.Load()),
+                _const(value["member"]),
+            )
+            for value in entry.get("fields", {}).values()
+        ],
+    )
+    return ast.If(
+        test=ast.Compare(
+            left=ast.Attribute(value=given, attr="outcome", ctx=ast.Load()),
+            ops=[ast.In()],
+            comparators=[_const(list(entry["provider_outcomes"]))],
+        ),
+        body=[
+            ast.Return(
+                value=ast.Tuple(
+                    elts=[
+                        ast.Constant(value=entry["outcome"]),
+                        _call("_present", fields),
+                    ],
+                    ctx=ast.Load(),
+                )
+            )
+        ],
+        orelse=[],
+    )
+
+
+def _adapter_method(operation: Mapping[str, Any], call: str) -> ast.AsyncFunctionDef:
+    arguments = _no_args()
+    arguments.args = [ast.arg(arg="self")]
+    arguments.kwonlyargs = [
+        ast.arg(arg=name, annotation=_name("Any"))
+        for name, _ in operation["parameters"]
+    ]
+    arguments.kw_defaults = [
+        _name("_ABSENT") if optional else None
+        for _, optional in operation["parameters"]
+    ]
+    optional = {name for name, absent in operation["parameters"] if absent}
+    return ast.AsyncFunctionDef(
+        name=operation["operation"],
+        args=arguments,
+        body=[
+            ast.Assign(
+                targets=[ast.Name(id="given", ctx=ast.Store())],
+                value=_call(call, request=_request(operation["request"], optional)),
+            ),
+            *(_answer(entry) for entry in operation["outcomes"]),
+            ast.Raise(
+                exc=_call(
+                    "LookupError",
+                    ast.Attribute(value=_name("given"), attr="outcome", ctx=ast.Load()),
+                ),
+                cause=None,
+            ),
+        ],
+        decorator_list=[],
+        returns=ast.Subscript(
+            value=_name("tuple"),
+            slice=ast.Tuple(
+                elts=[_name("str"), _mapping_of_any("dict")], ctx=ast.Load()
+            ),
+            ctx=ast.Load(),
+        ),
+    )
+
+
+def _adapter_module(
+    adapter: Mapping[str, Any], payload: Mapping[str, Any]
+) -> ast.Module:
+    calls = {
+        operation["exported_as"]: f"_provided_{index}"
+        for index, operation in enumerate(adapter["operations"])
+    }
+    return ast.Module(
+        body=[
+            _docstring(
+                f"The outbound adapter {adapter['adapter_ref']!r} for {adapter['port_ref']!r}.\n\n"
+                f"{_origin(payload)}\n"
+                f"It calls {adapter['product_ref']!r}, package {adapter['package_manifest_digest']}, as "
+                "the composition states, and adds no condition, default, retry or outcome.\n"
+            ),
+            _import("__future__", "annotations"),
+            _import("collections.abc", "Sequence"),
+            _import("typing", "Any"),
+            *(
+                ast.ImportFrom(
+                    module=exported.partition(":")[0],
+                    names=[ast.alias(name=exported.partition(":")[2], asname=alias)],
+                    level=0,
+                )
+                for exported, alias in calls.items()
+            ),
+            *ast.parse(_ADAPTER_HELPERS).body,
+            ast.ClassDef(
+                name="Adapter",
+                bases=[],
+                keywords=[],
+                body=[
+                    _docstring("One method for each operation; without state."),
+                    *(
+                        _adapter_method(operation, calls[operation["exported_as"]])
+                        for operation in adapter["operations"]
+                    ),
+                ],
+                decorator_list=[],
             ),
         ],
         type_ignores=[],
@@ -578,15 +826,21 @@ def _modules(payload: Mapping[str, Any]) -> list[tuple[str, str, Any, bytes]]:
             "runtime_identity_ref",
             "distribution",
             "runtime",
+            "generated_adapters",
         )
     }
     facts["behaviors"] = [
         {k: b[k] for k in ("surface", "module", "function")}
         for b in payload["behaviors"]
     ]
-    built = {_INIT: _init_module, _SERVICE: _service_module}
+    built: dict[str, Callable[[Mapping[str, Any]], ast.Module]] = {
+        _INIT: _init_module,
+        _SERVICE: _service_module,
+    }
     if payload["runtime"] is not None:
         built[_ENTRYPOINT] = _entrypoint_module
+    for adapter in payload["generated_adapters"]:
+        built[adapter["module"]] = partial(_adapter_module, adapter)
     out: list[tuple[str, str, Any, bytes]] = []
     for name, build in built.items():
         text = _emit_module(ast.fix_missing_locations(build(facts)), first_party)

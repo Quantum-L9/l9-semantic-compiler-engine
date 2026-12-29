@@ -2037,7 +2037,12 @@ def _statement(node: ast.stmt, depth: int) -> list[str]:
         bases = (_Group("(", [_seq(b) for b in node.bases], ")"),) if node.bases else ()
         lines = _lines((f"class {node.name}", *bases, ":"), depth)
         body = _block(node.body, depth + 1)
-        if len(node.body) > 1 and _is_docstring(node.body[0]):
+        if (
+            len(node.body) > 1
+            and _is_docstring(node.body[0])
+            # _block already puts a blank line before a method.
+            and not isinstance(node.body[1], _FUNCTIONS)
+        ):
             documented = len(_block(node.body[:1], depth + 1))
             body.insert(documented, "")
         return [*lines, *body]

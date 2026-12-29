@@ -483,6 +483,9 @@ def _bound_references(
             )
         )
     for adapter in ir.get("adapters") or []:
+        if adapter.get("disposition") == "generable":
+            # A host's own module (docs/adr/0031); a dependency has no such adapter.
+            continue
         if not maps.get(ADAPTER_MAP):
             raise LoweringUnavailable(
                 "target binding maps no realization for an adapter",
@@ -816,6 +819,7 @@ def lower_python_dependency(
                     port["port_ref"]
                     for port in ir.get("ports") or []
                     if port.get("disposition") == "generable"
+                    and port.get("direction") == "inbound"
                 ],
             }
             if behaviors
@@ -1187,5 +1191,19 @@ def emit_python_dependency_package(
             for b in behaviors
         ]
         record["generated_inbound_ports"] = payload["generated_inbound_ports"]
+    if payload.get("generated_adapters"):
+        record["generated_outbound_adapters"] = [
+            {
+                k: a[k]
+                for k in (
+                    "adapter_ref",
+                    "port_ref",
+                    "product_ref",
+                    "package_manifest_digest",
+                    "path",
+                )
+            }
+            for a in payload["generated_adapters"]
+        ]
     record["record_digest"] = digest(record)
     return DependencyPackage(payload, artifacts, record)

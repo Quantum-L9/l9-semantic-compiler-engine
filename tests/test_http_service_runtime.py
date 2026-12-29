@@ -119,7 +119,9 @@ class Hook:
 IDENTITY = {"product_ref": "p", "runtime_identity_ref": "r", "version": "0.3.0"}
 
 
-def _generated(startup: tuple[Any, ...] = (), ports: Any = None) -> Any:
+def _generated(
+    startup: tuple[Any, ...] = (), ports: Any = None, generated: Any = None
+) -> Any:
     return _runtime().compose(
         surfaces={"echo": _echo},
         operations={"port/a": ("ask",)},
@@ -127,6 +129,7 @@ def _generated(startup: tuple[Any, ...] = (), ports: Any = None) -> Any:
         product_ref="p",
         runtime_identity_ref="r",
         distribution="d",
+        generated=generated or {},
         ports={"port/a": Port()} if ports is None else ports,
         startup=startup,
     )
@@ -308,6 +311,14 @@ def test_every_object_is_shut_down_when_one_fails():
 def test_other_port_objects_are_refused_before_the_application_exists(ports):
     with pytest.raises(TypeError):
         _generated(ports=ports)
+
+
+def test_a_generated_adapter_is_constructed_and_never_given():
+    with pytest.raises(TypeError, match="not used"):
+        _generated(generated={"port/a": Port})
+    assert _generated(ports={}, generated={"port/a": Port})
+    with pytest.raises(TypeError, match="ask"):
+        _generated(ports={}, generated={"port/a": object})
 
 
 def test_a_startup_object_without_the_two_methods_is_refused():
