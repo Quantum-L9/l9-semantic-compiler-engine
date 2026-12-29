@@ -1,21 +1,26 @@
-# CI / local-gate toolchain for `make setup` -> `make check` / `make test`.
+# Core-owned CI / local-gate toolchain for `make setup` -> `make check` / `make test`.
+# This file holds tools only. The package's own runtime and test dependencies
+# (PyYAML, jsonschema, setuptools, z3-solver and everything they pull in) are
+# installed from uv.lock, never from here and never from an open range
+# (pyproject.toml [tool.uv]; docs/DEPENDENCY-LOCK.md).
 #
 # Versions are Core-owned, never invented here:
-#   ruff, mypy, pytest  -> Quantum-L9/l9-ci-core
-#                          .github/actions/install-consumer-ci/toolchain-lock.json
-#   types-PyYAML        -> l9-ci-core requirements-ci.txt
-#   types-jsonschema    -> l9-ci-core requirements-repo-runtime.txt
+#   ruff, mypy, pytest, uv -> Quantum-L9/l9-ci-core
+#                             .github/actions/install-consumer-ci/toolchain-lock.json
+#   types-PyYAML           -> l9-ci-core requirements-ci.txt
+#   types-jsonschema       -> l9-ci-core requirements-repo-runtime.txt
 # The stubs let the mypy gate resolve `import yaml` / `import jsonschema`
-# without `--ignore-missing-imports`. Runtime dependencies (PyYAML, jsonschema)
-# come from pyproject.toml via `pip install -e .`.
+# without `--ignore-missing-imports`.
 #
-# rpds-py arrives through jsonschema and is held at the version Core's locks carry
-# (.github/actions/provision-sdk/locks): 2026.12.2 dropped Python 3.11 and its stubs use
-# 3.12 syntax, which mypy refuses at this package's python_version 3.11. Remove the hold
-# when requires-python moves to 3.12.
+# uv installs the locked dependencies; Repo.mk reads its version from the uv line
+# below. None of these tools is in uv.lock (pyproject.toml [tool.uv]
+# exclude-dependencies): a Core bump edits this file only.
+#
+# The rpds-py hold that used to be the last line here is now the
+# constraint-dependencies entry in pyproject.toml, and uv.lock records the version.
 ruff==0.16.1
 mypy==2.3.0
 pytest==9.1.1
+uv==0.13.8
 types-PyYAML==6.0.12.20260724
 types-jsonschema==4.26.0.20261006
-rpds-py==2026.9.1

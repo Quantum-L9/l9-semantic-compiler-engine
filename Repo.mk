@@ -12,7 +12,8 @@
 #
 # Tool versions are Core-owned. requirements-ci.txt mirrors
 # .github/actions/install-consumer-ci/toolchain-lock.json in l9-ci-core; do not
-# invent versions here.
+# invent versions here. The package's own dependencies are locked in uv.lock
+# (docs/DEPENDENCY-LOCK.md).
 PYTHON ?= python3
 
 .PHONY: repo-setup repo-validate repo-check repo-test-fast repo-test
@@ -20,9 +21,25 @@ PYTHON ?= python3
 # ---------------------------------------------------------------------------
 # Portable make-v2 ABI.
 # ---------------------------------------------------------------------------
-repo-setup: ## Install the Core-pinned toolchain and the compiler package
-	@$(PYTHON) -m pip install --only-binary :all: -r requirements-ci.txt
-	@$(PYTHON) -m pip install -e '.[dev,solver]'
+# Runtime and test dependencies install from uv.lock, never from an open range
+# (docs/DEPENDENCY-LOCK.md). Core's runner provides Python but no uv, so uv is
+# installed first, at the Core-owned version requirements-ci.txt carries.
+#   --locked    fails when uv.lock no longer matches pyproject.toml; nothing is re-resolved
+#   --no-build  wheels only, as --only-binary :all: was
+#   --inexact   keeps what the environment already holds (pip, uv)
+# The environment is the one $(PYTHON) runs in, not a .venv uv would create here.
+# The Core-owned tools follow from requirements-ci.txt (--no-config: uv pip would
+# otherwise apply [tool.uv] exclude-dependencies and install none of them), then
+# the package itself, editable, with no dependency resolution at all.
+UV_REQUIREMENT := $(shell sed -n '/^uv==[0-9][0-9.]*$$/p' requirements-ci.txt)
+REPO_ENV = $$($(PYTHON) -c 'import sys; print(sys.prefix)')
+
+repo-setup: ## Install the locked dependencies (uv.lock), the Core-pinned toolchain and the compiler package
+	@test -n "$(UV_REQUIREMENT)" || { echo "repo-setup: requirements-ci.txt carries no uv==<version> line" >&2; exit 2; }
+	@$(PYTHON) -m pip install --quiet --disable-pip-version-check --only-binary :all: "$(UV_REQUIREMENT)"
+	@UV_PROJECT_ENVIRONMENT="$(REPO_ENV)" UV_PYTHON_DOWNLOADS=never $(PYTHON) -m uv sync --locked --inexact --no-build --no-install-project --extra dev --extra solver
+	@$(PYTHON) -m uv pip install --no-config --python "$(REPO_ENV)" --only-binary :all: -r requirements-ci.txt
+	@$(PYTHON) -m uv pip install --no-config --python "$(REPO_ENV)" --no-deps --editable .
 
 # Structural validation of the self-hosted seed contracts (product-topology,
 # repository-spec, workflow-spec). Read-only: no generated artifact is written.
@@ -216,6 +233,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_core.py \
 		tests/test_declared_shapes.py \
 		tests/test_declared_sources.py \
+		tests/test_dependency_lock.py \
 		tests/test_dependency_realization_seam.py \
 		tests/test_driver_factory.py \
 		tests/test_enforcing_json_schema.py \

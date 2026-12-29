@@ -24,6 +24,21 @@ package-dir = {"" = "src"}
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.uv]
+# uv.lock is the only source of this package's runtime and test dependencies
+# (`make setup` installs from it; change one with `uv add` or an edit here, then
+# `uv lock`, and commit uv.lock).
+#
+# Core-owned tools never enter uv.lock, even transitively: a locked copy would drift
+# the next time Core moves. `make setup` installs them from requirements-ci.txt, which
+# mirrors Quantum-L9/l9-ci-core. Names only, never versions. Core list: l9-ci-core
+# .github/actions/install-consumer-ci/core-owned-tools.json.
+exclude-dependencies = ["bandit", "mypy", "pip", "pip-audit", "pre-commit", "pytest", "ruff", "semgrep", "uv"]
+# rpds-py arrives through jsonschema. 2026.12.2 dropped Python 3.11 and its stubs use
+# 3.12 syntax, which mypy refuses at this package's python_version 3.11. Remove the
+# bound when requires-python moves to 3.12.
+constraint-dependencies = ["rpds-py<2026.12.2"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
