@@ -381,16 +381,17 @@ def test_the_wheel_is_installed_and_every_example_holds_outside_the_repository(
 ):
     tree = tmp_path / "tree"
     shutil.copytree(built.root / "src", tree / "src")
-    for path in GENERATED:
+    # What a package carries for its consumers is evidence, and no part of what is installed.
+    shipped = [path for path in GENERATED if not path.startswith("evidence/")]
+    assert len(shipped) == len(GENERATED) - 2
+    for path in shipped:
         assert not (tree / path).exists()
         shutil.copy(built.package / path, tree / path)
     dist = tmp_path / "dist"
     dist.mkdir()
     wheel = dist / _run([sys.executable, "-c", _BUILD, str(dist)], tree).split()[-1]
     with zipfile.ZipFile(wheel) as archive:
-        assert set(archive.namelist()) >= {
-            p.removeprefix("src/") for p in GENERATED[1:]
-        }
+        assert set(archive.namelist()) >= {p.removeprefix("src/") for p in shipped[1:]}
     environment = tmp_path / "venv"
     venv.EnvBuilder(with_pip=True, clear=True).create(environment)
     python = str(environment / "bin/python")

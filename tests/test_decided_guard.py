@@ -19,6 +19,7 @@ import yaml
 from test_product import _derived_state
 
 from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.errors import InvalidSpec
 from l9_semantic_compiler.passes import decided_guard as dg
 from l9_semantic_compiler.passes import workflow_lowering as wl
 from l9_semantic_compiler.passes.behavior_contract import behavior_contract_digest
@@ -126,6 +127,20 @@ def test_a_workflow_without_decided_by_is_lowered_as_before():
     document = yaml.safe_load(SPEC.read_text())
     lowered = wl.lower_workflow(document)
     assert dg.decide_guards(lowered, document, lambda ref: None) == lowered
+
+
+def test_nothing_is_read_for_a_workflow_that_names_no_behavior():
+    lookup = dg.behavior_index(
+        topology={"contracts": {"behavior": "malformed"}},
+        repository={},
+        repo_root=ROOT,
+        packages=[],
+    )
+    document = yaml.safe_load(SPEC.read_text())
+    lowered = wl.lower_workflow(document)
+    assert dg.decide_guards(lowered, document, lookup) == lowered
+    with pytest.raises(InvalidSpec):
+        lookup(QUOTE)
 
 
 def test_a_decided_guard_says_what_decides_it_and_what_nobody_declares():

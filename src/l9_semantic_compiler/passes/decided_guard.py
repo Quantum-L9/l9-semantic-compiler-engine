@@ -93,10 +93,11 @@ def behavior_index(
     packages: Iterable[tuple[str, Mapping[str, Mapping[str, Any]]]],
 ) -> Callable[[str], Behavior | None]:
     """The lookup ``decide_guards`` uses; None for a ref that nothing, or more than one package, answers."""
-    own = declared_behavior_documents(topology)
     held = list(packages)
 
     def lookup(ref: str) -> Behavior | None:
+        # Read here, so a workflow that names no deciding behavior is judged on nothing new.
+        own = declared_behavior_documents(topology)
         if ref in own:
             try:
                 source = resolve_declared_source(
