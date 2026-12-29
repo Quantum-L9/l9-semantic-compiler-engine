@@ -112,5 +112,5 @@ def test_current_global_authority_is_pinned():
     # and repository_classes were, at a revision older than the first pin, and nothing resolved them
     # (docs/adr/0015). Every remaining source is bound at the one verified revision.
     assert {source["source_revision"] for source in sources.values()} == {
-        "6f4ab2cfd6956353335612ba3ede6789233ff58d"
+        "4926bd02f15716e07e472630a59b0eded081c198"
     }

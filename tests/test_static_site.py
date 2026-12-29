@@ -1,8 +1,7 @@
 """``package-build`` of a static site: one contract, exact inputs, declared routes (ADR-0024).
 
-End to end through the CLI on a synthetic website product. The binding is a candidate, so it is
-served by a throwaway object store: the admitted catalog's bytes plus the one candidate entry in
-``fixtures/synthetic_static_site/binding-candidate.yaml``.
+End to end through the CLI on a synthetic website product, under the pinned authority: Semantic
+Foundation v3.67.0 admits the binding (docs/adr/0028).
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from typing import Any
 
 import pytest
 import yaml
-from synthetic_dependency_product import commit
 from test_product import (
     _ADMITTED_GITHUB,
     _CANONICAL_AUTHORITY_REVISION,
@@ -27,9 +25,6 @@ from l9_semantic_compiler.engine.errors import (
     InvalidRequest,
     RevisionMismatch,
     UnsatisfiedPrecondition,
-)
-from l9_semantic_compiler.passes.implementation import (
-    IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
 )
 from l9_semantic_compiler.passes.static_site import applies, served_path
 from l9_semantic_compiler.product.compiler import verify_package_build
@@ -61,7 +56,6 @@ def _site(
 ) -> Path:
     """The synthetic product at *root* with every pin current after the edits."""
     shutil.copytree(FIXTURE, root)
-    (root / "binding-candidate.yaml").unlink()
     site = _edited(root / "site-realization.yaml", None)
     for row in site["semantic_inputs"]:
         row["digest"] = sha256((root / row["path"]).read_bytes())
@@ -87,23 +81,9 @@ def _site(
 
 
 @pytest.fixture(scope="module")
-def stores(tmp_path_factory) -> tuple[Path, Path, str]:
-    """(admitted object store, candidate object store, candidate revision)."""
-    base = tmp_path_factory.mktemp("authority")
-    candidate = base / "candidate"
-    semantics = candidate / "semantics"
-    semantics.mkdir(parents=True)
-    for name in ("implementation_ir_v2.schema.yaml", "technology_capabilities.yaml"):
-        shutil.copy(_ADMITTED_GITHUB / name, semantics / name)
-    catalog = (_ADMITTED_GITHUB / "binding_catalog.yaml").read_text()
-    marker = "- id: l9.binding/validation/local-sat-law-ir@1\n"
-    assert catalog.count(marker) == 1
-    entry = (FIXTURE / "binding-candidate.yaml").read_text()
-    (semantics / "binding_catalog.yaml").write_text(
-        catalog.replace(marker, entry + marker)
-    )
-    revision = commit(candidate)
-    return _canonical_authority_store(base), candidate / ".git", revision
+def stores(tmp_path_factory) -> Path:
+    """The object store of the pinned authority revision, which admits the binding."""
+    return _canonical_authority_store(tmp_path_factory.mktemp("authority"))
 
 
 def _run(capsys, *argv: str) -> tuple[int, dict[str, Any]]:
@@ -113,7 +93,6 @@ def _run(capsys, *argv: str) -> tuple[int, dict[str, Any]]:
 
 
 def _build(capsys, stores, root: Path, out: Path, *, lock: bool = True):
-    admitted, candidate, revision = stores
     if lock:
         code, report = _run(
             capsys,
@@ -121,7 +100,7 @@ def _build(capsys, stores, root: Path, out: Path, *, lock: bool = True):
             *("--topology", str(root / "product-topology.yaml")),
             *("--repository-spec", str(root / "repository-spec.yaml")),
             *("--workflow-spec", str(root / "workflow-spec.yaml")),
-            *("--authority-root", str(admitted)),
+            *("--authority-root", str(stores)),
             *("--authority-revision", _CANONICAL_AUTHORITY_REVISION),
             *("--output", str(root / "semantics.lock.yaml")),
         )
@@ -130,10 +109,7 @@ def _build(capsys, stores, root: Path, out: Path, *, lock: bool = True):
         capsys,
         "package-build",
         *("--source-root", str(root), "--output-dir", str(out)),
-        *("--authority-root", str(admitted)),
-        *("--pending-admission-gate", IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE),
-        *("--candidate-authority-root", str(candidate)),
-        *("--candidate-authority-revision", revision),
+        *("--authority-root", str(stores)),
     )
 
 
@@ -152,7 +128,7 @@ def test_the_whole_site_source_is_built_with_its_provenance(
     code, report = _build(capsys, stores, _site(tmp_path / "site"), out)
     assert code == 0, report
     assert report["status"] == "built_unrealized"
-    assert report["binding_admission"] == "pending_admission"
+    assert report["binding_admission"] == "admitted"
     assert report["target_binding"] == BINDING
     assert report["routes"] == ["/", "/robots.txt", "/times"]
     assert (report["residual"], report["unresolved_realizations"]) == ([], [])
@@ -462,10 +438,9 @@ def test_a_dynamic_segment_names_no_exact_path() -> None:
 
 
 def test_only_a_binding_that_declares_the_whole_form_applies() -> None:
-    entry = yaml.safe_load((FIXTURE / "binding-candidate.yaml").read_text())[0]
-    assert entry["id"] == BINDING
+    admitted = yaml.safe_load((_ADMITTED_GITHUB / "binding_catalog.yaml").read_text())
+    entry = next(b for b in admitted["bindings"] if b["id"] == BINDING)
     assert applies(entry)
     for removed in ("maps", "site_realization_contract", "rules"):
         assert not applies({k: v for k, v in entry.items() if k != removed})
-    admitted = yaml.safe_load((_ADMITTED_GITHUB / "binding_catalog.yaml").read_text())
-    assert not any(applies(b) for b in admitted["bindings"])
+    assert [b["id"] for b in admitted["bindings"] if applies(b)] == [BINDING]

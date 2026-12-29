@@ -102,8 +102,11 @@ def test_the_state_711da68_document_stops_at_execution_pending_without_a_venv(tm
     # v3.66.0 pin (docs/adr/0026): the same two digests, moved from
     # sha256:93cb2173d95f1ae8e1c21a71f3c7a3764ed150982d711a24c826de13ebdaabda
     # (docs/evidence/authority-pin-v3.66.0/PIN-MOVE.md).
+    # v3.67.0 pin (docs/adr/0028): the same two digests, moved from
+    # sha256:eebb92229872dcb3881a1def95f87c3d28a892bc192d3409adb641d5a91317c2
+    # (docs/evidence/authority-pin-v3.67.0/PIN-MOVE.md).
     assert document["digests"]["conformance_ir"] == (
-        "sha256:eebb92229872dcb3881a1def95f87c3d28a892bc192d3409adb641d5a91317c2"
+        "sha256:cc5acd0376f61c65449d6295b32bc0d4586622ad092b5fd61ca9a93ddb597159"
     )
     assert sorted(p.name for p in (tmp_path / "suite").iterdir()) == [
         "conftest.py",

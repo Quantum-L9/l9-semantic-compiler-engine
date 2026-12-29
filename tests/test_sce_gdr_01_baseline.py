@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v0.24.0: restamped 0.23.0 -> 0.24.0, version-only (docs/release/v0.24.0/VERSION-RESTAMP.md).
 # v0.25.0: restamped 0.24.0 -> 0.25.0, version-only (docs/release/v0.25.0/VERSION-RESTAMP.md).
 BASELINE_VERSION = "0.25.0"
-ADMITTED_REVISION = "6f4ab2cfd6956353335612ba3ede6789233ff58d"
+ADMITTED_REVISION = "4926bd02f15716e07e472630a59b0eded081c198"
 
 # Admitted authority bytes in the realization closure, at the baseline: path -> (sha256, blob).
 ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
@@ -68,9 +68,10 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
     # v3.66.0 pin (Quantum-L9/.github@6f4ab2cf, docs/adr/0026): re-baselined with compilation_profiles,
     # product_topology.schema and technology_capabilities. Their bytes at bd9cf664 are kept under
     # authority/replay/bd9cf664/ (docs/evidence/authority-pin-v3.66.0).
+    # v3.67.0 pin (Quantum-L9/.github@4926bd02, docs/adr/0028): this catalog alone.
     "authority/admitted/.github/binding_catalog.yaml": (
-        "7b67ee06aca916f4cb508e20d1932e5b851ae05e0f8cb036164b4fe742a46334",
-        "f102de4f3675ab952d45cc857a1e0fae7b6c17a4",
+        "c4d29208e8e5584826d2117a4246535c5421af6d4891f4ad80f2cf9143aaeb8d",
+        "aaf3167ace1351e204aefafa20e81d6bfdd35e0e",
     ),
     # SCE-BEHAVIORAL-REALIZATION-01 C3 (docs/adr/0017): every product build derives the obligations
     # of its selected patterns, so it reads the pattern catalog, the derivation profiles and
