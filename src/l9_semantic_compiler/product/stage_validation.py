@@ -25,12 +25,17 @@ Honesty rules this module keeps (L9-UNKNOWN-001, L9-DEGRADE-001):
   (``inputs_unresolved``). Behind the candidate gate the topology declares them
   (``passes/topology_inputs.py``) and the stage aggregates the entries: a refusal is ``invalid``,
   one incompatible entry is ``fail``, one unresolved entry or unjudged port is ``unknown``, and
-  only every entry compatible is ``pass``. A product with no provider has nothing to judge; the
-  result domain has no ``not_applicable``, so the stage stays ``unknown`` and says so. Structural
+  only every entry compatible is ``pass``. A product with no provider has nothing to judge
+  (``not_applicable``, below). Structural
   provider independence (``provider_bindings_admissible``) is evidence of independence, never of
   compatibility; when it is false the stage fails.
 - Stages 8 and 12 are ``pass`` only when the conformance compilation reports ``compiled``;
   ``refused`` fails, anything else is unresolved.
+- A stage that owns no obligation that applies is ``not_applicable``, and never ``pass``, when the
+  search is complete: every section that could state one is there in the form it is read in
+  (``compilation_profiles.yaml#validation_result_semantics``, docs/adr/0027). An incomplete search
+  that found nothing is ``unknown``. A lock of a revision without that result keeps the results it had:
+  ``pass`` for stages 9 and 10, ``unknown`` for stage 11.
 - Stages 14 and 15 are not executed by ``compile_product``; their verdict here is unresolved.
 """
 
@@ -55,6 +60,7 @@ from ..engine.solver_profile import (
     FAIL,
     INPUTS_UNRESOLVED,
     INVALID,
+    NOT_APPLICABLE,
     PASS,
     SOLVER_CATALOG,
     UNKNOWN,
@@ -71,6 +77,7 @@ from ..engine.solver_profile import (
 )
 from ..passes import provider_compatibility
 from ..passes.conformance import COMPILED, REFUSED
+from .topology_semantics import NOT_APPLICABLE as PROVIDERS_NOT_APPLICABLE
 
 # Canonical stage -> the resolved_manifest_gate checks that decide it. A check absent from a given
 # build's gate (conditional checks) is simply not part of that stage's evidence.
@@ -126,6 +133,8 @@ _EVIDENCE_GATE_CHECK = {HARD_REQUIREMENTS_DECLARED: "hard_requirements_resolved"
 PROVIDER_INDEPENDENCE = "provider_bindings_admissible"
 PROVIDER_STAGE = "provider_bindings"
 PROVIDER_COMPATIBILITY = "provider_compatibility"
+# How many ways the topology names a provider or asks something of one (0 when it does neither).
+PROVIDER_STATEMENTS = "provider_statements"
 BLK_1 = "BLK-1"
 BINDING_CATALOG = "binding_catalog.yaml"
 LAWS_STAGE = "laws"
@@ -146,6 +155,27 @@ STAGE_COUNTS: dict[str, tuple[str, ...]] = {
     "architecture": ("selected_patterns", "residual_obligations"),
     "ports": ("ports", "adapters"),
 }
+# What the profile gives a stage to judge beside that, and no check here evaluates.
+STAGE_UNEVALUATED: dict[str, tuple[str, ...]] = {"ports": ("relationships",)}
+
+
+def _nothing_applied(
+    solver: StageSolver, subject: Mapping[str, Any], evidence: Mapping[str, Any]
+) -> StageVerdict:
+    """No obligation was found: ``not_applicable`` when the search was complete, else ``unknown``."""
+    complete = (subject.get("search_complete") or {}).get(solver.stage_id) is True
+    stated = {
+        **evidence,
+        "obligations_found": 0,
+        "obligations_applied": 0,
+        "search": {
+            "complete": complete,
+            "basis": "every topology section that can state one is present as lists",
+        },
+    }
+    if complete:
+        return verdict(solver, NOT_APPLICABLE, stated)
+    return unknown_verdict(solver, INPUTS_UNRESOLVED, stated)
 
 
 def _gate_verdict(solver: StageSolver, subject: Mapping[str, Any]) -> StageVerdict:
@@ -166,8 +196,24 @@ def _gate_verdict(solver: StageSolver, subject: Mapping[str, Any]) -> StageVerdi
     named = {k: counts[k] for k in STAGE_COUNTS.get(solver.stage_id, ()) if k in counts}
     if not named:
         return judged
-    # The result domain has no ``not_applicable``: a pass over nothing says that it judged nothing.
-    return replace(judged, evidence={**judged.evidence, "judged": named})
+    evidence = {**judged.evidence, "judged": named}
+    if (
+        solver.states_not_applicable
+        and judged.result == PASS
+        and not any(named.values())
+    ):
+        left = {
+            k: counts[k]
+            for k in STAGE_UNEVALUATED.get(solver.stage_id, ())
+            if counts.get(k)
+        }
+        if left:
+            return unknown_verdict(
+                solver, INPUTS_UNRESOLVED, {**evidence, "not_evaluated": left}
+            )
+        return _nothing_applied(solver, subject, evidence)
+    # An older result domain has no ``not_applicable``: its pass over nothing says it judged nothing.
+    return replace(judged, evidence=evidence)
 
 
 def _requirement_verdict(
@@ -225,6 +271,12 @@ def provider_bindings_verdict(
     if independence is False:
         evidence["detail"] = "structural provider independence is not declared"
         return verdict(solver, FAIL, evidence)
+    if (
+        not record
+        and solver.states_not_applicable
+        and (subject.get("counts") or {}).get(PROVIDER_STATEMENTS) == 0
+    ):
+        return _nothing_applied(solver, subject, evidence)
     if not record:
         evidence.update(
             {
@@ -244,6 +296,11 @@ def provider_bindings_verdict(
         record.get("port_capabilities_unjudged") or record.get("unjudged")
     ):
         return verdict(solver, PASS, evidence)
+    if (
+        solver.states_not_applicable
+        and record.get("applicability") == PROVIDERS_NOT_APPLICABLE
+    ):
+        return _nothing_applied(solver, subject, evidence)
     # Unresolved entries, an unjudged port, a provider entry or a provider adapter that nothing
     # judged, unresolved catalogs, or no provider at all: each is stated in the record, and none is
     # a pass, whatever else was judged.
@@ -380,10 +437,12 @@ def judge_product_build(
     law_documents: Sequence[Mapping[str, Any]] = (),
     law_owner_artifacts: OwnerArtifacts | None = None,
     counts: Mapping[str, int] | None = None,
+    search_complete: Mapping[str, bool] | None = None,
 ) -> tuple[StageVerdict, ...]:
     """One verdict per canonical stage; the same subject is shown to every stage's validator.
 
-    *counts* (:data:`STAGE_COUNTS`) is how many entries the topology gave a stage to judge.
+    *counts* (:data:`STAGE_COUNTS`) is how many entries the topology gave a stage to judge, and
+    *search_complete* names the stages for which every place that can state one was read.
 
     *law_owner_artifacts* holds the owner bytes each law's source digest is compared with. A law
     whose owner record is not among them never passes.
@@ -395,6 +454,7 @@ def judge_product_build(
         LAW_DOCUMENTS: list(law_documents),
         LAW_OWNER_ARTIFACTS: dict(law_owner_artifacts or {}),
         "counts": dict(counts or {}),
+        "search_complete": dict(search_complete or {}),
     }
     if registry.profile is None:
         return tuple(
@@ -423,7 +483,9 @@ class StageResolution:
     - ``newly_named``: the blocking stages no failed gate check of the same build already names;
       they are added to the build's failures as ``stage_verdict:<stage_id>``, so a failure is
       named once and never hidden.
-    - ``not_qualified``: every mandatory stage that is not ``pass``, with its result and
+    - ``not_applicable``: the mandatory stages in which nothing applied. The profile lets such a stage
+      advance like a passed one, so it does not stop qualification. It is listed, never counted as pass.
+    - ``not_qualified``: every other mandatory stage that is not ``pass``, with its result and
       ``unknown_reason``. An ``unknown`` lands here and nowhere else: it is never a pass, and it
       leaves ``resolved`` unchanged (decision Q-MIC1).
     - ``mandatory``: the stages the admitted profile marks ``validation.required: true``. With an
@@ -435,6 +497,7 @@ class StageResolution:
     newly_named: tuple[str, ...]
     not_qualified: tuple[Mapping[str, Any], ...]
     profile_resolved: bool
+    not_applicable: tuple[str, ...] = ()
 
     @property
     def qualified(self) -> bool:
@@ -456,6 +519,11 @@ class StageResolution:
             "mandatory_stages": list(self.mandatory),
             "blocking_stages": list(self.blocking),
             "not_qualified": [dict(entry) for entry in self.not_qualified],
+            **(
+                {"not_applicable": list(self.not_applicable)}
+                if self.not_applicable
+                else {}
+            ),
         }
 
 
@@ -514,6 +582,7 @@ def resolve_stage_outcomes(
     blocking: list[str] = []
     newly_named: list[str] = []
     not_qualified: list[dict[str, Any]] = []
+    not_applicable: list[str] = []
     for stage_id in mandatory:
         stage_verdict = by_stage.get(stage_id)
         if stage_verdict is None:
@@ -527,6 +596,9 @@ def resolve_stage_outcomes(
             )
             continue
         if stage_verdict.result == PASS:
+            continue
+        if stage_verdict.result == NOT_APPLICABLE:
+            not_applicable.append(stage_id)
             continue
         not_qualified.append(
             {
@@ -545,6 +617,7 @@ def resolve_stage_outcomes(
         newly_named=tuple(newly_named),
         not_qualified=tuple(not_qualified),
         profile_resolved=True,
+        not_applicable=tuple(not_applicable),
     )
 
 

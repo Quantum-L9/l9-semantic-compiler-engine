@@ -190,6 +190,8 @@ from ..passes.static_site import applies as static_site_applies
 from ..passes.topology_inputs import (
     TopologyInputsCandidate,
     declares_candidate_inputs,
+    declares_provider_inputs,
+    names_a_provider,
     require_no_composition,
     unimplemented_parts,
 )
@@ -208,6 +210,7 @@ from ..repo_contracts import REPO_CONTRACTS_FILE
 from .consumed_packages import resolve_consumed_packages
 from .stage_validation import (
     PROVIDER_STAGE,
+    PROVIDER_STATEMENTS,
     judge_product_build,
     profile_from_lock,
     registry_from_lock,
@@ -217,6 +220,7 @@ from .stage_validation import (
 from .topology_semantics import (
     consumed_label,
     require_readable_inputs,
+    searched_stages,
     topology_semantics,
 )
 
@@ -3653,7 +3657,10 @@ def compile_product(
             "residual_obligations": len(
                 topology_facts.pattern_obligations["residual_obligations"]
             ),
+            "relationships": _declared_entries(t.get("relationships"), ("products",)),
+            PROVIDER_STATEMENTS: names_a_provider(t) + declares_provider_inputs(t),
         },
+        search_complete=searched_stages(t),
     )
     failed_checks = tuple(
         sorted(k for k, passed in required_checks.items() if not passed)

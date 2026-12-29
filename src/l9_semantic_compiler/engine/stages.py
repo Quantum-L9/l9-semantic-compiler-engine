@@ -12,7 +12,7 @@ import yaml
 from .canonical import atomic_write_immutable_text, digest, normalize
 from .errors import InternalFailure, InvalidRequest
 from .models import Coordinate, PassObservation
-from .solver_profile import PASS, STAGE_RESULTS, StageVerdict
+from .solver_profile import NOT_APPLICABLE, PASS, RECEIPT_RESULTS, StageVerdict
 
 _SAFE_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
@@ -75,7 +75,7 @@ def receipt_is_genuine_pass(receipt: dict[str, Any]) -> bool:
     validation = receipt.get("validation")
     return (
         receipt.get("result") == PASS
-        and receipt.get("result") in STAGE_RESULTS
+        and receipt.get("result") in RECEIPT_RESULTS
         and isinstance(validation, dict)
         and validation.get("unknown_reason") is None
         and "validator_or_solver_ref" in validation
@@ -551,6 +551,12 @@ class StageCheckpointSession:
                     "stage_ref": observation.pass_id,
                     "verdict_stage": verdict.stage_id,
                 },
+            )
+        if verdict.result == NOT_APPLICABLE:
+            # This receipt schema cannot say it, and must never say pass for it (docs/adr/0027).
+            raise InvalidRequest(
+                "a compiler-stage receipt cannot state not_applicable",
+                diagnostics={"stage_ref": observation.pass_id},
             )
         validation = verdict.receipt_fields()
         upstream_receipt_digest = self._upstream_receipt_digest

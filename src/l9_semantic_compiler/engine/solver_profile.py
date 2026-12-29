@@ -102,7 +102,11 @@ FAIL = "fail"
 INVALID = "invalid"
 UNKNOWN = "unknown"
 # l9.schema/compiler-stage-receipt@1 ``result`` enum.
-STAGE_RESULTS = (PASS, FAIL, INVALID, UNKNOWN)
+RECEIPT_RESULTS = (PASS, FAIL, INVALID, UNKNOWN)
+# The result of a stage in which nothing applied (compilation_profiles.yaml, v3.66.0, docs/adr/0027). It
+# is no result of a validation, so no receipt schema has it, and only a profile that states it gives it.
+NOT_APPLICABLE = "not_applicable"
+STAGE_RESULTS = (*RECEIPT_RESULTS, NOT_APPLICABLE)
 
 # Why a verdict is unknown. Each is explicit evidence, never a default (L9-UNKNOWN-001).
 SOLVER_UNREGISTERED = "solver_unregistered"
@@ -157,6 +161,9 @@ class StageSolver:
     # The profile's own ``validation.required`` for this stage (MIC-D-ENF). True only when the
     # admitted profile says so; absent or any other value is not mandatory. Never chosen here.
     required: bool = False
+    # Whether the authority revision the stage is judged under has the result ``not_applicable``. An
+    # older one does not, and a replay keeps its result domain.
+    states_not_applicable: bool = False
 
     @property
     def constraint_refs(self) -> tuple[str, ...]:
@@ -206,7 +213,7 @@ class StageVerdict:
     def __post_init__(self) -> None:
         if self.result not in STAGE_RESULTS:
             raise InvalidRequest(
-                "stage verdict result outside the compiler-stage receipt domain",
+                "stage verdict result outside the stage result domain",
                 diagnostics={"stage": self.stage_id, "result": self.result},
             )
         if (self.result == UNKNOWN) != (self.unknown_reason is not None):
@@ -300,6 +307,7 @@ def resolve_solver_profile(
         for s in catalog.get("solvers") or []
         if isinstance(s, Mapping) and isinstance(s.get("id"), str)
     }
+    states_not_applicable = NOT_APPLICABLE in (profiles.get("validation_results") or ())
     stages: list[StageSolver] = []
     for stage in entry.get("stages") or []:
         stage_id = stage.get("id")
@@ -342,6 +350,7 @@ def resolve_solver_profile(
                     {"profile_stage": dict(stage), "catalog_solver": dict(solver)}
                 ),
                 required=validation.get("required") is True,
+                states_not_applicable=states_not_applicable,
             )
         )
     ordinals = [s.ordinal for s in stages]

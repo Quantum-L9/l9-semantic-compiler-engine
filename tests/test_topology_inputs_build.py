@@ -1114,8 +1114,9 @@ def test_a_product_without_a_provider_is_not_applicable_and_not_blocked(
     product = compile_product(**args, topology_inputs=candidate)
     assert product.provider_compatibility["applicability"] == "not_applicable"
     assert product.provider_compatibility["entries"] == []
-    # The stage result domain has no not_applicable: unknown, stated, and never blocking.
-    assert _stage(product).result == UNKNOWN
+    # Every section was read and none states a provider: not_applicable, and never blocking.
+    assert _stage(product).result == "not_applicable"
+    assert product.stage_qualification["not_applicable"] == ["provider_bindings"]
     assert product.unresolved == default.unresolved
 
 

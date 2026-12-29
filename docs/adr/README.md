@@ -27,3 +27,4 @@
 | [0024](0024-static-site-stage.md) | A website compiles to its complete static site source | Proposed |
 | [0025](0025-closure-v3-consumed-packages-and-admitted-authority.md) | Closure v3: the compiled package, what it consumes, and an admitted authority | Proposed |
 | [0026](0026-authority-pin-v3.66.0.md) | Authority pin at Semantic Foundation v3.66.0 | Proposed |
+| [0027](0027-stage-result-not-applicable.md) | The stage result `not_applicable` | Proposed |

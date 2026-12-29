@@ -71,6 +71,33 @@ _TECHNOLOGY_CATALOG = "technology_capabilities.yaml"
 _DERIVATION_GROUP = frozenset({*PATTERN_DERIVATION_CATALOG_PINS, IR_SCHEMA_CATALOG})
 
 
+def searched_stages(topology: Mapping[str, Any]) -> dict[str, bool]:
+    """Stage -> whether every section that can state an obligation of it is there, as lists.
+
+    The rule of the Foundation's own check for providers (.github ADR-061, ``qualify.py`` ``searched``),
+    applied to each stage whose obligations the topology alone can state. A section left out is not a
+    statement that there is none.
+    """
+
+    def lists(section: str, *names: str) -> bool:
+        """*section* is a mapping of lists; each of *names*, when given, must be one of them."""
+        held = topology.get(section)
+        return isinstance(held, Mapping) and all(
+            isinstance(held.get(name), list) for name in (names or held)
+        )
+
+    entries = lists("ports") and lists("adapters")
+    bindings = topology.get("bindings", {})
+    return {
+        "architecture": lists("architecture", "required_pattern_refs"),
+        "ports": entries and lists("relationships", "products"),
+        "provider_bindings": entries
+        and lists("providers", "allowed")
+        and isinstance(bindings, Mapping)
+        and isinstance(bindings.get("provider_bindings", []), list),
+    }
+
+
 @dataclass(frozen=True)
 class TopologySemantics:
     pattern_obligations: dict[str, Any]

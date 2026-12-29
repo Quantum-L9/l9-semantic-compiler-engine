@@ -13,6 +13,7 @@ closed:
 - {id: SCE-FPR-B04, by: "l9-wip#56 names explicit value classes"}
 - {id: SCE-FPR-B05, by: "Lists became hashes and single records, so no request needs unique items. The contracts hold the relations between fields."}
 - {id: SCE-FPR-B06, by: "The product owns seven behavior contracts"}
+- {id: SCE-FPR-B11, by: "Admitted in v3.66.0. A prohibited provider refuses the build (docs/adr/0026) and a stage with nothing to judge is not_applicable (docs/adr/0027)."}
 - {id: SCE-FPR-B12, by: "l9-deploy#239 (91104d0f) anchors 46 patterns; the pin moved there, docs/adr/0009 amendment of 2026-12-27"}
 - {id: SCE-FPR-B13, by: "Accepted by design (docs/adr/0008)"}
 - {id: SCE-FPR-B18, by: "SEO-Bot publishes landing_release:1.0 and paid_signal:1.0 on its main (contracts/advertising, unchanged at e833034e). l9-wip#59 names both in relationships.products and pins their sha256. SEO-Bot answers only once it is released and an operator has issued the key."}
@@ -148,16 +149,3 @@ open:
   minimum_change: The owner's decision on the core. It waits for nothing in the compiler.
   unlocks: Birth of the core's repository
   accepted_when: The topology is accepted by its owner and the compiler's pull requests are merged
-- id: SCE-FPR-B11
-  class: FOUNDATION_SEMANTIC_GAP
-  title: A stage with nothing to judge reads pass, and a prohibited provider does not refuse the build
-  failed_stage: Stages 9 to 11
-  evidence: Stage evidence states how many entries were judged
-  root_cause: The stage profile has no not_applicable result, and no text says that providers.prohibited refuses
-  inspected: [compilation_profiles.yaml, product_topology.schema.yaml]
-  owner: Quantum-L9/l9-semantic-compiler-engine
-  covered_by_admitted: "Both sentences are admitted in v3.66.0. A prohibited provider refuses the build since docs/adr/0026. not_applicable is not written yet."
-  covered_by_candidate: false
-  minimum_change: "Report not_applicable for a stage with nothing to judge"
-  unlocks: An unambiguous stage report
-  accepted_when: Both cases give the stated result
