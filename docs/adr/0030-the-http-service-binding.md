@@ -25,7 +25,7 @@ Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 2026-12-29. Closes S
    package. The compiler checks the shape of that boundary. It does not judge the port or the contract, and the record
    lists both as open.
 5. **Only a kind that requires an authentication contract carries `security` and `runtime` in its manifest.** That is
-   `service`. The manifest of every other product keeps its digest.
+   `service`, under a lock whose revision has v4. Every other product and every older replay keeps its manifest.
 6. **A consequential operation may be a public surface under v4.** A service has no interface action. Any other name is still
    refused. Versions before v4 are unchanged.
 7. **A binding that is chosen only by its name can be the only one of its kind.** The product's name for it is enough; a

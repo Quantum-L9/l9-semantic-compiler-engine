@@ -646,7 +646,8 @@ _CONSUMED_PACKAGES = "consumed_packages"
 _MANIFEST_DECLARED_SECTIONS = ("interfaces", "effects")
 # The sections a product of a kind that requires an authentication contract carries as well: Stage 14 and
 # the service binding read ``security.authentication_contract_refs`` and the declared health and readiness
-# contracts from the manifest (docs/adr/0030). The manifest of every other kind is unchanged.
+# contracts from the manifest (docs/adr/0030). The manifest of every other kind is unchanged, and so is a
+# replay at a revision without the ImplementationIR v4 that carries them.
 _AUTHENTICATED_KIND_REQUIREMENT = "declared_authentication_contract"
 _MANIFEST_AUTHENTICATED_SECTIONS = ("security", "runtime")
 _IMPLEMENTATION_AUTHORITY_CATALOGS = (
@@ -3824,6 +3825,11 @@ def compile_product(
                 *(
                     _MANIFEST_AUTHENTICATED_SECTIONS
                     if _AUTHENTICATED_KIND_REQUIREMENT in kind_requires
+                    and _IMPLEMENTATION_IR_V4_SCHEMA_CATALOG
+                    in (
+                        _catalog_pins_for_revision(_lock_source_revision(lock) or "")
+                        or ()
+                    )
                     else ()
                 ),
             )

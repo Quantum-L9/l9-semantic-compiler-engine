@@ -27,6 +27,7 @@ from l9_semantic_compiler.engine.errors import (
 from l9_semantic_compiler.passes.binding_selection import product_target_binding
 from l9_semantic_compiler.passes.implementation import implementation_ir_violations
 from l9_semantic_compiler.product import compiler as pc
+from l9_semantic_compiler.product.birth_closure import check_target_binding
 
 JSON = [b"application/json"]
 SURFACE = ("interfaces", "public_programmatic_surfaces")
@@ -145,8 +146,9 @@ def test_the_binding_is_chosen_only_by_its_name(built):
         shs.BINDING,
         "named_by_the_product",
     )
-    with pytest.raises(UnresolvedReference):
+    with pytest.raises(UnresolvedReference) as error:
         product_target_binding(authority, "service", [])
+    assert error.value.diagnostics["chosen_only_by_name"] == [shs.BINDING]
     with pytest.raises(UnresolvedReference):
         product_target_binding(
             authority, "service", [shs.BINDING, "l9.binding/python-gate-node@2"]
@@ -360,6 +362,11 @@ def test_without_a_construction_graph_the_entrypoint_stays_open(store, tmp_path)
     emission = build.package.manifest["emission"]
     names = [u["realization"] for u in emission["unresolved_realizations"]]
     assert "process_entrypoint" in names
+
+
+def test_no_closure_is_written_for_a_service_yet(built):
+    with pytest.raises(LoweringUnavailable, match="closure"):
+        check_target_binding(built.root / "semantics.lock.yaml", "service", shs.BINDING)
 
 
 def test_no_other_kind_carries_the_two_sections():

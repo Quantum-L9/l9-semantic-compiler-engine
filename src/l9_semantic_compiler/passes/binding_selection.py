@@ -190,6 +190,18 @@ def select_target_binding(
                 f"@{admitted['revision'][:8]} ({admitted['release']}), after this lock's revision"
             )
             diagnostics["admitted_since"] = dict(admitted)
+        by_name = sorted(
+            str(entry["id"])
+            for entry in authority.binding_catalog.get("bindings") or []
+            if NAMED_ONLY_RULE in (entry.get("rules") or ())
+            and (entry.get("applies_to") or {}).get("product_kind") == product_kind
+        )
+        if by_name:
+            message += (
+                " that is chosen for a product that names none; name one of "
+                f"{', '.join(by_name)} in build.target_binding_refs"
+            )
+            diagnostics["chosen_only_by_name"] = by_name
         raise UnresolvedReference(message, diagnostics=diagnostics)
     if len(refs) > 1:
         raise AmbiguousSemantics(
