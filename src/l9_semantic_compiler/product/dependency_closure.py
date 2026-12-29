@@ -1,4 +1,4 @@
-"""The ``l9.conformance-closure/v3`` of a ``dependency`` product (docs/adr/0014, docs/adr/0025).
+"""The ``l9.conformance-closure/v3`` of a ``dependency`` or a ``service`` (docs/adr/0014, 0025, 0032).
 
 Contract: l9-conformance ADR-002, "Contract for the compiler (normative)", and ADR-003 section 2, which
 adds the compiled package, the packages it consumes and the archetype. Both are Proposed, so
@@ -69,13 +69,21 @@ from ..passes.local_call_table import (
     split_target,
     surface_bindings,
 )
-from ..passes.node_birth import CI_FILE, REPO_MK_FILE, REPO_TARGET, ci_consumer, repo_mk
+from ..passes.node_birth import (
+    ASGI_FACTORY,
+    CI_FILE,
+    REPO_MK_FILE,
+    REPO_TARGET,
+    ci_consumer,
+    repo_mk,
+)
 from ..passes.product_authored_source import (
     product_authored_active,
     product_authored_records,
 )
 from ..passes.profile_obligations import profile_laws
 from ..passes.python_dependency import package_directory
+from ..passes.python_http_service import ENTRYPOINT_MODULE
 from ..passes.source_revision import (
     CommittedSource,
     committed_source,
@@ -106,6 +114,7 @@ from .rehearsal import (
 )
 
 DEPENDENCY_KIND = "dependency"
+SERVICE_KIND = "service"
 CLOSURE_SCHEMA_V2 = "l9.conformance-closure/v2"
 CLOSURE_SCHEMA_V3 = "l9.conformance-closure/v3"
 IR_FILE = "conformance-ir.json"
@@ -592,6 +601,18 @@ def _callable_refusals(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _entrypoint(emission: Mapping[str, Any], kind: Any) -> str:
+    """Who starts the package, for its documents: a service has its own entrypoint or an open one."""
+    if kind != SERVICE_KIND:
+        return "none; the consumer owns the process lifecycle"
+    module = f"{emission['import_package']}.{ENTRYPOINT_MODULE}"
+    if any(
+        a["path"].endswith(f"/{ENTRYPOINT_MODULE}.py") for a in emission["artifacts"]
+    ):
+        return f"{module}:{ASGI_FACTORY}, an ASGI application factory"
+    return "unresolved; the RepositorySpec declares no node_runtime construction graph"
+
+
 def _birth_package(
     product: ProductBuild,
     package: PackageBuild,
@@ -639,7 +660,7 @@ def _birth_package(
                 "name": fields["package_identity"]["value"],
                 "version": fields["version_declaration"]["value"],
             },
-            "entrypoint": "none; the consumer owns the process lifecycle",
+            "entrypoint": _entrypoint(emission, kind),
             "target_binding": target_binding,
             "binding_rules": (binding or {}).get("rules"),
         },
@@ -978,7 +999,7 @@ def compile_dependency_conformance(
             "version": SemanticCompiler.version,
         },
         "subject": {
-            "kind": DEPENDENCY_KIND,
+            "kind": manifest["product"]["kind"],
             "archetype_ref": manifest["product"]["archetype_ref"],
             "dir": SUBJECT_DIR,
             "manifest": SUBJECT_MANIFEST_FILE,
@@ -1060,6 +1081,7 @@ __all__ = [
     "CLOSURE_SCHEMA_V2",
     "CLOSURE_SCHEMA_V3",
     "DEPENDENCY_KIND",
+    "SERVICE_KIND",
     "DependencyConformance",
     "FIXTURE_IR_GAP",
     "compile_dependency_conformance",

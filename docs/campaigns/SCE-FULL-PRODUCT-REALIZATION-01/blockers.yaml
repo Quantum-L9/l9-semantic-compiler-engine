@@ -20,6 +20,8 @@ closed:
 - {id: SCE-FPR-B12, by: "l9-deploy#239 (91104d0f) anchors 46 patterns; the pin moved there, docs/adr/0009 amendment of 2026-12-27"}
 - {id: SCE-FPR-B13, by: "Accepted by design (docs/adr/0008)"}
 - {id: SCE-FPR-B18, by: "SEO-Bot publishes landing_release:1.0 and paid_signal:1.0 on its main (contracts/advertising, unchanged at e833034e). l9-wip#59 names both in relationships.products and pins their sha256. SEO-Bot answers only once it is released and an operator has issued the key."}
+- {id: SCE-FPR-B19, by: "birth-closure writes closure v3 with subject.kind service (docs/adr/0032). The runner executes a synthetic composed service and refuses it with another package. Advertising-Bot's 44 witnesses are no case table, and no declaration names a witness module yet: SCE-FPR-B23."}
+- {id: SCE-FPR-B20, by: "Exposure is read from the kind (docs/adr/0032). A service with an inbound adapter gets its closure; a dependency with one is still refused."}
 - {id: SCE-FPR-B21, by: "l9-ci-core#806 (c7325055) accepts the kind, and Core's own pin has passed it (1f2873c9). The metadata resolver at that pin accepts product_kind service."}
 open:
 - id: SCE-FPR-B14
@@ -74,32 +76,6 @@ open:
   minimum_change: Admit core@2, record that release in l9-conformance, read the profile's status from the ledger in product-lock, and bind the profile in the core
   unlocks: A receipt a birth can use
   accepted_when: The receipt of the unchanged core has an admitted authority and birth_passable is judged on obligations
-- id: SCE-FPR-B19
-  class: CONFORMANCE_GAP
-  title: No closure of a service can be written
-  failed_stage: birth-closure
-  evidence: "The closure names the compiled package and every package it consumes, and the runner refuses another core in its place (docs/adr/0025, tests/test_dependency_closure_runner.py). birth-closure writes none for kind service, and its witnesses need the local-witness/v1 index this compiler does not write."
-  root_cause: Closures are written for a dependency and a node only
-  inspected: [product/birth_closure.py, l9_conformance/closure.py]
-  owner: Quantum-L9/l9-semantic-compiler-engine
-  covered_by_admitted: false
-  covered_by_candidate: false
-  minimum_change: The same closure with subject.kind service and a local-witness/v1 index
-  unlocks: Independent evidence for a composed product. The service has only its own witnesses today.
-  accepted_when: The runner refuses a service judged with another core than the one it was compiled against
-- id: SCE-FPR-B20
-  class: COMPILER_IMPLEMENTATION_GAP
-  title: birth-closure reads every inbound adapter of a non-Node as Gate exposure
-  failed_stage: birth-closure of a service, which writes none yet (SCE-FPR-B19)
-  evidence: product/birth_closure.py gate_exposure
-  root_cause: Only a Node could have an endpoint before v3.64.0
-  inspected: [product/birth_closure.py, product_kinds.yaml, ADR-059]
-  owner: Quantum-L9/l9-semantic-compiler-engine
-  covered_by_admitted: true
-  covered_by_candidate: true
-  minimum_change: Read the exposure from the kind. Do it with SCE-FPR-B19, where it can be reached and tested.
-  unlocks: A closure for a service
-  accepted_when: A service with an HTTPS adapter gets a closure and a dependency with a Gate action is still refused
 - id: SCE-FPR-B22
   class: AUTHORITY_ADMISSION_PENDING
   title: Neither product is admitted
@@ -113,3 +89,16 @@ open:
   minimum_change: The owner's decision on the core. It waits for nothing in the compiler.
   unlocks: Birth of the core's repository
   accepted_when: The topology is accepted by its owner and the compiler's pull requests are merged
+- id: SCE-FPR-B23
+  class: CONTRACT_GAP
+  title: A product cannot say which module holds its witnesses
+  failed_stage: birth-closure of Advertising-Bot's service, which declares no fixture cases
+  evidence: "l9-conformance reads a local-witness/v1 index {module, registry, cases}. No field of the ProductTopology or the RepositorySpec names the module and the registry. repository_structure.conformance_driver, a field this compiler reads (docs/adr/0007), names a driver factory in the same form."
+  root_cause: l9-conformance defined the suite binding and nobody the declaration it is written from
+  inspected: [product_topology.schema.yaml, passes/driver_factory.py, l9_conformance/closure.py check_witness_index]
+  owner: "Not decided: this compiler, beside conformance_driver, or Quantum-L9/.github"
+  covered_by_admitted: false
+  covered_by_candidate: false
+  minimum_change: One RepositorySpec field that names the witness module and its registry, and the obligations document that cites the witnesses
+  unlocks: The 44 witnesses of the service as conformance evidence
+  accepted_when: birth-closure writes a local-witness/v1 suite from what the product declares

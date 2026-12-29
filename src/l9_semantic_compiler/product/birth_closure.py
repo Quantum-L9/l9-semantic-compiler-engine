@@ -26,8 +26,8 @@ One command, ``l9-semantic-compiler birth-closure``, run for every product the f
      :mod:`..passes.binding_selection`, at the ``binding`` stage), and the product is lowered
      (Stages 13-14) under that binding, from the ImplementationIR contract the binding's own rules
      declare; the conformance closure is still built in full or refused;
-   * a ``dependency`` that declares conformance cases gets ``l9.conformance-closure/v3``
-     (:mod:`.dependency_closure`, ADR-0014, ADR-0025): bound product source plus the package build as
+   * a ``dependency`` that declares conformance cases, and a ``service`` (ADR-0032), gets
+     ``l9.conformance-closure/v3`` (:mod:`.dependency_closure`, ADR-0014, ADR-0025): bound product source plus the package build as
      the subject, the compiled packages it was built against, and a ``local-call/v2`` case table. It
      needs no driver and no harness surface.
 
@@ -76,7 +76,6 @@ import yaml
 from ..engine.canonical import digest, digest_bytes
 from ..engine.errors import (
     InvalidRequest,
-    LoweringUnavailable,
     OutputPathForbidden,
     SemanticCompilerError,
     TargetBindingMissing,
@@ -100,7 +99,6 @@ from ..passes.driver_factory import (
 from ..passes.fixture_lowering import FIXTURE_IR_SCHEMA_V2, FIXTURE_IR_V2_KEY
 from ..passes.harness_surface import HARNESS_SURFACE_SCHEMA_V2
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
-from ..passes.python_http_service import applies as http_service_applies
 from . import compiler as _compiler
 from .compiler import (
     ImplementationBuild,
@@ -117,6 +115,7 @@ from .compiler import (
 from .dependency_closure import (
     DEPENDENCY_KIND,
     PACKAGE_DIR,
+    SERVICE_KIND,
     compile_dependency_conformance,
     declares_cases,
 )
@@ -366,18 +365,24 @@ def _refused(
     )
 
 
-def gate_exposure(topology: Mapping[str, Any]) -> list[str]:
-    """The declarations by which a product exposes Gate actions (empty when it exposes none).
+def gate_exposure(topology: Mapping[str, Any], kind: Any = None) -> list[str]:
+    """The declarations by which a product of *kind* exposes Gate actions (empty when it exposes none).
 
     A product's interface actions reach Gate through an inbound adapter, a declared transport
     contract, or a ``gate_action`` public entry mode (``consumption.public_entry_modes``, the way a
     node declares its Gate action surface). A ``dependency`` is consumed by local composition and
     forbids implicit Gate registration and remote invocation as canonical consumption
-    (``product_kinds.yaml``), so any of these declarations on a non-node product is refused.
+    (``product_kinds.yaml``), so any of these declarations on a non-node product is refused. A ``service``
+    is used at an endpoint it operates itself, so its inbound adapter is that endpoint and not Gate; the
+    other two still are.
     """
     exposed = []
     adapters = topology.get("adapters") or {}
-    if isinstance(adapters, Mapping) and adapters.get("inbound"):
+    if (
+        kind != SERVICE_KIND
+        and isinstance(adapters, Mapping)
+        and adapters.get("inbound")
+    ):
         exposed.append("adapters.inbound")
     communication = topology.get("communication") or {}
     if isinstance(communication, Mapping) and communication.get(
@@ -406,9 +411,8 @@ def check_target_binding(
     Raises a typed error whose diagnostics carry ``field: --target-binding`` and ``product_kind``
     (the keys the factory caller keys on), never an aggregate refusal:
 
-    * a non-node kind with no applicable binding in the pinned catalog: the
-      ``UNRESOLVED_REFERENCE`` of :func:`..passes.binding_selection.select_target_binding`;
-    * a binding whose package no closure is written for: ``LOWERING_UNAVAILABLE`` (docs/adr/0030);
+    * a non-node kind with no applicable binding in the pinned catalog, unless *target_binding* is one of
+      the kind that is chosen only by its name: the ``UNRESOLVED_REFERENCE`` of :func:`..passes.binding_selection.select_target_binding`;
     * several applicable bindings are not refused here: an explicit binding names one of them;
     * an explicit binding whose ``applies_to.product_kind`` is another kind:
       ``TARGET_CAPABILITY_INSUFFICIENT``; it is never silently used;
@@ -423,21 +427,16 @@ def check_target_binding(
         if candidate is None
         else candidate.authority
     )
-    if http_service_applies(authority.binding(target_binding)):
-        raise LoweringUnavailable(
-            "no conformance closure is written for the package of this target binding yet",
-            diagnostics={
-                "field": "--target-binding",
-                "product_kind": kind,
-                "binding_ref": target_binding,
-                "revision": authority.revision,
-            },
-        )
-    if kind != NODE_KIND and not applicable_bindings(authority, kind):
+    entry = authority.binding(target_binding)
+    applies = ((entry or {}).get("applies_to") or {}).get("product_kind")
+    if (
+        kind != NODE_KIND
+        and applies != kind
+        and not applicable_bindings(authority, kind)
+    ):
         # No candidate at all: the frozen UNRESOLVED_REFERENCE. Several candidates are not a
         # refusal here: the caller named one, and uniqueness only matters when it did not.
         select_target_binding(authority, kind)
-    entry = authority.binding(target_binding)
     diagnostics: dict[str, Any] = {
         "field": "--target-binding",
         "product_kind": kind,
@@ -451,7 +450,6 @@ def check_target_binding(
             f"{target_binding} is not a binding of the pinned catalog at {authority.revision}",
             diagnostics=diagnostics,
         )
-    applies = (entry.get("applies_to") or {}).get("product_kind")
     if applies != kind:
         raise TargetCapabilityInsufficient(
             f"{target_binding} applies to product kind {applies!r}, not {kind!r}; "
@@ -590,11 +588,21 @@ def _birth_ready_refusals(verdict: Mapping[str, Any]) -> list[dict[str, str]]:
     ]
 
 
+def _birth_ready_undefined(kind: Any) -> dict[str, str]:
+    return {
+        "stage": "birth_ready",
+        "code": "birth_ready_not_defined_for_product_kind",
+        "field": "--birth-ready",
+        "detail": f"birth-ready acceptance (ADR-0010) is defined over a node artifact; "
+        f"product kind {kind!r} has none",
+    }
+
+
 _CONSUMED_NOT_EXPRESSIBLE = {
     "stage": "inputs",
     "code": "consumed_package_not_expressible",
     "field": "--consumed-package",
-    "detail": "only the closure of a dependency that declares conformance cases, "
+    "detail": "only the closure of a dependency or a service that declares conformance cases, "
     "compiled from admitted inputs, names the packages it was built against",
 }
 
@@ -707,10 +715,17 @@ def compile_birth_closure(
                 "detail": "the closure binds the exact product source revision; none was supplied",
             }
         )
-    # A dependency's local-call/v2 suite has no driver and no harness surface to declare.
-    dependency = requirements["product_kind"] == DEPENDENCY_KIND
-    workflow = _readable_workflow(Path(workflow_path)) if dependency else None
-    local_call = dependency and declares_cases(topology, workflow)
+    # The local-call/v2 suite of a dependency or a service has no driver and no harness surface to declare.
+    # A service has no other suite, so without cases it is refused there; a dependency without them keeps the
+    # refusal the factory reads.
+    kind = requirements["product_kind"]
+    packaged = kind in (DEPENDENCY_KIND, SERVICE_KIND)
+    workflow = _readable_workflow(Path(workflow_path)) if packaged else None
+    local_call = kind == SERVICE_KIND or (
+        packaged and declares_cases(topology, workflow)
+    )
+    if strict and kind == SERVICE_KIND:
+        refusals.append(_birth_ready_undefined(kind))
     if consumed_packages and (not local_call or candidate is not None):
         refusals.append(dict(_CONSUMED_NOT_EXPRESSIBLE))
     structure = repository.get("repository_structure") or {}
@@ -741,10 +756,9 @@ def compile_birth_closure(
             for r in driver_refusals
         )
 
-    kind = requirements["product_kind"]
     lowerable = True
     if kind != NODE_KIND:
-        exposed = gate_exposure(topology)
+        exposed = gate_exposure(topology, kind)
         if exposed:
             refusals.append(
                 {
@@ -837,15 +851,7 @@ def compile_birth_closure(
                 )[1]
             )
         if strict:
-            refusals.append(
-                {
-                    "stage": "birth_ready",
-                    "code": "birth_ready_not_defined_for_product_kind",
-                    "field": "--birth-ready",
-                    "detail": f"birth-ready acceptance (ADR-0010) is defined over a node artifact; "
-                    f"product kind {kind!r} has none",
-                }
-            )
+            refusals.append(_birth_ready_undefined(kind))
         if refusals:
             raise _refused(refusals, requirements)
     else:
