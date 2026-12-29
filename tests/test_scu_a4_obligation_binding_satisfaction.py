@@ -222,8 +222,10 @@ def test_no_binding_or_binding_kind_is_added_to_the_catalog():
     # v3.63.0 pin (1a98aa83): four more, admitted .github content under the target family
     # (tests/test_authority_pin_move_v3_63.py names them); still no A4 addition.
     # v3.64.0 pin (bd9cf664): one more, l9.binding/astro-static-website@1; still no A4 addition.
+    # v3.66.0 pin (6f4ab2cf): two more, l9.binding/python-http-service@1 and
+    # l9.binding/provider/postgresql@1; still no A4 addition.
     ids = [b["id"] for b in catalog["bindings"]]
-    assert len(ids) == 14 == len(set(ids))
+    assert len(ids) == 16 == len(set(ids))
     assert "l9.binding/python-dependency-package@1" in ids
     assert "l9.binding/validation/local-sat-law-ir@1" in ids
     assert sorted(catalog["binding_families"]) == ["provider", "target", "validation"]

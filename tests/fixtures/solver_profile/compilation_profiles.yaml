@@ -379,3 +379,38 @@ validation_results:
 - unsat
 - invalid
 - unknown
+- not_applicable
+validation_result_semantics:
+  governed_by:
+  - l9.contract/validation-and-correctness@1
+  - l9.contract/unknown-and-degradation@1
+  results:
+    pass: At least one obligation the stage owns applied, and every one that applied was evaluated and is satisfied by
+      evidence.
+    fail: An applicable obligation was evaluated and is not satisfied.
+    unsat: The applicable obligations cannot be satisfied together.
+    invalid: The candidate or a declared input was refused, a bound provider the product prohibits included.
+    unknown: The applicability or the satisfaction of an obligation is not established, or it is not established that
+      every obligation the stage owns was found.
+    not_applicable: Every obligation the stage owns was found, the applicability of each was resolved, and none applied.
+  first_that_holds:
+  - invalid
+  - unsat
+  - fail
+  - unknown
+  - not_applicable
+  - pass
+  evidence: The receipt names the obligations found, how many applied, and what established that the search was complete.
+    A not_applicable receipt without that evidence is unknown.
+  advancement: A stage formula that names PASS as its condition is also met by NOT_APPLICABLE, because the stage had
+    nothing to decide. Nothing else meets it. The result stays not_applicable, and nothing reports or counts it as pass.
+  relation: A validation determines whether a candidate satisfies the constraints that apply, so its own results stay the
+    five of validation in vocabulary.yaml and of l9.pattern/stage-specific-mechanical-validation@1. not_applicable is the
+    result of a stage in which no validation took place.
+  receipt: A receipt schema that does not list not_applicable, l9.compiler-receipt/v1 included, is not changed. Its
+    receipt over such a stage states unknown as its result and names not_applicable with its evidence in
+    verification_basis. It never states pass.
+  does_not_decide: The hard-requirement closure outcome when no hard requirement applies. It stays the case of rule_ref 4
+    in requirement_model_v2.yaml, which is UNKNOWN.
+  history: A receipt has the result domain of the authority revision it binds. No earlier receipt is relabelled or
+    reevaluated.

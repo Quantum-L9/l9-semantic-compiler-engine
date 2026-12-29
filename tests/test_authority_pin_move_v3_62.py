@@ -111,6 +111,8 @@ _FIRST_PINNED_BY_ADR_0021 = {
     "structural_requirements_ir.schema.yaml",
 }
 _FIRST_PINNED_BY_ADR_0022 = {"service_archetypes.yaml", "website_archetypes.yaml"}
+_FIRST_PINNED_BY_ADR_0026 = {"implementation_ir_v4.schema.yaml"}
+_V3_64 = "bd9cf6641f8cd11837c5abce220381539e862227"
 # What v3.64.0 changed (docs/adr/0022); every older revision keeps its own bytes of them.
 _CHANGED_BY_ADR_0022 = {
     "authority_model.yaml",
@@ -256,7 +258,9 @@ def test_every_catalog_218057b0_pinned_is_the_blob_218057b0_names():
     at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
     pins = _catalog_pins_for_revision(_PIN)
     assert set(pins) == set(_CANONICAL_CATALOG_PINS) - (
-        _FIRST_PINNED_BY_ADR_0021 | _FIRST_PINNED_BY_ADR_0022
+        _FIRST_PINNED_BY_ADR_0021
+        | _FIRST_PINNED_BY_ADR_0022
+        | _FIRST_PINNED_BY_ADR_0026
     )
     for name, (artifact_id, blob_sha, semantic_digest) in pins.items():
         _, raw = _catalog_bytes(name, blob_sha)
@@ -357,10 +361,12 @@ def test_the_v2_contract_is_pinned_and_admits_a_consumer_owned_root():
 def test_no_revision_before_this_pin_resolves_the_v2_contract():
     assert set(_REPLAY_UNPINNED_CATALOGS) == set(_HISTORICAL_REPLAY_CATALOG_PINS)
     assert _REPLAY_UNPINNED_CATALOGS[_PIN] == (
-        _FIRST_PINNED_BY_ADR_0021 | _FIRST_PINNED_BY_ADR_0022
+        _FIRST_PINNED_BY_ADR_0021
+        | _FIRST_PINNED_BY_ADR_0022
+        | _FIRST_PINNED_BY_ADR_0026
     )
     for revision, unpinned in _REPLAY_UNPINNED_CATALOGS.items():
-        if revision in (_PIN, _V3_63):
+        if revision in (_PIN, _V3_63, _V3_64):
             continue
         # docs/adr/0015 pins four more sources for the first time at 218057b0, and docs/adr/0017
         # makes two already pinned ones lockable.
@@ -370,6 +376,7 @@ def test_no_revision_before_this_pin_resolves_the_v2_contract():
             *_LOCKABLE_SINCE_ADR_0017,
             *_FIRST_PINNED_BY_ADR_0021,
             *_FIRST_PINNED_BY_ADR_0022,
+            *_FIRST_PINNED_BY_ADR_0026,
         }, revision
         assert unpinned.isdisjoint(_catalog_pins_for_revision(revision)), revision
 
@@ -463,6 +470,7 @@ def test_the_replay_table_names_exactly_the_prior_pins():
         _PRIOR,
         _PIN,
         _V3_63,
+        _V3_64,
     }
 
 

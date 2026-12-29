@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # v0.24.0: restamped 0.23.0 -> 0.24.0, version-only (docs/release/v0.24.0/VERSION-RESTAMP.md).
 # v0.25.0: restamped 0.24.0 -> 0.25.0, version-only (docs/release/v0.25.0/VERSION-RESTAMP.md).
 BASELINE_VERSION = "0.25.0"
-ADMITTED_REVISION = "bd9cf6641f8cd11837c5abce220381539e862227"
+ADMITTED_REVISION = "6f4ab2cfd6956353335612ba3ede6789233ff58d"
 
 # Admitted authority bytes in the realization closure, at the baseline: path -> (sha256, blob).
 ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
@@ -65,9 +65,12 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
     # v3.64.0 pin (Quantum-L9/.github@bd9cf664, docs/adr/0022): re-baselined with authority_model,
     # compilation_profiles, product_kinds, product_topology.schema and technology_capabilities. Their
     # bytes at 1a98aa83 are kept under authority/replay/ (docs/evidence/authority-pin-v3.64.0).
+    # v3.66.0 pin (Quantum-L9/.github@6f4ab2cf, docs/adr/0026): re-baselined with compilation_profiles,
+    # product_topology.schema and technology_capabilities. Their bytes at bd9cf664 are kept under
+    # authority/replay/bd9cf664/ (docs/evidence/authority-pin-v3.66.0).
     "authority/admitted/.github/binding_catalog.yaml": (
-        "39c4219d47ecac9ca48cb3923738af1bcc2e300044e4573bb4c169795060f66c",
-        "55429e0389fa133fffad213b4896ab1d3d3dd8bd",
+        "7b67ee06aca916f4cb508e20d1932e5b851ae05e0f8cb036164b4fe742a46334",
+        "f102de4f3675ab952d45cc857a1e0fae7b6c17a4",
     ),
     # SCE-BEHAVIORAL-REALIZATION-01 C3 (docs/adr/0017): every product build derives the obligations
     # of its selected patterns, so it reads the pattern catalog, the derivation profiles and
@@ -88,8 +91,8 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
     # catalogs, so product-build reads them to project each stage's solver. Before, the lock named
     # neither and every stage was unknown/profile_unresolved.
     "authority/admitted/.github/compilation_profiles.yaml": (
-        "dfd782a381d31b50932b2b37b905f5fcb90c1725c9e6f77637daf45447819198",
-        "6c8fe5a580f1315d246f3851d36d29e24afb7174",
+        "49476e117c8634e31592c7a359303d4d7fcd8142111a4405e82e3ba9eb7ed0c9",
+        "514c816b9196ea1758bc9354ee8b20bd2e6e4650",
     ),
     "authority/admitted/.github/solver_catalog.yaml": (
         "9cc64acaec10063d1e6fb87d87bcb97f5fc264fec679a440995c287fe8a16760",
@@ -108,12 +111,12 @@ ADMITTED_CLOSURE: dict[str, tuple[str, str]] = {
         "03c138596ba71be290aa2498873e507e599e9b15",
     ),
     "authority/admitted/.github/product_topology.schema.yaml": (
-        "06c0ab2457034e74d43d24b737207b734fe160d81062512b8972ec727b43a5c9",
-        "55a542444c728e8f8637bc6640be26907b821f0d",
+        "c48d1f4220a13eeb2cb0c76ee95111bbb43709a83cd8a4442d1ac84d9fb0bc9a",
+        "57f31b185599e07d936891a15896de22f6246084",
     ),
     "authority/admitted/.github/technology_capabilities.yaml": (
-        "0465c9cb2a1c3d2541ddc881bfbb2df3510be9f21ce2e32748792a6173f2338a",
-        "1b75f966912fdfcb4987fd5792ad140c0dff8399",
+        "9678dd2535d13e6fe641e01af1880b0cdea6248f47e01c3597337dee8bc4f0fb",
+        "0fd727b5997343f03dcaca9ddab2c30dea0395d9",
     ),
     "authority/admitted/l9-assurance/semantic-compiler-core.profile.yaml": (
         "5452f875dceeb412da82fed501735dceb17ce36b72b3e3e88c27d28703537a73",
@@ -243,7 +246,8 @@ def test_every_pinned_catalog_comes_from_the_admitted_revision() -> None:
     # the four bare blob ids nothing resolved: every source is now vendored and revision-bound.
     # v3.63.0 pin (docs/adr/0021): three contracts are pinned for the first time.
     # v3.64.0 pin (docs/adr/0022): the service and website archetype catalogs are pinned.
-    assert len(sources) == 21
+    # v3.66.0 pin (docs/adr/0026): the ImplementationIR v4 schema is pinned.
+    assert len(sources) == 22
     assert {pin["source_revision"] for pin in sources.values()} == {ADMITTED_REVISION}
     assert all((ROOT / pin["path"]).is_file() for pin in sources.values())
     assert product_compiler._CANONICAL_AUTHORITY_REVISION == ADMITTED_REVISION

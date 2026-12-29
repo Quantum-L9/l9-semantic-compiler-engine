@@ -236,10 +236,31 @@ negative:
   set: {providers.allowed: []}
   falsifies: [provider_not_permitted]
   expect: {entries: [{result: incompatible_until_resolved}]}
-- id: a_prohibited_provider_is_not_permitted
+- id: a_prohibited_provider_is_refused
   set: {providers.prohibited: [fixture-alpha]}
-  falsifies: [provider_not_permitted]
-  expect: {entries: [{result: incompatible_until_resolved}]}
+  falsifies: [provider_prohibited]
+  expect: {refusals: [provider_prohibited], entries: [{result: null, invalid: [provider_prohibited], unresolved: [], required: {}, optional: {}}]}
+- id: a_prohibited_provider_named_only_by_its_binding_is_refused
+  set: {providers.prohibited: ['l9.binding/provider/fixture-alpha@1'], adapters.provider.0.provider: null}
+  falsifies: [provider_prohibited]
+  expect: {refusals: [provider_prohibited], entries: [{result: null, invalid: [provider_prohibited], unresolved: [], required: {}, optional: {}}]}
+- id: a_prohibited_technology_reached_only_through_its_binding_is_refused
+  set: {providers.prohibited: [{provider: Fixture-Alpha}], adapters.provider.0.provider: null}
+  falsifies: [provider_prohibited]
+  expect: {refusals: [provider_prohibited], entries: [{result: null, invalid: [provider_prohibited], unresolved: [], required: {}, optional: {}}]}
+- id: a_prohibited_provider_without_a_binding_is_refused
+  set: {providers.prohibited: [fixture-beta], adapters.provider.1.provider: fixture-beta}
+  others_stay_compatible: true
+  falsifies: [provider_prohibited]
+  expect: {refusals: [provider_prohibited]}
+- id: a_prohibited_technology_an_adapter_names_only_by_binding_is_refused
+  set: {providers.prohibited: [fixture-alpha], adapters.provider.1.provider: 'l9.binding/provider/fixture-alpha@1'}
+  falsifies: [provider_prohibited]
+  expect: {refusals: [provider_prohibited, provider_prohibited]}
+- id: a_prohibited_binding_an_adapter_names_only_by_technology_is_refused
+  set: {providers.prohibited: ['l9.binding/provider/fixture-alpha@1'], adapters.provider.1.provider: fixture-alpha}
+  falsifies: [provider_prohibited]
+  expect: {refusals: [provider_prohibited, provider_prohibited]}
 - id: an_undefined_deployment_profile_is_refused
   set: {bindings.provider_bindings.0.deployment_profile: serverless}
   falsifies: [deployment_profile_undefined]

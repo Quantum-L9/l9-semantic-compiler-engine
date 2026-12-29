@@ -33,7 +33,7 @@ from l9_semantic_compiler.product.compiler import (
 
 _ADMITTED = Path("authority/admitted/.github")
 _REPLAY = Path("authority/replay/dcd9d009")
-_ADMITTED_REV = "bd9cf6641f8cd11837c5abce220381539e862227"
+_ADMITTED_REV = "6f4ab2cfd6956353335612ba3ede6789233ff58d"
 _REPLAY_REV = "dcd9d0092740756c19ac681d399bd438409bdc52"
 _CHANGED = (
     "binding_catalog.yaml",

@@ -47,6 +47,7 @@ from ..engine.registry import _GitObjectStore
 from ..engine.solver_profile import (
     COMPILATION_PROFILES,
     COMPILATION_PROFILES_AT_1A98AA83,
+    COMPILATION_PROFILES_AT_BD9CF664,
     SOLVER_PROFILE_CATALOG_PINS,
     StageVerdict,
 )
@@ -189,6 +190,7 @@ from ..passes.static_site import applies as static_site_applies
 from ..passes.topology_inputs import (
     TopologyInputsCandidate,
     declares_candidate_inputs,
+    require_no_composition,
     unimplemented_parts,
 )
 from ..passes.validate import validate_schema_node as _validate_schema_node
@@ -224,18 +226,17 @@ from .topology_semantics import (
 # A lock pinned to a prior canonical revision still resolves, but only through the historical-replay
 # pin table below (authority mode ``historical_replay``), never as current authority.
 #
-# This revision is Quantum-L9/.github main at bd9cf664 (#469), the merge that carries the owner's
-# AdmissionDecisionPacket for Semantic Foundation v3.64.0 (docs/semantic-foundation/v3.64.0/
-# admission-decision.json: decision ``admit``, candidate 17df77b2, owner record issue comment
-# 8080461017); its semantics/ tree is c9961be4, the tree of the admitted head 368139a7. It replaces
-# the prior pin 1a98aa83 (v3.63.0), which replaced 218057b0 (v3.62.0), 88f6f96c (v3.55.0), 575ed15e
-# (v3.48.0), 95015fcb (v3.47.0), acbd296b (v3.46.0) and dcd9d009 (v3.36.0), in that order. Six
-# consumed catalogs change bytes between 1a98aa83 and bd9cf664 and none changes an entry a Node or a
-# Dependency reads: product_kinds.yaml, binding_catalog.yaml, technology_capabilities.yaml and
-# compilation_profiles.yaml gain entries, authority_model.yaml details strategic authority and
-# product_topology.schema.yaml gains the rules of kind ``service``. Two archetype catalogs are pinned
-# for the first time (_FIRST_PINNED_AT_V3_64_0). docs/adr/0022-authority-pin-v3.64.0-and-service-kind.md.
-_CANONICAL_AUTHORITY_REVISION = "bd9cf6641f8cd11837c5abce220381539e862227"
+# This revision is Quantum-L9/.github main at 6f4ab2cf (#492), the merge that carries the owner's
+# AdmissionDecisionPacket for Semantic Foundation v3.66.0 (docs/semantic-foundation/v3.66.0/
+# admission-decision.json: decision ``admit``, candidate 1eb7a4f9, owner record issue comment
+# 8196465164); its semantics/ tree is the signed tree 60721523. It replaces the prior pin bd9cf664
+# (v3.64.0), which replaced 1a98aa83 (v3.63.0), 218057b0 (v3.62.0), 88f6f96c (v3.55.0), 575ed15e
+# (v3.48.0), 95015fcb (v3.47.0), acbd296b (v3.46.0) and dcd9d009 (v3.36.0), in that order. v3.65.0 was
+# never pinned: it changes no consumed catalog. Four consumed catalogs change bytes: binding_catalog.yaml
+# and technology_capabilities.yaml gain entries, compilation_profiles.yaml defines ``not_applicable`` and
+# product_topology.schema.yaml gains adapter compositions and refuses a prohibited provider. ImplementationIR
+# v4 is pinned for the first time (_FIRST_PINNED_AT_V3_66_0). docs/adr/0026-authority-pin-v3.66.0.md.
+_CANONICAL_AUTHORITY_REVISION = "6f4ab2cfd6956353335612ba3ede6789233ff58d"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -254,6 +255,7 @@ _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG = "implementation_ir_v2.schema.yaml"
 _TECHNOLOGY_CAPABILITIES_CATALOG = "technology_capabilities.yaml"
 _BEHAVIOR_CONTRACT_SCHEMA_CATALOG = "behavior_contract.schema.yaml"
 _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG = "implementation_ir_v3.schema.yaml"
+_IMPLEMENTATION_IR_V4_SCHEMA_CATALOG = "implementation_ir_v4.schema.yaml"
 _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG = "structural_requirements_ir.schema.yaml"
 _LAW_IR_SCHEMA_CATALOG = "law_ir.schema.yaml"
 _PORT_OBLIGATION_IR_SCHEMA_CATALOG = "port_obligation_ir.schema.yaml"
@@ -280,8 +282,8 @@ _CANONICAL_CATALOG_PINS = {
     ),
     _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
         "l9.schema/product-topology@1",
-        "55a542444c728e8f8637bc6640be26907b821f0d",
-        "sha256:1a0fcb4a9f41d640bbc179561d9c391558c057979e048f56244748df5f9704bf",
+        "57f31b185599e07d936891a15896de22f6246084",
+        "sha256:efc96d4051c026f2ff79891ff1085582e51d2ad51fae67435f92fc6a33992d67",
     ),
     _REPOSITORY_REGISTRY_CATALOG: (
         "l9.repository-registry/global@1",
@@ -292,8 +294,8 @@ _CANONICAL_CATALOG_PINS = {
     # structural contract, and the technology registry the binding's technologies must resolve in.
     _BINDING_CATALOG: (
         "l9.binding-catalog/global@1",
-        "55429e0389fa133fffad213b4896ab1d3d3dd8bd",
-        "sha256:9f1e847ea1ed885c143b91e9868dacce05c58e41d6f4c7ec0fe79e61f7b7d993",
+        "f102de4f3675ab952d45cc857a1e0fae7b6c17a4",
+        "sha256:5bf37ef261db96009c025698d8f48f5056bf0af5a629c2d31031fe97963a67be",
     ),
     _IMPLEMENTATION_IR_SCHEMA_CATALOG: (
         "l9.schema/implementation-ir@1",
@@ -311,8 +313,8 @@ _CANONICAL_CATALOG_PINS = {
     ),
     _TECHNOLOGY_CAPABILITIES_CATALOG: (
         "l9.technology-capabilities/global@1",
-        "1b75f966912fdfcb4987fd5792ad140c0dff8399",
-        "sha256:20a5bd970e67083dde3ab10c97d13cf7ecb786072624b3852a0ec246bb57108e",
+        "0fd727b5997343f03dcaca9ddab2c30dea0395d9",
+        "sha256:3d2a24fb8bf9b9b5d415ae5ee42b611945472a530d5a3bddff5b451a19518061",
     ),
     # Stage-profile authority (docs/adr/0015): compilation_profiles.yaml and solver_catalog.yaml.
     # Their one pin table is engine/solver_profile.py; the coordinates are read from it, never
@@ -350,7 +352,7 @@ _CANONICAL_CATALOG_PINS = {
         "64c11895883a590fbf67d74581bb9b4f0e287820",
         "sha256:e6192b891229aad836fcec887f9d0af4a7fe4d00f777eb30b6669703159c6690",
     ),
-    # First pinned at this revision (v3.64.0): the archetypes of the two kinds it admits.
+    # First pinned at v3.64.0: the archetypes of the two kinds it admits.
     _SERVICE_ARCHETYPE_CATALOG: (
         "l9.service-archetypes/global@1",
         "791879e019222cdb1e29fc5b678c5ad967e9e3fd",
@@ -360,6 +362,12 @@ _CANONICAL_CATALOG_PINS = {
         "l9.website-archetypes/global@1",
         "a054b8652b90cf873d6dedcf108d4d3c4f4f1e26",
         "sha256:145bf2f779dc7d1ecede1c0fc0952ad5346c454d3a1fcad1bfc648fa145544af",
+    ),
+    # First pinned at this revision (v3.66.0): the ImplementationIR of a service. Nothing emits it yet.
+    _IMPLEMENTATION_IR_V4_SCHEMA_CATALOG: (
+        "l9.schema/implementation-ir@4",
+        "6c6c8c7a4140518222024ef174ae69b9290b05bf",
+        "sha256:352559e370f8b49985f045bfa3f3cdbd54eac68921bfec1f9061911bc6241e5c",
     ),
 }
 
@@ -411,6 +419,25 @@ _REPOSITORY_REGISTRY_CATALOG_AT_218057B0 = (
     "5f00e5211dc8b10ef2e497733ad44fdc9d8003a9",
     "sha256:5b6d6ba951420d887e5f5eb422f84c0719808480e74e5ca044e6b1536428e4aa",
 )
+# The catalogs 6f4ab2cf (v3.66.0) changes, at the bytes they had at bd9cf664 (v3.64.0), preserved under
+# authority/replay/bd9cf664/. Every earlier revision overrides each of them with its own.
+_CATALOGS_AT_BD9CF664 = {
+    _BINDING_CATALOG: (
+        "l9.binding-catalog/global@1",
+        "55429e0389fa133fffad213b4896ab1d3d3dd8bd",
+        "sha256:9f1e847ea1ed885c143b91e9868dacce05c58e41d6f4c7ec0fe79e61f7b7d993",
+    ),
+    _PRODUCT_TOPOLOGY_SCHEMA_CATALOG: (
+        "l9.schema/product-topology@1",
+        "55a542444c728e8f8637bc6640be26907b821f0d",
+        "sha256:1a0fcb4a9f41d640bbc179561d9c391558c057979e048f56244748df5f9704bf",
+    ),
+    _TECHNOLOGY_CAPABILITIES_CATALOG: (
+        "l9.technology-capabilities/global@1",
+        "1b75f966912fdfcb4987fd5792ad140c0dff8399",
+        "sha256:20a5bd970e67083dde3ab10c97d13cf7ecb786072624b3852a0ec246bb57108e",
+    ),
+}
 # The catalogs bd9cf664 (v3.64.0) changes, at the bytes they had at 1a98aa83 (v3.63.0), preserved under
 # authority/replay/1a98aa83/ (the first two under authority/replay/dcd9d009/, whose bytes they still
 # are). An earlier revision starts from these and overrides what it had itself.
@@ -510,10 +537,15 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
         _BINDING_CATALOG: _BINDING_CATALOG_AT_218057B0,
         COMPILATION_PROFILES: COMPILATION_PROFILES_AT_1A98AA83[:3],
     },
-    # 1a98aa83 (v3.63.0), the pin before this one.
+    # 1a98aa83 (v3.63.0).
     "1a98aa83a5c71492ea8a5746ebea63de0495783b": {
         **_CATALOGS_AT_1A98AA83,
         COMPILATION_PROFILES: COMPILATION_PROFILES_AT_1A98AA83[:3],
+    },
+    # bd9cf664 (v3.64.0), the pin before this one.
+    "bd9cf6641f8cd11837c5abce220381539e862227": {
+        **_CATALOGS_AT_BD9CF664,
+        COMPILATION_PROFILES: COMPILATION_PROFILES_AT_BD9CF664[:3],
     },
 }
 
@@ -526,6 +558,7 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
 # The stage catalogs have a second reader, the stage
 # loader, which does load them from a lock coherent at 88f6f96c, where their bytes are identical
 # (engine/solver_profile.py SOLVER_PROFILE_REPLAY_REVISIONS). That gives stage verdicts, not outputs.
+_FIRST_PINNED_AT_V3_66_0 = frozenset({_IMPLEMENTATION_IR_V4_SCHEMA_CATALOG})
 _FIRST_PINNED_AT_V3_64_0 = frozenset(
     {_SERVICE_ARCHETYPE_CATALOG, _WEBSITE_ARCHETYPE_CATALOG}
 )
@@ -546,14 +579,20 @@ _FIRST_PINNED_AT_V3_62_0 = frozenset(
     }
 )
 _UNPINNED_AT = {
-    "1a98aa83a5c71492ea8a5746ebea63de0495783b": _FIRST_PINNED_AT_V3_64_0,
-    "218057b03a76f7af51cf51f5cc647831b1de772e": _FIRST_PINNED_AT_V3_64_0
+    "bd9cf6641f8cd11837c5abce220381539e862227": _FIRST_PINNED_AT_V3_66_0,
+    "1a98aa83a5c71492ea8a5746ebea63de0495783b": _FIRST_PINNED_AT_V3_66_0
+    | _FIRST_PINNED_AT_V3_64_0,
+    "218057b03a76f7af51cf51f5cc647831b1de772e": _FIRST_PINNED_AT_V3_66_0
+    | _FIRST_PINNED_AT_V3_64_0
     | _FIRST_PINNED_AT_V3_63_0,
 }
 _REPLAY_UNPINNED_CATALOGS = {
     revision: _UNPINNED_AT.get(
         revision,
-        _FIRST_PINNED_AT_V3_64_0 | _FIRST_PINNED_AT_V3_63_0 | _FIRST_PINNED_AT_V3_62_0,
+        _FIRST_PINNED_AT_V3_66_0
+        | _FIRST_PINNED_AT_V3_64_0
+        | _FIRST_PINNED_AT_V3_63_0
+        | _FIRST_PINNED_AT_V3_62_0,
     )
     for revision in _HISTORICAL_REPLAY_CATALOG_PINS
 }
@@ -3180,6 +3219,12 @@ def compile_product(
         authority_revision = derived
     if topology_inputs is None:
         topology_inputs = _admitted_topology_inputs(t, lock, lock_root)
+    if (
+        topology_inputs is not None
+        or _lock_source_revision(lock) == _CANONICAL_AUTHORITY_REVISION
+    ):
+        # At an earlier revision the field does not exist, so a replay keeps it descriptive.
+        require_no_composition(t)
     consumed = resolve_consumed_packages(
         map(verify_package_build, consumed_packages),
         topology=t,

@@ -1,8 +1,9 @@
 """ProductTopology inputs: provider compatibility and pattern role placement.
 
 Realizes ``product_topology.schema.yaml#provider_input_resolution`` and
-``#pattern_role_resolution``, admitted by Semantic Foundation v3.63.0 (docs/adr/0021). A lock at an
-earlier revision has no such field: there they stay descriptive, and Stage 11 keeps reporting BLK-1.
+``#pattern_role_resolution``, admitted by Semantic Foundation v3.63.0 (docs/adr/0021) and read as
+v3.66.0 states them (docs/adr/0026): a prohibited provider is refused. A lock at an earlier revision
+has its own schema and is a replay: there they stay descriptive, and Stage 11 keeps reporting BLK-1.
 Another schema revision is read only as a candidate, under the named gate.
 
 * Providers. Every ``bindings.provider_bindings`` entry is judged once for each port its adapter
@@ -10,6 +11,8 @@ Another schema revision is read only as a candidate, under the named gate.
   catalogs. No entry answers for another, a missing input stays unknown, a missing optional
   capability is a named degradation, and nothing is selected, ordered or failed over. An entry with
   an invalid input is not judged: it names the refusal and carries no result.
+* Compositions. ``adapter_composition_resolution`` says how an adapter calls a consumed product. Its
+  text is known here and nothing derives from it yet, so a topology that declares one is refused.
 * Pattern roles. A coordinate ``{pattern_ref, source_field, item}`` places one obligation of a
   selected pattern on the port or adapter that declares it. Placement is where an obligation lives,
   never evidence that it holds.
@@ -28,7 +31,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..engine.canonical import digest
-from ..engine.errors import InvalidRequest
+from ..engine.errors import InvalidRequest, LoweringUnavailable
 from .pattern_port_obligations import SOURCE_FIELD_OPERATORS
 from .provider_compatibility import (
     ADMITTED,
@@ -55,6 +58,8 @@ _PORT_GROUPS = ("inbound", "outbound", "extension")
 _ADAPTER_GROUPS = ("inbound", "outbound", "provider", "integration")
 _PORT_LINKS = ("port_ref", "realizes_port")
 _ADAPTER_PROVIDER_NAMES = ("provider", "provider_ref")
+_ENTRY_PROVIDER_NAMES = ("technology_ref", "provider_binding_ref")
+ADAPTER_COMPOSITION = "composition"
 _UNKNOWN = "unknown"
 _VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*\Z")
 _COMPATIBLE = (SEMANTIC, RUNTIME)
@@ -106,13 +111,26 @@ IMPLEMENTED_PARTS: dict[str, str] = {
         "sha256:f6e2946cc96f43d06c6141ca57ab60163503371fcc059536de3e508224cdd936"
     ),
     "provider_input_resolution": (
-        "sha256:0314ab9353abda63f7ae858b1cf6bf3528758e0b6d53366a90275cea840fe072"
+        "sha256:3b37026488a42bde7d68a3a4a3571dd2859c4fd2f8a0c3f1b2448dcfa7037a2e"
     ),
     "required": (
         "sha256:ed57be7411e445b330ac66d8c5d4e472a175fc9200ebc8d4a559e643aedce7d7"
     ),
     "semantic_rules": (
-        "sha256:e2d619a38a95284fa0e30c6ffdb950b8e41e83a0f8ea2e8d000e4952a951e38f"
+        "sha256:9f29ba6cd57b919c05dda1716197af3a07d4402a3db0b24716cd42e7bc27a0b8"
+    ),
+}
+# Parts whose text is known and whose use is refused (:func:`require_no_composition`). They are bound by
+# digest like the others, so a changed one is noticed before anything is derived from it.
+REFUSED_PARTS: dict[str, str] = {
+    "adapter_composition_resolution": (
+        "sha256:8c08764649e341d68e28ff9cb6fa839e769df5996b703df19090d1cf06eea22c"
+    ),
+    "entry_shapes.composed_outcome_list": (
+        "sha256:4cc0bcaaabcdbcccd7ea954490fa6ed6c173ed7155c92456f39724014535a09a"
+    ),
+    "entry_shapes.composition_value": (
+        "sha256:52c12161ec44c1144c69b8e557d419ec34f0a34006cf5923d4ddee0d32870cbe"
     ),
 }
 # Parts other subjects share: only the fields and rules that mention what this module reads count.
@@ -221,10 +239,11 @@ def _other_properties(properties: Mapping[str, Any]) -> dict[str, Any]:
 
 def unimplemented_parts(schema: Mapping[str, Any]) -> list[str]:
     """The parts of the candidate *schema* whose meaning is not the one implemented here."""
+    known = {**IMPLEMENTED_PARTS, **REFUSED_PARTS}
     return sorted(
         path
         for path, value in candidate_parts(schema).items()
-        if value is None or digest(value) != IMPLEMENTED_PARTS.get(path)
+        if value is None or digest(value) != known.get(path)
     )
 
 
@@ -243,6 +262,30 @@ def _about_the_subject(value: Any) -> Any:
 def declares_candidate_inputs(topology: Mapping[str, Any]) -> bool:
     """True when *topology* declares at least one candidate field, so the gate changes something."""
     return declares_pattern_roles(topology) or declares_provider_inputs(topology)
+
+
+def adapter_compositions(topology: Mapping[str, Any]) -> list[str]:
+    """Where *topology* declares how an adapter calls a consumed product, by adapter or position."""
+    adapters = _mapping(topology.get("adapters"))
+    return [
+        str(entry.get("adapter_ref") or f"adapters.{group}.{index}")
+        for group in _ADAPTER_GROUPS
+        for index, entry in enumerate(_list(adapters.get(group)))
+        if isinstance(entry, Mapping) and entry.get(ADAPTER_COMPOSITION) is not None
+    ]
+
+
+def require_no_composition(topology: Mapping[str, Any]) -> None:
+    """Refuse what the admitted schema permits and this compiler does not lower, by adapter."""
+    if composed := adapter_compositions(topology):
+        raise LoweringUnavailable(
+            "an adapter composition is admitted and this compiler does not lower it yet",
+            diagnostics={
+                "adapters": composed,
+                "field": "adapters.outbound[].composition",
+                "remedy": "bind the adapter with implementation_ref",
+            },
+        )
 
 
 def declares_provider_inputs(topology: Mapping[str, Any]) -> bool:
@@ -473,7 +516,11 @@ class _Providers:
         self.invalid_ports: set[str] = set()
         providers = _mapping(self.topology.get("providers"))
         self.allowed = self._provider_list(providers.get("allowed"))
-        self.prohibited = self._provider_list(providers.get("prohibited"))
+        self.prohibited = self._known_as(
+            self._provider_list(providers.get("prohibited"))
+        )
+        # The holders that name one, by ``adapter_ref``. ``None`` stands for a holder without it.
+        self.prohibited_at: set[Any] = set()
         # Said, never judged: ``prohibited`` also holds roles that no provider may take, as text, so
         # an unregistered name shows neither that a provider is meant nor that none is.
         self.unregistered = {
@@ -501,6 +548,28 @@ class _Providers:
 
     def _provider_list(self, value: Any) -> set[str | None]:
         return {_name(name) for name in self._given_names(value)}
+
+    def _known_as(self, names: set[str | None]) -> set[str | None]:
+        """*names* with the other name of each: a provider binding and its technology are one."""
+        pairs = (
+            {_name(ref), _name(technology)}
+            for ref, binding in self.authority.bindings.items()
+            if _text(technology := _mapping(binding.get("provider")).get("technology"))
+        )
+        return names.union(*(pair for pair in pairs if pair & names))
+
+    def check_prohibited(self) -> None:
+        """No adapter and no entry, descriptive or not, may name a prohibited provider."""
+        holders = [
+            (adapter, _ADAPTER_PROVIDER_NAMES)
+            for adapter in _entries(self.topology.get("adapters"), _ADAPTER_GROUPS)
+        ] + [(entry, _ENTRY_PROVIDER_NAMES) for entry in self.declared]
+        for holder, keys in holders:
+            names = {_name(holder.get(key)) for key in keys} - {None}
+            if self._known_as(names) & self.prohibited:
+                at = holder.get("adapter_ref") or holder.get("id")
+                self.refuse("provider_prohibited", at)
+                self.prohibited_at.add(at)
 
     def refuse(self, code: str, at: Any) -> None:
         refusal = {"code": code, "at": at}
@@ -588,7 +657,7 @@ class _Providers:
                 refuse("provider_name_contradicted", at)
             else:
                 codes.append("provider_name_unconfirmed")
-        if not identity & self.allowed or identity & self.prohibited:
+        if not identity & self.allowed:
             codes.append("provider_not_permitted")
         if known_profile and profile not in _list(binding.get("deployment_profiles")):
             codes.append("deployment_profile_not_covered")
@@ -603,9 +672,13 @@ class _Providers:
     def not_judged(self, reason: str, adapter_ref: Any, **where: int | str) -> None:
         self.unjudged.append({"adapter_ref": adapter_ref, **where, "reason": reason})
 
-    def no_result(self, port_ref: str, invalid: Sequence[str]) -> dict[str, Any]:
+    def no_result(
+        self, adapter_ref: Any, port_ref: str, invalid: Sequence[str]
+    ) -> dict[str, Any]:
         """What an entry says about *port_ref* when an input is invalid; empty when none is."""
         codes = {*invalid}
+        if adapter_ref in self.prohibited_at:
+            codes.add("provider_prohibited")
         if port_ref in self.invalid_ports:
             codes.add("capability_list_invalid")
         if not codes:
@@ -691,7 +764,7 @@ class _Providers:
                     "unresolved": sorted(set(codes)),
                     "required": required,
                     "optional": optional,
-                    **self.no_result(port_ref, invalid),
+                    **self.no_result(adapter["adapter_ref"], port_ref, invalid),
                 }
             )
         return records
@@ -719,7 +792,7 @@ class _Providers:
                             "unresolved": ["provider_binding_undeclared"],
                             "required": {},
                             "optional": {},
-                            **self.no_result(port_ref, ()),
+                            **self.no_result(adapter["adapter_ref"], port_ref, ()),
                         }
                     )
                 else:
@@ -789,6 +862,7 @@ def resolve_providers(
     providers = _Providers(topology, authority, frozenset(resolved_contracts), receipts)
     providers.check_identities()
     providers.check_capability_lists()
+    providers.check_prohibited()
     judged = providers.judged()
     entries = [record for entry, a in judged for record in providers.judge(entry, a)]
     undeclared, not_applicable = providers.without_entry()

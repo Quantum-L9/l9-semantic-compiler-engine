@@ -1063,8 +1063,9 @@ def test_a_field_the_candidate_does_not_list_is_permitted_and_recorded(
     ("prohibited", "result", "named"),
     [
         (["postgresql"], PASS, []),
-        (["MongoDB"], UNKNOWN, []),
-        (["l9.binding/provider/mongodb@1"], UNKNOWN, []),
+        # The provider the topology uses, by either name: refused since v3.66.0 (docs/adr/0026).
+        (["MongoDB"], INVALID, []),
+        (["l9.binding/provider/mongodb@1"], INVALID, []),
         (["MongoDB Atlas", "postgresql"], PASS, ["MongoDB Atlas"]),
         (["mongodb@1"], PASS, ["mongodb@1"]),
         (

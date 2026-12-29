@@ -2,12 +2,12 @@ schema: l9.semantic-compiler.campaign/blocker-register@2
 campaign: SCE-FULL-PRODUCT-REALIZATION-01
 as_of: 2026-12-29
 coordinates:
-  admitted_foundation: Quantum-L9/.github@bd9cf6641f8cd11837c5abce220381539e862227
+  admitted_foundation: Quantum-L9/.github@6f4ab2cfd6956353335612ba3ede6789233ff58d
   advertising_bot: Quantum-L9/l9-wip@215f83eda5b9d8e0440aac5a623aad3dbe43b9af (branch nodes, after #56, #58 and #59)
   l9_conformance: Quantum-L9/l9-conformance@b42553e4459b053589748853aaaaf7840ab5e014 (v0.4.0)
-# covered_by_admitted, covered_by_candidate: whether v3.64.0, or an open proposal, already gives what is missing.
+# covered_by_admitted, covered_by_candidate: whether v3.66.0, or an open proposal, already gives what is missing.
 closed:
-- {id: SCE-FPR-B01, by: "v3.63.0 and v3.64.0 are admitted; docs/adr/0021 and 0022"}
+- {id: SCE-FPR-B01, by: "v3.63.0 to v3.66.0 are admitted; docs/adr/0021, 0022 and 0026"}
 - {id: SCE-FPR-B02, by: "l9-wip#56 restates all seven decisions in the admitted grammar, one record a call. Seven of seven generate."}
 - {id: SCE-FPR-B03, by: "Each contract checks its own request and answers request_malformed. The value.* cases of l9-conformance pass."}
 - {id: SCE-FPR-B04, by: "l9-wip#56 names explicit value classes"}
@@ -23,12 +23,12 @@ open:
   title: Kind service has no target binding
   failed_stage: package-build, target binding selection, before Stage 13
   evidence: "UNRESOLVED_REFERENCE, 'declares no target binding for product kind service'; l9-wip Advertising-Bot/compiled/service/package.report.yaml"
-  root_cause: v3.64.0 admits the kind and no binding. ADR-059 there leaves out how a service is generated.
+  root_cause: The binding is admitted and no emitter lowers it
   inspected: [binding_catalog.yaml, passes/binding_selection.py, product/birth_closure.py, tests/test_binding_without_gate_transport.py]
-  owner: Quantum-L9/.github
-  covered_by_admitted: false
+  owner: Quantum-L9/l9-semantic-compiler-engine
+  covered_by_admitted: "Admitted in v3.66.0 as l9.binding/python-http-service@1. The compiler does not emit it."
   covered_by_candidate: false
-  minimum_change: "One target binding for service: process and server entrypoint, how a surface becomes an HTTPS route, health, and how ports are injected"
+  minimum_change: "Emit l9.binding/python-http-service@1 and its ImplementationIR v4"
   unlocks: Generated service host, its birth files, its image, its conformance closure
   accepted_when: compile.sh ends with a built package of kind service whose manifest names the core's digest
 - id: SCE-FPR-B14
@@ -51,10 +51,10 @@ open:
   evidence: "33 guard_predicate entries, 0 of any other kind; compiled/service-rehearsal/implementation/implementation-residuals.yaml"
   root_cause: No admitted rule lets a declared behavior discharge a workflow guard. Each guard already names its behavior in decided_by, which nothing reads.
   inspected: [workflow_calculus.yaml, implementation_ir v3, passes/implementation.py]
-  owner: Quantum-L9/.github
-  covered_by_admitted: false
+  owner: Quantum-L9/l9-semantic-compiler-engine
+  covered_by_admitted: "Admitted in v3.66.0 as workflow_calculus.yaml#decided_guard. The compiler does not read it, and the product does not state it."
   covered_by_candidate: false
-  minimum_change: A reference on a workflow transition to the behavior and outcome that decide it, and the rule that it discharges the guard
+  minimum_change: "Read decided_by of a transition, check it against the behavior it names, and discharge the guard"
   unlocks: A service with no residual and a generated state machine
   accepted_when: residual guard_predicate is 0 for the unchanged service workflow with those references
 - id: SCE-FPR-B16
@@ -64,10 +64,10 @@ open:
   evidence: l9-wip Advertising-Bot/authoring/service_src/decisions_adapter.py
   root_cause: "python-dependency-package@2: port and adapter implementations are bound and verified, not regenerated"
   inspected: [binding_catalog.yaml, passes/python_dependency.py, product/consumed_packages.py]
-  owner: Quantum-L9/.github
-  covered_by_admitted: false
+  owner: Quantum-L9/l9-semantic-compiler-engine
+  covered_by_admitted: "Admitted in v3.66.0 as adapter_composition_resolution. The compiler refuses a composition by name."
   covered_by_candidate: false
-  minimum_change: Leave to generate an adapter for a port whose capability a consumed package provides under the same contracts
+  minimum_change: "Lower an adapter composition to a generated adapter"
   unlocks: No hand-written code between two compiled products
   accepted_when: The adapter is generated and the 44 witnesses pass with it
 - id: SCE-FPR-B08
@@ -90,17 +90,17 @@ open:
   evidence: "The provider family of the catalog holds l9.binding/provider/mongodb@1 only"
   root_cause: No product needed one before
   inspected: [binding_catalog.yaml, technology_capabilities.yaml]
-  owner: Quantum-L9/.github
-  covered_by_admitted: false
+  owner: Advertising-Bot
+  covered_by_admitted: "Admitted in v3.66.0 as l9.binding/provider/postgresql@1"
   covered_by_candidate: false
-  minimum_change: One provider binding that states which capabilities PostgreSQL gives
+  minimum_change: "Judge the ledger's needs with the binding, once the product names PostgreSQL"
   unlocks: The compiler can judge the ledger's needs before it is written
   accepted_when: provider_compatible is decided for the ledger port
 - id: SCE-FPR-B09
   class: CONFORMANCE_GAP
   title: No conformance receipt of the core can be birth_passable
   failed_stage: l9-conformance, evidence grade
-  evidence: "l9-conformance v0.4.0 judges the core's closure as this compiler writes it (docs/adr/0025): 124 of 124 cases pass and the receipt records admitted true with release v3.64.0. The grade stays candidate_authority_rehearsal because no bound profile has an obligation."
+  evidence: "l9-conformance v0.4.0 judges the core's closure as this compiler writes it (docs/adr/0025): 124 of 124 cases pass and the receipt recorded admitted true with release v3.64.0. At the pin v3.66.0 the runner refuses until l9-conformance records that release. The grade stays candidate_authority_rehearsal because no bound profile has an obligation."
   root_cause: l9.fixture-profile/core@2 is complete and not admitted, so the core cannot bind it as authority
   inspected: [l9_conformance/composed/authority.py, l9_conformance/receipt.py, projection_profiles.yaml]
   owner: Quantum-L9/.github
@@ -155,9 +155,9 @@ open:
   evidence: Stage evidence states how many entries were judged
   root_cause: The stage profile has no not_applicable result, and no text says that providers.prohibited refuses
   inspected: [compilation_profiles.yaml, product_topology.schema.yaml]
-  owner: Quantum-L9/.github
-  covered_by_admitted: false
+  owner: Quantum-L9/l9-semantic-compiler-engine
+  covered_by_admitted: "Both sentences are admitted in v3.66.0. A prohibited provider refuses the build since docs/adr/0026. not_applicable is not written yet."
   covered_by_candidate: false
-  minimum_change: One sentence for each
+  minimum_change: "Report not_applicable for a stage with nothing to judge"
   unlocks: An unambiguous stage report
   accepted_when: Both cases give the stated result
