@@ -243,15 +243,15 @@ from .topology_semantics import (
 # A lock pinned to a prior canonical revision still resolves, but only through the historical-replay
 # pin table below (authority mode ``historical_replay``), never as current authority.
 #
-# This revision is Quantum-L9/.github main at 4926bd02 (#479), the merge that carries the owner's
-# AdmissionDecisionPacket for Semantic Foundation v3.67.0 (docs/semantic-foundation/v3.67.0/
-# admission-decision.json: decision ``admit``, candidate 2ee81a30, owner record issue comment
-# 8124590243); its semantics/ tree is d443c123. It replaces the prior pin 6f4ab2cf (v3.66.0), which
-# replaced bd9cf664 (v3.64.0), 1a98aa83 (v3.63.0), 218057b0 (v3.62.0), 88f6f96c (v3.55.0), 575ed15e
-# (v3.48.0), 95015fcb (v3.47.0), acbd296b (v3.46.0) and dcd9d009 (v3.36.0), in that order. One consumed
-# catalog changes bytes: binding_catalog.yaml gains the target binding of a website whose source this
-# compiler emits. docs/adr/0028-authority-pin-v3.67.0.md.
-_CANONICAL_AUTHORITY_REVISION = "4926bd02f15716e07e472630a59b0eded081c198"
+# This revision is Quantum-L9/.github main at d0078430 (#498), the merge that carries the owner's
+# AdmissionDecisionPacket for Semantic Foundation v3.67.1 (docs/semantic-foundation/v3.67.1/
+# admission-decision.json: decision ``admit``, candidate a537a58b, owner record issue comment
+# 8200024933); its semantics/ tree is 157fdbe7. It replaces the prior pin 4926bd02 (v3.67.0), which
+# replaced 6f4ab2cf (v3.66.0), bd9cf664 (v3.64.0), 1a98aa83 (v3.63.0), 218057b0 (v3.62.0), 88f6f96c
+# (v3.55.0), 575ed15e (v3.48.0), 95015fcb (v3.47.0), acbd296b (v3.46.0) and dcd9d009 (v3.36.0), in that
+# order. No consumed catalog changes bytes: the release adds one profile to the ledger that l9-conformance
+# grades a closure by. docs/adr/0033-authority-pin-v3.67.1.md.
+_CANONICAL_AUTHORITY_REVISION = "d00784301547a2e3fd97ff2fbb36b22093d7deff"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -569,10 +569,12 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
         **_CATALOGS_AT_BD9CF664,
         COMPILATION_PROFILES: COMPILATION_PROFILES_AT_BD9CF664[:3],
     },
-    # 6f4ab2cf (v3.66.0), the pin before this one.
+    # 6f4ab2cf (v3.66.0).
     "6f4ab2cfd6956353335612ba3ede6789233ff58d": {
         _BINDING_CATALOG: _BINDING_CATALOG_AT_6F4AB2CF,
     },
+    # 4926bd02 (v3.67.0), the pin before this one: every catalog has the bytes it has now.
+    "4926bd02f15716e07e472630a59b0eded081c198": {},
 }
 
 # Catalogs a historical replay revision never resolves, because this compiler first pinned them at
@@ -605,6 +607,7 @@ _FIRST_PINNED_AT_V3_62_0 = frozenset(
     }
 )
 _UNPINNED_AT: dict[str, frozenset[str]] = {
+    "4926bd02f15716e07e472630a59b0eded081c198": frozenset(),
     "6f4ab2cfd6956353335612ba3ede6789233ff58d": frozenset(),
     "bd9cf6641f8cd11837c5abce220381539e862227": _FIRST_PINNED_AT_V3_66_0,
     "1a98aa83a5c71492ea8a5746ebea63de0495783b": _FIRST_PINNED_AT_V3_66_0
@@ -3142,9 +3145,12 @@ def require_readable_declarations(
         )
 
 
-# The revisions whose workflow calculus has ``decided_guard`` and that this compiler lowers it for. An older
-# one either lacks it or was pinned before the compiler read it, and its replay keeps the residual guard.
-_DECIDED_GUARD_REVISIONS = frozenset({_CANONICAL_AUTHORITY_REVISION})
+# The revisions whose workflow calculus has ``decided_guard`` and that this compiler lowers it for: the pin and
+# 4926bd02 (v3.67.0), which was the pin when it began to. An older one either lacks it or was pinned before the
+# compiler read it, and its replay keeps the residual guard.
+_DECIDED_GUARD_REVISIONS = frozenset(
+    {_CANONICAL_AUTHORITY_REVISION, "4926bd02f15716e07e472630a59b0eded081c198"}
+)
 
 
 def _adapter_compositions(

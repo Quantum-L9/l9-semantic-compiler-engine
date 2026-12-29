@@ -2,12 +2,12 @@ schema: l9.semantic-compiler.campaign/blocker-register@2
 campaign: SCE-FULL-PRODUCT-REALIZATION-01
 as_of: 2026-12-29
 coordinates:
-  admitted_foundation: Quantum-L9/.github@4926bd02f15716e07e472630a59b0eded081c198
+  admitted_foundation: Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff
   advertising_bot: Quantum-L9/l9-wip@215f83eda5b9d8e0440aac5a623aad3dbe43b9af (branch nodes, after #56, #58 and #59)
   l9_conformance: Quantum-L9/l9-conformance@b42553e4459b053589748853aaaaf7840ab5e014 (v0.4.0)
-# covered_by_admitted, covered_by_candidate: whether v3.67.0, or an open proposal, already gives what is missing.
+# covered_by_admitted, covered_by_candidate: whether v3.67.1, or an open proposal, already gives what is missing.
 closed:
-- {id: SCE-FPR-B01, by: "v3.63.0 to v3.67.0 are admitted; docs/adr/0021, 0022, 0026 and 0028"}
+- {id: SCE-FPR-B01, by: "v3.63.0 to v3.67.1 are admitted; docs/adr/0021, 0022, 0026, 0028 and 0033"}
 - {id: SCE-FPR-B02, by: "l9-wip#56 restates all seven decisions in the admitted grammar, one record a call. Seven of seven generate."}
 - {id: SCE-FPR-B03, by: "Each contract checks its own request and answers request_malformed. The value.* cases of l9-conformance pass."}
 - {id: SCE-FPR-B04, by: "l9-wip#56 names explicit value classes"}

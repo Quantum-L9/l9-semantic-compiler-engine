@@ -56,6 +56,7 @@ from l9_semantic_compiler.product.compiler import (
 )
 
 _PIN = "6f4ab2cfd6956353335612ba3ede6789233ff58d"
+_V3_67 = "4926bd02f15716e07e472630a59b0eded081c198"
 _SIGNED_SEMANTICS_TREE = "607215233c0b1bd7a8b60eb18af5332ed9edfc14"
 _V3_67_OVERRIDES = {"binding_catalog.yaml"}
 _SERVICE_BINDING = "l9.binding/python-http-service@1"
@@ -261,7 +262,7 @@ def test_every_stage_keeps_its_solver():
 
 def test_no_replay_revision_resolves_the_contract_first_pinned_here():
     for revision, unpinned in _REPLAY_UNPINNED_CATALOGS.items():
-        if revision == _PIN:
+        if revision in (_PIN, _V3_67):
             assert unpinned == frozenset()
             continue
         assert _FIRST_PINNED_BY_ADR_0026 <= unpinned, revision
