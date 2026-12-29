@@ -29,6 +29,7 @@ import ast
 import copy
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -860,7 +861,11 @@ def _admit_inputs(
                 "manifest_source": dict(source),
             },
         )
-    for name in ("interfaces", "effects"):
+    for name in (
+        "interfaces",
+        "effects",
+        *(("security", "runtime") if authority.emits_v4 else ()),
+    ):
         if manifest.get(name) != topology.get(name):
             raise RevisionMismatch(
                 f"ProductManifest {name} do not preserve the source topology declaration",
@@ -902,7 +907,7 @@ def _admit_inputs(
             "target binding names a technology the registry does not admit",
             diagnostics={"binding_ref": binding_ref, "unknown": unknown},
         )
-    _admit_interfaces(manifest)
+    _admit_interfaces(manifest, surface_operations=authority.emits_v4)
     if authority.carries_public_surfaces:
         _admit_public_surfaces(manifest, authority.public_surface_keys[1])
     return binding
@@ -938,8 +943,14 @@ def _admit_public_surfaces(
         )
 
 
-def _admit_interfaces(manifest: Mapping[str, Any]) -> None:
-    """Contradictory interface or effect declarations have no admissible lowering."""
+def _admit_interfaces(
+    manifest: Mapping[str, Any], *, surface_operations: bool = False
+) -> None:
+    """Contradictory interface or effect declarations have no admissible lowering.
+
+    With *surface_operations* a consequential operation may also be a public surface: a service offers
+    its operations as surfaces and has no interface action (docs/adr/0030).
+    """
     actions = manifest_actions(manifest)
     ids = {
         i for i in (a.get("id") for a in actions) if isinstance(i, str) and i.strip()
@@ -952,11 +963,24 @@ def _admit_interfaces(manifest: Mapping[str, Any]) -> None:
         problems.append("a forbidden action is no action id")
     elif ids & set(forbidden):
         problems.append("a forbidden action is declared as an interface action")
+    offered = ids | (
+        # An entry of another shape is refused by _admit_public_surfaces.
+        {
+            s.get("id")
+            for s in manifest_public_surfaces(manifest) or []
+            if isinstance(s, Mapping)
+        }
+        if surface_operations
+        else set()
+    )
     if any(
-        not isinstance(ref, str) or ref not in ids
+        not isinstance(ref, str) or ref not in offered
         for ref in manifest_consequential(manifest)
     ):
-        problems.append("a consequential operation is not a declared interface action")
+        problems.append(
+            "a consequential operation is not a declared interface action"
+            + (" or public programmatic surface" if surface_operations else "")
+        )
     effect_classes = _section(manifest, "effects").get("effect_classes")
     for action in actions:
         if not action.get("contract_ref") or not action.get("effect_class"):
@@ -1604,6 +1628,20 @@ class _RuleContext:
             isinstance(ref, str)
             and ref in self.authority.behavior_contracts
             and bool(self.maps().get(GENERATED_BEHAVIOR_MAP))
+            and surface.get("id") not in self._surfaces_over_an_unbound_port
+        )
+
+    @cached_property
+    def _surfaces_over_an_unbound_port(self) -> frozenset[Any]:
+        """Surfaces a binding that needs every called port bound or generated leaves unresolved."""
+        binding_ref = (self.ir.get("target") or {}).get("binding_ref")
+        binding = self.authority.binding(binding_ref) or {}
+        if BOUND_OR_GENERATED_OUTBOUND_PORT_RULE not in (binding.get("rules") or ()):
+            return frozenset()
+        return frozenset(
+            ref
+            for (kind, ref), found in (self.classification() or {}).items()
+            if kind == "surface" and found.disposition == "unresolved"
         )
 
     def unresolved_surfaces(self) -> list[Any]:

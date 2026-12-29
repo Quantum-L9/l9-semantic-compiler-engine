@@ -184,6 +184,8 @@ from ..passes.python_dependency import (
     emit_python_dependency_package,
 )
 from ..passes.python_dependency import applies as python_dependency_applies
+from ..passes.python_http_service import applies as http_service_applies
+from ..passes.python_http_service import http_service_host
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..passes.realization_closure import compile_realization_closure
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
@@ -642,6 +644,11 @@ _CONSUMED_PACKAGES = "consumed_packages"
 # ProductManifest sections carried exactly when the source topology declares them
 # (product_manifest.schema.yaml, v3.29.0).
 _MANIFEST_DECLARED_SECTIONS = ("interfaces", "effects")
+# The sections a product of a kind that requires an authentication contract carries as well: Stage 14 and
+# the service binding read ``security.authentication_contract_refs`` and the declared health and readiness
+# contracts from the manifest (docs/adr/0030). The manifest of every other kind is unchanged.
+_AUTHENTICATED_KIND_REQUIREMENT = "declared_authentication_contract"
+_MANIFEST_AUTHENTICATED_SECTIONS = ("security", "runtime")
 _IMPLEMENTATION_AUTHORITY_CATALOGS = (
     _BINDING_CATALOG,
     _IMPLEMENTATION_IR_SCHEMA_CATALOG,
@@ -890,7 +897,7 @@ def _missing_kind_declarations(kind_requires: set[str], topology: dict) -> list[
         _str_list(modes) and modes
     ):
         missing.append("consumption.public_entry_modes")
-    if "declared_authentication_contract" in kind_requires:
+    if _AUTHENTICATED_KIND_REQUIREMENT in kind_requires:
         refs = _ref_set(declared("security", "authentication_contract_refs"))
         named = {
             ref
@@ -3812,7 +3819,14 @@ def compile_product(
         # consequential-operation idempotency only from here.
         **{
             section: t[section]
-            for section in _MANIFEST_DECLARED_SECTIONS
+            for section in (
+                *_MANIFEST_DECLARED_SECTIONS,
+                *(
+                    _MANIFEST_AUTHENTICATED_SECTIONS
+                    if _AUTHENTICATED_KIND_REQUIREMENT in kind_requires
+                    else ()
+                ),
+            )
             if section in t
         },
         "relationships": t.get("relationships", {}),
@@ -5481,6 +5495,15 @@ def compile_package(
             ir_digest=ir_digest,
             compiler_version=SemanticCompiler.version,
             behavior_contracts=authority.behavior_contracts,
+            host=http_service_host(
+                ir,
+                binding=binding,
+                manifest=product.product_manifest,
+                repository=repository,
+                repo_root=repo_root,
+            )
+            if http_service_applies(binding)
+            else None,
         )
     record = normalize(copy.deepcopy(dict(package.record)))
     product_ref = str(ir["subject"]["product_ref"])

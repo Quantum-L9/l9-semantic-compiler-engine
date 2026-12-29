@@ -211,6 +211,7 @@ def _callable(
     *,
     repo_root: Path,
     roots: Sequence[Any],
+    module_of: Callable[[str], str] | None = None,
 ) -> dict[str, Any]:
     """A product coordinate ``<path>::<Symbol>`` (verified by AST) or an external ``<module>:<attr>``."""
     if not isinstance(call, str):
@@ -230,7 +231,9 @@ def _callable(
             "kind": "product",
             "coordinate": call,
             "path": path,
-            "module": module_for_source(path, repo_root, roots),
+            "module": module_for_source(path, repo_root, roots)
+            if module_of is None
+            else module_of(path),
             "symbol": symbol,
             **({"generic": True} if _generic(found[0]) else {}),
         }
@@ -256,11 +259,14 @@ def resolve_node_runtime(
     repo_root: Path,
     implementation_roots: Sequence[Any],
     behavior_ports: Sequence[str] | None = None,
+    module_of: Callable[[str], str] | None = None,
 ) -> dict | None:
     """The validated construction graph, or ``None`` when ``node_runtime`` is not declared.
 
     *behavior_ports* names the outbound ports generated behavior calls, or is None for a node without
     any. The object that realizes such a port is a root: it is injected at the composition root.
+    *module_of* names the module of a source path where the packages are declared by the RepositorySpec's
+    packaging and not found under *implementation_roots*.
     """
     declared = repository.get("node_runtime")
     if declared is None:
@@ -306,6 +312,7 @@ def resolve_node_runtime(
             f"{field}.call",
             repo_root=repo_root,
             roots=implementation_roots,
+            module_of=module_of,
         )
         adapter_ref = raw.get("adapter_ref")
         if adapter_ref is not None:

@@ -26,8 +26,8 @@ def _not_json(constant: str) -> Any:
 
 
 def _json(value: Any) -> bytes:
-    text = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    return text.encode("utf-8")
+    text = json.dumps(value, allow_nan=False, separators=(",", ":"))
+    return text.encode("ascii")
 
 
 async def _body(receive: Receive) -> bytes | None:
