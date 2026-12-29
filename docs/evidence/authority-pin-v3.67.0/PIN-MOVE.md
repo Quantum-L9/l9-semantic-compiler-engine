@@ -43,9 +43,9 @@ suite files except the cases' `closure_digest`. The content-to-record specimen w
 
 ## 6. The conformance runner
 
-l9-conformance main records v3.66.0, and its latest release v3.64.0 only. The runner tests skip and name the release they
-need. Run once against a scratch copy of its main of 2026-12-29, pinned to v3.67.0 by its own
-`scripts/pin_foundation_release.py`: 12 passed. That copy is not a release.
+l9-conformance main `ebe1777` (#51) records v3.67.0. Its runner, unchanged, passes all 12 runner tests with
+`L9_CONFORMANCE_REQUIRED=1`. Its latest release, v0.4.0, records v3.64.0 only and refuses a closure that claims this pin.
+With such a runner the tests skip and name the release they need.
 
 ## 7. What was run
 
