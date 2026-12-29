@@ -10,7 +10,7 @@
 # _l9_projection_metadata
 - **source_semantic_digest**: sha256:c1a8718bcb8d061e838dc426a4b0f123e36e199eebab5c2c17d31eafaed24b22
 ## semantic_input_digests
-- **l9.product-manifest/l9.semantic-compiler**: sha256:467b5ea611454cb6c541b02f954f1a55f2b9d41a295eb25e5ef83b512a8a7f8d
+- **l9.product-manifest/l9.semantic-compiler**: sha256:c875c065eaec807c0584ade2671a741f43743fa1ed59db5e2dff90cf104adecb
 - **l9.semantic-compiler**: sha256:e13f0090fe0826c772e145f4ca33e6e9fda48addd4617b4c4f7ea6d26e75c7c8
 - **l9.workflow/semantic-compilation**: sha256:e7dbf629e45df2a4a225e11de845b970d4b5f11c2c581007e210e904eff724cf
 - **compiler_version**: 0.25.0
