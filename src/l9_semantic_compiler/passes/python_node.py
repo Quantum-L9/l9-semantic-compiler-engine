@@ -1327,6 +1327,7 @@ class _Construction(NamedTuple):
     """How an entrypoint constructs the objects ``node_birth.resolve_node_runtime`` resolved."""
 
     untyped: bool  # the module needs ``typing.Any``
+    reads_environment: bool  # the module needs ``os``
     imports: list[ast.stmt]
     definitions: list[ast.stmt]
     statements: list[ast.stmt]
@@ -1334,7 +1335,10 @@ class _Construction(NamedTuple):
 
 def object_construction(runtime: Mapping[str, Any]) -> _Construction:
     """The product imports, the environment reader, and the statements that check every required
-    environment variable and then construct the declared objects in declaration order."""
+    environment variable and then construct the declared objects in declaration order.
+
+    Without a required variable there is no reader and no check: a loop over an empty tuple has no
+    element type, which strict type checking refuses."""
     objects = runtime["objects"]
     # Strict type checking rejects a constructed generic object whose type parameters nothing solves,
     # and how many parameters an external class has is not known here. Such an object is declared
@@ -1346,7 +1350,7 @@ def object_construction(runtime: Mapping[str, Any]) -> _Construction:
     )
     required_env_args = _no_args()
     required_env_args.args = [ast.arg(arg="name", annotation=_name("str"))]
-    build: list[ast.stmt] = [
+    check: list[ast.stmt] = [
         ast.Assign(
             targets=[ast.Name(id="missing", ctx=ast.Store())],
             value=ast.ListComp(
@@ -1375,6 +1379,7 @@ def object_construction(runtime: Mapping[str, Any]) -> _Construction:
             orelse=[],
         ),
     ]
+    build: list[ast.stmt] = check if required else []
     for obj, is_untyped in zip(objects, untyped, strict=True):
         target = ast.Name(id=f"obj_{obj['id']}", ctx=ast.Store())
         constructed = ast.Call(
@@ -1389,8 +1394,35 @@ def object_construction(runtime: Mapping[str, Any]) -> _Construction:
             if is_untyped
             else ast.Assign(targets=[target], value=constructed)
         )
+    reader: list[ast.stmt] = [
+        ast.FunctionDef(
+            name="_required_env",
+            args=required_env_args,
+            body=[
+                ast.Assign(
+                    targets=[ast.Name(id="value", ctx=ast.Store())],
+                    value=_env_get(_name("name")),
+                ),
+                ast.If(
+                    test=ast.UnaryOp(op=ast.Not(), operand=_name("value")),
+                    body=[
+                        _raise(
+                            "RuntimeError",
+                            "required environment variable is not set",
+                            _name("name"),
+                        )
+                    ],
+                    orelse=[],
+                ),
+                ast.Return(value=_name("value")),
+            ],
+            decorator_list=[],
+            returns=_name("str"),
+        ),
+    ]
     return _Construction(
         any(untyped),
+        bool(required),
         [
             ast.ImportFrom(
                 module=module, names=[ast.alias(name=name, asname=alias)], level=0
@@ -1399,30 +1431,7 @@ def object_construction(runtime: Mapping[str, Any]) -> _Construction:
         ],
         [
             _assign("REQUIRED_ENVIRONMENT", required),
-            ast.FunctionDef(
-                name="_required_env",
-                args=required_env_args,
-                body=[
-                    ast.Assign(
-                        targets=[ast.Name(id="value", ctx=ast.Store())],
-                        value=_env_get(_name("name")),
-                    ),
-                    ast.If(
-                        test=ast.UnaryOp(op=ast.Not(), operand=_name("value")),
-                        body=[
-                            _raise(
-                                "RuntimeError",
-                                "required environment variable is not set",
-                                _name("name"),
-                            )
-                        ],
-                        orelse=[],
-                    ),
-                    ast.Return(value=_name("value")),
-                ],
-                decorator_list=[],
-                returns=_name("str"),
-            ),
+            *(reader if required else []),
         ],
         build,
     )
@@ -1446,7 +1455,11 @@ def _asgi_module(payload: Mapping[str, Any]) -> ast.Module:
         ast.ImportFrom(
             module="__future__", names=[ast.alias(name="annotations")], level=0
         ),
-        ast.Import(names=[ast.alias(name="os")]),
+        *(
+            [ast.Import(names=[ast.alias(name="os")])]
+            if construction.reads_environment
+            else []
+        ),
         *(
             [ast.ImportFrom(module="typing", names=[ast.alias(name="Any")], level=0)]
             if construction.untyped

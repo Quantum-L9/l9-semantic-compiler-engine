@@ -1,0 +1,760 @@
+# Synthetic. Which surfaces of a service may be routed.
+suite: authentication_boundary
+base:
+  documents:
+  - schema: l9.behavior-contract/v1
+    contract:
+      ref: example.behavior/order@1
+      owner: example/owner
+      status: authoritative
+      statement: Synthetic.
+      source: {artifact: example/contracts.md, locator: order, revision: example-revision-1}
+    operation: {kind: public_programmatic_surface, ref: order, request_contract_ref: example.contract/order@1, result_contract_ref: example.contract/order@1}
+    enums:
+    - id: area
+      values: [north, south, east]
+    inputs:
+    - name: session
+      from: request
+      path: [session]
+      sort: string
+      optional: false
+      nullable: false
+    - name: region
+      from: request
+      path: [region]
+      sort: area
+      optional: false
+      nullable: false
+    - name: units
+      from: request
+      path: [units]
+      sort: int
+      optional: false
+      nullable: false
+    ports:
+    - port_ref: example.port/access
+      operations:
+      - operation: who
+        class: read
+        parameters:
+        - {name: session, role: value, sort: string, optional: false, nullable: false}
+        outcomes:
+        - outcome: known
+          class: returned
+          fields:
+          - {name: active, sort: bool, optional: false, nullable: false}
+        - outcome: no_answer
+          class: unavailable
+          fields: []
+    - port_ref: example.port/pricing
+      operations:
+      - operation: price_of
+        class: read
+        parameters:
+        - {name: region, role: value, sort: area, optional: false, nullable: false}
+        - {name: units, role: value, sort: int, optional: false, nullable: false}
+        outcomes:
+        - outcome: judged
+          class: returned
+          fields:
+          - {name: accepted, sort: bool, optional: false, nullable: false}
+          - {name: reason, sort: string, optional: true, nullable: false}
+          - {name: region, sort: area, optional: true, nullable: false}
+          - {name: minor, sort: int, optional: true, nullable: false}
+          - {name: detail, sort: opaque, optional: true, nullable: false}
+          - {name: code, sort: string, optional: true, nullable: false}
+        - outcome: no_answer
+          class: unavailable
+          fields: []
+    invalid_input: malformed
+    steps:
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {var: input.session}
+        outcome_map:
+          known: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: who.active}
+        otherwise: {outcome: closed}
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+    finish: {outcome: ordered}
+    effects: []
+    outcomes:
+    - id: ordered
+      class: success
+      contract: result
+      result:
+        record:
+          minor: {var: price.minor}
+    - id: not_priced
+      class: refusal
+      contract: result
+      reason_code: NOT_PRICED
+      result:
+        record:
+          reason: {var: price.reason}
+    - id: closed
+      class: refusal
+      contract: result
+      reason_code: CLOSED
+      result:
+        record:
+          reason: {const: closed}
+    - id: no_answer
+      class: unavailable
+      contract: result
+      reason_code: NO_ANSWER
+      result:
+        record:
+          reason: {const: no_answer}
+    - id: malformed
+      class: refusal
+      contract: result
+      reason_code: MALFORMED
+      result:
+        record:
+          reason: {const: malformed}
+    idempotency: {mode: none}
+    unresolved: []
+  port_contracts:
+    example.port/access: [example.contract/access@1]
+    example.port/pricing: [example.contract/pricing@1]
+  authentication_refs: [example.contract/access@1]
+positive:
+- {id: first_call_reads_the_authentication_port}
+- id: verdict_beside_another_condition
+  set:
+    documents|0|steps:
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {var: input.session}
+        outcome_map:
+          known: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require:
+          op: and
+          args:
+          - {var: who.active}
+          - op: gt
+            args:
+            - {var: input.units}
+            - {const: 0}
+        otherwise: {outcome: closed}
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+negative:
+- id: no_authentication_contract
+  set:
+    authentication_refs: []
+  codes: [authentication_contract_missing, authentication_read_missing]
+- id: another_port_is_called_first
+  set:
+    authentication_refs: [example.contract/pricing@1]
+  codes: [authentication_read_missing]
+- id: no_port_is_called
+  set:
+    documents:
+    - schema: l9.behavior-contract/v1
+      contract:
+        ref: example.behavior/quote@1
+        owner: example/owner
+        status: authoritative
+        statement: Synthetic.
+        source: {artifact: example/contracts.md, locator: quote, revision: example-revision-1}
+      operation: {kind: public_programmatic_surface, ref: quote, request_contract_ref: example.contract/quote@1, result_contract_ref: example.contract/quote@1}
+      enums:
+      - id: region
+        values: [north, south, east]
+      inputs:
+      - name: region
+        from: request
+        path: [region]
+        sort: region
+        optional: false
+        nullable: false
+      - name: units
+        from: request
+        path: [units]
+        sort: int
+        optional: false
+        nullable: false
+      - name: note
+        from: request
+        path: [note]
+        sort: string
+        optional: true
+        nullable: false
+      ports: []
+      invalid_input: malformed
+      steps:
+      - guard:
+          require:
+            op: gt
+            args:
+            - {var: input.units}
+            - {const: 0}
+          otherwise: {outcome: nothing_to_price}
+      finish: {outcome: priced}
+      effects: []
+      outcomes:
+      - id: priced
+        class: success
+        contract: result
+        result:
+          record:
+            kind: {const: priced}
+            region: {var: input.region}
+            minor:
+              op: add
+              args:
+              - {var: input.units}
+              - {const: 1}
+            note: {var: input.note}
+            detail:
+              record:
+                code: {const: standard}
+                units: {var: input.units}
+      - id: nothing_to_price
+        class: refusal
+        contract: result
+        reason_code: NOTHING
+        result:
+          record:
+            kind: {const: refused}
+            reason: {const: nothing_to_price}
+      - id: malformed
+        class: refusal
+        contract: result
+        reason_code: MALFORMED
+        result:
+          record:
+            kind: {const: refused}
+            reason: {const: malformed}
+      idempotency: {mode: none}
+      unresolved: []
+  codes: [authentication_read_missing]
+- id: success_before_the_read
+  set:
+    documents|0|steps:
+    - guard:
+        require:
+          op: gt
+          args:
+          - {var: input.units}
+          - {const: 0}
+        otherwise: {outcome: nothing_ordered}
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {var: input.session}
+        outcome_map:
+          known: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: who.active}
+        otherwise: {outcome: closed}
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+    documents|0|outcomes:
+    - id: ordered
+      class: success
+      contract: result
+      result:
+        record:
+          minor: {var: price.minor}
+    - id: not_priced
+      class: refusal
+      contract: result
+      reason_code: NOT_PRICED
+      result:
+        record:
+          reason: {var: price.reason}
+    - id: closed
+      class: refusal
+      contract: result
+      reason_code: CLOSED
+      result:
+        record:
+          reason: {const: closed}
+    - id: no_answer
+      class: unavailable
+      contract: result
+      reason_code: NO_ANSWER
+      result:
+        record:
+          reason: {const: no_answer}
+    - id: malformed
+      class: refusal
+      contract: result
+      reason_code: MALFORMED
+      result:
+        record:
+          reason: {const: malformed}
+    - id: nothing_ordered
+      class: success
+      contract: result
+      result:
+        record:
+          reason: {const: nothing_ordered}
+  codes: [authentication_bypassed]
+- id: verdict_never_read
+  set:
+    documents|0|steps:
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {var: input.session}
+        outcome_map:
+          known: continue
+          no_answer: {outcome: no_answer}
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+    documents|0|outcomes:
+    - id: ordered
+      class: success
+      contract: result
+      result:
+        record:
+          minor: {var: price.minor}
+    - id: not_priced
+      class: refusal
+      contract: result
+      reason_code: NOT_PRICED
+      result:
+        record:
+          reason: {var: price.reason}
+    - id: no_answer
+      class: unavailable
+      contract: result
+      reason_code: NO_ANSWER
+      result:
+        record:
+          reason: {const: no_answer}
+    - id: malformed
+      class: refusal
+      contract: result
+      reason_code: MALFORMED
+      result:
+        record:
+          reason: {const: malformed}
+  codes: [authentication_verdict_unchecked]
+- id: guard_on_something_else
+  set:
+    documents|0|steps:
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {var: input.session}
+        outcome_map:
+          known: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require:
+          op: gt
+          args:
+          - {var: input.units}
+          - {const: 0}
+        otherwise: {outcome: closed}
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+  codes: [authentication_verdict_unchecked]
+- id: verdict_checked_after_another_read
+  set:
+    documents|0|steps:
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {var: input.session}
+        outcome_map:
+          known: continue
+          no_answer: {outcome: no_answer}
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: who.active}
+        otherwise: {outcome: closed}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+  codes: [authentication_verdict_unchecked]
+- id: verdict_inverted
+  set:
+    documents|0|steps:
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {var: input.session}
+        outcome_map:
+          known: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require:
+          op: not
+          args:
+          - {var: who.active}
+        otherwise: {outcome: closed}
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+  codes: [authentication_verdict_unchecked]
+- id: verdict_with_an_alternative
+  set:
+    documents|0|steps:
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {var: input.session}
+        outcome_map:
+          known: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require:
+          op: or
+          args:
+          - {var: who.active}
+          - op: gt
+            args:
+            - {var: input.units}
+            - {const: 0}
+        otherwise: {outcome: closed}
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+  codes: [authentication_verdict_unchecked]
+- id: only_the_denied_caller_continues
+  set:
+    documents|0|ports:
+    - port_ref: example.port/access
+      operations:
+      - operation: who
+        class: read
+        parameters:
+        - {name: session, role: value, sort: string, optional: false, nullable: false}
+        outcomes:
+        - outcome: known
+          class: returned
+          fields:
+          - {name: active, sort: bool, optional: false, nullable: false}
+        - outcome: no_answer
+          class: unavailable
+          fields: []
+        - outcome: denied
+          class: returned
+          fields: []
+    - port_ref: example.port/pricing
+      operations:
+      - operation: price_of
+        class: read
+        parameters:
+        - {name: region, role: value, sort: area, optional: false, nullable: false}
+        - {name: units, role: value, sort: int, optional: false, nullable: false}
+        outcomes:
+        - outcome: judged
+          class: returned
+          fields:
+          - {name: accepted, sort: bool, optional: false, nullable: false}
+          - {name: reason, sort: string, optional: true, nullable: false}
+          - {name: region, sort: area, optional: true, nullable: false}
+          - {name: minor, sort: int, optional: true, nullable: false}
+          - {name: detail, sort: opaque, optional: true, nullable: false}
+          - {name: code, sort: string, optional: true, nullable: false}
+        - outcome: no_answer
+          class: unavailable
+          fields: []
+    documents|0|steps:
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {var: input.session}
+        outcome_map:
+          known: {outcome: closed}
+          no_answer: {outcome: no_answer}
+          denied: continue
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+  codes: [authentication_verdict_unchecked]
+- id: credential_that_is_a_constant
+  set:
+    documents|0|steps:
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {const: a caller}
+        outcome_map:
+          known: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: who.active}
+        otherwise: {outcome: closed}
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+  codes: [authentication_credential_missing]
+- id: an_input_from_context
+  set:
+    documents|0|operation: {kind: interface_action, ref: order, request_contract_ref: example.contract/order@1, result_contract_ref: example.contract/order@1}
+    documents|0|inputs:
+    - name: session
+      from: request
+      path: [session]
+      sort: string
+      optional: false
+      nullable: false
+    - name: region
+      from: request
+      path: [region]
+      sort: area
+      optional: false
+      nullable: false
+    - name: units
+      from: request
+      path: [units]
+      sort: int
+      optional: false
+      nullable: false
+    - name: tenant
+      from: context
+      path: [tenant_ref]
+      sort: string
+      optional: false
+      nullable: false
+  codes: [context_input_unsupported]
+- id: success_for_a_caller_nobody_knows
+  set:
+    documents|0|ports:
+    - port_ref: example.port/access
+      operations:
+      - operation: who
+        class: read
+        parameters:
+        - {name: session, role: value, sort: string, optional: false, nullable: false}
+        outcomes:
+        - outcome: known
+          class: returned
+          fields:
+          - {name: active, sort: bool, optional: false, nullable: false}
+        - outcome: no_answer
+          class: unavailable
+          fields: []
+        - outcome: stranger
+          class: returned
+          fields: []
+    - port_ref: example.port/pricing
+      operations:
+      - operation: price_of
+        class: read
+        parameters:
+        - {name: region, role: value, sort: area, optional: false, nullable: false}
+        - {name: units, role: value, sort: int, optional: false, nullable: false}
+        outcomes:
+        - outcome: judged
+          class: returned
+          fields:
+          - {name: accepted, sort: bool, optional: false, nullable: false}
+          - {name: reason, sort: string, optional: true, nullable: false}
+          - {name: region, sort: area, optional: true, nullable: false}
+          - {name: minor, sort: int, optional: true, nullable: false}
+          - {name: detail, sort: opaque, optional: true, nullable: false}
+          - {name: code, sort: string, optional: true, nullable: false}
+        - outcome: no_answer
+          class: unavailable
+          fields: []
+    documents|0|steps:
+    - read:
+        name: who
+        port_ref: example.port/access
+        operation: who
+        arguments:
+          session: {var: input.session}
+        outcome_map:
+          known: continue
+          no_answer: {outcome: no_answer}
+          stranger: {outcome: nothing_ordered}
+    - guard:
+        require: {var: who.active}
+        otherwise: {outcome: closed}
+    - read:
+        name: price
+        port_ref: example.port/pricing
+        operation: price_of
+        arguments:
+          region: {var: input.region}
+          units: {var: input.units}
+        outcome_map:
+          judged: continue
+          no_answer: {outcome: no_answer}
+    - guard:
+        require: {var: price.accepted}
+        otherwise: {outcome: not_priced}
+    documents|0|outcomes:
+    - id: ordered
+      class: success
+      contract: result
+      result:
+        record:
+          minor: {var: price.minor}
+    - id: not_priced
+      class: refusal
+      contract: result
+      reason_code: NOT_PRICED
+      result:
+        record:
+          reason: {var: price.reason}
+    - id: closed
+      class: refusal
+      contract: result
+      reason_code: CLOSED
+      result:
+        record:
+          reason: {const: closed}
+    - id: no_answer
+      class: unavailable
+      contract: result
+      reason_code: NO_ANSWER
+      result:
+        record:
+          reason: {const: no_answer}
+    - id: malformed
+      class: refusal
+      contract: result
+      reason_code: MALFORMED
+      result:
+        record:
+          reason: {const: malformed}
+    - id: nothing_ordered
+      class: success
+      contract: result
+      result:
+        record:
+          reason: {const: nothing_ordered}
+  codes: [authentication_bypassed]

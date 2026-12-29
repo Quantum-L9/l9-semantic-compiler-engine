@@ -534,7 +534,11 @@ def _entrypoint_module(payload: Mapping[str, Any]) -> ast.Module:
                 "Serve with an ASGI server in factory mode, naming build_app in this module.\n"
             ),
             _import("__future__", "annotations"),
-            ast.Import(names=[ast.alias(name="os")]),
+            *(
+                [ast.Import(names=[ast.alias(name="os")])]
+                if construction.reads_environment
+                else []
+            ),
             *([_import("typing", "Any")] if construction.untyped else []),
             *construction.imports,
             _import(_SERVICE, "create_app", level=1),
