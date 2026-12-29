@@ -64,9 +64,9 @@ HTTP_SERVICE_TARGET = "python-http-service"
 _IMPLEMENTED = "sha256:15581002c1101653ad5ecbf40ea015bffa788eb01c5460a710e773ac78061c0f"
 _RUNTIME = "http_service_runtime"
 _SERVICE = "http_service"
-_ENTRYPOINT = "asgi"
+ENTRYPOINT_MODULE = "asgi"
 _INIT = "__init__"
-MODULES = (_INIT, _SERVICE, _RUNTIME, _ENTRYPOINT)
+MODULES = (_INIT, _SERVICE, _RUNTIME, ENTRYPOINT_MODULE)
 _LETS_IN = ("success", "replay")
 _SEGMENT = re.compile(r"[A-Za-z0-9._~-]+")
 # ``.`` and ``..`` are removed from a path before it is requested (RFC 3986 section 5.2.4).
@@ -838,7 +838,7 @@ def _modules(payload: Mapping[str, Any]) -> list[tuple[str, str, Any, bytes]]:
         _SERVICE: _service_module,
     }
     if payload["runtime"] is not None:
-        built[_ENTRYPOINT] = _entrypoint_module
+        built[ENTRYPOINT_MODULE] = _entrypoint_module
     for adapter in payload["generated_adapters"]:
         built[adapter["module"]] = partial(_adapter_module, adapter)
     out: list[tuple[str, str, Any, bytes]] = []

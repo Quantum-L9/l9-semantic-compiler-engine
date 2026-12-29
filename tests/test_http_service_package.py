@@ -364,9 +364,13 @@ def test_without_a_construction_graph_the_entrypoint_stays_open(store, tmp_path)
     assert "process_entrypoint" in names
 
 
-def test_no_closure_is_written_for_a_service_yet(built):
-    with pytest.raises(LoweringUnavailable, match="closure"):
-        check_target_binding(built.root / "semantics.lock.yaml", "service", shs.BINDING)
+def test_a_closure_is_built_under_the_named_binding_of_the_kind_only(built):
+    lock = built.root / "semantics.lock.yaml"
+    check_target_binding(lock, "service", shs.BINDING)
+    with pytest.raises(SemanticCompilerError):
+        check_target_binding(lock, "service", "l9.binding/python-gate-node@2")
+    with pytest.raises(SemanticCompilerError):
+        check_target_binding(lock, "dependency", shs.BINDING)
 
 
 def test_no_other_kind_carries_the_two_sections():

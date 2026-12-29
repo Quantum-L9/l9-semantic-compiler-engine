@@ -318,6 +318,7 @@ def write_service(
     edit_topology: Edit | None = None,
     edit_repository: Edit | None = None,
     source: str = SOURCE,
+    more_source: Callable[[Path], None] | None = None,
 ) -> Path:
     """Write and lock the service at *root*; every edit runs before any digest is taken."""
     document = document or behavior()
@@ -334,6 +335,8 @@ def write_service(
         _dump(root / path, {"id": contract, "statement": "Synthetic."})
     (root / f"src/{PACKAGE}").mkdir(parents=True)
     (root / ADAPTERS).write_text(source)
+    if more_source is not None:
+        more_source(root)
     declared = topology(ref, "sha256:" + hashlib.sha256(raw).hexdigest())
     if edit_topology is not None:
         edit_topology(declared)
@@ -463,3 +466,148 @@ def composes(t: dict[str, Any]) -> None:
 def pins(r: dict[str, Any]) -> None:
     r["packaging"]["runtime_dependencies"] += [PIN]
     del r["node_runtime"]["objects"][1]
+
+
+# ── its conformance cases ────────────────────────────────────────────────────
+
+LAWS = {
+    "ORDER-SIGN-IN-001": "Nobody orders without a valid session.",
+    "ORDER-PRICE-001": "An order costs what the pricing product says.",
+}
+INVARIANTS_REF = "example.conformance/order-invariants@1"
+CASES_REF = "example.conformance/order-cases@1"
+CALLS = """\
+\"\"\"The service's operation, called in-process with a reference access port. Synthetic.\"\"\"
+
+import asyncio
+from typing import Any
+
+from .adapter_1 import Adapter
+from .adapters import Access
+from .behavior_order import behavior_order
+
+
+def order(request: Any) -> dict[str, Any]:
+    ports = {"example.port/access": Access("open sesame"), "example.port/pricing": Adapter()}
+    answer = asyncio.run(behavior_order(request=request, ports=ports))
+    return {"outcome": answer.outcome, "value": answer.value}
+"""
+
+
+def _conformance_case(
+    case_id: str, law: str, session: str, checks: dict[str, Any]
+) -> dict[str, Any]:
+    request = {"session": session, "region": "north", "units": 2}
+    return {
+        "id": case_id,
+        "disposition": "executable",
+        "source_law_refs": [law],
+        "given": {"steps": []},
+        "when": {
+            "mode": "sequence",
+            "steps": [{"id": "ask", "operation": "order", "request": request}],
+        },
+        "expect": {
+            "observations": [],
+            "assertions": [
+                {
+                    "id": f"a{n}",
+                    "law_ref": law,
+                    "target": {"kind": "step", "ref": "ask", "path": path},
+                    "predicate": "equals",
+                    "operand": operand,
+                }
+                for n, (path, operand) in enumerate(checks.items())
+            ],
+        },
+        "provenance": {"derived_from": "owner_authored_case"},
+    }
+
+
+def _write_conformance(root: Path) -> None:
+    (root / f"src/{PACKAGE}/calls.py").write_text(CALLS)
+    _dump(
+        root / "conformance/invariants.yaml",
+        {
+            "revision": "example.order/invariants@v1",
+            "invariants": [
+                {"id": i, "statement": s, "verification_class": "fixture_replay"}
+                for i, s in LAWS.items()
+            ],
+        },
+    )
+    raw = (root / "conformance/invariants.yaml").read_bytes()
+    _dump(
+        root / "conformance/cases.yaml",
+        {
+            "schema": "l9.fixture-ir/v1",
+            "local_call_surfaces": {"order": f"{PACKAGE}.calls:order"},
+            "law_index": [
+                {
+                    "law_ref": law,
+                    "law_kind": "product_invariant",
+                    "statement": statement,
+                    "verification_class": "fixture_replay",
+                    "source": {
+                        "artifact": INVARIANTS_REF,
+                        "revision": "example.order/invariants@v1",
+                        "digest": "sha256:" + hashlib.sha256(raw).hexdigest(),
+                    },
+                }
+                for law, statement in LAWS.items()
+            ],
+            "fixture_cases": [
+                _conformance_case(
+                    "order.refuses_a_stranger",
+                    "ORDER-SIGN-IN-001",
+                    "guess",
+                    {"outcome": "closed", "value.reason": "closed"},
+                ),
+                _conformance_case(
+                    "order.costs_the_quoted_price",
+                    "ORDER-PRICE-001",
+                    "open sesame",
+                    {"outcome": "ordered", "value.minor": 3},
+                ),
+            ],
+            "unresolved": [],
+        },
+    )
+
+
+def write_conforming_service(root: Path, authority: Path, **edits: Any) -> Path:
+    """The composed service with two conformance cases, called through its own ``calls`` module."""
+    edit_topology = edits.pop("edit_topology", None)
+
+    def declares(t: dict[str, Any]) -> None:
+        composes(t)
+        raw = (root / "conformance/cases.yaml").read_bytes()
+        t["conformance"]["fixture_case_refs"] = [
+            {"ref": CASES_REF, "digest": "sha256:" + hashlib.sha256(raw).hexdigest()}
+        ]
+        if edit_topology is not None:
+            edit_topology(t)
+
+    def locates(r: dict[str, Any]) -> None:
+        pins(r)
+        r["source_surfaces"]["authoritative"]["conformance"] = [
+            {
+                "path": "conformance/invariants.yaml",
+                "semantic_role": "invariant_catalog",
+                "coordinate": INVARIANTS_REF,
+            },
+            {
+                "path": "conformance/cases.yaml",
+                "semantic_role": "conformance_fixture_cases",
+                "coordinate": CASES_REF,
+            },
+        ]
+
+    return write_service(
+        root,
+        authority,
+        edit_topology=declares,
+        edit_repository=locates,
+        more_source=_write_conformance,
+        **edits,
+    )
