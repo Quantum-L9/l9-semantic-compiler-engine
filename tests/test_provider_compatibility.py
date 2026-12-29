@@ -265,6 +265,16 @@ def test_the_recorded_canonical_set_matches_the_authority_revision():
 # ---------------------------------------------------------------------------
 
 
+def _split(read, added):
+    """What the evaluator reads, without and only the entries *added* names."""
+    if not added:
+        return read, {}
+    return (
+        {ref: entry for ref, entry in read.items() if ref not in added},
+        {ref: entry for ref, entry in read.items() if ref in added},
+    )
+
+
 def test_the_read_catalogs_are_identical_at_the_pin_and_at_v3_47_0():
     # Neither catalog is byte-identical to v3.47.0 at the current pin, so the claim is about what
     # the evaluator reads from each, compared against the preserved v3.47.0 bytes.
@@ -291,7 +301,13 @@ def test_the_read_catalogs_are_identical_at_the_pin_and_at_v3_47_0():
         assert entry["blob_sha"] != canonical_blob, name
         at_v3_47 = reader(_load(replay))
         at_pin = reader(_load(ROOT / entry["path"]))
-        assert at_v3_47 and at_pin == at_v3_47, name
+        # v3.66.0 (docs/adr/0026) adds one provider binding and changes none.
+        added = (
+            {"l9.binding/provider/postgresql@1"} if name.startswith("bind") else set()
+        )
+        kept, new = _split(at_pin, added)
+        assert set(new) == added, name
+        assert at_v3_47 and kept == at_v3_47, name
 
 
 # ---------------------------------------------------------------------------
