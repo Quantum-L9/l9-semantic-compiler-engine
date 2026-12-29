@@ -112,6 +112,8 @@ REPO_TEST_SLOW += tests/test_json_schema_2_bounds.py
 REPO_TEST_SLOW += tests/test_consumed_packages.py
 # Expense, 14 s: admitted generated behavior: products built end to end without a gate.
 REPO_TEST_SLOW += tests/test_admitted_behavior_route.py
+# Expense, 20 s: a synthetic HTTP service compiled once per case, imported and asked; its boundary and its fixed HTTP side are in tests/test_http_service_runtime.py.
+REPO_TEST_SLOW += tests/test_http_service_package.py
 # Expense, 20 s: target-binding selection through the four build commands: one product compile per refusal.
 REPO_TEST_SLOW += tests/test_named_target_binding.py
 # Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
@@ -255,6 +257,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_hardening.py \
 		tests/test_harness_data_files.py \
 		tests/test_harness_surface_v2_data_files.py \
+		tests/test_http_service_runtime.py \
 		tests/test_incremental.py \
 		tests/test_json_schema_2_candidate.py \
 		tests/test_law_ir_document.py \

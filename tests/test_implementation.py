@@ -890,7 +890,7 @@ def test_produced_ir_that_violates_its_contract_is_refused_without_a_receipt(
     product = compile_product(**args)
     # Inject a producer fault past admission: the emitted forbidden list now names an interface
     # action. Post-production validation must refuse it before any receipt exists.
-    monkeypatch.setattr(stage14, "_admit_interfaces", lambda manifest: None)
+    monkeypatch.setattr(stage14, "_admit_interfaces", lambda manifest, **_: None)
     monkeypatch.setattr(stage14, "manifest_forbidden", lambda manifest: ["state.get"])
     with pytest.raises(StructuralValidationFailed):
         compile_implementation(

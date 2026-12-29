@@ -44,7 +44,7 @@ from __future__ import annotations
 import ast
 import re
 import unicodedata
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -76,6 +76,7 @@ from .implementation import (
     GENERATED_BEHAVIOR_MAP,
     IMPLEMENTATION_IR_V2_SCHEMA,
     IMPLEMENTATION_IR_V3_SCHEMA,
+    IMPLEMENTATION_IR_V4_SCHEMA,
     PUBLIC_PROGRAMMATIC_SURFACES,
     PUBLIC_SURFACE_KEYS,
     binding_consumes_ir_v3,
@@ -176,6 +177,25 @@ def applies(binding: Mapping[str, Any] | None) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class PackageHost:
+    """What a target binding other than a dependency package puts around the same generated behavior.
+
+    Everything else of the emission is shared: distribution, bound references, behavior modules, carried
+    documents and the record. ``python_http_service`` is the one host.
+    """
+
+    admit: Callable[[Mapping[str, Any], Mapping[str, Any]], None]
+    # (binding, admission) -> the ecosystem resolution of a binding that declares no ``selection``.
+    ecosystem: Callable[[Mapping[str, Any], str], Mapping[str, Any]]
+    # The payload of the shared lowering, completed.
+    complete: Callable[[dict[str, Any]], dict[str, Any]]
+    # The modules it adds to the import package, by name.
+    module_names: tuple[str, ...]
+    # (path, target name, target payload, bytes) of every module that is not a behavior.
+    modules: Callable[[Mapping[str, Any]], list[tuple[str, str, Any, bytes]]]
+
+
 def _admit(ir: Mapping[str, Any], binding: Mapping[str, Any]) -> None:
     if not applies(binding):
         raise LoweringUnavailable(
@@ -247,9 +267,9 @@ def _admit(ir: Mapping[str, Any], binding: Mapping[str, Any]) -> None:
 
 def _surfaces(ir: Mapping[str, Any]) -> list[dict[str, str]]:
     """The IR's public programmatic surfaces, exactly; refused unless declared and well formed."""
-    # Only l9.implementation-ir/v3 admits a behavior_contract_ref in an entry.
+    # l9.implementation-ir/v3 and v4 admit a behavior_contract_ref in an entry.
     admitted = [set(PUBLIC_SURFACE_KEYS)]
-    if ir.get("schema") == IMPLEMENTATION_IR_V3_SCHEMA:
+    if ir.get("schema") in (IMPLEMENTATION_IR_V3_SCHEMA, IMPLEMENTATION_IR_V4_SCHEMA):
         admitted.append({*PUBLIC_SURFACE_KEYS, BEHAVIOR_CONTRACT_REF})
     declared = (ir.get("interfaces") or {}).get(PUBLIC_PROGRAMMATIC_SURFACES)
     if not isinstance(declared, list) or not declared:
@@ -297,8 +317,9 @@ def _distribution(
     repository: Mapping[str, Any],
     selection: Mapping[str, Any] | None,
     admission: str,
+    host: PackageHost | None = None,
 ) -> dict[str, Any]:
-    if (
+    if host is None and (
         not isinstance(selection, Mapping)
         or selection.get("result") != SELECTED
         or selection.get("binding") != binding.get("id")
@@ -311,7 +332,11 @@ def _distribution(
         repository=repository,
         binding_catalog=binding_catalog,
         # None unless the binding's own python_ecosystem predicate resolved (never inferred here).
-        ecosystem_resolution=ecosystem_resolution(selection, admission=admission),
+        ecosystem_resolution=(
+            ecosystem_resolution(selection, admission=admission)
+            if host is None
+            else host.ecosystem(binding, admission)
+        ),
     )
     if plan.get("status") != RESOLVED:
         raise UnsatisfiedPrecondition(
@@ -346,7 +371,7 @@ def package_directory(package: str, package_dir: Mapping[str, str]) -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _layout_module(path: str, layout: Mapping[str, Any]) -> str | None:
+def layout_module(path: str, layout: Mapping[str, Any]) -> str | None:
     """The module *path* is inside the declared package layout, or None when it ships nowhere.
 
     Read from the declared layout alone: the installable artifact ships exactly the declared
@@ -399,7 +424,7 @@ def _bound_reference(
             },
         )
     path, symbol = split_coordinate(coordinate)
-    module = _layout_module(path, layout)
+    module = layout_module(path, layout)
     if module is None:
         # A bound implementation outside the declared packages would not be in the installable
         # artifact this binding realizes.
@@ -569,20 +594,16 @@ def _ids_read_as(name: str, ir: Mapping[str, Any]) -> set[str]:
     }
 
 
-def _generated_behaviors(
+def _require_exportable(
+    ids: Sequence[str],
     ir: Mapping[str, Any],
-    documents: Mapping[str, Any],
     *,
+    generated: Collection[str],
     layout: Mapping[str, Any],
     import_package: str,
-    repository: Mapping[str, Any],
-    repo_root: Path,
-) -> list[dict[str, Any]]:
-    """Every public surface with a behavior contract: its module, its export and its ports."""
-    described, modules = lower_surface_behaviors(ir, documents)
-    if not described:
-        return []
-    ids = list(described)
+    directory: Path,
+) -> None:
+    """Refuse surface ids that Python cannot export from the import package under exactly that name."""
     misread = misread_names(ids)
     if misread:
         raise LoweringUnavailable(
@@ -607,8 +628,6 @@ def _generated_behaviors(
             "a generated public surface is exported by its id, and this id is no Python identifier",
             diagnostics={"rule": SURFACE_ID_RULE, "surfaces": unusable},
         )
-    directory = package_directory(import_package, layout["package_dir"])
-    generated = {described[i]["module"] for i in ids}
     prefix = f"{import_package}."
     taken = {
         _SURFACES_NAME,
@@ -621,7 +640,7 @@ def _generated_behaviors(
             for p in layout["packages"]
             if p.startswith(prefix)
         ),
-        *_importable_names(repo_root / directory),
+        *_importable_names(directory),
     }
     colliding = [i for i in ids if i in taken or (i[:2] == i[-2:] == "__")]
     if colliding:
@@ -629,6 +648,35 @@ def _generated_behaviors(
             "a generated public surface has the name of another member of the import package",
             diagnostics={"package": import_package, "surfaces": colliding},
         )
+
+
+def _generated_behaviors(
+    ir: Mapping[str, Any],
+    documents: Mapping[str, Any],
+    *,
+    layout: Mapping[str, Any],
+    import_package: str,
+    repository: Mapping[str, Any],
+    repo_root: Path,
+    host: PackageHost | None = None,
+) -> list[dict[str, Any]]:
+    """Every public surface with a behavior contract: its module, its export and its ports."""
+    described, modules = lower_surface_behaviors(ir, documents)
+    if not described:
+        return []
+    directory = package_directory(import_package, layout["package_dir"])
+    generated = {described[i]["module"] for i in described}
+    if host is None:
+        _require_exportable(
+            list(described),
+            ir,
+            generated=generated,
+            layout=layout,
+            import_package=import_package,
+            directory=repo_root / directory,
+        )
+    else:
+        generated |= set(host.module_names)
     replacing = _replacing_files(repo_root / directory, generated)
     if replacing:
         raise AmbiguousSemantics(
@@ -685,6 +733,7 @@ def lower_python_dependency(
     ir_digest: str,
     compiler_version: str,
     behavior_contracts: Mapping[str, Any] | None = None,
+    host: PackageHost | None = None,
 ) -> dict[str, Any]:
     """The structured payload of one dependency package; refuses anything undetermined.
 
@@ -696,7 +745,7 @@ def lower_python_dependency(
     that outcome was evaluated from; the caller states it, this pass never assumes it.
     *behavior_contracts* are the resolved documents by ref, for a binding that maps generated behavior.
     """
-    _admit(ir, binding)
+    (_admit if host is None else host.admit)(ir, binding)
     surfaces = _surfaces(ir)
     plan = _distribution(
         binding,
@@ -704,6 +753,7 @@ def lower_python_dependency(
         repository=repository,
         selection=selection,
         admission=admission,
+        host=host,
     )
     layout = plan["fields"]["package_layout"]["value"]
     import_package = (repository.get("packaging") or {}).get("import_package")
@@ -732,8 +782,9 @@ def lower_python_dependency(
         import_package=import_package,
         repository=repository,
         repo_root=repo_root,
+        host=host,
     )
-    return {
+    payload = {
         "product_ref": ir["subject"]["product_ref"],
         "binding_ref": binding["id"],
         "authority_revision": ir["authority"]["authority_revision"],
@@ -771,6 +822,7 @@ def lower_python_dependency(
             else {}
         ),
     }
+    return payload if host is None else host.complete(payload)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -920,7 +972,10 @@ def _residual(
     bound = [{"kind": RESIDUAL_BOUND, **entry} for entry in payload["bound"]]
     closure = bound_import_closure(
         repo_root,
-        [entry["implementation_ref"] for entry in payload["bound"]],
+        [
+            *(entry["implementation_ref"] for entry in payload["bound"]),
+            *payload.get("entrypoint_seeds", ()),
+        ],
         implementation_roots=(),
         layout=PackageLayout(
             {
@@ -935,7 +990,7 @@ def _residual(
         {
             "kind": RESIDUAL_IMPORTED,
             "path": path,
-            "module": _layout_module(path, layout),
+            "module": layout_module(path, layout),
         }
         for path in closure.files
         if path not in named
@@ -949,7 +1004,7 @@ def _unresolved_realizations(payload: Mapping[str, Any]) -> list[dict[str, Any]]
         {"source": "binding_selection", **dict(entry)}
         for key in ("carried", "unresolved_realizations")
         for entry in selection.get(key) or []
-    ]
+    ] + [dict(entry) for entry in payload.get("host_unresolved", ())]
     predicates = [
         {"source": "binding_selection", "predicate": name, **dict(record)}
         for name, record in (selection.get("predicates") or {}).items()
@@ -982,6 +1037,7 @@ def emit_python_dependency_package(
     ir_digest: str,
     compiler_version: str,
     behavior_contracts: Mapping[str, Any] | None = None,
+    host: PackageHost | None = None,
 ) -> DependencyPackage:
     """Lower and render one dependency package: its artifacts, residual seams and record.
 
@@ -999,6 +1055,7 @@ def emit_python_dependency_package(
         ir_digest=ir_digest,
         compiler_version=compiler_version,
         behavior_contracts=behavior_contracts,
+        host=host,
     )
     binding_ref = payload["binding_ref"]
     product_ref = str(payload["product_ref"])
@@ -1010,11 +1067,18 @@ def emit_python_dependency_package(
         (
             f"{binding_ref}#{path}",
             path,
-            target(PYTHON_DEPENDENCY_TARGET, body, (binding_ref,)),
-            render_python_dependency(body),
+            target(kind, body, (binding_ref,)),
+            content,
             binding_ref,
         )
-        for path, body in dependency_modules(payload)
+        for path, kind, body, content in (
+            [
+                (p, PYTHON_DEPENDENCY_TARGET, b, render_python_dependency(b))
+                for p, b in dependency_modules(payload)
+            ]
+            if host is None
+            else host.modules(payload)
+        )
     ]
     behaviors = payload.get("behaviors") or []
     planned += [
@@ -1044,7 +1108,8 @@ def emit_python_dependency_package(
     ]
     held = [
         path
-        for _, path, _, content, _ in planned[1:]
+        for _, path, _, content, _ in planned
+        if path != payload["surface_path"]
         if (repo_root / path).exists()
         and not (
             (repo_root / path).is_file() and (repo_root / path).read_bytes() == content

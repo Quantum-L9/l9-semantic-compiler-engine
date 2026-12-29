@@ -669,7 +669,7 @@ def test_the_ir_contract_is_read_from_the_bindings_own_rule(monkeypatch):
         "l9.binding/python-dependency-package@2": (False, True),
         # v3.64.0: a Website, whose realization the catalog states as unknown.
         "l9.binding/astro-static-website@1": (True, False),
-        # v3.66.0: a Service. It consumes ImplementationIR v4, which nothing emits yet.
+        # v3.66.0: a Service. It consumes ImplementationIR v4 (docs/adr/0030).
         "l9.binding/python-http-service@1": (False, False),
         # v3.67.0: a Website whose source passes/static_site.py emits.
         "l9.binding/astro-static-website@2": (True, False),
@@ -683,7 +683,9 @@ def test_the_ir_contract_is_read_from_the_bindings_own_rule(monkeypatch):
             "semantics.lock.yaml", target_binding=binding
         )
         assert (authority.emits_v2, authority.emits_v3) == (v2, v3), binding
-        assert authority.admits_consumer_owned_root is (v2 or v3), binding
+        v4 = binding == "l9.binding/python-http-service@1"
+        assert authority.emits_v4 is v4, binding
+        assert authority.admits_consumer_owned_root is (v2 or v3 or v4), binding
         assert authority.revision == default.revision
     # A binding the catalog does not hold declares nothing: lowering refuses it by its own rule.
     assert not implementation_authority(

@@ -76,6 +76,7 @@ import yaml
 from ..engine.canonical import digest, digest_bytes
 from ..engine.errors import (
     InvalidRequest,
+    LoweringUnavailable,
     OutputPathForbidden,
     SemanticCompilerError,
     TargetBindingMissing,
@@ -99,6 +100,7 @@ from ..passes.driver_factory import (
 from ..passes.fixture_lowering import FIXTURE_IR_SCHEMA_V2, FIXTURE_IR_V2_KEY
 from ..passes.harness_surface import HARNESS_SURFACE_SCHEMA_V2
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
+from ..passes.python_http_service import applies as http_service_applies
 from . import compiler as _compiler
 from .compiler import (
     ImplementationBuild,
@@ -406,6 +408,7 @@ def check_target_binding(
 
     * a non-node kind with no applicable binding in the pinned catalog: the
       ``UNRESOLVED_REFERENCE`` of :func:`..passes.binding_selection.select_target_binding`;
+    * a binding whose package no closure is written for: ``LOWERING_UNAVAILABLE`` (docs/adr/0030);
     * several applicable bindings are not refused here: an explicit binding names one of them;
     * an explicit binding whose ``applies_to.product_kind`` is another kind:
       ``TARGET_CAPABILITY_INSUFFICIENT``; it is never silently used;
@@ -420,6 +423,16 @@ def check_target_binding(
         if candidate is None
         else candidate.authority
     )
+    if http_service_applies(authority.binding(target_binding)):
+        raise LoweringUnavailable(
+            "no conformance closure is written for the package of this target binding yet",
+            diagnostics={
+                "field": "--target-binding",
+                "product_kind": kind,
+                "binding_ref": target_binding,
+                "revision": authority.revision,
+            },
+        )
     if kind != NODE_KIND and not applicable_bindings(authority, kind):
         # No candidate at all: the frozen UNRESOLVED_REFERENCE. Several candidates are not a
         # refusal here: the caller named one, and uniqueness only matters when it did not.

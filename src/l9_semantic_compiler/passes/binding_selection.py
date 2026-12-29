@@ -110,20 +110,16 @@ def product_target_binding(
     Whether two other bindings fit together is left to the chosen one's own predicate at Stage 15, and an
     explicit binding the catalog does not hold to the stage that uses it.
     """
-    chosen = (
-        select_target_binding(authority, product_kind)
-        if explicit is None
-        else {"binding": explicit, "selection": "explicit"}
-    )
     try:
         refs = named_target_bindings(authority, named)
     except TargetBindingMissing:
-        if not applicable_bindings(authority, product_kind):
+        if explicit is None or not applicable_bindings(authority, product_kind):
             select_target_binding(authority, product_kind)
         raise
-    if not any(_named_only(authority, ref) for ref in (*refs, chosen["binding"])):
-        return chosen
-    if explicit is None and len(refs) == 1:
+    if explicit is not None:
+        chosen: dict[str, Any] = {"binding": explicit, "selection": "explicit"}
+    elif len(refs) == 1 and _named_only(authority, refs[0]):
+        # A kind whose every binding is named-only has no applicable one to select.
         chosen = {
             "binding": refs[0],
             "selection": "named_by_the_product",
@@ -131,6 +127,10 @@ def product_target_binding(
             "catalog_revision": authority.revision,
             "candidates": refs,
         }
+    else:
+        chosen = select_target_binding(authority, product_kind)
+    if not any(_named_only(authority, ref) for ref in (*refs, chosen["binding"])):
+        return chosen
     if refs and refs != [chosen["binding"]]:
         diagnostics: dict[str, Any] = {
             "field": "build.target_binding_refs",
@@ -190,6 +190,18 @@ def select_target_binding(
                 f"@{admitted['revision'][:8]} ({admitted['release']}), after this lock's revision"
             )
             diagnostics["admitted_since"] = dict(admitted)
+        by_name = sorted(
+            str(entry["id"])
+            for entry in authority.binding_catalog.get("bindings") or []
+            if NAMED_ONLY_RULE in (entry.get("rules") or ())
+            and (entry.get("applies_to") or {}).get("product_kind") == product_kind
+        )
+        if by_name:
+            message += (
+                " that is chosen for a product that names none; name one of "
+                f"{', '.join(by_name)} in build.target_binding_refs"
+            )
+            diagnostics["chosen_only_by_name"] = by_name
         raise UnresolvedReference(message, diagnostics=diagnostics)
     if len(refs) > 1:
         raise AmbiguousSemantics(

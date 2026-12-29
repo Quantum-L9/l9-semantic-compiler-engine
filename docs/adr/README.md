@@ -30,3 +30,4 @@
 | [0027](0027-stage-result-not-applicable.md) | The stage result `not_applicable` | Proposed |
 | [0028](0028-authority-pin-v3.67.0.md) | Authority pin at Semantic Foundation v3.67.0 | Proposed |
 | [0029](0029-a-behavior-decides-a-workflow-guard.md) | A named behavior decides a workflow guard, and a package carries the behaviors it attests | Proposed |
+| [0030](0030-the-http-service-binding.md) | The HTTP service binding and ImplementationIR v4 | Proposed |

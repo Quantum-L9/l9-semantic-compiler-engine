@@ -10,9 +10,9 @@ from the real git objects of both revisions, as the earlier moves are.
   historical replay. The pin has since moved on to 4926bd02 (v3.67.0, tests/test_authority_pin_move_v3_67.py),
   which changes one of them, kept under authority/replay/6f4ab2cf/. Mixed and stale revisions are refused.
 * the delta: of the catalogs bd9cf664 pinned, four change; the two that list entries only gain them.
-* the first pin: ImplementationIR v4, which no earlier revision resolves and nothing emits yet.
-* what the release admits and this compiler does not lower is refused by name: a service's target binding and
-  an adapter composition.
+* the first pin: ImplementationIR v4, which no earlier revision resolves.
+* a service's target binding is never the implied choice, and an adapter composition, which this compiler does
+  not lower, is refused by name.
 """
 
 from __future__ import annotations
@@ -271,7 +271,7 @@ def test_no_replay_revision_resolves_the_contract_first_pinned_here():
         assert _FIRST_PINNED_BY_ADR_0026.isdisjoint(pins), revision
 
 
-# ── admitted, and not lowered here yet ───────────────────────────────────────
+# ── admitted, and chosen or lowered only on terms ───────────────────────────────────────────────────────────────────
 
 
 def test_a_service_binding_is_admitted_and_never_the_implied_choice():

@@ -87,12 +87,16 @@ from ..passes.implementation import (
     IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT,
     IMPLEMENTATION_IR_V3_SCHEMA,
     IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT,
+    IMPLEMENTATION_IR_V4_SCHEMA,
+    IMPLEMENTATION_IR_V4_SCHEMA_ARTIFACT,
     STAGE,
     V3_RULE_CHECKS,
+    V4_RULE_CHECKS,
     ImplementationAuthority,
     bind_behavior_contracts,
     binding_consumes_ir_v2,
     binding_consumes_ir_v3,
+    binding_consumes_ir_v4,
     binding_generates_behavior,
     implementation_ir_violations,
     lower_implementation_ir,
@@ -180,6 +184,8 @@ from ..passes.python_dependency import (
     emit_python_dependency_package,
 )
 from ..passes.python_dependency import applies as python_dependency_applies
+from ..passes.python_http_service import applies as http_service_applies
+from ..passes.python_http_service import http_service_host
 from ..passes.python_node import PYTHON_TARGET, lower_python_node, node_modules
 from ..passes.realization_closure import compile_realization_closure
 from ..passes.repository_operations import PYPROJECT_BINDING, lower_pyproject
@@ -638,6 +644,12 @@ _CONSUMED_PACKAGES = "consumed_packages"
 # ProductManifest sections carried exactly when the source topology declares them
 # (product_manifest.schema.yaml, v3.29.0).
 _MANIFEST_DECLARED_SECTIONS = ("interfaces", "effects")
+# The sections a product of a kind that requires an authentication contract carries as well: Stage 14 and
+# the service binding read ``security.authentication_contract_refs`` and the declared health and readiness
+# contracts from the manifest (docs/adr/0030). The manifest of every other kind is unchanged, and so is a
+# replay at a revision without the ImplementationIR v4 that carries them.
+_SIGN_IN_KIND_REQUIREMENT = "declared_authentication_contract"
+_MANIFEST_SERVICE_SECTIONS = ("security", "runtime")
 _IMPLEMENTATION_AUTHORITY_CATALOGS = (
     _BINDING_CATALOG,
     _IMPLEMENTATION_IR_SCHEMA_CATALOG,
@@ -886,7 +898,7 @@ def _missing_kind_declarations(kind_requires: set[str], topology: dict) -> list[
         _str_list(modes) and modes
     ):
         missing.append("consumption.public_entry_modes")
-    if "declared_authentication_contract" in kind_requires:
+    if _SIGN_IN_KIND_REQUIREMENT in kind_requires:
         refs = _ref_set(declared("security", "authentication_contract_refs"))
         named = {
             ref
@@ -2576,6 +2588,8 @@ def _behavior_catalogs(topology: dict, binding_catalog: Any) -> set[str]:
     names = {_BEHAVIOR_CONTRACT_SCHEMA_CATALOG} if entries else set()
     if any(map(binding_consumes_ir_v3, entries)):
         names.add(_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG)
+    if any(map(binding_consumes_ir_v4, entries)):
+        names.add(_IMPLEMENTATION_IR_V4_SCHEMA_CATALOG)
     return names
 
 
@@ -3806,7 +3820,19 @@ def compile_product(
         # consequential-operation idempotency only from here.
         **{
             section: t[section]
-            for section in _MANIFEST_DECLARED_SECTIONS
+            for section in (
+                *_MANIFEST_DECLARED_SECTIONS,
+                *(
+                    _MANIFEST_SERVICE_SECTIONS
+                    if _SIGN_IN_KIND_REQUIREMENT in kind_requires
+                    and _IMPLEMENTATION_IR_V4_SCHEMA_CATALOG
+                    in (
+                        _catalog_pins_for_revision(_lock_source_revision(lock) or "")
+                        or ()
+                    )
+                    else ()
+                ),
+            )
             if section in t
         },
         "relationships": t.get("relationships", {}),
@@ -4143,6 +4169,26 @@ def _require_schema(
         )
 
 
+# The ImplementationIR contracts a binding with generated behavior may name: which binding names it, its
+# catalog, its artifact id, its schema const and the rules this compiler checks.
+_IMPLEMENTATION_CONTRACTS: tuple[tuple[Any, ...], ...] = (
+    (
+        binding_consumes_ir_v3,
+        _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG,
+        IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT,
+        IMPLEMENTATION_IR_V3_SCHEMA,
+        V3_RULE_CHECKS,
+    ),
+    (
+        binding_consumes_ir_v4,
+        _IMPLEMENTATION_IR_V4_SCHEMA_CATALOG,
+        IMPLEMENTATION_IR_V4_SCHEMA_ARTIFACT,
+        IMPLEMENTATION_IR_V4_SCHEMA,
+        V4_RULE_CHECKS,
+    ),
+)
+
+
 def _behavior_authority(
     authority: ImplementationAuthority,
     pinned: Callable[[str], dict | None],
@@ -4154,9 +4200,17 @@ def _behavior_authority(
     another ImplementationIR contract than its rules name, and never without its behavior schema.
     """
     wanted = {_BEHAVIOR_CONTRACT_SCHEMA_CATALOG}
-    v3 = binding_consumes_ir_v3(authority.binding(target_binding))
-    if v3:
-        wanted.add(_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG)
+    binding = authority.binding(target_binding)
+    contract_of = next(
+        (
+            contract
+            for consumes, *contract in _IMPLEMENTATION_CONTRACTS
+            if consumes(binding)
+        ),
+        None,
+    )
+    if contract_of is not None:
+        wanted.add(contract_of[0])
     documents = {name: pinned(name) for name in sorted(wanted)}
     missing = [name for name, document in documents.items() if document is None]
     if missing:
@@ -4178,14 +4232,10 @@ def _behavior_authority(
         IMPLEMENTED_RULES,
     )
     require_behavior_binding(authority.binding(PYTHON_BEHAVIOR_BINDING))
-    if v3:
-        contract = documents[_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG] or {}
-        _require_schema(
-            contract,
-            IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT,
-            IMPLEMENTATION_IR_V3_SCHEMA,
-            V3_RULE_CHECKS,
-        )
+    if contract_of is not None:
+        catalog, artifact, const, checks = contract_of
+        contract = documents[catalog] or {}
+        _require_schema(contract, artifact, const, checks)
         authority = replace(authority, schema=contract)
     return replace(authority, behavior_schema=schema)
 
@@ -4565,7 +4615,9 @@ def compile_implementation(
     contract = _IMPLEMENTATION_IR_SCHEMA_CATALOG
     if candidate is None and authority.carries_public_surfaces:
         contract = (
-            _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG
+            _IMPLEMENTATION_IR_V4_SCHEMA_CATALOG
+            if authority.emits_v4
+            else _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG
             if authority.emits_v3
             else _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG
         )
@@ -4717,6 +4769,7 @@ def refuse_pending_admission(
         IMPLEMENTATION_IR_SCHEMA,
         IMPLEMENTATION_IR_V2_SCHEMA,
         IMPLEMENTATION_IR_V3_SCHEMA,
+        IMPLEMENTATION_IR_V4_SCHEMA,
     )
     if schema not in accepted or "pending_admission" in governing:
         raise UnsatisfiedPrecondition(
@@ -5448,6 +5501,15 @@ def compile_package(
             ir_digest=ir_digest,
             compiler_version=SemanticCompiler.version,
             behavior_contracts=authority.behavior_contracts,
+            host=http_service_host(
+                ir,
+                binding=binding,
+                manifest=product.product_manifest,
+                repository=repository,
+                repo_root=repo_root,
+            )
+            if http_service_applies(binding)
+            else None,
         )
     record = normalize(copy.deepcopy(dict(package.record)))
     product_ref = str(ir["subject"]["product_ref"])

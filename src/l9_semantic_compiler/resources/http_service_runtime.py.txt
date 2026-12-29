@@ -1,0 +1,192 @@
+"""The HTTP side of a service that l9.binding/python-http-service@1 generates.
+
+These bytes are the same in every service: what differs is the tables ``http_service.py`` passes in.
+It states no product rule and no authentication. A route calls one generated behavior and answers
+with the outcome's value. Standard library only. Do not edit: regenerate.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from importlib.metadata import version
+from typing import Any
+
+Message = dict[str, Any]
+Receive = Callable[[], Awaitable[Message]]
+Send = Callable[[Message], Awaitable[None]]
+
+HEALTH_PATH = "/health"
+READY_PATH = "/ready"
+MAX_BODY_BYTES = 1048576
+
+
+def _not_json(constant: str) -> Any:
+    raise ValueError(constant)
+
+
+def _json(value: Any) -> bytes:
+    text = json.dumps(value, allow_nan=False, separators=(",", ":"))
+    return text.encode("ascii")
+
+
+async def _body(receive: Receive) -> bytes | None:
+    """The whole body, or None when the client left before it was complete.
+
+    One byte more than the limit is enough to know that the body is too large.
+    """
+    body = b""
+    while True:
+        message = await receive()
+        if message["type"] == "http.disconnect":
+            return None
+        part: bytes = message.get("body", b"")
+        body += part
+        if len(body) > MAX_BODY_BYTES or not message.get("more_body", False):
+            return body
+
+
+class Application:
+    """One ASGI application: a route for each surface, health, readiness and the lifespan."""
+
+    def __init__(
+        self,
+        *,
+        surfaces: Mapping[str, Callable[..., Awaitable[Any]]],
+        ports: Mapping[str, Any],
+        statuses: Mapping[str, int],
+        identity: Mapping[str, str],
+        startup: Sequence[Any],
+    ) -> None:
+        self._surfaces = surfaces
+        self._ports = ports
+        self._statuses = statuses
+        self._identity = identity
+        self._startup = startup
+        self._ready = not startup
+
+    async def __call__(self, scope: Message, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+            await self._lifespan(receive, send)
+        elif scope["type"] == "http":
+            await self._http(scope, receive, send)
+        else:
+            raise RuntimeError(f"unsupported ASGI scope: {scope['type']}")
+
+    async def _http(self, scope: Message, receive: Receive, send: Send) -> None:
+        answer = await self._answer(scope, receive)
+        if answer is None:
+            return
+        status, body, allow = answer
+        headers = [
+            (b"content-type", b"application/json"),
+            (b"content-length", str(len(body)).encode("ascii")),
+        ]
+        if allow is not None:
+            headers.append((b"allow", allow))
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+
+    async def _answer(
+        self, scope: Message, receive: Receive
+    ) -> tuple[int, bytes, bytes | None] | None:
+        def refuse(
+            status: int, code: str, allow: bytes | None = None
+        ) -> tuple[int, bytes, bytes | None]:
+            return status, _json({"error": code}), allow
+
+        path, method = scope["path"], scope["method"]
+        if path in (HEALTH_PATH, READY_PATH):
+            if method != "GET":
+                return refuse(405, "method_not_allowed", b"GET")
+            if path == HEALTH_PATH:
+                return 200, _json(self._identity), None
+            return (200, _json({"ready": True}), None) if self._ready else refuse(503, "not_ready")
+        surface = self._surfaces.get(path[1:]) if path[:1] == "/" else None
+        if surface is None:
+            return refuse(404, "not_found")
+        if method != "POST":
+            return refuse(405, "method_not_allowed", b"POST")
+        media = [value for name, value in scope["headers"] if name.lower() == b"content-type"]
+        if len(media) != 1 or media[0].split(b";")[0].strip().lower() != b"application/json":
+            return refuse(415, "unsupported_media_type")
+        body = await _body(receive)
+        if body is None:
+            return None
+        if len(body) > MAX_BODY_BYTES:
+            return refuse(413, "body_too_large")
+        try:
+            request = json.loads(body.decode("utf-8"), parse_constant=_not_json)
+        except (ValueError, RecursionError):
+            return refuse(400, "body_is_not_json")
+        try:
+            outcome = await surface(request=request, ports=self._ports)
+            return self._statuses[outcome.outcome_class], _json(outcome.value), None
+        except Exception:
+            # Nothing of the failure is disclosed, and nothing is reported as a decided outcome.
+            return refuse(500, "internal")
+
+    async def _lifespan(self, receive: Receive, send: Send) -> None:
+        while True:
+            message = await receive()
+            if message["type"] == "lifespan.startup":
+                try:
+                    for item in self._startup:
+                        await item.startup()
+                except Exception:
+                    await send({"type": "lifespan.startup.failed", "message": "startup failed"})
+                    return
+                self._ready = True
+                await send({"type": "lifespan.startup.complete"})
+            elif message["type"] == "lifespan.shutdown":
+                self._ready = False
+                failed = False
+                for item in reversed(self._startup):
+                    try:
+                        await item.shutdown()
+                    except Exception:
+                        failed = True
+                if failed:
+                    await send({"type": "lifespan.shutdown.failed", "message": "shutdown failed"})
+                else:
+                    await send({"type": "lifespan.shutdown.complete"})
+                return
+
+
+def _require_methods(owner: str, given: Any, names: Sequence[str]) -> None:
+    missing = [name for name in names if not callable(getattr(given, name, None))]
+    if missing:
+        raise TypeError(f"{owner} has no {', '.join(missing)}")
+
+
+def compose(
+    *,
+    surfaces: Mapping[str, Callable[..., Awaitable[Any]]],
+    operations: Mapping[str, Sequence[str]],
+    statuses: Mapping[str, int],
+    product_ref: str,
+    runtime_identity_ref: str,
+    distribution: str,
+    ports: Mapping[str, Any],
+    startup: Sequence[Any],
+) -> Application:
+    """The application over exactly the port objects it needs, or TypeError before it exists."""
+    if set(ports) != set(operations):
+        missing = sorted(set(operations) - set(ports))
+        extra = sorted(set(ports) - set(operations))
+        raise TypeError(f"port objects differ: missing {missing}, not used {extra}")
+    for port_ref, names in operations.items():
+        _require_methods(port_ref, ports[port_ref], names)
+    for item in startup:
+        _require_methods(type(item).__name__, item, ("startup", "shutdown"))
+    return Application(
+        surfaces=surfaces,
+        ports=dict(ports),
+        statuses=statuses,
+        identity={
+            "product_ref": product_ref,
+            "runtime_identity_ref": runtime_identity_ref,
+            "version": version(distribution),
+        },
+        startup=tuple(startup),
+    )
