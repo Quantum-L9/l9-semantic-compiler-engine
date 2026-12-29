@@ -912,7 +912,12 @@ def dependency_modules(payload: Mapping[str, Any]) -> list[tuple[str, dict[str, 
     }
     if "behaviors" in payload:
         package["behaviors"] = [
-            {k: v for k, v in b.items() if k != "payload"} for b in payload["behaviors"]
+            {
+                k: v
+                for k, v in b.items()
+                if k not in ("payload", "contract", "behavior_contract_path")
+            }
+            for b in payload["behaviors"]
         ]
     return [(payload["surface_path"], {"module": _INIT, "package": package})]
 
