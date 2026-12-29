@@ -39,6 +39,8 @@
 # * v3.66.0 pin (Quantum-L9/.github@6f4ab2cf; docs/adr/0026): the catalog gains python-http-service@1, whose
 #   applies_to.product_kind is service, and provider/postgresql@1, whose technology no witness names. Neither
 #   applies here. No status moves.
+# * v3.67.0 pin (Quantum-L9/.github@4926bd02; docs/adr/0028): the catalog gains astro-static-website@2, whose
+#   applies_to.product_kind is website. It applies to no witness here. No status moves.
 schema: scu-2026-12.a4.expected-satisfaction/v1   # test-local shape, not canonical
 witnesses:
   W-STATE:

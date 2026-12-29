@@ -6,6 +6,9 @@ Proposed. Source: campaign WB-SCE-CANONICAL-REALIZATION-01, 2026-12-27. The bind
 `l9.binding/astro-static-website@2`, is a Foundation candidate (`Quantum-L9/.github` ADR-062) and is
 not admitted. It is read only under the ImplementationIR v2 pending-admission gate.
 
+Since 2026-12-29 the binding is admitted (Semantic Foundation v3.67.0) and a website needs no gate
+([ADR-0028](0028-authority-pin-v3.67.0.md)). The text below is as it was written.
+
 ## Context
 
 - A `website` product resolved to a ProductManifest and an ImplementationIR v2, and then stopped. No

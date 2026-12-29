@@ -95,9 +95,9 @@ def test_the_fixtures_are_the_foundation_candidate_bytes():
         for path in support.FIXTURES.rglob("*.*")
     }
     assert found == _BLOBS
-    # The admitted catalog holds the carried @2 (v3.63.0; its bytes are those of v3.66.0).
+    # The admitted catalog holds the carried @2 (v3.63.0; its bytes are those of v3.67.0).
     assert support.git_blob(support.candidate_catalog()) == (
-        "f102de4f3675ab952d45cc857a1e0fae7b6c17a4"
+        "aaf3167ace1351e204aefafa20e81d6bfdd35e0e"
     )
 
 

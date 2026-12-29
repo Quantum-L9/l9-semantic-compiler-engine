@@ -113,6 +113,7 @@ _FIRST_PINNED_BY_ADR_0021 = {
 _FIRST_PINNED_BY_ADR_0022 = {"service_archetypes.yaml", "website_archetypes.yaml"}
 _FIRST_PINNED_BY_ADR_0026 = {"implementation_ir_v4.schema.yaml"}
 _V3_64 = "bd9cf6641f8cd11837c5abce220381539e862227"
+_V3_66 = "6f4ab2cfd6956353335612ba3ede6789233ff58d"
 # What v3.64.0 changed (docs/adr/0022); every older revision keeps its own bytes of them.
 _CHANGED_BY_ADR_0022 = {
     "authority_model.yaml",
@@ -366,7 +367,7 @@ def test_no_revision_before_this_pin_resolves_the_v2_contract():
         | _FIRST_PINNED_BY_ADR_0026
     )
     for revision, unpinned in _REPLAY_UNPINNED_CATALOGS.items():
-        if revision in (_PIN, _V3_63, _V3_64):
+        if revision in (_PIN, _V3_63, _V3_64, _V3_66):
             continue
         # docs/adr/0015 pins four more sources for the first time at 218057b0, and docs/adr/0017
         # makes two already pinned ones lockable.
@@ -471,6 +472,7 @@ def test_the_replay_table_names_exactly_the_prior_pins():
         _PIN,
         _V3_63,
         _V3_64,
+        _V3_66,
     }
 
 

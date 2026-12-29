@@ -2,12 +2,12 @@ schema: l9.semantic-compiler.campaign/blocker-register@2
 campaign: SCE-FULL-PRODUCT-REALIZATION-01
 as_of: 2026-12-29
 coordinates:
-  admitted_foundation: Quantum-L9/.github@6f4ab2cfd6956353335612ba3ede6789233ff58d
+  admitted_foundation: Quantum-L9/.github@4926bd02f15716e07e472630a59b0eded081c198
   advertising_bot: Quantum-L9/l9-wip@215f83eda5b9d8e0440aac5a623aad3dbe43b9af (branch nodes, after #56, #58 and #59)
   l9_conformance: Quantum-L9/l9-conformance@b42553e4459b053589748853aaaaf7840ab5e014 (v0.4.0)
-# covered_by_admitted, covered_by_candidate: whether v3.66.0, or an open proposal, already gives what is missing.
+# covered_by_admitted, covered_by_candidate: whether v3.67.0, or an open proposal, already gives what is missing.
 closed:
-- {id: SCE-FPR-B01, by: "v3.63.0 to v3.66.0 are admitted; docs/adr/0021, 0022 and 0026"}
+- {id: SCE-FPR-B01, by: "v3.63.0 to v3.67.0 are admitted; docs/adr/0021, 0022, 0026 and 0028"}
 - {id: SCE-FPR-B02, by: "l9-wip#56 restates all seven decisions in the admitted grammar, one record a call. Seven of seven generate."}
 - {id: SCE-FPR-B03, by: "Each contract checks its own request and answers request_malformed. The value.* cases of l9-conformance pass."}
 - {id: SCE-FPR-B04, by: "l9-wip#56 names explicit value classes"}
@@ -101,7 +101,7 @@ open:
   class: CONFORMANCE_GAP
   title: No conformance receipt of the core can be birth_passable
   failed_stage: l9-conformance, evidence grade
-  evidence: "l9-conformance v0.4.0 judges the core's closure as this compiler writes it (docs/adr/0025): 124 of 124 cases pass and the receipt recorded admitted true with release v3.64.0. At the pin v3.66.0 the runner refuses until l9-conformance records that release. The grade stays candidate_authority_rehearsal because no bound profile has an obligation."
+  evidence: "l9-conformance v0.4.0 judges the core's closure as this compiler writes it (docs/adr/0025): 124 of 124 cases pass and the receipt recorded admitted true with release v3.64.0. At a later pin the runner refuses until l9-conformance records that release. The grade stays candidate_authority_rehearsal because no bound profile has an obligation."
   root_cause: l9.fixture-profile/core@2 is complete and not admitted, so the core cannot bind it as authority
   inspected: [l9_conformance/composed/authority.py, l9_conformance/receipt.py, projection_profiles.yaml]
   owner: Quantum-L9/.github

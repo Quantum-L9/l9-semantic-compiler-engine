@@ -60,7 +60,10 @@ from l9_semantic_compiler.product.compiler import (
 )
 
 _PIN = "1a98aa83a5c71492ea8a5746ebea63de0495783b"
-_V3_64 = "bd9cf6641f8cd11837c5abce220381539e862227"
+_LATER = {
+    "bd9cf6641f8cd11837c5abce220381539e862227",
+    "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+}
 _SIGNED_SEMANTICS_TREE = "df4fd546b830fc64f8b89f1ff216be401998ed04"
 _V3_64_OVERRIDES = {
     "authority_model.yaml",
@@ -284,7 +287,7 @@ def test_the_registry_only_gains_repositories():
 
 def test_no_replay_revision_resolves_a_contract_first_pinned_here():
     for revision, unpinned in _REPLAY_UNPINNED_CATALOGS.items():
-        if revision == _V3_64:
+        if revision in _LATER:
             continue
         if revision == _PIN:
             assert unpinned == _FIRST_PINNED_BY_ADR_0022 | _FIRST_PINNED_BY_ADR_0026

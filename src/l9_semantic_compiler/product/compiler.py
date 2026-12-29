@@ -230,17 +230,15 @@ from .topology_semantics import (
 # A lock pinned to a prior canonical revision still resolves, but only through the historical-replay
 # pin table below (authority mode ``historical_replay``), never as current authority.
 #
-# This revision is Quantum-L9/.github main at 6f4ab2cf (#492), the merge that carries the owner's
-# AdmissionDecisionPacket for Semantic Foundation v3.66.0 (docs/semantic-foundation/v3.66.0/
-# admission-decision.json: decision ``admit``, candidate 1eb7a4f9, owner record issue comment
-# 8196465164); its semantics/ tree is the signed tree 60721523. It replaces the prior pin bd9cf664
-# (v3.64.0), which replaced 1a98aa83 (v3.63.0), 218057b0 (v3.62.0), 88f6f96c (v3.55.0), 575ed15e
-# (v3.48.0), 95015fcb (v3.47.0), acbd296b (v3.46.0) and dcd9d009 (v3.36.0), in that order. v3.65.0 was
-# never pinned: it changes no consumed catalog. Four consumed catalogs change bytes: binding_catalog.yaml
-# and technology_capabilities.yaml gain entries, compilation_profiles.yaml defines ``not_applicable`` and
-# product_topology.schema.yaml gains adapter compositions and refuses a prohibited provider. ImplementationIR
-# v4 is pinned for the first time (_FIRST_PINNED_AT_V3_66_0). docs/adr/0026-authority-pin-v3.66.0.md.
-_CANONICAL_AUTHORITY_REVISION = "6f4ab2cfd6956353335612ba3ede6789233ff58d"
+# This revision is Quantum-L9/.github main at 4926bd02 (#479), the merge that carries the owner's
+# AdmissionDecisionPacket for Semantic Foundation v3.67.0 (docs/semantic-foundation/v3.67.0/
+# admission-decision.json: decision ``admit``, candidate 2ee81a30, owner record issue comment
+# 8124590243); its semantics/ tree is d443c123. It replaces the prior pin 6f4ab2cf (v3.66.0), which
+# replaced bd9cf664 (v3.64.0), 1a98aa83 (v3.63.0), 218057b0 (v3.62.0), 88f6f96c (v3.55.0), 575ed15e
+# (v3.48.0), 95015fcb (v3.47.0), acbd296b (v3.46.0) and dcd9d009 (v3.36.0), in that order. One consumed
+# catalog changes bytes: binding_catalog.yaml gains the target binding of a website whose source this
+# compiler emits. docs/adr/0028-authority-pin-v3.67.0.md.
+_CANONICAL_AUTHORITY_REVISION = "4926bd02f15716e07e472630a59b0eded081c198"
 
 # Exact admitted Quantum-L9/.github catalog coordinates at _CANONICAL_AUTHORITY_REVISION: lock key ->
 # (artifact_id, git blob sha, semantic digest). Semantics are read from the pinned files only, and
@@ -298,8 +296,8 @@ _CANONICAL_CATALOG_PINS = {
     # structural contract, and the technology registry the binding's technologies must resolve in.
     _BINDING_CATALOG: (
         "l9.binding-catalog/global@1",
-        "f102de4f3675ab952d45cc857a1e0fae7b6c17a4",
-        "sha256:5bf37ef261db96009c025698d8f48f5056bf0af5a629c2d31031fe97963a67be",
+        "aaf3167ace1351e204aefafa20e81d6bfdd35e0e",
+        "sha256:94689d15d75e78f9d92008997ffc378ac54d1f41e1c701bbda2f2d8eedb58e80",
     ),
     _IMPLEMENTATION_IR_SCHEMA_CATALOG: (
         "l9.schema/implementation-ir@1",
@@ -367,7 +365,7 @@ _CANONICAL_CATALOG_PINS = {
         "a054b8652b90cf873d6dedcf108d4d3c4f4f1e26",
         "sha256:145bf2f779dc7d1ecede1c0fc0952ad5346c454d3a1fcad1bfc648fa145544af",
     ),
-    # First pinned at this revision (v3.66.0): the ImplementationIR of a service. Nothing emits it yet.
+    # First pinned at v3.66.0: the ImplementationIR of a service. Nothing emits it yet.
     _IMPLEMENTATION_IR_V4_SCHEMA_CATALOG: (
         "l9.schema/implementation-ir@4",
         "6c6c8c7a4140518222024ef174ae69b9290b05bf",
@@ -422,6 +420,13 @@ _REPOSITORY_REGISTRY_CATALOG_AT_218057B0 = (
     "l9.repository-registry/global@1",
     "5f00e5211dc8b10ef2e497733ad44fdc9d8003a9",
     "sha256:5b6d6ba951420d887e5f5eb422f84c0719808480e74e5ca044e6b1536428e4aa",
+)
+# binding_catalog.yaml as 6f4ab2cf (v3.66.0) had it, preserved under authority/replay/6f4ab2cf/. Every
+# earlier revision overrides it with its own.
+_BINDING_CATALOG_AT_6F4AB2CF = (
+    "l9.binding-catalog/global@1",
+    "f102de4f3675ab952d45cc857a1e0fae7b6c17a4",
+    "sha256:5bf37ef261db96009c025698d8f48f5056bf0af5a629c2d31031fe97963a67be",
 )
 # The catalogs 6f4ab2cf (v3.66.0) changes, at the bytes they had at bd9cf664 (v3.64.0), preserved under
 # authority/replay/bd9cf664/. Every earlier revision overrides each of them with its own.
@@ -546,10 +551,14 @@ _HISTORICAL_REPLAY_CATALOG_PINS = {
         **_CATALOGS_AT_1A98AA83,
         COMPILATION_PROFILES: COMPILATION_PROFILES_AT_1A98AA83[:3],
     },
-    # bd9cf664 (v3.64.0), the pin before this one.
+    # bd9cf664 (v3.64.0).
     "bd9cf6641f8cd11837c5abce220381539e862227": {
         **_CATALOGS_AT_BD9CF664,
         COMPILATION_PROFILES: COMPILATION_PROFILES_AT_BD9CF664[:3],
+    },
+    # 6f4ab2cf (v3.66.0), the pin before this one.
+    "6f4ab2cfd6956353335612ba3ede6789233ff58d": {
+        _BINDING_CATALOG: _BINDING_CATALOG_AT_6F4AB2CF,
     },
 }
 
@@ -582,7 +591,8 @@ _FIRST_PINNED_AT_V3_62_0 = frozenset(
         *PATTERN_DERIVATION_CATALOG_PINS,
     }
 )
-_UNPINNED_AT = {
+_UNPINNED_AT: dict[str, frozenset[str]] = {
+    "6f4ab2cfd6956353335612ba3ede6789233ff58d": frozenset(),
     "bd9cf6641f8cd11837c5abce220381539e862227": _FIRST_PINNED_AT_V3_66_0,
     "1a98aa83a5c71492ea8a5746ebea63de0495783b": _FIRST_PINNED_AT_V3_66_0
     | _FIRST_PINNED_AT_V3_64_0,
@@ -3106,17 +3116,27 @@ def require_readable_declarations(
         )
 
 
+def _reads_the_pinned_topology_schema(lock: dict) -> bool:
+    """True when the revision *lock* is bound at has the topology schema this compiler implements.
+
+    The current pin does, and so does a replayed revision whose schema has the same bytes: a build locked
+    there is judged on its provider inputs exactly as it was.
+    """
+    name = _PRODUCT_TOPOLOGY_SCHEMA_CATALOG
+    revision = _lock_source_revision(lock)
+    pins = _catalog_pins_for_revision(revision) if revision is not None else None
+    return (pins or {}).get(name) == _CANONICAL_CATALOG_PINS[name]
+
+
 def _admitted_topology_inputs(
     topology: Mapping[str, Any], lock: dict, lock_root: Path
 ) -> TopologyInputsCandidate | None:
     """The pinned topology schema's provider inputs and roles, when *topology* declares one.
 
-    None for every other product, whose build is unchanged, and for a replayed revision: its schema
-    has no such field. A pinned schema with a part this compiler does not implement is refused.
+    None for every other product, whose build is unchanged, and for a revision with another schema. A pinned schema with a part this compiler does not implement is refused.
     """
-    if (
-        not declares_candidate_inputs(topology)
-        or _lock_source_revision(lock) != _CANONICAL_AUTHORITY_REVISION
+    if not declares_candidate_inputs(topology) or not _reads_the_pinned_topology_schema(
+        lock
     ):
         return None
     schema = _pinned_catalog(lock, lock_root, _PRODUCT_TOPOLOGY_SCHEMA_CATALOG)
@@ -3223,11 +3243,8 @@ def compile_product(
         authority_revision = derived
     if topology_inputs is None:
         topology_inputs = _admitted_topology_inputs(t, lock, lock_root)
-    if (
-        topology_inputs is not None
-        or _lock_source_revision(lock) == _CANONICAL_AUTHORITY_REVISION
-    ):
-        # At an earlier revision the field does not exist, so a replay keeps it descriptive.
+    if topology_inputs is not None or _reads_the_pinned_topology_schema(lock):
+        # At a revision with another schema the field does not exist, so a replay keeps it descriptive.
         require_no_composition(t)
     consumed = resolve_consumed_packages(
         map(verify_package_build, consumed_packages),
