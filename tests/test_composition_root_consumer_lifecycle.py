@@ -669,6 +669,8 @@ def test_the_ir_contract_is_read_from_the_bindings_own_rule(monkeypatch):
         "l9.binding/python-dependency-package@2": (False, True),
         # v3.64.0: a Website, whose realization the catalog states as unknown.
         "l9.binding/astro-static-website@1": (True, False),
+        # v3.66.0: a Service. It consumes ImplementationIR v4, which nothing emits yet.
+        "l9.binding/python-http-service@1": (False, False),
     }
     assert (
         CONSUMES_IMPLEMENTATION_IR_V2_RULE
