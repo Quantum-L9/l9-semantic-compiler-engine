@@ -8,19 +8,14 @@ authority:
   repository: Quantum-L9/.github
   revision: 4926bd02f15716e07e472630a59b0eded081c198
   release: v3.67.0
-# Admitted, and carried here at the bytes v3.62.0 to v3.65.0 have. Nothing about them is assumed any
-# more. v3.66.0 and v3.67.0 hold a successor of each under the same id, which adds the optional `decided_by` of a
-# transition (ADR-061 there) and changes nothing for a transition without it. No compiler path reads
-# that field yet (docs/adr/0026).
-admitted_with_successor:
+# Byte-identical to the admitted file of the same name. Nothing about them is assumed any more.
+admitted_byte_identical:
 - file: semantics/workflow_calculus.yaml
   artifact_id: l9.workflow-calculus/global@1
-  git_blob_sha1: 4c1f695aa4116671b4897bfc5a81a9101f6e344f
-  successor_git_blob_sha1: f2d1e01d9d26f7d242f998f3c76f53c1e5caeff0
+  git_blob_sha1: f2d1e01d9d26f7d242f998f3c76f53c1e5caeff0
 - file: semantics/workflow_spec.schema.yaml
   artifact_id: l9.schema/workflow-spec@1
-  git_blob_sha1: de85ebad52788693fb432006d58b0e3c91a95dd6
-  successor_git_blob_sha1: d788b72676fd3edfd6340e272411af4b9cacff0e
+  git_blob_sha1: d788b72676fd3edfd6340e272411af4b9cacff0e
 # Absent from the admitted tree. Each stays a typed Unknown until its owner admits it.
 assumed:
 - owner: Quantum-L9/.github

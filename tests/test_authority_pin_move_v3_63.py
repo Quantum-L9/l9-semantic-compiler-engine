@@ -34,7 +34,6 @@ from test_authority_pin_move_v3_62 import (
     _V3_63_OVERRIDES,
     _WORKFLOW_BINDINGS,
     _WORKFLOW_SPEC,
-    _WORKFLOW_SPEC_COPIES,
 )
 from test_authority_pin_move_v3_62 import _PIN as _PRIOR
 from test_authority_pin_move_v3_62 import _PIN_GIT_OBJECTS as _V3_62_GIT_OBJECTS
@@ -53,7 +52,6 @@ from l9_semantic_compiler.product.compiler import (
     _HISTORICAL_REPLAY_CATALOG_PINS,
     _REPLAY_UNPINNED_CATALOGS,
     _catalog_pins_for_revision,
-    _git_blob_sha,
     _lock_source_revision,
     _pinned_catalog,
     generate_product_lock,
@@ -300,11 +298,9 @@ def test_no_replay_revision_resolves_a_contract_first_pinned_here():
 # ── what the move leaves alone ───────────────────────────────────────────────
 
 
-def test_both_workflow_spec_copies_are_still_the_admitted_bytes():
+def test_the_move_left_the_workflow_spec_schema_alone():
     blob = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)[_WORKFLOW_SPEC]
     assert blob == _semantics_blobs(_V3_62_GIT_OBJECTS, _PRIOR)[_WORKFLOW_SPEC]
-    for path in _WORKFLOW_SPEC_COPIES:
-        assert _git_blob_sha(path.read_bytes()) == blob, path
 
 
 def test_the_workflow_bindings_are_still_assumed_and_not_admitted():

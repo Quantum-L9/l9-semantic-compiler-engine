@@ -49,6 +49,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from ..engine.canonical import digest, digest_bytes
 from ..engine.errors import (
     AmbiguousSemantics,
@@ -123,6 +125,9 @@ REALIZATION_RULES = (
 SURFACE_IMPLEMENTATION_UNADMITTED = "public_surface_implementation_link_unadmitted"
 SEMANTIC_AUTHORITY = "Quantum-L9/.github"
 GENERATED = "generated"
+# Where a package carries the behavior documents its manifest attests.
+BEHAVIOR_CONTRACT_DIRECTORY = "evidence/behavior-contracts"
+YAML_TARGET = "yaml"
 RESIDUAL_BOUND = "bound_implementation"
 RESIDUAL_INITIALIZER = "package_initializer"
 RESIDUAL_IMPORTED = "imported_module"
@@ -645,6 +650,9 @@ def _generated_behaviors(
             "module": entry["module"],
             "function": entry["function"],
             "path": f"{directory}/{entry['module']}.py",
+            # The document itself, for a consumer that reads its outcomes (docs/adr/0029).
+            "behavior_contract_path": f"{BEHAVIOR_CONTRACT_DIRECTORY}/{entry['module']}.yaml",
+            "contract": documents[entry["contract_ref"]],
             "exported_as": f"{import_package}:{surface}",
             "parameters": entry["parameters"],
             "awaitable": bool(entry["ports"]),
@@ -879,7 +887,12 @@ def dependency_modules(payload: Mapping[str, Any]) -> list[tuple[str, dict[str, 
     }
     if "behaviors" in payload:
         package["behaviors"] = [
-            {k: v for k, v in b.items() if k != "payload"} for b in payload["behaviors"]
+            {
+                k: v
+                for k, v in b.items()
+                if k not in ("payload", "contract", "behavior_contract_path")
+            }
+            for b in payload["behaviors"]
         ]
     return [(payload["surface_path"], {"module": _INIT, "package": package})]
 
@@ -1018,6 +1031,17 @@ def emit_python_dependency_package(
         )
         for b in behaviors
     ]
+    planned += [
+        (
+            f"{PYTHON_BEHAVIOR_BINDING}#{b['behavior_contract_path']}",
+            b["behavior_contract_path"],
+            target(YAML_TARGET, contract, (binding_ref, PYTHON_BEHAVIOR_BINDING)),
+            yaml.safe_dump(contract, sort_keys=True, allow_unicode=True).encode(),
+            PYTHON_BEHAVIOR_BINDING,
+        )
+        for b in behaviors
+        for contract in [dict(b["contract"])]
+    ]
     held = [
         path
         for _, path, _, content, _ in planned[1:]
@@ -1094,7 +1118,7 @@ def emit_python_dependency_package(
     }
     if behaviors:
         record["generated_behavior"] = [
-            {k: v for k, v in b.items() if k not in ("payload", "function")}
+            {k: v for k, v in b.items() if k not in ("payload", "function", "contract")}
             for b in behaviors
         ]
         record["generated_inbound_ports"] = payload["generated_inbound_ports"]

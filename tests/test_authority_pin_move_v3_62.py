@@ -33,7 +33,6 @@ semantics/ tree, each verified against its own object id), mirroring the earlier
 from __future__ import annotations
 
 import copy
-import hashlib
 from pathlib import Path
 
 import pytest
@@ -479,16 +478,13 @@ def test_the_replay_table_names_exactly_the_prior_pins():
 # ── the WorkflowSpec copies (ADR-046:81) are unchanged by the move ───────────
 
 
-def test_both_workflow_spec_copies_are_the_admitted_218057b0_bytes():
-    admitted_blob = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)[_WORKFLOW_SPEC]
-    assert admitted_blob == _semantics_blobs(_V3_55_GIT_OBJECTS, _PRIOR)[_WORKFLOW_SPEC]
+def test_both_workflow_spec_copies_are_the_admitted_bytes_of_the_current_pin():
+    """218057b0 left the schema alone; v3.66.0 adds ``decided_by`` (docs/adr/0029)."""
+    blob = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)[_WORKFLOW_SPEC]
+    assert blob == _semantics_blobs(_V3_55_GIT_OBJECTS, _PRIOR)[_WORKFLOW_SPEC]
+    current = _semantics_blobs(_CANONICAL_GIT_OBJECTS, _CANONICAL_AUTHORITY_REVISION)
     for path in _WORKFLOW_SPEC_COPIES:
-        raw = path.read_bytes()
-        assert _git_blob_sha(raw) == admitted_blob, path
-        assert (
-            hashlib.sha256(raw).hexdigest()
-            == "547e6e3bc1438c46da6dc57848c8c6d111989148b83721f16fb9aa22f941b644"
-        ), path
+        assert _git_blob_sha(path.read_bytes()) == current[_WORKFLOW_SPEC], path
 
 
 def test_the_admitted_workflow_spec_requires_calculus_ref():

@@ -267,19 +267,19 @@ def validate_schema_node(value: Any, descriptor: Any) -> bool:
 # authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml (asserted by
 # tests/test_workflow_spec_seed_schema.py), bound here by sha256 so altered bytes refuse to load.
 # SCE-REPIN (ADR-046:81, operator ruling SCEREL-D1): both copies are byte-exact to the admitted
-# Quantum-L9/.github@88f6f96c semantics/workflow_spec.schema.yaml, which keeps
+# Quantum-L9/.github semantics/workflow_spec.schema.yaml at the current pin, which keeps
 # ``workflow.calculus_ref`` required; when declared it must resolve (``_validate_calculus_ref``).
 WORKFLOW_SPEC_SCHEMA_REF = "l9.schema/workflow-spec@1"
 _WORKFLOW_SPEC_SCHEMA_RESOURCE = "workflow_spec.schema.yaml"
 _WORKFLOW_SPEC_SCHEMA_SHA256 = (
-    "547e6e3bc1438c46da6dc57848c8c6d111989148b83721f16fb9aa22f941b644"
+    "8c0f35b045078eea4d4b8ff9758f6ed0fa468b84d5e00aa179a98526a22ca36b"
 )
 # The workflow calculus a declared ``workflow.calculus_ref`` resolves against: a byte-exact copy of
 # authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml, packaged and
 # loaded through importlib.resources so an installed wheel never reads the source tree.
 _WORKFLOW_CALCULUS_RESOURCE = "workflow_calculus.yaml"
 _WORKFLOW_CALCULUS_SHA256 = (
-    "a0094d1bb0242dc7b24ebe332bd18a813ba9953012e70890f618f9009690a0c6"
+    "87d8b04d3eec849cf553090744cc892b1567a13dbc03d864219665d8f2e9e9eb"
 )
 _BLANK_RULE = "blank_or_omitted_values_must_not_be_silently_defaulted"
 CALCULUS_REF_FIELD = "workflow.calculus_ref"

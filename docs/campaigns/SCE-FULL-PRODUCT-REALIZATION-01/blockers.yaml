@@ -13,6 +13,7 @@ closed:
 - {id: SCE-FPR-B04, by: "l9-wip#56 names explicit value classes"}
 - {id: SCE-FPR-B05, by: "Lists became hashes and single records, so no request needs unique items. The contracts hold the relations between fields."}
 - {id: SCE-FPR-B06, by: "The product owns seven behavior contracts"}
+- {id: SCE-FPR-B10, by: "Admitted in v3.66.0 and lowered here (docs/adr/0029). The unchanged service workflow has 33 of 33 guards decided by the core and no residual."}
 - {id: SCE-FPR-B11, by: "Admitted in v3.66.0. A prohibited provider refuses the build (docs/adr/0026) and a stage with nothing to judge is not_applicable (docs/adr/0027)."}
 - {id: SCE-FPR-B12, by: "l9-deploy#239 (91104d0f) anchors 46 patterns; the pin moved there, docs/adr/0009 amendment of 2026-12-27"}
 - {id: SCE-FPR-B13, by: "Accepted by design (docs/adr/0008)"}
@@ -45,19 +46,6 @@ open:
   minimum_change: One contract, listed under contracts and named in security.authentication_contract_refs
   unlocks: A resolved ProductManifest of kind service
   accepted_when: product-build reports resolved true
-- id: SCE-FPR-B10
-  class: FOUNDATION_SEMANTIC_GAP
-  title: 33 workflow guards stay unresolved
-  failed_stage: Stage 13, workflow lowering
-  evidence: "33 guard_predicate entries, 0 of any other kind; compiled/service-rehearsal/implementation/implementation-residuals.yaml"
-  root_cause: No admitted rule lets a declared behavior discharge a workflow guard. Each guard already names its behavior in decided_by, which nothing reads.
-  inspected: [workflow_calculus.yaml, implementation_ir v3, passes/implementation.py]
-  owner: Quantum-L9/l9-semantic-compiler-engine
-  covered_by_admitted: "Admitted in v3.66.0 as workflow_calculus.yaml#decided_guard. The compiler does not read it, and the product does not state it."
-  covered_by_candidate: false
-  minimum_change: "Read decided_by of a transition, check it against the behavior it names, and discharge the guard"
-  unlocks: A service with no residual and a generated state machine
-  accepted_when: residual guard_predicate is 0 for the unchanged service workflow with those references
 - id: SCE-FPR-B16
   class: TARGET_BINDING_GAP
   title: The call from the service's port to the core is written by hand

@@ -1,0 +1,459 @@
+# Synthetic. A workflow whose guards one behavior decides, and what each evaluation does to the state.
+suite: decided_guard
+base:
+  transitions:
+    open.sent:
+      from: open
+      to: sent
+      guard: the order is sent
+      decided_by: {behavior: example.behavior/quote@1, outcome: priced}
+    sent.sent:
+      from: sent
+      to: done
+      guard: the order is sent
+      decided_by: {behavior: example.behavior/quote@1, outcome: priced}
+  documents:
+  - schema: l9.behavior-contract/v1
+    contract:
+      ref: example.behavior/quote@1
+      owner: example/owner
+      status: authoritative
+      statement: Synthetic.
+      source: {artifact: example/contracts.md, locator: quote, revision: example-revision-1}
+    operation: {kind: public_programmatic_surface, ref: quote, request_contract_ref: example.contract/quote@1, result_contract_ref: example.contract/quote@1}
+    enums:
+    - id: region
+      values: [north, south, east]
+    inputs:
+    - name: region
+      from: request
+      path: [region]
+      sort: region
+      optional: false
+      nullable: false
+    - name: units
+      from: request
+      path: [units]
+      sort: int
+      optional: false
+      nullable: false
+    - name: note
+      from: request
+      path: [note]
+      sort: string
+      optional: true
+      nullable: false
+    ports: []
+    invalid_input: malformed
+    steps:
+    - guard:
+        require:
+          op: gt
+          args:
+          - {var: input.units}
+          - {const: 0}
+        otherwise: {outcome: nothing_to_price}
+    finish: {outcome: priced}
+    effects: []
+    outcomes:
+    - id: priced
+      class: success
+      contract: result
+      result:
+        record:
+          kind: {const: priced}
+          region: {var: input.region}
+          minor:
+            op: add
+            args:
+            - {var: input.units}
+            - {const: 1}
+          note: {var: input.note}
+          detail:
+            record:
+              code: {const: standard}
+              units: {var: input.units}
+    - id: nothing_to_price
+      class: refusal
+      contract: result
+      reason_code: NOTHING
+      result:
+        record:
+          kind: {const: refused}
+          reason: {const: nothing_to_price}
+    - id: malformed
+      class: refusal
+      contract: result
+      reason_code: MALFORMED
+      result:
+        record:
+          kind: {const: refused}
+          reason: {const: malformed}
+    idempotency: {mode: none}
+    unresolved: []
+  packages: []
+positive:
+- id: the_named_success_moves_the_state
+  event:
+    state: open
+    guard: the order is sent
+    entry: 1
+    evaluation: {entry: 1, behavior: example.behavior/quote@1, state: open, guard: the order is sent, outcome: priced, outcome_class: success}
+  to: sent
+- id: one_outcome_out_of_two_states_stays_apart
+  event:
+    state: sent
+    guard: the order is sent
+    entry: 1
+    evaluation: {entry: 1, behavior: example.behavior/quote@1, state: sent, guard: the order is sent, outcome: priced, outcome_class: success}
+  to: done
+- id: a_behavior_a_consumed_package_attests
+  set:
+    documents: []
+    packages:
+    - product_ref: example/pricing
+      manifest:
+        emission:
+          generated_behavior: []
+      documents:
+        example.behavior/quote@1:
+          schema: l9.behavior-contract/v1
+          contract:
+            ref: example.behavior/quote@1
+            owner: example/owner
+            status: authoritative
+            statement: Synthetic.
+            source: {artifact: example/contracts.md, locator: quote, revision: example-revision-1}
+          operation: {kind: public_programmatic_surface, ref: quote, request_contract_ref: example.contract/quote@1, result_contract_ref: example.contract/quote@1}
+          enums:
+          - id: region
+            values: [north, south, east]
+          inputs:
+          - name: region
+            from: request
+            path: [region]
+            sort: region
+            optional: false
+            nullable: false
+          - name: units
+            from: request
+            path: [units]
+            sort: int
+            optional: false
+            nullable: false
+          - name: note
+            from: request
+            path: [note]
+            sort: string
+            optional: true
+            nullable: false
+          ports: []
+          invalid_input: malformed
+          steps:
+          - guard:
+              require:
+                op: gt
+                args:
+                - {var: input.units}
+                - {const: 0}
+              otherwise: {outcome: nothing_to_price}
+          finish: {outcome: priced}
+          effects: []
+          outcomes:
+          - id: priced
+            class: success
+            contract: result
+            result:
+              record:
+                kind: {const: priced}
+                region: {var: input.region}
+                minor:
+                  op: add
+                  args:
+                  - {var: input.units}
+                  - {const: 1}
+                note: {var: input.note}
+                detail:
+                  record:
+                    code: {const: standard}
+                    units: {var: input.units}
+          - id: nothing_to_price
+            class: refusal
+            contract: result
+            reason_code: NOTHING
+            result:
+              record:
+                kind: {const: refused}
+                reason: {const: nothing_to_price}
+          - id: malformed
+            class: refusal
+            contract: result
+            reason_code: MALFORMED
+            result:
+              record:
+                kind: {const: refused}
+                reason: {const: malformed}
+          idempotency: {mode: none}
+          unresolved: []
+- id: a_transition_without_decided_by_is_unchanged
+  set: {transitions|sent.sent|decided_by: '@delete'}
+  residual: [sent.sent]
+negative:
+- id: refusal_does_not_advance
+  event:
+    state: open
+    guard: the order is sent
+    entry: 1
+    evaluation: {entry: 1, behavior: example.behavior/quote@1, state: open, guard: the order is sent, outcome: nothing_to_price,
+      outcome_class: refusal}
+  to: open
+- id: unknown_does_not_advance
+  event:
+    state: open
+    guard: the order is sent
+    entry: 1
+    evaluation: {entry: 1, behavior: example.behavior/quote@1, state: open, guard: the order is sent, outcome: undecided,
+      outcome_class: unknown}
+  to: open
+- id: a_replayed_answer_does_not_advance
+  event:
+    state: open
+    guard: the order is sent
+    entry: 1
+    evaluation: {entry: 1, behavior: example.behavior/quote@1, state: open, guard: the order is sent, outcome: priced, outcome_class: replay}
+  to: open
+- id: a_success_no_transition_names_does_not_advance
+  event:
+    state: open
+    guard: the order is sent
+    entry: 1
+    evaluation: {entry: 1, behavior: example.behavior/quote@1, state: open, guard: the order is sent, outcome: discounted,
+      outcome_class: success}
+  to: open
+- id: no_answer_does_not_advance
+  event: {state: open, guard: the order is sent, entry: 1, evaluation: null}
+  to: open
+- id: an_evaluation_from_an_earlier_state_does_not_advance
+  event:
+    state: sent
+    guard: the order is sent
+    entry: 1
+    evaluation: {entry: 1, behavior: example.behavior/quote@1, state: open, guard: the order is sent, outcome: priced, outcome_class: success}
+  to: sent
+- id: an_evaluation_from_an_earlier_stay_in_the_same_state_does_not_advance
+  event:
+    state: open
+    guard: the order is sent
+    entry: 1
+    evaluation: {entry: 0, behavior: example.behavior/quote@1, state: open, guard: the order is sent, outcome: priced, outcome_class: success}
+  to: open
+- id: an_evaluation_of_another_event_does_not_advance
+  event:
+    state: open
+    guard: the order is sent
+    entry: 1
+    evaluation: {entry: 1, behavior: example.behavior/quote@1, state: open, guard: the order is cancelled, outcome: priced,
+      outcome_class: success}
+  to: open
+- id: no_outcome_named
+  set:
+    transitions|open.sent|decided_by: {behavior: example.behavior/quote@1}
+  codes: [decided_by_invalid]
+- id: unknown_outcome
+  set: {transitions|open.sent|decided_by|outcome: sold}
+  codes: [decided_outcome_undeclared]
+- id: a_refusal_named_as_the_deciding_outcome
+  set: {transitions|open.sent|decided_by|outcome: malformed}
+  codes: [decided_outcome_not_success]
+- id: one_outcome_to_two_states
+  set:
+    transitions|open.done:
+      from: open
+      to: done
+      guard: the order is sent
+      decided_by: {behavior: example.behavior/quote@1, outcome: priced}
+  codes: [decided_transition_ambiguous]
+- id: one_event_decided_and_undecided
+  set:
+    transitions|open.done: {from: open, to: done, guard: the order is sent}
+  codes: [decided_event_ambiguous]
+  residual: [open.done]
+- id: no_document_with_that_ref
+  set:
+    documents: []
+  codes: [decided_behavior_unresolved]
+  residual: [open.sent, sent.sent]
+- id: two_packages_attest_the_ref
+  set:
+    documents: []
+    packages:
+    - product_ref: example/a
+      manifest:
+        emission:
+          generated_behavior: []
+      documents:
+        example.behavior/quote@1:
+          schema: l9.behavior-contract/v1
+          contract:
+            ref: example.behavior/quote@1
+            owner: example/owner
+            status: authoritative
+            statement: Synthetic.
+            source: {artifact: example/contracts.md, locator: quote, revision: example-revision-1}
+          operation: {kind: public_programmatic_surface, ref: quote, request_contract_ref: example.contract/quote@1, result_contract_ref: example.contract/quote@1}
+          enums:
+          - id: region
+            values: [north, south, east]
+          inputs:
+          - name: region
+            from: request
+            path: [region]
+            sort: region
+            optional: false
+            nullable: false
+          - name: units
+            from: request
+            path: [units]
+            sort: int
+            optional: false
+            nullable: false
+          - name: note
+            from: request
+            path: [note]
+            sort: string
+            optional: true
+            nullable: false
+          ports: []
+          invalid_input: malformed
+          steps:
+          - guard:
+              require:
+                op: gt
+                args:
+                - {var: input.units}
+                - {const: 0}
+              otherwise: {outcome: nothing_to_price}
+          finish: {outcome: priced}
+          effects: []
+          outcomes:
+          - id: priced
+            class: success
+            contract: result
+            result:
+              record:
+                kind: {const: priced}
+                region: {var: input.region}
+                minor:
+                  op: add
+                  args:
+                  - {var: input.units}
+                  - {const: 1}
+                note: {var: input.note}
+                detail:
+                  record:
+                    code: {const: standard}
+                    units: {var: input.units}
+          - id: nothing_to_price
+            class: refusal
+            contract: result
+            reason_code: NOTHING
+            result:
+              record:
+                kind: {const: refused}
+                reason: {const: nothing_to_price}
+          - id: malformed
+            class: refusal
+            contract: result
+            reason_code: MALFORMED
+            result:
+              record:
+                kind: {const: refused}
+                reason: {const: malformed}
+          idempotency: {mode: none}
+          unresolved: []
+    - product_ref: example/b
+      manifest:
+        emission:
+          generated_behavior: []
+      documents:
+        example.behavior/quote@1:
+          schema: l9.behavior-contract/v1
+          contract:
+            ref: example.behavior/quote@1
+            owner: example/owner
+            status: authoritative
+            statement: Synthetic.
+            source: {artifact: example/contracts.md, locator: quote, revision: example-revision-1}
+          operation: {kind: public_programmatic_surface, ref: quote, request_contract_ref: example.contract/quote@1, result_contract_ref: example.contract/quote@1}
+          enums:
+          - id: region
+            values: [north, south, east]
+          inputs:
+          - name: region
+            from: request
+            path: [region]
+            sort: region
+            optional: false
+            nullable: false
+          - name: units
+            from: request
+            path: [units]
+            sort: int
+            optional: false
+            nullable: false
+          - name: note
+            from: request
+            path: [note]
+            sort: string
+            optional: true
+            nullable: false
+          ports: []
+          invalid_input: malformed
+          steps:
+          - guard:
+              require:
+                op: gt
+                args:
+                - {var: input.units}
+                - {const: 0}
+              otherwise: {outcome: nothing_to_price}
+          finish: {outcome: priced}
+          effects: []
+          outcomes:
+          - id: priced
+            class: success
+            contract: result
+            result:
+              record:
+                kind: {const: priced}
+                region: {var: input.region}
+                minor:
+                  op: add
+                  args:
+                  - {var: input.units}
+                  - {const: 1}
+                note: {var: input.note}
+                detail:
+                  record:
+                    code: {const: standard}
+                    units: {var: input.units}
+          - id: nothing_to_price
+            class: refusal
+            contract: result
+            reason_code: NOTHING
+            result:
+              record:
+                kind: {const: refused}
+                reason: {const: nothing_to_price}
+          - id: malformed
+            class: refusal
+            contract: result
+            reason_code: MALFORMED
+            result:
+              record:
+                kind: {const: refused}
+                reason: {const: malformed}
+          idempotency: {mode: none}
+          unresolved: []
+  codes: [decided_behavior_unresolved]
+  residual: [open.sent, sent.sent]
