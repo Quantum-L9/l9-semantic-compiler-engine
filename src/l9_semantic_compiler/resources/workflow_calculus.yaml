@@ -59,3 +59,57 @@ rules:
   - step_implementation_does_not_define_step_correctness
   - missing_required_input_remains_blocking_or_unknown_per_workflow_contract
   - workflow_specialization_may_narrow_but_not_weaken_applicable_global_semantics
+decided_guard:
+  purpose: >
+    How a transition guard is discharged by a behavior the workflow names, so
+    that the decision stays in that one behavior and is not written again as a
+    predicate.
+  applies_to: A declared transition with from, to and guard that also carries decided_by.
+  fields:
+    behavior: ref of one l9.behavior-contract/v1 document
+    outcome: id of one outcome that document declares
+  resolution: >
+    behavior names a document the product's own contracts.behavior declares, or
+    one that exactly one consumed package attests, with its digest, among the
+    behaviors of its public surfaces. outcome is an outcome id of that document
+    and its class is success.
+  holds_when: >
+    The workflow is in the state from, the event named by guard has occurred,
+    the behavior was called for that event with that state, and it returned
+    outcome.
+  evaluation: >
+    The behavior is called once for one event, after the workflow entered from.
+    Its result decides that event in that state only. A result obtained for
+    another event, or before the workflow entered from, is stale and discharges
+    nothing. An evaluation therefore records the behavior, the outcome, the
+    state, the event and which entry into that state it belongs to.
+  call: >
+    decided_by names the decision and not the call. Who calls the behavior, and
+    how its request states from and the event, is declared by neither the
+    workflow nor this rule. It stays an unresolved obligation of any artifact
+    that generates the call, and is never derived from equal names.
+  identity: >
+    from, guard and outcome are three facts. guard keeps naming the event and is
+    recorded with the transition taken. The event is never read from the outcome,
+    nor the outcome from the event.
+  does_not_advance:
+    - an outcome of class refusal, unavailable, unknown or replay
+    - an outcome that no transition out of the current state names for that event
+    - a call that returned no outcome
+  refusals:
+    decided_by_invalid: decided_by is not exactly behavior and outcome as non-empty strings.
+    decided_outcome_undeclared: The resolved document declares no outcome of that id.
+    decided_outcome_not_success: The class of the outcome is not success.
+    decided_transition_ambiguous: Two transitions out of one state name one guard, one behavior and one outcome and different to states.
+    decided_event_ambiguous: Two transitions out of one state name one guard and different behaviors, or only one of them carries decided_by.
+  unresolved:
+    decided_behavior_unresolved: No declared or consumed document has the ref, or more than one consumed package attests it.
+  result: >
+    With no refusal and no unresolved code the predicate of the guard has
+    complete semantics. An
+    unresolved behavior leaves the guard an unresolved obligation. A refusal
+    makes the WorkflowSpec invalid.
+  absent: A transition without decided_by keeps the guard semantics and every obligation it had before.
+  rules:
+    - decided_by_names_a_decision_and_never_restates_it
+    - decided_by_grants_no_execution_authority_and_adds_no_workflow_engine

@@ -57,6 +57,11 @@ from ..passes.behavior_contract import (
     IMPLEMENTED_RULES,
 )
 from ..passes.conformance import COMPILED, compile_conformance_stages
+from ..passes.decided_guard import (
+    attested_behaviors,
+    behavior_index,
+    decide_guards,
+)
 from ..passes.declared_selection import (
     ECOSYSTEM_CLAUSE,
     selection_blocks_realization,
@@ -3116,6 +3121,11 @@ def require_readable_declarations(
         )
 
 
+# The revisions whose workflow calculus has ``decided_guard`` and that this compiler lowers it for. An older
+# one either lacks it or was pinned before the compiler read it, and its replay keeps the residual guard.
+_DECIDED_GUARD_REVISIONS = frozenset({_CANONICAL_AUTHORITY_REVISION})
+
+
 def _reads_the_pinned_topology_schema(lock: dict) -> bool:
     """True when the revision *lock* is bound at has the topology schema this compiler implements.
 
@@ -3246,12 +3256,27 @@ def compile_product(
     if topology_inputs is not None or _reads_the_pinned_topology_schema(lock):
         # At a revision with another schema the field does not exist, so a replay keeps it descriptive.
         require_no_composition(t)
+    given = [(verify_package_build(p), Path(p)) for p in consumed_packages]
     consumed = resolve_consumed_packages(
-        map(verify_package_build, consumed_packages),
+        [package for package, _ in given],
         topology=t,
         repository=r,
         authority_revision=authority_revision,
     )
+    if _lock_source_revision(lock) in _DECIDED_GUARD_REVISIONS:
+        workflow_lowering = decide_guards(
+            workflow_lowering,
+            w,
+            behavior_index(
+                topology=t,
+                repository=r,
+                repo_root=repo_root,
+                packages=[
+                    (package["product_ref"], attested_behaviors(package, directory))
+                    for package, directory in given
+                ],
+            ),
+        )
 
     # Repository-declared self-host closure: only consumed when the RepositorySpec declares the catalog,
     # and only from the exact path it declares.

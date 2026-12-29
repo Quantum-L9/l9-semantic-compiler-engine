@@ -67,6 +67,8 @@ ERROR = "l9.semantic-compiler.error/"
 PACKAGE = sdp.PACKAGE
 SURFACE_PATH = f"src/{PACKAGE}/__init__.py"
 GENERATED = [
+    "evidence/behavior-contracts/behavior_bump_counter.yaml",
+    "evidence/behavior-contracts/behavior_coverage_judge.yaml",
     "pyproject.toml",
     SURFACE_PATH,
     f"src/{PACKAGE}/behavior_bump_counter.py",

@@ -39,7 +39,8 @@ What is residual (never fabricated). Each is one entry of ``residual_obligations
   contract is admitted, so no body is produced; every pass field this pass does not lower is bound
   to the seam by digest so that nothing is dropped silently.
 * ``guard_predicate`` - a declared guard is a name or prose; its truth is not derivable. Every
-  other key of its transition is bound to it by digest.
+  other key of its transition is bound to it by digest. ``passes/decided_guard.py`` discharges the
+  ones whose transition names the behavior that decides them.
 * ``signal_routing`` - a declared failure or block signal that no declared transition carries out of
   the state its pass runs in. A pass that declares no states keeps the obligation.
 * ``input_binding`` - a consumed name that is neither a predecessor output nor a declared input.
@@ -69,7 +70,7 @@ The pass is generic: it names no product, workflow, state or pass.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, NoReturn
 
 from ..engine.canonical import canonical_json, digest
@@ -91,6 +92,9 @@ STAGE = "workflow_lowering"
 SUCCESS = "success"
 # Source selector used by the Foundation's WorkflowSpec witness for global transitions.
 ANY_NONTERMINAL_STATE = "any_nonterminal_state"
+# Transition field and lowered guard kind of a guard a behavior decides (``passes/decided_guard.py``).
+DECIDED_BY = "decided_by"
+DECIDED_GUARD = "decided_by_behavior"
 # l9.resolution-model/global@1 ``result_domain``; a declared outcome set that cites this model
 # may not name a value outside it.
 RESOLUTION_MODEL_REF = "l9.resolution-model/global@1"
@@ -394,6 +398,20 @@ def _is_branch_list(value: Any) -> bool:
     )
 
 
+def declared_transition_entries(
+    document: Mapping[str, Any],
+) -> Iterator[tuple[str, Any]]:
+    """``(field, entry)`` of everything under ``transitions``, in the order it is lowered."""
+    groups = document["transitions"]
+    for group in sorted(groups, key=str):
+        body = groups[group]
+        if isinstance(body, list):
+            for index, entry in enumerate(body):
+                yield f"transitions.{group}[{index}]", entry
+        else:
+            yield f"transitions.{group}", body
+
+
 class _Lowering:
     def __init__(self, document: Mapping[str, Any]) -> None:
         self.document = document
@@ -656,26 +674,17 @@ class _Lowering:
     # -- declared transitions -----------------------------------------------------------------
 
     def declared_transitions(self) -> None:
-        groups = self.document["transitions"]
-        for group in sorted(groups, key=str):
-            body = groups[group]
-            entries = body if isinstance(body, list) else [body]
-            for index, entry in enumerate(entries):
-                field = (
-                    f"transitions.{group}[{index}]"
-                    if isinstance(body, list)
-                    else f"transitions.{group}"
+        for field, entry in declared_transition_entries(self.document):
+            if isinstance(entry, Mapping) and ("from" in entry or "to" in entry):
+                self._declared_transition(entry, field)
+            else:
+                self.residual(
+                    "transition_rule",
+                    field,
+                    field=field,
+                    declaration_digest=digest(_canonical(entry, field)),
+                    reason="not a {from, to, guard} transition; not structurally lowerable",
                 )
-                if isinstance(entry, Mapping) and ("from" in entry or "to" in entry):
-                    self._declared_transition(entry, field)
-                else:
-                    self.residual(
-                        "transition_rule",
-                        field,
-                        field=field,
-                        declaration_digest=digest(_canonical(entry, field)),
-                        reason="not a {from, to, guard} transition; not structurally lowerable",
-                    )
 
     def _declared_transition(self, entry: Mapping[str, Any], field: str) -> None:
         if "from" not in entry or "to" not in entry:
@@ -1018,7 +1027,17 @@ def advance(
                 diagnostics={"rule": "ambiguous_signal_routing", "signal": signal},
                 pass_ref=STAGE,
             )
-        taken.append(next(t["id"] for t in routes if t["to"] == targets[0]))
+        chosen = next(t for t in routes if t["to"] == targets[0])
+        if chosen["guard"]["kind"] == DECIDED_GUARD:
+            _illegal(
+                "decision_required",
+                f"signal {signal!r} of pass {pass_id!r} names an event a behavior decides; "
+                "the event alone moves nothing",
+                pass_id=pass_id,
+                signal=signal,
+                behavior_contract_ref=chosen["guard"]["behavior_contract_ref"],
+            )
+        taken.append(chosen["id"])
         state_now = targets[0]
     else:
         branch = next((b for b in entry["branches"] if b["when"] == signal), None)

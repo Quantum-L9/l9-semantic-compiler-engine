@@ -1650,7 +1650,7 @@ def _operations(topology: Mapping[str, Any]) -> list[tuple[str, Mapping[str, Any
     ]
 
 
-def _declared_documents(topology: Mapping[str, Any]) -> dict[str, str]:
+def declared_behavior_documents(topology: Mapping[str, Any]) -> dict[str, str]:
     """``contracts.behavior`` as ref -> raw digest; a malformed or incoherent list is refused.
 
     product_topology.schema.yaml: each ref is stated once, and each is the ``behavior_contract_ref`` of
@@ -1811,7 +1811,7 @@ def resolve_behavior_contracts(
     schema: Mapping[str, Any],
 ) -> BehaviorResolution:
     """Every behavior contract the topology's interface entries name, judged by ``content_admission``."""
-    declared = _declared_documents(topology)
+    declared = declared_behavior_documents(topology)
     contracts: dict[str, Any] = {}
     refused: dict[str, BehaviorRefusal] = {}
     named: dict[str, list[tuple[str, Mapping[str, Any]]]] = {}
@@ -1859,6 +1859,7 @@ __all__ = [
     "Violation",
     "behavior_contract_violations",
     "content_supports_generable",
+    "declared_behavior_documents",
     "load_behavior_document",
     "require_behavior_contract",
     "resolve_behavior_contracts",

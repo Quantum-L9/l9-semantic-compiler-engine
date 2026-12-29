@@ -26,8 +26,6 @@ import synthetic_dependency_product as sdp
 import test_birth_closure as tbc
 import yaml
 from test_authority_pin_move_v3_47 import _replay_lock, _semantics_blobs
-from test_authority_pin_move_v3_64 import _PIN as _V3_64
-from test_authority_pin_move_v3_64 import _PIN_GIT_OBJECTS as _V3_64_GIT_OBJECTS
 from test_product import (
     _CANONICAL_AUTHORITY_REVISION,
     _CANONICAL_GIT_OBJECTS,
@@ -531,8 +529,7 @@ def test_the_assumed_bundle_records_what_is_admitted_and_what_is_still_assumed()
     state = yaml.safe_load((BUNDLE / "ADMISSION_STATE.yaml").read_text())
     assert state["authority"]["revision"] == _CANONICAL_AUTHORITY_REVISION
     at_pin = _semantics_blobs(_CANONICAL_GIT_OBJECTS, _CANONICAL_AUTHORITY_REVISION)
-    at_prior = _semantics_blobs(_V3_64_GIT_OBJECTS, _V3_64)
-    admitted = {Path(e["file"]).name: e for e in state["admitted_with_successor"]}
+    admitted = {Path(e["file"]).name: e for e in state["admitted_byte_identical"]}
     assumed = {
         Path(e["file"]).name: e for group in state["assumed"] for e in group["files"]
     }
@@ -543,9 +540,7 @@ def test_the_assumed_bundle_records_what_is_admitted_and_what_is_still_assumed()
         raw = (BUNDLE / "semantics" / name).read_bytes()
         assert _git_blob_sha(raw) == entry["git_blob_sha1"], name
         assert yaml.safe_load(raw)["artifact_id"] == entry["artifact_id"], name
-        # An admitted one is what v3.64.0 holds; the pin holds the successor the record names.
-        assert at_pin.get(name) == entry.get("successor_git_blob_sha1"), name
-        assert at_prior.get(name) == (
+        assert at_pin.get(name) == (
             entry["git_blob_sha1"] if name in admitted else None
         )
     # The bindings the bundle still assumes are absent from the pinned catalog.

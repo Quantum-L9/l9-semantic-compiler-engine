@@ -87,3 +87,21 @@ semantic_rules:
   - blank_or_omitted_values_must_not_be_silently_defaulted
   - workflow_receipts_are_evidence_not_execution_authority
   - workflow_specific_rules_must_not_be_globalized_implicitly
+transition_entries:
+  applies_to: Every entry of properties.transitions that declares from, to and guard.
+  fields:
+    decided_by:
+      type: object
+      required:
+        - behavior
+        - outcome
+      closed: true
+      properties:
+        behavior:
+          type: semantic_ref
+        outcome:
+          type: string
+  optional:
+    - decided_by
+  meaning: workflow_calculus.yaml#decided_guard
+  absent: An entry without decided_by is unchanged.
