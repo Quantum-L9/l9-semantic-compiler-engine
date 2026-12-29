@@ -693,7 +693,7 @@ def repo_mk(
 
 
 def ci_consumer(product_kind: Any) -> dict:
-    if product_kind not in ("node", "dependency"):
+    if product_kind not in ("node", "dependency", "service"):
         raise _refuse(
             "resolved ProductManifest kind is not a CI consumer product_kind",
             "product.kind",
@@ -701,6 +701,8 @@ def ci_consumer(product_kind: Any) -> dict:
         )
     # python-gate-node@1 realizes a Python package, so the repo class is python by binding. So does
     # a dependency binding with the python target technology, the only one a package build accepts.
+    # l9-ci-core accepts a service since its #806. No admitted binding builds one yet, so none gets
+    # here; a service binding of another technology must decide the repo class itself.
     return {
         "schema": CI_CONSUMER_SCHEMA,
         "repo_class": "python",
