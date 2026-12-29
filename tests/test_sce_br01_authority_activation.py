@@ -252,7 +252,10 @@ def test_mandatory_unknown_stages_leave_a_product_resolved(resolved_product):
     assert qualification["profile_resolved"] is True
     assert qualification["blocking_stages"] == []
     unknown = {entry["stage_id"] for entry in qualification["not_qualified"]}
-    assert {"laws", "provider_bindings", "requirement_resolution"} <= unknown
+    assert {"laws", "requirement_resolution"} <= unknown
+    # The product states no provider: that stage is neither unknown nor a pass (docs/adr/0027).
+    assert "provider_bindings" in qualification["not_applicable"]
+    assert "provider_bindings" not in unknown
     assert qualification["qualified"] is False
 
 

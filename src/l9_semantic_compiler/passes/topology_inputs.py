@@ -836,13 +836,14 @@ class _Providers:
 def names_a_provider(topology: Mapping[str, Any]) -> bool:
     """True when *topology* names a provider anywhere, so a provider-free claim would be false."""
     allowed = _mapping(topology.get("providers")).get("allowed")
+    groups = _mapping(topology.get("adapters"))
+    # An adapter without its ref, or in a group no rule names, still names its provider.
+    adapters = _entries(groups, [group for group in groups if group != "forbidden"])
     return bool(
         _list(allowed)
         or _provider_entries(topology)
         or any(
-            key in adapter
-            for adapter in _adapters(topology)
-            for key in _ADAPTER_PROVIDER_NAMES
+            key in adapter for adapter in adapters for key in _ADAPTER_PROVIDER_NAMES
         )
     )
 

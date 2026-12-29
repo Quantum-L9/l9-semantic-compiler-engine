@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import inspect
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,7 @@ from l9_semantic_compiler.engine.solver_profile import (
     SOLVER_PROFILE_AUTHORITY_REVISION,
     SOLVER_PROFILE_CATALOG_PINS,
     SOLVER_UNREGISTERED,
+    STAGE_RESULTS,
     UNKNOWN,
     SolverRegistry,
     StageVerdict,
@@ -439,6 +441,22 @@ def _session(tmp_path: Path) -> StageCheckpointSession:
     return session
 
 
+def test_a_compiler_stage_receipt_refuses_a_result_its_schema_does_not_have(tmp_path):
+    payload = {"x": 1}
+    observation = PassObservation(
+        "P4.canonical_normalization", "normalized", digest({}), digest(payload)
+    )
+    profile = resolve_solver_profile(*_docs())
+    nothing = replace(
+        verdict(profile.for_stage("ports"), "not_applicable"),
+        stage_id=observation.pass_id,
+    )
+    with pytest.raises(InvalidRequest, match="cannot state not_applicable"):
+        _session(tmp_path).record(
+            observation, payload, operation="normalized", verdict=nothing
+        )
+
+
 def test_stage_receipt_result_is_the_verdict_and_non_pass_is_never_reusable(tmp_path):
     payload = {"x": 1}
     observation = PassObservation(
@@ -626,27 +644,175 @@ def test_compile_product_carries_15_stage_verdicts_and_leaves_the_manifest_uncha
 
     build = compile_product()
     assert [v.stage_id for v in build.stage_verdicts] == list(CANONICAL_STAGE_IDS)
-    assert all(
-        v.result in (PASS, FAIL, UNKNOWN, "invalid") for v in build.stage_verdicts
-    )
+    assert all(v.result in STAGE_RESULTS for v in build.stage_verdicts)
     # Verdicts are evidence beside the build, never manifest content.
     assert "stage_verdicts" not in build.product_manifest
     assert "validator_or_solver_ref" not in yaml.safe_dump(build.product_manifest)
 
 
-def _judged(counts):
+_NOTHING = {
+    "ports": 0,
+    "adapters": 0,
+    "selected_patterns": 0,
+    "residual_obligations": 0,
+}
+_SEARCHED = {"architecture": True, "ports": True, "provider_bindings": True}
+
+
+def _judged(counts, *, docs=None, **subject):
     from l9_semantic_compiler.product.stage_validation import judge_product_build
 
-    registry = build_registry(*_docs())
-    verdicts = judge_product_build(
-        registry, gate=_all_true_gate(), conformance_record={}, counts=counts
-    )
+    registry = build_registry(*(docs or _docs()))
+    subject = {"gate": _all_true_gate(), "conformance_record": {}, **subject}
+    verdicts = judge_product_build(registry, counts=counts, **subject)
     return {v.stage_id: v for v in verdicts}
 
 
+def _older_docs():
+    kept = ROOT / "authority/replay/bd9cf664" / COMPILATION_PROFILES
+    return yaml.safe_load(kept.read_text()), _docs()[1]
+
+
+def test_a_complete_search_that_found_nothing_is_not_applicable_and_never_a_pass():
+    """compilation_profiles.yaml#validation_result_semantics (v3.66.0, docs/adr/0027)."""
+    empty = _judged(_NOTHING, search_complete=_SEARCHED)
+    for stage in ("architecture", "ports"):
+        found = empty[stage]
+        assert (found.result, found.unknown_reason) == ("not_applicable", None)
+        assert not found.is_pass
+        assert found.evidence["obligations_found"] == 0
+        assert found.evidence["obligations_applied"] == 0
+        assert found.evidence["search"]["complete"] is True
+    # A stage the topology gives no entries to count is judged on its checks as before.
+    assert empty["product_contracts"].result == PASS
+
+
+@pytest.mark.parametrize("search", [None, {}, {"ports": False, "architecture": None}])
+def test_an_incomplete_search_that_found_nothing_is_unknown(search):
+    empty = _judged(_NOTHING, search_complete=search)
+    for stage in ("architecture", "ports"):
+        assert empty[stage].result == UNKNOWN
+        assert empty[stage].evidence["search"]["complete"] is False
+
+
+def test_one_entry_makes_the_stage_pass_and_a_failed_check_makes_it_fail():
+    one = _judged({**_NOTHING, "ports": 1, "selected_patterns": 1}, search_complete={})
+    assert (one["ports"].result, one["architecture"].result) == (PASS, PASS)
+    gate = {**_all_true_gate(), "required_ports_resolved": False}
+    failed = _judged(_NOTHING, search_complete=_SEARCHED, gate=gate)
+    assert failed["ports"].result == FAIL
+
+
+def test_a_relationship_nothing_evaluates_keeps_the_ports_stage_unknown():
+    found = _judged({**_NOTHING, "relationships": 2}, search_complete=_SEARCHED)
+    assert found["ports"].result == UNKNOWN
+    assert found["ports"].evidence["not_evaluated"] == {"relationships": 2}
+
+
+def test_a_product_without_a_provider_is_not_applicable_only_when_all_was_read():
+    record = {"applicability": "not_applicable", "entries": []}
+    stage = "provider_bindings"
+    for complete, result in ((True, "not_applicable"), (False, UNKNOWN)):
+        found = _judged(
+            None, provider_record=record, search_complete={stage: complete}
+        )[stage]
+        assert found.result == result
+    refused = {**record, "refusals": [{"code": "provider_prohibited", "at": "a"}]}
+    found = _judged(None, provider_record=refused, search_complete=_SEARCHED)[stage]
+    assert found.result == "invalid"
+    gate = {**_all_true_gate(), "provider_bindings_admissible": False}
+    found = _judged(None, provider_record=record, search_complete=_SEARCHED, gate=gate)
+    assert found[stage].result == FAIL
+
+
+def test_a_topology_that_states_no_provider_needs_no_provider_record():
+    stage = "provider_bindings"
+    for statements, complete, result in (
+        (0, True, "not_applicable"),
+        (0, False, UNKNOWN),
+        (1, True, UNKNOWN),
+    ):
+        counts = {"provider_statements": statements}
+        found = _judged(counts, search_complete={stage: complete})[stage]
+        assert found.result == result, (statements, complete)
+
+
+@pytest.mark.parametrize(
+    "adapters",
+    [
+        {"provider": [{"adapter_ref": "a", "provider": "postgresql"}]},
+        {"provider": [{"provider": "postgresql"}]},
+        {"storage": [{"adapter_ref": "a", "provider": "postgresql"}]},
+    ],
+)
+def test_an_adapter_that_names_a_provider_is_found_wherever_it_stands(adapters):
+    from l9_semantic_compiler.passes.topology_inputs import names_a_provider
+
+    assert names_a_provider({"adapters": adapters}) is True
+    assert names_a_provider({"adapters": {"provider": [{"adapter_ref": "a"}]}}) is False
+
+
+def test_an_older_revision_keeps_its_result_domain():
+    empty = _judged(
+        _NOTHING,
+        docs=_older_docs(),
+        search_complete=_SEARCHED,
+        provider_record={"applicability": "not_applicable", "entries": []},
+    )
+    assert (empty["architecture"].result, empty["ports"].result) == (PASS, PASS)
+    assert empty["ports"].evidence["judged"] == {"ports": 0, "adapters": 0}
+    assert empty["provider_bindings"].result == UNKNOWN
+
+
+def test_not_applicable_does_not_stop_qualification_and_is_listed_on_its_own():
+    from l9_semantic_compiler.product.stage_validation import resolve_stage_outcomes
+
+    profile = resolve_solver_profile(*_docs())
+    verdicts = [
+        verdict(s, "not_applicable" if s.stage_id == "ports" else PASS)
+        for s in profile.stages
+    ]
+    found = resolve_stage_outcomes(profile, verdicts)
+    assert found.qualified and not found.blocking
+    assert found.record()["not_applicable"] == ["ports"]
+    all_pass = resolve_stage_outcomes(
+        profile, [verdict(s, PASS) for s in profile.stages]
+    )
+    assert "not_applicable" not in all_pass.record()
+
+
+@pytest.mark.parametrize(
+    ("change", "stage"),
+    [
+        (lambda t: t.pop("adapters"), "provider_bindings"),
+        (lambda t: t.pop("adapters"), "ports"),
+        (lambda t: t["ports"].update(outbound=None), "ports"),
+        (lambda t: t["providers"].pop("allowed"), "provider_bindings"),
+        (lambda t: t.update(bindings={"provider_bindings": {}}), "provider_bindings"),
+        (lambda t: t["relationships"].pop("products"), "ports"),
+        (lambda t: t["architecture"].pop("required_pattern_refs"), "architecture"),
+    ],
+)
+def test_a_section_left_out_is_not_a_statement_that_there_is_none(change, stage):
+    from l9_semantic_compiler.product.topology_semantics import searched_stages
+
+    topology = {
+        "ports": {"inbound": [], "outbound": []},
+        "adapters": {"inbound": [], "outbound": []},
+        "providers": {"allowed": []},
+        "relationships": {"products": []},
+        "architecture": {"required_pattern_refs": [], "style": "any"},
+    }
+    assert searched_stages(topology) == _SEARCHED
+    change(topology)
+    assert searched_stages(topology)[stage] is False
+
+
 def test_a_pass_over_nothing_says_that_nothing_was_judged():
-    """The result domain has no ``not_applicable``, so the evidence tells the two passes apart."""
-    empty = _judged({"ports": 0, "adapters": 0, "selected_patterns": 0})
+    """At a revision without ``not_applicable`` the evidence tells the two passes apart."""
+    empty = _judged(
+        {"ports": 0, "adapters": 0, "selected_patterns": 0}, docs=_older_docs()
+    )
     assert empty["ports"].result == PASS
     assert empty["ports"].evidence["judged"] == {"ports": 0, "adapters": 0}
     assert empty["architecture"].evidence["judged"] == {"selected_patterns": 0}
