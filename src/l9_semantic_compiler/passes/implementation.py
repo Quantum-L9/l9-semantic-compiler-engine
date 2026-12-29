@@ -83,6 +83,14 @@ CONSUMES_IMPLEMENTATION_IR_V2_RULE = "consumes_only_l9_implementation_ir_v2_lowe
 IMPLEMENTATION_IR_V3_SCHEMA = "l9.implementation-ir/v3"
 IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@3"
 CONSUMES_IMPLEMENTATION_IR_V3_RULE = "consumes_only_l9_implementation_ir_v3_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate"
+# l9.implementation-ir/v4 (l9.schema/implementation-ir@4, admitted by Semantic Foundation v3.66.0): v3 plus the
+# authentication contracts and the runtime identity a service answers with, and adapter compositions, which
+# this compiler does not lower yet (docs/adr/0026, 0030).
+IMPLEMENTATION_IR_V4_SCHEMA = "l9.implementation-ir/v4"
+IMPLEMENTATION_IR_V4_SCHEMA_ARTIFACT = "l9.schema/implementation-ir@4"
+CONSUMES_IMPLEMENTATION_IR_V4_RULE = "consumes_only_l9_implementation_ir_v4_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate"
+AUTHENTICATION_CONTRACT_REFS = "authentication_contract_refs"
+RUNTIME_IDENTITY_REF = "runtime_identity_ref"
 PUBLIC_PROGRAMMATIC_SURFACES = "public_programmatic_surfaces"
 # l9.schema/implementation-ir@2 interfaces.public_programmatic_surfaces item: exactly these keys.
 PUBLIC_SURFACE_KEYS = ("id", "capability_ref", "contract_ref")
@@ -125,6 +133,7 @@ GENERATED_INBOUND_PORT_MAP = "generated_inbound_port"
 GENERATED_INBOUND_ADAPTER_MAP = "generated_inbound_adapter"
 INTERFACE_ACTION_MAP = "inbound_interface_action"
 BOUND_OUTBOUND_PORT_RULE = "every_outbound_port_that_generated_behavior_calls_is_bound_and_otherwise_the_action_is_unresolved"
+BOUND_OR_GENERATED_OUTBOUND_PORT_RULE = "every_outbound_port_that_generated_behavior_calls_is_bound_or_generated_and_otherwise_the_surface_is_unresolved"
 RECORD_RESULT_RULE = "an_action_whose_behavior_contract_can_return_a_value_that_is_neither_a_record_nor_a_replay_is_refused"
 # A binding that states this rule is chosen only by a caller that names it.
 NAMED_ONLY_RULE = "is_selected_only_when_named_explicitly_and_is_never_the_implied_choice_of_a_product_that_names_no_target_binding"
@@ -142,6 +151,13 @@ def binding_consumes_ir_v2(binding: Any) -> bool:
 def binding_consumes_ir_v3(binding: Any) -> bool:
     """True only when *binding*'s own rules declare that it consumes ``l9.implementation-ir/v3``."""
     return isinstance(binding, Mapping) and CONSUMES_IMPLEMENTATION_IR_V3_RULE in (
+        binding.get("rules") or ()
+    )
+
+
+def binding_consumes_ir_v4(binding: Any) -> bool:
+    """True only when *binding*'s own rules declare that it consumes ``l9.implementation-ir/v4``."""
+    return isinstance(binding, Mapping) and CONSUMES_IMPLEMENTATION_IR_V4_RULE in (
         binding.get("rules") or ()
     )
 
@@ -209,14 +225,26 @@ class ImplementationAuthority:
         return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT
 
     @property
+    def emits_v4(self) -> bool:
+        """True only when the loaded schema is ``l9.schema/implementation-ir@4``."""
+        return self.schema.get("artifact_id") == IMPLEMENTATION_IR_V4_SCHEMA_ARTIFACT
+
+    @property
+    def carries_surface_behavior(self) -> bool:
+        """True when a public surface of this IR may name the behavior contract it is generated from."""
+        return self.emits_v3 or self.emits_v4
+
+    @property
     def carries_public_surfaces(self) -> bool:
         """True when the IR this schema describes carries the product's public surfaces."""
-        return self.emits_v2 or self.emits_v3
+        return self.emits_v2 or self.carries_surface_behavior
 
     @property
     def public_surface_keys(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """(required, optional) keys of a public surface entry under this schema."""
-        return PUBLIC_SURFACE_KEYS, (BEHAVIOR_CONTRACT_REF,) if self.emits_v3 else ()
+        return PUBLIC_SURFACE_KEYS, (
+            (BEHAVIOR_CONTRACT_REF,) if self.carries_surface_behavior else ()
+        )
 
     @property
     def admits_consumer_owned_root(self) -> bool:
@@ -237,6 +265,8 @@ class ImplementationAuthority:
 
     @property
     def ir_schema(self) -> str:
+        if self.emits_v4:
+            return IMPLEMENTATION_IR_V4_SCHEMA
         if self.emits_v3:
             return IMPLEMENTATION_IR_V3_SCHEMA
         return (
@@ -249,11 +279,13 @@ def require_consumed_ir(authority: ImplementationAuthority, binding_ref: Any) ->
 
     A pending-admission gate brings its own contract, and the binding's own rules name the one it
     lowers. No gate writes another contract for it. A rule that names no version admits ``@1`` and
-    its successor ``@2``, as it did before there was a third; ``@3`` needs a rule that names it.
+    its successor ``@2``, as it did before there was a third; ``@3`` and ``@4`` need a rule that names them.
     """
     binding = authority.binding(binding_ref)
-    if binding_consumes_ir_v3(binding) != authority.emits_v3 or (
-        binding_consumes_ir_v2(binding) and not authority.emits_v2
+    if (
+        binding_consumes_ir_v3(binding) != authority.emits_v3
+        or binding_consumes_ir_v4(binding) != authority.emits_v4
+        or (binding_consumes_ir_v2(binding) and not authority.emits_v2)
     ):
         raise TargetCapabilityInsufficient(
             "this pending-admission gate does not emit the ImplementationIR the target binding "
@@ -413,6 +445,21 @@ def manifest_public_surfaces(manifest: Mapping[str, Any]) -> list[Any] | None:
         return None
     surfaces = interfaces.get(PUBLIC_PROGRAMMATIC_SURFACES)
     return copy.deepcopy(surfaces) if isinstance(surfaces, list) else surfaces
+
+
+def manifest_authentication_refs(manifest: Mapping[str, Any]) -> Any:
+    """``security.authentication_contract_refs`` as the manifest has it, or None when it declares none."""
+    return copy.deepcopy(
+        _section(manifest, "security").get(AUTHENTICATION_CONTRACT_REFS)
+    )
+
+
+def manifest_runtime_identity(manifest: Mapping[str, Any]) -> Any:
+    """``identity.dimensions.runtime.identity_ref`` of the manifest, or None when it declares none."""
+    value: Any = _section(manifest, "identity")
+    for key in ("dimensions", "runtime", "identity_ref"):
+        value = value.get(key) if isinstance(value, Mapping) else None
+    return value
 
 
 def malformed_public_surfaces(
@@ -1047,7 +1094,7 @@ def classify_obligations(
             out[("action", ref)] = _unresolved(
                 "unresolved", "inbound port realizing the action is not bound"
             )
-    if authority.emits_v3:
+    if authority.carries_surface_behavior:
         for surface in contracted_surfaces(manifest):
             out[("surface", surface.get("id"))] = _classify_behavior(
                 surface[BEHAVIOR_CONTRACT_REF],
@@ -1059,7 +1106,7 @@ def classify_obligations(
                 action=False,
             )
     _classify_generated_inbound(
-        manifest, binding, routes, out, surfaces=authority.emits_v3
+        manifest, binding, routes, out, surfaces=authority.carries_surface_behavior
     )
     root = f"{binding_ref}#{COMPOSITION_ROOT_MAP}"
     out[("root", root)] = composition_root_classification(
@@ -1116,7 +1163,9 @@ def _classify_behavior(
             "incompatible",
             "behavior contract can return a value that is neither a record nor a replay",
         )
-    if BOUND_OUTBOUND_PORT_RULE in rules:
+    if not {BOUND_OUTBOUND_PORT_RULE, BOUND_OR_GENERATED_OUTBOUND_PORT_RULE}.isdisjoint(
+        rules
+    ):
         for port in document["ports"]:
             problem = _called_port_problem(port, manifest, repo_root, classified)
             if problem is not None:
@@ -1373,6 +1422,10 @@ def lower_implementation_ir(
         surfaces = manifest_public_surfaces(manifest)
         if surfaces is not None:
             interfaces[PUBLIC_PROGRAMMATIC_SURFACES] = surfaces
+    authentication = manifest_authentication_refs(manifest)
+    if authority.emits_v4 and authentication is not None:
+        interfaces[AUTHENTICATION_CONTRACT_REFS] = authentication
+    runtime_identity = manifest_runtime_identity(manifest)
     ir = {
         "schema": authority.ir_schema,
         "subject": {
@@ -1380,6 +1433,11 @@ def lower_implementation_ir(
             "product_kind": product.get("kind"),
             "archetype_ref": product.get("archetype_ref"),
             "manifest_digest": manifest["manifest_digest"],
+            **(
+                {RUNTIME_IDENTITY_REF: runtime_identity}
+                if authority.emits_v4 and runtime_identity is not None
+                else {}
+            ),
         },
         "authority": {
             "authority_revision": authority.revision_ref,
@@ -1530,7 +1588,7 @@ class _RuleContext:
 
     def surfaces(self) -> list[dict]:
         """The IR's public surfaces, for ``@3`` only: before it no surface carries behavior."""
-        if not self.authority.emits_v3:
+        if not self.authority.carries_surface_behavior:
             return []
         found = (self.ir.get("interfaces") or {}).get(PUBLIC_PROGRAMMATIC_SURFACES)
         return [s for s in found or [] if isinstance(s, dict)]
@@ -2082,6 +2140,72 @@ def _rule_outbound_never_generable(c: _RuleContext) -> Iterable[str]:
             yield f"{entry.get('adapter_ref') or port_ref}: an outbound or extension obligation is generable"
 
 
+def _rule_extension_never_generable(c: _RuleContext) -> Iterable[str]:
+    extension = {
+        p.get("port_ref") for p in c.ports() if p.get("direction") == "extension"
+    }
+    for entry in c.ports() + c.adapters():
+        port_ref = entry.get("port_ref") or entry.get("realizes_port_ref")
+        if entry.get("disposition") == "generable" and port_ref in extension:
+            yield f"{entry.get('adapter_ref') or port_ref}: an extension obligation is generable"
+
+
+def _outbound_adapters(c: _RuleContext) -> list[tuple[dict, Mapping[str, Any]]]:
+    """(IR adapter, its manifest declaration) of every adapter that realizes an outbound port."""
+    outbound = {
+        p.get("port_ref") for p in c.ports() if p.get("direction") == "outbound"
+    }
+    declared = {a.get("adapter_ref"): a for a in manifest_adapters(c.manifest)}
+    return [
+        (adapter, declared.get(adapter.get("adapter_ref")) or {})
+        for adapter in c.adapters()
+        if adapter.get("realizes_port_ref") in outbound
+    ]
+
+
+def _rule_outbound_adapter_generable(c: _RuleContext) -> Iterable[str]:
+    # No composition is resolved here yet, so none supports ``generable`` (docs/adr/0030).
+    for adapter, _ in _outbound_adapters(c):
+        if adapter.get("disposition") == "generable":
+            yield f"{adapter.get('adapter_ref')}: is generable without a resolved composition"
+
+
+def _rule_outbound_port_generable(c: _RuleContext) -> Iterable[str]:
+    declared = {p.get("port_ref"): p for _, p in manifest_ports(c.manifest)}
+    for port in c.ports():
+        ref = port.get("port_ref")
+        if port.get("direction") != "outbound":
+            continue
+        realizing = [
+            a.get("disposition") for a in c.adapters() if a["realizes_port_ref"] == ref
+        ]
+        expected = (
+            bool(realizing)
+            and all(d == "generable" for d in realizing)
+            and (declared.get(ref) or {}).get("implementation_ref") is None
+        )
+        if (port.get("disposition") == "generable") != expected:
+            yield f"{ref}: disposition {port.get('disposition')} does not follow from its adapters"
+
+
+def _rule_composition_not_lowered(c: _RuleContext) -> Iterable[str]:
+    for adapter, declared in _outbound_adapters(c):
+        if "composition" in declared or "composition" in adapter:
+            yield f"{adapter.get('adapter_ref')}: its composition is not resolved by this compiler"
+
+
+def _rule_authentication_refs(c: _RuleContext) -> Iterable[str]:
+    recorded = (c.ir.get("interfaces") or {}).get(AUTHENTICATION_CONTRACT_REFS)
+    if recorded != manifest_authentication_refs(c.manifest):
+        yield "interfaces.authentication_contract_refs differs from the manifest"
+
+
+def _rule_runtime_identity(c: _RuleContext) -> Iterable[str]:
+    recorded = (c.ir.get("subject") or {}).get(RUNTIME_IDENTITY_REF)
+    if recorded != manifest_runtime_identity(c.manifest):
+        yield "subject.runtime_identity_ref differs from the manifest"
+
+
 def _rule_provenance(c: _RuleContext) -> Iterable[str]:
     provenance, declared = (
         c.ir.get("provenance") or {},
@@ -2185,7 +2309,30 @@ V3_RULE_CHECKS: dict[str, RuleCheck] = {
 }
 
 
+# l9.schema/implementation-ir@4: the v3 rules, with the closed outbound rule replaced by the ones of an adapter
+# composition, plus the two fields of a service. A manifest with a composition is refused before Stage 14
+# (``passes/topology_inputs.py``), so the composition rules hold here by there being none.
+V4_RULE_CHECKS: dict[str, RuleCheck] = {
+    **{
+        rule: check
+        for rule, check in V3_RULE_CHECKS.items()
+        if check is not _rule_outbound_never_generable
+    },
+    "an_extension_port_and_its_adapters_are_never_generable": _rule_extension_never_generable,
+    "an_outbound_adapter_is_generable_exactly_when_the_manifest_gives_it_a_composition_and_no_implementation_ref_and_adapter_composition_resolution_reports_no_code_for_it_and_the_selected_target_binding_maps_generated_outbound_adapter": _rule_outbound_adapter_generable,
+    "an_outbound_port_is_generable_exactly_when_it_has_an_adapter_and_every_adapter_that_realizes_it_is_generable_and_the_manifest_gives_it_no_implementation_ref": _rule_outbound_port_generable,
+    "an_outbound_adapter_whose_composition_has_an_unresolved_code_is_listed_in_unresolved_and_one_with_a_refusal_is_never_lowered": _rule_composition_not_lowered,
+    "adapter_composition_is_the_manifest_declaration_preserved_exactly_plus_the_package_manifest_digest_and_each_surface_behavior_contract_ref_and_digest_the_package_attests": _rule_composition_not_lowered,
+    "a_changed_package_manifest_digest_or_behavior_contract_digest_makes_the_implementation_ir_and_its_target_artifacts_stale": _rule_composition_not_lowered,
+    "a_behavior_contract_of_a_consumed_package_stands_in_the_adapter_composition_only_and_never_in_provenance_behavior_contracts": _rule_composition_not_lowered,
+    "authentication_contract_refs_equal_the_manifest_security_authentication_contract_refs_and_are_present_exactly_when_the_manifest_declares_them": _rule_authentication_refs,
+    "runtime_identity_ref_equals_the_manifest_identity_dimensions_runtime_identity_ref_and_is_present_exactly_when_the_manifest_declares_it": _rule_runtime_identity,
+}
+
+
 def _rule_checks(authority: ImplementationAuthority) -> dict[str, RuleCheck]:
+    if authority.emits_v4:
+        return V4_RULE_CHECKS
     if authority.emits_v3:
         return V3_RULE_CHECKS
     if authority.emits_v2:

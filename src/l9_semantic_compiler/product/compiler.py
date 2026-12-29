@@ -87,12 +87,16 @@ from ..passes.implementation import (
     IMPLEMENTATION_IR_V2_SCHEMA_ARTIFACT,
     IMPLEMENTATION_IR_V3_SCHEMA,
     IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT,
+    IMPLEMENTATION_IR_V4_SCHEMA,
+    IMPLEMENTATION_IR_V4_SCHEMA_ARTIFACT,
     STAGE,
     V3_RULE_CHECKS,
+    V4_RULE_CHECKS,
     ImplementationAuthority,
     bind_behavior_contracts,
     binding_consumes_ir_v2,
     binding_consumes_ir_v3,
+    binding_consumes_ir_v4,
     binding_generates_behavior,
     implementation_ir_violations,
     lower_implementation_ir,
@@ -2576,6 +2580,8 @@ def _behavior_catalogs(topology: dict, binding_catalog: Any) -> set[str]:
     names = {_BEHAVIOR_CONTRACT_SCHEMA_CATALOG} if entries else set()
     if any(map(binding_consumes_ir_v3, entries)):
         names.add(_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG)
+    if any(map(binding_consumes_ir_v4, entries)):
+        names.add(_IMPLEMENTATION_IR_V4_SCHEMA_CATALOG)
     return names
 
 
@@ -4143,6 +4149,26 @@ def _require_schema(
         )
 
 
+# The ImplementationIR contracts a binding with generated behavior may name: which binding names it, its
+# catalog, its artifact id, its schema const and the rules this compiler checks.
+_IMPLEMENTATION_CONTRACTS: tuple[tuple[Any, ...], ...] = (
+    (
+        binding_consumes_ir_v3,
+        _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG,
+        IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT,
+        IMPLEMENTATION_IR_V3_SCHEMA,
+        V3_RULE_CHECKS,
+    ),
+    (
+        binding_consumes_ir_v4,
+        _IMPLEMENTATION_IR_V4_SCHEMA_CATALOG,
+        IMPLEMENTATION_IR_V4_SCHEMA_ARTIFACT,
+        IMPLEMENTATION_IR_V4_SCHEMA,
+        V4_RULE_CHECKS,
+    ),
+)
+
+
 def _behavior_authority(
     authority: ImplementationAuthority,
     pinned: Callable[[str], dict | None],
@@ -4154,9 +4180,17 @@ def _behavior_authority(
     another ImplementationIR contract than its rules name, and never without its behavior schema.
     """
     wanted = {_BEHAVIOR_CONTRACT_SCHEMA_CATALOG}
-    v3 = binding_consumes_ir_v3(authority.binding(target_binding))
-    if v3:
-        wanted.add(_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG)
+    binding = authority.binding(target_binding)
+    contract_of = next(
+        (
+            contract
+            for consumes, *contract in _IMPLEMENTATION_CONTRACTS
+            if consumes(binding)
+        ),
+        None,
+    )
+    if contract_of is not None:
+        wanted.add(contract_of[0])
     documents = {name: pinned(name) for name in sorted(wanted)}
     missing = [name for name, document in documents.items() if document is None]
     if missing:
@@ -4178,14 +4212,10 @@ def _behavior_authority(
         IMPLEMENTED_RULES,
     )
     require_behavior_binding(authority.binding(PYTHON_BEHAVIOR_BINDING))
-    if v3:
-        contract = documents[_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG] or {}
-        _require_schema(
-            contract,
-            IMPLEMENTATION_IR_V3_SCHEMA_ARTIFACT,
-            IMPLEMENTATION_IR_V3_SCHEMA,
-            V3_RULE_CHECKS,
-        )
+    if contract_of is not None:
+        catalog, artifact, const, checks = contract_of
+        contract = documents[catalog] or {}
+        _require_schema(contract, artifact, const, checks)
         authority = replace(authority, schema=contract)
     return replace(authority, behavior_schema=schema)
 
@@ -4565,7 +4595,9 @@ def compile_implementation(
     contract = _IMPLEMENTATION_IR_SCHEMA_CATALOG
     if candidate is None and authority.carries_public_surfaces:
         contract = (
-            _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG
+            _IMPLEMENTATION_IR_V4_SCHEMA_CATALOG
+            if authority.emits_v4
+            else _IMPLEMENTATION_IR_V3_SCHEMA_CATALOG
             if authority.emits_v3
             else _IMPLEMENTATION_IR_V2_SCHEMA_CATALOG
         )
@@ -4717,6 +4749,7 @@ def refuse_pending_admission(
         IMPLEMENTATION_IR_SCHEMA,
         IMPLEMENTATION_IR_V2_SCHEMA,
         IMPLEMENTATION_IR_V3_SCHEMA,
+        IMPLEMENTATION_IR_V4_SCHEMA,
     )
     if schema not in accepted or "pending_admission" in governing:
         raise UnsatisfiedPrecondition(

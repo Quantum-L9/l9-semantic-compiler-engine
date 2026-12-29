@@ -44,7 +44,7 @@ from __future__ import annotations
 import ast
 import re
 import unicodedata
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -176,6 +176,23 @@ def applies(binding: Mapping[str, Any] | None) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class PackageHost:
+    """What a target binding other than a dependency package puts around the same generated behavior.
+
+    Everything else of the emission is shared: distribution, bound references, behavior modules, carried
+    documents and the record. ``python_http_service`` is the one host.
+    """
+
+    admit: Callable[[Mapping[str, Any], Mapping[str, Any]], None]
+    # (binding, admission) -> the ecosystem resolution of a binding that declares no ``selection``.
+    ecosystem: Callable[[Mapping[str, Any], str], Mapping[str, Any]]
+    # The payload of the shared lowering, completed.
+    complete: Callable[[dict[str, Any]], dict[str, Any]]
+    # (path, target name, target payload, bytes) of every module that is not a behavior.
+    modules: Callable[[Mapping[str, Any]], list[tuple[str, str, Any, bytes]]]
+
+
 def _admit(ir: Mapping[str, Any], binding: Mapping[str, Any]) -> None:
     if not applies(binding):
         raise LoweringUnavailable(
@@ -297,8 +314,9 @@ def _distribution(
     repository: Mapping[str, Any],
     selection: Mapping[str, Any] | None,
     admission: str,
+    host: PackageHost | None = None,
 ) -> dict[str, Any]:
-    if (
+    if host is None and (
         not isinstance(selection, Mapping)
         or selection.get("result") != SELECTED
         or selection.get("binding") != binding.get("id")
@@ -311,7 +329,11 @@ def _distribution(
         repository=repository,
         binding_catalog=binding_catalog,
         # None unless the binding's own python_ecosystem predicate resolved (never inferred here).
-        ecosystem_resolution=ecosystem_resolution(selection, admission=admission),
+        ecosystem_resolution=(
+            ecosystem_resolution(selection, admission=admission)
+            if host is None
+            else host.ecosystem(binding, admission)
+        ),
     )
     if plan.get("status") != RESOLVED:
         raise UnsatisfiedPrecondition(
@@ -685,6 +707,7 @@ def lower_python_dependency(
     ir_digest: str,
     compiler_version: str,
     behavior_contracts: Mapping[str, Any] | None = None,
+    host: PackageHost | None = None,
 ) -> dict[str, Any]:
     """The structured payload of one dependency package; refuses anything undetermined.
 
@@ -696,7 +719,7 @@ def lower_python_dependency(
     that outcome was evaluated from; the caller states it, this pass never assumes it.
     *behavior_contracts* are the resolved documents by ref, for a binding that maps generated behavior.
     """
-    _admit(ir, binding)
+    (_admit if host is None else host.admit)(ir, binding)
     surfaces = _surfaces(ir)
     plan = _distribution(
         binding,
@@ -704,6 +727,7 @@ def lower_python_dependency(
         repository=repository,
         selection=selection,
         admission=admission,
+        host=host,
     )
     layout = plan["fields"]["package_layout"]["value"]
     import_package = (repository.get("packaging") or {}).get("import_package")
@@ -733,7 +757,7 @@ def lower_python_dependency(
         repository=repository,
         repo_root=repo_root,
     )
-    return {
+    payload = {
         "product_ref": ir["subject"]["product_ref"],
         "binding_ref": binding["id"],
         "authority_revision": ir["authority"]["authority_revision"],
@@ -771,6 +795,7 @@ def lower_python_dependency(
             else {}
         ),
     }
+    return payload if host is None else host.complete(payload)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -915,7 +940,10 @@ def _residual(
     bound = [{"kind": RESIDUAL_BOUND, **entry} for entry in payload["bound"]]
     closure = bound_import_closure(
         repo_root,
-        [entry["implementation_ref"] for entry in payload["bound"]],
+        [
+            *(entry["implementation_ref"] for entry in payload["bound"]),
+            *payload.get("entrypoint_seeds", ()),
+        ],
         implementation_roots=(),
         layout=PackageLayout(
             {
@@ -944,7 +972,7 @@ def _unresolved_realizations(payload: Mapping[str, Any]) -> list[dict[str, Any]]
         {"source": "binding_selection", **dict(entry)}
         for key in ("carried", "unresolved_realizations")
         for entry in selection.get(key) or []
-    ]
+    ] + [dict(entry) for entry in payload.get("host_unresolved", ())]
     predicates = [
         {"source": "binding_selection", "predicate": name, **dict(record)}
         for name, record in (selection.get("predicates") or {}).items()
@@ -977,6 +1005,7 @@ def emit_python_dependency_package(
     ir_digest: str,
     compiler_version: str,
     behavior_contracts: Mapping[str, Any] | None = None,
+    host: PackageHost | None = None,
 ) -> DependencyPackage:
     """Lower and render one dependency package: its artifacts, residual seams and record.
 
@@ -994,6 +1023,7 @@ def emit_python_dependency_package(
         ir_digest=ir_digest,
         compiler_version=compiler_version,
         behavior_contracts=behavior_contracts,
+        host=host,
     )
     binding_ref = payload["binding_ref"]
     product_ref = str(payload["product_ref"])
@@ -1005,11 +1035,18 @@ def emit_python_dependency_package(
         (
             f"{binding_ref}#{path}",
             path,
-            target(PYTHON_DEPENDENCY_TARGET, body, (binding_ref,)),
-            render_python_dependency(body),
+            target(kind, body, (binding_ref,)),
+            content,
             binding_ref,
         )
-        for path, body in dependency_modules(payload)
+        for path, kind, body, content in (
+            [
+                (p, PYTHON_DEPENDENCY_TARGET, b, render_python_dependency(b))
+                for p, b in dependency_modules(payload)
+            ]
+            if host is None
+            else host.modules(payload)
+        )
     ]
     behaviors = payload.get("behaviors") or []
     planned += [
@@ -1039,7 +1076,8 @@ def emit_python_dependency_package(
     ]
     held = [
         path
-        for _, path, _, content, _ in planned[1:]
+        for _, path, _, content, _ in planned
+        if path != payload["surface_path"]
         if (repo_root / path).exists()
         and not (
             (repo_root / path).is_file() and (repo_root / path).read_bytes() == content
