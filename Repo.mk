@@ -314,7 +314,14 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_workflow_spec_seed_schema.py \
 		tests/test_ci_selection_guard.py
 
-# The whole suite. Core's required check runs it only on events it does not
-# judge for expense (workflow_dispatch); run it locally before a release.
+# The whole suite. It does not run on a pull request: Core's nightly full suite
+# runs it every night (nightly-full-suite.yml in Quantum-L9/l9-ci-core), and
+# Core's release engine runs it before a release unless a nightly receipt proves
+# the exact commit (tools/l9_release, suite_receipt). Receipt reuse on pull
+# requests has nothing to reuse here: every run so far was on a new head.
+# --durations and -rfEs print the 50 slowest tests and every skip reason. They
+# change no verdict. They were added 2026-12-29 because the same 6,996 tests took
+# 1,994 s on 2026-12-26 and 3,579 s on 2026-12-25, and skips fell from 134 to 28
+# between 2026-12-26 and 2026-12-28, with nothing in the log to say why.
 repo-test: ## Run the full pytest suite
-	@$(PYTHON) -m pytest -q tests
+	@$(PYTHON) -m pytest -q --durations=50 -rfEs tests
