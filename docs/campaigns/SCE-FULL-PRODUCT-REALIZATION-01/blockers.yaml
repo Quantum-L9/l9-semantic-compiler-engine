@@ -14,6 +14,7 @@ closed:
 - {id: SCE-FPR-B05, by: "Lists became hashes and single records, so no request needs unique items. The contracts hold the relations between fields."}
 - {id: SCE-FPR-B06, by: "The product owns seven behavior contracts"}
 - {id: SCE-FPR-B07, by: "Admitted in v3.66.0 and emitted here (docs/adr/0030). With a sign-in contract named and stand-ins for its four unwritten adapters, a scratch copy of the service builds and serves its 17 routes. The service as it is still stops at SCE-FPR-B14."}
+- {id: SCE-FPR-B16, by: "Admitted in v3.66.0 and generated here (docs/adr/0031). With the composition of the Foundation's qualification in place of its handwritten decisions adapter, a scratch copy of the service passes the same 44 witnesses and 36 broken requirements. The declaration itself is the product's."}
 - {id: SCE-FPR-B10, by: "Admitted in v3.66.0 and lowered here (docs/adr/0029). The unchanged service workflow has 33 of 33 guards decided by the core and no residual."}
 - {id: SCE-FPR-B11, by: "Admitted in v3.66.0. A prohibited provider refuses the build (docs/adr/0026) and a stage with nothing to judge is not_applicable (docs/adr/0027)."}
 - {id: SCE-FPR-B12, by: "l9-deploy#239 (91104d0f) anchors 46 patterns; the pin moved there, docs/adr/0009 amendment of 2026-12-27"}
@@ -34,19 +35,6 @@ open:
   minimum_change: One contract, listed under contracts and named in security.authentication_contract_refs
   unlocks: A resolved ProductManifest of kind service
   accepted_when: product-build reports resolved true
-- id: SCE-FPR-B16
-  class: TARGET_BINDING_GAP
-  title: The call from the service's port to the core is written by hand
-  failed_stage: none. It is product source, bound and verified.
-  evidence: l9-wip Advertising-Bot/authoring/service_src/decisions_adapter.py
-  root_cause: "python-dependency-package@2: port and adapter implementations are bound and verified, not regenerated"
-  inspected: [binding_catalog.yaml, passes/python_dependency.py, product/consumed_packages.py]
-  owner: Quantum-L9/l9-semantic-compiler-engine
-  covered_by_admitted: "Admitted in v3.66.0 as adapter_composition_resolution. The compiler refuses a composition by name."
-  covered_by_candidate: false
-  minimum_change: "Lower an adapter composition to a generated adapter"
-  unlocks: No hand-written code between two compiled products
-  accepted_when: The adapter is generated and the 44 witnesses pass with it
 - id: SCE-FPR-B08
   class: RUNTIME_PROVIDER_GAP
   title: Four ports have no real adapter

@@ -51,10 +51,12 @@ from ..engine.solver_profile import (
     SOLVER_PROFILE_CATALOG_PINS,
     StageVerdict,
 )
+from ..passes.adapter_composition import Composed, ProvidedPackage, compose
 from ..passes.behavior_contract import (
     BEHAVIOR_CONTRACT_SCHEMA,
     BEHAVIOR_CONTRACT_SCHEMA_ARTIFACT,
     IMPLEMENTED_RULES,
+    resolve_behavior_contracts,
 )
 from ..passes.conformance import COMPILED, compile_conformance_stages
 from ..passes.decided_guard import (
@@ -200,10 +202,10 @@ from ..passes.static_site import SiteSource, emit_static_site
 from ..passes.static_site import applies as static_site_applies
 from ..passes.topology_inputs import (
     TopologyInputsCandidate,
+    adapter_compositions,
     declares_candidate_inputs,
     declares_provider_inputs,
     names_a_provider,
-    require_no_composition,
     unimplemented_parts,
 )
 from ..passes.validate import validate_schema_node as _validate_schema_node
@@ -1696,6 +1698,11 @@ class ProductBuild:
     stage_qualification: Mapping[str, Any] = dataclass_field(
         default_factory=dict, compare=False
     )
+    # adapter_ref -> how the composition it declares was judged against the compiled packages given to this
+    # build (docs/adr/0031). Stage 14 and every revalidation read it from here.
+    adapter_compositions: Mapping[str, Composed] = dataclass_field(
+        default_factory=dict, compare=False
+    )
     # ADR-0017: the obligations of the selected patterns (the admitted l9.port-obligation-ir/v1, what
     # is placed on a port or adapter and what is residual), and the per-entry provider judgements
     # Stage 11 reports. ``topology_inputs_label`` is the pending-admission label, present only when
@@ -3140,6 +3147,75 @@ def require_readable_declarations(
 _DECIDED_GUARD_REVISIONS = frozenset({_CANONICAL_AUTHORITY_REVISION})
 
 
+def _adapter_compositions(
+    topology: dict,
+    repository: dict,
+    *,
+    repo_root: Path,
+    schema: dict | None,
+    given: Sequence[tuple[dict, Path]],
+    consumed: Sequence[Mapping[str, Any]],
+) -> dict[str, Composed]:
+    """Every adapter composition of *topology*, judged; one with a refusal makes the topology invalid.
+
+    The product's own behavior contracts state the operations of the port, so a composition is judged only
+    when each of them is sound. *consumed* holds the version each package is pinned at, already checked.
+    """
+    declared = adapter_compositions(topology)
+    if not declared:
+        return {}
+    if schema is None:
+        raise UnresolvedReference(
+            "an adapter composition is judged against behavior contracts, and the lock does not bind "
+            "their admitted schema",
+            diagnostics={"catalog": _BEHAVIOR_CONTRACT_SCHEMA_CATALOG},
+        )
+    own = resolve_behavior_contracts(
+        topology=topology, repository=repository, repo_root=repo_root, schema=schema
+    )
+    if own.refused:
+        raise UnsatisfiedPrecondition(
+            "an adapter composition cannot be judged while a behavior contract of the product is refused",
+            diagnostics={"refused": {k: v.reason for k, v in own.refused.items()}},
+        )
+    pins = {e["product_ref"]: e["distribution"]["version"] for e in consumed}
+    packages = [
+        ProvidedPackage(
+            product_ref=package["product_ref"],
+            version=pins[package["product_ref"]],
+            manifest=package,
+            manifest_digest=digest(package),
+            documents=attested_behaviors(package, directory),
+        )
+        for package, directory in given
+    ]
+    ports = (topology.get("ports") or {}).get("outbound") or []
+    judged = {
+        str(adapter.get("adapter_ref")): compose(
+            adapter,
+            group=group,
+            outbound_ports=[p.get("port_ref") for p in ports],
+            products=(topology.get("relationships") or {}).get("products") or [],
+            pins=pins,
+            consumers=list(own.contracts.values()),
+            packages=packages,
+        )
+        for group, adapter in declared
+    }
+    refused = {ref: c.refusals for ref, c in judged.items() if c.refusals}
+    if refused:
+        raise InvalidSpec(
+            "an adapter composition is refused, so the topology is invalid for compilation",
+            diagnostics={
+                "adapters": {
+                    ref: [{"code": code, "at": where} for code, where in codes]
+                    for ref, codes in refused.items()
+                }
+            },
+        )
+    return judged
+
+
 def _reads_the_pinned_topology_schema(lock: dict) -> bool:
     """True when the revision *lock* is bound at has the topology schema this compiler implements.
 
@@ -3267,15 +3343,25 @@ def compile_product(
         authority_revision = derived
     if topology_inputs is None:
         topology_inputs = _admitted_topology_inputs(t, lock, lock_root)
-    if topology_inputs is not None or _reads_the_pinned_topology_schema(lock):
-        # At a revision with another schema the field does not exist, so a replay keeps it descriptive.
-        require_no_composition(t)
     given = [(verify_package_build(p), Path(p)) for p in consumed_packages]
     consumed = resolve_consumed_packages(
         [package for package, _ in given],
         topology=t,
         repository=r,
         authority_revision=authority_revision,
+    )
+    # At a revision with another schema the field does not exist, so a replay keeps it descriptive.
+    compositions = (
+        _adapter_compositions(
+            t,
+            r,
+            repo_root=repo_root,
+            schema=_pinned_catalog(lock, lock_root, _BEHAVIOR_CONTRACT_SCHEMA_CATALOG),
+            given=given,
+            consumed=consumed,
+        )
+        if topology_inputs is not None or _reads_the_pinned_topology_schema(lock)
+        else {}
     )
     if _lock_source_revision(lock) in _DECIDED_GUARD_REVISIONS:
         workflow_lowering = decide_guards(
@@ -3971,6 +4057,7 @@ def compile_product(
         provider_compatibility=topology_facts.provider_compatibility,
         topology_inputs_label=topology_inputs_label,
         workflow_lowering=workflow_lowering,
+        adapter_compositions=compositions,
     )
 
 
@@ -4325,6 +4412,7 @@ def _with_product_behavior(
         topology=build.product_topology_ir.get("payload") or {},
         repository=build.repository_ir.get("payload") or {},
         repo_root=repo_root,
+        compositions=build.adapter_compositions,
     )
 
 
@@ -5507,6 +5595,7 @@ def compile_package(
                 manifest=product.product_manifest,
                 repository=repository,
                 repo_root=repo_root,
+                compositions=product.adapter_compositions,
             )
             if http_service_applies(binding)
             else None,

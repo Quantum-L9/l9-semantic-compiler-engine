@@ -12,7 +12,7 @@ Another schema revision is read only as a candidate, under the named gate.
   capability is a named degradation, and nothing is selected, ordered or failed over. An entry with
   an invalid input is not judged: it names the refusal and carries no result.
 * Compositions. ``adapter_composition_resolution`` says how an adapter calls a consumed product. Its
-  text is known here and nothing derives from it yet, so a topology that declares one is refused.
+  text is bound here like the others; ``passes/adapter_composition.py`` implements it (docs/adr/0031).
 * Pattern roles. A coordinate ``{pattern_ref, source_field, item}`` places one obligation of a
   selected pattern on the port or adapter that declares it. Placement is where an obligation lives,
   never evidence that it holds.
@@ -31,7 +31,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..engine.canonical import digest
-from ..engine.errors import InvalidRequest, LoweringUnavailable
+from ..engine.errors import InvalidRequest
+from .adapter_composition import COMPOSITION
 from .pattern_port_obligations import SOURCE_FIELD_OPERATORS
 from .provider_compatibility import (
     ADMITTED,
@@ -59,7 +60,6 @@ _ADAPTER_GROUPS = ("inbound", "outbound", "provider", "integration")
 _PORT_LINKS = ("port_ref", "realizes_port")
 _ADAPTER_PROVIDER_NAMES = ("provider", "provider_ref")
 _ENTRY_PROVIDER_NAMES = ("technology_ref", "provider_binding_ref")
-ADAPTER_COMPOSITION = "composition"
 _UNKNOWN = "unknown"
 _VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*\Z")
 _COMPATIBLE = (SEMANTIC, RUNTIME)
@@ -120,9 +120,9 @@ IMPLEMENTED_PARTS: dict[str, str] = {
         "sha256:9f29ba6cd57b919c05dda1716197af3a07d4402a3db0b24716cd42e7bc27a0b8"
     ),
 }
-# Parts whose text is known and whose use is refused (:func:`require_no_composition`). They are bound by
-# digest like the others, so a changed one is noticed before anything is derived from it.
-REFUSED_PARTS: dict[str, str] = {
+# Parts ``passes/adapter_composition.py`` implements. They are bound by digest like the others, so a changed
+# one is noticed before anything is derived from it.
+COMPOSITION_PARTS: dict[str, str] = {
     "adapter_composition_resolution": (
         "sha256:8c08764649e341d68e28ff9cb6fa839e769df5996b703df19090d1cf06eea22c"
     ),
@@ -239,7 +239,7 @@ def _other_properties(properties: Mapping[str, Any]) -> dict[str, Any]:
 
 def unimplemented_parts(schema: Mapping[str, Any]) -> list[str]:
     """The parts of the candidate *schema* whose meaning is not the one implemented here."""
-    known = {**IMPLEMENTED_PARTS, **REFUSED_PARTS}
+    known = {**IMPLEMENTED_PARTS, **COMPOSITION_PARTS}
     return sorted(
         path
         for path, value in candidate_parts(schema).items()
@@ -264,28 +264,17 @@ def declares_candidate_inputs(topology: Mapping[str, Any]) -> bool:
     return declares_pattern_roles(topology) or declares_provider_inputs(topology)
 
 
-def adapter_compositions(topology: Mapping[str, Any]) -> list[str]:
-    """Where *topology* declares how an adapter calls a consumed product, by adapter or position."""
+def adapter_compositions(
+    topology: Mapping[str, Any],
+) -> list[tuple[str, Mapping[str, Any]]]:
+    """(group, adapter) of every adapter that declares how it calls a consumed product."""
     adapters = _mapping(topology.get("adapters"))
     return [
-        str(entry.get("adapter_ref") or f"adapters.{group}.{index}")
+        (group, entry)
         for group in _ADAPTER_GROUPS
-        for index, entry in enumerate(_list(adapters.get(group)))
-        if isinstance(entry, Mapping) and entry.get(ADAPTER_COMPOSITION) is not None
+        for entry in _list(adapters.get(group))
+        if isinstance(entry, Mapping) and entry.get(COMPOSITION) is not None
     ]
-
-
-def require_no_composition(topology: Mapping[str, Any]) -> None:
-    """Refuse what the admitted schema permits and this compiler does not lower, by adapter."""
-    if composed := adapter_compositions(topology):
-        raise LoweringUnavailable(
-            "an adapter composition is admitted and this compiler does not lower it yet",
-            diagnostics={
-                "adapters": composed,
-                "field": "adapters.outbound[].composition",
-                "remedy": "bind the adapter with implementation_ref",
-            },
-        )
 
 
 def declares_provider_inputs(topology: Mapping[str, Any]) -> bool:

@@ -3,6 +3,9 @@
 Its one behavior contract is the base document of the Foundation's own authentication-boundary suite: it asks
 an access port who the caller is, and then a pricing port for a price. Nothing here names a real product, and
 nothing here is a test.
+
+:func:`write_provider` writes the ``dependency`` that can answer the pricing port instead of product code: its
+behavior contract is the one the Foundation's composition suite calls (docs/adr/0031).
 """
 
 from __future__ import annotations
@@ -310,13 +313,14 @@ def write_service(
     root: Path,
     authority: Path,
     *,
+    document: dict[str, Any] | None = None,
     edit_behavior: Edit | None = None,
     edit_topology: Edit | None = None,
     edit_repository: Edit | None = None,
     source: str = SOURCE,
 ) -> Path:
     """Write and lock the service at *root*; every edit runs before any digest is taken."""
-    document = behavior()
+    document = document or behavior()
     if edit_behavior is not None:
         edit_behavior(document)
     _dump(root / "behavior/order.yaml", document)
@@ -351,3 +355,111 @@ def write_service(
     arguments += [_CANONICAL_AUTHORITY_REVISION, "--output"]
     assert main([*arguments, str(root / "semantics.lock.yaml")]) == 0
     return root
+
+
+# ── the consumed product ─────────────────────────────────────────────────────
+
+COMPOSITION_SUITE = SUITE.with_name("adapter-composition.yaml")
+PROVIDER = "example/pricing"
+PROVIDED = "example.capability/pricing"
+QUOTE = "example.contract/quote@1"
+PIN = "example-pricing==1.2.0"
+
+
+def _composition_base() -> dict[str, Any]:
+    return copy.deepcopy(yaml.safe_load(COMPOSITION_SUITE.read_text())["base"])
+
+
+def composition() -> dict[str, Any]:
+    return _composition_base()["adapter"]["composition"]
+
+
+def _provides(t: dict[str, Any]) -> None:
+    surface = t["interfaces"]["public_programmatic_surfaces"][0]
+    surface.update(id="quote", capability_ref=PROVIDED, contract_ref=QUOTE)
+    t["product"].update(
+        id=PROVIDER,
+        kind="dependency",
+        archetype_ref="l9.dependency-archetype/semantic-subsystem@1",
+    )
+    dimensions = t["identity"]["dimensions"]
+    del dimensions["runtime"]
+    dimensions["product"]["identity_ref"] = PROVIDER
+    dimensions["release"]["identity_ref"] = f"{PROVIDER}.release"
+    t["purpose"]["capability_refs"] = [PROVIDED]
+    t["capabilities"]["provides"] = [
+        {"capability_ref": PROVIDED, "contract_refs": [QUOTE]}
+    ]
+    t["architecture"]["required_pattern_refs"] = [
+        "l9.pattern/dependency-package@1",
+        "l9.pattern/reference-model-conformance@1",
+    ]
+    t["consumption"] = {
+        "model": "local_composition",
+        "public_entry_modes": ["python_api"],
+        "invocation_contract_refs": [QUOTE],
+    }
+    t["deployment"] = {
+        "model": "consumer_bound_artifact",
+        "deployment_unit": "python_package",
+        "failure_boundary": "consumer_owned",
+    }
+    t["contracts"]["public"] = [QUOTE]
+    t["ports"] = {
+        "inbound": [
+            {
+                "port_ref": "example.port/quotes",
+                "capability_ref": PROVIDED,
+                "contract_refs": [QUOTE],
+            }
+        ],
+        "outbound": [],
+    }
+    t["adapters"]["outbound"] = []
+    t["effects"]["consequential_operations"] = []
+    del t["security"], t["runtime"]
+    t["build"]["target_binding_refs"] = ["l9.binding/python-dependency-package@2"]
+
+
+def _provider_repository(r: dict[str, Any]) -> None:
+    r["product_binding"]["product_ref"] = PROVIDER
+    r["repository"]["id"] = "example/pricing"
+    domain = r["source_surfaces"]["authoritative"]["domain"]
+    domain[2].update(coordinate=QUOTE)
+    r["packaging"].update(
+        distribution_name="example-pricing",
+        import_package="example_pricing",
+        version="1.2.0",
+        runtime_dependencies=[],
+    )
+    r["packaging"]["build_system"]["packages"] = ["example_pricing"]
+    del r["node_runtime"]
+
+
+def write_provider(root: Path, authority: Path) -> Path:
+    (package,) = _composition_base()["packages"]
+    (document,) = package["documents"].values()
+    return write_service(
+        root,
+        authority,
+        document=document,
+        edit_topology=_provides,
+        edit_repository=_provider_repository,
+    )
+
+
+def composes(t: dict[str, Any]) -> None:
+    """The service with a composition in place of its own pricing adapter."""
+    t["capabilities"]["requires"] = [
+        {"capability_ref": PROVIDED, "contract_refs": [QUOTE]}
+    ]
+    t["relationships"]["products"] = [{"product_ref": PROVIDER, "relation": "compose"}]
+    adapter = t["adapters"]["outbound"][1]
+    del adapter["implementation_ref"]
+    adapter["composition"] = composition()
+    del t["ports"]["outbound"][1]["implementation_ref"]
+
+
+def pins(r: dict[str, Any]) -> None:
+    r["packaging"]["runtime_dependencies"] += [PIN]
+    del r["node_runtime"]["objects"][1]

@@ -11,8 +11,7 @@ from the real git objects of both revisions, as the earlier moves are.
   which changes one of them, kept under authority/replay/6f4ab2cf/. Mixed and stale revisions are refused.
 * the delta: of the catalogs bd9cf664 pinned, four change; the two that list entries only gain them.
 * the first pin: ImplementationIR v4, which no earlier revision resolves.
-* a service's target binding is never the implied choice, and an adapter composition, which this compiler does
-  not lower, is refused by name.
+* a service's target binding is never the implied choice, and the text of an adapter composition is bound.
 """
 
 from __future__ import annotations
@@ -38,7 +37,6 @@ from test_product import _CANONICAL_GIT_OBJECTS, _derived_state
 
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.errors import (
-    LoweringUnavailable,
     RevisionMismatch,
     SemanticCompilerError,
 )
@@ -283,26 +281,10 @@ def test_a_service_binding_is_admitted_and_never_the_implied_choice():
     assert refused.value.diagnostics["product_kind"] == "service"
 
 
-_COMPOSITION = {"product_ref": "l9.example"}
-
-
-def test_an_adapter_composition_is_refused_and_never_ignored():
-    topology = {
-        "adapters": {
-            "outbound": [{"adapter_ref": "example", "composition": _COMPOSITION}]
-        }
-    }
-    with pytest.raises(LoweringUnavailable) as refused:
-        topology_inputs.require_no_composition(topology)
-    assert "example" in str(refused.value.diagnostics)
-    del topology["adapters"]["outbound"][0]["composition"]
-    topology_inputs.require_no_composition(topology)
-
-
-def test_a_part_whose_use_is_refused_is_bound_by_its_text_too():
+def test_a_part_of_the_composition_text_is_bound_by_its_digest_too():
     schema = _at_pin("product_topology.schema.yaml")
     assert topology_inputs.unimplemented_parts(schema) == []
-    for part in topology_inputs.REFUSED_PARTS:
+    for part in topology_inputs.COMPOSITION_PARTS:
         changed = copy.deepcopy(schema)
         *parents, last = part.split(".")
         holder = changed

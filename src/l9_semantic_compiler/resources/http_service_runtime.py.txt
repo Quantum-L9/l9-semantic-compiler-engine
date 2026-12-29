@@ -167,21 +167,27 @@ def compose(
     product_ref: str,
     runtime_identity_ref: str,
     distribution: str,
+    generated: Mapping[str, Callable[[], Any]],
     ports: Mapping[str, Any],
     startup: Sequence[Any],
 ) -> Application:
-    """The application over exactly the port objects it needs, or TypeError before it exists."""
-    if set(ports) != set(operations):
-        missing = sorted(set(operations) - set(ports))
-        extra = sorted(set(ports) - set(operations))
+    """The application over exactly the port objects it needs, or TypeError before it exists.
+
+    An adapter for each port in *generated* is constructed here and never given.
+    """
+    wanted = set(operations) - set(generated)
+    if set(ports) != wanted:
+        missing = sorted(wanted - set(ports))
+        extra = sorted(set(ports) - wanted)
         raise TypeError(f"port objects differ: missing {missing}, not used {extra}")
+    objects = {**ports, **{port_ref: adapter() for port_ref, adapter in generated.items()}}
     for port_ref, names in operations.items():
-        _require_methods(port_ref, ports[port_ref], names)
+        _require_methods(port_ref, objects[port_ref], names)
     for item in startup:
         _require_methods(type(item).__name__, item, ("startup", "shutdown"))
     return Application(
         surfaces=surfaces,
-        ports=dict(ports),
+        ports=objects,
         statuses=statuses,
         identity={
             "product_ref": product_ref,

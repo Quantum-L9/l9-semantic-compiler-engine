@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -260,13 +260,15 @@ def resolve_node_runtime(
     implementation_roots: Sequence[Any],
     behavior_ports: Sequence[str] | None = None,
     module_of: Callable[[str], str] | None = None,
+    generated_ports: Collection[str] = (),
 ) -> dict | None:
     """The validated construction graph, or ``None`` when ``node_runtime`` is not declared.
 
     *behavior_ports* names the outbound ports generated behavior calls, or is None for a node without
     any. The object that realizes such a port is a root: it is injected at the composition root.
     *module_of* names the module of a source path where the packages are declared by the RepositorySpec's
-    packaging and not found under *implementation_roots*.
+    packaging and not found under *implementation_roots*. *generated_ports* are the outbound ports the
+    composition root constructs a generated adapter for, so the graph constructs none for them.
     """
     declared = repository.get("node_runtime")
     if declared is None:
@@ -465,6 +467,8 @@ def resolve_node_runtime(
     # Every required, bound outbound port is realized by exactly one constructed adapter.
     for port in ir["ports"]:
         if port["direction"] != "outbound" or port.get("disposition") != "bound":
+            continue
+        if port["port_ref"] in generated_ports:
             continue
         realizing = [
             o["id"] for o in objects if o["realizes_port_ref"] == port["port_ref"]
