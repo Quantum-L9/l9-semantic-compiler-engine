@@ -376,5 +376,5 @@ def test_no_other_kind_carries_the_two_sections():
     assert [
         name
         for name, kind in kinds.items()
-        if pc._AUTHENTICATED_KIND_REQUIREMENT in kind.get("requires", [])
+        if pc._SIGN_IN_KIND_REQUIREMENT in kind.get("requires", [])
     ] == ["service"]

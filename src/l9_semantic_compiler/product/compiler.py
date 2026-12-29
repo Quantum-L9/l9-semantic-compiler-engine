@@ -648,8 +648,8 @@ _MANIFEST_DECLARED_SECTIONS = ("interfaces", "effects")
 # the service binding read ``security.authentication_contract_refs`` and the declared health and readiness
 # contracts from the manifest (docs/adr/0030). The manifest of every other kind is unchanged, and so is a
 # replay at a revision without the ImplementationIR v4 that carries them.
-_AUTHENTICATED_KIND_REQUIREMENT = "declared_authentication_contract"
-_MANIFEST_AUTHENTICATED_SECTIONS = ("security", "runtime")
+_SIGN_IN_KIND_REQUIREMENT = "declared_authentication_contract"
+_MANIFEST_SERVICE_SECTIONS = ("security", "runtime")
 _IMPLEMENTATION_AUTHORITY_CATALOGS = (
     _BINDING_CATALOG,
     _IMPLEMENTATION_IR_SCHEMA_CATALOG,
@@ -898,7 +898,7 @@ def _missing_kind_declarations(kind_requires: set[str], topology: dict) -> list[
         _str_list(modes) and modes
     ):
         missing.append("consumption.public_entry_modes")
-    if _AUTHENTICATED_KIND_REQUIREMENT in kind_requires:
+    if _SIGN_IN_KIND_REQUIREMENT in kind_requires:
         refs = _ref_set(declared("security", "authentication_contract_refs"))
         named = {
             ref
@@ -3823,8 +3823,8 @@ def compile_product(
             for section in (
                 *_MANIFEST_DECLARED_SECTIONS,
                 *(
-                    _MANIFEST_AUTHENTICATED_SECTIONS
-                    if _AUTHENTICATED_KIND_REQUIREMENT in kind_requires
+                    _MANIFEST_SERVICE_SECTIONS
+                    if _SIGN_IN_KIND_REQUIREMENT in kind_requires
                     and _IMPLEMENTATION_IR_V4_SCHEMA_CATALOG
                     in (
                         _catalog_pins_for_revision(_lock_source_revision(lock) or "")
