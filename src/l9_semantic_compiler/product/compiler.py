@@ -3152,7 +3152,7 @@ def _adapter_compositions(
     repository: dict,
     *,
     repo_root: Path,
-    schema: dict | None,
+    pinned: Callable[[str], dict | None],
     given: Sequence[tuple[dict, Path]],
     consumed: Sequence[Mapping[str, Any]],
 ) -> dict[str, Composed]:
@@ -3164,6 +3164,7 @@ def _adapter_compositions(
     declared = adapter_compositions(topology)
     if not declared:
         return {}
+    schema = pinned(_BEHAVIOR_CONTRACT_SCHEMA_CATALOG)
     if schema is None:
         raise UnresolvedReference(
             "an adapter composition is judged against behavior contracts, and the lock does not bind "
@@ -3356,7 +3357,7 @@ def compile_product(
             t,
             r,
             repo_root=repo_root,
-            schema=_pinned_catalog(lock, lock_root, _BEHAVIOR_CONTRACT_SCHEMA_CATALOG),
+            pinned=lambda name: _pinned_catalog(lock, lock_root, name),
             given=given,
             consumed=consumed,
         )
