@@ -71,6 +71,20 @@ def test_a_kind_without_a_binding_is_refused_and_no_gate_binding_is_offered(admi
         ci_consumer(KIND)
 
 
+def test_the_ci_record_names_each_kind_core_accepts_and_no_other():
+    """Core's metadata resolver accepts a website too; no website is born from a package build."""
+    for kind in ("node", "dependency", "service"):
+        assert ci_consumer(kind) == {
+            "schema": "l9.ci-consumer/v1",
+            "repo_class": "python",
+            "product_kind": kind,
+            "waiver_refs": [],
+        }
+    for kind in ("website", "Service", None):
+        with pytest.raises(Exception, match="not a CI consumer product_kind"):
+            ci_consumer(kind)
+
+
 @pytest.mark.parametrize("transport", [None, "example-http-transport"])
 def test_the_gate_node_lowering_refuses_a_binding_without_gate_transport(
     hosted, transport

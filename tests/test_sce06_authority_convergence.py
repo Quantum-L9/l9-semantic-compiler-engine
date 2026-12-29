@@ -372,11 +372,56 @@ def test_a_changed_stage_or_pattern_catalog_names_its_table_and_all_coordinates(
         "semantic_digest": pins[name][2],
         "sha256": hashlib.sha256(raw).hexdigest(),
     }
-    # Its loader holds one set of bytes, so no entry of the canonical replay table could serve it.
-    assert report["no_replay_route"] == {name: table}
-    assert report["replay_overrides"] == {_CANONICAL_AUTHORITY_REVISION: {}}
-    assert report["replay_bytes"] == {}
-    assert table not in report["replay_revisions_to_add"]
+    (loader_pins,) = report["loader_replay_pins"].values()
+    replays_other_bytes = table == convergence.SOLVER_TABLE
+    # The pattern loader holds one set of bytes. The stage loader has replay pins for others.
+    assert report["no_replay_route"] == ({} if replays_other_bytes else {name: table})
+    assert (table in report["replay_revisions_to_add"]) == replays_other_bytes
+    held = {name: list(pins[name])} if replays_other_bytes else {}
+    assert loader_pins == {_CANONICAL_AUTHORITY_REVISION: held}
+    assert report["replay_overrides"] == {
+        _CANONICAL_AUTHORITY_REVISION: {n: pin[:3] for n, pin in held.items()}
+    }
+    assert set(report["replay_bytes"]) == set(held)
+
+
+def test_the_advised_pins_replay_a_lock_whose_stage_catalog_changed(
+    authority, monkeypatch, tmp_path
+):
+    """The whole advice, applied: the prior lock keeps its bytes and the loader reads them."""
+    repo, _, commit = authority
+    path = repo / "semantics" / COMPILATION_PROFILES
+    path.write_bytes(path.read_bytes() + b"\n# c1 probe\n")
+    target = commit("the stage profiles change")
+    report = convergence.convergence_report(repo, target)
+    lock = yaml.safe_load((_ROOT / "semantics.lock.yaml").read_text())
+    monkeypatch.setattr(solver_profile, "SOLVER_PROFILE_AUTHORITY_REVISION", target)
+    moved = {
+        **solver_profile.SOLVER_PROFILE_CATALOG_PINS,
+        COMPILATION_PROFILES: tuple(
+            report["keys"][COMPILATION_PROFILES]["target"].values()
+        ),
+    }
+    monkeypatch.setattr(solver_profile, "SOLVER_PROFILE_CATALOG_PINS", moved)
+    advised = report["replay_revisions_to_add"][convergence.SOLVER_TABLE]
+    monkeypatch.setattr(
+        solver_profile,
+        "SOLVER_PROFILE_REPLAY_REVISIONS",
+        solver_profile.SOLVER_PROFILE_REPLAY_REVISIONS | {advised},
+    )
+    with pytest.raises(UnresolvedReference):
+        solver_profile.load_pinned_catalogs(lock, _ROOT)
+    pins = report["loader_replay_pins"][convergence.SOLVER_REPLAY_TABLE]
+    monkeypatch.setattr(
+        solver_profile,
+        "SOLVER_PROFILE_REPLAY_CATALOG_PINS",
+        {
+            **solver_profile.SOLVER_PROFILE_REPLAY_CATALOG_PINS,
+            **{r: {n: tuple(p) for n, p in held.items()} for r, held in pins.items()},
+        },
+    )
+    profiles, catalog = solver_profile.load_pinned_catalogs(lock, _ROOT)
+    assert profiles and catalog
 
 
 def test_a_replay_override_has_the_shape_its_table_holds(authority):

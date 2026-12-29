@@ -42,10 +42,12 @@ pin's under ``authority/admitted/.github/`` (``tests/test_authority_pin_move_v3_
 ``_catalog_bytes``). ``replay_unpinned`` is what a first pin adds to ``_REPLAY_UNPINNED_CATALOGS``:
 every revision this compiler replays after the move, the current one included, never pinned it.
 
-The stage and pattern catalogs have loaders of their own, and each holds one set of bytes.
+The stage and pattern catalogs have loaders of their own.
 ``replay_revisions_to_add`` names the loader whose list must gain the current revision, which keeps an
-existing lock loading while the bytes stay identical. ``no_replay_route`` names a changed catalog of
-such a table: the loader needs replay pins first, or every existing lock that names it is unresolved.
+existing lock loading. The stage loader can also replay other bytes: ``loader_replay_pins`` holds the
+entry ``SOLVER_PROFILE_REPLAY_CATALOG_PINS[<current revision>]`` needs for a changed stage catalog.
+``no_replay_route`` names a changed pattern catalog: that loader needs replay pins first, or every
+existing lock that names it is unresolved.
 
 Admission is not decided here. Whether TARGET is an admitted Foundation release is the packet
 runtime's verdict (``.github`` ``verify_released.py`` / ``admission_runtime``).
@@ -89,6 +91,8 @@ from l9_semantic_compiler.product.compiler import (
 )
 
 SCHEMA = "l9.semantic-compiler.authority-convergence/v2"
+# What an entry of the canonical replay table holds. A stage or pattern pin carries a sha256 too.
+CANONICAL_COORDINATES = ("artifact_id", "blob_sha", "semantic_digest")
 ROOT = Path(__file__).resolve().parents[1]
 CONFORMANCE_DIR = "src/l9_semantic_compiler/resources/conformance"
 # ADMITTED_RELEASE.yaml names the same files at the pinned release and carries no schema of its own.
@@ -98,9 +102,12 @@ CANONICAL_TABLE = "product/compiler.py#_CANONICAL_CATALOG_PINS"
 SOLVER_TABLE = "engine/solver_profile.py#SOLVER_PROFILE_CATALOG_PINS"
 PATTERN_TABLE = "passes/pattern_port_obligations.py#PATTERN_DERIVATION_CATALOG_PINS"
 SELECTOR_TABLE = "passes/projection.py#MEMBERSHIP_CLOSURE_ADMISSION"
-# Tables whose own loader reads one set of bytes. It replays a prior revision only while its bytes are
-# identical, from the list of revisions beside the table; it has no place for other bytes.
-SINGLE_BYTES_TABLES = (SOLVER_TABLE, PATTERN_TABLE)
+# Tables read by a loader of their own, which replays the revisions of a list beside the table.
+LOADER_TABLES = (SOLVER_TABLE, PATTERN_TABLE)
+# The pattern loader reads one set of bytes, so it replays a revision only while they are identical.
+# The stage loader has replay pins for other bytes (SOLVER_PROFILE_REPLAY_CATALOG_PINS).
+SINGLE_BYTES_TABLES = (PATTERN_TABLE,)
+SOLVER_REPLAY_TABLE = "engine/solver_profile.py#SOLVER_PROFILE_REPLAY_CATALOG_PINS"
 
 
 class Pin(NamedTuple):
@@ -306,22 +313,32 @@ def convergence_report(
         "convergent": not refused,
         "replay_overrides": {
             _CANONICAL_AUTHORITY_REVISION: {
-                name: list(keys[name]["current"].values()) for name in replayable
+                name: [keys[name]["current"][k] for k in CANONICAL_COORDINATES]
+                for name in replayable
+            }
+        },
+        "loader_replay_pins": {
+            SOLVER_REPLAY_TABLE: {
+                _CANONICAL_AUTHORITY_REVISION: {
+                    name: list(keys[name]["current"].values())
+                    for name in replayable
+                    if tables[name] == SOLVER_TABLE
+                }
             }
         },
         # A lock at the current revision that names one of these catalogs stops loading it after the
         # move, and is then unresolved, unless its revision joins the loader's own list.
         "replay_revisions_to_add": {
             table: _CANONICAL_AUTHORITY_REVISION
-            for table in SINGLE_BYTES_TABLES
+            for table in LOADER_TABLES
             if revision != _CANONICAL_AUTHORITY_REVISION
             and all(
-                key["status"] == "unchanged"
+                table not in SINGLE_BYTES_TABLES or key["status"] == "unchanged"
                 for name, key in keys.items()
                 if tables[name] == table
             )
         },
-        # Changed bytes have no such route: the loader needs replay pins before the move.
+        # Changed bytes of a single-bytes table have no such route: the loader needs replay pins before the move.
         "no_replay_route": {
             name: tables[name] for name in changed if name not in replayable
         },
