@@ -49,7 +49,7 @@ from l9_semantic_compiler.product.compiler import (
     write_implementation_build,
 )
 
-_ADMITTED_PIN = "bd9cf6641f8cd11837c5abce220381539e862227"
+_ADMITTED_PIN = "6f4ab2cfd6956353335612ba3ede6789233ff58d"
 # The bound candidate head: Quantum-L9/.github refs/pull/316/head at AUDIT PASS (2026-12-07).
 _CANDIDATE_HEAD = "26b0ba5cae3176c6dfb90df15ad9bf1f9596ba33"
 _V2_SCHEMA_BLOB = "9aeb651446c1b6d3e70cb0d6ae79afe73dcc1753"
@@ -93,7 +93,9 @@ _W2_TOPOLOGY = Path(
 # ab9607cd797b4edddc8c4f72a6b921cda038742ba2ecde57da66826404667022; docs/evidence/authority-pin-v3.64.0/PIN-MOVE.md).
 # v0.25.0: version 0.24.0 -> 0.25.0, version-only (previous IR
 # 4906101abc07b69398a462ac1e5c60a19f0f8404782adde724be3a94fe905c6c; docs/release/v0.25.0/VERSION-RESTAMP.md).
-_V1_IR_SHA256 = "4f5e86900335661a747f486bf4ce58d80bc55a12e26f870681356cfc53fe48e5"
+# v3.66.0 pin (docs/adr/0026; docs/evidence/authority-pin-v3.66.0/PIN-MOVE.md): previous
+# 4f5e86900335661a747f486bf4ce58d80bc55a12e26f870681356cfc53fe48e5.
+_V1_IR_SHA256 = "0ab723f08a241de051078bf0c5e17c35375df88a6b049d4d05fca0917d220478"
 # Re-pinned by W2-3 for the same cause: the receipt's only moved fields are derived from the two
 # digests above (inputs[0].digest, output.digest, receipt_digest, receipt_identity). Previous pin
 # (origin/main 5b59a66): 347c44f1b4816619720a9498ec9fd160fa28beb3ab211ea1785fa77dd050d9e4
@@ -110,7 +112,9 @@ _V1_IR_SHA256 = "4f5e86900335661a747f486bf4ce58d80bc55a12e26f870681356cfc53fe48e
 # 0eb862b0e54766b95bb83c3215b0f5a784eaeabe704620d866fa2becbb9f370d).
 # v3.64.0 pin (docs/adr/0022): previous pin d1fe6d246128bd52e6b2cc996e69fb57f3b0257223a87bbe3c806d5545faa355.
 # v0.25.0: version 0.24.0 -> 0.25.0, version-only (previous: 9b8f9d0fe3cb932c29b0fa49f92184de2162592d8a5a8349762b3625e3a93b8a; docs/release/v0.25.0/VERSION-RESTAMP.md).
-_V1_RECEIPT_SHA256 = "8cf53ac498a046a0a11645eee8bae9c5575c08ed83a60692b29e579b4c011957"
+# v3.66.0 pin (docs/adr/0026; docs/evidence/authority-pin-v3.66.0/PIN-MOVE.md): previous
+# 8cf53ac498a046a0a11645eee8bae9c5575c08ed83a60692b29e579b4c011957.
+_V1_RECEIPT_SHA256 = "acf48d47c4da8022a336496ce28a9780c26c72e81a439025ddc3c6a8597299f5"
 
 _V2_SCHEMA_TEXT = r"""schema: l9.schema-definition/v1
 canonical: true

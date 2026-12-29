@@ -1,5 +1,18 @@
 {
  "cases": {
+  "descriptive-provider-bindings/a_descriptive_entry_that_names_a_prohibited_provider_is_refused": {
+   "entries": [],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "fixture-product:adapter/alpha-projection@1",
+     "code": "provider_prohibited"
+    }
+   ],
+   "substitutable": []
+  },
   "descriptive-provider-bindings/a_descriptive_entry_without_adapter_ref_stays_descriptive": {
    "entries": [],
    "not_applicable": [],
@@ -441,7 +454,107 @@
    "refusals": [],
    "substitutable": []
   },
-  "one-provider/a_prohibited_provider_is_not_permitted": {
+  "one-provider/a_prohibited_binding_an_adapter_names_only_by_technology_is_refused": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "provider_prohibited"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "invalid": [
+      "provider_prohibited"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_prohibited"
+    },
+    {
+     "at": "urn:fixture:adapter:LocalStore:1.0",
+     "code": "provider_prohibited"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/a_prohibited_provider_is_refused": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "provider_prohibited"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_prohibited"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/a_prohibited_provider_named_only_by_its_binding_is_refused": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "provider_prohibited"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "port_ref": "urn:fixture:port:Store:1.0"
+    }
+   ],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_prohibited"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/a_prohibited_provider_without_a_binding_is_refused": {
    "entries": [
     {
      "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
@@ -453,10 +566,84 @@
       "transactions": "semantically_compatible",
       "unique_indexes": "semantically_compatible"
      },
-     "result": "incompatible_until_resolved",
-     "unresolved": [
-      "provider_not_permitted"
-     ]
+     "result": "semantically_compatible",
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "invalid": [
+      "provider_prohibited"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:LocalStore:1.0",
+     "code": "provider_prohibited"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/a_prohibited_technology_an_adapter_names_only_by_binding_is_refused": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "provider_prohibited"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
+    },
+    {
+     "adapter_ref": "urn:fixture:adapter:LocalStore:1.0",
+     "invalid": [
+      "provider_prohibited"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
+    }
+   ],
+   "not_applicable": [],
+   "placements": [],
+   "port_capabilities_unjudged": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_prohibited"
+    },
+    {
+     "at": "urn:fixture:adapter:LocalStore:1.0",
+     "code": "provider_prohibited"
+    }
+   ],
+   "substitutable": []
+  },
+  "one-provider/a_prohibited_technology_reached_only_through_its_binding_is_refused": {
+   "entries": [
+    {
+     "adapter_ref": "urn:fixture:adapter:AlphaStore:1.0",
+     "invalid": [
+      "provider_prohibited"
+     ],
+     "optional": {},
+     "port_ref": "urn:fixture:port:Store:1.0",
+     "required": {},
+     "result": null,
+     "unresolved": []
     }
    ],
    "not_applicable": [
@@ -467,7 +654,12 @@
    ],
    "placements": [],
    "port_capabilities_unjudged": [],
-   "refusals": [],
+   "refusals": [
+    {
+     "at": "urn:fixture:adapter:AlphaStore:1.0",
+     "code": "provider_prohibited"
+    }
+   ],
    "substitutable": []
   },
   "one-provider/a_provided_optional_capability_is_reported_provided": {
@@ -2566,18 +2758,18 @@
  },
  "purpose": "Whole answer of the Foundation reference checker for every fixture case in this directory.",
  "source": {
-  "authority_status": "candidate_not_admitted",
-  "checker_blob": "3c05d9fdbf850e7e9e8674e92f5bb8b81b2aa77c",
+  "authority_status": "admitted",
+  "checker_blob": "8f513d0357e3b6d5b6daa9d3b9105f365602cca7",
   "evaluator_blob": "399e844a53e576c750113f7a83d9f68806c5f8ef",
   "fixture_blobs": {
-   "descriptive-provider-bindings.yaml": "a359c663fe9189320e88b8756d4d1da55b1d445b",
+   "descriptive-provider-bindings.yaml": "3152a195cb12441b9c0fa54aecaf984a86c31dc4",
    "no-provider.yaml": "6af0260c35f006dd33d35ea450c4d4a82d0f4ae0",
-   "one-provider.yaml": "23d120a895b254025c11db777a88ddec6b66f044",
+   "one-provider.yaml": "71df9401bcb8c21bfaa51779209b65f130fd497a",
    "pattern-roles.yaml": "8152f797d2e52c8572d9cd0b2f6352b2de8dc08f",
    "two-providers-on-one-port.yaml": "50b123640bd1ff9c2d192220e1e76c65e6331001"
   },
-  "release": "checker, fixtures and schema of the v3.63.0 release subject (ADR-056) at de87d88b757b2f991f5be3a13952cdd7cea77b8c",
+  "release": "checker, fixtures and schema of the admitted v3.66.0 (ADR-061) at 6f4ab2cfd6956353335612ba3ede6789233ff58d",
   "repository": "Quantum-L9/.github",
-  "schema_blob": "bdc7f8055e55299b3fc8ef3ad5c22e6d4450a0a4"
+  "schema_blob": "57f31b185599e07d936891a15896de22f6246084"
  }
 }

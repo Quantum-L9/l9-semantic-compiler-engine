@@ -42,24 +42,25 @@ COMPILATION_PROFILES = "compilation_profiles.yaml"
 SOLVER_CATALOG = "solver_catalog.yaml"
 PRODUCT_BUILD_PROFILE = "l9.compilation/product-build@1"
 
-# Byte pins of the two catalogs at the Foundation revision this engine admits (bd9cf664, v3.64.0).
+# Byte pins of the two catalogs at the Foundation revision this engine admits (6f4ab2cf, v3.66.0).
 # Same shape as PATTERN_DERIVATION_CATALOG_PINS: artifact id, git blob sha, semantic digest, sha256 of
 # the raw bytes. A lock coherent at a replay revision loads the bytes that revision had: these, or the
 # ones SOLVER_PROFILE_REPLAY_CATALOG_PINS names for it.
-SOLVER_PROFILE_AUTHORITY_REVISION = "bd9cf6641f8cd11837c5abce220381539e862227"
+SOLVER_PROFILE_AUTHORITY_REVISION = "6f4ab2cfd6956353335612ba3ede6789233ff58d"
 SOLVER_PROFILE_REPLAY_REVISIONS = frozenset(
     {
         "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
         "218057b03a76f7af51cf51f5cc647831b1de772e",
         "1a98aa83a5c71492ea8a5746ebea63de0495783b",
+        "bd9cf6641f8cd11837c5abce220381539e862227",
     }
 )
 SOLVER_PROFILE_CATALOG_PINS: dict[str, tuple[str, str, str, str]] = {
     COMPILATION_PROFILES: (
         "l9.compilation-profiles/global@1",
-        "6c8fe5a580f1315d246f3851d36d29e24afb7174",
-        "sha256:0bdebade124280f0f1504a739aba7d51ead93de62298a04b58bdd0bb3a00d7f7",
-        "dfd782a381d31b50932b2b37b905f5fcb90c1725c9e6f77637daf45447819198",
+        "514c816b9196ea1758bc9354ee8b20bd2e6e4650",
+        "sha256:159820dddde67a3eced84e3954b95b1a808f184777898f4647e8082304bf2959",
+        "49476e117c8634e31592c7a359303d4d7fcd8142111a4405e82e3ba9eb7ed0c9",
     ),
     SOLVER_CATALOG: (
         "l9.solver-catalog/global@1",
@@ -68,6 +69,13 @@ SOLVER_PROFILE_CATALOG_PINS: dict[str, tuple[str, str, str, str]] = {
         "9cc64acaec10063d1e6fb87d87bcb97f5fc264fec679a440995c287fe8a16760",
     ),
 }
+# compilation_profiles.yaml at bd9cf664 (v3.64.0).
+COMPILATION_PROFILES_AT_BD9CF664 = (
+    "l9.compilation-profiles/global@1",
+    "6c8fe5a580f1315d246f3851d36d29e24afb7174",
+    "sha256:0bdebade124280f0f1504a739aba7d51ead93de62298a04b58bdd0bb3a00d7f7",
+    "dfd782a381d31b50932b2b37b905f5fcb90c1725c9e6f77637daf45447819198",
+)
 # compilation_profiles.yaml as it was up to 1a98aa83 (v3.63.0).
 COMPILATION_PROFILES_AT_1A98AA83 = (
     "l9.compilation-profiles/global@1",
@@ -76,12 +84,17 @@ COMPILATION_PROFILES_AT_1A98AA83 = (
     "1330eb48074544be8b55d66b9e262ffcb7f831789b3f08862a1d462887ca04bc",
 )
 SOLVER_PROFILE_REPLAY_CATALOG_PINS: dict[str, dict[str, tuple[str, str, str, str]]] = {
-    revision: {COMPILATION_PROFILES: COMPILATION_PROFILES_AT_1A98AA83}
-    for revision in (
-        "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
-        "218057b03a76f7af51cf51f5cc647831b1de772e",
-        "1a98aa83a5c71492ea8a5746ebea63de0495783b",
-    )
+    **{
+        revision: {COMPILATION_PROFILES: COMPILATION_PROFILES_AT_1A98AA83}
+        for revision in (
+            "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+            "218057b03a76f7af51cf51f5cc647831b1de772e",
+            "1a98aa83a5c71492ea8a5746ebea63de0495783b",
+        )
+    },
+    "bd9cf6641f8cd11837c5abce220381539e862227": {
+        COMPILATION_PROFILES: COMPILATION_PROFILES_AT_BD9CF664
+    },
 }
 
 PASS = "pass"

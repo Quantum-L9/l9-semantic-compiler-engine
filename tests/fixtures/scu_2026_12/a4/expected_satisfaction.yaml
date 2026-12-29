@@ -36,6 +36,9 @@
 #   the target of @1 and differs in its maps, rules and selection. No status moves.
 # * v3.64.0 pin (Quantum-L9/.github@bd9cf664; docs/adr/0022): the catalog gains astro-static-website@1, whose
 #   applies_to.product_kind is website. It applies to no witness here. No status moves.
+# * v3.66.0 pin (Quantum-L9/.github@6f4ab2cf; docs/adr/0026): the catalog gains python-http-service@1, whose
+#   applies_to.product_kind is service, and provider/postgresql@1, whose technology no witness names. Neither
+#   applies here. No status moves.
 schema: scu-2026-12.a4.expected-satisfaction/v1   # test-local shape, not canonical
 witnesses:
   W-STATE:

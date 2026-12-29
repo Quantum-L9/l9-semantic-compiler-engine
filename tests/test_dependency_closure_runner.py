@@ -7,7 +7,8 @@ interpreter. The compiler repository depends on neither.
 Prerequisite, declared as the State acceptance declares its own:
 
 * ``L9_CONFORMANCE_PYTHON`` -- an interpreter with ``l9-conformance`` (a revision that reads
-  ``l9.conformance-closure/v3``) and pytest installed.
+  ``l9.conformance-closure/v3`` and records the Foundation release this compiler is pinned to) and pytest
+  installed. l9-conformance refuses an admitted claim at a release it does not record, and is right to.
 
 Without it the tests skip and name the variable. ``L9_CONFORMANCE_REQUIRED=1`` makes its absence a
 failure. Nothing here substitutes for the runner: a green run means it executed the cases.
@@ -37,12 +38,15 @@ from test_dependency_closure import (
 from test_product import _canonical_authority_store
 
 from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.product.compiler import _CANONICAL_AUTHORITY_REVISION
 
 _SPEC = importlib.util.spec_from_file_location(
     "runner_workdir", sdp.ROOT / "tools/runner_workdir.py"
 )
 runner_workdir = importlib.util.module_from_spec(_SPEC)  # type: ignore[arg-type]
 _SPEC.loader.exec_module(runner_workdir)  # type: ignore[union-attr]
+
+_RELEASE = "v3.66.0"
 
 # The runner's own entry point for a work directory, against a catalog this test supplies.
 _RUN = """
@@ -90,6 +94,25 @@ def runner() -> Path:
         _unavailable(
             "the l9-conformance of L9_CONFORMANCE_PYTHON does not read "
             f"l9.conformance-closure/v3: {probe.stderr.strip()[-300:]}"
+        )
+    coordinate = f"Quantum-L9/.github@{_CANONICAL_AUTHORITY_REVISION}"
+    recorded = subprocess.run(
+        [
+            str(declared),
+            "-c",
+            "import sys; from l9_conformance.composed.authority import release_at; "
+            "found = release_at(sys.argv[1]); print(found.version if found else '')",
+            coordinate,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    if recorded.stdout.strip() != _RELEASE:
+        _unavailable(
+            f"the l9-conformance of L9_CONFORMANCE_PYTHON does not record {_RELEASE} "
+            f"({coordinate}) as admitted: {recorded.stderr.strip()[-300:]}"
         )
     return Path(str(declared))
 
@@ -274,7 +297,7 @@ def test_the_receipt_records_the_admitted_release(runner, tmp_path, store, capsy
     """The runner checks the claim against its own record; the synthetic profile is no admitted one."""
     receipt = _run(runner, tmp_path, store)
     text = json.dumps(receipt)
-    assert '"admitted": true' in text and '"release": "v3.64.0"' in text
+    assert '"admitted": true' in text and f'"release": "{_RELEASE}"' in text
 
 
 def test_an_admitted_claim_with_another_schema_digest_is_refused_by_the_runner(
@@ -287,7 +310,10 @@ def test_an_admitted_claim_with_another_schema_digest_is_refused_by_the_runner(
     closure = json.loads(path.read_text())
     closure["schema_binding"]["schemas"]["fixture_ir"]["digest"] = "sha256:" + "0" * 64
     path.write_text(json.dumps(closure))
-    assert "v3.64.0 admitted" in _judge(runner, tmp_path / "w", out, product)["refused"]
+    assert (
+        f"{_RELEASE} admitted"
+        in _judge(runner, tmp_path / "w", out, product)["refused"]
+    )
 
 
 def test_a_composed_product_runs_with_the_package_it_was_built_against(

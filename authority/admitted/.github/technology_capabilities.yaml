@@ -96,6 +96,20 @@ technologies:
       - application_does_not_require_peer_urls
     semantic_ownership:
       implied: false
+  - id: asgi
+    class: transport
+    provides:
+      - http_application_interface
+      - application_lifespan_events
+    target_roles:
+      - http_service_transport_binding
+    compatible_with:
+      - python
+    constraints:
+      - server_is_chosen_by_the_product
+      - transport_does_not_define_authentication
+    semantic_ownership:
+      implied: false
   - id: jinja
     class: target
     provides:

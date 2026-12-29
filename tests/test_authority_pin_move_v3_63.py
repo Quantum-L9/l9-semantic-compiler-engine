@@ -60,6 +60,7 @@ from l9_semantic_compiler.product.compiler import (
 )
 
 _PIN = "1a98aa83a5c71492ea8a5746ebea63de0495783b"
+_V3_64 = "bd9cf6641f8cd11837c5abce220381539e862227"
 _SIGNED_SEMANTICS_TREE = "df4fd546b830fc64f8b89f1ff216be401998ed04"
 _V3_64_OVERRIDES = {
     "authority_model.yaml",
@@ -71,6 +72,7 @@ _V3_64_OVERRIDES = {
 }
 _KEPT_BY_DCD9D009 = {"authority_model.yaml", "product_kinds.yaml"}
 _FIRST_PINNED_BY_ADR_0022 = {"service_archetypes.yaml", "website_archetypes.yaml"}
+_FIRST_PINNED_BY_ADR_0026 = {"implementation_ir_v4.schema.yaml"}
 _REPLAYED = Path("authority/replay/218057b0")
 _ADDED_BINDINGS = {
     "l9.binding/json-schema-2020-12@2",
@@ -202,7 +204,11 @@ def test_the_pin_names_the_signed_semantics_tree():
 def test_every_catalog_1a98aa83_pinned_is_the_blob_1a98aa83_names():
     at_pin = _semantics_blobs(_PIN_GIT_OBJECTS, _PIN)
     pins = _catalog_pins_for_revision(_PIN)
-    assert set(pins) == set(_CANONICAL_CATALOG_PINS) - _FIRST_PINNED_BY_ADR_0022
+    assert set(pins) == (
+        set(_CANONICAL_CATALOG_PINS)
+        - _FIRST_PINNED_BY_ADR_0022
+        - _FIRST_PINNED_BY_ADR_0026
+    )
     for name, (artifact, blob_sha, semantic) in pins.items():
         document = _at_pin(name)
         assert blob_sha == at_pin[name], name
@@ -278,8 +284,10 @@ def test_the_registry_only_gains_repositories():
 
 def test_no_replay_revision_resolves_a_contract_first_pinned_here():
     for revision, unpinned in _REPLAY_UNPINNED_CATALOGS.items():
+        if revision == _V3_64:
+            continue
         if revision == _PIN:
-            assert unpinned == _FIRST_PINNED_BY_ADR_0022
+            assert unpinned == _FIRST_PINNED_BY_ADR_0022 | _FIRST_PINNED_BY_ADR_0026
             continue
         assert _FIRST_PINNED_BY_ADR_0021 <= unpinned, revision
         pins = _catalog_pins_for_revision(revision) or {}

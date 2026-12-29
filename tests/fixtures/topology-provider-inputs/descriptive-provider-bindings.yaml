@@ -94,3 +94,7 @@ negative:
     bindings.provider_bindings.0.deployment_profile: replica_set
   falsifies: [provider_binding_adapter_invalid]
   expect: {refusals: [provider_binding_adapter_invalid], entries: []}
+- id: a_descriptive_entry_that_names_a_prohibited_provider_is_refused
+  set: {providers.prohibited: [Alpha-Service]}
+  falsifies: [provider_prohibited]
+  expect: {refusals: [provider_prohibited], entries: []}

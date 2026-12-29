@@ -689,6 +689,119 @@ bindings:
   - final_conformance_is_required_before_generated_artifacts_count_as_realized
   - existing_target_bytes_have_no_authority_or_preservation_privilege
   - rendering_is_deterministic_and_semantically_noncreative
+- id: l9.binding/python-http-service@1
+  class: target
+  source_ir: implementation_ir
+  target_ir: target_ir
+  target:
+    technology: python
+    transport_technology: asgi
+    semantic_profile: http_service
+  applies_to:
+    product_kind: service
+  maps:
+    generated_behavior: l9.binding/python-behavior@1
+    generated_public_programmatic_surface: http_route_that_calls_the_generated_behavior_callable
+    generated_inbound_port: the_http_routes_of_the_surfaces_it_serves
+    outbound_port: bound_port_interface_reference
+    adapter_requirement: bound_adapter_implementation_reference
+    generated_behavior_outbound_port: bound_port_object_injected_at_the_composition_root
+    generated_outbound_port: port_object_of_its_one_generated_adapter_constructed_at_the_composition_root
+    generated_outbound_adapter:
+      form: One class without state. It has one method for each operation of the composition, named by the operation, with
+        the keyword-only parameters of the operation. It is an async method, as the callers await an awaitable answer.
+      request: The request value of the composition, built from the parameters. A parameter that was not passed leaves its
+        record member out. A const is its literal.
+      call: The exported callable of the surface in the consumed package, by the name the package manifest attests, called
+        once with request as its keyword argument.
+      answer: The tuple of the port outcome and a dict of its fields that the entry naming the returned outcome states. A
+        member the result does not have leaves its field out. A member is the object the provider returned.
+      not_caught: An Exception passes through, and the calling behavior treats the call as unanswered.
+    composition_root: One function that takes one object for every outbound port that generated behavior calls and that is
+      not generated, by port_ref, constructs the generated adapters, checks that each object has a callable method for
+      every operation called on it, and returns the ASGI application. A missing, extra or incomplete object raises
+      TypeError before the application exists.
+    process_entrypoint: A factory without parameters that constructs the objects the RepositorySpec declares, in the
+      declared order, passes them to the composition root and returns its application. It reads only the declared
+      environment names and refuses to start when a required one has no value. Nothing is constructed on import.
+    installable_artifact: l9.binding/repository-operations-pyproject@1
+    runtime_identity: subject.runtime_identity_ref with subject.product_ref and the version of the installed
+      distribution. It is stated by the health answer and is never a Constellation, Gate or provider identity.
+    http:
+      route: One route for each generable public programmatic surface. Its path is "/" followed by the surface id, matched
+        exactly, and its method is POST.
+      request: The body is one JSON document of media type application/json, at most 1048576 bytes, read whole before
+        the callable is called. It is the request of the behavior. Path, query, header and connection data are never
+        passed to it.
+      response: The value of the outcome as a JSON document. The outcome id, class and reason code are not added to it,
+        because the product's contracts own the payload.
+      status_of_outcome_class:
+        success: 200
+        replay: 200
+        refusal: 422
+        unavailable: 503
+        unknown: 500
+      status_before_the_behavior:
+        no_such_path: 404
+        other_method: 405
+        body_too_large: 413
+        other_media_type: 415
+        body_is_not_json: 400
+      failure: An Exception that leaves the callable is answered 500. The answer to a request that never reached the
+        behavior, or that failed this way, has the one member error with a fixed code and discloses no value or text.
+      disconnect: A client that leaves before the body is complete causes no call. One that leaves later cancels nothing.
+    health:
+      path: /health
+      method: GET
+      meaning: The process serves requests. 200 with product_ref, runtime_identity_ref and version.
+    readiness:
+      path: /ready
+      method: GET
+      meaning: 200 after the composition root returned and every declared startup object completed its startup, and 503
+        before that and once shutdown began. It says nothing about a dependency behind a port.
+    lifespan: The startup and shutdown events of the ASGI lifespan protocol. A declared startup object that fails stops the
+      process from starting.
+    authentication_boundary:
+      closed_by_default: Every surface route is closed. It is generated only when the first port call of its behavior is
+        a read of an outbound port whose contract_refs name one of interfaces.authentication_contract_refs, and a guard
+        on the verdict of that read stands before every other port call, every effect and every outcome of class success
+        or replay.
+      credential: At least one argument of that read is an input of the request. The binding reads, forwards and checks
+        none.
+      verdict: The guard requires one boolean field of that read, alone or as one member of an and. That a true value means
+        an authenticated caller is stated by the authentication contract. The binding cannot judge it, and conformance
+        with that contract stays an obligation of the port.
+      open_paths: The health and the readiness path only. The product's authentication contract names both as public,
+        and until it does they are an unresolved obligation.
+  rules:
+  - consumes_only_l9_implementation_ir_v4_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate
+  - applies_only_to_a_resolved_manifest_of_product_kind_service_and_every_other_kind_is_refused
+  - the_routed_surfaces_are_exactly_the_implementation_ir_interfaces_public_programmatic_surfaces
+  - a_public_programmatic_surface_without_generable_behavior_is_an_unresolved_realization_and_is_never_routed
+  - a_surface_id_that_is_not_one_rfc_3986_path_segment_of_unreserved_characters_or_equals_health_or_ready_is_refused_and_never_renamed
+  - an_implementation_ir_without_authentication_contract_refs_or_runtime_identity_ref_is_refused
+  - a_surface_whose_behavior_does_not_meet_the_authentication_boundary_is_refused
+  - binding_states_no_authentication_scheme_credential_format_role_permission_or_authorization_policy
+  - a_behavior_with_an_input_from_context_is_refused_because_this_binding_has_no_verified_context
+  - generated_behavior_is_realized_only_through_l9_binding_python_behavior_at_1
+  - an_outbound_adapter_is_generated_exactly_when_the_implementation_ir_gives_it_a_composition_and_the_disposition_generable
+  - the_generated_adapter_adds_no_condition_default_retry_or_outcome_the_composition_does_not_state
+  - every_other_outbound_port_and_adapter_implementation_is_bound_by_manifest_implementation_ref_and_verified_not_regenerated
+  - every_outbound_port_that_generated_behavior_calls_is_bound_or_generated_and_otherwise_the_surface_is_unresolved
+  - a_declared_health_or_readiness_contract_that_asks_for_more_than_the_mapped_answer_is_an_unresolved_realization
+  - the_asgi_server_is_a_runtime_dependency_the_product_declares_and_is_never_added_by_this_binding
+  - emits_no_schedule_worker_or_trigger
+  - emits_no_gate_sdk_transport_gate_registration_or_constellation_runtime_identity
+  - installable_package_metadata_is_rendered_only_through_l9_binding_repository_operations_pyproject_at_1
+  - selection_is_not_realization_and_no_operational_realization_is_claimed_before_independent_conformance
+  - unresolved_contract_port_adapter_or_implementation_ref_fails_closed
+  - optional_port_without_a_declared_adapter_is_not_given_an_invented_adapter
+  - behavior_code_is_emitted_only_where_an_admitted_behavior_contract_determines_it
+  - generated_artifacts_are_derived_and_never_semantic_authority
+  - final_conformance_is_required_before_generated_artifacts_count_as_realized
+  - existing_target_bytes_have_no_authority_or_preservation_privilege
+  - rendering_is_deterministic_and_semantically_noncreative
+  - is_selected_only_when_named_explicitly_and_is_never_the_implied_choice_of_a_product_that_names_no_target_binding
 - id: l9.binding/provider/mongodb@1
   class: provider
   provider:
@@ -893,6 +1006,139 @@ bindings:
       runtime_qualification_obligation:
         probe_id: l9.probe/datastore/document-storage@1
         deployment_profiles: [replica_set]
+        status: not_executed
+- id: l9.binding/provider/postgresql@1
+  class: provider
+  provider:
+    technology: postgresql
+    semantic_ownership:
+      implied: false
+  fact_source:
+    kind: vendor_documentation
+    documentation: PostgreSQL Documentation, https://www.postgresql.org/docs/19/
+    retrieved: '2026-12-27'
+    quotes_rematched_against_raw_page_html: '2026-12-27'
+  server_version_range:
+    min_inclusive: '15'
+    max_exclusive: '20'
+    basis: >
+      Every quote below stands, word for word, on the same page of the
+      documentation of each major version 15, 16, 17, 18 and 19, which were the
+      supported majors on the retrieval date
+      (https://www.postgresql.org/support/versioning/). The citations name the
+      page of version 19. A version outside the range is
+      incompatible_until_resolved for every token.
+  deployment_profiles:
+    - standalone
+  deployment_scope: >
+    One primary server that accepts the writes. The pages cited describe that
+    server, so every provided fact requires that profile. No fact is stated for
+    a standby, a replicated deployment or a sharded extension, and this binding
+    answers for none of them.
+  rules:
+    - provider_does_not_become_semantic_owner
+    - every_fact_names_a_defined_token_or_alias
+    - a_provided_fact_cites_vendor_documentation_with_a_verbatim_quote
+    - an_inferred_fact_is_labelled_inference_from_vendor_statements
+    - a_fact_without_vendor_citation_is_unknown
+    - runtime_qualification_is_a_separate_obligation_and_never_part_of_the_fact
+  facts:
+    transactions:
+      status: provided
+      fact_basis: vendor_statement
+      requires_deployment: [standalone]
+      preconditions:
+        - the statements of the unit run between BEGIN and COMMIT on one connection; without BEGIN each statement is its own transaction
+      caveats:
+        - after an error inside the block every command but COMMIT and ROLLBACK is rejected, and COMMIT then rolls back without raising an error, so the adapter must read the command tag or must not issue COMMIT
+        - some client libraries issue BEGIN and COMMIT by themselves
+        - a connection lost during COMMIT leaves the outcome unknown to the caller; this fact does not provide commit_outcome_unknown_signal
+      citations:
+        - url: https://www.postgresql.org/docs/19/tutorial-transactions.html
+          quote: it bundles multiple steps into a single, all-or-nothing operation
+        - url: https://www.postgresql.org/docs/19/tutorial-transactions.html
+          quote: The updates made so far by an open transaction are invisible to other transactions until the transaction completes, whereupon all the updates become visible simultaneously.
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/transactions@1
+        deployment_profiles: [standalone]
+        status: not_executed
+    conditional_updates:
+      status: provided
+      fact_basis: inference_from_vendor_statements
+      inference: >
+        The vendor does not use the term compare-and-set. One UPDATE whose WHERE
+        clause names the key and the expected value waits for a concurrent
+        writer of the row and evaluates the clause again on the updated row, so
+        only one of the writers that expect one value applies its change, and
+        the row count tells the caller which one did.
+      requires_deployment: [standalone]
+      provider_signal:
+        not_applied: command tag UPDATE 0
+        applied: command tag UPDATE 1
+      preconditions:
+        - transaction isolation level READ COMMITTED, which is the default; at REPEATABLE READ or SERIALIZABLE the losing writer gets an error instead of a count of zero
+        - the WHERE clause names the unique key of the record and the expected current value
+      caveats:
+        - a BEFORE UPDATE trigger that suppresses the update also gives a count of zero
+        - a filter on the identifier alone loses concurrent updates
+      citations:
+        - url: https://www.postgresql.org/docs/19/transaction-iso.html
+          quote: the would-be updater will wait for the first updating transaction to commit or roll back
+        - url: https://www.postgresql.org/docs/19/transaction-iso.html
+          quote: The search condition of the command (the WHERE clause) is re-evaluated to see if the updated version of the row still matches the search condition.
+        - url: https://www.postgresql.org/docs/19/sql-update.html
+          quote: If count is 0, no rows were updated by the query (this is not considered an error).
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/conditional-updates@1
+        deployment_profiles: [standalone]
+        status: not_executed
+    unique_key:
+      status: provided
+      fact_basis: vendor_statement
+      requires_deployment: [standalone]
+      provider_signal:
+        duplicate_key: SQLSTATE 23505 unique_violation
+      preconditions:
+        - the key is declared as a UNIQUE or PRIMARY KEY constraint, not deferrable, before the first write
+        - every column of the key is NOT NULL, because two null values do not collide by default
+      citations:
+        - url: https://www.postgresql.org/docs/19/ddl-constraints.html
+          quote: Unique constraints ensure that the data contained in a column, or a group of columns, is unique among all the rows in the table.
+        - url: https://www.postgresql.org/docs/19/ddl-constraints.html
+          quote: By default, two null values are not considered equal in this comparison.
+        - url: https://www.postgresql.org/docs/19/index-unique-checks.html
+          quote: If a conflicting row has been inserted by an as-yet-uncommitted transaction, the would-be inserter must wait to see if that transaction commits.
+        - url: https://www.postgresql.org/docs/19/sql-insert.html
+          quote: ON CONFLICT DO UPDATE guarantees an atomic INSERT or UPDATE outcome
+        - url: https://www.postgresql.org/docs/19/errcodes-appendix.html
+          quote: 23505 unique_violation
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/unique-key@1
+        deployment_profiles: [standalone]
+        status: not_executed
+    serializable_isolation:
+      status: unknown
+      fact_basis: none
+      note: No vendor citation was recorded for this token.
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/serializable-isolation@1
+        deployment_profiles: [standalone]
+        status: not_executed
+    relational_storage:
+      status: unknown
+      fact_basis: none
+      note: No vendor citation was recorded for this token.
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/relational-storage@1
+        deployment_profiles: [standalone]
+        status: not_executed
+    json_storage:
+      status: unknown
+      fact_basis: none
+      note: No vendor citation was recorded for this token.
+      runtime_qualification_obligation:
+        probe_id: l9.probe/datastore/json-storage@1
+        deployment_profiles: [standalone]
         status: not_executed
 - id: l9.binding/astro-static-website@1
   class: target

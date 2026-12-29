@@ -343,4 +343,5 @@ def test_the_replay_table_names_exactly_the_prior_pins():
         _PIN,
         _V3_62,
         "1a98aa83a5c71492ea8a5746ebea63de0495783b",
+        "bd9cf6641f8cd11837c5abce220381539e862227",
     }

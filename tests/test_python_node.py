@@ -354,7 +354,7 @@ def test_the_node_receipt_names_the_binding_catalog_of_the_locks_revision(
         assert (
             receipt["governing_coordinates"]["authority_revision"]
             .split("@")[1]
-            .startswith("bd9cf664" if revision == "current" else revision)
+            .startswith("6f4ab2cf" if revision == "current" else revision)
         )
 
 

@@ -1,8 +1,8 @@
-"""Candidate topology provider inputs: verdict parity with the Foundation reference checker.
+"""Topology provider inputs: verdict parity with the Foundation reference checker.
 
-The fixtures under ``tests/fixtures/topology-provider-inputs/`` are byte copies of the Foundation
-candidate's ``ops/fixtures/topology-provider-inputs/`` (v3.63.0 subject, ADR-056), and the schema under
-``candidate/`` is that subject's topology schema. ``foundation_verdicts.json`` is the whole answer of the
+The fixtures under ``tests/fixtures/topology-provider-inputs/`` are byte copies of the Foundation's
+``ops/fixtures/topology-provider-inputs/`` at the admitted v3.66.0 (ADR-056, ADR-061), and the schema under
+``candidate/`` is its topology schema. ``foundation_verdicts.json`` is the whole answer of the
 Foundation's own checker (``scripts/topology_provider_inputs.py``) for each case, recorded for the blobs it
 names. Parity is equality of the whole answer, not of a pass mark: an entry with an invalid input has no
 result in either.
@@ -127,7 +127,7 @@ def _expected(name: str) -> dict:
 
 def test_the_vendored_fixtures_are_the_bytes_the_verdicts_were_recorded_for():
     source = GOLDEN["source"]
-    assert source["authority_status"] == "candidate_not_admitted"
+    assert source["authority_status"] == "admitted"
 
     def blob(path: Path) -> str:
         raw = path.read_bytes()
@@ -139,7 +139,7 @@ def test_the_vendored_fixtures_are_the_bytes_the_verdicts_were_recorded_for():
     assert blob(schema) == source["schema_blob"]
     assert ti.unimplemented_parts(_load(schema)) == []
     assert sorted(GOLDEN["cases"]) == sorted(CASES)
-    assert len(CASES) == 86
+    assert len(CASES) == 92
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
