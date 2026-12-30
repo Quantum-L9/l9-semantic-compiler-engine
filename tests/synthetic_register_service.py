@@ -249,7 +249,7 @@ from .record_store_runtime import Transaction
 
 
 async def totals(
-    tx: Transaction, parameters: Mapping[str, Any], rows: Mapping[str, Any], settings: Any
+    tx: Transaction, parameters: Mapping[str, Any], rows: Any, writes: Any, settings: Any
 ) -> dict[str, int]:
     found = await tx.fetch_one('SELECT count(*) AS entries FROM example_register.entry WHERE scope = %s', [parameters["tenant_ref"]])
     return {"entries": found["entries"] if found else 0}

@@ -313,6 +313,41 @@ async def only_a_named_commit_writes_the_shared_scope(c: Client) -> None:
 
 
 @check
+async def a_function_of_the_product_only_reads(c: Client) -> None:
+    plan, asked = register_store._COMMIT_ENTRY, []
+
+    async def reads(
+        tx: Any, parameters: Any, rows: Any, writes: Any, settings: Any
+    ) -> Any:
+        asked.append(
+            (parameters["name"], writes["entry"]["text"], settings["fresh_seconds"])
+        )
+        return await tx.fetch_one("SELECT count(*) AS n FROM example_register.entry")
+
+    async def writes(tx: Any, *_: Any) -> Any:
+        return await tx.fetch(
+            "UPDATE example_register.entry SET text = 'by the way' RETURNING name"
+        )
+
+    try:
+        plan["queries"] = {"reads": reads}
+        assert await commit(_store(c), "function", "a") == "committed"
+        assert asked == [("function", "a", 60)], asked
+        plan["queries"] = {"writes": writes}
+        try:
+            said = await commit(_store(c), "function-2", "a")
+        except psycopg.errors.ReadOnlySqlTransaction:
+            said = None
+        assert said is None, "the database refuses it, and nobody is told it was kept"
+    finally:
+        plan["queries"] = {}
+    found = await sql(
+        "SELECT name FROM example_register.entry WHERE text = 'by the way' OR name = 'function-2'"
+    )
+    assert found == [], found
+
+
+@check
 async def a_stuck_scope_holds_up_no_other(c: Client) -> None:
     async with (
         another_process() as store,
