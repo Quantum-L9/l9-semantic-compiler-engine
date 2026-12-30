@@ -1,0 +1,218 @@
+"""Who a caller is, from an access token: the part that is the same in every product.
+
+The token is a JWT (RFC 7519, as RFC 9068 profiles it) signed by one configured issuer for one configured
+audience. This module says whether it is genuine and what it claims. It grants nothing: what a subject may do
+is a record of the service, read anew for every call.
+
+Keys come only from the issuer's own metadata, over https and without a redirect. A key, or the place of one,
+that the token names is never used. An invalid token is answered None. When the issuer's keys cannot be had the
+question has no answer, and :class:`IssuerUnavailable` is raised. No error repeats a token.
+
+Needs PyJWT with cryptography. Do not edit: regenerate.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import http.client
+import json
+import time
+import urllib.request
+from collections.abc import Callable, Mapping
+from typing import Any
+from urllib.parse import urlsplit
+
+import jwt
+
+ALGORITHMS = {"RS256": "RSA", "PS256": "RSA", "ES256": "EC"}
+_PRIVATE = frozenset({"d", "p", "q", "dp", "dq", "qi", "oth", "k"})
+MAX_TOKEN_BYTES = 16384
+MAX_NAME_LENGTH = 256
+MAX_DOCUMENT_BYTES = 262144
+CLOCK_SKEW_SECONDS = 30
+FETCH_TIMEOUT_SECONDS = 5
+KEYS_LIVE_SECONDS = 600
+UNKNOWN_KEY_COOLDOWN_SECONDS = 60
+FAILURE_BACKOFF_SECONDS = 5
+
+
+class IssuerUnavailable(RuntimeError):
+    """The issuer's keys could not be read, so no token can be judged."""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _is_https(url: Any) -> bool:
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urlsplit(url)
+        return parts.scheme == "https" and bool(parts.hostname) and not parts.username
+    except ValueError:
+        return False
+
+
+def _fetch(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with _OPENER.open(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
+        body: bytes = response.read(MAX_DOCUMENT_BYTES + 1)
+    return body
+
+
+class AccessTokens:
+    """The tokens of one issuer for one audience."""
+
+    def __init__(
+        self,
+        issuer: str,
+        audience: str,
+        *,
+        fetch: Callable[[str], bytes] = _fetch,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if not _is_https(issuer) or urlsplit(issuer).query or urlsplit(issuer).fragment:
+            raise ValueError(
+                "the issuer must be an https URL without a query or a fragment"
+            )
+        if not audience:
+            raise ValueError("the audience must be stated")
+        self._issuer = issuer
+        self._audience = audience
+        self._fetch = fetch
+        self._clock = clock
+        self._keys: dict[str, Any] = {}
+        self._read_at: float | None = None
+        self._failed_at: float | None = None
+        self._reading = asyncio.Lock()
+
+    async def verify(self, token: Any) -> Mapping[str, Any] | None:
+        """What a genuine token claims, or None for any other value."""
+        if (
+            not isinstance(token, str)
+            or not token.isascii()
+            or not 0 < len(token) <= MAX_TOKEN_BYTES
+        ):
+            return None
+        try:
+            header = jwt.get_unverified_header(token)
+        except jwt.PyJWTError:
+            return None
+        algorithm, name = header.get("alg"), header.get("kid")
+        if algorithm not in ALGORITHMS or not isinstance(name, str):
+            return None
+        if not 0 < len(name) <= MAX_NAME_LENGTH:
+            return None
+        key = await self._key(name)
+        if key is None or key.algorithm_name != algorithm:
+            return None
+        try:
+            claims: dict[str, Any] = jwt.decode(
+                token,
+                key=key,
+                algorithms=[algorithm],
+                audience=self._audience,
+                issuer=self._issuer,
+                leeway=CLOCK_SKEW_SECONDS,
+                options={"require": ["exp", "iat", "iss", "aud", "sub"]},
+            )
+        except jwt.PyJWTError:
+            return None
+        subject = claims["sub"]
+        if not isinstance(subject, str) or not 0 < len(subject) <= MAX_NAME_LENGTH:
+            return None
+        return claims
+
+    def _age(self) -> float | None:
+        return None if self._read_at is None else self._clock() - self._read_at
+
+    def _held(self, name: str) -> tuple[bool, Any]:
+        """(whether the kept keys decide it, the key)."""
+        age = self._age()
+        if age is None or age >= KEYS_LIVE_SECONDS:
+            return False, None
+        key = self._keys.get(name)
+        return key is not None or age < UNKNOWN_KEY_COOLDOWN_SECONDS, key
+
+    async def _key(self, name: str) -> Any:
+        decided, key = self._held(name)
+        if decided:
+            return key
+        async with self._reading:
+            decided, key = self._held(name)
+            if decided:
+                return key
+            if (
+                self._failed_at is not None
+                and self._clock() - self._failed_at < FAILURE_BACKOFF_SECONDS
+            ):
+                raise IssuerUnavailable(
+                    "the issuer's keys could not be read a moment ago"
+                )
+            try:
+                self._keys = await asyncio.to_thread(self._read_keys)
+            except IssuerUnavailable:
+                self._failed_at = self._clock()
+                raise
+            self._read_at, self._failed_at = self._clock(), None
+            return self._keys.get(name)
+
+    def _document(self, url: str) -> dict[str, Any]:
+        try:
+            raw = self._fetch(url)
+            document = json.loads(raw) if len(raw) <= MAX_DOCUMENT_BYTES else None
+        except (OSError, http.client.HTTPException, ValueError, RecursionError) as exc:
+            raise IssuerUnavailable(type(exc).__name__) from exc
+        if not isinstance(document, dict):
+            raise IssuerUnavailable(
+                "an issuer document is no JSON object, or is too large"
+            )
+        return document
+
+    def _read_keys(self) -> dict[str, Any]:
+        found = self._document(
+            self._issuer.rstrip("/") + "/.well-known/openid-configuration"
+        )
+        if found.get("issuer") != self._issuer or not _is_https(found.get("jwks_uri")):
+            raise IssuerUnavailable(
+                "the issuer's metadata names another issuer or no https keys"
+            )
+        entries = self._document(found["jwks_uri"]).get("keys")
+        keys: dict[str, Any] = {}
+        twice: set[str] = set()
+        for entry in entries if isinstance(entries, list) else []:
+            name, key = _signing_key(entry)
+            if name in keys:
+                twice.add(name)
+            elif key is not None:
+                keys[name] = key
+        usable = {name: key for name, key in keys.items() if name not in twice}
+        if not usable:
+            raise IssuerUnavailable("the issuer publishes no usable signing key")
+        return usable
+
+
+def _signing_key(entry: Any) -> tuple[str, Any]:
+    if (
+        not isinstance(entry, dict)
+        or _PRIVATE & entry.keys()
+        or entry.get("use", "sig") != "sig"
+    ):
+        return "", None
+    name = entry.get("kid")
+    if not isinstance(name, str) or not 0 < len(name) <= MAX_NAME_LENGTH:
+        return "", None
+    try:
+        key = jwt.PyJWK(entry)
+    except jwt.PyJWTError:
+        return "", None
+    return (
+        (name, key)
+        if ALGORITHMS.get(key.algorithm_name) == entry.get("kty")
+        else ("", None)
+    )

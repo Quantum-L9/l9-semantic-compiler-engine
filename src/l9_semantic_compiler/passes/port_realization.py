@@ -1,0 +1,1514 @@
+"""The source of an outbound adapter that a product declares instead of writing (docs/adr/0036).
+
+A port contract already states a commit completely: its identity, the stored values it compares, the records
+it writes and what every answer means (``l9.schema/behavior-contract@1``). A ``l9.record-store/v1`` document
+adds what the port contract cannot know: the key of each record and where each field of a read comes from.
+From both, this module writes the adapter for PostgreSQL: its schema with row security, its statements, and
+one method for each operation.
+
+Two smaller forms use the same route. A store that names a ``credential`` answers a sign-in port: who the
+caller is comes from a verified access token, and what they may do is a record. A ``l9.unbound-port/v1``
+document gives a port no provider: every call of it raises, so the calling behavior answers as if nobody had
+answered.
+
+The adapter stays product source that ``implementation_ref`` binds and Stage 14 verifies, as
+``l9.binding/python-http-service@1`` requires of every adapter without a composition. So nothing here is a
+target binding, and the record of it says ``candidate_not_admitted``. What the declaration does not
+determine is a function the product owns, and is named by it.
+"""
+
+from __future__ import annotations
+
+import ast
+import copy
+import hashlib
+import re
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+import yaml
+
+from ..engine.canonical import atomic_write_if_changed_bytes
+from ..engine.errors import (
+    InvalidSpec,
+    OutputPathForbidden,
+    RevisionMismatch,
+    UnresolvedReference,
+)
+from .behavior_contract import load_behavior_document
+from .python_node import _assign, _docstring, _emit_module, _name, split_coordinate
+
+REALIZATIONS = "port_realizations"
+REALIZATIONS_SCHEMA = "l9.port-realizations/v1"
+RECORD_STORE_SCHEMA = "l9.record-store/v1"
+UNBOUND_PORT_SCHEMA = "l9.unbound-port/v1"
+AUTHORITY_STATUS = "candidate_not_admitted"
+POSTGRESQL = "l9.binding/provider/postgresql@1"
+STORE_RUNTIME = "record_store_runtime"
+TOKEN_RUNTIME = "access_token_runtime"
+_NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
+_TYPES = {"int": "bigint", "bool": "boolean", "opaque": "json"}
+_RECEIPT = "receipt"
+
+
+def _refuse(source: str, problems: Sequence[str]) -> InvalidSpec:
+    return InvalidSpec(
+        "a declared port realization does not realize its port",
+        diagnostics={"document": source, "problems": list(problems)},
+    )
+
+
+# ── what the product's behaviors say of a port ───────────────────────────────
+
+
+def _port_operations(
+    documents: Iterable[Mapping[str, Any]], port_ref: str
+) -> dict[str, dict[str, Any]]:
+    """Every operation the behaviors call on the port, with each enum sort as ``enum``."""
+    found: dict[str, dict[str, Any]] = {}
+    for document in documents:
+        enums = {e["id"] for e in document["enums"]}
+
+        def plain(entry: Mapping[str, Any], enums: set[str] = enums) -> dict[str, Any]:
+            return {
+                **entry,
+                "sort": "enum" if entry["sort"] in enums else entry["sort"],
+            }
+
+        for port in document["ports"]:
+            if port["port_ref"] != port_ref:
+                continue
+            for operation in port["operations"]:
+                stated = {
+                    **operation,
+                    "parameters": [plain(p) for p in operation["parameters"]],
+                    "writes": [
+                        {**w, "fields": [plain(f) for f in w["fields"]]}
+                        for w in operation.get("writes", [])
+                    ],
+                    "outcomes": [
+                        {**o, "fields": [plain(f) for f in o["fields"]]}
+                        for o in operation["outcomes"]
+                    ],
+                }
+                known = found.setdefault(operation["operation"], stated)
+                if known != stated:
+                    raise InvalidSpec(
+                        "two behaviors declare one port operation differently",
+                        diagnostics={
+                            "port_ref": port_ref,
+                            "operation": operation["operation"],
+                        },
+                    )
+    return found
+
+
+# ── the declaration ──────────────────────────────────────────────────────────
+
+
+@dataclass
+class _Column:
+    sort: str
+    optional: bool = False
+
+
+@dataclass
+class _Record:
+    name: str
+    key: list[str]
+    counter: str | None
+    once: bool
+    exclusive: bool
+    absent: dict[str, Any]
+    columns: dict[str, _Column] = field(default_factory=dict)
+
+    @property
+    def stored(self) -> list[str]:
+        counter = [self.counter] if self.counter else []
+        return [*self.key, *(c for c in self.columns if c not in self.key), *counter]
+
+    def sort(self, column: str) -> str | None:
+        if column == self.counter:
+            return "int"
+        return self.columns[column].sort if column in self.columns else None
+
+
+def _keys(
+    value: Any,
+    where: str,
+    allowed: Collection[str],
+    needed: Collection[str] = (),
+) -> dict[str, Any]:
+    if not isinstance(value, Mapping) or not set(needed) <= set(value) <= set(allowed):
+        got = sorted(value) if isinstance(value, Mapping) else type(value).__name__
+        raise _Problem(f"{where}: expected {sorted(allowed)}, got {got}")
+    return dict(value)
+
+
+class _Problem(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class _Typed:
+    """A lowered expression, its sort when that is known, and whether it can have no value."""
+
+    code: tuple[Any, ...]
+    sort: str | None
+    absent: bool
+
+
+_BOOLEAN_OPS = {"lt", "le", "and", "or", "not", "in"}
+_TEXTS = {"string", "enum", "digest"}
+
+
+def _agree(have: str | None, want: str) -> bool:
+    return have is None or have == want or want == "opaque" or {have, want} <= _TEXTS
+
+
+class _Lowering:
+    """One record-store document, lowered against the operations its port is called with."""
+
+    def __init__(
+        self, document: Mapping[str, Any], operations: Mapping[str, Mapping[str, Any]]
+    ):
+        self.document = document
+        self.operations = operations
+        self.problems: list[str] = []
+        self.scope = str(document["scope"])
+        self.shared = document.get("shared_scope")
+        self.receipt = str(document.get("receipt", _RECEIPT))
+        self.functions = dict(document.get("functions") or {})
+        self.records: dict[str, _Record] = {}
+        # Of the operation being lowered.
+        self.operation: Mapping[str, Any] = {}
+        self.rows: dict[str, tuple[str, bool]] = {}
+        self.queried: list[str] = []
+        self.located: set[str] = set()
+
+    # -- records ---------------------------------------------------------------
+
+    def declare_records(self) -> None:
+        for name, raw in (self.document.get("records") or {}).items():
+            where = f"records.{name}"
+            body = _keys(
+                raw or {},
+                where,
+                {"key", "counter", "columns", "absent", "once", "exclusive"},
+            )
+            if not _NAME.fullmatch(str(name)) or str(name).startswith("l9_"):
+                raise _Problem(f"{where}: not a record name")
+            record = _Record(
+                name=name,
+                key=[str(k) for k in body.get("key", [])],
+                counter=body.get("counter"),
+                once=body.get("once", False) is True,
+                exclusive=body.get("exclusive", False) is True,
+                absent=dict(body.get("absent") or {}),
+            )
+            for column, spec in (body.get("columns") or {}).items():
+                spec = _keys(spec, f"{where}.{column}", {"sort", "optional"}, {"sort"})
+                record.columns[column] = _Column(
+                    spec["sort"], spec.get("optional", False)
+                )
+            self.records[name] = record
+        for operation in self.operations.values():
+            for write in operation["writes"]:
+                if write["record"] == self.receipt:
+                    continue
+                record = self._record(write["record"], operation["operation"])
+                for f in write["fields"]:
+                    if f["nullable"] and f["optional"]:
+                        raise _Problem(
+                            f"{write['record']}.{f['name']}: absent and null cannot be told apart"
+                        )
+                    known = record.columns.setdefault(f["name"], _Column(f["sort"]))
+                    if known.sort != f["sort"]:
+                        raise _Problem(
+                            f"{write['record']}.{f['name']}: written with two sorts"
+                        )
+                    known.optional = known.optional or f["optional"] or f["nullable"]
+        parameters = {
+            p["name"]: p["sort"]
+            for o in self.operations.values()
+            for p in o["parameters"]
+        }
+        for record in self.records.values():
+            for column in record.key:
+                if column not in record.columns:
+                    if column not in parameters:
+                        raise _Problem(
+                            f"records.{record.name}: key {column} has no sort"
+                        )
+                    record.columns[column] = _Column(parameters[column])
+                if record.columns[column].optional:
+                    raise _Problem(f"records.{record.name}: key {column} can be absent")
+            if record.exclusive and not (record.once and record.key):
+                raise _Problem(
+                    f"records.{record.name}: an exclusive record has a key and is once"
+                )
+            if record.counter in record.columns or (record.counter and record.once):
+                raise _Problem(
+                    f"records.{record.name}: its counter is written by no operation"
+                )
+            for column in record.stored:
+                if not _NAME.fullmatch(column) or column == "scope":
+                    raise _Problem(
+                        f"records.{record.name}: {column} is not a column name"
+                    )
+            for column, value in record.columns.items():
+                if value.sort not in {"int", "bool", "opaque"} | _TEXTS:
+                    raise _Problem(f"records.{record.name}.{column}: sort {value.sort}")
+
+    def _record(self, name: Any, where: str) -> _Record:
+        if name not in self.records:
+            raise _Problem(f"{where}: record {name} is not declared")
+        return self.records[name]
+
+    # -- expressions -----------------------------------------------------------
+
+    def _parameters(self) -> dict[str, Mapping[str, Any]]:
+        return {p["name"]: p for p in self.operation["parameters"]}
+
+    def expression(self, raw: Any, where: str) -> _Typed:
+        if not isinstance(raw, Mapping) or not raw:
+            raise _Problem(f"{where}: not an expression")
+        if "when" in raw:
+            inner = self.expression(
+                {k: v for k, v in raw.items() if k != "when"}, where
+            )
+            holds = self.holds(raw["when"], f"{where}.when")
+            return _Typed(("if", holds.code, inner.code, ("absent",)), inner.sort, True)
+        kinds = set(raw) - {"with", "args", "values", "otherwise"}
+        if "when" in raw:
+            inner = self.expression(
+                {k: v for k, v in raw.items() if k != "when"}, where
+            )
+            holds = self.holds(raw["when"], f"{where}.when")
+            return _Typed(("if", holds.code, inner.code, ("absent",)), inner.sort, True)
+        kinds = set(raw) - {"with", "args", "values", "otherwise"}
+        if "otherwise" in raw:
+            inner = self.expression(
+                {k: v for k, v in raw.items() if k != "otherwise"}, where
+            )
+            other = self.expression(raw["otherwise"], where)
+            if inner.sort and other.sort and not _agree(inner.sort, other.sort):
+                raise _Problem(f"{where}: otherwise has another sort")
+            return _Typed(
+                ("else", inner.code, other.code), inner.sort or other.sort, other.absent
+            )
+        if len(kinds) != 1:
+            raise _Problem(f"{where}: exactly one kind, got {sorted(kinds)}")
+        (kind,) = kinds
+        lower: Callable[..., _Typed] | None = getattr(self, f"_on_{kind}", None)
+        if lower is None:
+            raise _Problem(f"{where}: unknown expression {kind}")
+        extra = (
+            set(raw)
+            - {kind}
+            - {"join": {"with"}, "op": {"args", "values"}}.get(kind, set())
+        )
+        if extra:
+            raise _Problem(f"{where}: unexpected {sorted(extra)}")
+        return lower(raw, where)
+
+    def _path(self, raw: Any, where: str, least: int = 1) -> list[str]:
+        path = [raw] if isinstance(raw, str) else raw
+        if (
+            not isinstance(path, list)
+            or len(path) < least
+            or not all(isinstance(p, str) and p for p in path)
+        ):
+            raise _Problem(f"{where}: not a path of at least {least} names")
+        return path
+
+    def _reached(
+        self, sort: str | None, path: Sequence[str], absent: bool, where: str
+    ) -> tuple[str | None, bool]:
+        if not path:
+            return sort, absent
+        if sort != "opaque":
+            raise _Problem(f"{where}: a member of a value of sort {sort}")
+        return None, True
+
+    def _on_parameter(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        name, *path = self._path(raw["parameter"], where)
+        parameter = self._parameters().get(name)
+        if parameter is None:
+            raise _Problem(f"{where}: no parameter {name}")
+        sort, absent = self._reached(
+            parameter["sort"],
+            path,
+            parameter["optional"] or parameter["nullable"],
+            where,
+        )
+        return _Typed(("parameter", name, *path), sort, absent)
+
+    def _on_written(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        record, name, *path = self._path(raw["written"], where, 2)
+        fields = {
+            (w["record"], f["name"]): f
+            for w in self.operation["writes"]
+            for f in w["fields"]
+        }
+        if (record, name) not in fields:
+            raise _Problem(f"{where}: the operation does not write {record}.{name}")
+        entry = fields[record, name]
+        sort, absent = self._reached(
+            entry["sort"], path, entry["optional"] or entry["nullable"], where
+        )
+        return _Typed(("written", record, name, *path), sort, absent)
+
+    def _on_record(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        alias, column, *path = self._path(raw["record"], where, 2)
+        if alias not in self.rows:
+            raise _Problem(f"{where}: the operation reads no row {alias}")
+        name, needed = self.rows[alias]
+        record = self.records[name]
+        sort = record.sort(column)
+        if sort is None:
+            raise _Problem(f"{where}: {name} has no column {column}")
+        empty = column in record.columns and record.columns[column].optional
+        missing = not needed and column not in record.absent
+        found, absent = self._reached(sort, path, empty or missing, where)
+        return _Typed(("row", alias, column, *path), found, absent)
+
+    def _on_exists(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        if raw["exists"] not in self.rows:
+            raise _Problem(f"{where}: the operation reads no row {raw['exists']}")
+        return _Typed(("exists", raw["exists"]), "bool", False)
+
+    def _on_clock(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        if raw["clock"] != "now":
+            raise _Problem(f"{where}: the clock says now")
+        return _Typed(("clock",), "int", False)
+
+    def _on_const(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        value = raw["const"]
+        sort = {bool: "bool", int: "int", str: "string"}.get(type(value))
+        if sort is None:
+            raise _Problem(f"{where}: a constant is a bool, an int or a text")
+        return _Typed(("const", value), sort, False)
+
+    def _on_setting(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        path = raw["setting"] if isinstance(raw["setting"], list) else [raw["setting"]]
+        declared: Any = self.document.get("settings") or {}
+        names: list[Any] = []
+        open_ended = False
+        for step in path:
+            if isinstance(step, str):
+                if not open_ended and (
+                    not isinstance(declared, Mapping) or step not in declared
+                ):
+                    raise _Problem(f"{where}: setting {step} is not declared")
+                names.append(step)
+                declared = None if open_ended else declared[step]
+            else:
+                names.append(self.expression(step, where).code)
+                if not isinstance(declared, Mapping) or set(declared) != {"each"}:
+                    raise _Problem(f"{where}: this setting is not kept for each name")
+                declared, open_ended = declared["each"], False
+        sort = declared if isinstance(declared, str) else None
+        return _Typed(
+            ("setting", *names), sort, any(not isinstance(n, str) for n in names)
+        )
+
+    def _on_query(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        name, *path = self._path(raw["query"], where, 2)
+        if name not in self.functions:
+            raise _Problem(f"{where}: function {name} is not declared")
+        if name not in self.queried:
+            self.queried.append(name)
+        return _Typed(("query", name, *path), None, False)
+
+    def _on_claim(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        if not self.operation.get("credential"):
+            raise _Problem(f"{where}: the operation presents no credential")
+        path = self._path(raw["claim"], where)
+        return _Typed(
+            ("claim", *path), "string" if path == ["sub"] else None, path != ["sub"]
+        )
+
+    def _on_make(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        if not isinstance(raw["make"], Mapping):
+            raise _Problem(f"{where}: make names members")
+        members = {
+            str(k): self.expression(v, f"{where}.{k}").code
+            for k, v in raw["make"].items()
+        }
+        return _Typed(("make", members), "opaque", False)
+
+    def _on_join(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        parts = [self.expression(p, where) for p in raw["join"]]
+        return _Typed(
+            ("join", str(raw.get("with", "")), *(p.code for p in parts)),
+            "string",
+            any(p.absent for p in parts),
+        )
+
+    def _on_op(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        name = raw["op"]
+        args = [self.expression(a, where) for a in raw.get("args") or []]
+        sorts = {
+            "lt": "int",
+            "le": "int",
+            "add": "int",
+            "and": "bool",
+            "or": "bool",
+            "not": "bool",
+        }
+        counts = {"lt": 2, "le": 2, "not": 1, "in": 1}
+        if name not in {*sorts, "in"} or len(args) != counts.get(
+            name, max(2, len(args))
+        ):
+            raise _Problem(f"{where}: {name} with {len(args)} arguments")
+        if name in sorts and any(a.sort not in (None, sorts[name]) for a in args):
+            raise _Problem(f"{where}: {name} takes values of sort {sorts[name]}")
+        values = raw.get("values", []) if name == "in" else []
+        if (name == "in") != bool(values) or ("values" in raw and name != "in"):
+            raise _Problem(f"{where}: in, and only in, has values")
+        return _Typed(
+            (name, *(a.code for a in args), *values),
+            "bool" if name in _BOOLEAN_OPS else "int",
+            name == "add" and any(a.absent for a in args),
+        )
+
+    def holds(self, raw: Any, where: str) -> _Typed:
+        found = self.expression(raw, where)
+        if found.sort != "bool":
+            raise _Problem(f"{where}: not a condition")
+        return found
+
+    # -- rows ------------------------------------------------------------------
+
+    def _table(self, record: str) -> str:
+        return f'"{self.document["database_schema"]}"."{record}"'
+
+    def _locate(
+        self, record: _Record, by: Mapping[str, Any], where: str
+    ) -> list[tuple[str, _Typed]]:
+        """The value of each column that names one row of *record*."""
+        if by:
+            return [(c, self.expression(v, f"{where}.{c}")) for c, v in by.items()]
+        keys = []
+        written = {
+            f["name"]
+            for w in self.operation["writes"]
+            if w["record"] == record.name
+            for f in w["fields"]
+        }
+        settable = (self.operation.get("set") or {}).get(record.name) or {}
+        for column in record.key:
+            if column in settable:
+                keys.append(
+                    (column, self.expression(settable[column], f"{where}.{column}"))
+                )
+            elif column in written:
+                keys.append(
+                    (
+                        column,
+                        self._on_written({"written": [record.name, column]}, where),
+                    )
+                )
+            elif column in self._parameters():
+                keys.append((column, self._on_parameter({"parameter": column}, where)))
+            else:
+                raise _Problem(f"{where}: nothing says the {column} of {record.name}")
+        return keys
+
+    def row(self, alias: str, raw: Any, where: str) -> tuple[Any, ...]:
+        spec = _keys(raw or {}, where, {"of", "by", "optional", "shared"})
+        record = self._record(spec.get("of", alias), where)
+        by = spec.get("by") or {}
+        keys = self._locate(record, by, where)
+        named = [c for c, _ in keys]
+        unique = [record.key, *self.document["records"][record.name].get("unique", [])]
+        if sorted(named) not in [sorted(u) for u in unique]:
+            raise _Problem(f"{where}: {named} does not name one row of {record.name}")
+        for column, value in keys:
+            if not _agree(value.sort, str(record.sort(column))):
+                raise _Problem(f"{where}.{column}: another sort than the column")
+        shared = spec.get("shared", False) is True
+        if shared and not isinstance(self.shared, str):
+            raise _Problem(f"{where}: no shared_scope is declared")
+        needed = not spec.get("optional", False)
+        columns = ", ".join(f'"{c}"' for c in record.stored) or "1 AS found"
+        scope = (
+            (("const", self.shared), "string")
+            if shared
+            else (("parameter", self.scope), "string")
+        )
+        condition = "".join(f' AND "{c}" = %s' for c in named)
+        self.rows[alias] = (record.name, needed)
+        if alias == record.name and by and needed and not shared:
+            self.located.add(alias)
+        return (
+            alias,
+            f"SELECT {columns} FROM {self._table(record.name)} WHERE scope = %s{condition}",
+            [scope, *((v.code, record.sort(c)) for c, v in keys)],
+            needed,
+            record.absent,
+        )
+
+    # -- a read ----------------------------------------------------------------
+
+    def begin(self, operation: Mapping[str, Any], raw: Mapping[str, Any]) -> None:
+        self.operation = {
+            **operation,
+            "credential": raw.get("credential"),
+            "set": raw.get("set"),
+        }
+        self.rows, self.queried, self.located = {}, [], set()
+        parameters = self._parameters()
+        if self.scope not in parameters or parameters[self.scope]["optional"]:
+            raise _Problem(f"{operation['operation']}: does not name its {self.scope}")
+
+    def _by_class(
+        self, operation: Mapping[str, Any], name: str
+    ) -> list[Mapping[str, Any]]:
+        return [o for o in operation["outcomes"] if o["class"] == name]
+
+    def read(self, operation: Mapping[str, Any], raw: Any) -> dict[str, Any]:
+        name = operation["operation"]
+        raw = _keys(
+            raw or {},
+            name,
+            {"rows", "found", "missing", "fields", "credential"},
+            {"found"},
+        )
+        self.begin(operation, raw)
+        returned = {o["outcome"]: o for o in self._by_class(operation, "returned")}
+        credential = None
+        if raw.get("credential") is not None:
+            spec = _keys(
+                raw["credential"],
+                name,
+                {"parameter", "refused"},
+                {"parameter", "refused"},
+            )
+            if (
+                spec["parameter"] not in self._parameters()
+                or spec["refused"] not in returned
+            ):
+                raise _Problem(
+                    f"{name}: the credential names no parameter or no outcome"
+                )
+            credential = (spec["parameter"], spec["refused"])
+        rows = [
+            self.row(a, r, f"{name}.rows.{a}")
+            for a, r in (raw.get("rows") or {}).items()
+        ]
+        found, missing = raw["found"], raw.get("missing")
+        if found not in returned:
+            raise _Problem(f"{name}: {found} is no outcome that answers")
+        if any(row[3] for row in rows) != (missing is not None):
+            raise _Problem(f"{name}: missing is stated exactly when a row is needed")
+        for outcome in filter(None, (missing, credential and credential[1])):
+            if outcome not in returned or any(
+                not f["optional"] for f in returned[outcome]["fields"]
+            ):
+                raise _Problem(
+                    f"{name}: {outcome} is no outcome without a field it needs"
+                )
+        unnamed = set(returned) - {found, missing, credential and credential[1]}
+        if unnamed:
+            raise _Problem(f"{name}: nothing answers {sorted(unnamed)}")
+        slots = {f["name"]: f for f in returned[found]["fields"]}
+        stated = raw.get("fields") or {}
+        if extra := sorted(set(stated) - set(slots)):
+            raise _Problem(f"{name}: {extra} are no fields of {found}")
+        fields = {}
+        for slot, spec in slots.items():
+            where = f"{name}.{slot}"
+            if slot not in stated:
+                if spec["optional"]:
+                    continue
+                raise _Problem(f"{where}: nothing says where it comes from")
+            value = self.expression(stated[slot], where)
+            if not _agree(value.sort, spec["sort"]):
+                raise _Problem(
+                    f"{where}: is {spec['sort']}, and its value is {value.sort}"
+                )
+            if value.absent and value.sort is not None and not spec["optional"]:
+                raise _Problem(f"{where}: is needed, and its value can be absent")
+            fields[slot] = value.code
+        return {
+            "scope": self.scope,
+            "credential": credential,
+            "rows": rows,
+            "queries": list(self.queried),
+            "found": found,
+            "missing": missing,
+            "fields": fields,
+        }
+
+    # -- a commit --------------------------------------------------------------
+
+    def _values(
+        self, record: _Record, raw: Mapping[str, Any], name: str
+    ) -> dict[str, tuple[_Typed, bool]]:
+        """Column -> (its value, whether it is kept when a condition does not hold)."""
+        values: dict[str, tuple[_Typed, bool]] = {}
+        if record.name in self.located:
+            # The operation found this row by another key, so the row says its own.
+            for column in record.key:
+                values[column] = (
+                    self._on_record({"record": [record.name, column]}, name),
+                    False,
+                )
+        else:
+            for column, value in self._locate(record, {}, name):
+                values[column] = (value, False)
+        for write in self.operation["writes"]:
+            if write["record"] == record.name:
+                for f in write["fields"]:
+                    values[f["name"]] = (
+                        self._on_written({"written": [record.name, f["name"]]}, name),
+                        False,
+                    )
+        for column, spec in raw.items():
+            where = f"{name}.set.{record.name}.{column}"
+            if column not in record.columns:
+                raise _Problem(f"{where}: no such column")
+            when = spec.get("when") if isinstance(spec, Mapping) else None
+            value = self.expression(
+                {k: v for k, v in spec.items() if k != "when"}, where
+            )
+            if when is not None:
+                old = self._on_record({"record": [record.name, column]}, where)
+                # Without a row to keep the old value of, a needed column is empty and the database
+                # refuses it, which is answered as not committed.
+                value = _Typed(
+                    ("if", self.holds(when, where).code, value.code, old.code),
+                    value.sort,
+                    record.columns[column].optional,
+                )
+            values[column] = (value, when is not None)
+        for column, (value, _) in values.items():
+            if not _agree(value.sort, record.columns[column].sort):
+                raise _Problem(
+                    f"{name}: {record.name}.{column} gets a value of sort {value.sort}"
+                )
+            if (
+                value.absent
+                and value.sort is not None
+                and not record.columns[column].optional
+            ):
+                raise _Problem(
+                    f"{name}: {record.name}.{column} is needed and can be absent"
+                )
+        return values
+
+    def _write(
+        self,
+        record: _Record,
+        values: Mapping[str, tuple[_Typed, bool]],
+        watched: Sequence[str],
+    ) -> tuple[Any, ...]:
+        table = self._table(record.name)
+        scope = (("parameter", self.scope), "string")
+        plain = [c for c in values if c not in record.key]
+
+        def sent(columns: Iterable[str]) -> list[Any]:
+            return [(values[c][0].code, record.columns[c].sort) for c in columns]
+
+        def mark(column: str) -> str:
+            return "%s::json" if record.columns[column].sort == "opaque" else "%s"
+
+        needed = {c for c, v in record.columns.items() if not v.optional}
+        columns = [*record.key, *plain]
+        names = ", ".join(["scope", *(f'"{c}"' for c in columns)])
+        marks = ", ".join(["%s", *map(mark, columns)])
+        conflict = ", ".join(
+            [*([] if record.exclusive else ["scope"]), *(f'"{c}"' for c in record.key)]
+        )
+        if record.once:
+            if needed - set(values):
+                raise _Problem(
+                    f"{record.name}: {sorted(needed - set(values))} are not stated"
+                )
+            insert = f"INSERT INTO {table} ({names}) VALUES ({marks}) ON CONFLICT ({conflict}) DO NOTHING"
+            if not record.exclusive:
+                return record.name, insert, [scope, *sent(columns)], False, []
+            own = " AND ".join(["scope = %s", *(f'"{c}" = %s' for c in record.key)])
+            return (
+                record.name,
+                f"WITH taken AS ({insert} RETURNING 1) SELECT 1 FROM taken"
+                f" UNION ALL SELECT 1 FROM {table} WHERE {own}",
+                [scope, *sent(columns), scope, *sent(record.key)],
+                True,
+                [],
+            )
+        at = [(c, 1 + columns.index(c)) for c in watched]
+        if needed <= set(values):
+            if record.counter:
+                names += f', "{record.counter}"'
+                marks += f", {record.absent.get(record.counter, 0) + 1}"
+            changes = [f'"{c}" = EXCLUDED."{c}"' for c in plain]
+            if record.counter:
+                changes.append(f'"{record.counter}" = kept."{record.counter}" + 1')
+            action = f"UPDATE SET {', '.join(changes)}" if changes else "NOTHING"
+            return (
+                record.name,
+                f"INSERT INTO {table} AS kept ({names}) VALUES ({marks})"
+                f" ON CONFLICT ({conflict}) DO {action}",
+                [scope, *sent(columns)],
+                False,
+                at,
+            )
+        # The record is not stated whole, so it has to be there.
+        changes = [f'"{c}" = {mark(c)}' for c in plain]
+        if record.counter:
+            changes.append(f'"{record.counter}" = "{record.counter}" + 1')
+        if not changes:
+            raise _Problem(f"{record.name}: nothing is written")
+        own = "".join(f' AND "{c}" = %s' for c in record.key)
+        return (
+            record.name,
+            f"UPDATE {table} SET {', '.join(changes)} WHERE scope = %s{own}",
+            [
+                *sent(plain),
+                scope,
+                *(
+                    (("row", record.name, c), record.columns[c].sort)
+                    for c in record.key
+                ),
+            ],
+            True,
+            [(c, plain.index(c)) for c in watched],
+        )
+
+    def commit(self, operation: Mapping[str, Any], raw: Any) -> dict[str, Any]:
+        name = operation["operation"]
+        allowed = {
+            "rows",
+            "set",
+            "conditions",
+            "identity_within",
+            "raises",
+            "raises_when_changed",
+            "effects",
+        }
+        raw = _keys(raw or {}, name, allowed)
+        self.begin(operation, raw)
+        parameters = self._parameters()
+        identities = [
+            p["name"] for p in operation["parameters"] if p["role"] == "identity"
+        ]
+        if len(identities) != 1:
+            raise _Problem(f"{name}: a commit has one identity")
+        outcomes = {}
+        for kind in ("committed", "already_applied", "not_committed", "unknown"):
+            found = self._by_class(operation, kind)
+            if len(found) > 1 or (not found and kind != "already_applied"):
+                raise _Problem(f"{name}: one outcome of class {kind} is needed")
+            outcomes[kind] = found[0] if found else None
+        for kind in ("committed", "not_committed"):
+            if any(not f["optional"] for f in outcomes[kind]["fields"]):  # type: ignore[index]
+                raise _Problem(f"{name}: {kind} has a field no declaration gives")
+        rows = {
+            a: self.row(a, r, f"{name}.rows.{a}")
+            for a, r in (raw.get("rows") or {}).items()
+        }
+        settable = dict(raw.get("set") or {})
+        written = [
+            w["record"] for w in operation["writes"] if w["record"] != self.receipt
+        ]
+        records = [self._record(r, name) for r in dict.fromkeys([*written, *settable])]
+        compared = [p for p in operation["parameters"] if p["role"] == "condition"]
+        stated = raw.get("conditions") or {}
+        if extra := sorted(set(stated) - {p["name"] for p in compared}):
+            raise _Problem(f"{name}: {extra} are no conditions")
+        named = [
+            p["compares"].split(".")[0] for p in compared if p["name"] not in stated
+        ]
+        for record in dict.fromkeys([*named, *(r.name for r in records if not r.once)]):
+            if record not in rows:
+                rows[record] = self.row(record, {"optional": True}, f"{name}.{record}")
+        conditions = []
+        for parameter in compared:
+            where = f"{name}.{parameter['name']}"
+            raw_value = stated.get(
+                parameter["name"], {"record": parameter["compares"].split(".")}
+            )
+            value = self.expression(raw_value, where)
+            if not _agree(value.sort, parameter["sort"]):
+                raise _Problem(
+                    f"{where}: is compared with a value of sort {value.sort}"
+                )
+            conditions.append((parameter["name"], value.code))
+        changed = _keys(
+            raw.get("raises_when_changed") or {}, name, {"counters", "columns"}
+        )
+        watched = [str(c).split(".", 1) for c in changed.get("columns", [])]
+        writes = []
+        for record in records:
+            values = self._values(record, settable.get(record.name) or {}, name)
+            watch = [w[-1] for w in watched if w[0] == record.name]
+            if set(watch) - set(values) or (watch and record.once):
+                raise _Problem(f"{name}: {watch} of {record.name} are not written")
+            writes.append(self._write(record, values, watch))
+        if {w[0] for w in watched} - {r.name for r in records}:
+            raise _Problem(f"{name}: watches a record it does not write")
+        effects = list(raw.get("effects") or [])
+        if set(effects) - set(self.functions):
+            raise _Problem(f"{name}: an effect names no declared function")
+        counters = []
+        for always, names in (
+            (True, raw.get("raises") or []),
+            (False, changed.get("counters", [])),
+        ):
+            for counter in names:
+                record = self._record(counter, name)
+                if (
+                    record.key
+                    or not record.counter
+                    or any(not c.optional for c in record.columns.values())
+                ):
+                    raise _Problem(f"{name}: {counter} is not one counter of its scope")
+                first = record.absent.get(record.counter, 0) + 1
+                counters.append(
+                    (
+                        f'INSERT INTO {self._table(counter)} AS kept (scope, "{record.counter}")'
+                        f" VALUES (%s, {first}) ON CONFLICT (scope) DO UPDATE SET"
+                        f' "{record.counter}" = kept."{record.counter}" + 1',
+                        always,
+                    )
+                )
+        within = [str(p) for p in raw.get("identity_within") or []]
+        if set(within) - set(parameters):
+            raise _Problem(f"{name}: identity_within names no parameter")
+        repeated = outcomes["already_applied"]
+        answer = {}
+        for f in (repeated or {"fields": []})["fields"]:
+            answer[f["name"]] = self._on_written(
+                {"written": [self.receipt, f["name"]]},
+                f"{name}.{repeated['outcome']}",  # type: ignore[index]
+            ).code
+        return {
+            "operation": name,
+            "scope": self.scope,
+            "identity": [("parameter", p) for p in [*within, *identities]],
+            "rows": list(rows.values()),
+            "conditions": conditions,
+            "queries": list(self.queried),
+            "writes": writes,
+            "effects": effects,
+            "counters": counters,
+            "answer": answer,
+            "committed": outcomes["committed"]["outcome"],  # type: ignore[index]
+            "already_applied": repeated["outcome"] if repeated else None,
+            "not_committed": outcomes["not_committed"]["outcome"],  # type: ignore[index]
+        }
+
+    # -- the schema ------------------------------------------------------------
+
+    def schema(self) -> str:
+        """The tables, each under row security, as one PostgreSQL script."""
+        space = self.document["database_schema"]
+        out = [f'CREATE SCHEMA "{space}";']
+        tables = {
+            "l9_scope": (["scope text PRIMARY KEY"], False),
+            "l9_receipt": (
+                [
+                    "scope text NOT NULL",
+                    "operation text NOT NULL",
+                    "identity text NOT NULL",
+                    "answer json NOT NULL",
+                    "PRIMARY KEY (scope, operation, identity)",
+                ],
+                False,
+            ),
+        }
+        read_by_all = {
+            spec.get("of", alias)
+            for op in (self.document.get("operations") or {}).values()
+            for alias, spec in ((op or {}).get("rows") or {}).items()
+            if spec and spec.get("shared")
+        }
+        for record in self.records.values():
+            lines = ["scope text NOT NULL"]
+            for column in record.stored:
+                kind = _TYPES.get(str(record.sort(column)), "text")
+                free = column in record.columns and record.columns[column].optional
+                lines.append(f'"{column}" {kind}{"" if free else " NOT NULL"}')
+            key = [
+                *([] if record.exclusive else ["scope"]),
+                *(f'"{k}"' for k in record.key),
+            ]
+            lines.append(f"PRIMARY KEY ({', '.join(key)})")
+            for unique in self.document["records"][record.name].get("unique", []):
+                lines.append(
+                    f"UNIQUE (scope, {', '.join(chr(34) + u + chr(34) for u in unique)})"
+                )
+            tables[record.name] = (lines, record.name in read_by_all)
+        own = "scope = current_setting('l9.scope', true)"
+        for name, (lines, shared) in tables.items():
+            table = f'"{space}"."{name}"'
+            out.append(f"CREATE TABLE {table} (\n  " + ",\n  ".join(lines) + "\n);")
+            out.append(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;")
+            out.append(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY;")
+            out.append(
+                f"CREATE POLICY own ON {table} USING ({own}) WITH CHECK ({own});"
+            )
+            if shared:
+                text = str(self.shared).replace("'", "''")
+                out.append(
+                    f"CREATE POLICY shared ON {table} FOR SELECT USING (scope = '{text}');"
+                )
+        out.append(f'CREATE TABLE "{space}".l9_store (digest text PRIMARY KEY);')
+        return "\n".join(out) + "\n"
+
+
+# ── the generated module ─────────────────────────────────────────────────────
+
+
+def _tree(value: Any) -> ast.expr:
+    if isinstance(value, Mapping):
+        return ast.Dict(
+            keys=[ast.Constant(value=k) for k in value],
+            values=[_tree(v) for v in value.values()],
+        )
+    if isinstance(value, _Function):
+        return _name(value.name)
+    if isinstance(value, (list, tuple)):
+        return ast.Tuple(elts=[_tree(v) for v in value], ctx=ast.Load())
+    return ast.Constant(value=value)
+
+
+@dataclass(frozen=True)
+class _Function:
+    name: str
+
+
+def _any(value: str) -> ast.expr:
+    return ast.parse(value, mode="eval").body
+
+
+def _method(
+    operation: Mapping[str, Any],
+    body: list[ast.stmt],
+    *,
+    absent: str = "_ABSENT",
+    returns: str = "Answer",
+) -> ast.AsyncFunctionDef:
+    names = [(p["name"], p["optional"]) for p in operation["parameters"]]
+    names += [("writes", False)] if operation["class"] == "commit" else []
+    return ast.AsyncFunctionDef(
+        name=operation["operation"],
+        args=ast.arguments(
+            posonlyargs=[],
+            args=[ast.arg(arg="self")],
+            kwonlyargs=[ast.arg(arg=n, annotation=_name("Any")) for n, _ in names],
+            kw_defaults=[
+                _name("_ABSENT") if optional else None for _, optional in names
+            ],
+            defaults=[],
+        ),
+        body=body,
+        decorator_list=[],
+        returns=_name(returns),
+    )
+
+
+def _store_method(operation: Mapping[str, Any]) -> ast.AsyncFunctionDef:
+    name = operation["operation"]
+    commits = operation["class"] == "commit"
+    given = ", ".join(f'"{p["name"]}": {p["name"]}' for p in operation["parameters"])
+    optional = any(p["optional"] for p in operation["parameters"])
+    values = f"_given({{{given}}})" if optional else f"{{{given}}}"
+    call = (
+        f"await self._commit(_{name.upper()}, {values}, writes)"
+        if commits
+        else f"await self._read(_{name.upper()}, {values})"
+    )
+    return _method(operation, [ast.Return(value=_any(call))])
+
+
+_MARK = "Generated by l9-semantic-compiler port-realize from "
+_HEADER = (
+    _MARK + "{path}\n"
+    "({digest}). Do not edit: change that document and\n"
+    "generate again. package-build refuses this file when it differs.\n"
+)
+
+
+@dataclass(frozen=True)
+class Realization:
+    """One generated adapter: its files, and what the package manifest records of it."""
+
+    port_ref: str
+    files: Mapping[str, bytes]
+    record: Mapping[str, Any]
+
+
+def _module(coordinate: Any, what: str) -> tuple[PurePosixPath, str]:
+    path, symbol = split_coordinate(str(coordinate))
+    if symbol is None or not symbol.isidentifier() or not path.endswith(".py"):
+        raise _Problem(f"{what}: {coordinate} is not <path>.py::<Symbol>")
+    return PurePosixPath(path), symbol
+
+
+def _runtime(name: str) -> bytes:
+    source = resources.files("l9_semantic_compiler.resources")
+    return source.joinpath(f"{name}.py.txt").read_bytes()
+
+
+def _text(tree: ast.Module, package: str) -> bytes:
+    text = _emit_module(ast.fix_missing_locations(tree), frozenset({package}))
+    compile(text, "<port realization>", "exec", dont_inherit=True)
+    return text.encode("utf-8")
+
+
+def _record_store(
+    document: Mapping[str, Any],
+    operations: Mapping[str, Mapping[str, Any]],
+    header: str,
+) -> tuple[dict[str, bytes], dict[str, Any]]:
+    _keys(
+        document,
+        "document",
+        {
+            "schema",
+            "port_ref",
+            "implementation_ref",
+            "provider_binding_ref",
+            "database_schema",
+            "scope",
+            "shared_scope",
+            "receipt",
+            "settings",
+            "functions",
+            "records",
+            "operations",
+        },
+        {
+            "schema",
+            "port_ref",
+            "implementation_ref",
+            "provider_binding_ref",
+            "database_schema",
+            "scope",
+            "operations",
+        },
+    )
+    if document["provider_binding_ref"] != POSTGRESQL:
+        raise _Problem(f"provider_binding_ref: only {POSTGRESQL} is implemented")
+    if not _NAME.fullmatch(str(document["database_schema"])):
+        raise _Problem("database_schema: not a schema name")
+    declared = {k: dict(v or {}) for k, v in (document.get("records") or {}).items()}
+    uniques = {k: v.pop("unique", []) for k, v in declared.items()}
+    # The unique alternatives of a key are read beside the record's own grammar.
+    lowering = _Lowering({**document, "records": declared}, operations)
+    lowering.declare_records()
+    lowering.document = {
+        **document,
+        "records": {k: {**v, "unique": uniques[k]} for k, v in declared.items()},
+    }
+    for name, unique in uniques.items():
+        for columns in unique:
+            for column in columns:
+                kept = lowering.records[name].columns.get(column)
+                if kept is None or kept.optional:
+                    raise _Problem(
+                        f"records.{name}.unique: {column} is no column that is always there"
+                    )
+    mapped = document["operations"] or {}
+    if differing := sorted(set(mapped) ^ set(operations)):
+        raise _Problem(f"operations: {differing} are not both declared and called")
+    if external := sorted(n for n, o in operations.items() if o["class"] == "external"):
+        raise _Problem(f"{external}: a store causes nothing outside itself")
+    path, symbol = _module(document["implementation_ref"], "implementation_ref")
+    functions = {
+        str(name): _module(ref, f"functions.{name}")
+        for name, ref in lowering.functions.items()
+    }
+    if any(p.parent != path.parent for p, _ in functions.values()):
+        raise _Problem("functions: a function stands beside the generated module")
+    plans: dict[str, dict[str, Any]] = {}
+    for name, operation in operations.items():
+        lower = lowering.commit if operation["class"] == "commit" else lowering.read
+        plan = lower(operation, mapped[name])
+        used = [*plan["queries"], *plan.get("effects", [])]
+        plan["queries"] = {q: _Function(functions[q][1]) for q in plan["queries"]}
+        if "effects" in plan:
+            plan["effects"] = [_Function(functions[e][1]) for e in plan["effects"]]
+        plans[name] = plan
+        operation["product_functions"] = sorted(set(used))  # type: ignore[index]
+    if idle := sorted(
+        set(functions)
+        - {f for o in operations.values() for f in o["product_functions"]}
+    ):
+        raise _Problem(f"functions: {idle} are never used")
+    schema = lowering.schema()
+    digest = "sha256:" + hashlib.sha256(schema.encode()).hexdigest()
+    schema += (
+        f"INSERT INTO \"{document['database_schema']}\".l9_store VALUES ('{digest}');\n"
+    )
+    optional = any(p["optional"] for o in operations.values() for p in o["parameters"])
+    runtime = [n for n in ("_ABSENT", "Answer", "Store") if optional or n != "_ABSENT"]
+    tree = ast.Module(
+        body=[
+            _docstring(
+                f"The records behind {document['port_ref']}, in PostgreSQL.\n\n{header}"
+            ),
+            ast.ImportFrom(
+                module="__future__", names=[ast.alias(name="annotations")], level=0
+            ),
+            ast.ImportFrom(module="typing", names=[ast.alias(name="Any")], level=0),
+            *(
+                ast.ImportFrom(
+                    module=module.stem, names=[ast.alias(name=function)], level=1
+                )
+                for module, function in functions.values()
+            ),
+            ast.ImportFrom(
+                module=STORE_RUNTIME,
+                names=[ast.alias(name=n) for n in runtime],
+                level=1,
+            ),
+            _assign("DATABASE_SCHEMA", schema.splitlines()),
+            *(
+                ast.AnnAssign(
+                    target=ast.Name(id=f"_{n.upper()}", ctx=ast.Store()),
+                    annotation=_any("dict[str, Any]"),
+                    value=_tree(p),
+                    simple=1,
+                )
+                for n, p in plans.items()
+            ),
+            *(
+                ast.parse(
+                    "def _given(values: dict[str, Any]) -> dict[str, Any]:\n"
+                    "    return {name: value for name, value in values.items() if value is not _ABSENT}\n"
+                ).body
+                if optional
+                else []
+            ),
+            ast.ClassDef(
+                name=symbol,
+                bases=[_name("Store")],
+                keywords=[],
+                body=[
+                    _docstring(
+                        "One method for each operation the product calls on the port."
+                    ),
+                    _assign("SCHEMA", document["database_schema"]),
+                    _assign("DIGEST", digest),
+                    *(_store_method(o) for o in operations.values()),
+                ],
+                decorator_list=[],
+            ),
+            *ast.parse(
+                'if __name__ == "__main__":\n    print("\\n".join(DATABASE_SCHEMA))\n'
+            ).body,
+        ],
+        type_ignores=[],
+    )
+    files = {
+        str(path): _text(tree, path.parent.name),
+        str(path.parent / f"{STORE_RUNTIME}.py"): _runtime(STORE_RUNTIME),
+    }
+    if any((mapped[n] or {}).get("credential") for n in operations):
+        files[str(path.parent / f"{TOKEN_RUNTIME}.py")] = _runtime(TOKEN_RUNTIME)
+    return files, {
+        "provider_binding_ref": document["provider_binding_ref"],
+        "database_schema_digest": digest,
+        "product_functions": {n: str(r) for n, r in lowering.functions.items()},
+        "operations": {
+            n: {"class": o["class"], "product_functions": o["product_functions"]}
+            for n, o in operations.items()
+        },
+    }
+
+
+def _unbound(
+    document: Mapping[str, Any],
+    operations: Mapping[str, Mapping[str, Any]],
+    header: str,
+) -> tuple[dict[str, bytes], dict[str, Any]]:
+    """No provider for the port, or for the operations of it that no given object serves."""
+    needed = {"schema", "port_ref", "implementation_ref", "reason"}
+    _keys(document, "document", needed | {"served"}, needed)
+    served = {str(k): str(v) for k, v in (document.get("served") or {}).items()}
+    if not set(served) <= set(operations) or not all(
+        _NAME.fullmatch(v) for v in served.values()
+    ):
+        raise _Problem(
+            "served: names an operation to the argument whose object serves it"
+        )
+    path, symbol = _module(document["implementation_ref"], "implementation_ref")
+    message = f"{document['port_ref']} has no provider: {document['reason']}"
+    given = list(dict.fromkeys(served.values()))
+
+    def method(name: str, operation: Mapping[str, Any]) -> ast.AsyncFunctionDef:
+        if name not in served:
+            return _method(
+                operation,
+                ast.parse("raise ConnectionError(REASON)").body,
+                absent="None",
+                returns="NoReturn",
+            )
+        if any(p["optional"] for p in operation["parameters"]):
+            raise _Problem(f"served: {name} has an optional parameter")
+        names = [p["name"] for p in operation["parameters"]]
+        names += ["writes"] if operation["class"] == "commit" else []
+        passed = ", ".join(f"{n}={n}" for n in names)
+        call = f"await self._{served[name]}.{name}({passed})"
+        return _method(operation, [ast.Return(value=_any(call))], returns="Any")
+
+    tree = ast.Module(
+        body=[
+            _docstring(
+                f"{'Part of' if served else 'No provider stands behind'} "
+                f"{document['port_ref']}{' has no provider' if served else ''}.\n\n{header}"
+            ),
+            ast.ImportFrom(
+                module="__future__", names=[ast.alias(name="annotations")], level=0
+            ),
+            ast.ImportFrom(
+                module="typing",
+                names=[
+                    ast.alias(name=n)
+                    for n in ("Any", "NoReturn")
+                    if n == "Any" or set(served) != set(operations)
+                ],
+                level=0,
+            ),
+            _assign("REASON", message),
+            ast.ClassDef(
+                name=symbol,
+                bases=[],
+                keywords=[],
+                body=[
+                    _docstring(
+                        "A call nobody serves raises, so the calling behavior has no answer and "
+                        "causes nothing."
+                    ),
+                    *(
+                        [
+                            ast.FunctionDef(
+                                name="__init__",
+                                args=ast.arguments(
+                                    posonlyargs=[],
+                                    args=[ast.arg(arg="self")]
+                                    + [
+                                        ast.arg(arg=g, annotation=_name("Any"))
+                                        for g in given
+                                    ],
+                                    kwonlyargs=[],
+                                    kw_defaults=[],
+                                    defaults=[],
+                                ),
+                                body=[
+                                    ast.parse(f"self._{g} = {g}").body[0] for g in given
+                                ],
+                                decorator_list=[],
+                                returns=ast.Constant(value=None),
+                            )
+                        ]
+                        if given
+                        else []
+                    ),
+                    *(
+                        method(name, operation)
+                        for name, operation in operations.items()
+                    ),
+                ],
+                decorator_list=[],
+            ),
+        ],
+        type_ignores=[],
+    )
+    return {str(path): _text(tree, path.parent.name)}, {
+        "reason": document["reason"],
+        "unbound_operations": sorted(set(operations) - set(served)),
+    }
+
+
+_FORMS = {RECORD_STORE_SCHEMA: _record_store, UNBOUND_PORT_SCHEMA: _unbound}
+
+
+# ── the product ──────────────────────────────────────────────────────────────
+
+
+def _inside(root: Path, name: Any) -> Path:
+    path = PurePosixPath(str(name))
+    target = root / path
+    if (
+        path.is_absolute()
+        or ".." in path.parts
+        or not target.resolve().is_relative_to(root.resolve())
+    ):
+        raise UnresolvedReference(
+            "a port realization names a path outside the product",
+            diagnostics={"path": str(name)},
+        )
+    if not target.is_file():
+        raise UnresolvedReference(
+            "a port realization names a file that is not there",
+            diagnostics={"path": str(name)},
+        )
+    return target
+
+
+def compile_port_realizations(
+    topology: Mapping[str, Any], repository: Mapping[str, Any], repo_root: Path
+) -> list[Realization]:
+    """Every adapter the RepositorySpec's ``port_realizations`` declares, generated in memory."""
+    declared = repository.get(REALIZATIONS)
+    if declared is None:
+        return []
+    if (
+        not isinstance(declared, Mapping)
+        or set(declared) != {"schema", "documents"}
+        or declared["schema"] != REALIZATIONS_SCHEMA
+        or not isinstance(declared["documents"], list)
+        or not declared["documents"]
+    ):
+        raise InvalidSpec(
+            f"{REALIZATIONS} declares schema {REALIZATIONS_SCHEMA} and documents",
+            diagnostics={"field": REALIZATIONS},
+        )
+    surfaces = (
+        (repository.get("source_surfaces") or {}).get("authoritative") or {}
+    ).get("domain") or []
+    behaviors = [
+        load_behavior_document(
+            _inside(repo_root, s["path"]).read_bytes(), source=s["path"]
+        )
+        for s in surfaces
+        if s.get("semantic_role") == "behavior_contract"
+    ]
+    adapters = (topology.get("adapters") or {}).get("outbound") or []
+    ports = {
+        p.get("port_ref"): p
+        for p in (topology.get("ports") or {}).get("outbound") or []
+    }
+    built: list[Realization] = []
+    for name in declared["documents"]:
+        raw = _inside(repo_root, name).read_bytes()
+        document = yaml.safe_load(raw)
+        digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+        try:
+            form = (
+                _FORMS.get(str(document.get("schema")))
+                if isinstance(document, Mapping)
+                else None
+            )
+            if form is None:
+                raise _Problem(f"schema: expected one of {sorted(_FORMS)}")
+            port_ref = document.get("port_ref")
+            if port_ref not in ports or port_ref in {b.port_ref for b in built}:
+                raise _Problem(
+                    f"port_ref: {port_ref} is no outbound port, or is realized twice"
+                )
+            bound = {
+                ports[port_ref].get("implementation_ref"),
+                *(
+                    a.get("implementation_ref")
+                    for a in adapters
+                    if a.get("realizes_port") == port_ref
+                ),
+            }
+            if document.get("implementation_ref") not in bound:
+                raise _Problem(
+                    f"implementation_ref: the topology binds {sorted(map(str, bound))} to the port"
+                )
+            operations = copy.deepcopy(_port_operations(behaviors, port_ref))
+            files, more = form(
+                document, operations, _HEADER.format(path=name, digest=digest)
+            )
+        except _Problem as exc:
+            raise _refuse(str(name), [str(exc)]) from exc
+        built.append(
+            Realization(
+                port_ref,
+                files,
+                {
+                    "port_ref": port_ref,
+                    "document": {
+                        "path": str(name),
+                        "digest": digest,
+                        "schema": document["schema"],
+                    },
+                    "authority_status": AUTHORITY_STATUS,
+                    "files": [
+                        {"path": p, "digest": "sha256:" + hashlib.sha256(c).hexdigest()}
+                        for p, c in sorted(files.items())
+                    ],
+                    **more,
+                },
+            )
+        )
+    return built
+
+
+def stale_files(built: Sequence[Realization], repo_root: Path) -> list[str]:
+    """The generated files that are missing or whose bytes differ."""
+    return sorted(
+        {
+            path
+            for realization in built
+            for path, content in realization.files.items()
+            if not (repo_root / path).is_file()
+            or (repo_root / path).read_bytes() != content
+        }
+    )
+
+
+def write_port_realizations(built: Sequence[Realization], repo_root: Path) -> list[str]:
+    """Write the files that are not current; a file nobody generated is never replaced."""
+    stale = stale_files(built, repo_root)
+    foreign = [
+        path
+        for path in stale
+        if (repo_root / path).exists()
+        and not _generated((repo_root / path).read_bytes())
+    ]
+    if foreign:
+        raise OutputPathForbidden(
+            "a file that was not generated stands where a port realization is written",
+            diagnostics={"files": foreign},
+        )
+    content = {p: c for realization in built for p, c in realization.files.items()}
+    for path in stale:
+        atomic_write_if_changed_bytes(repo_root / path, content[path])
+    return stale
+
+
+def _generated(content: bytes) -> bool:
+    return any(
+        mark in content
+        for mark in (
+            _MARK.encode(),
+            b"Do not\nedit: regenerate.",
+            b"Do not edit: regenerate.",
+        )
+    )
+
+
+def verified_port_realizations(
+    topology: Mapping[str, Any], repository: Mapping[str, Any], repo_root: Path
+) -> list[dict[str, Any]]:
+    """The record of every declared realization; a file that is not its generated bytes is refused."""
+    built = compile_port_realizations(topology, repository, repo_root)
+    if stale := stale_files(built, repo_root):
+        raise RevisionMismatch(
+            "a generated port realization is not current; run port-realize",
+            diagnostics={"files": stale},
+        )
+    return [dict(b.record) for b in built]
+
+
+__all__ = [
+    "REALIZATIONS",
+    "Realization",
+    "compile_port_realizations",
+    "stale_files",
+    "verified_port_realizations",
+    "write_port_realizations",
+]

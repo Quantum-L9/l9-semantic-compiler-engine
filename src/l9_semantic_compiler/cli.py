@@ -46,6 +46,11 @@ from .passes.implementation import (
     ImplementationAuthority,
 )
 from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
+from .passes.port_realization import (
+    compile_port_realizations,
+    stale_files,
+    write_port_realizations,
+)
 from .passes.projection import (
     MEMBERSHIP_CLOSURE_OPERATION,
     MEMBERSHIP_CLOSURE_PENDING_ADMISSION,
@@ -224,6 +229,37 @@ _SOURCE_ROOT_HELP = (
     "bounded version-controlled product source root; the five declaration inputs "
     "default to their names under it (ADR-0010)"
 )
+
+
+def _port_realize_command(args: argparse.Namespace) -> int:
+    root = Path(args.source_root)
+    try:
+        topology, repository = (
+            load_document(root / f"{name}.yaml").document
+            for name in ("product-topology", "repository-spec")
+        )
+        built = compile_port_realizations(topology, repository, root)
+        stale = (
+            stale_files(built, root)
+            if args.check
+            else write_port_realizations(built, root)
+        )
+    except SemanticCompilerError as exc:
+        refused = {
+            "status": "refused",
+            "typed_failure": exc.typed_ref,
+            "message": str(exc),
+            "diagnostics": exc.diagnostics,
+        }
+        print(yaml.safe_dump(refused, sort_keys=True))
+        return 2
+    report: dict[str, Any] = {
+        "status": "stale" if args.check and stale else "current",
+        "files": stale,
+        "port_realizations": [dict(b.record) for b in built],
+    }
+    print(yaml.safe_dump(report, sort_keys=False))
+    return 1 if args.check and stale else 0
 
 
 def _require_node_inputs(inputs: dict, source_root: str | None) -> None:
@@ -898,6 +934,18 @@ def main(argv=None):
         "--observations-out",
         help="optional new file for the non-normative observation report (JSON)",
     )
+    pr = sub.add_parser(
+        "port-realize",
+        help="write the adapters a RepositorySpec declares under port_realizations",
+        description=(
+            "Generate the source of every outbound adapter that <source-root>/repository-spec.yaml "
+            "declares under port_realizations (docs/adr/0036), at the path the topology binds as its "
+            "implementation_ref. With --check, write nothing and exit 1 when a file is not current. "
+            "A file that was not generated is never replaced."
+        ),
+    )
+    pr.add_argument("--source-root", default=".", help=_SOURCE_ROOT_HELP)
+    pr.add_argument("--check", action="store_true")
     ppo = sub.add_parser(
         "pattern-port-obligations",
         help="derive l9.port-obligation-ir/v1 from explicitly selected patterns",
@@ -949,6 +997,8 @@ def main(argv=None):
         return _schema_synthesis_diagnose_command(args)
     if args.cmd == "schema-derive":
         return _schema_derive_command(args)
+    if args.cmd == "port-realize":
+        return _port_realize_command(args)
     if args.cmd == "pattern-port-obligations":
         return _pattern_port_obligations_command(args)
     if args.cmd in (

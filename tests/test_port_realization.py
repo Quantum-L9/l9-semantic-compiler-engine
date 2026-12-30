@@ -1,0 +1,301 @@
+"""Declared adapters: what a declaration may say, and what is written from it (docs/adr/0036).
+
+Documents only; nothing is run. The generated service runs against a real PostgreSQL in
+``tests/test_port_realization_postgres.py``.
+"""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Any
+
+import pytest
+import synthetic_register_service as srs
+import yaml
+
+from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.errors import InvalidSpec, SemanticCompilerError
+from l9_semantic_compiler.passes.port_realization import (
+    compile_port_realizations,
+    stale_files,
+    verified_port_realizations,
+)
+
+
+class Product:
+    """The declarations of the synthetic service, without a lock or a build."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.behaviors = srs.behaviors()
+        self.documents = {
+            name: copy.deepcopy(document) for _, name, document in srs.PORTS
+        }
+        self.topology: dict[str, Any] = {
+            "ports": {
+                "outbound": [
+                    {"port_ref": ref, "implementation_ref": d["implementation_ref"]}
+                    for ref, _, d in srs.PORTS
+                ]
+            }
+        }
+
+    def compile(self) -> list[Any]:
+        surfaces = []
+        for name, document in self.behaviors.items():
+            path = f"behavior/{name}.yaml"
+            self._write(path, yaml.safe_dump(document, sort_keys=False))
+            surfaces.append({"path": path, "semantic_role": "behavior_contract"})
+        for name, document in self.documents.items():
+            self._write(f"stores/{name}.yaml", yaml.safe_dump(document))
+        self._write(f"{srs.SOURCE}/register_queries.py", srs.QUERIES)
+        self.repository: dict[str, Any] = {
+            "source_surfaces": {"authoritative": {"domain": surfaces}},
+            "port_realizations": {
+                "schema": "l9.port-realizations/v1",
+                "documents": [f"stores/{name}.yaml" for name in self.documents],
+            },
+        }
+        return compile_port_realizations(self.topology, self.repository, self.root)
+
+    def _write(self, path: str, text: str) -> None:
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(text)
+
+
+@pytest.fixture
+def product(tmp_path: Path) -> Product:
+    return Product(tmp_path)
+
+
+def test_a_product_that_declares_none_has_none(tmp_path):
+    assert verified_port_realizations({}, {}, tmp_path) == []
+
+
+def test_the_same_declaration_gives_the_same_bytes(product, tmp_path):
+    first, second = product.compile(), product.compile()
+    assert [b.files for b in first] == [b.files for b in second]
+
+
+def test_the_record_says_what_the_product_still_owns(product):
+    access, register, audience = [b.record for b in product.compile()]
+    assert register["operations"] == {
+        "commit_entry": {"class": "commit", "product_functions": []},
+        "read_entry": {"class": "read", "product_functions": ["totals"]},
+    }
+    assert access["product_functions"] == {}
+    assert audience["reason"] == "nobody counts people yet"
+    assert {r["authority_status"] for r in (access, register, audience)} == {
+        "candidate_not_admitted"
+    }
+
+
+def test_every_table_is_under_row_security(product):
+    _, register, _ = product.compile()
+    source = register.files[f"{srs.SOURCE}/register_store.py"].decode()
+    tables = source.count("CREATE TABLE") - 1  # l9_store holds no row of a tenant
+    assert tables == 5
+    for clause in ("ENABLE ROW", "FORCE ROW", "CREATE POLICY own"):
+        assert source.count(clause) == tables, clause
+    assert source.count("CREATE POLICY shared") == 1
+
+
+def _register(product: Product) -> dict[str, Any]:
+    return product.documents["Register"]
+
+
+def _fields(product: Product) -> dict[str, Any]:
+    return _register(product)["operations"]["read_entry"]["fields"]
+
+
+def _commit(product: Product) -> dict[str, Any]:
+    return _register(product)["operations"]["commit_entry"]
+
+
+# What is changed -> what the refusal names.
+REFUSED: dict[str, tuple[Any, str]] = {
+    "a field nobody gives": (
+        lambda p: _fields(p).pop("text"),
+        "read_entry.text: nothing says where it comes from",
+    ),
+    "a field the port does not have": (
+        lambda p: _fields(p).update(more={"clock": "now"}),
+        "are no fields of found",
+    ),
+    "a value of another sort": (
+        lambda p: _fields(p).update(text={"clock": "now"}),
+        "read_entry.text: is string, and its value is int",
+    ),
+    "a needed field that can be absent": (
+        lambda p: _fields(p).update(text={"record": ["general", "text"]}),
+        "read_entry.text: is needed, and its value can be absent",
+    ),
+    "a row that is not read": (
+        lambda p: _fields(p).update(text={"record": ["other", "text"]}),
+        "reads no row other",
+    ),
+    "a column that is not kept": (
+        lambda p: _fields(p).update(text={"record": ["entry", "title"]}),
+        "entry has no column title",
+    ),
+    "an expression nobody knows": (
+        lambda p: _fields(p).update(text={"sql": "SELECT 1"}),
+        "unknown expression sql",
+    ),
+    "a setting that is not declared": (
+        lambda p: _register(p).pop("settings"),
+        "setting fresh_seconds is not declared",
+    ),
+    "a function that is not declared": (
+        lambda p: _register(p).pop("functions"),
+        "function totals is not declared",
+    ),
+    "a function nobody uses": (
+        lambda p: _register(p)["functions"].update(
+            idle=f"{srs.SOURCE}/register_queries.py::idle"
+        ),
+        "['idle'] are never used",
+    ),
+    "a function of another package": (
+        lambda p: _register(p)["functions"].update(totals="src/other/q.py::totals"),
+        "a function stands beside the generated module",
+    ),
+    "an operation that is not mapped": (
+        lambda p: _register(p)["operations"].pop("commit_entry"),
+        "['commit_entry'] are not both declared and called",
+    ),
+    "a record that is not declared": (
+        lambda p: _register(p)["records"].pop("entry"),
+        "record entry is not declared",
+    ),
+    "a needed column no write gives": (
+        lambda p: _register(p)["records"]["taken"].update(
+            columns={"why": {"sort": "string"}}
+        ),
+        "taken: ['why'] are not stated",
+    ),
+    "an outcome nobody gives": (
+        lambda p: _register(p)["operations"]["read_entry"]["rows"].update(
+            entry={"optional": True}
+        ),
+        "missing is stated exactly when a row is needed",
+    ),
+    "a shared row without a shared scope": (
+        lambda p: _register(p).pop("shared_scope"),
+        "no shared_scope is declared",
+    ),
+    "a condition the port does not have": (
+        lambda p: _commit(p).update(conditions={"name": {"const": "a"}}),
+        "['name'] are no conditions",
+    ),
+    "a watched column that is not written": (
+        lambda p: _commit(p)["raises_when_changed"].update(columns=["entry.revision"]),
+        "['revision'] of entry are not written",
+    ),
+    "a counter that is not one of its scope": (
+        lambda p: _commit(p).update(raises=["entry"]),
+        "entry is not one counter of its scope",
+    ),
+    "a word that is no key": (
+        lambda p: _commit(p).update(retry=3),
+        "expected",
+    ),
+    "a name that is SQL": (
+        lambda p: _register(p).update(database_schema='x"; DROP SCHEMA public; --'),
+        "database_schema: not a schema name",
+    ),
+    "a column that is SQL": (
+        lambda p: _register(p)["records"]["entry"]["columns"].update(
+            {'a" text); --': {"sort": "string", "optional": True}}
+        ),
+        "is not a column name",
+    ),
+    "another provider": (
+        lambda p: _register(p).update(
+            provider_binding_ref="l9.binding/provider/mongodb@1"
+        ),
+        "only l9.binding/provider/postgresql@1 is implemented",
+    ),
+    "a port the topology binds elsewhere": (
+        lambda p: p.topology["ports"]["outbound"][1].update(
+            implementation_ref="src/a.py::B"
+        ),
+        "the topology binds",
+    ),
+    "a port that is not there": (
+        lambda p: p.topology["ports"]["outbound"].pop(1),
+        "is no outbound port",
+    ),
+    "a claim without a credential": (
+        lambda p: p.documents["Access"]["operations"]["role_of"].pop("credential"),
+        "the operation presents no credential",
+    ),
+    "a credential that is refused with an answer": (
+        lambda p: p.documents["Access"]["operations"]["role_of"]["credential"].update(
+            refused="held"
+        ),
+        "held is no outcome without a field it needs",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", REFUSED)
+def test_a_declaration_that_does_not_realize_its_port_is_refused(product, name):
+    change, reason = REFUSED[name]
+    change(product)
+    with pytest.raises(InvalidSpec) as refused:
+        product.compile()
+    assert reason in str(refused.value.diagnostics["problems"])
+
+
+def test_what_a_port_cannot_keep_is_refused(product):
+    keep = product.behaviors["keep"]["ports"][1]["operations"][0]
+    keep["writes"][0]["fields"][1]["nullable"] = True
+    with pytest.raises(InvalidSpec) as refused:
+        product.compile()
+    assert "absent and null cannot be told apart" in str(refused.value.diagnostics)
+
+
+# ── the command ──────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def written(product, capsys) -> Product:
+    product.compile()
+    for name, document in (
+        ("product-topology", product.topology),
+        ("repository-spec", product.repository),
+    ):
+        (product.root / f"{name}.yaml").write_text(yaml.safe_dump(document))
+    assert main(["port-realize", "--source-root", str(product.root)]) == 0
+    capsys.readouterr()
+    return product
+
+
+def _run(product: Product, *extra: str) -> int:
+    return main(["port-realize", "--source-root", str(product.root), *extra])
+
+
+def test_check_says_when_a_file_is_not_current(written, capsys):
+    assert _run(written, "--check") == 0
+    path = written.root / srs.SOURCE / "register_store.py"
+    path.write_text(path.read_text().replace("FORCE", "NO FORCE"))
+    assert _run(written, "--check") == 1
+    assert "register_store.py" in capsys.readouterr().out
+    built = compile_port_realizations(
+        written.topology, written.repository, written.root
+    )
+    assert stale_files(built, written.root) == [f"{srs.SOURCE}/register_store.py"]
+    with pytest.raises(SemanticCompilerError):
+        verified_port_realizations(written.topology, written.repository, written.root)
+    assert _run(written) == 0
+    assert _run(written, "--check") == 0
+
+
+def test_a_file_somebody_wrote_is_never_replaced(written, capsys):
+    path = written.root / srs.SOURCE / "register_store.py"
+    path.write_text("mine = 1\n")
+    assert _run(written) == 2
+    assert path.read_text() == "mine = 1\n"
+    assert "register_store.py" in capsys.readouterr().out

@@ -1,0 +1,67 @@
+# ADR-0036: An outbound adapter written from a declaration
+
+## Status
+
+Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 2026-12-30. Compiler-owned: every record of it says
+`candidate_not_admitted`. The Foundation session judges the declaration as a candidate.
+
+## Context
+
+- A service compiles to routes, behavior, a composition root and an entrypoint (ADR-0030). What stands behind its ports was
+  written by hand in every product: sign-in, roles for each tenant, storage, transactions.
+- Most of a store is no decision of the product. The port contract already states a commit: its identity, the stored value
+  it compares, the records it writes, and what every answer means (`l9.schema/behavior-contract@1`).
+- The mechanisms that exist cannot give it:
+
+  | Mechanism | Why not |
+  | --- | --- |
+  | `implementation_ref` to product source | it is the handwritten adapter |
+  | `composition` with a compiled package | reads only: a commit is `composition_operation_not_read`, a provider with a port or an effect is `composition_surface_not_composable`, and the generated class has no state, so no connection |
+  | a shared library | it would not know the product's records, so each product writes the mapping by hand again |
+
+## Decision
+
+1. **RepositorySpec `port_realizations`** (`l9.port-realizations/v1`) lists documents. `port-realize` writes the adapter each
+   one describes, at the path the topology binds as `implementation_ref`. `--check` says when a file is not current.
+2. **The adapter stays bound product source.** `l9.binding/python-http-service@1` lets a binding generate an adapter only
+   from a composition, and has every other one bound and verified. So nothing here is a target binding: Stage 14 verifies the
+   file as before, and `package-build` refuses one whose bytes are not what its document generates. The package manifest
+   lists each realization, its document, its files and the functions the product still owns.
+3. **`l9.record-store/v1`** names the key and the revision of each record, and where a field of a read comes from: a record, a
+   parameter, the clock, a setting, or a plain combination of them. The commit protocol is not declared, because the port
+   contract states it. A field that is none of these is a named function of the product, and so is an effect of a commit.
+   Both are listed in the manifest, so nothing is handed over silently.
+4. **PostgreSQL, by the facts of `l9.binding/provider/postgresql@1`.** One transaction for a commit, under the lock of its
+   scope. Identity first, then the conditions, then the writes, the revisions and the kept answer. A read sees one moment.
+   The clock is the database's.
+5. **An answer is one the port contract has.** `not_committed` only after a certain rollback. A connection lost while it
+   commits raises, and the behavior answers with its outcome of class `unknown`; the repeat decides.
+6. **The database keeps tenants apart.** Every table is under forced row security for the scope of the call. The service does
+   not start with a role that is exempt, on a database without UTF-8, or on a schema it was not generated with.
+7. **Sign-in is the same store with a `credential`.** The caller is the verified `sub` of a signed access token of one
+   configured issuer and audience. What the caller may do is a record, read anew for every call. A token is never a role.
+   No issuer is named by the compiler. The rules are those L9 Memory runs with.
+8. **`l9.unbound-port/v1`** gives a port, or the operations of it that no given object serves, no provider: a call raises, so
+   the behavior answers as if nobody had answered. A service can start before every provider exists, and causes nothing.
+9. **A failed startup is logged.** The ASGI answer still says nothing of the reason.
+
+## Not here
+
+- Creating the schema at deployment, and changing one that holds data. `python -m <package>.<module>` prints it.
+- A way to give and take roles. It is an operation of the product.
+- Google Ads, or any other provider's own rules.
+
+## Evidence
+
+- `tests/register_probe.py`, on PostgreSQL 16: a small service with nothing handwritten but one query. Racing writers and
+  repeats, a connection that dies before and after its commit took effect, killed backends, another tenant with a connection
+  of its own, nineteen tokens that are not genuine, an issuer that is down.
+- Advertising-Bot (l9-wip): 17 of the 22 operations of its ledger and both of its sign-in port need no code. Five call the
+  product's own sums of money. Its 46 witnesses give the same answers on the generated adapters as on the reference ports.
+
+## Consequences
+
+- The generated store needs `psycopg[binary,pool]`, and sign-in `PyJWT` and `cryptography`. The product declares them.
+- A product keeps its RepositorySpec valid without this field, and its generated files keep their bytes, but for the logging
+  of a failed startup and a type on an empty adapter table.
+- When the Foundation admits a form of the declaration, this one follows it and the record loses its label.

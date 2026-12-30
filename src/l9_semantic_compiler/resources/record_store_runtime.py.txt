@@ -1,0 +1,446 @@
+"""How a port that keeps records is served by PostgreSQL: the part that is the same in every product.
+
+What differs is in the tables a generated store module passes in: its statements, and where each value
+comes from. This module states no product rule. It keeps the commit protocol of l9.behavior-contract/v1:
+
+* a commit runs in one transaction that holds the lock of its scope, so the commits of a scope happen one
+  after another and every condition is compared with what is stored when the writes are applied;
+* its identity is looked up first. A repeat writes nothing and returns the kept answer;
+* it answers "not committed" only when the transaction was rolled back. When the connection is lost while
+  it commits, the error leaves this module, and the caller must treat the call as unanswered;
+* a read sees one moment of the database, and the one clock is the database's.
+
+Every statement runs under row security for the scope of its call. Needs psycopg and psycopg_pool. Do not
+edit: regenerate.
+"""
+
+from __future__ import annotations
+
+import inspect
+import json
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
+from typing import Any
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
+
+Answer = tuple[str, dict[str, Any]]
+
+_ABSENT: Any = object()
+_INT = range(-(2**63), 2**63)
+# The majors l9.binding/provider/postgresql@1 states facts about.
+_SERVERS = range(150000, 200000)
+# Raised by a statement before COMMIT was sent, so the rollback is certain.
+_ROLLED_BACK = (
+    psycopg.DataError,
+    psycopg.IntegrityError,
+    psycopg.errors.ProgramLimitExceeded,
+    psycopg.errors.LockNotAvailable,
+    psycopg.errors.QueryCanceled,
+    psycopg.errors.DeadlockDetected,
+    psycopg.errors.SerializationFailure,
+)
+
+
+class StoreNotReady(RuntimeError):
+    """The database is not the one this store was generated for."""
+
+
+class _NotCommitted(Exception):
+    """Rolls the transaction back and answers that nothing was written."""
+
+
+class Database:
+    """The connections of one process, and what the stores that use them expect to find."""
+
+    def __init__(
+        self, dsn: str, *, connections: int = 10, timeout_seconds: int = 10
+    ) -> None:
+        limit = timeout_seconds * 1000
+        self._pool: Any = AsyncConnectionPool(
+            dsn,
+            min_size=1,
+            max_size=connections,
+            timeout=timeout_seconds,
+            open=False,
+            check=AsyncConnectionPool.check_connection,
+            kwargs={
+                "autocommit": True,
+                "client_encoding": "UTF8",
+                "row_factory": dict_row,
+                "connect_timeout": timeout_seconds,
+                "options": f"-c statement_timeout={limit} -c lock_timeout={limit}",
+            },
+        )
+        self._timeout = timeout_seconds
+        self._expected: dict[str, str] = {}
+
+    def expect(self, schema: str, digest: str) -> None:
+        self._expected[schema] = digest
+
+    async def startup(self) -> None:
+        await self._pool.open(wait=True, timeout=self._timeout)
+        try:
+            async with self._pool.connection() as connection:
+                await self._verify(connection)
+        except BaseException:
+            await self._pool.close()
+            raise
+
+    async def _verify(self, connection: Any) -> None:
+        if connection.info.server_version not in _SERVERS:
+            raise StoreNotReady(
+                "the server's major version is not one this store is stated for"
+            )
+        cursor = await connection.execute(
+            "SELECT current_setting('server_encoding') = 'UTF8' AS good"
+        )
+        if not (await cursor.fetchone())["good"]:
+            raise StoreNotReady("the database does not keep text as UTF-8")
+        cursor = await connection.execute(
+            "SELECT rolsuper OR rolbypassrls AS free FROM pg_roles WHERE rolname = current_user"
+        )
+        if (await cursor.fetchone())["free"]:
+            raise StoreNotReady(
+                "the role of this connection is not bound by row security"
+            )
+        for schema, digest in self._expected.items():
+            cursor = await connection.execute(
+                "SELECT to_regclass(%s) IS NOT NULL AS found", [f'"{schema}".l9_store']
+            )
+            found = (await cursor.fetchone())["found"]
+            if found:
+                cursor = await connection.execute(
+                    f'SELECT digest FROM "{schema}".l9_store'
+                )
+                found = (await cursor.fetchone() or {}).get("digest") == digest
+            if not found:
+                raise StoreNotReady(
+                    f"schema {schema} is not the one this store was generated with"
+                )
+
+    async def shutdown(self) -> None:
+        await self._pool.close()
+
+    @asynccontextmanager
+    async def transaction(self, scope: str, first: str) -> AsyncIterator[Transaction]:
+        async with self._pool.connection() as connection, connection.transaction():
+            await connection.execute(first)
+            await connection.execute("SELECT set_config('l9.scope', %s, true)", [scope])
+            yield Transaction(connection)
+
+
+class Transaction:
+    """One transaction under the row security of its scope, as a product's own query gets it."""
+
+    def __init__(self, connection: Any) -> None:
+        self._connection = connection
+        self.now = 0
+
+    async def read_clock(self) -> None:
+        row = await self.fetch_one(
+            "SELECT floor(extract(epoch FROM clock_timestamp()))::bigint AS now"
+        )
+        self.now = row["now"] if row else 0
+
+    async def execute(self, statement: str, values: Any = ()) -> int:
+        cursor = await self._connection.execute(statement, values)
+        count: int = cursor.rowcount
+        return count
+
+    async def fetch(self, statement: str, values: Any = ()) -> list[dict[str, Any]]:
+        cursor = await self._connection.execute(statement, values)
+        rows: list[dict[str, Any]] = await cursor.fetchall()
+        return rows
+
+    async def fetch_one(
+        self, statement: str, values: Any = ()
+    ) -> dict[str, Any] | None:
+        rows = await self.fetch(statement, values)
+        return rows[0] if rows else None
+
+
+def _stored(value: Any, sort: str) -> Any:
+    """*value* as the statement gets it. Raises when it could not be returned as it was given."""
+    if value is _ABSENT or value is None:
+        return None
+    if sort == "int":
+        good = isinstance(value, int) and not isinstance(value, bool) and value in _INT
+    elif sort == "bool":
+        good = isinstance(value, bool)
+    elif sort == "opaque":
+        try:
+            text = json.dumps(value, allow_nan=False, separators=(",", ":"))
+            good = bool(json.loads(text) == value)
+        except (TypeError, ValueError, RecursionError):
+            good, text = False, ""
+        value = text
+    else:
+        good = isinstance(value, str) and "\0" not in value and _is_text(value)
+    if not good:
+        raise _NotCommitted
+    return value
+
+
+def _is_text(value: str) -> bool:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _member(value: Any, path: Sequence[str]) -> Any:
+    for name in path:
+        if not isinstance(value, Mapping) or name not in value:
+            return _ABSENT
+        value = value[name]
+    return value
+
+
+def _known(*values: Any) -> bool:
+    return all(value is not _ABSENT and value is not None for value in values)
+
+
+class _Call:
+    """The values one call can use, and how an expression of the generated tables reads them."""
+
+    def __init__(self, store: Store, parameters: Mapping[str, Any]) -> None:
+        self.store = store
+        self.parameters = parameters
+        self.written: dict[str, Mapping[str, Any]] = {}
+        self.rows: dict[str, Mapping[str, Any] | None] = {}
+        self.absent: dict[str, Mapping[str, Any]] = {}
+        self.answers: dict[str, Mapping[str, Any]] = {}
+        self.credential: Mapping[str, Any] = {}
+        self.now = 0
+
+    def value(self, expression: Sequence[Any]) -> Any:
+        kind, *body = expression
+        found: Any = getattr(self, f"_{kind}")(*body)
+        return found
+
+    def _const(self, value: Any) -> Any:
+        return value
+
+    def _parameter(self, name: str, *path: str) -> Any:
+        return _member(self.parameters.get(name, _ABSENT), path)
+
+    def _written(self, record: str, *path: str) -> Any:
+        return _member(self.written[record], path)
+
+    def _row(self, alias: str, column: str, *path: str) -> Any:
+        row = self.rows[alias]
+        found = self.absent[alias].get(column) if row is None else row[column]
+        return _ABSENT if found is None else _member(found, path)
+
+    def _exists(self, alias: str) -> bool:
+        return self.rows[alias] is not None
+
+    def _clock(self) -> int:
+        return self.now
+
+    def _setting(self, *path: Any) -> Any:
+        names = [name if isinstance(name, str) else self.value(name) for name in path]
+        return _member(self.store.settings, names) if _known(*names) else _ABSENT
+
+    def _query(self, name: str, *path: str) -> Any:
+        return _member(self.answers[name], path)
+
+    def _claim(self, *path: str) -> Any:
+        return _member(self.credential, path)
+
+    def _make(self, members: Mapping[str, Sequence[Any]]) -> dict[str, Any]:
+        values = {name: self.value(of) for name, of in members.items()}
+        return {name: value for name, value in values.items() if value is not _ABSENT}
+
+    def _join(self, separator: str, *parts: Sequence[Any]) -> Any:
+        values = [self.value(part) for part in parts]
+        return separator.join(map(str, values)) if _known(*values) else _ABSENT
+
+    def _if(
+        self, holds: Sequence[Any], value: Sequence[Any], other: Sequence[Any]
+    ) -> Any:
+        return self.value(value if self.value(holds) is True else other)
+
+    def _else(self, value: Sequence[Any], other: Sequence[Any]) -> Any:
+        found = self.value(value)
+        return self.value(other) if found is _ABSENT else found
+
+    def _absent(self) -> Any:
+        return _ABSENT
+
+    def _add(self, *parts: Sequence[Any]) -> Any:
+        values = [self.value(part) for part in parts]
+        return sum(values) if _known(*values) else _ABSENT
+
+    def _lt(self, left: Sequence[Any], right: Sequence[Any]) -> bool:
+        a, b = self.value(left), self.value(right)
+        return bool(a < b) if _known(a, b) else False
+
+    def _le(self, left: Sequence[Any], right: Sequence[Any]) -> bool:
+        a, b = self.value(left), self.value(right)
+        return bool(a <= b) if _known(a, b) else False
+
+    def _in(self, of: Sequence[Any], *values: Any) -> bool:
+        return self.value(of) in values
+
+    def _and(self, *parts: Sequence[Any]) -> bool:
+        return all(self.value(part) is True for part in parts)
+
+    def _or(self, *parts: Sequence[Any]) -> bool:
+        return any(self.value(part) is True for part in parts)
+
+    def _not(self, part: Sequence[Any]) -> bool:
+        return self.value(part) is not True
+
+
+class Store:
+    """The base of a generated store: it runs the tables of one operation."""
+
+    SCHEMA = ""
+    DIGEST = ""
+
+    def __init__(
+        self,
+        database: Database,
+        *,
+        settings: Mapping[str, Any] | str | None = None,
+        credentials: Any = None,
+    ) -> None:
+        self._database = database
+        self.settings: Mapping[str, Any] = (
+            json.loads(settings) if isinstance(settings, str) else settings or {}
+        )
+        self._credentials = credentials
+        database.expect(self.SCHEMA, self.DIGEST)
+
+    async def _load(self, tx: Transaction, call: _Call, rows: Sequence[Any]) -> bool:
+        """Read the rows an operation names, in order. False when one it needs is not there."""
+        for alias, statement, keys, needed, absent in rows:
+            call.absent[alias] = absent
+            try:
+                values = [_stored(call.value(of), sort) for of, sort in keys]
+            except _NotCommitted:
+                values = [None]  # no stored row can have such a key
+            row = None if None in values else await tx.fetch_one(statement, values)
+            call.rows[alias] = row
+            if row is None and needed:
+                return False
+        return True
+
+    async def _ask(
+        self, tx: Transaction, call: _Call, queries: Mapping[str, Any]
+    ) -> None:
+        for name, function in queries.items():
+            call.answers[name] = await function(
+                tx, call.parameters, call.rows, self.settings
+            )
+
+    async def _read(
+        self, plan: Mapping[str, Any], parameters: Mapping[str, Any]
+    ) -> Answer:
+        call = _Call(self, parameters)
+        if plan["credential"] is not None:
+            presented, refused = plan["credential"]
+            claims = await self._credentials.verify(parameters[presented])
+            if claims is None:
+                return refused, {}
+            call.credential = claims
+        async with self._database.transaction(
+            parameters[plan["scope"]],
+            "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
+        ) as tx:
+            await tx.read_clock()
+            call.now = tx.now
+            if not await self._load(tx, call, plan["rows"]):
+                return plan["missing"], {}
+            await self._ask(tx, call, plan["queries"])
+            fields = {name: call.value(of) for name, of in plan["fields"].items()}
+        return plan["found"], {k: v for k, v in fields.items() if v is not _ABSENT}
+
+    async def _commit(
+        self, plan: Mapping[str, Any], parameters: Mapping[str, Any], writes: Any
+    ) -> Answer:
+        call = _Call(self, parameters)
+        call.written = dict(writes)
+        scope = parameters[plan["scope"]]
+        try:
+            _stored(scope, "string")
+            identity = json.dumps([call.value(of) for of in plan["identity"]])
+            async with self._database.transaction(
+                scope, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"
+            ) as tx:
+                try:
+                    return await self._apply(tx, call, plan, scope, identity)
+                except _ROLLED_BACK as exc:
+                    raise _NotCommitted from exc
+        except _NotCommitted:
+            return plan["not_committed"], {}
+
+    async def _apply(
+        self,
+        tx: Transaction,
+        call: _Call,
+        plan: Mapping[str, Any],
+        scope: str,
+        identity: str,
+    ) -> Answer:
+        await tx.execute(
+            f'INSERT INTO "{self.SCHEMA}".l9_scope VALUES (%s) ON CONFLICT DO NOTHING',
+            [scope],
+        )
+        await tx.fetch(
+            f'SELECT 1 FROM "{self.SCHEMA}".l9_scope WHERE scope = %s FOR UPDATE',
+            [scope],
+        )
+        key = [scope, plan["operation"], identity]
+        kept = await tx.fetch_one(
+            f'SELECT answer FROM "{self.SCHEMA}".l9_receipt'
+            " WHERE scope = %s AND operation = %s AND identity = %s",
+            key,
+        )
+        if kept is not None:
+            if plan["already_applied"] is None:
+                raise _NotCommitted
+            return plan["already_applied"], kept["answer"]
+        await tx.read_clock()
+        call.now = tx.now
+        if not await self._load(tx, call, plan["rows"]):
+            raise _NotCommitted
+        for parameter, of in plan["conditions"]:
+            if call.value(of) != call.parameters.get(parameter, _ABSENT):
+                raise _NotCommitted
+        await self._ask(tx, call, plan["queries"])
+        before = {alias: dict(row) if row else {} for alias, row in call.rows.items()}
+        changed = False
+        for alias, statement, columns, needs_row, watched in plan["writes"]:
+            values = [call.value(of) for of, _ in columns]
+            stored = [
+                _stored(v, sort) for v, (_, sort) in zip(values, columns, strict=True)
+            ]
+            count = await tx.execute(statement, stored)
+            if needs_row and count != 1:
+                raise _NotCommitted
+            changed = changed or any(
+                before[alias].get(name)
+                != (None if values[at] is _ABSENT else values[at])
+                for name, at in watched
+            )
+        for function in plan["effects"]:
+            effect = function(tx, call.parameters, call.written, self.settings)
+            changed = (
+                bool(await effect if inspect.isawaitable(effect) else effect) or changed
+            )
+        for statement, always in plan["counters"]:
+            if always or changed:
+                await tx.execute(statement, [scope])
+        answer = {name: call.value(of) for name, of in plan["answer"].items()}
+        answer = {name: value for name, value in answer.items() if value is not _ABSENT}
+        await tx.execute(
+            f'INSERT INTO "{self.SCHEMA}".l9_receipt VALUES (%s, %s, %s, %s)',
+            [*key, _stored(answer, "opaque")],
+        )
+        return plan["committed"], {}
