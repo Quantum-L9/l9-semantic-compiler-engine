@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.26.0 - 2026-12-30
+
+Release notes: `docs/release/v0.26.0/RELEASE-NOTES.md`.
+
+Authority revision: `Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff`
+
+This is a minor release. The canonical authority pin moves from `bd9cf664` (Semantic Foundation v3.64.0) to the revision
+above (v3.67.1, admitted). A product of kind `service` compiles to an HTTP service, an adapter between two compiled
+products is generated from a declaration, and a dependency or a service gets a conformance closure that l9-conformance
+judges under an admitted authority.
+
+Consumer-visible changes:
+
+- Authority pin v3.66.0, v3.67.0 and v3.67.1 (#259, #261, #266; ADR-0026, ADR-0028, ADR-0033).
+  - With `--authority-root`, a lock derived at an earlier pin is not verified and the product is unresolved. A consumer
+    derives its lock again with `product-lock`. Without `--authority-root`, such a lock still replays.
+  - A provider the product prohibits refuses the build.
+  - A website builds without `--pending-admission-gate`: its binding is admitted.
+- Stages (#260, ADR-0027): a stage in which nothing applied reads `not_applicable`. It read `pass` or `unknown`.
+- Workflow guards (#262, ADR-0029): a transition may name the behavior and the outcome that decide it (`decided_by`). The
+  guard is then no residual obligation. A behavior or outcome that does not exist is refused.
+- **Every package with generated behavior gets a new manifest digest** (#262). It now carries its behavior contracts in
+  `evidence/behavior-contracts/`. A product that consumes such a package has to be compiled against the new one.
+- Services (#263, ADR-0030): `package-build` compiles a product of kind `service` through
+  `l9.binding/python-http-service@1`.
+  - One closed POST route for each generated behavior, `/health` and `/ready`, the composition root and, when the
+    RepositorySpec declares its objects, the process entrypoint.
+  - A route whose behavior does not ask the product's authentication port first refuses the package.
+- Generated adapters (#264, ADR-0031): an outbound adapter with a `composition` instead of an `implementation_ref` is
+  generated. Every answer of the provider has to be mapped, or the build is refused.
+- Conformance closures.
+  - A dependency's closure is `l9.conformance-closure/v3` (#253, ADR-0025). It names the compiled package, the packages it
+    consumes and, for an admitted build, the admitted authority. `birth-closure` takes `--consumed-package`.
+  - A service gets the same closure (#265, ADR-0032).
+  - A product may declare its own witness suite, `repository_structure.conformance_witnesses` (#267, ADR-0034).
+  - `product-lock` states the ledger's status for a conformance profile (#269, ADR-0035). It said
+    `candidate_not_admitted` for every one.
+- `birth-closure` and `package-build` refuse a consumed package that would be dropped or deleted, or that is missing (#254).
+- Installation (#256): `make setup` installs from the committed `uv.lock`. The published package's requirements are the same
+  open ranges.
+
 ## 0.25.0 - 2026-12-27
 
 Release notes: `docs/release/v0.25.0/RELEASE-NOTES.md`.
