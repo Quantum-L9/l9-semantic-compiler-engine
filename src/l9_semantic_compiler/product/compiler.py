@@ -173,6 +173,7 @@ from ..passes.packaging import (
 )
 from ..passes.pattern_port_obligations import PATTERN_DERIVATION_CATALOG_PINS
 from ..passes.plan import construct_artifact_plan
+from ..passes.port_realization import verified_port_realizations
 from ..passes.product_authored_source import (
     product_authored_active,
     product_authored_records,
@@ -5617,6 +5618,12 @@ def compile_package(
         product, implementation, authority, repo_root, candidate
     )
     binding = authority.binding(binding_ref) or {}
+    # Before anything binds them: a declared adapter whose source is not what its declaration generates.
+    realizations = verified_port_realizations(
+        product.product_topology_ir.get("payload") or {},
+        product.repository_ir.get("payload") or {},
+        repo_root,
+    )
     selection = (
         select_declared_binding(
             product.product_manifest,
@@ -5697,6 +5704,8 @@ def compile_package(
         "emission": record,
         # The compiled packages the product was resolved against, as its ProductManifest has them.
         **({_CONSUMED_PACKAGES: copy.deepcopy(consumed)} if consumed else {}),
+        # The adapters whose source this compiler wrote from a declaration (docs/adr/0036).
+        **({"port_realizations": realizations} if realizations else {}),
         # ADR-0013: the WorkflowSpec's residual obligations, by reference to the Stage 14
         # document. Never part of the package and never counted as realized.
         "residual_obligations": residuals_summary(residuals),

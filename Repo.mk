@@ -114,6 +114,8 @@ REPO_TEST_SLOW += tests/test_consumed_packages.py
 REPO_TEST_SLOW += tests/test_admitted_behavior_route.py
 # Expense, 20 s: a synthetic HTTP service compiled once per case, imported and asked; its boundary and its fixed HTTP side are in tests/test_http_service_runtime.py.
 REPO_TEST_SLOW += tests/test_http_service_package.py
+# External runtime: a synthetic service with declared adapters on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 10 s when provisioned. The declarations themselves are in tests/test_port_realization.py.
+REPO_TEST_SLOW += tests/test_port_realization_postgres.py
 # Expense, 10 s: the same service with an adapter generated from a composition, against a second synthetic package.
 REPO_TEST_SLOW += tests/test_composed_service.py
 # Expense, 12 s: the closure of that service through the CLI; two cases also need l9-conformance (L9_CONFORMANCE_PYTHON).
@@ -291,6 +293,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_packaging.py \
 		tests/test_phase_f2_declaration_claims.py \
 		tests/test_port_obligation_ir_conformance.py \
+		tests/test_port_realization.py \
 		tests/test_port_substitution.py \
 		tests/test_post_build_conformance_gates.py \
 		tests/test_product_authored_source.py \

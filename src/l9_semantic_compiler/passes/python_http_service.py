@@ -571,6 +571,14 @@ def _service_module(payload: Mapping[str, Any]) -> ast.Module:
                     (a["port_ref"], _name(f"_{a['module'].title()}"))
                     for a in payload["generated_adapters"]
                 ],
+            )
+            if payload["generated_adapters"]
+            # An empty table has no type a checker could infer.
+            else ast.AnnAssign(
+                target=ast.Name(id="GENERATED_ADAPTERS", ctx=ast.Store()),
+                annotation=_mapping_of_any("dict"),
+                value=ast.Dict(keys=[], values=[]),
+                simple=1,
             ),
             _assign("PRODUCT_REF", payload["product_ref"]),
             _assign("RUNTIME_IDENTITY_REF", payload["runtime_identity_ref"]),
