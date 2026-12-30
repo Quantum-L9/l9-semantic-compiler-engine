@@ -34,4 +34,4 @@ None is needed to start a service.
 | Running a declared schedule | Needs a port that lists what the jobs are for, which a product has to declare first |
 | One HTTPS request with one limit and no redirect | Part of one product's adapter. Shared once a second product needs it. |
 | `--birth-ready` for a service | No admitted rule says what a service needs for it |
-| An admitted form of the declarations | Offered to the Foundation as a candidate. Until then every record says `candidate_not_admitted`. |
+| An admitted form of the declarations | Not needed while only this compiler reads them (ADR-0036) |

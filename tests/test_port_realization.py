@@ -87,7 +87,11 @@ def test_the_record_says_what_the_product_still_owns(product):
         "written_by": ["commit_entry"],
     }
     assert register["operations"] == {
-        "commit_entry": {"class": "commit", "product_functions": []},
+        "commit_entry": {
+            "class": "commit",
+            "product_functions": [],
+            "identity_within": ["tenant_ref"],
+        },
         "read_entry": {"class": "read", "product_functions": ["totals"]},
     }
     assert access["product_functions"] == {}
@@ -96,7 +100,7 @@ def test_the_record_says_what_the_product_still_owns(product):
     assert "binds it to the content" in register["commit_identity"]
     assert audience["reason"] == "nobody counts people yet"
     assert {r["authority_status"] for r in (access, register, audience)} == {
-        "candidate_not_admitted"
+        "compiler_owned"
     }
 
 
@@ -324,12 +328,24 @@ REFUSED: dict[str, tuple[Any, str]] = {
         lambda p: _register(p)["settings"].update(fresh_seconds="seconds"),
         "is no sort of a setting",
     ),
+    "a setting that is one of nothing": (
+        lambda p: _register(p)["settings"].update(mode={"one_of": []}),
+        "one_of names no texts",
+    ),
+    "a setting not below a text": (
+        lambda p: _register(p)["settings"].update(fresh_seconds={"least": "0"}),
+        "least is no integer",
+    ),
     "a file outside the product": (
         lambda p: (
             _register(p).update(implementation_ref=OUTSIDE),
             p.topology["ports"]["outbound"][1].update(implementation_ref=OUTSIDE),
         ),
         "is not <path>.py::<Symbol>",
+    ),
+    "a function that writes": (
+        lambda p: _commit(p).update(effects=["totals"]),
+        "expected",
     ),
     "a word that is no key": (
         lambda p: _commit(p).update(retry=3),

@@ -13,7 +13,7 @@ answered.
 
 The adapter stays product source that ``implementation_ref`` binds and Stage 14 verifies, as
 ``l9.binding/python-http-service@1`` requires of every adapter without a composition. So nothing here is a
-target binding, and the record of it says ``candidate_not_admitted``. What the declaration does not
+target binding, and the record of it says ``compiler_owned``. What the declaration does not
 determine is a function the product owns, and is named by it.
 """
 
@@ -45,19 +45,22 @@ REALIZATIONS = "port_realizations"
 REALIZATIONS_SCHEMA = "l9.port-realizations/v1"
 RECORD_STORE_SCHEMA = "l9.record-store/v1"
 UNBOUND_PORT_SCHEMA = "l9.unbound-port/v1"
-AUTHORITY_STATUS = "candidate_not_admitted"
+AUTHORITY_STATUS = "compiler_owned"
 POSTGRESQL = "l9.binding/provider/postgresql@1"
 STORE_RUNTIME = "record_store_runtime"
 TOKEN_RUNTIME = "access_token_runtime"
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
 _TYPES = {"int": "bigint", "bool": "boolean", "opaque": "json"}
 _RECEIPT = "receipt"
+# A setting that is limited, and the sort of its value.
+_LIMITED = {"one_of": "string", "least": "int"}
 _STORE_REQUIRES = ["psycopg[binary,pool]>=3.2"]
 # PyJWT judges the "crit" header since 2.12.0 (GHSA-752w-5fwx-jx9f).
 _TOKEN_REQUIRES = ["PyJWT>=2.12", "cryptography"]
 # l9.behavior-contract/v1 does not say what a repeat with other content is.
 _IDENTITY_RULE = (
-    "a repeat of an identity gets the kept answer, and its content is not compared: "
+    "an identity counts within the fields an operation names, not for all callers. "
+    "A repeat gets the kept answer, and its content is not compared: "
     "whoever issues the identity binds it to the content"
 )
 
@@ -442,6 +445,11 @@ class _Lowering:
                 if not isinstance(declared, Mapping) or set(declared) != {"each"}:
                     raise _Problem(f"{where}: this setting is not kept for each name")
                 declared, open_ended = declared["each"], False
+        if isinstance(declared, Mapping):
+            declared = next(
+                (sort for form, sort in _LIMITED.items() if set(declared) == {form}),
+                None,
+            )
         sort = declared if isinstance(declared, str) else None
         return _Typed(
             ("setting", *names), sort, any(not isinstance(n, str) for n in names)
@@ -837,7 +845,6 @@ class _Lowering:
             "identity_within",
             "raises",
             "raises_when_changed",
-            "effects",
             "in_shared_scope",
         }
         raw = _keys(raw or {}, name, allowed)
@@ -915,9 +922,6 @@ class _Lowering:
             writes.append(self._write(record, values, watch))
         if {w[0] for w in watched} - {r.name for r in records}:
             raise _Problem(f"{name}: watches a record it does not write")
-        effects = list(raw.get("effects") or [])
-        if set(effects) - set(self.functions):
-            raise _Problem(f"{name}: an effect names no declared function")
         counters = []
         for always, names in (
             (True, raw.get("raises") or []),
@@ -970,13 +974,13 @@ class _Lowering:
             "reads_shared": any(
                 spec and spec.get("shared") for spec in (raw.get("rows") or {}).values()
             )
-            or (self.shared is not None and bool(self.queried or effects)),
+            or (self.shared is not None and bool(self.queried)),
             "identity": [("parameter", p) for p in [*within, *identities]],
+            "identity_within": [self.scope, *within],
             "rows": list(rows.values()),
             "conditions": conditions,
             "queries": list(self.queried),
             "writes": writes,
-            "effects": effects,
             "counters": counters,
             "answer": answer,
             "committed": outcomes["committed"]["outcome"],
@@ -1151,7 +1155,16 @@ def _text(tree: ast.Module, package: str) -> bytes:
 
 
 def _settings(value: Any, where: str) -> None:
-    if isinstance(value, Mapping):
+    if isinstance(value, Mapping) and set(value) == {"one_of"}:
+        texts = value["one_of"]
+        if not (
+            isinstance(texts, list) and texts and all(isinstance(t, str) for t in texts)
+        ):
+            raise _Problem(f"{where}: one_of names no texts")
+    elif isinstance(value, Mapping) and set(value) == {"least"}:
+        if type(value["least"]) is not int:
+            raise _Problem(f"{where}: least is no integer")
+    elif isinstance(value, Mapping):
         for name, member in value.items():
             _settings(member, f"{where}.{name}")
     elif value not in {"int", "bool", "opaque", "string"}:
@@ -1234,10 +1247,8 @@ def _record_store(
     for name, operation in operations.items():
         lower = lowering.commit if operation["class"] == "commit" else lowering.read
         plan = lower(operation, mapped[name])
-        used = [*plan["queries"], *plan.get("effects", [])]
+        used = list(plan["queries"])
         plan["queries"] = {q: _Function(functions[q][1]) for q in plan["queries"]}
-        if "effects" in plan:
-            plan["effects"] = [_Function(functions[e][1]) for e in plan["effects"]]
         plans[name] = plan
         owned[name] = sorted(set(used))
     if idle := sorted(set(functions) - {f for names in owned.values() for f in names}):
@@ -1359,7 +1370,15 @@ def _record_store(
             else {}
         ),
         "operations": {
-            n: {"class": o["class"], "product_functions": owned[n]}
+            n: {
+                "class": o["class"],
+                "product_functions": owned[n],
+                **(
+                    {"identity_within": plans[n]["identity_within"]}
+                    if o["class"] == "commit"
+                    else {}
+                ),
+            }
             for n, o in operations.items()
         },
     }

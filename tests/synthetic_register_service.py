@@ -131,7 +131,11 @@ STORE: dict[str, Any] = {
     "database_schema": "example_register",
     "scope": "tenant_ref",
     "shared_scope": "everyone",
-    "settings": {"fresh_seconds": "int", "limits": {"each": "int"}},
+    "settings": {
+        "fresh_seconds": {"least": 0},
+        "limits": {"each": "int"},
+        "mode": {"one_of": ["open", "closed"]},
+    },
     "functions": {"totals": f"{SOURCE}/register_queries.py::totals"},
     "records": {
         "entry": {
@@ -245,11 +249,11 @@ QUERIES = '''\
 from collections.abc import Mapping
 from typing import Any
 
-from .record_store_runtime import Transaction
+from .record_store_runtime import Reader
 
 
 async def totals(
-    tx: Transaction, parameters: Mapping[str, Any], rows: Mapping[str, Any], settings: Any
+    tx: Reader, parameters: Mapping[str, Any], rows: Any, writes: Any, settings: Any
 ) -> dict[str, int]:
     found = await tx.fetch_one('SELECT count(*) AS entries FROM example_register.entry WHERE scope = %s', [parameters["tenant_ref"]])
     return {"entries": found["entries"] if found else 0}
