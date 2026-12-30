@@ -39,9 +39,13 @@ Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 2026-12-30. Compiler
    its first version, so a record that a port contract writes cannot be one.
 5. **An answer is one the port contract has.** `not_committed` only after a certain rollback. A connection lost while it
    commits raises, and the behavior answers with its outcome of class `unknown`; the repeat decides.
+   A repeat of an identity gets the kept answer. Its content is not compared, because an honest repeat can carry a new
+   time: whoever issues the identity binds it to the content. The manifest says so. `l9.behavior-contract/v1` does not
+   say whose duty that is, which is an open question to the Foundation.
 6. **The database keeps tenants apart.** Every table is under forced row security for the scope of the call. The service does
    not start with a role that is exempt, on a database without UTF-8, or on a schema it was not generated with.
-   A scope that is stuck holds up no other.
+   A scope that is stuck uses up no connection of another. Only what reads or writes the rows every scope shares waits for
+   it, for at most the five seconds after which the server ends a silent session.
 7. **Sign-in is the same store with a `credential`.** The caller is the verified `sub` of a signed access token of one
    configured issuer and audience. What the caller may do is a record, read anew for every call. A token is never a role.
    No issuer is named by the compiler. Its keys are read once for all callers, and used for up to
@@ -60,15 +64,17 @@ Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 2026-12-30. Compiler
 
 - `tests/register_probe.py`, on PostgreSQL 16: a small service with nothing handwritten but one query. Racing writers and
   repeats, a connection that dies before and after its commit took effect, killed backends, another tenant with a connection
-  of its own, twenty-two tokens that are not genuine, an issuer that is slow or down.
+  of its own, twenty-three tokens that are not genuine, an issuer that is slow or down.
 - An independent review of the first version found thirteen defects, the worst a launch that was committed after the stop for
-  everyone. All are repaired.
+  everyone. All are repaired. A second look at the repairs found
+  five more, also repaired.
 - Advertising-Bot (l9-wip): 17 of the 22 operations of its ledger and both of its sign-in port need no code. Five call the
   product's own sums of money. Its 46 witnesses give the same answers on the generated adapters as on the reference ports.
 
 ## Consequences
 
-- The generated store needs `psycopg[binary,pool]`, and sign-in `PyJWT` and `cryptography`. The product declares them.
+- The generated store needs `psycopg[binary,pool]`, and sign-in `PyJWT>=2.12` and `cryptography`. The product
+  declares them, and the manifest lists them as `requires`. An older PyJWT accepts a token with an unknown `crit` header.
 - A product keeps its RepositorySpec valid without this field, and its generated files keep their bytes, but for the logging
   of a failed startup and a type on an empty adapter table.
 - When the Foundation admits a form of the declaration, this one follows it and the record loses its label.

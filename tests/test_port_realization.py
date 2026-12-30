@@ -89,6 +89,9 @@ def test_the_record_says_what_the_product_still_owns(product):
         "read_entry": {"class": "read", "product_functions": ["totals"]},
     }
     assert access["product_functions"] == {}
+    assert "PyJWT>=2.12" in access["requires"] and "commit_identity" not in access
+    assert register["requires"] == ["psycopg[binary,pool]>=3.2"]
+    assert "binds it to the content" in register["commit_identity"]
     assert audience["reason"] == "nobody counts people yet"
     assert {r["authority_status"] for r in (access, register, audience)} == {
         "candidate_not_admitted"
@@ -205,7 +208,40 @@ REFUSED: dict[str, tuple[Any, str]] = {
     ),
     "a condition compared with itself": (
         lambda p: _commit(p).update(conditions={"expected": {"parameter": "expected"}}),
-        "is compared with nothing that is stored",
+        "is not compared with what is stored alone",
+    ),
+    "a condition that falls back to itself": (
+        lambda p: _commit(p).update(
+            conditions={
+                "expected": {
+                    "record": ["entry", "revision"],
+                    "otherwise": {"parameter": "expected"},
+                }
+            }
+        ),
+        "is not compared with what is stored alone",
+    ),
+    "a row that is read at one key and written at another": (
+        lambda p: (
+            _commit(p)["rows"].update(entry={"by": {"name": {"const": "elsewhere"}}}),
+            _commit(p)["set"]["entry"].update(name={"parameter": "name"}),
+        ),
+        "would write another row of entry than the one it read",
+    ),
+    "the opposite of nothing, with a way out": (
+        lambda p: _fields(p).update(
+            fresh={
+                "op": "not",
+                "args": [
+                    {
+                        "op": "lt",
+                        "args": [{"record": ["general", "revision"]}, {"const": 3}],
+                        "otherwise": {"const": False},
+                    }
+                ],
+            }
+        ),
+        "a value that can be absent",
     ),
     "a condition on the shared row in place of its own": (
         lambda p: _commit(p)["rows"].update(entry={"shared": True, "optional": True}),

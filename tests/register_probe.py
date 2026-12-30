@@ -101,6 +101,7 @@ def token(
     kid: str | None = None,
     alg: str | None = None,
     typ: str = "JWT",
+    crit: list[str] | None = None,
     **claims: Any,
 ) -> str:
     now = int(time.time())
@@ -117,7 +118,11 @@ def token(
         body,
         KEYS[key],
         algorithm=alg or {"one": "RS256", "two": "ES256"}[key],
-        headers={"kid": kid or key, "typ": typ},
+        headers={
+            "kid": kid or key,
+            "typ": typ,
+            **({"crit": crit, "cap": 1} if crit else {}),
+        },
     )
 
 
@@ -328,6 +333,43 @@ async def a_stuck_scope_holds_up_no_other(c: Client) -> None:
         for task in many:
             task.cancel()
         await asyncio.gather(*many, return_exceptions=True)
+
+
+@check
+async def nobody_keeps_the_shared_scope_from_being_written(c: Client) -> None:
+    async with (
+        another_process() as store,
+        another_process() as other,
+        await psycopg.AsyncConnection.connect(SERVICE, autocommit=True) as stuck,
+    ):
+        await stuck.execute("SET idle_in_transaction_session_timeout = '5s'")
+        # A tenant whose commits only wait for each other holds up nothing.
+        async with stuck.transaction():
+            await stuck.execute("SELECT set_config('l9.scope', 't3', true)")
+            await stuck.execute(
+                "INSERT INTO example_register.l9_scope VALUES ('t3') ON CONFLICT DO NOTHING"
+            )
+            await stuck.execute(
+                "SELECT 1 FROM example_register.l9_scope WHERE scope = 't3' FOR UPDATE"
+            )
+            waits = asyncio.create_task(commit(other, "waits", "a", "t3"))
+            await asyncio.sleep(0.3)
+            begun = time.monotonic()
+            assert await commit(store, "for-all-1", "a", "everyone") == "committed"
+            assert time.monotonic() - begun < 1
+        assert await waits == "committed"
+        # A process that froze in the middle of a commit is ended by the server, and the write waits for that.
+        try:
+            async with stuck.transaction():
+                await stuck.execute(
+                    "SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))",
+                    ["example_register.everyone"],
+                )
+                said = await commit(store, "for-all-2", "a", "everyone")
+                assert said == "committed", said
+        except psycopg.Error:
+            return
+        raise AssertionError("the silent session was not ended")
 
 
 @check
@@ -599,6 +641,7 @@ async def no_other_token_does(c: Client) -> None:
         "unsigned": f"{head.decode()}.{body}.",
         "an algorithm that is a list": _headed({"alg": ["RS256"], "kid": "one"}, body),
         "an algorithm that is an object": _headed({"alg": {}, "kid": "one"}, body),
+        "a critical header nobody knows": token(crit=["cap"]),
         "a token that ends a session": token(typ="logout+jwt"),
         "signed with the public key": _forged(json.dumps(published).encode(), body),
         "changed": token()[:-6] + "AAAAAA",
@@ -672,6 +715,17 @@ async def a_slow_issuer_is_waited_for_once_and_not_for_ever(c: Client) -> None:
         said = await asyncio.gather(*callers, return_exceptions=True)
         assert isinstance(said[-1], runtime.IssuerUnavailable), said[-1]
         assert time.monotonic() - begun < 1 and len(fetched) == 1, fetched
+
+        # The next reading does not stand in line behind the one that hangs.
+        def answers(url: str) -> bytes:
+            if url.endswith("configuration"):
+                keys = "https://issuer.example/keys"
+                return json.dumps({"issuer": ISSUER, "jwks_uri": keys}).encode()
+            return json.dumps(_published()).encode()
+
+        tokens._fetch, tokens._failed_at = answers, None
+        begun = time.monotonic()
+        assert await tokens.verify(token()) and time.monotonic() - begun < 0.4
 
         class Drips:
             def open(self, request: Any, timeout: float) -> Any:
