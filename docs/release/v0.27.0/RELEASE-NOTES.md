@@ -45,7 +45,7 @@ A service that declares a store:
 ## 4. What is not in it
 
 - Changing the schema of a store that holds data.
-- A provider besides PostgreSQL, and any adapter to an advertising, mail or payment provider.
+- A provider besides PostgreSQL, and any adapter to a provider of something else than storage and sign-in.
 - `--birth-ready` for a service.
 - The image binding `l9.binding/python-http-service-image@1` is recorded `candidate_not_admitted`. The declarations of
   ADR-0036 are the compiler's own and need no admission.
