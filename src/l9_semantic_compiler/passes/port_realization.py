@@ -167,12 +167,13 @@ _BOOLEAN_OPS = {"lt", "le", "and", "or", "not", "in"}
 _TEXTS = {"string", "enum", "digest"}
 
 
-def _reads_a_row(code: Any) -> bool:
-    """Whether a lowered expression reads something that is stored."""
+def _reads(code: Any, *starts: tuple[Any, ...]) -> bool:
+    """Whether a part of a lowered expression begins like one of *starts*."""
     if isinstance(code, Mapping):
-        return any(map(_reads_a_row, code.values()))
+        return any(_reads(part, *starts) for part in code.values())
     return isinstance(code, tuple) and (
-        code[:1] in (("row",), ("exists",)) or any(map(_reads_a_row, code))
+        any(code[: len(start)] == start for start in starts)
+        or any(_reads(part, *starts) for part in code)
     )
 
 
@@ -310,7 +311,10 @@ class _Lowering:
             if inner.sort and other.sort and not _agree(inner.sort, other.sort):
                 raise _Problem(f"{where}: otherwise has another sort")
             return _Typed(
-                ("else", inner.code, other.code), inner.sort or other.sort, other.absent
+                ("else", inner.code, other.code),
+                inner.sort or other.sort,
+                other.absent,
+                inner.unsure or other.unsure,
             )
         if "when" in raw:
             inner = self.expression(
@@ -678,6 +682,16 @@ class _Lowering:
         """Column -> (its value, whether it is kept when a condition does not hold)."""
         values: dict[str, tuple[_Typed, bool]] = {}
         if record.name in self.located:
+            given = {
+                f["name"]
+                for w in self.operation["writes"]
+                if w["record"] == record.name
+                for f in w["fields"]
+            }
+            if moved := sorted((given | set(raw)) & set(record.key)):
+                raise _Problem(
+                    f"{name}: {moved} would write another row of {record.name} than the one it read"
+                )
             # The operation found this row by another key, so the row says its own.
             for column in record.key:
                 values[column] = (
@@ -871,8 +885,10 @@ class _Lowering:
                 parameter["name"], {"record": parameter["compares"].split(".")}
             )
             value = self.expression(raw_value, where)
-            if not _reads_a_row(value.code):
-                raise _Problem(f"{where}: is compared with nothing that is stored")
+            if not _reads(value.code, ("row",), ("exists",)) or _reads(
+                value.code, ("parameter", parameter["name"])
+            ):
+                raise _Problem(f"{where}: is not compared with what is stored alone")
             if not _agree(value.sort, parameter["sort"]):
                 raise _Problem(
                     f"{where}: is compared with a value of sort {value.sort}"
@@ -942,9 +958,11 @@ class _Lowering:
             "operation": name,
             "scope": self.scope,
             "in_shared_scope": in_shared,
+            # A function of the product can read every row its scope may see.
             "reads_shared": any(
                 spec and spec.get("shared") for spec in (raw.get("rows") or {}).values()
-            ),
+            )
+            or (self.shared is not None and bool(self.queried or effects)),
             "identity": [("parameter", p) for p in [*within, *identities]],
             "rows": list(rows.values()),
             "conditions": conditions,

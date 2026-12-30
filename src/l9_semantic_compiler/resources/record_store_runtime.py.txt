@@ -78,6 +78,7 @@ class Database:
             "lock_timeout": limit * 3 // 10,
             "idle_in_transaction_session_timeout": limit // 2,
         }
+        self.shared_lock_milliseconds = limit * 8 // 10
         self._pool: Any = AsyncConnectionPool(
             dsn,
             min_size=1,
@@ -444,13 +445,6 @@ class Store:
         scope: str,
         identity: str,
     ) -> Answer:
-        # Always before the lock of the own scope, so that no two commits wait for each other.
-        if scope == self.SHARED_SCOPE or plan["reads_shared"]:
-            how = "" if scope == self.SHARED_SCOPE else "_shared"
-            await tx.fetch(
-                f"SELECT pg_advisory_xact_lock{how}(hashtextextended(%s, 0))",
-                [f"{self.SCHEMA}.{self.SHARED_SCOPE}"],
-            )
         await tx.execute(
             f'INSERT INTO "{self.SCHEMA}".l9_scope VALUES (%s) ON CONFLICT DO NOTHING',
             [scope],
@@ -459,6 +453,19 @@ class Store:
             f'SELECT 1 FROM "{self.SCHEMA}".l9_scope WHERE scope = %s FOR UPDATE',
             [scope],
         )
+        # After the lock of the own scope, so that a commit that only waits for its turn holds up nobody.
+        if scope == self.SHARED_SCOPE:
+            # Long enough for the server to end a silent session that holds it.
+            await tx.execute(
+                "SELECT set_config('lock_timeout', %s, true)",
+                [str(self._database.shared_lock_milliseconds)],
+            )
+        if scope == self.SHARED_SCOPE or plan["reads_shared"]:
+            how = "" if scope == self.SHARED_SCOPE else "_shared"
+            await tx.fetch(
+                f"SELECT pg_advisory_xact_lock{how}(hashtextextended(%s, 0))",
+                [f"{self.SCHEMA}.{self.SHARED_SCOPE}"],
+            )
         key = [scope, plan["operation"], identity]
         kept = await tx.fetch_one(
             f'SELECT answer FROM "{self.SCHEMA}".l9_receipt'
