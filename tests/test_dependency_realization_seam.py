@@ -153,21 +153,25 @@ BASE_NODE_SELECTION = {
 # docs/evidence/authority-pin-v3.67.1/PIN-MOVE.md). Previous values: closure.json 14cec31c…,
 # conformance-ir.json 69929a7d…, fixture-ir.json ae710828…, cases 894d3348…, BASE_NODE_MANIFEST
 # sha256:93f5e5e7….
+# v0.26.0 restamp: version 0.25.0 -> 0.26.0, version-only
+# (docs/release/v0.26.0/VERSION-RESTAMP.md). Previous values: closure.json 77b83322…,
+# conformance-ir.json 92674489…, fixture-ir.json 820977ed…, cases 6528d8c2…,
+# requirements 2e94acde…, BASE_NODE_MANIFEST sha256:d18132f5….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "77b83322273297707efa0cf9e1bfb441440e335135ab0443fa16980c1a94fe2f"
+        "a405f0eee0695d130d3dd42ba616dfed82a26c031956536737852840fcdbf3fd"
     ),
     "conformance-ir.json": (
-        "9267448977c083aa6fc314126bba4df64663b8cf31788dcb465cc5c51ef2dfd0"
+        "a3e0133b7236984deb4d1312c1ce513eb4ec3337f942e0da9121d3f775687504"
     ),
     "fixture-ir.json": (
-        "820977ed21ba3e2b9423f60a24cf78222e6c47f1480ae94f7b1ebc60eecf2cfa"
+        "2611f84f90e0a7504cf11461f64e900fec897464f70d5389916cc96121ce1f3c"
     ),
     "suite/conftest.py": (
         "0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544"
     ),
     "suite/l9_conformance_cases.json": (
-        "6528d8c2f322eac8021dbccdc9debc9ab3bae38c8eefe240fa5176472810e683"
+        "affaf68ce1940c9b32f7a5e77b8134a579480700a9328c713c73e31bda13e338"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -177,10 +181,10 @@ BASE_NODE_CLOSURE_FILES = {
     ),
 }
 BASE_NODE_REQUIREMENTS = (
-    "2e94acde086187b79684fbedb55e4bc80d0536c2eb16c5293fb29ad6321f429b"
+    "d08e566ce47c6f19993b7f8a033a13435fdf49e25456ba2eb198c80122b3d72f"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:d18132f5125f69099543f1fde49d447402307bed166f8f7ebeb369cd2f65e42a"
+    "sha256:88fdc80c6bc789123cad767edb777ca8dd46bc941c145f63789481c9fc4299ca"
 )
 
 
