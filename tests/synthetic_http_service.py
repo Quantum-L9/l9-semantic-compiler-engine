@@ -576,8 +576,20 @@ def _write_conformance(root: Path) -> None:
 
 
 def write_conforming_service(root: Path, authority: Path, **edits: Any) -> Path:
-    """The composed service with two conformance cases, called through its own ``calls`` module."""
+    """The composed service with two conformance cases, called through its own ``calls`` module.
+
+    *edit_cases* changes the fixture document and *edit_spec* the RepositorySpec, before any digest is taken.
+    """
     edit_topology = edits.pop("edit_topology", None)
+    edit_cases = edits.pop("edit_cases", None)
+    edit_spec = edits.pop("edit_spec", None)
+
+    def writes(at: Path) -> None:
+        _write_conformance(at)
+        if edit_cases is not None:
+            document = yaml.safe_load((at / "conformance/cases.yaml").read_text())
+            edit_cases(document)
+            _dump(at / "conformance/cases.yaml", document)
 
     def declares(t: dict[str, Any]) -> None:
         composes(t)
@@ -602,12 +614,14 @@ def write_conforming_service(root: Path, authority: Path, **edits: Any) -> Path:
                 "coordinate": CASES_REF,
             },
         ]
+        if edit_spec is not None:
+            edit_spec(r)
 
     return write_service(
         root,
         authority,
         edit_topology=declares,
         edit_repository=locates,
-        more_source=_write_conformance,
+        more_source=writes,
         **edits,
     )

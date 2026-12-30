@@ -26,6 +26,7 @@ Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 2026-12-29. Closes S
 ## Not here
 
 - A `local-witness/v1` suite. No declaration names a product's witness module and registry (SCE-FPR-B23), so none is guessed.
+  ADR-0034 adds the declaration.
 
 ## Consequences
 

@@ -89,6 +89,22 @@ from ..passes.source_revision import (
     committed_source,
     revision_differences,
 )
+from ..passes.witness_suite import (
+    INDEX_FILE,
+    WITNESS_BINDING,
+    WITNESS_FIELD,
+    WITNESS_IR_GAP,
+    WitnessSuite,
+    bind_fixture_ir,
+    cited_witnesses,
+    is_registry_witness,
+    mark_table_cases,
+    resolve_witness_suite,
+    shadowed_packages,
+    without_minimum,
+    witness_index,
+    witness_view,
+)
 from .compiler import (
     ImplementationBuild,
     ImplementationV2Candidate,
@@ -165,6 +181,16 @@ def workflow_witnesses(workflow: Any) -> list[Any]:
     validation = workflow.get("validation") if isinstance(workflow, Mapping) else None
     witnesses = validation.get("witnesses") if isinstance(validation, Mapping) else None
     return list(witnesses) if isinstance(witnesses, list) else []
+
+
+def declared_witness_suite(repository: Mapping[str, Any]) -> Any:
+    """``repository_structure.conformance_witnesses``, or None when the product declares none."""
+    structure = repository.get("repository_structure")
+    return (
+        structure.get("conformance_witnesses")
+        if isinstance(structure, Mapping)
+        else None
+    )
 
 
 def declares_cases(topology: Mapping[str, Any], workflow: Any) -> bool:
@@ -248,7 +274,10 @@ class _Cases:
     """Lowers the ``witnesses`` block of the fixture documents to ordinary fixture cases."""
 
     operations: list[str]
+    # The names of the declared witness registry, or None when the product declares no suite of its own.
+    registry: tuple[str, ...] | None = None
     law_refs: list[str] = field(default_factory=list)
+    cited: list[dict[str, Any]] = field(default_factory=list)
 
     def prepare(self, documents: list[Any]) -> tuple[list[Any], list[dict[str, str]]]:
         # A case may cite a law of any set (ADR-0008), so the laws of every document are known
@@ -262,6 +291,7 @@ class _Cases:
                     self.law_refs.append(ref)
         prepared: list[Any] = []
         refusals: list[dict[str, str]] = []
+        by_registry: list[Mapping[str, Any]] = []
         for document in documents:
             if not isinstance(document, Mapping):
                 refusals.append(
@@ -276,8 +306,13 @@ class _Cases:
                 continue
             rest = {k: v for k, v in document.items() if k != "witnesses"}
             if "witnesses" in document:
+                declared = document["witnesses"]
+                if self.registry is not None and isinstance(declared, list):
+                    by_registry += [w for w in declared if is_registry_witness(w)]
+                    declared = [w for w in declared if not is_registry_witness(w)]
+                    rest.setdefault("fixture_cases", [])
                 lowered = lower_declared_witnesses(
-                    document["witnesses"],
+                    declared,
                     law_refs=self.law_refs,
                     operations=self.operations,
                 )
@@ -299,6 +334,11 @@ class _Cases:
                     rest["fixture_cases"] = [*cases, *lowered.cases]
                 rest.setdefault("unresolved", [])
             prepared.append(rest)
+        if self.registry:
+            self.cited, problems = cited_witnesses(
+                by_registry, self.registry, self.law_refs
+            )
+            refusals.extend(_staged("fixtures", problems))
         return prepared, refusals
 
 
@@ -766,6 +806,23 @@ def compile_dependency_conformance(
         source_revision, repository, repo_root
     )
     refusals.extend(revision_refusals)
+    suite: WitnessSuite | None = None
+    declared_suite = declared_witness_suite(repository)
+    if declared_suite is not None and committed is not None and revision is not None:
+        suite, suite_refusals = resolve_witness_suite(
+            declared_suite, repository, repo_root, committed, revision
+        )
+        refusals.extend(_staged("witnesses", suite_refusals))
+    if declared_suite is not None and candidate is not None:
+        refusals.append(
+            _refusal(
+                "witnesses",
+                "witness_suite_needs_an_admitted_binding",
+                WITNESS_FIELD,
+                f"{WITNESS_BINDING} is a suite of {CLOSURE_SCHEMA_V3}, and a pending binding gets "
+                f"{CLOSURE_SCHEMA_V2}",
+            )
+        )
     if not surfaces and not malformed:
         refusals.append(
             _refusal(
@@ -798,7 +855,11 @@ def compile_dependency_conformance(
     refusals.extend(_staged("conformance", law_refusals))
 
     bound = profile_bindings(manifest)
-    cases = _Cases(operations)
+    cases = _Cases(
+        operations,
+        # A suite that did not resolve is refused already; its witnesses are not refused again.
+        None if declared_suite is None else (suite.names if suite else ()),
+    )
     harness, documents, file_refusals, digests, sets = resolve_conformance_files(
         topology,
         repository,
@@ -857,17 +918,33 @@ def compile_dependency_conformance(
     document = documents[0] if len(documents) == 1 and not file_refusals else None
     bindings: dict[str, str] = {}
     if isinstance(document, Mapping):
-        bindings, binding_refusals = surface_bindings(
-            document.get(SURFACES_BLOCK), surfaces
-        )
-        refusals.extend(_staged("fixtures", binding_refusals))
+        # A witness calls the product itself, so its suite needs no surface bound to a callable.
+        if declared_suite is None or SURFACES_BLOCK in document:
+            bindings, binding_refusals = surface_bindings(
+                document.get(SURFACES_BLOCK), surfaces
+            )
+            refusals.extend(_staged("fixtures", binding_refusals))
+        if suite is not None and not cases.cited:
+            refusals.append(
+                _refusal(
+                    "fixtures",
+                    "no_witness_cited",
+                    "conformance.fixture_case_refs",
+                    f"{WITNESS_FIELD} is declared and no law of the fixture document cites one of "
+                    "its witnesses",
+                )
+            )
         if subject is not None:
             refusals.extend(_callable_refusals(bindings, subject, repo_root))
     witnesses = workflow_witnesses(workflow)
     fixture_ir: dict[str, Any] | None = None
     # With a declared action there is no interface surface to lower: refused above.
     if isinstance(document, Mapping) and not interfaces.get("actions"):
-        marked = mark_inexpressible(document, bindings)
+        marked = (
+            mark_inexpressible(document, bindings)
+            if declared_suite is None
+            else mark_table_cases(document)
+        )
         if "interface_surface" not in marked:
             # local-call/v2 states neither a problem contract nor a setup port, so a document that
             # declares no interface surface has nothing left out.
@@ -910,7 +987,9 @@ def compile_dependency_conformance(
         _refusal("fixtures", v["rule"], "fixture_ir", v["detail"])
         for v in fixture_ir_violations(
             view,
-            schemas[FIXTURE_IR_V2_KEY if v2 else "fixture_ir"],
+            without_minimum(schemas[FIXTURE_IR_V2_KEY if v2 else "fixture_ir"])
+            if suite is not None
+            else schemas[FIXTURE_IR_V2_KEY if v2 else "fixture_ir"],
             evidence=FixtureEvidence(
                 closure_digest=closure_digest(manifest),
                 interface_surface={
@@ -932,8 +1011,10 @@ def compile_dependency_conformance(
     )
     if refusals:
         return result
+    # With a witness suite the rules look for its witnesses where the schema has cases.
+    witnessed = witness_view(fixture_ir, cases.cited) if suite else fixture_ir
     conformance_ir = derive_conformance_ir(
-        fixture_ir,
+        witnessed,
         authority_revision=authority_revision,
         compiler_version=SemanticCompiler.version,
         profile_refs=profile_refs,
@@ -941,9 +1022,10 @@ def compile_dependency_conformance(
     refusals.extend(
         _refusal("conformance", v["rule"], "conformance_ir", v["detail"])
         for v in conformance_ir_violations(
-            conformance_ir, schemas["conformance_ir"], fixture_ir=fixture_ir
+            conformance_ir, schemas["conformance_ir"], fixture_ir=witnessed
         )
     )
+    conformance_ir = bind_fixture_ir(conformance_ir, fixture_ir)
     if refusals or result.package is None or subject is None or revision is None:
         return result
 
@@ -951,6 +1033,9 @@ def compile_dependency_conformance(
         result.package.manifest, consumed_packages, subject.packages
     )
     refusals.extend(consumed_refusals)
+    if suite is not None:
+        packages = [*subject.packages, *(c["import_package"] for c in consumed)]
+        refusals.extend(_staged("witnesses", shadowed_packages(suite, packages)))
     if refusals:
         return result
     result.birth_package, birth_unknowns = _birth_package(
@@ -968,11 +1053,21 @@ def compile_dependency_conformance(
         schema_binding(fixture_ir["schema"], authority_revision), fixture_ir["schema"]
     )
     ir_bytes = _json_bytes(conformance_ir)
-    table_bytes = _json_bytes(case_table(fixture_ir, bindings))
+    suite_binding, suite_files = (
+        (SUITE_BINDING, {CASES_FILE: _json_bytes(case_table(fixture_ir, bindings))})
+        if suite is None
+        else (
+            WITNESS_BINDING,
+            {
+                **suite.files,
+                INDEX_FILE: _json_bytes(witness_index(fixture_ir, suite, cases.cited)),
+            },
+        )
+    )
     result.files = {
         IR_FILE: ir_bytes,
         FIXTURE_IR_FILE: _json_bytes(fixture_ir),
-        f"{SUITE_DIR}/{CASES_FILE}": table_bytes,
+        **{f"{SUITE_DIR}/{path}": raw for path, raw in suite_files.items()},
         SUBJECT_MANIFEST_FILE: subject.manifest,
         SUBJECT_EVIDENCE_FILE: _json_bytes(subject_evidence),
         **{f"{SUBJECT_DIR}/{path}": raw for path, raw in subject.files.items()},
@@ -986,8 +1081,11 @@ def compile_dependency_conformance(
         "fixture_ir": FIXTURE_IR_FILE,
         "fixture_ir_digest": digest(fixture_ir),
         "suite_dir": SUITE_DIR,
-        "suite_files": [{"path": CASES_FILE, "sha256": digest_bytes(table_bytes)}],
-        "suite_binding": SUITE_BINDING,
+        "suite_files": [
+            {"path": path, "sha256": digest_bytes(raw)}
+            for path, raw in sorted(suite_files.items())
+        ],
+        "suite_binding": suite_binding,
         "source_revision": revision,
         "profile_refs": profile_refs,
         "authority_revision": authority_revision,
@@ -1029,8 +1127,26 @@ def compile_dependency_conformance(
         a.relative_path: a.content for a in result.birth_package.plan.artifacts
     }
     result.conformance_requirements = {
-        "suite_binding": SUITE_BINDING,
-        "unknowns": [dict(FIXTURE_IR_GAP)],
+        "suite_binding": suite_binding,
+        "unknowns": [
+            dict(FIXTURE_IR_GAP),
+            *([dict(WITNESS_IR_GAP)] if suite is not None else []),
+        ],
+        **(
+            {
+                "witness_suite": {
+                    **suite.record(),
+                    "cited": [w["id"] for w in cases.cited],
+                    # Bound with the module and run by nothing: no law cites them.
+                    "not_cited": sorted(
+                        set(suite.names) - {w["id"] for w in cases.cited}
+                    ),
+                    "cases_not_run": [c["id"] for c in fixture_ir["fixture_cases"]],
+                }
+            }
+            if suite is not None
+            else {}
+        ),
         "declared_witnesses": witness_coverage(
             witnesses,
             fixture_ir["fixture_cases"],
@@ -1085,6 +1201,7 @@ __all__ = [
     "DependencyConformance",
     "FIXTURE_IR_GAP",
     "compile_dependency_conformance",
+    "declared_witness_suite",
     "declares_cases",
     "source_coordinate",
     "witness_coverage",

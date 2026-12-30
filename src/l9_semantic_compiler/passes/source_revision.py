@@ -53,6 +53,20 @@ class CommittedSource:
             return []
         return [n for mode, n, _ in _entries(self.store, tree) if mode in _FILES]
 
+    def tree_files(self, directory: str) -> dict[str, bytes | None]:
+        """Every entry below *directory* by its path there; None for one that is no regular file."""
+        found: dict[str, bytes | None] = {}
+        below = [("", self.store.tree_at(self.tree, directory))]
+        while below:
+            prefix, tree = below.pop()
+            for mode, name, oid in _entries(self.store, tree) if tree else ():
+                path = f"{prefix}{name}"
+                if mode == _TREE:
+                    below.append((f"{path}/", oid))
+                else:
+                    found[path] = self.store.read(oid)[1] if mode in _FILES else None
+        return dict(sorted(found.items()))
+
 
 def _entries(store: _GitObjectStore, tree: str) -> Iterator[tuple[bytes, str, str]]:
     """``(mode, name, object id)`` of every entry of one tree object."""

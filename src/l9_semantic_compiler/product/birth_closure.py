@@ -99,6 +99,7 @@ from ..passes.driver_factory import (
 from ..passes.fixture_lowering import FIXTURE_IR_SCHEMA_V2, FIXTURE_IR_V2_KEY
 from ..passes.harness_surface import HARNESS_SURFACE_SCHEMA_V2
 from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
+from ..passes.witness_suite import WITNESS_FIELD
 from . import compiler as _compiler
 from .compiler import (
     ImplementationBuild,
@@ -117,6 +118,7 @@ from .dependency_closure import (
     PACKAGE_DIR,
     SERVICE_KIND,
     compile_dependency_conformance,
+    declared_witness_suite,
     declares_cases,
 )
 from .rehearsal import rehearse
@@ -721,9 +723,19 @@ def compile_birth_closure(
     kind = requirements["product_kind"]
     packaged = kind in (DEPENDENCY_KIND, SERVICE_KIND)
     workflow = _readable_workflow(Path(workflow_path)) if packaged else None
+    witnesses = declared_witness_suite(repository) is not None
     local_call = kind == SERVICE_KIND or (
-        packaged and declares_cases(topology, workflow)
+        packaged and (witnesses or declares_cases(topology, workflow))
     )
+    if witnesses and not packaged:
+        refusals.append(
+            {
+                "stage": "witnesses",
+                "code": "conformance_witnesses_not_defined_for_product_kind",
+                "field": WITNESS_FIELD,
+                "detail": f"product kind {kind!r} is not consumed in-process; its suite is its driver's",
+            }
+        )
     if strict and kind == SERVICE_KIND:
         refusals.append(_birth_ready_undefined(kind))
     if consumed_packages and (not local_call or candidate is not None):
