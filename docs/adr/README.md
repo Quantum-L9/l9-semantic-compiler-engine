@@ -37,3 +37,4 @@
 | [0034](0034-declared-witness-suite.md) | A product declares its witness suite | Proposed |
 | [0035](0035-profile-status-from-the-ledger.md) | The status of a conformance profile comes from the ledger | Proposed |
 | [0036](0036-declared-port-realizations.md) | An outbound adapter written from a declaration | Proposed |
+| [0037](0037-deploy-files-of-a-service.md) | The deploy files of a service | Proposed |
