@@ -118,6 +118,8 @@ REPO_TEST_SLOW += tests/test_http_service_package.py
 REPO_TEST_SLOW += tests/test_composed_service.py
 # Expense, 12 s: the closure of that service through the CLI; two cases also need l9-conformance (L9_CONFORMANCE_PYTHON).
 REPO_TEST_SLOW += tests/test_service_closure.py
+# Expense, 55 s: the same closure with a declared witness suite, one build per refusal; two cases need l9-conformance.
+REPO_TEST_SLOW += tests/test_witness_suite.py
 # Expense, 20 s: target-binding selection through the four build commands: one product compile per refusal.
 REPO_TEST_SLOW += tests/test_named_target_binding.py
 # Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
