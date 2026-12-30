@@ -33,7 +33,7 @@ KEYS = {
     "one": rsa.generate_private_key(public_exponent=65537, key_size=2048),
     "two": ec.generate_private_key(ec.SECP256R1()),
 }
-SETTINGS: dict[str, Any] = {"fresh_seconds": 60, "limits": {}}
+SETTINGS: dict[str, Any] = {"fresh_seconds": 60, "limits": {}, "mode": "open"}
 FETCHED: list[str] = []
 DOWN: list[bool] = []
 CHECKS: dict[str, Callable[[Any], Awaitable[None]]] = {}
@@ -414,6 +414,8 @@ async def what_is_configured_wrongly_does_not_start(c: Client) -> None:
         {},
         {**SETTINGS, "fresh_seconds": "60"},
         {**SETTINGS, "limits": {"a": True}},
+        {**SETTINGS, "fresh_seconds": -1},
+        {**SETTINGS, "mode": "opne"},
     ):
         try:
             register_store.RegisterStore(database, settings=wrong)

@@ -328,6 +328,14 @@ REFUSED: dict[str, tuple[Any, str]] = {
         lambda p: _register(p)["settings"].update(fresh_seconds="seconds"),
         "is no sort of a setting",
     ),
+    "a setting that is one of nothing": (
+        lambda p: _register(p)["settings"].update(mode={"one_of": []}),
+        "one_of names no texts",
+    ),
+    "a setting not below a text": (
+        lambda p: _register(p)["settings"].update(fresh_seconds={"least": "0"}),
+        "least is no integer",
+    ),
     "a file outside the product": (
         lambda p: (
             _register(p).update(implementation_ref=OUTSIDE),

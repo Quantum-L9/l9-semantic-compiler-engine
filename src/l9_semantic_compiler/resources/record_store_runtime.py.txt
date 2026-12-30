@@ -322,8 +322,13 @@ class _Call:
 
 
 def _is_of(value: Any, sort: Any) -> bool:
-    """Whether a setting has the declared form: a sort, named members, or one sort for each name."""
+    """Whether a setting has the declared form: a sort, one of some texts, an int that is not below one,
+    one form for each name, or named members."""
     if isinstance(sort, Mapping):
+        if set(sort) == {"one_of"}:
+            return value in sort["one_of"]
+        if set(sort) == {"least"}:
+            return _is_of(value, "int") and bool(value >= sort["least"])
         if not isinstance(value, Mapping):
             return False
         if set(sort) == {"each"}:
@@ -473,7 +478,7 @@ class Store:
         if plan["queries"]:
             async with tx.only_reading():
                 await self._ask(tx, call, plan["queries"])
-        before = {alias: dict(row) if row else {} for alias, row in call.rows.items()}
+        before = {a: dict(call.absent[a] if row is None else row) for a, row in call.rows.items()}
         changed = False
         for alias, statement, columns, needs_row, watched in plan["writes"]:
             values = [call.value(of) for of, _ in columns]

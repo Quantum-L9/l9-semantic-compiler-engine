@@ -33,7 +33,9 @@ the adapter stays bound product source, and only this compiler reads the declara
    parameter, the clock, a setting, or a plain combination of them. The commit protocol is not declared, because the port
    contract states it. A field that is none of these is a named function of the product. It only
    reads, and the database refuses a write of it, because the port contract states every record a commit writes. What it
-   computes can be written into such a record. The manifest lists it, so nothing is handed over silently. A declaration is refused when its condition would
+   computes can be written into such a record. The manifest lists it, so nothing is handed over silently. A setting states its form: a sort, one of
+   some texts, or an integer that is not below one, and a store does not start with another value. A declaration is refused when
+   its condition would
    be compared with another row than the one it writes, or with nothing stored.
 4. **PostgreSQL, by the facts of `l9.binding/provider/postgresql@1`.** One transaction for a commit, under the lock of its
    scope. Identity first, then the conditions, then the writes, the revisions and the kept answer. A read sees one moment.

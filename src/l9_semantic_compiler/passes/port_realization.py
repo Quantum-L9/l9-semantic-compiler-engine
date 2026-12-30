@@ -52,6 +52,8 @@ TOKEN_RUNTIME = "access_token_runtime"
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
 _TYPES = {"int": "bigint", "bool": "boolean", "opaque": "json"}
 _RECEIPT = "receipt"
+# A setting that is limited, and the sort of its value.
+_LIMITED = {"one_of": "string", "least": "int"}
 _STORE_REQUIRES = ["psycopg[binary,pool]>=3.2"]
 # PyJWT judges the "crit" header since 2.12.0 (GHSA-752w-5fwx-jx9f).
 _TOKEN_REQUIRES = ["PyJWT>=2.12", "cryptography"]
@@ -443,6 +445,11 @@ class _Lowering:
                 if not isinstance(declared, Mapping) or set(declared) != {"each"}:
                     raise _Problem(f"{where}: this setting is not kept for each name")
                 declared, open_ended = declared["each"], False
+        if isinstance(declared, Mapping):
+            declared = next(
+                (sort for form, sort in _LIMITED.items() if set(declared) == {form}),
+                None,
+            )
         sort = declared if isinstance(declared, str) else None
         return _Typed(
             ("setting", *names), sort, any(not isinstance(n, str) for n in names)
@@ -1148,7 +1155,16 @@ def _text(tree: ast.Module, package: str) -> bytes:
 
 
 def _settings(value: Any, where: str) -> None:
-    if isinstance(value, Mapping):
+    if isinstance(value, Mapping) and set(value) == {"one_of"}:
+        texts = value["one_of"]
+        if not (
+            isinstance(texts, list) and texts and all(isinstance(t, str) for t in texts)
+        ):
+            raise _Problem(f"{where}: one_of names no texts")
+    elif isinstance(value, Mapping) and set(value) == {"least"}:
+        if type(value["least"]) is not int:
+            raise _Problem(f"{where}: least is no integer")
+    elif isinstance(value, Mapping):
         for name, member in value.items():
             _settings(member, f"{where}.{name}")
     elif value not in {"int", "bool", "opaque", "string"}:

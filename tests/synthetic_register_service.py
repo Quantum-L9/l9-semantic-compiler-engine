@@ -131,7 +131,11 @@ STORE: dict[str, Any] = {
     "database_schema": "example_register",
     "scope": "tenant_ref",
     "shared_scope": "everyone",
-    "settings": {"fresh_seconds": "int", "limits": {"each": "int"}},
+    "settings": {
+        "fresh_seconds": {"least": 0},
+        "limits": {"each": "int"},
+        "mode": {"one_of": ["open", "closed"]},
+    },
     "functions": {"totals": f"{SOURCE}/register_queries.py::totals"},
     "records": {
         "entry": {
