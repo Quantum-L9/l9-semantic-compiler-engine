@@ -217,6 +217,7 @@ SECRETS_RUNTIME_MODE = "deploy_render"
 class ServedBy:
     """What differs between the kinds of product this binding builds an image for."""
 
+    kind: str
     binding: str
     extends: str
     # The declared requirement that brings the ASGI server.
@@ -226,6 +227,7 @@ class ServedBy:
 
 # Gate SDK lifespan preflight: Gate-only ingress refuses unsigned packets outside dev mode.
 GATE_NODE = ServedBy(
+    "node",
     IMAGE_BINDING,
     EXTENDS_BINDING,
     GATE_SDK_DISTRIBUTION,
@@ -233,6 +235,7 @@ GATE_NODE = ServedBy(
 )
 # docs/adr/0037: the same image for the ASGI application of an HTTP service, which names its server.
 HTTP_SERVICE = ServedBy(
+    "service",
     "l9.binding/python-http-service-image@1",
     "l9.binding/python-http-service@1",
     ASGI_SERVER_MODULE,
@@ -592,7 +595,7 @@ def image_build(
         unknowns.append(
             _unknown(
                 "packaging.runtime_dependencies",
-                f"the product does not declare {served_by.server}, which carries the ASGI "
+                f"the {served_by.kind} does not declare {served_by.server}, which carries the ASGI "
                 f"server ({ASGI_SERVER_MODULE}) the serving command runs",
                 blocks,
             )

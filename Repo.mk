@@ -116,8 +116,11 @@ REPO_TEST_SLOW += tests/test_admitted_behavior_route.py
 REPO_TEST_SLOW += tests/test_http_service_package.py
 # External runtime: a synthetic service with declared adapters on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 10 s when provisioned. The declarations themselves are in tests/test_port_realization.py.
 REPO_TEST_SLOW += tests/test_port_realization_postgres.py
+<<<<<<< HEAD
 # Expense, 10 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
 REPO_TEST_SLOW += tests/test_service_deploy.py
+=======
+>>>>>>> origin/main
 # Expense, 10 s: the same service with an adapter generated from a composition, against a second synthetic package.
 REPO_TEST_SLOW += tests/test_composed_service.py
 # Expense, 12 s: the closure of that service through the CLI; two cases also need l9-conformance (L9_CONFORMANCE_PYTHON).
