@@ -38,4 +38,5 @@ Every new value is tool output. No assertion was changed.
   the authority, and the closures, services and packages. One test fails and needs `pip` in the interpreter that runs it
   (`test_the_interpreter_is_bound_to_its_venv_receipt`).
 - `ruff check`, `ruff format`, `mypy src/l9_semantic_compiler`: clean.
-- The full suite: NOT RUN (gate). It is refused in a chat turn. It has to be read from CI before the release is dated.
+- The full suite: NOT RUN in the session (gate). The trial of the release runs the repository's own `make test`; its result is
+  recorded in the pull request.

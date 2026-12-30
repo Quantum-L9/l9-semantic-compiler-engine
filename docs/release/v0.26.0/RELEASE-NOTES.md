@@ -1,4 +1,4 @@
-Status: draft, held. It waits for the operator's word, and for l9-conformance 0.5.0. The CHANGELOG heading carries `DATE-AT-TAG`, which Core's release engine never publishes.
+Status: release 2026-12-30, ordered by the operator on 2026-12-29 (EST). The merge commit of this pull request is the release revision, unless `main` moves before Core's release engine runs.
 
 # l9-semantic-compiler v0.26.0: release notes
 
@@ -51,7 +51,8 @@ This is `_CANONICAL_AUTHORITY_REVISION`. It moved from `bd9cf664` (Semantic Foun
 ## 4. What is not in it
 
 - No release of l9-conformance records v3.67.1 yet. Its v0.4.0 refuses a closure compiled here that claims an admitted
-  authority. Its main (`26b2621`) records it. This release should therefore follow l9-conformance 0.5.0.
+  authority. Its main (`26b2621`) records it. Until
+  l9-conformance 0.5.0 is released, only that main judges such a closure.
 - `--birth-ready` stays undefined for a service, and a service has no provider evidence.
 - The compiler departs from the Foundation's fixture IR in two recorded respects (ADR-0014, ADR-0034).
 

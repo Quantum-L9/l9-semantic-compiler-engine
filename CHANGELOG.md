@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.26.0 - DATE-AT-TAG
+## 0.26.0 - 2026-12-30
 
 Release notes: `docs/release/v0.26.0/RELEASE-NOTES.md`.
 
