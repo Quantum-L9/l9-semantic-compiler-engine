@@ -21,7 +21,7 @@ unchanged. Base: `4828e6a3` (#274), at `0.26.0`.
 |---|---|
 | `tests/fixtures/scu_2026_12/p2/baseline.json` | file sha256 `79b354e6…` -> `82183ba0…` |
 | `tests/specimens/content-to-record/compiled/product-manifest.yaml` | `compiler_version`; `manifest_digest` `534e5b6b…` -> `cf7766c7…` |
-| `AGENTS.md`, `CLAUDE.md` | `compiler_version`; the `l9.product-manifest/l9.semantic-compiler` digest `00095f54…` -> `@@@` |
+| `AGENTS.md`, `CLAUDE.md` | `compiler_version`; the `l9.product-manifest/l9.semantic-compiler` digest `00095f54…` -> `3cd944a4…` |
 | `tests/test_dependency_realization_seam.py` | closure.json `a405f0ee…` -> `404cd5b3…`; conformance-ir.json `a3e0133b…` -> `ead20534…`; fixture-ir.json `2611f84f…` -> `23bee36e…`; cases `affaf68c…` -> `ebe10078…`; requirements `d08e566c…` -> `4a25abf7…`; manifest `88fdc80c…` -> `7c546e06…` |
 | `tests/test_scu_impl_ir_v2_candidate.py` | IR `6068ccb0…` -> `5711af81…`; receipt `4a2caf29…` -> `f39702c5…` |
 | `tests/test_w2_rg03_distribution_plan.py` | `fbc4a338…` -> `f99201f6…` |
