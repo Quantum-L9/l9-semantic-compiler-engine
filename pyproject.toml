@@ -15,6 +15,11 @@ dev = ["pytest>=8", "setuptools>=75"]
 # Stage 7 (LocalSATBinding, validation_binding_only). Optional: the core compiler never imports it.
 solver = ["z3-solver==5.5.0.0"]
 
+# What a generated store and sign-in import (docs/adr/0036). Only the interpreter `make test`
+# builds for tests/test_port_realization_postgres.py gets it: the compiler imports none of it.
+[dependency-groups]
+store-acceptance = ["psycopg[binary,pool]>=3.2", "PyJWT>=2.12", "cryptography>=50.0"]
+
 [project.scripts]
 l9-semantic-compiler = "l9_semantic_compiler.cli:main"
 
