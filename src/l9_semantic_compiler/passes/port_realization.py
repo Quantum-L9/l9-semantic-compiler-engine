@@ -1260,9 +1260,16 @@ def _record_store(
             ast.ImportFrom(module="typing", names=[ast.alias(name="Any")], level=0),
             *(
                 ast.ImportFrom(
-                    module=module.stem, names=[ast.alias(name=function)], level=1
+                    module=stem,
+                    names=[
+                        ast.alias(name=f)
+                        for f in sorted(
+                            {f for m, f in functions.values() if m.stem == stem}
+                        )
+                    ],
+                    level=1,
                 )
-                for module, function in functions.values()
+                for stem in sorted({m.stem for m, _ in functions.values()})
             ),
             ast.ImportFrom(
                 module=STORE_RUNTIME,
