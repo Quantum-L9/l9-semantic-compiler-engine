@@ -101,6 +101,7 @@ def token(
     kid: str | None = None,
     alg: str | None = None,
     typ: str = "JWT",
+    crit: list[str] | None = None,
     **claims: Any,
 ) -> str:
     now = int(time.time())
@@ -117,7 +118,11 @@ def token(
         body,
         KEYS[key],
         algorithm=alg or {"one": "RS256", "two": "ES256"}[key],
-        headers={"kid": kid or key, "typ": typ},
+        headers={
+            "kid": kid or key,
+            "typ": typ,
+            **({"crit": crit, "cap": 1} if crit else {}),
+        },
     )
 
 
@@ -636,6 +641,7 @@ async def no_other_token_does(c: Client) -> None:
         "unsigned": f"{head.decode()}.{body}.",
         "an algorithm that is a list": _headed({"alg": ["RS256"], "kid": "one"}, body),
         "an algorithm that is an object": _headed({"alg": {}, "kid": "one"}, body),
+        "a critical header nobody knows": token(crit=["cap"]),
         "a token that ends a session": token(typ="logout+jwt"),
         "signed with the public key": _forged(json.dumps(published).encode(), body),
         "changed": token()[:-6] + "AAAAAA",

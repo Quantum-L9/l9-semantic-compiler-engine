@@ -52,6 +52,14 @@ TOKEN_RUNTIME = "access_token_runtime"
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
 _TYPES = {"int": "bigint", "bool": "boolean", "opaque": "json"}
 _RECEIPT = "receipt"
+_STORE_REQUIRES = ["psycopg[binary,pool]>=3.2"]
+# PyJWT judges the "crit" header since 2.12.0 (GHSA-752w-5fwx-jx9f).
+_TOKEN_REQUIRES = ["PyJWT>=2.12", "cryptography"]
+# l9.behavior-contract/v1 does not say what a repeat with other content is.
+_IDENTITY_RULE = (
+    "a repeat of an identity gets the kept answer, and its content is not compared: "
+    "whoever issues the identity binds it to the content"
+)
 
 
 def _refuse(source: str, problems: Sequence[str]) -> InvalidSpec:
@@ -1316,11 +1324,19 @@ def _record_store(
         str(path): _text(tree, path.parent.name),
         str(path.parent / f"{STORE_RUNTIME}.py"): _runtime(STORE_RUNTIME),
     }
+    requires = list(_STORE_REQUIRES)
     if any((mapped[n] or {}).get("credential") for n in operations):
+        requires += _TOKEN_REQUIRES
         files[str(path.parent / f"{TOKEN_RUNTIME}.py")] = _runtime(TOKEN_RUNTIME)
     return files, {
         "provider_binding_ref": document["provider_binding_ref"],
         "database_schema_digest": digest,
+        "requires": requires,
+        **(
+            {"commit_identity": _IDENTITY_RULE}
+            if any(o["class"] == "commit" for o in operations.values())
+            else {}
+        ),
         "product_functions": {n: str(r) for n, r in lowering.functions.items()},
         # Every scope reads what these commits write in this one, so nobody but its keeper gets a role there.
         **(

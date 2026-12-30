@@ -9,7 +9,8 @@ that the token names is never used. An invalid token is answered None. When the 
 question has no answer, and :class:`IssuerUnavailable` is raised. Keys that were read are used on for a while
 when the issuer is down. No error repeats a token.
 
-Needs PyJWT with cryptography. Do not edit: regenerate.
+Needs PyJWT>=2.12 with cryptography. An older one accepts a token whose "crit" header names a rule it does
+not know. Do not edit: regenerate.
 """
 
 from __future__ import annotations

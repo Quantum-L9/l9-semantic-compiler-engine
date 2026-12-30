@@ -89,6 +89,9 @@ def test_the_record_says_what_the_product_still_owns(product):
         "read_entry": {"class": "read", "product_functions": ["totals"]},
     }
     assert access["product_functions"] == {}
+    assert "PyJWT>=2.12" in access["requires"] and "commit_identity" not in access
+    assert register["requires"] == ["psycopg[binary,pool]>=3.2"]
+    assert "binds it to the content" in register["commit_identity"]
     assert audience["reason"] == "nobody counts people yet"
     assert {r["authority_status"] for r in (access, register, audience)} == {
         "candidate_not_admitted"
