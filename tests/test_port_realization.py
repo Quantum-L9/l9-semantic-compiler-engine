@@ -80,6 +80,10 @@ def test_the_same_declaration_gives_the_same_bytes(product, tmp_path):
 
 def test_the_record_says_what_the_product_still_owns(product):
     access, register, audience = [b.record for b in product.compile()]
+    assert register["shared_scope"] == {
+        "scope": "everyone",
+        "written_by": ["commit_entry"],
+    }
     assert register["operations"] == {
         "commit_entry": {"class": "commit", "product_functions": []},
         "read_entry": {"class": "read", "product_functions": ["totals"]},
@@ -112,6 +116,8 @@ def _fields(product: Product) -> dict[str, Any]:
 def _commit(product: Product) -> dict[str, Any]:
     return _register(product)["operations"]["commit_entry"]
 
+
+OUTSIDE = f"{srs.SOURCE}/../../../x.py::A"
 
 # What is changed -> what the refusal names.
 REFUSED: dict[str, tuple[Any, str]] = {
@@ -197,6 +203,69 @@ REFUSED: dict[str, tuple[Any, str]] = {
         lambda p: _commit(p).update(raises=["entry"]),
         "entry is not one counter of its scope",
     ),
+    "a condition compared with itself": (
+        lambda p: _commit(p).update(conditions={"expected": {"parameter": "expected"}}),
+        "is compared with nothing that is stored",
+    ),
+    "a condition on the shared row in place of its own": (
+        lambda p: _commit(p)["rows"].update(entry={"shared": True, "optional": True}),
+        "is not the row of entry this commit is about",
+    ),
+    "a condition on a row of another record": (
+        lambda p: _commit(p)["rows"].update(entry={"of": "ledger", "optional": True}),
+        "is not the row of entry this commit is about",
+    ),
+    "a condition on a row of another key": (
+        lambda p: _commit(p)["rows"].update(
+            entry={"by": {"name": {"const": "elsewhere"}}, "optional": True}
+        ),
+        "is not the row of entry this commit is about",
+    ),
+    "a written record that is kept once": (
+        lambda p: _register(p)["records"]["entry"].update(once=True),
+        "a record a commit writes cannot be kept once",
+    ),
+    "the opposite of nothing": (
+        lambda p: _fields(p).update(
+            fresh={
+                "op": "not",
+                "args": [
+                    {
+                        "op": "lt",
+                        "args": [{"record": ["general", "revision"]}, {"const": 3}],
+                    }
+                ],
+            }
+        ),
+        "a value that can be absent",
+    ),
+    "a key that is no text and no number": (
+        lambda p: _register(p)["records"]["entry"].update(unique=[["detail"]]),
+        "is no column that is always there",
+    ),
+    "a unique group of nothing": (
+        lambda p: _register(p)["records"]["entry"].update(unique=[[]]),
+        "names no column",
+    ),
+    "an absent value of another sort": (
+        lambda p: _register(p)["records"]["ledger"].update(absent={"revision": "0"}),
+        "no value of this column",
+    ),
+    "an identity within what can be absent": (
+        lambda p: _commit(p).update(identity_within=["expected"]),
+        "identity_within names a parameter that is always there",
+    ),
+    "a setting of no sort": (
+        lambda p: _register(p)["settings"].update(fresh_seconds="seconds"),
+        "is no sort of a setting",
+    ),
+    "a file outside the product": (
+        lambda p: (
+            _register(p).update(implementation_ref=OUTSIDE),
+            p.topology["ports"]["outbound"][1].update(implementation_ref=OUTSIDE),
+        ),
+        "is not <path>.py::<Symbol>",
+    ),
     "a word that is no key": (
         lambda p: _commit(p).update(retry=3),
         "expected",
@@ -255,6 +324,14 @@ def test_what_a_port_cannot_keep_is_refused(product):
     with pytest.raises(InvalidSpec) as refused:
         product.compile()
     assert "absent and null cannot be told apart" in str(refused.value.diagnostics)
+
+
+def test_a_commit_that_does_not_know_its_repeat_is_refused(product):
+    keep = product.behaviors["keep"]["ports"][1]["operations"][0]
+    keep["outcomes"] = [o for o in keep["outcomes"] if o["class"] != "already_applied"]
+    with pytest.raises(InvalidSpec) as refused:
+        product.compile()
+    assert "one outcome of class already_applied" in str(refused.value.diagnostics)
 
 
 # ── the command ──────────────────────────────────────────────────────────────

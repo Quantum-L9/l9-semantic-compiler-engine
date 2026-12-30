@@ -4,7 +4,8 @@ What differs is in the tables a generated store module passes in: its statements
 comes from. This module states no product rule. It keeps the commit protocol of l9.behavior-contract/v1:
 
 * a commit runs in one transaction that holds the lock of its scope, so the commits of a scope happen one
-  after another and every condition is compared with what is stored when the writes are applied;
+  after another and every condition is compared with what is stored when the writes are applied. A commit
+  that reads the rows every scope shares also keeps those from changing until it ends;
 * its identity is looked up first. A repeat writes nothing and returns the kept answer;
 * it answers "not committed" only when the transaction was rolled back. When the connection is lost while
   it commits, the error leaves this module, and the caller must treat the call as unanswered;
@@ -16,13 +17,16 @@ edit: regenerate.
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
+from weakref import WeakValueDictionary
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
@@ -58,7 +62,22 @@ class Database:
     def __init__(
         self, dsn: str, *, connections: int = 10, timeout_seconds: int = 10
     ) -> None:
+        try:
+            conninfo_to_dict(dsn)
+        except psycopg.Error:
+            readable = False  # its text can repeat a part of the password
+        else:
+            readable = True
+        if not readable:
+            raise ValueError("the address of the database cannot be read")
         limit = timeout_seconds * 1000
+        # A commit gives up on a lock, and the server on a silent holder of one, before the callers of
+        # other scopes give up on a connection.
+        options = {
+            "statement_timeout": limit,
+            "lock_timeout": limit * 3 // 10,
+            "idle_in_transaction_session_timeout": limit // 2,
+        }
         self._pool: Any = AsyncConnectionPool(
             dsn,
             min_size=1,
@@ -71,11 +90,14 @@ class Database:
                 "client_encoding": "UTF8",
                 "row_factory": dict_row,
                 "connect_timeout": timeout_seconds,
-                "options": f"-c statement_timeout={limit} -c lock_timeout={limit}",
+                "options": " ".join(f"-c {k}={v}" for k, v in options.items()),
             },
         )
         self._timeout = timeout_seconds
         self._expected: dict[str, str] = {}
+        self._turns: WeakValueDictionary[tuple[str, str], asyncio.Lock] = (
+            WeakValueDictionary()
+        )
 
     def expect(self, schema: str, digest: str) -> None:
         self._expected[schema] = digest
@@ -123,6 +145,17 @@ class Database:
 
     async def shutdown(self) -> None:
         await self._pool.close()
+
+    @asynccontextmanager
+    async def turn(self, schema: str, scope: str) -> AsyncIterator[None]:
+        """The commits of one scope wait for each other here, so they do not use up the connections."""
+        turn = self._turns.setdefault((schema, scope), asyncio.Lock())
+        async with asyncio.timeout(self._timeout):
+            await turn.acquire()
+        try:
+            yield
+        finally:
+            turn.release()
 
     @asynccontextmanager
     async def transaction(self, scope: str, first: str) -> AsyncIterator[Transaction]:
@@ -267,7 +300,7 @@ class _Call:
 
     def _else(self, value: Sequence[Any], other: Sequence[Any]) -> Any:
         found = self.value(value)
-        return self.value(other) if found is _ABSENT else found
+        return found if _known(found) else self.value(other)
 
     def _absent(self) -> Any:
         return _ABSENT
@@ -297,11 +330,27 @@ class _Call:
         return self.value(part) is not True
 
 
+def _is_of(value: Any, sort: Any) -> bool:
+    """Whether a setting has the declared form: a sort, named members, or one sort for each name."""
+    if isinstance(sort, Mapping):
+        if not isinstance(value, Mapping):
+            return False
+        if set(sort) == {"each"}:
+            return all(_is_of(member, sort["each"]) for member in value.values())
+        return all(name in value and _is_of(value[name], of) for name, of in sort.items())
+    try:
+        return value is not None and _stored(value, sort) is not None
+    except _NotCommitted:
+        return False
+
+
 class Store:
     """The base of a generated store: it runs the tables of one operation."""
 
     SCHEMA = ""
     DIGEST = ""
+    SETTINGS: Mapping[str, Any] = {}
+    SHARED_SCOPE: str | None = None
 
     def __init__(
         self,
@@ -314,6 +363,8 @@ class Store:
         self.settings: Mapping[str, Any] = (
             json.loads(settings) if isinstance(settings, str) else settings or {}
         )
+        if wrong := [k for k in self.SETTINGS if not _is_of(self.settings.get(k), self.SETTINGS[k])]:
+            raise ValueError(f"settings missing or of another form: {', '.join(wrong)}")
         self._credentials = credentials
         database.expect(self.SCHEMA, self.DIGEST)
 
@@ -369,10 +420,15 @@ class Store:
         scope = parameters[plan["scope"]]
         try:
             _stored(scope, "string")
+            if scope == self.SHARED_SCOPE and not plan["in_shared_scope"]:
+                raise _NotCommitted
             identity = json.dumps([call.value(of) for of in plan["identity"]])
-            async with self._database.transaction(
-                scope, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"
-            ) as tx:
+            async with (
+                self._database.turn(self.SCHEMA, scope),
+                self._database.transaction(
+                    scope, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"
+                ) as tx,
+            ):
                 try:
                     return await self._apply(tx, call, plan, scope, identity)
                 except _ROLLED_BACK as exc:
@@ -388,6 +444,13 @@ class Store:
         scope: str,
         identity: str,
     ) -> Answer:
+        # Always before the lock of the own scope, so that no two commits wait for each other.
+        if scope == self.SHARED_SCOPE or plan["reads_shared"]:
+            how = "" if scope == self.SHARED_SCOPE else "_shared"
+            await tx.fetch(
+                f"SELECT pg_advisory_xact_lock{how}(hashtextextended(%s, 0))",
+                [f"{self.SCHEMA}.{self.SHARED_SCOPE}"],
+            )
         await tx.execute(
             f'INSERT INTO "{self.SCHEMA}".l9_scope VALUES (%s) ON CONFLICT DO NOTHING',
             [scope],
@@ -403,15 +466,14 @@ class Store:
             key,
         )
         if kept is not None:
-            if plan["already_applied"] is None:
-                raise _NotCommitted
             return plan["already_applied"], kept["answer"]
         await tx.read_clock()
         call.now = tx.now
         if not await self._load(tx, call, plan["rows"]):
             raise _NotCommitted
         for parameter, of in plan["conditions"]:
-            if call.value(of) != call.parameters.get(parameter, _ABSENT):
+            stored, expected = call.value(of), call.parameters.get(parameter, _ABSENT)
+            if _known(stored) != _known(expected) or (_known(stored) and stored != expected):
                 raise _NotCommitted
         await self._ask(tx, call, plan["queries"])
         before = {alias: dict(row) if row else {} for alias, row in call.rows.items()}

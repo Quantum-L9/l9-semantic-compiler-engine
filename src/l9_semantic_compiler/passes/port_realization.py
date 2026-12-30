@@ -159,10 +159,21 @@ class _Typed:
     code: tuple[Any, ...]
     sort: str | None
     absent: bool
+    # A comparison is false when a side of it has no value, so its opposite would be true of nothing.
+    unsure: bool = False
 
 
 _BOOLEAN_OPS = {"lt", "le", "and", "or", "not", "in"}
 _TEXTS = {"string", "enum", "digest"}
+
+
+def _reads_a_row(code: Any) -> bool:
+    """Whether a lowered expression reads something that is stored."""
+    if isinstance(code, Mapping):
+        return any(map(_reads_a_row, code.values()))
+    return isinstance(code, tuple) and (
+        code[:1] in (("row",), ("exists",)) or any(map(_reads_a_row, code))
+    )
 
 
 def _agree(have: str | None, want: str) -> bool:
@@ -220,6 +231,10 @@ class _Lowering:
                 if write["record"] == self.receipt:
                     continue
                 record = self._record(write["record"], operation["operation"])
+                if record.once:
+                    raise _Problem(
+                        f"records.{record.name}: a record a commit writes cannot be kept once"
+                    )
                 for f in write["fields"]:
                     if f["nullable"] and f["optional"]:
                         raise _Problem(
@@ -259,6 +274,17 @@ class _Lowering:
                     raise _Problem(
                         f"records.{record.name}: {column} is not a column name"
                     )
+            if any(record.columns[c].sort == "opaque" for c in record.key):
+                raise _Problem(f"records.{record.name}: an opaque value is no key")
+            for column, value in record.absent.items():
+                kinds = {"int": int, "bool": bool, "opaque": object}
+                sort = record.sort(column)
+                if sort is None or not (
+                    type(value) is kinds.get(sort, str) or sort == "opaque"
+                ):
+                    raise _Problem(
+                        f"records.{record.name}.absent.{column}: no value of this column"
+                    )
             for column, value in record.columns.items():
                 if value.sort not in {"int", "bool", "opaque"} | _TEXTS:
                     raise _Problem(f"records.{record.name}.{column}: sort {value.sort}")
@@ -276,20 +302,6 @@ class _Lowering:
     def expression(self, raw: Any, where: str) -> _Typed:
         if not isinstance(raw, Mapping) or not raw:
             raise _Problem(f"{where}: not an expression")
-        if "when" in raw:
-            inner = self.expression(
-                {k: v for k, v in raw.items() if k != "when"}, where
-            )
-            holds = self.holds(raw["when"], f"{where}.when")
-            return _Typed(("if", holds.code, inner.code, ("absent",)), inner.sort, True)
-        kinds = set(raw) - {"with", "args", "values", "otherwise"}
-        if "when" in raw:
-            inner = self.expression(
-                {k: v for k, v in raw.items() if k != "when"}, where
-            )
-            holds = self.holds(raw["when"], f"{where}.when")
-            return _Typed(("if", holds.code, inner.code, ("absent",)), inner.sort, True)
-        kinds = set(raw) - {"with", "args", "values", "otherwise"}
         if "otherwise" in raw:
             inner = self.expression(
                 {k: v for k, v in raw.items() if k != "otherwise"}, where
@@ -300,6 +312,13 @@ class _Lowering:
             return _Typed(
                 ("else", inner.code, other.code), inner.sort or other.sort, other.absent
             )
+        if "when" in raw:
+            inner = self.expression(
+                {k: v for k, v in raw.items() if k != "when"}, where
+            )
+            holds = self.holds(raw["when"], f"{where}.when")
+            return _Typed(("if", holds.code, inner.code, ("absent",)), inner.sort, True)
+        kinds = set(raw) - {"with", "args", "values"}
         if len(kinds) != 1:
             raise _Problem(f"{where}: exactly one kind, got {sorted(kinds)}")
         (kind,) = kinds
@@ -467,6 +486,11 @@ class _Lowering:
             raise _Problem(f"{where}: {name} with {len(args)} arguments")
         if name in sorts and any(a.sort not in (None, sorts[name]) for a in args):
             raise _Problem(f"{where}: {name} takes values of sort {sorts[name]}")
+        unsure = any(a.unsure or (a.absent and name != "in") for a in args)
+        if name == "not" and unsure:
+            raise _Problem(
+                f"{where}: not, of a comparison with a value that can be absent"
+            )
         values = raw.get("values", []) if name == "in" else []
         if (name == "in") != bool(values) or ("values" in raw and name != "in"):
             raise _Problem(f"{where}: in, and only in, has values")
@@ -474,6 +498,7 @@ class _Lowering:
             (name, *(a.code for a in args), *values),
             "bool" if name in _BOOLEAN_OPS else "int",
             name == "add" and any(a.absent for a in args),
+            unsure and name != "add",
         )
 
     def holds(self, raw: Any, where: str) -> _Typed:
@@ -791,6 +816,7 @@ class _Lowering:
             "raises",
             "raises_when_changed",
             "effects",
+            "in_shared_scope",
         }
         raw = _keys(raw or {}, name, allowed)
         self.begin(operation, raw)
@@ -803,11 +829,11 @@ class _Lowering:
         outcomes = {}
         for kind in ("committed", "already_applied", "not_committed", "unknown"):
             found = self._by_class(operation, kind)
-            if len(found) > 1 or (not found and kind != "already_applied"):
+            if len(found) != 1:
                 raise _Problem(f"{name}: one outcome of class {kind} is needed")
-            outcomes[kind] = found[0] if found else None
+            outcomes[kind] = found[0]
         for kind in ("committed", "not_committed"):
-            if any(not f["optional"] for f in outcomes[kind]["fields"]):  # type: ignore[index]
+            if any(not f["optional"] for f in outcomes[kind]["fields"]):
                 raise _Problem(f"{name}: {kind} has a field no declaration gives")
         rows = {
             a: self.row(a, r, f"{name}.rows.{a}")
@@ -825,8 +851,18 @@ class _Lowering:
         named = [
             p["compares"].split(".")[0] for p in compared if p["name"] not in stated
         ]
-        for record in dict.fromkeys([*named, *(r.name for r in records if not r.once)]):
-            if record not in rows:
+        guarded = dict.fromkeys([*named, *(r.name for r in records)])
+        for record in guarded:
+            spec = (raw.get("rows") or {}).get(record) or {}
+            if (
+                spec.get("of", record) != record
+                or spec.get("shared")
+                or (spec.get("by") and spec.get("optional"))
+            ):
+                raise _Problem(
+                    f"{name}.rows.{record}: is not the row of {record} this commit is about"
+                )
+            if record not in rows and not self._record(record, name).once:
                 rows[record] = self.row(record, {"optional": True}, f"{name}.{record}")
         conditions = []
         for parameter in compared:
@@ -835,6 +871,8 @@ class _Lowering:
                 parameter["name"], {"record": parameter["compares"].split(".")}
             )
             value = self.expression(raw_value, where)
+            if not _reads_a_row(value.code):
+                raise _Problem(f"{where}: is compared with nothing that is stored")
             if not _agree(value.sort, parameter["sort"]):
                 raise _Problem(
                     f"{where}: is compared with a value of sort {value.sort}"
@@ -869,6 +907,8 @@ class _Lowering:
                     or any(not c.optional for c in record.columns.values())
                 ):
                     raise _Problem(f"{name}: {counter} is not one counter of its scope")
+                if record in records:
+                    raise _Problem(f"{name}: {counter} is raised by being written")
                 first = record.absent.get(record.counter, 0) + 1
                 counters.append(
                     (
@@ -879,18 +919,32 @@ class _Lowering:
                     )
                 )
         within = [str(p) for p in raw.get("identity_within") or []]
-        if set(within) - set(parameters):
-            raise _Problem(f"{name}: identity_within names no parameter")
+        if any(
+            p not in parameters
+            or parameters[p]["optional"]
+            or parameters[p]["sort"] == "opaque"
+            for p in within
+        ):
+            raise _Problem(
+                f"{name}: identity_within names a parameter that is always there"
+            )
+        in_shared = raw.get("in_shared_scope", False) is True
+        if in_shared and not isinstance(self.shared, str):
+            raise _Problem(f"{name}: no shared_scope is declared")
         repeated = outcomes["already_applied"]
         answer = {}
-        for f in (repeated or {"fields": []})["fields"]:
+        for f in repeated["fields"]:
             answer[f["name"]] = self._on_written(
                 {"written": [self.receipt, f["name"]]},
-                f"{name}.{repeated['outcome']}",  # type: ignore[index]
+                f"{name}.{repeated['outcome']}",
             ).code
         return {
             "operation": name,
             "scope": self.scope,
+            "in_shared_scope": in_shared,
+            "reads_shared": any(
+                spec and spec.get("shared") for spec in (raw.get("rows") or {}).values()
+            ),
             "identity": [("parameter", p) for p in [*within, *identities]],
             "rows": list(rows.values()),
             "conditions": conditions,
@@ -899,9 +953,9 @@ class _Lowering:
             "effects": effects,
             "counters": counters,
             "answer": answer,
-            "committed": outcomes["committed"]["outcome"],  # type: ignore[index]
-            "already_applied": repeated["outcome"] if repeated else None,
-            "not_committed": outcomes["not_committed"]["outcome"],  # type: ignore[index]
+            "committed": outcomes["committed"]["outcome"],
+            "already_applied": repeated["outcome"],
+            "not_committed": outcomes["not_committed"]["outcome"],
         }
 
     # -- the schema ------------------------------------------------------------
@@ -1047,7 +1101,14 @@ class Realization:
 
 def _module(coordinate: Any, what: str) -> tuple[PurePosixPath, str]:
     path, symbol = split_coordinate(str(coordinate))
-    if symbol is None or not symbol.isidentifier() or not path.endswith(".py"):
+    parts = PurePosixPath(path).parts
+    if (
+        symbol is None
+        or not symbol.isidentifier()
+        or not path.endswith(".py")
+        or ".." in parts
+        or path.startswith("/")
+    ):
         raise _Problem(f"{what}: {coordinate} is not <path>.py::<Symbol>")
     return PurePosixPath(path), symbol
 
@@ -1061,6 +1122,14 @@ def _text(tree: ast.Module, package: str) -> bytes:
     text = _emit_module(ast.fix_missing_locations(tree), frozenset({package}))
     compile(text, "<port realization>", "exec", dont_inherit=True)
     return text.encode("utf-8")
+
+
+def _settings(value: Any, where: str) -> None:
+    if isinstance(value, Mapping):
+        for name, member in value.items():
+            _settings(member, f"{where}.{name}")
+    elif value not in {"int", "bool", "opaque", "string"}:
+        raise _Problem(f"{where}: {value} is no sort of a setting")
 
 
 def _record_store(
@@ -1099,6 +1168,10 @@ def _record_store(
         raise _Problem(f"provider_binding_ref: only {POSTGRESQL} is implemented")
     if not _NAME.fullmatch(str(document["database_schema"])):
         raise _Problem("database_schema: not a schema name")
+    shared = document.get("shared_scope")
+    if shared is not None and not (isinstance(shared, str) and shared):
+        raise _Problem("shared_scope: not the name of a scope")
+    _settings(document.get("settings") or {}, "settings")
     declared = {k: dict(v or {}) for k, v in (document.get("records") or {}).items()}
     uniques = {k: v.pop("unique", []) for k, v in declared.items()}
     # The unique alternatives of a key are read beside the record's own grammar.
@@ -1110,9 +1183,11 @@ def _record_store(
     }
     for name, unique in uniques.items():
         for columns in unique:
+            if not columns:
+                raise _Problem(f"records.{name}.unique: names no column")
             for column in columns:
                 kept = lowering.records[name].columns.get(column)
-                if kept is None or kept.optional:
+                if kept is None or kept.optional or kept.sort == "opaque":
                     raise _Problem(
                         f"records.{name}.unique: {column} is no column that is always there"
                     )
@@ -1129,6 +1204,7 @@ def _record_store(
     if any(p.parent != path.parent for p, _ in functions.values()):
         raise _Problem("functions: a function stands beside the generated module")
     plans: dict[str, dict[str, Any]] = {}
+    owned: dict[str, list[str]] = {}
     for name, operation in operations.items():
         lower = lowering.commit if operation["class"] == "commit" else lowering.read
         plan = lower(operation, mapped[name])
@@ -1137,11 +1213,8 @@ def _record_store(
         if "effects" in plan:
             plan["effects"] = [_Function(functions[e][1]) for e in plan["effects"]]
         plans[name] = plan
-        operation["product_functions"] = sorted(set(used))  # type: ignore[index]
-    if idle := sorted(
-        set(functions)
-        - {f for o in operations.values() for f in o["product_functions"]}
-    ):
+        owned[name] = sorted(set(used))
+    if idle := sorted(set(functions) - {f for names in owned.values() for f in names}):
         raise _Problem(f"functions: {idle} are never used")
     schema = lowering.schema()
     digest = "sha256:" + hashlib.sha256(schema.encode()).hexdigest()
@@ -1198,6 +1271,19 @@ def _record_store(
                     ),
                     _assign("SCHEMA", document["database_schema"]),
                     _assign("DIGEST", digest),
+                    *(
+                        [
+                            ast.AnnAssign(
+                                target=ast.Name(id="SETTINGS", ctx=ast.Store()),
+                                annotation=_any("dict[str, Any]"),
+                                value=_tree(document["settings"]),
+                                simple=1,
+                            )
+                        ]
+                        if document.get("settings")
+                        else []
+                    ),
+                    *([_assign("SHARED_SCOPE", shared)] if shared is not None else []),
                     *(_store_method(o) for o in operations.values()),
                 ],
                 decorator_list=[],
@@ -1218,8 +1304,21 @@ def _record_store(
         "provider_binding_ref": document["provider_binding_ref"],
         "database_schema_digest": digest,
         "product_functions": {n: str(r) for n, r in lowering.functions.items()},
+        # Every scope reads what these commits write in this one, so nobody but its keeper gets a role there.
+        **(
+            {
+                "shared_scope": {
+                    "scope": shared,
+                    "written_by": sorted(
+                        n for n, p in plans.items() if p.get("in_shared_scope")
+                    ),
+                }
+            }
+            if shared is not None
+            else {}
+        ),
         "operations": {
-            n: {"class": o["class"], "product_functions": o["product_functions"]}
+            n: {"class": o["class"], "product_functions": owned[n]}
             for n, o in operations.items()
         },
     }

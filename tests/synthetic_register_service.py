@@ -114,6 +114,15 @@ REACH = {
     ],
 }
 
+GENERAL = {"of": "entry", "shared": True, "optional": True}
+# What a caller has seen: the row of its tenant and the one every tenant reads.
+SEEN = {
+    "op": "add",
+    "args": [
+        {"record": ["entry", "revision"]},
+        {"record": ["general", "revision"], "otherwise": {"const": 0}},
+    ],
+}
 STORE: dict[str, Any] = {
     "schema": "l9.record-store/v1",
     "port_ref": REGISTER,
@@ -137,7 +146,7 @@ STORE: dict[str, Any] = {
         "read_entry": {
             "rows": {
                 "entry": {},
-                "general": {"of": "entry", "shared": True, "optional": True},
+                "general": GENERAL,
                 "ledger": {"optional": True},
             },
             "found": "found",
@@ -145,7 +154,7 @@ STORE: dict[str, Any] = {
             "fields": {
                 "text": {"record": ["entry", "text"]},
                 "detail": {"record": ["entry", "detail"]},
-                "revision": {"record": ["entry", "revision"]},
+                "revision": SEEN,
                 "now": {"clock": "now"},
                 "fresh": {
                     "op": "lt",
@@ -173,6 +182,9 @@ STORE: dict[str, Any] = {
             },
         },
         "commit_entry": {
+            "in_shared_scope": True,
+            "rows": {"general": GENERAL},
+            "conditions": {"expected": SEEN},
             "set": {
                 "entry": {
                     "kept_at": {"clock": "now"},

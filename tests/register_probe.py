@@ -16,7 +16,8 @@ import secrets
 import sys
 import time
 import traceback
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import Any
 
 import jwt
@@ -32,6 +33,7 @@ KEYS = {
     "one": rsa.generate_private_key(public_exponent=65537, key_size=2048),
     "two": ec.generate_private_key(ec.SECP256R1()),
 }
+SETTINGS: dict[str, Any] = {"fresh_seconds": 60, "limits": {}}
 FETCHED: list[str] = []
 DOWN: list[bool] = []
 CHECKS: dict[str, Callable[[Any], Awaitable[None]]] = {}
@@ -75,6 +77,10 @@ class _Response:
     def read(self, limit: int) -> bytes:
         return self.body[:limit]
 
+    def read1(self, limit: int) -> bytes:
+        found, self.body = self.body[:limit], self.body[limit:]
+        return found
+
 
 class _Issuer:
     def open(self, request: Any, timeout: float) -> _Response:
@@ -94,6 +100,7 @@ def token(
     key: str = "one",
     kid: str | None = None,
     alg: str | None = None,
+    typ: str = "JWT",
     **claims: Any,
 ) -> str:
     now = int(time.time())
@@ -110,7 +117,7 @@ def token(
         body,
         KEYS[key],
         algorithm=alg or {"one": "RS256", "two": "ES256"}[key],
-        headers={"kid": kid or key},
+        headers={"kid": kid or key, "typ": typ},
     )
 
 
@@ -217,6 +224,136 @@ async def one_of_many_racing_writers_wins(c: Client) -> None:
     assert (await c.look("race"))["revision"] == 2
 
 
+@asynccontextmanager
+async def another_process() -> AsyncIterator[Any]:
+    """The same store on connections of its own, so that only the database stands between the two."""
+    database = Database(SERVICE, connections=8)
+    store = register_store.RegisterStore(database, settings=SETTINGS)
+    await database.startup()
+    try:
+        yield store
+    finally:
+        await database.shutdown()
+
+
+async def commit(
+    store: Any, name: str, text: str, tenant: str = "t1", **more: Any
+) -> str:
+    more.setdefault("request_id", secrets.token_hex(8))
+    writes = [("entry", {"text": text}), ("receipt", {"answer": {}})]
+    answer = await store.commit_entry(
+        tenant_ref=tenant, name=name, writes=writes, **more
+    )
+    return str(answer[0])
+
+
+@check
+async def one_of_many_racing_processes_wins(c: Client) -> None:
+    assert await c.keep("race-2", "0") == "kept"
+    async with another_process() as a, another_process() as b:
+        for expected in range(1, 11):
+            said = await asyncio.gather(
+                *(
+                    commit(s, "race-2", str(n), expected=expected)
+                    for n, s in enumerate((a, b) * 2)
+                )
+            )
+            assert sorted(said) == ["committed", *["moved"] * 3], said
+        said = await asyncio.gather(
+            *(
+                commit(s, "race-3", str(n), request_id="race-3")
+                for n, s in enumerate((a, b) * 4)
+            )
+        )
+        assert sorted(said) == ["committed", *["known"] * 7], said
+
+
+@check
+async def a_shared_row_does_not_change_under_a_commit_that_read_it(c: Client) -> None:
+    async with another_process() as one, another_process() as other:
+        for first, second in (("t1", "everyone"), ("everyone", "t1")):
+            loaded, go, load = asyncio.Event(), asyncio.Event(), one._load
+
+            async def held(
+                *given: Any, load: Any = load, loaded: Any = loaded, go: Any = go
+            ) -> Any:
+                found = await load(*given)
+                loaded.set()
+                await go.wait()
+                return found
+
+            one._load = held
+            waiting = asyncio.create_task(commit(one, f"held-{first}", "a", first))
+            await loaded.wait()
+            # Another tenant that reads the same shared row waits only for one that writes it.
+            third = asyncio.create_task(commit(other, f"third-{first}", "a", "t3"))
+            await asyncio.sleep(0.2)
+            late = asyncio.create_task(commit(other, f"late-{second}", "a", second))
+            await asyncio.sleep(0.5)
+            assert (late.done(), third.done()) == (False, first == "t1"), first
+            go.set()
+            assert await asyncio.gather(waiting, late, third) == ["committed"] * 3
+            one._load = load
+
+
+@check
+async def only_a_named_commit_writes_the_shared_scope(c: Client) -> None:
+    plan = register_store._COMMIT_ENTRY
+    plan["in_shared_scope"] = False
+    try:
+        assert await commit(_store(c), "x", "a", "everyone") == "moved"
+        assert await commit(_store(c), "x-2", "a", "t1") == "committed"
+    finally:
+        plan["in_shared_scope"] = True
+
+
+@check
+async def a_stuck_scope_holds_up_no_other(c: Client) -> None:
+    async with (
+        another_process() as store,
+        await psycopg.AsyncConnection.connect(SERVICE, autocommit=True) as stuck,
+        stuck.transaction(),
+    ):
+        await stuck.execute("SELECT set_config('l9.scope', 't1', true)")
+        await stuck.execute(
+            "SELECT 1 FROM example_register.l9_scope WHERE scope = 't1' FOR UPDATE"
+        )
+        many = [
+            asyncio.create_task(commit(store, f"stuck-{n}", "a")) for n in range(30)
+        ]
+        await asyncio.sleep(0.3)
+        begun = time.monotonic()
+        assert await commit(store, "free", "a", "t3") == "committed"
+        assert time.monotonic() - begun < 1
+        for task in many:
+            task.cancel()
+        await asyncio.gather(*many, return_exceptions=True)
+
+
+@check
+async def what_is_configured_wrongly_does_not_start(c: Client) -> None:
+    database = Database(SERVICE, connections=1)
+    for wrong in (
+        {},
+        {**SETTINGS, "fresh_seconds": "60"},
+        {**SETTINGS, "limits": {"a": True}},
+    ):
+        try:
+            register_store.RegisterStore(database, settings=wrong)
+        except ValueError as problem:
+            assert "settings" in str(problem)
+        else:
+            raise AssertionError(wrong)
+    try:
+        Database("host=here password=s3cret pass")
+    except ValueError as problem:
+        assert "cret" not in str(problem) + str(problem.__context__) + str(
+            problem.__cause__
+        )
+    else:
+        raise AssertionError("an address nobody can read")
+
+
 @check
 async def one_of_many_racing_repeats_writes(c: Client) -> None:
     said = await asyncio.gather(
@@ -255,8 +392,11 @@ async def a_shared_row_is_seen_by_all_and_written_by_none(c: Client) -> None:
     assert await c.keep("open", "own") == "kept"
     found = await c.look("open")
     assert found["open_to_all"] is True and found["text"] == "own", found
+    assert found["revision"] == 2, "its own and the general one"
+    assert await c.keep("open", "own", expected=1) == "moved"
+    assert await c.keep("open", "own", expected=2) == "kept"
     general = await sql(
-        "SELECT text FROM example_register.entry WHERE scope = 'everyone'"
+        "SELECT text FROM example_register.entry WHERE scope = 'everyone' AND name = 'open'"
     )
     assert general == [("general",)], general
 
@@ -356,10 +496,10 @@ async def the_database_itself_keeps_tenants_apart(c: Client) -> None:
     async with await psycopg.AsyncConnection.connect(
         SERVICE, autocommit=True
     ) as connection:
-        cursor = await connection.execute("SELECT count(*) FROM example_register.entry")
-        assert await cursor.fetchone() in [(0,), (1,)], (
-            "no scope sees at most the shared row"
+        cursor = await connection.execute(
+            "SELECT DISTINCT scope FROM example_register.entry"
         )
+        assert await cursor.fetchall() == [("everyone",)], "what everybody may read"
         async with connection.transaction():
             await connection.execute("SELECT set_config('l9.scope', 't2', true)")
             cursor = await connection.execute(
@@ -414,6 +554,13 @@ async def a_genuine_token_of_either_key_signs_in(c: Client) -> None:
     assert await _session(c, token()) == "200"
     assert await _session(c, token(key="two")) == "200"
     assert await _session(c, token(aud=["https://other.example", AUDIENCE])) == "200"
+    for kind in ("at+jwt", "application/at+jwt"):
+        assert await _session(c, token(typ=kind)) == "200"
+
+
+def _headed(header: Any, body: str) -> str:
+    head = base64.urlsafe_b64encode(json.dumps(header).encode()).rstrip(b"=")
+    return f"{head.decode()}.{body}."
 
 
 def _forged(public: bytes, body: str) -> str:
@@ -450,6 +597,9 @@ async def no_other_token_does(c: Client) -> None:
         "another key's name": token(kid="two"),
         "another algorithm": token(alg="RS512"),
         "unsigned": f"{head.decode()}.{body}.",
+        "an algorithm that is a list": _headed({"alg": ["RS256"], "kid": "one"}, body),
+        "an algorithm that is an object": _headed({"alg": {}, "kid": "one"}, body),
+        "a token that ends a session": token(typ="logout+jwt"),
         "signed with the public key": _forged(json.dumps(published).encode(), body),
         "changed": token()[:-6] + "AAAAAA",
         "no token": "",
@@ -484,17 +634,89 @@ async def keys_are_read_rarely_and_an_unreachable_issuer_is_no_answer(
     await asyncio.gather(*(_session(c, token(kid=f"invented-{n}")) for n in range(30)))
     assert len(FETCHED) <= 2, FETCHED
     tokens = c.app._ports["example.port/access"]._credentials
-    tokens._read_at = None
+    clock = tokens._clock
     DOWN.append(True)
     try:
-        assert await _session(c, token()) == "no_answer"
-        before = len(FETCHED)
-        assert await _session(c, token()) == "no_answer"
-        assert len(FETCHED) == before, "it waits before it asks again"
+        for later, answer in ((700, "200"), (1700, "200"), (1900, "no_answer")):
+            tokens._clock = lambda later=later: clock() + later
+            FETCHED.clear()
+            said = await asyncio.gather(*(_session(c, token()) for _ in range(20)))
+            assert said == [answer] * 20, (later, said)
+            await asyncio.sleep(0.05)
+            assert await _session(c, token()) == answer
+            assert len(FETCHED) == 1, "one asks for all, and waits before it asks again"
     finally:
         DOWN.clear()
-        tokens._failed_at = None
+        tokens._clock, tokens._failed_at = clock, None
     assert await _session(c, token()) == "200"
+
+
+@check
+async def a_slow_issuer_is_waited_for_once_and_not_for_ever(c: Client) -> None:
+    fetched: list[str] = []
+    runtime = access_token_runtime
+
+    def slowly(url: str) -> bytes:
+        fetched.append(url)
+        time.sleep(1.5)
+        raise OSError
+
+    limit, runtime.READ_TIMEOUT_SECONDS = runtime.READ_TIMEOUT_SECONDS, 0.25  # type: ignore[assignment]
+    try:
+        tokens = runtime.AccessTokens(ISSUER, AUDIENCE, fetch=slowly)
+        callers = [asyncio.create_task(tokens.verify(token())) for _ in range(30)]
+        await asyncio.sleep(0.05)
+        for caller in callers[:29]:
+            caller.cancel()
+        begun = time.monotonic()
+        said = await asyncio.gather(*callers, return_exceptions=True)
+        assert isinstance(said[-1], runtime.IssuerUnavailable), said[-1]
+        assert time.monotonic() - begun < 1 and len(fetched) == 1, fetched
+
+        class Drips:
+            def open(self, request: Any, timeout: float) -> Any:
+                return self
+
+            def __enter__(self) -> Any:
+                return self
+
+            def __exit__(self, *_: Any) -> None:
+                return None
+
+            def read1(self, limit: int) -> bytes:
+                time.sleep(0.02)
+                return b" "
+
+        opener, runtime._OPENER = runtime._OPENER, Drips()  # type: ignore[assignment]
+        begun = time.monotonic()
+        try:
+            runtime._fetch(ISSUER)
+        except TimeoutError:
+            assert time.monotonic() - begun < 1
+        else:
+            raise AssertionError("it read for ever")
+        finally:
+            runtime._OPENER = opener
+    finally:
+        runtime.READ_TIMEOUT_SECONDS = limit
+
+
+@check
+async def an_entry_that_is_no_key_takes_no_other_away(c: Client) -> None:
+    def fetch(url: str) -> bytes:
+        broken = [
+            {"kty": "oct", "kid": "b"},
+            {"kty": "RSA", "kid": "c", "alg": ["RS256"]},
+            7,
+        ]
+        found = {"keys": [*broken, *_published()["keys"]]}
+        if url.endswith("configuration"):
+            found = {"issuer": ISSUER, "jwks_uri": "https://issuer.example/keys"}
+        return json.dumps(found).encode()
+
+    tokens = access_token_runtime.AccessTokens(ISSUER, AUDIENCE, fetch=fetch)
+    claims = await tokens.verify(token())
+    assert claims and claims["sub"] == "ada"
 
 
 @check
@@ -529,7 +751,7 @@ async def main() -> dict[str, str]:
         "DATABASE_URL": SERVICE,
         "TOKEN_ISSUER": ISSUER,
         "TOKEN_AUDIENCE": AUDIENCE,
-        "REGISTER_SETTINGS": json.dumps({"fresh_seconds": 60, "limits": {}}),
+        "REGISTER_SETTINGS": json.dumps(SETTINGS),
     }
     app = build_app()
     said: list[str] = []
