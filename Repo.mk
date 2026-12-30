@@ -114,7 +114,7 @@ REPO_TEST_SLOW += tests/test_consumed_packages.py
 REPO_TEST_SLOW += tests/test_admitted_behavior_route.py
 # Expense, 20 s: a synthetic HTTP service compiled once per case, imported and asked; its boundary and its fixed HTTP side are in tests/test_http_service_runtime.py.
 REPO_TEST_SLOW += tests/test_http_service_package.py
-# External runtime: a synthetic service with declared adapters on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 10 s when provisioned. The declarations themselves are in tests/test_port_realization.py.
+# External runtime: a synthetic service with declared adapters on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 25 s when provisioned. The declarations themselves are in tests/test_port_realization.py.
 REPO_TEST_SLOW += tests/test_port_realization_postgres.py
 # Expense, 10 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
 REPO_TEST_SLOW += tests/test_service_deploy.py
@@ -364,5 +364,13 @@ repo-test-fast: ## Run the bounded pull-request test selection
 # change no verdict. They were added 2026-12-29 because the same 6,996 tests took
 # 1,994 s on 2026-12-26 and 3,579 s on 2026-12-25, and skips fell from 134 to 28
 # between 2026-12-26 and 2026-12-28, with nothing in the log to say why.
+#
+# The generated store is tried on a real PostgreSQL by an interpreter of its own, from
+# uv.lock's group store-acceptance. It is made here and not in repo-setup, so no pull
+# request pays for it. In CI a missing interpreter or server fails the test, never skips it.
+STORE_ENV = $(CURDIR)/.venv-store
+repo-test: export L9_STORE_PYTHON ?= $(STORE_ENV)/bin/python
+repo-test: export L9_STORE_ACCEPTANCE_REQUIRED ?= $(if $(GITHUB_ACTIONS),1,)
 repo-test: ## Run the full pytest suite
+	@UV_PROJECT_ENVIRONMENT="$(STORE_ENV)" UV_PYTHON_DOWNLOADS=never $(PYTHON) -m uv sync --quiet --locked --no-build --only-group store-acceptance --python "$$($(PYTHON) -c 'import sys; print(sys.executable)')"
 	@$(PYTHON) -m pytest -q --durations=50 -rfEs tests
