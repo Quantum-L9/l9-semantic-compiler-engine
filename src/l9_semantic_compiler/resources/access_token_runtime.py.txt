@@ -121,9 +121,7 @@ class AccessTokens:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if not _is_https(issuer) or urlsplit(issuer).query or urlsplit(issuer).fragment:
-            raise ValueError(
-                "the issuer must be an https URL without a query or a fragment"
-            )
+            raise ValueError("the issuer must be an https URL without a query or a fragment")
         if not audience:
             raise ValueError("the audience must be stated")
         self._issuer = issuer
@@ -224,19 +222,13 @@ class AccessTokens:
         except (OSError, http.client.HTTPException, ValueError, RecursionError) as exc:
             raise IssuerUnavailable(type(exc).__name__) from exc
         if not isinstance(document, dict):
-            raise IssuerUnavailable(
-                "an issuer document is no JSON object, or is too large"
-            )
+            raise IssuerUnavailable("an issuer document is no JSON object, or is too large")
         return document
 
     def _read_keys(self) -> dict[str, Any]:
-        found = self._document(
-            self._issuer.rstrip("/") + "/.well-known/openid-configuration"
-        )
+        found = self._document(self._issuer.rstrip("/") + "/.well-known/openid-configuration")
         if found.get("issuer") != self._issuer or not _is_https(found.get("jwks_uri")):
-            raise IssuerUnavailable(
-                "the issuer's metadata names another issuer or no https keys"
-            )
+            raise IssuerUnavailable("the issuer's metadata names another issuer or no https keys")
         entries = self._document(found["jwks_uri"]).get("keys")
         keys: dict[str, Any] = {}
         twice: set[str] = set()
@@ -253,11 +245,7 @@ class AccessTokens:
 
 
 def _signing_key(entry: Any) -> tuple[str, Any]:
-    if (
-        not isinstance(entry, dict)
-        or _PRIVATE & entry.keys()
-        or entry.get("use", "sig") != "sig"
-    ):
+    if not isinstance(entry, dict) or _PRIVATE & entry.keys() or entry.get("use", "sig") != "sig":
         return "", None
     name = entry.get("kid")
     if not isinstance(name, str) or not 0 < len(name) <= MAX_NAME_LENGTH:
@@ -267,7 +255,5 @@ def _signing_key(entry: Any) -> tuple[str, Any]:
     except (jwt.PyJWTError, KeyError, TypeError, ValueError, AttributeError):
         return "", None  # one entry that is no key does not take the others away
     return (
-        (name, key)
-        if ALGORITHMS.get(str(key.algorithm_name)) == entry.get("kty")
-        else ("", None)
+        (name, key) if ALGORITHMS.get(str(key.algorithm_name)) == entry.get("kty") else ("", None)
     )

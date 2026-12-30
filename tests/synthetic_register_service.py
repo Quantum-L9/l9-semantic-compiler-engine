@@ -476,6 +476,7 @@ def _repository(r: dict[str, Any]) -> None:
     r["packaging"]["runtime_dependencies"] += [
         "psycopg[binary,pool]>=3.2",
         "PyJWT>=2.13",
+        "uvicorn>=0.30",
         "cryptography>=50.0",
     ]
     runtime = f"{SOURCE}/record_store_runtime.py::Database"

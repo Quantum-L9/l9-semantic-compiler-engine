@@ -76,6 +76,16 @@ from ..passes.node_birth import (
     REPO_TARGET,
     ci_consumer,
     repo_mk,
+    repository_coordinate,
+)
+from ..passes.node_deploy import (
+    DEPENDENCY_LOCK,
+    DEPLOYMENT_FILE,
+    DOCKERFILE,
+    DOCKERFILE_TARGET,
+    HTTP_SERVICE,
+    deployment_profile,
+    image_build,
 )
 from ..passes.product_authored_source import (
     product_authored_active,
@@ -653,6 +663,60 @@ def _entrypoint(emission: Mapping[str, Any], kind: Any) -> str:
     return "unresolved; the RepositorySpec declares no node_runtime construction graph"
 
 
+def _deploy_files(
+    repository: Mapping[str, Any],
+    coordinate: str,
+    package: str,
+    readiness_path: str,
+    root: Path,
+) -> tuple[list[tuple[str, str, Any]], list[dict[str, Any]]]:
+    """The deployment profile and the image build of a service, each only when it is determined.
+
+    The construction graph was judged when the package was built, so only what it takes from the
+    environment is read here.
+    """
+    declared = repository.get("node_runtime")
+    runtime = None
+    if declared is not None:
+        taken = {
+            value["env"]: value.get("secret", False)
+            for obj in declared["objects"]
+            for value in [*obj.get("args", []), *obj.get("kwargs", {}).values()]
+            if "env" in value
+        }
+        runtime = {
+            "environment": [{"name": n, "secret": taken[n]} for n in sorted(taken)]
+        }
+    packaging = repository.get("packaging") or {}
+    lock = root / DEPENDENCY_LOCK
+    profile, open_profile = deployment_profile(
+        repository,
+        coordinate=coordinate,
+        runtime=runtime,
+        readiness_path=readiness_path,
+        served_by=HTTP_SERVICE,
+    )
+    image, open_image = image_build(
+        package=package,
+        asgi_factory=ASGI_FACTORY,
+        runtime=runtime,
+        distribution={"status": "declared"},
+        resolved={
+            "python_runtime_constraint": packaging.get("requires_python"),
+            "dependency_intent": packaging.get("runtime_dependencies"),
+            "distribution_name": packaging.get("distribution_name"),
+        },
+        lock=lock.read_bytes() if lock.is_file() else None,
+        served_by=HTTP_SERVICE,
+    )
+    files: list[tuple[str, str, Any]] = []
+    if profile is not None:
+        files.append((DEPLOYMENT_FILE, "yaml", profile))
+    if image is not None:
+        files.append((DOCKERFILE, DOCKERFILE_TARGET, image))
+    return files, [*open_profile, *open_image]
+
+
 def _birth_package(
     product: ProductBuild,
     package: PackageBuild,
@@ -687,6 +751,18 @@ def _birth_package(
     )
     if make is not None:
         emitted.append((REPO_MK_FILE, REPO_TARGET, make))
+    if kind == SERVICE_KIND:
+        files, still_open = _deploy_files(
+            repository,
+            repository_coordinate(
+                repository, product.product_manifest.get("identity") or {}
+            ),
+            emission["import_package"],
+            (binding or {})["maps"]["readiness"]["path"],
+            paths["repository_path"].resolve().parent,
+        )
+        emitted += files
+        unknowns = [*unknowns, *still_open]
     build = compile_repo_contracts(
         product,
         topology_path=paths["topology_path"],

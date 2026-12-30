@@ -7,6 +7,8 @@ Documents only; nothing is run. The generated service runs against a real Postgr
 from __future__ import annotations
 
 import copy
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -106,6 +108,33 @@ def test_every_table_is_under_row_security(product):
     for clause in ("ENABLE ROW", "FORCE ROW", "CREATE POLICY own"):
         assert source.count(clause) == tables, clause
     assert source.count("CREATE POLICY shared") == 1
+
+
+def test_what_is_written_passes_the_checks_of_a_born_repository(product, tmp_path):
+    """The Ruff preset l9-ci-core stamps into it: 100 columns, sorted imports."""
+    _register(product)["functions"]["more"] = f"{srs.SOURCE}/register_queries.py::more"
+    _fields(product)["entries"] = {
+        "op": "add",
+        "args": [{"query": ["totals", "entries"]}, {"query": ["more", "entries"]}],
+    }
+    at = tmp_path / "born"
+    for built in product.compile():
+        for path, raw in built.files.items():
+            (at / path).parent.mkdir(parents=True, exist_ok=True)
+            (at / path).write_bytes(raw)
+    (at / "ruff.toml").write_text(
+        'line-length = 100\ntarget-version = "py312"\n'
+        '[lint]\nselect = ["E", "F", "B", "I", "UP"]\nignore = ["E501"]\n'
+    )
+    for command in (["check"], ["format", "--check"]):
+        ran = subprocess.run(
+            [sys.executable, "-m", "ruff", *command, "--no-cache", "."],
+            cwd=at,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert ran.returncode == 0, ran.stdout + ran.stderr
 
 
 def _register(product: Product) -> dict[str, Any]:
