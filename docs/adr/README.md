@@ -35,3 +35,4 @@
 | [0032](0032-the-conformance-closure-of-a-service.md) | The conformance closure of a service | Proposed |
 | [0033](0033-authority-pin-v3.67.1.md) | Authority pin at Semantic Foundation v3.67.1 | Proposed |
 | [0034](0034-declared-witness-suite.md) | A product declares its witness suite | Proposed |
+| [0035](0035-profile-status-from-the-ledger.md) | The status of a conformance profile comes from the ledger | Proposed |

@@ -264,7 +264,7 @@ def test_an_admitted_build_states_the_release_and_its_schema_digests(
     assert {k: v["digest"] for k, v in binding["schemas"].items()} == {
         k: record["schemas"][k]["digest"] for k in ("conformance_ir", "fixture_ir")
     }
-    # An admitted authority admits no profile: that record is separate and unchanged.
+    # An admitted authority admits no profile the ledger does not hold (docs/adr/0035).
     lock = yaml.safe_load((product.root / "semantics.lock.yaml").read_text())
     (profile,) = lock["resolved_product_closure"]["conformance_profiles"]
     assert profile["authority_status"] == "candidate_not_admitted"

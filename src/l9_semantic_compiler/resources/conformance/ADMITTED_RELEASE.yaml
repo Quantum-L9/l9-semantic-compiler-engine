@@ -41,3 +41,16 @@ schemas:
     source_path: semantics/fixture_ir.schema.yaml
     git_blob_sha1: 742fc013fb59279aff31c19c6bb5b071af0f04db
     digest: sha256:8d9443ba1222171c06464af7279081e19f79be5e0ce2e172e22c08e18dff4a14
+# The conformance profiles the release admits, each by the digest of its file (docs/adr/0035). They are the
+# `admitted_profiles` of its ledger, and product-lock refuses a ledger that does not hold exactly these.
+conformance_profiles:
+  source_path: semantics/projection_profiles.yaml
+  git_blob_sha1: ddd637333706538e4663119a28d45ce7d89ba604
+  admitted:
+    l9.fixture-profile/core@1: sha256:3d2cb01a2b872215a3e2298b4e3b3d7ae99ecf867d6486f5730a3f98aba2bb2f
+    l9.fixture-profile/authoritative-state-core@1: sha256:fc94cd8e4eb7e2df70b76855b8e8f6618e65f16e7c086dcce68f9d6d1cf2f4bf
+    l9.fixture-profile/authoritative-state-capability@1: sha256:b587bf15af621baaecc8e10be7efa58de781bafa36679a743287a05438a090e4
+    l9.fixture-profile/authoritative-state-runtime@1: sha256:a9ef89c0ab5e645dd8b965e43f0de613893404a5f9b99615983dfba1857f557e
+    l9.fixture-profile/authoritative-state-adapter@1: sha256:695340a81a5c5aeb86974140b1d0e87f76fde13147e20923215c12b0629d47a1
+    l9.fixture-profile/core@3: sha256:e19dbb8f855edcadc4969b15d075f821b569462f196bd46ac462f174345e4ca9
+    l9.fixture-profile/core@2: sha256:4a8bd5aaf45dad4c6edbda665ab196c2ae4e7ef8a1c435d6f55c0d0baceb68e3

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import ast
 import copy
+import functools
 import hashlib
 import os
 import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from dataclasses import field as dataclass_field
+from importlib import resources
 from pathlib import Path, PurePosixPath
 from typing import Any, TypeGuard
 
@@ -2247,8 +2249,10 @@ def _lock_coherence_problem(lock: dict) -> str | None:
 # ``resolved_product_closure.conformance_profiles``: the owning repository and revision, the class
 # the profile document itself declares, the materialized path (inside the lock directory) and the
 # raw-byte digest. The single ``conformance_profile`` binding stays the form for existing
-# single-profile locks, unchanged. A lock never admits a profile: every binding records
-# ``authority_status: candidate_not_admitted`` and any other value fails the coordinate check.
+# single-profile locks, unchanged. A lock never admits a profile. It says ``admitted`` only for one the
+# ledger of the pinned release holds under exactly that digest (docs/adr/0035), and ``candidate_not_admitted``
+# otherwise. The check does not believe it: a claim the release does not hold, or one in a lock of another
+# revision, fails the coordinate. A lock that says less than the ledger is still a lock.
 
 _CONFORMANCE_PROFILES_KEY = "conformance_profiles"
 _CONFORMANCE_OWNER_REPOSITORY = "Quantum-L9/l9-conformance"
@@ -2258,7 +2262,9 @@ _CONFORMANCE_PROFILE_CATALOG = "catalog/INDEX.yaml"
 # (l9_conformance/catalog/, from af00129). Exactly one must hold the catalog at the revision.
 _CONFORMANCE_CATALOG_ROOTS = ("", "l9_conformance/")
 _DERIVED_LOCK_PROFILE_DIR = "conformance"
-_PROFILE_AUTHORITY_STATUS = "candidate_not_admitted"
+_PROFILE_CANDIDATE = "candidate_not_admitted"
+_PROFILE_ADMITTED = "admitted"
+_PROFILE_LEDGER = "projection_profiles.yaml"
 _PROFILE_BINDING_KEYS = frozenset(
     {
         "semantic_ref",
@@ -2270,6 +2276,48 @@ _PROFILE_BINDING_KEYS = frozenset(
         "authority_status",
     }
 )
+
+
+@functools.cache
+def _admitted_profiles() -> tuple[str, Mapping[str, str]]:
+    """The git blob of the pinned release's profile ledger, and the digest it admits each profile at."""
+    record = yaml.safe_load(
+        (
+            resources.files("l9_semantic_compiler")
+            / "resources/conformance/ADMITTED_RELEASE.yaml"
+        ).read_bytes()
+    )
+    if record["source"]["revision"] != _CANONICAL_AUTHORITY_REVISION:
+        raise UnsatisfiedPrecondition(
+            "the recorded release is not the one this compiler is pinned to",
+            diagnostics={"recorded": record["source"]["revision"]},
+        )
+    ledger = record["conformance_profiles"]
+    return ledger["git_blob_sha1"], ledger["admitted"]
+
+
+def _profile_ledger(store: _GitObjectStore, tree: str) -> Mapping[str, str]:
+    """The profiles the ledger at *tree* admits, which are exactly those this compiler records."""
+    blob, admitted = _admitted_profiles()
+    raw = _canonical_blob(store, tree, _PROFILE_LEDGER)
+    if raw is None:
+        raise UnresolvedReference(
+            "conformance profile ledger absent at the authority revision",
+            diagnostics={"catalog": _PROFILE_LEDGER},
+        )
+    document = load_document_bytes(_PROFILE_LEDGER, raw).document
+    rows = document["source_classes"]["conformance_profiles"]["admitted_profiles"]
+    held = {row["id"]: row["digest"] for row in rows}
+    if _git_blob_sha(raw) != blob or held != admitted:
+        raise RevisionMismatch(
+            "the conformance profile ledger is not the one this compiler records",
+            diagnostics={"catalog": _PROFILE_LEDGER, "expected_blob_sha": blob},
+        )
+    return held
+
+
+def _profile_status(ref: str, digest_: str, admitted: Mapping[str, str]) -> str:
+    return _PROFILE_ADMITTED if admitted.get(ref) == digest_ else _PROFILE_CANDIDATE
 
 
 @dataclass(frozen=True)
@@ -2288,13 +2336,14 @@ def _profile_bindings(
     lock_root: Path,
     topology_profiles: Sequence[Any],
     topology_classes: Sequence[Any],
+    source_revision: str | None,
 ) -> _ProfileBindings:
     """Verify ``conformance_profiles`` coordinates and their materialized bytes.
 
     Coordinates are bound only when every entry has exactly the binding keys, the refs are unique
     and equal the topology's ``profile_refs``, the classes are unique and (when the topology
     declares ``required_classes``) equal them, every path stays inside the lock directory, and no
-    entry claims an authority the lock cannot grant. Artifacts are current only when every file
+    entry claims an admission the pinned release does not hold (*source_revision* is the lock's). Artifacts are current only when every file
     exists, its raw-byte digest equals the bound digest, and the document's own ``id`` and
     ``conformance_class`` equal the binding's.
     """
@@ -2306,6 +2355,11 @@ def _profile_bindings(
         and set(e) == _PROFILE_BINDING_KEYS
         and all(isinstance(e[k], str) and e[k].strip() for k in _PROFILE_BINDING_KEYS)
     ]
+    admitted = (
+        _admitted_profiles()[1]
+        if source_revision == _CANONICAL_AUTHORITY_REVISION
+        else {}
+    )
     refs = [e["semantic_ref"] for e in shaped]
     classes = [e["conformance_class"] for e in shaped]
     declared_classes = [c for c in topology_classes if isinstance(c, str)]
@@ -2321,7 +2375,14 @@ def _profile_bindings(
         and set(refs) == {r for r in topology_profiles if isinstance(r, str)}
         and len(set(classes)) == len(classes)
         and (not declared_classes or set(classes) == set(declared_classes))
-        and all(e["authority_status"] == _PROFILE_AUTHORITY_STATUS for e in shaped)
+        and all(
+            e["authority_status"]
+            in (
+                _PROFILE_CANDIDATE,
+                _profile_status(e["semantic_ref"], e["digest"], admitted),
+            )
+            for e in shaped
+        )
         and paths_inside
     )
     order = {c: i for i, c in enumerate(declared_classes)}
@@ -2357,7 +2418,10 @@ def _profile_bindings(
                 "owner_repository": entry["owner_repository"],
                 "owner_revision": entry["owner_revision"],
                 "profile_digest": observed,
-                "authority_status": _PROFILE_AUTHORITY_STATUS,
+                # Only what the check above accepted; anything else is no admission.
+                "authority_status": entry["authority_status"]
+                if coordinate_bound
+                else _PROFILE_CANDIDATE,
             }
         )
     return _ProfileBindings(
@@ -2375,6 +2439,7 @@ def _resolve_conformance_profiles(
     conformance_revision: str,
     lock_dir: Path,
     repo_root: Path,
+    admitted: Mapping[str, str],
 ) -> tuple[list[dict[str, Any]], dict[Path, bytes]]:
     """Each topology-declared profile, resolved from the owner's catalog at one commit.
 
@@ -2383,7 +2448,8 @@ def _resolve_conformance_profiles(
     object store at *conformance_revision* (every object verified against its own id). A profile
     resolves only when the catalog names it exactly once with a path and digest, the bytes at that
     path hash to that digest, and the document's ``id`` and ``conformance_class`` equal the
-    catalog's. Anything else is a typed failure and nothing is written.
+    catalog's. Anything else is a typed failure and nothing is written. *admitted* is what the
+    authority's ledger admits, by profile.
     """
     conformance = topology.get("conformance") if isinstance(topology, Mapping) else None
     conformance = conformance if isinstance(conformance, Mapping) else {}
@@ -2504,7 +2570,7 @@ def _resolve_conformance_profiles(
                 "owner_revision": conformance_revision,
                 "path": relative,
                 "digest": loaded.digest,
-                "authority_status": _PROFILE_AUTHORITY_STATUS,
+                "authority_status": _profile_status(ref, loaded.digest, admitted),
             }
         )
     classes = [b["conformance_class"] for b in bindings]
@@ -2803,6 +2869,7 @@ def generate_product_lock(
             conformance_revision=str(conformance_revision),
             lock_dir=lock_dir,
             repo_root=repo_root,
+            admitted=_profile_ledger(store, tree),
         )
     sources = {}
     for output, raw in profile_outputs.items():
@@ -2982,6 +3049,7 @@ def _derived_profile_failures(lock: dict, lock_dir: Path, topology_path) -> list
         lock_root=lock_dir,
         topology_profiles=conformance.get("profile_refs") or [],
         topology_classes=conformance.get("required_classes") or [],
+        source_revision=_lock_source_revision(lock),
     )
     failures = []
     if not checked.coordinate_bound:
@@ -3500,6 +3568,7 @@ def compile_product(
             lock_root=lock_root,
             topology_profiles=topology_profiles,
             topology_classes=topology_classes,
+            source_revision=_lock_source_revision(lock),
         )
         if profiles_declared
         else None

@@ -3,7 +3,7 @@ campaign: SCE-FULL-PRODUCT-REALIZATION-01
 as_of: 2026-12-30
 coordinates:
   admitted_foundation: Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff
-  advertising_bot: Quantum-L9/l9-wip@215f83eda5b9d8e0440aac5a623aad3dbe43b9af (branch nodes), and l9-wip#66 at dfb39278
+  advertising_bot: Quantum-L9/l9-wip@215f83eda5b9d8e0440aac5a623aad3dbe43b9af (branch nodes), and l9-wip#66, merged as 36e5102f
   l9_conformance: Quantum-L9/l9-conformance@26b2621 (main, records v3.67.1; the last release is v0.4.0)
 # covered_by_admitted, covered_by_candidate: whether v3.67.1, or an open proposal, already gives what is missing.
 closed:
@@ -71,10 +71,10 @@ open:
   evidence: "l9-conformance main 26b2621 judges the core's closure at v3.67.1: 124 of 124 cases and 32 of 32 obligations pass (l9-wip#66, evidence/conformance-receipt.json). The grade stays candidate_authority_rehearsal, because the core binds no profile."
   root_cause: l9.fixture-profile/core@2 is admitted since v3.67.1, and the core does not bind it yet
   inspected: [l9_conformance/composed/authority.py, l9_conformance/receipt.py, projection_profiles.yaml]
-  owner: Advertising-Bot, and this compiler for the profile's status
+  owner: Advertising-Bot
   covered_by_admitted: "core@2, in v3.67.1"
   covered_by_candidate: false
-  minimum_change: Read the profile's status from the ledger in product-lock, and bind the profile in the core. A released l9-conformance has to record v3.67.1.
+  minimum_change: "Bind the profile in the core. product-lock states its ledger status (docs/adr/0035). In a scratch copy bound to core@2 the receipt is canonical and birth_passable, with both extra obligations qualified and nothing open. A released l9-conformance has to record v3.67.1."
   unlocks: A receipt a birth can use
   accepted_when: The receipt of the unchanged core has an admitted authority and birth_passable is judged on obligations
 - id: SCE-FPR-B22

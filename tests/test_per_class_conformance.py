@@ -4,7 +4,8 @@ A node with several conformance classes (State: core, capability, runtime, adapt
 fixture profile per class and one fixture-case set per class. The lock binds one coordinate per
 profile ref (``resolved_product_closure.conformance_profiles``); rehearsal and the birth closure
 combine the sets deterministically into one fixture IR / conformance IR and record each set,
-digest-bound, under ``fixture_case_sets``. Profiles stay ``candidate_not_admitted``.
+digest-bound, under ``fixture_case_sets``. These profiles stay ``candidate_not_admitted``: the ledger
+admits their ids under other bytes (``tests/test_profile_ledger.py``).
 
 Evidence: the four candidate authoritative-state profiles of Quantum-L9/l9-conformance@e273995
 (``tests/specimens/l9-conformance-e273995``) and the A10 State specimen, overlaid on temporary
