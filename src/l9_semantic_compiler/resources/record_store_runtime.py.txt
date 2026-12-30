@@ -18,6 +18,7 @@ edit: regenerate.
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -154,7 +155,7 @@ class Database:
 
 
 class Transaction:
-    """One transaction under the row security of its scope. A function of the product gets it only to read."""
+    """One transaction under the row security of its scope."""
 
     def __init__(self, connection: Any) -> None:
         self._connection = connection
@@ -167,11 +168,15 @@ class Transaction:
         self.now = row["now"] if row else 0
 
     @asynccontextmanager
-    async def only_reading(self) -> AsyncIterator[None]:
+    async def only_reading(self) -> AsyncIterator[Reader]:
         """Until it ends the database refuses every write, and nothing that was done in it stays."""
-        async with self._connection.transaction(force_rollback=True):
-            await self.execute("SET LOCAL transaction_read_only = on")
-            yield
+        reader = Reader(self)
+        try:
+            async with self._connection.transaction(force_rollback=True):
+                await self.execute("SET LOCAL transaction_read_only = on")
+                yield reader
+        finally:
+            reader.close()
 
     async def execute(self, statement: str, values: Any = ()) -> int:
         cursor = await self._connection.execute(statement, values)
@@ -182,6 +187,28 @@ class Transaction:
         cursor = await self._connection.execute(statement, values)
         rows: list[dict[str, Any]] = await cursor.fetchall()
         return rows
+
+    async def fetch_one(self, statement: str, values: Any = ()) -> dict[str, Any] | None:
+        rows = await self.fetch(statement, values)
+        return rows[0] if rows else None
+
+
+class Reader:
+    """What a function of the product gets of the transaction: single queries, until its operation goes on."""
+
+    def __init__(self, transaction: Transaction) -> None:
+        self._transaction: Transaction | None = transaction
+        self.now = transaction.now
+
+    def close(self) -> None:
+        self._transaction = None
+
+    async def fetch(self, statement: str, values: Any = ()) -> list[dict[str, Any]]:
+        if self._transaction is None:
+            raise RuntimeError("the operation this function was asked for has gone on")
+        if ";" in statement or statement.split(None, 1)[0].upper() not in ("SELECT", "WITH"):
+            raise ValueError("a function of the product reads with one SELECT")
+        return await self._transaction.fetch(statement, values)
 
     async def fetch_one(self, statement: str, values: Any = ()) -> dict[str, Any] | None:
         rows = await self.fetch(statement, values)
@@ -381,10 +408,13 @@ class Store:
         return True
 
     async def _ask(self, tx: Transaction, call: _Call, queries: Mapping[str, Any]) -> None:
-        for name, function in queries.items():
-            call.answers[name] = await function(
-                tx, call.parameters, call.rows, call.written, self.settings
-            )
+        """The answers of the product's functions. They get copies, so their answer is all they can change."""
+        if not queries:
+            return
+        async with tx.only_reading() as reader:
+            for name, function in queries.items():
+                given = (call.parameters, call.rows, call.written, self.settings)
+                call.answers[name] = await function(reader, *copy.deepcopy(given))
 
     async def _read(self, plan: Mapping[str, Any], parameters: Mapping[str, Any]) -> Answer:
         call = _Call(self, parameters)
@@ -475,10 +505,8 @@ class Store:
             stored, expected = call.value(of), call.parameters.get(parameter, _ABSENT)
             if _known(stored) != _known(expected) or (_known(stored) and stored != expected):
                 raise _NotCommitted
-        if plan["queries"]:
-            async with tx.only_reading():
-                await self._ask(tx, call, plan["queries"])
-        before = {a: dict(call.absent[a] if row is None else row) for a, row in call.rows.items()}
+        await self._ask(tx, call, plan["queries"])
+        before = dict(call.rows)
         changed = False
         for alias, statement, columns, needs_row, watched in plan["writes"]:
             values = [call.value(of) for of, _ in columns]
@@ -486,8 +514,10 @@ class Store:
             count = await tx.execute(statement, stored)
             if needs_row and count != 1:
                 raise _NotCommitted
+            row = before.get(alias)
+            # A first row is a change even with the values that stand for a missing one: it exists now.
             changed = changed or any(
-                before[alias].get(name) != (None if values[at] is _ABSENT else values[at])
+                row is None or row[name] != (None if values[at] is _ABSENT else values[at])
                 for name, at in watched
             )
         for statement, always in plan["counters"]:

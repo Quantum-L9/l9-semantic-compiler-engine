@@ -249,11 +249,11 @@ QUERIES = '''\
 from collections.abc import Mapping
 from typing import Any
 
-from .record_store_runtime import Transaction
+from .record_store_runtime import Reader
 
 
 async def totals(
-    tx: Transaction, parameters: Mapping[str, Any], rows: Any, writes: Any, settings: Any
+    tx: Reader, parameters: Mapping[str, Any], rows: Any, writes: Any, settings: Any
 ) -> dict[str, int]:
     found = await tx.fetch_one('SELECT count(*) AS entries FROM example_register.entry WHERE scope = %s', [parameters["tenant_ref"]])
     return {"entries": found["entries"] if found else 0}

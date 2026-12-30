@@ -31,8 +31,8 @@ the adapter stays bound product source, and only this compiler reads the declara
    lists each realization, its document, its files and the functions the product still owns.
 3. **`l9.record-store/v1`** names the key and the revision of each record, and where a field of a read comes from: a record, a
    parameter, the clock, a setting, or a plain combination of them. The commit protocol is not declared, because the port
-   contract states it. A field that is none of these is a named function of the product. It only
-   reads, and the database refuses a write of it, because the port contract states every record a commit writes. What it
+   contract states it. A field that is none of these is a named function of the product. It only reads, because the port contract states every record a commit writes: it gets copies and single queries, in a read-only
+   part of the transaction that is rolled back. That stops a mistake, not a product that means to break its own store. What it
    computes can be written into such a record. The manifest lists it, so nothing is handed over silently. A setting states its form: a sort, one of
    some texts, or an integer that is not below one, and a store does not start with another value. A declaration is refused when
    its condition would
@@ -40,7 +40,9 @@ the adapter stays bound product source, and only this compiler reads the declara
 4. **PostgreSQL, by the facts of `l9.binding/provider/postgresql@1`.** One transaction for a commit, under the lock of its
    scope. Identity first, then the conditions, then the writes, the revisions and the kept answer. A read sees one moment.
    The clock is the database's. A commit that reads a row every scope shares keeps it from changing until it ends. Only a
-   commit declared `in_shared_scope` writes such rows, and the manifest names those. A record that is kept `once` keeps
+   commit declared `in_shared_scope` writes such rows, and the manifest names those. A first row counts as a
+   change for `raises_when_changed`, whatever its values, because a read can ask whether it is there. A record that is kept
+   `once` keeps
    its first version, so a record that a port contract writes cannot be one.
 5. **An answer is one the port contract has.** `not_committed` only after a certain rollback. A connection lost while it
    commits raises, and the behavior answers with its outcome of class `unknown`; the repeat decides.

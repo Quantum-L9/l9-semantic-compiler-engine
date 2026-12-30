@@ -314,7 +314,8 @@ async def only_a_named_commit_writes_the_shared_scope(c: Client) -> None:
 
 @check
 async def a_function_of_the_product_only_reads(c: Client) -> None:
-    plan, asked = register_store._COMMIT_ENTRY, []
+    plan, asked, kept = register_store._COMMIT_ENTRY, [], []
+    count = "SELECT count(*) AS n FROM example_register.entry"
 
     async def reads(
         tx: Any, parameters: Any, rows: Any, writes: Any, settings: Any
@@ -322,29 +323,88 @@ async def a_function_of_the_product_only_reads(c: Client) -> None:
         asked.append(
             (parameters["name"], writes["entry"]["text"], settings["fresh_seconds"])
         )
-        return await tx.fetch_one("SELECT count(*) AS n FROM example_register.entry")
+        kept.append(tx)
+        # What it was given is its own: altering it changes neither what is kept nor what counts as a change.
+        parameters["name"] = writes["entry"]["text"] = settings["mode"] = "altered"
+        if rows["entry"]:
+            rows["entry"]["text"] = "b"
+        return await tx.fetch_one(count)
 
-    async def writes(tx: Any, *_: Any) -> Any:
-        return await tx.fetch(
-            "UPDATE example_register.entry SET text = 'by the way' RETURNING name"
+    refused = {
+        "UPDATE example_register.entry SET text = 'by the way'": ValueError,
+        f"{count}; {count}": ValueError,
+        "WITH w AS (UPDATE example_register.entry SET text = 'by the way' RETURNING 1)"
+        " SELECT * FROM w": psycopg.errors.ReadOnlySqlTransaction,
+    }
+
+    async def raised() -> int:
+        return int(
+            (
+                await sql(
+                    "SELECT revision FROM example_register.ledger WHERE scope = 't3'"
+                )
+            )[0][0]
         )
 
     try:
         plan["queries"] = {"reads": reads}
-        assert await commit(_store(c), "function", "a") == "committed"
-        assert asked == [("function", "a", 60)], asked
-        plan["queries"] = {"writes": writes}
+        assert await commit(_store(c), "function", "a", "t3") == "committed"
+        before = await raised()
+        said = await commit(_store(c), "function", "b", "t3", expected=1)
+        assert said == "committed" and await raised() == before + 1, (
+            "a change was hidden"
+        )
+        assert asked == [("function", "a", 60), ("function", "b", 60)], asked
+        assert _store(c).settings["mode"] == "open"
+        found = await sql(
+            "SELECT name, text FROM example_register.entry WHERE scope = 't3' AND name = 'function'"
+        )
+        assert found == [("function", "b")], found
         try:
-            said = await commit(_store(c), "function-2", "a")
-        except psycopg.errors.ReadOnlySqlTransaction:
-            said = None
-        assert said is None, "the database refuses it, and nobody is told it was kept"
+            await kept[0].fetch(count)
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError("a function read on after its operation")
+        for statement, problem in refused.items():
+
+            async def writes(tx: Any, *_: Any, statement: str = statement) -> Any:
+                return await tx.fetch(statement)
+
+            plan["queries"] = {"writes": writes}
+            try:
+                said = await commit(_store(c), "function-2", "a", "t3")
+            except problem:
+                said = "refused"
+            assert said == "refused", (statement, said)
     finally:
         plan["queries"] = {}
     found = await sql(
         "SELECT name FROM example_register.entry WHERE text = 'by the way' OR name = 'function-2'"
     )
     assert found == [], found
+
+
+@check
+async def a_first_row_is_a_change_even_with_default_values(c: Client) -> None:
+    (absent,) = [
+        row[4] for row in register_store._COMMIT_ENTRY["rows"] if row[0] == "entry"
+    ]
+    revision = "SELECT revision FROM example_register.ledger WHERE scope = 't3'"
+    before = await sql(revision)
+    absent["text"] = "the default"
+    try:
+        assert await commit(_store(c), "defaults", "the default", "t3") == "committed"
+        assert await sql(revision) == [(before[0][0] + 1,)], (
+            "who asks whether it exists was not told"
+        )
+        assert (
+            await commit(_store(c), "defaults", "the default", "t3", expected=1)
+            == "committed"
+        )
+        assert await sql(revision) == [(before[0][0] + 1,)]
+    finally:
+        del absent["text"]
 
 
 @check
