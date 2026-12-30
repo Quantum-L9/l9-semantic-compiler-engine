@@ -3,8 +3,9 @@ campaign: SCE-FULL-PRODUCT-REALIZATION-01
 as_of: 2026-12-30
 coordinates:
   admitted_foundation: Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff
-  advertising_bot: Quantum-L9/l9-wip@215f83eda5b9d8e0440aac5a623aad3dbe43b9af (branch nodes), and l9-wip#66, merged as 36e5102f
-  l9_conformance: Quantum-L9/l9-conformance@26b2621 (main, records v3.67.1; the last release is v0.4.0)
+  advertising_bot: Quantum-L9/l9-wip@215f83eda5b9d8e0440aac5a623aad3dbe43b9af (branch nodes), then l9-wip#66, #67 and #68, merged as 49371a3b, and #71, open
+  l9_conformance: Quantum-L9/l9-conformance@d3d06f32 (v0.5.0, records v3.67.1)
+  semantic_compiler: v0.26.0 (e50edfc1)
 # covered_by_admitted, covered_by_candidate: whether v3.67.1, or an open proposal, already gives what is missing.
 closed:
 - {id: SCE-FPR-B01, by: "v3.63.0 to v3.67.1 are admitted; docs/adr/0021, 0022, 0026, 0028 and 0033"}
@@ -20,10 +21,11 @@ closed:
 - {id: SCE-FPR-B12, by: "l9-deploy#239 (91104d0f) anchors 46 patterns; the pin moved there, docs/adr/0009 amendment of 2026-12-27"}
 - {id: SCE-FPR-B13, by: "Accepted by design (docs/adr/0008)"}
 - {id: SCE-FPR-B18, by: "SEO-Bot publishes landing_release:1.0 and paid_signal:1.0 on its main (contracts/advertising, unchanged at e833034e). l9-wip#59 names both in relationships.products and pins their sha256. SEO-Bot answers only once it is released and an operator has issued the key."}
-- {id: SCE-FPR-B19, by: "birth-closure writes closure v3 with subject.kind service (docs/adr/0032). The runner executes a synthetic composed service and refuses it with another package. Advertising-Bot's 44 witnesses are no case table; a product now declares its witness module (SCE-FPR-B23)."}
+- {id: SCE-FPR-B19, by: "birth-closure writes closure v3 with subject.kind service (docs/adr/0032). The runner executes a synthetic composed service and refuses it with another package. Advertising-Bot's witnesses are no case table; a product now declares its witness module (SCE-FPR-B23)."}
 - {id: SCE-FPR-B20, by: "Exposure is read from the kind (docs/adr/0032). A service with an inbound adapter gets its closure; a dependency with one is still refused."}
 - {id: SCE-FPR-B21, by: "l9-ci-core#806 (c7325055) accepts the kind, and Core's own pin has passed it (1f2873c9). The metadata resolver at that pin accepts product_kind service."}
-- {id: SCE-FPR-B23, by: "repository_structure.conformance_witnesses names the module and the registry, a field this compiler reads (docs/adr/0034). birth-closure writes the local-witness/v1 suite and the runner executes it, on a synthetic service. Advertising-Bot does not declare it yet. What the Foundation cannot state is in FOUNDATION-REQUEST-WITNESS.md."}
+- {id: SCE-FPR-B23, by: "repository_structure.conformance_witnesses names the module and the registry, a field this compiler reads (docs/adr/0034). birth-closure writes the local-witness/v1 suite and the runner executes it, on a synthetic service. Advertising-Bot declares it since l9-wip#68, and the runner executes its witnesses. What the Foundation cannot state is in FOUNDATION-REQUEST-WITNESS.md."}
+- {id: SCE-FPR-B09, by: "The core binds l9.fixture-profile/core@2 since l9-wip#67. Compiled with v0.26.0 and judged by l9-conformance v0.5.0 its receipt is canonical and birth_passable, 124 of 124 cases, both obligations of the profile qualified (l9-wip#71). The receipt admits nothing."}
 open:
 - id: SCE-FPR-B14
   class: PRODUCT_SPECIFICATION_GAP
@@ -50,7 +52,7 @@ open:
   covered_by_candidate: false
   minimum_change: One adapter for each port
   unlocks: A service that runs outside a test
-  accepted_when: The 44 witnesses pass on the real ledger, and the waiting requirements are shown
+  accepted_when: The 46 witnesses pass on the real ledger, and the waiting requirements are shown
 - id: SCE-FPR-B17
   class: TARGET_BINDING_GAP
   title: The ledger names no provider
@@ -64,19 +66,6 @@ open:
   minimum_change: "Judge the ledger's needs with the binding, once the product names PostgreSQL"
   unlocks: The compiler can judge the ledger's needs before it is written
   accepted_when: provider_compatible is decided for the ledger port
-- id: SCE-FPR-B09
-  class: CONFORMANCE_GAP
-  title: No conformance receipt of the core can be birth_passable
-  failed_stage: l9-conformance, evidence grade
-  evidence: "l9-conformance main 26b2621 judges the core's closure at v3.67.1: 124 of 124 cases and 32 of 32 obligations pass (l9-wip#66, evidence/conformance-receipt.json). The grade stays candidate_authority_rehearsal, because the core binds no profile."
-  root_cause: l9.fixture-profile/core@2 is admitted since v3.67.1, and the core does not bind it yet
-  inspected: [l9_conformance/composed/authority.py, l9_conformance/receipt.py, projection_profiles.yaml]
-  owner: Advertising-Bot
-  covered_by_admitted: "core@2, in v3.67.1"
-  covered_by_candidate: false
-  minimum_change: "Bind the profile in the core. product-lock states its ledger status (docs/adr/0035). In a scratch copy bound to core@2 the receipt is canonical and birth_passable, with both extra obligations qualified and nothing open. A released l9-conformance has to record v3.67.1."
-  unlocks: A receipt a birth can use
-  accepted_when: The receipt of the unchanged core has an admitted authority and birth_passable is judged on obligations
 - id: SCE-FPR-B22
   class: AUTHORITY_ADMISSION_PENDING
   title: Neither product is admitted
