@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.27.0 - 2026-12-30
+
+Release notes: `docs/release/v0.27.0/RELEASE-NOTES.md`.
+
+Authority revision: `Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff`
+
+This is a minor release. The authority pin does not move. A service no longer needs handwritten storage, tenant separation
+or sign-in: it declares them, and the compiler writes the adapters. Its deploy files are written too.
+
+Consumer-visible changes:
+
+- `port-realize [--check]` writes an outbound adapter from a declaration that RepositorySpec `port_realizations` lists
+  (#272, ADR-0036). A product that lists none compiles as before.
+  - `l9.record-store/v1`: records, keys, revisions and conditions. The commit protocol comes from the port contract.
+    PostgreSQL keeps tenants apart by forced row security. `python -m <package>.<module>` prints the schema.
+  - A store with a `credential`: the caller is the verified subject of a signed access token of one configured issuer.
+  - `l9.unbound-port/v1`: a port without a provider yet. The service starts, and a call to it is answered as unavailable.
+  - `package-build` refuses an adapter whose bytes are not what its declaration generates.
+- A field that cannot be declared is a named function of the product. It only reads: it gets copies and single queries
+  (#274). The package manifest lists it, and says what the identity of each commit counts within.
+- `birth-closure` writes the Dockerfile and `.l9/deployment.yaml` of a service into its `birth-package/`, by the
+  emitters a Gate node already uses (#273, ADR-0037). What is not declared is a typed Unknown.
+- The generated service logs why it did not start (#272).
+
 ## 0.26.0 - 2026-12-30
 
 Release notes: `docs/release/v0.26.0/RELEASE-NOTES.md`.
