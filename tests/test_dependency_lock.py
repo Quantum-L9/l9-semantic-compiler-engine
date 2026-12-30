@@ -186,8 +186,19 @@ def test_requirements_txt_is_the_export_of_the_lock() -> None:
         elif "--hash=" in line:
             exported[name][1].add(line.split("--hash=", 1)[1].rstrip(" \\"))
     packages = _packages()
-    # Runtime and the solver extra; the dev extra (setuptools) is not exported.
-    assert set(exported) == set(packages) - {PROJECT, "setuptools"}, sorted(exported)
+    # Runtime and the solver extra; neither the dev extra nor a dependency group is exported.
+    root = packages[PROJECT]
+    pending = [
+        *root["dependencies"],
+        *root["optional-dependencies"]["solver"],
+    ]
+    reached: set[str] = set()
+    while pending:
+        edge = canonicalize_name(pending.pop()["name"])
+        if edge not in reached:
+            reached.add(edge)
+            pending += packages[edge].get("dependencies", [])
+    assert set(exported) == reached, sorted(exported)
     for name, (version, hashes) in exported.items():
         package = packages[name]
         locked = {dist["hash"] for dist in package["wheels"]}
