@@ -40,6 +40,8 @@ birth requirements. This is the second departure of a closure without a driver, 
 
 - The runner executes the witnesses of a synthetic composed service and reports one that does not hold as failed
   (`tests/test_witness_suite.py`).
+- A product that declares no suite gets the closure it had: a synthetic dependency and service, built before and after,
+  do not differ in one of 64 files.
 - A registered witness no law cites is bound and does not run. The birth requirements name it.
 - A Node and a build under a pending binding cannot declare a suite; both are refused.
 - Running cases and witnesses in one closure needs a change in l9-conformance.
