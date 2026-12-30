@@ -89,7 +89,7 @@ The v3.63.0 pin (`docs/adr/0021`) re-recorded `semantics.lock.yaml` and `product
 `Quantum-L9/.github@1a98aa83`: only revision fields, re-vendored catalog digests and digests derived from them.
 The three IR documents are byte-identical. The v3.64.0 pin (`docs/adr/0022`) re-recorded the same two at `bd9cf664`
 with the same result, and so did the v3.66.0 pin (`docs/adr/0026`) at
-`6f4ab2cf` and the v3.67.0 pin (`docs/adr/0028`) at `4926bd02`.
+`6f4ab2cf`, the v3.67.0 pin (`docs/adr/0028`) at `4926bd02` and the v3.67.1 pin (`docs/adr/0033`) at `d0078430`.
 
 The test regenerates everything from the source files; it does not read `compiled/`. The directory
 is kept so the compiled node can be inspected without running the compiler.

@@ -46,7 +46,7 @@ _SPEC = importlib.util.spec_from_file_location(
 runner_workdir = importlib.util.module_from_spec(_SPEC)  # type: ignore[arg-type]
 _SPEC.loader.exec_module(runner_workdir)  # type: ignore[union-attr]
 
-_RELEASE = "v3.67.0"
+_RELEASE = "v3.67.1"
 
 # The runner's own entry point for a work directory, against a catalog this test supplies.
 _RUN = """

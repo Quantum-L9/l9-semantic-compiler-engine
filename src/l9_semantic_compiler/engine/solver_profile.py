@@ -42,11 +42,11 @@ COMPILATION_PROFILES = "compilation_profiles.yaml"
 SOLVER_CATALOG = "solver_catalog.yaml"
 PRODUCT_BUILD_PROFILE = "l9.compilation/product-build@1"
 
-# Byte pins of the two catalogs at the Foundation revision this engine admits (4926bd02, v3.67.0).
+# Byte pins of the two catalogs at the Foundation revision this engine admits (d0078430, v3.67.1).
 # Same shape as PATTERN_DERIVATION_CATALOG_PINS: artifact id, git blob sha, semantic digest, sha256 of
 # the raw bytes. A lock coherent at a replay revision loads the bytes that revision had: these, or the
 # ones SOLVER_PROFILE_REPLAY_CATALOG_PINS names for it.
-SOLVER_PROFILE_AUTHORITY_REVISION = "4926bd02f15716e07e472630a59b0eded081c198"
+SOLVER_PROFILE_AUTHORITY_REVISION = "d00784301547a2e3fd97ff2fbb36b22093d7deff"
 SOLVER_PROFILE_REPLAY_REVISIONS = frozenset(
     {
         "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
@@ -54,6 +54,7 @@ SOLVER_PROFILE_REPLAY_REVISIONS = frozenset(
         "1a98aa83a5c71492ea8a5746ebea63de0495783b",
         "bd9cf6641f8cd11837c5abce220381539e862227",
         "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+        "4926bd02f15716e07e472630a59b0eded081c198",
     }
 )
 SOLVER_PROFILE_CATALOG_PINS: dict[str, tuple[str, str, str, str]] = {

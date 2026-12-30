@@ -2,7 +2,7 @@
 
 Fixtures ``tests/fixtures/solver_profile/*.yaml`` are byte-exact copies of
 ``Quantum-L9/.github`` ``semantics/compilation_profiles.yaml`` and ``semantics/solver_catalog.yaml``
-at the current pin 4926bd02 (blobs 514c816b and f6cb6670); the pins are checked below. The bytes the
+at the current pin d0078430 (blobs 514c816b and f6cb6670); the pins are checked below. The bytes the
 first three replay revisions share are under ``authority/replay/1a98aa83``, those of bd9cf664 under its own.
 """
 
@@ -163,6 +163,7 @@ def test_the_catalog_pin_revision_follows_the_canonical_pin_and_the_prior_pin_re
     earlier bytes and only those. Its stage solvers are the same.
     v3.66.0 pin (docs/adr/0026): 6f4ab2cf changes it again, with the same stage solvers.
     v3.67.0 pin (docs/adr/0028): 4926bd02 changes neither, so a 6f4ab2cf lock replays the current bytes.
+    v3.67.1 pin (docs/adr/0033): d0078430 changes no catalog, so neither does a 4926bd02 lock.
 
     The revision the pins are bound at moved with the canonical pin; a lock coherent at the prior
     pin still loads its own bytes as a historical replay, and no other revision does.
@@ -182,10 +183,14 @@ def test_the_catalog_pin_revision_follows_the_canonical_pin_and_the_prior_pin_re
         "1a98aa83a5c71492ea8a5746ebea63de0495783b",
         "bd9cf6641f8cd11837c5abce220381539e862227",
         "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+        "4926bd02f15716e07e472630a59b0eded081c198",
     }
     assert SOLVER_PROFILE_REPLAY_REVISIONS <= set(_HISTORICAL_REPLAY_CATALOG_PINS)
     current = load_pinned_catalogs(_lock_for(tmp_path), tmp_path)
-    unchanged = {"6f4ab2cfd6956353335612ba3ede6789233ff58d"}
+    unchanged = {
+        "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+        "4926bd02f15716e07e472630a59b0eded081c198",
+    }
     for revision in SOLVER_PROFILE_REPLAY_REVISIONS - unchanged:
         own = revision.startswith("bd9cf664")
         _, blob_sha, semantic_digest, sha256 = (

@@ -33,3 +33,4 @@
 | [0030](0030-the-http-service-binding.md) | The HTTP service binding and ImplementationIR v4 | Proposed |
 | [0031](0031-generated-outbound-adapters.md) | An outbound adapter generated from a composition | Proposed |
 | [0032](0032-the-conformance-closure-of-a-service.md) | The conformance closure of a service | Proposed |
+| [0033](0033-authority-pin-v3.67.1.md) | Authority pin at Semantic Foundation v3.67.1 | Proposed |

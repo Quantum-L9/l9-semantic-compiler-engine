@@ -19,15 +19,15 @@ successor_of: l9.binding/conformance-closure@2
 authority_status: admitted
 source:
   repository: Quantum-L9/.github
-  revision: 4926bd02f15716e07e472630a59b0eded081c198
-  release: v3.67.0
+  revision: d00784301547a2e3fd97ff2fbb36b22093d7deff
+  release: v3.67.1
   release_status: ADMITTED
   decision_record:
-    path: docs/semantic-foundation/v3.67.0/admission-decision.json
-    sha256: sha256:508247704d07f6fa344e9a77a4b7be32de7567809ab82d5f34098a916a6095e9
+    path: docs/semantic-foundation/v3.67.1/admission-decision.json
+    sha256: sha256:4eb844860b77c6a18b623d85366b4e7b463eb81c5f10a73d9e7e16e458969574
   release_hashes:
-    path: docs/semantic-foundation/v3.67.0/HASHES.sha256
-    sha256: sha256:a8d6fa48dc2b31988003aee4b6e4d18584bd8eecc953438216aff99cbf3a792a
+    path: docs/semantic-foundation/v3.67.1/HASHES.sha256
+    sha256: sha256:a5ba982287b8538783ab8810bff6eba5d4576345ffed334f4a9e9494ecdc6d59
 schemas:
   conformance_ir:
     ref: l9.conformance-ir/v1

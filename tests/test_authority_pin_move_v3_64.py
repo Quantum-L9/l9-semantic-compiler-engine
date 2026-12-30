@@ -58,6 +58,7 @@ from l9_semantic_compiler.product.compiler import (
 
 _PIN = "bd9cf6641f8cd11837c5abce220381539e862227"
 _V3_66 = "6f4ab2cfd6956353335612ba3ede6789233ff58d"
+_V3_67 = "4926bd02f15716e07e472630a59b0eded081c198"
 _SIGNED_SEMANTICS_TREE = "c9961be4ea9aadf65636058b4d1e2c57b3e62add"
 _ADMITTED = Path("authority/admitted/.github")
 _V3_66_OVERRIDES = {
@@ -263,7 +264,7 @@ def test_a_changed_catalog_only_gains_entries(name, section, added):
 
 def test_no_replay_revision_resolves_a_contract_first_pinned_here():
     for revision, unpinned in _REPLAY_UNPINNED_CATALOGS.items():
-        if revision == _V3_66:
+        if revision in (_V3_66, _V3_67):
             continue
         if revision == _PIN:
             assert unpinned == _FIRST_PINNED_BY_ADR_0026
