@@ -445,6 +445,12 @@ class Store:
         scope: str,
         identity: str,
     ) -> Answer:
+        if scope == self.SHARED_SCOPE:
+            # Long enough for the server to end a silent session that holds a lock on it.
+            await tx.execute(
+                "SELECT set_config('lock_timeout', %s, true)",
+                [str(self._database.shared_lock_milliseconds)],
+            )
         await tx.execute(
             f'INSERT INTO "{self.SCHEMA}".l9_scope VALUES (%s) ON CONFLICT DO NOTHING',
             [scope],
@@ -454,12 +460,6 @@ class Store:
             [scope],
         )
         # After the lock of the own scope, so that a commit that only waits for its turn holds up nobody.
-        if scope == self.SHARED_SCOPE:
-            # Long enough for the server to end a silent session that holds it.
-            await tx.execute(
-                "SELECT set_config('lock_timeout', %s, true)",
-                [str(self._database.shared_lock_milliseconds)],
-            )
         if scope == self.SHARED_SCOPE or plan["reads_shared"]:
             how = "" if scope == self.SHARED_SCOPE else "_shared"
             await tx.fetch(

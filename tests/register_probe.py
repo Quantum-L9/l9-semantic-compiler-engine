@@ -359,17 +359,17 @@ async def nobody_keeps_the_shared_scope_from_being_written(c: Client) -> None:
             assert time.monotonic() - begun < 1
         assert await waits == "committed"
         # A process that froze in the middle of a commit is ended by the server, and the write waits for that.
-        try:
-            async with stuck.transaction():
-                await stuck.execute(
-                    "SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))",
-                    ["example_register.everyone"],
-                )
-                said = await commit(store, "for-all-2", "a", "everyone")
-                assert said == "committed", said
-        except psycopg.Error:
-            return
-        raise AssertionError("the silent session was not ended")
+        shared = "SELECT pg_advisory_xact_lock_shared(hashtextextended('example_register.everyone', 0))"
+        own = "SELECT 1 FROM example_register.l9_scope WHERE scope = 'everyone' FOR UPDATE"
+        for held in (shared, own):
+            frozen = await psycopg.AsyncConnection.connect(SERVICE, autocommit=True)
+            await frozen.execute("SET idle_in_transaction_session_timeout = '5s'")
+            await frozen.execute("BEGIN")
+            await frozen.execute("SELECT set_config('l9.scope', 'everyone', true)")
+            await frozen.execute(held)
+            said = await commit(store, secrets.token_hex(4), "a", "everyone")
+            await frozen.close()
+            assert said == "committed", (held, said)
 
 
 @check
