@@ -138,6 +138,8 @@ REPO_TEST_SLOW += tests/test_pattern_derivation_lock.py
 REPO_TEST_SLOW += tests/test_payload_validation_protocol.py
 # Expense, 16.8 s: end-to-end product: per-class conformance profiles and fixture cases.
 REPO_TEST_SLOW += tests/test_per_class_conformance.py
+# Expense, 14 s: a lock derived per ledger case, with the exact ledger of the pinned release.
+REPO_TEST_SLOW += tests/test_profile_ledger.py
 # Expense, 68.8 s: end-to-end product: the full product build suite.
 REPO_TEST_SLOW += tests/test_product.py
 # Expense, 62.7 s: end-to-end product: the projection suite.

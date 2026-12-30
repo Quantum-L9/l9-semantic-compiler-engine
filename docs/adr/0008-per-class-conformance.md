@@ -122,3 +122,8 @@ carries no new key.
 - Residual: there is no per-obligation class field inside the conformance IR. Its candidate schema
   is bound byte-exact (`l9.binding/conformance-closure@1`), so the class mapping lives in the
   closure.
+
+## Amendment, 2026-12-30
+
+`authority_status` is no longer always `candidate_not_admitted`. A lock says `admitted` for a profile that the pinned
+release's ledger holds under exactly its digest ([ADR-0035](0035-profile-status-from-the-ledger.md)).

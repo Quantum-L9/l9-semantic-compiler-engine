@@ -2759,6 +2759,11 @@ _STATE_CATALOGS = (
 )
 
 
+# The conformance profile ledger at the pin: read by product-lock, bound by no lock.
+_PROFILE_LEDGER = Path(__file__).parent / "fixtures/authority/projection_profiles.yaml"
+_PROFILE_LEDGER_BLOB = "ddd637333706538e4663119a28d45ce7d89ba604"
+
+
 def _canonical_authority_store(tmp_path, omit=(), forge=None, corrupt=()):
     """A git object store holding the real objects of Quantum-L9/.github@_CANONICAL_AUTHORITY_REVISION.
 
@@ -2816,6 +2821,11 @@ def _canonical_authority_store(tmp_path, omit=(), forge=None, corrupt=()):
             put(blob, b"not a zlib stream")
             continue
         put(blob, zlib.compress(b"blob %d\0" % len(raw) + raw))
+    ledger = _PROFILE_LEDGER.read_bytes()
+    if forge and _PROFILE_LEDGER.name in forge:
+        ledger = forge[_PROFILE_LEDGER.name]
+    if _PROFILE_LEDGER.name not in omit:
+        put(_PROFILE_LEDGER_BLOB, zlib.compress(b"blob %d\0" % len(ledger) + ledger))
     (root / "HEAD").write_text(_CANONICAL_AUTHORITY_REVISION + "\n")
     return root
 
