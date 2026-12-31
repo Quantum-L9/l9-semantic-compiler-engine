@@ -343,6 +343,39 @@ def test_changed_source_makes_the_predecessor_stale(
     assert changed in told["differs_in"]["source"]
 
 
+@pytest.mark.parametrize("later", ["support.py", "tools/support.py"])
+def test_a_file_stage_14_looked_for_and_did_not_find_is_part_of_its_input(
+    cases, tmp_path, later
+):
+    """Audit F291-1. The base class of an adapter is looked for up to the root of the repository.
+
+    While no file holds it, the adapter counts as realized. With the file it only raises, so the product is
+    refused from source. The record was made before, and nothing it names has changed.
+    """
+    held = cases["composed"]
+    root = tmp_path / "product"
+    shutil.copytree(held.product.root, root)
+    module = later.removesuffix(".py").replace("/", ".")
+    (root / "src/layer_beta/adapters.py").write_text(
+        f"from {module} import Base\n\n\nclass AlphaPort(Base):\n"
+        "    async def answer(self, *, units):\n        raise NotImplementedError\n"
+    )
+
+    def at_its_commit() -> Case:
+        commit = _quiet(lambda: sdp.commit(root))
+        return replace(held, product=replace(held.product, root=root, commit=commit))
+
+    store = ("--stage-store", tmp_path / "store")
+    code, _, _ = at_its_commit().run("package-build", tmp_path / "built", *store)
+    if code == 2:
+        return  # to record nothing is an answer too
+    (root / later).parent.mkdir(exist_ok=True)
+    (root / later).write_text("class Base:\n    pass\n")
+    case = at_its_commit()
+    assert case.run("birth-closure", tmp_path / "cold")[0] == 2
+    assert case.run("birth-closure", tmp_path / "warm", *store)[0] == 2
+
+
 def test_a_changed_declaration_makes_the_predecessor_stale(dependency, tmp_path):
     path = dependency.product.root / "repository-spec.yaml"
     document = yaml.safe_load(path.read_text())
