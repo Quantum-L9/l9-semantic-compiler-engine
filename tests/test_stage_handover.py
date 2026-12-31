@@ -260,6 +260,13 @@ def test_a_damaged_predecessor_is_refused(dependency, tmp_path, damage):
     assert _refused(dependency, tmp_path / "out")["problem"] == "predecessor_damaged"
 
 
+@pytest.mark.parametrize("value", ["!!int ''", "!!bool maybe", "!!timestamp later"])
+def test_an_object_the_parser_fails_on_is_refused(dependency, tmp_path, value):
+    """Audit F291-2. PyYAML raises more than ``YAMLError`` for malformed text (``engine/loader.py``)."""
+    _object(dependency).write_text(f"stage_ref: {value}\n")
+    assert _refused(dependency, tmp_path / "out")["problem"] == "predecessor_damaged"
+
+
 def _without_receipt(artifacts: list[dict[str, Any]]) -> None:
     artifacts[:] = [a for a in artifacts if "receipt" not in a["relative_path"]]
 
