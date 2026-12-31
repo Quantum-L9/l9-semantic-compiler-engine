@@ -42,7 +42,26 @@ Both were on main and in slow modules that lane CORE-C4 did not run.
   command runs. Exit code, status, every file and the rest of the report are the same; `unrealized_declarations` is
   the one new key. The replay of Engagement-Bot core attempt 3 and service attempt 5 is **postponed by the operator,
   NOT RUN**.
-- **AC-6** ruff, mypy and the test modules that own the change pass. No existing test was changed.
+- **AC-6** No existing test was changed. ruff and mypy pass. All 204 of 221 test modules that read refusals, reports,
+  receipts or the command line pass, the slow ones included: 7,682 passed, 32 skipped, 1 expected failure. Not in that
+  run, 17 modules:
+  - `tests/audit/test_audit_126_candidate_basis.py`
+  - `tests/audit/test_audit_92_runtime_shape.py`
+  - `tests/scu_2026_12_audit/test_audit_112_a0_census_citations.py`
+  - `tests/scu_2026_12_audit/test_audit_120_a4_contrary_identifier_values.py`
+  - `tests/scu_2026_12_audit/test_audit_120_a4_unknown_declaration.py`
+  - `tests/scu_2026_12_audit/test_audit_135_self_projection_digest.py`
+  - `tests/test_authority_pin_move_v3_67.py`
+  - `tests/test_conformance_ir.py`
+  - `tests/test_core.py`
+  - `tests/test_guards.py`
+  - `tests/test_mic_d_enf_stage_enforcement.py`
+  - `tests/test_port_obligation_ir_conformance.py`
+  - `tests/test_python_dependency_package_install.py`
+  - `tests/test_python_node_lint.py`
+  - `tests/test_repo_test_fast_insertion_only.py`
+  - `tests/test_schema_coordinate_mutations.py`
+  - `tests/test_schema_selection_soundness.py`
 
 ## Decisions
 
