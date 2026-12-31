@@ -366,6 +366,19 @@ def _claim_output(
     }
 
 
+def _stage_store(args, repo_root: Path) -> Path | None:
+    """The stage store the caller named; never in the product source, whose files are its coordinates."""
+    if args.stage_store is None:
+        return None
+    store = Path(args.stage_store).resolve()
+    if store == repo_root or repo_root in store.parents or store in repo_root.parents:
+        raise OutputPathForbidden(
+            "a stage store must not be, contain or lie in the product source tree",
+            diagnostics={"stage_store": str(store)},
+        )
+    return store
+
+
 def _input_label(path: Path, root: Path | None) -> str:
     """The input as the caller can find it: relative to ``--source-root`` when it lies under it."""
     resolved = path.resolve()
@@ -1765,19 +1778,6 @@ def _consumed_package_argument(parser: argparse.ArgumentParser) -> None:
             "packaging.runtime_dependencies, or refused; the manifest and receipt record its digest"
         ),
     )
-
-
-def _stage_store(args, repo_root: Path) -> Path | None:
-    """The stage store the caller named; never in the product source, whose files are its coordinates."""
-    if args.stage_store is None:
-        return None
-    store = Path(args.stage_store).resolve()
-    if store == repo_root or repo_root in store.parents or store in repo_root.parents:
-        raise OutputPathForbidden(
-            "a stage store must not be, contain or lie in the product source tree",
-            diagnostics={"stage_store": str(store)},
-        )
-    return store
 
 
 def _composition(manifest: Mapping[str, Any], topology: Mapping[str, Any]) -> dict:
