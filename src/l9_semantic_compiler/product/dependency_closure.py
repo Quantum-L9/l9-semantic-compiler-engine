@@ -129,6 +129,7 @@ from .compiler import (
     implementation_authority,
     package_files,
 )
+from .consumed_packages import needs_another_package
 from .rehearsal import (
     HARNESS_SURFACE_V2_KEY,
     _refusal,
@@ -585,13 +586,7 @@ def _bind_consumed(
         entries.append({**record, "dir": directory})
         files.update({f"{directory}/{path}": raw for path, raw in tree.items()})
         refusals.extend(
-            _refusal(
-                "package",
-                "consumed_package_needs_another_package",
-                f"--consumed-package {provider}",
-                f"it was compiled against {need['product_ref']} at {need['manifest_digest']}, and "
-                "this product does not consume that package under the same record",
-            )
+            needs_another_package(provider, need)
             for need in manifest.get("consumed_packages") or []
             if need not in records
         )

@@ -24,7 +24,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REPO_MK = ROOT / "Repo.mk"
 FAST_TARGET = "repo-test-fast:"
-COMMAND_LINE = "\t@$(PYTHON) -m pytest -q -p no:cacheprovider \\"
+COMMAND_LINE = (
+    "\t@$(PYTHON) -m pytest -q -p no:cacheprovider"
+    " -n $(TEST_WORKERS) --dist=loadfile \\"
+)
 FIXED_FINAL = "tests/test_ci_selection_guard.py"
 MODULE_PREFIX = "\t\t"
 CONTINUATION = " \\"

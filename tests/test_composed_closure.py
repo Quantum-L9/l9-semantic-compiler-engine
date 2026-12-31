@@ -96,7 +96,38 @@ def test_a_package_that_does_not_fit_is_refused_as_package_build_refuses_it(
     assert not (out / "conformance").exists()
 
 
-def test_what_a_consumed_package_needs_must_be_consumed_too(built, tmp_path, capsys):
+def _with_its_own_capability(monkeypatch: pytest.MonkeyPatch, *, offered: bool) -> None:
+    """The next product offers a capability of its own, or requires that one beside the provider's."""
+    held, own = sdp.write_product, "example.capability/middle"
+
+    def renamed(document: dict[str, Any]) -> None:
+        document.update(json.loads(json.dumps(document).replace(scp.CAPABILITY, own)))
+
+    def write(
+        *args: Any, topology: sdp.Edit, repository: sdp.Edit, **kwargs: Any
+    ) -> sdp.Product:
+        def declares(t: dict[str, Any]) -> None:
+            topology(t)
+            (need,) = t["capabilities"]["requires"]
+            if offered:
+                renamed(t)
+                t["capabilities"]["requires"] = [need]
+            else:
+                t["capabilities"]["requires"].append({**need, "capability_ref": own})
+
+        def locates(r: dict[str, Any]) -> None:
+            repository(r)
+            if offered:
+                renamed(r)
+
+        return held(*args, topology=declares, repository=locates, **kwargs)
+
+    monkeypatch.setattr(sdp, "write_product", write)
+
+
+def test_what_a_consumed_package_needs_must_be_consumed_too(
+    built, tmp_path, capsys, monkeypatch
+):
     """The outer product consumes the middle one, which was compiled against the provider."""
     store = built["store"]
     # Every product offers the tally surface, so one contract can be asked of each.
@@ -113,8 +144,17 @@ def test_what_a_consumed_package_needs_must_be_consumed_too(built, tmp_path, cap
     assert _codes(report) == {("package", "consumed_package_needs_another_package")}
     assert scp.PROVIDER in report["diagnostics"]["refusals"][0]["detail"]
 
+    # Both offer the tally contract, so the middle one offers it under a capability of its own (docs/adr/0042).
+    with monkeypatch.context() as patched:
+        _with_its_own_capability(patched, offered=True)
+        consumer = scp.write_consumer(tmp_path / "middle-own", store, **asks)
+    middle = scp.compiled_package(
+        consumer, store, tmp_path / "middle-own-out", built["package"]
+    )
     names[scp.PROVIDER] = sdp.PACKAGE
-    both = scp.write_consumer(tmp_path / "both", store, consumes=names, **outer)
+    with monkeypatch.context() as patched:
+        _with_its_own_capability(patched, offered=False)
+        both = scp.write_consumer(tmp_path / "both", store, consumes=names, **outer)
     out = tmp_path / "both-out"
     code, report = _close(capsys, both, store, out, middle, built["package"])
     assert code == 0, report

@@ -72,6 +72,8 @@ Two things bound the depth of *generated* composition, and both are law, not def
 
 `T:` is a test in [test_recursive_composition.py](../../../tests/test_recursive_composition.py). `OBS-n` is printed by
 `python tests/composition_observations.py` (about half a minute).
+The rows about the defects of section 5 say what is true since their correction on `f5bd4e84`
+([ADR-0042](../../adr/0042-products-that-do-not-compose-together.md)).
 
 | Experiment | Observed | Shown by | Class |
 |---|---|---|---|
@@ -81,15 +83,18 @@ Two things bound the depth of *generated* composition, and both are law, not def
 | Changed upstream rule | Every descendant, and the package inside a finished closure, is refused against it | `T: a_changed_rule_makes_every_descendant_stale` | supported |
 | Rebuild in order | The change arrives through both branches. The caller chooses the order; the compiler rebuilds nothing by itself | `T: a_rebuild_in_order…` | supported, by hand |
 | Unrelated build | The same bytes from another folder and commit | `T: the_same_inputs_give_the_same_bytes_elsewhere` | supported |
-| Missing transitive package | Closure refused and the package named. `package-build` accepts it | `T: a_closure_needs_the_very_package…`, OBS-3 | supported in the closure; **defect 3** before it |
+| Missing transitive package | Closure refused and the package named. `package-build` accepts it: nothing it was given disagrees | `T: a_closure_needs_the_very_package…`, `T: a_shared_package_nobody_gave…` | supported in the closure |
+| Shared package in two builds or versions | Refused by every build, with each digest and the branch that brought it, also when the package itself is not given | `T: two_builds_of_a_shared_package…` | supported (was defect 3) |
 | Missing direct package | Built and closed, reported with `provided_by: null` | `T: a_missing_direct_package…`, OBS-4 | supported as decided (ADR-0025, point 3); see section 7 |
 | Tampered artifact, missing or stray file | Refused before anything is written | `T: a_damaged_package…` | supported |
 | Stale manifest | Refused, also when the evidence is whole and of another build | `T: the_evidence_of_another_build…` | supported |
 | Incompatible version or contract | Refused with the problem named | `T: a_package_that_does_not_fit…` | supported |
 | Incompatible authority | Refused | `tests/test_consumed_packages.py` (`package_was_compiled_at_another_authority_revision`), on a changed record; not with a package of another release | supported, unproven end to end |
 | One package twice, two builds of one product | Refused | `T: a_package_that_does_not_fit…` | supported |
-| Two products that provide one contract | Accepted. The report names the last one by name, whichever the code calls | OBS-1 | **defect 1** |
-| Two packages with one import name | Accepted, and a closure is written that l9-conformance 0.5.1 refuses (`import_package 'layer_alpha' is bound twice`) | OBS-2 | **defect 2** |
+| Two products that provide one contract | Refused with both named, unless the composition of an adapter names the one that is meant; then the report names that one | `T: two_products_that_provide_one_contract…`, `T: a_composition_says_which…` | supported (was defect 1) |
+| Two packages with one import name | Refused by every build, with both named | `T: two_packages_with_one_import_name…` | supported (was defect 2) |
+| Two packages with one distribution name | Refused by every build, with both named; two spellings of one name are one | `T: two_packages_with_one_distribution_name…` | supported (was defect 4) |
+| The packages in another order | The same verdict, and the same bytes | `T: the_order_of_the_packages_changes_no_byte`, and each of the four rows about defects | supported |
 | Own source under a consumed name | Refused | `tests/test_composed_closure.py` | supported |
 | Cycle | Each half builds over an older build of the other; no closure binds both | `T: a_cycle_has_no_closure` | supported in the closure |
 | Binding that generates no adapter | The port and the adapter stay open: `package-build` names both and writes no package | `T: a_binding_that_generates_no_adapter_leaves_it_open` | supported |
@@ -99,15 +104,18 @@ Two things bound the depth of *generated* composition, and both are law, not def
 
 ## 5. Defects
 
-Reproduced and not corrected here. Owner: this repository, `product/consumed_packages.py` and its callers. They are the first
-work of C7B.
+Found by this census and corrected by the first part of C7B in `product/consumed_packages.py` (ADR-0042). None is open. What each one
+did before:
 
-1. **Two providers of one contract** (OBS-1). `required_capabilities` keeps the last record per capability, so a product can be
+1. **Two providers of one contract.** `required_capabilities` kept the last record per capability, so a product could be
    reported as provided by one it never calls.
-2. **One import name twice** (OBS-2). `_bind_consumed` compares a consumed name with the product's own packages and not with the
-   other consumed ones. Which module runs then depends on the order of the path.
-3. **A shared package at two versions** (OBS-3). `package-build` accepts a branch that was built against another build of the
-   package given beside it. Only the closure refuses it, one stage later, and a consumer that builds no closure never hears it.
+2. **One import name twice.** `_bind_consumed` compared a consumed name with the product's own packages and not with the
+   other consumed ones. Which module ran then depended on the order of the path. l9-conformance 0.5.1 refused that closure
+   (`import_package 'layer_alpha' is bound twice`).
+3. **A shared package at two versions.** `package-build` accepted a branch that was built against another build of the
+   package given beside it. Only the closure refused it, one stage later, and a consumer that builds no closure never heard it.
+4. **One distribution name twice.** Found with the correction of the others. Every build accepted it, and one pin in
+   `runtime_dependencies` stood for both products. l9-conformance refuses that closure as well.
 
 ## 6. Open questions for Quantum-L9/.github
 
