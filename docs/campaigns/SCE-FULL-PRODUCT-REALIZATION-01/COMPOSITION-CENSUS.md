@@ -71,7 +71,7 @@ Two things bound the depth of *generated* composition, and both are law, not def
 
 `T:` is a test in [test_recursive_composition.py](../../../tests/test_recursive_composition.py). `OBS-n` is printed by
 `python tests/composition_observations.py` (about half a minute).
-The rows about the three defects of section 5 say what is true since their correction on `f5bd4e84`
+The rows about the defects of section 5 say what is true since their correction on `f5bd4e84`
 ([ADR-0042](../../adr/0042-products-that-do-not-compose-together.md)).
 
 | Experiment | Observed | Shown by | Class |
@@ -92,7 +92,8 @@ The rows about the three defects of section 5 say what is true since their corre
 | One package twice, two builds of one product | Refused | `T: a_package_that_does_not_fit…` | supported |
 | Two products that provide one contract | Refused with both named, unless the composition of an adapter names the one that is meant; then the report names that one | `T: two_products_that_provide_one_contract…`, `T: a_composition_says_which…` | supported (was defect 1) |
 | Two packages with one import name | Refused by every build, with both named | `T: two_packages_with_one_import_name…` | supported (was defect 2) |
-| The packages in another order | The same verdict, and the same bytes | `T: the_order_of_the_packages_changes_no_byte`, and each of the three rows above | supported |
+| Two packages with one distribution name | Refused by every build, with both named; two spellings of one name are one | `T: two_packages_with_one_distribution_name…` | supported (was defect 4) |
+| The packages in another order | The same verdict, and the same bytes | `T: the_order_of_the_packages_changes_no_byte`, and each of the four rows about defects | supported |
 | Own source under a consumed name | Refused | `tests/test_composed_closure.py` | supported |
 | Cycle | Each half builds over an older build of the other; no closure binds both | `T: a_cycle_has_no_closure` | supported in the closure |
 | Binding that generates no adapter | The port and the adapter stay open: `package-build` names both and writes no package | `T: a_binding_that_generates_no_adapter_leaves_it_open` | supported |
@@ -112,6 +113,8 @@ did before:
    (`import_package 'layer_alpha' is bound twice`).
 3. **A shared package at two versions.** `package-build` accepted a branch that was built against another build of the
    package given beside it. Only the closure refused it, one stage later, and a consumer that builds no closure never heard it.
+4. **One distribution name twice.** Found with the correction of the others. Every build accepted it, and one pin in
+   `runtime_dependencies` stood for both products. l9-conformance refuses that closure as well.
 
 ## 6. Open questions for Quantum-L9/.github
 

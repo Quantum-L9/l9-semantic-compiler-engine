@@ -575,6 +575,32 @@ def test_two_packages_with_one_import_name_are_refused(graph):
     }
 
 
+def test_two_packages_with_one_distribution_name_are_refused(graph):
+    """Two spellings of one name are one distribution, and one pin of the product names both."""
+    echo = sl.Layer("echo", own=7, limit=30)
+    name = sl.distribution(ALPHA)
+
+    def distributed_as_alpha(repository: dict[str, Any]) -> None:
+        repository["packaging"]["distribution_name"] = name.replace("-", "_").upper()
+
+    def pins_the_name_once(repository: dict[str, Any]) -> None:
+        repository["packaging"]["runtime_dependencies"] = [sl.pin(ALPHA)]
+
+    code, report, out = graph.command(
+        "package-build", graph.write(echo, repository=distributed_as_alpha), []
+    )
+    assert code == 0, report
+    product = graph.write(replace(BETA, carried=(echo,)), repository=pins_the_name_once)
+    report = _refused(graph, product, [graph.package(ALPHA), out / "package"])
+    for told in ("example/alpha", "example/echo", name):
+        assert told in report["message"]
+    assert report["diagnostics"] == {
+        "problem": "two_packages_have_one_distribution_name",
+        "distribution": name,
+        "product_refs": ["example/alpha", "example/echo"],
+    }
+
+
 LATER = replace(ALPHA, version="0.2.0")
 
 

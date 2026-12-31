@@ -8,6 +8,8 @@ given the packages. Decision record: [ADR-0042](../../../adr/0042-products-that-
 ## Spec (acceptance)
 
 - AC-1: for each of the three defects, a test that fails on main and passes on the branch, with the names in the message.
+- AC-1b (SCEF-M78): two consumed products under one distribution name are refused in the same way, and ADR-0042 holds the request to
+  Quantum-L9/.github for a field that says which provider a dependency means.
 - AC-2: the order in which packages are given changes neither the verdict nor the bytes of any output. Tested for each defect.
 - AC-3: controls stay accepted, with unchanged bytes: chains of three and six, a shared dependency at one version, two products that
   provide different contracts.
@@ -23,10 +25,11 @@ Run on 2026-12-31 on base `f5bd4e84`. Tests are in `tests/test_recursive_composi
 | AC | Shown by |
 | --- | --- |
 | AC-1 | `test_two_products_that_provide_one_contract_are_refused`, `test_two_packages_with_one_import_name_are_refused`, `test_two_builds_of_a_shared_package_are_refused` (four cases). With the compiler of main all six fail |
+| AC-1b | `test_two_packages_with_one_distribution_name_are_refused`: accepted by the compiler of main, refused here |
 | AC-2 | Each of them runs `product-build`, `package-build` and `birth-closure` with every order of the packages and compares the whole reports. Accepted builds: `test_the_order_of_the_packages_changes_no_byte`, `test_a_composition_says_which_of_two_providers_is_meant` |
 | AC-3 | Packages and closures of the chain of three, the chain of six and the shared dependency: 126 files, the same bytes from the compiler of main and from this one. The branches of the shared dependency provide different contracts |
 | AC-4 | `test_a_missing_direct_package_is_reported_and_not_assumed` is unchanged and passes |
-| AC-5 | COMPOSITION-CENSUS.md, sections 4 and 5 (the others belong to lane NODE-C7B2, SCEF-M74). `composition_observations.py` prints OBS-4 to OBS-6; the first three are tests now |
+| AC-5 | COMPOSITION-CENSUS.md, sections 4 and 5 (the others belong to lane NODE-C7B2, SCEF-M74). `composition_observations.py` prints OBS-4 to OBS-6; the defects are tests now |
 | AC-6 | The modules `test_recursive_composition`, `test_composed_closure`, `test_consumed_packages`, `test_composed_service`, `test_service_closure`, `test_decided_guard_packages`, `test_adapter_composition`, `test_dependency_closure` and the composed cases of `test_dependency_closure_runner` with l9-conformance `6b7bd968` pass. The full suite was not run here |
 
 ## To know
@@ -37,7 +40,5 @@ Run on 2026-12-31 on base `f5bd4e84`. Tests are in `tests/test_recursive_composi
 - **`birth-closure` says it earlier.** Two builds of a shared package were refused by the closure and are now refused by the product build
   inside it. The report keeps the refusals of the closure in their form and adds `problem`, `product_ref` and `builds`.
 - **Decided by the closure alone:** a disagreement below a package that is not given.
-- **Seen and not changed:** two consumed products under one distribution name. l9-conformance refuses that closure too
-  (`l9_conformance/closure.py`), and this compiler accepts it.
 - **The row of ADR-0042 in `docs/adr/README.md` stands between 0036 and 0037**, where no open pull request inserts. It is to be sorted
   after those have merged.

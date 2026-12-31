@@ -15,9 +15,9 @@ the consumer declares                           the provider's package manifest 
 its own authority revision                      the same revision, admitted
 ==============================================  ================================================
 
-Packages that each fit can still not fit together (docs/adr/0042). Three such compositions are refused: two
-packages under one import name, two builds of one package below the product, and two packages that provide one
-required contract while no declaration says which one is meant.
+Packages that each fit can still not fit together (docs/adr/0042). Such compositions are refused: two
+packages under one import name or one distribution name, two builds of one package below the product, and two
+packages that provide one required contract while no declaration says which one is meant.
 
 The result is one record per package. It carries the digest of the provider's manifest, which attests
 every generated file, so a provider that changes in any byte changes its consumer's manifest.
@@ -196,21 +196,32 @@ def needs_another_package(provider: str, need: Mapping[str, Any]) -> dict[str, s
     }
 
 
-def _one_import_name_each(records: Sequence[Mapping[str, Any]]) -> None:
-    """Which of two modules runs under one name depends on the order of the path."""
-    held: dict[str, str] = {}
-    for record in records:
-        name, provider = record["import_package"], record["product_ref"]
-        other = held.setdefault(name, provider)
-        if other != provider:
-            raise UnsatisfiedPrecondition(
-                f"{other} and {provider} are both imported as {name}",
-                diagnostics={
-                    "problem": "two_packages_have_one_import_name",
-                    "import_package": name,
-                    "product_refs": [other, provider],
-                },
-            )
+def _one_name_each(records: Sequence[Mapping[str, Any]]) -> None:
+    """No two packages share an import name or a distribution name.
+
+    Which of two modules runs under one import name depends on the order of the path. Of two packages under one
+    distribution name an installer installs one, and one pin of the product stands for both.
+    """
+    imports = {r["product_ref"]: r["import_package"] for r in records}
+    distributions = {
+        r["product_ref"]: _distribution(r["distribution"]["name"]) for r in records
+    }
+    for names, key, told in (
+        (imports, "import_package", "imported as"),
+        (distributions, "distribution", "distributed as"),
+    ):
+        held: dict[str, str] = {}
+        for provider, name in names.items():
+            other = held.setdefault(name, provider)
+            if other != provider:
+                raise UnsatisfiedPrecondition(
+                    f"{other} and {provider} are both {told} {name}",
+                    diagnostics={
+                        "problem": f"two_packages_have_one_{key.replace('_package', '')}_name",
+                        key: name,
+                        "product_refs": [other, provider],
+                    },
+                )
 
 
 def _one_build_each(
@@ -354,7 +365,7 @@ def resolve_consumed_packages(
     for name in names:
         if names.count(name) > 1:
             raise _refuse(UnsatisfiedPrecondition, "package_is_given_twice", name)
-    _one_import_name_each(records)
+    _one_name_each(records)
     _one_build_each(packages, records)
     required_capabilities(topology, records)
     return records

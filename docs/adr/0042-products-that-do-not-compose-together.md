@@ -1,15 +1,17 @@
-# ADR-0042: Three compositions that are refused although each package fits
+# ADR-0042: Compositions that are refused although each package fits
 
 ## Status
 
-Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 2026-12-31, the three defects of COMPOSITION-CENSUS.md. It extends
+Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 2026-12-31, the defects of COMPOSITION-CENSUS.md, section 5. It extends
 [ADR-0023](0023-compiled-packages-as-inputs.md). [ADR-0025](0025-closure-v3-consumed-packages-and-admitted-authority.md), point 3,
 is unchanged: a required capability that no given package provides is reported and not refused.
 
 ## Context
 
-`resolve_consumed_packages` judged each given package alone against what the product declares. Three compositions passed in which every
-package fits and the set does not. In each of them the order of the packages or of the import path decided what the product got.
+`resolve_consumed_packages` judged each given package alone against what the product declares. Four compositions passed in which every
+package fits and the set does not. With two providers the order of the products decided the report, and with one
+import name twice the order of the path decided which module runs. A shared package in two builds was refused by the closure alone, and
+of two packages under one distribution name an installer installs one.
 
 ## Decision
 
@@ -17,7 +19,9 @@ The checks stand in `resolve_consumed_packages`, so `product-build`, `package-bu
 anything is written. Each names the products in its message. The packages are judged in the order of their names, so the order in which
 they are given decides neither the verdict nor a byte.
 
-1. **One import name twice** (`two_packages_have_one_import_name`): refused.
+1. **One import name twice** (`two_packages_have_one_import_name`): refused. So is **one distribution name twice**
+   (`two_packages_have_one_distribution_name`), compared as an installer compares names: an installer installs one of the two, and one
+   pin of the product stood for both. l9-conformance refuses both closures as an ambiguous composition.
 2. **One package in two builds** (`one_package_is_composed_in_two_builds`): refused, with every digest and version and who brought it, the
    command or the package that was compiled against it. It is read from `consumed_packages` in the manifests of the given packages. The
    refusals of the closure are in the same report, in their own form.
@@ -42,9 +46,26 @@ nowhere. Such source is not read to find out.
 ## Consequences
 
 - A dependency has no field that says which of two providers it means, because its adapters are its own source. It needs two
-  capabilities, or one provider. A field for it is a question for Quantum-L9/.github.
+  capabilities, or one provider, until the request below is decided.
 - Two products may offer one contract under two capabilities. Each requirement names its own, so nothing is open.
 - A product that composes both providers, each through its own adapter, is refused too: the report has room for one.
+
+## Request to Quantum-L9/.github
+
+Not filed. The CTO of the campaign collects these requests.
+
+- **Asked for:** an optional field of an entry of `capabilities.requires` in `product_topology.schema.yaml`, for example `product_ref`, that
+  names the product which provides the capability to this one. Rules: it equals the `product_ref` of exactly one entry of
+  `relationships.products`; the package of that product offers every contract of the entry; a topology without the field keeps its
+  meaning, its obligations and its digest.
+- **Why the compiler cannot infer it.** `capabilities.requires` names a capability and contracts and no product.
+  `relationships.products` names products and no capability. The one declaration that connects a product with a call is the
+  `composition` of an outbound adapter, and `l9.binding/python-dependency-package@2` generates no adapter for a dependency: its adapters
+  are its own source, bound by `implementation_ref`. What is left is the order of the packages, their names, or the imports of that
+  source. The first two say nothing about what is meant. The third is a guess about code, and the law decides
+  the same question for a composition: it `is_never_inferred_from_names_or_shapes`.
+- **What it would change here:** two providers of one contract are accepted for a dependency when the entry names one, and
+  `provided_by` reports that one.
 
 ## Limits
 
