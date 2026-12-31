@@ -31,8 +31,9 @@ A node takes `compile_node` with `_verified_implementation` in place of the pack
 
 - The checks a stage needs before it trusts its predecessor exist already for the implementation model and for the package.
   What is missing is a way to hand the files over. The product model has no check of its written files yet.
-- `implementation-build` has no `--consumed-package` (RC-5), so for a product that composes it judges less than
-  `package-build` does.
+- `implementation-build` had no `--consumed-package` (RC-5), so for a product that composes it judged less than
+  `package-build` does. **Corrected by [NODE-C7B2](lanes/NODE-C7B2.md):** with the package it writes the files
+  `package-build` writes for its implementation stage.
 - **Resumable stages exist in one place:** `engine/stages.py`, used by `engine/compiler.py` for the projection pipeline
   (`compile`, stages P3 to P10). `StageCheckpointStore` keeps each stage by digest, and
   `StageCheckpointSession.try_reuse` accepts one only for the same input, subject, profile, authority, compiler version,
@@ -46,10 +47,10 @@ not taken again.
 
 | Boundary | Consumer | What is verified | Class |
 |---|---|---|---|
-| Package to `product-build` and `package-build` | `compile_product`: `verify_package_build`, then `resolve_consumed_packages` (`product/consumed_packages.py`) | Every byte and digest; relation, capability, contract, exact version, authority revision | consumed |
+| Package to `product-build`, `package-build`, `implementation-build` and `node-build` | `compile_product`: `verify_package_build`, then `resolve_consumed_packages` (`product/consumed_packages.py`) | Every byte and digest; relation, capability, contract, exact version, authority revision | consumed |
 | Package to closure | `_bind_consumed` (`product/dependency_closure.py`) | Also: what a package was itself built against is bound under the same record | consumed |
 | Behavior documents to a generated adapter | `_adapter_compositions`, `compose` (`passes/adapter_composition.py`) | 16 refusals of the admitted law | consumed, service only |
-| Package to `implementation-build`, `repo-contracts`, `node-build` | none | | **unsupported** (RC-5) |
+| Package to `repo-contracts` and `node-build --birth-ready` | none | Nothing: the argument is refused before the path is read (`consumed_package_not_expressible`). The contracts are the same bytes with and without a package, and the closure of a node has no field for one | **unsupported**, refused by name |
 | Port adapter of a dependency | handwritten source, bound by `implementation_ref` | That the source exists and fits | **blocked**: `python-dependency-package@2` says adapters are "not regenerated". Owner: Quantum-L9/.github |
 
 ## 3. Depth
