@@ -6,6 +6,7 @@ Documents only; nothing is run. The generated service runs against a real Postgr
 
 from __future__ import annotations
 
+import ast
 import copy
 import subprocess
 import sys
@@ -153,6 +154,50 @@ def _commit(product: Product) -> dict[str, Any]:
     return _register(product)["operations"]["commit_entry"]
 
 
+def _sent(product: Product, column: str) -> Any:
+    """What the generated commit sends for *column* of an entry."""
+    source = product.compile()[1].files[f"{srs.SOURCE}/register_store.py"].decode()
+    writes = [
+        ast.literal_eval(node)
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Tuple)
+        and len(node.elts) == 5
+        and isinstance(node.elts[1], ast.Constant)
+        and str(node.elts[1].value).startswith("INSERT INTO")
+    ]
+    (statement, values) = next((w[1], w[2]) for w in writes if w[0] == "entry")
+    names = statement.split("(", 1)[1].split(")", 1)[0].split(", ")
+    return values[names.index(f'"{column}"')][0]
+
+
+OPEN = (
+    "lt",
+    ("clock",),
+    ("add", ("row", "entry", "began"), ("setting", "fresh_seconds")),
+)
+
+
+def test_when_and_otherwise_mean_the_same_on_top_and_inside(product):
+    """A window that is over begins again (CG-1). On top `otherwise` once stood for a missing row alone."""
+    said = (
+        "else",
+        ("if", OPEN, ("row", "entry", "began"), ("absent",)),
+        ("clock",),
+    )
+    assert _sent(product, "began_nested") == ("add", said, ("const", 0))
+    assert _sent(product, "began") == said
+
+
+def test_a_column_that_only_says_when_keeps_its_value(product):
+    _commit(product)["set"]["entry"]["kept_at"] = {"clock": "now", "when": srs.OPEN}
+    assert _sent(product, "kept_at") == (
+        "if",
+        OPEN,
+        ("clock",),
+        ("row", "entry", "kept_at"),
+    )
+
+
 OUTSIDE = f"{srs.SOURCE}/../../../x.py::A"
 
 # What is changed -> what the refusal names.
@@ -234,6 +279,20 @@ REFUSED: dict[str, tuple[Any, str]] = {
     "a watched column that is not written": (
         lambda p: _commit(p)["raises_when_changed"].update(columns=["entry.revision"]),
         "['revision'] of entry are not written",
+    ),
+    "a when that says nothing": (
+        lambda p: _commit(p)["set"]["entry"]["kept_at"].update(when=None),
+        "commit_entry.set.entry.kept_at.when: not an expression",
+    ),
+    "a when that is no condition, with an otherwise": (
+        lambda p: _commit(p)["set"]["entry"]["kept_at"].update(
+            when={"clock": "now"}, otherwise={"const": 0}
+        ),
+        "commit_entry.set.entry.kept_at.when: not a condition",
+    ),
+    "a column that is set to no expression": (
+        lambda p: _commit(p)["set"]["entry"].update(kept_at=None),
+        "commit_entry.set.entry.kept_at: not an expression",
     ),
     "a counter that is not one of its scope": (
         lambda p: _commit(p).update(raises=["entry"]),

@@ -728,20 +728,27 @@ class _Lowering:
             where = f"{name}.set.{record.name}.{column}"
             if column not in record.columns:
                 raise _Problem(f"{where}: no such column")
-            when = spec.get("when") if isinstance(spec, Mapping) else None
-            value = self.expression(
-                {k: v for k, v in spec.items() if k != "when"}, where
+            # `when` and `otherwise` mean here what they mean inside an expression. Only a column that says
+            # `when` and no `otherwise` has a meaning of its own: it is not set, so it keeps its value.
+            keeps = (
+                isinstance(spec, Mapping) and "when" in spec and "otherwise" not in spec
             )
-            if when is not None:
+            if keeps:
+                value = self.expression(
+                    {k: v for k, v in spec.items() if k != "when"}, where
+                )
+                holds = self.holds(spec["when"], f"{where}.when")
                 old = self._on_record({"record": [record.name, column]}, where)
                 # Without a row to keep the old value of, a needed column is empty and the database
                 # refuses it, which is answered as not committed.
                 value = _Typed(
-                    ("if", self.holds(when, where).code, value.code, old.code),
+                    ("if", holds.code, value.code, old.code),
                     value.sort,
                     record.columns[column].optional,
                 )
-            values[column] = (value, when is not None)
+            else:
+                value = self.expression(spec, where)
+            values[column] = (value, keeps)
         for column, (value, _) in values.items():
             if not _agree(value.sort, record.columns[column].sort):
                 raise _Problem(

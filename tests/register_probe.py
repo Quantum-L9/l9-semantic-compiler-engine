@@ -220,6 +220,36 @@ async def a_condition_is_compared_with_what_is_stored(c: Client) -> None:
 
 
 @check
+async def a_window_that_is_over_begins_again(c: Client) -> None:
+    async def window() -> tuple[int, int, int]:
+        (row,) = await sql(
+            "SELECT began, began_nested, used FROM example_register.entry"
+            " WHERE scope = 't1' AND name = 'window'"
+        )
+        return row
+
+    assert await c.keep("window", "1") == "kept"
+    first, nested, used = await window()
+    assert (nested, used) == (first, 1), (first, nested, used)
+    assert await c.keep("window", "2", expected=1) == "kept"
+    assert await window() == (first, first, 2)
+    # As if the window had begun a second before the last moment at which it is over.
+    over = first - SETTINGS["fresh_seconds"] - 1
+    await sql(
+        "UPDATE example_register.entry SET began = %s, began_nested = %s"
+        " WHERE scope = 't1' AND name = 'window'",
+        over,
+        over,
+    )
+    assert await c.keep("window", "3", expected=2) == "kept"
+    again, nested, used = await window()
+    assert again >= first and (nested, used) == (again, 1), (over, again, nested, used)
+    # It is a window like the first: the next count goes on in it.
+    assert await c.keep("window", "4", expected=3) == "kept"
+    assert await window() == (again, again, 2)
+
+
+@check
 async def one_of_many_racing_writers_wins(c: Client) -> None:
     assert await c.keep("race", "0") == "kept"
     said = await asyncio.gather(
@@ -525,8 +555,8 @@ async def a_name_belongs_to_the_first_tenant(c: Client) -> None:
 @check
 async def a_shared_row_is_seen_by_all_and_written_by_none(c: Client) -> None:
     await sql(
-        "INSERT INTO example_register.entry (scope, name, text, kept_at, kept_by, revision)"
-        " VALUES ('everyone', 'open', 'general', 1, 'x', 1)"
+        "INSERT INTO example_register.entry (scope, name, text, kept_at, kept_by, began, began_nested, used, revision)"
+        " VALUES ('everyone', 'open', 'general', 1, 'x', 1, 1, 1, 1)"
     )
     assert await c.keep("open", "own") == "kept"
     found = await c.look("open")

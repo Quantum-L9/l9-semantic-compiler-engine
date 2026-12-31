@@ -79,6 +79,34 @@ the adapter stays bound product source, and only this compiler reads the declara
 - Advertising-Bot (l9-wip): 17 of the 22 operations of its ledger and both of its sign-in port need no code. Five call the
   product's own sums of money. Its 46 witnesses give the same answers on the generated adapters as on the reference ports.
 
+## Amendment 2026-12-31: `when` and `otherwise` have one meaning (CG-1)
+
+The text above did not say what the two words mean, and the compiler read them in two ways. Inside an expression `otherwise`
+applied when `when` failed. On top of a column of `set`, `when` was taken out first, so `otherwise` stood only for a missing
+value and a failed `when` kept the old one. So a window written the plain way never began again, and the compiler said nothing.
+
+The meaning, wherever they stand:
+
+| Said | The value |
+| --- | --- |
+| `x`, `otherwise: y` | `x`, or `y` when `x` has no value |
+| `x`, `when: c` | `x` when `c` holds, or no value |
+| `x`, `when: c`, `otherwise: y` | `x` when `c` holds and `x` has a value, or `y` |
+
+One rule belongs to `set` alone: a column that says `when` and no `otherwise` is not set when `c` fails, so it keeps what it
+has. A `when` that is written and says nothing is refused, on top as it was inside.
+
+Rejected: to refuse the two words together on top of a column. It is as safe, but then a window can only be written inside an
+expression that does nothing, such as `+ 0`, which is what the author who found this had to do.
+
+What changes for a declaration that exists: one that says both words on top of a column gets another adapter. It does not get
+it silently. The file it has is no longer current, so `port-realize --check` names it and `package-build` refuses it until it is
+generated again. Who wants the old meaning (keep the old value when `c` fails, `y` when `x` has none) writes `when: c` on top
+and `x`, `otherwise: y` inside. Every other declaration keeps its bytes.
+
+Evidence: `a_window_that_is_over_begins_again` in `tests/register_probe.py`, on PostgreSQL 16, with the plain and the nested
+spelling side by side in one commit.
+
 ## Consequences
 
 - The generated store needs `psycopg[binary,pool]`, and sign-in `PyJWT>=2.12` and `cryptography`. The product
