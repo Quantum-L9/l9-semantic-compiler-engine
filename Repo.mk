@@ -158,6 +158,8 @@ REPO_TEST_SLOW += tests/test_python_node.py
 REPO_TEST_SLOW += tests/test_realization_closure.py
 # Expense, 65 s: chains and a shared dependency of compiled packages, each layer built through the CLI.
 REPO_TEST_SLOW += tests/test_recursive_composition.py
+# Expense, 30 s: implementation-build, node-build and repo-contracts given a compiled package, against package-build, through the CLI.
+REPO_TEST_SLOW += tests/test_consumed_package_commands.py
 # Expense, 12.8 s: rehearsal suite: conformance rehearsal on published l9-state candidates.
 REPO_TEST_SLOW += tests/test_rehearsal_state.py
 # Expense, 17.3 s: continuation witness (CONSTELLATION-ADVANCE SCE-A3): compiles the l9-state specimen twice.
