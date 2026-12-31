@@ -32,7 +32,7 @@ No semantics change: the rule of reuse is the admitted `l9.contract/semantic-com
    recorded and the command says `stage_input_not_bound`. So a later pass that reads more cannot make reuse unsound
    without notice.
 4. **What was given is used or refused.** The pipeline makes a stage again when it finds no checkpoint. A command that
-   was given a store does not. It refuses with exit 2, writes nothing, and names one `problem`:
+   was given a store does not. It refuses with exit 2, writes no output, and names one `problem`:
 
    | `problem` | When |
    |---|---|

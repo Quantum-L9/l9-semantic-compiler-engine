@@ -27,6 +27,7 @@ from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.compiler import SemanticCompiler
 from l9_semantic_compiler.engine.partial_output import write_partial_output
 from l9_semantic_compiler.engine.source_reads import recording
+from l9_semantic_compiler.engine.stage_handover import StageHandover
 from l9_semantic_compiler.engine.stages import StageCheckpointStore
 from l9_semantic_compiler.product import birth_closure, dependency_closure
 from l9_semantic_compiler.product import compiler as pc
@@ -257,6 +258,36 @@ def test_a_damaged_predecessor_is_refused(dependency, tmp_path, damage):
     assert damage(text) != text
     path.write_text(damage(text))
     assert _refused(dependency, tmp_path / "out")["problem"] == "predecessor_damaged"
+
+
+def _without_receipt(artifacts: list[dict[str, Any]]) -> None:
+    artifacts[:] = [a for a in artifacts if "receipt" not in a["relative_path"]]
+
+
+def _other_code(artifacts: list[dict[str, Any]]) -> None:
+    artifacts[-1]["content"] += "# other\n"
+
+
+def _no_files(artifacts: list[dict[str, Any]]) -> None:
+    artifacts[:] = [{"relative_path": "a"}]
+
+
+@pytest.mark.parametrize("change", [_without_receipt, _other_code, _no_files])
+def test_a_record_that_only_agrees_with_itself_is_refused(
+    dependency, tmp_path, monkeypatch, change
+):
+    """Every digest of the store is right, and what it holds is not the package its evidence attests."""
+    plain = StageHandover.record
+
+    def record(self: Any, payload: Any, **kwargs: Any) -> str:
+        change(payload)
+        return plain(self, payload, **kwargs)
+
+    monkeypatch.setattr(StageHandover, "record", record)
+    case = replace(dependency, store=None).recorded(tmp_path / "again")
+    code, report = case.close(tmp_path / "out")
+    assert code == 2 and not _files(tmp_path / "out")
+    assert report["diagnostics"]["problem"] == "predecessor_damaged"
 
 
 def test_an_absent_predecessor_is_refused_and_not_made_from_source(cases, tmp_path):

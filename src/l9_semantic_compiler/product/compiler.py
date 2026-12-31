@@ -6212,6 +6212,22 @@ def reuse_package_stage(
             repository_path=repository_path,
             target_binding=target_binding,
         ).reuse()
+    try:
+        build = _recorded_package(artifacts)
+    except (KeyError, TypeError, ValueError, AttributeError, InvalidRequest) as exc:
+        raise RevisionMismatch(
+            "the recorded package does not match its own evidence",
+            diagnostics={
+                "problem": "predecessor_damaged",
+                "checkpoint": checkpoint,
+                "detail": f"{type(exc).__name__}: {exc}",
+            },
+        ) from exc
+    return build, checkpoint
+
+
+def _recorded_package(artifacts: Sequence[Mapping[str, Any]]) -> PackageBuild:
+    """The package of recorded *artifacts*; raises when they are not what its manifest and receipt attest."""
     plan = ArtifactPlan(
         "l9.artifact-plan/v1",
         tuple(
@@ -6230,11 +6246,8 @@ def reuse_package_stage(
         or set(held) != _package_paths(manifest)
         or any(digest_bytes(held[path]) != claimed[path] for path in claimed)
     ):
-        raise RevisionMismatch(
-            "the recorded package does not match its own evidence",
-            diagnostics={"problem": "predecessor_damaged", "checkpoint": checkpoint},
-        )
-    return PackageBuild(plan, manifest, receipt), checkpoint
+        raise ValueError("a file, or the manifest, does not have its recorded digest")
+    return PackageBuild(plan, manifest, receipt)
 
 
 _BIRTH_FILES = (
