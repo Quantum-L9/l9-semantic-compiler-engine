@@ -883,3 +883,43 @@ def test_a_topology_that_declares_no_target_binding_keeps_its_manifest_shape(
     topology = yaml.safe_load(Path("product-topology.yaml").read_text("utf-8"))
     assert "target_binding_refs" not in topology["build"]
     assert "build" not in compile_product().product_manifest
+
+
+# ── a command and the product kind it does not build ─────────────────────────
+
+
+def test_node_build_of_a_dependency_names_the_kind(tmp_path, capsys, product, store):
+    """RC-8: the reason was that the input is a candidate and not admitted, which it is not."""
+    code, report = _cli(
+        capsys,
+        "node-build",
+        "--source-root",
+        str(product),
+        "--authority-root",
+        str(store),
+        "--output-dir",
+        str(tmp_path / "build"),
+    )
+    assert code == 2 and report["status"] == "refused"
+    assert report["typed_failure"] == _UNSATISFIED
+    assert report["message"] == (
+        "node-build does not apply to product kind 'dependency'"
+    )
+    assert report["diagnostics"] == {
+        "field": "product.kind",
+        "product_kind": "dependency",
+        "command": "node-build",
+        "use": "package-build",
+    }
+    assert not (tmp_path / "build" / "node").exists()
+
+
+def test_a_blocker_that_only_follows_names_the_other(tmp_path, capsys, store):
+    def unbind(topology: dict[str, Any]) -> None:
+        del topology["ports"]["inbound"][0]["implementation_ref"]
+
+    report = _refused(tmp_path, capsys, store, topology=unbind)
+    port, adapter = report["blocker_diagnostics"]
+    assert port["obligation_ref"] == PORT and port["kind"] == "port"
+    assert port["reason"] == "required port declares no implementation_ref"
+    assert adapter["obligation_ref"] == "semantic.compile"

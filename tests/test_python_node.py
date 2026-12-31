@@ -1055,3 +1055,23 @@ def test_r5_generated_package_never_shadows_a_bound_product_package(ledger):
     with pytest.raises(AmbiguousSemantics) as caught:
         _direct_lowering(args, product, ir)
     assert caught.value.diagnostics == {"package": "ledger_node"}
+
+
+def test_package_build_of_a_node_names_the_kind(tmp_path, capsys):
+    """RC-8, the other way round."""
+    args = _state_with_registration_symbol(tmp_path / "state")
+    inputs = {
+        "--topology": args["topology_path"],
+        "--repository-spec": args["repository_path"],
+        "--workflow-spec": args["workflow_path"],
+        "--authority-lock": args["authority_lock_path"],
+        "--contract-catalog": args["contract_catalog_path"],
+        "--target-binding": _BINDING,
+        "--output-dir": tmp_path / "build",
+    }
+    argv = [str(part) for pair in inputs.items() for part in pair]
+    assert main(["package-build", *argv]) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert report["message"] == "package-build does not apply to product kind 'node'"
+    assert report["diagnostics"]["field"] == "product.kind"
+    assert report["diagnostics"]["use"] == "node-build"

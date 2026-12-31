@@ -85,3 +85,40 @@ def test_an_explicitly_empty_block_behaves_exactly_as_before():
         "outputs": [],
         "target_bindings": [],
     }
+
+
+@pytest.mark.parametrize("gate", [None, GATE])
+@pytest.mark.parametrize(
+    "block",
+    [
+        pytest.param({"status": "declared"}, id="status-alone"),
+        pytest.param({"status": "declared", "outputs": []}, id="no-output"),
+        pytest.param(
+            {"status": "declared", "target_bindings": ["markdown/v1"]},
+            id="only-a-target-binding",
+        ),
+        pytest.param(
+            {"status": "declared", "outputs": [], "target_bindings": []},
+            id="both-empty",
+        ),
+    ],
+)
+def test_a_declared_projection_without_an_output_is_refused(block, gate):
+    """RC-7: the block says declared, and nothing is."""
+    rs = {**copy.deepcopy(SPECIMEN), "projection_compilation": block}
+    with pytest.raises(InvalidSpec) as caught:
+        projection_plan(rs, gate=gate)
+    assert caught.value.diagnostics["field"] == "projection_compilation.outputs"
+    assert "status declared and declares no output" in str(caught.value)
+
+
+def test_a_declared_projection_with_an_output_is_planned():
+    rs = copy.deepcopy(SPECIMEN)
+    output = {"id": "readme", "target": "README.md", "mode": "fully_compiled"}
+    rs["projection_compilation"] = {
+        "status": "declared",
+        "outputs": [output],
+        "target_bindings": [],
+    }
+    (planned,) = projection_plan(rs, gate=None)["outputs"]
+    assert planned["target"] == "README.md"
