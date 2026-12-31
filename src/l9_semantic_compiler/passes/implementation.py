@@ -1039,6 +1039,9 @@ class Classification:
     reason: str | None = None
     implementation_ref: Any = None
     behavior_contract_ref: Any = None
+    # The unresolved obligations this one is unresolved because of; empty when it has its own reason.
+    # Reported beside the ImplementationIR (:func:`blocker_diagnostics`), never part of it.
+    waits_for: tuple[Any, ...] = ()
 
 
 # The dispositions of an obligation that a build realizes.
@@ -1182,8 +1185,10 @@ def _classify_behavior(
 ) -> Classification:
     """An action or public surface with a behavior contract: generable, or unresolved with the reason."""
 
-    def unresolved(result: str, reason: str) -> Classification:
-        return _unresolved(result, reason, behavior_contract_ref=ref)
+    def unresolved(result: str, reason: str, *waits_for: Any) -> Classification:
+        return _unresolved(
+            result, reason, behavior_contract_ref=ref, waits_for=waits_for
+        )
 
     refused = authority.behavior_refusals.get(ref) if isinstance(ref, str) else None
     if refused is not None:
@@ -1209,7 +1214,13 @@ def _classify_behavior(
         for port in document["ports"]:
             problem = _called_port_problem(port, manifest, repo_root, classified)
             if problem is not None:
-                return unresolved("unresolved", f"{port['port_ref']}: {problem}")
+                called = classified.get(("port", port["port_ref"]))
+                open_port = called is not None and called.disposition not in _REALIZED
+                return unresolved(
+                    "unresolved",
+                    f"{port['port_ref']}: {problem}",
+                    *((port["port_ref"],) if open_port else ()),
+                )
     return Classification("generable", behavior_contract_ref=ref)
 
 
@@ -1244,18 +1255,25 @@ def _classify_generated_outbound(
         return
     for group, port in manifest_ports(manifest):
         ref = port.get("port_ref")
-        realizing = [
-            out[("adapter", adapter.get("adapter_ref"))].disposition
+        adapters = [
+            adapter.get("adapter_ref")
             for adapter in manifest_adapters(manifest)
             if adapter_port(adapter) == ref
         ]
+        realizing = [out[("adapter", a)].disposition for a in adapters]
         if (
-            group == "outbound"
-            and port.get("implementation_ref") is None
-            and realizing
-            and set(realizing) == {"generable"}
+            group != "outbound"
+            or port.get("implementation_ref") is not None
+            or not realizing
         ):
+            continue
+        if set(realizing) == {"generable"}:
             out[("port", ref)] = Classification("generable")
+        else:
+            waiting = [
+                a for a in adapters if out[("adapter", a)].disposition not in _REALIZED
+            ]
+            out[("port", ref)] = replace(out[("port", ref)], waits_for=tuple(waiting))
 
 
 def _called_port_problem(
@@ -1311,12 +1329,18 @@ def _classify_generated_inbound(
     for group, port in manifest_ports(manifest):
         ref = port.get("port_ref")
         # A surface without a behavior contract has no classification of its own.
-        served = [out[("action", a)] for a, refs in routes.items() if refs == [ref]] + [
-            out.get(("surface", s)) for s, refs in serving if ref in refs
+        keys = [("action", a) for a, refs in routes.items() if refs == [ref]] + [
+            ("surface", s) for s, refs in serving if ref in refs
         ]
+        served = [out.get(key) for key in keys]
         if group != "inbound" or not any(c and c.behavior_contract_ref for c in served):
             continue
         generated = all(c is not None and c.disposition == "generable" for c in served)
+        waiting = tuple(
+            operation
+            for (_, operation), c in zip(keys, served, strict=True)
+            if c is not None and c.disposition not in _REALIZED
+        )
         entries = [
             (("port", ref), port, GENERATED_INBOUND_PORT_MAP),
             *(
@@ -1345,6 +1369,7 @@ def _classify_generated_inbound(
                     "unresolved",
                     f"{key[0]} declares no implementation_ref and not every {served_as} is "
                     "generable",
+                    waits_for=waiting,
                 )
 
 
@@ -1633,6 +1658,51 @@ def realization_blockers(ir: Mapping[str, Any]) -> list[dict]:
     return [
         u for u in ir.get("unresolved") or [] if u.get("obligation_ref") not in optional
     ]
+
+
+def blocker_diagnostics(
+    ir: Mapping[str, Any],
+    *,
+    manifest: Mapping[str, Any],
+    authority: ImplementationAuthority,
+    repo_root: Path,
+) -> list[dict[str, Any]]:
+    """Why each :func:`realization_blockers` entry of *ir* is unresolved: what to correct comes first.
+
+    An entry with ``follows_from`` is unresolved only because the obligations it names are. One whose behavior
+    contract is refused carries that document, each violated rule and its line. *authority* is the one the IR
+    was lowered with, so nothing is judged twice differently.
+    """
+    blocking = {b.get("obligation_ref") for b in realization_blockers(ir)}
+    if not blocking:
+        return []
+    binding_ref = (ir.get("target") or {}).get("binding_ref")
+    classified = classify_obligations(
+        manifest,
+        binding_ref=binding_ref,
+        binding=authority.binding(binding_ref) or {},
+        authority=authority,
+        repo_root=repo_root,
+    )
+    entries = []
+    for (kind, ref), found in classified.items():
+        if found.disposition != "unresolved" or ref not in blocking:
+            continue
+        entry: dict[str, Any] = {
+            "obligation_ref": ref,
+            "kind": kind,
+            "result": found.result,
+            "reason": found.reason,
+        }
+        refused = authority.behavior_refusals.get(found.behavior_contract_ref)
+        if refused is not None:
+            entry["behavior_contract_ref"] = found.behavior_contract_ref
+            entry.update(refused.record())
+        waits = [w for w in found.waits_for if w in blocking]
+        if waits:
+            entry["follows_from"] = waits
+        entries.append(entry)
+    return sorted(entries, key=lambda e: "follows_from" in e)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

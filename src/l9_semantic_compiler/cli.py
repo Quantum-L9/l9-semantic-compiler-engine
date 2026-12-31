@@ -387,6 +387,25 @@ def _target_binding(
     return selection["binding"], selection
 
 
+def _require_command_kind(command: str, kind: Any) -> None:
+    """Refuse a product whose kind *command* does not build, naming that kind and the command that does.
+
+    ``node-build`` builds only a Gate node and ``package-build`` everything but one. Without this the later
+    stage refuses the ImplementationIR, which is sound, for a reason that is not the one (RC-8).
+    """
+    if (kind == "node") == (command == "node-build"):
+        return
+    raise UnsatisfiedPrecondition(
+        f"{command} does not apply to product kind {kind!r}",
+        diagnostics={
+            "field": "product.kind",
+            "product_kind": kind,
+            "command": command,
+            "use": "node-build" if kind == "node" else "package-build",
+        },
+    )
+
+
 def _binding_authority(
     authority_lock: Path, candidate: ImplementationV2Candidate | None
 ) -> Callable[[], ImplementationAuthority]:
@@ -1233,6 +1252,8 @@ def main(argv=None):
             "realization_blockers": [b["obligation_ref"] for b in built.blockers],
             "files": [str(p) for p in paths],
         }
+        if built.blockers:
+            report["blocker_diagnostics"] = list(built.diagnostics)
         if explicit is None:
             # Only when the binding was selected, so an explicit invocation's output is unchanged.
             report["target_binding"] = args.target_binding
@@ -1323,6 +1344,9 @@ def main(argv=None):
                 product.product_manifest,
                 _binding_authority(inputs["authority_lock"], candidate),
             )
+            _require_command_kind(
+                args.cmd, _section(product.product_manifest, "product").get("kind")
+            )
             built = compile_implementation(
                 product,
                 authority_lock_path=inputs["authority_lock"],
@@ -1343,6 +1367,7 @@ def main(argv=None):
                 report.update(
                     status="unresolved",
                     realization_blockers=[b["obligation_ref"] for b in built.blockers],
+                    blocker_diagnostics=list(built.diagnostics),
                 )
                 print(yaml.safe_dump(report, sort_keys=True))
                 return 2
@@ -1720,6 +1745,9 @@ def _package_build_command(args) -> int:
             product.product_manifest,
             _binding_authority(inputs["authority_lock"], candidate),
         )
+        _require_command_kind(
+            args.cmd, _section(product.product_manifest, "product").get("kind")
+        )
         if candidate is not None:
             # The ImplementationIR contract the selected binding's own rules declare.
             if not v2_gate:
@@ -1749,6 +1777,7 @@ def _package_build_command(args) -> int:
             report["realization_blockers"] = [
                 b["obligation_ref"] for b in built.blockers
             ]
+            report["blocker_diagnostics"] = list(built.diagnostics)
         residuals = residuals_summary(built.residuals)
         if residuals is not None:
             # The document itself is <output-dir>/implementation/implementation-residuals.yaml.

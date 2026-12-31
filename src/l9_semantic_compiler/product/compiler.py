@@ -102,6 +102,7 @@ from ..passes.implementation import (
     binding_consumes_ir_v3,
     binding_consumes_ir_v4,
     binding_generates_behavior,
+    blocker_diagnostics,
     implementation_ir_violations,
     lower_implementation_ir,
     manifest_public_surfaces,
@@ -3252,7 +3253,10 @@ def _adapter_compositions(
     if own.refused:
         raise UnsatisfiedPrecondition(
             "an adapter composition cannot be judged while a behavior contract of the product is refused",
-            diagnostics={"refused": {k: v.reason for k, v in own.refused.items()}},
+            diagnostics={
+                "refused": {k: v.reason for k, v in own.refused.items()},
+                "behavior_contracts": {k: v.record() for k, v in own.refused.items()},
+            },
         )
     pins = {e["product_ref"]: e["distribution"]["version"] for e in consumed}
     packages = [
@@ -4166,6 +4170,8 @@ class ImplementationBuild:
     # product build carried no lowered workflow. Evidence beside the IR: it is not part of the IR
     # or of ``realizable``, and it is never counted as realized; the receipt names its digest only.
     residuals: dict | None = dataclass_field(default=None, compare=False)
+    # Why each blocker is one, causes first, for a report. Not part of the IR, the receipt or any file.
+    diagnostics: tuple[dict, ...] = dataclass_field(default=(), compare=False)
 
     @property
     def realizable(self) -> bool:
@@ -4872,6 +4878,14 @@ def compile_implementation(
         normalize(asdict(receipt)),
         blockers,
         residuals=residuals,
+        diagnostics=tuple(
+            blocker_diagnostics(
+                ir,
+                manifest=build.product_manifest,
+                authority=authority,
+                repo_root=repo_root,
+            )
+        ),
     )
 
 

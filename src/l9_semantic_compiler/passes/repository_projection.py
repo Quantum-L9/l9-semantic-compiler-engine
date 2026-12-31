@@ -34,6 +34,8 @@ REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE = (
     "l9.semantic-compiler.gate/repository-projection-pending-foundation-admission@1"
 )
 PLAN_SCHEMA = "l9.semantic-compiler.repository-projection-plan/v1"
+# The ``status`` that claims a declared projection; it is a contradiction beside no output.
+DECLARED = "declared"
 FULLY_COMPILED = "fully_compiled"
 AUTHORED_SHELL = "authored_shell_with_compiled_regions"
 CALCULUS_NOT_ADMITTED = "projection_calculus_not_admitted"
@@ -149,8 +151,18 @@ def projection_plan(
     *compiled_targets* are the repository paths the caller actually compiled; only those can
     realize a ``fully_compiled`` output. *gate* is the pending-admission gate value (checked by
     :func:`repository_projection_gate`) or ``None``. Deterministic: declaration order is kept.
+    A block that says ``declared`` and names no output is refused: it is neither declared nor not.
     """
     block = repository.get("projection_compilation")
+    if (
+        isinstance(block, Mapping)
+        and block.get("status") == DECLARED
+        and block.get("outputs", []) == []
+    ):
+        raise _malformed(
+            "has status declared and declares no output; name each output, or state that none is declared",
+            ".outputs",
+        )
     if (
         isinstance(block, Mapping)
         and "outputs" not in block
