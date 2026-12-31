@@ -32,7 +32,28 @@ All tests are in `tests/test_stage_handover.py`.
 - **AC-4** `test_recording_changes_no_file_and_no_other_line`, and the existing tests of both commands.
 - **AC-5** `test_a_partial_output_is_never_a_predecessor`, given in three ways. A refused build records nothing.
 - **AC-6** Below, and in section 1 of COMPOSITION-CENSUS.md.
-- **AC-7** @@WIDE@@
+- **AC-7** No existing test was changed; `tests/test_partial_obstacles.py` got cases. ruff and mypy pass. At `46717cf`, the 207 of 225 test modules that read refusals, reports,
+  receipts or the command line pass, the slow ones included: 7,816 passed, 32 skipped, 1 expected failure. Then main was
+  merged in with #284, #287 and #288, and the modules that own the changed code were run again; the pull request names
+  them. Not in the first run, 18 modules:
+  - `tests/audit/test_audit_126_candidate_basis.py`
+  - `tests/audit/test_audit_92_runtime_shape.py`
+  - `tests/scu_2026_12_audit/test_audit_112_a0_census_citations.py`
+  - `tests/scu_2026_12_audit/test_audit_120_a4_contrary_identifier_values.py`
+  - `tests/scu_2026_12_audit/test_audit_120_a4_unknown_declaration.py`
+  - `tests/scu_2026_12_audit/test_audit_135_self_projection_digest.py`
+  - `tests/test_authority_pin_move_v3_67.py`
+  - `tests/test_conformance_ir.py`
+  - `tests/test_core.py`
+  - `tests/test_guards.py`
+  - `tests/test_mic_d_enf_stage_enforcement.py`
+  - `tests/test_port_obligation_ir_conformance.py`
+  - `tests/test_python_dependency_package_install.py`
+  - `tests/test_python_node_lint.py`
+  - `tests/test_realized_source.py`
+  - `tests/test_repo_test_fast_insertion_only.py`
+  - `tests/test_schema_coordinate_mutations.py`
+  - `tests/test_schema_selection_soundness.py`
 
 Nine safeguards were each taken out once, and the new tests fail for every one: source, directories, consumed packages, the
 check of what was read, the partial output, the refusal in place of a build from source, the version, the revision, and that
