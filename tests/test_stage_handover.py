@@ -265,7 +265,8 @@ def _without_receipt(artifacts: list[dict[str, Any]]) -> None:
 
 
 def _other_code(artifacts: list[dict[str, Any]]) -> None:
-    artifacts[-1]["content"] += "# other\n"
+    module = next(a for a in artifacts if a["relative_path"].endswith(".py"))
+    module["content"] += "# other\n"
 
 
 def _no_files(artifacts: list[dict[str, Any]]) -> None:
