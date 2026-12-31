@@ -16,7 +16,8 @@ renders it deterministically. The binding fixes what is generated; this module o
 ``l9.binding/python-gate-node@2`` (a candidate, read only under the behavior-contract gate) adds
 generated behavior. An action whose behavior contract is lowered by ``passes/python_behavior.py`` is
 registered here as a handler that binds the verified packet to that callable and returns its value;
-the port objects it calls are injected at the composition root (docs/adr/0019).
+the port objects it calls are injected at the composition root (docs/adr/0019). Before that call the
+handler refuses a payload its declared request contract refuses (docs/adr/0039).
 
 Nothing here writes product behavior. An obligation the IR and the product's declared source
 coordinates do not determine is refused with the exact missing coordinate, never guessed.
@@ -28,6 +29,7 @@ dotted Python identifier, so no semantic string is ever interpolated into code.
 from __future__ import annotations
 
 import ast
+import json
 import keyword
 import re
 import sys
@@ -45,6 +47,7 @@ from ..engine.errors import (
     UnresolvedReference,
     UnsatisfiedPrecondition,
 )
+from .payload_validation import request_judges
 
 PYTHON_TARGET = "python"
 GATE_SDK_MODULE = "constellation_node_sdk"
@@ -529,11 +532,43 @@ def _generated_inbound(
     }
 
 
+def _request_contracts(
+    actions: Sequence[Mapping[str, Any]],
+    schemas: Mapping[str, Mapping[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """The request contract each generated handler enforces, or a refusal naming each action without one.
+
+    ``maps.action_request_contract`` has the handler validate the request against its declared contract,
+    so a generated handler is never written without the schema (docs/adr/0039).
+    """
+    found = []
+    missing = []
+    for action in actions:
+        if action["behavior"]["disposition"] != "generable":
+            continue
+        ref = action["request_contract_ref"]
+        entry = (schemas or {}).get(action["action_ref"])
+        if entry is None or entry["contract_ref"] != ref:
+            missing.append(
+                {"action_ref": action["action_ref"], "request_contract_ref": ref}
+            )
+            continue
+        found.append({"action_ref": action["action_ref"], **entry})
+    if missing:
+        raise LoweringUnavailable(
+            "a generated action has no schema of its request contract, so its handler could not "
+            "refuse what the contract refuses",
+            diagnostics={"actions": missing},
+        )
+    return found
+
+
 def _behavior_payload(
     actions: Sequence[Mapping[str, Any]],
     behaviors: Mapping[str, Mapping[str, Any]],
     binding: Mapping[str, Any],
     generated_inbound: Sequence[Mapping[str, Any]],
+    request_schemas: Mapping[str, Mapping[str, Any]] | None,
 ) -> dict[str, Any]:
     """What the composition root needs of the generated behaviors: names, contracts and called ports."""
     require_behavior_target(binding)
@@ -552,6 +587,7 @@ def _behavior_payload(
         "behavior_context": _behavior_context(binding),
         "behavior_ports": [[ref, names] for ref, names in ports.items()],
         "generated_inbound": [dict(entry) for entry in generated_inbound],
+        "request_contracts": _request_contracts(actions, request_schemas),
     }
 
 
@@ -564,13 +600,16 @@ def lower_python_node(
     ir_digest: str,
     compiler_version: str,
     behaviors: Mapping[str, Mapping[str, Any]] | None = None,
+    request_schemas: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict:
     """The structured target payload for one Node package; refuses anything undetermined.
 
     *ir* must already be the validated, realizable Stage 14 output: this function executes its
     dispositions and never reclassifies them. *behaviors* is the lowering of its generable actions
-    (``passes/python_behavior.py``), keyed by action; without it a generable action is refused. A node
-    without one has exactly the payload it had before generated behavior existed.
+    (``passes/python_behavior.py``), keyed by action; without it a generable action is refused.
+    *request_schemas* is the schema of each such action's request contract
+    (``payload_validation.request_schemas``); one without it is refused as well. A node without a
+    generable action has exactly the payload it had before generated behavior existed.
     """
     target = binding.get("target") or {}
     maps = binding.get("maps") or {}
@@ -706,7 +745,9 @@ def lower_python_node(
         "behavior_contracts": behavior_contracts,
         "inbound": inbound,
         **(
-            _behavior_payload(actions, behaviors, binding, generated_inbound)
+            _behavior_payload(
+                actions, behaviors, binding, generated_inbound, request_schemas
+            )
             if behaviors
             else {}
         ),
@@ -774,6 +815,10 @@ _GENERATED_NOTE = (
     "other action is bound to an injected implementation. The port objects generated behavior\n"
     "calls are injected by the caller.\n"
 )
+
+
+_REQUEST_CONTRACTS = "request_contracts"
+_REQUIRE_REQUEST = "require_request"
 
 
 def _handler_name(index: int) -> str:
@@ -878,7 +923,8 @@ def _behavior_context_function(payload: Mapping[str, Any]) -> ast.stmt:
 
 
 def _behavior_handler(index: int, entry: Mapping[str, Any]) -> ast.stmt:
-    """The Gate handler of one generated action: bind the packet, run the behavior, return its value."""
+    """The Gate handler of one generated action: refuse a request its contract refuses, bind the packet,
+    run the behavior, return its value."""
     sources = {
         "request": _dotted_load("packet", "payload"),
         "context": _call("_behavior_context", _name("packet")),
@@ -900,6 +946,13 @@ def _behavior_handler(index: int, entry: Mapping[str, Any]) -> ast.stmt:
         [
             _docstring(
                 f"Gate handler of the generated action {entry['action_ref']!r}."
+            ),
+            ast.Expr(
+                value=_call(
+                    _REQUIRE_REQUEST,
+                    ast.Constant(value=entry["action_ref"]),
+                    _dotted_load("packet", "payload"),
+                )
             ),
             ast.Assign(
                 targets=[ast.Name(id="outcome", ctx=ast.Store())], value=outcome
@@ -990,7 +1043,115 @@ def _behavior_imports(payload: Mapping[str, Any]) -> list[ast.stmt]:
             )
             for entry in payload["behavior"]
         ),
+        ast.ImportFrom(
+            module=_REQUEST_CONTRACTS,
+            names=[ast.alias(name=_REQUIRE_REQUEST)],
+            level=1,
+        ),
     ]
+
+
+def _request_contracts_module(payload: Mapping[str, Any]) -> ast.Module:
+    """The request contract of each generated action and the one check every handler makes first."""
+    contracts = payload["request_contracts"]
+    schemas = ast.Dict(
+        keys=[ast.Constant(value=e["action_ref"]) for e in contracts],
+        values=[
+            # As text: a schema may nest deeper than the brackets of a Python source may.
+            ast.Call(
+                func=_dotted_load("json", "loads"),
+                args=[ast.Constant(value=json.dumps(e["schema"], sort_keys=True))],
+                keywords=[],
+            )
+            for e in contracts
+        ],
+    )
+    definitions = ast.Call(
+        func=_dotted_load("schema", "get"),
+        args=[ast.Constant(value="$defs"), ast.Dict(keys=[], values=[])],
+        keywords=[],
+    )
+    require = _plain_function(
+        ast.FunctionDef,
+        _REQUIRE_REQUEST,
+        [("action", _name("str")), ("payload", _name("Any"))],
+        ast.Constant(value=None),
+        [
+            _docstring(
+                "Raise ValueError, which the Gate SDK answers as an invalid request, unless the payload "
+                "satisfies the request contract of the action."
+            ),
+            ast.Assign(
+                targets=[ast.Name(id="schema", ctx=ast.Store())],
+                value=ast.Subscript(
+                    value=_name("_SCHEMAS"), slice=_name("action"), ctx=ast.Load()
+                ),
+            ),
+            ast.If(
+                test=ast.UnaryOp(
+                    op=ast.Not(),
+                    operand=_call(
+                        "_accepts", _name("schema"), _name("payload"), definitions
+                    ),
+                ),
+                body=[
+                    ast.Raise(
+                        exc=_call(
+                            "ValueError",
+                            ast.BinOp(
+                                left=ast.Constant(
+                                    value="the request does not satisfy its declared contract: "
+                                ),
+                                op=ast.Add(),
+                                right=_name("action"),
+                            ),
+                        ),
+                        cause=None,
+                    )
+                ],
+                orelse=[],
+            ),
+        ],
+    )
+    return ast.Module(
+        body=[
+            _docstring(
+                f"Request contracts of the generated actions of {payload['product_ref']!r}. "
+                "Do not edit: regenerate."
+            ),
+            ast.ImportFrom(
+                module="__future__", names=[ast.alias(name="annotations")], level=0
+            ),
+            ast.Import(names=[ast.alias(name="json")]),
+            ast.Import(names=[ast.alias(name="re")]),
+            ast.ImportFrom(
+                module="collections.abc", names=[ast.alias(name="Mapping")], level=0
+            ),
+            ast.ImportFrom(module="typing", names=[ast.alias(name="Any")], level=0),
+            _assign(
+                "REQUEST_CONTRACTS",
+                [
+                    [e["action_ref"], e["contract_ref"], e["contract_digest"]]
+                    for e in contracts
+                ],
+            ),
+            ast.AnnAssign(
+                target=ast.Name(id="_SCHEMAS", ctx=ast.Store()),
+                annotation=ast.Subscript(
+                    value=_name("dict"),
+                    slice=ast.Tuple(
+                        elts=[_name("str"), _mapping_of_any("dict")], ctx=ast.Load()
+                    ),
+                    ctx=ast.Load(),
+                ),
+                value=schemas,
+                simple=1,
+            ),
+            *request_judges(),
+            require,
+        ],
+        type_ignores=[],
+    )
 
 
 def _composition_module(payload: Mapping[str, Any]) -> ast.Module:
@@ -1525,6 +1686,7 @@ _MODULES = {
     "composition": _composition_module,
     "__init__": _init_module,
     "asgi": _asgi_module,
+    _REQUEST_CONTRACTS: _request_contracts_module,
 }
 
 
@@ -2245,6 +2407,13 @@ def node_modules(payload: Mapping[str, Any]) -> list[tuple[str, dict]]:
         (f"{base}/__init__.py", {"module": "__init__", "node": dict(payload)}),
         (f"{base}/composition.py", {"module": "composition", "node": dict(payload)}),
     ]
+    if payload.get("request_contracts"):
+        modules.append(
+            (
+                f"{base}/{_REQUEST_CONTRACTS}.py",
+                {"module": _REQUEST_CONTRACTS, "node": dict(payload)},
+            )
+        )
     if payload.get("runtime") is not None:
         modules.append((f"{base}/asgi.py", {"module": "asgi", "node": dict(payload)}))
     return modules

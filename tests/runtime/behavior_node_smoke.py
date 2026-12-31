@@ -158,6 +158,7 @@ PACKETS = {
             "k-6",
         ),
         ("no_key", "order.perform", {"order_id": "order-1"}, None),
+        ("unknown_field", "order.perform", {"order_id": "order-1", "x": 1}, "k-8"),
         ("forbidden", "order.erase", {}, "k-7"),
     ],
 }

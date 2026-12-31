@@ -31,21 +31,40 @@ legacy behaviour byte-for-byte.
 
 from __future__ import annotations
 
+import ast
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
+from importlib import resources
+from pathlib import Path
 from typing import Any, Literal
 
 from ..engine.errors import (
     InvalidProfile,
+    LoweringUnavailable,
     RevisionMismatch,
+    SemanticCompilerError,
     StructuralValidationFailed,
     UnknownSemanticOperator,
     UnresolvedReference,
 )
 from ..engine.registry import CanonicalAuthority, CanonicalDocument
+from .declared_sources import _entries, _entry_file
+from .enforcing_json_schema import (
+    lower_structural_requirements,
+    require_enforcing_binding,
+)
 from .schema_candidate_v2 import (
     CANDIDATE_DIALECT_REF,
     validate_candidate_descriptor,
     validate_descriptor_payload,
+)
+from .structural_requirements import (
+    DIGEST_FIELD,
+    STRUCTURAL_REQUIREMENTS_SCHEMA,
+    read_document,
+    require_document,
+    require_implemented_grammar,
 )
 
 PAYLOAD_VALIDATION_FIELD = "payload_validation"
@@ -466,3 +485,230 @@ def registered_schema_documents(
             }
         )
     return rendered[0], rendered[1]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Request contracts of generated Gate handlers
+# (l9.binding/python-gate-node maps.action_request_contract)
+#
+# The schema of a request is the one ``l9.binding/json-schema-2020-12@2`` renders from the product's
+# declared structural requirements, so a generated node and ``compile`` enforce the same keywords. The
+# two judges below are copied, as ``ast`` nodes, into the generated ``request_contracts`` module
+# (docs/adr/0039): a node gains no dependency for them.
+# ─────────────────────────────────────────────────────────────────────────────
+
+_NOT_DECLARED = (
+    "no authoritative source of the RepositorySpec states the structure of the contract"
+)
+_DECLARED_TWICE = "several authoritative sources state the structure of the contract"
+
+
+def _structure_documents(
+    repository: Mapping[str, Any], repo_root: Path
+) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """contract ref -> path -> document, for each declared source that is one; and the unreadable paths."""
+    found: dict[str, dict[str, Any]] = {}
+    unreadable: list[str] = []
+    for entry in _entries(repository):
+        if not isinstance(entry, Mapping):
+            continue
+        try:
+            path, raw = _entry_file(entry, str(entry.get("coordinate")), repo_root)
+        except UnresolvedReference:
+            continue  # a directory or an absent file states no contract
+        if STRUCTURAL_REQUIREMENTS_SCHEMA.encode() not in raw:
+            continue
+        try:
+            document = read_document(path, raw)
+        except SemanticCompilerError:
+            unreadable.append(path)
+            continue
+        if (
+            not isinstance(document, dict)
+            or document.get("schema") != STRUCTURAL_REQUIREMENTS_SCHEMA
+        ):
+            continue
+        contract = document.get("contract")
+        ref = contract.get("ref") if isinstance(contract, dict) else None
+        if isinstance(ref, str):
+            found.setdefault(ref, {})[path] = document
+        else:
+            unreadable.append(path)
+    return found, unreadable
+
+
+def request_schemas(
+    ir: Mapping[str, Any],
+    *,
+    repository: Mapping[str, Any],
+    repo_root: Path,
+    grammar: Mapping[str, Any] | None,
+    binding: Mapping[str, Any] | None,
+) -> dict[str, dict[str, Any]]:
+    """The enforcing schema of each generable action's request contract, keyed by action.
+
+    *grammar* and *binding* are the pinned ``l9.schema/structural-requirements-ir@1`` and
+    ``l9.binding/json-schema-2020-12@2``. An action whose request schema cannot be generated is refused
+    with its reason: a handler that let every request pass would not be the one the target binding maps.
+    """
+    actions = [
+        a
+        for a in ir["interfaces"]["actions"]
+        if a["behavior"]["disposition"] == "generable"
+    ]
+    if not actions:
+        return {}
+    if grammar is None or binding is None:
+        raise LoweringUnavailable(
+            "the authority carries no grammar or no binding for the schema of a request contract",
+            diagnostics={
+                "grammar": grammar is not None,
+                "binding": binding is not None,
+            },
+        )
+    require_implemented_grammar(grammar)
+    require_enforcing_binding(binding)
+    documents, unreadable = _structure_documents(repository, repo_root)
+    schemas: dict[str, dict[str, Any]] = {}
+    refused: list[dict[str, Any]] = []
+    for action in actions:
+        ref = action["request_contract_ref"]
+        declared = documents.get(ref, {})
+        problem: dict[str, Any] = {}
+        if len(declared) != 1:
+            problem = {"reason": _DECLARED_TWICE if declared else _NOT_DECLARED}
+        else:
+            ((_, document),) = declared.items()
+            try:
+                require_document(document, grammar)
+                schemas[action["action_ref"]] = {
+                    "contract_ref": ref,
+                    "contract_digest": document[DIGEST_FIELD],
+                    "schema": lower_structural_requirements(document, binding),
+                }
+                continue
+            except SemanticCompilerError as exc:
+                problem = {"reason": str(exc), "details": exc.diagnostics}
+        refused.append(
+            {
+                "action_ref": action["action_ref"],
+                "request_contract_ref": ref,
+                "sources": sorted(declared),
+                **problem,
+            }
+        )
+    if refused:
+        raise LoweringUnavailable(
+            "the request contract of a generated action has no schema this compiler can generate, "
+            "so its handler could not refuse what the contract refuses",
+            diagnostics={"actions": refused, "unreadable_sources": unreadable},
+        )
+    return schemas
+
+
+def _comparable(value: Any) -> Any:
+    """A hashable stand-in that is equal exactly for equal JSON values: 1 is 1.0 and is not true."""
+    if isinstance(value, list):
+        return ("array", tuple([_comparable(item) for item in value]))
+    if isinstance(value, dict):
+        members = [(name, _comparable(item)) for name, item in value.items()]
+        return ("object", frozenset(members))
+    return (isinstance(value, bool), value)
+
+
+def _accepts(
+    schema: Mapping[str, Any], value: Any, definitions: Mapping[str, Any]
+) -> bool:
+    """Whether a JSON value satisfies a schema, for the keywords of json-schema-2020-12@2."""
+    if "$ref" in schema:
+        name = schema["$ref"].rpartition("/")[2]
+        return _accepts(definitions[name], value, definitions)
+    if "const" in schema:
+        return bool(_comparable(value) == _comparable(schema["const"]))
+    if "enum" in schema:
+        return _comparable(value) in [_comparable(member) for member in schema["enum"]]
+    if "not" in schema:
+        return not _accepts(schema["not"], value, definitions)
+    if "if" in schema:
+        branch = "then" if _accepts(schema["if"], value, definitions) else "else"
+        return branch not in schema or _accepts(schema[branch], value, definitions)
+    for keyword in ("allOf", "anyOf", "oneOf"):
+        if keyword in schema:
+            verdicts = [_accepts(m, value, definitions) for m in schema[keyword]]
+            if keyword == "allOf":
+                return all(verdicts)
+            return any(verdicts) if keyword == "anyOf" else verdicts.count(True) == 1
+    kind = schema.get("type")
+    if kind == "string":
+        if not isinstance(value, str):
+            return False
+        if len(value) < schema.get("minLength", 0):
+            return False
+        if len(value) > schema.get("maxLength", len(value)):
+            return False
+        pattern = schema.get("pattern")
+        return pattern is None or re.search(pattern, value) is not None
+    if kind in ("integer", "number"):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False
+        if kind == "integer" and isinstance(value, float) and not value.is_integer():
+            return False
+        return bool(
+            value >= schema.get("minimum", value)
+            and value <= schema.get("maximum", value)
+            and ("exclusiveMinimum" not in schema or value > schema["exclusiveMinimum"])
+            and ("exclusiveMaximum" not in schema or value < schema["exclusiveMaximum"])
+        )
+    if kind == "array":
+        if not isinstance(value, list):
+            return False
+        if len(value) < schema.get("minItems", 0):
+            return False
+        if len(value) > schema.get("maxItems", len(value)):
+            return False
+        for item in value:
+            if not _accepts(schema.get("items", {}), item, definitions):
+                return False
+        if not schema.get("uniqueItems", False):
+            return True
+        return len({_comparable(item): None for item in value}) == len(value)
+    if kind == "object":
+        if not isinstance(value, dict):
+            return False
+        if len(value) < schema.get("minProperties", 0):
+            return False
+        if len(value) > schema.get("maxProperties", len(value)):
+            return False
+        for name in schema.get("required", []):
+            if name not in value:
+                return False
+        properties = schema.get("properties", {})
+        additional = schema.get("additionalProperties", True)
+        for name, item in value.items():
+            if not _accepts(schema.get("propertyNames", {}), name, definitions):
+                return False
+            if name in properties:
+                if not _accepts(properties[name], item, definitions):
+                    return False
+            elif additional is False:
+                return False
+            elif additional is not True and not _accepts(additional, item, definitions):
+                return False
+        return True
+    if kind == "boolean":
+        return isinstance(value, bool)
+    if kind == "null":
+        return value is None
+    return kind is None
+
+
+def request_judges() -> list[ast.stmt]:
+    """:func:`_comparable` and :func:`_accepts` as ``ast`` nodes, for the generated module."""
+    source = resources.files(__package__).joinpath("payload_validation.py")
+    wanted = (_comparable.__name__, _accepts.__name__)
+    found = {
+        node.name: node
+        for node in ast.parse(source.read_text("utf-8")).body
+        if isinstance(node, ast.FunctionDef)
+    }
+    return [found[name] for name in wanted]
