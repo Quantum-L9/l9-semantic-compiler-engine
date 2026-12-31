@@ -48,6 +48,7 @@ from l9_semantic_compiler.passes.implementation import (
     CONSUMER_LIFECYCLE_RULE,
     CONSUMER_OWNED_ROOT_REASON,
 )
+from l9_semantic_compiler.passes.node_distribution import with_type_marker
 from l9_semantic_compiler.passes.repository_operations import (
     PYPROJECT_BINDING,
     render_pyproject,
@@ -65,6 +66,7 @@ BINDING_ID = "l9.binding/python-dependency-package@1"
 PRODUCT = "l9.synthetic-dependency"
 PACKAGE = "synthetic_dependency"
 SURFACE_PATH = f"src/{PACKAGE}/__init__.py"
+MARKER_PATH = f"src/{PACKAGE}/py.typed"
 INBOUND = f"{PRODUCT}.port/evaluation"
 CLOCK = f"{PRODUCT}.port/clock"
 AUDIT = f"{PRODUCT}.port/audit"
@@ -328,7 +330,7 @@ def test_exactly_the_licensed_files_are_emitted_and_none_is_a_node_or_service_fi
     tmp_path,
 ):
     files = _files(emit(product_repository(tmp_path)))
-    assert sorted(files) == ["pyproject.toml", SURFACE_PATH]
+    assert sorted(files) == ["pyproject.toml", SURFACE_PATH, MARKER_PATH]
     for path, content in files.items():
         text = content.decode("utf-8").lower()
         assert not [m for m in FOREIGN_MARKERS if m in text], path
@@ -389,7 +391,7 @@ def test_the_pyproject_is_the_distribution_plans_document_through_the_admitted_b
     )
     assert plan["status"] == dp.RESOLVED
     assert _files(package)["pyproject.toml"] == render_pyproject(
-        plan["pyproject"]["document"]
+        with_type_marker(plan["pyproject"]["document"], PACKAGING["import_package"])
     )
     installable = package.record["installable_artifact"]
     assert installable["binding"] == PYPROJECT_BINDING
@@ -596,7 +598,7 @@ def test_the_lowering_keys_on_what_a_binding_declares_never_on_its_id(tmp_path):
         binding=renamed,
         selection=_selection(manifest, renamed),
     )
-    assert sorted(_files(package)) == ["pyproject.toml", SURFACE_PATH]
+    assert sorted(_files(package)) == ["pyproject.toml", SURFACE_PATH, MARKER_PATH]
     assert package.record["binding"] == renamed["id"]
 
 

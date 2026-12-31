@@ -444,3 +444,18 @@ def test_only_a_binding_that_declares_the_whole_form_applies() -> None:
     for removed in ("maps", "site_realization_contract", "rules"):
         assert not applies({k: v for k, v in entry.items() if k != removed})
     assert [b["id"] for b in admitted["bindings"] if applies(b)] == [BINDING]
+
+
+def test_a_built_site_reports_no_capability_without_an_operation(
+    capsys, stores, tmp_path
+) -> None:
+    """Audit of #285 (F285-2): a site offers its capability by its routes and has no interface entry."""
+    out = tmp_path / "out"
+    code, report = _build(capsys, stores, _site(tmp_path / "site"), out)
+    assert code == 0 and report["routes"]
+    named = [
+        path
+        for path, raw in _tree(out).items()
+        if b"capabilities_without_operation" in raw
+    ]
+    assert named == []

@@ -50,6 +50,8 @@ from ..engine.errors import (
 from .payload_validation import request_judges
 
 PYTHON_TARGET = "python"
+# PEP 561: the empty file that tells a type checker to read the annotations of an installed package.
+TYPE_MARKER = "py.typed"
 GATE_SDK_MODULE = "constellation_node_sdk"
 # The distribution the generated composition root's SDK import must resolve to, and the owner
 # whose policy pins that distribution's immutable commit. node_distribution binds every declared
@@ -2385,6 +2387,8 @@ def _first_party(node: Mapping[str, Any]) -> frozenset[str]:
 def render_python(payload: Mapping[str, Any]) -> bytes:
     """Render one module of a lowered Node package; the source is re-parsed before it is returned."""
     kind = payload.get("module")
+    if kind == TYPE_MARKER:
+        return b""
     builder = _MODULES.get(kind) if isinstance(kind, str) else None
     if builder is None:
         raise RenderFailed("unknown Python module kind", diagnostics={"module": kind})
@@ -2414,6 +2418,7 @@ def node_modules(payload: Mapping[str, Any]) -> list[tuple[str, dict]]:
                 {"module": _REQUEST_CONTRACTS, "node": dict(payload)},
             )
         )
+    modules.append((f"{base}/{TYPE_MARKER}", {"module": TYPE_MARKER}))
     if payload.get("runtime") is not None:
         modules.append((f"{base}/asgi.py", {"module": "asgi", "node": dict(payload)}))
     return modules

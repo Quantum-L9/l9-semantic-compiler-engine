@@ -58,6 +58,12 @@ from .declared_selection import (
     evaluate_selection,
 )
 from .python_behavior import adapter_problem, returns_only_records
+from .realized_source import (
+    ONLY_RAISES,
+    answers_none_of,
+    declared_unavailable,
+    only_raises,
+)
 from .validate import schema_violations
 
 IMPLEMENTATION_IR_SCHEMA = "l9.implementation-ir/v1"
@@ -191,6 +197,8 @@ class ImplementationAuthority:
     behavior_refusals: Mapping[str, BehaviorRefusal] = field(default_factory=dict)
     # adapter_ref -> how the product build judged the composition it declares (docs/adr/0031).
     compositions: Mapping[Any, Composed] = field(default_factory=dict)
+    # implementation_refs the product declares to have no provider (passes/realized_source.py).
+    unavailable: frozenset[str] = frozenset()
 
     @property
     def revision_ref(self) -> str:
@@ -332,6 +340,7 @@ def bind_behavior_contracts(
         behavior_contracts=resolution.contracts,
         behavior_refusals=resolution.refused,
         compositions=compositions or {},
+        unavailable=declared_unavailable(repository, repo_root),
     )
 
 
@@ -455,6 +464,63 @@ def manifest_public_surfaces(manifest: Mapping[str, Any]) -> list[Any] | None:
         return None
     surfaces = interfaces.get(PUBLIC_PROGRAMMATIC_SURFACES)
     return copy.deepcopy(surfaces) if isinstance(surfaces, list) else surfaces
+
+
+# The lists of interface entries of a ProductTopology: what a product offers to be called or received.
+_INTERFACE_LISTS = (
+    "actions",
+    "public_programmatic_surfaces",
+    "command_surfaces",
+    "event_surfaces",
+)
+
+# The product kinds whose target bindings ask for no interface entry: a website offers what it has by its routes.
+KINDS_WITHOUT_INTERFACE_ENTRIES = frozenset({"website"})
+
+
+def capabilities_without_operation(manifest: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Every capability the product provides that nothing it offers can reach.
+
+    product_topology.schema.yaml relates the two in both directions: an interface entry and a port name
+    their ``capability_ref``, and a provided capability names its ``contract_refs``. A capability is reached
+    when an interface entry or an inbound port names it or takes or returns one of its contracts. No admitted
+    rule demands that each one is, so this is reported and refuses nothing. ``boundary.owns`` is free text and
+    is not judged. A kind whose binding asks for no interface entry reaches its capabilities otherwise, so
+    nothing is said of it.
+    """
+    if _section(manifest, "product").get("kind") in KINDS_WITHOUT_INTERFACE_ENTRIES:
+        return []
+    interfaces = _section(manifest, "interfaces")
+    offered = [
+        entry
+        for name in _INTERFACE_LISTS
+        for entry in (interfaces.get(name) or [])
+        if isinstance(entry, Mapping)
+    ] + [port for group, port in manifest_ports(manifest) if group == "inbound"]
+    named = {str(entry.get("capability_ref")) for entry in offered}
+    contracts = {
+        str(ref)
+        for entry in offered
+        for ref in (
+            entry.get("contract_ref"),
+            entry.get("result_contract_ref"),
+            *(entry.get("contract_refs") or ()),
+        )
+    }
+    return [
+        {
+            "capability_ref": capability["capability_ref"],
+            "contract_refs": list(capability.get("contract_refs") or []),
+            "result": "unresolved",
+            "reason": "no interface entry or inbound port names the capability or one of its contracts",
+            "owner": _section(manifest, "product").get("id"),
+        }
+        for capability in _section(manifest, "capabilities").get("provides") or []
+        if isinstance(capability, Mapping)
+        and isinstance(capability.get("capability_ref"), str)
+        and capability["capability_ref"] not in named
+        and contracts.isdisjoint(map(str, capability.get("contract_refs") or ()))
+    ]
 
 
 def manifest_authentication_refs(manifest: Mapping[str, Any]) -> Any:
@@ -661,7 +727,9 @@ def _deferred_entries(gate: Mapping[str, Any]) -> set[str]:
     }
 
 
-def _record_failures(index: int, record: Any, unresolved: list[Any]) -> list[str]:
+def _record_failures(
+    index: int, record: Any, unresolved: list[Any], stages: frozenset[str]
+) -> list[str]:
     """Why one ``unresolved_unknowns`` record cannot be trusted to place its unknown."""
     if not isinstance(record, Mapping):
         return [f"unknown_record_malformed:{index}"]
@@ -685,13 +753,17 @@ def _record_failures(index: int, record: Any, unresolved: list[Any]) -> list[str
         for stage in blocks
         if stage not in RECOGNIZED_STAGES
     )
-    if BUILD_STAGES & set(blocks):
+    if stages & set(blocks):
         failures.append(f"unknown_blocks_stage:{rid}")
     return failures
 
 
 def _staged_failures(
-    gate: Mapping[str, Any], unresolved: list[Any], records: Any, resolved: bool
+    gate: Mapping[str, Any],
+    unresolved: list[Any],
+    records: Any,
+    resolved: bool,
+    stages: frozenset[str],
 ) -> list[str]:
     """Build refusals for a manifest that carries stage-classified unknown records.
 
@@ -705,7 +777,7 @@ def _staged_failures(
         return ["unknown_records_malformed"]
     failures: list[str] = []
     for index, record in enumerate(records):
-        failures.extend(_record_failures(index, record, unresolved))
+        failures.extend(_record_failures(index, record, unresolved, stages))
     mappings = [r for r in records if isinstance(r, Mapping)]
     for key, label in (
         ("id", "unknown_duplicate"),
@@ -737,7 +809,11 @@ def _staged_failures(
     return failures
 
 
-def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[str]:
+def manifest_gate_failures(
+    manifest: Mapping[str, Any],
+    resolved: bool,
+    stages: frozenset[str] = BUILD_STAGES,
+) -> list[str]:
     """Refusals that stop a build, as distinct from refusals that stop admission.
 
     A manifest is ``resolved`` only when every gate passes and no material unknown remains, and
@@ -752,6 +828,9 @@ def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[
     :func:`post_build_gate_failures`: they keep ``resolved`` false and block final conformance and
     admission, but a build does not wait on the conformance apparatus. Only their own failing
     gate entries are set aside; a ``resolved`` claim beside a failing one is a contradiction.
+
+    *stages* are the build stages an unknown must not block. By default it is every one; only the analysis
+    of ``implementation-build`` asks for its own stage alone (docs/adr/0040).
     """
     gate = manifest.get("resolved_manifest_gate")
     unresolved = manifest.get("unresolved")
@@ -789,7 +868,7 @@ def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[
     if not isinstance(unresolved, list):
         failures.append("manifest_unresolved_malformed")
         unresolved = []
-    failures.extend(_staged_failures(gate, unresolved, records, resolved))
+    failures.extend(_staged_failures(gate, unresolved, records, resolved, stages))
     failures.extend(c for c in contradiction if c not in failures)
     if not resolved and not failures and not records and not deferred:
         # `resolved` is false with no failing gate and no record to explain it: the manifest
@@ -837,9 +916,10 @@ def _admit_inputs(
     resolved: bool,
     authority: ImplementationAuthority,
     binding_ref: str,
+    stages: frozenset[str],
 ) -> dict:
     """Every refusal that precedes lowering; returns the admitted binding entry."""
-    failures = manifest_gate_failures(manifest, resolved)
+    failures = manifest_gate_failures(manifest, resolved, stages)
     if failures:
         raise UnsatisfiedPrecondition(
             "ProductManifest does not satisfy the resolved-manifest gate",
@@ -1070,7 +1150,22 @@ def classify_obligations(
     required = required_ports(
         manifest, public_surfaces=authority.carries_public_surfaces
     )
-    for _, port in manifest_ports(manifest):
+
+    def bound(coordinate: Any, *, judged: bool = True) -> Classification:
+        """*coordinate* names existing code; *judged* code answers at least one call as well."""
+        failure = verify_source_coordinate(coordinate, repo_root)
+        if (
+            failure is None
+            and judged
+            and coordinate not in authority.unavailable
+            and only_raises(coordinate, repo_root)
+        ):
+            failure = "unresolved", ONLY_RAISES
+        if failure is not None:
+            return _unresolved(*failure)
+        return Classification("bound", implementation_ref=coordinate)
+
+    for group, port in manifest_ports(manifest):
         ref, coordinate = port.get("port_ref"), port.get("implementation_ref")
         if ref not in required:
             out[("port", ref)] = _unresolved(
@@ -1081,12 +1176,9 @@ def classify_obligations(
                 "unresolved", "required port declares no implementation_ref"
             )
         else:
-            failure = verify_source_coordinate(coordinate, repo_root)
-            out[("port", ref)] = (
-                Classification("bound", implementation_ref=coordinate)
-                if failure is None
-                else _unresolved(*failure)
-            )
+            # An outbound port names its interface, whose methods need no body. An inbound one names
+            # the implementation of its actions.
+            out[("port", ref)] = bound(coordinate, judged=group == "inbound")
     ports = {ref for kind, ref in out if kind == "port"}
     allowed = allowed_providers(manifest)
     for adapter in manifest_adapters(manifest):
@@ -1107,12 +1199,7 @@ def classify_obligations(
                 "unresolved", "adapter declares no implementation_ref"
             )
         else:
-            failure = verify_source_coordinate(coordinate, repo_root)
-            out[("adapter", ref)] = (
-                Classification("bound", implementation_ref=coordinate)
-                if failure is None
-                else _unresolved(*failure)
-            )
+            out[("adapter", ref)] = bound(coordinate)
     _classify_generated_outbound(manifest, binding, out)
     routes = inbound_routes(manifest)
     for action in manifest_actions(manifest):
@@ -1214,7 +1301,9 @@ def _classify_behavior(
         rules
     ):
         for port in document["ports"]:
-            problem = _called_port_problem(port, manifest, repo_root, classified)
+            problem = _called_port_problem(
+                port, manifest, repo_root, classified, authority
+            )
             if problem is not None:
                 called = classified.get(("port", port["port_ref"]))
                 open_port = called is not None and called.disposition not in _REALIZED
@@ -1283,12 +1372,14 @@ def _called_port_problem(
     manifest: Mapping[str, Any],
     repo_root: Path,
     classified: Mapping[tuple[str, Any], Classification],
+    authority: ImplementationAuthority,
 ) -> str | None:
     """Why generated behavior cannot call this outbound port, or None.
 
     The port and exactly one adapter that realizes it are bound or generated. The class of a bound adapter
     defines every declared operation as a method the generated call fits; a generated one is written from
-    those operations.
+    those operations. An adapter that answers no operation any behavior of the product calls on the port is no
+    realization, unless the product declares that the port has no provider.
     """
     ref = port["port_ref"]
     found = classified.get(("port", ref))
@@ -1304,7 +1395,19 @@ def _called_port_problem(
         return f"{len(bound)} bound adapters realize a port that generated behavior calls; one is needed"
     if bound[0].disposition == "generable":
         return None
-    return adapter_problem(repo_root, bound[0].implementation_ref, port["operations"])
+    adapter = bound[0].implementation_ref
+    problem = adapter_problem(repo_root, adapter, port["operations"])
+    if problem is None and adapter not in authority.unavailable:
+        called = {
+            operation["operation"]
+            for document in authority.behavior_contracts.values()
+            for other in document["ports"]
+            if other["port_ref"] == ref
+            for operation in other["operations"]
+        }
+        if answers_none_of(adapter, repo_root, called):
+            return ONLY_RAISES
+    return problem
 
 
 def _classify_generated_inbound(
@@ -1437,14 +1540,17 @@ def lower_implementation_ir(
     repo_root: Path,
     compiler_version: str,
     pattern_placements: Iterable[Mapping[str, Any]] = (),
+    stages: frozenset[str] = BUILD_STAGES,
 ) -> dict:
     """Lower one resolved ProductManifest to a validated ImplementationIR, or raise a typed refusal.
 
     *pattern_placements* are the selected patterns' obligations a port or adapter declares it
     carries (``{obligation_ref, applies_to}``); each becomes a conformance obligation of exactly
-    those elements. None is ever reported as satisfied here.
+    those elements. None is ever reported as satisfied here. *stages*: :func:`manifest_gate_failures`.
     """
-    binding = _admit_inputs(manifest, topology_ir, resolved, authority, binding_ref)
+    binding = _admit_inputs(
+        manifest, topology_ir, resolved, authority, binding_ref, stages
+    )
     product = _section(manifest, "product")
     classified = classify_obligations(
         manifest,
@@ -1598,6 +1704,7 @@ def lower_implementation_ir(
         resolved=resolved,
         authority=authority,
         repo_root=repo_root,
+        stages=stages,
     )
     if violations:
         raise StructuralValidationFailed(
@@ -1725,6 +1832,7 @@ class _RuleContext:
     resolved: bool
     authority: ImplementationAuthority
     repo_root: Path
+    stages: frozenset[str] = BUILD_STAGES
 
     def actions(self) -> list[dict]:
         found = (self.ir.get("interfaces") or {}).get("actions") or []
@@ -1813,7 +1921,8 @@ class _RuleContext:
 
 def _rule_manifest_gate(c: _RuleContext) -> Iterable[str]:
     yield from (
-        f"manifest gate: {f}" for f in manifest_gate_failures(c.manifest, c.resolved)
+        f"manifest gate: {f}"
+        for f in manifest_gate_failures(c.manifest, c.resolved, c.stages)
     )
 
 
@@ -2613,6 +2722,7 @@ def implementation_ir_violations(
     resolved: bool,
     authority: ImplementationAuthority,
     repo_root: Path,
+    stages: frozenset[str] = BUILD_STAGES,
 ) -> list[dict]:
     """``implementation-contract-validator/v1``: the canonical shape, then every declared rule.
 
@@ -2623,7 +2733,7 @@ def implementation_ir_violations(
     shape = schema_violations(ir, authority.schema)
     if shape:
         return [{"rule": "shape", "detail": shape[0]}]
-    context = _RuleContext(ir, manifest, resolved, authority, repo_root)
+    context = _RuleContext(ir, manifest, resolved, authority, repo_root, stages)
     violations = []
     checks = _rule_checks(authority)
     for rule in authority.rules:

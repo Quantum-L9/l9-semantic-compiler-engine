@@ -200,6 +200,7 @@ def test_every_shipped_file_is_accounted_for_by_origin(tmp_path, capsys, store):
         f"{sdp.PACKAGE}/api.py": "product_authored",
         f"{sdp.PACKAGE}/core/__init__.py": "product_authored",
         f"{sdp.PACKAGE}/core/service.py": "product_authored",
+        f"{sdp.PACKAGE}/py.typed": "compiler_generated",
     }
     assert {f["sha256"] for f in evidence["files"]} == {
         f["sha256"] for f in manifest["files"]

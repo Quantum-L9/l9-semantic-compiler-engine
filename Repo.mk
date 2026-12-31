@@ -124,6 +124,12 @@ REPO_TEST_SLOW += tests/test_service_deploy.py
 REPO_TEST_SLOW += tests/test_composed_service.py
 # Expense, 12 s: the closure of that service through the CLI; two cases also need l9-conformance (L9_CONFORMANCE_PYTHON).
 REPO_TEST_SLOW += tests/test_service_closure.py
+# Expense, 14 s: package-build, node-build and implementation-build of synthetic products through the CLI.
+REPO_TEST_SLOW += tests/test_unrealized_declarations.py
+# Expense, 21 s: a refused service, dependency and node through the CLI, and every reader of a finished output given the partial one.
+REPO_TEST_SLOW += tests/test_partial_build.py
+# Expense, 28 s: every build command, sound and refused, with something else in the place of its partial output.
+REPO_TEST_SLOW += tests/test_partial_obstacles.py
 # Expense, 55 s: the same closure with a declared witness suite, one build per refusal; two cases need l9-conformance.
 REPO_TEST_SLOW += tests/test_witness_suite.py
 # Expense, 20 s: target-binding selection through the four build commands: one product compile per refusal.
@@ -309,6 +315,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_python_behavior.py \
 		tests/test_python_dependency_package.py \
 		tests/test_python_node_lint.py \
+		tests/test_realized_source.py \
 		tests/test_recovery.py \
 		tests/test_reference_integrity.py \
 		tests/test_rehearse_product.py \
@@ -351,6 +358,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_tooling_profile.py \
 		tests/test_topology_provider_inputs.py \
 		tests/test_trailing_line_feed.py \
+		tests/test_unrealized_block_lists.py \
 		tests/test_w2_3_structure_realized.py \
 		tests/test_w2_rg03_distribution_plan.py \
 		tests/test_w2_rg08_witness_local_call.py \
