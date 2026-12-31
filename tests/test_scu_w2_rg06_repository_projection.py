@@ -444,3 +444,15 @@ def test_the_command_accepts_a_declared_projection_with_an_output(tmp_path, caps
     _declares(root, {"status": "declared", "outputs": [output], "target_bindings": []})
     assert _asked(root, tmp_path / "out", capsys)[0] == 0
     assert _asked(root, tmp_path / "out", capsys, "--check")[0] == 0
+
+
+@pytest.mark.parametrize("extra", [(), ("--check",)], ids=["write", "check"])
+def test_an_outputs_key_with_no_value_is_no_output_either(tmp_path, capsys, extra):
+    """``outputs:`` with nothing after it names no output: decision 5 of the lane covers it (F278-2)."""
+    root, out = _w2_root(tmp_path), tmp_path / "out"
+    _declares(root, {"status": "declared", "outputs": None})
+    if extra:
+        _asked(root, out, capsys)
+    code, said = _asked(root, out, capsys, *extra)
+    assert "projection_compilation.outputs" in said, said
+    assert code != 0, said
