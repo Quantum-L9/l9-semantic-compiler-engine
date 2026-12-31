@@ -919,7 +919,8 @@ def test_a_blocker_that_only_follows_names_the_other(tmp_path, capsys, store):
         del topology["ports"]["inbound"][0]["implementation_ref"]
 
     report = _refused(tmp_path, capsys, store, topology=unbind)
-    port, adapter = report["blocker_diagnostics"]
-    assert port["obligation_ref"] == PORT and port["kind"] == "port"
+    port, action = report["blocker_diagnostics"]
+    assert port["obligation_ref"] == PORT and "follows_from" not in port
     assert port["reason"] == "required port declares no implementation_ref"
-    assert adapter["obligation_ref"] == "semantic.compile"
+    assert action["obligation_ref"] == "semantic.compile"
+    assert action["follows_from"] == [PORT]

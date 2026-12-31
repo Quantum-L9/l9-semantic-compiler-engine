@@ -1098,7 +1098,10 @@ class _Checker:
                     unread = (
                         unread
                         or self.of_sorts(sort)
-                        or next((v for v in broken if v.path.startswith(at)), None)
+                        or next(
+                            (v for v in broken if f"{v.path}.".startswith(f"{at}.")),
+                            None,
+                        )
                     )
         if refusable and "undigestible" not in step:
             self.fail(

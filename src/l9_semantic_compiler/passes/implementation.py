@@ -1135,7 +1135,9 @@ def classify_obligations(
             )
         else:
             out[("action", ref)] = _unresolved(
-                "unresolved", "inbound port realizing the action is not bound"
+                "unresolved",
+                "inbound port realizing the action is not bound",
+                waits_for=() if inbound is None else (routes[ref][0],),
             )
     if authority.carries_surface_behavior:
         for surface in contracted_surfaces(manifest):
@@ -1365,6 +1367,10 @@ def _classify_generated_inbound(
             elif generated and not declared and maps.get(name):
                 out[key] = Classification("generable")
             elif not generated and not declared and maps.get(name):
+                # An action without a behavior contract is open in itself here, not for want of this port.
+                for served_key in keys:
+                    if ref in out[served_key].waits_for:
+                        out[served_key] = replace(out[served_key], waits_for=())
                 out[key] = _unresolved(
                     "unresolved",
                     f"{key[0]} declares no implementation_ref and not every {served_as} is "
