@@ -306,6 +306,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_python_behavior.py \
 		tests/test_python_dependency_package.py \
 		tests/test_python_node_lint.py \
+		tests/test_realized_source.py \
 		tests/test_recovery.py \
 		tests/test_reference_integrity.py \
 		tests/test_rehearse_product.py \

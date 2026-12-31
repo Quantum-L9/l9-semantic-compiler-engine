@@ -63,6 +63,7 @@ from l9_semantic_compiler.passes.implementation import (
 from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from l9_semantic_compiler.passes.python_behavior import lower_node_behaviors
 from l9_semantic_compiler.passes.python_node import lower_python_node
+from l9_semantic_compiler.passes.realized_source import ONLY_RAISES
 from l9_semantic_compiler.passes.structural_requirements import (
     normal_form,
     require_document,
@@ -203,6 +204,7 @@ def test_the_node_is_labelled_linted_and_never_realized(built, tmp_path, name):
         "composition",
         "asgi",
         "request_contracts",
+        "py",
         *behaviors,
     }
     assert manifest["obligations"]["generated_behavior"] == actions
@@ -941,6 +943,92 @@ def test_the_request_contracts_pass_a_strict_type_check(built, name):
     b = built[name]
     path = b.root / f"src/{b.node.manifest['package']}/request_contracts.py"
     _assert_strict(path)
+
+
+# ── code that only raises is no realization (docs/adr/0039) ──────────────────
+
+_CLOCK = "class FixedClock:"
+
+
+def _clock(body: str) -> Any:
+    """Replace the one method of the clock adapter; everything else stays the working fixture."""
+
+    def write(root: Path) -> None:
+        path = root / "src/example_slots/adapters.py"
+        kept, _, _ = path.read_text().partition(_CLOCK)
+        path.write_text(f"{kept}{_CLOCK}\n{body}")
+
+    return write
+
+
+def _no_provider(root: Path) -> Any:
+    """The product states that nothing stands behind the clock."""
+    document = {
+        "schema": "l9.unbound-port/v1",
+        "port_ref": "example.port/clock",
+        "implementation_ref": "src/example_slots/adapters.py::FixedClock",
+        "reason": "this deployment has no clock",
+    }
+    (root / "stores").mkdir(parents=True)
+    (root / "stores/clock.yaml").write_text(yaml.safe_dump(document))
+
+    def declare(repository: dict[str, Any]) -> None:
+        repository["port_realizations"] = {
+            "schema": "l9.port-realizations/v1",
+            "documents": ["stores/clock.yaml"],
+        }
+
+    return declare
+
+
+_STUB = "    def now(self):\n        raise NotImplementedError\n"
+_REASONED = (
+    '    def now(self):\n        raise ConnectionError("no clock is connected")\n'
+)
+_CLOSES = f"    def close(self):\n        pass\n\n{_STUB}"
+
+
+@pytest.mark.parametrize(
+    "body", [_STUB, _REASONED, _CLOSES], ids=["bare", "reasoned", "closes"]
+)
+def test_an_adapter_that_only_raises_leaves_its_action_open(tmp_path, store, body):
+    """Which exception it raises and what it says make no difference: nobody declared it."""
+    args = sbn.write_product(tmp_path / "p", "slots")
+    _clock(body)(tmp_path / "p")
+    candidate = sbn.candidate(args, store)
+    product, implementation = sbn.stages(args, candidate)
+    ir = implementation.implementation_ir
+    assert not implementation.realizable
+    # Only the action that calls the clock waits for it.
+    actions = {a["action_ref"]: a["behavior"] for a in ir["interfaces"]["actions"]}
+    assert actions["slot.revise"]["disposition"] == "unresolved"
+    assert actions["slot.reconcile"]["disposition"] == "generable"
+    assert any(ONLY_RAISES in reason for _, reason in _unresolved(ir).values())
+    with pytest.raises(UnsatisfiedPrecondition):
+        _node(args, product, implementation, candidate)
+
+
+def test_a_port_the_product_declares_unavailable_is_built_as_before(tmp_path, store):
+    root = tmp_path / "p"
+    root.mkdir()
+    args = sbn.write_product(root, "slots", repository=_no_provider(root))
+    _clock(_REASONED)(root)
+    node = _build_node(args, store)
+    assert node.manifest["obligations"]["generated_behavior"] == [
+        "slot.revise",
+        "slot.reconcile",
+    ]
+
+
+def test_one_operation_that_raises_does_not_unmake_an_adapter(tmp_path, store):
+    """A read always has a declared outcome for no answer; the other operations are realized."""
+    args = sbn.write_product(tmp_path / "p", "slots")
+    path = tmp_path / "p/src/example_slots/adapters.py"
+    text = path.read_text()
+    start = text.index("        receipt = self.receipts.get((tenant, operation_id))\n")
+    end = text.index("    async def read_slot")
+    path.write_text(f"{text[:start]}        raise TimeoutError\n\n{text[end:]}")
+    assert _build_node(args, store).manifest["realized"] is False
 
 
 # ── the gate ─────────────────────────────────────────────────────────────────

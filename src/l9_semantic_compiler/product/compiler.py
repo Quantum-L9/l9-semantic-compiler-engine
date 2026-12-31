@@ -104,6 +104,7 @@ from ..passes.implementation import (
     binding_consumes_ir_v4,
     binding_generates_behavior,
     blocker_diagnostics,
+    capabilities_without_operation,
     implementation_ir_violations,
     lower_implementation_ir,
     manifest_public_surfaces,
@@ -4245,6 +4246,9 @@ def implementation_residuals(build: ProductBuild, ir: Mapping[str, Any]) -> dict
             ),
         },
     }
+    uncovered = capabilities_without_operation(build.product_manifest)
+    if uncovered:
+        document["capabilities_without_operation"] = uncovered
     document["document_digest"] = digest(document)
     return normalize(document)
 
@@ -4265,6 +4269,11 @@ def residuals_summary(residuals: Mapping[str, Any] | None) -> dict[str, Any] | N
         "sections_not_covered": len(
             residuals["workflow_lowering"]["sections_not_covered"]
         ),
+        **{
+            key: [entry["capability_ref"] for entry in residuals[key]]
+            for key in ("capabilities_without_operation",)
+            if key in residuals
+        },
     }
 
 
@@ -5467,7 +5476,9 @@ def compile_node(
                 verification={
                     "implementation_ir_rules": "pass",
                     "bound_sources_verified": len(inbound),
-                    "python_compiled": len(generated),
+                    "python_compiled": sum(
+                        entry["path"].endswith(".py") for entry in generated
+                    ),
                     "included_bound_sources": len(included),
                     "conformance": "compiled_not_executed"
                     if conformance_compiled
@@ -6378,7 +6389,9 @@ def _node_distribution_plan(
             diagnostics={"binding": PYPROJECT_BINDING},
         )
     # python-gate-node@1 realizes a Python package, so the ecosystem is Python by binding.
-    document = lower_pyproject(binding, declared.resolved, ecosystem="python")
+    document = declared.complete(
+        lower_pyproject(binding, declared.resolved, ecosystem="python")
+    )
     plan = construct_artifact_plan(
         (target("toml", document),),
         [{"id": f"{PYPROJECT_BINDING}#{PYPROJECT_FILE}", "path": PYPROJECT_FILE}],

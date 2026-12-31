@@ -73,6 +73,7 @@ GENERATED = [
     SURFACE_PATH,
     f"src/{PACKAGE}/behavior_bump_counter.py",
     f"src/{PACKAGE}/behavior_coverage_judge.py",
+    f"src/{PACKAGE}/py.typed",
 ]
 STALE = "each_provenance_behavior_contract_digest_is_the_semantic_digest_of_that_contracts_resolved_content_and_a_mismatch_makes_the_implementation_ir_and_its_target_artifacts_stale"
 
