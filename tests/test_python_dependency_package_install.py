@@ -106,6 +106,7 @@ def test_the_wheel_holds_the_generated_surface_and_the_residual_and_nothing_else
         f"{PACKAGE}/core/adapters.py",
         f"{PACKAGE}/core/ports.py",
         f"{PACKAGE}/core/service.py",
+        f"{PACKAGE}/py.typed",
     ]
     # No console script, no entry point: the consumer owns the process lifecycle.
     assert not [n for n in names if n.endswith("entry_points.txt")]

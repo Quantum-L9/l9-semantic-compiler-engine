@@ -334,7 +334,11 @@ def test_state_node_pyproject_is_rendered_from_declared_values_only(tmp_path):
     )
     assert planned == STATE_PACKAGES
     assert pyproject["tool"] == {
-        "setuptools": {"packages": STATE_PACKAGES, "package-dir": {"": "src"}}
+        "setuptools": {
+            "packages": STATE_PACKAGES,
+            "package-dir": {"": "src"},
+            "package-data": {"l9_state_node": ["py.typed"]},
+        }
     }
     distribution = build.manifest["distribution"]
     assert distribution["name"] == "l9-state-node"
@@ -456,9 +460,10 @@ def test_built_wheel_contains_exactly_the_planned_packages_and_modules(tmp_path)
     planned = sorted(
         a.relative_path[len("src/") :]
         for a in build.plan.artifacts
-        if a.relative_path.endswith(".py")
+        if a.relative_path.endswith((".py", "/py.typed"))
     )
     assert payload == planned
+    assert "l9_state_node/py.typed" in payload
     assert (
         sorted(
             n.rsplit("/", 1)[0].replace("/", ".")

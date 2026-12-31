@@ -8,6 +8,9 @@ import importlib
 import os
 import subprocess
 import sys
+import venv
+import zipfile
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -167,6 +170,7 @@ def test_the_package_is_the_behavior_the_http_side_and_nothing_else(built):
         "evidence/behavior-contracts/behavior_order.yaml",
         "evidence/compilation-receipt.yaml",
         "pyproject.toml",
+        f"{source}/py.typed",
         *(
             f"{source}/{name}.py"
             for name in (
@@ -201,6 +205,46 @@ def test_the_adapter_table_passes_a_strict_type_check(built, tmp_path):
     path = tmp_path / "http_service.py"
     path.write_text(source)
     _assert_strict(path)
+
+
+def test_an_installed_package_is_typed_for_its_consumer(built, tmp_path):
+    """The wheel in a real environment, read by mypy with no ignore and no override."""
+    source = tmp_path / "package"
+    for path, content in _content(built).items():
+        (source / path).parent.mkdir(parents=True, exist_ok=True)
+        (source / path).write_bytes(content)
+    # The product's own module of the package; a consumer never needs its types here.
+    (source / shs.ADAPTERS).write_text(shs.SOURCE)
+    run = partial(subprocess.run, capture_output=True, text=True, cwd=tmp_path)
+    built_wheel = run(
+        [sys.executable, "-m", "pip", "wheel", "--no-build-isolation", "--no-deps"]
+        + ["--no-index", "--quiet", "--wheel-dir", "dist", str(source)]
+    )
+    assert built_wheel.returncode == 0, built_wheel.stderr
+    (wheel,) = (tmp_path / "dist").glob("*.whl")
+    venv.create(tmp_path / "env", with_pip=False)
+    (site,) = (tmp_path / "env").glob("lib/python*/site-packages")
+    zipfile.ZipFile(wheel).extractall(site)
+    consumer = tmp_path / "consumer.py"
+    consumer.write_text(
+        f"from {shs.PACKAGE}.http_service import create_app\n\nreveal_type(create_app)\n"
+    )
+    command = [sys.executable, "-m", "mypy", "--strict", "--config-file", os.devnull]
+    command += ["--no-incremental", "--python-executable"]
+    command += [str(tmp_path / "env/bin/python"), str(consumer)]
+    seen = run(command)
+    assert seen.returncode == 0, seen.stdout
+    assert "-> " in seen.stdout and "http_service_runtime.Application" in seen.stdout
+    (site / shs.PACKAGE / "py.typed").unlink()
+    assert "py.typed marker" in run(command).stdout
+
+
+def test_a_marker_of_the_product_is_left_to_it(store, tmp_path):
+    root = shs.write_service(tmp_path / "s", store)
+    (root / f"src/{shs.PACKAGE}/py.typed").write_text("partial\n")
+    content = _content(_build(root))
+    assert f"src/{shs.PACKAGE}/py.typed" not in content
+    assert b"package-data" in content["pyproject.toml"]
 
 
 def test_the_record_says_what_is_open(built):

@@ -157,9 +157,12 @@ BASE_NODE_SELECTION = {
 # (docs/release/v0.26.0/VERSION-RESTAMP.md). Previous values: closure.json 77b83322…,
 # conformance-ir.json 92674489…, fixture-ir.json 820977ed…, cases 6528d8c2…,
 # requirements 2e94acde…, BASE_NODE_MANIFEST sha256:d18132f5….
+# NODE-C2B (docs/adr/0039, addendum 7): the node carries py.typed. Compared field by field, the manifest gains
+# that one entry and the new digest of pyproject.toml, and closure.json the new digest of the manifest; every other
+# file is byte for byte the same. Previous values: closure.json a405f0ee…, BASE_NODE_MANIFEST sha256:88fdc80c….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "a405f0eee0695d130d3dd42ba616dfed82a26c031956536737852840fcdbf3fd"
+        "c8ca50ee8f8b4e03b350d87162edfc84628de0565dccd9af07b5257cd62b21ad"
     ),
     "conformance-ir.json": (
         "a3e0133b7236984deb4d1312c1ce513eb4ec3337f942e0da9121d3f775687504"
@@ -184,7 +187,7 @@ BASE_NODE_REQUIREMENTS = (
     "d08e566ce47c6f19993b7f8a033a13435fdf49e25456ba2eb198c80122b3d72f"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:88fdc80c6bc789123cad767edb777ca8dd46bc941c145f63789481c9fc4299ca"
+    "sha256:96f40a067b345e0adb181eb8123f5ba13ec6482e3ec8d3100a768e6b9ee225e0"
 )
 
 
