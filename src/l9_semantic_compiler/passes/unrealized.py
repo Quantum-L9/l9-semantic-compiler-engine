@@ -37,7 +37,8 @@ LISTS = (
 STOPPED = "the command stopped before every pass ran"
 
 # The top-level blocks some pass of this compiler interprets. Any other declared block is reported, so a
-# block a later Foundation adds is never passed over in silence.
+# block a later Foundation adds is never passed over in silence. tests/test_unrealized_declarations.py compares
+# both lists with the blocks the source of the passes reads.
 READ_TOPOLOGY = frozenset(
     {
         *("schema", "product", "identity", "purpose", "boundary", "requirements"),
@@ -54,6 +55,7 @@ READ_REPOSITORY = frozenset(
         *("authority_order", "capabilities", "commands"),
         *("source_surfaces", "repository_structure", "packaging", "node_runtime"),
         *("port_realizations", "projection_compilation", "provenance", "unknowns"),
+        "deployment",
     }
 )
 

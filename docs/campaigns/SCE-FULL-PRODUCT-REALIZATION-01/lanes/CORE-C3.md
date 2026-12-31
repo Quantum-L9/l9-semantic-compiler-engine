@@ -63,6 +63,16 @@ Both were on main and in slow modules that lane CORE-C4 did not run.
   - `tests/test_schema_coordinate_mutations.py`
   - `tests/test_schema_selection_soundness.py`
 
+## Audit of `2a69b09`
+
+| Finding | Correction |
+|---|---|
+| F286-1: `deployment` of the RepositorySpec was reported as unread | It is listed. `test_every_block_the_passes_read_is_listed` compares both lists with the blocks the source of the passes reads, so the next missing one fails there |
+| F286-2: what stands in the place of a partial output replaced the answer of the build | The build's answer comes first, for a sound and a refused build. The obstacle is left as it is and named under `partial_obstacle`; no link is followed. A listing that is not this compiler's is no longer deleted |
+
+The sentence of ADR-0040 on `implementation-build` with an open obligation is corrected. The run of 204 modules above was
+at `84e09e0`. After this correction the modules that own the changed code were run again; the pull request names them.
+
 ## Decisions
 
 1. **The whole lists stand in the report**, not in a new file, so no output directory of a sound product changes.

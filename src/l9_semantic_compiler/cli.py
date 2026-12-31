@@ -30,7 +30,12 @@ from .engine.errors import (
 from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
-from .engine.partial_output import clear_partial_output
+from .engine.partial_output import (
+    PARTIAL_DIRECTORY,
+    PartialOutputObstructed,
+    clear_partial_output,
+    partial_obstacle,
+)
 from .engine.registry import CanonicalAuthority, SemanticRegistry
 from .engine.source_reads import SourceReads, recording
 from .engine.structural_candidate import (
@@ -328,7 +333,12 @@ def _claim_output(
     inputs |= packages
     met = []
     for name, clear in stages.items():
-        stage = (out / name).resolve()
+        # A partial output is never written through a link, so where one leads does not matter.
+        stage = (
+            out.resolve() / name
+            if name == PARTIAL_DIRECTORY
+            else (out / name).resolve()
+        )
         if any(
             stage == source or source in stage.parents or stage in source.parents
             for source in sources | packages
@@ -1194,6 +1204,7 @@ def _main(argv, reads):
                 )
         if args.pattern_obligations_out is not None:
             report["pattern_obligations_file"] = args.pattern_obligations_out
+        report |= _obstacle(Path(args.output_dir))
         print(yaml.safe_dump(report, sort_keys=True))
         return 0 if b.resolved else 2
     if args.cmd == "implementation-build":
@@ -1287,6 +1298,7 @@ def _main(argv, reads):
         report["unrealized_declarations"] = _unrealized(
             args, product, built, reads, args.repository_spec
         )
+        report |= _obstacle(Path(args.output_dir))
         later = manifest_gate_failures(product.product_manifest, product.resolved)
         if later:
             # Only what blocks a later stage is left here: node-build and package-build refuse it.
@@ -1431,6 +1443,7 @@ def _main(argv, reads):
             report["unrealized_declarations"] = _unrealized(
                 args, product, built, reads, inputs["repository_spec"]
             )
+            report |= _obstacle(out)
             if candidate is not None:
                 # Only under the gate, so default output is unchanged. A label, never admission.
                 report["pending_admission"] = candidate.label
@@ -1787,6 +1800,12 @@ def _unrealized(
     )
 
 
+def _obstacle(out: Path) -> dict:
+    """What a sound build found in the place of a partial output and left there; {} for nothing."""
+    found = partial_obstacle(out)
+    return {} if found is None else {"partial_obstacle": found}
+
+
 def _partial(
     args,
     out: Path,
@@ -1797,7 +1816,8 @@ def _partial(
 ) -> dict:
     """The partial output of a refused command, reported under ``partial``; {} when there is none.
 
-    It never replaces the refusal: whatever keeps it from being written leaves the refusal as it is.
+    It never replaces the refusal: whatever keeps it from being written leaves the refusal as it is, and what
+    stands in its way is named beside it, under ``partial_obstacle``.
     A candidate authority has none, because its contracts are judged under a schema the lock does not bind.
     """
     if inputs is None or args.pending_admission_gate is not None:
@@ -1818,6 +1838,8 @@ def _partial(
             product=product,
             implementation=built,
         )
+    except PartialOutputObstructed as exc:
+        return {"partial_obstacle": exc.diagnostics}
     except SemanticCompilerError:
         return {}
     return {} if written is None else {"partial": written}
@@ -1942,6 +1964,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
     report["unrealized_declarations"] = _unrealized(
         args, product, built, reads, inputs["repository_spec"]
     )
+    report |= _obstacle(out)
     emission = package.manifest["emission"]
     if "generated_behavior" in emission:
         # Only for a package with generated behavior, so every other report is unchanged.

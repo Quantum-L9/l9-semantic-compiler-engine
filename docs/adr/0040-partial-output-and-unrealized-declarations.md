@@ -19,8 +19,10 @@ and CG-3, 2026-12-31. Two compiler-owned documents; no semantics change and no r
 ## Decision
 
 1. **A refused build writes `partial/` beside its refusal.** `product-build`, `implementation-build`,
-   `package-build` and `node-build` do, when a behavior contract is refused or an obligation is open, and at
-   least one contract is accepted. Exit code, status and message stay those of the refusal.
+   `package-build` and `node-build` do when a behavior contract is refused, and the last two also when an
+   obligation is open; at least one contract must be accepted. For an open obligation `implementation-build`
+   writes its ImplementationIR as before, which names it, and no `partial/`. Exit code, status and message stay
+   those of the refusal.
 
    | File | Content |
    |---|---|
@@ -28,6 +30,10 @@ and CG-3, 2026-12-31. Two compiler-owned documents; no semantics change and no r
    | `product-model.partial.yaml` | `l9.semantic-compiler.partial-product-model/v1`: the intermediate documents and the manifest, never resolved over a refused contract |
    | `behavior/behavior_<operation>.py.partial` | the generated module of an accepted operation |
 
+   **The build's own answer comes first, whatever stands in that place.** A file, a foreign or damaged listing,
+   a file with the name of one of its own, or a link is an obstacle: it is left as it is and reported under
+   `partial_obstacle`, beside the answer of a sound or a refused build. Only files a listing of this compiler
+   names are removed, and no link is followed, neither to write nor to remove nor to read.
 2. **It cannot pass for a product.** No file has the name, the schema or the suffix of a finished output: there
    is no manifest, receipt, closure or importable module. Each document says `status: partial`,
    `consumable: false`, `admission: refused`, `deployment: refused`. Whoever reads a finished package, node or
@@ -57,7 +63,9 @@ and CG-3, 2026-12-31. Two compiler-owned documents; no semantics change and no r
 - `unread_sources` speaks of one command. A source that `topology.conformance` names is marked
   `read_by: birth-closure`. `digest_bound` says that its bytes are bound although nobody interprets them.
 - `unread_sections` of the topology and the RepositorySpec come from two lists of the blocks a pass reads
-  (`passes/unrealized.py`). A new block is reported until a pass reads it and the list says so.
+  (`passes/unrealized.py`). A new block is reported until a pass reads it and the list says so. A test compares
+  both lists with the blocks the source of the passes reads, by the name every pass gives the document; a pass
+  that renames it is not seen.
 - Reads are observed with an audit hook of the interpreter, which cannot be removed again. It does nothing
   outside a command. Two commands in one process at the same time may report too few unread sources.
 - An earlier run's partial output is removed at the start of the next one, and only the files it lists.
