@@ -28,7 +28,7 @@ One document holds every open request of this compiler to `Quantum-L9/.github`:
 | COMPOSITION-CENSUS.md, section 3 | R1 (adapters that are not regenerated) and R2 (a surface that needs a port) |
 | COMPOSITION-CENSUS.md, section 6 | R11 (package of a service) and R12 (origin) |
 | lanes/NODE-C2B.md | R9 (CG-8) and R8 (SCE-1) |
-| ADR-0042 in #287 | R6 |
+| ADR-0042 | R6 |
 | FOUNDATION-REQUEST-WITNESS.md | R5; the whole text stays there |
 | blockers.yaml | Dropped: answered by v3.66.0, or not the Foundation's |
 
@@ -37,6 +37,5 @@ document because it is to hold every one.
 
 ## To know
 
-- **R6 rests on a pull request that is not merged** (#287). The document says so with the date.
 - The order in the document is a judgment about waiting work. No products were counted.
 - No code was changed. No test was run, because no test reads these files.

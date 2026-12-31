@@ -6,7 +6,7 @@ For `Quantum-L9/.github`. Collected on 2026-12-31. Nothing here is filed, and no
 | --- | --- |
 | Quoted revision | `Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff` (v3.67.1), the one this compiler pins |
 | Foundation `main` that day | `5d390a219ad8abec7e9824e110fc28b5094cc183` (v3.68.2). Every file quoted here has the same bytes there |
-| This compiler | `faf6f01b7ce419b07911355f93e0e5f987f6bce7` |
+| This compiler | `8306225a35c22164384e7ea03831d9b68083dfde` |
 
 **How to read a quotation.** `file`, place: "text". The file is under `semantics/` unless a path is given. Line breaks are not kept.
 
@@ -196,7 +196,7 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 
 ## R6. Which provider a dependency means
 
-- **From:** ADR-0042, which is in pull request #287 of this repository and not merged on this day.
+- **From:** [ADR-0042](../../adr/0042-products-that-do-not-compose-together.md), section "Request to Quantum-L9/.github".
 - **Admitted today.**
   - `product_topology.schema.yaml`, `properties.capabilities.fields`: "requires: capability_requirement_list", and
     `properties.relationships.fields`: "products: product_relationship_list". Neither list has an item shape there, and no rule connects
@@ -218,7 +218,7 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   # Not valid: product_ref names a product that relationships.products does not name.
   ```
 
-- **Until then.** On `main` the report names the last product by name. With #287 the build is refused and names both.
+- **Until then.** The build is refused and names both products.
 - **Waits for it.** A dependency over a product and another one built on it that offers the same contract, such as a cache.
 
 ## R7. What an entry of `configuration` names
