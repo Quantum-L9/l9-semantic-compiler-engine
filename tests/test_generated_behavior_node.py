@@ -15,11 +15,9 @@ import copy
 import importlib
 import json
 import os
-import re
 import subprocess
 import sys
 import types
-from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -63,7 +61,6 @@ from l9_semantic_compiler.passes.implementation import (
     implementation_ir_violations,
 )
 from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
-from l9_semantic_compiler.passes.payload_validation import request_judges
 from l9_semantic_compiler.passes.python_behavior import lower_node_behaviors
 from l9_semantic_compiler.passes.python_node import lower_python_node
 from l9_semantic_compiler.passes.structural_requirements import (
@@ -887,7 +884,9 @@ _TREE = {
 
 
 @pytest.mark.parametrize("shape", _SHAPES)
-def test_the_generated_judge_decides_like_the_contract_and_jsonschema(shape):
+def test_the_generated_judge_decides_like_the_contract_and_jsonschema(
+    built, composed, shape
+):
     """Three judges of one contract: the document's own, ``jsonschema`` on its schema, and the node's."""
     document = sbn.structure("example.contract/one@1", _SHAPES[shape])
     if shape == "definition":
@@ -901,13 +900,13 @@ def test_the_generated_judge_decides_like_the_contract_and_jsonschema(shape):
     require_document(document, grammar)
     schema = lower_structural_requirements(document, binding)
     validator = Draft202012Validator(schema)
-    namespace: dict[str, Any] = {"re": re, "Mapping": Mapping, "Any": Any}
-    exec(ast.unparse(ast.Module(request_judges(), [])), namespace)  # noqa: S102
+    module, _ = composed(built["slots"])
+    accepts = module("request_contracts")._accepts
     normal = normal_form(document)
     verdicts = set()
     for value in _VALUES:
         expected = holds(normal["root"], value, normal["definitions"])
-        observed = namespace["_accepts"](schema, value, schema.get("$defs", {}))
+        observed = accepts(schema, value, schema.get("$defs", {}))
         assert observed is expected is validator.is_valid(value), value
         verdicts.add(expected)
     assert verdicts == ({True} if shape == "any" else {True, False})
