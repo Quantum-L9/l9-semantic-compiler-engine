@@ -2,7 +2,7 @@
 
 Brief-SHA256: 032e80c5d9517ee83842680e1203c686d7ecc4796c6a3c7e5efe6a33a302fc58
 
-Second part of work package C7B (RC-5). Base: `f5bd4e8`, with CORE-C3 (#286) at `2a69b09` merged in. The census is
+Second part of work package C7B (RC-5). Base: `faf6f01`, with #285 and #286. The census is
 [COMPOSITION-CENSUS.md](../COMPOSITION-CENSUS.md).
 
 ## Dispositions

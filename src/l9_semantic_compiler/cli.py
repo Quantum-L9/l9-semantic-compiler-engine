@@ -1767,6 +1767,19 @@ def _main(argv, reads):
     return 1
 
 
+def _refuse_consumed_packages(args: argparse.Namespace, reason: str) -> None:
+    """Refuse the argument, before the path is read, where the output could not name the package."""
+    if args.consumed_package:
+        raise InvalidRequest(
+            f"{args.cmd} cannot use a consumed package here: {reason}",
+            diagnostics={
+                "code": "consumed_package_not_expressible",
+                "field": "--consumed-package",
+                "detail": reason,
+            },
+        )
+
+
 def _consumed_package_argument(
     parser: argparse.ArgumentParser, *, help: str | None = None
 ) -> None:
@@ -1782,19 +1795,6 @@ def _consumed_package_argument(
             "packaging.runtime_dependencies, or refused; the manifest and receipt record its digest"
         ),
     )
-
-
-def _refuse_consumed_packages(args: argparse.Namespace, reason: str) -> None:
-    """Refuse the argument, before the path is read, where the output could not name the package."""
-    if args.consumed_package:
-        raise InvalidRequest(
-            f"{args.cmd} cannot use a consumed package here: {reason}",
-            diagnostics={
-                "code": "consumed_package_not_expressible",
-                "field": "--consumed-package",
-                "detail": reason,
-            },
-        )
 
 
 def _composition(manifest: Mapping[str, Any], topology: Mapping[str, Any]) -> dict:
