@@ -56,8 +56,6 @@ def is_plain(document: Any) -> bool:
         node, depth = waiting.pop()
         kind = type(node)
         if kind is dict:
-            if any(isinstance(key, (tuple, frozenset)) for key in node):
-                return False
             children = node.values()
         elif kind is list:
             children = node
