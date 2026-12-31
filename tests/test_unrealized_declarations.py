@@ -290,3 +290,18 @@ def test_the_blocks_a_pass_reads_are_not_the_unread_ones():
         *("operations", "governance", "receipts"),
     }
     assert not READ_REPOSITORY & {"authority_rules", "invariants", "forbidden"}
+
+
+def test_a_block_that_a_pass_reads_is_not_called_unread(capsys, tmp_path, store):
+    """Audit F286-1: ``passes/node_deploy.py`` reads ``deployment`` of the RepositorySpec."""
+
+    def deploys(r: dict[str, Any]) -> None:
+        r["deployment"] = {"schema": "l9.node-deployment/v1", "owner_team": "team"}
+
+    root = shs.write_service(tmp_path / "p", store, edit_repository=deploys)
+    code, report = _run(capsys, "package-build", root, tmp_path / "o")
+    assert code == 0
+    sections = report["unrealized_declarations"]["unread_sections"]["entries"]
+    said = [e for e in sections if e["section"] == "deployment"]
+    # Left out, or named with the command that reads it, as the validation of the WorkflowSpec is.
+    assert all("read_by" in e for e in said), said
