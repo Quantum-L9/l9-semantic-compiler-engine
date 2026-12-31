@@ -409,3 +409,64 @@ def test_a_finished_output_beside_a_partial_one_is_still_read(tmp_path):
     (tmp_path / "partial/partial-build.yaml").write_text("{}")
     (tmp_path / "package").mkdir()
     refuse_partial_output(tmp_path / "package")
+
+
+# ── what stands in its way never replaces the refusal (audit F286-2) ─────────
+
+
+def _a_file(out: Path) -> None:
+    (out / "partial").write_text("mine")
+
+
+def _a_folder_with_the_name_of_the_model(out: Path) -> None:
+    (out / "partial/product-model.partial.yaml").mkdir(parents=True)
+
+
+def _a_listing_cut_short(out: Path) -> None:
+    (out / "partial").mkdir()
+    (out / "partial/partial-build.yaml").write_text("files: [")
+
+
+def _a_listing_of_no_files(out: Path) -> None:
+    (out / "partial").mkdir()
+    (out / "partial/partial-build.yaml").write_text(
+        yaml.safe_dump({"schema": PARTIAL_SCHEMA, "files": 3})
+    )
+
+
+OBSTACLES = (
+    _a_file,
+    _a_folder_with_the_name_of_the_model,
+    _a_listing_cut_short,
+    _a_listing_of_no_files,
+)
+
+
+@pytest.mark.parametrize("obstacle", OBSTACLES, ids=lambda o: o.__name__.strip("_"))
+@pytest.mark.parametrize("sound", [True, False], ids=["sound", "refused"])
+def test_an_obstacle_leaves_the_answer_of_the_build_as_it_is(
+    capsys, tmp_path, store, obstacle, sound
+):
+    contracts = {} if sound else {"coverage_judge": _undecided}
+    product = sbd.write_product(tmp_path / "p", store, contracts=contracts)
+    out = tmp_path / "out"
+    out.mkdir()
+    obstacle(out)
+    code, report = _run(capsys, "package-build", product.root, out)
+    expected = (0, "built_unrealized") if sound else (2, "refused")
+    assert (code, report["status"]) == expected
+
+
+def test_a_partial_folder_that_leads_elsewhere_is_not_written_through(
+    capsys, tmp_path, store
+):
+    product = sbd.write_product(
+        tmp_path / "p", store, contracts={"coverage_judge": _undecided}
+    )
+    out, elsewhere = tmp_path / "out", tmp_path / "elsewhere"
+    out.mkdir()
+    elsewhere.mkdir()
+    (out / "partial").symlink_to(elsewhere, target_is_directory=True)
+    code, report = _run(capsys, "package-build", product.root, out)
+    assert (code, report["status"]) == (2, "refused")
+    assert list(elsewhere.iterdir()) == []
