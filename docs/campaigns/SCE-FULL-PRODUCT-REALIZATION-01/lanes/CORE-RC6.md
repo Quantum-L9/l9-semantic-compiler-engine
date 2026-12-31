@@ -1,0 +1,91 @@
+# CORE-RC6: what a strict closure says about a service
+
+Brief-SHA256: 49273f0aaada9dcefe9899ca898fcb0ef5ba5bd6cf6043da39c81f1fa0835ab1
+
+Finding RC-6. The decision and what it supersedes is
+[ADR-0044](../../../adr/0044-the-strict-closure-of-a-service-lists-its-requirements.md).
+
+`birth-closure --birth-ready` on a service lists every requirement the admitted rules state for it, with a verdict,
+and refuses. It never says that a service is ready.
+
+## Census
+
+Read at `Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff` (v3.67.1), directory `semantics/`. A script looked
+up each quotation at that revision and found all of them. It also compared the table with the complete lists of the kind
+(requires, forbidden, identity dimensions) and with the topology rules that name the kind: none is left out. No pattern is
+required of a service. "Every entry" stands for the 18 predicates of the gate and the 4 obligations of the effect rule.
+
+**No file of `semantics/` or `policies/` says when a service is ready for birth**, or that these requirements are all of
+them. The words "birth ready", "strict closure" and "birth closure" occur in none of them.
+
+| Applies to | File, path | Quotation | Judged here | From what, or why not | Who supplies or answers it |
+|---|---|---|---|---|---|
+| service | `product_kinds.yaml`, `kinds.service.consumption_model` | `direct_service_invocation` | yes | `consumption.model` | the product |
+| service | `product_kinds.yaml`, `kinds.service.deployment_model` | `independent_runtime` | yes | `deployment.model` | the product |
+| service | `product_kinds.yaml`, `kinds.service.identity_dimensions` | `product_identity` | yes | `identity.dimensions.product` | the product |
+| service | `product_kinds.yaml`, `kinds.service.identity_dimensions` | `release_identity` | yes | `identity.dimensions.release` | the product |
+| service | `product_kinds.yaml`, `kinds.service.identity_dimensions` | `runtime_identity` | yes | `identity.dimensions.runtime` | the product |
+| service | `product_kinds.yaml`, `kinds.service.identity_contract_ref` | `l9.contract/identity-topology@1` | yes | `identity.identity_contract_refs` | the product |
+| service | `product_kinds.yaml`, `kinds.service.requires` | `independent_runtime_identity` | yes | `identity.dimensions.runtime.identity_ref` | the product |
+| service | `product_kinds.yaml`, `kinds.service.requires` | `independent_health_and_readiness` | partly | the package answers `/health` and `/ready`; that a declared contract asks for no more is in the contract's text | the product |
+| service | `product_kinds.yaml`, `kinds.service.requires` | `declared_operated_endpoint` | yes | `consumption.public_entry_modes` | the product |
+| service | `product_kinds.yaml`, `kinds.service.requires` | `declared_authentication_contract` | yes | `security.authentication_contract_refs`, each under `contracts` | the product |
+| service | `product_kinds.yaml`, `kinds.service.requires` | `explicit_constellation_non_participation` | yes | `communication.constellation_boundary_required` is `false` | the product |
+| service | `product_kinds.yaml`, `kinds.service.requires` | `no_independent_constellation_identity` | yes | no `identity.dimensions.constellation` | the product |
+| service | `product_kinds.yaml`, `kinds.service.requires` | `every_invoked_l9_product_is_a_declared_relationship` | no | own source may call any address; ADR-059 leaves it to a reviewer | a reviewer |
+| service | `product_kinds.yaml`, `kinds.service.requires` | `actor_identity_when_consequential_authorship_exists` | partly | met when `identity.dimensions.actor` is declared; no field states whether authorship exists | the product |
+| service | `product_kinds.yaml`, `kinds.service.requires` | `surface_identity_when_multiple_execution_surfaces_exist` | partly | met when `identity.dimensions.surface` is declared; no field counts the execution surfaces | the product |
+| service | `product_kinds.yaml`, `kinds.service.forbidden` | `implicit_gate_registration` | yes | no Gate transport contract, no `gate_action` entry mode, no Gate file in the birth package | the product |
+| service | `product_kinds.yaml`, `kinds.service.forbidden` | `independent_constellation_identity_as_service` | yes | as `no_independent_constellation_identity` | the product |
+| service | `product_kinds.yaml`, `kinds.service.forbidden` | `direct_invocation_of_a_node_capability` | no | no single file shows it (ADR-059) | a reviewer |
+| service | `product_kinds.yaml`, `kinds.service.forbidden` | `gate_admitted_capability_offered_at_a_direct_endpoint` | no | no single file shows it (ADR-059) | a reviewer |
+| service | `product_kinds.yaml`, `kinds.service.forbidden` | `provider_identity_as_product_identity` | no | no field says which identities are a provider's | the product |
+| service | `architecture_rules.yaml`, `rules[l9.arch-rule/product-kind-service@1].derive.architecture_obligations` | `direct_service_invocation` | yes | as the kind's consumption model | the product |
+| service | `architecture_rules.yaml`, `rules[l9.arch-rule/product-kind-service@1].derive.architecture_obligations` | `independent_runtime` | yes | as the kind's deployment model | the product |
+| service | `architecture_rules.yaml`, `rules[l9.arch-rule/product-kind-service@1].derive.architecture_obligations` | `independent_runtime_identity` | yes | as the kind's requirement | the product |
+| service | `architecture_rules.yaml`, `rules[l9.arch-rule/product-kind-service@1].derive.architecture_obligations` | `independent_health_and_readiness` | partly | as the kind's requirement | the product |
+| service | `architecture_rules.yaml`, `rules[l9.arch-rule/product-kind-service@1].derive.architecture_obligations` | `declared_authentication_contract` | yes | as the kind's requirement | the product |
+| service | `architecture_rules.yaml`, `rules[l9.arch-rule/product-kind-service@1].derive.architecture_obligations` | `no_independent_constellation_identity` | yes | as the kind's requirement | the product |
+| service | `product_topology.schema.yaml`, `semantic_rules` | `a_product_of_kind_service_declares_communication_constellation_boundary_required_as_false_and_an_absent_value_is_invalid_never_read_as_false` | yes | as `explicit_constellation_non_participation` | the product |
+| service | `product_topology.schema.yaml`, `semantic_rules` | `a_product_of_kind_service_declares_at_least_one_consumption_public_entry_mode` | yes | as `declared_operated_endpoint` | the product |
+| service | `product_topology.schema.yaml`, `semantic_rules` | `a_product_of_kind_service_declares_at_least_one_security_authentication_contract_ref_and_each_names_a_contract_the_topology_declares_under_contracts` | yes | as `declared_authentication_contract` | the product |
+| service | `product_topology.schema.yaml`, `semantic_rules` | `the_authentication_contract_of_a_product_of_kind_service_names_every_deliberately_public_path` | no | it is in the contract's text, which the topology does not hold (ADR-059) | the product |
+| service | `product_topology.schema.yaml`, `semantic_rules` | `a_product_of_kind_service_names_every_l9_product_it_invokes_in_relationships_products_with_relation_invoke_and_its_contract` | no | as `every_invoked_l9_product_is_a_declared_relationship` | a reviewer |
+| service | `service_archetypes.yaml`, `archetypes[l9.service-archetype/standalone-service@1].requires.conformance_classes` | `core` | yes | `conformance.required_classes` | the product |
+| service | `service_archetypes.yaml`, `archetypes[l9.service-archetype/standalone-service@1].requires.conformance_classes` | `runtime` | yes | `conformance.required_classes` | the product |
+| service | `service_archetypes.yaml`, `archetypes[l9.service-archetype/standalone-service@1].properties` | `bounded_capability` | yes | `capabilities.provides` | the product |
+| service | `service_archetypes.yaml`, `archetypes[l9.service-archetype/standalone-service@1].properties` | `independent_runtime_identity` | yes | as the kind's requirement | the product |
+| service | `service_archetypes.yaml`, `archetypes[l9.service-archetype/standalone-service@1].properties` | `independent_health_and_readiness` | partly | as the kind's requirement | the product |
+| service | `service_archetypes.yaml`, `archetypes[l9.service-archetype/standalone-service@1].properties` | `independent_release_identity` | yes | as the kind's identity dimension | the product |
+| service | `service_archetypes.yaml`, `archetypes[l9.service-archetype/standalone-service@1].forbidden` | `implicit_gate_registration` | yes | as the kind's prohibition | the product |
+| service | `service_archetypes.yaml`, `archetypes[l9.service-archetype/standalone-service@1].forbidden` | `provider_becomes_semantic_owner` | partly | `providers.provider_independence_required`; ownership itself is no field | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `a_public_programmatic_surface_without_generable_behavior_is_an_unresolved_realization_and_is_never_routed` | yes | the package's `unresolved_realizations` | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `a_surface_whose_behavior_does_not_meet_the_authentication_boundary_is_refused` | yes | the package build refuses it | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `a_declared_health_or_readiness_contract_that_asks_for_more_than_the_mapped_answer_is_an_unresolved_realization` | no | it is in the contract's text; the package lists it as open | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `the_asgi_server_is_a_runtime_dependency_the_product_declares_and_is_never_added_by_this_binding` | yes | the package's `unresolved_realizations` (`asgi_server`) | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `final_conformance_is_required_before_generated_artifacts_count_as_realized` | no | the closure is what the runner judges next | Quantum-L9/l9-conformance |
+| every kind | `product_manifest.schema.yaml`, `resolved_manifest_gate.all_of` | every entry | yes | the gate of the ProductManifest, one verdict per predicate | the product |
+| every kind, consequential effect | `architecture_rules.yaml`, `rules[l9.arch-rule/consequential-capability@1].derive.architecture_obligations` | every entry | no | no admitted rule names the field that states it | Quantum-L9/.github |
+| every kind | `conformance_model.yaml`, `global_rules` | `unresolved_semantics_do_not_compile_to_false_conformance` | yes | the closure is refused when a case is unresolved | the product |
+| later stage | `contracts.yaml`, `contracts[l9.contract/product-release@1].requires` | `applicable_product_kind_requirements_are_resolved` | no | a requirement on the release, after conformance | the product |
+| later stage | `product_kinds.yaml`, `kinds.service.admission_model.rule` | `deploying it does not self-admit it` | no | admission is a decision of its authority | Quantum-L9/.github |
+| node only | `product_kinds.yaml`, `kinds.node.requires` | `canonical_constellation_communication` | not asked of a service |  |  |
+| node only | `product_kinds.yaml`, `kinds.node.requires` | `gate_routed_inter_product_work` | not asked of a service |  |  |
+| node only | `product_kinds.yaml`, `kinds.node.requires` | `runtime_admission` | not asked of a service |  |  |
+| node only | `product_kinds.yaml`, `kinds.node.required_patterns` | `l9.pattern/runnable-node@1` | not asked of a service |  |  |
+| node only | `product_kinds.yaml`, `kinds.node.required_patterns` | `l9.pattern/semantic-core-gate-adapter@1` | not asked of a service |  |  |
+| dependency only | `product_kinds.yaml`, `kinds.dependency.requires` | `installable_artifact` | not asked of a service |  |  |
+| dependency only | `product_kinds.yaml`, `kinds.dependency.requires` | `public_programmatic_contract` | not asked of a service |  |  |
+| dependency only | `product_kinds.yaml`, `kinds.dependency.requires` | `consumer_owned_process_lifecycle` | not asked of a service |  |  |
+| dependency only | `product_kinds.yaml`, `kinds.dependency.required_patterns` | `l9.pattern/dependency-package@1` | not asked of a service |  |  |
+
+The nine rows of a node and of a dependency are here to show that they were read and not carried over.
+
+## From the census to the output
+
+- A rule that stands in several files is one entry, which names all its sources.
+- "Partly" is fulfilled only where a declaration settles it. Otherwise the entry is not decidable.
+- What only a reviewer can judge names the question and the rule. It is never counted as fulfilled.
+- A rule of the kind that the locked authority states and the table does not know is listed as not decidable.
+- Birth files, open values, deployment values and the checks of ADR-0010 and ADR-0014 come from this repository. They
+  stand in a list of their own.
