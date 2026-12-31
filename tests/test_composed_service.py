@@ -333,3 +333,40 @@ def test_a_parameter_that_was_not_passed_leaves_its_member_out(
         {"region": "north", "units": 1},
         {"region": "north", "units": 1, "note": "soon"},
     ]
+
+
+def test_a_refused_behavior_under_a_composition_says_what_to_correct(
+    store, provider, tmp_path
+):
+    """CG-2, service attempt 8: the outcome is stated for a digest that covers only text."""
+
+    def superfluous(document: dict[str, Any]) -> None:
+        text = next(i for i in document["inputs"] if i["sort"] == "string")
+        document["steps"].insert(
+            0,
+            {
+                "derive": {
+                    "name": "bound_id",
+                    "sort": "digest",
+                    "value": {
+                        "op": "digest",
+                        "canonicalization": "rfc8785",
+                        "encoding": "prefixed",
+                        "of": {"record": {"t": {"var": f"input.{text['name']}"}}},
+                    },
+                    "undigestible": {"outcome": document["invalid_input"]},
+                }
+            },
+        )
+
+    error = _refused(tmp_path / "p", store, provider, edit_behavior=superfluous)
+    assert isinstance(error, UnsatisfiedPrecondition)
+    ref = "example.behavior/order@1"
+    record = error.diagnostics["behavior_contracts"][ref]
+    assert record["reason"] == error.diagnostics["refused"][ref]
+    (violation,) = record["violations"]
+    assert violation["path"] == "$.steps[0].derive.undigestible"
+    assert violation["failure_branch"]["state"] == "superfluous"
+    assert violation["failure_branch"]["step"] == "bound_id"
+    text = (tmp_path / "p" / record["source"]).read_text().splitlines()
+    assert "undigestible" in text[violation["line"] - 1]

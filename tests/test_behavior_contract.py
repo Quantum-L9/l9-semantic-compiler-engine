@@ -565,3 +565,277 @@ def test_a_topology_without_behavior_resolves_nothing(tmp_path):
 
     write_product(tmp_path / "p", "slots", authority=False, topology=none)
     assert _resolve(tmp_path / "p") == bc.BehaviorResolution({}, {})
+
+
+# ── what a refusal says: the branch, the place and the cause ─────────────────
+
+_BASE = (FIXTURE / "candidate/falsifying/base.atomic.yaml").read_bytes()
+
+
+def _base() -> dict:
+    return bc.load_behavior_document(_BASE, source="base")
+
+
+def _found(found) -> list[bc.Violation]:
+    return bc.behavior_contract_violations(found, SCHEMA)
+
+
+def _causes(found) -> list[tuple[str, str]]:
+    return [(v.rule, v.path) for v in _found(found) if v.follows is None]
+
+
+def _following(found) -> dict[str, tuple[str, str]]:
+    """path -> (the rule it breaks, the rule it only follows from)."""
+    return {
+        v.path: (v.rule, v.cause.rule) for v in _found(found) if v.follows is not None
+    }
+
+
+def test_a_missing_undigestible_names_the_step_and_each_value_that_needs_it():
+    found = _base()
+    del found["steps"][0]["derive"]["undigestible"]
+    (violation,) = _found(found)
+    of = "$.steps[0].derive.value.of.record"
+    assert violation.record() == {
+        "rule": bc.R_UNDIGESTIBLE,
+        "path": "$.steps[0].derive",
+        "detail": "undigestible is missing: RFC 8785 can refuse input.amount (int), input.body (opaque), "
+        "so the step states the outcome of that case",
+        "failure_branch": {
+            "step": "fingerprint",
+            "branch": "undigestible",
+            "state": "missing",
+            # Never input.note: a text is never refused.
+            "refusable_values": [
+                {"path": f"{of}.amount", "value": "input.amount", "sort": "int"},
+                {"path": f"{of}.body", "value": "input.body", "sort": "opaque"},
+            ],
+        },
+    }
+    found["steps"][0]["derive"]["undigestible"] = {"outcome": "invalid"}
+    assert _found(found) == []
+
+
+def _only_text(found) -> dict:
+    derive = found["steps"][0]["derive"]
+    derive["value"]["of"] = {
+        "record": {"tenant": {"var": "input.tenant"}, "size": {"const": 1}}
+    }
+    return derive
+
+
+def test_a_superfluous_undigestible_is_to_be_removed():
+    found = _base()
+    derive = _only_text(found)
+    (violation,) = _found(found)
+    assert violation.path == "$.steps[0].derive.undigestible"
+    assert violation.record()["failure_branch"] == {
+        "step": "fingerprint",
+        "branch": "undigestible",
+        "state": "superfluous",
+        "selects": "invalid",
+        "selected_nowhere_else": False,
+    }
+    del derive["undigestible"]
+    assert _found(found) == []
+
+
+def test_an_outcome_only_a_superfluous_branch_selects_goes_with_it():
+    """Without it the author would remove the branch and be refused again, for the outcome."""
+    found = _base()
+    derive = _only_text(found)
+    unread = {**copy.deepcopy(found["outcomes"][-1]), "id": "unread"}
+    found["outcomes"].append(unread)
+    derive["undigestible"] = {"outcome": "unread"}
+    (violation,) = _found(found)
+    assert violation.record()["failure_branch"]["selected_nowhere_else"] is True
+    assert "outcome unread" in violation.detail
+    del derive["undigestible"]
+    assert {v.rule for v in _found(found)} == {bc.R_USED}
+    found["outcomes"].remove(unread)
+    assert _found(found) == []
+
+
+def test_an_undigestible_beside_no_digest_is_superfluous():
+    found = _base()
+    found["steps"].insert(
+        1,
+        {
+            "derive": {
+                "name": "large",
+                "sort": "bool",
+                "value": {"op": "ge", "args": [{"var": "input.amount"}, {"const": 9}]},
+                "undigestible": {"outcome": "nowhere"},
+            }
+        },
+    )
+    path = "$.steps[1].derive.undigestible"
+    # What is wrong inside the branch goes with the branch.
+    assert _causes(found) == [(bc.R_UNDIGESTIBLE, path)]
+    assert _following(found) == {path: (bc.R_NAMES, bc.R_UNDIGESTIBLE)}
+    (cause, _) = _found(found)
+    assert cause.branch is not None and cause.branch.state == bc.SUPERFLUOUS
+
+
+def test_the_names_of_a_refused_read_follow_from_it():
+    found = _base()
+    found["steps"][1]["read"]["operation"] = "look_up"
+    assert _causes(found) == [(bc.R_CALLED, "$.steps[1].read")]
+    assert _following(found) == {
+        "$.steps[2].guard.require.args[0]": (bc.R_NAMES, bc.R_CALLED),
+        "$.finish -> $.effects.put.arguments.expected_revision": (
+            bc.R_DEFINED,
+            bc.R_CALLED,
+        ),
+    }
+
+
+def test_the_fields_of_a_read_that_never_continues_follow_from_it():
+    found = _base()
+    found["steps"][1]["read"]["outcome_map"]["looked_up"] = {"outcome": "missing"}
+    # A name the read never had is a mistake of its own.
+    found["steps"][3]["guard"]["require"]["args"][0] = {"var": "current.sum"}
+    assert _causes(found) == [
+        (bc.R_CONTINUE, "$.steps[1].read.outcome_map"),
+        (bc.R_NAMES, "$.steps[3].guard.require.args[0]"),
+    ]
+    assert set(_following(found).values()) == {
+        (bc.R_NAMES, bc.R_CONTINUE),
+        (bc.R_DEFINED, bc.R_CONTINUE),
+    }
+
+
+def test_a_branch_is_not_called_superfluous_over_a_value_nobody_can_read():
+    """The digest covers a field of a refused read, so whether it can be refused is not known."""
+    found = _base()
+    found["steps"].append(found["steps"].pop(0))
+    found["steps"][0]["read"]["operation"] = "look_up"
+    derive = found["steps"][-1]["derive"]
+    derive["value"]["of"] = {"record": {"revision": {"var": "current.revision"}}}
+    path = "$.steps[3].derive"
+    assert (bc.R_UNDIGESTIBLE, f"{path}.undigestible") not in _causes(found)
+    assert _following(found)[f"{path}.undigestible"] == (
+        bc.R_UNDIGESTIBLE,
+        bc.R_CALLED,
+    )
+    assert all(v.branch is None for v in _found(found))
+
+
+def test_a_mismatch_with_an_undeclared_sort_follows_from_the_declaration():
+    found = _base()
+    found["ports"][0]["operations"][0]["outcomes"][0]["fields"][0]["sort"] = "state"
+    (cause,) = _causes(found)
+    assert cause[0] == bc.R_SORTS and cause[1].endswith("fields[0].sort")
+    assert _following(found) == {
+        "$.steps[2].guard.require": (bc.R_EXPRESSION, bc.R_SORTS)
+    }
+
+
+def _records_performs_and_settles() -> dict:
+    """order.perform, stated whole in one document: a commit that leads to the external call."""
+    found = document("order.perform")
+    put = _base()["ports"][0]["operations"][1]
+    text = {"sort": "string", "optional": False, "nullable": False}
+    prepare = {
+        **put,
+        "operation": "prepare",
+        "parameters": [{"name": "order_id", "role": "identity", **text}],
+        "writes": [{"record": "intent", "fields": [{"name": "order_id", **text}]}],
+        "outcomes": [
+            {"outcome": "committed", "class": "committed", "fields": []},
+            {"outcome": "known", "class": "already_applied", "fields": []},
+            {"outcome": "refused", "class": "not_committed", "fields": []},
+            {"outcome": "undecided", "class": "unknown", "fields": []},
+        ],
+    }
+    found["ports"][0]["operations"].append(prepare)
+    order_id = {"order_id": {"var": "input.order_id"}}
+    found["effects"].insert(
+        0,
+        {
+            "id": "prepare",
+            "boundary": "atomic",
+            "port_ref": found["ports"][0]["port_ref"],
+            "operation": "prepare",
+            "arguments": order_id,
+            "writes": [{"record": "intent", "fields": order_id}],
+            "outcome_map": {
+                "committed": "perform",
+                "known": "already_performed",
+                "refused": "not_prepared",
+                "undecided": "undecided",
+            },
+            "reconciled_by": "order.settle",
+        },
+    )
+    found["outcomes"][1]["result"] = {"record": order_id}
+    found["effects"][1]["settled_by"] = found["operation"]["ref"]
+    found["finish"] = {"effect": "prepare"}
+    return found
+
+
+def test_an_effect_that_leads_to_another_names_the_rule_that_forbids_it():
+    """SCE-5: the first broken rule was a consequence, and the one that matters was not shown."""
+    found = _records_performs_and_settles()
+    first = _found(found)[0]
+    # In reading order the consequence still comes first; it says so, and names its cause.
+    assert first.rule == bc.R_NAMES and "it is an effect" in first.detail
+    assert first.record()["follows_from"] == {
+        "rule": bc.R_ONE_BOUNDARY,
+        "path": "$.effects",
+    }
+    mapped = "$.finish -> $.effects.prepare"
+    assert _causes(found) == [(bc.R_ONE_BOUNDARY, "$.effects")]
+    assert _following(found) == {
+        f"{mapped}.outcome_map.committed": (bc.R_NAMES, bc.R_ONE_BOUNDARY),
+        mapped: (bc.R_CONSISTENCY, bc.R_ONE_BOUNDARY),
+        "$.effects[1].settled_by": (bc.R_SETTLED_ELSEWHERE, bc.R_ONE_BOUNDARY),
+    }
+    with pytest.raises(StructuralValidationFailed) as refused:
+        bc.require_behavior_contract(found, SCHEMA, source="d")
+    assert refused.value.diagnostics["rule"] == bc.R_ONE_BOUNDARY
+
+
+def test_what_a_violation_keeps_from_being_judged_is_said():
+    assert bc.judge_behavior_contract(_base(), SCHEMA) == bc.Judgement()
+    found = _base()
+    found["inputs"].append(found["inputs"][0])
+    judged = bc.judge_behavior_contract(found, SCHEMA)
+    assert {v.rule for v in judged.violations} == {bc.R_NAMES}
+    assert judged.not_judged is not None and "steps" in judged.not_judged
+    del found["inputs"]
+    judged = bc.judge_behavior_contract(found, SCHEMA)
+    assert {v.rule for v in judged.violations} == {bc.SHAPE}
+    assert judged.not_judged is not None and "shape" in judged.not_judged
+
+
+def test_a_refused_document_reports_every_rule_with_its_line(tmp_path):
+    def breaks(found):
+        found["idempotency"]["mode"] = "none"
+        found["finish"] = {"outcome": "nowhere"}
+
+    refused = _refusal(tmp_path, contracts={"slot.revise": breaks})
+    record = refused.record()
+    text = (tmp_path / "p" / contract_file("slot.revise")).read_text().splitlines()
+    assert record["source"] == contract_file("slot.revise")
+    stated = {v["rule"]: text[v["line"] - 1] for v in record["violations"]}
+    assert set(stated) == {bc.R_IDEMPOTENCY, bc.R_NAMES}
+    assert stated[bc.R_IDEMPOTENCY].startswith("idempotency:")
+    assert stated[bc.R_NAMES].startswith("finish:")
+    for rule in stated:
+        assert rule in refused.reason
+    assert bc.R_USED in record["not_judged"]
+
+
+def test_a_place_that_is_not_in_the_text_has_the_line_of_the_nearest_that_is():
+    lines = _BASE.decode().splitlines()
+
+    def at(path: str) -> str:
+        return lines[bc.source_lines(_BASE, [path])[path] - 1].strip()
+
+    assert at("$.steps[0].derive.undigestible").startswith("undigestible:")
+    assert at("$.steps[1].derive.undigestible").startswith("- read:")
+    assert at("$.steps[99].derive") == "steps:"
+    assert at("$.finish -> $.effects.put.outcome_map.known").startswith("outcome_map:")
+    assert at("$.finish -> $.outcomes.moved.result").startswith("result:")
+    assert at("$") == lines[1]

@@ -499,9 +499,14 @@ def _lower_without_node(
             "stage": "implementation",
             "code": "implementation_not_realizable",
             "field": str(b["obligation_ref"]),
-            "detail": "a realization blocker leaves the product unrealized under its binding",
+            "detail": "a realization blocker leaves the product unrealized under its binding: "
+            + (
+                f"it follows from {', '.join(map(str, b['follows_from']))}"
+                if "follows_from" in b
+                else str(b["reason"])
+            ),
         }
-        for b in implementation.blockers
+        for b in implementation.diagnostics
     ]
     return (None if blockers else implementation), blockers
 

@@ -62,6 +62,7 @@ from .passes.projection import (
 )
 from .passes.repository_projection import (
     REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE,
+    declared_without_output,
     repository_projection_gate,
 )
 from .passes.topology_inputs import (
@@ -360,6 +361,20 @@ def _refusal(exc: SemanticCompilerError) -> dict:
     }
 
 
+def _projection_refusal(projection: Mapping[str, Any], documents: str) -> dict:
+    """The head of a ``repo-contracts`` report whose projection is declared without an output.
+
+    *documents* is what became of the documents that do not depend on the projection.
+    """
+    return {
+        "status": "refused",
+        "typed_failure": InvalidSpec(projection["message"]).typed_ref,
+        "message": projection["message"],
+        "diagnostics": dict(projection["diagnostics"]),
+        "documents": documents,
+    }
+
+
 def _section(document: Any, name: str) -> dict[str, Any]:
     """One mapping of an input document that may not have been validated yet."""
     section = document.get(name) if isinstance(document, dict) else None
@@ -385,6 +400,25 @@ def _target_binding(
     if explicit:
         return explicit, {"selection": "explicit"}
     return selection["binding"], selection
+
+
+def _require_command_kind(command: str, kind: Any) -> None:
+    """Refuse a product whose kind *command* does not build, naming that kind and the command that does.
+
+    ``node-build`` builds only a Gate node and ``package-build`` everything but one. Without this the later
+    stage refuses the ImplementationIR, which is sound, for a reason that is not the one (RC-8).
+    """
+    if (kind == "node") == (command == "node-build"):
+        return
+    raise UnsatisfiedPrecondition(
+        f"{command} does not apply to product kind {kind!r}",
+        diagnostics={
+            "field": "product.kind",
+            "product_kind": kind,
+            "command": command,
+            "use": "node-build" if kind == "node" else "package-build",
+        },
+    )
 
 
 def _binding_authority(
@@ -748,6 +782,8 @@ def main(argv=None):
             "<output-dir>/.l9/repo-contracts.json and the compiled root documents "
             "<output-dir>/{README.md,AGENTS.md,llm.txt,ARCHITECTURE.md} (ADR-0005). With --check, "
             "write nothing: recompile and report every file whose bytes differ (exit 1 on drift). "
+            "A projection_compilation that is declared without an output is refused (exit 2); the "
+            "documents do not depend on it and are still written or compared. "
             "Product source is read, never written (ADR-0004)."
         ),
     )
@@ -1233,6 +1269,8 @@ def main(argv=None):
             "realization_blockers": [b["obligation_ref"] for b in built.blockers],
             "files": [str(p) for p in paths],
         }
+        if built.blockers:
+            report["blocker_diagnostics"] = list(built.diagnostics)
         if explicit is None:
             # Only when the binding was selected, so an explicit invocation's output is unchanged.
             report["target_binding"] = args.target_binding
@@ -1323,6 +1361,9 @@ def main(argv=None):
                 product.product_manifest,
                 _binding_authority(inputs["authority_lock"], candidate),
             )
+            _require_command_kind(
+                args.cmd, _section(product.product_manifest, "product").get("kind")
+            )
             built = compile_implementation(
                 product,
                 authority_lock_path=inputs["authority_lock"],
@@ -1343,6 +1384,7 @@ def main(argv=None):
                 report.update(
                     status="unresolved",
                     realization_blockers=[b["obligation_ref"] for b in built.blockers],
+                    blocker_diagnostics=list(built.diagnostics),
                 )
                 print(yaml.safe_dump(report, sort_keys=True))
                 return 2
@@ -1553,37 +1595,34 @@ def main(argv=None):
                 )
             )
             return 2
+        # RC-7: the documents do not depend on the projection, so they are compared or written;
+        # the command still refuses, because the RepositorySpec contradicts itself.
+        refused = declared_without_output(contracts.projection)
         if args.check:
-            print(
-                yaml.safe_dump(
-                    {
-                        "status": "drift" if drift else "current",
-                        "files": sorted(
-                            a.relative_path for a in contracts.plan.artifacts
-                        ),
-                        "drift": drift,
-                    },
-                    sort_keys=True,
-                )
-            )
-            return 1 if drift else 0
-        print(
-            yaml.safe_dump(
-                {
-                    "status": "emitted",
-                    "product_resolved": product.resolved,
-                    "files": sorted(a.relative_path for a in contracts.plan.artifacts),
-                    "rewritten": rewritten,
-                    "unknowns": [
-                        {"field": u["field"], "blocks": u["blocks"]}
-                        for u in contracts.unknowns
-                    ],
-                    "projection": contracts.projection,
-                },
-                sort_keys=True,
-            )
-        )
-        return 0
+            compared = "drift" if drift else "current"
+            report = {
+                "status": compared,
+                "files": sorted(a.relative_path for a in contracts.plan.artifacts),
+                "drift": drift,
+            }
+            if refused:
+                report |= _projection_refusal(contracts.projection, compared)
+            print(yaml.safe_dump(report, sort_keys=True))
+            return 2 if refused else 1 if drift else 0
+        report = {
+            "status": "emitted",
+            "product_resolved": product.resolved,
+            "files": sorted(a.relative_path for a in contracts.plan.artifacts),
+            "rewritten": rewritten,
+            "unknowns": [
+                {"field": u["field"], "blocks": u["blocks"]} for u in contracts.unknowns
+            ],
+            "projection": contracts.projection,
+        }
+        if refused:
+            report |= _projection_refusal(contracts.projection, "emitted")
+        print(yaml.safe_dump(report, sort_keys=True))
+        return 2 if refused else 0
     if args.cmd == "product-lock":
         try:
             lock = generate_product_lock(
@@ -1720,6 +1759,9 @@ def _package_build_command(args) -> int:
             product.product_manifest,
             _binding_authority(inputs["authority_lock"], candidate),
         )
+        _require_command_kind(
+            args.cmd, _section(product.product_manifest, "product").get("kind")
+        )
         if candidate is not None:
             # The ImplementationIR contract the selected binding's own rules declare.
             if not v2_gate:
@@ -1749,6 +1791,7 @@ def _package_build_command(args) -> int:
             report["realization_blockers"] = [
                 b["obligation_ref"] for b in built.blockers
             ]
+            report["blocker_diagnostics"] = list(built.diagnostics)
         residuals = residuals_summary(built.residuals)
         if residuals is not None:
             # The document itself is <output-dir>/implementation/implementation-residuals.yaml.
