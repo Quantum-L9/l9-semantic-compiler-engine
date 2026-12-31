@@ -10,8 +10,8 @@ CG-4 to CG-7.
 - AC-1: RC-4 has a disposition with the rule quoted; the hygiene check passes on a generated store and still refuses a real
   violation in the same file.
 - AC-2: a test fails on main and passes on the branch; the module run as a script prints the same schema as before.
-- AC-3: service attempt 5: only the lines that write the schema, and the digests that follow from them, differ from the stored
-  bytes.
+- AC-3, as changed by the CTO on 2026-12-31 (SCEF-M51): on the store fixtures of this repository, base against branch, only the
+  lines that write the schema and the digests that follow from them differ.
 - AC-4: `SHARED-FORMS-CENSUS.md` has a row for CG-4, CG-5, CG-6 and CG-7 with source, revision, today's behavior, result and owner.
 - AC-5: existing tests pass, the PostgreSQL store test was not skipped, no assertion is weakened.
 
@@ -33,11 +33,15 @@ Run on 2026-12-31 on base `a9287feb`, with PostgreSQL 16 and `L9_STORE_ACCEPTANC
 
 | AC | Observation |
 | --- | --- |
-| AC-1 | The real script on service attempt 5: two findings on the stored files, `hygiene OK` after they are generated again, and one finding when a `print` is added to the generated ledger. `test_no_generated_file_has_a_call_a_born_repository_forbids` holds the same three steps on the synthetic service. |
+| AC-1 | `test_no_generated_file_has_a_call_a_born_repository_forbids`: no finding on the five generated files of the synthetic service, and one when a `print` is added to its store. The real script said the same of generated stores: findings before, `hygiene OK` after, and a finding for an added `print`. |
 | AC-2 | That test fails on main and passes here. `test_a_store_run_as_a_script_writes_its_schema_and_nothing_else` passes on both, because the output did not change. The PostgreSQL test runs the real modules as scripts too. |
-| AC-3 | Two of the seven generated files differ. Each has one new line, `import sys`, and one changed line, the one that writes. |
+| AC-3 | Of the five generated files of the synthetic service the two stores differ. Each has one new line, `import sys`, and one changed line, the one that writes. In the records only the digests of these two files differ. |
 | AC-4 | `SHARED-FORMS-CENSUS.md` |
 | AC-5 | No assertion was changed. The PostgreSQL test ran. |
+
+The replay of service attempt 5 is postponed by the operator: NOT RUN. Before that word reached this lane, `port-realize` alone had
+been run on a copy of its stored sources, for the check of AC-1. No package, closure or product was built, and nothing here
+relies on it.
 
 ## Also here
 
