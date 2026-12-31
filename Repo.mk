@@ -58,71 +58,76 @@ repo-check: ## ruff check, ruff format --check, mypy
 # tests/test_ci_selection_guard.py (itself fast-selected) fails when a
 # tests/test_*.py is in neither list, so a new module cannot silently drop out
 # of the required check. Every entry carries its reason on the comment line
-# directly above it; the time is its own measured wall time on 2026-12-03
-# (whole suite ~11 min serial; repo-test-fast ~1.5 min). A module under ~6 s
-# with no external runtime belongs in repo-test-fast instead.
+# directly above it, with the seconds its tests took together: on 2026-12-31 in
+# a run of the whole suite with four workers on four cores, or as its author
+# measured them later. That run took 10 minutes; before the change to parallel
+# runs the suite took 119 minutes in one process. A module under ~6 s
+# with no external runtime belongs in repo-test-fast instead; the modules listed
+# here before that day were not moved when they became faster.
 REPO_TEST_SLOW :=
-# Expense, 10.9 s: cross-repository acceptance: compiles the l9-state candidate product end to end.
+# Expense, 13 s: cross-repository acceptance: compiles the l9-state candidate product end to end.
 REPO_TEST_SLOW += tests/test_acceptance_l9_state.py
-# Expense, 12.6 s: authority identity regressions.
+# Expense, 9.8 s: authority identity regressions.
 REPO_TEST_SLOW += tests/test_authority_identity.py
-# Expense, 58 s: every behavior construct at the largest document its text allows, lowered from a deep stack.
+# Expense, 71 s: every behavior construct at the largest document its text allows, lowered from a deep stack.
 REPO_TEST_SLOW += tests/test_behavior_limits.py
-# Expense, 24.5 s: node-birth closure: conformance closure for every factory birth.
+# Expense, 34 s: node-birth closure: conformance closure for every factory birth.
 REPO_TEST_SLOW += tests/test_birth_closure.py
-# Expense, 40.7 s: node-birth acceptance: the strict birth-ready predicate and one-command CLI.
+# Expense, 46 s: node-birth acceptance: the strict birth-ready predicate and one-command CLI.
 REPO_TEST_SLOW += tests/test_birth_ready.py
-# Expense, 7.0 s: synthesis suite: candidate CLI end to end.
+# Expense, 28 s: synthesis suite: candidate CLI end to end.
 REPO_TEST_SLOW += tests/test_candidate_synthesis_cli.py
-# Expense, 11.5 s: synthesis suite: typed-failure boundaries.
+# Expense, 7.1 s: synthesis suite: typed-failure boundaries.
 REPO_TEST_SLOW += tests/test_candidate_typed_boundaries.py
 # External runtime: stamps a born dependency from an l9-ci-core checkout (L9_CI_CORE_SOURCE) and runs its emitted phases in a fresh venv, which needs a package index; skips without the checkout, 10.5 s when provisioned.
 REPO_TEST_SLOW += tests/test_born_dependency_phases.py
 # External runtime: the same for a born node; its setup also installs the declared Gate SDK.
 REPO_TEST_SLOW += tests/test_born_node_phases.py
-# Expense, 34 s: a dependency closure that names its compiled package and what it consumes, through the CLI, one product compile per case.
+# Expense, 11 s: a dependency closure that names its compiled package and what it consumes, through the CLI, one product compile per case.
 REPO_TEST_SLOW += tests/test_composed_closure.py
-# Expense, 24.4 s: end-to-end product: catalog-declared provenance over compiled products.
+# Expense, 9.4 s: end-to-end product: catalog-declared provenance over compiled products.
 REPO_TEST_SLOW += tests/test_composition_provenance.py
-# Expense, 12 s: decided workflow guards: two synthetic packages built through the CLI, then compiled against.
+# Expense, 3.9 s: decided workflow guards: two synthetic packages built through the CLI, then compiled against.
 REPO_TEST_SLOW += tests/test_decided_guard_packages.py
-# Expense, 85 s: repo-contracts, node-build and birth-closure of the State specimen, once per malformed declaration; the check itself is in tests/test_declared_shapes.py.
+# Expense, 92 s: repo-contracts, node-build and birth-closure of the State specimen, once per malformed declaration; the check itself is in tests/test_declared_shapes.py.
 REPO_TEST_SLOW += tests/test_declared_shapes_commands.py
-# Expense, 49.4 s: dependency closure: birth-closure through the CLI on a synthetic dependency product, one product compile per case.
+# Expense, 77 s: dependency closure: birth-closure through the CLI on a synthetic dependency product, one product compile per case.
 REPO_TEST_SLOW += tests/test_dependency_closure.py
 # External runtime: loads and executes the compiled dependency closure with l9-conformance (L9_CONFORMANCE_PYTHON); skips without it, 16.5 s when provisioned.
 REPO_TEST_SLOW += tests/test_dependency_closure_runner.py
-# Expense, 18 s: json-schema-2 candidate: every damaged keyword of two specimens and fixed-seed random documents; the short cases of each are in tests/test_enforcing_json_schema.py.
+# Expense, 12 s: json-schema-2 candidate: every damaged keyword of two specimens and fixed-seed random documents; the short cases of each are in tests/test_enforcing_json_schema.py.
 REPO_TEST_SLOW += tests/test_enforcing_json_schema_sweep.py
-# Expense, 11 s: dependency closure: birth-closure of a package with generated behavior.
+# Expense, 3.8 s: dependency closure: birth-closure of a package with generated behavior.
 REPO_TEST_SLOW += tests/test_generated_behavior_closure.py
 # Expense, 30 s: implementation-build, node-build and repo-contracts given a compiled package, against package-build, through the CLI.
 REPO_TEST_SLOW += tests/test_consumed_package_commands.py
 # External runtime: generated behavior judged by l9-conformance (L9_CONFORMANCE_PYTHON); skips without it, 27 s when provisioned.
 REPO_TEST_SLOW += tests/test_generated_behavior_conformance.py
-# Expense, 70 s: dependency package: generated public surfaces built, installed and called.
+# Expense, 133 s: dependency package: generated public surfaces built, installed and called.
 REPO_TEST_SLOW += tests/test_generated_behavior_dependency.py
-# Expense, 51.3 s: node-birth: Gate Nodes with generated behavior compiled end to end; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
+# Expense, 104 s: node-birth: Gate Nodes with generated behavior compiled end to end; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_generated_behavior_node.py
-# Expense, 14.2 s: node-birth: conformance harness roots over generated nodes.
+# Expense, 19 s: node-birth: conformance harness roots over generated nodes.
 REPO_TEST_SLOW += tests/test_harness_roots.py
-# Expense, 17.2 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.
+# Expense, 23 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.
 REPO_TEST_SLOW += tests/test_implementation.py
-# Expense, 38 s: json-schema-2 candidate: every nesting at 256 levels and the documents that used to outgrow the self-check; one short case of each is in tests/test_json_schema_2_candidate.py and tests/test_enforcing_json_schema.py.
+# Expense, 68 s: json-schema-2 candidate: every nesting at 256 levels and the documents that used to outgrow the self-check; one short case of each is in tests/test_json_schema_2_candidate.py and tests/test_enforcing_json_schema.py.
 REPO_TEST_SLOW += tests/test_json_schema_2_bounds.py
-# Expense, 20 s: a product compiled against the compiled package of another one, through the CLI.
+# Expense, 6.1 s: a product compiled against the compiled package of another one, through the CLI.
 REPO_TEST_SLOW += tests/test_consumed_packages.py
-# Expense, 14 s: admitted generated behavior: products built end to end without a gate.
+# Expense, 7.7 s: admitted generated behavior: products built end to end without a gate.
 REPO_TEST_SLOW += tests/test_admitted_behavior_route.py
-# Expense, 20 s: a synthetic HTTP service compiled once per case, imported and asked; its boundary and its fixed HTTP side are in tests/test_http_service_runtime.py.
+# Expense, 10 s: a synthetic HTTP service compiled once per case, imported and asked; its boundary and its fixed HTTP side are in tests/test_http_service_runtime.py.
 REPO_TEST_SLOW += tests/test_http_service_package.py
+# Expense, 10 s: closes a synthetic dependency twice; one more test runs the external l9-conformance runner (L9_CONFORMANCE_PYTHON). The module that is written is tested in tests/test_local_call_module.py.
+REPO_TEST_SLOW += tests/test_local_call_module_closure.py
 # External runtime: a synthetic service with declared adapters on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 25 s when provisioned. The declarations themselves are in tests/test_port_realization.py.
 REPO_TEST_SLOW += tests/test_port_realization_postgres.py
-# Expense, 10 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
+# Expense, 2.1 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
 REPO_TEST_SLOW += tests/test_service_deploy.py
-# Expense, 10 s: the same service with an adapter generated from a composition, against a second synthetic package.
+# Expense, 3.5 s: the same service with an adapter generated from a composition, against a second synthetic package.
 REPO_TEST_SLOW += tests/test_composed_service.py
-# Expense, 12 s: the closure of that service through the CLI; two cases also need l9-conformance (L9_CONFORMANCE_PYTHON).
+# Expense, 2.7 s: the closure of that service through the CLI; two cases also need l9-conformance (L9_CONFORMANCE_PYTHON).
 REPO_TEST_SLOW += tests/test_service_closure.py
 # Expense, 14 s: package-build, node-build and implementation-build of synthetic products through the CLI.
 REPO_TEST_SLOW += tests/test_unrealized_declarations.py
@@ -132,64 +137,72 @@ REPO_TEST_SLOW += tests/test_partial_build.py
 REPO_TEST_SLOW += tests/test_partial_obstacles.py
 # Expense, 55 s: the same closure with a declared witness suite, one build per refusal; two cases need l9-conformance.
 REPO_TEST_SLOW += tests/test_witness_suite.py
-# Expense, 20 s: target-binding selection through the four build commands: one product compile per refusal.
+# Expense, 33 s: target-binding selection through the four build commands: one product compile per refusal.
 REPO_TEST_SLOW += tests/test_named_target_binding.py
-# Expense, 14.1 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
+# Expense, 25 s: node-birth: birth-ready node package; one case also needs an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_node_birth.py
-# Expense, 6.2 s: node-birth: distribution pyproject over generated nodes.
+# Expense, 7.4 s: node-birth: distribution pyproject over generated nodes.
 REPO_TEST_SLOW += tests/test_node_distribution.py
-# Expense, 14.2 s: node-birth: declared lifecycle and CLI boundaries over generated nodes.
+# Expense, 12 s: node-birth: declared lifecycle and CLI boundaries over generated nodes.
 REPO_TEST_SLOW += tests/test_node_lifecycle.py
-# Expense, 9.6 s: node-birth: emitted repository contracts of the birth package.
+# Expense, 16 s: node-birth: emitted repository contracts of the birth package.
 REPO_TEST_SLOW += tests/test_node_repo_contracts.py
-# Expense, 35.5 s: dependency package: Stages 13-15 through the CLI (package-build) on a synthetic product; one case builds a wheel and installs it into a fresh venv.
+# Expense, 34 s: dependency package: Stages 13-15 through the CLI (package-build) on a synthetic product; one case builds a wheel and installs it into a fresh venv.
 REPO_TEST_SLOW += tests/test_package_build.py
-# Expense, 18.4 s: pattern-derivation lock group: a node and a dependency compiled under three locks each.
+# Expense, 8.4 s: pattern-derivation lock group: a node and a dependency compiled under three locks each.
 REPO_TEST_SLOW += tests/test_pattern_derivation_lock.py
-# Expense, 28.6 s: end-to-end product: source-class dispatch over compiled products.
+# Expense, 14 s: end-to-end product: source-class dispatch over compiled products.
 REPO_TEST_SLOW += tests/test_payload_validation_protocol.py
-# Expense, 16.8 s: end-to-end product: per-class conformance profiles and fixture cases.
+# Expense, 14 s: end-to-end product: per-class conformance profiles and fixture cases.
 REPO_TEST_SLOW += tests/test_per_class_conformance.py
-# Expense, 14 s: a lock derived per ledger case, with the exact ledger of the pinned release.
+# Expense, 4.3 s: a lock derived per ledger case, with the exact ledger of the pinned release.
 REPO_TEST_SLOW += tests/test_profile_ledger.py
-# Expense, 68.8 s: end-to-end product: the full product build suite.
+# Expense, 94 s: end-to-end product: the full product build suite.
 REPO_TEST_SLOW += tests/test_product.py
-# Expense, 62.7 s: end-to-end product: the projection suite.
+# Expense, 25 s: end-to-end product: the projection suite.
 REPO_TEST_SLOW += tests/test_projection.py
-# Expense, 7.1 s: end-to-end product: source-class-scoped projection compiles.
+# Expense, 1.7 s: end-to-end product: source-class-scoped projection compiles.
 REPO_TEST_SLOW += tests/test_projection_source_classes.py
-# Expense, 6.5 s: dependency package: builds a wheel from the emitted tree and installs it into a fresh venv (offline; the venv bootstraps its own pip).
+# Expense, 4.1 s: dependency package: builds a wheel from the emitted tree and installs it into a fresh venv (offline; the venv bootstraps its own pip).
 REPO_TEST_SLOW += tests/test_python_dependency_package_install.py
-# Expense, 21.4 s: node-birth: Stage 15 Python Gate Node package; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
+# Expense, 31 s: node-birth: Stage 15 Python Gate Node package; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_python_node.py
-# Expense, 11.9 s: end-to-end product: sealed structural closure over compile_node output.
+# Expense, 9.0 s: end-to-end product: sealed structural closure over compile_node output.
 REPO_TEST_SLOW += tests/test_realization_closure.py
-# Expense, 65 s: chains and a shared dependency of compiled packages, each layer built through the CLI.
+# Expense, 120 s: chains and a shared dependency of compiled packages, each layer built through the CLI.
 REPO_TEST_SLOW += tests/test_recursive_composition.py
-# Expense, 12.8 s: rehearsal suite: conformance rehearsal on published l9-state candidates.
+# Expense, 10 s: rehearsal suite: conformance rehearsal on published l9-state candidates.
 REPO_TEST_SLOW += tests/test_rehearsal_state.py
-# Expense, 17.3 s: continuation witness (CONSTELLATION-ADVANCE SCE-A3): compiles the l9-state specimen twice.
+# Expense, 13 s: continuation witness (CONSTELLATION-ADVANCE SCE-A3): compiles the l9-state specimen twice.
 REPO_TEST_SLOW += tests/test_sce_a3_continuation_witness.py
-# Expense, 24.0 s: authority activation (SCE-BEHAVIORAL-REALIZATION-01 C1): one product compile per lock case and per prior-pin replay.
+# Expense, 12 s: authority activation (SCE-BEHAVIORAL-REALIZATION-01 C1): one product compile per lock case and per prior-pin replay.
 REPO_TEST_SLOW += tests/test_sce_br01_authority_activation.py
-# Expense, 20.9 s: stage-store index witness (CONSTELLATION-ADVANCE SCE-08): 5 timed cold/warm rounds per fixture.
+# Expense, 37 s: stage-store index witness (CONSTELLATION-ADVANCE SCE-08): 5 timed cold/warm rounds per fixture.
 REPO_TEST_SLOW += tests/test_sce08_stage_store_index.py
-# Expense, 24.7 s: single-product-build witness (CONSTELLATION-ADVANCE SCE-09 P1): State birth-closures on two paths.
+# Expense, 27 s: single-product-build witness (CONSTELLATION-ADVANCE SCE-09 P1): State birth-closures on two paths.
 REPO_TEST_SLOW += tests/test_sce09_single_product_build.py
-# Expense, 75.3 s: synthesis suite: non-admitted candidate binding.
+# Expense, 40 s: synthesis suite: non-admitted candidate binding.
 REPO_TEST_SLOW += tests/test_schema_synthesis_binding.py
-# Expense, 21.1 s: synthesis suite: schema-synthesis diagnostics.
+# Expense, 12 s: synthesis suite: schema-synthesis diagnostics.
 REPO_TEST_SLOW += tests/test_schema_synthesis_diagnostic.py
-# Expense, 19.9 s: synthesis suite: synthesis prototype end to end.
+# Expense, 37 s: synthesis suite: synthesis prototype end to end.
 REPO_TEST_SLOW += tests/test_schema_synthesis_end_to_end.py
-# Expense, 60 s: website package-build through the CLI, one site compile per case.
+# Expense, 21 s: website package-build through the CLI, one site compile per case.
 REPO_TEST_SLOW += tests/test_static_site.py
 # External runtime: needs an l9-state checkout (L9_STATE_SOURCE), its interpreter and mongod; the repository's most expensive test when provisioned (skips without it, 1.7 s).
 REPO_TEST_SLOW += tests/test_state_runtime_acceptance.py
-# Expense, 55.1 s: gated topology inputs: one l9-state product compile per declared provider or role case.
+# Expense, 53 s: gated topology inputs: one l9-state product compile per declared provider or role case.
 REPO_TEST_SLOW += tests/test_topology_inputs_build.py
-# Expense, 10.6 s: W2-3 birth before realization: compiles the A10 State specimen and its birth closure.
+# Expense, 4.6 s: W2-3 birth before realization: compiles the A10 State specimen and its birth closure.
 REPO_TEST_SLOW += tests/test_w2_3_birth_before_realization.py
+
+# Both test targets run in parallel (pytest-xdist, requirements-ci.txt), one worker
+# for each processor this process may use. `make test TEST_WORKERS=1` uses one
+# worker and TEST_WORKERS=0 none, which is the plain serial run. A file is never
+# split (--dist=loadfile), so a module fixture is built once, as in a serial run.
+# Each worker is a process of its own with its own temporary directory: a test
+# that shares anything else (a fixed port, a file in the tree) fails here.
+TEST_WORKERS ?= auto
 
 # make-v2's bounded pull-request selection. Core's required check runs this,
 # not repo-test, on pull requests, merge groups and pushes; its expense judge
@@ -204,7 +217,7 @@ REPO_TEST_SLOW += tests/test_w2_3_birth_before_realization.py
 # and runs only in repo-test.
 # One test module per line, sorted; insert new modules in sorted position, never below the fixed final line (tests/test_ci_selection_guard.py).
 repo-test-fast: ## Run the bounded pull-request test selection
-	@$(PYTHON) -m pytest -q -p no:cacheprovider \
+	@$(PYTHON) -m pytest -q -p no:cacheprovider -n $(TEST_WORKERS) --dist=loadfile \
 		tests/audit/test_audit_103_unknowns_classification.py \
 		tests/audit/test_audit_104_runner_workdir_refusal.py \
 		tests/audit/test_audit_107_gate_entry_mode.py \
@@ -286,6 +299,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_json_schema_2_candidate.py \
 		tests/test_law_ir_document.py \
 		tests/test_law_ir_solver_oracle.py \
+		tests/test_local_call_module.py \
 		tests/test_mi_activation_i1_local_sat.py \
 		tests/test_mi_activation_lane_a.py \
 		tests/test_mic_d_enf_stage_enforcement.py \
@@ -350,6 +364,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_scu_w2_rg06_repository_projection.py \
 		tests/test_seeds.py \
 		tests/test_selfhost.py \
+		tests/test_shared_yaml.py \
 		tests/test_stage13_declaration_shape.py \
 		tests/test_structural_requirements.py \
 		tests/test_suite_baseline.py \
@@ -375,7 +390,9 @@ repo-test-fast: ## Run the bounded pull-request test selection
 # --durations and -rfEs print the 50 slowest tests and every skip reason. They
 # change no verdict. They were added 2026-12-29 because the same 6,996 tests took
 # 1,994 s on 2026-12-26 and 3,579 s on 2026-12-25, and skips fell from 134 to 28
-# between 2026-12-26 and 2026-12-28, with nothing in the log to say why.
+# between 2026-12-26 and 2026-12-28, with nothing in the log to say why. The time
+# was one parser reading the same pinned documents again in every compile
+# (tests/shared_yaml.py).
 #
 # The generated store is tried on a real PostgreSQL by an interpreter of its own, from
 # uv.lock's group store-acceptance. It is made here and not in repo-setup, so no pull
@@ -385,4 +402,4 @@ repo-test: export L9_STORE_PYTHON ?= $(STORE_ENV)/bin/python
 repo-test: export L9_STORE_ACCEPTANCE_REQUIRED ?= $(if $(GITHUB_ACTIONS),1,)
 repo-test: ## Run the full pytest suite
 	@UV_PROJECT_ENVIRONMENT="$(STORE_ENV)" UV_PYTHON_DOWNLOADS=never $(PYTHON) -m uv sync --quiet --locked --no-build --only-group store-acceptance --python "$$($(PYTHON) -c 'import sys; print(sys.executable)')"
-	@$(PYTHON) -m pytest -q --durations=50 -rfEs tests
+	@$(PYTHON) -m pytest -q -n $(TEST_WORKERS) --dist=loadfile --durations=50 -rfEs tests

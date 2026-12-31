@@ -8,6 +8,7 @@ a node whose workflow guard a consumed behavior decides.
 
 from __future__ import annotations
 
+import copy
 import shutil
 from collections.abc import Callable, Iterable
 from dataclasses import replace
@@ -21,13 +22,28 @@ import synthetic_layers as sl
 import yaml
 from test_partial_build import NOT_CONSUMABLE, _two_operations
 from test_product import _CANONICAL_AUTHORITY_REVISION, _canonical_authority_store
+from test_recursive_composition import (
+    BIDDING,
+    BIDS,
+    TWIN,
+    _pricing_with,
+    _service_over_both,
+    _twin,
+    _twin_repository,
+    graph,
+    pricing_with_two_surfaces,
+)
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.canonical import digest
+from l9_semantic_compiler.engine.errors import AmbiguousSemantics
 from l9_semantic_compiler.product.compiler import (
     compile_product,
     compile_repo_contracts,
 )
+from l9_semantic_compiler.product.consumed_packages import required_capabilities
+
+__all__ = ["graph", "pricing_with_two_surfaces"]
 
 ALPHA = sl.Layer("alpha", own=1, limit=30)
 BETA = sl.Layer("beta", own=10, limit=15, upstream=(ALPHA,))
@@ -73,6 +89,11 @@ def _node(root: Path, store: Path) -> Path:
 
     paths = sbn.write_product(root, "orders", topology=consumes, repository=pins)
     _decided_by_alpha(root)
+    return _locked(paths, root, store)
+
+
+def _locked(paths: dict[str, Path], root: Path, store: Path) -> Path:
+    """*root* with a lock the pinned authority release derives, in place of the fixture's own."""
     paths["authority_lock_path"].unlink()
     lock = ["product-lock", "--topology", str(paths["topology_path"])]
     lock += ["--repository-spec", str(paths["repository_path"])]
@@ -469,3 +490,151 @@ def test_output_that_meets_the_package_leaves_it_alone(
     assert code == 2
     assert report["typed_failure"] == "OUTPUT_PATH_FORBIDDEN"
     assert _files(tmp_path) == before
+
+
+# ── two products that provide what one product composes ──────────────────────
+
+BIDDING_PORT = "example.port/bidding"
+
+
+@pytest.fixture(scope="module")
+def contested(graph, pricing_with_two_surfaces) -> list[Path]:
+    """Two packages whose composed surfaces the records do not keep: only the packages tell the providers apart."""
+    offers = (("offer", BIDDING), ("tender", BIDDING))
+    twin = _pricing_with(graph, _twin, _twin_repository, *offers)
+    return [pricing_with_two_surfaces[0], twin]
+
+
+def _requires_both(topology: dict[str, Any]) -> None:
+    topology["capabilities"]["requires"] = [
+        {"capability_ref": shs.PROVIDED, "contract_refs": [shs.QUOTE]},
+        {"capability_ref": BIDDING, "contract_refs": [BIDS]},
+    ]
+
+
+def _composed_twice(topology: dict[str, Any], priced: dict[str, Any]) -> None:
+    """*priced*, the adapter over the first product, and one like it over the twin."""
+    bidding = copy.deepcopy(priced)
+    bidding.update(adapter_ref="example.adapter/bidding", realizes_port=BIDDING_PORT)
+    bidding["composition"]["product_ref"] = TWIN
+    bidding["composition"]["operations"][0]["surface"] = "offer"
+    topology["adapters"]["outbound"].append(bidding)
+
+
+@pytest.fixture(scope="module")
+def contested_service(graph) -> Path:
+    def asks(document: dict[str, Any]) -> None:
+        (port,) = [p for p in document["ports"] if p["port_ref"] == shs.PRICING_PORT]
+        document["ports"].append({**copy.deepcopy(port), "port_ref": BIDDING_PORT})
+        (read,) = [
+            s for s in document["steps"] if s.get("read", {}).get("name") == "price"
+        ]
+        bid = copy.deepcopy(read)
+        bid["read"].update(name="bid", port_ref=BIDDING_PORT)
+        document["steps"].append(bid)
+
+    def composes(topology: dict[str, Any]) -> None:
+        _requires_both(topology)
+        topology["ports"]["outbound"].append(
+            {"port_ref": BIDDING_PORT, "contract_refs": [shs.PRICING]}
+        )
+        _composed_twice(topology, topology["adapters"]["outbound"][1])
+
+    return _service_over_both(graph, composes, asks).root
+
+
+@pytest.fixture(scope="module")
+def contested_node(graph) -> Path:
+    """The orders node, whose settlement also asks both products for a price."""
+    ports = (shs.PRICING_PORT, BIDDING_PORT)
+
+    def asks(document: dict[str, Any]) -> None:
+        source = shs.behavior()
+        (port,) = [p for p in source["ports"] if p["port_ref"] == shs.PRICING_PORT]
+        document["enums"] += source["enums"]
+        for ref in ports:
+            document["ports"].append({**copy.deepcopy(port), "port_ref": ref})
+            read = {
+                "name": ref.rpartition("/")[2],
+                "port_ref": ref,
+                "operation": "price_of",
+                "arguments": {
+                    "region": {"sym": "north", "sort": "area"},
+                    "units": {"const": 2},
+                },
+                "outcome_map": {
+                    "judged": "continue",
+                    "no_answer": {"outcome": "fulfiller_unavailable"},
+                },
+            }
+            document["steps"].append({"read": read})
+
+    def composes(topology: dict[str, Any]) -> None:
+        _requires_both(topology)
+        topology["relationships"]["products"] = [
+            {"product_ref": ref, "relation": "compose"} for ref in (shs.PROVIDER, TWIN)
+        ]
+        (known,) = [
+            p for p in topology["ports"]["outbound"] if "fulfiller" in p["port_ref"]
+        ]
+        topology["ports"]["outbound"] += [
+            {"port_ref": ref, "contract_refs": known["contract_refs"]} for ref in ports
+        ]
+        priced = {
+            "adapter_ref": "example.adapter/pricing",
+            "realizes_port": shs.PRICING_PORT,
+            "composition": shs.composition(),
+        }
+        topology["adapters"]["outbound"].append(priced)
+        _composed_twice(topology, priced)
+
+    def pins(repository: dict[str, Any]) -> None:
+        repository["packaging"]["runtime_dependencies"] += [
+            shs.PIN,
+            "example-other-pricing==1.2.0",
+        ]
+
+    root = graph.fresh("node")
+    paths = sbn.write_product(
+        root,
+        "orders",
+        topology=composes,
+        repository=pins,
+        contracts={"order.settle": asks},
+    )
+    return _locked(paths, root, graph.authority)
+
+
+@pytest.mark.parametrize("command", BUILDS)
+def test_the_reports_tell_two_providers_apart_by_their_packages(
+    request, contested, run, tmp_path, command
+):
+    """The product is accepted, so neither report of the command may refuse it or name another provider."""
+    node = command == "node-build"
+    root = request.getfixturevalue("contested_node" if node else "contested_service")
+    more = ("--target-binding", sbn.BINDING) if node else ()
+    provided = [
+        {"capability_ref": shs.PROVIDED, "provided_by": shs.PROVIDER},
+        {"capability_ref": BIDDING, "provided_by": TWIN},
+    ]
+    reports = []
+    for order in (contested, contested[::-1]):
+        code, report = run(command, root, tmp_path / "out", order, *more)
+        # No binding of a node generates an adapter, so there the two ports stay open; nothing is refused.
+        assert (code, report["status"]) == (
+            (2, "unresolved") if node else (0, "realizable")
+        ), report
+        assert report["required_capabilities"] == provided
+        gaps = report["unrealized_declarations"]["provider_gaps"]
+        assert gaps["computed"]
+        assert not [g for g in gaps["entries"] if g["kind"] == "capability"]
+        reports.append(report)
+    assert reports[0] == reports[1]
+    if node:
+        assert {"example.adapter/pricing", "example.adapter/bidding"} <= set(
+            reports[0]["realization_blockers"]
+        )
+    # The records alone leave it open: without the directories either report would have refused.
+    topology = yaml.safe_load((root / "product-topology.yaml").read_text())
+    with pytest.raises(AmbiguousSemantics):
+        required_capabilities(topology, reports[0]["consumed_packages"])

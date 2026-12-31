@@ -2,7 +2,7 @@
 
 Brief-SHA256: 032e80c5d9517ee83842680e1203c686d7ecc4796c6a3c7e5efe6a33a302fc58
 
-Second part of work package C7B (RC-5). Base: `faf6f01`, with #285 and #286. The census is
+Second part of work package C7B (RC-5). Base: `8306225`, with #284 to #288. The census is
 [COMPOSITION-CENSUS.md](../COMPOSITION-CENSUS.md).
 
 ## Dispositions
@@ -50,6 +50,9 @@ reader of a package ended there with a traceback.
   `test_a_package_without_readable_evidence_is_a_typed_refusal` runs the granted edit through all four commands.
 - **Partial output** `test_a_refused_implementation_build_leaves_what_package_build_leaves`: the same document, model and
   modules as `package-build`, apart from the command's name.
+- **Two providers** (ADR-0042) `test_the_reports_tell_two_providers_apart_by_their_packages`: an accepted product over two
+  packages that only the packages tell apart. Both commands hand the package directories to both of their reports, in
+  either order; the records alone would leave the provider open.
 - **AC-4** Five synthetic products (two dependencies, a provider, a composed service, a node) through six commands without
   the argument, with the source of the merged base and of this branch: exit code, output and every written byte are the same.
 - **AC-5** The rows on RC-5 in sections 1 and 2 of the census.

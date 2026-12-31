@@ -53,6 +53,12 @@ from .passes.implementation import (
     ImplementationAuthority,
     manifest_gate_failures,
 )
+from .passes.local_call_module import (
+    compile_local_call_module,
+    difference,
+    write_local_call_module,
+)
+from .passes.local_call_module import report as local_call_module_report
 from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .passes.port_realization import (
     compile_port_realizations,
@@ -274,6 +280,36 @@ def _port_realize_command(args: argparse.Namespace) -> int:
     }
     print(yaml.safe_dump(report, sort_keys=False))
     return 1 if args.check and stale else 0
+
+
+def _local_call_module_command(args: argparse.Namespace) -> int:
+    root = Path(args.source_root)
+    inputs = {
+        "topology": root / "product-topology.yaml",
+        "repository_spec": root / "repository-spec.yaml",
+    }
+    try:
+        _require_node_inputs(inputs, args.source_root)
+        topology, repository = (load_document(p).document for p in inputs.values())
+        built = compile_local_call_module(topology, repository, root)
+        wrote = (
+            built is not None
+            and not args.check
+            and write_local_call_module(built, root)
+        )
+        stale = difference(built, root) if built is not None else None
+    except SemanticCompilerError as exc:
+        refused = {
+            "status": "refused",
+            "typed_failure": exc.typed_ref,
+            "message": str(exc),
+            "diagnostics": exc.diagnostics,
+        }
+        print(yaml.safe_dump(refused, sort_keys=True))
+        return 2
+    said = local_call_module_report(built, stale, wrote=wrote)
+    print(yaml.safe_dump(said, sort_keys=False))
+    return 1 if stale is not None else 0
 
 
 def _require_node_inputs(inputs: dict, source_root: str | None) -> None:
@@ -1011,6 +1047,18 @@ def _main(argv, reads):
     )
     pr.add_argument("--source-root", default=".", help=_SOURCE_ROOT_HELP)
     pr.add_argument("--check", action="store_true")
+    lm = sub.add_parser(
+        "local-call-module",
+        help="write the module a product's conformance cases call",
+        description=(
+            "Write the module <source-root>/repository-spec.yaml declares under local_call_module "
+            "(docs/adr/0041): one function for each public surface whose behavior reads the request only. "
+            "Every other surface is named with the reason. With --check, write nothing and exit 1 when the "
+            "file is not current. A file that was not generated is never replaced."
+        ),
+    )
+    lm.add_argument("--source-root", default=".", help=_SOURCE_ROOT_HELP)
+    lm.add_argument("--check", action="store_true")
     ppo = sub.add_parser(
         "pattern-port-obligations",
         help="derive l9.port-obligation-ir/v1 from explicitly selected patterns",
@@ -1064,6 +1112,8 @@ def _main(argv, reads):
         return _schema_derive_command(args)
     if args.cmd == "port-realize":
         return _port_realize_command(args)
+    if args.cmd == "local-call-module":
+        return _local_call_module_command(args)
     if args.cmd == "pattern-port-obligations":
         return _pattern_port_obligations_command(args)
     if args.cmd in (
@@ -1189,7 +1239,9 @@ def _main(argv, reads):
             # gave a stage profile at all (docs/adr/0015).
             "stage_qualification": dict(b.stage_qualification),
             **_composition(
-                b.product_manifest["provenance"], b.product_topology_ir["payload"]
+                b.product_manifest["provenance"],
+                b.product_topology_ir["payload"],
+                args.consumed_package,
             ),
         }
         detail = _unresolved_detail(b, args.repository_spec)
@@ -1321,6 +1373,7 @@ def _main(argv, reads):
             report |= _composition(
                 product.product_manifest["provenance"],
                 product.product_topology_ir["payload"],
+                args.consumed_package,
             )
         report["unrealized_declarations"] = _unrealized(
             args, product, built, reads, args.repository_spec
@@ -1424,6 +1477,7 @@ def _main(argv, reads):
                 report |= _composition(
                     product.product_manifest["provenance"],
                     product.product_topology_ir["payload"],
+                    args.consumed_package,
                 )
             write_product_build(product, out / "product")
             target_binding, binding_selection = _target_binding(
@@ -1619,7 +1673,9 @@ def _main(argv, reads):
                     "files": written,
                     # A capability no given package provides is reported, never assumed (docs/adr/0023).
                     **(
-                        _composition(closure.package.manifest, topology)
+                        _composition(
+                            closure.package.manifest, topology, args.consumed_package
+                        )
                         if closure.package is not None
                         else {}
                     ),
@@ -1797,13 +1853,16 @@ def _consumed_package_argument(
     )
 
 
-def _composition(manifest: Mapping[str, Any], topology: Mapping[str, Any]) -> dict:
+def _composition(
+    manifest: Mapping[str, Any], topology: Mapping[str, Any], packages: list[Any]
+) -> dict:
     """What the product requires of others and which compiled package provides it; {} for nothing.
 
-    *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest.
+    *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest. *packages* are
+    their directories.
     """
     consumed = manifest.get("consumed_packages") or []
-    needs = required_capabilities(topology, consumed)
+    needs = required_capabilities(topology, consumed, packages)
     return {
         **({"required_capabilities": needs} if needs else {}),
         **({"consumed_packages": consumed} if consumed else {}),
@@ -1855,7 +1914,10 @@ def _unrealized(
         residuals=built.residuals,
         realizations=realizations,
         capabilities=required_capabilities(
-            topology, provenance.get("consumed_packages") or []
+            topology,
+            provenance.get("consumed_packages") or [],
+            # A command without the argument consumes none.
+            getattr(args, "consumed_package", ()),
         ),
     )
 
@@ -1952,6 +2014,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
             _composition(
                 product.product_manifest["provenance"],
                 product.product_topology_ir["payload"],
+                args.consumed_package,
             )
         )
         require_public_surface_capabilities(product)
