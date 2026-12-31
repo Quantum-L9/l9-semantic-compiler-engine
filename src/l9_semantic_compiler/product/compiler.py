@@ -5894,9 +5894,15 @@ def verify_package_build(output_dir, *, consumed_packages=()) -> dict:
     compiled against exactly those: one that was not is stale.
     """
     out = Path(output_dir)
-    receipt = _load_yaml_mapping(out / _PACKAGE_RECEIPT_FILE, "package receipt")
+    try:
+        receipt = _load_yaml_mapping(out / _PACKAGE_RECEIPT_FILE, "package receipt")
+        manifest = _load_yaml_mapping(out / _PACKAGE_MANIFEST_FILE, "package manifest")
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        raise UnsatisfiedPrecondition(
+            "a compiled package has no readable evidence at this path",
+            diagnostics={"package": str(out), "observed": type(exc).__name__},
+        ) from exc
     validate_receipt_document(receipt)
-    manifest = _load_yaml_mapping(out / _PACKAGE_MANIFEST_FILE, "package manifest")
     if receipt.get("operation") != _NODE_OPERATION or digest(manifest) != (
         receipt.get("output") or {}
     ).get("digest"):

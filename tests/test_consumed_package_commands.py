@@ -294,6 +294,14 @@ def _damaged(package: Path, sound: Path) -> None:
     next((package / "src").rglob("*.py")).write_text("x = 1\n")
 
 
+def _unreadable(content: str) -> Callable[[Path, Path], None]:
+    def damage(package: Path, sound: Path) -> None:
+        shutil.copytree(sound, package)
+        (package / "evidence/compilation-receipt.yaml").write_text(content)
+
+    return damage
+
+
 def _edited_evidence(package: Path, sound: Path) -> None:
     shutil.copytree(sound, package)
     path = package / "evidence/artifact-manifest.yaml"
@@ -313,6 +321,33 @@ def misfits(tmp_path_factory) -> dict[str, Path]:
         product = sl.write(layer, base / name, store)
         found[name] = sl.compile_package(product, store, base / f"{name}-out")
     return found
+
+
+@pytest.mark.parametrize(
+    ("damage", "observed"),
+    [
+        (_absent, "FileNotFoundError"),
+        (_unreadable("- no mapping\n"), "ValueError"),
+        (_unreadable("a: [\n"), "ParserError"),
+    ],
+    ids=["missing", "no-mapping", "no-yaml"],
+)
+@pytest.mark.parametrize("command", ["package-build", "product-build", *BUILDS])
+def test_a_package_without_readable_evidence_is_a_typed_refusal(
+    cases, run, tmp_path, command, damage, observed
+):
+    """It ended every one of these commands with a traceback."""
+    root, package = cases["node" if command == "node-build" else "dependency"]
+    given = tmp_path / "given"
+    damage(given, package)
+    code, report = run(command, root, tmp_path / "out", [given])
+    assert (code, report["status"]) == (2, "refused")
+    assert report["typed_failure"].endswith("/UNSATISFIED_PRECONDITION")
+    assert (
+        report["message"] == "a compiled package has no readable evidence at this path"
+    )
+    assert report["diagnostics"] == {"package": str(given), "observed": observed}
+    assert not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize("command", BUILDS)
