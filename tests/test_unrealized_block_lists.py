@@ -37,15 +37,58 @@ def _variable(node: ast.expr) -> str | None:
     return node.id if isinstance(node, ast.Name) else node.attr
 
 
+def _constants(tree: ast.Module) -> dict[str, str]:
+    """The texts a module gives a name of its own, ``FIELD = "block"``."""
+    found: dict[str, str] = {}
+    for node in tree.body:
+        targets = (
+            node.targets
+            if isinstance(node, ast.Assign)
+            else [node.target]
+            if isinstance(node, ast.AnnAssign)
+            else []
+        )
+        value = getattr(node, "value", None)
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            found |= {t.id: value.value for t in targets if isinstance(t, ast.Name)}
+    return found
+
+
+def _named_texts(
+    tree: ast.Module, constants: dict[str, dict[str, str]]
+) -> dict[str, str]:
+    """Every name that stands for a text in *tree*: its own constants, and those it imports from a module here."""
+    imported = {
+        alias.asname or alias.name: held[alias.name]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module
+        for held in [constants.get(node.module.rpartition(".")[2], {})]
+        for alias in node.names
+        if alias.name in held
+    }
+    return imported | _constants(tree)
+
+
+def _text(key: ast.expr, names: dict[str, str]) -> str | None:
+    if isinstance(key, ast.Name):
+        return names.get(key.id)
+    return key.value if isinstance(key, ast.Constant) else None
+
+
 def _blocks_read(variable: str) -> dict[str, set[str]]:
     """Top-level block of the document called *variable* -> the modules that read it.
 
     A block is read as ``x["block"]`` or ``x.get("block")``, or by a helper that takes the document and a
-    path, ``_declared_text(x, "block.field")``.
+    path, ``_declared_text(x, "block.field")``. The name can stand in a constant of a module, ``x.get(FIELD)``.
     """
     found: dict[str, set[str]] = {}
-    for path in SOURCE.rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text())):
+    trees = {path: ast.parse(path.read_text()) for path in SOURCE.rglob("*.py")}
+    constants: dict[str, dict[str, str]] = {}
+    for path, tree in trees.items():
+        constants.setdefault(path.stem, {}).update(_constants(tree))
+    for path, tree in trees.items():
+        names = _named_texts(tree, constants)
+        for node in ast.walk(tree):
             if isinstance(node, ast.Subscript):
                 holder, key = node.value, node.slice
             elif not isinstance(node, ast.Call) or not node.args:
@@ -56,20 +99,25 @@ def _blocks_read(variable: str) -> dict[str, set[str]]:
                 holder, key = node.args[0], node.args[1]
             else:
                 continue
+            block = _text(key, names)
             if (
-                isinstance(key, ast.Constant)
-                and isinstance(key.value, str)
+                isinstance(block, str)
                 and _variable(holder) == variable
-                and re.fullmatch(r"[a-z_]+(\.[a-z_]+)*", key.value)
+                and re.fullmatch(r"[a-z_]+(\.[a-z_]+)*", block)
             ):
-                found.setdefault(key.value.split(".")[0], set()).add(path.stem)
+                found.setdefault(block.split(".")[0], set()).add(path.stem)
     return found
 
 
 @pytest.mark.parametrize(
     ("variable", "listed", "known"),
     [
-        ("repository", READ_REPOSITORY, {"deployment": "node_deploy"}),
+        (
+            "repository",
+            READ_REPOSITORY,
+            # The second is read through a constant.
+            {"deployment": "node_deploy", "local_call_module": "local_call_module"},
+        ),
         ("topology", READ_TOPOLOGY, {"adapters": "port_realization"}),
     ],
 )

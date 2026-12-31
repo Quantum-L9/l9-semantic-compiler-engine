@@ -37,10 +37,14 @@ _TEST_PATH = re.compile(
 # ``--deselect``, ``-k``, ``-m``) or run none and still exit 0 (``--collect-only``,
 # ``--setup-only``, ``--setup-plan``), and a denylist cannot keep up with pytest's options or
 # its plugins'. Output verbosity changes nothing that runs; ``-p`` is allowed only to disable
-# the cache provider, never to load a plugin.
+# the cache provider, never to load a plugin. ``-n`` and ``--dist`` say how many processes run
+# the listed modules and that a module stays whole; the value of ``-n`` is the one variable
+# Repo.mk declares, and that declaration is checked too.
 _COMMAND = ("@$(PYTHON)", "-m", "pytest")
-_ALLOWED_FLAGS = frozenset({"-q", "-v"})
+_ALLOWED_FLAGS = frozenset({"-q", "-v", "--dist=loadfile"})
 _ALLOWED_PLUGIN_ARGS = frozenset({"no:cacheprovider"})
+_WORKERS = "$(TEST_WORKERS)"
+_WORKERS_DECLARATION = "TEST_WORKERS ?= auto"
 
 
 class SelectionError(ValueError):
@@ -101,6 +105,22 @@ def fast_selection(text: str) -> list[str]:
             if plugin not in _ALLOWED_PLUGIN_ARGS:
                 raise SelectionError(
                     f"{FAST_TARGET} passes an option outside the allowlist: -p {plugin!r}"
+                )
+            continue
+        if tok == "-n":
+            # Make expands the variable into the command, so any other declaration of it could
+            # carry an option past this allowlist.
+            declared = [
+                line
+                for line in lines
+                if re.search(r"\bTEST_WORKERS\b\s*[:+?!]*=", line)
+                and not line.startswith("#")
+            ]
+            value = next(args, None)
+            if value != _WORKERS or declared != [_WORKERS_DECLARATION]:
+                raise SelectionError(
+                    f"{FAST_TARGET} takes its workers from {_WORKERS_DECLARATION!r}:"
+                    f" -n {value!r}, {declared}"
                 )
             continue
         if tok.startswith("-"):
@@ -277,6 +297,25 @@ def test_non_literal_fast_path_is_refused() -> None:
 def test_missing_fast_rule_is_refused() -> None:
     with pytest.raises(SelectionError, match="exactly one"):
         fast_selection(_FIXTURE.replace("repo-test-fast:", "repo-test-quick:"))
+
+
+def test_workers_come_from_the_one_declared_variable() -> None:
+    parallel = _FIXTURE.replace(
+        "pytest -q tests/test_a.py",
+        "pytest -q -n $(TEST_WORKERS) --dist=loadfile tests/test_a.py",
+    )
+    declared = "TEST_WORKERS ?= auto\n" + parallel
+    assert fast_selection(declared) == ["tests/test_a.py", "tests/test_b.py"]
+    for refused in (
+        parallel,
+        "TEST_WORKERS ?= auto --co\n" + parallel,
+        declared + "\nTEST_WORKERS := 1 --co\n",
+        declared + "\nrepo-test-fast: TEST_WORKERS = 1 --co\n",
+        declared.replace("-n $(TEST_WORKERS)", "-n $(OTHER)"),
+        declared.replace("--dist=loadfile", "--dist=each"),
+    ):
+        with pytest.raises(SelectionError):
+            fast_selection(refused)
 
 
 # -- auditor findings (PR #81 audit at d83e4ac) -----------------------------
