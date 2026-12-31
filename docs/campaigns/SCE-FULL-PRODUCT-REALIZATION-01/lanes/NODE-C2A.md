@@ -22,6 +22,16 @@ Findings: SCE-1, and the missing annotation of `GENERATED_ADAPTERS`. Decision re
 - **Core attempt 3 and service attempt 5 are byte for byte as stored**: 29 and 53 files, and both reports. Core
   and service have no Gate handler, so this change does not reach them.
 
+- **No existing node is refused.** The code search of 2026-12-31 over the organization's default branches found
+  no node with generated behavior outside this repository's fixtures. Branches and pull requests of other
+  repositories are not in that search. What such a node has to add is in ADR-0039.
+
+## Decided by the CTO (NODE-C2A-Q1, 2026-12-31)
+
+- This lane makes two edits in `product/compiler.py`: `compile_node` passes the request schemas, and
+  `_behavior_catalogs` pins the grammar for a binding that maps `action_request_contract`.
+- A generated action whose request contract has no declared structure document is refused, not only reported.
+
 ## Not done here
 
 - **`py.typed`.** The marker belongs beside the generated modules, in `passes/python_dependency.py`

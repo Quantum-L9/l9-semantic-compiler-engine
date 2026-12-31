@@ -40,8 +40,16 @@ implements a map the admitted binding already states; no semantics change.
 
 ## Consequences
 
-- A node with generated behavior needs a structure document for each request contract, and `product-lock` run
-  once more. Before, it compiled without one and accepted everything.
+- **`node-build` now refuses a node it used to build.** This concerns only a node with generated behavior
+  (`l9.binding/python-gate-node@2`). Before, it compiled without a structure document and accepted every
+  request. To compile again it has to:
+  1. state the structure of each generated action's request contract in one complete
+     `l9.structural-requirements-ir/v1` document, whose `contract.ref` is that request contract;
+  2. declare that file under `source_surfaces.authoritative` of its RepositorySpec;
+  3. run `product-lock` again, because the lock has to pin `structural_requirements_ir.schema.yaml`.
+- No committed node of the organization is affected. On 2026-12-31 a code search over the default branches of
+  its repositories found the binding, the generated handler and `behavior_contract_ref` only in the
+  Foundation, in projections and validators of it, and in this repository's own fixtures.
 - An action bound to product code is unchanged. Its handler is the product's own, and the compiler does not
   see whether it validates.
 - Packages and services are unchanged. Their bindings map no request contract to a handler.
