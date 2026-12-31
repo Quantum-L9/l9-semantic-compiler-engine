@@ -12,6 +12,7 @@ It changes no compiler source. The result is [COMPOSITION-CENSUS.md](../COMPOSIT
 - AC-3: section 4 has an observed result for every row, with its test or command. Three rows are not shown end to end and say so.
 - AC-4: section 3. Synthetic: six packages and a closure. Engagement-Bot: three generated layers.
 - AC-5: no file under `src/` changes and no existing test does. The 28 added tests take 65 seconds in one process.
+  The auditor added two more (F281-1).
 
 ## Decisions
 

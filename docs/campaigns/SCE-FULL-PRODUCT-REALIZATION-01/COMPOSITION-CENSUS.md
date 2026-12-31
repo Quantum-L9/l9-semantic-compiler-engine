@@ -91,7 +91,7 @@ Two things bound the depth of *generated* composition, and both are law, not def
 | Two packages with one import name | Accepted, and a closure is written that l9-conformance 0.5.1 refuses (`import_package 'layer_alpha' is bound twice`) | OBS-2 | **defect 2** |
 | Own source under a consumed name | Refused | `tests/test_composed_closure.py` | supported |
 | Cycle | Each half builds over an older build of the other; no closure binds both | `T: a_cycle_has_no_closure` | supported in the closure |
-| Binding that generates no adapter | The adapter stays open | `tests/test_composed_service.py` | supported |
+| Binding that generates no adapter | The port and the adapter stay open: `package-build` names both and writes no package | `T: a_binding_that_generates_no_adapter_leaves_it_open` | supported |
 | Composed surface that needs a port | Refused | `T: a_service_composes_no_layer_that_needs_a_port_itself` | authority-bound |
 | Partial output, unavailable provider | Not run: C3 owns partial output | | unproven |
 | Stage given a verified, tampered or foreign predecessor of its own product | No command takes one | section 1 | unsupported (RC-10) |
