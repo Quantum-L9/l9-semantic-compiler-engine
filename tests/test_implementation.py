@@ -15,6 +15,7 @@ import inspect
 import tarfile
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -37,11 +38,13 @@ from l9_semantic_compiler.engine.errors import (
 from l9_semantic_compiler.passes import implementation as stage14
 from l9_semantic_compiler.passes.implementation import (
     RULE_CHECKS,
+    capabilities_without_operation,
     implementation_ir_violations,
     lower_implementation_ir,
     manifest_self_digest,
     verify_source_coordinate,
 )
+from l9_semantic_compiler.passes.realized_source import ONLY_RAISES, only_raises
 from l9_semantic_compiler.passes.validate import schema_violations
 from l9_semantic_compiler.product.compiler import (
     _target_contract_index,
@@ -1126,3 +1129,157 @@ def test_conflicting_adapter_links_are_refused(tmp_path):
         )
         with pytest.raises(AmbiguousSemantics):
             _lower(product, base, manifest=conflicting)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Code that only raises, and capabilities nothing reaches (docs/adr/0039)
+# ─────────────────────────────────────────────────────────────────────────────
+
+_RAISES = "    def read(self):\n        raise NotImplementedError\n"
+_PROTOCOL = (
+    "from typing import Protocol\n\n\nclass Port(Protocol):\n    def read(self): ...\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (f"class A:\n{_RAISES}", True),
+        ("class A:\n    async def read(self):\n        raise OSError('off')\n", True),
+        (f"class A:\n    def __init__(self):\n        self.x = 1\n\n{_RAISES}", True),
+        (
+            "class A:\n    def read(self):\n        x = 1\n        raise ValueError(x)\n",
+            True,
+        ),
+        (f"{_PROTOCOL}\n\nclass A(Port):\n{_RAISES}", True),
+        (f"from .ports import Port\n\n\nclass A(Port):\n{_RAISES}", True),
+        (f"from pkg.ports import Port\n\n\nclass A(Port):\n{_RAISES}", True),
+        (f"class B:\n{_RAISES}\n\nclass A(B):\n    pass\n", True),
+        ("def A():\n    raise NotImplementedError\n", True),
+        # Something of these can answer, or nothing says that it cannot.
+        ("class A:\n    pass\n", False),
+        (f"class A:\n    def write(self):\n        return 1\n\n{_RAISES}", False),
+        (
+            "class A:\n    def read(self, x):\n        if x:\n            return 1\n        raise KeyError(x)\n",
+            False,
+        ),
+        (
+            "class A:\n    def read(self):\n        yield 1\n        raise KeyError\n",
+            False,
+        ),
+        (f"from .real import Real\n\n\nclass A(Real):\n{_RAISES}", False),
+        (f"from elsewhere import Real\n\n\nclass A(Real):\n{_RAISES}", False),
+        (f"import elsewhere\n\n\nclass A(elsewhere.Real):\n{_RAISES}", False),
+        (_PROTOCOL.replace("Port", "A", 1).replace("Port", "A"), False),
+        ("A = object\n", False),
+    ],
+)
+def test_only_raises_reads_the_structure_and_nothing_else(tmp_path, source, expected):
+    package = tmp_path / "src/pkg"
+    package.mkdir(parents=True)
+    (package / "ports.py").write_text(_PROTOCOL)
+    (package / "real.py").write_text(
+        "class Real:\n    def list(self):\n        return []\n"
+    )
+    (package / "a.py").write_text(source)
+    assert only_raises("src/pkg/a.py::A", tmp_path) is expected
+
+
+def test_a_module_is_judged_by_everything_it_defines(tmp_path):
+    (tmp_path / "stub.py").write_text(
+        f"class A:\n{_RAISES}\n\ndef make():\n    raise OSError\n"
+    )
+    (tmp_path / "part.py").write_text(
+        f"class A:\n{_RAISES}\n\ndef make():\n    return A()\n"
+    )
+    (tmp_path / "data.py").write_text("TABLE = {}\n")
+    found = [only_raises(f"{n}.py", tmp_path) for n in ("stub", "part", "data")]
+    assert found == [True, False, False]
+
+
+def test_a_bound_implementation_that_only_raises_is_a_blocker(tmp_path):
+    """The inbound implementation and an adapter are judged; an outbound port names an interface."""
+    args = _ledger(tmp_path)
+    source = Path(args["repository_path"]).parent / "src/ledger"
+    (source / "service.py").write_text(f"class LedgerService:\n{_RAISES}")
+    (source / "policy.py").write_text(f"class PolicyScope:\n{_RAISES}")
+    (source / "ports.py").write_text(
+        f"class LedgerStore:\n{_RAISES}\n\nclass Catalog:\n    pass\n\n\nScope = object\n"
+    )
+    _, built = _compile(args)
+    unresolved = {
+        u["obligation_ref"]: u["reason"] for u in built.implementation_ir["unresolved"]
+    }
+    judged = {ref for ref, reason in unresolved.items() if reason == ONLY_RAISES}
+    dispositions = {
+        p["port_ref"]: p["disposition"] for p in built.implementation_ir["ports"]
+    }
+    assert "urn:l9:ledger:adapter:PolicyScope:1.0" in judged
+    assert [ref for ref in judged if ref in dispositions] == [
+        "urn:l9:ledger:port:GateActions:1.0"
+    ]
+    assert dispositions["urn:l9:ledger:port:StateStore:1.0"] == "bound"
+    assert not built.realizable
+
+
+def _manifest(**interfaces: Any) -> dict[str, Any]:
+    provided = {
+        "capability_ref": "x.capability/draft",
+        "contract_refs": ["x.contract/draft@1"],
+    }
+    return {
+        "product": {"id": "x"},
+        "boundary": {"owns": ["drafts"]},
+        "capabilities": {"provides": [provided]},
+        "interfaces": interfaces,
+    }
+
+
+@pytest.mark.parametrize(
+    ("manifest", "covered"),
+    [
+        (_manifest(), False),
+        (
+            _manifest(actions=[{"id": "a", "capability_ref": "x.capability/other"}]),
+            False,
+        ),
+        (
+            _manifest(actions=[{"id": "a", "capability_ref": "x.capability/draft"}]),
+            True,
+        ),
+        (_manifest(actions=[{"id": "a", "contract_ref": "x.contract/draft@1"}]), True),
+        (
+            _manifest(
+                public_programmatic_surfaces=[
+                    {"id": "a", "result_contract_ref": "x.contract/draft@1"}
+                ]
+            ),
+            True,
+        ),
+        (
+            {
+                **_manifest(),
+                "ports": {
+                    "inbound": [
+                        {"port_ref": "p", "contract_refs": ["x.contract/draft@1"]}
+                    ]
+                },
+            },
+            True,
+        ),
+        (
+            {
+                **_manifest(),
+                "ports": {
+                    "outbound": [
+                        {"port_ref": "p", "contract_refs": ["x.contract/draft@1"]}
+                    ]
+                },
+            },
+            False,
+        ),
+    ],
+)
+def test_a_provided_capability_nothing_reaches_is_named(manifest, covered):
+    found = [e["capability_ref"] for e in capabilities_without_operation(manifest)]
+    assert found == ([] if covered else ["x.capability/draft"])
