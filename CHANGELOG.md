@@ -22,6 +22,9 @@ Consumer-visible changes:
   (#274). The package manifest lists it, and says what the identity of each commit counts within.
 - `birth-closure` writes the Dockerfile and `.l9/deployment.yaml` of a service into its `birth-package/`, by the
   emitters a Gate node already uses (#273, ADR-0037). What is not declared is a typed Unknown.
+  - It now reads the `uv.lock` and the `deployment` block of a service, which 0.26.0 ignored. When it cannot use what is
+    there it refuses and writes no closure, so a service that 0.26.0 built can be refused. Section 3 of the release notes
+    names the cases and what to do.
 - The generated service logs why it did not start (#272).
 
 ## 0.26.0 - 2026-12-30
