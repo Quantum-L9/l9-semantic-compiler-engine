@@ -1183,7 +1183,9 @@ def _main(argv, reads):
             # gave a stage profile at all (docs/adr/0015).
             "stage_qualification": dict(b.stage_qualification),
             **_composition(
-                b.product_manifest["provenance"], b.product_topology_ir["payload"]
+                b.product_manifest["provenance"],
+                b.product_topology_ir["payload"],
+                args.consumed_package,
             ),
         }
         detail = _unresolved_detail(b, args.repository_spec)
@@ -1580,7 +1582,9 @@ def _main(argv, reads):
                     "files": written,
                     # A capability no given package provides is reported, never assumed (docs/adr/0023).
                     **(
-                        _composition(closure.package.manifest, topology)
+                        _composition(
+                            closure.package.manifest, topology, args.consumed_package
+                        )
                         if closure.package is not None
                         else {}
                     ),
@@ -1737,13 +1741,16 @@ def _consumed_package_argument(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _composition(manifest: Mapping[str, Any], topology: Mapping[str, Any]) -> dict:
+def _composition(
+    manifest: Mapping[str, Any], topology: Mapping[str, Any], packages: list[Any]
+) -> dict:
     """What the product requires of others and which compiled package provides it; {} for nothing.
 
-    *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest.
+    *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest. *packages* are
+    their directories.
     """
     consumed = manifest.get("consumed_packages") or []
-    needs = required_capabilities(topology, consumed)
+    needs = required_capabilities(topology, consumed, packages)
     return {
         **({"required_capabilities": needs} if needs else {}),
         **({"consumed_packages": consumed} if consumed else {}),
@@ -1795,7 +1802,10 @@ def _unrealized(
         residuals=built.residuals,
         realizations=realizations,
         capabilities=required_capabilities(
-            topology, provenance.get("consumed_packages") or []
+            topology,
+            provenance.get("consumed_packages") or [],
+            # A command without the argument consumes none.
+            getattr(args, "consumed_package", ()),
         ),
     )
 
@@ -1892,6 +1902,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
             _composition(
                 product.product_manifest["provenance"],
                 product.product_topology_ir["payload"],
+                args.consumed_package,
             )
         )
         require_public_surface_capabilities(product)

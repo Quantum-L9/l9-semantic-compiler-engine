@@ -3,8 +3,9 @@
     python tests/composition_observations.py [WORK]
 
 Each case is one row of docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/COMPOSITION-CENSUS.md that names a
-defect or a limit. The products are the synthetic layers of ``tests/synthetic_layers.py``; WORK is an empty
-folder for them (default: a temporary one). A correction turns the row into a refusal and gets a test then.
+limit. The products are the synthetic layers of ``tests/synthetic_layers.py``; WORK is an empty folder for them
+(default: a temporary one). A correction turns the row into a refusal and gets a test: OBS-1 to OBS-3 were
+defects, are refused since docs/adr/0042, and are tests in ``tests/test_recursive_composition.py``.
 """
 
 from __future__ import annotations
@@ -14,7 +15,6 @@ import io
 import shutil
 import sys
 import tempfile
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -29,10 +29,6 @@ from l9_semantic_compiler.engine.canonical import digest, digest_bytes
 
 ALPHA = sl.Layer("alpha", own=1, limit=30)
 BETA = sl.Layer("beta", own=10, limit=15, upstream=(ALPHA,))
-# Offers alpha's capability under alpha's contract.
-RIVAL = sl.Layer("rival", own=5, limit=30, offers="alpha")
-# Ships under alpha's import name.
-NAMESAKE = sl.Layer("namesake", own=7, limit=30, module="layer_alpha")
 
 
 class Observer:
@@ -101,32 +97,7 @@ def observe(base: Path) -> None:
     alpha = seen.package(ALPHA)
     beta = seen.write(BETA)
 
-    def one_need(topology: dict[str, Any]) -> None:
-        del topology["capabilities"]["requires"][1]
-
-    rivals = seen.write(replace(BETA, carried=(RIVAL,)), topology=one_need)
-    seen.say(
-        "OBS-1 two products provide one contract; beta's code calls example/alpha",
-        rivals,
-        alpha,
-        seen.package(RIVAL),
-    )
-    seen.say(
-        "OBS-2 two consumed packages are both imported as layer_alpha",
-        seen.write(replace(BETA, carried=(NAMESAKE,))),
-        alpha,
-        seen.package(NAMESAKE),
-    )
-
     gamma = sl.Layer("gamma", own=100, limit=40, upstream=(BETA,), carried=(ALPHA,))
-    over_alpha = seen.run("package-build", beta, alpha)[2] / "package"
-    louder = seen.package(replace(ALPHA, own=3))
-    seen.say(
-        "OBS-3 beta was built against another alpha than the one given beside it",
-        seen.write(gamma),
-        over_alpha,
-        louder,
-    )
     seen.say(
         "OBS-4 the package gamma calls is not given at all",
         seen.write(gamma),

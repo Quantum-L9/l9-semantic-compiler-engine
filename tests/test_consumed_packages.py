@@ -23,6 +23,7 @@ from test_product import _canonical_authority_store
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.canonical import digest
 from l9_semantic_compiler.engine.errors import (
+    AmbiguousSemantics,
     RevisionMismatch,
     UnresolvedReference,
     UnsatisfiedPrecondition,
@@ -306,3 +307,74 @@ def test_a_capability_nobody_provides_is_reported_and_not_assumed(built):
         {"capability_ref": CAPABILITY, "provided_by": PROVIDER},
         {"capability_ref": "l9.capability/other", "provided_by": None},
     ]
+
+
+# ── two providers of one capability, reported from records (docs/adr/0042) ───
+
+
+def _written(root: Path, product: str, *surfaces: tuple[str, str]) -> tuple[Path, dict]:
+    """A manifest that offers *surfaces* (id, capability) under one contract each, and its record.
+
+    The record keeps the last surface of a contract, as :func:`resolve_consumed_packages` writes it.
+    """
+    offered = [
+        {"id": s, "capability_ref": c, "contract_ref": f"{c}-contract"}
+        for s, c in surfaces
+    ]
+    manifest = {
+        "product_ref": product,
+        "emission": {"public_programmatic_surfaces": offered},
+    }
+    path = root / product / "evidence/artifact-manifest.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(yaml.safe_dump(manifest))
+    kept = {c: s for s, c in surfaces}
+    capabilities = [
+        {
+            "capability_ref": c,
+            "surfaces": [{"surface": s, "contract_ref": f"{c}-contract"}],
+        }
+        for c, s in kept.items()
+    ]
+    return root / product, {
+        "product_ref": product,
+        "manifest_digest": digest(manifest),
+        "capabilities": capabilities,
+    }
+
+
+def test_what_records_leave_open_the_packages_decide_and_nothing_guesses(tmp_path):
+    """Both composed surfaces are missing in the records: one is of the shared capability, and which one is open."""
+    alpha, first = _written(tmp_path, "alpha", ("a1", "shared"), ("a2", "shared"))
+    beta, second = _written(
+        tmp_path, "beta", ("b", "shared"), ("d1", "other"), ("d2", "other")
+    )
+    topology = {
+        "capabilities": {
+            "requires": [{"capability_ref": "shared"}, {"capability_ref": "other"}]
+        },
+        "adapters": {
+            "outbound": [
+                {"composition": {"product_ref": p, "operations": [{"surface": s}]}}
+                for p, s in (("alpha", "a1"), ("beta", "d1"))
+            ]
+        },
+    }
+    with pytest.raises(AmbiguousSemantics) as refused:
+        required_capabilities(topology, [first, second])
+    assert refused.value.diagnostics["product_refs"] == ["alpha", "beta"]
+    told = [
+        {"capability_ref": "shared", "provided_by": "alpha"},
+        {"capability_ref": "other", "provided_by": "beta"},
+    ]
+    for given in ([alpha, beta], [beta, alpha]):
+        assert required_capabilities(topology, [first, second], given) == told
+    # Nothing of that call is left for the next one.
+    with pytest.raises(AmbiguousSemantics):
+        required_capabilities(topology, [first, second])
+    # A directory that holds another package by now says nothing about the record.
+    (alpha / "evidence/artifact-manifest.yaml").write_text(
+        "{product_ref: alpha, emission: {public_programmatic_surfaces: []}}"
+    )
+    with pytest.raises(AmbiguousSemantics):
+        required_capabilities(topology, [first, second], [alpha])
