@@ -99,6 +99,8 @@ REPO_TEST_SLOW += tests/test_dependency_closure_runner.py
 REPO_TEST_SLOW += tests/test_enforcing_json_schema_sweep.py
 # Expense, 3.8 s: dependency closure: birth-closure of a package with generated behavior.
 REPO_TEST_SLOW += tests/test_generated_behavior_closure.py
+# Expense, 30 s: implementation-build, node-build and repo-contracts given a compiled package, against package-build, through the CLI.
+REPO_TEST_SLOW += tests/test_consumed_package_commands.py
 # External runtime: generated behavior judged by l9-conformance (L9_CONFORMANCE_PYTHON); skips without it, 27 s when provisioned.
 REPO_TEST_SLOW += tests/test_generated_behavior_conformance.py
 # Expense, 133 s: dependency package: generated public surfaces built, installed and called.
