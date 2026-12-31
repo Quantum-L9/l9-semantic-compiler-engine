@@ -33,7 +33,8 @@ from test_product import _canonical_authority_store
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.canonical import digest
-from l9_semantic_compiler.engine.errors import RevisionMismatch
+from l9_semantic_compiler.engine.errors import RevisionMismatch, SemanticCompilerError
+from l9_semantic_compiler.product import consumed_packages
 from l9_semantic_compiler.product.compiler import verify_package_build
 
 ALPHA = sl.Layer("alpha", own=1, limit=30)
@@ -912,6 +913,68 @@ def test_a_composition_of_either_surface_of_a_contract_says_which_is_meant(
     assert report["required_capabilities"] == [
         {"capability_ref": shs.PROVIDED, "provided_by": meant}
     ]
+
+
+# Reads a topology and records as JSON and prints what is required of whom, or the refusal, in a process of its own.
+_REPORT = """
+import json, sys
+sys.path.insert(0, sys.argv[1])  # the same compiler as the caller's
+from l9_semantic_compiler.engine.errors import SemanticCompilerError
+from l9_semantic_compiler.product.consumed_packages import required_capabilities
+
+given = json.load(sys.stdin)
+try:
+    said = required_capabilities(given["topology"], given["consumed"])
+except SemanticCompilerError as exc:
+    said = exc.diagnostics["problem"]
+print(json.dumps(said))
+"""
+
+
+@pytest.mark.parametrize("both", [False, True], ids=["one-composed", "both-composed"])
+def test_the_report_made_from_records_is_the_same_in_another_process(
+    graph, pricing_with_two_surfaces, both
+):
+    """Audit of #287 (F287-3): what an earlier call in this process left behind decides no answer."""
+
+    def names(t: dict[str, Any]) -> None:
+        t["adapters"]["outbound"][1]["composition"]["product_ref"] = TWIN
+
+    product = _service_over_both(graph, names)
+    code, report, _ = graph.command("package-build", product, pricing_with_two_surfaces)
+    assert code == 0, report["message"]
+    topology = yaml.safe_load((product.root / "product-topology.yaml").read_text())
+    if both:
+        # Each product composed once, each through another surface: neither one is the provider.
+        first = topology["adapters"]["outbound"][1]
+        second = copy.deepcopy(first)
+        second["adapter_ref"] += "-second"
+        second["composition"]["product_ref"] = shs.PROVIDER
+        for operation in second["composition"]["operations"]:
+            operation["surface"] = "reprice"
+        topology["adapters"]["outbound"].append(second)
+    given = {"topology": topology, "consumed": report["consumed_packages"]}
+
+    compiler = Path(consumed_packages.__file__).parents[2]
+
+    def told(script: str) -> Any:
+        done = subprocess.run(
+            [sys.executable, "-c", script, str(compiler)],
+            input=json.dumps(given),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
+        return json.loads(done.stdout)
+
+    try:
+        here: Any = consumed_packages.required_capabilities(topology, given["consumed"])
+    except SemanticCompilerError as exc:
+        here = exc.diagnostics["problem"]
+    expected = [{"capability_ref": shs.PROVIDED, "provided_by": TWIN}]
+    assert here == ("two_packages_provide_one_contract" if both else expected)
+    assert told(_REPORT) == here
 
 
 def test_a_malformed_contract_list_is_refused_and_not_a_crash(graph, pricing):
