@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import copy
 import importlib
+import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -179,6 +181,26 @@ def test_the_package_is_the_behavior_the_http_side_and_nothing_else(built):
     python = b"\n".join(c for p, c in _content(built).items() if p.endswith(".py"))
     for foreign in (b"constellation", b"fastapi", b"gate_sdk"):
         assert foreign not in python.lower()
+
+
+def _assert_strict(path: Path) -> None:
+    """One generated module under ``mypy --strict``; what it imports is not judged with it."""
+    command = [sys.executable, "-m", "mypy", "--strict", "--config-file", os.devnull]
+    command += ["--follow-imports=skip", "--ignore-missing-imports", "--no-incremental"]
+    # A skipped import is Any, and a call of it is then untyped: neither is this module's fault.
+    command += ["--allow-untyped-calls", "--no-warn-return-any", str(path)]
+    found = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert found.returncode == 0, found.stdout + found.stderr
+
+
+def test_the_adapter_table_passes_a_strict_type_check(built, tmp_path):
+    """An empty table has no type of its own, so it states one; a filled one is inferred."""
+    source = _content(built)[f"src/{shs.PACKAGE}/http_service.py"].decode()
+    (line,) = [x for x in source.splitlines() if x.startswith("GENERATED_ADAPTERS")]
+    assert line == "GENERATED_ADAPTERS: dict[str, Any] = {}"
+    path = tmp_path / "http_service.py"
+    path.write_text(source)
+    _assert_strict(path)
 
 
 def test_the_record_says_what_is_open(built):

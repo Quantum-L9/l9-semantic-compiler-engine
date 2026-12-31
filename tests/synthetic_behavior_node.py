@@ -25,6 +25,11 @@ import yaml
 from l9_semantic_compiler.passes.behavior_contract import (
     BEHAVIOR_CONTRACT_PENDING_ADMISSION_GATE,
 )
+from l9_semantic_compiler.passes.structural_requirements import (
+    IR_TRANSITION,
+    STRUCTURAL_REQUIREMENTS_SCHEMA,
+    structural_requirements_digest,
+)
 from l9_semantic_compiler.product.behavior_candidate import (
     BehaviorCandidate,
     candidate_behavior_authority,
@@ -71,6 +76,43 @@ PRODUCTS: dict[str, dict[str, Any]] = {
         },
     },
 }
+_ID = {"type": "string", "min_length": 1, "max_length": 64}
+_COUNT = {"type": "integer", "minimum": 0}
+
+
+def _record(required: dict[str, Any], **optional: Any) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {**required, **optional},
+        "required": list(required),
+        "additional_properties": False,
+    }
+
+
+# action -> the structure of its request contract. Every member its behavior reads is stated.
+REQUESTS: dict[str, dict[str, Any]] = {
+    "slot.revise": _record(
+        {
+            "operation_id": _ID,
+            "slot_id": _ID,
+            "expected_revision": _COUNT,
+            "content": {"type": "any"},
+        },
+        claim=_record({"id": _ID, "number": _COUNT}),
+        note={"any_of": [{"type": "string", "max_length": 500}, {"type": "null"}]},
+    ),
+    "slot.reconcile": _record({"operation_id": _ID}),
+    "order.prepare": _record(
+        {
+            "order_id": _ID,
+            "account_id": _ID,
+            "units": {"type": "integer"},
+            "session": _record({"generation": _COUNT}),
+        }
+    ),
+    "order.perform": _record({"order_id": _ID}),
+    "order.settle": _record({"order_id": _ID, "event_id": _ID, "proof": _ID}),
+}
 INBOUND = "example.port/gate-actions"
 INBOUND_ADAPTER = "example.adapter/gate"
 
@@ -81,6 +123,45 @@ def sha256(raw: bytes) -> str:
 
 def contract_file(action: str) -> str:
     return f"contracts/behavior/{action}.yaml"
+
+
+def structure_file(action: str) -> str:
+    return f"contracts/structure/{action}.yaml"
+
+
+def structure(
+    contract_ref: str, root: dict[str, Any], owner: str = "example/owner"
+) -> dict[str, Any]:
+    """A complete ``l9.structural-requirements-ir/v1`` document of one contract."""
+    found = {
+        "schema": STRUCTURAL_REQUIREMENTS_SCHEMA,
+        "contract": {
+            "ref": contract_ref,
+            "owner": owner,
+            "source": {
+                "artifact": "example/contracts",
+                "locator": "$",
+                "revision": "0" * 40,
+                "digest": sha256(contract_ref.encode()),
+            },
+        },
+        "root": copy.deepcopy(root),
+        "definitions": {},
+        "unresolved": [],
+        "provenance": {
+            "ir_transition": dict(IR_TRANSITION),
+            "operations": ["derivation"],
+            "authoring": "candidate_formalization",
+        },
+    }
+    return restated(found)
+
+
+def restated(found: dict[str, Any]) -> dict[str, Any]:
+    """*found* with the digest of what it states now."""
+    found.pop("structural_requirements_digest", None)
+    found["structural_requirements_digest"] = structural_requirements_digest(found)
+    return found
 
 
 def adapter_ref(port_ref: str) -> str:
@@ -425,6 +506,13 @@ def _repository(product: dict[str, Any], documents: dict[str, dict]) -> dict[str
                         }
                         for action, d in documents.items()
                     ),
+                    *(
+                        {
+                            "path": structure_file(action),
+                            "semantic_role": "contract_structure",
+                        }
+                        for action in documents
+                    ),
                 ],
                 "repository": [
                     {
@@ -520,12 +608,13 @@ def write_product(
     topology: Edit | None = None,
     repository: Edit | None = None,
     contracts: dict[str, Edit] | None = None,
+    structures: dict[str, Edit] | None = None,
     authority: bool = True,
 ) -> dict[str, Path]:
     """Write one product under *root*; the edits apply before any digest is taken.
 
     Without *authority* the product has no lock and no vendored catalogs, so only its own files can be
-    resolved.
+    resolved. *structures* edits the structure of an action's request contract.
     """
     product = PRODUCTS[name]
     documents = {action: document(action) for action in product["actions"]}
@@ -540,6 +629,14 @@ def write_product(
         path = root / contract_file(action)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(raw[content["contract"]["ref"]])
+        stated = structure(
+            content["operation"]["request_contract_ref"], REQUESTS[action]
+        )
+        if structures and action in structures:
+            structures[action](stated)
+        path = root / structure_file(action)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(yaml.safe_dump(stated, sort_keys=False))
     t = _topology(product, documents)
     for entry in t["contracts"]["behavior"]:
         entry["digest"] = sha256(raw[entry["ref"]])
