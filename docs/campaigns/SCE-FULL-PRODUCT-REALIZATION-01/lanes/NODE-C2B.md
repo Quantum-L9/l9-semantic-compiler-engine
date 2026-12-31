@@ -32,7 +32,28 @@ Decision record: the addendum of ADR-0039.
   Nothing else differs.
 - The replay of the frozen witnesses is postponed by the operator to a later witness lane and is not claimed as met.
   One local replay had run before that directive was read. It is no evidence here and is not repeated.
-- AC-6: no assertion is weakened. Expected file lists gain `py.typed`.
+- AC-6: no assertion is weakened. Expected file lists gain `py.typed`. The pinned state node closure moves in two
+  values, `closure.json` and the node manifest; both trees were compared field by field, and only the marker entry
+  and the digests of `pyproject.toml` and of the manifest differ.
+
+## Edits in product/compiler.py
+
+Exactly four, assigned to this lane by the CTO (NODE-C2B-Q1, 2026-12-31):
+
+1. `_node_distribution_plan` passes the lowered document through `declared.complete(...)`.
+2. `implementation_residuals` adds `capabilities_without_operation` when there are any.
+3. `residuals_summary` names them.
+4. The node receipt's `python_compiled` counts `.py` files only.
+
+## Request to Quantum-L9/.github
+
+`boundary.owns` of the ProductTopology is `semantic_or_string_list`, and no rule relates an entry of it to an
+operation. So a product can own something it never offers, and no compiler can say so without interpreting prose. The
+request is for one relation that can be checked: either an entry of `boundary.owns` that is executable names a provided
+`capability_ref`, or the schema says which entries are not executable. With it, a rule that each provided capability
+is reached by an interface entry, or is stated as a gap, would let this compiler refuse what it only reports today.
+A second request, from SCE-1: a map for the validation of a request in the bindings of packages and services, as
+`action_request_contract` is one in the binding of a node.
 
 ## Found on the base
 
