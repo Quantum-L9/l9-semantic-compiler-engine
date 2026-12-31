@@ -29,11 +29,12 @@ schema, then what is only reported. The order is a judgment about work, and no c
 | [R8](#r8-the-request-contract-of-a-surface) | The request contract of a surface | requests a service or package accepts against its contract | one map in two bindings | no |
 | [R9](#r9-an-owned-capability-that-nothing-offers) | An owned capability that nothing offers | a refusal in place of a report | a rule | no |
 | [R10](#r10-within-what-an-identity-counts) | Within what an identity counts | the second provider of a store | a rule | no |
-| [R11](#r11-the-package-of-a-service-inside-another-product) | The package of a service inside another product | nothing is blocked; it is accepted today | yes or no | no |
-| [R12](#r12-where-a-consumed-package-comes-from) | Where a consumed package comes from | nothing is blocked; a forged package is accepted | which record proves it | **yes**: somebody attests a package |
-| [R13](#r13-the-body-of-a-workflow-pass) | The body of a workflow pass | one open obligation for each pass | one optional field | no |
-| [R14](#r14-a-port-that-serves-a-public-surface) | A port that serves a public surface | nothing; the reading is recorded | one sentence | no |
-| [R15](#r15-the-words-for-an-artifact-form) | The words for an artifact form | one open entry in every dependency package | a vocabulary | no |
+| [R11](#r11-what-a-relation-says-about-a-package) | What a relation says about a package | topologies that use `integrate`: nobody can say whether a package is due | one sentence for each relation | no |
+| [R12](#r12-the-package-of-a-service-inside-another-product) | The package of a service inside another product | nothing is blocked; it is accepted today | yes or no | no |
+| [R13](#r13-where-a-consumed-package-comes-from) | Where a consumed package comes from | nothing is blocked; a forged package is accepted | which record proves it | **yes**: somebody attests a package |
+| [R14](#r14-the-body-of-a-workflow-pass) | The body of a workflow pass | one open obligation for each pass | one optional field | no |
+| [R15](#r15-a-port-that-serves-a-public-surface) | A port that serves a public surface | nothing; the reading is recorded | one sentence | no |
+| [R16](#r16-the-words-for-an-artifact-form) | The words for an artifact form | one open entry in every dependency package | a vocabulary | no |
 
 R1 and R2 help R6: a composition names its product. R3 needs R10 when several processes run one schedule.
 
@@ -201,13 +202,17 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   - `product_topology.schema.yaml`, `properties.capabilities.fields`: "requires: capability_requirement_list", and
     `properties.relationships.fields`: "products: product_relationship_list". Neither list has an item shape there, and no rule connects
     a capability with a product.
-  - The same file, semantic_rules:
+  - `vocabulary.yaml`, `terms.product_relationship.definition`: "Declared directed relationship between two L9 products preserving product
+    boundaries, consumption direction, capability references, contract coordinates, and authority separation." The meaning has the
+    capability; the schema has no field for it.
+  - `product_topology.schema.yaml`, semantic_rules:
     "an_adapter_composition_states_no_operator_condition_default_or_retry_and_is_never_inferred_from_names_or_shapes".
 - **Why the compiler cannot decide it.** When two consumed products provide one required contract, only a composition names a product for a
   call, and a dependency has no generated one (R1). What is left is the order of the packages, their names or the text of the product's
   source.
 - **Smallest answer.** An optional `product_ref` on an entry of `capabilities.requires`. It equals the `product_ref` of exactly one entry of
-  `relationships.products`, and the package of that product offers every contract of the entry. Without the field nothing changes.
+  `relationships.products`, and the package of that product offers every contract of the entry. Without the field nothing changes. Or the
+  other way round, which the definition above suggests: an optional `capability_refs` on an entry of `relationships.products`.
 - **Example.**
 
   ```yaml
@@ -292,7 +297,27 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   content. The package manifest says both for every commit. The declaration is this compiler's own form (`compiler_owned`).
 - **Waits for it.** A second provider of a store, which would have to guess the same, and point 5 of R3.
 
-## R11. The package of a service inside another product
+## R11. What a relation says about a package
+
+- **From:** the coordinating session of this campaign, 2026-12-31: whoever writes a topology has to leave it open today.
+- **Admitted today.**
+  - `vocabulary.yaml`, `terms.product_relationship.relations`: "invoke: Remote capability consumption of an independently running product.",
+    "compose: Local composition of an installable product inside a consumer runtime." and "integrate: Explicit integration across a
+    declared public contract without implying ownership transfer."
+  - `product_topology.schema.yaml`, `adapter_composition_resolution.package`: "product_ref names one entry of relationships.products whose
+    relation is not invoke, which is a remote call." So `integrate` is not excluded there.
+- **Why the compiler cannot decide it.** `invoke` says remote and `compose` says local. `integrate` says neither. A product that states it may
+  owe a package, or an address, or nothing that a build can check.
+- **Smallest answer.** Does `integrate` mean that this product uses a package of the other one? One sentence settles it: a compiled package
+  of the named product may be given, or must be, or may not, for each of the relations. Also whether another word than the listed ones is
+  refused, because the topology schema gives an entry no shape.
+- **Example, if `integrate` is no local use.** Valid: `{product_ref: example/pricing, relation: compose}` with the package of
+  `example/pricing`. Not valid: `{product_ref: example/pricing, relation: integrate}` with it.
+- **Until then.** The compiler accepts a package of every product that is named, whatever the relation is. Only a composition refuses
+  `invoke`. See D3.
+- **Waits for it.** A rule that says when a missing package is a gap, and whoever writes a topology.
+
+## R12. The package of a service inside another product
 
 - **From:** [COMPOSITION-CENSUS.md](COMPOSITION-CENSUS.md), section 6, question 1.
 - **Admitted today.**
@@ -300,8 +325,8 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
     at an endpoint the product itself operates, and that is not a Constellation participant."
   - `product_kinds.yaml`, `kinds.service`: "consumption_model: direct_service_invocation". For a dependency it is "consumption_model:
     local_composition".
-  - `product_topology.schema.yaml`, `adapter_composition_resolution.package`: "product_ref names one entry of relationships.products whose
-    relation is not invoke, which is a remote call." It says nothing about the kind of that product.
+  - `vocabulary.yaml`, `terms.product_relationship.relations.compose`: "Local composition of an installable product inside a consumer
+    runtime." A dependency requires an `installable_artifact`; the list for a service does not name one and does not forbid it.
 - **Why the compiler cannot decide it.** The law says how a service is used and not that its package may be used in no other way.
 - **Smallest answer.** Yes or no: may a product consume the compiled package of a `service` by local composition?
 - **Example, if the answer is no.** Valid: relation `compose` to a product of kind `dependency`. Not valid: relation `compose` to one of kind
@@ -309,7 +334,7 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 - **Until then.** It is accepted, and no report says so. See D1.
 - **Waits for it.** Nothing.
 
-## R12. Where a consumed package comes from
+## R13. Where a consumed package comes from
 
 - **From:** [COMPOSITION-CENSUS.md](COMPOSITION-CENSUS.md), section 6, question 2.
 - **Admitted today.**
@@ -318,17 +343,20 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   - `product_kinds.yaml`, `kinds.dependency.admission_model.consumer_binding`: "select_admitted_release" is the first step.
   - `product_topology.schema.yaml`, `adapter_composition_resolution.package`: "The consumer's pinned distribution version, the digest of the
     package's manifest and the digest of each behavior document that manifest attests identify it."
+  - `vocabulary.yaml`, `terms.release_identity.definition`: "Immutable realization coordinate for one exact released product artifact, binding
+    product identity to version, source revision, artifact digest, public-contract coordinates, and applicable compatibility coordinates."
 - **Why the compiler cannot decide it.** Digests identify a package. They do not say who made it: a package whose rule was edited and whose
-  digests were all written again is whole. No admitted record ties the digest of a package manifest to an admitted release.
-- **Smallest answer.** Must a build check that a consumed package is an admitted release, and which record says so? A record that names
-  product, version and manifest digest is enough. Who may write it is the part that changes the authority model.
+  digests were all written again is whole. A release identity has an artifact digest, but nothing says that it is the digest of this
+  manifest, or where a build finds the record.
+- **Smallest answer.** Must a build check that a consumed package is an admitted release, and which record says so? A release identity whose
+  artifact digest is the digest of the package manifest is enough. Who may write it is the part that changes the authority model.
 - **Example.** Valid: the record for `example/pricing` 1.2.0 names the digest of the package that was given. Not valid: it names another
   digest, or there is no record.
 - **Until then.** Every byte is checked against the package's own evidence, and the digest is recorded in the consumer. A forged package has
   another digest, so what was already built on the true one refuses it. See D2.
 - **Waits for it.** Nothing is blocked. The first consumer of a package from outside its own build needs it.
 
-## R13. The body of a workflow pass
+## R14. The body of a workflow pass
 
 - **From:** ADR-0020, open questions.
 - **Admitted today.**
@@ -343,7 +371,7 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 - **Until then.** Every pass is an open `pass_body` obligation, and nothing is generated for it.
 - **Waits for it.** Workflows whose residual list could become empty.
 
-## R14. A port that serves a public surface
+## R15. A port that serves a public surface
 
 - **From:** ADR-0012, "The reading of the required-port rule".
 - **Admitted today.** `implementation_ir_v3.schema.yaml`, semantic_rules:
@@ -355,7 +383,7 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   records the reading.
 - **Waits for it.** Nothing.
 
-## R15. The words for an artifact form
+## R16. The words for an artifact form
 
 - **From:** the Foundation's own open point; ADR-0012 names its effect.
 - **Admitted today.** `binding_catalog.yaml`, `python-dependency-package@2` `selection.distribution_form`: "unknown_owner: Quantum-L9/.github"
@@ -372,13 +400,14 @@ A request must not hide such a case. These are defects of this repository, whate
 
 | | Defect | Owner |
 | --- | --- | --- |
-| D1 | The package of a service is consumed in process like any other, and no report names the kind of what was consumed (R11, OBS-5) | this repository, `product/consumed_packages.py` |
-| D2 | The help of `--consumed-package` says that a package "is verified". It does not say that this shows integrity and not origin (R12, OBS-6) | this repository, `cli.py` |
+| D1 | The package of a service is consumed in process like any other, and no report names the kind of what was consumed (R12, OBS-5) | this repository, `product/consumed_packages.py` |
+| D2 | The help of `--consumed-package` says that a package "is verified". It does not say that this shows integrity and not origin (R13, OBS-6) | this repository, `cli.py` |
+| D3 | `resolve_consumed_packages` looks for the product in `relationships.products` and does not read the `relation`. So a package of a product that is named with `invoke` or `provide_to` is consumed as well (R11) | this repository, `product/consumed_packages.py` |
 
-A third was repaired on this day by #286: until then no report said that `observability` and `configuration` are declared and nothing
+Another was repaired on this day by #286: until then no report said that `observability` and `configuration` are declared and nothing
 realizes them (R4, R7).
 
-Two readings are assumed and said: the scope of an identity (R10, in the package manifest and ADR-0036) and the required port (R14, in
+Two readings are assumed and said: the scope of an identity (R10, in the package manifest and ADR-0036) and the required port (R15, in
 ADR-0012).
 
 ## Dropped, with the reason
