@@ -1,8 +1,6 @@
 # What composes today
 
-Work package C7, first part. Measured at `4828e6a`, Foundation v3.67.1. Nothing under `src/` was changed for it. The three defects of
-section 5 were corrected after it, on `f5bd4e84` ([ADR-0042](../../adr/0042-products-that-do-not-compose-together.md)); the rows that
-name them say what is true since then.
+Work package C7, first part. Measured at `4828e6a`, Foundation v3.67.1. Nothing under `src/` was changed for it.
 
 **Two answers.** Between products, composition works at every depth tried: each layer is compiled against the packages below it,
 bound by digest, and runs on them. Between the stages of one product it exists only inside one command: no command can be
@@ -48,7 +46,7 @@ not taken again.
 
 | Boundary | Consumer | What is verified | Class |
 |---|---|---|---|
-| Package to `product-build` and `package-build` | `compile_product`: `verify_package_build`, then `resolve_consumed_packages` (`product/consumed_packages.py`) | Every byte and digest; relation, capability, contract, exact version, authority revision. Of all packages together: one import name each, one build of a shared package, one provider for each required contract | consumed |
+| Package to `product-build` and `package-build` | `compile_product`: `verify_package_build`, then `resolve_consumed_packages` (`product/consumed_packages.py`) | Every byte and digest; relation, capability, contract, exact version, authority revision | consumed |
 | Package to closure | `_bind_consumed` (`product/dependency_closure.py`) | Also: what a package was itself built against is bound under the same record | consumed |
 | Behavior documents to a generated adapter | `_adapter_compositions`, `compose` (`passes/adapter_composition.py`) | 16 refusals of the admitted law | consumed, service only |
 | Package to `implementation-build`, `repo-contracts`, `node-build` | none | | **unsupported** (RC-5) |
@@ -73,6 +71,8 @@ Two things bound the depth of *generated* composition, and both are law, not def
 
 `T:` is a test in [test_recursive_composition.py](../../../tests/test_recursive_composition.py). `OBS-n` is printed by
 `python tests/composition_observations.py` (about half a minute).
+The rows about the three defects of section 5 say what is true since their correction on `f5bd4e84`
+([ADR-0042](../../adr/0042-products-that-do-not-compose-together.md)).
 
 | Experiment | Observed | Shown by | Class |
 |---|---|---|---|
@@ -120,8 +120,6 @@ did before:
 2. **Does a consumed package have to prove where it comes from?** Verification shows integrity and not origin (OBS-6): a package
    whose rule was edited and whose digests were all written again is accepted. It has another digest, so everything
    already built on the true one refuses it.
-3. **How does a dependency say which of two providers it means?** Its adapters are its own source, and no admitted field names a product
-   for a required capability. Until one does, two providers of one required contract are refused for it (ADR-0042).
 
 ## 7. A recorded decision to know
 

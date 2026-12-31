@@ -26,7 +26,7 @@ Run on 2026-12-31 on base `f5bd4e84`. Tests are in `tests/test_recursive_composi
 | AC-2 | Each of them runs `product-build`, `package-build` and `birth-closure` with every order of the packages and compares the whole reports. Accepted builds: `test_the_order_of_the_packages_changes_no_byte`, `test_a_composition_says_which_of_two_providers_is_meant` |
 | AC-3 | Packages and closures of the chain of three, the chain of six and the shared dependency: 126 files, the same bytes from the compiler of main and from this one. The branches of the shared dependency provide different contracts |
 | AC-4 | `test_a_missing_direct_package_is_reported_and_not_assumed` is unchanged and passes |
-| AC-5 | COMPOSITION-CENSUS.md, sections 2, 4, 5 and 6. `composition_observations.py` prints OBS-4 to OBS-6; the first three are tests now |
+| AC-5 | COMPOSITION-CENSUS.md, sections 4 and 5 (the others belong to lane NODE-C7B2, SCEF-M74). `composition_observations.py` prints OBS-4 to OBS-6; the first three are tests now |
 | AC-6 | The modules `test_recursive_composition`, `test_composed_closure`, `test_consumed_packages`, `test_composed_service`, `test_service_closure`, `test_decided_guard_packages`, `test_adapter_composition`, `test_dependency_closure` and the composed cases of `test_dependency_closure_runner` with l9-conformance `6b7bd968` pass. The full suite was not run here |
 
 ## To know
@@ -39,3 +39,5 @@ Run on 2026-12-31 on base `f5bd4e84`. Tests are in `tests/test_recursive_composi
 - **Decided by the closure alone:** a disagreement below a package that is not given.
 - **Seen and not changed:** two consumed products under one distribution name. l9-conformance refuses that closure too
   (`l9_conformance/closure.py`), and this compiler accepts it.
+- **The row of ADR-0042 in `docs/adr/README.md` stands between 0036 and 0037**, where no open pull request inserts. It is to be sorted
+  after those have merged.
