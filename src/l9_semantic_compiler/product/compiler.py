@@ -75,6 +75,7 @@ from ..passes.declared_sources import coordinate_contract_index
 from ..passes.distribution_plan import applies as distribution_plan_applies
 from ..passes.distribution_plan import distribution_plan
 from ..passes.driver_factory import resolve_driver_factory
+from ..passes.enforcing_json_schema import JSON_SCHEMA_2_BINDING
 from ..passes.harness_roots import (
     check_disjoint,
     check_packaged_paths,
@@ -172,6 +173,7 @@ from ..passes.packaging import (
     verify_included_sources,
 )
 from ..passes.pattern_port_obligations import PATTERN_DERIVATION_CATALOG_PINS
+from ..passes.payload_validation import request_schemas
 from ..passes.plan import construct_artifact_plan
 from ..passes.port_realization import verified_port_realizations
 from ..passes.product_authored_source import (
@@ -2663,6 +2665,11 @@ def _behavior_catalogs(topology: dict, binding_catalog: Any) -> set[str]:
         )
     ]
     names = {_BEHAVIOR_CONTRACT_SCHEMA_CATALOG} if entries else set()
+    if any(
+        (entry.get("maps") or {}).get("action_request_contract") for entry in entries
+    ):
+        # Its generated handlers enforce the structure of the request contract (docs/adr/0039).
+        names.add(_STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG)
     if any(map(binding_consumes_ir_v3, entries)):
         names.add(_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG)
     if any(map(binding_consumes_ir_v4, entries)):
@@ -5188,6 +5195,17 @@ def compile_node(
         ir_digest=digest(ir),
         compiler_version=SemanticCompiler.version,
         behaviors=behaviors or None,
+        request_schemas=request_schemas(
+            ir,
+            repository=product.repository_ir.get("payload") or {},
+            repo_root=repo_root,
+            grammar=_pinned_catalog(
+                _load_authority_lock(authority_lock_path),
+                Path(authority_lock_path).resolve().parent,
+                _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG,
+            ),
+            binding=authority.binding(JSON_SCHEMA_2_BINDING),
+        ),
     )
     # Birth package (lane P3, ADR-0004): the declared node_runtime construction graph, if any.
     repository = product.repository_ir.get("payload") or {}
