@@ -38,5 +38,5 @@
 | [0035](0035-profile-status-from-the-ledger.md) | The status of a conformance profile comes from the ledger | Proposed |
 | [0036](0036-declared-port-realizations.md) | An outbound adapter written from a declaration | Accepted |
 | [0037](0037-deploy-files-of-a-service.md) | The deploy files of a service | Proposed |
-| [0039](0039-generated-request-contracts.md) | A generated Gate handler enforces its request contract | Proposed |
 | [0040](0040-partial-output-and-unrealized-declarations.md) | A refused build leaves what is sound, and every build says what it leaves open | Proposed |
+| [0039](0039-generated-request-contracts.md) | A generated Gate handler enforces its request contract | Proposed |

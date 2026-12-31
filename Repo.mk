@@ -114,8 +114,6 @@ REPO_TEST_SLOW += tests/test_consumed_packages.py
 REPO_TEST_SLOW += tests/test_admitted_behavior_route.py
 # Expense, 20 s: a synthetic HTTP service compiled once per case, imported and asked; its boundary and its fixed HTTP side are in tests/test_http_service_runtime.py.
 REPO_TEST_SLOW += tests/test_http_service_package.py
-# Expense, 21 s: a refused service, dependency and node through the CLI, and every reader of a finished output given the partial one.
-REPO_TEST_SLOW += tests/test_partial_build.py
 # External runtime: a synthetic service with declared adapters on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 25 s when provisioned. The declarations themselves are in tests/test_port_realization.py.
 REPO_TEST_SLOW += tests/test_port_realization_postgres.py
 # Expense, 10 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
@@ -126,6 +124,8 @@ REPO_TEST_SLOW += tests/test_composed_service.py
 REPO_TEST_SLOW += tests/test_service_closure.py
 # Expense, 14 s: package-build, node-build and implementation-build of synthetic products through the CLI.
 REPO_TEST_SLOW += tests/test_unrealized_declarations.py
+# Expense, 21 s: a refused service, dependency and node through the CLI, and every reader of a finished output given the partial one.
+REPO_TEST_SLOW += tests/test_partial_build.py
 # Expense, 55 s: the same closure with a declared witness suite, one build per refusal; two cases need l9-conformance.
 REPO_TEST_SLOW += tests/test_witness_suite.py
 # Expense, 20 s: target-binding selection through the four build commands: one product compile per refusal.
