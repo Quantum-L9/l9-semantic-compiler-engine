@@ -45,6 +45,12 @@ from .passes.implementation import (
     IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
     ImplementationAuthority,
 )
+from .passes.local_call_module import (
+    compile_local_call_module,
+    difference,
+    write_local_call_module,
+)
+from .passes.local_call_module import report as local_call_module_report
 from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .passes.port_realization import (
     compile_port_realizations,
@@ -261,6 +267,34 @@ def _port_realize_command(args: argparse.Namespace) -> int:
     }
     print(yaml.safe_dump(report, sort_keys=False))
     return 1 if args.check and stale else 0
+
+
+def _local_call_module_command(args: argparse.Namespace) -> int:
+    root = Path(args.source_root)
+    try:
+        topology, repository = (
+            load_document(root / f"{name}.yaml").document
+            for name in ("product-topology", "repository-spec")
+        )
+        built = compile_local_call_module(topology, repository, root)
+        wrote = (
+            built is not None
+            and not args.check
+            and write_local_call_module(built, root)
+        )
+        stale = difference(built, root) if built is not None else None
+    except SemanticCompilerError as exc:
+        refused = {
+            "status": "refused",
+            "typed_failure": exc.typed_ref,
+            "message": str(exc),
+            "diagnostics": exc.diagnostics,
+        }
+        print(yaml.safe_dump(refused, sort_keys=True))
+        return 2
+    said = local_call_module_report(built, stale, wrote=wrote)
+    print(yaml.safe_dump(said, sort_keys=False))
+    return 1 if stale is not None else 0
 
 
 def _require_node_inputs(inputs: dict, source_root: str | None) -> None:
@@ -982,6 +1016,18 @@ def main(argv=None):
     )
     pr.add_argument("--source-root", default=".", help=_SOURCE_ROOT_HELP)
     pr.add_argument("--check", action="store_true")
+    lm = sub.add_parser(
+        "local-call-module",
+        help="write the module a product's conformance cases call",
+        description=(
+            "Write the module <source-root>/repository-spec.yaml declares under local_call_module "
+            "(docs/adr/0041): one function for each public surface whose behavior reads the request only. "
+            "Every other surface is named with the reason. With --check, write nothing and exit 1 when the "
+            "file is not current. A file that was not generated is never replaced."
+        ),
+    )
+    lm.add_argument("--source-root", default=".", help=_SOURCE_ROOT_HELP)
+    lm.add_argument("--check", action="store_true")
     ppo = sub.add_parser(
         "pattern-port-obligations",
         help="derive l9.port-obligation-ir/v1 from explicitly selected patterns",
@@ -1035,6 +1081,8 @@ def main(argv=None):
         return _schema_derive_command(args)
     if args.cmd == "port-realize":
         return _port_realize_command(args)
+    if args.cmd == "local-call-module":
+        return _local_call_module_command(args)
     if args.cmd == "pattern-port-obligations":
         return _pattern_port_obligations_command(args)
     if args.cmd in (

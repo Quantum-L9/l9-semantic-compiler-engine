@@ -1,0 +1,42 @@
+# SCE-FULL-PRODUCT-REALIZATION-01: STORES-C5B
+
+Brief-SHA256: b15f9d9759c1fa68fca0b54ce58a54fdca0ffb59de635c27b885e0ec952c9f66
+
+The compiler writes the module a conformance case calls, for every surface whose behavior reads the request only, and checks that
+it is current. Finding: CG-7. Decision record: [ADR-0041](../../../adr/0041-generated-local-call-module.md).
+
+## Spec (acceptance)
+
+- AC-1: a synthetic product with at least three request-only surfaces passes the existing local-call path with the written module and
+  no handwritten one.
+- AC-2: an edited module, an outdated module and a surface that no longer exists are refused with the name; a second run writes the
+  same bytes.
+- AC-3: a surface with a context or a port is refused with its reason, and the others are still written.
+- AC-4: a product that writes its own module keeps working unchanged, and its outputs keep their bytes.
+- AC-5: a wrong answer of the behavior still fails its case through the written module.
+- AC-6: existing tests pass, no refusal or assertion is weakened, and the decision is recorded in an ADR.
+
+## Evidence
+
+Run on 2026-12-31 on base `a9287feb`, with the l9-conformance runner at `6b7bd968` and `L9_CONFORMANCE_REQUIRED=1`, so its test was
+not skipped. Synthetic products only.
+
+| AC | Shown by |
+| --- | --- |
+| AC-1 | `test_the_cases_pass_through_the_written_module_alone`: three surfaces, and the handwritten call module of the fixture is deleted first |
+| AC-2 | `test_an_edited_module_is_not_current_and_is_written_again` names the file. `test_an_outdated_module_names_what_it_lacks_and_what_is_gone` names both surfaces. `test_one_function_for_each_surface_and_the_same_bytes_again` |
+| AC-3 | `test_a_surface_that_is_not_determined_is_named_and_the_others_are_written`: a port, a context, a contract that is not authoritative, and a surface without a contract |
+| AC-4 | The closure of the fixture product that writes its own module: 33 files, the same bytes from the base compiler and from this one. `test_the_runner_judges_a_generated_dependency` and its counterpart with a wrong contract pass unchanged. |
+| AC-5 | `test_a_wrong_answer_fails_its_case_through_the_written_module`, and the same with the real runner: the case of the one wrong contract fails and the two others pass |
+| AC-6 | No existing test or refusal was changed. `product/**` is untouched. ADR-0041. |
+
+**What it saves.** For three surfaces the file has 23 lines, of which the product writes none. It writes one field with two keys in RepositorySpec
+in its place, whatever the number of surfaces, and the links in `local_call_surfaces` as before.
+
+## Not done here
+
+- `birth-closure` does not run the check, so an edited module is bound and called as it stands. That needs lines in
+  `product/dependency_closure.py`, which this lane does not own.
+- The full suite was not run here.
+
+ADR-0036 now says what counts as the second real product (SCEF-M59).

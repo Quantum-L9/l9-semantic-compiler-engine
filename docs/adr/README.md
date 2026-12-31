@@ -39,3 +39,4 @@
 | [0036](0036-declared-port-realizations.md) | An outbound adapter written from a declaration | Accepted |
 | [0037](0037-deploy-files-of-a-service.md) | The deploy files of a service | Proposed |
 | [0039](0039-generated-request-contracts.md) | A generated Gate handler enforces its request contract | Proposed |
+| [0041](0041-generated-local-call-module.md) | The module a conformance case calls is written by the compiler | Proposed |
