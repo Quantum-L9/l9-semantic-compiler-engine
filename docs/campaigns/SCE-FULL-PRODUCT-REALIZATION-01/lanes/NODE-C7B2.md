@@ -2,7 +2,7 @@
 
 Brief-SHA256: 032e80c5d9517ee83842680e1203c686d7ecc4796c6a3c7e5efe6a33a302fc58
 
-Second part of work package C7B (RC-5). Base: `f5bd4e8`. The census is
+Second part of work package C7B (RC-5). Base: `f5bd4e8`, with CORE-C3 (#286) at `2a69b09` merged in. The census is
 [COMPOSITION-CENSUS.md](../COMPOSITION-CENSUS.md).
 
 ## Dispositions
@@ -13,6 +13,11 @@ Second part of work package C7B (RC-5). Base: `f5bd4e8`. The census is
 | `node-build` | No argument. A guard that a consumed behavior decides stays open | **Uses it.** The ProductManifest under `product/` holds the package and its digest, and the node is bound to that manifest |
 | `node-build --birth-ready` | No argument | **Refuses it**, `consumed_package_not_expressible`: the conformance closure of a node has no field for a package. `birth-closure` refuses it for a node for the same reason |
 | `repo-contracts`, also with `--check` | No argument | **Refuses it**, `consumed_package_not_expressible`: the contracts and documents record nothing of a package and are the same bytes with and without it |
+
+One edit lies outside the paths of this lane, granted by the CTO (SCEF-M79): `verify_package_build` in
+`product/compiler.py` loads the receipt and the manifest of a package. When one is missing or cannot be read, it now
+refuses with `UNSATISFIED_PRECONDITION` and names the path. On main `package-build`, `product-build` and every other
+reader of a package ended there with a traceback.
 
 ## Decisions
 
@@ -30,6 +35,8 @@ Second part of work package C7B (RC-5). Base: `f5bd4e8`. The census is
    that is unchanged.
 6. The capability of a public surface is judged where the surface is published
    (`require_public_surface_capabilities`), so `implementation-build` still does not judge it.
+7. **A refused `implementation-build` or `node-build` repeats the product build with the package** for its partial output
+   (docs/adr/0040), so the partial model names what the product was judged against.
 
 ## Acceptance
 
@@ -40,8 +47,11 @@ Second part of work package C7B (RC-5). Base: `f5bd4e8`. The census is
 - **AC-3** `test_a_package_that_does_not_fit_is_refused_as_package_build_refuses_it`: missing, damaged, with edited
   evidence, stale and foreign. `implementation-build` and `node-build` print the report of `package-build` and write
   nothing. `repo-contracts` refuses every package for its one reason and writes nothing.
+  `test_a_package_without_readable_evidence_is_a_typed_refusal` runs the granted edit through all four commands.
+- **Partial output** `test_a_refused_implementation_build_leaves_what_package_build_leaves`: the same document, model and
+  modules as `package-build`, apart from the command's name.
 - **AC-4** Five synthetic products (two dependencies, a provider, a composed service, a node) through six commands without
-  the argument, with the source of main and of this branch: exit code, output and every written byte are the same.
+  the argument, with the source of the merged base and of this branch: exit code, output and every written byte are the same.
 - **AC-5** The rows on RC-5 in sections 1 and 2 of the census.
 - **AC-6** See the pull request for the modules that ran.
 

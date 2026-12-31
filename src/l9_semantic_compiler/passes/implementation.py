@@ -661,7 +661,9 @@ def _deferred_entries(gate: Mapping[str, Any]) -> set[str]:
     }
 
 
-def _record_failures(index: int, record: Any, unresolved: list[Any]) -> list[str]:
+def _record_failures(
+    index: int, record: Any, unresolved: list[Any], stages: frozenset[str]
+) -> list[str]:
     """Why one ``unresolved_unknowns`` record cannot be trusted to place its unknown."""
     if not isinstance(record, Mapping):
         return [f"unknown_record_malformed:{index}"]
@@ -685,13 +687,17 @@ def _record_failures(index: int, record: Any, unresolved: list[Any]) -> list[str
         for stage in blocks
         if stage not in RECOGNIZED_STAGES
     )
-    if BUILD_STAGES & set(blocks):
+    if stages & set(blocks):
         failures.append(f"unknown_blocks_stage:{rid}")
     return failures
 
 
 def _staged_failures(
-    gate: Mapping[str, Any], unresolved: list[Any], records: Any, resolved: bool
+    gate: Mapping[str, Any],
+    unresolved: list[Any],
+    records: Any,
+    resolved: bool,
+    stages: frozenset[str],
 ) -> list[str]:
     """Build refusals for a manifest that carries stage-classified unknown records.
 
@@ -705,7 +711,7 @@ def _staged_failures(
         return ["unknown_records_malformed"]
     failures: list[str] = []
     for index, record in enumerate(records):
-        failures.extend(_record_failures(index, record, unresolved))
+        failures.extend(_record_failures(index, record, unresolved, stages))
     mappings = [r for r in records if isinstance(r, Mapping)]
     for key, label in (
         ("id", "unknown_duplicate"),
@@ -737,7 +743,11 @@ def _staged_failures(
     return failures
 
 
-def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[str]:
+def manifest_gate_failures(
+    manifest: Mapping[str, Any],
+    resolved: bool,
+    stages: frozenset[str] = BUILD_STAGES,
+) -> list[str]:
     """Refusals that stop a build, as distinct from refusals that stop admission.
 
     A manifest is ``resolved`` only when every gate passes and no material unknown remains, and
@@ -752,6 +762,9 @@ def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[
     :func:`post_build_gate_failures`: they keep ``resolved`` false and block final conformance and
     admission, but a build does not wait on the conformance apparatus. Only their own failing
     gate entries are set aside; a ``resolved`` claim beside a failing one is a contradiction.
+
+    *stages* are the build stages an unknown must not block. By default it is every one; only the analysis
+    of ``implementation-build`` asks for its own stage alone (docs/adr/0040).
     """
     gate = manifest.get("resolved_manifest_gate")
     unresolved = manifest.get("unresolved")
@@ -789,7 +802,7 @@ def manifest_gate_failures(manifest: Mapping[str, Any], resolved: bool) -> list[
     if not isinstance(unresolved, list):
         failures.append("manifest_unresolved_malformed")
         unresolved = []
-    failures.extend(_staged_failures(gate, unresolved, records, resolved))
+    failures.extend(_staged_failures(gate, unresolved, records, resolved, stages))
     failures.extend(c for c in contradiction if c not in failures)
     if not resolved and not failures and not records and not deferred:
         # `resolved` is false with no failing gate and no record to explain it: the manifest
@@ -837,9 +850,10 @@ def _admit_inputs(
     resolved: bool,
     authority: ImplementationAuthority,
     binding_ref: str,
+    stages: frozenset[str],
 ) -> dict:
     """Every refusal that precedes lowering; returns the admitted binding entry."""
-    failures = manifest_gate_failures(manifest, resolved)
+    failures = manifest_gate_failures(manifest, resolved, stages)
     if failures:
         raise UnsatisfiedPrecondition(
             "ProductManifest does not satisfy the resolved-manifest gate",
@@ -1437,14 +1451,17 @@ def lower_implementation_ir(
     repo_root: Path,
     compiler_version: str,
     pattern_placements: Iterable[Mapping[str, Any]] = (),
+    stages: frozenset[str] = BUILD_STAGES,
 ) -> dict:
     """Lower one resolved ProductManifest to a validated ImplementationIR, or raise a typed refusal.
 
     *pattern_placements* are the selected patterns' obligations a port or adapter declares it
     carries (``{obligation_ref, applies_to}``); each becomes a conformance obligation of exactly
-    those elements. None is ever reported as satisfied here.
+    those elements. None is ever reported as satisfied here. *stages*: :func:`manifest_gate_failures`.
     """
-    binding = _admit_inputs(manifest, topology_ir, resolved, authority, binding_ref)
+    binding = _admit_inputs(
+        manifest, topology_ir, resolved, authority, binding_ref, stages
+    )
     product = _section(manifest, "product")
     classified = classify_obligations(
         manifest,
@@ -1598,6 +1615,7 @@ def lower_implementation_ir(
         resolved=resolved,
         authority=authority,
         repo_root=repo_root,
+        stages=stages,
     )
     if violations:
         raise StructuralValidationFailed(
@@ -1725,6 +1743,7 @@ class _RuleContext:
     resolved: bool
     authority: ImplementationAuthority
     repo_root: Path
+    stages: frozenset[str] = BUILD_STAGES
 
     def actions(self) -> list[dict]:
         found = (self.ir.get("interfaces") or {}).get("actions") or []
@@ -1813,7 +1832,8 @@ class _RuleContext:
 
 def _rule_manifest_gate(c: _RuleContext) -> Iterable[str]:
     yield from (
-        f"manifest gate: {f}" for f in manifest_gate_failures(c.manifest, c.resolved)
+        f"manifest gate: {f}"
+        for f in manifest_gate_failures(c.manifest, c.resolved, c.stages)
     )
 
 
@@ -2613,6 +2633,7 @@ def implementation_ir_violations(
     resolved: bool,
     authority: ImplementationAuthority,
     repo_root: Path,
+    stages: frozenset[str] = BUILD_STAGES,
 ) -> list[dict]:
     """``implementation-contract-validator/v1``: the canonical shape, then every declared rule.
 
@@ -2623,7 +2644,7 @@ def implementation_ir_violations(
     shape = schema_violations(ir, authority.schema)
     if shape:
         return [{"rule": "shape", "detail": shape[0]}]
-    context = _RuleContext(ir, manifest, resolved, authority, repo_root)
+    context = _RuleContext(ir, manifest, resolved, authority, repo_root, stages)
     violations = []
     checks = _rule_checks(authority)
     for rule in authority.rules:

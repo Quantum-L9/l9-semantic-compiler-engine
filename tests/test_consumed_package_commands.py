@@ -19,6 +19,7 @@ import synthetic_behavior_node as sbn
 import synthetic_http_service as shs
 import synthetic_layers as sl
 import yaml
+from test_partial_build import NOT_CONSUMABLE, _two_operations
 from test_product import _CANONICAL_AUTHORITY_REVISION, _canonical_authority_store
 
 from l9_semantic_compiler.cli import main
@@ -390,6 +391,57 @@ def test_a_refused_package_leaves_no_earlier_receipt(cases, run, tmp_path, comma
     code, _ = run(command, root, tmp_path / "out", [tmp_path / "absent"])
     assert code == 2
     assert not list((tmp_path / "out").rglob("*receipt*"))
+
+
+# ── what a refused build leaves ──────────────────────────────────────────────
+
+
+def test_a_refused_implementation_build_leaves_what_package_build_leaves(
+    cases, run, tmp_path
+):
+    """One of two operations is refused, so the product build is, and the partial output says it with the package."""
+    store = tmp_path / "authority"
+    root = _two_operations(tmp_path / "p", _canonical_authority_store(store))
+    package = cases["service"].package
+    documents, models, others = [], [], []
+    for command in ("implementation-build", "package-build"):
+        out = tmp_path / command
+        code, report = run(command, root, out, [package])
+        assert (code, report["status"]) == (2, "refused")
+        assert report["partial"]["accepted_operations"] == ["order"]
+        assert report["partial"]["refused_operations"] == ["review"]
+        files = _files(out)
+        assert all(name.startswith("partial/") for name in files)
+        document = yaml.safe_load(files.pop("partial/partial-build.yaml"))
+        assert document.items() >= NOT_CONSUMABLE.items()
+        assert document["document_digest"] == digest(
+            {k: v for k, v in document.items() if k != "document_digest"}
+        )
+        assert document.pop("command") == command
+        del document["document_digest"]
+        documents.append(document)
+        models.append(yaml.safe_load(files["partial/product-model.partial.yaml"]))
+        others.append(files)
+    assert documents[0] == documents[1]
+    assert others[0] == others[1]
+    provenance = models[0]["model"]["product_manifest"]["provenance"]
+    (record,) = provenance["consumed_packages"]
+    assert record["manifest_digest"] == _digest(package)
+
+
+@pytest.mark.parametrize("consumed", [True, False])
+def test_an_implementation_build_clears_an_earlier_partial_output(
+    cases, run, tmp_path, consumed
+):
+    store = tmp_path / "authority"
+    root = _two_operations(tmp_path / "p", _canonical_authority_store(store))
+    service, package = cases["service"]
+    out = tmp_path / "out"
+    code, report = run("implementation-build", root, out, [package])
+    assert code == 2 and (out / "partial/partial-build.yaml").is_file()
+    code, report = run("implementation-build", service, out, [package] * consumed)
+    assert "partial" not in report
+    assert not (out / "partial").exists()
 
 
 # ── the output folder ────────────────────────────────────────────────────────
