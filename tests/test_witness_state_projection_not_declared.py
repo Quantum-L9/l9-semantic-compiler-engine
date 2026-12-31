@@ -95,6 +95,7 @@ def test_an_explicitly_empty_block_behaves_exactly_as_before():
     [
         pytest.param({"status": "declared"}, id="status-alone"),
         pytest.param({"status": "declared", "outputs": []}, id="no-output"),
+        pytest.param({"status": "declared", "outputs": None}, id="no-value"),
         pytest.param(
             {"status": "declared", "target_bindings": ["markdown/v1"]},
             id="only-a-target-binding",
@@ -164,10 +165,15 @@ def _said(report: dict) -> dict:
     return {key: report[key] for key in REFUSAL}
 
 
+@pytest.mark.parametrize(
+    "block",
+    [{"status": "declared"}, {"status": "declared", "outputs": None}],
+    ids=["no-key", "no-value"],
+)
 def test_the_command_refuses_and_still_writes_and_compares_the_documents(
-    tmp_path, capsys
+    tmp_path, capsys, block
 ):
-    root, out = _product(tmp_path, {"status": "declared"}), tmp_path / "out"
+    root, out = _product(tmp_path, block), tmp_path / "out"
 
     code, report = _ask(root, out, capsys, "--check")
     assert (code, _said(report), report["documents"]) == (2, REFUSAL, "drift")
@@ -190,6 +196,7 @@ def test_the_command_refuses_and_still_writes_and_compares_the_documents(
     [
         pytest.param({"status": "not_declared_in_this_slice"}, "not_declared", id="no"),
         pytest.param({"outputs": "x"}, "refused", id="otherwise-malformed"),
+        pytest.param({"outputs": None}, "refused", id="no-value-not-declared"),
         pytest.param(
             {
                 "status": "declared",
