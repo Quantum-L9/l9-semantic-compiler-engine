@@ -44,6 +44,7 @@ from ..engine.loader import (
 )
 from ..engine.models import ArtifactPlan, TargetIR
 from ..engine.own_stack import own_stack
+from ..engine.partial_output import refuse_partial_output
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
 from ..engine.solver_profile import (
@@ -53,6 +54,7 @@ from ..engine.solver_profile import (
     SOLVER_PROFILE_CATALOG_PINS,
     StageVerdict,
 )
+from ..engine.source_reads import digests_only
 from ..passes.adapter_composition import Composed, ProvidedPackage, compose
 from ..passes.behavior_contract import (
     BEHAVIOR_CONTRACT_SCHEMA,
@@ -3230,6 +3232,10 @@ _DECIDED_GUARD_REVISIONS = frozenset(
 )
 
 
+# Why a composition of a partial product is not judged (docs/adr/0040).
+_REFUSED_BEHAVIOR = "behavior_contract_refused"
+
+
 def _adapter_compositions(
     topology: dict,
     repository: dict,
@@ -3238,11 +3244,13 @@ def _adapter_compositions(
     pinned: Callable[[str], dict | None],
     given: Sequence[tuple[dict, Path]],
     consumed: Sequence[Mapping[str, Any]],
+    over_refused_behavior: bool = False,
 ) -> dict[str, Composed]:
     """Every adapter composition of *topology*, judged; one with a refusal makes the topology invalid.
 
     The product's own behavior contracts state the operations of the port, so a composition is judged only
     when each of them is sound. *consumed* holds the version each package is pinned at, already checked.
+    With *over_refused_behavior* no composition is judged over a refused contract, and each stays open.
     """
     declared = adapter_compositions(topology)
     if not declared:
@@ -3257,6 +3265,12 @@ def _adapter_compositions(
     own = resolve_behavior_contracts(
         topology=topology, repository=repository, repo_root=repo_root, schema=schema
     )
+    if own.refused and over_refused_behavior:
+        open_for = tuple((_REFUSED_BEHAVIOR, ref) for ref in own.refused)
+        return {
+            str(adapter.get("adapter_ref")): Composed(unresolved=open_for)
+            for _, adapter in declared
+        }
     if own.refused:
         raise UnsatisfiedPrecondition(
             "an adapter composition cannot be judged while a behavior contract of the product is refused",
@@ -3350,6 +3364,7 @@ def compile_product(
     authority_root=None,
     topology_inputs: TopologyInputsCandidate | None = None,
     consumed_packages: Iterable[Any] = (),
+    over_refused_behavior: bool = False,
 ) -> ProductBuild:
     """Compile one ProductManifest.
 
@@ -3366,6 +3381,10 @@ def compile_product(
     *consumed_packages* are package-build outputs of the products this one composes with. Each is verified
     and resolved against this product's own declarations, or refused (docs/adr/0023), and the manifest
     records it. Without any, a declared relationship stays a declaration, as before.
+
+    *over_refused_behavior* is for the partial output of a refused build alone (docs/adr/0040). Refused
+    behavior contracts then leave the compositions open instead of ending the build, and the manifest
+    names each of them and is never resolved, so no later stage takes it.
     """
     tload, t = _normalized(topology_path, "topology")
     if topology_inputs is not None:
@@ -3446,6 +3465,7 @@ def compile_product(
             pinned=lambda name: _pinned_catalog(lock, lock_root, name),
             given=given,
             consumed=consumed,
+            over_refused_behavior=over_refused_behavior,
         )
         if topology_inputs is not None or _reads_the_pinned_topology_schema(lock)
         else {}
@@ -3594,7 +3614,8 @@ def compile_product(
         t.get("architecture", {}).get("required_pattern_refs", []) or []
     )
     # Target-owned contract identities resolve only from the target's declared authoritative sources.
-    target_contract_index = _target_contract_index(r, repo_root)
+    with digests_only():
+        target_contract_index = _target_contract_index(r, repo_root)
     target_contracts = (
         set(target_contract_index) if target_contract_index is not None else None
     )
@@ -3708,6 +3729,8 @@ def compile_product(
         )
     )
 
+    with digests_only():
+        root_failures = declared_root_failures(r, repo_root)
     topology_schema_valid = _product_topology_schema_valid(t, lock, lock_root)
     topology_binding_valid = _exact_product_binding_valid(
         t, r, tload.digest, Path(topology_path), repo_root
@@ -3773,7 +3796,7 @@ def compile_product(
         and kind_entry is not None
         and communication.get("constellation_boundary_required")
         is ("canonical_constellation_communication" in kind_requires),
-        "repository_structure_realized": not declared_root_failures(r, repo_root),
+        "repository_structure_realized": not root_failures,
         "repository_source_surfaces_resolved": source_surfaces_resolved,
         "unresolved_hard_semantic_gaps_empty": len(unresolved) == 0,
     }
@@ -3869,6 +3892,14 @@ def compile_product(
         resolved_contracts=target_contracts,
         candidate=topology_inputs,
     )
+    refused_behavior = sorted(
+        {
+            f"behavior_contract:{ref}:refused"
+            for composed in compositions.values()
+            for code, ref in composed.unresolved
+            if code == _REFUSED_BEHAVIOR
+        }
+    )
     stage_registry = registry_from_lock(lock, lock_root)
     stage_profile_unloaded = stage_profile_failures(lock, stage_registry)
     stage_verdicts = judge_product_build(
@@ -3908,6 +3939,7 @@ def compile_product(
         and not stage_resolution.blocking
         and not topology_facts.unresolved
         and not stage_profile_unloaded
+        and not refused_behavior
     )
     # Every failed exception requirement is named, and so is every obligation the claimed exception's
     # effective law would leave unmet, so an unbound claim never hides a second defect.
@@ -3943,6 +3975,7 @@ def compile_product(
             for name in exception_obligation_failures
         ]
         + [f"authority_lock:{failure}" for failure in lock_failures]
+        + refused_behavior
     )
 
     # Under the topology-inputs gate only: a manifest whose unresolved set names a decision made from
@@ -4319,6 +4352,15 @@ def _load_authority_lock(authority_lock_path) -> dict:
             },
         )
     return document
+
+
+def behavior_contract_schema(authority_lock_path) -> dict | None:
+    """The admitted behavior-contract schema the lock binds, or None."""
+    return _pinned_catalog(
+        _load_authority_lock(authority_lock_path),
+        Path(authority_lock_path).resolve().parent,
+        _BEHAVIOR_CONTRACT_SCHEMA_CATALOG,
+    )
 
 
 def _authority_pins(authority: ImplementationAuthority) -> dict:
@@ -4981,6 +5023,7 @@ def verify_implementation_build(
     itself, re-reading what it just wrote.
     """
     out = Path(output_dir)
+    refuse_partial_output(out)
     receipt = _load_yaml_mapping(
         out / _IMPLEMENTATION_RECEIPT_FILE, "implementation receipt"
     )
@@ -5894,6 +5937,7 @@ def verify_package_build(output_dir, *, consumed_packages=()) -> dict:
     compiled against exactly those: one that was not is stale.
     """
     out = Path(output_dir)
+    refuse_partial_output(out)
     receipt = _load_yaml_mapping(out / _PACKAGE_RECEIPT_FILE, "package receipt")
     validate_receipt_document(receipt)
     manifest = _load_yaml_mapping(out / _PACKAGE_MANIFEST_FILE, "package manifest")
@@ -6469,6 +6513,7 @@ def write_node_build(build: NodeBuild, output_dir) -> list[str]:
 def verify_node_build(output_dir) -> dict:
     """Every generated file still has the bytes its manifest and receipt claim, and still parses."""
     out = Path(output_dir)
+    refuse_partial_output(out)
     receipt = _load_yaml_mapping(out / _NODE_RECEIPT_FILE, "node receipt")
     validate_receipt_document(receipt)
     manifest = _load_yaml_mapping(out / _NODE_MANIFEST_FILE, "node manifest")

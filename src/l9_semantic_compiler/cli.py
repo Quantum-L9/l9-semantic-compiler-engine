@@ -30,7 +30,9 @@ from .engine.errors import (
 from .engine.failures import build_failure
 from .engine.loader import load_document
 from .engine.models import CompilationFailure
+from .engine.partial_output import clear_partial_output
 from .engine.registry import CanonicalAuthority, SemanticRegistry
+from .engine.source_reads import SourceReads, recording
 from .engine.structural_candidate import (
     JSON_SCHEMA_2_PENDING_ADMISSION_GATE,
     StructuralCandidate,
@@ -49,6 +51,7 @@ from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .passes.port_realization import (
     compile_port_realizations,
     stale_files,
+    verified_port_realizations,
     write_port_realizations,
 )
 from .passes.projection import (
@@ -69,6 +72,7 @@ from .passes.topology_inputs import (
     TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE,
     TopologyInputsCandidate,
 )
+from .passes.unrealized import unrealized_declarations
 from .passes.validate import validate_seed
 from .product.behavior_candidate import (
     behavior_candidate_from_flags,
@@ -87,7 +91,9 @@ from .product.compiler import (
     _CANONICAL_CATALOG_PINS,
     _CANONICAL_CATALOG_ROOT,
     _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG,
+    ImplementationBuild,
     ImplementationV2Candidate,
+    ProductBuild,
     _load_authority_lock,
     candidate_implementation_authority,
     check_repo_contracts,
@@ -114,6 +120,7 @@ from .product.compiler import (
     write_repo_contracts,
 )
 from .product.consumed_packages import required_capabilities
+from .product.partial_build import write_partial_build
 from .product.topology_inputs_candidate import candidate_topology_inputs
 from .selfhost.reconcile import reconcile
 
@@ -566,6 +573,11 @@ def _structural_candidate(args) -> StructuralCandidate | None:
 
 
 def main(argv=None):
+    with recording() as reads:
+        return _main(argv, reads)
+
+
+def _main(argv, reads):
     p = argparse.ArgumentParser(prog="l9-semantic-compiler")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("validate-seeds")
@@ -1128,24 +1140,29 @@ def main(argv=None):
         )
         return 0
     if args.cmd == "product-build":
+        clear_partial_output(Path(args.output_dir))
+        partial_inputs: dict | None = None
         try:
             topology_inputs = _topology_inputs(args)
             _rebase_on_source_root(args)
-            b = compile_product(
-                topology_path=args.topology,
-                repository_path=args.repository_spec,
-                workflow_path=args.workflow_spec,
-                authority_lock_path=args.authority_lock,
-                contract_catalog_path=args.contract_catalog,
-                authority_root=args.authority_root,
-                topology_inputs=topology_inputs,
-                consumed_packages=args.consumed_package,
-            )
+            partial_inputs = {
+                "topology_path": args.topology,
+                "repository_path": args.repository_spec,
+                "workflow_path": args.workflow_spec,
+                "authority_lock_path": args.authority_lock,
+                "contract_catalog_path": args.contract_catalog,
+                "authority_root": args.authority_root,
+                "topology_inputs": topology_inputs,
+                "consumed_packages": args.consumed_package,
+            }
+            b = compile_product(**partial_inputs)
             paths = write_product_build(b, args.output_dir)
             if args.pattern_obligations_out is not None:
                 write_pattern_obligations(b, args.pattern_obligations_out)
         except SemanticCompilerError as exc:
-            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            refused = _refusal(exc)
+            refused |= _partial(args, Path(args.output_dir), refused, partial_inputs)
+            print(yaml.safe_dump(refused, sort_keys=True))
             return 2
         report = {
             "resolved": b.resolved,
@@ -1181,8 +1198,10 @@ def main(argv=None):
     if args.cmd == "implementation-build":
         # A refusal must never leave an earlier run's receipt claiming this directory passed.
         clear_implementation_build(args.output_dir)
+        clear_partial_output(Path(args.output_dir))
         candidate = None
         topology_inputs = None
+        partial_inputs = None
         try:
             if args.pending_admission_gate == TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE:
                 topology_inputs = _topology_inputs(args)
@@ -1205,15 +1224,16 @@ def main(argv=None):
                     },
                 )
             _rebase_on_source_root(args)
-            product = compile_product(
-                topology_path=args.topology,
-                repository_path=args.repository_spec,
-                workflow_path=args.workflow_spec,
-                authority_lock_path=args.authority_lock,
-                contract_catalog_path=args.contract_catalog,
-                authority_root=args.authority_root,
-                topology_inputs=topology_inputs,
-            )
+            partial_inputs = {
+                "topology_path": args.topology,
+                "repository_path": args.repository_spec,
+                "workflow_path": args.workflow_spec,
+                "authority_lock_path": args.authority_lock,
+                "contract_catalog_path": args.contract_catalog,
+                "authority_root": args.authority_root,
+                "topology_inputs": topology_inputs,
+            }
+            product = compile_product(**partial_inputs)
             behavior = {
                 "gate": args.pending_admission_gate,
                 "authority_root": args.candidate_authority_root,
@@ -1252,23 +1272,18 @@ def main(argv=None):
             )
             paths = write_implementation_build(built, args.output_dir)
         except SemanticCompilerError as exc:
-            print(
-                yaml.safe_dump(
-                    {
-                        "status": "refused",
-                        "typed_failure": exc.typed_ref,
-                        "message": str(exc),
-                        "diagnostics": exc.diagnostics,
-                    },
-                    sort_keys=True,
-                )
-            )
+            refused = _refusal(exc)
+            refused |= _partial(args, Path(args.output_dir), refused, partial_inputs)
+            print(yaml.safe_dump(refused, sort_keys=True))
             return 2
         report = {
             "status": "realizable" if built.realizable else "unresolved",
             "realization_blockers": [b["obligation_ref"] for b in built.blockers],
             "files": [str(p) for p in paths],
         }
+        report["unrealized_declarations"] = _unrealized(
+            args, product, built, reads, args.repository_spec
+        )
         if built.blockers:
             report["blocker_diagnostics"] = list(built.diagnostics)
         if explicit is None:
@@ -1318,6 +1333,7 @@ def main(argv=None):
                     out / "implementation"
                 ),
                 "node": lambda: clear_node_build(out / "node"),
+                "partial": lambda: clear_partial_output(out),
                 **birth_closure_outputs(out),
             },
         )
@@ -1332,6 +1348,8 @@ def main(argv=None):
             print(yaml.safe_dump(_refusal(exc), sort_keys=True))
             return 2
         report: dict = {}
+        partial_inputs = None
+        product = built = None
         try:
             if args.pending_admission_gate is not None:
                 # Refused before any input is read when the gate value is unknown.
@@ -1347,14 +1365,8 @@ def main(argv=None):
                 authority_root=args.candidate_authority_root,
                 candidate_revision=args.candidate_authority_revision,
             )
-            product = compile_product(
-                topology_path=inputs["topology"],
-                repository_path=inputs["repository_spec"],
-                workflow_path=inputs["workflow_spec"],
-                authority_lock_path=inputs["authority_lock"],
-                contract_catalog_path=inputs["contract_catalog"],
-                authority_root=args.authority_root,
-            )
+            partial_inputs = _product_inputs(inputs, args)
+            product = compile_product(**partial_inputs)
             write_product_build(product, out / "product")
             target_binding, binding_selection = _target_binding(
                 args.target_binding,
@@ -1385,7 +1397,11 @@ def main(argv=None):
                     status="unresolved",
                     realization_blockers=[b["obligation_ref"] for b in built.blockers],
                     blocker_diagnostics=list(built.diagnostics),
+                    unrealized_declarations=_unrealized(
+                        args, product, built, None, inputs["repository_spec"]
+                    ),
                 )
+                report |= _partial(args, out, report, partial_inputs, product, built)
                 print(yaml.safe_dump(report, sort_keys=True))
                 return 2
             node = compile_node(
@@ -1400,6 +1416,9 @@ def main(argv=None):
                 candidate=candidate,
             )
             rewritten = write_node_build(node, out / "node")
+            report["unrealized_declarations"] = _unrealized(
+                args, product, built, reads, inputs["repository_spec"]
+            )
             if candidate is not None:
                 # Only under the gate, so default output is unchanged. A label, never admission.
                 report["pending_admission"] = candidate.label
@@ -1425,6 +1444,7 @@ def main(argv=None):
                 message=str(exc),
                 diagnostics=exc.diagnostics,
             )
+            report |= _partial(args, out, report, partial_inputs, product, built)
             print(yaml.safe_dump(report, sort_keys=True))
             return 2
         if args.birth_ready:
@@ -1460,7 +1480,7 @@ def main(argv=None):
         print(yaml.safe_dump(report, sort_keys=True))
         return 0
     if args.cmd == "package-build":
-        return _package_build_command(args)
+        return _package_build_command(args, reads)
     if args.cmd == "birth-closure":
         out = Path(args.output_dir)
         # A refusal must never leave an earlier run's closure claiming this product has one.
@@ -1705,7 +1725,93 @@ def _composition(manifest: Mapping[str, Any], topology: Mapping[str, Any]) -> di
     }
 
 
-def _package_build_command(args) -> int:
+def _product_inputs(inputs: Mapping[str, Path], args) -> dict:
+    """The arguments of ``compile_product`` for resolved stage inputs."""
+    return {
+        "topology_path": inputs["topology"],
+        "repository_path": inputs["repository_spec"],
+        "workflow_path": inputs["workflow_spec"],
+        "authority_lock_path": inputs["authority_lock"],
+        "contract_catalog_path": inputs["contract_catalog"],
+        "authority_root": args.authority_root,
+    }
+
+
+def _unrealized(
+    args,
+    product: ProductBuild,
+    built: ImplementationBuild,
+    reads: SourceReads | None,
+    repository_spec: str | Path,
+) -> dict:
+    """Everything declared that this command does not realize (docs/adr/0040).
+
+    *reads* is None when the command stopped early: a source nobody read yet is then not an unread one.
+    """
+    topology = product.product_topology_ir["payload"]
+    repository = product.repository_ir["payload"]
+    root = Path(repository_spec).resolve().parent
+    realizations: list[dict] | None
+    try:
+        realizations = verified_port_realizations(topology, repository, root)
+    except SemanticCompilerError:
+        # A stale or refused realization is the refusal of package-build; here it only leaves a list open.
+        realizations = None
+    provenance = product.product_manifest["provenance"]
+    return unrealized_declarations(
+        command=args.cmd,
+        topology=topology,
+        repository=repository,
+        repo_root=root,
+        reads=reads,
+        digest_bound=product.target_contract_index,
+        workflow_lowering=product.workflow_lowering,
+        ir=built.implementation_ir,
+        residuals=built.residuals,
+        realizations=realizations,
+        capabilities=required_capabilities(
+            topology, provenance.get("consumed_packages") or []
+        ),
+    )
+
+
+def _partial(
+    args,
+    out: Path,
+    refusal: Mapping[str, Any],
+    inputs: Mapping[str, Any] | None,
+    product: ProductBuild | None = None,
+    built: ImplementationBuild | None = None,
+) -> dict:
+    """The partial output of a refused command, reported under ``partial``; {} when there is none.
+
+    It never replaces the refusal: whatever keeps it from being written leaves the refusal as it is.
+    A candidate authority has none, because its contracts are judged under a schema the lock does not bind.
+    """
+    if inputs is None or args.pending_admission_gate is not None:
+        return {}
+    if product is None and "behavior_contracts" not in refusal["diagnostics"]:
+        # Another reason ended the product build, and it would end it again.
+        return {}
+    try:
+        written = write_partial_build(
+            out,
+            command=args.cmd,
+            refusal={
+                key: refusal[key]
+                for key in ("typed_failure", "message", "realization_blockers")
+                if key in refusal
+            },
+            inputs=inputs,
+            product=product,
+            implementation=built,
+        )
+    except SemanticCompilerError:
+        return {}
+    return {} if written is None else {"partial": written}
+
+
+def _package_build_command(args, reads: SourceReads) -> int:
     """Stages 13-15 for a binding that declares an installable package or a site (ADR-0013, 0024)."""
     out = Path(args.output_dir)
     forbidden = _claim_output(
@@ -1717,12 +1823,15 @@ def _package_build_command(args) -> int:
                 out / "implementation"
             ),
             "package": lambda: clear_package_build(out / "package"),
+            "partial": lambda: clear_partial_output(out),
         },
     )
     if forbidden is not None:
         print(yaml.safe_dump(forbidden, sort_keys=True))
         return 2
     report: dict = {}
+    partial_inputs: dict | None = None
+    product = built = None
     try:
         inputs = _node_inputs(args)
         _require_node_inputs(inputs, args.source_root)
@@ -1741,15 +1850,10 @@ def _package_build_command(args) -> int:
             if v2_gate
             else behavior_candidate_from_flags(inputs["authority_lock"], **gate)
         )
-        product = compile_product(
-            topology_path=inputs["topology"],
-            repository_path=inputs["repository_spec"],
-            workflow_path=inputs["workflow_spec"],
-            authority_lock_path=inputs["authority_lock"],
-            contract_catalog_path=inputs["contract_catalog"],
-            authority_root=args.authority_root,
-            consumed_packages=args.consumed_package,
-        )
+        partial_inputs = _product_inputs(inputs, args) | {
+            "consumed_packages": args.consumed_package
+        }
+        product = compile_product(**partial_inputs)
         report.update(
             _composition(
                 product.product_manifest["provenance"],
@@ -1816,8 +1920,16 @@ def _package_build_command(args) -> int:
             message=str(exc),
             diagnostics=exc.diagnostics,
         )
+        if product is not None and built is not None:
+            report["unrealized_declarations"] = _unrealized(
+                args, product, built, None, inputs["repository_spec"]
+            )
+        report |= _partial(args, out, report, partial_inputs, product, built)
         print(yaml.safe_dump(report, sort_keys=True))
         return 2
+    report["unrealized_declarations"] = _unrealized(
+        args, product, built, reads, inputs["repository_spec"]
+    )
     emission = package.manifest["emission"]
     if "generated_behavior" in emission:
         # Only for a package with generated behavior, so every other report is unchanged.
