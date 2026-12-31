@@ -474,6 +474,9 @@ _INTERFACE_LISTS = (
     "event_surfaces",
 )
 
+# The product kinds whose target bindings ask for no interface entry: a website offers what it has by its routes.
+KINDS_WITHOUT_INTERFACE_ENTRIES = frozenset({"website"})
+
 
 def capabilities_without_operation(manifest: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Every capability the product provides that nothing it offers can reach.
@@ -482,8 +485,11 @@ def capabilities_without_operation(manifest: Mapping[str, Any]) -> list[dict[str
     their ``capability_ref``, and a provided capability names its ``contract_refs``. A capability is reached
     when an interface entry or an inbound port names it or takes or returns one of its contracts. No admitted
     rule demands that each one is, so this is reported and refuses nothing. ``boundary.owns`` is free text and
-    is not judged.
+    is not judged. A kind whose binding asks for no interface entry reaches its capabilities otherwise, so
+    nothing is said of it.
     """
+    if _section(manifest, "product").get("kind") in KINDS_WITHOUT_INTERFACE_ENTRIES:
+        return []
     interfaces = _section(manifest, "interfaces")
     offered = [
         entry

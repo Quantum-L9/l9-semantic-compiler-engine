@@ -9,8 +9,8 @@ Decision record: the addendum of ADR-0039.
 | Finding | Disposition | Shown by |
 | --- | --- | --- |
 | SCE-1 | Fixed by #280 for every generated action. Left: an action bound to product code, whose validation the compiler cannot see, and a surface of a package or service, whose binding maps no request validation. The second needs a map in the binding; owner `Quantum-L9/.github` | #280 |
-| SCE-4 | Fixed | `test_an_adapter_that_only_raises_leaves_its_action_open`, `test_a_bound_implementation_that_only_raises_is_a_blocker`, `test_only_raises_reads_the_structure_and_nothing_else` |
-| CG-8 | A provided capability nothing reaches is classified and reported. The reported case itself stands only in `boundary.owns`, which no admitted rule relates to an operation: blocked, owner `Quantum-L9/.github` | `test_a_provided_capability_nothing_reaches_is_named` |
+| SCE-4 | Fixed | `test_an_adapter_that_only_raises_leaves_its_action_open`, `test_a_bound_implementation_that_only_raises_is_a_blocker`, `test_only_raises_reads_the_structure_and_nothing_else`, `tests/test_realized_source.py` |
+| CG-8 | A provided capability nothing reaches is classified and reported. The reported case itself stands only in `boundary.owns`, which no admitted rule relates to an operation: blocked, owner `Quantum-L9/.github` | `test_a_provided_capability_nothing_reaches_is_named`, `test_the_kinds_left_out_are_those_whose_binding_asks_for_no_interface_entry` |
 | `py.typed` | Fixed for nodes, packages and services | `test_an_installed_package_is_typed_for_its_consumer`, `test_built_wheel_contains_exactly_the_planned_packages_and_modules` |
 
 ## Criteria
@@ -35,6 +35,16 @@ Decision record: the addendum of ADR-0039.
 - AC-6: no assertion is weakened. Expected file lists gain `py.typed`. The pinned state node closure moves in two
   values, `closure.json` and the node manifest; both trees were compared field by field, and only the marker entry
   and the digests of `pyproject.toml` and of the manifest differ.
+
+## Audit of #285 (SCEF-M89)
+
+- **F285-1, corrected.** The check refused code that can answer. It now refuses only what is certain, and
+  `tests/test_realized_source.py` lists every way to supply an operation that keeps code accepted. The cost, on
+  purpose: a stub that keeps a public attribute from its constructor is accepted when the operations of the port are
+  not known.
+- **F285-2, corrected.** A site has no interface entry and its bindings ask for none, so nothing is reported of it. The
+  synthetic site was built with the source of the base `a9287feb` and of this branch: the report and every file are the
+  same bytes. Sites get no `py.typed` either; nothing of this lane changes a site.
 
 ## Edits in product/compiler.py
 
