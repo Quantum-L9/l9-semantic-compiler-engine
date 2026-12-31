@@ -277,65 +277,85 @@ def _one_build_each(
         )
 
 
+# What each package offers, by the digest of its manifest: surface -> (capability, contract). A record keeps one
+# surface for each contract and its form is fixed, so a report made from records finds the others here. The digest
+# names the manifest, so an entry is never about another package.
+_OFFERED: dict[str, dict[str, tuple[str, str]]] = {}
+
+
+def _offered(record: Mapping[str, Any]) -> dict[str, tuple[str, str]]:
+    """Every surface of the package of *record*; of one this process never resolved, those the record keeps."""
+    return _OFFERED.get(record["manifest_digest"]) or {
+        surface["surface"]: (held["capability_ref"], surface["contract_ref"])
+        for held in record["capabilities"]
+        for surface in held["surfaces"]
+    }
+
+
+def _texts(value: Any) -> set[str]:
+    return (
+        {v for v in value if isinstance(v, str)} if isinstance(value, list) else set()
+    )
+
+
 def _composed_providers(
     topology: Mapping[str, Any],
     capability: str,
-    offers: Mapping[str, Mapping[str, str]],
-) -> set[str] | None:
-    """The products the outbound adapters name for *capability*; None when they leave a contract of it open.
+    contracts: set[str],
+    claimants: Mapping[str, Mapping[str, tuple[str, str]]],
+) -> set[str]:
+    """The products the outbound adapters name for *capability*; none when they leave one of *contracts* open.
 
-    *offers* is product -> contract -> surface. An adapter names a product only in its ``composition``. One that
-    states the capability or its contract and has no composition is the product's own source, and what that calls
-    is declared nowhere.
+    *claimants* is product -> what its package offers. An adapter names a product only in its ``composition``. One
+    that states the capability or its contract and has no composition is the product's own source, and what that
+    calls is declared nowhere.
     """
-    contracts = {contract for held in offers.values() for contract in held}
     named: dict[str, set[str]] = {contract: set() for contract in contracts}
-    ports = {p.get("port_ref"): p for p in _entries(topology, "ports", "outbound")}
+    ports = _entries(topology, "ports", "outbound")
     for adapter in _entries(topology, "adapters", "outbound"):
         composition = adapter.get(COMPOSITION)
         if composition is None:
-            port = ports.get(adapter.get("realizes_port") or adapter.get("port_ref"))
-            for entry in (adapter, port or {}):
-                stated = entry.get("contract_refs")
+            link = adapter.get("realizes_port") or adapter.get("port_ref")
+            for entry in (adapter, *(p for p in ports if p.get("port_ref") == link)):
                 if entry.get("capability_ref") == capability or (
-                    isinstance(stated, list) and contracts.intersection(stated)
+                    contracts & _texts(entry.get("contract_refs"))
                 ):
-                    return None
+                    return set()
             continue
         if not isinstance(composition, Mapping):
-            return None
-        held = offers.get(str(composition.get("product_ref")), {})
+            return set()
+        product = str(composition.get("product_ref"))
         operations = composition.get("operations")
-        surfaces = {
-            operation.get("surface")
-            for operation in (operations if isinstance(operations, list) else [])
-            if isinstance(operation, Mapping)
-        }
-        for contract, surface in held.items():
-            if surface in surfaces:
-                named[contract].add(str(composition["product_ref"]))
-    return set().union(*named.values()) if all(named.values()) else None
+        for operation in operations if isinstance(operations, list) else []:
+            surface = (
+                operation.get("surface") if isinstance(operation, Mapping) else None
+            )
+            offered, contract = claimants.get(product, {}).get(
+                str(surface), (None, None)
+            )
+            if offered == capability and contract in named:
+                named[contract].add(product)
+    return set().union(*named.values()) if all(named.values()) else set()
 
 
 def _provider(
     topology: Mapping[str, Any], capability: Any, consumed: Sequence[Mapping[str, Any]]
 ) -> str | None:
     """The one product that provides *capability*, or None; refused when several do and none is meant."""
-    offers = {
-        record["product_ref"]: {
-            s["contract_ref"]: s["surface"] for s in held["surfaces"]
-        }
-        for record in consumed
-        for held in record["capabilities"]
-        if held["capability_ref"] == capability
-    }
-    if len(offers) < 2:
-        return next(iter(offers), None)
-    named = _composed_providers(topology, capability, offers) or set()
+    claimants: dict[str, dict[str, tuple[str, str]]] = {}
+    # Of every entry that requires the capability: each package offers all of them, or it was refused.
+    required: set[str] = set()
+    for record in consumed:
+        for held in record["capabilities"]:
+            if held["capability_ref"] == capability:
+                claimants[record["product_ref"]] = _offered(record)
+                required.update(s["contract_ref"] for s in held["surfaces"])
+    if len(claimants) < 2:
+        return next(iter(claimants), None)
+    named = _composed_providers(topology, capability, required, claimants)
     if len(named) == 1:
         return named.pop()
-    products = sorted(offers)
-    contracts = sorted({contract for held in offers.values() for contract in held})
+    products, contracts = sorted(claimants), sorted(required)
     raise AmbiguousSemantics(
         f"{' and '.join(products)} each provide {', '.join(contracts)}, and nothing the product declares says "
         "which one is meant",
@@ -365,6 +385,11 @@ def resolve_consumed_packages(
     for name in names:
         if names.count(name) > 1:
             raise _refuse(UnsatisfiedPrecondition, "package_is_given_twice", name)
+    for package, record in zip(packages, records, strict=True):
+        _OFFERED[record["manifest_digest"]] = {
+            s["id"]: (s["capability_ref"], s["contract_ref"])
+            for s in package["emission"]["public_programmatic_surfaces"]
+        }
     _one_name_each(records)
     _one_build_each(packages, records)
     required_capabilities(topology, records)

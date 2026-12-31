@@ -30,7 +30,9 @@ they are given decides neither the verdict nor a byte.
 
 **When the compiler can tell.** In the pinned topology schema one declaration names a product for a call: `composition` of an outbound
 adapter. `capabilities.requires` names no product, and `relationships.products` no capability. So a provider is meant when, for every
-contested contract, compositions name that one product and no other. An outbound adapter without a composition that states the contract
+contested contract, compositions name that one product and no other. Contested are the contracts of every entry of
+`capabilities.requires` that names the capability. A composition names a surface, and the manifest of the package says which contract
+that surface has, also when several surfaces have one contract and the `consumed_packages` record keeps only one of them. An outbound adapter without a composition that states the contract
 or the capability, itself or through its port, keeps the question open: it is source of the product, and what it calls is declared
 nowhere. Such source is not read to find out.
 
@@ -47,6 +49,9 @@ nowhere. Such source is not read to find out.
 
 - A dependency has no field that says which of two providers it means, because its adapters are its own source. It needs two
   capabilities, or one provider, until the request below is decided.
+- A package that offers the same contract as the package it is built on, such as a cache in front of a price service, has to offer it
+  under a capability of its own. A dependency cannot consume it otherwise: the closure needs both packages, so "one provider" is no way
+  out, and nothing says which one is meant.
 - Two products may offer one contract under two capabilities. Each requirement names its own, so nothing is open.
 - A product that composes both providers, each through its own adapter, is refused too: the report has room for one.
 
@@ -71,8 +76,6 @@ Not filed. The CTO of the campaign collects these requests.
 
 - A disagreement below a package that is not given is not visible: a manifest records what its package was compiled against, and not
   what that was compiled against. The closure refuses it, because it needs every one of them.
-- A package that has two surfaces under one contract is recorded with one of them. A composition of the other one does not count here, so
-  the case is refused.
 - An adapter that calls a provider and states neither its contract nor its capability is not seen.
 
 ## Evidence

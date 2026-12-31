@@ -10,6 +10,8 @@ given the packages. Decision record: [ADR-0042](../../../adr/0042-products-that-
 - AC-1: for each of the three defects, a test that fails on main and passes on the branch, with the names in the message.
 - AC-1b (SCEF-M78): two consumed products under one distribution name are refused in the same way, and ADR-0042 holds the request to
   Quantum-L9/.github for a field that says which provider a dependency means.
+- AC-1c (audit findings F287-1 and F287-2, SCEF-M96): a composition of any surface of a contract names its product; a malformed list is
+  refused and no crash; all entries that require one capability are judged together. The `consumed_packages` record keeps its bytes.
 - AC-2: the order in which packages are given changes neither the verdict nor the bytes of any output. Tested for each defect.
 - AC-3: controls stay accepted, with unchanged bytes: chains of three and six, a shared dependency at one version, two products that
   provide different contracts.
@@ -26,6 +28,7 @@ Run on 2026-12-31 on base `f5bd4e84`. Tests are in `tests/test_recursive_composi
 | --- | --- |
 | AC-1 | `test_two_products_that_provide_one_contract_are_refused`, `test_two_packages_with_one_import_name_are_refused`, `test_two_builds_of_a_shared_package_are_refused` (four cases). With the compiler of main all six fail |
 | AC-1b | `test_two_packages_with_one_distribution_name_are_refused`: accepted by the compiler of main, refused here |
+| AC-1c | The auditor's `test_a_composition_of_either_surface_of_a_contract_says_which_is_meant` and `test_a_malformed_contract_list_is_refused_and_not_a_crash`, unedited. `test_a_composition_of_one_contract_leaves_the_other_one_open`: with two entries the product was accepted before |
 | AC-2 | Each of them runs `product-build`, `package-build` and `birth-closure` with every order of the packages and compares the whole reports. Accepted builds: `test_the_order_of_the_packages_changes_no_byte`, `test_a_composition_says_which_of_two_providers_is_meant` |
 | AC-3 | Packages and closures of the chain of three, the chain of six and the shared dependency: 126 files, the same bytes from the compiler of main and from this one. The branches of the shared dependency provide different contracts |
 | AC-4 | `test_a_missing_direct_package_is_reported_and_not_assumed` is unchanged and passes |

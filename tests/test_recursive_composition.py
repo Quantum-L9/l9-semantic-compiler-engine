@@ -11,6 +11,7 @@ it, in ``docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/COMPOSITION-CENSUS.md``.
 from __future__ import annotations
 
 import contextlib
+import copy
 import hashlib
 import io
 import itertools
@@ -923,6 +924,105 @@ def test_a_malformed_contract_list_is_refused_and_not_a_crash(graph, pricing):
     code, report, out = graph.command("package-build", product, pricing)
     assert code == 2 and report["message"]
     assert _no_output(out)
+
+
+BIDS = "example.contract/bid@1"
+
+
+@pytest.fixture(scope="module")
+def pricing_under_two_contracts(graph) -> list[Path]:
+    """The two pricing products, each with a second surface under a second contract of the one capability."""
+    (carried,) = shs._composition_base()["packages"]
+    (document,) = carried["documents"].values()
+    second = copy.deepcopy(document)
+    ref = second["contract"]["ref"] = "example.behavior/bid@1"
+    second["operation"].update(
+        ref="bid", request_contract_ref=BIDS, result_contract_ref=BIDS
+    )
+    packages = []
+    for provides, locates in (
+        (shs._provides, shs._provider_repository),
+        (_twin, _twin_repository),
+    ):
+        root = graph.fresh("pricing-two-contracts")
+
+        def topology(t: dict[str, Any], provides=provides, root=root) -> None:
+            provides(t)
+            surfaces = t["interfaces"]["public_programmatic_surfaces"]
+            surfaces.append(
+                {
+                    **surfaces[0],
+                    "id": "bid",
+                    "contract_ref": BIDS,
+                    "behavior_contract_ref": ref,
+                }
+            )
+            raw = (root / "behavior/bid.yaml").read_bytes()
+            t["contracts"]["behavior"].append(
+                {"ref": ref, "digest": f"sha256:{hashlib.sha256(raw).hexdigest()}"}
+            )
+            t["contracts"]["public"].append(BIDS)
+            for holder in (t["capabilities"]["provides"][0], t["ports"]["inbound"][0]):
+                holder["contract_refs"].append(BIDS)
+
+        def repository(r: dict[str, Any], locates=locates) -> None:
+            locates(r)
+            domain = r["source_surfaces"]["authoritative"]["domain"]
+            quote = next(e for e in domain if e.get("coordinate") == shs.QUOTE)
+            (own,) = [e for e in domain if "behavior/order.yaml" in str(e)]
+            domain += [
+                {**quote, "coordinate": BIDS, "path": "contracts/bid.yaml"},
+                {
+                    **json.loads(json.dumps(own).replace("/order.yaml", "/bid.yaml")),
+                    "coordinate": ref,
+                },
+            ]
+
+        def files(at: Path) -> None:
+            shs._dump(at / "behavior/bid.yaml", second)
+            shs._dump(
+                at / "contracts/bid.yaml", {"id": BIDS, "statement": "Synthetic."}
+            )
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            shs.write_service(
+                root,
+                graph.authority,
+                document=document,
+                edit_topology=topology,
+                edit_repository=repository,
+                more_source=files,
+            )
+        product = sdp.Product(root, "", "example/pricing", None)
+        code, report, out = graph.command("package-build", product, [])
+        assert code == 0, report
+        packages.append(out / "package")
+    return packages
+
+
+@pytest.mark.parametrize("entries", [1, 2])
+def test_a_composition_of_one_contract_leaves_the_other_one_open(
+    graph, pricing_under_two_contracts, entries
+):
+    """However many entries of ``capabilities.requires`` name the capability, all their contracts are judged."""
+    needs = [
+        {"capability_ref": shs.PROVIDED, "contract_refs": [BIDS]},
+        {"capability_ref": shs.PROVIDED, "contract_refs": [shs.QUOTE]},
+    ]
+    if entries == 1:
+        needs = [{**needs[0], "contract_refs": [BIDS, shs.QUOTE]}]
+
+    def requires(t: dict[str, Any]) -> None:
+        t["capabilities"]["requires"] = needs
+
+    product = _service_over_both(graph, requires)
+    report = _refused(graph, product, pricing_under_two_contracts, ("package-build",))
+    assert report["diagnostics"] == {
+        "problem": "two_packages_provide_one_contract",
+        "capability_ref": shs.PROVIDED,
+        "contract_refs": [BIDS, shs.QUOTE],
+        "product_refs": [TWIN, shs.PROVIDER],
+    }
 
 
 # ── a binding that generates no adapter ──────────────────────────────────────
