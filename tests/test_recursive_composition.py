@@ -572,3 +572,58 @@ def test_a_service_composes_no_layer_that_needs_a_port_itself(graph):
             {"code": "composition_surface_not_composable", "at": "beta"}
         ]
     }
+
+
+# ── a binding that generates no adapter ──────────────────────────────────────
+
+_CENSUS = (
+    Path(__file__).resolve().parents[1]
+    / "docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/COMPOSITION-CENSUS.md"
+)
+
+
+def _composes_alpha(topology: dict[str, Any]) -> None:
+    (adapter,) = topology["adapters"]["outbound"]
+    del adapter["implementation_ref"]
+    del topology["ports"]["outbound"][0]["implementation_ref"]
+    adapter["composition"] = {
+        "product_ref": ALPHA.product,
+        "operations": [
+            {
+                "operation": "answer",
+                "surface": "alpha",
+                "request": {"record": {"units": {"parameter": "units"}}},
+                "outcomes": [
+                    {
+                        "provider_outcomes": ["answered"],
+                        "outcome": "answered",
+                        "fields": {"amount": {"member": ["amount"]}},
+                    },
+                    {
+                        "provider_outcomes": ["too_many", "malformed"],
+                        "outcome": "declined",
+                    },
+                ],
+            }
+        ],
+    }
+
+
+def test_a_binding_that_generates_no_adapter_leaves_it_open(graph):
+    """A sound composition of a given package, under the binding of a dependency (docs/adr/0031, point 5)."""
+    product = graph.write(BETA, topology=_composes_alpha)
+    code, report, out = graph.command("package-build", product, [graph.package(ALPHA)])
+    assert code == 2 and _no_output(out)
+    assert report["target_binding"] == sl.BINDING
+    assert report["realization_blockers"] == [ALPHA.port, "example.adapter/alpha"]
+
+
+def test_the_census_names_the_test_of_a_binding_that_generates_no_adapter():
+    """Audit F281-1: the row cited a module in which every composition is built for the HTTP service."""
+    (row,) = [
+        line
+        for line in _CENSUS.read_text().splitlines()
+        if line.startswith("| Binding that generates no adapter |")
+    ]
+    shown_by = row.split("|")[3]
+    assert "a_binding_that_generates_no_adapter" in shown_by, shown_by
