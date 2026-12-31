@@ -58,3 +58,32 @@ implements a map the admitted binding already states; no semantics change.
   interpreter's recursion limit ends in `RecursionError`, before the behavior runs. It is answered as an
   internal error and not as an invalid request.
 - The result contract is not enforced. The binding says the outcome value is returned unchanged.
+
+## Addendum 2026-12-31: what counts as realized (lane NODE-C2B, findings SCE-4 and CG-8)
+
+1. **Code that only raises realizes nothing.** An adapter, or the implementation of an inbound port, whose every
+   method ends in `raise` with no return and no yield is `unresolved` (`passes/realized_source.py`). So are the
+   actions that need it, and the build is refused. The check reads structure only. The exception, its message
+   and comments make no difference.
+2. **Having no provider on purpose is declared.** A document `l9.unbound-port/v1` under the RepositorySpec's
+   `port_realizations` that names the implementation keeps it accepted (ADR-0036). That field is read by this
+   compiler only.
+3. **An adapter is judged as a whole.** One operation that raises beside others that answer is accepted as
+   before: every operation has a declared outcome for no answer. For a port generated behavior calls, only the
+   operations some behavior calls count, so a `close` that does nothing does not make a placeholder real.
+4. **What the source does not decide is accepted as before.** Code is refused only when every other way to answer is
+   seen to be absent: an operation given in the constructor or to a dataclass, assigned in the class body or from
+   outside, passed on by `__getattr__`, supplied by a decorator or metaclass this pass does not know, or inherited from
+   a base that is not found. A public attribute the constructor sets counts too, unless its value cannot be called or
+   the operations are known and it is none of them. An outbound port names its interface, whose methods need no body,
+   so it is not judged. Only the files that define the code are read: one that another file changes is not noticed.
+5. **A provided capability nothing reaches is reported, not refused.** ProductTopology relates the two: an
+   interface entry names a `capability_ref`, and a provided capability names its `contract_refs`. No admitted
+   rule demands that each provided capability is reached. The residual document of Stage 14 lists those that are
+   not, as `capabilities_without_operation`. The key is absent when there are none. Of a `website` nothing is said:
+   its bindings ask for no interface entry, because it offers its capabilities by its routes.
+6. **`boundary.owns` is not judged.** The Foundation declares it as a reference or free text and relates it to no
+   operation. Owner of that gap: `Quantum-L9/.github`.
+7. **Every generated Python package carries `py.typed`** (PEP 561) and names it as package data. A marker with
+   content the product already has stays the product's. The bytes of `pyproject.toml` and of the evidence change
+   for every node, package and service.
