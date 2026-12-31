@@ -131,7 +131,7 @@ from .product.compiler import (
     write_product_build,
     write_repo_contracts,
 )
-from .product.consumed_packages import required_capabilities
+from .product.consumed_packages import consumed_products, required_capabilities
 from .product.partial_build import write_partial_build
 from .product.topology_inputs_candidate import candidate_topology_inputs
 from .selfhost.reconcile import reconcile
@@ -1785,8 +1785,10 @@ def _consumed_package_argument(parser: argparse.ArgumentParser) -> None:
         metavar="DIR",
         help=(
             "a package-build <output-dir>/package of a product this one composes with (repeatable). "
-            "It is verified and resolved against relationships.products, capabilities.requires and "
-            "packaging.runtime_dependencies, or refused; the manifest and receipt record its digest"
+            "Every byte is checked against the package's own evidence, which shows that it is whole and not "
+            "who made it: its origin is not checked. It is resolved against relationships.products, "
+            "capabilities.requires and packaging.runtime_dependencies, or refused; the manifest and receipt "
+            "record its digest"
         ),
     )
 
@@ -1797,13 +1799,20 @@ def _composition(
     """What the product requires of others and which compiled package provides it; {} for nothing.
 
     *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest. *packages* are
-    their directories.
+    their directories. What each consumed product is to this one stands only here and in no file.
     """
     consumed = manifest.get("consumed_packages") or []
     needs = required_capabilities(topology, consumed, packages)
     return {
         **({"required_capabilities": needs} if needs else {}),
-        **({"consumed_packages": consumed} if consumed else {}),
+        **(
+            {
+                "consumed_packages": consumed,
+                "consumed_products": consumed_products(topology, consumed, packages),
+            }
+            if consumed
+            else {}
+        ),
     }
 
 
