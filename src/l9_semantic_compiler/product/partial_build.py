@@ -85,6 +85,9 @@ def write_partial_build(
     if product is None:
         product = compile_product(**inputs, over_refused_behavior=True)
     topology = product.product_topology_ir["payload"]
+    digests = declared_behavior_documents(topology)
+    if not digests:
+        return None
     schema = behavior_contract_schema(inputs["authority_lock_path"])
     if schema is None:
         return None
@@ -104,7 +107,6 @@ def write_partial_build(
         found.refused or (implementation is not None and implementation.blockers)
     ):
         return None
-    digests = declared_behavior_documents(topology)
     product_ref = str(product.product_manifest["product"]["id"])
     accepted: list[dict[str, Any]] = []
     refused: list[dict[str, Any]] = []

@@ -2,8 +2,8 @@
 
 ## Status
 
-Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, lane CORE-C3, findings RC-2, SCE-2 and CG-3,
-2026-12-31. Two compiler-owned documents; no semantics change and no refusal is weaker.
+Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, lane CORE-C3, findings RC-2, SCE-2, SCE-3
+and CG-3, 2026-12-31. Two compiler-owned documents; no semantics change and no refusal is weaker.
 
 ## Context
 
@@ -13,6 +13,8 @@ Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, lane CORE-C3, findin
 - The code of a complete behavior was written only when the whole node was. One open adapter hid it (SCE-2).
 - `residual_obligations: total 0` counts what the lowering of the workflow leaves open. A service said it with
   ten operations that answer "unavailable", a schedule nobody reads and 15 sections nobody interprets (CG-3).
+- A material unknown that names `node_build` also refused `implementation-build`, so the list of what is still
+  missing was refused as well (SCE-3).
 
 ## Decision
 
@@ -41,6 +43,10 @@ Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, lane CORE-C3, findin
 6. **What a pass reads is observed, not declared.** The report notes the files a command opens
    (`engine/source_reads.py`). The two steps that only take digests, the contract index and the check of the
    declared roots, do not count. A list kept by hand would be wrong with the next change of a pass.
+7. **`implementation-build` asks only for its own stage.** An unknown that blocks `node_build` alone leaves the
+   analysis available. Its report names what the later stages refuse, under `later_stages_refused_by`.
+   `node-build` and `package-build` refuse as before, and neither builds on such an analysis: each judges the
+   ImplementationIR again for every build stage.
 
 ## Consequences
 

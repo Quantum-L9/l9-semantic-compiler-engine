@@ -46,6 +46,7 @@ from .passes.declared_shapes import require_declared_shapes
 from .passes.implementation import (
     IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
     ImplementationAuthority,
+    manifest_gate_failures,
 )
 from .passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from .passes.port_realization import (
@@ -1269,6 +1270,8 @@ def _main(argv, reads):
                 candidate=candidate,
                 # The admitted route lowers from the contract the binding's own rules declare.
                 binding_declared_ir=candidate is None,
+                # An analysis: an unknown that blocks only a later stage does not hide it.
+                stages=frozenset({"implementation_build"}),
             )
             paths = write_implementation_build(built, args.output_dir)
         except SemanticCompilerError as exc:
@@ -1284,6 +1287,10 @@ def _main(argv, reads):
         report["unrealized_declarations"] = _unrealized(
             args, product, built, reads, args.repository_spec
         )
+        later = manifest_gate_failures(product.product_manifest, product.resolved)
+        if later:
+            # Only what blocks a later stage is left here: node-build and package-build refuse it.
+            report["later_stages_refused_by"] = later
         if built.blockers:
             report["blocker_diagnostics"] = list(built.diagnostics)
         if explicit is None:
@@ -1373,16 +1380,21 @@ def _main(argv, reads):
                 product.product_manifest,
                 _binding_authority(inputs["authority_lock"], candidate),
             )
-            _require_command_kind(
-                args.cmd, _section(product.product_manifest, "product").get("kind")
-            )
-            built = compile_implementation(
-                product,
-                authority_lock_path=inputs["authority_lock"],
-                repository_path=inputs["repository_spec"],
-                target_binding=target_binding,
-                candidate=candidate,
-            )
+            kind = _section(product.product_manifest, "product").get("kind")
+            try:
+                built = compile_implementation(
+                    product,
+                    authority_lock_path=inputs["authority_lock"],
+                    repository_path=inputs["repository_spec"],
+                    target_binding=target_binding,
+                    candidate=candidate,
+                )
+            except SemanticCompilerError:
+                # The kind explains a refusal better than the stage does. It is judged only here, because
+                # what a refused node-build reads is recorded (tests/test_sce_gdr_01_baseline.py).
+                _require_command_kind(args.cmd, kind)
+                raise
+            _require_command_kind(args.cmd, kind)
             write_implementation_build(built, out / "implementation")
             report["unresolved"] = [
                 {"obligation_ref": u["obligation_ref"], "result": u["result"]}

@@ -85,6 +85,7 @@ from ..passes.harness_roots import (
     require_declared_for_surface,
 )
 from ..passes.implementation import (
+    BUILD_STAGES,
     COMPILATION_PROFILE,
     IMPLEMENTATION_IR_SCHEMA,
     IMPLEMENTATION_IR_V1_SCHEMA_ARTIFACT,
@@ -4749,6 +4750,7 @@ def compile_implementation(
     target_binding: str,
     candidate: ImplementationV2Candidate | None = None,
     binding_declared_ir: bool = False,
+    stages: frozenset[str] = BUILD_STAGES,
 ) -> ImplementationBuild:
     """Lower *build*'s resolved ProductManifest to a validated ImplementationIR plus its receipt.
 
@@ -4766,6 +4768,9 @@ def compile_implementation(
     With *candidate* (only from ``candidate_implementation_authority`` or
     ``behavior_candidate.candidate_behavior_authority``, each under its named gate), the IR is lowered
     from that authority at an unadmitted revision and its receipt carries the pending-admission label.
+
+    *stages* are the build stages a material unknown of the product must not block. The Stage 14 command
+    names its own alone, because its output is an analysis; every stage that builds on it asks for all.
     """
     require_declared_shapes(
         build.product_topology_ir.get("payload"), build.repository_ir.get("payload")
@@ -4822,6 +4827,7 @@ def compile_implementation(
         repo_root=repo_root,
         compiler_version=SemanticCompiler.version,
         pattern_placements=build.pattern_obligations.get("placements") or (),
+        stages=stages,
     )
     blockers = tuple(realization_blockers(ir))
     selection_blocked = selection_blocks_realization(selection)
