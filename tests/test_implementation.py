@@ -1283,3 +1283,56 @@ def _manifest(**interfaces: Any) -> dict[str, Any]:
 def test_a_provided_capability_nothing_reaches_is_named(manifest, covered):
     found = [e["capability_ref"] for e in capabilities_without_operation(manifest)]
     assert found == ([] if covered else ["x.capability/draft"])
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(
+            "class A:\n    def __init__(self, client):\n        self.read = client.read\n\n"
+            "    def write(self):\n        raise PermissionError('read only')\n",
+            id="an operation given in the constructor",
+        ),
+        pytest.param(
+            "from .real import read_it\n\n\nclass A:\n    read = read_it\n\n"
+            "    def write(self):\n        raise PermissionError\n",
+            id="an operation that is another function",
+        ),
+        pytest.param(
+            "class A:\n    def __init__(self, client):\n        self.client = client\n\n"
+            "    def __getattr__(self, name):\n        return getattr(self.client, name)\n\n"
+            "    def write(self):\n        raise PermissionError\n",
+            id="every other call is passed on",
+        ),
+        pytest.param(
+            "from functools import singledispatch\n\n\n@singledispatch\ndef A(call):\n"
+            "    raise NotImplementedError\n\n\n@A.register\ndef _(call: dict):\n    return call\n",
+            id="the cases are registered beside it",
+        ),
+        pytest.param(
+            f"from .rpc import remote\n\n\n@remote\nclass A:\n{_RAISES}",
+            id="a decorator this pass does not know",
+        ),
+    ],
+)
+def test_code_that_can_answer_is_no_placeholder(tmp_path, source):
+    """Audit of #285 (F285-1). Addendum 4 of ADR-0039: what the source does not decide is accepted as before."""
+    package = tmp_path / "src/pkg"
+    package.mkdir(parents=True)
+    (package / "a.py").write_text(source)
+    assert only_raises("src/pkg/a.py::A", tmp_path) is False
+
+
+def test_a_node_whose_service_passes_calls_on_is_realizable_as_before(tmp_path):
+    """The same through the whole Stage 14: the base of #285 binds this product."""
+    args = _ledger(tmp_path)
+    source = Path(args["repository_path"]).parent / "src/ledger/service.py"
+    source.write_text(
+        "class LedgerService:\n    def __init__(self, store):\n        self.append = store.append\n\n"
+        "    def erase(self):\n        raise PermissionError('a ledger keeps everything')\n"
+    )
+    _, built = _compile(args)
+    assert built.realizable, [
+        (u["obligation_ref"], u["reason"])
+        for u in built.implementation_ir["unresolved"]
+    ]
