@@ -692,6 +692,7 @@ def main(argv=None):
         default=None,
         help="exact Quantum-L9/.github commit of the v2 candidate (requires the gate and --authority-root)",
     )
+    _consumed_package_argument(ib)
     nb = sub.add_parser(
         "node-build",
         help="Stages 13-15: ProductManifest -> ImplementationIR -> Python Gate Node package",
@@ -740,6 +741,7 @@ def main(argv=None):
         help="exact product source revision the birth-ready closure binds",
     )
     _behavior_gate_arguments(nb)
+    _consumed_package_argument(nb)
     kb = sub.add_parser(
         "package-build",
         help="Stages 13-15: ProductManifest -> ImplementationIR v2 -> installable package",
@@ -814,6 +816,10 @@ def main(argv=None):
             "l9.repository-projection/v1 is not admitted, so without this every output is "
             "reported unresolved. Writes nothing extra; never claims admission."
         ),
+    )
+    _consumed_package_argument(
+        rc,
+        help="refused: the repository contracts and documents record nothing of a consumed package",
     )
     bc = sub.add_parser(
         "birth-closure",
@@ -1180,7 +1186,16 @@ def main(argv=None):
         return 0 if b.resolved else 2
     if args.cmd == "implementation-build":
         # A refusal must never leave an earlier run's receipt claiming this directory passed.
-        clear_implementation_build(args.output_dir)
+        if args.consumed_package:
+            out = Path(args.output_dir)
+            forbidden = _claim_output(
+                args, out, {".": lambda: clear_implementation_build(out)}
+            )
+            if forbidden is not None:
+                print(yaml.safe_dump(forbidden, sort_keys=True))
+                return 2
+        else:
+            clear_implementation_build(args.output_dir)
         candidate = None
         topology_inputs = None
         try:
@@ -1213,6 +1228,7 @@ def main(argv=None):
                 contract_catalog_path=args.contract_catalog,
                 authority_root=args.authority_root,
                 topology_inputs=topology_inputs,
+                consumed_packages=args.consumed_package,
             )
             behavior = {
                 "gate": args.pending_admission_gate,
@@ -1269,6 +1285,12 @@ def main(argv=None):
             "realization_blockers": [b["obligation_ref"] for b in built.blockers],
             "files": [str(p) for p in paths],
         }
+        if args.consumed_package:
+            # Only with a package, so every other report is unchanged.
+            report |= _composition(
+                product.product_manifest["provenance"],
+                product.product_topology_ir["payload"],
+            )
         if built.blockers:
             report["blocker_diagnostics"] = list(built.diagnostics)
         if explicit is None:
@@ -1333,6 +1355,10 @@ def main(argv=None):
             return 2
         report: dict = {}
         try:
+            if args.birth_ready:
+                _refuse_consumed_packages(
+                    args, "the conformance closure of a node has no field for one"
+                )
             if args.pending_admission_gate is not None:
                 # Refused before any input is read when the gate value is unknown.
                 behavior_contract_gate(args.pending_admission_gate)
@@ -1354,7 +1380,14 @@ def main(argv=None):
                 authority_lock_path=inputs["authority_lock"],
                 contract_catalog_path=inputs["contract_catalog"],
                 authority_root=args.authority_root,
+                consumed_packages=args.consumed_package,
             )
+            if args.consumed_package:
+                # Only with a package, so every other report is unchanged.
+                report |= _composition(
+                    product.product_manifest["provenance"],
+                    product.product_topology_ir["payload"],
+                )
             write_product_build(product, out / "product")
             target_binding, binding_selection = _target_binding(
                 args.target_binding,
@@ -1551,6 +1584,11 @@ def main(argv=None):
                     "repo-contracts output must not be inside the product source tree",
                     diagnostics={"output_dir": str(out)},
                 )
+            _refuse_consumed_packages(
+                args,
+                "the repository contracts and documents record nothing of one and are the same "
+                "bytes with and without it",
+            )
             if args.pending_admission_gate is not None:
                 # Refused before any input is read when the gate value is unknown.
                 repository_projection_gate(args.pending_admission_gate)
@@ -1675,18 +1713,34 @@ def main(argv=None):
     return 1
 
 
-def _consumed_package_argument(parser: argparse.ArgumentParser) -> None:
+def _consumed_package_argument(
+    parser: argparse.ArgumentParser, *, help: str | None = None
+) -> None:
     parser.add_argument(
         "--consumed-package",
         action="append",
         default=[],
         metavar="DIR",
-        help=(
+        help=help
+        or (
             "a package-build <output-dir>/package of a product this one composes with (repeatable). "
             "It is verified and resolved against relationships.products, capabilities.requires and "
             "packaging.runtime_dependencies, or refused; the manifest and receipt record its digest"
         ),
     )
+
+
+def _refuse_consumed_packages(args: argparse.Namespace, reason: str) -> None:
+    """Refuse the argument, before the path is read, where the output could not name the package."""
+    if args.consumed_package:
+        raise InvalidRequest(
+            f"{args.cmd} cannot use a consumed package here: {reason}",
+            diagnostics={
+                "code": "consumed_package_not_expressible",
+                "field": "--consumed-package",
+                "detail": reason,
+            },
+        )
 
 
 def _composition(manifest: Mapping[str, Any], topology: Mapping[str, Any]) -> dict:
