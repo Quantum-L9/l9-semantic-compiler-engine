@@ -35,11 +35,11 @@
 | [0032](0032-the-conformance-closure-of-a-service.md) | The conformance closure of a service | Proposed |
 | [0033](0033-authority-pin-v3.67.1.md) | Authority pin at Semantic Foundation v3.67.1 | Proposed |
 | [0034](0034-declared-witness-suite.md) | A product declares its witness suite | Proposed |
+| [0043](0043-a-stage-given-to-the-next-command.md) | A later command takes the output of an earlier one from the stage store | Proposed |
 | [0035](0035-profile-status-from-the-ledger.md) | The status of a conformance profile comes from the ledger | Proposed |
 | [0036](0036-declared-port-realizations.md) | An outbound adapter written from a declaration | Accepted |
-| [0037](0037-deploy-files-of-a-service.md) | The deploy files of a service | Proposed |
-| [0039](0039-generated-request-contracts.md) | A generated Gate handler enforces its request contract | Proposed |
-| [0040](0040-partial-output-and-unrealized-declarations.md) | A refused build leaves what is sound, and every build says what it leaves open | Proposed |
-| [0041](0041-generated-local-call-module.md) | The module a conformance case calls is written by the compiler | Proposed |
 | [0042](0042-products-that-do-not-compose-together.md) | Compositions that are refused although each package fits | Proposed |
-| [0043](0043-a-stage-given-to-the-next-command.md) | A later command takes the output of an earlier one from the stage store | Proposed |
+| [0037](0037-deploy-files-of-a-service.md) | The deploy files of a service | Proposed |
+| [0040](0040-partial-output-and-unrealized-declarations.md) | A refused build leaves what is sound, and every build says what it leaves open | Proposed |
+| [0039](0039-generated-request-contracts.md) | A generated Gate handler enforces its request contract | Proposed |
+| [0041](0041-generated-local-call-module.md) | The module a conformance case calls is written by the compiler | Proposed |
