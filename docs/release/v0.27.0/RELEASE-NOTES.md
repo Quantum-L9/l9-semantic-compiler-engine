@@ -27,8 +27,9 @@ reads the declaration.
 | #272 | Outbound adapters written from a declaration: a record store on PostgreSQL, sign-in, and a port without a provider. |
 | #273 | The deploy files of a service, from its `uv.lock` and `deployment` block, which 0.26.0 did not read. |
 | #274 | A function of the product inside a declared store only reads. |
+| #277 | `when` and `otherwise` mean one thing wherever they stand in a store declaration (ADR-0036, amendment). |
 
-#275 runs the acceptance on PostgreSQL in the nightly suite. #271 is a document.
+#275 runs the acceptance on PostgreSQL in the nightly suite. #271, #279 and #282 are documents.
 
 ## 3. What a consumer has to do
 
@@ -69,6 +70,14 @@ A service that declares a store:
    another schema, with a role that is exempt from row security, on a database that does not keep text as UTF-8, or on a
    server that is not PostgreSQL 15 to 19.
 
+No release before this one reads a store declaration, so none that a release accepted is refused or changes its meaning.
+Who generated a store from `main` before #277 runs `port-realize --check` again:
+
+- A column of `set` that says `when` and `otherwise` gets another adapter, because `otherwise` stood there for a missing
+  value only. The file is reported as stale, and `package-build` refuses it until it is generated again.
+- Two declarations that were accepted are refused: a `when` with nothing after it, and a needed column whose `otherwise` can
+  itself have no value.
+
 ## 4. What is not in it
 
 - Changing the schema of a store that holds data.
@@ -80,7 +89,8 @@ A service that declares a store:
 ## 5. Evidence
 
 - The synthetic register service, on PostgreSQL 16: racing writers, connections that die while they commit, another tenant,
-  forged tokens, an issuer that is down (`tests/test_port_realization_postgres.py`). Its image was built and run.
+  forged tokens, an issuer that is down, a counted window that ends and begins again
+  (`tests/test_port_realization_postgres.py`). Its image was built and run.
 - One real service that shares nothing with it: of 43 port operations 33 had no code; 35 need none now, five call one
   function of the product, and three are its adapter to another product. Its witnesses give the same answers on the
   generated store and on ports in memory.

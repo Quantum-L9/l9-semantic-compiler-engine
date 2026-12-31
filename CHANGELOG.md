@@ -18,6 +18,8 @@ Consumer-visible changes:
   - A store with a `credential`: the caller is the verified subject of a signed access token of one configured issuer.
   - `l9.unbound-port/v1`: a port without a provider yet. The service starts, and a call to it is answered as unavailable.
   - `package-build` refuses an adapter whose bytes are not what its declaration generates.
+  - `otherwise` applies when `when` fails, on top of a column of `set` as inside an expression. A column that says
+    `when` and no `otherwise` keeps its value (#277).
 - A field that cannot be declared is a named function of the product. It only reads: it gets copies and single queries
   (#274). The package manifest lists it, and says what the identity of each commit counts within.
 - `birth-closure` writes the Dockerfile and `.l9/deployment.yaml` of a service into its `birth-package/`, by the
