@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 import synthetic_behavior_node as sbn
+import test_birth_closure as tbc
+import test_dependency_realization_seam as seam
 import yaml
 from test_birth_ready import STATE_RUNTIME, _catalog, _declared
 
@@ -475,3 +477,21 @@ def test_an_unknown_of_the_analysis_itself_still_refuses_it(capsys, tmp_path, bl
     code, report = _command(capsys, "implementation-build", root, out)
     assert (code, report["status"]) == (2, "refused")
     assert not (out / "implementation-ir.yaml").exists()
+
+
+def test_cli_why_a_blocker_is_one_is_said_beside_the_frozen_refusal(
+    tmp_path: Path,
+) -> None:
+    """The reason of each blocker is on standard error, what to correct first; the refusal keeps its text."""
+    argv = tbc._cli_args(seam._dependency(), tmp_path / "out")
+    at = argv.index("--target-binding")
+    del argv[at : at + 2]
+    result = tbc._cli(*argv, "--source-revision", "6fa635d")
+    said = result.stderr.splitlines()
+    assert [line.split(": ")[0] for line in said] == [
+        "l9.semantic-compiler.port/semantic-compilation",
+        "semantic.compile",
+    ]
+    assert "implementation_ref" in said[0]
+    refusals = yaml.safe_load(result.stdout)["diagnostics"]["refusals"]
+    assert not any(line.split(": ", 1)[1] in str(refusals) for line in said)

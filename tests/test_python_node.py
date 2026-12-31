@@ -265,6 +265,7 @@ def test_state_node_is_generated_with_bound_behavior(tmp_path):
     assert [g["path"] for g in build.manifest["generated"]] == [
         "src/l9_state_node/__init__.py",
         "src/l9_state_node/composition.py",
+        "src/l9_state_node/py.typed",
     ]
     assert build.manifest["bound"] == [
         {
@@ -895,6 +896,7 @@ def test_cli_node_build_reports_generated_bound_and_unresolved(tmp_path, capsys)
     assert report["generated"] == [
         "src/l9_state_node/__init__.py",
         "src/l9_state_node/composition.py",
+        "src/l9_state_node/py.typed",
     ]
     assert report["bound"] == [
         "l9_state.service.StateService",
