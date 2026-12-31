@@ -679,3 +679,21 @@ def test_cli_explicit_node_binding_for_a_dependency_is_a_typed_refusal(
             "binding_product_kind": "node",
         },
     }
+
+
+def test_cli_why_a_blocker_is_one_is_said_beside_the_frozen_refusal(
+    tmp_path: Path,
+) -> None:
+    """The reason of each blocker is on standard error, what to correct first; the refusal keeps its text."""
+    argv = tbc._cli_args(_dependency(), tmp_path / "out")
+    at = argv.index("--target-binding")
+    del argv[at : at + 2]
+    result = tbc._cli(*argv, "--source-revision", "6fa635d")
+    said = result.stderr.splitlines()
+    assert [line.split(": ")[0] for line in said] == [
+        "l9.semantic-compiler.port/semantic-compilation",
+        "semantic.compile",
+    ]
+    assert "implementation_ref" in said[0]
+    refusals = yaml.safe_load(result.stdout)["diagnostics"]["refusals"]
+    assert not any(line.split(": ", 1)[1] in str(refusals) for line in said)

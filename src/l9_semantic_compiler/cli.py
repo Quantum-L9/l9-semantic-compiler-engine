@@ -1503,6 +1503,9 @@ def main(argv=None):
             )
             written = write_birth_closure(closure, out, product_root=repo_root)
         except SemanticCompilerError as exc:
+            for reason in getattr(exc, "__notes__", ()):
+                # Beside the refusal: its document has a frozen shape for the birth factory.
+                print(reason, file=sys.stderr)
             print(
                 yaml.safe_dump(
                     {
