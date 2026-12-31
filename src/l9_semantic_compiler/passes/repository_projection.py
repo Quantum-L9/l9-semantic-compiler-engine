@@ -164,16 +164,16 @@ def projection_plan(
     realize a ``fully_compiled`` output. *gate* is the pending-admission gate value (checked by
     :func:`repository_projection_gate`) or ``None``. Deterministic: declaration order is kept.
     A block that says ``declared`` and names no output is refused: it is neither declared nor not.
-    A missing key, an empty list and an ``outputs:`` without a value all name none.
+    Only a list with an entry names one: not a missing key, not an empty value, not a wrong type.
     """
     block = repository.get("projection_compilation")
     if (
         isinstance(block, Mapping)
         and block.get("status") == DECLARED
-        and block.get("outputs") in (None, [])
+        and not (isinstance(block.get("outputs"), list) and block["outputs"])
     ):
         raise _malformed(
-            "has status declared and declares no output; name each output, or state that none is declared",
+            "has status declared and declares no output; name each output in the list outputs, or state that none is declared",
             ".outputs",
             reason=DECLARED_WITHOUT_OUTPUT,
         )

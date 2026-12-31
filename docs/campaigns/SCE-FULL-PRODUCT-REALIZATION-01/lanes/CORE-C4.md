@@ -29,9 +29,9 @@ The rule about `undigestible` is unchanged. An author still has to state the out
    refused only the projection block). With and without `--check`, a projection that is declared without an output ends
    with `status: refused` and exit 2, and the report names the field. The documents do not depend on the projection, so
    they are still written or compared; `documents` says `emitted`, `current` or `drift`. Only this contradiction does
-   that: `diagnostics.reason` is `declared_without_output`. No `outputs` key, an empty list and `outputs:` without a value
-   are the same contradiction. Every other projection keeps exit code, status and bytes.
-   No repository gets an exception.
+   that: `diagnostics.reason` is `declared_without_output`. Only a list with an entry declares an output. A missing key, an
+   empty value and a wrong type are the same contradiction (CTO decision SCEF-M37 on audit finding F278-2). Every
+   other projection keeps exit code, status and bytes. No repository gets an exception.
 6. No decision record: nothing here changes meaning, so ADR 0040 is not used.
 
 ## Acceptance

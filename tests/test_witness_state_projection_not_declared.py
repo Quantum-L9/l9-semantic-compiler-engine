@@ -96,6 +96,9 @@ def test_an_explicitly_empty_block_behaves_exactly_as_before():
         pytest.param({"status": "declared"}, id="status-alone"),
         pytest.param({"status": "declared", "outputs": []}, id="no-output"),
         pytest.param({"status": "declared", "outputs": None}, id="no-value"),
+        pytest.param({"status": "declared", "outputs": {}}, id="empty-mapping"),
+        pytest.param({"status": "declared", "outputs": ""}, id="empty-text"),
+        pytest.param({"status": "declared", "outputs": "x"}, id="text"),
         pytest.param(
             {"status": "declared", "target_bindings": ["markdown/v1"]},
             id="only-a-target-binding",
@@ -167,8 +170,14 @@ def _said(report: dict) -> dict:
 
 @pytest.mark.parametrize(
     "block",
-    [{"status": "declared"}, {"status": "declared", "outputs": None}],
-    ids=["no-key", "no-value"],
+    [
+        {"status": "declared"},
+        {"status": "declared", "outputs": None},
+        {"status": "declared", "outputs": {}},
+        {"status": "declared", "outputs": ""},
+        {"status": "declared", "outputs": "x"},
+    ],
+    ids=["no-key", "no-value", "empty-mapping", "empty-text", "text"],
 )
 def test_the_command_refuses_and_still_writes_and_compares_the_documents(
     tmp_path, capsys, block
