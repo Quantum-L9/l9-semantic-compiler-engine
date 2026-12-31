@@ -123,6 +123,23 @@ SEEN = {
         {"record": ["general", "revision"], "otherwise": {"const": 0}},
     ],
 }
+# How often a name was kept in the window that is open. The window goes on while it lasts, and otherwise
+# begins again. Each column is written twice: as it is said, and inside another expression.
+OPEN = {
+    "op": "lt",
+    "args": [
+        {"clock": "now"},
+        {
+            "op": "add",
+            "args": [
+                {"record": ["entry", "began"]},
+                {"setting": "fresh_seconds"},
+            ],
+        },
+    ],
+}
+BEGAN = {"record": ["entry", "began"], "when": OPEN, "otherwise": {"clock": "now"}}
+USED = {"record": ["entry", "used"], "when": OPEN, "otherwise": {"const": 0}}
 STORE: dict[str, Any] = {
     "schema": "l9.record-store/v1",
     "port_ref": REGISTER,
@@ -141,7 +158,13 @@ STORE: dict[str, Any] = {
         "entry": {
             "key": ["name"],
             "counter": "revision",
-            "columns": {"kept_at": {"sort": "int"}, "kept_by": {"sort": "string"}},
+            "columns": {
+                "kept_at": {"sort": "int"},
+                "kept_by": {"sort": "string"},
+                "began": {"sort": "int"},
+                "began_nested": {"sort": "int"},
+                "used": {"sort": "int"},
+            },
         },
         "taken": {"key": ["name"], "once": True, "exclusive": True},
         "ledger": {"counter": "revision", "absent": {"revision": 0}},
@@ -193,6 +216,9 @@ STORE: dict[str, Any] = {
                 "entry": {
                     "kept_at": {"clock": "now"},
                     "kept_by": {"parameter": "request_id"},
+                    "began": BEGAN,
+                    "began_nested": {"op": "add", "args": [BEGAN, {"const": 0}]},
+                    "used": {"op": "add", "args": [USED, {"const": 1}]},
                 },
                 "taken": {},
             },
