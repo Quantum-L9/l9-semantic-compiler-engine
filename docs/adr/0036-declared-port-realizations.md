@@ -109,6 +109,20 @@ and `x`, `otherwise: y` inside. Every other declaration keeps its bytes.
 Evidence: `a_window_that_is_over_begins_again` in `tests/register_probe.py`, on PostgreSQL 16, with the plain and the nested
 spelling side by side in one commit.
 
+## Amendment 2026-12-31, second: what the first one left out, and how the schema is written
+
+**Refused since the one meaning of `when` and `otherwise`.** The amendment above names one declaration that is refused now and
+was not before, a `when` that says nothing. There is a second: a needed column of `set` that says both words, when its `otherwise`
+can itself have no value. Before, such a value was replaced by the old one. Now it would leave a needed column empty, so the
+declaration is refused with `is needed and can be absent`. So "every other declaration keeps its bytes" holds for a declaration
+that does not say both words on top of a column.
+
+**The schema is written with `sys.stdout.write` (RC-4).** A repository that the factory creates has no call of `print`, `eval` or
+`exec` under `src/`, and a generated store had one. `python -m <package>.<module>` writes the same bytes as before.
+
+A product that generated its stores earlier gets two other lines in each: `package-build` refuses the old file until
+`port-realize` wrote it again. The digest of the database schema does not change, so a store that holds data still starts.
+
 ## Consequences
 
 - The generated store needs `psycopg[binary,pool]`, and sign-in `PyJWT>=2.12` and `cryptography`. The product
