@@ -36,6 +36,8 @@ REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE = (
 PLAN_SCHEMA = "l9.semantic-compiler.repository-projection-plan/v1"
 # The ``status`` that claims a declared projection; it is a contradiction beside no output.
 DECLARED = "declared"
+# ``diagnostics.reason`` of that contradiction; other malformed outputs share its ``field``.
+DECLARED_WITHOUT_OUTPUT = "declared_without_output"
 FULLY_COMPILED = "fully_compiled"
 AUTHORED_SHELL = "authored_shell_with_compiled_regions"
 CALCULUS_NOT_ADMITTED = "projection_calculus_not_admitted"
@@ -77,10 +79,20 @@ def compiler_local_bindings() -> frozenset[str]:
     )
 
 
-def _malformed(message: str, field: str) -> InvalidSpec:
+def _malformed(message: str, field: str, **facts: str) -> InvalidSpec:
     return InvalidSpec(
         f"RepositorySpec projection_compilation {message}",
-        diagnostics={"field": f"projection_compilation{field}"},
+        diagnostics={"field": f"projection_compilation{field}", **facts},
+    )
+
+
+def declared_without_output(plan: Mapping[str, Any]) -> bool:
+    """Whether *plan* is the refusal of a projection that is declared and names no output."""
+    diagnostics = plan.get("diagnostics")
+    return (
+        plan.get("status") == "refused"
+        and isinstance(diagnostics, Mapping)
+        and diagnostics.get("reason") == DECLARED_WITHOUT_OUTPUT
     )
 
 
@@ -162,6 +174,7 @@ def projection_plan(
         raise _malformed(
             "has status declared and declares no output; name each output, or state that none is declared",
             ".outputs",
+            reason=DECLARED_WITHOUT_OUTPUT,
         )
     if (
         isinstance(block, Mapping)

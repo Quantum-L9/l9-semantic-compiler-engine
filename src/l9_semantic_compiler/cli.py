@@ -62,6 +62,7 @@ from .passes.projection import (
 )
 from .passes.repository_projection import (
     REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE,
+    declared_without_output,
     repository_projection_gate,
 )
 from .passes.topology_inputs import (
@@ -357,6 +358,20 @@ def _refusal(exc: SemanticCompilerError) -> dict:
         "typed_failure": exc.typed_ref,
         "message": str(exc),
         "diagnostics": exc.diagnostics,
+    }
+
+
+def _projection_refusal(projection: Mapping[str, Any], documents: str) -> dict:
+    """The head of a ``repo-contracts`` report whose projection is declared without an output.
+
+    *documents* is what became of the documents that do not depend on the projection.
+    """
+    return {
+        "status": "refused",
+        "typed_failure": InvalidSpec(projection["message"]).typed_ref,
+        "message": projection["message"],
+        "diagnostics": dict(projection["diagnostics"]),
+        "documents": documents,
     }
 
 
@@ -767,6 +782,8 @@ def main(argv=None):
             "<output-dir>/.l9/repo-contracts.json and the compiled root documents "
             "<output-dir>/{README.md,AGENTS.md,llm.txt,ARCHITECTURE.md} (ADR-0005). With --check, "
             "write nothing: recompile and report every file whose bytes differ (exit 1 on drift). "
+            "A projection_compilation that is declared without an output is refused (exit 2); the "
+            "documents do not depend on it and are still written or compared. "
             "Product source is read, never written (ADR-0004)."
         ),
     )
@@ -1578,37 +1595,34 @@ def main(argv=None):
                 )
             )
             return 2
+        # RC-7: the documents do not depend on the projection, so they are compared or written;
+        # the command still refuses, because the RepositorySpec contradicts itself.
+        refused = declared_without_output(contracts.projection)
         if args.check:
-            print(
-                yaml.safe_dump(
-                    {
-                        "status": "drift" if drift else "current",
-                        "files": sorted(
-                            a.relative_path for a in contracts.plan.artifacts
-                        ),
-                        "drift": drift,
-                    },
-                    sort_keys=True,
-                )
-            )
-            return 1 if drift else 0
-        print(
-            yaml.safe_dump(
-                {
-                    "status": "emitted",
-                    "product_resolved": product.resolved,
-                    "files": sorted(a.relative_path for a in contracts.plan.artifacts),
-                    "rewritten": rewritten,
-                    "unknowns": [
-                        {"field": u["field"], "blocks": u["blocks"]}
-                        for u in contracts.unknowns
-                    ],
-                    "projection": contracts.projection,
-                },
-                sort_keys=True,
-            )
-        )
-        return 0
+            compared = "drift" if drift else "current"
+            report = {
+                "status": compared,
+                "files": sorted(a.relative_path for a in contracts.plan.artifacts),
+                "drift": drift,
+            }
+            if refused:
+                report |= _projection_refusal(contracts.projection, compared)
+            print(yaml.safe_dump(report, sort_keys=True))
+            return 2 if refused else 1 if drift else 0
+        report = {
+            "status": "emitted",
+            "product_resolved": product.resolved,
+            "files": sorted(a.relative_path for a in contracts.plan.artifacts),
+            "rewritten": rewritten,
+            "unknowns": [
+                {"field": u["field"], "blocks": u["blocks"]} for u in contracts.unknowns
+            ],
+            "projection": contracts.projection,
+        }
+        if refused:
+            report |= _projection_refusal(contracts.projection, "emitted")
+        print(yaml.safe_dump(report, sort_keys=True))
+        return 2 if refused else 0
     if args.cmd == "product-lock":
         try:
             lock = generate_product_lock(
