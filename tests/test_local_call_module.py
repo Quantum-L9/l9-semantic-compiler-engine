@@ -302,3 +302,26 @@ def test_a_contract_that_changed_after_the_topology_is_refused_not_left_out(
     said = yaml.safe_load(capsys.readouterr().out)
     assert code == 2 and said["typed_failure"].endswith("/REVISION_MISMATCH")
     assert not product.file.exists()
+
+
+@pytest.mark.parametrize("extra", [(), ("--check",)])
+@pytest.mark.parametrize("member", ["unresolved", "inputs", "ports"])
+def test_a_contract_that_lacks_a_member_is_refused_and_named(
+    product, capsys, member, extra
+):
+    """Audit F284-1. Exit 1 would say that the module is not current, and a traceback says neither."""
+    del product.behaviors["recheck"][member]
+    code, said = _run(product, capsys, *extra)
+    assert (code, said["status"]) == (2, "refused")
+    assert "recheck" in str(said)
+    assert not product.file.exists()
+
+
+def test_a_folder_that_leads_out_of_the_product_is_refused(product, capsys, tmp_path):
+    outside = tmp_path.parent / f"{tmp_path.name}-outside"
+    outside.mkdir()
+    product.file.parent.parent.mkdir(parents=True)
+    product.file.parent.symlink_to(outside, target_is_directory=True)
+    code, said = _run(product, capsys)
+    assert code == 2 and "outside the product" in said["message"]
+    assert list(outside.iterdir()) == []
