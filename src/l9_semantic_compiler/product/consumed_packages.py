@@ -15,6 +15,10 @@ the consumer declares                           the provider's package manifest 
 its own authority revision                      the same revision, admitted
 ==============================================  ================================================
 
+Packages that each fit can still not fit together (docs/adr/0042). Three such compositions are refused: two
+packages under one import name, two builds of one package below the product, and two packages that provide one
+required contract while no declaration says which one is meant.
+
 The result is one record per package. It carries the digest of the provider's manifest, which attests
 every generated file, so a provider that changes in any byte changes its consumer's manifest.
 """
@@ -27,11 +31,13 @@ from typing import Any
 
 from ..engine.canonical import digest
 from ..engine.errors import (
+    AmbiguousSemantics,
     RevisionMismatch,
     SemanticCompilerError,
     UnresolvedReference,
     UnsatisfiedPrecondition,
 )
+from ..passes.adapter_composition import COMPOSITION
 
 _EXACT = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*==\s*([^\s;,*]+)\s*")
 
@@ -179,6 +185,158 @@ def _resolved(
     }
 
 
+def needs_another_package(provider: str, need: Mapping[str, Any]) -> dict[str, str]:
+    """The refusal of a consumed package that was compiled against a package this product does not consume."""
+    return {
+        "stage": "package",
+        "code": "consumed_package_needs_another_package",
+        "field": f"--consumed-package {provider}",
+        "detail": f"it was compiled against {need['product_ref']} at {need['manifest_digest']}, and "
+        "this product does not consume that package under the same record",
+    }
+
+
+def _one_import_name_each(records: Sequence[Mapping[str, Any]]) -> None:
+    """Which of two modules runs under one name depends on the order of the path."""
+    held: dict[str, str] = {}
+    for record in records:
+        name, provider = record["import_package"], record["product_ref"]
+        other = held.setdefault(name, provider)
+        if other != provider:
+            raise UnsatisfiedPrecondition(
+                f"{other} and {provider} are both imported as {name}",
+                diagnostics={
+                    "problem": "two_packages_have_one_import_name",
+                    "import_package": name,
+                    "product_refs": [other, provider],
+                },
+            )
+
+
+def _one_build_each(
+    packages: Sequence[Mapping[str, Any]], records: Sequence[Mapping[str, Any]]
+) -> None:
+    """Every branch below the product was compiled against the same build of a package they share.
+
+    Read from what the given manifests record, so a package that is not given at all is no refusal here: the
+    closure needs it and says so.
+    """
+    # product_ref -> manifest digest -> (its version, who brought it)
+    builds: dict[str, dict[str, tuple[str, list[str]]]] = {}
+
+    def brought(record: Mapping[str, Any], by: str) -> None:
+        held = builds.setdefault(record["product_ref"], {})
+        version = record["distribution"]["version"]
+        held.setdefault(record["manifest_digest"], (version, []))[1].append(by)
+
+    needs = [
+        (package["product_ref"], need)
+        for package in packages
+        for need in package.get("consumed_packages") or []
+    ]
+    for record in records:
+        brought(record, "--consumed-package")
+    for provider, need in needs:
+        brought(need, provider)
+    given = {record["product_ref"]: record["manifest_digest"] for record in records}
+    for shared, held in sorted(builds.items()):
+        if len(held) == 1:
+            continue
+        found = [
+            {"manifest_digest": key, "version": version, "brought_by": by}
+            for key, (version, by) in sorted(held.items())
+        ]
+        told = "; ".join(
+            f"{b['manifest_digest']} ({b['version']}) by {', '.join(b['brought_by'])}"
+            for b in found
+        )
+        raise RevisionMismatch(
+            f"{shared} is composed in {len(found)} builds: {told}",
+            diagnostics={
+                "problem": "one_package_is_composed_in_two_builds",
+                "product_ref": shared,
+                "builds": found,
+                "refusals": [
+                    needs_another_package(provider, need)
+                    for provider, need in needs
+                    if need["product_ref"] == shared
+                    and need["manifest_digest"] != given.get(shared)
+                ],
+            },
+        )
+
+
+def _composed_providers(
+    topology: Mapping[str, Any],
+    capability: str,
+    offers: Mapping[str, Mapping[str, str]],
+) -> set[str] | None:
+    """The products the outbound adapters name for *capability*; None when they leave a contract of it open.
+
+    *offers* is product -> contract -> surface. An adapter names a product only in its ``composition``. One that
+    states the capability or its contract and has no composition is the product's own source, and what that calls
+    is declared nowhere.
+    """
+    contracts = {contract for held in offers.values() for contract in held}
+    named: dict[str, set[str]] = {contract: set() for contract in contracts}
+    ports = {p.get("port_ref"): p for p in _entries(topology, "ports", "outbound")}
+    for adapter in _entries(topology, "adapters", "outbound"):
+        composition = adapter.get(COMPOSITION)
+        if composition is None:
+            port = ports.get(adapter.get("realizes_port") or adapter.get("port_ref"))
+            for entry in (adapter, port or {}):
+                stated = entry.get("contract_refs")
+                if entry.get("capability_ref") == capability or (
+                    isinstance(stated, list) and contracts.intersection(stated)
+                ):
+                    return None
+            continue
+        if not isinstance(composition, Mapping):
+            return None
+        held = offers.get(str(composition.get("product_ref")), {})
+        operations = composition.get("operations")
+        surfaces = {
+            operation.get("surface")
+            for operation in (operations if isinstance(operations, list) else [])
+            if isinstance(operation, Mapping)
+        }
+        for contract, surface in held.items():
+            if surface in surfaces:
+                named[contract].add(str(composition["product_ref"]))
+    return set().union(*named.values()) if all(named.values()) else None
+
+
+def _provider(
+    topology: Mapping[str, Any], capability: Any, consumed: Sequence[Mapping[str, Any]]
+) -> str | None:
+    """The one product that provides *capability*, or None; refused when several do and none is meant."""
+    offers = {
+        record["product_ref"]: {
+            s["contract_ref"]: s["surface"] for s in held["surfaces"]
+        }
+        for record in consumed
+        for held in record["capabilities"]
+        if held["capability_ref"] == capability
+    }
+    if len(offers) < 2:
+        return next(iter(offers), None)
+    named = _composed_providers(topology, capability, offers) or set()
+    if len(named) == 1:
+        return named.pop()
+    products = sorted(offers)
+    contracts = sorted({contract for held in offers.values() for contract in held})
+    raise AmbiguousSemantics(
+        f"{' and '.join(products)} each provide {', '.join(contracts)}, and nothing the product declares says "
+        "which one is meant",
+        diagnostics={
+            "problem": "two_packages_provide_one_contract",
+            "capability_ref": capability,
+            "contract_refs": contracts,
+            "product_refs": products,
+        },
+    )
+
+
 def resolve_consumed_packages(
     packages: Iterable[Mapping[str, Any]],
     *,
@@ -186,27 +344,32 @@ def resolve_consumed_packages(
     repository: Mapping[str, Any],
     authority_revision: Any,
 ) -> list[dict[str, Any]]:
-    """One record per verified package manifest, in product order; refuses the first that does not fit."""
-    records = sorted(
-        (_resolved(p, topology, repository, authority_revision) for p in packages),
-        key=lambda record: record["product_ref"],
-    )
+    """One record per verified package manifest, in product order; refuses the first that does not fit.
+
+    The order *packages* are given in decides nothing, a refusal included.
+    """
+    packages = sorted(packages, key=lambda p: (str(p["product_ref"]), digest(p)))
+    records = [_resolved(p, topology, repository, authority_revision) for p in packages]
     names = [record["product_ref"] for record in records]
     for name in names:
         if names.count(name) > 1:
             raise _refuse(UnsatisfiedPrecondition, "package_is_given_twice", name)
+    _one_import_name_each(records)
+    _one_build_each(packages, records)
+    required_capabilities(topology, records)
     return records
 
 
 def required_capabilities(
     topology: Mapping[str, Any], consumed: Sequence[Mapping[str, Any]]
 ) -> list[dict[str, Any]]:
-    """Every required capability with the package that provides it, or ``None``: never assumed."""
-    providers = {
-        capability["capability_ref"]: record["product_ref"]
-        for record in consumed
-        for capability in record["capabilities"]
-    }
+    """Every required capability with the package that provides it, or ``None``: never assumed.
+
+    Two packages that provide one are told apart by what the product declares, never by their order.
+    """
     requires = (topology.get("capabilities") or {}).get("requires") or []
     refs = [e.get("capability_ref") if isinstance(e, dict) else e for e in requires]
-    return [{"capability_ref": r, "provided_by": providers.get(r)} for r in refs]
+    return [
+        {"capability_ref": r, "provided_by": _provider(topology, r, consumed)}
+        for r in refs
+    ]

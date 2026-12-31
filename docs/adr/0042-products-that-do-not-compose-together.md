@@ -1,0 +1,60 @@
+# ADR-0042: Three compositions that are refused although each package fits
+
+## Status
+
+Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 2026-12-31, the three defects of COMPOSITION-CENSUS.md. It extends
+[ADR-0023](0023-compiled-packages-as-inputs.md). [ADR-0025](0025-closure-v3-consumed-packages-and-admitted-authority.md), point 3,
+is unchanged: a required capability that no given package provides is reported and not refused.
+
+## Context
+
+`resolve_consumed_packages` judged each given package alone against what the product declares. Three compositions passed in which every
+package fits and the set does not. In each of them the order of the packages or of the import path decided what the product got.
+
+## Decision
+
+The checks stand in `resolve_consumed_packages`, so `product-build`, `package-build` and `birth-closure` refuse alike, before
+anything is written. Each names the products in its message. The packages are judged in the order of their names, so the order in which
+they are given decides neither the verdict nor a byte.
+
+1. **One import name twice** (`two_packages_have_one_import_name`): refused.
+2. **One package in two builds** (`one_package_is_composed_in_two_builds`): refused, with every digest and version and who brought it, the
+   command or the package that was compiled against it. It is read from `consumed_packages` in the manifests of the given packages. The
+   refusals of the closure are in the same report, in their own form.
+3. **Two providers of one required contract** (`two_packages_provide_one_contract`): refused, unless a declaration says which one is
+   meant.
+
+**When the compiler can tell.** In the pinned topology schema one declaration names a product for a call: `composition` of an outbound
+adapter. `capabilities.requires` names no product, and `relationships.products` no capability. So a provider is meant when, for every
+contested contract, compositions name that one product and no other. An outbound adapter without a composition that states the contract
+or the capability, itself or through its port, keeps the question open: it is source of the product, and what it calls is declared
+nowhere. Such source is not read to find out.
+
+## Rejected
+
+| Alternative | Why not |
+| --- | --- |
+| Report every provider | `provided_by` holds one product, and it would still not say which one the code calls. |
+| Read the imports of the product's own source | A guess about code in place of a declaration. |
+| Refuse two providers always | A composition names one, and the generated adapter calls exactly that one. |
+| Refuse a shared package that nobody gave | Nothing disagrees yet. The closure needs it and says so. |
+
+## Consequences
+
+- A dependency has no field that says which of two providers it means, because its adapters are its own source. It needs two
+  capabilities, or one provider. A field for it is a question for Quantum-L9/.github.
+- Two products may offer one contract under two capabilities. Each requirement names its own, so nothing is open.
+- A product that composes both providers, each through its own adapter, is refused too: the report has room for one.
+
+## Limits
+
+- A disagreement below a package that is not given is not visible: a manifest records what its package was compiled against, and not
+  what that was compiled against. The closure refuses it, because it needs every one of them.
+- A package that has two surfaces under one contract is recorded with one of them. A composition of the other one does not count here, so
+  the case is refused.
+- An adapter that calls a provider and states neither its contract nor its capability is not seen.
+
+## Evidence
+
+`tests/test_recursive_composition.py`, section "what fits alone and not together", and the two tests about a composition that names one
+of two providers.

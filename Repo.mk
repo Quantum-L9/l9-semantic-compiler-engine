@@ -156,7 +156,7 @@ REPO_TEST_SLOW += tests/test_python_dependency_package_install.py
 REPO_TEST_SLOW += tests/test_python_node.py
 # Expense, 11.9 s: end-to-end product: sealed structural closure over compile_node output.
 REPO_TEST_SLOW += tests/test_realization_closure.py
-# Expense, 65 s: chains and a shared dependency of compiled packages, each layer built through the CLI.
+# Expense, 120 s: chains and a shared dependency of compiled packages, each layer built through the CLI.
 REPO_TEST_SLOW += tests/test_recursive_composition.py
 # Expense, 12.8 s: rehearsal suite: conformance rehearsal on published l9-state candidates.
 REPO_TEST_SLOW += tests/test_rehearsal_state.py
