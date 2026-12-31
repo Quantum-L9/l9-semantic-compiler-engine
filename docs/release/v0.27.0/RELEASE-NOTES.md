@@ -25,22 +25,49 @@ reads the declaration.
 | Pull request | Change |
 |---|---|
 | #272 | Outbound adapters written from a declaration: a record store on PostgreSQL, sign-in, and a port without a provider. |
-| #273 | The deploy files of a service. |
+| #273 | The deploy files of a service, from its `uv.lock` and `deployment` block, which 0.26.0 did not read. |
 | #274 | A function of the product inside a declared store only reads. |
 
 #275 runs the acceptance on PostgreSQL in the nightly suite. #271 is a document.
 
 ## 3. What a consumer has to do
 
-Nothing, if it declares no port realization. Its manifest digests are new, because every artifact embeds the compiler
-version. A service gets one more line in its generated runtime, which logs a failed start.
+A product that is no service, and declares no port realization, has nothing to do. Its manifest digests are new, because
+every artifact embeds the compiler version.
+
+A service gets two more lines in its generated runtime, an import and the call that logs a failed start. When it has no
+generated adapter, the empty `GENERATED_ADAPTERS` of its service module also gets a type.
+
+`birth-closure` now reads the `uv.lock` beside the RepositorySpec of a service, and its `deployment` block. 0.26.0 ignored
+both. What is missing there is a typed Unknown, and the closure is written without the deploy file it blocks. What is there
+and cannot be used is refused: the command exits 2 and writes nothing, the conformance closure included. So a service that
+0.26.0 built can be refused. Three cases, and what to do about each:
+
+| Refused | What to do |
+|---|---|
+| "a locked package has a source this binding cannot pin": a `directory`, `path` or `url` source in `uv.lock` | take the package from an index, or from git, and lock again |
+| "the lock holds a package more than once": one package locked in two versions, for two interpreters or platforms | narrow `requires-python` or the requirements until one version is left, and lock again |
+| "deployment.environment values a variable no node_runtime object consumes" | delete the variable, or let an object of `node_runtime` take it with `env` |
+
+These are not all. By the same rule it refuses:
+
+- a `uv.lock` that is stale against the declared requirements, is not readable, is of another lock version than 1, does not
+  hold the service as its own project, or holds a package without a sha256 hash;
+- a `deployment` block of another schema than `l9.node-deployment/v1`, with a field that schema does not have, with a value
+  of the wrong form, or with a value for a secret variable.
+
+The report says what is wrong and where. The lock is read when the service declares `node_runtime`, requires `uvicorn` and
+allows Python 3.12, which the image has. A service that cannot correct its lock yet, and does not need the Dockerfile, gets its
+closure as before when no `uv.lock` stands beside its RepositorySpec.
 
 A service that declares a store:
 
 1. runs `port-realize` and commits what it writes, and `port-realize --check` afterwards;
-2. declares `psycopg[binary,pool]` and, for sign-in, `PyJWT` and `cryptography`;
+2. declares `psycopg[binary,pool]>=3.2` and, for sign-in, `PyJWT>=2.12` and `cryptography`. An older PyJWT accepts a token
+   with a `crit` header it does not know;
 3. creates the schema as its owner role from what `python -m <package>.<module>` prints. The service refuses to start on
-   another schema, or with a role that is exempt from row security.
+   another schema, with a role that is exempt from row security, on a database that does not keep text as UTF-8, or on a
+   server that is not PostgreSQL 15 to 19.
 
 ## 4. What is not in it
 
@@ -61,7 +88,10 @@ A service that declares a store:
 
 ## 6. Compatibility
 
-This is a minor release. It adds a command, declarations and generated files. It refuses nothing that 0.26.0 built.
+This is a minor release. It adds a command, declarations and generated files.
+
+`birth-closure` refuses a service that 0.26.0 built when its `uv.lock` or its `deployment` block cannot be used (section 3).
+`package-build` does not read either, and builds it as before.
 
 ## 7. Version restamp
 
