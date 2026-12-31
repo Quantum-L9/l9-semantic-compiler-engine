@@ -32,7 +32,10 @@ they are given decides neither the verdict nor a byte.
 adapter. `capabilities.requires` names no product, and `relationships.products` no capability. So a provider is meant when, for every
 contested contract, compositions name that one product and no other. Contested are the contracts of every entry of
 `capabilities.requires` that names the capability. A composition names a surface, and the manifest of the package says which contract
-that surface has, also when several surfaces have one contract and the `consumed_packages` record keeps only one of them. An outbound adapter without a composition that states the contract
+that surface has, also when several surfaces have one contract and the `consumed_packages` record keeps only one of them.
+The report of a build reads the same manifests, from the directories it was given, when two packages provide one capability. From records
+alone a composed surface that no record keeps still names its product, and what that leaves open is refused. Nothing is kept between two
+calls. An outbound adapter without a composition that states the contract
 or the capability, itself or through its port, keeps the question open: it is source of the product, and what it calls is declared
 nowhere. Such source is not read to find out.
 

@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from ..engine.canonical import digest
@@ -37,7 +39,10 @@ from ..engine.errors import (
     UnresolvedReference,
     UnsatisfiedPrecondition,
 )
+from ..engine.loader import load_document
 from ..passes.adapter_composition import COMPOSITION
+
+_MANIFEST = "evidence/artifact-manifest.yaml"
 
 _EXACT = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*==\s*([^\s;,*]+)\s*")
 
@@ -277,19 +282,41 @@ def _one_build_each(
         )
 
 
-# What each package offers, by the digest of its manifest: surface -> (capability, contract). A record keeps one
-# surface for each contract and its form is fixed, so a report made from records finds the others here. The digest
-# names the manifest, so an entry is never about another package.
-_OFFERED: dict[str, dict[str, tuple[str, str]]] = {}
+# surface -> (capability, contract)
+Offer = Mapping[str, tuple[str, str]]
 
 
-def _offered(record: Mapping[str, Any]) -> dict[str, tuple[str, str]]:
-    """Every surface of the package of *record*; of one this process never resolved, those the record keeps."""
-    return _OFFERED.get(record["manifest_digest"]) or {
+@dataclass(frozen=True)
+class _Claimant:
+    """A product that provides a capability, and the surfaces of its package.
+
+    A record keeps one surface for each contract, so *surfaces* are all of them only when the manifest was given.
+    """
+
+    surfaces: Offer
+    complete: bool
+
+
+def _offers(packages: Iterable[Mapping[str, Any]]) -> dict[str, Offer]:
+    """What each package offers, by the digest a record names its manifest with."""
+    return {
+        digest(package): {
+            s["id"]: (s["capability_ref"], s["contract_ref"])
+            for s in package["emission"]["public_programmatic_surfaces"]
+        }
+        for package in packages
+    }
+
+
+def _claimant(record: Mapping[str, Any], offers: Mapping[str, Offer]) -> _Claimant:
+    if (offer := offers.get(record["manifest_digest"])) is not None:
+        return _Claimant(offer, True)
+    kept = {
         surface["surface"]: (held["capability_ref"], surface["contract_ref"])
         for held in record["capabilities"]
         for surface in held["surfaces"]
     }
+    return _Claimant(kept, False)
 
 
 def _texts(value: Any) -> set[str]:
@@ -302,13 +329,13 @@ def _composed_providers(
     topology: Mapping[str, Any],
     capability: str,
     contracts: set[str],
-    claimants: Mapping[str, Mapping[str, tuple[str, str]]],
+    claimants: Mapping[str, _Claimant],
 ) -> set[str]:
     """The products the outbound adapters name for *capability*; none when they leave one of *contracts* open.
 
-    *claimants* is product -> what its package offers. An adapter names a product only in its ``composition``. One
-    that states the capability or its contract and has no composition is the product's own source, and what that
-    calls is declared nowhere.
+    An adapter names a product only in its ``composition``. One that states the capability or its contract and has no
+    composition is the product's own source, and what that calls is declared nowhere. A composed surface that a
+    record does not keep still names its product: which contract it has is unknown, so it counts for each of them.
     """
     named: dict[str, set[str]] = {contract: set() for contract in contracts}
     ports = _entries(topology, "ports", "outbound")
@@ -325,30 +352,36 @@ def _composed_providers(
         if not isinstance(composition, Mapping):
             return set()
         product = str(composition.get("product_ref"))
+        if (claimant := claimants.get(product)) is None:
+            continue
         operations = composition.get("operations")
         for operation in operations if isinstance(operations, list) else []:
             surface = (
                 operation.get("surface") if isinstance(operation, Mapping) else None
             )
-            offered, contract = claimants.get(product, {}).get(
-                str(surface), (None, None)
-            )
-            if offered == capability and contract in named:
+            offered, contract = claimant.surfaces.get(str(surface), (None, None))
+            if offered is None and not claimant.complete:
+                for products in named.values():
+                    products.add(product)
+            elif offered == capability and contract in named:
                 named[contract].add(product)
     return set().union(*named.values()) if all(named.values()) else set()
 
 
 def _provider(
-    topology: Mapping[str, Any], capability: Any, consumed: Sequence[Mapping[str, Any]]
+    topology: Mapping[str, Any],
+    capability: Any,
+    consumed: Sequence[Mapping[str, Any]],
+    offers: Mapping[str, Offer],
 ) -> str | None:
     """The one product that provides *capability*, or None; refused when several do and none is meant."""
-    claimants: dict[str, dict[str, tuple[str, str]]] = {}
+    claimants: dict[str, _Claimant] = {}
     # Of every entry that requires the capability: each package offers all of them, or it was refused.
     required: set[str] = set()
     for record in consumed:
         for held in record["capabilities"]:
             if held["capability_ref"] == capability:
-                claimants[record["product_ref"]] = _offered(record)
+                claimants[record["product_ref"]] = _claimant(record, offers)
                 required.update(s["contract_ref"] for s in held["surfaces"])
     if len(claimants) < 2:
         return next(iter(claimants), None)
@@ -385,27 +418,46 @@ def resolve_consumed_packages(
     for name in names:
         if names.count(name) > 1:
             raise _refuse(UnsatisfiedPrecondition, "package_is_given_twice", name)
-    for package, record in zip(packages, records, strict=True):
-        _OFFERED[record["manifest_digest"]] = {
-            s["id"]: (s["capability_ref"], s["contract_ref"])
-            for s in package["emission"]["public_programmatic_surfaces"]
-        }
     _one_name_each(records)
     _one_build_each(packages, records)
-    required_capabilities(topology, records)
+    _provided(topology, records, _offers(packages))
     return records
 
 
-def required_capabilities(
-    topology: Mapping[str, Any], consumed: Sequence[Mapping[str, Any]]
+def _provided(
+    topology: Mapping[str, Any],
+    consumed: Sequence[Mapping[str, Any]],
+    offers: Mapping[str, Offer],
 ) -> list[dict[str, Any]]:
-    """Every required capability with the package that provides it, or ``None``: never assumed.
-
-    Two packages that provide one are told apart by what the product declares, never by their order.
-    """
     requires = (topology.get("capabilities") or {}).get("requires") or []
     refs = [e.get("capability_ref") if isinstance(e, dict) else e for e in requires]
     return [
-        {"capability_ref": r, "provided_by": _provider(topology, r, consumed)}
+        {
+            "capability_ref": r,
+            "provided_by": _provider(topology, r, consumed, offers),
+        }
         for r in refs
     ]
+
+
+def _contested(consumed: Sequence[Mapping[str, Any]]) -> bool:
+    held = [{c["capability_ref"] for c in r["capabilities"]} for r in consumed]
+    return sum(map(len, held)) > len(set().union(*held))
+
+
+def required_capabilities(
+    topology: Mapping[str, Any],
+    consumed: Sequence[Mapping[str, Any]],
+    packages: Iterable[Any] = (),
+) -> list[dict[str, Any]]:
+    """Every required capability with the package that provides it, or ``None``: never assumed.
+
+    Two packages that provide one are told apart by what the product declares, never by their order. *packages* are
+    the directories the *consumed* records are of; they are read only when two provide one capability. Without them
+    the records alone answer, and what they leave open is refused.
+    """
+    manifests = []
+    if _contested(consumed):
+        files = [Path(p) / _MANIFEST for p in packages]
+        manifests = [load_document(f).document for f in files if f.is_file()]
+    return _provided(topology, consumed, _offers(manifests))
