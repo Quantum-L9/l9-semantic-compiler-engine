@@ -2,7 +2,7 @@
 
 Brief-SHA256: fa4ccd8b63d38da3b53bf2bdbf0826a08b128d1f34e3552382d0742e13e3c365
 
-Third part of work package C7B, finding RC-10. Stacked on #286 (`2a69b09`). The choice between the two ways to hand
+Third part of work package C7B, finding RC-10. Base: `faf6f01`. The choice between the two ways to hand
 the package over, and its reason, is [ADR-0043](../../../adr/0043-a-stage-given-to-the-next-command.md).
 
 `package-build --stage-store DIR` records the package with everything it was made from.
@@ -18,7 +18,7 @@ All tests are in `tests/test_stage_handover.py`.
 
   | Predecessor | `problem` |
   |---|---|
-  | edited, coordinates edited, cut short, not YAML | `predecessor_damaged` |
+  | edited, coordinates edited, cut short, not YAML; or whole, and not the package its evidence attests | `predecessor_damaged` |
   | of another product | `predecessor_of_another_product` |
   | from changed source: own module, own adapter, contract, new module, new directory; from a changed declaration | `predecessor_stale`, which names the file |
   | of another authority revision (v3.67.0, with which the product builds on its own) | `predecessor_stale` |
@@ -46,19 +46,20 @@ their result from the store.
 
 | Product | Closure | Source | All | Stages, s | Command, s |
 |---|---|---|---|---|---|
-| dependency | from source | 229 | 308 | 0.279 | 1.39 |
-| | from the record | 230 | 312 | 0.041 | 1.15 |
-| dependency with 300 more modules | from source | 4,729 | 4,808 | 0.284 | 1.68 |
-| | from the record | 5,030 | 5,112 | 0.075 | 1.46 |
-| composed dependency | from source | 258 | 356 | 0.299 | 1.45 |
-| | from the record | 242 | 343 | 0.043 | 1.20 |
-| composed service | from source | 250 | 355 | 0.295 | 1.42 |
-| | from the record | 221 | 328 | 0.045 | 1.18 |
+| dependency | from source | 229 | 310 | 0.290 | 1.43 |
+| | from the record | 230 | 314 | 0.042 | 1.15 |
+| dependency with 300 more modules | from source | 4,729 | 4,810 | 0.308 | 1.96 |
+| | from the record | 5,030 | 5,114 | 0.079 | 1.53 |
+| composed dependency | from source | 263 | 366 | 0.321 | 1.54 |
+| | from the record | 242 | 348 | 0.050 | 1.30 |
+| composed service | from source | 264 | 374 | 0.334 | 1.71 |
+| | from the record | 221 | 333 | 0.049 | 1.25 |
 
-- The two stages take a quarter to a seventh of the time. The command is 13 to 17 percent faster.
-- **Fewer files are not opened.** To know that the record fits, every source file is read for its digest. For a product with
-  many modules the closure opens more than before.
-- Recording adds 0.08 to 0.16 seconds to `package-build`, so the pair of commands gains 0.06 to 0.17 seconds here.
+- The two stages take a quarter to a seventh of the time. The closure is 16 to 27 percent faster. An earlier run of the
+  same script gave 13 to 17 percent, so take the direction from it and not the figure.
+- **Fewer files are not opened in general.** To know that the record fits, every source file is read for its digest. For
+  a product with many modules the closure opens more than before.
+- Recording adds 0.08 to 0.27 seconds to `package-build`. The two commands together gain 0.02 to 0.19 seconds here.
 - Most of a closure is the product model, which is compiled again, and the documents. The gain of a real product was not
   measured (no real product is compiled in this campaign's code lanes).
 
@@ -71,3 +72,9 @@ their result from the store.
 3. **`repo-contracts`** starts from source, with and without a store.
 4. **Nodes and sites.** `node-build` makes the implementation and the node again in its closure.
 5. Outside this lane's paths: the last row of section 4 of the census still says that no command takes a predecessor.
+
+## From the audit of #286
+
+Four guards of the partial output had no test that noticed when they were removed: a listing that is a link, a listing whose
+paths are no text, clearing that fails, and a file in the place of the `behavior` folder. They have one now, in
+`tests/test_partial_obstacles.py`, and each fails without its guard.
