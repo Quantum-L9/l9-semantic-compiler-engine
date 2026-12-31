@@ -11,6 +11,7 @@ it, in ``docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/COMPOSITION-CENSUS.md``.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import itertools
 import json
@@ -844,6 +845,84 @@ def test_source_of_the_product_that_may_call_either_leaves_it_open(
     report = _refused(graph, product, pricing, ("package-build",))
     assert report["diagnostics"]["problem"] == "two_packages_provide_one_contract"
     assert report["diagnostics"]["product_refs"] == [TWIN, shs.PROVIDER]
+
+
+@pytest.fixture(scope="module")
+def pricing_with_two_surfaces(graph) -> list[Path]:
+    """The two pricing products, each with a second surface under the one contract."""
+    ref = "example.behavior/reprice@1"
+    (carried,) = shs._composition_base()["packages"]
+    (document,) = carried["documents"].values()
+    second = json.loads(json.dumps(document))
+    second["contract"]["ref"], second["operation"]["ref"] = ref, "reprice"
+
+    def built(topology: sdp.Edit, repository: sdp.Edit) -> Path:
+        root = graph.fresh("pricing-two")
+        file = root / "behavior/reprice.yaml"
+
+        def declares(t: dict[str, Any]) -> None:
+            topology(t)
+            surfaces = t["interfaces"]["public_programmatic_surfaces"]
+            surfaces.append(
+                {**surfaces[0], "id": "reprice", "behavior_contract_ref": ref}
+            )
+            digest_of = f"sha256:{hashlib.sha256(file.read_bytes()).hexdigest()}"
+            t["contracts"]["behavior"].append({"ref": ref, "digest": digest_of})
+
+        def locates(r: dict[str, Any]) -> None:
+            repository(r)
+            domain = r["source_surfaces"]["authoritative"]["domain"]
+            (own,) = [e for e in domain if "behavior/order.yaml" in str(e)]
+            own = json.loads(json.dumps(own).replace("/order.yaml", "/reprice.yaml"))
+            domain.append({**own, "coordinate": ref})
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            shs.write_service(
+                root,
+                graph.authority,
+                document=document,
+                edit_topology=declares,
+                edit_repository=locates,
+                more_source=lambda _: shs._dump(file, second),
+            )
+        product = sdp.Product(root, "", "example/pricing", None)
+        code, report, out = graph.command("package-build", product, [])
+        assert code == 0, report
+        return out / "package"
+
+    return [
+        built(shs._provides, shs._provider_repository),
+        built(_twin, _twin_repository),
+    ]
+
+
+@pytest.mark.parametrize("meant", [shs.PROVIDER, TWIN])
+def test_a_composition_of_either_surface_of_a_contract_says_which_is_meant(
+    graph, pricing_with_two_surfaces, meant
+):
+    """Audit of #287 (F287-1): the composition names the product, and its surface is under the contract."""
+
+    def names(t: dict[str, Any]) -> None:
+        t["adapters"]["outbound"][1]["composition"]["product_ref"] = meant
+
+    product = _service_over_both(graph, names)
+    code, report, _ = graph.command("package-build", product, pricing_with_two_surfaces)
+    assert code == 0, report["message"]
+    assert report["required_capabilities"] == [
+        {"capability_ref": shs.PROVIDED, "provided_by": meant}
+    ]
+
+
+def test_a_malformed_contract_list_is_refused_and_not_a_crash(graph, pricing):
+    """Audit of #287 (F287-2): one provider or two, the command answers with a report."""
+
+    def malformed(t: dict[str, Any]) -> None:
+        t["adapters"]["outbound"][0]["contract_refs"] = [{"ref": shs.QUOTE}]
+
+    product = _service_over_both(graph, malformed)
+    code, report, out = graph.command("package-build", product, pricing)
+    assert code == 2 and report["message"]
+    assert _no_output(out)
 
 
 # ── a binding that generates no adapter ──────────────────────────────────────
