@@ -154,18 +154,18 @@ def _declared_path(declared: Any, repository: Mapping[str, Any]) -> tuple[str, s
             f"{FIELD} names a path outside the product", path=declared["path"]
         )
     packaging = _section(repository, "packaging", "packaging")
-    if not isinstance(packaging.get("import_package"), str):
-        raise _refuse(f"{FIELD} needs packaging.import_package")
+    package = packaging.get("import_package")
+    if not isinstance(package, str) or not all(map(_is_identifier, package.split("."))):
+        raise _refuse(f"{FIELD} needs packaging.import_package, the name of a package")
     build = _section(packaging, "build_system", "packaging.build_system")
     packages = build.get("packages") or []
     if not isinstance(packages, list) or not all(isinstance(p, str) for p in packages):
         raise _refuse("packaging.build_system.packages is not a list of names")
-    layout = {
-        "package_dir": _section(
-            build, "package_dir", "packaging.build_system.package_dir"
-        ),
-        "packages": packages,
-    }
+    where = "packaging.build_system.package_dir"
+    package_dir = _section(build, "package_dir", where)
+    if not all(isinstance(v, str) for entry in package_dir.items() for v in entry):
+        raise _refuse(f"{where} does not map names to directories", at=where)
+    layout = {"package_dir": package_dir, "packages": packages}
     module = layout_module(str(path), layout)
     if module is None or path.name == "__init__.py":
         raise _refuse(

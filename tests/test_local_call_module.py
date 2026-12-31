@@ -393,7 +393,11 @@ def test_a_surface_entry_that_is_none_is_refused(product, capsys, name, extra):
         ("repository-spec", ("packaging",), "x"),
         ("repository-spec", ("packaging", "build_system"), "x"),
         ("repository-spec", ("packaging", "build_system", "package_dir"), "x"),
+        ("repository-spec", ("packaging", "build_system", "package_dir"), {"": 1}),
+        ("repository-spec", ("packaging", "build_system", "package_dir"), {"": None}),
+        ("repository-spec", ("packaging", "build_system", "package_dir"), {1: "src"}),
         ("repository-spec", ("packaging", "build_system", "packages"), [1]),
+        ("repository-spec", ("packaging", "import_package"), "no-name"),
     ],
 )
 def test_a_section_of_another_shape_is_refused(product, capsys, file, at, value):
