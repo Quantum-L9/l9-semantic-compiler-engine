@@ -81,7 +81,7 @@ Two things bound the depth of *generated* composition, and both are law, not def
 | Rebuild in order | The change arrives through both branches. The caller chooses the order; the compiler rebuilds nothing by itself | `T: a_rebuild_in_order…` | supported, by hand |
 | Unrelated build | The same bytes from another folder and commit | `T: the_same_inputs_give_the_same_bytes_elsewhere` | supported |
 | Missing transitive package | Closure refused and the package named. `package-build` accepts it | `T: a_closure_needs_the_very_package…`, OBS-3 | supported in the closure; **defect 3** before it |
-| Missing direct package | Built and closed, reported with `provided_by: null` | `T: a_missing_direct_package…`, OBS-4 | supported as decided (ADR-0025, point 3); see limit 5 |
+| Missing direct package | Built and closed, reported with `provided_by: null` | `T: a_missing_direct_package…`, OBS-4 | supported as decided (ADR-0025, point 3); see section 7 |
 | Tampered artifact, missing or stray file | Refused before anything is written | `T: a_damaged_package…` | supported |
 | Stale manifest | Refused, also when the evidence is whole and of another build | `T: the_evidence_of_another_build…` | supported |
 | Incompatible version or contract | Refused with the problem named | `T: a_package_that_does_not_fit…` | supported |
@@ -96,20 +96,27 @@ Two things bound the depth of *generated* composition, and both are law, not def
 | Partial output, unavailable provider | Not run: C3 owns partial output | | unproven |
 | Stage given a verified, tampered or foreign predecessor of its own product | No command takes one | section 1 | unsupported (RC-10) |
 
-## 5. Defects and limits
+## 5. Defects
 
-None is corrected here. Owner of 1 to 3: this repository, `product/consumed_packages.py` and its callers.
+Reproduced and not corrected here. Owner: this repository, `product/consumed_packages.py` and its callers. They are the first
+work of C7B.
 
-1. **Two providers of one contract.** `required_capabilities` keeps the last record per capability, so a product can be reported
-   as provided by one it never calls. It should be refused as ambiguous, or both should be named.
-2. **One import name twice.** `_bind_consumed` compares a consumed name with the product's own packages and not with the other
-   consumed ones. Which module runs then depends on the order of the path.
-3. **`package-build` accepts packages that do not belong together** (a branch built against another build of the shared one). Only
-   the closure says so, one stage later, and a consumer that builds no closure never hears it.
-4. **A service can be consumed as an import package** (OBS-5). Its law says it is used at an endpoint; no admitted rule says whether
-   its package may be used in process. Authority-bound: Quantum-L9/.github decides, then the compiler can check.
-5. **A closure can be written for a product that cannot run**, when the package its code calls was not given (OBS-4). This is the
-   recorded decision; the report says it, the closure does not.
-6. **Verification shows integrity, not origin** (OBS-6). A package whose rule was edited and whose digests were all written again
-   is accepted. It has another digest, so everything already built on the true one refuses it. To tell a forged package from a
-   compiled one needs a signature or a rebuild; neither exists. Unproven, not claimed anywhere.
+1. **Two providers of one contract** (OBS-1). `required_capabilities` keeps the last record per capability, so a product can be
+   reported as provided by one it never calls.
+2. **One import name twice** (OBS-2). `_bind_consumed` compares a consumed name with the product's own packages and not with the
+   other consumed ones. Which module runs then depends on the order of the path.
+3. **A shared package at two versions** (OBS-3). `package-build` accepts a branch that was built against another build of the
+   package given beside it. Only the closure refuses it, one stage later, and a consumer that builds no closure never hears it.
+
+## 6. Open questions for Quantum-L9/.github
+
+1. **May the package of a service be consumed in process?** It is accepted today (OBS-5). The law of the kind says that a service is
+   used at an endpoint it operates, and no admitted rule says anything about its package.
+2. **Does a consumed package have to prove where it comes from?** Verification shows integrity and not origin (OBS-6): a package
+   whose rule was edited and whose digests were all written again is accepted. It has another digest, so everything
+   already built on the true one refuses it.
+
+## 7. A recorded decision to know
+
+A closure can be written for a product that cannot run, when the package its code calls was not given (OBS-4). ADR-0025, point 3,
+decided that it is reported and not refused. The report says it; the closure does not.

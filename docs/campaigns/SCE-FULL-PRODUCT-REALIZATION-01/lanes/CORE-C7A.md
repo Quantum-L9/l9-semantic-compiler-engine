@@ -21,5 +21,7 @@ It changes no compiler source. The result is [COMPOSITION-CENSUS.md](../COMPOSIT
 2. **Defects are printed, not tested.** `tests/composition_observations.py` shows each one. A test would have to expect the wrong
    answer.
 3. **The runs with l9-conformance 0.5.1 were made by hand** and are not part of the tests, which need no other checkout.
+4. **One entry in `Repo.mk`.** The guard of the required check wants every test module in the fast selection or, with a reason, in
+   `REPO_TEST_SLOW`. The CTO added that file to the write paths for this entry only (SCEF-M19).
 
 Not run: Engagement-Bot and Advertising-Bot, as nothing that builds them changed since they were measured.
