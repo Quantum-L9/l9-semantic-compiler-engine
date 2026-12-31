@@ -18,7 +18,7 @@ One document holds every open request of this compiler to `Quantum-L9/.github`:
 | --- | --- |
 | AC-1 | The table below |
 | AC-2 | 39 quotations compared by a script with the files at `d00784301547a2e3fd97ff2fbb36b22093d7deff`, those of `binding_catalog.yaml` within the binding they name: all found. The 13 quoted files have the same bytes on Foundation `main` `5d390a219ad8abec7e9824e110fc28b5094cc183` |
-| AC-3 | "What the compiler already assumes without saying so" in the document: three defects, D1 to D3, each with its owner |
+| AC-3 | "What the compiler already assumes without saying so" in the document: two defects, D1 and D2, each with its owner, and one that #286 repaired |
 | AC-4 | Sources are this repository and `Quantum-L9/.github`, both public. All examples are synthetic. No product is named |
 
 | Source | Where it is now |
@@ -37,6 +37,6 @@ document because it is to hold every one.
 
 ## To know
 
-- **R6 rests on a pull request that is not merged** (#287), and D3 on another (#286). The document says so with the date.
+- **R6 rests on a pull request that is not merged** (#287). The document says so with the date.
 - The order in the document is a judgment about waiting work. No products were counted.
 - No code was changed. No test was run, because no test reads these files.

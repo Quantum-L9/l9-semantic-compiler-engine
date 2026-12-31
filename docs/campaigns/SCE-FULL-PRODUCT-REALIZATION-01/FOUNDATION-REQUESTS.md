@@ -6,7 +6,7 @@ For `Quantum-L9/.github`. Collected on 2026-12-31. Nothing here is filed, and no
 | --- | --- |
 | Quoted revision | `Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff` (v3.67.1), the one this compiler pins |
 | Foundation `main` that day | `5d390a219ad8abec7e9824e110fc28b5094cc183` (v3.68.2). Every file quoted here has the same bytes there |
-| This compiler | `6d608715ce47f0f699733c3571c9d7c348aa5819` |
+| This compiler | `faf6f01b7ce419b07911355f93e0e5f987f6bce7` |
 
 **How to read a quotation.** `file`, place: "text". The file is under `semantics/` unless a path is given. Line breaks are not kept.
 
@@ -164,7 +164,8 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   # Not valid: `labels: [customer]` where the input is not released as a label, or `counts: refused orders`.
   ```
 
-- **Until then.** The block is copied into the product model and nothing is generated from it. See D3.
+- **Until then.** The block is copied into the product model and nothing is generated from it. The build commands list it under
+  `unread_sections` (ADR-0040).
 - **Waits for it.** Measures and correlation of every service. Each product writes them, or has none.
 
 ## R5. A witness that is code
@@ -232,7 +233,7 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   Then every required name is read, no forbidden one is, and a name that is read is required or optional.
 - **Example.** Valid: `required: [ORDER_DATABASE]`, and the entrypoint takes `ORDER_DATABASE`. Not valid: `forbidden: [ORDER_DEBUG]`, and an
   object of the entrypoint takes `ORDER_DEBUG`.
-- **Until then.** The lists are copied and never compared. See D3.
+- **Until then.** The lists are copied and never compared. The build commands list the block under `unread_sections` (ADR-0040).
 - **Waits for it.** One check. The process itself already refuses to start without a declared value.
 
 ## R8. The request contract of a surface
@@ -373,7 +374,9 @@ A request must not hide such a case. These are defects of this repository, whate
 | --- | --- | --- |
 | D1 | The package of a service is consumed in process like any other, and no report names the kind of what was consumed (R11, OBS-5) | this repository, `product/consumed_packages.py` |
 | D2 | The help of `--consumed-package` says that a package "is verified". It does not say that this shows integrity and not origin (R12, OBS-6) | this repository, `cli.py` |
-| D3 | No report says that `observability` and `configuration` are declared and nothing realizes them (R4, R7; finding CG-3) | this repository; pull request #286 reports both under `unread_sections` and is not merged on this day |
+
+A third was repaired on this day by #286: until then no report said that `observability` and `configuration` are declared and nothing
+realizes them (R4, R7).
 
 Two readings are assumed and said: the scope of an identity (R10, in the package manifest and ADR-0036) and the required port (R14, in
 ADR-0012).
