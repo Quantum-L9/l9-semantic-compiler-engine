@@ -786,7 +786,11 @@ def pricing(graph) -> list[Path]:
     return packages
 
 
-def _service_over_both(graph: Graph, edit: Callable[[dict[str, Any]], None]) -> Any:
+def _service_over_both(
+    graph: Graph,
+    edit: Callable[[dict[str, Any]], None],
+    behavior: Callable[[dict[str, Any]], None] | None = None,
+) -> Any:
     def topology(t: dict[str, Any]) -> None:
         shs.composes(t)
         t["relationships"]["products"].append(
@@ -801,7 +805,11 @@ def _service_over_both(graph: Graph, edit: Callable[[dict[str, Any]], None]) -> 
     root = graph.fresh("service")
     with contextlib.redirect_stdout(io.StringIO()):
         shs.write_service(
-            root, graph.authority, edit_topology=topology, edit_repository=repository
+            root,
+            graph.authority,
+            edit_behavior=behavior,
+            edit_topology=topology,
+            edit_repository=repository,
         )
     return sdp.Product(root, "", "example/order-service", None)
 
@@ -990,77 +998,97 @@ def test_a_malformed_contract_list_is_refused_and_not_a_crash(graph, pricing):
 
 
 BIDS = "example.contract/bid@1"
+BIDDING = "example.capability/bidding"
+
+
+def _pricing_with(
+    graph: Graph,
+    provides: Callable[[dict[str, Any]], None],
+    locates: Callable[[dict[str, Any]], None],
+    *surfaces: tuple[str, str],
+) -> Path:
+    """The package of a pricing product with more surfaces, (id, capability), all under the bid contract."""
+    (carried,) = shs._composition_base()["packages"]
+    (document,) = carried["documents"].values()
+    root = graph.fresh("pricing-and-bids")
+
+    def ref(surface: str) -> str:
+        return f"example.behavior/{surface}@1"
+
+    def topology(t: dict[str, Any]) -> None:
+        provides(t)
+        first = t["interfaces"]["public_programmatic_surfaces"][0]
+        t["contracts"]["public"].append(BIDS)
+        for surface, capability in surfaces:
+            raw = (root / f"behavior/{surface}.yaml").read_bytes()
+            t["contracts"]["behavior"].append(
+                {
+                    "ref": ref(surface),
+                    "digest": f"sha256:{hashlib.sha256(raw).hexdigest()}",
+                }
+            )
+            t["interfaces"]["public_programmatic_surfaces"].append(
+                {
+                    **first,
+                    "id": surface,
+                    "capability_ref": capability,
+                    "contract_ref": BIDS,
+                    "behavior_contract_ref": ref(surface),
+                }
+            )
+        (offered,), (port,) = t["capabilities"]["provides"], t["ports"]["inbound"]
+        if {c for _, c in surfaces} == {shs.PROVIDED}:
+            offered["contract_refs"].append(BIDS)
+            port["contract_refs"].append(BIDS)
+        else:
+            other = {"capability_ref": BIDDING, "contract_refs": [BIDS]}
+            t["capabilities"]["provides"].append(other)
+            t["ports"]["inbound"].append({"port_ref": "example.port/bids", **other})
+
+    def repository(r: dict[str, Any]) -> None:
+        locates(r)
+        domain = r["source_surfaces"]["authoritative"]["domain"]
+        quote = next(e for e in domain if e.get("coordinate") == shs.QUOTE)
+        own = next(e for e in domain if e["path"] == "behavior/order.yaml")
+        domain.append({**quote, "coordinate": BIDS, "path": "contracts/bid.yaml"})
+        domain += [
+            {**own, "coordinate": ref(s), "path": f"behavior/{s}.yaml"}
+            for s, _ in surfaces
+        ]
+
+    def files(at: Path) -> None:
+        shs._dump(at / "contracts/bid.yaml", {"id": BIDS, "statement": "Synthetic."})
+        for surface, _ in surfaces:
+            more = copy.deepcopy(document)
+            more["contract"]["ref"] = ref(surface)
+            more["operation"].update(
+                ref=surface, request_contract_ref=BIDS, result_contract_ref=BIDS
+            )
+            shs._dump(at / f"behavior/{surface}.yaml", more)
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        shs.write_service(
+            root,
+            graph.authority,
+            document=document,
+            edit_topology=topology,
+            edit_repository=repository,
+            more_source=files,
+        )
+    product = sdp.Product(root, "", "example/pricing", None)
+    code, report, out = graph.command("package-build", product, [])
+    assert code == 0, report
+    return out / "package"
 
 
 @pytest.fixture(scope="module")
 def pricing_under_two_contracts(graph) -> list[Path]:
     """The two pricing products, each with a second surface under a second contract of the one capability."""
-    (carried,) = shs._composition_base()["packages"]
-    (document,) = carried["documents"].values()
-    second = copy.deepcopy(document)
-    ref = second["contract"]["ref"] = "example.behavior/bid@1"
-    second["operation"].update(
-        ref="bid", request_contract_ref=BIDS, result_contract_ref=BIDS
-    )
-    packages = []
-    for provides, locates in (
-        (shs._provides, shs._provider_repository),
-        (_twin, _twin_repository),
-    ):
-        root = graph.fresh("pricing-two-contracts")
-
-        def topology(t: dict[str, Any], provides=provides, root=root) -> None:
-            provides(t)
-            surfaces = t["interfaces"]["public_programmatic_surfaces"]
-            surfaces.append(
-                {
-                    **surfaces[0],
-                    "id": "bid",
-                    "contract_ref": BIDS,
-                    "behavior_contract_ref": ref,
-                }
-            )
-            raw = (root / "behavior/bid.yaml").read_bytes()
-            t["contracts"]["behavior"].append(
-                {"ref": ref, "digest": f"sha256:{hashlib.sha256(raw).hexdigest()}"}
-            )
-            t["contracts"]["public"].append(BIDS)
-            for holder in (t["capabilities"]["provides"][0], t["ports"]["inbound"][0]):
-                holder["contract_refs"].append(BIDS)
-
-        def repository(r: dict[str, Any], locates=locates) -> None:
-            locates(r)
-            domain = r["source_surfaces"]["authoritative"]["domain"]
-            quote = next(e for e in domain if e.get("coordinate") == shs.QUOTE)
-            (own,) = [e for e in domain if "behavior/order.yaml" in str(e)]
-            domain += [
-                {**quote, "coordinate": BIDS, "path": "contracts/bid.yaml"},
-                {
-                    **json.loads(json.dumps(own).replace("/order.yaml", "/bid.yaml")),
-                    "coordinate": ref,
-                },
-            ]
-
-        def files(at: Path) -> None:
-            shs._dump(at / "behavior/bid.yaml", second)
-            shs._dump(
-                at / "contracts/bid.yaml", {"id": BIDS, "statement": "Synthetic."}
-            )
-
-        with contextlib.redirect_stdout(io.StringIO()):
-            shs.write_service(
-                root,
-                graph.authority,
-                document=document,
-                edit_topology=topology,
-                edit_repository=repository,
-                more_source=files,
-            )
-        product = sdp.Product(root, "", "example/pricing", None)
-        code, report, out = graph.command("package-build", product, [])
-        assert code == 0, report
-        packages.append(out / "package")
-    return packages
+    second = ("bid", shs.PROVIDED)
+    return [
+        _pricing_with(graph, shs._provides, shs._provider_repository, second),
+        _pricing_with(graph, _twin, _twin_repository, second),
+    ]
 
 
 @pytest.mark.parametrize("entries", [1, 2])
@@ -1086,6 +1114,61 @@ def test_a_composition_of_one_contract_leaves_the_other_one_open(
         "contract_refs": [BIDS, shs.QUOTE],
         "product_refs": [TWIN, shs.PROVIDER],
     }
+
+
+def test_every_report_of_an_accepted_build_reads_what_the_packages_offer(
+    graph, pricing_with_two_surfaces
+):
+    """Both composed surfaces are ones the records do not keep, so the records alone leave the provider open.
+
+    ``unrealized_declarations`` asks for the providers too, and a sound build was refused in its own report.
+    """
+    twin = _pricing_with(
+        graph, _twin, _twin_repository, ("offer", BIDDING), ("tender", BIDDING)
+    )
+    given = [pricing_with_two_surfaces[0], twin]
+    port = "example.port/bidding"
+
+    def asks_both(document: dict[str, Any]) -> None:
+        (second,) = [p for p in document["ports"] if p["port_ref"] == shs.PRICING_PORT]
+        document["ports"].append({**copy.deepcopy(second), "port_ref": port})
+        (read,) = [
+            s for s in document["steps"] if s.get("read", {}).get("name") == "price"
+        ]
+        bid = copy.deepcopy(read)
+        bid["read"].update(name="bid", port_ref=port)
+        document["steps"].append(bid)
+
+    def names(t: dict[str, Any]) -> None:
+        t["capabilities"]["requires"].append(
+            {"capability_ref": BIDDING, "contract_refs": [BIDS]}
+        )
+        t["ports"]["outbound"].append(
+            {"port_ref": port, "contract_refs": [shs.PRICING]}
+        )
+        adapter = copy.deepcopy(t["adapters"]["outbound"][1])
+        adapter.update(adapter_ref="example.adapter/bidding", realizes_port=port)
+        adapter["composition"]["product_ref"] = TWIN
+        adapter["composition"]["operations"][0]["surface"] = "offer"
+        t["adapters"]["outbound"].append(adapter)
+
+    product = _service_over_both(graph, names, asks_both)
+    provided = [
+        {"capability_ref": shs.PROVIDED, "provided_by": shs.PROVIDER},
+        {"capability_ref": BIDDING, "provided_by": TWIN},
+    ]
+    for order in (given, given[::-1]):
+        code, report, out = graph.command("package-build", product, order)
+        assert code == 0, report
+        assert report["required_capabilities"] == provided
+        gaps = report["unrealized_declarations"]["provider_gaps"]
+        assert gaps["computed"] and not [
+            g for g in gaps["entries"] if g["kind"] == "capability"
+        ]
+    # What the packages decided, the records alone do not.
+    topology = yaml.safe_load((product.root / "product-topology.yaml").read_text())
+    with pytest.raises(SemanticCompilerError):
+        consumed_packages.required_capabilities(topology, report["consumed_packages"])
 
 
 # ── a binding that generates no adapter ──────────────────────────────────────

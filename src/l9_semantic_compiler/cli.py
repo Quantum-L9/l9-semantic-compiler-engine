@@ -1802,7 +1802,10 @@ def _unrealized(
         residuals=built.residuals,
         realizations=realizations,
         capabilities=required_capabilities(
-            topology, provenance.get("consumed_packages") or []
+            topology,
+            provenance.get("consumed_packages") or [],
+            # A command without the argument consumes none.
+            getattr(args, "consumed_package", ()),
         ),
     )
 

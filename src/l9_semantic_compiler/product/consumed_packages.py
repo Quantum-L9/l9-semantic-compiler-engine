@@ -452,9 +452,11 @@ def required_capabilities(
 ) -> list[dict[str, Any]]:
     """Every required capability with the package that provides it, or ``None``: never assumed.
 
-    Two packages that provide one are told apart by what the product declares, never by their order. *packages* are
-    the directories the *consumed* records are of; they are read only when two provide one capability. Without them
-    the records alone answer, and what they leave open is refused.
+    *consumed* are the records of an accepted build of *topology*: :func:`resolve_consumed_packages` judged them, and
+    nothing is judged again here. Two packages that provide one capability are told apart by what the product
+    declares, never by their order. *packages* are the directories the records are of; they are read only then.
+    Without them the records alone answer: a composed surface that no record keeps names its product, which holds
+    because the build was accepted, and what is still open is refused.
     """
     manifests = []
     if _contested(consumed):
