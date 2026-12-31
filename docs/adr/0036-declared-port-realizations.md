@@ -6,6 +6,8 @@ Accepted for this compiler. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 20
 candidate (`.github#514`, closed): it needs no admission. RepositorySpec leaves every field beyond its six to the compiler,
 the adapter stays bound product source, and only this compiler reads the declaration. So every record of it says
 `compiler_owned`. It goes back to the Foundation with a second reader, a second provider, or a second real product.
+A product counts when its own repository holds a store declaration that is merged there and compiles. A specimen, a fixture,
+a witness or a candidate that is not merged does not (decided 2026-12-31, SCEF-M59).
 
 ## Context
 

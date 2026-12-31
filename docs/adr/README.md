@@ -41,3 +41,4 @@
 | [0037](0037-deploy-files-of-a-service.md) | The deploy files of a service | Proposed |
 | [0040](0040-partial-output-and-unrealized-declarations.md) | A refused build leaves what is sound, and every build says what it leaves open | Proposed |
 | [0039](0039-generated-request-contracts.md) | A generated Gate handler enforces its request contract | Proposed |
+| [0041](0041-generated-local-call-module.md) | The module a conformance case calls is written by the compiler | Proposed |

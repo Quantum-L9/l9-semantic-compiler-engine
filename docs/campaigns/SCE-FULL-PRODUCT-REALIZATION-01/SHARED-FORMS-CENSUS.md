@@ -139,8 +139,9 @@ request).
 **Today.** `passes/local_call_table.py` takes `local_call_surfaces: {<surface id>: <module>:<callable>}` from the fixture document of the
 product and infers no link (ADR-0014, decision 4). So the product writes the module the entry names.
 
-**Realizable now.** For a surface whose behavior reads the request only, the module is determined: one function for each surface
-that passes `request` and returns `value`. It can be written like the adapters of ADR-0036: bound product source, written by a
+**Realizable now.** For a surface whose behavior reads the request only, the call is determined: one function for each surface
+that passes `request`. The form of the answer is not: `value` alone, or the outcome beside it. ADR-0041 decides for
+`{"outcome": ..., "value": ...}`, because two outcomes can have the same value. The module can be written like the adapters of ADR-0036: bound product source, written by a
 command, checked for being current, and named by the product in `local_call_surfaces`. The link stays declared.
 
 A surface that reads a context or calls a port is not determined. Its module chooses test doubles, and that is the product's.

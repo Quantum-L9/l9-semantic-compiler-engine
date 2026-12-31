@@ -117,6 +117,8 @@ REPO_TEST_SLOW += tests/test_consumed_packages.py
 REPO_TEST_SLOW += tests/test_admitted_behavior_route.py
 # Expense, 10 s: a synthetic HTTP service compiled once per case, imported and asked; its boundary and its fixed HTTP side are in tests/test_http_service_runtime.py.
 REPO_TEST_SLOW += tests/test_http_service_package.py
+# Expense, 10 s: closes a synthetic dependency twice; one more test runs the external l9-conformance runner (L9_CONFORMANCE_PYTHON). The module that is written is tested in tests/test_local_call_module.py.
+REPO_TEST_SLOW += tests/test_local_call_module_closure.py
 # External runtime: a synthetic service with declared adapters on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 25 s when provisioned. The declarations themselves are in tests/test_port_realization.py.
 REPO_TEST_SLOW += tests/test_port_realization_postgres.py
 # Expense, 2.1 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
@@ -295,6 +297,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_json_schema_2_candidate.py \
 		tests/test_law_ir_document.py \
 		tests/test_law_ir_solver_oracle.py \
+		tests/test_local_call_module.py \
 		tests/test_mi_activation_i1_local_sat.py \
 		tests/test_mi_activation_lane_a.py \
 		tests/test_mic_d_enf_stage_enforcement.py \
