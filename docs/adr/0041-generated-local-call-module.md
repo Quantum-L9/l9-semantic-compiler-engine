@@ -25,6 +25,10 @@ reads the declaration, and the file is the product's own bound source, as in ADR
    contract is not authoritative, or its id cannot be a function here. The others are written. No test double is generated.
 3. **A behavior contract that cannot be read is refused**, for example after it changed without its digest. Leaving its surface out
    would make a function disappear without a reason.
+   The same holds for a contract that lacks a member the command reads (`contract.status`, `unresolved`, `inputs`, `ports`) or gives it
+   another shape, for a public surface that is no mapping with an id of its own, and for a specification file that is not there. Each
+   ends with exit 2 and names what is wrong, never with exit 1. The product build judges the whole contract against the schema its lock
+   pins; this command reads no lock and judges only the members it reads.
 4. **`--check` writes nothing and exits 1** when the file is not what the documents generate. It names the surfaces the file lacks
    and the functions that belong to no surface any more. A file that was not generated is refused by both, and never replaced.
 5. **The link stays declared.** The command prints what a product can name in `local_call_surfaces`. It does not write it, and nothing

@@ -26,7 +26,11 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from ..engine.canonical import atomic_write_if_changed_bytes
-from ..engine.errors import InvalidSpec, OutputPathForbidden
+from ..engine.errors import (
+    InvalidSpec,
+    OutputPathForbidden,
+    StructuralValidationFailed,
+)
 from .behavior_contract import (
     content_supports_generable,
     declared_behavior_documents,
@@ -74,6 +78,67 @@ def _refuse(message: str, **diagnostics: Any) -> InvalidSpec:
     return InvalidSpec(message, diagnostics={"field": FIELD, **diagnostics})
 
 
+def _section(document: Mapping[str, Any], name: str, where: str) -> Mapping[str, Any]:
+    """A section of a specification: an empty one when it is not stated, refused when it is no mapping."""
+    value = document.get(name)
+    if value is not None and not isinstance(value, Mapping):
+        raise _refuse(f"{where} is not a mapping", at=where)
+    return value or {}
+
+
+def _surfaces(topology: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The public surfaces, each a mapping with an id that no other one has."""
+    where = "interfaces.public_programmatic_surfaces"
+    entries = _section(topology, "interfaces", "interfaces").get(
+        "public_programmatic_surfaces"
+    )
+    if entries is not None and not isinstance(entries, list):
+        raise _refuse(f"{where} is not a list", at=where)
+    seen: set[str] = set()
+    for index, entry in enumerate(entries or []):
+        at = f"{where}[{index}]"
+        name = entry.get("id") if isinstance(entry, Mapping) else None
+        if not isinstance(name, str) or not name.strip():
+            raise _refuse(f"{at} is not a mapping with an id", at=at)
+        if name in seen:
+            raise _refuse(f"{at} repeats the id {name}", at=at, surface=name)
+        seen.add(name)
+    return entries or []
+
+
+def _require_read_members(document: Mapping[str, Any], surface: str, path: str) -> None:
+    """The members this module reads have the shape of ``l9.schema/behavior-contract@1``.
+
+    The product build judges the whole document against the schema its lock pins. This command reads no lock, so
+    it judges what it reads and nothing else.
+    """
+
+    def entries(name: str, key: str) -> bool:
+        value = document.get(name)
+        return isinstance(value, list) and all(
+            isinstance(e, Mapping) and isinstance(e.get(key), str) for e in value
+        )
+
+    contract = document.get("contract")
+    sound = {
+        "contract.status": isinstance(contract, Mapping)
+        and isinstance(contract.get("status"), str),
+        "unresolved": isinstance(document.get("unresolved"), list),
+        "inputs": entries("inputs", "from"),
+        "ports": entries("ports", "port_ref"),
+    }
+    if broken := [name for name, good in sound.items() if not good]:
+        raise StructuralValidationFailed(
+            f"the behavior contract of {surface} lacks a member or gives it another shape: {', '.join(broken)}",
+            diagnostics={
+                "field": FIELD,
+                "surface": surface,
+                "source": path,
+                "members": broken,
+            },
+        )
+
+
 def _declared_path(declared: Any, repository: Mapping[str, Any]) -> tuple[str, str]:
     """The declared file and the module name it is imported by."""
     if (
@@ -88,11 +153,19 @@ def _declared_path(declared: Any, repository: Mapping[str, Any]) -> tuple[str, s
         raise _refuse(
             f"{FIELD} names a path outside the product", path=declared["path"]
         )
-    packaging = repository.get("packaging") or {}
+    packaging = _section(repository, "packaging", "packaging")
     if not isinstance(packaging.get("import_package"), str):
         raise _refuse(f"{FIELD} needs packaging.import_package")
-    build = packaging.get("build_system") or {}
-    layout = {key: build.get(key) or {} for key in ("package_dir", "packages")}
+    build = _section(packaging, "build_system", "packaging.build_system")
+    packages = build.get("packages") or []
+    if not isinstance(packages, list) or not all(isinstance(p, str) for p in packages):
+        raise _refuse("packaging.build_system.packages is not a list of names")
+    layout = {
+        "package_dir": _section(
+            build, "package_dir", "packaging.build_system.package_dir"
+        ),
+        "packages": packages,
+    }
     module = layout_module(str(path), layout)
     if module is None or path.name == "__init__.py":
         raise _refuse(
@@ -114,7 +187,7 @@ def _why_not(
     ref = surface.get("behavior_contract_ref")
     if ref is None:
         return "it names no behavior contract, so product code realizes it"
-    if ref not in declared:
+    if not isinstance(ref, str) or ref not in declared:
         raise _refuse(
             "contracts.behavior does not name the behavior contract of a surface",
             surface=surface.get("id"),
@@ -124,6 +197,7 @@ def _why_not(
         repository, repo_root, ref, expected_digest=declared[ref], basis="raw_bytes"
     )
     document = load_behavior_document(source.content, source=source.path)
+    _require_read_members(document, surface["id"], source.path)
     if not content_supports_generable(document):
         return f"its behavior contract {ref} is not authoritative and complete"
     parameters = callable_parameters(document)
@@ -160,19 +234,22 @@ def compile_local_call_module(
     topology: Mapping[str, Any], repository: Mapping[str, Any], repo_root: Path
 ) -> LocalCallModule | None:
     """The module the RepositorySpec declares, generated in memory; None when it declares none."""
+    for name, document in (("topology", topology), ("repository", repository)):
+        if not isinstance(document, Mapping):
+            raise _refuse(f"the {name} specification is not a mapping")
     if (declared := repository.get(FIELD)) is None:
         return None
     path, module = _declared_path(declared, repository)
+    entries = _surfaces(topology)
     contracts = declared_behavior_documents(topology)
     surfaces: list[str] = []
     not_written: dict[str, str] = {}
-    interfaces = topology.get("interfaces") or {}
-    for surface in interfaces.get("public_programmatic_surfaces") or []:
+    for surface in entries:
         reason = _why_not(surface, contracts, repository, repo_root)
         if reason is None:
-            surfaces.append(str(surface["id"]))
+            surfaces.append(surface["id"])
         else:
-            not_written[str(surface.get("id"))] = reason
+            not_written[surface["id"]] = reason
     if not surfaces:
         raise _refuse(
             "no public surface has a behavior that reads the request only, so there is no module to write",

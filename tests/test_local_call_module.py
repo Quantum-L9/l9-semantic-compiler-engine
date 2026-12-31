@@ -63,7 +63,12 @@ class Product:
             s: yaml.safe_dump(d, sort_keys=False).encode()
             for s, d in self.behaviors.items()
         }
-        refs = {s: d["contract"]["ref"] for s, d in self.behaviors.items()}
+        refs = {
+            s: d["contract"]["ref"]
+            if isinstance(d["contract"], dict)
+            else f"example.behavior/{s}@1"
+            for s, d in self.behaviors.items()
+        }
         for surface, content in raw.items():
             path = self.root / sbd.contract_path(surface)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -115,6 +120,10 @@ def product(tmp_path: Path) -> Product:
 
 def _run(product: Product, capsys, *extra: str) -> tuple[int, dict[str, Any]]:
     product.save()
+    return _command(product, capsys, *extra)
+
+
+def _command(product: Product, capsys, *extra: str) -> tuple[int, dict[str, Any]]:
     capsys.readouterr()
     code = main(["local-call-module", "--source-root", str(product.root), *extra])
     return code, yaml.safe_load(capsys.readouterr().out)
@@ -325,3 +334,87 @@ def test_a_folder_that_leads_out_of_the_product_is_refused(product, capsys, tmp_
     code, said = _run(product, capsys)
     assert code == 2 and "outside the product" in said["message"]
     assert list(outside.iterdir()) == []
+
+
+SHAPES: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
+    "contract is a text": (lambda d: d.update(contract="x"), "contract.status"),
+    "no status": (lambda d: d["contract"].pop("status"), "contract.status"),
+    "unresolved is null": (lambda d: d.update(unresolved=None), "unresolved"),
+    "an input without from": (lambda d: d["inputs"][0].pop("from"), "inputs"),
+    "an input is a text": (lambda d: d.update(inputs=["subject"]), "inputs"),
+    "ports is a mapping": (lambda d: d.update(ports={}), "ports"),
+    "a port without its ref": (lambda d: d.update(ports=[{}]), "ports"),
+}
+
+
+@pytest.mark.parametrize("extra", [(), ("--check",)])
+@pytest.mark.parametrize("name", SHAPES)
+def test_a_member_of_another_shape_is_refused_and_named(product, capsys, name, extra):
+    change, member = SHAPES[name]
+    change(product.behaviors["recheck"])
+    code, said = _run(product, capsys, *extra)
+    assert (code, said["status"]) == (2, "refused")
+    assert said["diagnostics"]["surface"] == "recheck"
+    assert said["diagnostics"]["members"] == [member]
+    assert not product.file.exists()
+
+
+ENTRIES: dict[str, tuple[Any, str]] = {
+    "no mapping": ("recheck", "[3] is not a mapping with an id"),
+    "null": (None, "[3] is not a mapping with an id"),
+    "no id": ({"contract_ref": "x"}, "[3] is not a mapping with an id"),
+    "an id that is no text": ({"id": 7}, "[3] is not a mapping with an id"),
+    "an id twice": ({"id": "recheck"}, "[3] repeats the id recheck"),
+}
+
+
+@pytest.mark.parametrize("extra", [(), ("--check",)])
+@pytest.mark.parametrize("name", ENTRIES)
+def test_a_surface_entry_that_is_none_is_refused(product, capsys, name, extra):
+    entry, reason = ENTRIES[name]
+    product.save()
+    path = product.root / "product-topology.yaml"
+    topology = yaml.safe_load(path.read_text())
+    topology["interfaces"]["public_programmatic_surfaces"].append(entry)
+    path.write_text(yaml.safe_dump(topology))
+    code, said = _command(product, capsys, *extra)
+    assert (code, said["status"]) == (2, "refused")
+    assert said["message"].endswith(reason)
+    assert not product.file.exists()
+
+
+@pytest.mark.parametrize(
+    ("file", "at", "value"),
+    [
+        ("product-topology", (), ["x"]),
+        ("repository-spec", (), ["x"]),
+        ("product-topology", ("interfaces",), ["x"]),
+        ("product-topology", ("interfaces", "public_programmatic_surfaces"), {"a": 1}),
+        ("repository-spec", ("packaging",), "x"),
+        ("repository-spec", ("packaging", "build_system"), "x"),
+        ("repository-spec", ("packaging", "build_system", "package_dir"), "x"),
+        ("repository-spec", ("packaging", "build_system", "packages"), [1]),
+    ],
+)
+def test_a_section_of_another_shape_is_refused(product, capsys, file, at, value):
+    product.save()
+    path = product.root / f"{file}.yaml"
+    document = yaml.safe_load(path.read_text())
+    held = document
+    for name in at[:-1]:
+        held = held[name]
+    if at:
+        held[at[-1]] = value
+    path.write_text(yaml.safe_dump(document if at else value))
+    code, said = _command(product, capsys, "--check")
+    assert (code, said["status"]) == (2, "refused")
+
+
+@pytest.mark.parametrize("extra", [(), ("--check",)])
+@pytest.mark.parametrize("name", ["product-topology", "repository-spec"])
+def test_a_specification_that_is_not_there_is_refused(product, capsys, name, extra):
+    product.save()
+    (product.root / f"{name}.yaml").unlink()
+    code, said = _command(product, capsys, *extra)
+    assert (code, said["status"]) == (2, "refused")
+    assert said["diagnostics"]["missing"] == [f"{name}.yaml"]

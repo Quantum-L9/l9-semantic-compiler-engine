@@ -271,11 +271,13 @@ def _port_realize_command(args: argparse.Namespace) -> int:
 
 def _local_call_module_command(args: argparse.Namespace) -> int:
     root = Path(args.source_root)
+    inputs = {
+        "topology": root / "product-topology.yaml",
+        "repository_spec": root / "repository-spec.yaml",
+    }
     try:
-        topology, repository = (
-            load_document(root / f"{name}.yaml").document
-            for name in ("product-topology", "repository-spec")
-        )
+        _require_node_inputs(inputs, args.source_root)
+        topology, repository = (load_document(p).document for p in inputs.values())
         built = compile_local_call_module(topology, repository, root)
         wrote = (
             built is not None
