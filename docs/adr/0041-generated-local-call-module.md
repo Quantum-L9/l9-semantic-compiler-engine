@@ -10,7 +10,8 @@ reads the declaration, and the file is the product's own bound source, as in ADR
 - A generated behavior takes keyword parameters and returns an outcome object (`l9.binding/python-behavior@1`). A step of the
   `local-call/v2` table calls with one mapping and reads plain JSON data (l9-conformance ADR-002). So every product wrote a module
   between the two.
-- For a behavior that reads the request only, nothing in that module is a choice: the package exports the callable by the surface
+- For a behavior that reads the request only, one thing in that module is a choice, the form of the answer (decision 7). The call is
+  not: the package exports the callable by the surface
   id (`l9.binding/python-dependency-package@2`), it has one parameter, and it is no coroutine, because only a document with a port
   is `async def`.
 - For any other behavior it is a choice. Somebody decides which object answers a port, and what a context holds.
@@ -19,7 +20,7 @@ reads the declaration, and the file is the product's own bound source, as in ADR
 
 1. **RepositorySpec `local_call_module`** (`l9.local-call-module/v1`) names one file of a package the product ships.
    `l9-semantic-compiler local-call-module` writes it: for each public surface whose behavior reads the request only, one function
-   that has the id of the surface, passes the mapping as `request` and returns `value`.
+   that has the id of the surface, passes the mapping as `request` and returns `{"outcome": ..., "value": ...}`.
 2. **Every other surface is named with its reason** and left out: it calls a port, reads a context, names no behavior contract, its
    contract is not authoritative, or its id cannot be a function here. The others are written. No test double is generated.
 3. **A behavior contract that cannot be read is refused**, for example after it changed without its digest. Leaving its surface out
@@ -29,6 +30,9 @@ reads the declaration, and the file is the product's own bound source, as in ADR
 5. **The link stays declared.** The command prints what a product can name in `local_call_surfaces`. It does not write it, and nothing
    reads the link from the module.
 6. **A product without the field is not touched.** It keeps its own module, and no build reads the field.
+7. **The answer has the outcome beside the value.** The binding does not determine this form; the CTO of the campaign chose it
+   (SCEF-M64). Two outcomes can have the same value, and an answer with the value alone would hide which one was chosen. The
+   handwritten modules of the synthetic dependency and of the synthetic HTTP service already answer in this form.
 
 ## Rejected
 
@@ -37,7 +41,7 @@ reads the declaration, and the file is the product's own bound source, as in ADR
 | Write it into the compiled package | A bound target has to be product source at the closed revision (ADR-0014). It would also change what every package ships. |
 | Take the surfaces from `local_call_surfaces` | The link would become the reason for the function it points to. |
 | A command line option in place of the field | Nobody could say later that the file is not current. |
-| Return the outcome beside the value | The brief of this lane asks for `value`. A product that wants to assert on the outcome id keeps its own module, or states the outcome in its result. |
+| Return `value` alone | No case could tell two outcomes with the same value apart. |
 
 ## Limits
 

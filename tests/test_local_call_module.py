@@ -201,7 +201,7 @@ def test_an_id_that_is_no_name_here_is_named_and_the_others_are_written(
 def test_an_edited_module_is_not_current_and_is_written_again(product, capsys):
     _run(product, capsys)
     good = product.file.read_bytes()
-    product.file.write_bytes(good.replace(b").value", b").value or {}", 1))
+    product.file.write_bytes(good.replace(b"answer.value}", b"None}", 1))
     code, said = _run(product, capsys, "--check")
     assert (code, said["status"], said["path"]) == (1, "stale", MODULE)
     assert (said["missing"], said["no_longer"]) == ([], [])

@@ -16,9 +16,12 @@ it is current. Finding: CG-7. Decision record: [ADR-0041](../../../adr/0041-gene
 - AC-5: a wrong answer of the behavior still fails its case through the written module.
 - AC-6: existing tests pass, no refusal or assertion is weakened, and the decision is recorded in an ADR.
 
+- AC-7 (CTO directive SCEF-M64, after the brief): the function returns `{"outcome": ..., "value": ...}`, not `value` alone. A test has
+  two outcomes with the same value. The sentence in SHARED-FORMS-CENSUS.md that called the form determined is corrected.
+
 ## Evidence
 
-Run on 2026-12-31 on base `a9287feb`, with the l9-conformance runner at `6b7bd968` and `L9_CONFORMANCE_REQUIRED=1`, so its test was
+Run on 2026-12-31 with main `f5bd4e84` merged in (AC-4: before that merge, on `a9287feb`), with the l9-conformance runner at `6b7bd968` and `L9_CONFORMANCE_REQUIRED=1`, so its test was
 not skipped. Synthetic products only.
 
 | AC | Shown by |
@@ -27,11 +30,12 @@ not skipped. Synthetic products only.
 | AC-2 | `test_an_edited_module_is_not_current_and_is_written_again` names the file. `test_an_outdated_module_names_what_it_lacks_and_what_is_gone` names both surfaces. `test_one_function_for_each_surface_and_the_same_bytes_again` |
 | AC-3 | `test_a_surface_that_is_not_determined_is_named_and_the_others_are_written`: a port, a context, a contract that is not authoritative, and a surface without a contract |
 | AC-4 | The closure of the fixture product that writes its own module: 33 files, the same bytes from the base compiler and from this one. `test_the_runner_judges_a_generated_dependency` and its counterpart with a wrong contract pass unchanged. |
-| AC-5 | `test_a_wrong_answer_fails_its_case_through_the_written_module`, and the same with the real runner: the case of the one wrong contract fails and the two others pass |
+| AC-5 | `test_a_wrong_answer_fails_its_case_through_the_written_module`, and the same with the real runner: the case of the one wrong contract fails and the others pass |
+| AC-7 | The case `audit_unit.tells_two_outcomes_of_one_value_apart` passes in the table and in the real runner. `test_an_answer_that_hides_its_outcome_fails_where_two_outcomes_have_one_value`: the same case fails when the module always says one outcome. |
 | AC-6 | No existing test or refusal was changed. `product/**` is untouched. ADR-0041. |
 
-**What it saves.** For three surfaces the file has 23 lines, of which the product writes none. It writes one field with two keys in RepositorySpec
-in its place, whatever the number of surfaces, and the links in `local_call_surfaces` as before.
+**What it saves.** For three surfaces the file has 26 lines, of which the product writes none. In its place it writes one field with
+two keys in RepositorySpec, whatever the number of surfaces, and the links in `local_call_surfaces` as before.
 
 ## Not done here
 
