@@ -15,7 +15,6 @@ import synthetic_behavior_node as sbn
 import yaml
 from test_compiler_source import _by, _copy
 
-from l9_semantic_compiler import cli
 from l9_semantic_compiler.engine.errors import UnsatisfiedPrecondition
 from l9_semantic_compiler.engine.source_identity import PACKAGE_ROOT, digest_of_source
 
@@ -29,7 +28,17 @@ def damaged(tmp_path_factory) -> Path:
     return package.parent
 
 
-@pytest.mark.parametrize("command", cli._NAMES_ITS_SOURCE)
+# Written out, so that leaving one out of the list in cli.py fails here.
+COMMANDS = (
+    "product-build",
+    "implementation-build",
+    "node-build",
+    "package-build",
+    "birth-closure",
+)
+
+
+@pytest.mark.parametrize("command", COMMANDS)
 def test_a_command_refuses_by_name_and_touches_nothing(damaged, tmp_path, command):
     root = tmp_path / "p"
     sbn.write_product(root, "orders")

@@ -152,3 +152,30 @@ def test_a_declared_exception_the_gate_does_not_know_is_not_called_absent():
         del values["product_manifest"]["resolved_manifest_gate"][name]
 
     assert judged(edit)[name]["verdict"] == "missing"
+
+
+def test_two_dimensions_whose_names_read_alike_are_two():
+    """YAML keys may be numbers: 1 and "1" are two dimensions, and they can share one identity."""
+    shared = {"identity_ref": "l9.runtime/alike@1"}
+    entry = judged(_topology("identity.dimensions", {1: shared, "1": shared}))[
+        COLLAPSED
+    ]
+    assert entry["verdict"] == "missing" and "1, 1" in entry["detail"]
+    entry = judged(
+        _topology(
+            "identity.dimensions",
+            {1: {"identity_ref": "l9.runtime/one@1"}, "1": shared},
+        )
+    )[COLLAPSED]
+    assert entry["verdict"] == "fulfilled"
+
+
+def test_an_entry_that_names_nothing_is_not_called_another_type():
+    entry = judged(
+        _topology("consumption.public_entry_modes", ["authenticated_https", "unknown"])
+    )["no_implicit_gate_registration"]
+    assert entry["verdict"] == "missing"
+    assert (
+        "every entry names something" in entry["detail"]
+        and "texts" not in entry["detail"]
+    )

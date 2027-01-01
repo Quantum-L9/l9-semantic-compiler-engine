@@ -2005,6 +2005,20 @@ def _product_inputs(inputs: Mapping[str, Path], args) -> dict:
     }
 
 
+def _realizations(
+    topology: Mapping[str, Any], repository: Mapping[str, Any], root: Path
+) -> list[dict] | None:
+    """The record of every declared port realization, or None when one is refused, stale or not readable.
+
+    That is the refusal of package-build; in a report it only leaves a list open. A build that was refused
+    early judged no realization yet, so their shape can still be anything.
+    """
+    try:
+        return verified_port_realizations(topology, repository, root)
+    except (SemanticCompilerError, AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
 def _unrealized(
     args,
     product: ProductBuild,
@@ -2020,12 +2034,6 @@ def _unrealized(
     topology = product.product_topology_ir["payload"]
     repository = product.repository_ir["payload"]
     root = Path(repository_spec).resolve().parent
-    realizations: list[dict] | None
-    try:
-        realizations = verified_port_realizations(topology, repository, root)
-    except SemanticCompilerError:
-        # A stale or refused realization is the refusal of package-build; here it only leaves a list open.
-        realizations = None
     provenance = product.product_manifest["provenance"]
     return unrealized_declarations(
         command=args.cmd,
@@ -2037,7 +2045,7 @@ def _unrealized(
         workflow_lowering=product.workflow_lowering,
         ir=built.implementation_ir if built else None,
         residuals=built.residuals if built else None,
-        realizations=realizations,
+        realizations=_realizations(topology, repository, root),
         capabilities=required_capabilities(
             topology,
             provenance.get("consumed_packages") or [],
@@ -2053,8 +2061,17 @@ def _obstacle(out: Path) -> dict:
     return {} if found is None else {"partial_obstacle": found}
 
 
-def _nothing_computed(command: str) -> dict:
-    """The report of a command that stopped before it had a product model: no list, and so no count."""
+def _nothing_computed(command: str, inputs: Mapping[str, Any]) -> dict:
+    """The report of a command that stopped before it had a product model: no list, and so no count.
+
+    The port realizations need no model, so the operations they leave unavailable are named.
+    """
+    repository = Path(inputs["repository_path"])
+    realizations = _realizations(
+        yaml.safe_load(Path(inputs["topology_path"]).read_text()),
+        yaml.safe_load(repository.read_text()),
+        repository.resolve().parent,
+    )
     return unrealized_declarations(
         command=command,
         topology={},
@@ -2065,7 +2082,7 @@ def _nothing_computed(command: str) -> dict:
         workflow_lowering=None,
         ir=None,
         residuals=None,
-        realizations=None,
+        realizations=realizations,
         capabilities=(),
     )
 
@@ -2104,7 +2121,7 @@ def _left_open(
         except SemanticCompilerError:
             return {
                 "compiler_source": compiler_source_digest(),
-                "unrealized_declarations": _nothing_computed(args.cmd),
+                "unrealized_declarations": _nothing_computed(args.cmd, inputs),
             }
     left: dict[str, Any] = {}
     if (
