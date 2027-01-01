@@ -229,18 +229,11 @@ CATALOGS = (
 )
 
 
-@pytest.mark.parametrize("catalog", CATALOGS)
-@pytest.mark.parametrize("damage", ["gone", "edited", "not_yaml", "not_pinned"])
-def test_a_catalog_that_changed_since_the_build_is_told_and_refuses_nothing(
-    graph, catalog, damage
-):
-    product, given = graph.write(BETA), [graph.package(ALPHA)]
-    lock = product.root / "semantics.lock.yaml"
-    topology = yaml.safe_load((product.root / "product-topology.yaml").read_text())
-    code, report, out = graph.command("product-build", product, given)
-    assert code == 0, report
-    manifest = yaml.safe_load((out / "product-manifest.yaml").read_text())
-    path = product.root / "authority" / catalog
+DAMAGES = ("gone", "edited", "not_yaml", "not_pinned")
+
+
+def _damage(root: Path, catalog: str, damage: str) -> None:
+    path, lock = root / "authority" / catalog, root / "semantics.lock.yaml"
     if damage == "gone":
         path.unlink()
     elif damage == "edited":
@@ -251,12 +244,43 @@ def test_a_catalog_that_changed_since_the_build_is_told_and_refuses_nothing(
         pinned = yaml.safe_load(lock.read_text())
         del pinned["authority"]["current_global_sources"][catalog]
         lock.write_text(yaml.safe_dump(pinned))
+
+
+@pytest.mark.parametrize("damage", DAMAGES)
+def test_node_build_tells_of_a_catalog_damaged_from_the_start_and_then_refuses_it(
+    graph, damage
+):
+    """It reports what it consumes before it asks for a binding, so its refusal stands beside the report."""
+    product = _product(graph, "node-build", ("compose",))
+    _damage(product.root, "binding_catalog.yaml", damage)
+    code, report, _ = _command(graph, "node-build", product, graph.package(ALPHA))
+    assert (code, report["status"]) == (2, "refused")
+    (told,) = report["consumed_products"]
+    assert (told["product_ref"], told["relations"]) == (ALPHA.product, ["compose"])
+    assert (told["kind"], told["kind_from"]) == ("not_readable", "not_readable")
+    assert report["typed_failure"].endswith("/UNRESOLVED_REFERENCE")
+    assert "binding_catalog.yaml" in report["message"] + str(report["diagnostics"])
+
+
+@pytest.mark.parametrize("catalog", CATALOGS)
+@pytest.mark.parametrize("damage", DAMAGES)
+def test_a_catalog_that_changed_since_the_build_is_told_and_refuses_nothing(
+    graph, catalog, damage
+):
+    """Three commands refuse the package when the catalog was damaged from the start; node-build is the next test."""
+    product, given = graph.write(BETA), [graph.package(ALPHA)]
+    lock = product.root / "semantics.lock.yaml"
+    topology = yaml.safe_load((product.root / "product-topology.yaml").read_text())
+    code, report, out = graph.command("product-build", product, given)
+    assert code == 0, report
+    manifest = yaml.safe_load((out / "product-manifest.yaml").read_text())
+    _damage(product.root, catalog, damage)
     (told,) = _composition(manifest["provenance"], topology, given, lock)[
         "consumed_products"
     ]
     readable = report["consumed_products"][0]
     assert told == {**readable, "kind": "not_readable", "kind_from": "not_readable"}
-    # No build gets that far: each command refuses the package under such a lock.
+    # These three do not get that far: each refuses the package under such a lock.
     for command in ("product-build", "package-build", "implementation-build"):
         code, refused, _ = graph.command(command, product, given)
         assert code == 2 and "consumed_products" not in refused, refused

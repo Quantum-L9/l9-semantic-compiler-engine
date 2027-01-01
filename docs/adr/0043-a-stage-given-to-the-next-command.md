@@ -24,7 +24,7 @@ No semantics change: the rule of reuse is the admitted `l9.contract/semantic-com
    integrity check and rule of equality are those of `StageCheckpointSession`. A session may now name the stages its
    caller reuses; the default is the projection pipeline's, unchanged.
 2. **Everything the two stages may depend on is a coordinate**, by digest: the compiled declarations, the target
-   binding, the authority revision, the compiler version, each consumed package, and the source. The source is every
+   binding, the authority revision, the compiler version and source, each consumed package, and the source. The source is every
    file the declarations or the authority lock name, and every entry of a declared root or a package directory. A new
    file or directory counts, because it can shadow a generated module.
    **What was not found is an input too.** A stage that looks for a file and finds none decides from that, and no record can
@@ -69,7 +69,8 @@ No semantics change: the rule of reuse is the admitted `l9.contract/semantic-com
   store can write a consistent object. That is the same limit a consumed package has.
 - A source file that is edited while `package-build` runs can be recorded under its new digest. The command assumes, as
   every build does, that the source does not change under it.
-- The version is the compiler's identity. Two working copies that state one version are not told apart, as before.
+- The compiler's identity is its version and the digest of its own source. A record of a working copy with the same version and
+  other source is stale, and `differs_in` names `compiler_source` ([ADR-0045](0045-the-source-of-the-compiler.md)).
 - The store grows by one object per distinct build and one link per use. Nothing removes them.
 
 ## Not done

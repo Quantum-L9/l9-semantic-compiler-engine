@@ -44,3 +44,4 @@
 | [0040](0040-partial-output-and-unrealized-declarations.md) | A refused build leaves what is sound, and every build says what it leaves open | Proposed |
 | [0041](0041-generated-local-call-module.md) | The module a conformance case calls is written by the compiler | Proposed |
 | [0042](0042-products-that-do-not-compose-together.md) | Compositions that are refused although each package fits | Proposed |
+| [0045](0045-the-source-of-the-compiler.md) | The compiler names its own source | Proposed |

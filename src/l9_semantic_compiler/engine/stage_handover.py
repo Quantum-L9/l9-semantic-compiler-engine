@@ -16,6 +16,7 @@ from .canonical import digest, normalize
 from .errors import InternalFailure, RevisionMismatch, UnsatisfiedPrecondition
 from .models import Coordinate, PassObservation
 from .solver_profile import PASS, StageVerdict
+from .source_identity import compiler_source_digest
 from .stages import StageCheckpointSession, StageCheckpointStore
 
 _SEPARATOR = ":"
@@ -195,12 +196,13 @@ class StageHandover:
 
     def _differences(self, item: Mapping[str, Any]) -> dict[str, Any]:
         found: dict[str, Any] = {
-            name: {"recorded": item[name], "expected": expected}
+            name: {"recorded": item.get(name), "expected": expected}
             for name, expected in (
                 ("authority_revision", self.authority_revision),
                 ("compiler_version", self.compiler_version),
+                ("compiler_source", compiler_source_digest()),
             )
-            if item[name] != expected
+            if item.get(name) != expected
         }
         recorded = {c["ref"]: c["digest"] for c in item["source_coordinates"]}
         wanted = self._coordinates()

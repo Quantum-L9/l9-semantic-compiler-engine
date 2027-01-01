@@ -16,7 +16,7 @@
 
 ## What is not locked here
 
-Core-owned tools (`ruff`, `mypy`, `pytest`, `uv`, `pip`, `pre-commit`, `bandit`, `pip-audit`, `semgrep`) are deliberately not in `uv.lock`. `[tool.uv] exclude-dependencies` in `pyproject.toml` keeps them out, even when another package requires one. Their versions belong to `Quantum-L9/l9-ci-core`; `requirements-ci.txt` mirrors them, together with the two type-stub packages, and `make setup` installs that file after the locked set. A Core version bump edits `requirements-ci.txt` only.
+Core-owned tools (`ruff`, `mypy`, `pytest`, `pytest-xdist`, `uv`, `pip`, `pre-commit`, `bandit`, `pip-audit`, `semgrep`) are deliberately not in `uv.lock`. `[tool.uv] exclude-dependencies` in `pyproject.toml` keeps them out, even when another package requires one. Their versions belong to `Quantum-L9/l9-ci-core`; `requirements-ci.txt` mirrors them, together with the two type-stub packages, and `make setup` installs that file after the locked set. A Core version bump edits `requirements-ci.txt` only.
 
 The packages those tools themselves require (for example `pluggy` for `pytest`) are not pinned by either file. Core's own installer does not pin them either.
 
