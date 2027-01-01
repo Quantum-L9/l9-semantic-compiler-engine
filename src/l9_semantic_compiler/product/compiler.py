@@ -6091,8 +6091,17 @@ def _named_files(document: Any, base: Path) -> set[Path]:
     return {path for path in found if path is not None}
 
 
-# A stage looks for source under no such name; both change with every commit or import.
-_NOT_LISTED = frozenset({".git", _BYTECODE_DIR})
+# No import can name it, and it changes with every commit.
+_HISTORY = ".git"
+# ``calls.cpython-312.pyc``, or the same while the interpreter still writes it.
+_BYTECODE = re.compile(r".*\.pyc(\.\d+)?")
+
+
+def _is_bytecode_cache(path: Path) -> bool:
+    """Whether *path* is the interpreter's cache and nothing else: source can lie in a folder of that name."""
+    if path.name != _BYTECODE_DIR or path.is_symlink():
+        return False
+    return all(_BYTECODE.fullmatch(name) for name in os.listdir(path))
 
 
 def _directory_listings(root: Path) -> dict[str, str]:
@@ -6101,7 +6110,8 @@ def _directory_listings(root: Path) -> dict[str, str]:
     Stages 14 and 15 also decide from what is *not* there: the base class of an adapter is looked for up to
     the root, and a generated file must not already stand in the source. A file that was looked for and not
     found is named nowhere, so every name of the tree counts. A link counts with where it leads, and one that
-    leads to a file outside also with that file's bytes, since no listing holds it.
+    leads to a file outside also with that file's bytes, since no listing holds it. Bytecode that the
+    interpreter keeps for itself does not count.
     """
 
     def refuse(exc: OSError) -> None:
@@ -6109,12 +6119,21 @@ def _directory_listings(root: Path) -> dict[str, str]:
 
     listings = {}
     for directory, names, files in os.walk(root, onerror=refuse):
-        names[:] = [name for name in names if name not in _NOT_LISTED]
         here = Path(directory)
+        try:
+            names[:] = [
+                name
+                for name in names
+                if name != _HISTORY and not _is_bytecode_cache(here / name)
+            ]
+        except OSError as exc:
+            refuse(exc)
         entries: dict[str, Any] = {}
         for name in (*names, *files):
             path = here / name
-            if name in _NOT_LISTED:
+            if name == _HISTORY:
+                continue
+            if here.name == _BYTECODE_DIR and _BYTECODE.fullmatch(name):
                 continue
             if not path.is_symlink():
                 entries[name] = "file" if name in files else "directory"
