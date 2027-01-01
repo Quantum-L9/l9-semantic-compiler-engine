@@ -73,12 +73,15 @@ Run on 2026-12-31 and 2027-01-01, on main `c0f6413f`. Tests are in `tests/test_c
 - **No fixture was changed.** The one that names `invoke` (`tests/fixtures/http-service/adapter-composition.yaml`) expects a refusal already.
 - **Lines in `cli.py`** outside the two functions of the brief: the authority lock as one more argument in the five calls of `_composition`
   (SCEF-M130).
-- **The catalog is not readable only when it changed after the build.** This record first said that a lock without the catalogs of Stage 14
+- **The catalog is not readable only when it changed after the build, except in `node-build`.** That command reports what it consumes
+  before it asks for a binding. With a catalog that was damaged from the start it prints `not_readable` and then refuses with
+  `UNRESOLVED_REFERENCE` (`test_node_build_tells_of_a_catalog_damaged_from_the_start_and_then_refuses_it`; found by the audit of #293).
+  The rest of this entry is about the other commands. This record first said that a lock without the catalogs of Stage 14
   can still build a product. No such build was found. Without a consumed package the product stays unresolved (exit 2). With one, the package
   is refused: a lock that lacks a catalog has no revision that the package could match (tried for each of its 15 catalogs), and so has one
-  with a damaged catalog (tried for the three of Stage 14). So `not_readable` is for a file that changed between the build and its report.
+  with a damaged catalog (tried for the three of Stage 14). So there `not_readable` is for a file that changed between the build and its report.
   It refuses nothing, because the files are written by then
   (`test_a_catalog_that_changed_since_the_build_is_told_and_refuses_nothing`).
 - **A relation that is no text**, such as a list with `invoke` in it, is accepted like an unknown word, and the output shows it as it stands.
   The topology schema gives an entry no shape, so no rule says that it is wrong (R11).
-- **ADR-0023 has a table of what is resolved against what.** It does not name the relation yet. It is not in the write paths of this lane.
+- **ADR-0023 has a table of what is resolved against what.** The row of the relation was added by lane TRIAL-IDENTITY.

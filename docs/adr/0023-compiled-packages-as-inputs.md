@@ -24,6 +24,7 @@ Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 2026-12-26.
    | The consumer declares | The provider's manifest must state |
    |---|---|
    | `relationships.products[].product_ref` | `product_ref` |
+   | `relationships.products[].relation` | nothing: one entry of that product must be other than `invoke` and `provide_to`, which are no local use (2026-12-31) |
    | `capabilities.requires[].capability_ref` | a public surface of that capability |
    | `capabilities.requires[].contract_refs` | a surface under each of those contracts |
    | `packaging.runtime_dependencies` | that distribution at exactly that version |

@@ -37,6 +37,7 @@ from .engine.partial_output import (
     partial_obstacle,
 )
 from .engine.registry import CanonicalAuthority, SemanticRegistry
+from .engine.source_identity import compiler_source_digest
 from .engine.source_reads import SourceReads, recording
 from .engine.structural_candidate import (
     JSON_SCHEMA_2_PENDING_ADMISSION_GATE,
@@ -642,8 +643,36 @@ def main(argv=None):
         return _main(argv, reads)
 
 
+class _Version(argparse.Action):
+    """``--version``: the version and the digest that tells two working copies of it apart (docs/adr/0045)."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        try:
+            source = compiler_source_digest()
+        except SemanticCompilerError as exc:
+            parser.exit(2, f"{exc}: {exc.diagnostics['file']}\n")
+        print(f"{parser.prog} {SemanticCompiler.version} source {source}")
+        parser.exit()
+
+
+# The commands that name the compiler in what they print.
+_NAMES_ITS_SOURCE = (
+    "product-build",
+    "implementation-build",
+    "node-build",
+    "package-build",
+    "birth-closure",
+)
+
+
 def _main(argv, reads):
     p = argparse.ArgumentParser(prog="l9-semantic-compiler")
+    p.add_argument(
+        "--version",
+        action=_Version,
+        nargs=0,
+        help="print the version and the digest of the installed compiler source",
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("validate-seeds")
     c = sub.add_parser("compile")
@@ -1135,6 +1164,13 @@ def _main(argv, reads):
         "{port_obligation_ir, binding_satisfaction}",
     )
     args = p.parse_args(argv)
+    if args.cmd in _NAMES_ITS_SOURCE:
+        try:
+            # Taken once. Here, so that a damaged installation is refused before a file is written.
+            compiler_source_digest()
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
     if args.cmd == "schema-synthesize":
         from .candidate_synthesis_cli import schema_synthesize_command
 
@@ -1269,6 +1305,7 @@ def _main(argv, reads):
             print(yaml.safe_dump(refused, sort_keys=True))
             return 2
         report = {
+            "compiler_source": compiler_source_digest(),
             "resolved": b.resolved,
             "unresolved": list(b.unresolved),
             "files": [str(x) for x in paths],
@@ -1324,6 +1361,7 @@ def _main(argv, reads):
         candidate = None
         topology_inputs = None
         partial_inputs = None
+        product = None
         try:
             if args.pending_admission_gate == TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE:
                 topology_inputs = _topology_inputs(args)
@@ -1398,10 +1436,13 @@ def _main(argv, reads):
             paths = write_implementation_build(built, args.output_dir)
         except SemanticCompilerError as exc:
             refused = _refusal(exc)
-            refused |= _partial(args, Path(args.output_dir), refused, partial_inputs)
+            refused |= _left_open(
+                args, Path(args.output_dir), refused, partial_inputs, product
+            )
             print(yaml.safe_dump(refused, sort_keys=True))
             return 2
         report = {
+            "compiler_source": compiler_source_digest(),
             "status": "realizable" if built.realizable else "unresolved",
             "realization_blockers": [b["obligation_ref"] for b in built.blockers],
             "files": [str(p) for p in paths],
@@ -1558,6 +1599,8 @@ def _main(argv, reads):
                         args, product, built, None, inputs["repository_spec"]
                     ),
                 )
+                if not args.birth_ready:
+                    report["compiler_source"] = compiler_source_digest()
                 report |= _partial(args, out, report, partial_inputs, product, built)
                 print(yaml.safe_dump(report, sort_keys=True))
                 return 2
@@ -1602,7 +1645,7 @@ def _main(argv, reads):
                 message=str(exc),
                 diagnostics=exc.diagnostics,
             )
-            report |= _partial(args, out, report, partial_inputs, product, built)
+            report |= _left_open(args, out, report, partial_inputs, product, built)
             print(yaml.safe_dump(report, sort_keys=True))
             return 2
         if args.birth_ready:
@@ -1614,6 +1657,7 @@ def _main(argv, reads):
             # verified here as an external input, which this compiler does not yet model. Its
             # own execution of compiled conformance is rehearsal only. Exit code unchanged.
             status="built_unrealized",
+            compiler_source=compiler_source_digest(),
             conformance={"status": node.manifest["conformance"]["status"]},
             package=node.manifest["package"],
             generated=[g["path"] for g in node.manifest["generated"]],
@@ -1705,6 +1749,7 @@ def _main(argv, reads):
                     "status": "closure_compiled"
                     if requirements["conformance"]["required"]
                     else "conformance_not_required",
+                    "compiler_source": compiler_source_digest(),
                     "birth_class": requirements["birth_class"],
                     "admission_candidates": [
                         c["profile_ref"] or f"<undeclared:{c['conformance_class']}>"
@@ -1915,7 +1960,8 @@ def _composition(
     *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest. *packages* are
     their directories. What each consumed product is to this one stands only here and in no file. Its kind is read
     from the binding catalog *authority_lock* pins. A lock that does not resolve refuses every consumed package before
-    this is asked, so the catalog is not readable here only when it changed since.
+    this is asked, so the catalog is not readable here only when it changed since. The exception is node-build, which
+    asks this first and refuses such a catalog afterwards: its refusal stands beside ``not_readable``.
     """
     consumed = manifest.get("consumed_packages") or []
 
@@ -1953,13 +1999,14 @@ def _product_inputs(inputs: Mapping[str, Path], args) -> dict:
 def _unrealized(
     args,
     product: ProductBuild,
-    built: ImplementationBuild,
+    built: ImplementationBuild | None,
     reads: SourceReads | None,
     repository_spec: str | Path,
 ) -> dict:
     """Everything declared that this command does not realize (docs/adr/0040).
 
     *reads* is None when the command stopped early: a source nobody read yet is then not an unread one.
+    *built* is None when it stopped before the ImplementationIR, which names what is open.
     """
     topology = product.product_topology_ir["payload"]
     repository = product.repository_ir["payload"]
@@ -1979,8 +2026,8 @@ def _unrealized(
         reads=reads,
         digest_bound=product.target_contract_index,
         workflow_lowering=product.workflow_lowering,
-        ir=built.implementation_ir,
-        residuals=built.residuals,
+        ir=built.implementation_ir if built else None,
+        residuals=built.residuals if built else None,
         realizations=realizations,
         capabilities=required_capabilities(
             topology,
@@ -1995,6 +2042,76 @@ def _obstacle(out: Path) -> dict:
     """What a sound build found in the place of a partial output and left there; {} for nothing."""
     found = partial_obstacle(out)
     return {} if found is None else {"partial_obstacle": found}
+
+
+def _nothing_computed(command: str) -> dict:
+    """The report of a command that stopped before it had a product model: no list, and so no count."""
+    return unrealized_declarations(
+        command=command,
+        topology={},
+        repository={},
+        repo_root=Path(),
+        reads=None,
+        digest_bound=None,
+        workflow_lowering=None,
+        ir=None,
+        residuals=None,
+        realizations=None,
+        capabilities=(),
+    )
+
+
+def _left_open(
+    args,
+    out: Path,
+    refusal: Mapping[str, Any],
+    inputs: Mapping[str, Any] | None,
+    product: ProductBuild | None,
+    built: ImplementationBuild | None = None,
+) -> dict:
+    """What a refused build command says beside its refusal: its unrealized declarations and partial output.
+
+    The declarations need a product model. A refused behavior contract ends the build before there is one; it
+    is then made over the refused contracts, as the partial output needs it too. A composition that is refused
+    itself, or a second refusal, leaves no model: then every list says that it was not computed. A refusal from
+    before the compositions says nothing here, because no declaration was judged yet; that includes a missing
+    input file, which implementation-build only notices beside the empty model it got without the file.
+
+    Beside the declarations stands which compiler refused, as in the report of a build that succeeds.
+    """
+    if getattr(args, "birth_ready", False):
+        # What a refused claim of birth readiness prints is judged by its own reader.
+        return _partial(args, out, refusal, inputs, product, built)
+    model = product
+    diagnostics = refusal["diagnostics"]
+    if (
+        model is None
+        and inputs is not None
+        and args.pending_admission_gate is None
+        and ("behavior_contracts" in diagnostics or "adapters" in diagnostics)
+    ):
+        try:
+            model = compile_product(**inputs, over_refused_behavior=True)
+        except SemanticCompilerError:
+            return {
+                "compiler_source": compiler_source_digest(),
+                "unrealized_declarations": _nothing_computed(args.cmd),
+            }
+    left: dict[str, Any] = {}
+    if (
+        model is not None
+        and inputs is not None
+        and not {"missing", "inputs"} <= diagnostics.keys()
+    ):
+        left["compiler_source"] = compiler_source_digest()
+        if "unrealized_declarations" not in refusal:
+            left["unrealized_declarations"] = _unrealized(
+                args, model, built, None, inputs["repository_path"]
+            )
+    if args.cmd == "implementation-build" and "behavior_contracts" not in diagnostics:
+        # Only a refused contract gives this command a partial output (ADR-0040, point 1).
+        return left
+    return left | _partial(args, out, refusal, inputs, model, built)
 
 
 def _partial(
@@ -2168,11 +2285,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
             message=str(exc),
             diagnostics=exc.diagnostics,
         )
-        if product is not None and built is not None:
-            report["unrealized_declarations"] = _unrealized(
-                args, product, built, None, inputs["repository_spec"]
-            )
-        report |= _partial(args, out, report, partial_inputs, product, built)
+        report |= _left_open(args, out, report, partial_inputs, product, built)
         print(yaml.safe_dump(report, sort_keys=True))
         return 2
     report["unrealized_declarations"] = _unrealized(
@@ -2195,6 +2308,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
         # Never `realized`: the binding reserves realization for final conformance, and the
         # residual and unresolved entries below are still owed.
         status="built_unrealized",
+        compiler_source=compiler_source_digest(),
         generated=[a["path"] for a in emission["artifacts"]],
         residual=[{"kind": r["kind"], "path": r["path"]} for r in emission["residual"]],
         optional_ports_unrealized=emission["optional_ports_unrealized"],
