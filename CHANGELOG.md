@@ -34,7 +34,7 @@ Consumer-visible changes:
 - A generated store writes its schema without `print()`, so the repository factory accepts it (#283). A store generated from
   `main` before is stale until `port-realize` writes it again.
 - **Refused:** a generated Node action whose request contract is not stated by exactly one complete structure document among
-  the declared sources (#280, ADR-0039). The handler now checks each request against that contract before the behavior runs.
+  the declared sources, by `node-build` and by `birth-closure` (#280, ADR-0039). The handler now checks each request against that contract before the behavior runs.
 - **Refused:** an adapter or the implementation of an inbound port whose every method only raises (#285, ADR-0039). An
   outbound port that nobody provides yet can be declared with `l9.unbound-port/v1`; an inbound one cannot.
 - **Refused:** consumed packages that do not fit together (#287, ADR-0042): one import or distribution name twice, one package in
@@ -48,7 +48,7 @@ Consumer-visible changes:
   could not be read says so (#293).
 - `package-build --stage-store` records the package, and `birth-closure --stage-store` uses it in place of building it again
   (#291, ADR-0043). A record that is stale, damaged, partial or of another product is refused,
-  and so is one that another working copy of the compiler made (#295).
+  and so is one that another working copy of the compiler made or that has no digest of it (#295).
 - `--version` prints the version and a digest over the code and packaged data of the compiler, and the five build commands print
   the digest as `compiler_source` (#295, ADR-0045). No file of a build names it.
 - The five build commands refuse a damaged installation of the compiler before they write or clear anything, so the output of

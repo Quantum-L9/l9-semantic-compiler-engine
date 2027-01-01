@@ -59,7 +59,7 @@ This concerns every kind of product. No other case is known.
 
 | Who | Refused | What to do |
 |---|---|---|
-| A node with generated behavior (#280) | `node-build` refuses a generated action when no declared source, or more than one, states its request contract, or when that document is invalid or leaves something unresolved | state each request contract in one complete `l9.structural-requirements-ir/v1` document, declare the file under `source_surfaces.authoritative` of the RepositorySpec, and run `product-lock` again: the lock that 0.26.0 derived does not pin the schema of that document |
+| A node with generated behavior (#280) | `node-build`, and `birth-closure` of a node that requires final conformance, refuse a generated action when no declared source, or more than one, states its request contract, or when that document is invalid or leaves something unresolved | state each request contract in one complete `l9.structural-requirements-ir/v1` document, declare the file under `source_surfaces.authoritative` of the RepositorySpec, and run `product-lock` again: the lock that 0.26.0 derived does not pin the schema of that document |
 | Any product with an adapter or an inbound port whose every method only raises (#285) | it counts as unresolved, and the build that needs it is refused. Code that can answer in any way this check cannot rule out is accepted as before | write the implementation. For an outbound port, and only for one, the product can declare that nobody provides it yet: see below |
 | A product that consumes packages (#287) | two packages with one import name or one distribution name; one package in two builds; two packages that provide one required contract, when no declaration says which is meant | one name twice: the owner of one package renames it. Two builds: compile every consumer of the shared package against the same build of it. Two providers: consume one of the two products only, or see below |
 | A product that consumes packages (#292) | the package of a product it names only with `invoke` or only with `provide_to` | do not pass that package: an `invoke` is a remote call, and `provide_to` says who may use this product. When the package does run inside the product, declare `compose` |
@@ -70,8 +70,9 @@ This concerns every kind of product. No other case is known.
 generate. So the placeholder has to go first:
 
 1. Give the adapter a file of its own. Bind it as `implementation_ref` of the port and of its adapter, which stands under
-   `adapters.outbound`, and as `call` of its object in `node_runtime`, when the product has one. Update the digest of the
-   topology in the RepositorySpec.
+   `adapters.outbound`, and as `call` of its object in `node_runtime`, when the product has one. Remove `args` and
+   `kwargs` from that object: the generated class takes none. No check sees them, and the service then fails at its start with a
+   `TypeError`. Update the digest of the topology in the RepositorySpec.
 2. Delete the placeholder. No file may stand at the new path.
 3. Write a document with `schema: l9.unbound-port/v1`, `port_ref`, `implementation_ref` and `reason`, and list its path under
    `port_realizations.documents` of the RepositorySpec, beside `schema: l9.port-realizations/v1`.
@@ -100,6 +101,10 @@ checking it. Now a request that the contract refuses is answered as `invalid_req
 - The five build commands print `compiler_source`, a digest over the code and the packaged data of the installed compiler, and
   `--version` prints version and digest (#295). These do not print it: a refusal from before the product model, every refusal
   of `product-build` and `birth-closure`, and `node-build --birth-ready`. No file of a build names the digest.
+- `birth-closure --stage-store` takes a recorded package only from the same source of the compiler (#295). A record of another
+  one, or a record without this digest, is refused as `predecessor_stale`. Run `package-build --stage-store` again.
+- More refused builds print `unrealized_declarations` than before #295: those with a refused composition, a target binding that
+  does not apply, or an unknown that blocks the stage. A list that nobody computed says so.
 - On a damaged installation, where a file of the compiler cannot be read, these five commands exit 2 and name the file before
   they write or clear anything (#295). So the output of an earlier run is still there after such a refusal. Who reads the
   output folder looks at the exit code first.
