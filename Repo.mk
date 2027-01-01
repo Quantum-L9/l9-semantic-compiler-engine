@@ -131,22 +131,22 @@ REPO_TEST_SLOW += tests/test_service_deploy.py
 REPO_TEST_SLOW += tests/test_composed_service.py
 # Expense, 2.7 s: the closure of that service through the CLI; two cases also need l9-conformance (L9_CONFORMANCE_PYTHON).
 REPO_TEST_SLOW += tests/test_service_closure.py
-# Expense, 40 s: about 500 product builds, one for each shape of each section the kind check reads.
-REPO_TEST_SLOW += tests/test_kind_sections.py
 # Expense, 14 s: package-build, node-build and implementation-build of synthetic products through the CLI.
 REPO_TEST_SLOW += tests/test_unrealized_declarations.py
-# Expense, 4 s: builds of two synthetic services through the CLI, stopped before the ImplementationIR.
-REPO_TEST_SLOW += tests/test_known_unbound_operations.py
 # Expense, 21 s: a refused service, dependency and node through the CLI, and every reader of a finished output given the partial one.
 REPO_TEST_SLOW += tests/test_partial_build.py
 # Expense, 13 s: each place where a build command refuses, through the CLI, one product compile per case.
 REPO_TEST_SLOW += tests/test_refused_declarations.py
+# Expense, 4 s: builds of two synthetic services through the CLI, stopped before the ImplementationIR.
+REPO_TEST_SLOW += tests/test_known_unbound_operations.py
 # Expense, 23 s: the source digest: a wheel, a second compiler and every build command through the CLI of both.
 REPO_TEST_SLOW += tests/test_compiler_source.py
 # Expense, 9 s: a copy of the compiler with a file it cannot read, run by its own interpreter once for each command.
 REPO_TEST_SLOW += tests/test_damaged_installation.py
 # Expense, 28 s: every build command, sound and refused, with something else in the place of its partial output.
 REPO_TEST_SLOW += tests/test_partial_obstacles.py
+# Expense, 40 s: about 500 product builds, one for each shape of each section the kind check reads.
+REPO_TEST_SLOW += tests/test_kind_sections.py
 # Expense, 55 s: the same closure with a declared witness suite, one build per refusal; two cases need l9-conformance.
 REPO_TEST_SLOW += tests/test_witness_suite.py
 # Expense, 33 s: target-binding selection through the four build commands: one product compile per refusal.
