@@ -13,7 +13,7 @@ import pytest
 import synthetic_http_service as shs
 import yaml
 from test_conformance_stages import _pin_test_lock
-from test_partial_build import _two_operations
+from test_partial_build import _two_operations, _undecided
 from test_product import _canonical_authority_store
 
 from l9_semantic_compiler.cli import main
@@ -77,3 +77,40 @@ def test_a_partial_output_keeps_the_status_and_the_reasons_of_both_stages(
     for path in (out / "partial").rglob("*.yaml"):
         said |= _words(yaml.safe_load(path.read_text()))
     assert wanted <= said, f"neither printed nor written: {sorted(wanted - said)}"
+
+
+def _composed_with_one_contract(root: Path, store: Path) -> Path:
+    """The only behavior contract is refused, so there is nothing sound to write as a partial output."""
+    document = shs.behavior()
+    _undecided(document)
+    return shs.write_service(
+        root,
+        store,
+        document=document,
+        edit_topology=shs.composes,
+        edit_repository=shs.pins,
+    )
+
+
+@pytest.mark.parametrize("command", ["product-build", "package-build"])
+@pytest.mark.parametrize(
+    "case", ["partial output obstructed", "no sound contract beside it"]
+)
+def test_a_refusal_without_a_partial_output_says_both_stages_in_every_command(
+    capsys, tmp_path, store, provider, command, case
+):
+    """F300-2. ``product-build`` refuses with the same reason as the others, and says neither stage."""
+    out = tmp_path / "out"
+    if case == "partial output obstructed":
+        root = _two_operations(tmp_path / "service", store)
+        out.mkdir()
+        (out / "partial").write_text("not a partial output")
+    else:
+        root = _composed_with_one_contract(tmp_path / "service", store)
+    argv = [command, "--source-root", str(root), "--output-dir", str(out)]
+    capsys.readouterr()
+    assert main([*argv, "--consumed-package", str(provider)]) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert "behavior_contracts" in report["diagnostics"]
+    assert "partial" not in report
+    assert {SCHEMA_UNBOUND, STAGE_12_NOT_COMPILED} <= _words(report)
