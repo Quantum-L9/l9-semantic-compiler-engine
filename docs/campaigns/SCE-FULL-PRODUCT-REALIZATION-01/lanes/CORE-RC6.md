@@ -160,6 +160,8 @@ own list are missing, among them Repo.mk, the validation command, the mission su
 - **The other entries, for the same gap.** One entry nobody can read no longer passes unseen: in the authentication contracts, the
   entry modes, the transport contracts and the capabilities. Without a readable product identity, no other identity is shown to be
   independent of it. Tests: `tests/test_service_requirement_entries.py`.
+- **The word `Unknown`.** The topologies of known nodes write it where they know no identity. It names nothing here either: not an
+  identity, a contract, an entry mode or a capability.
 - **Every declaration was made unreadable once**, in 2,496 ways. This found one fault more: `conformance.required_classes` as a number ended
   the list itself in a traceback. After its repair no change ends in one, and no entry stays fulfilled on a declaration it cannot read.
 

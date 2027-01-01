@@ -107,8 +107,13 @@ def _mapping(value: Any) -> Mapping[str, Any]:
 
 
 def _strings(value: Any) -> list[str]:
+    """The entries of a list that name something. ``Unknown`` is how an author says that nothing is known."""
     items = value if isinstance(value, (list, tuple)) else ()
-    return [i for i in items if isinstance(i, str) and i.strip()]
+    return [
+        i
+        for i in items
+        if isinstance(i, str) and i.strip() and i.strip().lower() != "unknown"
+    ]
 
 
 def _at(document: Any, path: str) -> Any:
@@ -156,8 +161,8 @@ def _identities(seen: ServiceEvidence) -> dict[str, str | None]:
     """The identity each declared dimension names; None for one that names none anybody can read."""
     found: dict[str, str | None] = {}
     for name, entry in _mapping(_at(seen.topology, "identity.dimensions")).items():
-        ref = _mapping(entry).get("identity_ref")
-        found[str(name)] = ref.strip() or None if isinstance(ref, str) else None
+        named = _strings([_mapping(entry).get("identity_ref")])
+        found[str(name)] = named[0].strip() if named else None
     return found
 
 

@@ -11,7 +11,10 @@ import pytest
 import synthetic_http_service as shs
 from test_service_requirements import Evidence, _topology, judged
 
-NAMELESS = [{}, {"identity_ref": None}, {"identity_ref": " "}, {"identity_ref": 7}, "x"]
+NAMELESS = [
+    *({}, {"identity_ref": None}, {"identity_ref": " "}, {"identity_ref": 7}, "x"),
+    *({"identity_ref": "Unknown"}, {"identity_ref": " unknown "}),
+]
 COLLAPSED = "identity_dimensions_are_not_collapsed"
 
 
@@ -33,6 +36,48 @@ def test_two_such_dimensions_do_not_share_one():
     entry = judged(_dimensions(actor={}, surface="x"))[COLLAPSED]
     assert entry["verdict"] == "not_decidable"
     assert "actor, surface" in entry["question"]
+
+
+def test_an_identity_written_as_unknown_is_none_and_is_not_shared():
+    """The topologies of real nodes say so of three dimensions at once."""
+    unknown = {"identity_ref": "Unknown"}
+    found = judged(_dimensions(release=unknown, runtime=unknown))
+    for name in ("release_identity", "independent_runtime_identity"):
+        assert found[name]["verdict"] == "missing"
+        assert "identity too" not in found[name]["detail"]
+    assert found[COLLAPSED]["verdict"] == "not_decidable"
+    assert "release, runtime" in found[COLLAPSED]["question"]
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "requirement"),
+    [
+        (
+            "security.authentication_contract_refs",
+            ["Unknown"],
+            "declared_authentication_contract",
+        ),
+        (
+            "consumption.public_entry_modes",
+            ["Unknown"],
+            "declared_operated_endpoint",
+        ),
+        (
+            "consumption.public_entry_modes",
+            ["https", "Unknown"],
+            "no_implicit_gate_registration",
+        ),
+        (
+            "capabilities.provides",
+            [{"capability_ref": "Unknown"}],
+            "bounded_capability",
+        ),
+    ],
+)
+def test_an_entry_written_as_unknown_names_nothing(path, value, requirement):
+    entry = judged(_topology(path, value))[requirement]
+    assert entry["verdict"] == "missing"
+    assert entry["field"] == path
 
 
 def test_a_shared_identity_stays_proven_beside_such_a_dimension():
